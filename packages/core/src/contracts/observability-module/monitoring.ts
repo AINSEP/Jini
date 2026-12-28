@@ -1,3 +1,6 @@
+import { observed, orFallbackSync } from '../../errors/idioms.js';
+import type { ObservabilityPort } from '../observability.js';
+
 /** Fixed symptoms recorded at the operation that owns the outcome. */
 export type MonitoringSymptom =
   | 'post.save.failed'
@@ -55,4 +58,37 @@ export interface MonitoringSourceMap {
 export interface MonitoringSourceMapAdapter {
   /** Upload an explicitly selected build artifact for the configured project. */
   upload(required: { readonly sourceMap: MonitoringSourceMap }): Promise<void>;
+}
+
+/** Feed occurrence counters into the existing local and export metric pipeline. */
+export function createMonitoringSymptomCounter({ observability }: {
+  readonly observability: Pick<ObservabilityPort, 'metric'>;
+}, _optional: Record<string, never> = {}): MonitoringSymptomCounter {
+  return { increment: ({ symptom }) => observed({
+    // Capture asynchronous metric adapter failures without interrupting the write owner.
+    promise: Promise.resolve().then(() => observability.metric({ name: symptom, value: 1 }, { kind: 'counter' })),
+  }) };
+}
+
+/** A broken counter cannot change the result of the operation it observes. */
+export function recordMonitoringSymptom({ counter, symptom }: {
+  readonly counter: MonitoringSymptomCounter | undefined;
+  readonly symptom: MonitoringSymptom;
+}, _optional: Record<string, never> = {}): void {
+  orFallbackSync({ work: () => counter?.increment({ symptom }), fallback: undefined, step: 'Record monitoring symptom' });
+}
+
+/** Count a rejected persistence operation and propagate the original error unchanged. */
+export async function observeMonitoringFailure<T>({ counter, symptom, work }: {
+  readonly counter: MonitoringSymptomCounter | undefined;
+  readonly symptom: MonitoringSymptom;
+  readonly work: () => Promise<T>;
+}, { expected }: { readonly expected?: (error: unknown) => boolean } = {}): Promise<T> {
+  try {
+    return await work();
+  } catch (error) {
+    // Expected conflicts and missing rows do not indicate a failing service.
+    if (!expected?.(error)) recordMonitoringSymptom({ counter, symptom });
+    throw error;
+  }
 }

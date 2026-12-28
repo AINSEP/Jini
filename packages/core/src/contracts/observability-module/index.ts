@@ -15,3 +15,4 @@ export type * from './slots.js';
 export type * from './page.js';
 export type * from './runaway.js';
 export type * from './monitoring.js';
+export { createMonitoringSymptomCounter, observeMonitoringFailure, recordMonitoringSymptom } from './monitoring.js';

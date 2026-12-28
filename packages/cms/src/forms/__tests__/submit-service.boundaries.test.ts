@@ -106,6 +106,8 @@ test("timing: failed persistence releases a mature token, compensates its upload
   const attempts = createSubmissionAttempts({ hash: (value) => value });
   attempts.issue({ workspaceId: "ws", slug: "form", attemptToken: "issued", issuedAtMs: 0 });
   let failNext = true;
+  const symptoms: string[] = [];
+  f.deps.monitoring = { increment: ({ symptom }) => { symptoms.push(symptom); } };
   const events: Parameters<SubmitFormDeps["outbox"]["enqueue"]>[0][] = [];
   f.deps.outbox = { enqueue: async (event) => {
     if (failNext) { failNext = false; throw new Error("outbox unavailable"); }
@@ -115,10 +117,12 @@ test("timing: failed persistence releases a mature token, compensates its upload
   const run = () => submitForm({ deps: f.deps, input }, { attempts });
   await assert.rejects(run(), { message: "outbox unavailable" });
   assert.deepEqual([await f.rows(), events, f.dispatches()], [[], [], 0]);
+  assert.deepEqual(symptoms, ["form.submit.failed"]);
   assert.deepEqual(f.discarded.map(reference => reference.mediaId), ["media-photo"]);
 
   assert.deepEqual(await run(), { status: "accepted" });
   assert.deepEqual(await run(), { status: "accepted" });
+  assert.deepEqual(symptoms, ["form.submit.failed"]);
   assert.deepEqual(f.stored, ["photo", "photo"], "a duplicate never uploads again");
   assert.deepEqual(f.discarded.map(reference => reference.mediaId), ["media-photo"], "only the failed attempt is compensated");
   assert.deepEqual((await f.rows()).map(row => ({ id: row.id, data: row.data })), [{ id: "id-3", data: {

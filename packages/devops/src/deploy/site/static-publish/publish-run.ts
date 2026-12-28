@@ -1,3 +1,4 @@
+import { createMonitoringSymptomCounter, recordMonitoringSymptom } from "@jini-ai/core/contracts/observability-module";
 import { recordFailureCopy } from "@jini-ai/core/errors/reporter";
 import { credentialChoice } from "./admin-publish-read.js";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
@@ -268,6 +269,13 @@ function settleWithError({ deps, jobId, err, clock }: { deps: StaticPublishDeps;
   deps.publishJobs.settle({ jobId, status: "errored", finishedAtIso: clock.nowIso(), error: message });
 }
 
+function countFailedPublish(deps: StaticPublishDeps, status: "completed" | "errored"): void {
+  // Only a started job that settled in error counts. Route refusals never reach this owner.
+  if (status !== "errored" || !deps.observability) return;
+  const counter = createMonitoringSymptomCounter({ observability: deps.observability });
+  recordMonitoringSymptom({ counter, symptom: "publish.failed" });
+}
+
 /** Bind provider progress to this job, independently of the initiating tool's signal. */
 function jobInput({ deps, input, jobId }: { deps: StaticPublishDeps; input: StaticPublishInput; jobId: string }, _options = {}): StaticPublishInput {
   return { ...input, onProgress: ({ progress }, _options = {}) => deps.publishJobs.progress({ jobId, progress }) };
@@ -318,6 +326,7 @@ export function startPublishRun(
     .catch((err: unknown) => settleWithError({ deps, jobId: operationId, err, clock }))
     .finally(() => {
       const status = deps.publishJobs.get({ scopeId: input.workspaceId, jobId: operationId })?.status === "completed" ? "completed" : "errored";
+      countFailedPublish(deps, status);
       publishEvent({ deps, input, operationId, outcome: status });
       optional.onSettled?.({ status });
     });

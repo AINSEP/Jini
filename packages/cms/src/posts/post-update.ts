@@ -1,7 +1,8 @@
+import { observeMonitoringFailure, type MonitoringSymptomCounter } from "@jini-ai/core/contracts/observability-module";
 import { withoutUndefined } from "@jini-ai/core/records";
 import { type UUID, type JsonObject, type Clock as ClockPort, nowIso as clockNowIso } from "@jini-ai/core/primitives";
 import type { PostStatus } from "@jini-ai/cms/core";
-import { type PostRepoPort, type PostRecord, PostValidationError, type PublicPostRecord, isPublicPost, PostNotFoundError, SYSTEM_ACTOR_ID } from "@jini-ai/cms/posts/post";
+import { type PostRepoPort, type PostRecord, PostValidationError, type PublicPostRecord, isPublicPost, PostNotFoundError, PostVersionConflictError, SYSTEM_ACTOR_ID } from "@jini-ai/cms/posts/post";
 import type { OutboxPort } from "@jini-ai/core/contracts/events";
 import { type BeforeSaveHookPort, runBeforeSaveHook, withCoverPresentation, mergeExt } from "@jini-ai/cms/posts/post-before-save";
 import { type SlugChangeCaptureLookup, assertValidExplicitSlug, hasPostBeenPublished, availablePostSlug, trashedSlugHolderOrConflict, releaseTrashedSlug, captureSlugChange } from "@jini-ai/cms/posts/post-slugs";
@@ -79,6 +80,7 @@ export interface UpdatePostInput {
 }
 
 export interface UpdatePostDeps {
+  monitoring?: MonitoringSymptomCounter | undefined;
   reservedSegments: ReadonlySet<string>;
   /** The host's title length limit; `MAX_TITLE_LENGTH` (200) when omitted. */
   maxTitleLength?: number | undefined;
@@ -304,7 +306,7 @@ export async function updatePost(
   // written) still propagates out of this `transaction()` call correctly — its `catch` rolls back
   // (a no-op when nothing landed) and rethrows unchanged, so `PostVersionConflictError`/
   // `PostNotFoundError` reach the caller exactly as they did before this change.
-  return deps.repo.transaction({ fn: async () => {
+  const write = () => deps.repo.transaction({ fn: async () => {
     if (deps.isDeepStrictEqual(savedPostContent(existing), savedPostContent(post))) {
       const current = await unchangedLiveRow({ repo: deps.repo, input, post, isDeepStrictEqual: deps.isDeepStrictEqual });
       if (current) return { post: current, revisionId: null, previousRevisionId: null };
@@ -325,4 +327,7 @@ export async function updatePost(
     await emitPublicTransitionEvent({ outbox: deps.outbox, previous: existing, next: post, nowIso: now, actorId: input.actorId, source: input.analyticsSource, actor: input.actor });
     return { post, revisionId, previousRevisionId };
   } });
+  return observeMonitoringFailure({ counter: deps.monitoring, symptom: "post.save.failed", work: write }, {
+    expected: error => error instanceof PostNotFoundError || error instanceof PostVersionConflictError,
+  });
 }

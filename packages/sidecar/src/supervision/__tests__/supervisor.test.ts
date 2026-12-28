@@ -307,7 +307,7 @@ test("restart or shutdown while a crash retry is scheduled cancels that retry", 
   assert.equal(s.children.length, 1);
 });
 
-function readyHarness({ probe, parkedExitCodes }: { probe?: (input: { pid: number }) => Promise<boolean>; parkedExitCodes?: readonly number[] } = {}) {
+function readyHarness({ probe, parkedExitCodes, monitoring }: { probe?: (input: { pid: number }) => Promise<boolean>; parkedExitCodes?: readonly number[]; monitoring?: MonitoringSymptomCounter } = {}) {
   let now = 0;
   let readyPid: number | undefined;
   const tasks = new Map<() => void, number>();
@@ -327,7 +327,7 @@ function readyHarness({ probe, parkedExitCodes }: { probe?: (input: { pid: numbe
     classifyExit: () => ({ isPortConflict: false, reason: "crashed" }),
     failureReporter: { clear() {}, record() {} }, logger: { emit() {} },
     readiness: { isReady: async ({ pid }) => probe ? probe({ pid }) : pid === readyPid },
-  }, { ...(parkedExitCodes === undefined ? {} : { parkedExitCodes }) });
+  }, { ...(parkedExitCodes === undefined ? {} : { parkedExitCodes }), ...(monitoring === undefined ? {} : { monitoring }) });
   return { supervisor, children, tasks, ready: (pid: number) => { readyPid = pid; },
     async tick(ms = 250) {
       // Drain readiness continuations before moving the fake clock, as the real event loop
@@ -669,4 +669,31 @@ test("counts an automatic restart only when its scheduled attempt runs", () => {
   h.retry();
   assert.equal(h.children.length, 2);
   assert.deepEqual(symptoms, ["daemon.restart.unexpected"]);
+});
+
+test("counts one unready startup without requiring a caller to wait", async () => {
+  const symptoms: string[] = [];
+  const h = readyHarness({ monitoring: { increment: ({ symptom }) => { symptoms.push(symptom); } } });
+  try {
+    h.supervisor.start();
+    await h.tick(30_000);
+    assert.deepEqual(symptoms, ["daemon.stalled"]);
+    await h.tick(30_000);
+    assert.deepEqual(symptoms, ["daemon.stalled"]);
+    h.ready(100);
+    await h.tick();
+    await h.supervisor.ensureReady({});
+    assert.equal(h.supervisor.isReady(), true);
+  } finally { h.supervisor.shutdown(); }
+});
+
+test("cancels startup monitoring after readiness", async () => {
+  const symptoms: string[] = [];
+  const h = readyHarness({ monitoring: { increment: ({ symptom }) => { symptoms.push(symptom); } } });
+  try {
+    h.ready(100);
+    await h.supervisor.ensureReady({});
+    await h.tick(30_000);
+    assert.deepEqual(symptoms, []);
+  } finally { h.supervisor.shutdown(); }
 });

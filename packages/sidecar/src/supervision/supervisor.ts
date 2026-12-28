@@ -5,9 +5,11 @@
  * Construction is safe to import in tests because it does not invoke the host bootstrap.
  */
 import { recordFailureReference, type ErrorReporter } from '@jini-ai/core/errors/reporter';
-import type { MonitoringSymptomCounter } from '@jini-ai/core/contracts/observability-module';
+import { recordMonitoringSymptom, type MonitoringSymptomCounter } from '@jini-ai/core/contracts/observability-module';
 import { observed, orFallbackSync } from '@jini-ai/core/errors/idioms';
 import type { RespawnDecision, RespawnPolicy } from "./respawn-policy.js";
+
+const READINESS_TIMEOUT_MS = 30_000;
 
 export type DaemonProcessSubscription =
   | { event: "exit"; listener: (input: { code: number | null; signal: NodeJS.Signals | null }) => void }
@@ -76,6 +78,7 @@ interface ChildState {
   replaceAfterExit: boolean;
   stopping: boolean;
   parking: boolean;
+  cancelStallWatch?: () => void;
 }
 
 function giveUpReason({ decision, lastReason }: { decision: Extract<RespawnDecision, { action: "give-up" }>; lastReason: string }): string {
@@ -116,6 +119,12 @@ function hasUnreapedChild(context: SupervisorContext): boolean {
   return context.current !== undefined && (!context.current.exited || context.current.stopping);
 }
 
+function markReady(context: SupervisorContext, candidate: ChildState): void {
+  candidate.cancelStallWatch?.();
+  context.readyChild = candidate;
+  context.deps.failureReporter.clear();
+}
+
 /** Discovery outlives individual request deadlines; never re-enter the demand cooldown.
  * O(1) state and at most one discovery read per 250ms, excluding the injected read itself. */
 function waitForReady(context: SupervisorContext): Promise<void> {
@@ -137,7 +146,7 @@ function waitForReady(context: SupervisorContext): Promise<void> {
           const discovered = await deps.readiness!.isReady({ pid: candidate.child.pid });
           // The read may have crossed an exit/replacement or terminal shutdown.
           if (discovered && !settled && isCurrentLive(context, { candidate })) {
-            context.readyChild = candidate; deps.failureReporter.clear(); finish(); return;
+            markReady(context, candidate); finish(); return;
           }
         }
       } catch { /* Missing or partly-published discovery is not readiness; keep waiting. */ }
@@ -218,6 +227,7 @@ function cancelPendingRetry(context: SupervisorContext): void {
 function terminate(context: SupervisorContext, state: ChildState): void {
   const { deps } = context;
   state.stopping = true;
+  state.cancelStallWatch?.();
   function stopped(): void {
     state.stopping = false;
     if (context.current === state && state.exited && state.replaceAfterExit && !context.terminating) attemptSpawn(context);
@@ -256,13 +266,21 @@ function handleUnexpectedExit(context: SupervisorContext, code: number | null, s
   context.cancelRetry = deps.scheduler.schedule({ delayMs: decision.delayMs, run: () => {
     context.cancelRetry = undefined;
     // Count executed recovery attempts so a canceled retry does not count as a restart.
-    orFallbackSync({
-      work: () => context.options.monitoring?.increment({ symptom: "daemon.restart.unexpected" }),
-      fallback: undefined,
-      step: "Count automatic daemon restart",
-    });
+    recordMonitoringSymptom({ counter: context.options.monitoring, symptom: "daemon.restart.unexpected" });
     attemptSpawn(context);
   } });
+}
+
+function watchStartupStall(context: SupervisorContext, candidate: ChildState): void {
+  const { deps, options } = context;
+  // A stalled startup requires a configured readiness signal, including when no request waits.
+  if (!options.monitoring || !deps.readiness || candidate.child.pid === undefined) return;
+  candidate.cancelStallWatch = deps.scheduler.schedule({ delayMs: READINESS_TIMEOUT_MS, run: () => {
+    // Process identity excludes a replaced child or one intentionally shutting down or parking.
+    if (!isCurrentLive(context, { candidate }) || context.readyChild === candidate) return;
+    recordMonitoringSymptom({ counter: options.monitoring, symptom: "daemon.stalled" });
+  } });
+  void discoverReadiness(context);
 }
 
 function attemptSpawn(context: SupervisorContext): void {
@@ -285,6 +303,7 @@ function attemptSpawn(context: SupervisorContext): void {
     deps.logger.emit({ type: "spawn", at: deps.now(), pid: child.pid, attempt: context.spawnAttempts });
   }
   subscribeToChild(context, state);
+  watchStartupStall(context, state);
   // Cold construction and an idle park do no discovery. A replacement must still publish
   // readiness when no caller is waiting; reuse the current monitor if startup is ongoing.
   if (context.spawnAttempts > 1 && deps.readiness) void discoverReadiness(context);
@@ -322,6 +341,7 @@ function subscribeToChild(context: SupervisorContext, state: ChildState): void {
   child.on({ event: "exit", listener: ({ code, signal }) => {
     if (context.current !== state || state.exited) return;
     state.exited = true;
+    state.cancelStallWatch?.();
     if (!options.quietRoutineLifecycle || !state.deliberate) {
       deps.logger.emit({ type: "exit", at: deps.now(), pid: child.pid, code, signal, deliberate: state.deliberate });
     }
@@ -366,6 +386,7 @@ function createSupervisorActions(context: SupervisorContext): DaemonSupervisor {
     markParking({ pid }, _optional = {}) {
       if (!context.current || context.current.child.pid !== pid || context.current.exited || context.terminating) return;
       context.current.parking = true;
+      context.current.cancelStallWatch?.();
       context.readyChild = undefined;
     },
     getState() {
@@ -422,7 +443,7 @@ export function createDaemonSupervisor(deps: DaemonSupervisorRequired, options: 
 /** Bound demand waits without cancelling shared discovery. O(1) timers and handlers per wait. */
 function readinessDeadline({ work, scheduler }: { work: Promise<void>; scheduler: SupervisorScheduler }, _options = {}): Promise<void> {
   return new Promise((resolve, reject) => {
-    const cancel = scheduler.schedule({ delayMs: 30_000, run: () => reject(new Error("daemon readiness timed out")) });
+    const cancel = scheduler.schedule({ delayMs: READINESS_TIMEOUT_MS, run: () => reject(new Error("daemon readiness timed out")) });
     work.then(() => { cancel(); resolve(); }, error => { cancel(); reject(error); });
   });
 }
