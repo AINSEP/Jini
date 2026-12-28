@@ -17,7 +17,9 @@ async function connect(t, { sqlite = false, xls = false, duckdb = false } = {}) 
   const root = await mkdtemp(join(tmpdir(), 'spreadsheets-mcp-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   await cp(new URL('../runtime/', import.meta.url), join(root, 'runtime'), { recursive: true });
-  // Each opt-in scenario provisions its peer beside the copied plugin.
+  // Only the SQL scenario provisions the native peer outside the installed plugin payload.
+  // The BIFF scenario provisions its JavaScript peer beside the copied plugin.
+  // The DuckDB scenario uses the same native peer layout as SQLite.
   for (const [enabled, peer] of [[sqlite, 'better-sqlite3'], [xls, '@e965/xlsx'], [duckdb, '@duckdb/node-api']]) {
     if (!enabled) continue;
     const scope = join(root, 'node_modules', ...peer.split('/').slice(0, -1));
