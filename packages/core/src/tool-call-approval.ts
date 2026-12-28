@@ -58,7 +58,13 @@ const NON_FINANCIAL_TARGETS: Readonly<Record<string, ReadonlySet<string>>> = {
   transfer: words("asset assets file files ownership"),
 };
 const MONEY_TARGETS = words("money funds cash");
-const SEND = words("tweet retweet send deliver reply forward broadcast invite share submit");
+const SEND = words("tweet retweet send deliver reply forward broadcast invite share submit notify");
+/** Adding one of these posts it to the other people in the thread. */
+const POSTED_ITEMS = words("comment comments message messages");
+const PUT_UP = words("create add");
+/** Who belongs to something, and who can see it, are access even though their names say neither. */
+const MEMBERS = words("member members collaborator collaborators");
+const EXPOSURE = words("sharing visibility");
 const OUTBOUND_VERBS_OR_OBJECTS = words("comment message email dm");
 const OUTBOUND_OBJECT_QUALIFIERS = words("address addresses field template templates preview body subject text id history status settings log");
 /** `order` is a verb only when it leads the name or follows one of these (`get_order`, `update_order`). */
@@ -66,7 +72,10 @@ const ORDERING = words("place submit create confirm make");
 /** A read verb does not excuse a name that also does something else (`get_and_send`). */
 const CONJUNCTION = words("and or then");
 const EXECUTOR = words("execute run invoke call dispatch perform use proxy");
-const ACTION_KEYS = words("tool tool_name toolName tool_slug toolSlug action name method operation function function_name command");
+const ACTION_KEYS = words("tool tool_name toolName tool_slug toolSlug tool_id toolId action action_name actionName name method httpMethod http_method operation function function_name command");
+const METHOD_KEYS = words("method httpMethod http_method");
+/** The longest argument string read as nested JSON. */
+const MAX_JSON_CHARS = 64 * 1024;
 /** As a `method`, these say how a request travels, not what it does. `DELETE` still counts. */
 const TRANSPORT_METHOD = /^(get|head|options|post|put|patch)$/i;
 /** Free text (a title, a person's name) is not an action name. */
@@ -82,7 +91,7 @@ const ACCESS_OBJECTS = words("access permission permissions role roles credentia
 const SIGN_IN = words("signin signout login logout");
 const SQL_ACTION = /(?:execute_sql|apply_migration|run_query|query_database)/;
 const REVERSIBLE_REMOVAL_ACTION = /(?:^|_)(?:trash|archive|tombstone|unpublish)(?:_|$)/;
-const DELETE = words("delete purge drop destroy truncate remove revoke erase wipe cancel");
+const DELETE = words("delete purge drop destroy truncate remove revoke erase wipe cancel rm");
 
 function nameParts(name: string): string[] {
   return name
@@ -144,9 +153,17 @@ function legacyNameDecision(parts: readonly string[], args: unknown, destructive
 function storageDecision(name: string, parts: readonly string[], args: unknown, destructive: boolean): Decision | undefined {
   // Keep the existing statement-level deletion decision for SQL and reversible removals.
   if (SQL_ACTION.test(name)) return sqlCallDeletesData(args, destructive) ? removal : direct;
+  if (destroysStoredItems(parts)) return removal;
   if (REVERSIBLE_REMOVAL_ACTION.test(name)) return direct;
   if (hasAction(parts, (parts, index) => DELETE.has(parts[index]!)) || destructive) return removal;
   return undefined;
+}
+
+/** Emptying a bin ends the reversible state, and unlinking a file removes it. */
+function destroysStoredItems(parts: readonly string[]): boolean {
+  if (READ.has(parts[0]!)) return false;
+  return parts.some((part, index) => (part === "empty" && /(?:^|_)(?:trash|bin)(?:_|$)/.test(parts.slice(index + 1).join("_")))
+    || (part === "unlink" && ["file", "files"].includes(parts[index + 1]!)));
 }
 
 function nameDecisions(parts: readonly string[], args: unknown, destructive: boolean, freeMediaGeneration: boolean | undefined): Decision[] {
@@ -172,9 +189,26 @@ function accessAt(parts: readonly string[], index: number): boolean {
   if (verb === "sign" || verb === "log") return ["in", "out"].includes(parts[index + 1]!);
   // "Modify" only signals an access change when it directly names the access being edited.
   if (verb === "modify") return ["access", "permission", "permissions", "role", "roles"].includes(parts[index + 1]!);
+  if (changesAudienceAt(parts, index)) return true;
   if (!ACCESS_VERBS.has(verb)) return false;
   const target = parts.slice(index + 1);
   return target.some(part => ACCESS_OBJECTS.has(part)) || /(?:^|_)(?:api_key|protected_settings)(?:_|$)/.test(target.join("_"));
+}
+/** `add_team_member`, `set_visibility`, `make_repo_public`: the last word names what changes. */
+function changesAudienceAt(parts: readonly string[], index: number): boolean {
+  const verb = parts[index]!;
+  const last = parts.length > index + 1 ? parts[parts.length - 1]! : "";
+  if (verb === "make") return last === "public";
+  if (verb === "add") return MEMBERS.has(last);
+  return ["set", "update", "change", "edit"].includes(verb) && EXPOSURE.has(last);
+}
+
+/** `create_comment`, `add_message`, `messages.create`, but not a draft or template of one. */
+function putsUpAt(parts: readonly string[], index: number): boolean {
+  if (!PUT_UP.has(parts[index]!) || parts.includes("draft")) return false;
+  const next = parts[index + 1];
+  if (next !== undefined) return POSTED_ITEMS.has(next) && !OUTBOUND_OBJECT_QUALIFIERS.has(parts[index + 2]!);
+  return POSTED_ITEMS.has(parts[index - 1]!);
 }
 function outwardAt(parts: readonly string[], index: number): boolean {
   const part = parts[index]!;
@@ -199,13 +233,23 @@ function isOutboundItemLookup(parts: readonly string[], args: unknown): boolean 
 }
 
 function sendsToOthers(parts: readonly string[], args: unknown): boolean {
-  return hasAction(parts, outwardAt) && !isOutboundItemLookup(parts, args);
+  return (hasAction(parts, outwardAt) || hasAction(parts, putsUpAt)) && !isOutboundItemLookup(parts, args);
 }
 
 function namesAction(key: string, value: unknown): value is string {
   if (typeof value !== "string" || !ACTION_KEYS.has(key) || !ACTION_VALUE.test(value)) return false;
   // A transport method does not identify the action. DELETE remains meaningful.
-  return key !== "method" || !TRANSPORT_METHOD.test(value);
+  return !METHOD_KEYS.has(key) || !TRANSPORT_METHOD.test(value);
+}
+
+/** Some executors pass the called tool's input as JSON text. Anything else stays a string. */
+function nestedJson(value: unknown): unknown {
+  if (typeof value !== "string" || value.length > MAX_JSON_CHARS || !/^\s*[[{]/.test(value)) return value;
+  try {
+    return JSON.parse(value);
+  } catch {
+    return value;
+  }
 }
 
 /** The action names a generic executor's arguments carry, nested batches included. `unreadable`
@@ -220,7 +264,7 @@ function inspectArguments(args: unknown, executor: boolean): { named: string[]; 
     if (depth > MAX_DEPTH) { unreadable = true; return; }
     for (const [key, child] of Object.entries(value)) {
       if (executor && namesAction(key, child)) named.push(child);
-      else walk(child, depth + 1);
+      else walk(executor ? nestedJson(child) : child, depth + 1);
     }
   };
   walk(args, 0);
