@@ -60,17 +60,11 @@ export function createBlankCache() {
   const files = new Map<string, Map<string, LocatedBlank>>();
   return {
     read: (id: string, blankId: string) => files.get(id)?.get(blankId),
-    remember: (id: string, layout: PdfPageLayout[], limit = Infinity) => {
-      let remaining = limit;
+    remember: (id: string, layout: PdfPageLayout[]) => {
       const found = files.get(id) ?? new Map<string, LocatedBlank>();
       if (!files.has(id) && files.size >= 24) files.delete(files.keys().next().value!);
       files.set(id, found);
-      for (const page of layout) for (const line of page.lines) {
-        // Keep the same window as the search command so unlisted IDs never evict listed ones.
-        if (remaining <= 0) return layout;
-        remaining--;
-        rememberBlank(found, id, page, line);
-      }
+      for (const page of layout) for (const line of page.lines) rememberBlank(found, id, page, line);
       return layout;
     },
   };
