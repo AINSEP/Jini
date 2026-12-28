@@ -75,10 +75,12 @@ interface MarketplaceProps extends Pick<AgentPluginsController, "t" | "onInstall
   installer: AgentPluginInstallPort;
 }
 
-export function AgentPluginMarketplace(props: MarketplaceProps) {
+export function AgentPluginMarketplace({
+  useCatalogHook = useCatalog, useMarketplaceInstallHook = useMarketplaceInstall, ...props
+}: MarketplaceProps & { useCatalogHook?: typeof useCatalog; useMarketplaceInstallHook?: typeof useMarketplaceInstall }) {
   const { t, port } = props;
-  const { catalog, retry } = useCatalog(port);
-  const { busy, feedback, install } = useMarketplaceInstall(props);
+  const { catalog, retry } = useCatalogHook(port);
+  const { busy, feedback, install } = useMarketplaceInstallHook(props);
   if (catalog.status === "loading") return <p role="status">{t("Loading marketplace…")}</p>;
   if (catalog.status !== "ready") return (
     <div role="alert">
