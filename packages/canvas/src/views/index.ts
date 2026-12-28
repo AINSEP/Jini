@@ -6,6 +6,6 @@ export {
 } from './editor-controls.js';
 export { clampGridRect, moveGridRect, freeGridRect, type GridRect, type GridLimits } from './grid.js';
 export type {
-  CanvasActionRequest, CanvasDataOptions, CanvasEditorPorts, CanvasSchemaFor, CanvasIncomingRevisionPort, CanvasPageRevision, CanvasPageStorePort, CanvasPaletteItem,
+  CanvasActionRequest, CanvasBindingDetailsPort, CanvasDataOptions, CanvasEditorPorts, CanvasSchemaFor, CanvasIncomingRevisionPort, CanvasPageRevision, CanvasPageStorePort, CanvasPaletteItem,
   CanvasRenderProps, CanvasSaveResult, CanvasSettingsProps, CanvasViewPorts,
 } from './ports.js';

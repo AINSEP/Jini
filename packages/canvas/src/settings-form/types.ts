@@ -10,8 +10,15 @@ export interface SchemaProblem {
   readonly code?: string;
 }
 
+/** How bound data is read. What each value means is the host's business. */
+export interface SchemaBindingDetails {
+  readonly refresh?: unknown;
+  readonly selector?: string | undefined;
+  readonly arguments?: Readonly<Record<string, unknown>> | undefined;
+}
+
 /** What a bound field shows. How the binding is stored is the port's business. */
-export interface SchemaBinding {
+export interface SchemaBinding extends SchemaBindingDetails {
   readonly path: string;
   readonly label?: string | undefined;
 }
@@ -30,6 +37,12 @@ export interface SchemaBindingPort {
   readonly write: (input: { readonly path: SchemaPath; readonly option: SchemaDataOption | null }) => void;
   /** Omit to offer data on every property. */
   readonly accepts?: (input: { readonly path: SchemaPath; readonly schema: JsonSchema }) => boolean;
+  /** Replace a binding's details. Omit to leave refresh, selector and arguments uneditable. */
+  readonly update?: (input: { readonly path: SchemaPath; readonly details: SchemaBindingDetails }) => void;
+  /** An object schema for a bound field's details, for example the arguments its data takes. Omit for the plain three. */
+  readonly detailsSchema?: (input: {
+    readonly path: SchemaPath; readonly schema: JsonSchema; readonly binding: SchemaBinding;
+  }) => JsonSchema | undefined;
 }
 
 export type SchemaForNode = (input: { readonly path: SchemaPath; readonly schema: JsonSchema; readonly value: unknown }) =>

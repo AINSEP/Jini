@@ -4,13 +4,16 @@ import {
 } from '../settings-form/index.js';
 import type { CanvasCatalog, CanvasJsonObject } from './core/index.js';
 import { canvasPropsProblems, canvasPropsSchema } from './core/props-schema.js';
-import type { CanvasDataOptions, CanvasSchemaFor, CanvasSettingsProps } from './ports.js';
-import { acceptsBinding, bindingAt, dataModelOptions, getAt, mergeTouched, setAt, touch, type PropsEdit } from './props-draft.js';
+import { useBindingDetails } from './binding-details-draft.js';
+import type { CanvasBindingDetailsPort, CanvasDataOptions, CanvasSchemaFor, CanvasSettingsProps } from './ports.js';
+import { acceptsBinding, dataModelOptions, getAt, mergeTouched, setAt, touch, type PropsEdit } from './props-draft.js';
 
 export interface CanvasNodeSettingsProps extends CanvasSettingsProps {
   readonly catalog: CanvasCatalog;
   /** Data a property can bind to. Omit to offer the page's own data model. */
   readonly dataOptions?: CanvasDataOptions | undefined;
+  /** Lets a person edit a binding's refresh, selector and arguments. */
+  readonly bindingDetails?: CanvasBindingDetailsPort | undefined;
   readonly schemaFor?: CanvasSchemaFor | undefined;
   readonly translate?: SchemaTranslate | undefined;
 }
@@ -18,17 +21,19 @@ export interface CanvasNodeSettingsProps extends CanvasSettingsProps {
 const plain: SchemaTranslate = text => text;
 
 /** The person's changes over the latest node, and the binding port that stores `{ path }` in its props. */
-function usePropsEdit({ document, node, dataOptions }: CanvasNodeSettingsProps) {
+function usePropsEdit({ document, node, dataOptions, bindingDetails }: CanvasNodeSettingsProps) {
   const [edit, setEdit] = useState<PropsEdit>(() => ({ draft: node.props, touched: new Map() }));
   const value = mergeTouched(node.props, edit);
   const change = (next: SchemaValue, { path }: { path: SchemaPath }): void => setEdit(current => touch(current, next, path));
+  const details = useBindingDetails({ port: bindingDetails, document, node, value });
   const bindings: SchemaBindingPort = {
-    read: ({ path }) => bindingAt(getAt(value, path)),
+    read: details.read,
+    ...details.editing,
     list: input => dataOptions ? dataOptions({ ...input, document, node }) : dataModelOptions(document.dataModel),
     write: ({ path, option }) => change(setAt(value, path, option ? { path: option.path } : undefined) as SchemaValue, { path }),
     accepts: ({ schema }) => acceptsBinding(schema),
   };
-  return { value, change, bindings };
+  return { value, change, bindings, saveDetails: details.save };
 }
 
 /** Edits one component's label and properties as fields. Applying sends only what the person changed. */
@@ -36,7 +41,7 @@ export function CanvasNodeSettings({ usePropsEditHook = usePropsEdit, ...props }
   usePropsEditHook?: typeof usePropsEdit;
 }): ReactNode {
   const { catalog, document, node, apply, close, schemaFor, translate: t = plain } = props;
-  const { value, change, bindings } = usePropsEditHook(props);
+  const { value, change, bindings, saveDetails } = usePropsEditHook(props);
   const [label, setLabel] = useState<string>();
   const [unparsed, setUnparsed] = useState(false);
   const form = useRef<HTMLFormElement>(null);
@@ -48,7 +53,9 @@ export function CanvasNodeSettings({ usePropsEditHook = usePropsEdit, ...props }
     if (blocked) return;
     const nextLabel = label ?? node.label;
     const edit = { kind: 'configure' as const, id: node.id, props: value as CanvasJsonObject, ...(nextLabel ? { label: nextLabel } : {}) };
-    if (apply(edit)) close();
+    if (!apply(edit)) return;
+    saveDetails();
+    close();
   };
   return <form ref={form} onSubmit={submit} noValidate>
     <label>{t('Component label')} <input name="label" value={label ?? node.label ?? ''}

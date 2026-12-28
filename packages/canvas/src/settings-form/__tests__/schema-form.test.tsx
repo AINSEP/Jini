@@ -192,6 +192,33 @@ describe('data picker', () => {
     expect(write).toHaveBeenLastCalledWith({ path: ['title'], option: null });
   });
 
+  it("edits a bound field's refresh, selector and arguments through the port", () => {
+    const update = vi.fn<NonNullable<SchemaBindingPort['update']>>();
+    let binding: ReturnType<SchemaBindingPort['read']> = { path: '/orders', refresh: 30, selector: 'items' };
+    const bindings: SchemaBindingPort = {
+      list: () => [], write: () => {}, read: () => binding,
+      update: input => { update(input); binding = { path: '/orders', ...input.details }; },
+      detailsSchema: () => object({
+        refresh: { type: 'number', title: 'Refresh' }, selector: { type: 'string', title: 'Selector' },
+        arguments: object({ region: { type: 'string' } }),
+      }),
+    };
+    render(<SchemaForm schema={schema} value={{}} onChange={() => {}} bindings={bindings} />);
+    fireEvent.change(screen.getByLabelText('Refresh'), { target: { value: '60' } });
+    fireEvent.change(screen.getByLabelText('Selector'), { target: { value: 'rows' } });
+    fireEvent.change(screen.getByLabelText('region'), { target: { value: 'north' } });
+    expect(update).toHaveBeenLastCalledWith({ path: ['title'], details: { refresh: 60, selector: 'rows', arguments: { region: 'north' } } });
+    expect(screen.queryByRole('button', { name: 'Use data for region' })).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Selector'), { target: { value: '' } });
+    expect(update).toHaveBeenLastCalledWith({ path: ['title'], details: { refresh: 60, arguments: { region: 'north' } } });
+  });
+
+  it('leaves binding details alone for a port that cannot save them', () => {
+    const bindings: SchemaBindingPort = { list: () => [], write: () => {}, read: () => ({ path: '/orders', selector: 'items' }) };
+    render(<SchemaForm schema={schema} value={{}} onChange={() => {}} bindings={bindings} />);
+    expect(screen.queryByRole('group', { name: 'Data settings for title' })).not.toBeInTheDocument();
+  });
+
   it('says when there is nothing to pick', async () => {
     render(<SchemaForm schema={schema} value={{}} onChange={() => {}} bindings={port(() => []).bindings} />);
     fireEvent.click(screen.getByRole('button', { name: 'Use data for title' }));

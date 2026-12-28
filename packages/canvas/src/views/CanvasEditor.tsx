@@ -22,7 +22,7 @@ const plainText = (text: string): string => text;
 function Settings({ ports, settings }: { ports: CanvasEditorPorts; settings: CanvasSettingsProps }): ReactNode {
   if (ports.settings) return ports.settings(settings);
   return <CanvasNodeSettings {...settings} catalog={ports.catalog} dataOptions={ports.dataOptions}
-    schemaFor={ports.schemaFor} translate={ports.translate} />;
+    bindingDetails={ports.bindingDetails} schemaFor={ports.schemaFor} translate={ports.translate} />;
 }
 
 function SaveControls({ pageId, ports, document, saving, conflict, rebased, error, save, discardDraft }: EditorProps): ReactNode {

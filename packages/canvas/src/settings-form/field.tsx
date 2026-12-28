@@ -87,6 +87,6 @@ export function Field({ useSchemaFormHook = useSchemaForm, ...props }: FieldProp
       <Body control={control} field={described} />
       {shape.nullable && kind !== 'json' && <EmptyToggle field={props} translate={context.translate} />}
     </>}
-    {offered && <BindingPicker port={context.bindings!} translate={context.translate} field={props} shape={shape} bound={bound} written={() => setWrites(count => count + 1)} />}
+    {offered && <BindingPicker Field={Field} port={context.bindings!} translate={context.translate} field={props} shape={shape} bound={bound} written={() => setWrites(count => count + 1)} />}
   </div>;
 }
