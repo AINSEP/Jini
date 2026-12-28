@@ -1003,7 +1003,7 @@ Bind `createCustomViews` to a `CustomViewStore` for revision-checked writes. Ass
 | `@jini-ai/ui/browser` | Browser interaction hooks, including disableable file drops with directory expansion or native files. | `useFileDropTarget` |
 | `@jini-ai/ui/browser` | Await one native file drop at a time and expose busy state while the host validates and uploads it. | `useFileDropTarget` with `mode: 'native-files'` |
 | `@jini-ai/ui/sortable` | Re-export of `@jini-ai/core/sortable` for UI consumers. | `parseSortableOrder`, `mergeSortableOrder`, `applySortableCommand` |
-| `@jini-ai/ui/sortable/react` | Reorder host-rendered groups and items with mouse, touch, or keyboard. Pointer releases outside every drop target restore the original order silently. | `SortableGroups`, `SortableGroup`, `SortableItem`, `useSortableOrder` |
+| `@jini-ai/ui/sortable/react` | Reorder host-rendered groups and items with mouse, touch, or keyboard. Pointer releases outside every drop target restore the original order silently. A promise from `onOrderChange` delays the move announcement until the save commits. | `SortableGroups`, `SortableGroup`, `SortableItem`, `useSortableOrder` |
 | `@jini-ai/ui/tab-strip` | Controlled tabs with horizontal or vertical keyboard navigation, groups, mounted panels, and host-defined layout. | `TabBar`, `resolveTabBarKeyTarget` |
 | `@jini-ai/ui/resource-monitor` | Show memory and CPU readings and host-owned Stop actions in a controlled process dialog. | `ResourceMonitorDialog`, `ResourceMonitorDialogProps`, `ResourceTable` |
 | `@jini-ai/ui/resource-monitor.css` | Style the process dialog and its resource table. | stylesheet |
