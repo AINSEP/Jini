@@ -310,21 +310,27 @@ export type RunApprovalEvidence = {
   readonly toolUseId?: string;
 } & (
   | { readonly phase: 'policy'; readonly outcome: 'required' | 'scheduled' }
-  | { readonly phase: 'card'; readonly outcome: 'emitted' }
+  | { readonly phase: 'card'; readonly outcome: 'emitted' | 'handed-off' }
   | { readonly phase: 'decision'; readonly outcome: 'approved' | 'declined'; readonly respondedBy?: 'agent' | 'human' }
   | { readonly phase: 'decision'; readonly outcome: 'expired' | 'abandoned' }
 );
+
+/** Trace evidence is independent of transitions that open and close the approval wait. */
+export interface RunApprovalEvidencePayload {
+  readonly id: string;
+  readonly evidence: RunApprovalEvidence;
+}
 
 /** A run-bound approval wait transition. Carries correlation only and grants no authority. */
 export interface RunApprovalWaitPayload {
   readonly id: string;
   readonly pending: boolean;
-  readonly evidence?: RunApprovalEvidence;
 }
 
 export type RunProtocolEvent =
   | RunEvent<'startup-timing', RunStartupTimingPayload>
   | RunEvent<'approval-wait', RunApprovalWaitPayload>
+  | RunEvent<'approval-evidence', RunApprovalEvidencePayload>
   | RunEvent<'start', RunStartPayload>
   /** The host requested a stop. The subsequent end event carries the actual outcome. */
   | RunEvent<'stop-requested', Record<string, never>>

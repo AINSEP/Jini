@@ -4618,6 +4618,14 @@ decodes the encrypted backup (`readLegacyOwnerBackup`) and holds the legacy keyr
 | `@jini-ai/http-kit/admin/request-ports` | universal | `bindAdminRequestPorts`: framework-neutral workspace/auth order, request-local grants, phased failures and forwarding; all host services injected. |
 | `@jini-ai/http-kit/admin/request-auth` | universal | `bindAdminRequestAuth`: authenticated principal and credential-kind readers over injected request storage. |
 
+## Frontend approval and proxy evidence
+
+| Need | Entry point | Use |
+|---|---|---|
+| Forward session binding headers in a shared frontend proxy | `@jini-ai/core/contracts/site/daemon-http` | `FRONTEND_SESSION_HEADERS` |
+| Forward session binding headers in a daemon host | `@jini-ai/daemon/http` | `FRONTEND_SESSION_HEADERS` |
+| Read approval policy, card delivery and decision evidence for a run | `@jini-ai/protocol` | `RunApprovalEvidence`, `RunApprovalEvidencePayload` |
+
 ## Site operations host bindings
 
 | Need | Entry point | Host supplies |

@@ -1,4 +1,3 @@
-import { createConsoleLogger } from '@jini-ai/core/primitives';
 import { chmod, lstat, mkdir, realpath, rm, rmdir } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { dirname, resolve } from 'node:path';
@@ -8,9 +7,9 @@ import type { CreateDiskAttachmentStoreOptions } from './attachment-store-types.
 import { reserveAttachmentRecords, verifyClaimedAttachments, isUnclaimedOrClaimedBy, describeAttachment, type AttachmentRecord } from './attachment-records.js';
 import { stagedPathsByAttachment } from './attachment-staging.js';
 import { formatByteLimit } from '@jini-ai/core/text';
+import { createConsoleLogger } from '@jini-ai/core/primitives';
+import { orFallbackSync } from '@jini-ai/core/errors/idioms';
 import { prepareAttachmentStorage, SIDECAR_DIRECTORY_NAME, attachmentSidecarFileName, writePersistedAttachment, type TimestampedAttachmentRecord } from './attachment-persistence.js';
-
-const logger = createConsoleLogger({ prefix: '[jini:attachments]' });
 
 const removeEmptyBatch = async (batchDirectory: string): Promise<void> => {
   try {
@@ -193,16 +192,16 @@ function createAttachmentRegisterMethod({ resolveBatchDirectory, records, maxAtt
 
 function createClaimObserver(observability: CreateDiskAttachmentStoreOptions['observability']) {
   return ({ runId, count, startedAt }: { runId: string; count: number; startedAt: number }): void => {
-    try {
-      observability?.recordFinished?.({
+    // An unavailable trace sink cannot undo a verified claim.
+    orFallbackSync({
+      work: () => observability?.recordFinished?.({
         traceId: runId, kind: 'attachment', name: 'attachment.accepted', startedAt,
         durationMs: Math.max(0, Date.now() - startedAt), outcome: 'accepted', failed: false,
         attributes: { 'attachment.count': count },
-      });
-    } catch (error) {
-      // An unavailable trace sink cannot undo a verified claim.
-      logger.warn({ message: 'An accepted attachment could not be traced.' }, { error });
-    }
+      }),
+      fallback: undefined,
+      step: 'Record accepted run attachments',
+    }, { observe: ({ error, step }) => createConsoleLogger({ prefix: '' }).warn({ message: step }, { error }) });
   };
 }
 

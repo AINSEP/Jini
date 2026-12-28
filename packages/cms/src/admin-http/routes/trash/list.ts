@@ -10,6 +10,9 @@ import {
   type TrashEntryGateFn, type TrashRoutePrincipal,
 } from "./shared.js";
 
+/** Drops the rows the principal may not act on — the host's per-kind visibility policy. */
+type TrashVisibilityFilterFn = TrashVisibilityFilter;
+
 /**
  * Resolves the display subtype of the visible `post` rows by entity id (`page` or `post`), read by
  * the host from its own content store without parsing entity payloads. Rows it has no answer for
@@ -23,8 +26,7 @@ export interface TrashListRouteDeps {
   authorizeEntry: TrashEntryGateFn;
   clock: { nowIso(): string };
   trash: Pick<TrashPort, "list">;
-  /** Drops the rows the principal may not act on — the host's per-kind visibility policy. */
-  filterVisible: TrashVisibilityFilter;
+  filterVisible: TrashVisibilityFilterFn;
   userRepo: TrashUserLister;
   loadPostDisplayKinds: TrashPostDisplayKindsFn;
   /** The host's retention window (the same value it passes `createTrashService`), echoed on every page

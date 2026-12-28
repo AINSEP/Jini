@@ -32,7 +32,7 @@ export interface AiTracingOptions extends Pick<AiTraceRecorderOptions, 'capture'
    * JSON object ref instead gives its `conversationId`, else nothing (such a ref can carry the user's message). */
   readonly sessionOf?: (args: { contextRef: string }) => string | null;
   /** Reads the active request trace when a run starts.
-   * Also records committed run lifecycle spans. */
+   * Also records committed run lifecycle spans when that port is available. */
   readonly observability?: Pick<ObservabilityPort, 'activeTraceIds' | 'recordFinished'> | undefined;
 }
 
@@ -131,9 +131,8 @@ function processExitSpan(event: Extract<RunProtocolEvent, { kind: 'end' }>): Fin
 }
 
 /** Links a policy or receipt to the tool invocation without retaining its inputs or card text. */
-function approvalSpan(event: Extract<RunProtocolEvent, { kind: 'approval-wait' }>): FinishedOperation | undefined {
+function approvalSpan(event: Extract<RunProtocolEvent, { kind: 'approval-evidence' }>): FinishedOperation {
   const { id, evidence } = event.payload;
-  if (!evidence) return undefined;
   return {
     kind: 'approval', name: `approval.${evidence.phase}`, traceId: event.runId,
     startedAt: event.ts, durationMs: 0, outcome: evidence.outcome, failed: false,
@@ -149,7 +148,7 @@ function approvalSpan(event: Extract<RunProtocolEvent, { kind: 'approval-wait' }
 
 function lifecycleSpan(event: RunProtocolEvent): FinishedOperation | undefined {
   if (event.kind === 'end') return processExitSpan(event);
-  if (event.kind === 'approval-wait') return approvalSpan(event);
+  if (event.kind === 'approval-evidence') return approvalSpan(event);
   // The committed Stop event proves receipt, while the end event records the actual outcome.
   if (event.kind === 'stop-requested') return {
     kind: 'run', name: 'run.stop-requested', traceId: event.runId, startedAt: event.ts,

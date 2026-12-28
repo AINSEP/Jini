@@ -9,8 +9,6 @@ import { SITE_CONSENT_DEFAULTS } from './config.js';
 import { siteBannerMode } from './cookie-consent.js';
 import { parseConsentConfig } from './validation.js';
 
-const PUBLISH_POLICY_LABEL = 'Publish policy';
-
 export interface ConsentToolDeps { siteConsent?: SiteConsentService }
 
 /** The confirmation card a write describes; the host renders it and routes the click back to `toolId`. */
@@ -133,7 +131,7 @@ export function buildConsentRegistrations(deps: ConsentToolDeps & { host: Consen
         if (!draftId || state.draft?.id !== draftId) throw new ToolInputError({ message: 'Reload the saved consent draft before publishing.' });
         return { draftId, expectedPublishedId: consentRevisionToken({ input, key: 'expectedPublishedId' }), config: parseConsentConfig({ value: state.draft.config, bannerModeRefusal }), previous: state.effective };
       },
-      describe: ({ prepared }) => ({ toolId: 'consent_publish_settings', errorCode: 'CONSENT', title: 'Publish this cookie consent policy?', details: [{ label: 'Configuration', value: prepared.config, previous: prepared.previous }], warning: publishWarning(prepared), confirmLabel: PUBLISH_POLICY_LABEL }),
+      describe: ({ prepared }) => ({ toolId: 'consent_publish_settings', errorCode: 'CONSENT', title: 'Publish this cookie consent policy?', details: [{ label: 'Configuration', value: prepared.config, previous: prepared.previous }], warning: publishWarning(prepared), confirmLabel: 'Publish policy' }),
       run: ({ ctx, prepared }) => service().publish({ principalId: ctx.principal.id, draftId: prepared.draftId, expectedPublishedId: prepared.expectedPublishedId, signal: ctx.signal }),
     }, { flag: 'published' }),
   } });

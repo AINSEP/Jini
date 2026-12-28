@@ -107,7 +107,7 @@ function toTrashToolView({ item, now, usernameByPrincipalId, daysRemaining }: { 
  */
 export const trashDerivedRisk: ReadonlyMap<string, AgentToolSideEffect> = new Map<string, AgentToolSideEffect>([
   // `TrashPort.list` is a single indexed read of the trash index. It touches no entity at all.
-  // Listing may repeat that read in batches.
+  // A visible page can use several of those reads.
   ["trash_list_items", "none"],
   // Clears the domain marker and drops the index row. Reversible by deleting the item again, so
   // `mutates-durable-state` rather than `deletes-durable-state`: nothing is removed.
@@ -119,15 +119,7 @@ interface TrashHandlerArgs {
   deps: TrashPackageToolDeps;
 }
 
-/**
- * One page of the Trash, filtered to the kinds this principal could restore.
- *
- * The filter runs AFTER the page is fetched rather than as a narrowed `entityTypes` argument,
- * so a page can come back short. That is the honest shape: `nextCursor` still points at the
- * next row in the real keyset, and hiding rows by shrinking the query would make the cursor
- * skip rows the caller IS allowed to see when their permissions change mid-scan.
- * Uses the same scan as the admin route, which advances past a fully hidden page.
- */
+/** Lists the Trash using the same visibility-aware keyset scan as the admin route. */
 const trashListItemsHandler = ({ deps }: TrashHandlerArgs): ToolHandler => async (ctx) => {
   const input = ctx.input === undefined ? {} : requireInputRecord({ input: ctx.input });
   await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: deps.authorize }), workspaceId: deps.workspaceId, principalId: ctx.principal.id, permission: deps.trashPolicy.readPermission });

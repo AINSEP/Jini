@@ -23,6 +23,18 @@ export type TrashVisibilityFilter = (input: {
 }) => Promise<readonly TrashItem[]>;
 
 /** Advance over hidden storage pages while retaining the original keyset and per-row policy.
+ *
+ * Each underlying read still follows the original visibility and keyset contract:
+ *
+ * One page of the Trash, filtered to the kinds this principal could restore.
+ *
+ * The filter runs AFTER the page is fetched rather than as a narrowed `entityTypes` argument,
+ * so a page can come back short. That is the honest shape: `nextCursor` still points at the
+ * next row in the real keyset, and hiding rows by shrinking the query would make the cursor
+ * skip rows the caller IS allowed to see when their permissions change mid-scan.
+ *
+ * The shared listing advances further when every row on a full storage page was hidden.
+ *
  * @complexity O(n) over rows scanned, with storage and authorization work batched per page. */
 export async function listVisibleTrashPage(
   { trash, query, principalId, filterVisible }: {

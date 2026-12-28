@@ -3,9 +3,9 @@ import { ToolInputError, type AccessApprovalDescription, type ApprovalReceipt, t
 import type { ChatDeleteSurfaceDeps, HumanConfirmSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import type { HumanConfirmSpec, HumanConfirmAlternative } from "@jini-ai/core/contracts/site/human-confirm";
 import type { UIResource } from "@jini-ai/core/contracts/site/protocol-mcp-ui";
-import type { RunApprovalWaitPayload } from '@jini-ai/protocol';
+import type { RunApprovalEvidence } from '@jini-ai/protocol';
 import { approvedWithSchedule } from "../routines/action-gate.js";
-import { recordRunApprovalTiming } from "../run-approval-timing.js";
+import { recordRunApprovalEvidence, recordRunApprovalTiming } from "../run-approval-timing.js";
 import { askOnce, classifyConfirmationAnswer, type ConfirmationOutcome } from "../surface-exchanges.js";
 
 /** Keep the lease (signal, run, principal) but make its retry a no-op, so a late answer restores nothing. */
@@ -129,15 +129,15 @@ export async function requireAccessApprover({ surfaces, principalId, toolId, acc
 function recordConfirmationPolicy({ ctx, toolId, scheduled }: {
   ctx: ToolExecutionContext; toolId: string; scheduled: boolean;
 }): void {
-  recordRunApprovalTiming(ctx.run, {
-    id: `policy:${ctx.executionId}`, pending: false,
+  recordRunApprovalEvidence(ctx.run, {
+    id: `policy:${ctx.executionId}`,
     evidence: { toolId, executionId: ctx.executionId, phase: 'policy', outcome: scheduled ? 'scheduled' : 'required' },
   });
 }
 
 function confirmationReceiptEvidence({ receipt, toolId, executionId }: {
   receipt: ApprovalReceipt; toolId: string; executionId: string;
-}): NonNullable<RunApprovalWaitPayload['evidence']> {
+}): RunApprovalEvidence {
   const coordinates = { toolId, executionId };
   switch (receipt.kind) {
     case 'open': return { ...coordinates, phase: 'card', outcome: 'emitted' };
@@ -161,8 +161,10 @@ function openConfirmation({ ctx, surfaces, spec, emitSurface }: { ctx: ToolExecu
     singleAnswer: true,
     onApprovalReceipt(input, options) {
       const { receipt } = input;
-      recordRunApprovalTiming(ctx.run, {
-        id: `exchange:${receipt.exchangeId}`, pending: receipt.kind === 'open',
+      const id = `exchange:${receipt.exchangeId}`;
+      recordRunApprovalTiming(ctx.run, { id, pending: receipt.kind === 'open' });
+      recordRunApprovalEvidence(ctx.run, {
+        id,
         evidence: confirmationReceiptEvidence({ receipt, toolId, executionId: ctx.executionId }),
       });
       // The exchange catches rejected observer promises without delaying the answer.
