@@ -174,16 +174,24 @@ export function approvalRows(
 
 type ApprovalRow = SurfaceDetail & { approvalKind?: 'header' | 'body' };
 
+/** Plain text the default rendering would cut behind "Show more" stays whole on an approval card. */
+function proseKind(detail: SurfaceDetail): 'body' | undefined {
+  const { value, format } = detail;
+  if (typeof value !== 'string' || (format !== undefined && format !== 'text')) return undefined;
+  if (value.length <= 400 && value.split(/\r\n|\r|\n/).length <= 8) return undefined;
+  return codeKind({ value, path: detail.label }) === undefined ? 'body' : undefined;
+}
+
 /** Match by the original path even when schema titles are translated. Host summaries can
  * mention a value in passing or fold it inside another row, so only whole rows count here. */
 export function confirmationRows({ details, input }: {
   details: readonly SurfaceDetail[]; input: SurfaceDetail | undefined;
 }): ApprovalRow[] {
-  if (!input) return [...details];
   const rows: ApprovalRow[] = details.map(detail => {
-    const kind = approvalArgumentKind({ path: detail.label });
+    const kind = (input ? approvalArgumentKind({ path: detail.label }) : undefined) ?? proseKind(detail);
     return kind ? { ...detail, approvalKind: kind } : { ...detail };
   });
+  if (!input) return rows;
   // Generic approvals carry the redacted input and schema labels together.
   // Federated rows already use the argument paths as labels.
   if (!input.labels) return rows;
