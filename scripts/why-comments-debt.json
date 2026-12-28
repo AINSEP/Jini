@@ -3852,6 +3852,14 @@
     {
       "id": "2c491ef39a9a",
       "reason": "A bare terminal registration still denies access. The replacement documents that hosts can now bind the shared user preference as well as supply a policy."
+    },
+    {
+      "id": "16d0b08376cf",
+      "reason": "Obsolete: every agent's model now round-trips through a per-agent map row. The replacement comment describes the map, the selected agent's scalar row and hosts without the map keys."
+    },
+    {
+      "id": "55c6239bb263",
+      "reason": "Obsolete: reasoning effort no longer uses one scalar for the selected agent only. The replacement comment describes its map and scalar rows and keeps the no-selected-agent guard."
     }
   ]
 }
