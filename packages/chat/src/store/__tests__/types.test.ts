@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { expect, it } from 'vitest';
@@ -16,7 +16,8 @@ it('old eight-method fakes compile and every factory accepts host extra tables b
    'kysely':[join(root,'../db/node_modules/kysely/dist/index.d.ts')],
   };
   writeFileSync(join(dir,'tsconfig.json'),JSON.stringify({extends:join(root,'tsconfig.json'),compilerOptions:{noEmit:true,types:[],paths},include:[join(root,'src/store/__tests__/types.fixture.ts')],exclude:[]}));
-  const result=spawnSync(process.execPath,[require.resolve('typescript/bin/tsc'),'-p',join(dir,'tsconfig.json')],{encoding:'utf8'});
+  const tsrs=join(dirname(require.resolve('tsrs/package.json')),'bin/tsrs');
+  const result=spawnSync(process.execPath,[tsrs,'-p',join(dir,'tsconfig.json')],{encoding:'utf8'});
   expect(result.stdout+result.stderr).toBe('');expect(result.status).toBe(0);
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
