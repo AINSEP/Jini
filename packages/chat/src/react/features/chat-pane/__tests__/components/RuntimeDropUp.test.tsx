@@ -135,3 +135,19 @@ describe('RuntimeDropUp footer', () => {
     expect(screen.getByRole('menu', { name: 'Model' })).toBeInTheDocument();
   });
 });
+
+describe('RuntimeDropUp Tab', () => {
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  it('returns focus to the trigger without consuming the key, so the page tabs on from there', () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(rect(400));
+    render(<RuntimeDropUp {...props} />);
+    const trigger = screen.getByRole('button', { name: 'Model: GPT-5.6-Terra' });
+    fireEvent.click(trigger);
+    const tab = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+    fireEvent(screen.getByRole('menuitemradio', { name: 'GPT-5.6-Terra' }), tab);
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    expect(tab.defaultPrevented).toBe(false);
+    expect(trigger).toHaveFocus();
+  });
+});

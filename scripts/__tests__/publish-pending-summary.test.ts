@@ -21,7 +21,7 @@ vi.mock('../lib/pack-jini-packages.js', async importOriginal => ({
   discoverJiniPackages: release.registry,
 }));
 import { publishOrder } from '../lib/pack-jini-packages.js';
-import { formatPublishError, main, publicationLevels } from '../publish-pending.js';
+import { formatPublishError, main, uploadDependencies } from '../publish-pending.js';
 
 let scratch: string; let summary: string;
 const argv = process.argv;
@@ -168,15 +168,18 @@ it('includes the error name, message and stack in the release log', () => {
   expect(output).toMatch(/\n\s+at .*publish-pending-summary\.test\.ts/);
 });
 
-it('groups independent packages and respects dependencies, optional dependencies and peers', () => {
+it('orders uploads by dependencies, optional dependencies and peers, leaving independent packages free', () => {
   const registry = new Map([
     ['top', { dir: scratch, pkg: { peerDependencies: { middle: '*' } } }],
     ['middle', { dir: scratch, pkg: { dependencies: { base: '*' }, optionalDependencies: { extra: '*' } } }],
     ['base', { dir: scratch, pkg: {} }],
     ['extra', { dir: scratch, pkg: {} }],
   ]);
-  expect(publicationLevels(registry, [...registry.keys()])).toEqual([['base', 'extra'], ['middle'], ['top']]);
-  expect(publicationLevels(registry, ['top', 'base'])).toEqual([['base'], ['top']]);
+  expect(Object.fromEntries(uploadDependencies(registry, [...registry.keys()]))).toEqual({
+    top: ['middle'], middle: ['base', 'extra'], base: [], extra: [],
+  });
+  // `middle` is not being uploaded, so `top` still follows what `middle` needs.
+  expect(Object.fromEntries(uploadDependencies(registry, ['top', 'base']))).toEqual({ top: ['base'], base: [] });
 });
 
 it.each([1, 2])('recovers from %i failed uploads without repeating successful uploads', async failures => {
@@ -212,7 +215,7 @@ it.each([1, 2])('recovers from %i failed uploads without repeating successful up
   release.upload.mockImplementation((_cmd, args) => {
     expect(release.check).toHaveBeenCalled();
     const id = readFileSync(args[1], 'utf8');
-    if (id === 'last') expect([...published].sort()).toEqual(roots);
+    if (id === 'last') expect(published).toContain('a');
     const fail = id === 'b' && attempts.filter(attempt => attempt === id).length < failures;
     attempts.push(id);
     peak = Math.max(peak, ++active);
@@ -231,10 +234,12 @@ it.each([1, 2])('recovers from %i failed uploads without repeating successful up
   if (failures === 2) {
     await expect(main()).rejects.toThrow('npm publish failed');
     expect(active).toBe(0);
-    expect(attempts).not.toContain('last');
+    // `last` needs only `a`, so the failure of `b` does not hold it back.
+    expect(attempts).toContain('last');
     const stopped = readFileSync(summary, 'utf8');
     expect(stopped).toContain('`@jini-ai/a@1.0.1` | published');
-    expect(stopped).toContain('`@jini-ai/last@1.0.1` | unconfirmed: release stopped');
+    expect(stopped).toContain('`@jini-ai/last@1.0.1` | published');
+    expect(stopped).toContain('`@jini-ai/b@1.0.1` | failed: upload');
     await main();
     expect(readFileSync(summary, 'utf8')).toContain('skipped: already on npm');
   } else {
@@ -251,7 +256,9 @@ it('orders both payload distributions before publishing their catalog', () => {
   const providers = '@jini-ai/provider-plugins';
   const registry = new Map([catalog, agents, providers].map(name => [name, { dir: scratch, pkg: { name } }]));
   expect(publishOrder({ registry, names: [catalog] })).toEqual([agents, providers, catalog]);
-  expect(publicationLevels(registry, [catalog, agents, providers])).toEqual([[agents, providers], [catalog]]);
+  expect(Object.fromEntries(uploadDependencies(registry, [catalog, agents, providers]))).toEqual({
+    [catalog]: [agents, providers], [agents]: [], [providers]: [],
+  });
 });
 
 function registryVersion(value: unknown) {
@@ -294,22 +301,24 @@ function fakeUpload(error?: { code?: string; summary?: string }) {
   return child;
 }
 
-it('waits for the exact selected dependency version before issuing the dependent upload', async () => {
+it('uploads a dependent without waiting for npm to show its dependency, then confirms both', async () => {
   const { base, consumer } = fixtureRelease({ packedDependencyOnly: true });
   const events: string[] = [];
-  let reads = 0;
+  const reads = new Map<string, number>();
   release.registryView.mockImplementation((_cmd, [, spec]) => {
     if (spec.endsWith('@latest')) return registryVersion({ versions: ['1.0.0'] });
-    expect(spec).toBe(`${base}@1.0.1`);
-    events.push('registry');
-    return registryVersion(++reads === 3 ? '1.0.1' : undefined);
+    events.push(`read ${spec}`);
+    reads.set(spec, (reads.get(spec) ?? 0) + 1);
+    // The last upload of the release is waited for like any other.
+    return registryVersion(spec === `${base}@1.0.1` || reads.get(spec) === 3 ? '1.0.1' : undefined);
   });
   release.upload.mockImplementation((_cmd, args) => {
     events.push(readFileSync(args[1], 'utf8'));
     return fakeUpload();
   });
   await main();
-  expect(events).toEqual([base, 'registry', 'registry', 'registry', consumer]);
+  expect(events).toEqual([base, consumer, `read ${base}@1.0.1`, ...Array<string>(3).fill(`read ${consumer}@1.0.1`)]);
+  expect(readFileSync(summary, 'utf8')).toContain(`${consumer}@1.0.1\` | published`);
 });
 
 it('waits several minutes, with capped pauses, for a version it has just published', async () => {
@@ -331,14 +340,16 @@ it('waits several minutes, with capped pauses, for a version it has just publish
 });
 
 it('gives up after ten minutes and names every published version npm does not show', async () => {
-  const { base, other } = fixtureRelease({ secondDependency: true });
+  const { base, other, consumer } = fixtureRelease({ secondDependency: true });
   release.registryView.mockImplementation((_cmd, [, spec]) =>
     registryVersion(spec.endsWith('@latest') ? { versions: ['1.0.0'] } : undefined));
   const message = await main().then(() => '', (error: Error) => error.message);
   expect(message).toContain(`${base}@1.0.1`);
   expect(message).toContain(`${other}@1.0.1`);
+  expect(message).toContain(`${consumer}@1.0.1`);
   expect(message).toContain('after 10 minutes. The publish itself went through, so a rerun is safe');
-  expect(release.upload).toHaveBeenCalledTimes(2);
+  expect(release.upload).toHaveBeenCalledTimes(3);
+  expect(readFileSync(summary, 'utf8')).toContain(`${consumer}@1.0.1\` | not confirmed`);
   expect(slept().reduce((total, ms) => total + ms, 0)).toBe(10 * 60_000);
   // Both are read in every round, on one shared deadline.
   const reads = (name: string) => release.registryView.mock.calls.filter(([, args]) => args[1] === `${name}@1.0.1`).length;
@@ -364,8 +375,10 @@ const spawnTimeout = () => ({ status: null, stderr: '', error: Object.assign(new
 it('asks again after a lookup times out or the registry fails briefly', async () => {
   const { base, consumer } = fixtureRelease();
   const answers = [spawnTimeout(), npmError('E503'), registryVersion('1.0.1')];
-  release.registryView.mockImplementation((_cmd, [, spec]) =>
-    spec.endsWith('@latest') ? registryVersion({ versions: ['1.0.0'] }) : answers.shift());
+  release.registryView.mockImplementation((_cmd, [, spec]) => {
+    if (spec.endsWith('@latest')) return registryVersion({ versions: ['1.0.0'] });
+    return spec === `${base}@1.0.1` ? answers.shift() : registryVersion('1.0.1');
+  });
   const uploads: string[] = [];
   release.upload.mockImplementation((_cmd, args) => {
     uploads.push(readFileSync(args[1], 'utf8'));
@@ -382,14 +395,16 @@ it('stops at once on a registry error that asking again cannot fix', async () =>
     spec.endsWith('@latest') ? registryVersion({ versions: ['1.0.0'] }) : npmError('E403'));
   await expect(main()).rejects.toThrow('Could not read npm publication metadata');
   expect(slept()).toEqual([]);
-  expect(release.upload).toHaveBeenCalledTimes(1);
+  expect(release.upload).toHaveBeenCalledTimes(2);
+  expect(readFileSync(summary, 'utf8')).toContain('consumer@1.0.1` | not confirmed');
 });
 
 it('names the registry error for a version whose last lookup failed, and only for that one', async () => {
-  const { base, other } = fixtureRelease({ secondDependency: true });
+  const { base, other, consumer } = fixtureRelease({ secondDependency: true });
   let otherReads = 0;
   release.registryView.mockImplementation((_cmd, [, spec]) => {
     if (spec.endsWith('@latest')) return registryVersion({ versions: ['1.0.0'] });
+    if (spec === `${consumer}@1.0.1`) return registryVersion('1.0.1');
     if (spec === `${other}@1.0.1` && ++otherReads > 1) return registryVersion(undefined);
     return npmError('E503');
   });
@@ -405,6 +420,7 @@ it.each([undefined, '1.0.0'])('preflights a required dependency excluded by the 
   process.argv.push('--only', consumer);
   release.registryView.mockImplementation((_cmd, [, spec]) => {
     if (spec.endsWith('@latest')) return registryVersion({ versions: ['1.0.0'] });
+    if (spec === `${consumer}@1.0.1`) return registryVersion('1.0.1');
     expect(spec).toBe(`${base}@^1.0.0`);
     return registryVersion(version);
   });
@@ -449,12 +465,99 @@ it.each(['match', 'visible after failure', 'different integrity', 'different ver
   },
 );
 
+/** A chain `base` -> `middle` -> `top`, with `free` and `onFree` beside it. */
+function chainRelease() {
+  const names = ['base', 'middle', 'top', 'free', 'on-free'].map(short => `@jini-ai/${short}`) as [string, string, string, string, string];
+  const [base, middle, top, free, onFree] = names;
+  const needs: Record<string, string> = { [middle]: base, [top]: middle, [onFree]: free };
+  const manifest = (name: string) => ({ name, version: '1.0.1', ...(needs[name] ? { dependencies: { [needs[name]!]: '^1.0.1' } } : {}) });
+  vi.stubEnv('TMPDIR', scratch);
+  release.registry.mockReturnValue(new Map(names.map(name => [name, { dir: name, pkg: manifest(name) }])));
+  release.pack.mockImplementation((cmd, args, options) => {
+    if (cmd === 'pnpm') return writeFileSync(join(args[2], 'packed.tgz'), options.cwd);
+    if (cmd === 'tar' && args[0] === '-xzOf') return JSON.stringify(manifest(readFileSync(args[1], 'utf8')));
+    if (cmd === 'tar' && args[0] === '-tzf') return 'package/package.json';
+    throw new Error('Unexpected command');
+  });
+  return { base, middle, top, free, onFree };
+}
+
+it('holds back only what depends on a failed upload, names it all, and confirms the rest', async () => {
+  const { base, middle, top, free, onFree } = chainRelease();
+  const uploads: string[] = [];
+  release.upload.mockImplementation((_cmd, args) => {
+    const name = readFileSync(args[1], 'utf8');
+    uploads.push(name);
+    return fakeUpload(name === base ? { code: 'E403', summary: 'Permission denied' } : undefined);
+  });
+  release.registryView.mockImplementation((_cmd, [, spec]) => {
+    if (spec.endsWith('@latest')) return registryVersion({ versions: ['1.0.0'] });
+    return registryVersion(spec === `${base}@1.0.1` ? undefined : '1.0.1');
+  });
+
+  const message = await main().then(() => '', (error: Error) => error.message);
+
+  expect(uploads.sort()).toEqual([base, base, free, onFree].sort());
+  expect(message.split('\n')).toEqual([
+    `${base}@1.0.1: npm publish failed (1)`,
+    `${middle}@1.0.1: held back, needs ${base}@1.0.1, which was not uploaded`,
+    `${top}@1.0.1: held back, needs ${middle}@1.0.1, which was not uploaded`,
+  ]);
+  const notes = readFileSync(summary, 'utf8');
+  expect(notes).toContain(`${base}@1.0.1\` | failed: upload`);
+  expect(notes).toContain(`${middle}@1.0.1\` | held back`);
+  expect(notes).toContain(`${top}@1.0.1\` | held back`);
+  expect(notes).toContain(`${free}@1.0.1\` | published`);
+  expect(notes).toContain(`${onFree}@1.0.1\` | published`);
+});
+
+it('finishes a partial release on a rerun while accepted versions are still not visible', async () => {
+  const { base, middle, top, free, onFree } = chainRelease();
+  const start = Date.now();
+  const earlier = [base, free, onFree];
+  const integrity = (name: string) => `sha512-${createHash('sha512').update(name).digest('base64')}`;
+  release.upload.mockImplementation((_cmd, args) => fakeUpload(
+    earlier.includes(readFileSync(args[1], 'utf8')) ? { code: 'EPUBLISHCONFLICT' } : undefined,
+  ));
+  release.registryView.mockImplementation((_cmd, [, spec]) => {
+    if (spec.endsWith('@latest')) return registryVersion({ versions: ['1.0.0'] });
+    const name = spec.slice(0, spec.lastIndexOf('@'));
+    if (Date.now() - start < 3 * 60_000) return registryVersion(undefined);
+    return registryVersion(earlier.includes(name) ? { version: '1.0.1', 'dist.integrity': integrity(name) } : '1.0.1');
+  });
+
+  await main();
+
+  const notes = readFileSync(summary, 'utf8');
+  for (const name of earlier) expect(notes).toContain(`${name}@1.0.1\` | skipped: matching version already on npm`);
+  for (const name of [middle, top]) expect(notes).toContain(`${name}@1.0.1\` | published`);
+});
+
+it('fails for a different archive under an existing version while still confirming the others', async () => {
+  const { base, middle, free } = chainRelease();
+  release.upload.mockImplementation((_cmd, args) => fakeUpload(
+    readFileSync(args[1], 'utf8') === base ? { code: 'EPUBLISHCONFLICT' } : undefined,
+  ));
+  release.registryView.mockImplementation((_cmd, [, spec]) => {
+    if (spec.endsWith('@latest')) return registryVersion({ versions: ['1.0.0'] });
+    return registryVersion(spec === `${base}@1.0.1` ? { version: '1.0.1', 'dist.integrity': 'sha512-different' } : '1.0.1');
+  });
+
+  await expect(main()).rejects.toThrow(`${base}@1.0.1: duplicate publication does not match`);
+
+  const notes = readFileSync(summary, 'utf8');
+  expect(notes).toContain(`${base}@1.0.1\` | failed: npm holds a different archive`);
+  expect(notes).toContain(`${middle}@1.0.1\` | published`);
+  expect(notes).toContain(`${free}@1.0.1\` | published`);
+});
+
 it('stages check-only archives without making them eligible for upload', async () => {
   const { base, consumer } = fixtureRelease();
   vi.stubEnv('RELEASE_ARCHIVES', scratch);
   vi.stubEnv('GITHUB_REF_TYPE', 'branch');
   vi.stubEnv('PACKAGES', base);
-  release.registryView.mockReturnValue(registryVersion({ versions: ['1.0.0'] }));
+  release.registryView.mockImplementation((_cmd, [, spec]) =>
+    registryVersion(spec.endsWith('@latest') ? { versions: ['1.0.0'] } : '1.0.1'));
   const pack = release.pack.getMockImplementation()!;
   release.pack.mockImplementation((cmd, args, options) => {
     if (cmd !== 'npm') return pack(cmd, args, options);

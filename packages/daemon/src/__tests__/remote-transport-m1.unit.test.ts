@@ -123,3 +123,19 @@ it('keeps record ids only from a peer the caller says is authenticated', () => {
     expect(JSON.stringify(parseToolExecutionLine({ text }, { authenticatedPeer: true }))).toContain('row-1');
   }
 });
+
+it('logs a surface the local emitter rejects and still returns the settled result', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const t = transport({ reply: (request, response) => {
+    request.emit('response', response);
+    response.emit('data', '{"type":"surface","emission":{"channel":"a2ui","payload":{"prompt":"private words"}}}\n');
+    response.emit('data', '{"type":"result","result":{"executionId":"remote","status":"completed","output":"saved"}}\n');
+    response.emit('end');
+  } });
+  const emitSurface = async () => { throw new TypeError('private words'); };
+  expect(await t.executor.execute(input, { emitSurface })).toEqual({ executionId: 'remote', status: 'completed', output: 'saved' });
+  expect(warn).toHaveBeenCalledTimes(1);
+  expect(JSON.stringify(warn.mock.calls)).toContain('could not deliver a remote tool surface: TypeError');
+  expect(JSON.stringify(warn.mock.calls)).not.toContain('private words');
+  warn.mockRestore();
+});
