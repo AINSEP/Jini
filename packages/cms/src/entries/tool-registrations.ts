@@ -24,7 +24,7 @@ import { entriesAgentToolCatalog, entryVisibilityActions } from "./agent-tools.j
 import { EntryFieldValidationError } from "./errors.js";
 import type { EntryListPort } from "./list.js";
 import type { EntryRecord, EntryStatus } from "./types.js";
-import { createEntry, publishEntry, unpublishEntry, updateEntry, type ContentTypeLookupPort, type EntryRepoPort } from "./write-service.js";
+import { createEntry, publishEntry, unpublishEntry, updateEntry, type BeforeEntryWrite, type ContentTypeLookupPort, type EntryRepoPort } from "./write-service.js";
 import { toKernelOutbox } from "../core/kernel-outbox.js";
 
 const CATALOG_BY_ID = indexCatalogById({ catalog: entriesAgentToolCatalog });
@@ -48,6 +48,7 @@ export interface EntriesToolDeps {
   outbox: OutboxPort;
   entryRepo: EntryRepoPort & EntryListPort;
   contentTypeRepo: ContentTypeLookupPort;
+  beforeWrite?: BeforeEntryWrite;
 }
 
 /**
@@ -85,6 +86,7 @@ function isEntriesShapeRejection({ error }: { error: unknown }): boolean {
 export function entriesDeps(routeDeps: EntriesToolDeps) {
   return {
     entryRepo: routeDeps.entryRepo,
+    beforeWrite: routeDeps.beforeWrite,
     contentTypeRepo: routeDeps.contentTypeRepo,
     clock: routeDeps.clock,
     ids: routeDeps.idGen,

@@ -158,7 +158,13 @@ export type BeforeEntryWrite = (input: {
   proposed: Readonly<EntryRecord>;
   operation: EntryRevisionInput["op"];
   principalId: string;
-}) => Promise<void>;
+}) => Promise<ForbiddenError | EntryFieldValidationError | void>;
+
+class EntryPolicyRefusal extends Error {
+  constructor(readonly refusal: ForbiddenError | EntryFieldValidationError) {
+    super(refusal.message, { cause: refusal });
+  }
+}
 
 /**
  * The body of every entry write's transaction: run host policy, save the row, append its revision, then the optional
@@ -183,7 +189,14 @@ async function persistEntryWrite(
 ): Promise<void> {
   const { deps, current, entry, op, input, recordedAt } = required;
   // Apply host policy inside the transaction before writing any row or revision.
-  await deps.beforeWrite?.({ current, proposed: entry, operation: op, principalId: input.actorId });
+  if (deps.beforeWrite) {
+    // Policy receives copies so nested edits cannot bypass entry validation.
+    const refusal = await deps.beforeWrite({
+      current: structuredClone(current), proposed: structuredClone(entry), operation: op, principalId: input.actorId,
+    });
+    // Throw inside the transaction to roll back any policy-side effects on refusal.
+    if (refusal) throw new EntryPolicyRefusal(refusal);
+  }
   const { saveOptions, onWritten } = optional;
   await (saveOptions ? deps.entryRepo.save(entry, saveOptions) : deps.entryRepo.save(entry));
   await deps.entryRepo.appendRevision({
@@ -258,7 +271,11 @@ export async function createEntry(required: CreateEntryRequired): Promise<Result
   const now = kernelNowIso({ clock: deps.clock });
   const entry = buildEntry({ input: { ...input, id: deps.ids.newId(), status: "draft", publishedAt: null }, existing: null, now });
 
-  await deps.entryRepo.transaction({ fn: () => persistEntryWrite({ deps, current: null, entry, op: "create", input, recordedAt: now }, { onWritten: deps.onWritten }) });
+  const failed = await runEntryWrite(deps.entryRepo, () =>
+    persistEntryWrite({ deps, current: null, entry, op: "create", input, recordedAt: now }, { onWritten: deps.onWritten }),
+  );
+  // Keep a policy refusal on the same typed response path as other validation errors.
+  if (failed) return { ok: false, error: failed };
 
   await deps.outbox.enqueue({ name: "entry.created", payload: { workspaceId: input.workspaceId, entryId: entry.id, type: input.type, slug: input.slug }, actor });
 
@@ -272,8 +289,8 @@ interface EntryWriteDeps {
   authorize: AuthorizeFn;
   outbox: OutboxPort;
   watermark?: WatermarkPort;
-  /** Throw a domain error to refuse a proposed write. Scope any policy reads to the proposed workspace. */
-  beforeWrite?: BeforeEntryWrite;
+  /** Return a domain error to refuse a proposed write. Scope policy reads to the proposed workspace. */
+  beforeWrite?: BeforeEntryWrite | undefined;
   /** Optional side effect after save/revision/watermark, inside the write's transaction: failure
    * rolls back the write. Create, update and import invoke it; publish/unpublish leave fields and
    * body unchanged and do not re-extract references. */
@@ -285,7 +302,7 @@ interface EntryWriteDeps {
  * find the entry -> find its owning type -> reject ONLY if that type is `tombstone`
  * (`deprecated` blocks nothing here, unlike `createEntry`'s rule) -> `expectedVersion` must equal the
  * version read. That check alone is not enough: the save's compare-and-set inside the write's
- * transaction ({@link runVersionedWrite}) also checks it, because a check on this read let two writers
+ * transaction ({@link runEntryWrite}) also checks it, because a check on this read let two writers
  * that read the same version both land (wm S3). Nor is the compare-and-set alone: the caller's record
  * is built from THIS read, so a basis that differs from it could match a version another writer lands
  * after the read and overwrite that writer with a record built from the older row.
@@ -322,16 +339,18 @@ async function resolveExistingEntryForTransition(
 }
 
 /**
- * Runs a versioned write's transaction; a compare-and-set loss thrown by `save` inside it becomes
+ * Runs the write transaction. A policy refusal or a compare-and-set loss thrown by `save` becomes
  * the returned error (the callers return it as `{ ok: false }`, so HTTP routes keep their Result
  * path). The transaction rolls the whole write back, so a loss leaves no revision or watermark.
  * @throws whatever else the transaction throws.
  */
-async function runVersionedWrite(entryRepo: EntryRepoPort, fn: () => Promise<void>): Promise<VersionConflictError | null> {
+async function runEntryWrite(entryRepo: EntryRepoPort, fn: () => Promise<void>): Promise<ForbiddenError | EntryFieldValidationError | VersionConflictError | null> {
   try {
     await entryRepo.transaction({ fn });
     return null;
   } catch (error) {
+    // Expected policy and version refusals stay on the existing Result-based response path.
+    if (error instanceof EntryPolicyRefusal) return error.refusal;
     if (error instanceof VersionConflictError) return error;
     throw error;
   }
@@ -395,7 +414,7 @@ export async function updateEntry(required: UpdateEntryRequired, optional: { sig
     version: current.version + 1,
   };
 
-  const conflict = await runVersionedWrite(deps.entryRepo, () => {
+  const conflict = await runEntryWrite(deps.entryRepo, () => {
     optional.signal?.throwIfAborted();
     return persistEntryWrite({ deps, current, entry: updated, op: "update", input, recordedAt: now }, { saveOptions: { expectedVersion: input.expectedVersion }, onWritten: deps.onWritten });
   },
@@ -492,7 +511,7 @@ export async function importEntry(required: ImportEntryRequired): Promise<Result
   const now = kernelNowIso({ clock: deps.clock });
   const entry = buildEntry({ input, existing, now });
 
-  const conflict = await runVersionedWrite(deps.entryRepo, () =>
+  const conflict = await runEntryWrite(deps.entryRepo, () =>
     persistEntryWrite(
       { deps, current: existing, entry, op: existing ? "update" : "create", input, recordedAt: now },
       { saveOptions: { expectedVersion: input.expectedVersion ?? null }, onWritten: deps.onWritten },
@@ -615,7 +634,7 @@ async function transitionEntryStatus(
   };
 
   // No `onWritten`: a status flip changes neither `fieldsJson` nor `bodyJson`, so there is nothing to re-extract.
-  const conflict = await runVersionedWrite(deps.entryRepo, () =>
+  const conflict = await runEntryWrite(deps.entryRepo, () =>
     persistEntryWrite({ deps, current, entry: updated, op: target.op, input, recordedAt: now }, { saveOptions: { expectedVersion: input.expectedVersion } }),
   );
   if (conflict) return { ok: false, error: conflict };
