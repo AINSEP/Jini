@@ -3,7 +3,7 @@ import { requireInputRecord, requireString, redactSecrets, ToolInputError, type 
 import { adaptLegacyAuthorize } from '@jini-ai/core';
 import type { ChatDeleteSurfaceDeps } from '@jini-ai/core/contracts/site/daemon-surface-exchanges';
 import type { ExternalMcpAccessSnapshot, ExternalMcpServerRecord, SaveExternalMcpServerInput } from '@jini-ai/core/contracts/hosted-mcp';
-import { firstUnlistedWriteIndex } from '../core/tool-grants.js';
+import { carriedWriteGrants, firstUnlistedWriteIndex } from '../core/tool-grants.js';
 import { EXTERNAL_MCP_MANAGE_PERMISSION } from './agent-tools.js';
 import { EXTERNAL_MCP_SAVE_TOOL_ID } from './save-form.js';
 import { optionalStringField } from './save-input.js';
@@ -56,14 +56,6 @@ function addedGrantNames(proposed: readonly string[], previous: readonly string[
   if (previous.includes("*")) return [];
   const existing = new Set(previous);
   return proposed.filter(name => !existing.has(name));
-}
-
-/** A saved write "*" means every allowed tool may write. When the caller narrows the allowed list
- * without restating the write list, the carried write grant narrows with it instead of leaving a
- * pair the write-subset rule refuses.
- * @complexity O(a+w) in bounded tool lists; no effects. */
-export function carriedWriteGrants({ allowed, saved }: { allowed: readonly string[]; saved: readonly string[] }, _optional = {}): readonly string[] {
-  return saved.includes("*") && !allowed.includes("*") ? allowed : saved;
 }
 
 /** New permissions must name tools actually advertised by this exact admitted endpoint.

@@ -1,7 +1,7 @@
 import { requireString, ToolInputError } from '@jini-ai/core';
 import type { UUID } from '@jini-ai/core/primitives';
 import { readExternalMcpOAuthFields, type SaveExternalMcpServerInput } from '@jini-ai/core/contracts/hosted-mcp';
-import { carriedWriteGrants } from './access-review.js';
+import { carriedWriteGrants } from '../core/tool-grants.js';
 import { mergeExternalMcpSavePrefill, type ExternalMcpSaveInput } from './save-form.js';
 import { SAVE_MODEL_OPTIONAL_FIELDS } from './save-schema.js';
 import type { ExternalMcpToolDeps } from './tool-registrations.js';
