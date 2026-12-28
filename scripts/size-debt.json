@@ -60,7 +60,7 @@
     "function": "createBuiltInFeatures",
     "line": 231,
     "rule": "max-lines-per-function",
-    "value": 339
+    "value": 331
   },
   {
     "file": "packages/ui/src/features/memory/react/components/MemoryList.tsx",
