@@ -1,3 +1,17 @@
+## 0.7.62
+
+- The activity line's clock no longer restarts at zero when a turn learns its run id, or when its stream pauses and resumes.
+
+- Approval cards label arguments with the schema title or a readable name, never the raw argument name. Core adds `approvalArgumentLabel`.
+
+- Chat settings hides the Approval cards tab when the host connects no store for it, instead of showing disabled switches. Pass `approvalCards` to show the tab.
+
+- Chat text redaction masks long letters-only and hyphenated values again after `password:`, and after `session:`, `token:`, `key:` and `secret:` when they stand alone. Short ordinary words stay readable. Log, error and export redaction are unchanged.
+
+- Server log buffers take `redact`, `decode` and `maxMessageLength` and can be subscribed to; log files take `redact`; `readLogFileEntries` and `readStructuredLogRecord` are added. New: `createJsonConsoleLogger`, `createLocalIncidentReporter`, `createForwardingIncidentReporter`, `asyncRoute`, `addNullable`, `allowedOriginsFor`, `toAgentPluginToolId`, `confirmationChoiceInterrupt`, `createConfirmationDelivery`, `parseWhyCommentsDiff` and the lost-comment helpers. `extractPostPlainText` takes `maxChars` and `spacing`; `planMessageFork` takes `limits` and `buildForkSeed` a `sourceHref`. Defaults are unchanged.
+
+- The server run finalizer takes new host options: `resumeFromCursor`, `writeAttempts`, `reporter`, `keepLaunchedForLiveSuccessor` and `runTiming`. Each defaults to the earlier behavior. `RunLogPort.warn` can also report `write-retry`.
+
 ## 0.7.59
 
 - Translate the "Continuing…" line under a reply whose interrupted run is resuming.

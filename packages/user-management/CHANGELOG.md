@@ -1,3 +1,7 @@
+## 0.7.62
+
+- Faster module loading: the large `exports` maps now use wildcard patterns. The same subpaths resolve to the same files, and private modules stay unimportable. Tools that enumerate `exports` keys directly will now see patterns.
+
 ## 0.7.59
 
 - Creating or importing a newsletter subscription now says when the mail provider refused the confirmation message (`delivered: false` / `undelivered`, with the provider's error code).

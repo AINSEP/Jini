@@ -1,5 +1,13 @@
 # @jini-ai/http-kit
 
+## 0.7.62
+
+- Server log buffers take `redact`, `decode` and `maxMessageLength` and can be subscribed to; log files take `redact`; `readLogFileEntries` and `readStructuredLogRecord` are added. New: `createJsonConsoleLogger`, `createLocalIncidentReporter`, `createForwardingIncidentReporter`, `asyncRoute`, `addNullable`, `allowedOriginsFor`, `toAgentPluginToolId`, `confirmationChoiceInterrupt`, `createConfirmationDelivery`, `parseWhyCommentsDiff` and the lost-comment helpers. `extractPostPlainText` takes `maxChars` and `spacing`; `planMessageFork` takes `limits` and `buildForkSeed` a `sourceHref`. Defaults are unchanged.
+
+- Local access takes new host options: `requireLoopbackPeer`, `refuseOriginPaths`, `caseInsensitiveAuthority`, `credentialExemptRoutes`, `jsonBodyPolicy.exemptRoutes` and `requiredRoutes`, `refusalCodes` and `refusalBody`, and exports `hasLocalAccessShellCookie`. Defaults are unchanged. Two refusal codes are added: `ORIGIN_FORBIDDEN` and `PEER_NOT_LOOPBACK`.
+
+- Drain a large server-sent event backlog in linear time.
+
 ## 0.7.58
 
 - Opt in to build-manifest caching and negotiated precompressed copies when serving an admitted file with `sendFileResponse`. HTML and files without a matching build hash use `no-store`.
