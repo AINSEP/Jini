@@ -1,4 +1,5 @@
-import { MemberInvitation } from '../../../react/members/MemberInvitation.js';
+import { MemberInvitation } from '../../../shared/MemberInvitation.js';
+import { describePeopleError } from '../../people.rules.js';
 import { Suspense } from 'react';
 import { Notice, Spinner, Button } from '@jini-ai/ui-kit/react';
 import type { MembersPageProps } from '../hooks/MembersScope.hooks.js';
@@ -14,6 +15,6 @@ export default function MembersPage({ useMembersPage = useMembersPage_, ...props
   if (v.state.error) return <Notice tone="danger">{v.state.error}<Button onPress={v.retry}>Retry</Button></Notice>;
   if (!v.view || !v.state.members) return <Spinner label={m.loading}/>;
   return <MembersViewContext.Provider value={v.view}><div className="page"><header><p>People</p><h1>{m.title}</h1><p>{m.description}</p></header>
-    {v.canManage ? <MemberInvitation send={v.view.controller.sendInvitation} t={translate} /> : <Notice>{m.readOnly}</Notice>}<Suspense fallback={<Spinner label={m.loading}/>}>{v.content}</Suspense><MembersConfirmation/>
+    {v.canManage ? <MemberInvitation send={v.view.controller.sendInvitation} describeError={describePeopleError} t={translate} /> : <Notice>{m.readOnly}</Notice>}<Suspense fallback={<Spinner label={m.loading}/>}>{v.content}</Suspense><MembersConfirmation/>
   </div></MembersViewContext.Provider>;
 }

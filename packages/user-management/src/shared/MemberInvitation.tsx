@@ -1,11 +1,11 @@
 import { useRef, useState, type FormEvent } from 'react';
 import type { Translate } from '@jini-ai/core/text';
-import { describeMembersError } from './rules.js';
 
 type InviteResult = { delivered: boolean };
 
-export function MemberInvitation({ send, t }: {
+export function MemberInvitation({ send, describeError, t }: {
   send: (input: { email: string }) => Promise<InviteResult>;
+  describeError: (input: { error: unknown; fallback: string }) => string;
   t: Translate;
 }) {
   const [email, setEmail] = useState('');
@@ -30,7 +30,7 @@ export function MemberInvitation({ send, t }: {
       setEmail('');
       setStatus({ text: t('Invitation sent.'), failed: false });
     } catch (error) {
-      setStatus({ text: describeMembersError({ error, fallback: t('The invitation could not be sent.'), translate: t }), failed: true });
+      setStatus({ text: describeError({ error, fallback: t('The invitation could not be sent.') }), failed: true });
     } finally {
       sending.current = false;
       setPending(false);
