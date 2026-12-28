@@ -6,7 +6,23 @@ import { redactSecretShapes } from "./core/secrets-only.js";
 
 export type LogInput = Parameters<ConsoleTeeBuffer["append"]>[0];
 
+/** The text masking a buffer or file applies; `redactLogText` unless the host passes its own. */
+export type LogRedactor = (required: { text: string }) => string;
+
+/** What a decoder read out of one captured line. */
+export interface DecodedLogLine {
+  readonly message: string;
+  readonly event?: string;
+  readonly errorCode?: string | null;
+}
+
+/** Reads a structured line back into fields. `undefined` keeps the line as it is. */
+export type LogDecoder = (required: { level: LogInput["level"]; message: string }) => DecodedLogLine | undefined;
+
 export interface LogEntry extends LogInput {
+  /** Set by a buffer's `decode` option. */
+  readonly event?: string;
+  readonly errorCode?: string | null;
   /** Process-local sequence within this buffer. */
   readonly seq: number;
   readonly at: string;
@@ -17,6 +33,17 @@ export interface LogBufferOptions {
   /** Cap on the combined UTF-8 JSONL representation, including record metadata and delimiters. */
   readonly maxBytes?: number;
   readonly now?: () => Date;
+  /** Replaces the default masking of source, message and ids. It must mask secrets itself. */
+  readonly redact?: LogRedactor;
+  /** Applied to each line; the decoded message is masked again, since escaping can hide a secret. */
+  readonly decode?: LogDecoder;
+  /** Longer messages are cut and say how much was left out. Unlimited by default. */
+  readonly maxMessageLength?: number;
+}
+
+export interface SubscribableLogBuffer extends LogBuffer {
+  /** Called with each new (redacted) entry; returns unsubscribe. A throwing listener is ignored. */
+  subscribe(required: { listener: (entry: LogEntry) => void }): () => void;
 }
 
 export interface LogBuffer {
@@ -62,9 +89,14 @@ export function logMetadataOf(
   return result;
 }
 
-export function redactLogInput(input: LogInput): LogInput {
+export function redactLogInput(input: LogInput, redact: (text: string) => string = redactLogText): LogInput {
   const { level, source, message } = input;
-  return { level, source: redactLogText(source), message: redactLogText(message), ...logMetadataOf(input, redactLogText) };
+  return { level, source: redact(source), message: redact(message), ...logMetadataOf(input, redact) };
+}
+
+function capMessage(message: string, maxLength: number | undefined): string {
+  if (maxLength === undefined || message.length <= maxLength) return message;
+  return `${message.slice(0, maxLength)}… [truncated ${message.length - maxLength} chars]`;
 }
 
 export interface EncodedLogEntry {
@@ -125,10 +157,13 @@ export function fitLogEntry<T extends LogEntry & { readonly fields?: unknown }>(
 
 /** The console tee can pass a record it has redacted straight to both destinations. */
 export function createLogBufferCapture({
-  maxEntries = 2_000, maxBytes = 2_000_000, now = () => new Date(),
+  maxEntries = 2_000, maxBytes = 2_000_000, now = () => new Date(), redact, decode, maxMessageLength,
 }: LogBufferOptions = {}) {
   validateLogLimit("maxEntries", maxEntries);
   validateLogLimit("maxBytes", maxBytes);
+  if (maxMessageLength !== undefined) validateLogLimit("maxMessageLength", maxMessageLength);
+  const mask = redact ? (text: string) => redact({ text }) : redactLogText;
+  const listeners = new Set<(entry: LogEntry) => void>();
   const slots: ({ entry: LogEntry; bytes: number } | undefined)[] = [];
   let head = 0;
   let count = 0;
@@ -149,16 +184,43 @@ export function createLogBufferCapture({
     if (cut) cuts += 1;
   }
 
-  /** `entry` is whole even when the buffer keeps it cut: another destination may have room. */
-  function appendRedacted(input: LogInput): { entry: LogEntry } {
-    const entry = Object.freeze({ seq: ++seq, at: now().toISOString(), ...input });
+  function decoded(input: LogInput): LogInput & Pick<LogEntry, "event" | "errorCode"> {
+    const line = decode?.({ level: input.level, message: input.message });
+    if (!line) return input;
+    const { event, errorCode, message } = line;
+    return {
+      ...input, message: mask(message),
+      ...(event === undefined ? {} : { event: mask(event) }),
+      ...(errorCode === undefined ? {} : { errorCode }),
+    };
+  }
+
+  function store(input: LogInput & Pick<LogEntry, "event" | "errorCode">): { entry: LogEntry } {
+    const entry = Object.freeze({ seq: ++seq, at: now().toISOString(), ...input, message: capMessage(input.message, maxMessageLength) });
     const fitted = fitLogEntry(entry, maxBytes);
     if (fitted !== undefined) keep(fitted);
+    for (const listener of listeners) {
+      // A broken subscriber must not break the append.
+      try { listener(entry); } catch { /* ignored */ }
+    }
     return { entry };
   }
 
-  const buffer: LogBuffer = {
-    append: input => appendRedacted(redactLogInput(input)).entry,
+  /** `entry` is whole even when the buffer keeps it cut: another destination may have room. */
+  function appendRedacted(input: LogInput): { entry: LogEntry } {
+    return store(decoded(input));
+  }
+
+  const buffer: SubscribableLogBuffer = {
+    // Decode before masking: a masked line may no longer parse.
+    append: input => {
+      const line = decoded(input);
+      return store({ ...line, ...redactLogInput(line, mask) }).entry;
+    },
+    subscribe({ listener }) {
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
+    },
     entries: () => Array.from({ length: count }, (_, index) => slots[(head + index) % maxEntries]!.entry),
     cutCount: () => cuts,
   };
@@ -166,6 +228,6 @@ export function createLogBufferCapture({
 }
 
 /** Creates an in-memory ring with fixed entry and byte caps. */
-export function createLogBuffer(options: LogBufferOptions = {}): LogBuffer {
+export function createLogBuffer(options: LogBufferOptions = {}): SubscribableLogBuffer {
   return createLogBufferCapture(options).buffer;
 }

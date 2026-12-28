@@ -16,7 +16,7 @@ export { listToolIdsHiddenForScope, type ScopeHiddenToolsRequired } from './scop
 export { readPluginMaturity, readProviderPluginLink, readInstalledAgentPluginIdentity, UNTESTED_PLUGIN_GUIDANCE, type PluginMaturity } from './identity.js';
 export {
   loadInstalledAgentPluginToolSources, agentPluginToolDerivedRisk, createAgentPluginToolGate, buildAgentPluginToolRegistrations,
-  registerInstalledAgentPluginTools,
+  registerInstalledAgentPluginTools, toAgentPluginToolId,
   type AgentPluginSkillDetail, type AgentPluginToolSource, type AgentPluginToolIdentity, type AgentPluginToolGate,
 } from './skill-tool.js';
 export { listInstalledAgentPluginSkills, type InstalledAgentPluginSkill } from './list-skills.js';

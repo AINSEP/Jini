@@ -93,6 +93,16 @@ export interface AssistantRunFinalizer {
   activeCount(): number;
 }
 
+/** The host options that default to off or to the earlier behavior. */
+function optionalBehavior({ options }: { options: AssistantRunFinalizerOptions }) {
+  return {
+    writeAttempts: Math.max(1, Math.trunc(options.writeAttempts ?? 1)),
+    resumeFromCursor: options.resumeFromCursor ?? false,
+    runTiming: options.runTiming ?? true,
+    keepLaunchedForLiveSuccessor: options.keepLaunchedForLiveSuccessor ?? false,
+  };
+}
+
 function recoverySettings({ options }: { options: AssistantRunFinalizerOptions }, _optional = {}) {
   return { reconnectDelayMs: options.reconnectDelayMs ?? 2_000, maxReconnects: Math.max(0, options.maxReconnects ?? 30),
     resolutionTimeoutMs: options.resolutionTimeoutMs ?? 120_000, statusTimeoutMs: options.statusTimeoutMs ?? 5_000 };
@@ -226,12 +236,9 @@ async function recoverAtBoot({ recovery, message }: { recovery: DurableRecovery 
 async function endAttempt({ registry, watch }: { registry: Registry; watch: Watch }, _optional = {}): Promise<void> {
   const { runId } = watch;
   stopWatch({ watch });
-  forgetLaunch({ registry, watch });
+  forgetLaunched({ registry, watch });
   try {
-    // Preserve a successor's pin on the same client, but release an old client's
-    // credentials when a replacement watch uses a different daemon client.
-    const successor = registry.active.get(runId)?.watch;
-    if (successor === watch || successor?.daemon !== watch.daemon) watch.daemon.release?.({ runId, principalId: watch.principalId }, {});
+    releaseDaemonPin({ registry, watch });
     await registry.onAttemptEnded({ runId });
   }
   catch (error) {
@@ -244,24 +251,19 @@ async function endAttempt({ registry, watch }: { registry: Registry; watch: Watc
   }
 }
 
-function forgetLaunch({ registry, watch }: { registry: Registry; watch: Watch }): void {
+function forgetLaunched({ registry, watch }: { registry: Registry; watch: Watch }): void {
   const live = registry.active.get(watch.runId)?.watch;
   // A live successor still needs the memory that this engine launched the attempt, so that its
   // probe and cancel reach the daemon that holds it, not the previous one.
   if (!registry.keepLaunchedForLiveSuccessor || !live || live === watch) registry.attemptEnded({ runId: watch.runId });
 }
 
-function streamSettings(options: AssistantRunFinalizerOptions) {
-  return { resumeFromCursor: options.resumeFromCursor ?? false, runTiming: options.runTiming ?? true };
-}
-
-/** The host's end-of-watch callbacks, read at call time so later composition can install them. */
-function hostCallbacks(options: AssistantRunFinalizerOptions): Pick<Registry, "onBecameIdle" | "onAttemptEnded" | "keepLaunchedForLiveSuccessor"> {
-  return {
-    onBecameIdle: () => options.onBecameIdle?.(),
-    onAttemptEnded: ({ runId }) => options.onAttemptEnded?.({ runId }),
-    keepLaunchedForLiveSuccessor: options.keepLaunchedForLiveSuccessor ?? false,
-  };
+function releaseDaemonPin({ registry, watch }: { registry: Registry; watch: Watch }): void {
+  const { runId } = watch;
+  // Preserve a successor's pin on the same client, but release an old client's
+  // credentials when a replacement watch uses a different daemon client.
+  const successor = registry.active.get(runId)?.watch;
+  if (successor === watch || successor?.daemon !== watch.daemon) watch.daemon.release?.({ runId, principalId: watch.principalId }, {});
 }
 
 function forgetWatch({ registry, watch }: { registry: Registry; watch: Watch }): void {
@@ -300,6 +302,7 @@ export function createAssistantRunFinalizer(options: AssistantRunFinalizerOption
   const log = options.log ?? consoleRunLog;
   const now = options.now ?? Date.now;
   const settings = recoverySettings({ options });
+  const behavior = optionalBehavior({ options });
   const timers = options.scheduler ?? defaultTimers;
   const active: Registry["active"] = new Map();
   const durable = options.ledger.durable;
@@ -319,20 +322,21 @@ export function createAssistantRunFinalizer(options: AssistantRunFinalizerOption
   });
   const handOff: HandOffPorts = {
     ledger: options.ledger, now, timers, reconnectDelayMs: settings.reconnectDelayMs, recovery, savedWorkNotice: options.savedWorkNotice,
-    writeAttempts: Math.max(1, Math.trunc(options.writeAttempts ?? 1)), log,
+    writeAttempts: behavior.writeAttempts, log,
   };
   const follower = createFollower({
     stream: createStreamReader({
       checkpointer, translateRunFrame: options.translateRunFrame,
-      ...streamSettings(options),
+      resumeFromCursor: behavior.resumeFromCursor, runTiming: behavior.runTiming,
     }), now, timers, settings, recoveryAvailable: recovery !== undefined,
     settle: ({ watch, status, events }) => settle({ ports: handOff, watch, status, events }),
     recoverWatch: ({ watch, trigger }) => recoverWatch({ ports: handOff, watch, trigger }),
     retainLive: ({ watch }) => retainLive({ recovery, watch }),
   });
   const registry: Registry = {
-    ...hostCallbacks(options),
-    active, tracker, follower, log, attemptEnded,
+    onBecameIdle: () => options.onBecameIdle?.(),
+    keepLaunchedForLiveSuccessor: behavior.keepLaunchedForLiveSuccessor,
+    active, tracker, follower, log, attemptEnded, onAttemptEnded: ({ runId }) => options.onAttemptEnded?.({ runId }),
   };
   const finalizer: AssistantRunFinalizer = {
     recover: async (required, optional) => recovery ? recovery.recover(required, optional) : "gone",
