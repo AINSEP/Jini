@@ -304,6 +304,12 @@ test('substituteHtmlEmbeds: a "media" marker\'s own tag/attrs survive even when 
   assert.equal(out, `<figure class="hero"><img src="/m/asset-1/x.jpg" alt=""></figure>`);
 });
 
+test("substituteHtmlEmbeds: a media container keeps its authored caption when attributes move", () => {
+  const html = `<figure autoplay data-embed-config='{"type":"media","id":"asset-1"}'><figcaption>Demo</figcaption></figure>`;
+  const out = substituteHtmlEmbeds(html, () => '<video src="/demo.mp4" autoplay></video>');
+  assert.equal(out, '<figure><figcaption>Demo</figcaption><video src="/demo.mp4" autoplay></video></figure>');
+});
+
 test('substituteHtmlEmbeds: a "media" marker authored DIRECTLY on a self-rendering tag (video/img/audio) falls back to whole-element replace — nesting the resolved tag inside an identical marker tag would not be meaningful, playable markup', () => {
   const html = `<video data-embed-config='{"type":"media","id":"asset-1"}'></video>`;
   const out = substituteHtmlEmbeds(html, () => `<video src="/m/asset-1/original" controls></video>`);
