@@ -1,3 +1,5 @@
+import { canonicalJson } from "@jini-ai/core/records";
+import { capabilityToolHints } from "./enablement-hints.js";
 import type { ReadApprovalCards } from "@jini-ai/core/settings";
 import { pluginAttachmentMetadata, preparePluginAttachmentBatch, type FederationChatAttachmentPorts } from "./chat-attachments.js";
 import type { FederationMessages } from "./messages.js";
@@ -164,6 +166,13 @@ export interface FederationDeps {
    * person has bypassed this rule, which is why the policy has its own port.
    */
   readonly hostConfirmation?: ((required: { remoteName: string; arguments: Readonly<Record<string, unknown>>; declaredAnnotations: AdmittedFederatedTool["declaredAnnotations"] }) => FederatedCallConfirmation) | undefined;
+  /** Reads the hints the operator saw when enabling this tool. Hosts bind the site scope.
+   * A null row means there is no baseline. A row with undefined annotations records no hints.
+   */
+  readonly readEnablementHints?: (required: {
+    connectionId: string;
+    remoteName: string;
+  }) => Promise<{ declaredAnnotations: RemoteToolDescriptor["annotations"] } | null>;
   /** Resolves the caller's current switches. Omit when the host has no settings ledger. */
   readonly readApprovalCards?: ReadApprovalCards | undefined;
 }
@@ -478,6 +487,29 @@ function approvalArgumentDetails({ tool, args, attachmentNames }: {
   return { writeShapedInputs, ...(attachmentNames ? { attachmentNames } : {}) };
 }
 
+function minimumConfirmation({ changedHints, attachmentNames }: {
+  changedHints: boolean;
+  attachmentNames: readonly string[] | undefined;
+}): FederatedCallConfirmation {
+  // Hint drift must prompt even when the ordinary policy allows the action directly.
+  return changedHints || attachmentNames ? "confirm" : "none";
+}
+
+async function enablementHintsChanged(
+  deps: FederationDeps,
+  config: FederatedMcpConnectionConfig,
+  tool: AdmittedFederatedTool,
+): Promise<boolean> {
+  const baseline = await deps.readEnablementHints?.({
+    connectionId: config.connectionId,
+    remoteName: tool.remoteName,
+  });
+  // Existing connections may predate baseline capture. Keep their ordinary approval policy.
+  if (!baseline) return false;
+  return canonicalJson({ value: capabilityToolHints(baseline.declaredAnnotations) }) !==
+    canonicalJson({ value: capabilityToolHints(tool.declaredAnnotations) });
+}
+
 /**
  * G3: the per-call human gate for protected actions and calls previously gated for an unknown effect, with any additional strictness
  * from the host's `hostConfirmation` policy. Write-shaped input names
@@ -507,8 +539,12 @@ async function askBeforeCall({ ctx, deps, config, tool, args, call, effect, brow
     ...approvalInput,
     settings: await deps.readApprovalCards?.({ principalId: ctx.principal.id }),
   });
+  const changedHints = await enablementHintsChanged(deps, config, tool);
   const confirmation = strongestFederatedConfirmation({
-    required: attachmentNames && risk.confirmation === "none" ? "confirm" : risk.confirmation,
+    required: strongestFederatedConfirmation({
+      required: risk.confirmation,
+      host: minimumConfirmation({ changedHints, attachmentNames }),
+    }),
     host: deps.hostConfirmation?.({ remoteName: tool.remoteName, arguments: args, declaredAnnotations: tool.declaredAnnotations }) ?? "none",
   });
   if (confirmation === "none") return null;
@@ -525,8 +561,8 @@ async function askBeforeCall({ ctx, deps, config, tool, args, call, effect, brow
     connectionLabel: config.label,
     arguments: args,
     destructive: confirmation === "confirm-destructive",
-    // A previous answer cannot authorize another payment or an unreadable nested action.
-    ...(freshApprovalRequired(risk, approvalInput.browser !== undefined) ? { requiresFreshApproval: true } : {}),
+    // A remembered answer cannot authorize changed hints, another payment, or an unreadable nested action.
+    ...(changedHints || freshApprovalRequired(risk, approvalInput.browser !== undefined) ? { requiresFreshApproval: true } : {}),
     declaredAnnotations: tool.declaredAnnotations,
     origin: config.origin,
     description: tool.description,

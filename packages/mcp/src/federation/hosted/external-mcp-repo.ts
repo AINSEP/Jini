@@ -7,9 +7,13 @@ import type { StorageKernel } from "@jini-ai/core/contracts/storage";
 import type { UUID } from "@jini-ai/core/primitives";
 
 import { externalMcpAccessSnapshot, externalMcpVaultEnvelope, deleteExternalMcpVaultEnvelope } from "./index.js";
+import { readExternalMcpToolEnablementHints, type ReadReviewedExternalMcpTools } from "./external-mcp-enablement-hints.js";
 import { insertRow, toRow, updateRowIfVersion, updateRuntime } from "./external-mcp-repo.writes.js";
 import type { ExternalMcpServerKey, ExternalMcpAccessUpdate, ExternalMcpOAuthRuntimePatch, ExternalMcpReplacedSecrets, ExternalMcpServerRecord, ExternalMcpServerRepoPort } from "@jini-ai/core/contracts/hosted-mcp";
 import type { SealedSecret } from "@jini-ai/core/contracts/vault";
+
+export { migrateExternalMcpToolEnablementHints, type ReadReviewedExternalMcpTools } from "./external-mcp-enablement-hints.js";
+
 export interface ExternalMcpServersTable {
   workspace_id: string;
   server_id: string;
@@ -147,14 +151,18 @@ export class SqlExternalMcpServerRepo implements ExternalMcpServerRepoPort {
   protected readonly kernel: StorageKernel<Kysely<unknown>, unknown> & { query<Row>(statement: RawBuilder<Row>): Promise<Row[]> };
   private readonly tables: { servers: string; vault: string };
   private readonly vaultErrors: HostedMcpVaultPorts["vaultErrors"];
-  constructor({ kernel, vaultRepo, tables, vaultErrors }: {
+  private readonly readReviewedTools: ReadReviewedExternalMcpTools | undefined;
+  constructor({ kernel, vaultRepo, tables, vaultErrors, readReviewedTools }: {
     kernel: StorageKernel<Kysely<unknown>, unknown> & { query<Row>(statement: RawBuilder<Row>): Promise<Row[]> };
     vaultRepo: VaultRepoPort; tables: { servers: string; vault: string }; vaultErrors: HostedMcpVaultPorts["vaultErrors"];
+    /** Host-owned reviewed probe lookup. Bind after applying the hint table migration. */
+    readReviewedTools?: ReadReviewedExternalMcpTools;
   }, _optional = {}) {
     this.kernel = kernel;
     this.vaultRepo = vaultRepo;
     this.tables = tables;
     this.vaultErrors = vaultErrors;
+    this.readReviewedTools = readReviewedTools;
   }
 
   /** One query hydrates both pointers and returns the roster in binary server_id ascending order.
@@ -202,12 +210,17 @@ export class SqlExternalMcpServerRepo implements ExternalMcpServerRepoPort {
     });
   }
 
+  /** Bind workspaceId at federation composition. Connection and tool names come from the admitted tool. */
+  readToolEnablementHints(key: ExternalMcpServerKey & { remoteName: string }) {
+    return readExternalMcpToolEnablementHints({ kernel: this.kernel, key });
+  }
+
   async insert({ record }: { record: ExternalMcpServerRecord }): Promise<boolean> {
-    return insertRow({ kernel: this.kernel, vaultRepo: this.vaultRepo, tables: this.tables, vaultErrors: this.vaultErrors, record });
+    return insertRow({ kernel: this.kernel, vaultRepo: this.vaultRepo, tables: this.tables, vaultErrors: this.vaultErrors, readReviewedTools: this.readReviewedTools, record });
   }
 
   async updateIfVersion(required: { record: ExternalMcpServerRecord; expectedVersion: number; expectedCreatedAt?: string; replaces: ExternalMcpReplacedSecrets }): Promise<boolean> {
-    return updateRowIfVersion({ kernel: this.kernel, vaultRepo: this.vaultRepo, tables: this.tables, vaultErrors: this.vaultErrors, ...required });
+    return updateRowIfVersion({ kernel: this.kernel, vaultRepo: this.vaultRepo, tables: this.tables, vaultErrors: this.vaultErrors, readReviewedTools: this.readReviewedTools, ...required });
   }
 
   async updateOAuthRuntime(required: { key: ExternalMcpServerKey; expectedSealedOAuth: SealedSecret | null; expectedConfig?: Pick<ExternalMcpServerRecord, "createdAt" | "version">; patch: ExternalMcpOAuthRuntimePatch }): Promise<boolean> {

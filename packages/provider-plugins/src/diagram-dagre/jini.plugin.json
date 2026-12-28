@@ -2,7 +2,7 @@
   "id": "diagram-dagre",
   "name": "Layered diagrams",
   "version": "0.6.20",
-  "sdkRange": "^0.1.0 || ^1.0.0",
+  "sdkRange": "^0.1.0 || ^0.2.0 || ^1.0.0",
   "engine": 1,
   "tier": "tier-3",
   "extensions": {

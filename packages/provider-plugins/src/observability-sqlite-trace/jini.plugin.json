@@ -2,7 +2,7 @@
   "id": "observability-sqlite-trace",
   "name": "SQLite trace",
   "version": "0.7.15",
-  "sdkRange": "^0.1.0 || ^1.0.0",
+  "sdkRange": "^0.1.0 || ^0.2.0 || ^1.0.0",
   "engine": 1,
   "tier": "tier-3",
   "extensions": {
