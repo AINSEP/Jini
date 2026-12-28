@@ -37,13 +37,15 @@ export function useRunActivity(
   }, [active]);
 
   if (!active) {
-    run.current = null;
+    // The run's clock start survives: a dropped stream can pause the line and bring the same run back.
     visible.current = null;
     return null;
   }
   const at = now();
   // A single run can pass through several signals, and can be reattached with a saved start time.
-  if (run.current === null || run.current.key !== runKey) run.current = { key: runKey, at };
+  // A queued turn has no run id yet; learning it is not a new run. Only a different id restarts the clock.
+  if (run.current === null || (run.current.key !== undefined && runKey !== undefined && run.current.key !== runKey)) run.current = { key: runKey, at };
+  run.current.key ??= runKey;
   if (visible.current?.count !== state.visibleCount) visible.current = { count: state.visibleCount, at };
   const seconds = Math.max(0, at - (startedAt ?? run.current.at)) / 1000;
   return describeRunActivity({ activity: state.activity, clock: { seconds, idleMs: at - visible.current.at }, t });
