@@ -322,7 +322,7 @@ async function savePost(
     if (trashedHolder) await releaseTrashedSlug({ repo: deps.repo, holder: trashedHolder });
     await persistUpdatedPost({ repo: deps.repo, post, expectedVersion: input.expectedVersion });
     await captureSlugChange({ lookup: deps.slugChangeCapture, existing, post, actor: input.actorId ?? SYSTEM_ACTOR_ID, postPublicPath: deps.postPublicPath });
-    const { id: revisionId, previousId: previousRevisionId } = await appendPostRevision({ repo: deps.repo, post, op: restoredFrom ? "restore" : "update", attribution: input }, { restoredFrom: restoredFrom ?? null });
+    const { id: revisionId, previousId: previousRevisionId } = await appendPostRevision({ repo: deps.repo, post, op: restoredFrom ? "restore" : "update", attribution: input }, restoredFrom === undefined ? {} : { restoredFrom });
     // Inside the transaction (2026-10-21): committing the edit without its event (a crash, a failed
     // enqueue) would push `updatedAt` past a pending go-live and lose that announcement for good.
     await enqueueContentWrite({ outbox: deps.outbox, post, actorId: input.actorId, source: input.analyticsSource, operation: "saved", actor: input.actor });
@@ -364,4 +364,23 @@ export async function restorePostDocumentRevision({ deps, input }: {
     status: current.status,
     slug: current.slug,
   } }, selected.id);
+}
+
+/** Read the rich-text portion of history without exposing internal snapshot metadata. */
+export async function listPostDocumentRevisions({ repo, workspaceId, id }: {
+  repo: PostRepoPort;
+  workspaceId: UUID;
+  id: UUID;
+}) {
+  const current = await repo.findById({ workspaceId, id });
+  // Match the editor boundary and exclude file-backed HTML from this document projection.
+  if (!isPublicPost(current) || isTrashed(current) || current.bodyFormat === "html") {
+    throw new PostNotFoundError("Document was not found");
+  }
+  const revisions = await repo.listRevisions({ workspaceId, postId: id });
+  return revisions
+    .filter(({ stateJson }) => stateJson.bodyFormat !== "html")
+    .map(({ id, seq, recordedAt, stateJson }) => ({
+      id, seq, recordedAt, document: { title: stateJson.title, bodyJson: stateJson.bodyJson },
+    }));
 }

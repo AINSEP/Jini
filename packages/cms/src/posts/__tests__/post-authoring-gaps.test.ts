@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { isDeepStrictEqual } from "node:util";
 import { expect, it, vi } from "vitest";
 import { createPost, type CreatePostInput, type PostAuthorAccountPort } from "../post-create.js";
-import { updatePost, type UpdatePostInput } from "../post-update.js";
+import { listPostDocumentRevisions, restorePostDocumentRevision, updatePost, type UpdatePostInput } from "../post-update.js";
 import { EMAIL_TEMPLATE_KIND, type PostRecord } from "../post.js";
 import { PostNotFoundError, PostValidationError, PostVersionConflictError } from "@jini-ai/cms/posts/post";
 import type { BeforeSaveHookPort } from "../post-before-save.js";
@@ -186,4 +186,30 @@ it("rolls the post and ledger back if a changed update cannot enqueue its event"
   await expect(updatePost({ deps: s.deps, input: updateInput })).rejects.toBe(failure);
   expect(await s.repo.findById(scope)).toEqual(original);
   expect(await s.repo.listRevisions({ workspaceId: WORKSPACE, postId: original.id })).toEqual([]);
+});
+
+it("restores an older document as a new revision and rejects a stale comparison", async () => {
+  const { deps, repo } = setup();
+  const seeded = await createPost({ deps, input: createInput });
+  const changed = await updatePost({ deps, input: {
+    ...updateInput, expectedVersion: seeded.post.version, slug: seeded.post.slug,
+    bodyJson: { type: "doc", content: [{ type: "paragraph" }] },
+  } });
+  const input = { ...scope, revisionId: seeded.revisionId, expectedVersion: changed.post.version };
+  const restored = await restorePostDocumentRevision({ deps, input });
+  expect(restored.post).toMatchObject({
+    title: seeded.post.title, bodyJson: seeded.post.bodyJson,
+    slug: changed.post.slug, version: changed.post.version + 1,
+  });
+  const revisions = await repo.listRevisions({ workspaceId: WORKSPACE, postId: scope.id });
+  expect(revisions).toHaveLength(3);
+  expect(revisions.find(({ id }) => id === restored.revisionId)).toMatchObject({
+    op: "restore", restoredFrom: seeded.revisionId,
+  });
+  const history = await listPostDocumentRevisions({ repo, ...scope });
+  expect(history.find(({ id }) => id === seeded.revisionId)).toEqual({
+    id: seeded.revisionId, seq: seeded.post.version, recordedAt: seeded.post.updatedAt,
+    document: { title: seeded.post.title, bodyJson: seeded.post.bodyJson },
+  });
+  await expect(restorePostDocumentRevision({ deps, input })).rejects.toBeInstanceOf(PostVersionConflictError);
 });
