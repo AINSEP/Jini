@@ -85,9 +85,31 @@
   font-weight: inherit;
 }
 .jini-obs .jini-obs-bar-row > .jini-obs-tabs > button[aria-selected='true'] { border-block-end-color: var(--jini-primary, currentColor); }
-.jini-obs-tabs--second { gap: 0.25rem; padding-block: 0.5rem; }
-.jini-obs-tabs--second > button { padding: 0.25rem 0.625rem; border-block-end: 0; border-radius: var(--jini-observability-radius); }
-.jini-obs .jini-obs-tabs--second > button[aria-selected='true'] { background: var(--jini-surface, color-mix(in srgb, currentColor 8%, transparent)); }
+/* The second row is one box only as wide as its segments, lined up with the content below it, and it
+ * scrolls inside itself when they do not fit. The text colour is mixed in so that the chosen segment
+ * stands out in light and dark themes alike. */
+.jini-obs .jini-obs-tabs.jini-obs-tabs--second {
+  box-sizing: border-box;
+  inline-size: fit-content;
+  max-inline-size: calc(100% - 1.5rem);
+  margin: 0.5rem 0.75rem;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  border: 1px solid var(--jini-observability-border);
+  border-radius: calc(var(--jini-observability-radius) + 0.25rem);
+  background: var(--jini-observability-back);
+  box-shadow: none;
+}
+.jini-obs .jini-obs-tabs.jini-obs-tabs--second > button {
+  margin: 0;
+  padding: 0.25rem 0.625rem;
+  border: 0;
+  border-radius: var(--jini-observability-radius);
+  background: none;
+  box-shadow: none;
+  font-weight: inherit;
+}
+.jini-obs .jini-obs-tabs.jini-obs-tabs--second > button[aria-selected='true'] { background: color-mix(in srgb, currentColor 14%, var(--jini-observability-back)); }
 
 .jini-obs-scroll { max-block-size: var(--jini-observability-table-height, 70vh); overflow: auto; }
 .jini-obs-table { inline-size: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
