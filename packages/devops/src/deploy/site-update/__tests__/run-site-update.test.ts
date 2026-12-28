@@ -322,3 +322,50 @@ describe('prepareSiteUpdate / finishPreparedSiteUpdate — restart hand-off', ()
     expect(result.steps.at(-2)).toEqual({ step: 'apply', status: 'failed', detail: 'ERR-FAKE-0000-0000-0001: The deploy failed.' });
   });
 });
+
+describe('runSiteUpdate preflight', () => {
+  it.each(['blocked', 'unavailable'] as const)('stops before backup when the check is %s', async status => {
+    const fake = setup();
+    const ports = { ...fake.ports, preflight: { check: async () => ({ status, reason: 'The checkpoint store is unavailable' }) } };
+    const result = await runSiteUpdate({ ports, plan, approval });
+
+    expect(result.outcome).toBe('blocked');
+    expect(result.steps.at(-1)).toEqual({
+      step: 'preflight', status: 'blocked', detail: 'The checkpoint store is unavailable.',
+    });
+    expect(fake.calls).toEqual([]);
+  });
+
+  it('passes the approved plan to preflight before making a backup', async () => {
+    const fake = setup();
+    const ports = {
+      ...fake.ports,
+      preflight: {
+        async check({ plan: candidate }: { plan: Readonly<SiteUpdatePlan> }) {
+          expect(candidate).toEqual(plan);
+          expect(fake.calls).toEqual([]);
+          return { status: 'passed' } as const;
+        },
+      },
+    };
+    const result = await runSiteUpdate({ ports, plan, approval });
+
+    expect(result.outcome).toBe('updated');
+    expect(result.steps.slice(0, 3).map(item => item.step)).toEqual(['approval', 'preflight', 'backup']);
+  });
+
+  it('stops when a preflight adapter throws and reports an incident reference', async () => {
+    const fake = setup();
+    const ports = {
+      ...fake.ports,
+      preflight: { check: async () => { throw new Error('private adapter diagnostics'); } },
+    };
+    const result = await runSiteUpdate({ ports, plan, approval });
+
+    expect(result).toMatchObject({
+      outcome: 'failed',
+      summary: 'ERR-FAKE-0000-0000-0001: Update preflight could not run.',
+    });
+    expect(fake.calls).toEqual([]);
+  });
+});
