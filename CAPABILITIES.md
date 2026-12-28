@@ -321,6 +321,9 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 |---|---|---|
 | `@jini-ai/agent-plugins/scheduler` | Scheduler plugin manifest and workspace tools. | asset |
 | `@jini-ai/agent-plugins/scheduler/*` | Scheduler handlers, page, skill and agent tool assets. | asset |
+| `@jini-ai/agent-plugins/meta-description/*` | Packaged metadata drafting skill. | asset |
+| `@jini-ai/agent-plugins/search-visibility` | Search visibility plugin manifest. | asset |
+| `@jini-ai/agent-plugins/search-visibility/*` | Citation reports, sitemap analysis, and entity graph tools. | asset |
 | `@jini-ai/agent-plugins/scheduler/notify/core` | Route deliveries and fill ahead-capable channels. | `createNotificationRouter`, `createChatChannel`, `createEmailChannel`, `createRemoteChannel` |
 | `@jini-ai/agent-plugins/scheduler/notify/macos` | Deliver and arm native macOS notifications using the host’s bundle identity. | `createMacOSChannel` |
 | `@jini-ai/core/contracts/site/notification-channel` | Portable contracts for native and remote notification channels. | `Notice`, `AheadNotice`, `NoticeSeverity`, `NotificationChannel` |

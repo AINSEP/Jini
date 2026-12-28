@@ -1,4 +1,4 @@
-import { getReviewedEnablementHints, writeEnablementHints } from "./external-mcp-enablement-hints.js";
+import { getReviewedEnablementHints, writeEnablementHints } from "./sql/external-mcp-enablement-hints.js";
 import type { SealedSecret } from "@jini-ai/core/contracts/vault";
 import type { UUID } from "@jini-ai/core/primitives";
 import type { VaultRepoPort } from "@jini-ai/core/contracts/vault";
