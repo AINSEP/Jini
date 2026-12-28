@@ -1,5 +1,8 @@
+import { createConsoleLogger } from '@jini-ai/core/primitives';
 import type { FileHandle } from 'node:fs/promises';
 import type { AgentPluginUploadFile, AgentPluginUploadFiles } from './http-upload.js';
+
+const logger = createConsoleLogger({ prefix: '[jini:plugin-upload]' });
 
 type OpenApprovedFile = (input: Parameters<AgentPluginUploadFiles['open']>[0]) => Promise<FileHandle>;
 
@@ -46,8 +49,9 @@ export function createNodePluginUploadFiles({ openApprovedFile }: { openApproved
         file = await openApprovedFile(input);
         input.signal.throwIfAborted();
         return await bindDescriptor(file);
-      } catch {
+      } catch (error) {
         // Filesystem errors may include local path details. Keep those on the host.
+        logger.warn({ message: 'An approved upload file could not be opened.' }, { error });
         await file?.close();
         input.signal.throwIfAborted();
         throw new Error('The approved upload file could not be opened.');

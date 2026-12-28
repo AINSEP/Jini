@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { observed } from '@jini-ai/core/errors/idioms';
 import { RoutineJobError, type RoutineJobHandler, type RoutineJobOutcome, type RoutineMatch } from './handlers.js';
 
 interface FeedWatchInput { url: string }
@@ -76,7 +77,7 @@ async function readWatch(input: FeedWatchInput, caller: AbortSignal, deps: FeedW
   const response = await deps.fetch({ url, signal });
   // Release unsuccessful responses without waiting for an unresponsive body.
   if (!response.ok) {
-    void response.body?.cancel().catch(() => undefined);
+    if (response.body) observed({ promise: response.body.cancel() });
     throw new RoutineJobError('FEED_RESPONSE', 'The feed could not be read.');
   }
   const text = await deps.readText({ response, signal }, { maxResponseBytes: 2_000_000, strictUtf8: true });

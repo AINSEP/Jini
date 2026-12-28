@@ -1,6 +1,9 @@
+import { createConsoleLogger } from '@jini-ai/core/primitives';
 import type { TrustedPluginPackage } from '../trusted-plugin-files.js';
 import type { AgentPluginToolModule, LoadedAgentPluginTool } from './definition.js';
 import type { AgentPluginToolDescriptor } from './manifest.js';
+
+const logger = createConsoleLogger({ prefix: '[jini:plugin-sandbox]' });
 
 /** A JSON tool call yielded by a sandboxed script. */
 export interface SandboxScriptCall {
@@ -53,8 +56,9 @@ export async function loadSandboxedReadTool({ plugin, descriptor }: {
   try {
     const source = await plugin.readPageText({ filename: descriptor.module });
     return { descriptor, pluginId: plugin.pluginId, module: createSandboxedModule(source, runScript) };
-  } catch {
+  } catch (error) {
     // Containment errors can include host filesystem details.
+    logger.warn({ message: 'A sandboxed tool file could not be read.' }, { error });
     return refusal('the sandboxed tool file could not be read');
   }
 }

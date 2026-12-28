@@ -46,9 +46,9 @@ function jsonMessage(value: unknown): string {
   let text: string | undefined;
   try {
     text = JSON.stringify(value ?? null);
-  } catch {
+  } catch (error) {
     // Tool output may be a host-only representation with no JSON equivalent.
-    throw new ToolScriptError('A tool returned a value that the script cannot read.');
+    throw new ToolScriptError('A tool returned a value that the script cannot read.', { cause: error });
   }
   // JSON.stringify may return undefined for an unsupported top-level value.
   if (text === undefined) throw new ToolScriptError('A tool returned a value that the script cannot read.');

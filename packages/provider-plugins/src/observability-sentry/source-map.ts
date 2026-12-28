@@ -1,4 +1,8 @@
+import { observed } from '@jini-ai/core/errors/idioms';
+import { createConsoleLogger } from '@jini-ai/core/primitives';
 import type { MonitoringSourceMap, MonitoringSourceMapAdapter } from '@jini-ai/core/contracts/observability-module';
+
+const logger = createConsoleLogger({ prefix: '[jini:sentry]' });
 
 const WEB_PATH_SEGMENTS: ReadonlySet<string> = new Set(['.', '..']);
 
@@ -50,11 +54,12 @@ export function createSentrySourceMapAdapter(required: SentrySourceMapOptions, _
           method: 'POST', redirect: 'error', signal: AbortSignal.timeout(30_000), body,
           headers: { authorization: `Bearer ${token}` },
         });
-      } catch {
+      } catch (error) {
         // Provider or transport errors may quote credentials, filenames or file content.
+        logger.warn({ message: 'A source map upload could not reach its provider.' }, { error });
         throw new Error('The source map upload could not be sent.');
       }
-      await response.body?.cancel().catch(() => {});
+      if (response.body) observed({ promise: response.body.cancel() });
       if (!response.ok) throw new Error(`The source map upload returned status ${response.status}.`);
     },
   };

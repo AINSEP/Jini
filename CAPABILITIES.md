@@ -1556,6 +1556,7 @@ connector-catalog · [README](packages/connectors/README.md)
 | `@jini-ai/agent-plugins/ffmpeg-transcode/adapter` | Run the local FFmpeg adapter | `createFfmpegMediaTranscoder` |
 | `@jini-ai/agent-plugins/spreadsheets/analysis` | Inspect worksheets and analyze granted spreadsheet attachments with the default Arquero recipe adapter. | `SheetAnalysis`, `createSpreadsheetEngine`, `createArqueroAnalysis` | node | Jini: Spreadsheets agent plugin |
 | `@jini-ai/agent-plugins/spreadsheets/sqlite` | Optional read-only SQLite SQL adapter for a selected worksheet with MCP result paging. | `createSqliteAnalysis` | node | Jini: Spreadsheets agent plugin |
+| `@jini-ai/agent-plugins/spreadsheets/duckdb` | Opt-in read-only DuckDB SQL adapter over one in-memory worksheet. | `createDuckDbAnalysis` | node | Jini: Spreadsheets agent plugin |
 | `@jini-ai/agent-plugins/lifecycle` | Install, activate and remove plugins. Register contributed providers. | `createAgentPluginLifecycle`, `createAgentPluginActivations`, `createAgentPluginLayout`, `defineProviderContribution`, `contributeProviders` |
 | `@jini-ai/agent-plugins/lifecycle/yauzl` | Read ZIP archives over a host-supplied yauzl module. Opt into original-name admission and bounded manifest reads. | `createYauzlAgentPluginArchiveReader`, `ArchiveBudget`, `ValidatedPluginArchive`, `AgentPluginArchiveAdmissionError` |
 | `@jini-ai/agent-plugins/site/install-upload` | Preview and publish uploaded agent plugins with optional strict archive admission. | `installUploadedAgentPlugin`, `previewUploadedAgentPlugin` |
@@ -1635,6 +1636,8 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | `jini/kuinetic` | Apply kUInetic animation effects | `@jini-ai/agent-plugins/kuinetic` |
 | `jini/langfuse` | Connect the Langfuse tracing provider | `@jini-ai/agent-plugins/langfuse` |
 | `jini/meilisearch` | Index public content for search (soon) | `@jini-ai/agent-plugins/meilisearch` |
+| `jini/meta-description` | Draft factual meta descriptions | `@jini-ai/agent-plugins/meta-description/*` |
+| `jini/search-visibility` | Site knowledge and search visibility tools | `@jini-ai/agent-plugins/search-visibility`, `@jini-ai/agent-plugins/search-visibility/*` |
 | `jini/netlify` | Preview and publish to Netlify (soon) | `@jini-ai/agent-plugins/netlify` |
 | `jini/observability` | Find out why an app is slow, failing or crashing from what it recorded | `@jini-ai/agent-plugins/observability` |
 | `jini/opentelemetry` | Export traces to an OpenTelemetry backend | `@jini-ai/agent-plugins/opentelemetry` |

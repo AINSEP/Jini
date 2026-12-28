@@ -288,7 +288,8 @@ export function guardSharedCapabilities(
   const { artifacts } = host;
   return {
     http: Object.freeze({
-      ...guardUpload({ gate: required.gate, upload: host.http.upload }),
+      // A tool that never touches HTTP still runs on a host that supplies no HTTP capability.
+      ...guardUpload({ gate: required.gate, upload: host.http?.upload }),
       fetch: guard((input: { readonly url: string }, options?: AgentPluginHttpOptions) => host.http.fetch(input, options)) }),
     limiter: Object.freeze({ check: guard((input: { readonly key: string }) => host.limiter.check(input)) }),
     ...(artifacts !== undefined && { artifacts: Object.freeze({ write: guard((input: ArtifactWriteInput) => artifacts.write(input)) }) }),

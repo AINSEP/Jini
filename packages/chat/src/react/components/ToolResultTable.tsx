@@ -1,4 +1,3 @@
-import { orFallbackSync } from '@jini-ai/core/errors/idioms';
 
 type Cell = string | number | boolean | null;
 type RecordRow = Record<string, Cell>;
@@ -38,7 +37,9 @@ function tableData(value: unknown, columns: string[] = []): TableData | undefine
 function readTable(text: string): ResultTable | undefined {
   // Both bare records and paginated query results can carry rows.
   if (!/^[{\[]/u.test(text.trimStart())) return undefined;
-  const value: unknown = orFallbackSync({ work: () => JSON.parse(text), fallback: null, step: 'Read tool result rows' });
+  let value: unknown;
+  // Text that only looks like JSON stays with the text renderer.
+  try { value = JSON.parse(text); } catch { return undefined; }
   if (Array.isArray(value)) {
     const data = tableData(value);
     return data && { ...data, wrapped: false, partial: false };

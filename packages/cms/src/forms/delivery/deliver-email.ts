@@ -1,6 +1,9 @@
+import { createConsoleLogger } from '@jini-ai/core/primitives';
 import type { MailerPort } from "@jini-ai/core/contracts/mail";
 import { FormDeliveryError } from "./errors.js";
 import type { FormDeliverySubmissionReader, FrozenFormEmailJob } from "./types.js";
+
+const logger = createConsoleLogger({ prefix: '[jini:form-email]' });
 
 export const FORM_EMAIL_CAPABILITY = "form-email";
 
@@ -25,8 +28,9 @@ export async function deliverFrozenFormEmail({ deps, workspaceId, job }: {
       idempotencyKey: job.idempotencyKey, workspaceId,
       sourceContext: { module: FORM_EMAIL_CAPABILITY, ref: job.submissionRef.formId },
     }, { purpose: "transactional", lane: "notification" });
-  } catch {
+  } catch (error) {
     // A thrown adapter may have submitted the message. Fail safely without copying its error.
+    logger.warn({ message: 'A form email transport failed with an unknown outcome.' }, { error });
     throw new FormDeliveryError({ code: "outcome-unknown", retryable: false, outcome: "unknown" });
   }
   if (!result.ok) throw asDeliveryError(result);

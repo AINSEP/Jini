@@ -21,8 +21,9 @@ function invalidGrant(): Response {
 function matchesChallenge(verifier: string, challenge: string): boolean {
   try {
     return deriveCodeChallenge({ codeVerifier: verifier }) === challenge;
-  } catch {
+  } catch (error) {
     // Invalid verifier syntax is reported to the client as a failed grant.
+    if (!(error instanceof Error)) throw error;
     return false;
   }
 }

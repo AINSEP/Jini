@@ -1,3 +1,4 @@
+import { createConsoleLogger } from '@jini-ai/core/primitives';
 import { chmod, lstat, mkdir, realpath, rm, rmdir } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { dirname, resolve } from 'node:path';
@@ -8,6 +9,8 @@ import { reserveAttachmentRecords, verifyClaimedAttachments, isUnclaimedOrClaime
 import { stagedPathsByAttachment } from './attachment-staging.js';
 import { formatByteLimit } from '@jini-ai/core/text';
 import { prepareAttachmentStorage, SIDECAR_DIRECTORY_NAME, attachmentSidecarFileName, writePersistedAttachment, type TimestampedAttachmentRecord } from './attachment-persistence.js';
+
+const logger = createConsoleLogger({ prefix: '[jini:attachments]' });
 
 const removeEmptyBatch = async (batchDirectory: string): Promise<void> => {
   try {
@@ -196,7 +199,10 @@ function createClaimObserver(observability: CreateDiskAttachmentStoreOptions['ob
         durationMs: Math.max(0, Date.now() - startedAt), outcome: 'accepted', failed: false,
         attributes: { 'attachment.count': count },
       });
-    } catch { /* An unavailable trace sink cannot undo a verified claim. */ }
+    } catch (error) {
+      // An unavailable trace sink cannot undo a verified claim.
+      logger.warn({ message: 'An accepted attachment could not be traced.' }, { error });
+    }
   };
 }
 
