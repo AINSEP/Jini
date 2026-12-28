@@ -1,6 +1,6 @@
 import type { JsonSchema } from './types.js';
 
-export type SchemaKind = 'text' | 'number' | 'boolean' | 'choice' | 'list' | 'object' | 'json';
+export type SchemaKind = 'text' | 'number' | 'mixed' | 'boolean' | 'choice' | 'list' | 'map' | 'object' | 'json';
 
 export interface SchemaShape {
   readonly kind: SchemaKind;
@@ -46,11 +46,23 @@ function isObjectSchema(schema: JsonSchema): boolean {
   return schema['type'] === 'object';
 }
 
+const NUMERIC: readonly unknown[] = ['number', 'integer'];
+
+/** A value that may be text or a number. */
+function isTextOrNumber(types: readonly unknown[]): boolean {
+  return types.length === 2 && types.includes('string') && types.some(type => NUMERIC.includes(type));
+}
+
 /** One non-null branch is drawn directly. One non-object branch beside object forms is drawn too. */
 function pickBranch(branches: readonly JsonSchema[]): Omit<Narrowed, 'nullable'> {
   if (branches.length === 1) return { schema: branches[0]!, objectForm: false };
   const plain = branches.filter(branch => !isObjectSchema(branch));
   if (plain.length === 1) return { schema: plain[0]!, objectForm: true };
+  const types = plain.map(branch => branch['type']);
+  // Each branch keeps its own limits: lengths apply to text, ranges to numbers.
+  if (isTextOrNumber(types) && plain.every(branch => !('enum' in branch) && !('const' in branch))) {
+    return { schema: { ...plain[0], ...plain[1], type: types }, objectForm: plain.length < branches.length };
+  }
   if (branches.every(branch => 'const' in branch)) return { schema: { enum: branches.map(branch => branch['const']) }, objectForm: false };
   return { schema: {}, objectForm: false };
 }
@@ -69,24 +81,30 @@ function narrowTypes(source: JsonSchema): Narrowed {
   }
   if (!Array.isArray(type)) return { schema: source, nullable: false, objectForm: false };
   const rest = type.filter(item => item !== 'null');
-  const schema = { ...source, type: rest.length === 1 ? rest[0] : undefined };
+  const several = isTextOrNumber(rest) ? rest : undefined;
+  const schema = { ...source, type: rest.length === 1 ? rest[0] : several };
   return { schema, nullable: rest.length < type.length, objectForm: false };
 }
 
 const SCALARS: Readonly<Record<string, SchemaKind>> = { string: 'text', number: 'number', integer: 'number', boolean: 'boolean' };
 
-/** Lists of values and of objects are drawn; a list of lists or of unknown items stays a JSON box. */
+/** Lists of values, objects and further lists are drawn; a list of unknown items stays a JSON box. */
 function listKind({ schema, root }: { schema: JsonSchema; root: JsonSchema }): SchemaKind {
   if (!isRecord(schema['items'])) return 'json';
   const item = readShape({ schema: schema['items'], root }).kind;
-  return item === 'list' || item === 'json' ? 'json' : 'list';
+  return item === 'json' ? 'json' : 'list';
 }
 
 function kindOf({ schema, root }: { schema: JsonSchema; root: JsonSchema }): SchemaKind {
   if (Array.isArray(schema['enum']) || 'const' in schema) return 'choice';
+  if (Array.isArray(schema['type'])) return isTextOrNumber(schema['type']) ? 'mixed' : 'json';
   const type = typeof schema['type'] === 'string' ? schema['type'] : '';
   if (type === 'array') return listKind({ schema, root });
-  if (type === 'object') return isRecord(schema['properties']) ? 'object' : 'json';
+  if (type === 'object') {
+    if (isRecord(schema['properties'])) return 'object';
+    // No named properties and others allowed: a free-form map.
+    return schema['additionalProperties'] === false ? 'json' : 'map';
+  }
   return SCALARS[type] ?? 'json';
 }
 
@@ -99,6 +117,12 @@ export function readShape({ schema, root }: { schema: unknown; root: JsonSchema 
   return { ...narrowed, source, kind: kindOf({ schema: narrowed.schema, root }) };
 }
 
+/** What one value of a map is drawn from. A map of anything offers text or a number; other values get a JSON box. */
+export function mapValueSchema(schema: JsonSchema): JsonSchema {
+  const values = schema['additionalProperties'];
+  return isRecord(values) && Object.keys(values).length ? values : { type: ['string', 'number'] };
+}
+
 export function choicesOf(schema: JsonSchema): readonly unknown[] {
   return Array.isArray(schema['enum']) ? schema['enum'] : [schema['const']];
 }
@@ -106,9 +130,11 @@ export function choicesOf(schema: JsonSchema): readonly unknown[] {
 const MATCHERS: Readonly<Record<SchemaKind, (value: unknown, schema: JsonSchema) => boolean>> = {
   text: value => typeof value === 'string',
   number: value => typeof value === 'number',
+  mixed: value => typeof value === 'string' || typeof value === 'number',
   boolean: value => typeof value === 'boolean',
   choice: (value, schema) => choicesOf(schema).includes(value),
   list: value => Array.isArray(value),
+  map: value => isRecord(value),
   object: value => isRecord(value),
   json: () => true,
 };

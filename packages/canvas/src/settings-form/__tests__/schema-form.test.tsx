@@ -98,6 +98,57 @@ describe('SchemaForm controls', () => {
     expect(hasUnparsedInput({ element: view.container })).toBe(false);
   });
 
+  it('draws a list of lists as nested rows', () => {
+    const view = mount(object({ grid: { type: 'array', items: { type: 'array', items: { type: 'number' } } } }), { grid: [[1]] });
+    fireEvent.change(screen.getByLabelText('grid row 1 row 1'), { target: { value: '2' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add row to grid row 1' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add row to grid' }));
+    expect(view.latest()).toEqual({ grid: [[2, 0], []] });
+    expect(view.container.querySelector('textarea')).toBeNull();
+  });
+
+  it('adds, renames, retypes and removes entries of a free-form map', () => {
+    const view = mount(object({ args: { type: 'object', additionalProperties: {} } }), { args: { city: 'Oslo', flag: true } });
+    expect(screen.getByLabelText('args flag').tagName).toBe('TEXTAREA');
+    fireEvent.change(screen.getByLabelText('args city'), { target: { value: 'Rome' } });
+    fireEvent.change(screen.getByLabelText('New name for args'), { target: { value: 'limit' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add entry to args' }));
+    fireEvent.change(screen.getByLabelText('args limit'), { target: { value: '5' } });
+    fireEvent.change(screen.getByLabelText('Type of args limit'), { target: { value: 'number' } });
+    expect(view.latest()).toEqual({ args: { city: 'Rome', flag: true, limit: 5 } });
+    expect(view.changed).toHaveBeenLastCalledWith(expect.anything(), { path: ['args'] });
+    const name = screen.getByLabelText('Name of args entry city');
+    fireEvent.change(name, { target: { value: 'limit' } });
+    fireEvent.blur(name);
+    expect(screen.getByRole('alert')).toHaveTextContent('Names must be filled in and different.');
+    expect(name).toHaveValue('city');
+    fireEvent.change(name, { target: { value: 'town' } });
+    fireEvent.keyDown(name, { key: 'Enter' });
+    fireEvent.click(screen.getByRole('button', { name: 'Remove flag from args' }));
+    expect(view.latest()).toEqual({ args: { town: 'Rome', limit: 5 } });
+  });
+
+  it('checks each map value against the value schema', () => {
+    const schema = object({ sizes: { type: 'object', additionalProperties: { type: 'number', minimum: 1 } } });
+    expect(schemaProblems({ schema, value: { sizes: { a: 0, b: 'x' } } }).map(problem => [problem.path.join('.'), problem.code]))
+      .toEqual([['sizes.a', 'minimum'], ['sizes.b', 'type']]);
+  });
+
+  it.each([
+    { type: ['string', 'number'] },
+    { anyOf: [{ type: 'string' }, { type: 'number' }, { type: 'object', properties: { path: { type: 'string' } } }] },
+  ])('lets a value be text or a number', property => {
+    const view = mount(object({ size: property }), { size: '42' });
+    expect(screen.getByLabelText('size')).toHaveValue('42');
+    fireEvent.change(screen.getByLabelText('Type of size'), { target: { value: 'number' } });
+    expect(view.latest()).toEqual({ size: 42 });
+    fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '' } });
+    expect(screen.getByRole('spinbutton')).toBeInTheDocument();
+    fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '7' } });
+    fireEvent.change(screen.getByLabelText('Type of size'), { target: { value: 'text' } });
+    expect(view.latest()).toEqual({ size: '7' });
+  });
+
   it('picks empty for a value that may be null', () => {
     const view = mount(object({ value: { type: ['number', 'null'] } }, ['value']), { value: 2 });
     fireEvent.click(screen.getByLabelText('No value for value'));

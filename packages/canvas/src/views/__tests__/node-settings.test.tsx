@@ -11,7 +11,7 @@ const propsSchema = z.object({
   kind: z.enum(['text', 'select']),
   options: z.array(z.string()).optional(),
   when: z.union([z.string(), z.object({ path: z.string() }).strict()]).optional(),
-  extra: z.record(z.unknown()).optional(),
+  extra: z.unknown().optional(),
 }).strict().superRefine((value, context) => {
   if (value.kind === 'select' && !value.options) {
     context.addIssue({ code: 'custom', path: ['options'], message: 'Options are required when kind is select' });

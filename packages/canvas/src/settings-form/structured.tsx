@@ -46,10 +46,10 @@ function useRowKeys(length: number) {
 }
 
 const BLANK: Readonly<Record<SchemaShape['kind'], unknown>> = {
-  text: '', number: 0, boolean: false, choice: undefined, list: [], object: {}, json: null,
+  text: '', number: 0, mixed: '', boolean: false, choice: undefined, list: [], map: {}, object: {}, json: null,
 };
 
-function newRow(shape: SchemaShape): unknown {
+export function newRow(shape: SchemaShape): unknown {
   const fallback = shape.schema['default'];
   if (fallback !== undefined) return fallback;
   if (shape.nullable) return null;

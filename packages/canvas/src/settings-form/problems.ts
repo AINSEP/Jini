@@ -10,8 +10,8 @@ interface Walk {
 }
 
 const TYPE_TEXT: Readonly<Record<SchemaKind, string>> = {
-  text: 'Enter text.', number: 'Enter a number.', boolean: 'Choose on or off.', choice: 'Choose one of the listed values.',
-  list: 'Enter a list.', object: 'Enter a group of values.', json: 'Enter a value.',
+  text: 'Enter text.', number: 'Enter a number.', mixed: 'Enter text or a number.', boolean: 'Choose on or off.', choice: 'Choose one of the listed values.',
+  list: 'Enter a list.', map: 'Enter a group of values.', object: 'Enter a group of values.', json: 'Enter a value.',
 };
 
 type Rule = readonly [keyword: string, fails: (size: number, limit: number) => boolean, code: string, text: string];
@@ -65,6 +65,12 @@ function visitChildren(walk: Walk, { value, shape, path }: { value: unknown; sha
   if (shape.kind === 'list') {
     (value as readonly unknown[]).forEach((item, index) =>
       visit(walk, { value: item, schema: shape.schema['items'], path: [...path, index], required: true }));
+    return;
+  }
+  if (shape.kind === 'map') {
+    for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
+      visit(walk, { value: item, schema: shape.schema['additionalProperties'], path: [...path, key], required: true });
+    }
     return;
   }
   if (shape.kind !== 'object') return;
