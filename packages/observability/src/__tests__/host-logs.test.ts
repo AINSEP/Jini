@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createLogBuffer, createRotatingLogFileSink, readLogFileEntries, readStructuredLogRecord } from '../log-file.js';
-import { createJsonConsoleLogger, formatJsonLogRecord } from '../json-logger.js';
+import { createJsonConsoleLogger, formatJsonLogRecord } from '../index.js';
 import { createForwardingIncidentReporter, createLocalIncidentReporter } from '../incident-reporters.js';
 
 const dirs: string[] = [];
@@ -30,6 +30,7 @@ describe('log buffer host options', () => {
     buffer.append({ level: 'info', source: 'server', message: 'two' });
     expect(seen).toEqual(['one']);
     expect(buffer.entries()).toHaveLength(2);
+    expect(buffer.listenerFailureCount()).toBe(2);
   });
 
   it('cuts long messages and says by how much, only when asked', () => {

@@ -81,7 +81,8 @@ export interface LocalAccessPolicy {
   readonly rejectDuplicateHeaders?: boolean;
   /** Require a case-sensitive Bearer scheme, one ASCII space, and no surrounding whitespace. */
   readonly strictBearer?: boolean;
-  /** Gate JSON checks on request framing and optionally exempt application paths or routes. */
+  /** Gate JSON checks on request framing and optionally exempt exact application paths.
+   * Routes can also be exempted by prefix or pattern, or made to require JSON. */
   readonly jsonBodyPolicy?: {
     readonly exemptPaths?: readonly string[];
     readonly exemptRoutes?: readonly LocalAccessRouteRule[];

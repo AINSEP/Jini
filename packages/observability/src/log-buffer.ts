@@ -1,6 +1,7 @@
 import { Buffer } from "node:buffer";
 import type { ConsoleTeeBuffer } from "./console-tee.js";
 import type { ServerLogMetadata } from "@jini-ai/core/contracts/site/platform-server-logs";
+import { orFallbackSync } from "@jini-ai/core/errors/idioms";
 import { redactErrorText } from "@jini-ai/core/redaction";
 import { redactSecretShapes } from "./core/secrets-only.js";
 
@@ -42,8 +43,11 @@ export interface LogBufferOptions {
 }
 
 export interface SubscribableLogBuffer extends LogBuffer {
-  /** Called with each new (redacted) entry; returns unsubscribe. A throwing listener is ignored. */
+  /** Called with each new (redacted) entry; returns unsubscribe. A throwing listener never breaks
+   * the append; it is counted, since the buffer may be capturing the console it would log to. */
   subscribe(required: { listener: (entry: LogEntry) => void }): () => void;
+  /** How many listener calls threw. */
+  listenerFailureCount(): number;
 }
 
 export interface LogBuffer {
@@ -170,6 +174,7 @@ export function createLogBufferCapture({
   let totalBytes = 0;
   let seq = 0;
   let cuts = 0;
+  let listenerFailures = 0;
 
   function keep({ record, bytes, cut }: FittedLogRecord<LogEntry>): void {
     while (count === maxEntries || totalBytes + bytes > maxBytes) {
@@ -200,8 +205,8 @@ export function createLogBufferCapture({
     const fitted = fitLogEntry(entry, maxBytes);
     if (fitted !== undefined) keep(fitted);
     for (const listener of listeners) {
-      // A broken subscriber must not break the append.
-      try { listener(entry); } catch { /* ignored */ }
+      orFallbackSync({ work: () => listener(entry), fallback: undefined, step: "Notify a log subscriber" },
+        { observe: () => { listenerFailures += 1; } });
     }
     return { entry };
   }
@@ -221,6 +226,7 @@ export function createLogBufferCapture({
       listeners.add(listener);
       return () => { listeners.delete(listener); };
     },
+    listenerFailureCount: () => listenerFailures,
     entries: () => Array.from({ length: count }, (_, index) => slots[(head + index) % maxEntries]!.entry),
     cutCount: () => cuts,
   };
