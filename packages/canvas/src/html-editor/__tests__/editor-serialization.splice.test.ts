@@ -1,3 +1,5 @@
+import { captureStructuralSource } from '../structural-source.js';
+import { parse5SourceRanges } from '../../adapters/parse5/index.js';
 import type { DirtyTextEdit } from '../editor-serialization.js';
 import grapesjs, { type Component, type Editor } from 'grapesjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -65,4 +67,21 @@ describe('serializeEditorSource splice fallbacks', () => {
     expect(() => serializeEditorSource({ editor, html, edits: new Map([['0', edit([0], first!)]]), sourcePlan: plan }))
       .toThrow(EditorSourceError);
   });
+});
+
+it('keeps authored bytes through a section move and deletion', () => {
+  const firstHtml = '<section id=a class="x"\n style="color:red; padding:0">&rsaquo;</section>';
+  const secondHtml = '<section class=b><p>two</p></section>';
+  const thirdHtml = '<section data-name=third>three</section>';
+  const html = [firstHtml, secondHtml, thirdHtml].join('\n');
+  const { editor, plan, wrapper } = mount(html);
+  const structuralSource = captureStructuralSource({ editor, html, sourceRanges: parse5SourceRanges });
+  const [first, second, third] = wrapper.components().models.filter(model => model.tagName === 'section');
+  third!.move(wrapper, { at: 0 });
+  const output = () => serializeEditorSource({ editor, html, edits: new Map(), sourcePlan: plan },
+    { structuralChange: 'move', structuralSource });
+  expect(output()).toBe([thirdHtml, firstHtml, secondHtml].join('\n'));
+  second!.remove();
+  expect(output()).toBe([thirdHtml, firstHtml, ''].join('\n'));
+  expect(first!.parent()).toBe(wrapper);
 });

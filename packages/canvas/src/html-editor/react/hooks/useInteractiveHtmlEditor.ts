@@ -6,6 +6,7 @@ import { applyCanvasContentWrapper } from '../../canvas-content-wrapper.js';
 import { applyCanvasEmbedPlaceholders, type CanvasEmbedPlaceholderDescriptor } from '../../canvas-embed-placeholders.js';
 import { CANVAS_STYLES_PENDING_CLASS, type CanvasStyling } from '../../canvas-style.js';
 import { serializeEditorSource, type DirtyTextEdit } from '../../editor-serialization.js';
+import { captureStructuralSource } from '../../structural-source.js';
 import { prepareEditorSource, type PreparedEditorSource, type RequestEditHtml } from '../../editor-blocks.js';
 import { assertPreparedSourceModel, assertProtectedSourceMetadata, EDITOR_SOURCE_INTEGRITY_COPY, EditorSourceError, PROTECTED_ELEMENT_TYPE, protectedCanvasDescriber, protectTextAncestors } from '../../protected-elements.js';
 import { pathKey, type ElementPath } from '../../source-splice.js';
@@ -357,12 +358,13 @@ function createEditorSerializer({
   reportSourceError: ReportSourceError;
   hasStructuralChange: () => boolean;
 }): () => string {
+  const structuralSource = captureStructuralSource({ editor, html, sourceRanges: dependencies.sourceRanges });
   return () => {
     try {
       // No separate marker-leak check here: `serializeEditorSource` already throws an
       // `EditorSourceError` when its result carries `sourcePlan.markerAttribute`, so a second
       // identical check on the same result could never fire.
-      return serializeEditorSource({ editor, html, edits: dirty, sourcePlan, sourceRanges: dependencies.sourceRanges }, { structuralChange: hasStructuralChange() ? 'structural change' : undefined, report: options.report });
+      return serializeEditorSource({ editor, html, edits: dirty, sourcePlan, sourceRanges: dependencies.sourceRanges }, { structuralChange: hasStructuralChange() ? 'structural change' : undefined, structuralSource, report: options.report });
     } catch (error) {
       const failure = error instanceof EditorSourceError ? error : new EditorSourceError();
       reportSourceError(failure);
@@ -406,8 +408,7 @@ function wireEditorChanges({
   const handleRteDisable = (view: { model?: Component }) => recordDirtyTextEdit(view?.model, dirty);
   // A block move, copy or delete (the Interactive tab keeps all three, owner decision 2026-09-23)
   // fires `component:add`/`component:remove` on the live tree. Once one fires outside a text
-  // component, `serializeWithSplice` stops trusting any offset computed against the original string
-  // for the rest of this mount; see its own doc for why this never resets.
+  // component, serialization switches from live paths to the initial component identities.
   const handleStructuralChange = (component?: Component) => {
     scheduleCardRepair();
     if (structuralChange || (component && !component.is(PROTECTED_ELEMENT_TYPE) && isInsideTextComponent(component))) return;
