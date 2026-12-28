@@ -10,6 +10,9 @@ import {
   type TrashEntryGateFn, type TrashRoutePrincipal,
 } from "./shared.js";
 
+/** Drops the rows the principal may not act on — the host's per-kind visibility policy. */
+type TrashVisibilityFilterFn = TrashVisibilityFilter;
+
 /**
  * Resolves the display subtype of the visible `post` rows by entity id (`page` or `post`), read by
  * the host from its own content store without parsing entity payloads. Rows it has no answer for
@@ -23,7 +26,7 @@ export interface TrashListRouteDeps {
   authorizeEntry: TrashEntryGateFn;
   clock: { nowIso(): string };
   trash: Pick<TrashPort, "list">;
-  filterVisible: TrashVisibilityFilter;
+  filterVisible: TrashVisibilityFilterFn;
   userRepo: TrashUserLister;
   loadPostDisplayKinds: TrashPostDisplayKindsFn;
   /** The host's retention window (the same value it passes `createTrashService`), echoed on every page
@@ -77,12 +80,16 @@ export const trashListRoute = defineJsonRoute<TrashListInput, AdminTrashListEnve
     // The `entityTypes` key is sent even when absent (`undefined` = no kind filter), exactly as the
     // hand-written route called the port; the cast only bridges `exactOptionalPropertyTypes`.
     const filter = { entityTypes: input.entityTypes, cursor: input.cursor } as Parameters<TrashPort["list"]>[1];
+    // Per-kind, not per-surface: a principal who can only moderate comments must not read the
+    // titles of deleted posts here any more than they can through the agent tool.
     const { items: visible, nextCursor } = await listVisibleTrashPage({
       trash: deps.trash,
       query: { workspaceId: deps.workspaceId, now, limit: input.limit },
       principalId,
       filterVisible: (args) => deps.filterVisible(args),
     }, { filter, signal: options?.signal });
+    // Skip the query on an empty page (nothing visible to this principal, or the Trash truly is
+    // empty) rather than paying for a lookup with no rows to resolve.
     const usernameByPrincipalId = await loadTrashUsernames({ userRepo: deps.userRepo, workspaceId: deps.workspaceId, items: visible });
     const postKindById = await deps.loadPostDisplayKinds({ items: visible });
     const items = visible.map((item) => {

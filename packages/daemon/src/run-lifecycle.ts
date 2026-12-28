@@ -22,6 +22,7 @@ import type { DelegatedResultCorrelation } from './delegated-result-correlation.
 import { isTerminalRunState } from '@jini-ai/protocol';
 import type {
   RunAgentPayload,
+  RunApprovalEvidencePayload,
   RunApprovalWaitPayload,
   RunCancelRequest,
   RunChunkPayload,
@@ -133,6 +134,7 @@ export type DriverEmittableInput =
   | { readonly event: 'stderr'; readonly data: RunChunkPayload }
   | { readonly event: 'startup-timing'; readonly data: RunStartupTimingPayload }
   | { readonly event: 'approval-wait'; readonly data: RunApprovalWaitPayload }
+  | { readonly event: 'approval-evidence'; readonly data: RunApprovalEvidencePayload }
   | { readonly event: 'error'; readonly data: RunErrorPayload };
 
 export type Unsubscribe = () => void;
