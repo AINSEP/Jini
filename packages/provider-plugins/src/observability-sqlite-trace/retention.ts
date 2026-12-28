@@ -56,6 +56,8 @@ interface MaintenanceOptions {
   retention: TraceRetention | (() => TraceRetention);
   serialize<T>(work: () => Promise<T>): Promise<T>;
   report(input: { error: unknown }): void;
+  /** Removal that runs ahead of the shared size pass, so that pass measures what is left. */
+  pruneFirst?: ((db: SqliteTraceDatabase, required: { keepGoing: () => boolean }) => Promise<number>) | undefined;
   /** More age-based removal, run while the pass still holds the connection. */
   alsoPrune?: ((db: SqliteTraceDatabase, required: { before: number; keepGoing: () => boolean }) => Promise<number>) | undefined;
 }
@@ -68,7 +70,7 @@ const PASS_BUDGET_MS = 50;
 /** The pause after a pass is at least this many times its duration, so maintenance stays near a tenth of the process's time. */
 const BACKOFF_FACTOR = 10;
 
-export function createRetentionMaintenance({ tags, retention, serialize, report, alsoPrune }: MaintenanceOptions) {
+export function createRetentionMaintenance({ tags, retention, serialize, report, pruneFirst, alsoPrune }: MaintenanceOptions) {
   let timer: NodeJS.Timeout | undefined;
   let active: Promise<void> | undefined;
   const maintainWithheld = createWithheldMaintenance();
@@ -87,12 +89,13 @@ export function createRetentionMaintenance({ tags, retention, serialize, report,
     const keepGoing = () => !stopped && performance.now() - startedAt < PASS_BUDGET_MS;
     const retry = await serializeTraceAccess(db, () => withLockWait(db, MAINTENANCE_LOCK_WAIT_MS, async () => {
       const limits = typeof retention === 'function' ? retention() : retention;
+      const first = await pruneFirst?.(db, { keepGoing }) ?? 0;
       const result = await pruneHeld({ db, tags, ...limits, nowMs: Date.now(), usedBytes: measureUsedBytes(db),
         includeStandalone: true, everyTag: true, keepGoing });
       const extra = await alsoPrune?.(db, { before: Date.now() - limits.maxAgeMs, keepGoing }) ?? 0;
       const withholding = await maintainWithheld(db, { before: Date.now() - limits.maxAgeMs, keepGoing });
       const shouldResume = withholding || result.pending || !keepGoing() || (result.overBudget && result.removed > 0);
-      if (result.removed + extra > 0) await reclaim(db);
+      if (first + result.removed + extra > 0) await reclaim(db);
       return shouldResume;
     }));
     // Continue after yielding to writers if a bounded pass made progress and more work remains.

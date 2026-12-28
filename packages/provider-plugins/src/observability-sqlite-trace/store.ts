@@ -471,6 +471,9 @@ function localWriteQueue(required: DatabaseOptions & { tags: SqliteTraceTags }, 
 }) {
   const maintenance = required.retention === undefined ? undefined : createRetentionMaintenance({
     tags: required.tags, retention: required.recordingSettings ?? (() => required.retention!),
+    // A write only makes room for itself, so a size limit lowered while running is finished here.
+    pruneFirst: kinds.length === 0 ? undefined
+      : (db, { keepGoing }) => applyRecordBudget(db, recordBudget(required), setImmediate, keepGoing),
     alsoPrune: agePrune,
     serialize: work => schedule(required.open, work), report,
   });

@@ -2,6 +2,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { createElement } from 'react';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { ToolExecutionContext } from '@jini-ai/core';
@@ -166,6 +167,49 @@ it('shows a new declaration on screen and through tools, masks secrets, and free
     }
   } finally {
     cleanup();
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+it('applies a size limit lowered while running without one write deleting the whole excess', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'declared-records-limit-'));
+  // Only timers are faked, so the hourly maintenance pass can be reached. SQLite and its yields stay real.
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  try {
+    const server = await host(folder, new Map());
+    let file: DatabaseSync | undefined;
+    try {
+      const start = Date.now() - 1_000;
+      const record = (index: number) => server.record!(parcel.name, {
+        at: start + index, fields: { parcel: `pressure-${index}`, result: 'rejected', reason: 'late '.repeat(99) },
+      });
+      // Reading writes what is still queued.
+      const newest = () => server.reader.readRecords!({ kind: parcel.name, since: 0 });
+      for (let index = 0; index < 400; index += 1) await record(index);
+      await newest();
+      file = new DatabaseSync(join(folder, 'traces', 'fixture.sqlite'), { readOnly: true });
+      const stored = () => file!.prepare('SELECT count(*) AS count, sum(bytes) AS bytes FROM trace_extra_records')
+        .get() as { count: number; bytes: number };
+      expect(stored().count).toBe(400);
+      const kindCap = Math.floor(1024 * 1024 * 0.2);
+      expect(stored().bytes).toBeGreaterThan(kindCap + 100 * 1024);
+      server.settings.change({ maxBytes: 1024 * 1024 });
+      await record(400);
+      await newest();
+      // The write made room for its own row and left the rest to maintenance.
+      expect(stored().count).toBeGreaterThanOrEqual(399);
+      expect(stored().bytes).toBeGreaterThan(kindCap + 100 * 1024);
+      await vi.advanceTimersByTimeAsync(60 * 60 * 1_000);
+      await vi.waitFor(() => expect(stored().bytes).toBeLessThanOrEqual(kindCap), { timeout: 10_000 });
+      expect((await newest()).rows[0]?.fields.parcel).toBe('pressure-400');
+      // The newest rows stay: maintenance removes no more than the cap needs.
+      expect(stored().bytes).toBeGreaterThan(kindCap - 2 * 1024);
+    } finally {
+      file?.close();
+      await server.close();
+    }
+  } finally {
+    vi.useRealTimers();
     rmSync(folder, { recursive: true, force: true });
   }
 });

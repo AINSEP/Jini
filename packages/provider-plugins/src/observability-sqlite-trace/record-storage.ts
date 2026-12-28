@@ -5,6 +5,10 @@ import { registerTraceTable } from './trace-table-catalog.js';
 export const RECORDS = 'trace_extra_records';
 export const KINDS = 'trace_record_kinds';
 
+/** Shares of the store's size limit: one kind, and all declared records together. */
+const KIND_PERCENT = 20;
+const SHARED_PERCENT = 40;
+
 const CREATE_RECORDS = `CREATE TABLE IF NOT EXISTS ${RECORDS} (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   kind TEXT NOT NULL, at INTEGER NOT NULL, app TEXT NOT NULL, scenario TEXT NOT NULL, "commit" TEXT NOT NULL,
@@ -74,7 +78,8 @@ export async function installRecords(db: SqliteTraceDatabase, kinds: readonly Re
     for (const sql of INDEXES) await db.exec({ sql });
     await sizeTriggers(db);
     for (const kind of kinds) await definition(db, kind);
-    await registerTraceTable(db, { table: RECORDS, time: 'at', text: { fields: 'json', latest_id: 'text' }, maxBytes: Math.floor(maxBytes * 0.4) });
+    await registerTraceTable(db, { table: RECORDS, time: 'at', text: { fields: 'json', latest_id: 'text' },
+      maxBytes: recordLimits(maxBytes).shared, maxPercent: SHARED_PERCENT });
   } });
 }
 
@@ -91,19 +96,55 @@ async function trim(db: SqliteTraceDatabase, excess: number, kind?: string): Pro
   });
 }
 
-async function trimKinds(db: SqliteTraceDatabase, limit: number): Promise<boolean> {
-  const [above] = await db.query({ sql: `SELECT name, bytes FROM ${KINDS} WHERE bytes > ? ORDER BY name LIMIT 1`, params: [limit] });
+export interface RecordLimits {
+  readonly kind: number;
+  readonly shared: number;
+  /** Trims only this kind's own cap. Absent trims any kind above the cap. */
+  readonly name?: string;
+}
+
+export function recordLimits(maxBytes: number): RecordLimits {
+  return { kind: Math.floor(maxBytes * KIND_PERCENT / 100), shared: Math.floor(maxBytes * SHARED_PERCENT / 100) };
+}
+
+/**
+ * What one write may leave behind, read before its insert: the caps, or the usage it found while a
+ * lowered size limit is still being applied. So a write makes room for itself only, and no single
+ * transaction carries the whole excess; maintenance removes the rest in slices.
+ */
+export async function writeLimits(db: SqliteTraceDatabase, maxBytes: number, name: string): Promise<RecordLimits> {
+  const caps = recordLimits(maxBytes);
+  const [row] = await db.query({ sql: `SELECT coalesce(sum(bytes), 0) AS total,
+    coalesce(sum(CASE WHEN name = ? THEN bytes END), 0) AS own FROM ${KINDS}`, params: [name] });
+  return { name, kind: Math.max(caps.kind, Number(row?.own)), shared: Math.max(caps.shared, Number(row?.total)) };
+}
+
+async function trimKinds(db: SqliteTraceDatabase, { kind: limit, name }: RecordLimits): Promise<boolean> {
+  const [above] = await db.query({
+    sql: `SELECT name, bytes FROM ${KINDS} WHERE bytes > ? ${name === undefined ? '' : 'AND name = ?'} ORDER BY name LIMIT 1`,
+    params: name === undefined ? [limit] : [limit, name],
+  });
   return above !== undefined && await trim(db, Number(above.bytes) - limit, String(above.name)) > 0;
 }
 
-export async function trimRecordSlice(db: SqliteTraceDatabase, maxBytes: number): Promise<boolean> {
+export async function trimRecordSlice(db: SqliteTraceDatabase, limits: RecordLimits): Promise<boolean> {
   // A kind above its own cap frees its own space first, including when the shared cap also binds.
-  if (await trimKinds(db, Math.floor(maxBytes * 0.2))) return true;
+  if (await trimKinds(db, limits)) return true;
   const [row] = await db.query({ sql: `SELECT coalesce(sum(bytes), 0) AS bytes FROM ${KINDS}` });
-  const excess = Number(row?.bytes) - Math.floor(maxBytes * 0.4);
+  const excess = Number(row?.bytes) - limits.shared;
   return excess > 0 && await trim(db, excess) > 0;
 }
 
-export async function applyRecordBudget(db: SqliteTraceDatabase, maxBytes: number, yieldTurn: () => Promise<unknown>): Promise<void> {
-  while (await db.transaction({ work: () => trimRecordSlice(db, maxBytes) })) await yieldTurn();
+/** Applies the caps in short transactions, yielding between them. Returns how many removed rows.
+ * With `keepGoing`, it stops when the caller's time is up and leaves the rest for a later call. */
+export async function applyRecordBudget(db: SqliteTraceDatabase, maxBytes: number, yieldTurn: () => Promise<unknown>,
+  keepGoing: () => boolean = () => true): Promise<number> {
+  const limits = recordLimits(maxBytes);
+  let slices = 0;
+  while (await db.transaction({ work: () => trimRecordSlice(db, limits) })) {
+    slices += 1;
+    if (!keepGoing()) break;
+    await yieldTurn();
+  }
+  return slices;
 }

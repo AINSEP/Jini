@@ -4,7 +4,7 @@ import { validTestRunId } from '@jini-ai/core/contracts/observability';
 import type { SqliteTraceTags, SqlValue } from './contract.js';
 import type { createEvidenceMasking } from './withheld-evidence.js';
 import type { createWriteQueue } from './write-queue.js';
-import { RECORDS, trimRecordSlice } from './record-storage.js';
+import { RECORDS, recordLimits, trimRecordSlice, writeLimits } from './record-storage.js';
 import { scopeValues } from './scope.js';
 
 type Drops = Map<string, Map<string, number>>;
@@ -112,20 +112,21 @@ function saveRecord(options: Options, kind: RecordKind, input: RecordInput): voi
   const args = [kind.name, at, ...scopeValues(options.tags), options.version, options.launchId, traceId,
     runId, testRunId, failed ? 'failed' : outcome, duration, latest, Number(failed)];
   const bytes = sizeOf(args, JSON.stringify(fields));
-  if (bytes > Math.floor(options.maxBytes() * 0.2)) throw new InvalidRecord('over size limit');
+  if (bytes > recordLimits(options.maxBytes()).kind) throw new InvalidRecord('over size limit');
   const queued = options.queue.writeRecord(async (db, cache) => {
     const rule = await options.evidence.rule(db, cache, traceId);
     const safeFields = rule === null ? {} : Object.fromEntries(Object.entries(fields).map(([name, value]) =>
       [name, typeof value === 'string' ? redactSecrets({ input: value }, { exactSecrets: rule ?? [], policy: 'exact-only' }) : value]));
     const safeLatest = typeof safeFields[kind.latestBy ?? ''] === 'string' && safeFields[kind.latestBy ?? ''] === latest ? latest : null;
     const json = JSON.stringify(safeFields);
+    const limits = await writeLimits(db, options.maxBytes(), kind.name);
     await db.run({
       sql: `INSERT INTO ${RECORDS} (kind, at, app, scenario, "commit", version, launch_id, trace_id, run_id,
         test_run_id, outcome, duration_ms, latest_id, failed, fields, bytes)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       params: [...args.slice(0, 12), safeLatest, args[13]!, json, sizeOf(args, json)],
     });
-    while (await trimRecordSlice(db, options.maxBytes())) {
+    while (await trimRecordSlice(db, limits)) {
       // The queue commits insertion and any required oldest-row deletions together.
     }
   });
