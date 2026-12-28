@@ -108,6 +108,225 @@
         ],
         "additionalProperties": false
       }
+    },
+    {
+      "name": "validate_knowledge_sitemap",
+      "purpose": "Check a knowledge sitemap before sharing it.",
+      "description": "Validate a version 1 knowledge sitemap with a site entity graph, canonical answer anchors, authority claims with evidence URLs, and optional crawler variants. Takes sitemap. No external requests.",
+      "effect": "read",
+      "module": "knowledge-sitemap.mjs",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "sitemap": {
+            "type": "object",
+            "properties": {
+              "version": {
+                "const": 1
+              },
+              "graph": {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "const": 1
+                  },
+                  "entities": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 128
+                        },
+                        "kind": {
+                          "enum": [
+                            "brand",
+                            "product",
+                            "documentation",
+                            "feature"
+                          ]
+                        },
+                        "name": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 240
+                        },
+                        "description": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 4000
+                        },
+                        "canonicalUrl": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 2048
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "kind",
+                        "name",
+                        "canonicalUrl"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "maxItems": 1000,
+                    "minItems": 1
+                  },
+                  "relationships": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "from": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 128
+                        },
+                        "kind": {
+                          "enum": [
+                            "owns",
+                            "documents",
+                            "includes",
+                            "relates_to"
+                          ]
+                        },
+                        "to": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 128
+                        }
+                      },
+                      "required": [
+                        "from",
+                        "kind",
+                        "to"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "maxItems": 4000
+                  }
+                },
+                "required": [
+                  "version",
+                  "entities",
+                  "relationships"
+                ],
+                "additionalProperties": false
+              },
+              "answers": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "entityId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "question": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 500
+                    },
+                    "answer": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 8000
+                    },
+                    "url": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 2048
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "entityId",
+                    "question",
+                    "answer",
+                    "url"
+                  ],
+                  "additionalProperties": false
+                },
+                "maxItems": 1000
+              },
+              "authorityClaims": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "entityId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "claim": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 4000
+                    },
+                    "sourceUrl": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 2048
+                    }
+                  },
+                  "required": [
+                    "entityId",
+                    "claim",
+                    "sourceUrl"
+                  ],
+                  "additionalProperties": false
+                },
+                "maxItems": 1000
+              },
+              "crawlerVariants": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "audience": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "url": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 2048
+                    }
+                  },
+                  "required": [
+                    "audience",
+                    "url"
+                  ],
+                  "additionalProperties": false
+                },
+                "maxItems": 100
+              }
+            },
+            "required": [
+              "version",
+              "graph",
+              "answers",
+              "authorityClaims"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "sitemap"
+        ],
+        "additionalProperties": false
+      }
     }
   ]
 }
