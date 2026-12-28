@@ -19,24 +19,29 @@ export function ScriptPreview({ html, flush, translate = text => text }: {
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
   const lastAuthoredHtml = useRef(html);
+  const playRevision = useRef(0);
 
   useEffect(() => {
     // A flush may supply source before the parent re-renders. Only refresh on a new authored value.
     if (lastAuthoredHtml.current === html) return undefined;
     lastAuthoredHtml.current = html;
     // Coalesce authored edits during playback without restarting on preview DOM mutations.
+    const revision = playRevision.current;
     const refresh = setTimeout(() => {
+      // A subsequent reset can flush newer edits before its parent renders them.
+      if (revision !== playRevision.current) return;
       setPreview(current => current && current.html !== html ? { ...current, html } : current);
     }, 250);
     return () => clearTimeout(refresh);
   }, [html]);
 
   async function play(): Promise<void> {
+    const revision = ++playRevision.current;
     setPending(true);
     setFailed(false);
     try {
       const source = await flush() ?? html;
-      setPreview(last => ({ html: source, revision: (last?.revision ?? 0) + 1 }));
+      setPreview({ html: source, revision });
     } catch {
       // If the editor cannot export intact source, retain the last preview.
       setFailed(true);

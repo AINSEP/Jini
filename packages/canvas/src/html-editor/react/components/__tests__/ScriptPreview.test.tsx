@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { InteractiveHtmlEditor, useInteractiveHtmlEditor } from '../../../../adapters/grapesjs/index.js';
 
@@ -36,6 +36,20 @@ describe('interactive script preview', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Stop preview' }));
     expect(screen.queryByTitle('Animation preview')).toBeNull();
+  });
+
+  it('keeps a freshly flushed reset when an older authored refresh is queued', async () => {
+    const { flush, update } = mount();
+    fireEvent.click(screen.getByRole('button', { name: 'Play animations' }));
+    await screen.findByTitle('Animation preview');
+
+    update(initial.replace('Authored', 'Older'));
+    const latest = initial.replace('Authored', 'Latest');
+    flush.mockResolvedValue(latest);
+    fireEvent.click(screen.getByRole('button', { name: 'Reset preview' }));
+
+    await act(() => new Promise(resolve => setTimeout(resolve, 300)));
+    expect(screen.getByTitle('Animation preview').getAttribute('srcdoc')).toContain(latest);
   });
 
   it('honors the host preview setting', () => {
