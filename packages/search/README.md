@@ -96,3 +96,27 @@ core provider (`createSearchProviderRegistry({}, { seed: [{ id: 'builtin', provi
   `unknown`;
 - pass `runSearchProviderConformance` unchanged. The in-memory reference provider in the testkit
   shows the expected semantics, but it is not the built-in and must never be registered in a host.
+
+## Hybrid search strategy
+
+Keyword retrieval is the default for each site. Tune the keyword baseline with title and exact
+phrase boosts before enabling semantic retrieval. Include exact identifiers, rare terms,
+paraphrases, ambiguous queries and queries with no relevant results in a judged fixture set.
+Track nDCG@10 for ranking, Recall@50 for candidate retrieval and top-result accuracy for
+identifier queries. Compare changes against the keyword baseline on the same judgments.
+
+An optional semantic provider should be separately enabled per site, with explicit configuration
+for its embedding model and data destination. The provider should retrieve up to 50 candidates
+per lane and fuse the lists by reciprocal rank, weighting the keyword lane twice as heavily as
+the semantic lane initially. Deduplicate by document key and break score ties by encoded key.
+Keep the candidate order and retrieval mode stable across any cursor chain. If semantic retrieval
+fails or misses its budget, use keyword results for that chain. Both lanes must honor the search
+contract's scope, visibility and tombstone rules. The service still verifies every returned hit.
+
+For representative warm queries, target p95 of 150 ms for keyword retrieval and 300 ms for hybrid
+retrieval including ranking and access checks. A hybrid provider should cut off the semantic lane
+at 120 ms so that it can still answer with keyword results. The configurable service deadline
+defaults to 3000 ms and covers target resolution, provider execution and access checks. Measure
+latencies separately for cold queries and use a fixed corpus, query mix and concurrency when
+comparing providers. New implementations must pass the existing provider conformance kit and test
+duplicate candidates, deterministic ordering, stale visibility, pagination and keyword fallback.

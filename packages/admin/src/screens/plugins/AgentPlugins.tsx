@@ -1,3 +1,4 @@
+import type { AgentPluginMarketplacePort } from "./AgentPluginMarketplace.js";
 import { useId, type ComponentType, type CSSProperties } from "react";
 import type { Translate } from "@jini-ai/core/text";
 import type { AgentPluginListRow } from "../../agent-plugins/models.js";
@@ -100,6 +101,7 @@ export interface AgentPluginsProps {
     uninstallNote?: string;
     agentPluginsPort?: AgentPluginsProps["agentPluginsPort"];
     marketplaceNote: string;
+    marketplace?: AgentPluginMarketplacePort;
     downloadedNote?: string;
   };
 }

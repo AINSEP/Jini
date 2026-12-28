@@ -1,3 +1,4 @@
+import { AgentPluginMarketplace } from "./AgentPluginMarketplace.js";
 import { addPluginTabSoonTag, marketplaceTabSoonTag } from "./add-plugin-tab-soon.js";
 import type { AgentPluginInstallPort } from "../integrations/agent-plugin-ports.js";
 import type { AgentPluginListRow } from "../../agent-plugins/models.js";
@@ -68,16 +69,18 @@ function addAgentPluginsTab(required: Parameters<typeof agentPluginsTabs>[0], _o
 function marketplaceAgentPluginsTab(required: Parameters<typeof agentPluginsTabs>[0], _optional = {}): SettingsDialogTab {
   const { props, controller } = required;
   const { deps } = props;
-  const { t, locale } = controller;
-  const { translateAdminNavLabel } = deps;
+  const { t, locale, onInstalled } = controller;
+  const { translateAdminNavLabel, marketplace } = deps;
   return {
       id: "marketplace",
       label: t("Marketplace"),
-      ...optionalNavHint({ value: marketplaceTabSoonTag({ locale, translateAdminNavLabel }) }),
+      ...optionalNavHint({ value: marketplaceTabSoonTag({ locale, translateAdminNavLabel }, { enabled: marketplace === undefined }) }),
       icon: <MarketplaceIcon />,
       title: t("Agent Plugin Marketplace"),
-      subtitle: t("A future place to discover portable Agent Plugins."),
-      panel: <MarketplacePanel t={t} deps={deps} />,
+      subtitle: marketplace ? t("Browse portable Agent Plugins.") : t("A future place to discover portable Agent Plugins."),
+      panel: marketplace
+        ? <AgentPluginMarketplace t={t} onInstalled={onInstalled} port={marketplace} installer={required.agentPluginInstallPort} />
+        : <MarketplacePanel t={t} deps={deps} />,
     };
 }
 
