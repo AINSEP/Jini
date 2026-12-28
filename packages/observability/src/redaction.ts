@@ -29,6 +29,10 @@ const BARE_SECRET_RE = /(^|[\s,;])(access_token|refresh_token|id_token|api[_-]?k
 // Case-insensitive, so the class needs only one letter case.
 const HTTP_AUTH_SCHEME_RE = /\b(Bearer|Token|Basic)\s+([a-z0-9._~\-+/=:]{4,})/gi;
 
+// A quoted cookie string holds `name=value` pairs; the rules below stop at its opening quote.
+// The name part before the first `=` excludes `=`, so the match stays linear.
+const QUOTED_COOKIE_PAIRS_RE = /(cookie\\?["']?\s*[:=]\s*)(["'])(?!\[REDACTED)[^"'=\r\n]*=[^"'\r\n]*\2/gi;
+
 const REDACTED = "[REDACTED]";
 // This module reports one marker for every kind.
 const SHARED_MARKER_RE = /\[REDACTED:[a-z_0-9]+\]/g;
@@ -90,7 +94,8 @@ export function redactText({ text }: { text: string }, opts: RedactionOptions = 
   // Markers the text already carries keep their kind; only the ones added here become the plain one.
   const kept = new Set<string>(contained.match(SHARED_MARKER_RE));
   const shared = redactRequestCredentials({ text: contained }).text.replace(SHARED_MARKER_RE, marker => kept.has(marker) ? marker : REDACTED);
-  let out = shared.replace(HTTP_AUTH_SCHEME_RE, (_match, scheme) => `${scheme} ${REDACTED}`);
+  const cookies = shared.replace(QUOTED_COOKIE_PAIRS_RE, (_match, name, quote) => `${name}${quote}${REDACTED}${quote}`);
+  let out = cookies.replace(HTTP_AUTH_SCHEME_RE, (_match, scheme) => `${scheme} ${REDACTED}`);
   out = out.replace(URL_QUERY_SECRET_RE, (_match, sep, name, eq) => `${sep}${name}${eq}${REDACTED}`);
   out = out.replace(URL_CODE_RE, (_match, name) => `${name}${REDACTED}`);
   out = out.replace(BARE_SECRET_RE, (_match, lead, name, sep) => `${lead}${name}${sep}${REDACTED}`);

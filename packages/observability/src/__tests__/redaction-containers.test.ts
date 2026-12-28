@@ -12,6 +12,20 @@ describe('local redaction of values held in containers', () => {
     expect(redactText({ text })).not.toContain('made-up');
   });
 
+  it.each([
+    'cookie="sid=made-up-one; theme=made-up-two"',
+    "document.cookie = 'sid=made-up-one; theme=made-up-two'",
+    'headers { "cookie": "sid=made-up-one; theme=made-up-two" }',
+    'session_cookie: "sid=made-up-one; theme=made-up-two"',
+  ])('masks every pair of a quoted cookie string in %s', (text) => {
+    expect(redactText({ text })).not.toContain('made-up');
+  });
+
+  it('keeps a quoted cookie setting that holds no pairs', () => {
+    const text = 'cookie: "consent banner" and cookiePolicy="a=b"';
+    expect(redactText({ text })).toBe(text);
+  });
+
   it('masks lists and objects under a secret name in parsed data', () => {
     const value = { password: ['made-up-one', 'made-up-two'], secret: { next: 'made-up-three' } };
     expect(JSON.stringify(redactJsonValue({ value }))).not.toContain('made-up');
