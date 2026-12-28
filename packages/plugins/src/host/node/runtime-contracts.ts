@@ -216,6 +216,8 @@ export interface PluginRuntimeCoreOptional<TEvent = unknown, TOptions = unknown>
   readonly lookup?: () => PluginRuntimeLookup | undefined;
   readonly browserProviderApprovals?: readonly BundledBrowserProviderApproval[];
   readonly bundledEnabledIds?: readonly string[];
+  /** Whether a first package install starts enabled in this workspace. Defaults to true. */
+  readonly enableInstalledPlugins?: boolean;
   /** Host-owned packaged sources to materialize before boot discovery. */
   readonly bundledSitePlugins?: readonly import("./install.js").BundledSitePluginSource[];
   readonly failureThreshold?: number;

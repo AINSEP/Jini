@@ -22,7 +22,7 @@ import type {
 } from "./ports.js";
 import type { SubscriptionRow } from "./types.js";
 
-const IMPORT_BATCH_MAX = 500;
+export const IMPORT_BATCH_MAX = 500;
 
 export interface SubscriptionsDeps {
   subscriptionRepo: NewsletterSubscriptionRepoPort;
@@ -139,7 +139,7 @@ export async function unsubscribeSubscription(required: {
 export async function importSubscriptions(required: {
   deps: SubscriptionsDeps;
   input: { workspaceId: UUID; listId: UUID; subscribers: readonly { subscriberId: UUID; source: SubscriptionRow["source"] }[] };
-}, _optional: Record<string, never> = {}): Promise<{
+}, { signal }: { signal?: AbortSignal } = {}): Promise<{
   created: SubscriptionRow[];
   failed: { index: number; code: string; message: string }[];
   /** Created rows whose confirmation message the provider refused. */
@@ -164,6 +164,8 @@ export async function importSubscriptions(required: {
   const undelivered: ({ index: number } & ConfirmationRefusal)[] = [];
 
   for (let index = 0; index < input.subscribers.length; index += 1) {
+    // Once cancelled, leave completed subscriptions in place and start no further sends.
+    signal?.throwIfAborted();
     const row = input.subscribers[index];
     try {
       if (row === undefined) throw new Error(`Newsletter import has no subscriber at index ${index}`);

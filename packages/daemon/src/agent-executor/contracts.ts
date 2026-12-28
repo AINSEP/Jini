@@ -192,12 +192,9 @@ export interface AgentExecutorRunInput extends AgentConfigHomeOptions {
   readonly approvedSchedule?: Pick<import('@jini-ai/core').RunRef, 'scheduled' | 'actionGate'>;
   /**
    * This run's approval cards. A port given here is used in place of the executor's; an omitted one
-   * keeps the executor's. `'unattended'` is for a scheduled or background run nobody is watching: it
-   * shows no card, takes no live session for one, does not join a chat's process and does not get the
-   * person's browser or own MCP servers. A CLI that can not drop those servers refuses their calls
-   * where it can ask over its protocol, and otherwise reports `personal_tool_approval_unsupported`.
-   * Native deletes then follow the run's permissions. An `approvedSchedule` grant for a personal tool
-   * needs ports here, not `'unattended'`.
+   * keeps the executor's. Unattended runs use a separate turn and retain personal servers and
+   * browser tools on adapters that can hold a call before execution. Calls that need a human
+   * decision return a refusal without waiting on a card.
    */
   readonly approvals?: 'unattended' | Pick<CreateAgentExecutorOptions, 'personalToolApproval' | 'nativeDeleteApproval'>;
   /** Optional argv-fit alternatives; `prompt` stays the base (history, context, mandatory content). */

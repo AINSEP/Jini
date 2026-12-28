@@ -66,7 +66,7 @@ export function activationsUnreadableNote({ pluginId, enabled }: { pluginId: str
 export function activationsBusyNote({ pluginId, enabled, copy }: { pluginId: string; enabled: boolean; copy: PluginHostCopy }, _optional = {}): string { return `Nothing changed: another ${copy.productName} process was writing this workspace's Agent Plugin activation record at the same ` +
       `moment, so '${pluginId}' was NOT ${enabled ? "enabled" : "disabled"}. Tell the user nothing was ` +
       "changed and to try again in a moment; if it keeps happening, the server log names the lock file."; }
-export function installedNote(plugin: { name: string; version: string }): string { return `Installed ${plugin.name} ${plugin.version}. It is OFF in every workspace; turn it on with plugins_set_enabled (family 'site-runtime') if the user wants it on.`; }
+export function installedNote(plugin: { name: string; version: string; enabled?: boolean }): string { return `Installed ${plugin.name} ${plugin.version}. It is ${plugin.enabled ? "ON" : "OFF"} in this workspace.`; }
 export const localInstallDisabledNote = ({ copy }: { copy: PluginHostCopy }): string => `Nothing was installed: local plugin installs are off on this server. The owner has to start ${copy.productName} with ${copy.localInstallEnv}=1 first.`;
 export const retryInstallHint = " Call plugins_install again to install what is there now.";
 /** The host-bound set-enabled/uninstall messages; product copy arrives through `copy`. @complexity O(1). */

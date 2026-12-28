@@ -21,6 +21,11 @@ export const AGENT_BEHAVIOR_SWITCHES = [
     defaultValue: false,
   },
   {
+    key: "allowTerminalTool",
+    label: "Let the assistant open terminal sessions",
+    defaultValue: false,
+  },
+  {
     // Off by default: a run that can not show the delete approval card is refused.
     key: "allowDeleteWithoutApproval",
     label: "Let the AI delete without asking when the delete approval card cannot be shown",

@@ -40,6 +40,8 @@ export interface RunRef {
   readonly id: string;
   /** Trusted host run scope. Never populated from model arguments. */
   readonly scheduled?: true;
+  /** Set by the run owner when no person is available to answer new cards. */
+  readonly unattended?: true;
   readonly spendGate?: ToolSpendGate;
   /** Calls approved together with the schedule. Read only on a `scheduled` run. */
   readonly actionGate?: ToolActionGate;
@@ -279,6 +281,8 @@ export interface ToolPolicy {
 }
 
 export interface ToolRegistration {
+  /** Per-principal discovery for a tool whose visibility changes outside registry composition. */
+  readonly visibleToModel?: (required: { principal: Principal }) => boolean | Promise<boolean>;
   /** Server-side quote for a paying tool, called only after authorization. */
   readonly quote?: (required: ToolExecutionContext) => ToolSpendQuote | Promise<ToolSpendQuote>;
   /** Optional execution-only schema, e.g. authenticated form callbacks. Never published by discovery;
@@ -302,6 +306,7 @@ export interface ToolRegistry {
   has(required: { toolId: string }): boolean;
   /** Descriptors only, in registration order. Never the underlying handlers/policies. */
   list(_required: Record<string, never>): readonly ToolDescriptor[];
+  listForModel?(required: { principal: Principal }): Promise<readonly ToolDescriptor[]>;
 }
 
 type RegistryState = {
@@ -411,6 +416,15 @@ export function createToolRegistry(_required: Record<string, never>): ToolRegist
     },
     list(_required: Record<string, never>): readonly ToolDescriptor[] {
       return Array.from(registrations.values(), ({ descriptor }) => listed(state.commands.get(descriptor.id)?.descriptor ?? descriptor));
+    },
+    async listForModel({ principal }) {
+      const candidates = registry.list({});
+      const visibility = await Promise.all(candidates.map(async descriptor => {
+        const check = registrations.get(descriptor.id)?.visibleToModel;
+        // Dynamic visibility uses the current principal's preference instead of static metadata.
+        return check ? check({ principal }) : descriptor.metadata?.callerScope !== 'host-only';
+      }));
+      return candidates.filter((_descriptor, index) => visibility[index]);
     },
   };
 

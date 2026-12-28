@@ -52,6 +52,8 @@ export async function requireHumanConfirm(
   { ctx, surfaces, spec, requireDeleteGrant, render }: { ctx: ToolExecutionContext; surfaces: HumanConfirmSurfaceDeps; spec: HumanConfirmSpec; requireDeleteGrant: (required: { surfaces: ChatDeleteSurfaceDeps; toolId: string; principalId: string }) => Promise<void>; render: (required: { spec: HumanConfirmSpec; exchange: ReturnType<ChatDeleteSurfaceDeps["surfaceExchanges"]["open"]>; alternatives: readonly HumanConfirmAlternative[] }) => UIResource },
   { emitSurface }: ToolExecutionOptions = {},
 ): Promise<HumanConfirmOutcome> {
+  // A headless run cannot receive a new human decision through an exchange.
+  if (ctx.run.unattended) throw new ToolInputError({ message: 'Nobody is watching this run. Use this tool from a chat where someone can approve the action.' });
   await requireDeleteGrant({ surfaces, toolId: spec.toolId, principalId: ctx.principal.id });
   await requireAccessApprover({ surfaces, principalId: ctx.principal.id, toolId: spec.toolId, access: spec.access });
   if (answeredBySchedule({ ctx, spec })) return { confirmed: true };

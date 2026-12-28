@@ -5,7 +5,8 @@ import type { ToolApprovalPolicy } from '../contracts/site/tool-metadata-approva
  * Vocabulary stays vendor-neutral: named providers and models are the registering host's words. */
 export const toolMetadata = {
   "media_generate_asset": {
-    title: "Generate a new image",
+    title: "Approve image generation",
+    summary: "The image provider may charge for generating this asset.",
     search: {
       keywords: "image generate AI art artwork draw design logo banner illustration create picture prompt images generated generating created drawing make making",
       queries: [
@@ -16,7 +17,7 @@ export const toolMetadata = {
         "Can you make an AI image and add it to the media library?",
       ],
     },
-    approval: { class: 'edit', confirmation: 'direct' },
+    approval: { class: 'edit', confirmation: 'policy' },
   },
   "media_list_providers": {
     title: "List media generation providers",

@@ -22,6 +22,8 @@ export interface MediaGenerationHostToolDeps<TRegistry extends object> extends O
    *  plugin vendor is advertised, accepted and routed with no other change. */
   mediaProviderRegistry: TRegistry | undefined;
   workspaceId: string;
+  /** Host switch for assistant generation. Defaults to true. */
+  mediaGenerationEnabled?: boolean;
   assetBlobRepo: UploadMediaDeps["blobRepo"];
   assetRenditionRepo: UploadMediaDeps["renditionRepo"];
   mediaContentTypeStore: MediaContentTypeStorePort;

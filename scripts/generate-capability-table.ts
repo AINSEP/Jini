@@ -50,6 +50,8 @@ export const WITHOUT_ID: Readonly<Record<string, { count: number; reason: 'host'
   'packages/computer-use/src/tools.ts': { count: 1, reason: 'projection' },
   'packages/core/src/tool-command-contract.ts': { count: 1, reason: 'projection' },
   'packages/daemon/src/frontend-capability-tools.ts': { count: 1, reason: 'projection' },
+  // The approval card projects the remote tool's id and schema for this call.
+  'packages/daemon/src/host/run-tool-approval.ts': { count: 1, reason: 'projection' },
   'packages/daemon/src/host/review-queue.ts': { count: 1, reason: 'host' },
   'packages/db/src/tools/registration.ts': { count: 1, reason: 'projection' },
   'packages/integrations/src/custom-credentials/agent-tools.ts': { count: 5, reason: 'host' },

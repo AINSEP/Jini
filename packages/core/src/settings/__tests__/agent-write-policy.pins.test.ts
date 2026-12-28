@@ -10,6 +10,7 @@ describe('agent write policy defaults', () => {
       { namespace: 'core.agentBehavior', key: 'askBeforeBrowserPosting', reason: 'Browser posting approval is a user permission' },
       { namespace: 'core.agentBehavior', key: 'allowBuiltInTools', reason: 'Built-in tool access is a user permission' },
       { namespace: 'core.agentBehavior', key: 'allowDesktopControl', reason: 'Desktop control is a user permission' },
+      { namespace: 'core.agentBehavior', key: 'allowTerminalTool', reason: 'Terminal access is a user permission' },
       { namespace: 'core.privacy', reason: 'Telemetry consent must record a human decision' },
       { namespace: 'core.instructions', key: 'custom', reason: "The assistant's own standing instructions are self-modification" },
     ]);

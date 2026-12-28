@@ -18,6 +18,7 @@ import {
 import type { CommandInvocation, StartupTrace } from '@jini-ai/core/contracts/runtime';
 import { dispatchExternalDriver } from './external-driver.js';
 import { applyUnattendedPolicy, scopeForRunApprovals } from './run-approvals.js';
+import { markUnattendedRun } from '../run-approval-timing.js';
 import { overlayWithRuntimeGuidance } from './run-guidance.js';
 import { traceAgentLaunch } from './startup-timing.js';
 import { assertMcpServerName, requestsAgentConfigHome } from '@jini-ai/core/contracts/agents';
@@ -412,6 +413,8 @@ async function admitLaunch({ scope, context }: {
 }, _optional: NoOptions = {}): Promise<AdmittedLaunch | undefined> {
   const { input, def, streamFormat } = context;
 
+  // Delegated calls from this launch share the same unattended policy as native calls.
+  if (input.approvals === 'unattended') markUnattendedRun({ lifecycle: scope.lifecycle, runId: input.runId });
   const isolatedConfigHome = await enforceNativeToolPolicy({ scope, input, def }, {});
   await prepareLaunchWorkspace(scope, input, def);
   // Resolve peer mail with the same workspace that will identify the live process.

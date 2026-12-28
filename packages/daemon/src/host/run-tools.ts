@@ -3,12 +3,13 @@ import { ToolInputError, isReadOnlyTool, normalizeToolInput, type Principal, typ
 import { compactCommandDescription } from '@jini-ai/core/tool-command-validation';
 import { principalIsReadOnlyConstrained } from '../core/read-only-tools.js';
 import { createRoutingToolExecutor } from '../routing-tool-executor.js';
-import type { ToolExecutor } from '../tool-executor-types.js';
+import type { ExecutorExecute, ToolExecutor } from '../tool-executor-types.js';
+import { needsAttendedApproval } from '../tool-executor-invocation.js';
 import { commandFailure } from '../tool-command-validation.js';
 import { snapshotToolDescriptors, type PreparedToolView } from '../tool-view.js';
 import type { ToolCatalogQuery } from '../http/tool-catalog.js';
 import { createRunToolCatalog, type RunToolCatalog, type RunToolCatalogFor } from './run-tool-catalog.js';
-import { assertFederatedApprovalReviewed, prepareFederatedApproval, type ReviewFederatedToolApproval } from './run-tool-approval.js';
+import { approveUnclassifiedTool, prepareFederatedApproval, type ReviewFederatedToolApproval } from './run-tool-approval.js';
 import { auditRunCatalog, auditRunExecutor, type RunToolAttemptAudit } from './tool-attempt-audit.js';
 import type { Pad } from './ports.js';
 
@@ -39,8 +40,8 @@ export interface RunToolViews<Scope> {
 }
 
 type Required<Scope> = {
-  localRegistry: Pick<ToolRegistry, 'list' | 'has'>;
-  localExecutor: ToolExecutor;
+  localRegistry: Pick<ToolRegistry, 'list' | 'has' | 'listForModel'>;
+  localExecutor: ToolExecutor & { execute: ExecutorExecute };
   attemptAudit?: RunToolAttemptAudit;
   prepareRun?: PrepareRunTools<Scope>;
   catalog?: (required: { registry: Pick<ToolRegistry, 'list'> }) => ToolCatalogQuery;
@@ -79,8 +80,25 @@ function matchesRun({ entry, args }: { entry: Entry; args: Parameters<ToolExecut
   return !entry.controller.signal.aborted && args.run.id === entry.runId && args.principal.id === entry.principalId;
 }
 
+async function executeUnclassified({ request, descriptor, localExecutor }: {
+  request: Parameters<typeof executeScoped>[0]; descriptor: ToolDescriptor;
+  localExecutor: Required<unknown>['localExecutor'];
+}) {
+  const { args, options, entry } = request;
+  const approvedArgs = { ...args, input: structuredClone(args.input) };
+  const signal = AbortSignal.any([entry.controller.signal, options.signal ?? entry.controller.signal]);
+  const decision = await approveUnclassifiedTool({ args: approvedArgs, descriptor, execute: localExecutor.execute, signal });
+  if (decision.status !== 'completed') return decision;
+  // Cancellation after approval still prevents a new remote request.
+  signal.throwIfAborted();
+  return executeScoped({ ...request, args: approvedArgs });
+}
+
 function scopedExecutor(
-  { entry, routed, registry, unclassified, catalog, localIds }: { entry: Entry; routed: ToolExecutor; registry: RunToolView['registry']; unclassified: ReadonlySet<string>; catalog: RunToolCatalog | undefined; localIds: ReadonlySet<string> }, _optional: Pad = {},
+  { entry, routed, registry, unclassified, catalog, localIds, localExecutor }: {
+    entry: Entry; routed: ToolExecutor; registry: RunToolView['registry']; unclassified: ReadonlySet<string>;
+    catalog: RunToolCatalog | undefined; localIds: ReadonlySet<string>; localExecutor: Required<unknown>['localExecutor'];
+  }, _optional: Pad = {},
 ): ToolExecutor {
   return {
     resumeConfirmation: args => routed.resumeConfirmation(args),
@@ -95,8 +113,15 @@ function scopedExecutor(
       if (principalIsReadOnlyConstrained({ principal: args.principal }) && !isReadOnlyTool({ descriptor })) {
         throw new ToolInputError({ message: `tool "${args.toolId}" is not available to a read-only caller` });
       }
-      assertFederatedApprovalReviewed({ toolId: args.toolId, unclassified });
-      return executeScoped({ args, options, routed, localIds, catalog, entry });
+      // A remote adapter cannot weaken the host's known consent requirements.
+      if (args.run.unattended && needsAttendedApproval(descriptor)) {
+        throw new ToolInputError({ message: 'Nobody is watching this run. Use this tool from a chat where someone can approve the action.' });
+      }
+      const request = { args, options, routed, localIds, catalog, entry };
+      // The local card comes before an unclassified call goes to its owning executor.
+      return unclassified.has(args.toolId)
+        ? executeUnclassified({ request, descriptor, localExecutor })
+        : executeScoped(request);
     },
   };
 }
@@ -150,13 +175,17 @@ async function makeView<Scope>(
     descriptors: prepared?.descriptors ?? [], review: deps.reviewFederatedApproval, run: args,
   });
   // Reject all collisions instead of allowing a remote site to shadow desktop authority.
+  // A hidden local tool still reserves its id so a remote cannot shadow it.
+  const localIds = new Set(deps.localRegistry.list({}).map(tool => tool.id));
+  for (const tool of remote) {
+    if (localIds.has(tool.id)) throw new Error(`run tool collision: ${tool.id}`);
+  }
   const descriptors = snapshotToolDescriptors({ descriptors: [...local, ...remote] });
-  const localIds = new Set(local.map(tool => tool.id));
   const fullRegistry = descriptorRegistry({ descriptors });
   const runCatalog = await prepareCatalog({ args, registry: fullRegistry, deps });
   const registry = modelRunRegistry({ descriptors, authoritativeCatalog: runCatalog });
   const routed = prepared ? createRoutingToolExecutor({ local: localExecutor, remote: prepared.executor, isLocal: ({ toolId }) => localIds.has(toolId) }) : localExecutor;
-  const executor = auditRunExecutor({ inner: scopedExecutor({ entry, routed, registry, unclassified, catalog: runCatalog, localIds }), audit: deps.attemptAudit });
+  const executor = auditRunExecutor({ inner: scopedExecutor({ entry, routed, registry, unclassified, catalog: runCatalog, localIds, localExecutor }), audit: deps.attemptAudit });
   const catalog = auditRunCatalog({ catalog: runCatalog, audit: deps.attemptAudit, runId: args.runId, principalId: args.principal.id });
   const discovery = liveDiscoveryRegistry({ registry, runId: args.runId, liveFrontend: deps.liveFrontend });
   return Object.freeze({ registry: discovery, executor,
@@ -203,7 +232,8 @@ async function prepareView<Scope>(
   }, _optional: Pad = {},
 ): Promise<void> {
   // The run's discovery snapshot is detached. Compact here while the original example still has provenance.
-  const local = snapshotToolDescriptors({ descriptors: deps.localRegistry.list({}).map(descriptor => compactCommandDescription({ descriptor })) });
+  const visible = await (deps.localRegistry.listForModel?.({ principal: args.principal }) ?? deps.localRegistry.list({}));
+  const local = snapshotToolDescriptors({ descriptors: visible.map(descriptor => compactCommandDescription({ descriptor })) });
   const prepared = await prepareRun?.(args, { signal: entry.controller.signal });
   if (entry.controller.signal.aborted) {
     await prepared?.release?.({});

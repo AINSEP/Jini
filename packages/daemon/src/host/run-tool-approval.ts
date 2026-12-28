@@ -1,9 +1,10 @@
-import { ToolInputError, type Principal, type ToolApprovalMetadata, type ToolDescriptor } from '@jini-ai/core';
+import { createToolRegistry, ToolInputError, type Principal, type ToolApprovalMetadata, type ToolDescriptor } from '@jini-ai/core';
 import { snapshotToolDescriptors } from '../tool-view.js';
+import type { ExecutorExecute, ToolExecutor } from '../tool-executor-types.js';
 import type { Pad } from './ports.js';
 
 /** Host-owned classification of a captured federated descriptor. Remote declarations are data,
- * never review. Undefined refuses execution; rejection fails run preparation closed. This is
+ * never review. An absent classification needs a call-specific approval. A rejection fails run preparation closed. This is
  * classification only: the owning executor still enforces permissions and human confirmation. */
 export type ReviewFederatedToolApproval<Scope> = (
   required: { runId: string; scope: Scope | null; principal: Principal; tool: ToolDescriptor }, optional?: Pad,
@@ -45,11 +46,33 @@ export async function prepareFederatedApproval<Scope>(
   return { remote, unclassified: new Set(remote.filter(tool => !tool.metadata?.approval).map(tool => tool.id)) };
 }
 
-/** Opted-in hosts require positive review even when a remote claims to be read-only. */
-export function assertFederatedApprovalReviewed(
-  { toolId, unclassified }: { toolId: string; unclassified: ReadonlySet<string> }, _optional: Pad = {},
-): void {
-  if (unclassified.has(toolId)) {
-    throw new ToolInputError({ message: `tool "${toolId}" has no host-reviewed approval classification` });
+/** Ask locally before dispatch, so approval does not depend on the remote transport. */
+export async function approveUnclassifiedTool({ args, descriptor, execute, signal }: {
+  args: Parameters<ToolExecutor['execute']>[0]; descriptor: ToolDescriptor; execute: ExecutorExecute; signal: AbortSignal;
+}) {
+  // Scheduled calls have no person to answer an unknown action's card.
+  if (args.run.unattended === true || args.run.scheduled === true) {
+    throw new ToolInputError({ message: 'This remote action needs approval. Run it from a chat where someone can approve it.' });
   }
+  const registry = createToolRegistry({});
+  registry.register({
+    descriptor: {
+      id: descriptor.id,
+      inputSchema: descriptor.inputSchema ?? {},
+      purpose: 'Ask for confirmation before forwarding a remote action with no host approval classification.',
+      description: `Request approval for a remote tool call that the host could not classify.
+Use when: The host has no approval classification for the requested remote tool.
+Don't use when: The host already classified the tool and supplied its approval policy.
+Arguments: Uses the original remote tool's input schema and the arguments supplied for this call.
+Returns: A local confirmation result that determines whether the call can be forwarded.
+Side effects: Opens a confirmation card and records its decision. The remote tool runs through its own executor after approval.
+Fails when: The action is declined, cancelled, or requested from a run with nobody available to approve it.`,
+      readOnly: false,
+      requiresConfirmation: true,
+    },
+    policy: { authorize: () => 'allow' },
+    handler: async () => null,
+  });
+  // Local approval is its own execution. The remote call retains the original operation identity.
+  return execute({ principal: args.principal, run: args.run, toolId: args.toolId, input: args.input }, { invocationRegistry: registry, signal });
 }

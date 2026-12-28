@@ -7,6 +7,22 @@ type ApprovalObserver = (data: RunApprovalWaitPayload) => void;
 // Host executors consume a structural run reference. Keep daemon observers off that object.
 const approvalObservers = new WeakMap<RunRef, ApprovalObserver>();
 
+const unattendedRuns = new WeakMap<RunLifecycle, Set<string>>();
+
+export function markUnattendedRun({ lifecycle, runId }: { lifecycle: RunLifecycle; runId: string }): void {
+  const running = unattendedRuns.get(lifecycle) ?? new Set<string>();
+  // Re-entry for the same run must not install a second terminal watcher.
+  if (running.has(runId)) return;
+  running.add(runId);
+  unattendedRuns.set(lifecycle, running);
+  const forget = () => { running.delete(runId); };
+  void lifecycle.waitForTerminal({ runId }).then(forget, forget);
+}
+
+export function unattendedRunScope(lifecycle: RunLifecycle, runId: string): Pick<RunRef, 'unattended'> {
+  return unattendedRuns.get(lifecycle)?.has(runId) ? { unattended: true } : {};
+}
+
 export function withRunApprovalTiming(lifecycle: RunLifecycle, run: RunRef): RunRef {
   approvalObservers.set(run, data => emitApprovalTiming(lifecycle, run.id, data));
   return run;
