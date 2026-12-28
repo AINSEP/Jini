@@ -32,16 +32,6 @@ export interface AgentFailure {
   readonly time?: string;
 }
 
-/** The clock for failures recorded as they happen. Module-level so its identity is stable. */
-export const systemClock = (): Date => new Date();
-
-const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})$/;
-
-/** A saved time, or `undefined` when old or malformed history holds no usable one. */
-export function savedFailureTime({ value }: { value: unknown }, _optional = {}): string | undefined {
-  return typeof value === "string" && ISO_TIME.test(value) && !Number.isNaN(Date.parse(value)) ? value : undefined;
-}
-
 /** A run's recorded end (epoch milliseconds) as a failure time. */
 function endedTime({ endedAt }: { endedAt: unknown }, _options: Record<string, never> = {}): string | undefined {
   if (typeof endedAt !== "number") return undefined;
@@ -82,6 +72,9 @@ function isErrorLine({ line }: { line: string }, _options: Record<string, never>
   return ERROR_PHRASES.some((phrase) => phrase.test(line));
 }
 const GENERIC = /^(?:Run failed — the agent process exited without answering|This turn failed\.?$|The assistant could not (?:continue|finish) this answer\. Saved work is above\.?$|Stopped\.?$)/i;
+
+/** The clock for failures recorded as they happen. Module-level so its identity is stable. */
+const systemClock = (): Date => new Date();
 
 function agentIdField({ agentId }: { agentId: string | undefined }, _options: Record<string, never> = {}): { agentId?: string } {
   return agentId ? { agentId } : {};
@@ -148,6 +141,13 @@ export function suggestedFailureAgent(
   { hint, agents }: { hint: AgentFailureHint | undefined; agents: readonly FailureAgent[] }, _optional = {},
 ): FailureAgent | undefined {
   return hint?.suggestedAgentId ? agents.find(agent => agent.id === hint.suggestedAgentId && agent.available === true) : undefined;
+}
+
+const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})$/;
+
+/** A saved time, or `undefined` when old or malformed history holds no usable one. */
+export function savedFailureTime({ value }: { value: unknown }, _optional = {}): string | undefined {
+  return typeof value === "string" && ISO_TIME.test(value) && !Number.isNaN(Date.parse(value)) ? value : undefined;
 }
 
 function safeExtensionError(event: Extract<AgentEvent, { kind: 'ext' }>) {

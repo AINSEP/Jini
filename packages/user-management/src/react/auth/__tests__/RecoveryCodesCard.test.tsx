@@ -55,6 +55,12 @@ describe('owner recovery card (SEC-3, ported from the host)', () => {
     expect(describeFailure).toHaveBeenLastCalledWith(expect.objectContaining({ step: 'owner-recovery-status', message: 'Owner recovery settings could not load.' }));
     expect(describeFailure.mock.lastCall![0].secrets).toBeUndefined();
   });
+  it('hands the notice the time the status read failed, not the time it is described', async () => {
+    const p = port(); p.status = async () => { throw new Error('offline'); };
+    mount(p, { now: () => new Date('2026-03-04T05:06:07.000Z') });
+    await screen.findByRole('alert');
+    expect(describeFailure).toHaveBeenLastCalledWith(expect.objectContaining({ step: 'owner-recovery-status', time: '2026-03-04T05:06:07.000Z' }));
+  });
   it('issues once with the password and code, then renders exactly ten codes inside a private element', async () => {
     const p = port(); mount(p);
     await screen.findByText('Generate recovery codes');

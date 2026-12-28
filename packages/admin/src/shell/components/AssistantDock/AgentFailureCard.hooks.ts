@@ -1,7 +1,7 @@
 import { createContext, useContext, useMemo, useRef, useState } from "react";
 import type { ChatMessage, ChatPaneAgentSelection, ChatPaneRuntimeAccess, ChatTransport, KitChatTranslator } from "../../../react/kit.js";
 import { GENERIC_AGENT_FAILURE, extractAgentFailure, matchAgentFailureHint, projectAgentFailureMessage, redactAgentFailure,
-  savedFailureTime, suggestedFailureAgent, systemClock, withAgentFailureSurface, type AgentFailure, type FailureAgent, type IsAbortError } from "./agent-failure.js";
+  savedFailureTime, suggestedFailureAgent, withAgentFailureSurface, type AgentFailure, type FailureAgent, type IsAbortError } from "./agent-failure.js";
 import { localFailureHints } from "./agent-failure-hints.js";
 
 export interface FailureSurfaceActions {
@@ -14,7 +14,7 @@ export const FailureSurfaceContext = createContext<FailureSurfaceActions>({ agen
 export function useAgentFailureSurface({ transport, runtimeAccess, initialMessages, onSelectionChange, onExecutionModeChange, isAbortError }: {
   transport: ChatTransport; isAbortError: IsAbortError; runtimeAccess: ChatPaneRuntimeAccess; initialMessages: ChatMessage[] | undefined;
   onSelectionChange: (selection: ChatPaneAgentSelection) => void; onExecutionModeChange: (mode: "local" | "api") => void;
-}, { now = systemClock }: { now?: () => Date } = {}) {
+}, { now }: { now?: () => Date } = {}) {
   const [agents, setAgents] = useState<readonly FailureAgent[]>([]);
   const inventoryGeneration = useRef(0);
   const access = useMemo<ChatPaneRuntimeAccess>(() => {
@@ -31,7 +31,7 @@ export function useAgentFailureSurface({ transport, runtimeAccess, initialMessag
       rescanAgents: () => capture({ load: () => runtimeAccess.rescanAgents() }),
     };
   }, [runtimeAccess]);
-  const projectedTransport = useMemo(() => withAgentFailureSurface({ transport, isAbortError }, { now }), [transport, isAbortError, now]);
+  const projectedTransport = useMemo(() => withAgentFailureSurface({ transport, isAbortError }, now ? { now } : {}), [transport, isAbortError, now]);
   const messages = useMemo(() => initialMessages?.map(message => projectAgentFailureMessage({ message }, {})), [initialMessages]);
   const actions = useMemo<FailureSurfaceActions>(() => ({ agents, switchAgent({ agentId }, _options = {}) {
     if (!agents.some(agent => agent.id === agentId && agent.available === true)) return;

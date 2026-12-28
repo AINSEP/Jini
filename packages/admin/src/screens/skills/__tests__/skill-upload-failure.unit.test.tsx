@@ -90,3 +90,27 @@ it("keeps a rejected read's original cause on the install controller without an 
   expect(result.current.pending).toBeNull();
   expect(installSkill).not.toHaveBeenCalled();
 });
+
+it("copies the time a rejected read or install was caught, not the time it is rendered", async () => {
+  let at = "2026-03-04T05:06:07.000Z";
+  const now = () => new Date(at);
+  const file = Object.assign(browserFile({ name: "SKILL.md" }), { arrayBuffer: async () => { throw new Error("unreadable"); } });
+  const describeFailure = vi.fn((required: Parameters<Parameters<typeof useSkillInstall>[0]["describeFailure"]>[0]) => skillFailure({ ...host, ...required }));
+  const installSkill = vi.fn(async () => { throw new Error("refused"); });
+  const { result } = renderHook(() => useSkillInstall({ installSkill, prepareSkillUpload, describeFailure }, { now }));
+  expect(result.current).not.toHaveProperty("failedAt");
+  await act(async () => { await result.current.proposeFiles([file]); });
+  expect(result.current.failedAt).toBe(at);
+  expect(describeFailure.mock.results.at(-1)!.value.copyText).toContain(`Time: ${at}`);
+  at = "2026-03-05T00:00:00.000Z";
+  act(() => result.current.propose({ githubUrl: "https://github.com/example/skill" }));
+  await act(async () => { await result.current.confirm(); });
+  expect(result.current.failedAt).toBe(at);
+  expect(describeFailure.mock.results.at(-1)!.value.copyText).toContain(`Time: ${at}`);
+  act(() => result.current.fail("Refused by the host."));
+  expect(result.current.failedAt).toBe(at);
+});
+
+it("adds no time to a skills failure when none was caught", () => {
+  expect(skillFailure({ ...host, error: new Error("x"), message: "Could not load skills.", t: key => key }).copyText).not.toContain("Time:");
+});

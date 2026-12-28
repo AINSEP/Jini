@@ -58,6 +58,20 @@ describe('useJiniMediaPicker', () => {
     expect(JSON.stringify(result.current.error)).not.toContain('PICKER_CANARY_SECRET');
   });
 
+  it('copies the time the failure was caught, with the host versions', async () => {
+    const { picker, resolvers } = deferredPicker();
+    let at = '2026-03-04T05:06:07.000Z';
+    const port = { listMedia: async (): Promise<{ media: Row[] }> => { throw new Error('offline'); } };
+    const errorRedaction = { appVersion: 'Host 1.2.3' };
+    const { result, rerender } = renderHook(() => useJiniMediaPicker(args({ picker, port, errorRedaction, now: () => new Date(at) })), { wrapper });
+    await act(async () => { resolvers[0]!({ id: 'a' }); });
+    await waitFor(() => expect(result.current.error?.copyText).toContain('Time: 2026-03-04T05:06:07.000Z'));
+    at = '2027-01-01T00:00:00.000Z';
+    rerender();
+    expect(result.current.error?.copyText).toContain('Time: 2026-03-04T05:06:07.000Z');
+    expect(result.current.error?.copyText).toContain('App version: Host 1.2.3');
+  });
+
   it('drops a lookup failure that lands after the picker was closed, recording no error', async () => {
     const { picker, resolvers } = deferredPicker();
     let fail!: (cause: unknown) => void;

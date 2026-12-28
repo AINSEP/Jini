@@ -4,6 +4,8 @@ import type { AgentEvent, ChatMessage, ChatTransport, RunHandlers } from "../../
 import fixture from "./fixtures/gemini-position-9.js";
 import { AGENT_FAILURE_EVENT, GENERIC_AGENT_FAILURE, extractAgentFailure, matchAgentFailureHint, suggestedFailureAgent, withAgentFailureSurface } from "../agent-failure.js";
 
+const AT = "2026-03-04T05:06:07.000Z";
+
 function harness() {
   let handlers: RunHandlers | undefined;
   const transport: ChatTransport = {
@@ -17,7 +19,7 @@ function harness() {
   const completed: AgentEvent[][] = [];
   const sink: RunHandlers = { onEvent: event => seen.push(event), onError: error => errors.push(error.message),
     onDone: events => completed.push(events), onToolInputDelta() {}, onCheckpoint: message => checkpoints.push(message) };
-  return { transport: withAgentFailureSurface({ isAbortError, transport }, {}), seen, checkpoints, errors, completed, sink,
+  return { transport: withAgentFailureSurface({ isAbortError, transport }, { now: () => new Date(AT) }), seen, checkpoints, errors, completed, sink,
     emit: () => { if (!handlers) throw new Error("not connected"); return handlers; } };
 }
 
@@ -53,7 +55,7 @@ it("supports non-checkpoint errors without losing stderr or completion", async (
   expect(h.seen[0]).toEqual({ kind: "raw", line: "Error: invalid token [REDACTED]" });
   expect(h.errors).toEqual(["The assistant could not continue this answer. Saved work is above."]);
   expect(h.completed[0]?.at(-1)).toEqual({ kind: "ext", name: AGENT_FAILURE_EVENT, data: {
-    reason: "Error: invalid token [REDACTED]", details: "Error: invalid token [REDACTED]", agentId: "other" } });
+    reason: "Error: invalid token [REDACTED]", details: "Error: invalid token [REDACTED]", agentId: "other", time: AT } });
 });
 
 it("retains a structured error when the completion only carries a generic status", async () => {
@@ -62,26 +64,26 @@ it("retains a structured error when the completion only carries a generic status
   h.emit().onError(new Error("Error: API key not valid."));
   h.emit().onDone([{ kind: "status", label: GENERIC_AGENT_FAILURE }]);
   expect(h.completed[0]?.at(-1)).toEqual({ kind: "ext", name: AGENT_FAILURE_EVENT, data: {
-    reason: "Error: API key not valid.", details: "Error: API key not valid." } });
+    reason: "Error: API key not valid.", details: "Error: API key not valid.", time: AT } });
 });
 
 it("redacts refused starts before the handlers render them, and keeps the turn by resolving with no run", async () => {
   const h = harness();
   const transport = withAgentFailureSurface({ isAbortError, transport: { ...h.transport,
-    async startRun() { throw new Error("Error: rejected Bearer opaque-secret"); } } }, {});
+    async startRun() { throw new Error("Error: rejected Bearer opaque-secret"); } } }, { now: () => new Date(AT) });
   await expect(transport.startRun({ history: [], signal: new AbortController().signal }, h.sink)).resolves.toEqual({ runId: "" });
   expect(h.errors).toEqual(["Error: rejected Bearer [REDACTED]"]);
   expect(h.seen).toEqual([{ kind: "ext", name: AGENT_FAILURE_EVENT, data: {
-    reason: "Error: rejected Bearer [REDACTED]", details: "Error: rejected Bearer [REDACTED]" } }]);
+    reason: "Error: rejected Bearer [REDACTED]", details: "Error: rejected Bearer [REDACTED]", time: AT } }]);
 });
 
 it.each([new Error("Error: password=secret"), "Error: password=secret"])("redacts rejected reattachments for the caller and event sink: %s", async failure => {
   const h = harness();
-  const transport = withAgentFailureSurface({ isAbortError, transport: { ...h.transport, async reattachRun() { throw failure; } } });
+  const transport = withAgentFailureSurface({ isAbortError, transport: { ...h.transport, async reattachRun() { throw failure; } } }, { now: () => new Date(AT) });
   await expect(transport.reattachRun("run", h.sink)).rejects.toThrow("Error: password=[REDACTED]");
   expect(h.errors).toEqual(["Error: password=[REDACTED]"]);
   expect(h.seen).toEqual([{ kind: "ext", name: AGENT_FAILURE_EVENT, data: {
-    reason: "Error: password=[REDACTED]", details: "Error: password=[REDACTED]",
+    reason: "Error: password=[REDACTED]", details: "Error: password=[REDACTED]", time: AT,
   } }]);
 });
 
@@ -115,7 +117,7 @@ it("keeps the selected agent through an eventless checkpoint and does not duplic
   h.emit().onDone([{ kind: "raw", line: "Context" }, { kind: "status", label: "Error: denied" }]);
   expect(h.completed[0]).toEqual([
     { kind: "raw", line: "Context" }, { kind: "status", label: "Error: denied" },
-    { kind: "ext", name: AGENT_FAILURE_EVENT, data: { reason: "Error: denied", details: "Context\nError: denied", agentId: "chosen" } },
+    { kind: "ext", name: AGENT_FAILURE_EVENT, data: { reason: "Error: denied", details: "Context\nError: denied", agentId: "chosen", time: AT } },
   ]);
 });
 
