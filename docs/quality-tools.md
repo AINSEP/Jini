@@ -465,14 +465,13 @@ archive against a SHA-256 pinned in CI before extracting/executing it; the check
 comes from the [official release assets](https://github.com/gitleaks/gitleaks/releases/expanded_assets/v8.28.0).
 Review version, archive name, architecture, and checksum together on upgrade. No
 licensed Gitleaks Action, `GITLEAKS_LICENSE`, service, Docker fallback, or scanner npm
-dependency is required. Installation failures remain visible at job level; report-only
-job policy prevents them from blocking the existing gates.
+dependency is required. Installation failures fail the job.
 
 The first CLI scan covers the PR base-to-head or push before-to-after range; a new
 branch with no prior SHA scans head history. The second reuses `quality-secrets.sh`
 to scan `--all --full-history -m`, including merge history, even if event findings
-failed the first scan. Both scans and the job remain report-only. Findings are
-redacted in CI logs, with read-only permissions, no persisted checkout credentials,
+failed the first scan. Both scans fail on a secret that is not in the committed
+baseline (see "Finding baselines" below). CI logs name only the rule, file, commit and line, with read-only permissions, no persisted checkout credentials,
 no artifact uploads and no PR comments. Verify both steps on the first actual run.
 The local script prints an install hint and explicit SKIPPED result when Gitleaks is
 absent; it never downloads tools. Use v8.28.0 (or a reviewed newer release) for the
@@ -483,7 +482,37 @@ exclude uncommitted files. To inspect current files separately, use
 `gitleaks dir . --config .gitleaks.toml --redact --exit-code=0`.
 See [Gitleaks configuration](https://github.com/gitleaks/gitleaks#configuration) for rule
 extension and allowlist semantics. Actual exposed credentials require rotation and
-owner triage even while the job is informational.
+owner triage; adding one to a baseline does not make it safe.
+
+## Finding baselines
+
+In CI, the dependency audit, SonarJS, knip, dependency-cruiser and Gitleaks fail only on
+findings that `scripts/findings-baseline/<tool>.json` does not hold. Fix a new finding, or
+accept it by saving the tool's JSON report and running:
+
+```bash
+node scripts/findings-ratchet.mjs <audit|knip|depcruise|sonar|gitleaks> <report.json> --update
+```
+
+A new dependency advisory can appear without any code change, so it fails the Nightly run
+and is only reported by Release candidate (`--report-only`). An audit that did not
+complete fails both, and the other scans fail in both.
+
+Semgrep compares against the base commit (`--baseline-commit`), because its registry rule
+packs change over time. These rules replace the "report-only" wording for CI elsewhere in
+this file; the local `quality:*` commands behave as before.
+
+## What pull requests run
+
+A ready pull request tests every package it touches and every package that depends on one,
+plus suites that read other packages' sources (`scripts/ci-affected.mjs`). A changed package
+whose `test:coverage` is its `test` command with `--coverage`, and which is not listed in
+`scripts/coverage-below-threshold.json`, runs that one suite once.
+
+`packed-install` installs every published tarball. On a pull request it first moves the
+runner's checkout to the next patch version (`scripts/release-prep.ts --trial`), because a
+peer range can install today and be unsatisfiable once the version moves. A checkout already
+on an unpublished version is used as it is. The Metro smoke job runs on main and by hand.
 
 ## Property tests and replay
 

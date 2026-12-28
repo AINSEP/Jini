@@ -89,4 +89,4 @@ export type { DeleteConfirmDialogProps } from './react/components/DeleteConfirmD
 export { AssetGrid } from './react/components/AssetGrid.js';
 export type { AssetGridProps } from './react/components/AssetGrid.js';
 
-export { FileTile, FolderTile, FileTileIcon, type FileTileProps, type FileTileIconProps } from './react/components/FileTile.js';
+export { FileTile, FolderTile, FileTileIcon, type FileTileProps, type FolderTileProps, type FileTileIconProps } from './react/components/FileTile.js';

@@ -51,8 +51,14 @@ def main():
         print(f"{count:6d}  {rule}")
     for kind, count in sorted(collections.Counter(str(error.get("type", "unknown")) for error in errors).items()):
         print(f"{count:6d}  analysis error: {kind}", file=sys.stderr)
-    # Findings alone are report-only. --error can opt in later after policy approval.
-    # Errors must remain visible; CI makes just the scan step non-blocking.
+    # With --error, findings decide: --strict's analysis-error exit codes must neither hide a new
+    # finding nor fail a clean scan. A run that scanned nothing and errored still fails.
+    if "--error" in arguments:
+        if counts:
+            return 1
+        scanned = data.get("paths", {}).get("scanned")
+        return 0 if result.returncode in (0, 1) or scanned else result.returncode
+    # Findings alone are report-only without --error.
     return result.returncode or (2 if errors else 0)
 
 
