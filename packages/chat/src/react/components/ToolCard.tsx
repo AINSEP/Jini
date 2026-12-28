@@ -552,7 +552,8 @@ function ResultBadge({ result, runStreaming, useTHook = useT }: { result?: ToolR
         <Icon name="spinner" size={14} />
       </span>
     );
-  // Even in a successful run, a call with no result did not finish.
+  // A successful run does not establish a result for each individual call.
+  // So even in a successful run, a call with no result did not finish.
   if (!result || result.outcome === 'unknown') return <UnsettledBadge interrupted={!result} useTHook={useTHook} />;
   // A refusal is the person's choice: it wins over success and over a batch's error flag.
   if (isDeclinedResultContent({ content: result.content })) return (

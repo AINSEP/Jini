@@ -37,6 +37,10 @@ export interface ToolRenderProps {
  * - `error`     — no result and the run has ended: the call did not finish. A successful run says
  *   nothing about a call that never answered, so it is not reported as done.
  *
+ * Some stored assistant turns are missing a trailing `tool_result` even though the run succeeded.
+ * Those used to read as `complete` (no result yet but the run finished successfully); they now read
+ * as `error` too.
+ *
  * @param result - The matching `tool_result` event, if one has arrived.
  * @param runStreaming - Whether the owning run is still emitting events.
  * @param runSucceeded - Accepted for callers that track it; a missing result reads the same either way.

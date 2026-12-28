@@ -179,33 +179,7 @@ export function useChatPaneRuntimeInventory({
     } }).finally(() => { reads.current.inFlight -= 1; });
   }, [access, inventory, retry]);
 
-  /** Re-reads an answered, idle inventory once the last read is at least `maxAgeMs` old. A pending
-   *  discovery window keeps its own schedule. */
-  const refreshIfOlderThan = useCallback((maxAgeMs: number): void => {
-    const { startedAt, inFlight } = reads.current;
-    if (!retry.hasAnswer() || retry.hasPendingWindow() || inFlight > 0) return;
-    if (Date.now() - startedAt < maxAgeMs) return;
-    void loadAgents({ fresh: true });
-  }, [loadAgents, retry]);
-
-  /** A fresh attempt now, with the backoff restarted — only while nothing has answered yet. */
-  const reloadIfUnanswered = useCallback((): void => {
-    if (retry.hasAnswer()) return;
-    retry.restart();
-    void loadAgents({});
-  }, [loadAgents, retry]);
-
-  /** Focus/visibility: an unanswered load retries as before; a stalled catalog retries once, fresh;
-   *  an answered one is re-read so an agent installed meanwhile appears. */
-  const reloadIfUnansweredOrStalled = useCallback((): void => {
-    if (retry.isStalled()) {
-      // No restart: the window stays spent, so this is one fresh attempt, not a new sweep.
-      void loadAgents({ fresh: true });
-      return;
-    }
-    reloadIfUnanswered();
-    refreshIfOlderThan(FOCUS_REFRESH_GAP_MS);
-  }, [loadAgents, refreshIfOlderThan, reloadIfUnanswered, retry]);
+  const { refreshIfOlderThan, reloadIfUnansweredOrStalled } = useInventoryReloads({ retry, reads, loadAgents });
 
   const { daemonOnline, health, refreshStatus } = useInventoryHealth({ access, retry, settled, loadAgents, refreshIfOlderThan });
 
@@ -242,6 +216,46 @@ function scheduleCatalogRetry(retry: InventoryRetry, refreshAt: number | undefin
   return retry.schedule(reload, {
     pending: true, nextRefreshAt: capCacheDelay ? Math.min(nextRefreshAt, now + CATALOG_RECHECK_MS) : nextRefreshAt,
   });
+}
+
+/**
+ * Why it exists: the "should this trigger re-read now?" rules for health ticks and focus, kept out of
+ * `useChatPaneRuntimeInventory` so that hook stays under the function-size ratchet.
+ */
+function useInventoryReloads({ retry, reads, loadAgents }: {
+  retry: InventoryRetry;
+  reads: { readonly current: { startedAt: number; inFlight: number } };
+  loadAgents: (input: InventoryLoad) => Promise<void>;
+}, _options = {}) {
+  /** Re-reads an answered, idle inventory once the last read is at least `maxAgeMs` old. A pending
+   *  discovery window keeps its own schedule. */
+  const refreshIfOlderThan = useCallback((maxAgeMs: number): void => {
+    const { startedAt, inFlight } = reads.current;
+    if (!retry.hasAnswer() || retry.hasPendingWindow() || inFlight > 0) return;
+    if (Date.now() - startedAt < maxAgeMs) return;
+    void loadAgents({ fresh: true });
+  }, [loadAgents, retry]);
+
+  /** A fresh attempt now, with the backoff restarted — only while nothing has answered yet. */
+  const reloadIfUnanswered = useCallback((): void => {
+    if (retry.hasAnswer()) return;
+    retry.restart();
+    void loadAgents({});
+  }, [loadAgents, retry]);
+
+  /** Focus/visibility: an unanswered load retries as before; a stalled catalog retries once, fresh;
+   *  an answered one is re-read so an agent installed meanwhile appears. */
+  const reloadIfUnansweredOrStalled = useCallback((): void => {
+    if (retry.isStalled()) {
+      // No restart: the window stays spent, so this is one fresh attempt, not a new sweep.
+      void loadAgents({ fresh: true });
+      return;
+    }
+    reloadIfUnanswered();
+    refreshIfOlderThan(FOCUS_REFRESH_GAP_MS);
+  }, [loadAgents, refreshIfOlderThan, reloadIfUnanswered, retry]);
+
+  return { refreshIfOlderThan, reloadIfUnansweredOrStalled };
 }
 
 /** Health and inventory have independent lifetimes. A slow inventory read must not block health checks. */
