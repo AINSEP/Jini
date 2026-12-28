@@ -21,7 +21,7 @@ Omit `table` when exactly one is loaded. Describe, query and export also accept 
 
 ## SQL and downloadable results
 
-Recipes use Arquero by default. With the optional `better-sqlite3` peer available to the connector process, pass `sql` instead of `steps` to query the selected worksheet as the table `sheet`. Quote column names returned by `spreadsheet_describe`. The adapter accepts one read-only statement and returns up to 100 rows per page with a truncation flag and `nextOffset`. Use a stable `ORDER BY` for SQL paging. It uses an isolated, in-memory SQLite database.
+Recipes use Arquero by default. With the selected SQL engine's optional peer available to the connector process, pass `sql` instead of `steps` to query the selected worksheet as the table `sheet`. Quote column names returned by `spreadsheet_describe`. The adapter accepts one read-only statement and returns up to 100 rows per page with a truncation flag and `nextOffset`. Use a stable `ORDER BY` for SQL paging. The connector's default SQL adapter uses an isolated, in-memory SQLite database with the `better-sqlite3` peer.
 
 To download a complete SQL result, pass the same `sql` to `spreadsheet_export` with `format: "csv"` and an optional `fileName`. Exports reject partial results and enforce the 1,000,000-row and 100 MiB output limits. The plugin page downloads returned CSV content.
 
