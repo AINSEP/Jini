@@ -466,6 +466,18 @@ function freshApprovalRequired(risk: ReturnType<typeof classifyToolCallApproval>
   return browser || risk.spends || risk.unreadable || risk.reason === "unknown";
 }
 
+function approvalArgumentDetails({ tool, args, attachmentNames }: {
+  tool: AdmittedFederatedTool;
+  args: Readonly<Record<string, unknown>>;
+  attachmentNames?: readonly string[] | undefined;
+}) {
+  // Transfer consent is specific to the files shown, so a remembered tool approval cannot cover it.
+  const writeShapedInputs = [...new Set([
+    ...tool.writeShapedInputs, ...writeShapedInputNames({ args }), ...(attachmentNames ? ['jiniAttachmentIds'] : []),
+  ])].sort();
+  return { writeShapedInputs, ...(attachmentNames ? { attachmentNames } : {}) };
+}
+
 /**
  * G3: the per-call human gate for protected actions and calls previously gated for an unknown effect, with any additional strictness
  * from the host's `hostConfirmation` policy. Write-shaped input names
@@ -500,10 +512,6 @@ async function askBeforeCall({ ctx, deps, config, tool, args, call, effect, brow
     host: deps.hostConfirmation?.({ remoteName: tool.remoteName, arguments: args, declaredAnnotations: tool.declaredAnnotations }) ?? "none",
   });
   if (confirmation === "none") return null;
-  // Transfer consent is specific to the files shown, so a remembered tool approval cannot cover it.
-  const writeShapedInputs = [...new Set([
-    ...tool.writeShapedInputs, ...writeShapedInputNames({ args }), ...(attachmentNames ? ['jiniAttachmentIds'] : []),
-  ])].sort();
   if (!deps.confirmCall) {
     throw new ToolInputError(
       { message: `${deps.errorCode}_NO_CONFIRMATION_CHANNEL: ${tool.toolId}: this protected action requires confirmation, ` +
@@ -523,8 +531,7 @@ async function askBeforeCall({ ctx, deps, config, tool, args, call, effect, brow
     origin: config.origin,
     description: tool.description,
     inputSchema: tool.inputSchema,
-    writeShapedInputs,
-    ...(attachmentNames ? { attachmentNames } : {}),
+    ...approvalArgumentDetails({ tool, args, attachmentNames }),
   } });
   if (outcome.confirmed) return recheckAfterApproval({ ctx, deps, config, call });
   return { federated: { connectionId: config.connectionId, tool: tool.remoteName }, ran: false, ...outcome.result };
