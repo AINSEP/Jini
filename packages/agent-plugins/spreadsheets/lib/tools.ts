@@ -16,7 +16,7 @@ const attachment = {
   description: "Full ID of a chat attachment granted to the current run, including its attachment: prefix, for example attachment:<id>.",
 };
 const sheet = { type: "string", minLength: 1, maxLength: 31, description: "Exact XLS or XLSX worksheet name. Defaults to the first worksheet." };
-const sql = { type: "string", minLength: 1, description: "One read-only SQLite SQL statement over the worksheet named sheet. Requires the optional better-sqlite3 peer." };
+const sql = { type: "string", minLength: 1, description: "One read-only SQL statement over the worksheet named sheet. Use the configured SQL engine's dialect." };
 const fileName = { type: "string", minLength: 1, maxLength: 220, pattern: "^[^/\\\\\u0000-\u001F]+$", description: "Download filename. The format extension is appended if needed." };
 const source = { table, jiniAttachmentId: attachment, sheet };
 const newTable = { ...table, description: "Name for the loaded table. Defaults to the attachment filename without its extension." };
@@ -87,7 +87,7 @@ export const tools = [
     name: "spreadsheet_query", title: "Analyze loaded spreadsheet rows", summary: "Group by columns, pivot results, or calculate conversion rate by month with a table query.",
     use: "You want totals by category, a computed percentage, or rows that match another table.",
     near: "You need a CSV or JSON download. Use spreadsheet_export.",
-    arguments: "Use a loaded table or granted attachment. Pass recipe steps, or a single read-only SQLite SQL query over sheet.",
+    arguments: "Use a loaded table or granted attachment. Pass recipe steps, or a single read-only SQL query over sheet using the configured SQL engine.",
     returns: "Ordered columns, rows and a truncated flag. Recipes return up to 200 rows and a total count; SQL pages return up to 100 rows. Pass nextOffset as offset to continue. Use a stable ordering for SQL.",
     effect: "Reads an in-memory view of the selected worksheet.", fails: "An invalid step or missing column reports its step number. Oversized joins return join_too_large.",
     keywords: ["filter", "derive", "calculate", "group by", "sum", "average", "join", "pivot", "conversion rate by month", "sort", "rollup", "top"],

@@ -3,9 +3,8 @@
  * Caller integrity constraints:
  * - A digest-only preview downloads and reports SHA-256 without installing. Hashing those bytes
  *   does not establish provenance; the host must make that distinction visible to the operator.
- * - A real install requires exactly one explicit integrity decision: an independent pinned digest
- *   or trust-on-first-use. Missing or conflicting choices must be refused before execution, with
- *   diagnostics naming the choice the operator needs to supply.
+ * - An install requires an independent digest pin, signed release evidence, or an explicit
+ *   trust-on-first-use decision.
  * - The CLI composes shared download/extraction operations; digest verification, expansion bounds,
  *   path containment and tenant isolation belong in those operations rather than a CLI-only guard.
  * @file The one composition step that turns "here is an address" into "the plugin is on this
@@ -28,9 +27,11 @@
  * registry's own metadata, a release note, a prior `--print-digest` run), and
  * `{ kind: "trust-on-first-use" }` states in the call site itself that this install trusts the
  * transport and the host, nothing more. Both reach the identical `installAgentPlugin` call; the
- * difference is entirely in whether the digest came from somewhere other than the bytes.
+ * difference is whether the digest came from somewhere other than the bytes. A signed release
+ * also binds the digest to the publisher, plugin name, version and minimum age.
  */
 
+import { AgentPluginInstallError } from "../core/install-errors.js";
 import { fetchAgentPluginArchive, type FetchAgentPluginArchiveOptional } from "./fetch-archive.js";
 import { createInstallModule } from "./install.js";
 import type { AgentPluginLifecyclePorts } from "./ports.js";
@@ -45,7 +46,21 @@ export type AgentPluginIntegrity =
 
       readonly sha256: string;
     }
-  | { readonly kind: "trust-on-first-use" };
+  | { readonly kind: "trust-on-first-use" }
+  | {
+      readonly kind: "signed-release";
+      readonly entry: { readonly name: string; readonly version: string };
+      /** Publisher, checksum and release-age check bound by the host, for example to
+       * `admitSignedPluginRelease` from `@jini-ai/registry` with this same entry. */
+      readonly admit: AgentPluginReleaseAdmitter;
+    };
+
+export type AgentPluginReleaseAdmitter = (
+  required: { readonly archive: Uint8Array },
+  optional: { readonly nowMs: number },
+) =>
+  | { readonly admitted: true; readonly sha256: string; readonly publisherIdentity: string }
+  | { readonly admitted: false; readonly reason: string };
 
 /**
  * Lowercase hex SHA-256 obtained OUT-OF-BAND — never computed from the downloaded bytes.
@@ -79,6 +94,9 @@ export interface InstalledAgentPluginFromUrl {
   readonly sha256: string;
 
   readonly digestWasPinned: boolean;
+
+  /** Present when the release's archive and staged manifest passed publisher verification. */
+  readonly publisherIdentity?: string;
 }
 
 export function createInstallFromUrlModule(ports: AgentPluginLifecyclePorts, _optional: Record<string, never> = {}) {
@@ -88,7 +106,7 @@ const { installAgentPlugin } = createInstallModule(ports);
  *
  * Echoed so a `trust-on-first-use` caller can print the digest to pin on the next install.
  *
- * True when the digest was supplied out-of-band and verified, false for trust-on-first-use.
+ * True for a verified pin or signed release, false for trust-on-first-use.
  * Callers surface this so an unpinned install is never mistaken for a verified one.
  *
  * Downloads a plugin archive and installs it into this workspace's own on-disk package store.
@@ -108,17 +126,46 @@ async function installAgentPluginFromUrl(
 ): Promise<InstalledAgentPluginFromUrl> {
   const { archive, sha256, resolvedUrl } = await fetchAgentPluginArchive({ url: required.url, fetch: ports.fetch, outboundGuard: ports.outboundGuard }, optional.fetch);
 
-  const expectedSha256 = required.integrity.kind === "pinned" ? required.integrity.sha256 : sha256;
+  const { archiveReader, layout, workspaceId, integrity } = required;
+  const input = { archive, archiveReader, layout, workspaceId };
+  // Signed releases require publisher and manifest checks in addition to the archive pin.
+  if (integrity.kind === "signed-release") {
+    const { installed, publisherIdentity } = await installSignedRelease({ input, integrity });
+    return { installed, resolvedUrl, sha256, digestWasPinned: true, publisherIdentity };
+  }
 
-  const installed = await installAgentPlugin({
-    archive,
-    expectedSha256,
-    archiveReader: required.archiveReader,
-    layout: required.layout,
-    workspaceId: required.workspaceId,
-  });
+  const expectedSha256 = integrity.kind === "pinned" ? integrity.sha256 : sha256;
+  const installed = await installAgentPlugin({ ...input, expectedSha256 });
 
   return { installed, resolvedUrl, sha256, digestWasPinned: required.integrity.kind === "pinned" };
+}
+
+async function installSignedRelease({ input, integrity }: {
+  input: Omit<Parameters<typeof installAgentPlugin>[0], "expectedSha256">;
+  integrity: Extract<AgentPluginIntegrity, { kind: "signed-release" }>;
+}) {
+  const admission = integrity.admit({ archive: input.archive }, { nowMs: ports.clock.nowMs() });
+  // Refuse before extraction when the archive or publisher evidence does not match.
+  if (!admission.admitted) {
+    throw new AgentPluginInstallError({
+      code: "SIGNED_RELEASE_REFUSED",
+      message: `Signed release admission failed (${admission.reason}).`,
+    });
+  }
+  const { name, version } = integrity.entry;
+  const installed = await installAgentPlugin({ ...input, expectedSha256: admission.sha256 }, {
+    publishGuard: async ({ plugin, publish }) => {
+      // Bind the verified registry identity to the package the installer is about to publish.
+      if (plugin.id !== name || plugin.version !== version) {
+        throw new AgentPluginInstallError({
+          code: "SIGNED_RELEASE_REFUSED",
+          message: "The package ID or version differs from the signed release.",
+        });
+      }
+      return publish();
+    },
+  });
+  return { installed, publisherIdentity: admission.publisherIdentity };
 }
 
 return { installAgentPluginFromUrl };

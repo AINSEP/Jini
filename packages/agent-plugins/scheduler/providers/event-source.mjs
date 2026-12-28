@@ -10,6 +10,7 @@ function entry(row, start, allDay) {
 export function createSchedulerEventSource({ occurrences }) {
   return {
     id: 'scheduler',
+    label: 'Scheduled task',
     async list(range) {
       range.signal?.throwIfAborted();
       const rows = await occurrences(range);

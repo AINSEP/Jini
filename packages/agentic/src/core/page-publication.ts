@@ -11,7 +11,7 @@ type TargetRule = readonly PublishedPageAction[] | 'published' | 'no-target';
  * Automatic clicks are reviewed UI operations; anchors must use validated navigation, so a click
  * never reaches an element published only as `navigate`. Tools absent here cannot use a published handle. */
 const PUBLISHED_ACTION_CLASSES: ReadonlyMap<string, TargetRule> = new Map<string, TargetRule>([
-  ['page.navigate', 'no-target'], ['page.find_elements', 'no-target'],
+  ['page.navigate', 'no-target'], ['page.find_elements', 'no-target'], ['page.query', 'no-target'],
   ['page.highlight', 'published'], ['page.scroll_to', 'published'], ['page.scroll', 'published'],
   ['page.wait_for', 'published'], ['page.read_text', 'published'],
   ['page.fill', ['fill']], ['page.clear', ['fill']], ['page.select_option', ['select']], ['page.set_checked', ['fill']],

@@ -38,3 +38,8 @@ describe('themeLook', () => {
     expect(document.getElementById('jini-theme-look')?.textContent).toBe('');
   });
 });
+
+it('restyles the composer only for a theme that sets its tokens', () => {
+  expect(themeLook({ sheets: [':root { --bg: #000000; }'] }).css).toBe('');
+  expect(themeLook({ sheets: [':root { --placeholder: #777777; }'] }).css).toContain('.jini-composer-input::placeholder');
+});

@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import { createRoutineCommands, toRunSummary, type RoutineCommandAvailability } from '../commands.js';
 import { createInMemoryRoutineStore } from '../routine-store.js';
+import { RoutinePausedError } from '../routine-errors.js';
 
 const actor = { principalId: 'owner', workspaceId: 'workspace' };
 const draft = { name: 'Report', prompt: 'Summarize notes', schedule: { kind: 'daily', time: '09:00', timezone: 'UTC' } };
@@ -75,4 +76,53 @@ it('projects legacy run identifiers and omits private and null fields', () => {
     id: 'run', trigger: 'scheduled', status: 'running', summary: null, completedAt: null,
     errorCode: null, holderId: 'private', approvalRef: 'private', slotAt: 123,
   } })).toEqual({ runId: 'run', trigger: 'scheduled', status: 'running', slotAt: 123 });
+});
+
+it('refuses runNow for a paused routine only when the host words that refusal', async () => {
+  const plain = fixture();
+  await plain.commands.create({ actor, draft });
+  plain.service.runNow.mockRejectedValue(new RoutinePausedError({}));
+  await expect(plain.commands.runNow({ actor, id: 'routine-test' })).rejects.toBeInstanceOf(RoutinePausedError);
+
+  const { store, service } = plain;
+  const paused = { reason: 'ROUTINE_PAUSED', message: 'This routine is paused.' };
+  const message = { reason: 'refused', message: 'Please try again.' };
+  const commands = createRoutineCommands({
+    store, service, access: async () => true, availability: () => 'ready', target: { mode: 'create_each_run' }, onCommandCommitted() {},
+    refusals: {
+      forbidden: message, missing: message, starting: message, 'desktop-only': message,
+      'assistant-off': message, 'other-window': message, error: message, paused,
+    },
+  });
+  expect(await commands.runNow({ actor, id: 'routine-test' })).toEqual({ ok: false, status: 503, ...paused });
+  service.runNow.mockRejectedValue(new Error('other'));
+  await expect(commands.runNow({ actor, id: 'routine-test' })).rejects.toThrow('other');
+});
+
+it('marks a prompt-only routine agent-created only when trusted composition says so', async () => {
+  const { commands, store } = fixture();
+  await commands.create({ actor, draft: { ...draft, createdByKind: 'agent' } as typeof draft });
+  expect(await store.get({ id: 'routine-test' })).toMatchObject({ createdByKind: 'person' });
+  await commands.delete({ actor, id: 'routine-test' });
+  await commands.create({ actor, draft }, { createdByKind: 'agent' });
+  expect(await store.get({ id: 'routine-test' })).toMatchObject({ createdByKind: 'agent' });
+});
+
+it.each([false, true])('logs the original error only with logOriginalErrors %s', async (logOriginalErrors) => {
+  const { store, service } = fixture();
+  const log = vi.fn();
+  const error = new Error('timer broke');
+  service.rescheduleOne.mockImplementation(() => { throw error; });
+  const message = { reason: 'refused', message: 'Please try again.' };
+  const commands = createRoutineCommands({
+    store, service, access: async () => true, availability: () => 'ready', target: { mode: 'create_each_run' }, onCommandCommitted() {},
+    refusals: {
+      forbidden: message, missing: message, starting: message, 'desktop-only': message,
+      'assistant-off': message, 'other-window': message, error: message,
+    },
+  }, { log, logOriginalErrors });
+  await commands.create({ actor, draft });
+  expect(log).toHaveBeenCalledOnce();
+  if (logOriginalErrors) expect(log.mock.calls[0]?.[0].error).toBe(error);
+  else expect(log.mock.calls[0]?.[0].error).toEqual(expect.any(String));
 });

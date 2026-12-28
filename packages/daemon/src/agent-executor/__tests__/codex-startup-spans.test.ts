@@ -11,6 +11,7 @@ import { createInMemoryEventLog } from '../../event-log.js';
 import { createRunLifecycle } from '../../run-lifecycle.js';
 import { fixtureModelDiscovery } from './model-discovery-fixture.js';
 import { agentRuntimeFixture, runtimeFixture } from './runtime-fixture.js';
+import { readWaivedDeleteCard } from './unheld-deletes-fixture.js';
 
 function launchFixture() {
   const child = Object.assign(new EventEmitter(), { stdout: new PassThrough(), stderr: new PassThrough(), stdin: new PassThrough() });
@@ -57,7 +58,7 @@ it('emits ordered monotonic startup spans without model, path, bearer or output 
   let now = 40;
   const spans: unknown[] = [];
   const executor = createAgentExecutor({ lifecycle, runtime, agentRuntime, hostEnv: { CODEX_HOME: '/private/home' } }, {
-    startupNowMs: () => now++, startupSpanSink: span => spans.push(span),
+    readAgentBehavior: readWaivedDeleteCard, startupNowMs: () => now++, startupSpanSink: span => spans.push(span),
     mcpJsonInjection: { command: 'bridge', daemonUrl: 'http://127.0.0.1:4000', credential: () => 'private-bearer',
       mkdtemp: async () => '/private/scratch', readFile: async () => '', writeFile: async () => {},
       linkSessionStore: async () => {}, removeDir: async () => {},
@@ -93,7 +94,7 @@ it('reports missing terminal evidence separately from a normal process exit', as
   const { child, def, lifecycle, runtime, agentRuntime } = launchFixture();
   const marks: string[] = [];
   const executor = createAgentExecutor({ lifecycle, runtime, agentRuntime, hostEnv: {} }, {
-    startupSpanSink: ({ name, phase }) => marks.push(`${name}:${phase}`),
+    readAgentBehavior: readWaivedDeleteCard, startupSpanSink: ({ name, phase }) => marks.push(`${name}:${phase}`),
   });
   const { run } = await lifecycle.start({ contextRef: 'startup-no-turn-end' });
   await executor.run({ runId: run.id, agentId: def.id, cwd: '/private/workspace', prompt: 'hello' });

@@ -3,7 +3,7 @@ import { sql } from 'kysely';
 import { test } from 'vitest';
 import type { DomainEvent } from '@jini-ai/core/contracts/events';
 import { describeEachDialect, type ContentKernel } from '../../../core/__tests__/support/dialect-matrix.js';
-import { FORM_DELIVERY_EVENT, type FormDeliveryPlan, type FormDeliveryQueuedJob } from "../../delivery/types.js";
+import { FORM_DELIVERY_EVENT, FORM_EMAIL_DELIVERY_EVENT, type FrozenFormEmailJob, type FormDeliveryPlan, type FormDeliveryQueuedJob } from "../../delivery/types.js";
 import { SqlFormDeliveryRepo } from '../form-delivery-repo.js';
 import { SqlFormPullLeaseRepo } from '../form-pull-lease-repo.js';
 import { SqlFormSubmissionReceiptRepo } from '../form-submission-receipt-repo.js';
@@ -137,6 +137,25 @@ describeEachDialect({
       assert.deepEqual(await read(), expected);
       await delivery.scrubPurged({ workspaceId: 'west', purged: { formId: 'form-1' } });
       assert.deepEqual(await read(), { ...expected, 'job-sibling': ['failed', 'delivery-failed', {}] });
+    });
+
+    test('purge erases a frozen email message and terminally fails its outbox job', async () => {
+      const { delivery, kernel } = make();
+      const payload: FrozenFormEmailJob = {
+        binding: { bindingId: 'receipt', adapterId: 'email' },
+        submissionRef: { submissionId: identity.submissionId, formId: 'form-1' },
+        idempotencyKey: 'stable', templateId: 'receipt', templateVersion: 'v1',
+        message: { from: { email: 'site@example.test' }, to: { email: 'visitor@example.test' }, subject: 'Thanks', text: 'Private answer' },
+      };
+      const event = { id: 'mail', workspaceId: identity.workspaceId, aggregateId: identity.submissionId,
+        name: FORM_EMAIL_DELIVERY_EVENT, occurredAt: start, payload };
+      const plan = { ...identity, formId: 'form-1', jobs: [event] };
+      assert.deepEqual(await save(delivery, plan), plan);
+      assert.deepEqual(await delivery.once({ ...identity, build: async () => { throw new Error('must not re-render'); } }), plan);
+      await delivery.scrubPurged({ workspaceId: identity.workspaceId, purged: { submissionId: identity.submissionId } });
+      const [row] = await kernel.query<{ status: string; event_json: string }>(sql`select status, event_json from app_outbox where id = 'mail'`);
+      assert.equal(row?.status, 'failed');
+      assert.deepEqual(JSON.parse(row!.event_json).payload, { ...payload, message: null });
     });
 
     test('notification summary counts only the selected submission notification ids and workspace', async () => {

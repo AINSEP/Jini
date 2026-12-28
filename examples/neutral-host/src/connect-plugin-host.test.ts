@@ -88,3 +88,19 @@ it('attributes declined access to the host actor and plans the SSE server with i
   }]);
   expect(plan.skipped).toEqual([]);
 });
+
+it('reports a host policy refusal for an SSE server that requires confirmation', () => {
+  const plan = planAgentPluginMcpFederation({
+    servers: { events: { type: 'sse', url: 'https://events.example.test/mcp' } },
+    messages: {
+      sseTransportUnsupported: () => 'SSE is unavailable.',
+      headersUnsupported: () => 'Headers are unavailable.',
+    },
+    classifyTrust: () => 'requires-confirmation',
+  });
+
+  expect(plan).toEqual({
+    toUpsert: [],
+    skipped: [{ serverKey: 'events', reason: 'host policy requires separate confirmation for this MCP server' }],
+  });
+});

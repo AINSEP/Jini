@@ -14,6 +14,7 @@
 export type {
   MediaStatus,
   MediaKind,
+  MediaFocalPoint,
   MediaSource,
   MediaProvenance,
   MediaRecord,

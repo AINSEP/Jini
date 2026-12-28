@@ -181,6 +181,10 @@ const CLAUDE_DISPLAY_NAME = 'Claude Code';
 export const claudeAgentDef = {
   ...createAgentModelDiscovery('claude', { fallbackModels: (): readonly import('@jini-ai/core/contracts/agents').RuntimeModelOption[] => claudeAgentDef.fallbackModels }),
     id: 'claude',
+    nativeSkills: { label: CLAUDE_DISPLAY_NAME, locations: [
+      { root: 'workspace', path: '.claude/skills' },
+      { root: 'home', path: '.claude/skills' },
+    ] },
   subagentStartHook: true,
     supportsNativeToolAccess: true,
     localAccessProtection: { displayName: CLAUDE_DISPLAY_NAME, minimumVersion: CLAUDE_FILESYSTEM_MINIMUM_VERSION },

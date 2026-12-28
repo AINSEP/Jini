@@ -105,7 +105,7 @@ export interface MembersApiPort {
     listMembers(required: Record<string, never>, optional?: RolesCallOptions & { afterId?: string; limit?: number; cursor?: string | null }): Promise<{ members: AdminMember[]; nextCursor: string | null }>;
     getMember(required: { id: string }, optional?: RolesCallOptions): Promise<{ member: AdminMember }>;
     disableMember(required: { id: string }, optional?: RolesCallOptions): Promise<{ member: AdminMember }>;
-    requestMemberMagicLink(required: { email: string }, optional?: RolesCallOptions & { redirectPath?: string }): Promise<{ delivered: true }>;
+    requestMemberMagicLink(required: { email: string }, optional?: RolesCallOptions & { redirectPath?: string }): Promise<{ delivered: boolean }>;
 }
 /** The host scopes notifications before calling onRefresh, and owns event topic names. */
 export interface MembersRefreshPort {

@@ -232,12 +232,8 @@ async function observations(context: StoreContext, { files }: Manifest): Promise
   }
   return result;
 }
-/** Capture hashes only files whose disk fingerprint changed; unchanged bytes reuse objects. */
-async function scan(context: StoreContext, { current, metadataOnly }: { current: Current | null; metadataOnly?: boolean }): Promise<{
-  files: Map<string, Uint8Array>; entries: ManifestFile[]; observed: Record<string, Fingerprint>;
-  verified: Set<string>; skipped: readonly SkippedProjectFile[];
-}> {
-  const { paths, limits } = context;
+function capturePaths(context: StoreContext) {
+  const { paths } = context;
   const listed = paths.reader.list({});
   if (listed.truncated) throw new ProjectError({ code: 'LIMIT', message: 'tree traversal exceeded limits' });
   // Host-disallowed files remain unmanaged; malformed allowed names are refused rather than hidden:
@@ -245,6 +241,14 @@ async function scan(context: StoreContext, { current, metadataOnly }: { current:
   const { names, skipped } = splitWritablePaths({ paths: listed.files.filter(relativePath => paths.allows({ relativePath })),
     ...paths.bounds });
   assertCandidatePaths({ paths: names });
+  return { names, skipped };
+}
+/** Capture hashes only files whose disk fingerprint changed; unchanged bytes reuse objects. */
+async function scan(context: StoreContext, { current, metadataOnly }: { current: Current | null; metadataOnly?: boolean }): Promise<{
+  files: Map<string, Uint8Array>; entries: ManifestFile[]; observed: Record<string, Fingerprint>;
+  verified: Set<string>; skipped: readonly SkippedProjectFile[];
+}> {
+  const { names, skipped } = capturePaths(context);
   const base = current ? await manifest(context, { revisionId: current.revision }) : { files: [] };
   const previous = new Map(base.files.map(file => [file.path, file]));
   const result = await scanFiles(context, { names, previous, observations: current?.observed, metadataOnly });
@@ -271,8 +275,9 @@ async function scanFiles(context: StoreContext, { names, previous, observations,
     entries.push(scanned.file);
     if (scanned.bytes) files.set(path, scanned.bytes);
     observed[path] = scanned.observed;
-    if (scanned.stored) reused.add(scanned.file.hash);
-    if (scanned.stored && scanned.bytes) verified.set(scanned.file.hash, scanned.bytes);
+    if (!scanned.stored) continue;
+    reused.add(scanned.file.hash);
+    if (scanned.bytes) verified.set(scanned.file.hash, scanned.bytes);
   }
   return { files, entries, observed, verified: reused };
 }

@@ -1,3 +1,4 @@
+import { hostEventLink } from '../lib/host-event-link.mjs';
 import { calendarText } from './copy.mjs';
 import { calendarLocale, shiftDate, visibleRange, wallClock } from './pickers.mjs';
 import { daySpan, layoutDay } from './timeline.mjs';
@@ -79,14 +80,19 @@ function details({ text, event, mode, scope, locale, timeZone }) {
   </aside>`;
 }
 
+function hostOpenButton({ item, canOpen, text }) {
+  return canOpen ? `<button data-action="host-open" type="button">${escape(item.actionLabel ?? text.open)}</button>` : '';
+}
+
 function hostDetails({ text, item, canOpen, locale, timeZone }) {
   if (!item) return '';
+  const { href } = hostEventLink(item.href);
   return `<aside class="jini-calendar__panel" tabindex="-1" aria-label="${escape(item.title)}">
     <h3>${escape(item.title)}</h3>
     <div>${escape(detailDates(item, locale, timeZone))}</div>
     <div class="jini-calendar__note">${escape(item.note)}</div>
     <div class="jini-calendar__notes">${escape(item.details)}</div>
-    ${canOpen ? `<button data-action="host-open" type="button">${escape(item.actionLabel ?? text.open)}</button>` : ''}
+    ${href ? `<a href="${escape(href)}">${escape(text.open)}</a>` : hostOpenButton({ item, canOpen: canOpen && !item.readOnly, text })}
     <button type="button" data-action="cancel">${escape(text.close)}</button>
   </aside>`;
 }

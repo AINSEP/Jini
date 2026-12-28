@@ -75,6 +75,7 @@ export interface EmailParts<T extends EmailTypes> {
   readonly Overview: ComponentType<{ controller: T['overview']; locale: string; part?: 'uses' | 'test' }>;
   readonly Sender: ComponentType<{ controller: T['sender']; warnings?: readonly string[]; locale: string; part?: 'sender' | 'dns' }>;
   readonly Activity: ComponentType<{ controller: T['activity']; locale: string; part?: 'sends' | 'blocked' | 'reports' }>;
+  readonly Automations?: ComponentType<{ locale: string }>;
   readonly Templates: ComponentType<{ controller: T['templates']; locale: string }>;
 }
 
@@ -111,7 +112,7 @@ export interface EmailRules<S extends EmailStatusShape, P extends EmailProviderV
 /** Copy: the screen dictionary and the navigation dictionary. */
 export interface EmailCopy { readonly t: EmailTranslate; readonly navLabel: EmailTranslate }
 
-export type EmailTabId = 'overview' | 'provider' | 'sender' | 'templates' | 'activity';
+export type EmailTabId = 'overview' | 'provider' | 'sender' | 'templates' | 'automations' | 'activity';
 /** Tab and section navigation; the host owns the URL shape. */
 export type EmailNavigate = (required: { tabId: EmailTabId; part: string | null }) => void;
 export type EmailThemeBoundaryHook = (required: Record<string, never>, optional: Record<string, never>) => Readonly<Record<string, string>>;

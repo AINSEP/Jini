@@ -43,8 +43,7 @@ async function withDeadline<T>(result: Promise<T>, timeoutMs: number, delay: Sea
 }
 
 /** The provider's answer as a service result, or the page to revalidate. */
-function pageOrFailure(result: ProviderResult<SearchPage> | typeof TIMED_OUT): SearchPage | SearchServiceResult {
-  if (result === TIMED_OUT) return { status: 'unavailable', reason: 'timeout' };
+function pageOrFailure(result: ProviderResult<SearchPage>): SearchPage | SearchServiceResult {
   if (result.status === 'unknown') return { status: 'unavailable', reason: 'provider_unavailable' };
   if (result.status === 'ok') return result.value;
   if (result.error.code === 'invalid_request') return { status: 'invalid', message: result.error.message };
@@ -82,31 +81,36 @@ export function createSearchService(required: SearchServiceRequired, optional: S
   /** Fail closed: only this site's and workspace's hits that the access port confirms right now. */
   const revalidate = createSearchRevalidator(access);
 
+  const queryWithinDeadline = async (
+    { siteId, workspaceId, query }: Parameters<SearchService['query']>[0],
+    { text, limit, audiences }: { text: string; limit: number; audiences: readonly string[] | undefined },
+  ): Promise<SearchServiceResult> => {
+    const configured = await activeProvider({ siteId, workspaceId });
+    if (!configured) return { status: 'unavailable', reason: 'not_configured' };
+    const { active, provider, ctx } = configured;
+    // Vendors are public-only: a viewer's audiences reach only a provider that may hold restricted
+    // content. The query object is rebuilt so a caller cannot smuggle audiences in through it.
+    const rest: { -readonly [K in keyof SearchQuery]?: SearchQuery[K] } = { ...(query as SearchQuery) };
+    delete rest.audiences;
+    const effective = provider.capabilities.acceptsRestricted ? (audiences ?? []) : [];
+    const providerQuery: SearchQuery = { ...rest, text, limit, ...(provider.capabilities.acceptsRestricted ? { audiences: effective } : {}) };
+    const answer = await guarded({ call: () => provider.query(ctx, { query: providerQuery }) });
+    const answered = pageOrFailure(answer);
+    if ('status' in answered) return answered;
+    const page = await revalidate({ siteId, workspaceId, page: answered, audiences: effective });
+    if (page === null) return { status: 'unavailable', reason: 'access_check_failed' };
+    return { status: 'ok', providerId: active.providerId, page };
+  };
+
   return {
-    async query({ siteId, workspaceId, query }, { audiences } = {}): Promise<SearchServiceResult> {
-      const text = query.text.trim();
+    async query(input, { audiences } = {}): Promise<SearchServiceResult> {
+      const text = input.query.text.trim();
       if (text.length === 0) return { status: 'invalid', message: 'text is required' };
-      const limit = readLimit(query.limit);
+      const limit = readLimit(input.query.limit);
       if (typeof limit !== 'number') return limit;
-      const configured = await activeProvider({ siteId, workspaceId });
-      if (!configured) return { status: 'unavailable', reason: 'not_configured' };
-      const { active, provider, ctx } = configured;
-      // Vendors are public-only: a viewer's audiences reach only a provider that may hold restricted
-      // content. The query object is rebuilt so a caller cannot smuggle audiences in through it.
-      const rest: { -readonly [K in keyof SearchQuery]?: SearchQuery[K] } = { ...(query as SearchQuery) };
-      delete rest.audiences;
-      const effective = provider.capabilities.acceptsRestricted ? (audiences ?? []) : [];
-      const providerQuery: SearchQuery = { ...rest, text, limit, ...(provider.capabilities.acceptsRestricted ? { audiences: effective } : {}) };
-      const raced = await withDeadline(
-        guarded({ call: () => provider.query(ctx, { query: providerQuery }) }),
-        timeoutMs,
-        delay,
-      );
-      const answered = pageOrFailure(raced);
-      if ('status' in answered) return answered;
-      const page = await revalidate({ siteId, workspaceId, page: answered, audiences: effective });
-      if (page === null) return { status: 'unavailable', reason: 'access_check_failed' };
-      return { status: 'ok', providerId: active.providerId, page };
+      // Provider resolution and the fail-closed access check share the same request budget.
+      const result = await withDeadline(queryWithinDeadline(input, { text, limit, audiences }), timeoutMs, delay);
+      return result === TIMED_OUT ? { status: 'unavailable', reason: 'timeout' } : result;
     },
 
     status: createSearchStatus({ registry, state, targets }),

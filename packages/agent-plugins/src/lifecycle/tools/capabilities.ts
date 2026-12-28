@@ -29,6 +29,24 @@ export interface AgentPluginHttpOptions {
   readonly signal?: AbortSignal;
 }
 
+export interface AgentPluginUploadCheckpoint {
+  readonly url: string;
+  readonly endpoint: string;
+  readonly fileRef: string;
+}
+
+export type AgentPluginHttpUpload = (required: {
+  readonly url: string;
+  readonly fileRef: string;
+  readonly resume?: AgentPluginUploadCheckpoint;
+}, optional?: {
+  readonly signal?: AbortSignal;
+  readonly headers?: Readonly<Record<string, string>>;
+  readonly onProgress?: (progress: {
+    readonly bytesSent: number; readonly bytesTotal: number; readonly checkpoint: AgentPluginUploadCheckpoint;
+  }) => void | Promise<void>;
+}) => Promise<{ readonly checkpoint: AgentPluginUploadCheckpoint; readonly bytesSent: number }>;
+
 /** Mirrors `@jini-ai/http-kit`'s `RateLimitResult`, so a host can pass its limiter straight through. */
 export type AgentPluginLimitResult = { readonly allowed: true } | { readonly allowed: false; readonly retryAfterSeconds: number };
 
@@ -41,7 +59,7 @@ export interface AgentPluginToolCapabilities {
    *  Never a refresh token. The host refuses a connectionRef the calling plugin does not own. */
   readonly connections: { getAccessToken(required: { readonly connectionRef: string }, optional?: Record<string, never>): Promise<string> };
   /** Outbound HTTP through the host's guarded client (allow-list, redirect refusal, deadlines). */
-  readonly http: { fetch(required: { readonly url: string }, optional?: AgentPluginHttpOptions): Promise<Response> };
+  readonly http: { fetch(required: { readonly url: string }, optional?: AgentPluginHttpOptions): Promise<Response>; upload?: AgentPluginHttpUpload };
   /** Plugin-declared budgets; the host keys and sizes them. */
   readonly limiter: { check(required: { readonly key: string }, optional?: Record<string, never>): Promise<AgentPluginLimitResult> };
   /** Stores a file the run can hand to the user; returns an opaque reference, never a path. Absent
@@ -57,6 +75,7 @@ export interface AgentPluginToolCapabilityScope {
   readonly pluginId: string;
   readonly workspaceId: string;
   readonly principalId?: string;
+  readonly effect?: "read" | "write" | "destructive";
   readonly signal?: AbortSignal;
 }
 
@@ -213,14 +232,20 @@ export type AgentPluginCredentialScan = ReturnType<typeof openCredentialScan>;
 export function openCapabilityGate(required: { readonly isLive: () => boolean; readonly issued: IssuedTokenMemory }, optional: { readonly signal?: AbortSignal } = {}) {
   const { isLive, issued } = required;
   const { signal } = optional;
-  let ended = false;
+  const ended = new AbortController();
+  const lifetime = signal ? AbortSignal.any([signal, ended.signal]) : ended.signal;
+  const assertActive = (): void => {
+    if (!isLive()) throw new Error(REVOKED_MESSAGE);
+    if (lifetime.aborted) throw new Error(CALL_ENDED_MESSAGE);
+  };
   return {
+    lifetime,
+    assertActive,
     guard: <A extends unknown[], R>(call: (...args: A) => Promise<R>) => async (...args: A): Promise<R> => {
-      if (!isLive()) throw new Error(REVOKED_MESSAGE);
-      if (ended || signal?.aborted) throw new Error(CALL_ENDED_MESSAGE);
+      assertActive();
       return call(...args);
     },
-    end: (): void => { ended = true; },
+    end: (): void => { ended.abort(); },
     noteToken({ token }: { readonly token: string }): string {
       if (token) remember(issued, token);
       return token;
@@ -262,10 +287,29 @@ export function guardSharedCapabilities(
   const { gate: { guard }, host } = required;
   const { artifacts } = host;
   return {
-    http: Object.freeze({ fetch: guard((input: { readonly url: string }, options?: AgentPluginHttpOptions) => host.http.fetch(input, options)) }),
+    http: Object.freeze({
+      // A tool that never touches HTTP still runs on a host that supplies no HTTP capability.
+      ...guardUpload({ gate: required.gate, upload: host.http?.upload }),
+      fetch: guard((input: { readonly url: string }, options?: AgentPluginHttpOptions) => host.http.fetch(input, options)) }),
     limiter: Object.freeze({ check: guard((input: { readonly key: string }) => host.limiter.check(input)) }),
     ...(artifacts !== undefined && { artifacts: Object.freeze({ write: guard((input: ArtifactWriteInput) => artifacts.write(input)) }) }),
   };
+}
+
+type UploadOptions = NonNullable<Parameters<AgentPluginHttpUpload>[1]>;
+type UploadProgress = Parameters<NonNullable<UploadOptions['onProgress']>>[0];
+
+function guardUpload({ gate, upload }: { gate: AgentPluginCapabilityGate; upload: AgentPluginHttpUpload | undefined }) {
+  if (!upload) return {};
+  return { upload: gate.guard((input: Parameters<AgentPluginHttpUpload>[0], options?: Parameters<AgentPluginHttpUpload>[1]) => {
+    const signal = options?.signal ? AbortSignal.any([options.signal, gate.lifetime]) : gate.lifetime;
+    const scoped = {
+      ...options, signal, verifyActive: gate.assertActive,
+      // Also guard host-supplied implementations that report progress between chunks.
+      onProgress: gate.guard(async (progress: UploadProgress) => options?.onProgress?.(progress)),
+    };
+    return upload(input, scoped);
+  }) } satisfies { upload: AgentPluginHttpUpload };
 }
 
 /** The key shape every plugin state call shares, so a key never reaches the host as a path or a scope. */

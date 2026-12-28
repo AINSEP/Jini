@@ -7,6 +7,7 @@ import { validateDocumentIngress, MAX_DOCUMENT_BYTES, type DocumentArchiveReader
 import { documentContentType } from "./document-types.js";
 import { safeMediaProvenance } from './provenance.js';
 import { assertDescriptionWithinLimit, MEDIA_MAX_SLUG_LENGTH, parseOptionalMediaVersion } from "./metadata-fields.js";
+import { assertFocalPointImage, parseMediaFocalPoint } from "./focal-point.js";
 import { buildMetadataEdit } from "./metadata-edit.js";
 import { removeMediaRowsAndTombstoneBlob, type MediaRowCleanupDeps } from "./media-row-cleanup.js";
 export type { MediaCleanupJournalInput, MediaRowCleanupDeps } from "./media-row-cleanup.js";
@@ -79,6 +80,7 @@ import {
   MediaUploadSizeError,
   MediaValidationError,
   type MediaRecord,
+  type MediaFocalPoint,
   type MediaKind,
   type MediaSource,
   type MediaStatus,
@@ -268,6 +270,7 @@ export interface UploadMediaInput {
   folderId?: string | null;
   filename: string;
   contentType: string;
+  focalPoint?: MediaFocalPoint | null | undefined;
   alt?: string | undefined;
   caption?: string | undefined;
   credit?: string | undefined;
@@ -473,6 +476,10 @@ export async function uploadMedia(
 
   const bytes = await storedUploadBytes({ input, kind });
   assertWithinUploadCap(bytes.byteLength, maxUploadBytes);
+  const contentType = kind === "document" ? documentContentType({ filename: input.filename }) : sniffContentType({ bytes });
+  const focalPoint = parseMediaFocalPoint(input.focalPoint);
+  // Verify against the actual upload before claiming blob bytes or a new asset id.
+  assertFocalPointImage(focalPoint, kind === "media" ? contentType : null);
   const sha256 = deps.createHash("sha256").update(bytes).digest("hex");
   const nowIso = kernelNowIso({ clock: deps.clock });
 
@@ -480,9 +487,8 @@ export async function uploadMedia(
     writeBlob: () => deps.blobStore.put({ workspaceId: input.workspaceId, sha256, bytes }),
   }) });
 
-  const contentType = kind === 'document' ? documentContentType({ filename: input.filename }) : sniffContentType({ bytes });
   const codec = kind === 'media' ? await probeVideoCodec({ bytes, contentType }, optional) : {};
-  const { media } = await commitUploadedMedia({ deps, input, kind, provenance, sha256, nowIso, storageKey, contentType, codec });
+  const { media } = await commitUploadedMedia({ deps, input, kind, provenance, sha256, nowIso, storageKey, contentType, codec, focalPoint });
   // Capture follows successful storage: an unavailable describer must never make a saved upload
   // look failed and induce duplicate uploads. Its explicit outcome travels beside the record.
   return captureUploadedImageDescription({ deps, media, principalId: input.createdByPrincipal }, { signal: optional.signal });
@@ -492,6 +498,7 @@ export async function uploadStagedVideo({ deps, input }: {
   deps: UploadMediaDeps; input: Omit<UploadMediaInput, "bytes" | "kind"> & { staged: StagedMediaFile };
 }, optional: UploadMediaOptional = {}): Promise<{ media: UploadedMediaRecord }> {
   const { staged } = input;
+  assertFocalPointImage(parseMediaFocalPoint(input.focalPoint), staged.contentType);
   if (!staged.contentType.startsWith("video/") || staged.contentType !== input.contentType) throw new MediaValidationError({ message: "staged import must contain a video" });
   if (!Number.isSafeInteger(staged.byteLength) || staged.byteLength < 1) throw new MediaValidationError({ message: "staged video length is invalid" });
   assertUploadAdmissible({ input, kind: "media", byteLength: staged.byteLength }, optional);
@@ -510,10 +517,10 @@ export async function uploadStagedVideo({ deps, input }: {
   } });
 }
 
-async function commitUploadedMedia({ deps, input, kind, provenance, sha256, nowIso, storageKey, contentType, codec }: {
+async function commitUploadedMedia({ deps, input, kind, provenance, sha256, nowIso, storageKey, contentType, codec, focalPoint }: {
   deps: UploadMediaDeps; input: Omit<UploadMediaInput, "bytes">; kind: UploadKind;
   provenance: ReturnType<typeof safeMediaProvenance>; sha256: string; nowIso: string; storageKey: string;
-  contentType: string; codec: { videoCodec?: VideoCodec };
+  contentType: string; codec: { videoCodec?: VideoCodec }; focalPoint?: MediaFocalPoint | null | undefined;
 }, _optional: Record<string, never> = {}): Promise<{ media: UploadedMediaRecord }> {
   const title = deriveTitleFromFilename(input.filename);
   const slug = await deriveUniqueMediaSlug(deps.mediaRepo, input.workspaceId, title);
@@ -528,6 +535,8 @@ async function commitUploadedMedia({ deps, input, kind, provenance, sha256, nowI
     title,
     slug,
     ...uploadText(input),
+    // Legacy readers keep the same record shape for uploads without a point.
+    ...(focalPoint ? { focalPoint } : {}),
     source: {
       ...resolveWriteOnceSource({ existing: undefined, requestedSha256: sha256 }),
       ...(input.access === "private" ? { private: true as const } : {}),
@@ -652,6 +661,8 @@ export interface UpdateMediaMetadataInput {
   expectedVersion?: number | undefined;
   /** Omit to leave the track alone, or send null to clear it. */
   captions?: MediaRecord["captions"];
+  /** Omit to preserve the image focal point, or send null to clear it. */
+  focalPoint?: MediaRecord["focalPoint"];
   title?: string | undefined;
   alt?: string | undefined;
   caption?: string | undefined;

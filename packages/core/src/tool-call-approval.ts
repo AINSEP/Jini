@@ -1,4 +1,6 @@
 /** Approval policy for one tool call. Authorization is checked independently. */
+import { TRASH_BIN_NAMES } from "./trash-bin-names.js";
+
 export const APPROVAL_CARD_SWITCHES = [
   { key: "deletion", label: "Delete", defaultValue: true },
   { key: "spending", label: "Pay, buy or move money", defaultValue: true },
@@ -51,7 +53,19 @@ const words = (list: string): ReadonlySet<string> => new Set(list.split(" "));
 const READ = words("get list read search describe find fetch lookup show view check count inspect preview estimate quote report");
 const ORDINARY_WRITE = words("add append cancel clear copy create edit export format generate import move rename render reorder save set sync update upsert");
 const SPEND = words("pay payment payout charge buy purchase checkout refund transfer subscribe upgrade donate bid rent withdraw trade swap");
-const GENERATED_MEDIA = words("image images video videos audio voice music");
+const GENERATED_MEDIA = words("image images video videos audio voice music speech sound");
+/** `generate_*` media always counts. These verbs also make free containers, so what follows decides. */
+const MEDIA_VERBS = words("create make");
+const CONVERSION_SOURCES = words("text image");
+const CONVERSION_TARGETS: ReadonlySet<string> = new Set([...GENERATED_MEDIA, "3d"]);
+/** `add_text_to_image` places something on an existing item rather than generating a new one. */
+const PLACEMENT = words("add append apply archive assign attach burn cancel clear copy delete drag draw drop edit embed export import insert link map move overlay paste purge remove rename restore save send set share update upload upsert write");
+/** Words that may follow the media noun while the name still asks for generation. A canvas, project,
+ * folder or playlist is not one of them: making those costs nothing. */
+const GENERATION_TAIL = words("variation variations variant variants clip clips generation task job request prediction batch async sync stream edit hd");
+const GENERATION_SOURCE = words("from with using by for via");
+/** `text_to_speech_voices` and the like only report on the service. */
+const REPORTING = words("status history models voices settings options");
 const NON_ACTION_NOUN_PREFIX = words("add archive cancel clear copy delete drop edit export format generate import move purge remove rename render restore save tombstone truncate unpublish update upsert");
 const NON_FINANCIAL_TARGETS: Readonly<Record<string, ReadonlySet<string>>> = {
   checkout: words("branch commit repo repository ref"),
@@ -89,6 +103,10 @@ const SIGN_IN = words("signin signout login logout");
 const SQL_ACTION = /(?:execute_sql|apply_migration|run_query|query_database)/;
 const REVERSIBLE_REMOVAL_ACTION = /(?:^|_)(?:trash|archive|tombstone|unpublish)(?:_|$)/;
 const DELETE = words("delete purge drop destroy truncate remove revoke erase wipe cancel rm");
+const BIN_NAMES: ReadonlySet<string> = new Set(TRASH_BIN_NAMES);
+const BIN_IN_NAME = new RegExp(`(?:^|_)(?:${TRASH_BIN_NAMES.join("|")})(?:_|$)`);
+const BIN_QUALIFIERS = words("the recycle");
+const BIN_REVERSALS = words("undo restore recover");
 
 function nameParts(name: string): string[] {
   return name
@@ -123,6 +141,49 @@ function generatesMediaAt(parts: readonly string[], index: number): boolean {
   return parts[index] === "generate" && GENERATED_MEDIA.has(parts[index + 1]!) && !NON_ACTION_NOUN_PREFIX.has(parts[index - 1]!);
 }
 
+function reports(part: string): boolean {
+  return READ.has(part) || REPORTING.has(part);
+}
+
+function isGenerationTail(noun: string, tail: readonly string[]): boolean {
+  for (const [index, part] of tail.entries()) {
+    // After "from" or "with" the words describe the input, unless they ask about the job.
+    if (GENERATION_SOURCE.has(part)) return !tail.slice(index + 1).some(reports);
+    const soundEffect = noun === "sound" && (part === "effect" || part === "effects");
+    if (!soundEffect && !GENERATION_TAIL.has(part) && !/^v?\d+$/.test(part)) return false;
+  }
+  return true;
+}
+
+/** `create_video` and `make_image` are the same paid operation as `generate_video`. */
+function makesMediaAt(parts: readonly string[], index: number): boolean {
+  const noun = parts[index + 1]!;
+  return MEDIA_VERBS.has(parts[index]!) && GENERATED_MEDIA.has(noun) && !NON_ACTION_NOUN_PREFIX.has(parts[index - 1]!) &&
+    isGenerationTail(noun, parts.slice(index + 2));
+}
+
+/** `text_to_video`, `image_to_video`: the conversion itself names the generation. */
+function convertsMediaAt(parts: readonly string[], index: number): boolean {
+  const target = parts[index + 2]!;
+  return CONVERSION_SOURCES.has(parts[index]!) && parts[index + 1] === "to" && CONVERSION_TARGETS.has(target) &&
+    !PLACEMENT.has(parts[index - 1]!) && isGenerationTail(target, parts.slice(index + 3));
+}
+
+function paidMediaAt(parts: readonly string[], index: number): boolean {
+  return generatesMediaAt(parts, index) || makesMediaAt(parts, index) || convertsMediaAt(parts, index);
+}
+
+/** "Move to Trash" is how many screens word their delete button. Restoring or opening the bin is not. */
+function binsAt(parts: readonly string[], index: number): boolean {
+  if (parts[index] !== "move" || BIN_REVERSALS.has(parts[index - 1]!)) return false;
+  return parts.some((part, to) => {
+    if (to <= index || part !== "to") return false;
+    let destination = to + 1;
+    while (BIN_QUALIFIERS.has(parts[destination]!)) destination += 1;
+    return BIN_NAMES.has(parts[destination]!);
+  });
+}
+
 function postsAt(parts: readonly string[], index: number): boolean {
   const part = parts[index];
   if (part === "publish") return true;
@@ -151,6 +212,8 @@ function storageDecision(name: string, parts: readonly string[], args: unknown, 
   // Keep the existing statement-level deletion decision for SQL and reversible removals.
   if (SQL_ACTION.test(name)) return sqlCallDeletesData(args, destructive) ? removal : direct;
   if (destroysStoredItems(parts)) return removal;
+  // Asked for by name, moving to the bin is a delete even though `trash_*` tools stay direct.
+  if (hasAction(parts, binsAt)) return removal;
   if (REVERSIBLE_REMOVAL_ACTION.test(name)) return direct;
   if (hasAction(parts, (parts, index) => DELETE.has(parts[index]!)) || destructive) return removal;
   return undefined;
@@ -159,14 +222,14 @@ function storageDecision(name: string, parts: readonly string[], args: unknown, 
 /** Emptying a bin ends the reversible state, and unlinking a file removes it. */
 function destroysStoredItems(parts: readonly string[]): boolean {
   if (READ.has(parts[0]!)) return false;
-  return parts.some((part, index) => (part === "empty" && /(?:^|_)(?:trash|bin)(?:_|$)/.test(parts.slice(index + 1).join("_")))
+  return parts.some((part, index) => (part === "empty" && BIN_IN_NAME.test(parts.slice(index + 1).join("_")))
     || (part === "unlink" && ["file", "files"].includes(parts[index + 1]!)));
 }
 
 function nameDecisions(parts: readonly string[], args: unknown, destructive: boolean, freeMediaGeneration: boolean | undefined): Decision[] {
   const base = legacyNameDecision(parts, args, destructive);
   const decisions: Decision[] = [];
-  if (hasAction(parts, spendsAt) || (!freeMediaGeneration && hasAction(parts, generatesMediaAt))) decisions.push(card("spending"));
+  if (hasAction(parts, spendsAt) || (!freeMediaGeneration && hasAction(parts, paidMediaAt))) decisions.push(card("spending"));
   if (hasAction(parts, accessAt)) {
     // A revocation keeps the stronger warning and belongs to the access switch.
     decisions.push(base?.confirmation === "confirm-destructive"

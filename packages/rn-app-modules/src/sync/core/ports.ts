@@ -134,6 +134,9 @@ export interface SyncServerHost<T> {
    * another scope or has expired below the retained window; the caller must resnapshot.
    * A null cursor starts at the beginning of history, and throws the same way once that
    * history falls outside the window.
+   * A null cursor starts at the beginning of history. Throws {@link SyncCursorError} when the
+   * cursor belongs to another scope or the required history falls outside the retained window.
+   * The caller must resnapshot, including when a null cursor would start before the retained history.
    */
   pull(required: { grant: SyncGrant; cursor: string | null }): Promise<ChangePage<T>>;
   /** A full resnapshot with its cursor, for an expired or absent cursor. */

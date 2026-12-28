@@ -2,6 +2,8 @@ import { SQLITE_ROUTINE_REPORTED_MATCHES_SCHEMA } from '../sql/migrations/0005_j
 import { SQLITE_ROUTINE_AHEAD_SCHEMA } from '../sql/migrations/0004_jini_routine_ahead.js';
 import Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createFeedWatchHandler } from '../feed-watch.js';
+import { readFetchResponseText } from '@jini-ai/platform/fetch-with-timeout';
 import { RoutineService } from '../scheduler.js';
 import type { RoutineJobContext, RoutineJobHandler, RoutineDeliveryPort } from '../handlers.js';
 import { createSqliteRoutineStore } from '../sql/routine-store.sqlite.js';
@@ -359,4 +361,34 @@ it('notifies only for new match keys across scheduler restarts and keeps failure
   await vi.advanceTimersByTimeAsync(60 * 60_000);
   expect(deliver.mock.calls[2]?.[0].items).toEqual([{ title: 'Second result' }]);
   expect(f.persistence.readReportedMatches?.({ routineId: job.id })).toEqual(['a', 'b']);
+});
+
+it('delivers only the new feed entries after reopening the routine service', async () => {
+  const f = fixture();
+  const job = await f.store.create({
+    name: 'Feed', prompt: '', target: { mode: 'create_each_run' },
+    schedule: { kind: 'hourly', minute: 1 },
+    job: { kind: 'feed-watch', input: { url: 'https://example.org/feed' } },
+    delivery: { channels: ['desktop'], severity: 'normal', notify: 'new-match' },
+  }, { creatorId: 'owner' });
+  const a = { id: 'a', title: 'First entry' };
+  const b = { id: 'b', title: 'Second entry' };
+  const response = (items: typeof a[]) => Response.json({ version: 'https://jsonfeed.org/version/1.1', items });
+  const fetch = vi.fn<() => Promise<Response>>()
+    .mockResolvedValueOnce(response([a]))
+    .mockResolvedValueOnce(response([b, a]));
+  const deliver = vi.fn<RoutineDeliveryPort['deliver']>(() => ({ ref: 'notice' }));
+  const handlers = [createFeedWatchHandler({ fetch, readText: readFetchResponseText })];
+
+  const first = await f.start(handlers, { deliver });
+  await vi.advanceTimersByTimeAsync(at - boot);
+  expect(deliver.mock.calls.map(([notice]) => notice.items)).toEqual([[{ title: 'First entry' }]]);
+  first.stop({});
+
+  await f.start(handlers, { deliver });
+  await vi.advanceTimersByTimeAsync(60 * 60_000);
+  expect(deliver.mock.calls.map(([notice]) => notice.items)).toEqual([
+    [{ title: 'First entry' }], [{ title: 'Second entry' }],
+  ]);
+  expect(await f.store.getLatestRun({ routineId: job.id })).toMatchObject({ status: 'succeeded' });
 });

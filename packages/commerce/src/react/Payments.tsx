@@ -1,7 +1,10 @@
 import type { ReactElement } from "react";
 import { agentHandle } from "@jini-ai/core/agent-handles";
+import type { CommerceStatus } from "../catalog/contracts.js";
 import type { ProviderSummary } from "../payments/contract/payments-port.js";
 import { usePayments } from "./Payments.hooks.js";
+
+// The original overview rationale applies when a host supplies no status.
 
 /**
  * @file Provider-neutral Payments overview for the Commerce admin area.
@@ -41,8 +44,8 @@ export interface PaymentsClasses {
  * ```
  * @complexity O(n) time and space for n supplied provider summaries; no I/O.
  */
-export function Payments({ locale = "en", providers = [], usePaymentsHook, classes }: {
-  locale?: (string) | undefined; providers?: readonly ProviderSummary[]; usePaymentsHook: typeof usePayments; classes: PaymentsClasses;
+export function Payments({ locale = "en", providers = [], status, usePaymentsHook, classes }: {
+  locale?: (string) | undefined; providers?: readonly ProviderSummary[]; status?: CommerceStatus; usePaymentsHook: typeof usePayments; classes: PaymentsClasses;
 }): ReactElement {
   const t = usePaymentsHook({ locale });
   return (
@@ -57,16 +60,16 @@ export function Payments({ locale = "en", providers = [], usePaymentsHook, class
         </div>
       </div>
 
-      <div className={classes.notice}>
+      {status === undefined && <div className={classes.notice}>
         {t("The Commerce read model is not connected yet. This overview shows the intended workflow without claiming that payment operations or reporting are ready.")}
-      </div>
+      </div>}
 
       <div className={classes.panels}>
-        {renderPaymentProviders(t, providers, classes)}
+        {renderPaymentProviders(t, status?.providers ?? providers, classes, status !== undefined)}
 
         {renderCatalogPricing(t, classes)}
 
-        {renderCheckoutOrders(t, classes)}
+        {renderCheckoutOrders(t, classes, status?.checkout)}
 
         {renderRevenueReporting(t, classes)}
       </div>
@@ -74,7 +77,7 @@ export function Payments({ locale = "en", providers = [], usePaymentsHook, class
   );
 }
 
-function renderPaymentProviders(t: ReturnType<typeof usePayments>, providers: readonly ProviderSummary[], classes: Pick<PaymentsClasses, "panel" | "panelHead" | "panelTitle" | "disabledStatus" | "panelBody" | "actions">): ReactElement {
+function renderPaymentProviders(t: ReturnType<typeof usePayments>, providers: readonly Pick<ProviderSummary, "id" | "displayName">[], classes: Pick<PaymentsClasses, "panel" | "panelHead" | "panelTitle" | "disabledStatus" | "panelBody" | "actions">, connected: boolean): ReactElement {
   return (
     <section className={classes.panel} aria-labelledby="commerce-payment-providers">
       <div className={classes.panelHead}>
@@ -87,7 +90,7 @@ function renderPaymentProviders(t: ReturnType<typeof usePayments>, providers: re
         <p>
           {t("Provider adapters remain separate from Commerce. Connectors can change without changing the payment journey shown here.")}
         </p>
-        <div className={classes.actions} aria-label={t("Planned payment provider adapters")}>
+        <div className={classes.actions} aria-label={t(connected ? "Registered payment providers" : "Planned payment provider adapters")}>
           {providers.map(provider => <span key={provider.id} className={classes.disabledStatus}>{provider.displayName}</span>)}
         </div>
       </div>
@@ -129,19 +132,19 @@ function renderCatalogPricing(t: ReturnType<typeof usePayments>, classes: Pick<P
   );
 }
 
-function renderCheckoutOrders(t: ReturnType<typeof usePayments>, classes: Pick<PaymentsClasses, "panel" | "panelHead" | "panelTitle" | "disabledStatus" | "panelBody" | "actions" | "secondaryButton">): ReactElement {
+function renderCheckoutOrders(t: ReturnType<typeof usePayments>, classes: Pick<PaymentsClasses, "panel" | "panelHead" | "panelTitle" | "disabledStatus" | "panelBody" | "actions" | "secondaryButton">, checkout: CommerceStatus["checkout"]): ReactElement {
   return (
     <section className={classes.panel} aria-labelledby="commerce-checkout-orders">
       <div className={classes.panelHead}>
         <h2 className={classes.panelTitle} id="commerce-checkout-orders">
           {t("Checkout and orders")}
         </h2>
-        <span className={classes.disabledStatus}>{t("Planned")}</span>
+        <span className={classes.disabledStatus}>{t(checkoutLabel(checkout))}</span>
       </div>
       <div className={classes.panelBody}>
-        <p>
+        {checkout === undefined ? <p>
           {t("Checkout sessions, operation receipts, and provider webhook reconciliation require the approved plan/execute backend boundary before this screen can operate them.")}
-        </p>
+        </p> : checkout.reason && <p>{checkout.reason}</p>}
         <div className={classes.actions}>
           <a
             className={classes.secondaryButton}
@@ -154,6 +157,12 @@ function renderCheckoutOrders(t: ReturnType<typeof usePayments>, classes: Pick<P
       </div>
     </section>
   );
+}
+
+function checkoutLabel(checkout: CommerceStatus["checkout"]): string {
+  // Older status responses omit checkout; only a ready host may display operational readiness.
+  if (checkout === undefined) return "Planned";
+  return checkout.ready ? "Checkout ready" : "Checkout unavailable";
 }
 
 function renderRevenueReporting(t: ReturnType<typeof usePayments>, classes: Pick<PaymentsClasses, "panel" | "panelHead" | "panelTitle" | "disabledStatus" | "panelBody">): ReactElement {

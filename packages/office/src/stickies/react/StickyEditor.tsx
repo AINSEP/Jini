@@ -1,5 +1,5 @@
 import { type StickyNote } from '../wire.js';
-import { useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import type { StickyEditorUi } from './ports.js';
 
 type Edit = { text: string; revision: number };
@@ -33,6 +33,14 @@ function useStickyDraft({ note, save, ui }: EditorProps) {
     } catch (problem) { setError(describeFailure(problem)); }
     finally { pending.current = false; setBusy(false); }
   };
+  // Text typed without the tick is saved on the way out. `commit` skips a discarded or stale draft.
+  const leave = useRef(commit);
+  leave.current = commit;
+  useEffect(() => {
+    const flush = () => { void leave.current(); };
+    window.addEventListener('pagehide', flush);
+    return () => { window.removeEventListener('pagehide', flush); flush(); };
+  }, []);
   return { busy, changed, stale, error, commit, text: draft?.text ?? current.text,
     update: (text: string) => setDraft({ text, revision: draft?.revision ?? current.revision }),
     discard: () => { setDraft(undefined); setError(''); } };

@@ -162,6 +162,15 @@ describe('tool approval confirmation', () => {
     });
   });
 
+  it('never labels a row with a raw argument name', () => {
+    const inputSchema = { properties: { postId: { type: 'string', title: 'Article' }, id: { type: 'string' } } };
+    const spec = toolApprovalConfirmation({ descriptor: { id: 'post.remove', inputSchema }, locale: 'en',
+      input: { id: 'p-1', postId: 'p-2' }, details: [{ label: 'Site', value: 'Docs' }] });
+    expect(spec.details.at(-1)).toEqual({ label: 'Not shown above', value: 'ID, Article' });
+    const open = toolApprovalConfirmation({ descriptor: { id: 'post.remove', inputSchema }, locale: 'en', input: { id: 'p-1', post: { author_id: 'a-1' } } });
+    expect(open.details).toEqual([{ label: 'ID', value: 'p-1' }, { label: 'Post › Author ID', value: 'a-1' }]);
+  });
+
   it('defaults to no extra details, not dangerous, an empty input object, and no description without a summary', () => {
     const spec = toolApprovalConfirmation({ descriptor: { id: 'plain_tool' }, input: undefined, locale: 'en' });
     expect(spec).not.toHaveProperty('description');

@@ -329,6 +329,7 @@ export interface ChatPaneProps extends UserTextRedactionOptions {
   /** Changes the API reasoning option through the host’s runtime binding. */
   onByokReasoningChange?: (id: string) => void;
   initialDraft?: string;
+  draftStorage?: import('../../hooks/composer-draft-storage.js').TrustedComposerDraftStorage;
   /** Principal-scoped recent prompt recall; defaults to the origin-local default scope. */
   composerHistoryScope?: string;
   /** Optional storage effects; omitted uses bounded browser storage with memory fallback. */

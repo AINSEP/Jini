@@ -7,6 +7,7 @@ import type {
   MailCaptureClearAnswer,
   MailCaptureClearRequest,
   MailCaptureClearBinding,
+  EmailAutomationSummary,
 } from "@jini-ai/core/contracts/mail";
 import { RouteRefusalError, rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
@@ -135,6 +136,22 @@ export const mailUsesRoute = defineJsonRoute<Record<string, never>, object, Mail
   handle: ({ deps, context }, { reporter } = {}) => withActivityFailures({ reporter, classify: deps.classifyMailActivityError, run: async () => {
     await requireStatusPermission({ deps, principalId: mailActorId({ context }) });
     return ok({ value: await deps.readMailUseReadiness() });
+  } }),
+});
+
+export interface MailAutomationsRouteDeps extends MailStatusPermissionDeps {
+  listMailAutomations: (required: { principalId: string }) => Promise<readonly EmailAutomationSummary[]>;
+}
+
+/** List configurable email automations. The source registry evaluates each source for this principal. */
+export const mailAutomationsRoute = defineJsonRoute<Record<string, never>, { automations: readonly EmailAutomationSummary[] }, MailAutomationsRouteDeps, MailRoutePrincipal>({
+  method: "get",
+  path: `${BASE}/mail-automations`,
+  parse: () => ok({ value: {} }),
+  handle: ({ deps, context }, { reporter } = {}) => withActivityFailures({ reporter, classify: deps.classifyMailActivityError, run: async () => {
+    const principalId = mailActorId({ context });
+    await requireStatusPermission({ deps, principalId });
+    return ok({ value: { automations: await deps.listMailAutomations({ principalId }) } });
   } }),
 });
 

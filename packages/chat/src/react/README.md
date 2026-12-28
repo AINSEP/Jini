@@ -126,3 +126,12 @@ ESM only — ships `"type": "module"` with no CommonJS `require` build.
 
 See the archived provenance ledger for per-file provenance and scope decisions. Apache-2.0,
 inherited from Open Design — see the repo `NOTICE`.
+
+### Durable draft provenance
+
+`useComposer` and `ChatPane` accept a `draftStorage` port for applications
+with a trusted durable store. Bind the port to the authenticated principal and
+store the whole snapshot atomically under the supplied conversation ID. A
+`null` write deletes a cleared or sent draft. The app must verify the record
+source before returning it through the port. A browser cache can restore draft
+text, while recovered authorship claims require the trusted record.

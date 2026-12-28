@@ -11,7 +11,7 @@ import {
   applySortableCommand, mergeSortableOrder, SortableCommandError, sortableHandle,
   type SortableCommand, type SortableGroupOrder, type SortableLayout, type SortableOrder, type SortableTarget,
 } from '../index.js';
-import { commandMessage, dragAnnouncements, dragInstructions, useStatus } from './announce.js';
+import { commandFailureMessage, commandMessage, dragAnnouncements, dragInstructions, useSaveAnnouncement } from './announce.js';
 import { collectSortable, type SortableChildren } from './collect.js';
 import { createSortableCollision } from './collision.js';
 import { labelOf, rowElement, rowFocusable, SortableNavContext, type MenuRequest, type SortableNavValue } from './context.js';
@@ -24,8 +24,13 @@ import { preventNativeDrag, useDrag } from './use-drag.js';
 export interface SortableGroupsProps {
   /** The saved order. Groups and items it does not name keep their default (rendered) place. */
   order: SortableOrder;
-  /** Called once per committed move with the order to save and the command that produced it. */
-  onOrderChange: (next: SortableOrder, info: { command: SortableCommand }) => void;
+  /**
+   * Called once per committed move with the order to save and the command that produced it. Return
+   * the save's promise to hold the move announcement until it commits; a rejection is announced as
+   * a failed save instead. The rejection counts as handled, so report it or restore the order in
+   * the host. Any other return value announces the move at once.
+   */
+  onOrderChange: (next: SortableOrder, info: { command: SortableCommand }) => unknown;
   /** Accessible name of the reorderable list. */
   label: string;
   /** Turns off dragging, the menu and the move keys (for example in a collapsed icon rail). */
@@ -69,7 +74,7 @@ function useCommit({ props, layout, merged, collected, root }: {
   props: SortableGroupsProps; layout: SortableLayout; merged: SortableGroupOrder[]; collected: SortableChildren; root: RefObject<HTMLDivElement | null>;
 }) {
   const t = props.translate ?? englishTranslate;
-  const { status, announce } = useStatus();
+  const { status, announceAfter } = useSaveAnnouncement();
   const reveal = useReveal(root, merged);
   const commit = (command: SortableCommand, target: SortableTarget, { focus = false, before = merged }: { focus?: boolean; before?: readonly SortableGroupOrder[] } = {}) => {
     let next: SortableOrder;
@@ -81,8 +86,11 @@ function useCommit({ props, layout, merged, collected, root }: {
       throw error;
     }
     reveal.current = command.type === 'reset' ? undefined : { handle: sortableHandle(target), focus };
-    props.onOrderChange(next, { command });
-    announce(commandMessage(collected, t, { command, target, before }));
+    announceAfter({
+      saved: props.onOrderChange(next, { command }),
+      done: commandMessage(collected, t, { command, target, before }),
+      failed: commandFailureMessage(collected, t, { command, target }),
+    });
   };
   return { t, status, commit };
 }
@@ -144,6 +152,7 @@ function createDragSession() {
       missed = collision.misses({ x: point.clientX, y: point.clientY });
     };
     // The mouse sensor listens on the document; touch stays on its original target. Captured releases reach the document too.
+    // A captured pointer release also reaches the document when it ends outside the row.
     if (activatorEvent.type === 'pointerdown') target.ownerDocument.addEventListener('pointerup', check, options);
     if (activatorEvent.type === 'mousedown') target.ownerDocument.addEventListener('mouseup', check, options);
     if (activatorEvent.type === 'touchstart') target.addEventListener('touchend', (event) => {

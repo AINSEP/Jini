@@ -106,6 +106,7 @@ async function resolvePostContentMediaContext(
           height: record.height,
           cssClass: record.cssClass,
           htmlAttributes: record.htmlAttributes,
+          ...(record.focalPoint ? { focalPoint: { ...record.focalPoint } } : {}),
           slug: mediaIrSlug(record),
           sha256: record.source.sha256,
           contentType: contentTypes?.get(record.source.sha256) ?? null,

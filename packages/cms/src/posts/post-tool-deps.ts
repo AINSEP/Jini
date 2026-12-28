@@ -1,3 +1,4 @@
+import type { MonitoringSymptomCounter } from "@jini-ai/core/contracts/observability-module";
 import type { PagesHtmlDocumentStorePort } from "@jini-ai/core/contracts/site/page-html-store";
 import type { RemovePostFn } from "./post-trash.js";
 import type { ForgetRemovedPostFn } from "../widgets/host-ports.js";
@@ -26,6 +27,7 @@ import type { RuntimeMode } from "@jini-ai/core/contracts/site/core-runtime-mode
  * structurally by passing its existing `RouteDeps` object; nothing there changes.
  */
 export interface PostToolDeps {
+  monitoring?: MonitoringSymptomCounter | undefined;
   copyBodyJsonWithFreshEmbedPlacements: typeof import("../widgets/duplicate-embeds.js").copyBodyJsonWithFreshEmbedPlacements;
   reservedSegments: ReadonlySet<string>;
   /** The host's title length limit (200 when omitted); give `createPostAgentToolCatalog` the same value. */

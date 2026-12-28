@@ -1272,3 +1272,31 @@ test("updateMediaMetadata keeps a caption edit that lands between its read and i
   );
   assert.deepEqual(renamed, stored);
 });
+
+test("preserves an uploaded focal point through metadata-only edits and clears it explicitly", async () => {
+  const { deps } = makeDeps();
+  const input = {
+    workspaceId: WORKSPACE_ID, filename: "flower.png", contentType: "image/png",
+    bytes: Buffer.from("89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de", "hex"),
+    createdByPrincipal: "editor", focalPoint: { x: 0.25, y: 0.75 },
+  };
+  const { media: uploaded } = await uploadMedia({ deps, input });
+  assert.deepEqual(uploaded.focalPoint, input.focalPoint);
+  const target = { workspaceId: WORKSPACE_ID, id: uploaded.id };
+  const { media: renamed } = await updateMediaMetadata({ deps, input: { ...target, title: "A flower" } });
+  assert.deepEqual(renamed.focalPoint, input.focalPoint);
+  const { media: cleared } = await updateMediaMetadata({ deps, input: { ...target, focalPoint: null } });
+  assert.equal(cleared.focalPoint, null);
+  assert.equal(cleared.version, renamed.version + 1);
+  assert.equal(cleared.source.sha256, uploaded.source.sha256);
+});
+
+test("rejects a focal point on non-image bytes before creating an asset or blob", async () => {
+  const { deps } = makeDeps();
+  await assert.rejects(uploadMedia({ deps, input: {
+    workspaceId: WORKSPACE_ID, filename: "file.png", contentType: "image/png", bytes: bytesFrom("not image bytes"),
+    createdByPrincipal: "editor", focalPoint: { x: 0, y: 1 },
+  } }), /Focal points are available for images/);
+  assert.deepEqual(await deps.mediaRepo.list({ workspaceId: WORKSPACE_ID }), []);
+  assert.deepEqual(await deps.blobRepo.list({ workspaceId: WORKSPACE_ID }), []);
+});

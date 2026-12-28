@@ -18,7 +18,7 @@ import type { ReadableSpan } from '@opentelemetry/sdk-trace-base';
 import { ATTR_SERVICE_NAME } from '@opentelemetry/semantic-conventions';
 import type {
   ExportedError, ExportedMetric, ExportedRecord, ExportedRecordBase, ExportedSpan, ObservabilityExporter,
-  ObservabilityExporterFactory, ObservabilityExportTarget,
+  ObservabilityExporterFactory, ObservabilityExportTarget, MonitoringLogExporter, MonitoringLogRecord,
 } from '@jini-ai/core/contracts/observability-module';
 import { exportSafeName, redactErrorText, redactSecrets } from '@jini-ai/core/redaction';
 import { trimCharsEnd } from '@jini-ai/core/text';
@@ -120,6 +120,18 @@ function log(record: ExportedError, resource: Resource) {
   };
 }
 
+const LOG_SEVERITY = { debug: 5, info: 9, warn: 13, error: 17 } as const;
+
+function monitoringLog(record: MonitoringLogRecord, resource: Resource) {
+  return {
+    hrTime: time(record.at), hrTimeObserved: time(record.at),
+    severityNumber: LOG_SEVERITY[record.level], severityText: record.level.toUpperCase(),
+    body: redactErrorText({ text: record.message }).slice(0, 8192),
+    attributes: attributes({ subsystem: exportSafeName(record.subsystem) }),
+    resource, instrumentationScope: SCOPE, droppedAttributesCount: 0,
+  };
+}
+
 const of = <Kind extends ExportedRecord['kind']>(batch: readonly ExportedRecord[], kind: Kind) =>
   batch.filter((record): record is Extract<ExportedRecord, { kind: Kind }> => record.kind === kind);
 
@@ -187,7 +199,7 @@ function serviceName(options: ObservabilityExportTarget['options'] = {}): string
 export function createOtlpExporter(
   { target, resolveCredential }: Parameters<ObservabilityExporterFactory>[0],
   { fetch: send = globalThis.fetch }: OtlpExporterDependencies = {},
-): ObservabilityExporter {
+): ObservabilityExporter & MonitoringLogExporter {
   const resource = resourceFromAttributes({ [ATTR_SERVICE_NAME]: serviceName(target.options) });
   const base = trimCharsEnd({ text: target.endpoint, chars: '/' });
   const closed = new AbortController();
@@ -201,6 +213,13 @@ export function createOtlpExporter(
         post(send, `${base}${path}`, { headers: signed, body: new TextDecoder().decode(bytes), signal: closed.signal })));
       const refused = results.find(result => result.status === 'rejected');
       if (refused !== undefined) throw refused.reason;
+    },
+    async exportLogs({ records }) {
+      // Hosts call this explicitly for logs admitted by their export policy.
+      if (records.length === 0) return;
+      const logs = records.map(record => monitoringLog(record, resource));
+      const body = JsonLogsSerializer.serializeRequest(logs as unknown as Parameters<typeof JsonLogsSerializer.serializeRequest>[0]);
+      await post(send, `${base}/v1/logs`, { headers: await headers(target, resolveCredential), body: new TextDecoder().decode(body), signal: closed.signal });
     },
     async shutdown() { closed.abort(); },
   };

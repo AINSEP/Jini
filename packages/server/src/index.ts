@@ -37,6 +37,7 @@ export type {
   LocalNodeHttpExtension,
   LocalNodeHttpExtensionContext,
 } from './create-local-node-daemon.js';
+export type { ApprovalCardPorts, ApprovalCardsAdapter, BoundApprovalCards } from './approval-cards-port.js';
 export {
   buildDaemonDbOperations,
   classifyRunFailureForRetry,

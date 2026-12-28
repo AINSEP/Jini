@@ -182,6 +182,39 @@ test.each([
 });
 
 test.each([
+  { kind: 'address', row: { url: 'https://docs.example/mcp' }, input: { url: 'https://new-docs.example/mcp' } },
+  { kind: 'SSE address', row: { transport: 'sse', url: 'https://docs.example/sse' }, input: { transport: 'sse', url: 'https://new-docs.example/sse' } },
+])('a changed $kind is accepted with "*" access, which carries no tool names over', ({ row, input }) => {
+  const record = { ...accessRecord(), allowedToolNames: '["*"]', writeAllowedToolNames: '["*"]', ...row };
+  const { routeDeps } = registrationsFixture(record, { externalMcpKnownToolNames: () => null });
+  const save = { ...httpSave, ...input, allowedToolNames: '*', writeAllowedToolNames: '*' };
+  for (const enabled of [true, false]) {
+    expect(() => requireKnownMcpSave({ routeDeps, record, input: { ...save, enabled } })).not.toThrow();
+    // A named tool beside "*" still belongs to the new endpoint's own listing.
+    expect(() => requireKnownMcpSave({ routeDeps, record, input: { ...save, enabled, writeAllowedToolNames: 'edit' } }))
+      .toThrow('The connection address in this form differs from the saved one');
+  }
+});
+
+test('an unchanged SSE endpoint is not reported as a changed address', () => {
+  const record = { ...accessRecord(), transport: 'sse', url: 'https://docs.example/sse', allowedToolNames: '["read"]' };
+  const { routeDeps } = registrationsFixture(record);
+  expect(() => requireKnownMcpSave({ routeDeps, record, input: { ...httpSave, transport: 'sse', url: record.url } })).not.toThrow();
+});
+
+test('narrowing allowed tools narrows a saved write "*" with it on the access card', async () => {
+  const record = { ...accessRecord(), allowedToolNames: '["*"]', writeAllowedToolNames: '["*"]', writeGrantsUpdatedByPrincipalId: 'person' };
+  let access: unknown;
+  const approvalToolHandler: ExternalMcpToolDeps['approvalToolHandler'] = steps => async ctx => {
+    access = (await steps.prepare({ ctx }, {}) as { access: unknown }).access;
+    return {};
+  };
+  const f = registrationsFixture(record, { approvalToolHandler, externalMcpKnownToolNames: () => null });
+  await f.invoke('external_mcp_save', { id: 'server', allowedToolNames: 'read, search' });
+  expect(access).toStrictEqual({ enabled: true, allowedToolNames: ['read', 'search'], writeAllowedToolNames: ['read', 'search'] });
+});
+
+test.each([
   { input: { id: ' Server ', transport: 'stdio', enabled: false }, message: "The 'server' connection uses a different transport. Request its current configuration before changing access. Nothing was changed." },
   { input: { id: ' Server ', enabled: 'false' }, message: "'enabled' must be true or false. Nothing was changed." },
   { input: { id: ' Server ', allowedToolNames: 'read', writeAllowedToolNames: 'edit' }, message: 'Every tool allowed to write must also appear in allowedToolNames. Nothing was changed.' },
@@ -438,7 +471,7 @@ test('access review refuses a missing row before preparing or applying a card', 
   };
   const f = registrationsFixture(null, { approvalToolHandler });
   await expect(f.invoke('external_mcp_save', { id: ' Removed ', enabled: false })).rejects.toThrow(new ToolInputError({
-    message: "There is no connection with the id 'removed' yet, so there is no access to change. To create it, send 'id' and 'transport', with 'command' for 'stdio' or 'url' for 'streamable_http'. Nothing was changed.",
+    message: "There is no connection with the id 'removed' yet, so there is no access to change. To create it, send 'id' and 'transport', with 'command' for 'stdio' or 'url' for 'streamable_http' or 'sse'. Nothing was changed.",
   }));
   expect(f.findByServerId).toHaveBeenCalledExactlyOnceWith({ workspaceId: 'ws', serverId: 'removed' });
 });

@@ -122,6 +122,7 @@ const MEDIA_FIELDS: Record<keyof MediaRecord, FieldDisposition> = {
   createdAt: "provenance",
   updatedAt: "provenance",
   version: "provenance",
+  focalPoint: "transferred",
   width: "transferred",
   height: "transferred",
   cssClass: "transferred",

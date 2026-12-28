@@ -40,3 +40,8 @@ observability. Missing permission denies export while preserving local admission
 boolean using `observabilityExportAllowed` from `@jini-ai/observability`; runtime
 eligibility remains separate from configuration and consent. Rebuild this standalone artifact
 when its provider implementation changes; installed bundles do not read workspace sources.
+
+A host may bind `createSentrySourceMapAdapter` to upload selected source maps to an
+existing release. Configure the project's regional HTTPS origin and supply a scoped
+upload token through the host credential resolver. Client event DSNs do not authorize
+release artifact uploads.

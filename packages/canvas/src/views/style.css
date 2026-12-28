@@ -1,0 +1,39 @@
+/* Layout and controls for CanvasEditor and CanvasNodeSettings. The page preview keeps the host renderer's own styles. */
+.jini-canvas-editor { display: grid; gap: var(--jini-space-3, 12px); min-width: 0; }
+.jini-canvas-editor > fieldset {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--jini-space-2, 8px);
+  min-width: 0; margin: 0; padding: 0; border: 0;
+}
+.jini-canvas-editor > fieldset > form { display: flex; flex-wrap: wrap; align-items: center; gap: var(--jini-space-2, 8px); }
+.jini-canvas-editor > fieldset > .jini-canvas-settings { flex-basis: 100%; }
+.jini-canvas-settings {
+  display: grid; justify-items: start; gap: var(--jini-space-2, 8px); min-width: 0; padding: var(--jini-space-3, 12px);
+  border: 1px solid var(--jini-border, color-mix(in srgb, currentColor 18%, transparent));
+  border-radius: var(--jini-radius-md, 8px);
+}
+.jini-canvas-settings fieldset {
+  display: grid; justify-items: start; justify-self: stretch; gap: var(--jini-space-2, 8px); min-width: 0; margin: 0;
+  border: 1px solid var(--jini-border, color-mix(in srgb, currentColor 18%, transparent));
+  border-radius: var(--jini-radius-sm, 6px);
+}
+.jini-canvas-settings :is(ol, ul) { display: grid; gap: var(--jini-space-2, 8px); justify-self: stretch; margin: 0; padding-inline-start: 20px; }
+.jini-canvas-settings textarea { box-sizing: border-box; width: 100%; min-height: 4.5em; resize: vertical; }
+.jini-canvas-settings [role="alert"] { color: var(--jini-danger, #b3261e); }
+:is(.jini-canvas-editor > fieldset, .jini-canvas-editor > button, .jini-canvas-settings) :is(button, input, select, textarea),
+.jini-canvas-editor > button {
+  font: inherit; color: inherit;
+}
+:is(.jini-canvas-editor > fieldset, .jini-canvas-settings) :is(button, input:not([type="checkbox"]), select, textarea),
+.jini-canvas-editor > button {
+  border: 1px solid var(--jini-border-strong, color-mix(in srgb, currentColor 22%, transparent));
+  border-radius: var(--jini-radius-sm, 6px);
+  background-color: var(--jini-bg-elevated, transparent);
+  padding: 4px 8px;
+}
+.jini-canvas-editor > button { justify-self: start; }
+:is(.jini-canvas-editor > fieldset, .jini-canvas-settings) button:enabled, .jini-canvas-editor > button:enabled { cursor: pointer; }
+:is(.jini-canvas-editor > fieldset, .jini-canvas-settings) :is(button, input, select, textarea):focus-visible,
+.jini-canvas-editor > button:focus-visible {
+  outline: 2px solid var(--jini-accent, currentColor); outline-offset: 2px;
+}
+:is(.jini-canvas-editor > fieldset, .jini-canvas-settings) button:disabled, .jini-canvas-editor > button:disabled { opacity: .45; }

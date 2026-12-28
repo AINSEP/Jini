@@ -45,6 +45,30 @@ export function NumberControl(props: ControlProps): ReactNode {
     }} />;
 }
 
+/** A value that may be text or a number. The person says which, so "42" can stay text. */
+export function TextOrNumberControl(props: ControlProps): ReactNode {
+  const { field, translate } = props;
+  const [chosen, setChosen] = useState<'text' | 'number'>('text');
+  const kind = typeof field.value === 'number' ? 'number' : typeof field.value === 'string' ? 'text' : chosen;
+  // Remember it, so clearing a number leaves the number input in place.
+  if (kind !== chosen) setChosen(kind);
+  const change = (next: 'text' | 'number'): void => {
+    setChosen(next);
+    if (field.value === undefined) return;
+    const number = typeof field.value === 'string' && field.value.trim() !== '' ? Number(field.value) : NaN;
+    const converted = next === 'text' ? String(field.value) : Number.isFinite(number) ? number : undefined;
+    field.onChange(converted, { path: field.path });
+  };
+  return <>
+    <select aria-label={translate('Type of {field}').replace('{field}', field.label)} value={kind} disabled={field.value === null}
+      onChange={event => change(event.currentTarget.value === 'number' ? 'number' : 'text')}>
+      <option value="text">{translate('Text')}</option>
+      <option value="number">{translate('Number')}</option>
+    </select>{' '}
+    {kind === 'number' ? <NumberControl {...props} /> : <TextControl {...props} />}
+  </>;
+}
+
 export function BooleanControl(props: ControlProps): ReactNode {
   const { field, shape } = props;
   const checked = field.value === undefined ? shape.schema['default'] === true : field.value === true;

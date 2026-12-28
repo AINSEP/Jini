@@ -1,6 +1,6 @@
 import { addAttachment, loadFile } from './attach.mjs';
 import { MailError } from './client.mjs';
-import { draftPath, readVersion, reviewDraft } from './drafts.mjs';
+import { draftPath, readVersion, reviewDraft, savedReviewUnavailable } from './drafts.mjs';
 import { displayHeader, excerpt, header } from './message.mjs';
 
 const field = (payload, name) => displayHeader(header(payload, name));
@@ -20,7 +20,7 @@ export async function listDrafts(request, { limit = 8, pageToken }) {
 
 export async function readDraft(request, { draftId }) {
   const { message } = await request({ path: draftPath(draftId), query: { format: 'full' } });
-  return { draftId, messageId: message.id, threadId: message.threadId, sendReview: reviewDraft(message.payload) };
+  return { draftId, messageId: message.id, threadId: message.threadId, ...reviewDraft(message.payload) };
 }
 
 export async function deleteDraft(request, input) {
@@ -41,11 +41,11 @@ export async function attachFile(request, input, { files, signal }) {
   const draft = await request({ path: draftPath(input.draftId), method: 'PUT',
     body: { message: { raw: addAttachment(raw, file), ...(threadId ? { threadId } : {}) } } });
   const messageId = draft.message?.id;
-  let sendReview = null;
+  let review = savedReviewUnavailable;
   try {
-    sendReview = reviewDraft((await readVersion(request, { draftId: input.draftId, messageId }, 'full')).payload);
+    review = reviewDraft((await readVersion(request, { draftId: input.draftId, messageId }, 'full')).payload);
   } catch {
     // Attaching succeeded. Return the new version even when it cannot be reviewed.
   }
-  return { draftId: input.draftId, messageId, threadId: draft.message?.threadId, sendReview };
+  return { draftId: input.draftId, messageId, threadId: draft.message?.threadId, ...review };
 }

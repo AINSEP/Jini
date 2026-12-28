@@ -142,6 +142,7 @@ function throwingResource(overrides: Partial<McpResourceDef> = {}): McpResourceD
  */
 async function bootWireServer(
   overrides: Partial<McpToolServerRequiredArgs & McpToolServerOptions> = {},
+  clientOptions?: ConstructorParameters<typeof Client>[1],
 ): Promise<{ client: Client; runPromise: Promise<void>; serverTransport: InMemoryTransport }> {
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   const handle = createMcpToolServer(...splitServerFixture({
@@ -157,7 +158,7 @@ async function bootWireServer(
     ...overrides,
   }));
   const runPromise = handle.run({});
-  const client = new Client({ name: 'wire-test-client', version: '0.0.0' });
+  const client = new Client({ name: 'wire-test-client', version: '0.0.0' }, clientOptions);
   try {
     await Promise.race([client.connect(clientTransport), runPromise.then(() => { throw new Error('MCP server closed before connecting'); })]);
   } catch (error) {
@@ -1160,4 +1161,32 @@ it('keeps oversized ordinary writes refused through direct and delegated calls',
   expect(readonly.isError).toBe(true);
   expect(resultText(readonly)).toContain('Tool "write_record" is not declared read-only');
   expect(handler).toHaveBeenCalledTimes(2);
+});
+
+
+describe('MCP Apps resource discovery', () => {
+  const uri = 'ui://fixture/view';
+  const mimeType = 'text/html;profile=mcp-app';
+  const text = '<p>Tool view</p>';
+  const extension = { 'io.modelcontextprotocol/ui': { mimeTypes: [mimeType] } };
+  const tools = [echoTool({ uiResourceUri: uri })];
+  const resources = [{ uri, name: 'Tool view', mimeType, read: () => ({ text }) }];
+
+  it.each([true, false])('only links the resource for a client with HTML support (%s)', async supportsHtml => {
+    const capabilities = supportsHtml ? { extensions: extension } : {};
+    const { client, runPromise } = await bootWireServer({ tools, resources }, { capabilities });
+    expect(client.getServerCapabilities()?.extensions).toEqual(extension);
+    expect((await client.listTools()).tools[0]?._meta).toEqual(supportsHtml ? { ui: { resourceUri: uri } } : undefined);
+    expect(await client.callTool({ name: 'echo', arguments: { value: 'hello' } })).toEqual({
+      content: [{ type: 'text', text: '{"value":"hello"}' }],
+    });
+    expect(await client.readResource({ uri })).toEqual({ contents: [{ uri, mimeType, text }] });
+    await closeDown(runPromise);
+  });
+
+  it.each([{ entries: [] }, { entries: [{ ...resources[0]!, mimeType: 'text/plain' }] }])('refuses invalid resource registrations', ({ entries }) => {
+    expect(() => createMcpToolServer({
+      name: 'fixture', version: '1.0.0', tools, resolveBaseUrl: () => 'http://d.example',
+    }, { resources: entries })).toThrow('needs a registered MCP Apps HTML resource');
+  });
 });

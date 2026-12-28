@@ -1,6 +1,6 @@
 import { parseFragment } from 'parse5';
 import type { DefaultTreeAdapterMap } from 'parse5';
-import { pathKey, type ElementOuterRange, type ElementPath, type ElementSourceRange, type HtmlEditorSourceRangePort, type SourceElement } from '../../html-editor/source-splice.js';
+import { pathKey, type ElementOuterRange, type ElementPath, type ElementSourceRange, type HtmlEditorSourceRangePort, type SourceElement, type StructuralSourceNode } from '../../html-editor/source-splice.js';
 
 /**
  * @file Bug C's root cause (see this repo's `pages-redo` plan, "Bug C: one text edit rewrites the
@@ -196,4 +196,47 @@ export function indexSourceElements({ html }: { html: string }, _options: object
   return walk({ nodes: fragment.childNodes, parentPath: [], parentStart: 0, parentEnd: html.length }, {});
 }
 
-export const parse5SourceRanges: HtmlEditorSourceRangePort = { indexElementSourceRanges, indexSourceElements, spliceElementInner };
+function structuralNode(node: Parse5Node, html: string): StructuralSourceNode | undefined {
+  const location = node.sourceCodeLocation;
+  // An implied element or parser-generated node has no authored range of its own.
+  if (!location) return undefined;
+  if (isElement(node)) return structuralElement(node, html);
+  if (node.nodeName === '#text') return { kind: 'text', outerStart: location.startOffset, outerEnd: location.endOffset };
+  if (node.nodeName === '#comment') return { kind: 'comment', outerStart: location.startOffset, outerEnd: location.endOffset };
+  return undefined;
+}
+
+function structuralElement(node: Parse5Element, html: string): StructuralSourceNode | undefined {
+  const range = sourceOuterRange({ node, html, parentStart: 0, parentEnd: html.length });
+  if (!range) return undefined;
+  const element = { kind: 'element' as const, tagName: node.tagName, ...range };
+  const end = node.sourceCodeLocation?.endTag?.startOffset;
+  // Void elements have no inner region to reconstruct.
+  if (end === undefined) return element;
+  const children = structuralChildren(node.childNodes, html, range.openingEnd, end);
+  return children ? { ...element, content: { start: range.openingEnd, end, children } } : element;
+}
+
+function structuralChildren(
+  nodes: readonly Parse5Node[], html: string, start: number, end: number,
+): StructuralSourceNode[] | undefined {
+  const result: StructuralSourceNode[] = [];
+  let previous = start;
+  for (const node of nodes) {
+    const source = structuralNode(node, html);
+    // A repaired tree can move a node outside its parent's range or reverse its source order.
+    if (!source || source.outerStart < previous || source.outerEnd > end) return undefined;
+    result.push(source);
+    previous = source.outerEnd;
+  }
+  return result;
+}
+
+function indexStructuralSource({ html }: { html: string }): StructuralSourceNode[] | undefined {
+  const fragment = parseFragment(html, { sourceCodeLocationInfo: true });
+  return structuralChildren(fragment.childNodes, html, 0, html.length);
+}
+
+export const parse5SourceRanges: HtmlEditorSourceRangePort = {
+  indexElementSourceRanges, indexSourceElements, spliceElementInner, indexStructuralSource,
+};

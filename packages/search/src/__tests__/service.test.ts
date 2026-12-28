@@ -14,7 +14,7 @@ const hit = (documentId: string, overrides: { siteId?: string; workspaceId?: str
   revision: 1, url: `/${documentId}`, title: documentId, snippet: '', highlights: [], score: 1,
 });
 
-function setup(options: { targets?: Partial<SearchSiteTargets>; noContext?: boolean; optional?: SearchServiceOptional; access?: ReturnType<typeof makeAccess> } = {}) {
+function setup(options: { targets?: Partial<SearchSiteTargets>; noContext?: boolean; resolveContext?: () => Promise<null>; optional?: SearchServiceOptional; access?: ReturnType<typeof makeAccess> } = {}) {
   const vendor = makeProvider({ id: 'vendor' });
   const builtin = makeProvider({ id: 'builtin', acceptsRestricted: true });
   const registry = createProviderRegistry<SearchProvider>({ contract: SEARCH_CONTRACT });
@@ -25,7 +25,7 @@ function setup(options: { targets?: Partial<SearchSiteTargets>; noContext?: bool
   const access = options.access ?? makeAccess();
   const service = createSearchService({
     registry, targets, state, access,
-    contextFor: async r => (options.noContext ? null : contextFor(r)),
+    contextFor: options.resolveContext ?? (async r => options.noContext ? null : contextFor(r)),
   }, options.optional ?? { delay: () => new Promise(() => undefined) });
   const sentQuery = (fake = vendor) => (fake.calls.find(c => c.method === 'query')?.args as { query: SearchQuery } | undefined)?.query;
   return { service, vendor, builtin, state, targets, access, sentQuery };
@@ -96,6 +96,23 @@ describe('createSearchService — provider outcomes', () => {
     fire();
     expect(await pending).toEqual({ status: 'unavailable', reason: 'timeout' });
     expect(delays).toEqual([250]);
+  });
+
+  it('times out during provider resolution before dispatching a query', async () => {
+    const { service, vendor } = setup({
+      optional: { timeoutMs: 5 },
+      resolveContext: () => new Promise(() => undefined),
+    });
+    expect(await service.query(ask('x'))).toEqual({ status: 'unavailable', reason: 'timeout' });
+    expect(vendor.calls).toEqual([]);
+  });
+
+  it('times out without returning hits when visibility is still pending', async () => {
+    const visibleKeys = vi.fn(() => new Promise<ReadonlySet<string>>(() => undefined));
+    const { service, vendor } = setup({ optional: { timeoutMs: 5 }, access: { calls: [], visibleKeys } });
+    vendor.page = { hits: [hit('private')] };
+    expect(await service.query(ask('x'))).toEqual({ status: 'unavailable', reason: 'timeout' });
+    expect(visibleKeys).toHaveBeenCalledOnce();
   });
 
   it('returns the provider answer when it beats the deadline', async () => {

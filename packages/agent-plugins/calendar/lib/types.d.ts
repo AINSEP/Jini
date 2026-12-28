@@ -120,6 +120,8 @@ export type CalendarException =
 
 export interface CalendarEventSourceV1 {
   readonly id: string;
+  readonly label?: string;
+  get?(input: { id: string; signal: AbortSignal }): Promise<CalendarSourceEvent | null>;
   list(input: {
     start: string;
     end: string;
@@ -132,7 +134,10 @@ export type CalendarSourceEvent = {
   id: string;
   title: string;
   start: string;
-  end: string;
+  end?: string;
+  label?: string;
+  /** Same-site absolute path to the record. */
+  href?: string;
   allDay: boolean;
   timeZone?: string;
   location?: string;

@@ -51,6 +51,7 @@ describe("AlwaysAllowPanel", () => {
     expect(screen.getByRole("heading", { name: "GitHub" })).toBeTruthy();
     expect(screen.getByText("Couldn't revoke. Try again.")).toBeTruthy();
     // Keep the spoken names short: the long agent description is an agent-handle attribute, not the accessible name ("Revoke" plus the tool and server).
+    // Keep the spoken names short while the agent handle explains the effect of each action.
     const serverLabel = screen.getByRole("heading").textContent;
     const buttons = [
       screen.getByRole("button", { name: `Revoke get_file (${serverLabel})` }),

@@ -82,6 +82,13 @@
       }
     },
     "optionalPeerEntries": {
+      "kysely": [
+        "./store/sqlite",
+        "./store/pglite",
+        "./store/postgres",
+        "./store/runtime",
+        "./store/attempt-base-retention"
+      ],
       "@jini-ai/ui": [
         "./react/chat-pane",
         "./react/conversation-chat-pane",
@@ -89,11 +96,21 @@
         "./react/embed",
         "./react"
       ],
-      "@mcp-ui/client": ["./react"],
-      "@radix-ui/react-checkbox": ["./react"],
-      "@radix-ui/react-label": ["./react"],
-      "@radix-ui/react-radio-group": ["./react"],
-      "@radix-ui/react-select": ["./react"],
+      "@mcp-ui/client": [
+        "./react"
+      ],
+      "@radix-ui/react-checkbox": [
+        "./react"
+      ],
+      "@radix-ui/react-label": [
+        "./react"
+      ],
+      "@radix-ui/react-radio-group": [
+        "./react"
+      ],
+      "@radix-ui/react-select": [
+        "./react"
+      ],
       "react": [
         "./react/admin-execution/hooks/use-ai-agent-presentation.hooks",
         "./react/bridged-chat",
@@ -115,6 +132,7 @@
       ]
     },
     "optionalPeers": {
+      "kysely": "opt-in: SQL chat storage; import @jini-ai/chat/store/sqlite, import @jini-ai/chat/store/pglite, import @jini-ai/chat/store/postgres, import @jini-ai/chat/store/runtime, import @jini-ai/chat/store/attempt-base-retention — Install kysely to enable SQL chat storage.",
       "@jini-ai/ui": "opt-in: ui integrations; import @jini-ai/chat/react/chat-pane, import @jini-ai/chat/react/conversation-chat-pane, import @jini-ai/chat/react/components/RoutedA2uiSurfaceCard, import @jini-ai/chat/react/embed, import @jini-ai/chat/react — UI integrations could not load @jini-ai/ui. Install @jini-ai/ui to enable this feature, or check its installed version and native binaries.",
       "better-sqlite3": "opt-in: sqlite storage — SQLite storage could not load better-sqlite3. Install better-sqlite3 to enable this feature, or check its installed version and native binaries.",
       "@electric-sql/pglite": "opt-in: embedded postgresql storage — Embedded PostgreSQL storage could not load @electric-sql/pglite. Install @electric-sql/pglite to enable this feature, or check its installed version and native binaries.",
@@ -394,12 +412,12 @@
     "@jini-ai/db": "workspace:^",
     "@jini-ai/observability": "workspace:^",
     "@jini-ai/protocol": "workspace:^",
-    "kysely": "^0.29.6",
     "papaparse": "5.7.1",
     "zod": "^4.6.6",
     "@jini-ai/agent-runtime": "workspace:^"
   },
   "peerDependencies": {
+    "kysely": "^0.29.6",
     "react": "^18.3.0 || ^19.0.0",
     "react-dom": "^18.3.0 || ^19.0.0",
     "better-sqlite3": "^13.0.0",
@@ -433,7 +451,6 @@
     "jsdom": ">=26 <30",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
-    "@jini-ai/db": "workspace:*",
     "kysely": "0.29.6",
     "better-sqlite3": "13.0.3",
     "@electric-sql/pglite": "0.5.8",
@@ -568,6 +585,9 @@
     }
   },
   "peerDependenciesMeta": {
+    "kysely": {
+      "optional": true
+    },
     "@jini-ai/ui": {
       "optional": true
     },

@@ -69,7 +69,14 @@ publishes no changes: refresh an open page afterwards.
    `{defineProviderContribution,store,onOmitted}` with the lifecycle owner and
    an optional safe diagnostic callback. Load that definition through the
    lifecycle and pass the result to `contributeProviders` for the workspace's
-   calendar.event-source registry. The registry key is `workspace_calendar` because registry keys exclude hyphens. The source keeps id `workspace-calendar` and exposes only id and list.
+   calendar.event-source registry. The registry key is `workspace_calendar` because registry keys exclude hyphens. The source keeps id `workspace-calendar` and exposes id, list and get.
+   Pass the workspace's `calendar.event-source` registry as `eventSourceRegistry`
+   on the context given to `withWorkspace`. Each read uses its current registrations.
+   Pass any additional host-owned sources as `eventSources` in the same context.
+   Both use the `CalendarEventSourceV1` shape. List and get show these
+   as read-only with labels and same-site page links. For a list-only provider,
+   pass the original list range when looking up an event outside today. The
+   calendar page uses the list tool's results alongside its existing host options.
 3. The host owns the route, navigation and any host-specific extension key.
    Mount the entry `ui/calendar.html`. Its `data-assets` lists the required assets.
    Obtain the active, bundled verdict with
@@ -208,3 +215,15 @@ scoped, single-use credential grant that also supplies
 `jini/calendar`, the selected archive revision, `remote-calendar`, and the
 approved tool. The server accepts no credentials or approval flags in tool
 arguments. An update also requires the current ETag from a list result.
+
+Hosts using the OAuth proxy protocol can start `calendar-oauth-proxy` through
+the same stdio caller. `proxy_list` returns the schemas for
+`calendar.listEvents`, `calendar.freeBusy`, `calendar.proposeEvent`,
+`calendar.createEvent` and `calendar.updateEvent` under `value`.
+`proxy_call` accepts the action name in `tool` and its inputs in `args`.
+The host injects the connected access token into `credential` at dispatch.
+Missing, malformed or rejected credentials return `signInRequired` for remote
+operations. The host launches a single-use process for an approved write,
+sets `JINI_CALENDAR_APPROVED_TOOL` to the exact dotted action name, and calls
+it with the reviewed arguments. The proxy entry is reserved for the connected
+host's OAuth flow.

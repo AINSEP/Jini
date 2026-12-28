@@ -76,6 +76,7 @@ async function writeCollectionEntry({ ports, deps, workspaceId, id, state, expec
       result: await importEntry({
         deps: {
           entryRepo: ports.entries,
+          beforeWrite: ports.beforeWrite,
           contentTypeRepo: ports.contentTypes,
           clock: deps.clock,
           // Preserve Jini's entry scope along with the gateway's publish-type stamp.

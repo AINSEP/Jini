@@ -94,8 +94,18 @@ function parseUrl(raw: string): URL | null {
   }
 }
 
+// Credentials do not contribute to an origin and must never travel in a browser handoff.
+function hasCredentials(url: URL | null): boolean {
+  return Boolean(url?.username || url?.password);
+}
+
+function parseCredentialFreeUrl(raw: string): URL | null {
+  const url = parseUrl(raw);
+  return hasCredentials(url) ? null : url;
+}
+
 function parseOrigin(raw: string): string | null {
-  const origin = parseUrl(raw)?.origin;
+  const origin = parseCredentialFreeUrl(raw)?.origin;
   return origin === undefined || origin === "null" ? null : origin;
 }
 
@@ -105,9 +115,10 @@ function isSameOrigin({ candidate, reference }: { candidate: string; reference: 
   return origin !== null && origin === parseOrigin(reference);
 }
 
-/** Admit only parseable HTTP and HTTPS browser URLs. @complexity O(n) in URL length. */
+/** Admit only parseable HTTP and HTTPS browser URLs. @complexity O(n) in URL length.
+ * Credentials must stay out of the browser handoff. */
 function isExternalBrowserUrl({ raw }: { raw: string }): boolean {
-  const protocol = parseUrl(raw)?.protocol;
+  const protocol = parseCredentialFreeUrl(raw)?.protocol;
   return protocol === "http:" || protocol === "https:";
 }
 
@@ -182,8 +193,8 @@ function installNavigationBoundary({
 }): void {
   const devOrigin = devServerOriginOf(devServerOrigin);
   const allows = (raw: string) => {
-    const url = parseUrl(raw);
-    if (url === null || url.username || url.password || isExternalSignInUrl?.({ url: raw }) === true) return false;
+    const url = parseCredentialFreeUrl(raw);
+    if (url === null || isExternalSignInUrl?.({ url: raw }) === true) return false;
     return isInApp(raw) || (devOrigin === url.origin && (url.protocol === "http:" || url.protocol === "https:"));
   };
   const handOff = (url: string) => {
@@ -199,6 +210,11 @@ function installNavigationBoundary({
   } });
 
   const guard = (event: NavigationEvent, url: string, isMainFrame: boolean) => {
+    // The embedding policy can admit external previews, but credentials stay inside the boundary.
+    if (!isMainFrame && hasCredentials(parseUrl(url))) {
+      event.preventDefault();
+      return;
+    }
     // Preview frames follow the embedding page's policy by default. Even in deny mode,
     // blank and srcdoc frames must be able to load their inline documents.
     if (!isMainFrame && (externalNavigation !== "deny" || /^about:(?:blank|srcdoc)(?:[?#]|$)/u.test(url))) return;
@@ -226,7 +242,9 @@ interface GuestWindowOpenOptions {
 
   // Keep supervised pages separate from other browser links so the host trust decision
   // stays visible; supervised URLs already satisfy the HTTP(S) browser scheme rule.
+  // Apply the same credential and scheme checks before handing off either kind of link.
   isSupervisedGuestUrl: (args: { url: string }) => boolean;
+  allowExternalUrl?: (args: { url: string }) => boolean;
 
   openExternal: (args: { url: string }) => void;
 }
@@ -239,13 +257,14 @@ interface GuestWindowOpenOptions {
 /** Deny every in-guest popup; forward permitted browser links through the supplied host port. Failed handoffs still deny. @complexity O(1) registration. */
 function installGuestWindowOpenPolicy({ contents, ...options }: GuestWindowOpenOptions & { contents: WindowOpenContents }): void {
   registerWindowOpen({ contents, handler: ({ url }) => {
-    if (options.isSupervisedGuestUrl({ url }) || isExternalBrowserUrl({ raw: url })) {
-      try {
+    try {
+      // The predicate can narrow the browser destination set after the credential and scheme checks.
+      if (isExternalBrowserUrl({ raw: url }) && options.allowExternalUrl?.({ url }) !== false) {
         options.openExternal({ url });
-      // A browser handoff failure must not escape the guest callback and blank its window.
-      } catch {
-
       }
+    // A browser handoff failure must not escape the guest callback and blank its window.
+    } catch {
+      // A throwing host filter also leaves the guest intact and returns a denial.
     }
     return { action: "deny" };
   } });
@@ -257,12 +276,8 @@ interface ShellPages {
 }
 
 function withoutQueryOrHash(raw: string): string | null {
-  let url;
-  try {
-    url = new URL(raw);
-  } catch {
-    return null;
-  }
+  const url = parseCredentialFreeUrl(raw);
+  if (url === null) return null;
   url.search = "";
   url.hash = "";
   return url.href;
@@ -275,6 +290,8 @@ function withoutQueryOrHash(raw: string): string | null {
  */
 /** Trust supervised pages, the optional attach origin or the exact renderer file for host IPC. @complexity O(n) in URL length. */
 function isShellPageUrl({ raw, pages }: { raw: string; pages: ShellPages }, { attachUrl }: { attachUrl?: string | undefined } = {}): boolean {
+  // A supervised page still needs a parseable URL without credentials before using host IPC.
+  if (parseCredentialFreeUrl(raw) === null) return false;
   if (pages.isSupervisedSite({ url: raw })) return true;
   if (attachUrl && isSameOrigin({ candidate: raw, reference: attachUrl })) return true;
   const page = withoutQueryOrHash(raw);

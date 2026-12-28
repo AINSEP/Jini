@@ -284,6 +284,19 @@ const subscribe = createPreloadSubscriber({ ipcRenderer: {
 contextBridge.exposeInMainWorld('hostBridge', { onZoomCommand: ({ listener }) => subscribe({ channel: ZOOM_COMMAND_CHANNEL, listener }) });
 ```
 
+Main checks each message the preload sends with `isTrustedSender`, from the same entry. It admits
+only the expected window's main frame on a URL the host allows, and returns `false` rather than
+throwing for a destroyed window or disposed frame:
+
+```ts
+import { isTrustedSender } from '@jini-ai/desktop-host/electron/preload';
+
+ipcMain.handle(channel, (event) => {
+  if (!isTrustedSender({ event, window: appWindow, isAllowedUrl: ({ url }) => url === APP_URL })) throw new Error(refusal);
+  return work();
+});
+```
+
 Architecture: [extraction-plan.md](../../ADS-memory/reports/jini-port/extraction-plan.md).
 
 ### Wiring: boot-time toolchain setup and site-discovery lanes

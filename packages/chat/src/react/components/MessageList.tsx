@@ -87,7 +87,10 @@ function renderMessageRow(
       runSending={sending}
       runSucceeded={message.runStatus === 'succeeded'}
       questionFormInteractive={message.id === activeQuestionFormMessageId}
-      {...questionFormProps({ messageId: message.id, submittedAnswers: questionFormSubmittedAnswersByMessageId?.[message.id], onSubmit: onQuestionFormSubmit })}
+      // Only the answerable row takes a handler: the per-row wrapper is new on every render and would
+      // re-render every memoized row while a reply streams. A locked form ignores it anyway.
+      {...questionFormProps({ messageId: message.id, submittedAnswers: questionFormSubmittedAnswersByMessageId?.[message.id],
+        onSubmit: message.id === activeQuestionFormMessageId ? onQuestionFormSubmit : undefined })}
     />
   );
 }

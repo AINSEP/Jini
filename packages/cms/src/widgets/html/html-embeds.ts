@@ -29,10 +29,9 @@
  * **Inner content is now allowed, and that is a widening.** The old empty-div requirement meant any
  * content inside a placeholder kept it from matching at all — it rendered verbatim and inert. The
  * shared parser captures inner content instead, because a theme marker's authored content is a real
- * fallback that must survive when nothing resolves. For most types the consequence is that
- * {@link substituteHtmlEmbeds} replaces the WHOLE element, fallback content included, exactly as it
- * already replaced the whole empty div: an html Page's embed placeholder is scaffolding for the
- * resolved widget, not a nav that must survive a failed lookup. Unresolved still degrades to the
+ * fallback that must survive when nothing resolves. {@link substituteHtmlEmbeds} also keeps
+ * authored children in resolved container embeds, ahead of the generated markup. Unresolved
+ * still degrades to the
  * REQ-28 placeholder via the caller's own `resolve`, never to a crash and never to raw marker markup
  * reaching a visitor.
  *
@@ -40,13 +39,13 @@
  * markers in their own element — `<div style="max-width:600px"
  * data-embed-config='{"type":"media","id":"..."}'></div>`, or `<main class="page-body"
  * data-embed-config='{"type":"content","id":"..."}'></main>` — expects that element and its own
- * attributes (style, class, id, aria-*) to survive; only the marker's CONTENT should become the
- * resolved markup. See {@link WRAPPER_PRESERVING_EMBED_TYPES}'s own doc for the per-type reasoning,
+ * attributes (style, class, id, aria-*) to survive alongside its children and the resolved
+ * markup. See {@link WRAPPER_PRESERVING_EMBED_TYPES}'s own doc for the per-type reasoning,
  * and {@link substituteHtmlEmbeds}'s own doc for the one tag-nesting exception `"media"` alone needs.
  *
- * **`"widget"` (and any other type this stage resolves) keeps its element ONLY if the author gave it
- * attributes (2026-09-16, direct owner ask: "regular attributes that somebody puts on a
- * data-embed-config should work on the rendered tag").** A BARE `<div
+ * **`"widget"` (and any other type this stage resolves) keeps its element if the author gave it
+ * children or attributes.** This also preserves the earlier rule that regular attributes on a
+ * marker should reach the rendered output. A BARE `<div
  * data-embed-config='{"type":"widget","id":"w1"}'></div>` is still whole-element replaced,
  * byte-identical to before — `"widget"`'s resolved root tag is not a small, closed set (see
  * {@link WRAPPER_PRESERVING_EMBED_TYPES}'s own doc for why it still cannot unconditionally join the
@@ -346,9 +345,10 @@ function substituteMediaMarker(
   const replacement = resolve(ref, plan.occurrence);
   if (replacement === undefined) return undefined;
   if (SELF_RENDERING_MEDIA_TAGS.has(marker.tag.toLowerCase())) return replacement;
+  const inner = marker.inner + replacement;
   return plan.movedAnyAttribute
-    ? withInnerContentAndAttributes({ marker: marker, attrs: plan.wrapperAttributes, inner: replacement })
-    : withInnerContentFinal({ marker: marker, inner: replacement });
+    ? withInnerContentAndAttributes({ marker, attrs: plan.wrapperAttributes, inner })
+    : withInnerContentFinal({ marker, inner });
 }
 
 /**
@@ -381,8 +381,8 @@ function substituteMediaMarker(
  * - **`"post"`/`"content"`** ({@link WRAPPER_PRESERVING_EMBED_TYPES}): spliced via
  *   {@link withInnerContentFinal}, occurrence attributes always empty.
  * - **Every other type** (`"widget"`, and any type this stage does not itself own but still
- *   resolves): {@link withElementKeptIfAttributed} — a bare marker keeps the pre-existing
- *   whole-element replace; an attributed one keeps its element around the resolved output.
+ *   resolves): keep the wrapper when it has authored children or attributes. An empty,
+ *   unattributed marker still resolves directly to the rendered output.
  *
  * @complexity O(n) over `html`'s length for the shared scan, plus O(k) per `"media"` marker in its own
  * attribute count (one two-way partition), O(1) per marker otherwise.
@@ -407,8 +407,10 @@ export function substituteHtmlEmbeds(
     if (replacement === undefined) return undefined;
     // A missing widget contributes nothing, including its authored wrapper/fallback content.
     if (ref.type === "widget" && replacement === "") return "";
+    const inner = marker.inner + replacement;
     // Final output strips marker metadata while retaining the authored wrapper.
-    if (WRAPPER_PRESERVING_EMBED_TYPES.has(ref.type)) return withInnerContentFinal({ marker, inner: replacement });
-    return withElementKeptIfAttributed({ marker: marker, inner: replacement });
+    // Children need their original container, even when the author gave it no attributes.
+    if (WRAPPER_PRESERVING_EMBED_TYPES.has(ref.type) || marker.inner.trim()) return withInnerContentFinal({ marker, inner });
+    return withElementKeptIfAttributed({ marker, inner: replacement });
   } });
 }
