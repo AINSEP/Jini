@@ -67,6 +67,12 @@ const ORDERING = words("place submit create confirm make");
 const CONJUNCTION = words("and or then");
 const EXECUTOR = words("execute run invoke call dispatch perform use proxy");
 const ACTION_KEYS = words("tool tool_name toolName tool_slug toolSlug action name method operation function function_name command");
+/** More places an executor names an action. These, and names inside JSON text, only ever add a
+ * delete or payment card: they are never a reason to ask about posting, access or other changes. */
+const FURTHER_ACTION_KEYS = words("tool_id toolId action_name actionName httpMethod http_method");
+const METHOD_KEYS = words("method httpMethod http_method");
+/** The longest argument string read as nested JSON. */
+const MAX_JSON_CHARS = 64 * 1024;
 /** As a `method`, these say how a request travels, not what it does. `DELETE` still counts. */
 const TRANSPORT_METHOD = /^(get|head|options|post|put|patch)$/i;
 /** Free text (a title, a person's name) is not an action name. */
@@ -82,7 +88,7 @@ const ACCESS_OBJECTS = words("access permission permissions role roles credentia
 const SIGN_IN = words("signin signout login logout");
 const SQL_ACTION = /(?:execute_sql|apply_migration|run_query|query_database)/;
 const REVERSIBLE_REMOVAL_ACTION = /(?:^|_)(?:trash|archive|tombstone|unpublish)(?:_|$)/;
-const DELETE = words("delete purge drop destroy truncate remove revoke erase wipe cancel");
+const DELETE = words("delete purge drop destroy truncate remove revoke erase wipe cancel rm");
 
 function nameParts(name: string): string[] {
   return name
@@ -144,9 +150,17 @@ function legacyNameDecision(parts: readonly string[], args: unknown, destructive
 function storageDecision(name: string, parts: readonly string[], args: unknown, destructive: boolean): Decision | undefined {
   // Keep the existing statement-level deletion decision for SQL and reversible removals.
   if (SQL_ACTION.test(name)) return sqlCallDeletesData(args, destructive) ? removal : direct;
+  if (destroysStoredItems(parts)) return removal;
   if (REVERSIBLE_REMOVAL_ACTION.test(name)) return direct;
   if (hasAction(parts, (parts, index) => DELETE.has(parts[index]!)) || destructive) return removal;
   return undefined;
+}
+
+/** Emptying a bin ends the reversible state, and unlinking a file removes it. */
+function destroysStoredItems(parts: readonly string[]): boolean {
+  if (READ.has(parts[0]!)) return false;
+  return parts.some((part, index) => (part === "empty" && /(?:^|_)(?:trash|bin)(?:_|$)/.test(parts.slice(index + 1).join("_")))
+    || (part === "unlink" && ["file", "files"].includes(parts[index + 1]!)));
 }
 
 function nameDecisions(parts: readonly string[], args: unknown, destructive: boolean, freeMediaGeneration: boolean | undefined): Decision[] {
@@ -203,27 +217,46 @@ function sendsToOthers(parts: readonly string[], args: unknown): boolean {
 }
 
 function namesAction(key: string, value: unknown): value is string {
-  if (typeof value !== "string" || !ACTION_KEYS.has(key) || !ACTION_VALUE.test(value)) return false;
+  if (typeof value !== "string" || !(ACTION_KEYS.has(key) || FURTHER_ACTION_KEYS.has(key)) || !ACTION_VALUE.test(value)) return false;
   // A transport method does not identify the action. DELETE remains meaningful.
-  return key !== "method" || !TRANSPORT_METHOD.test(value);
+  return !METHOD_KEYS.has(key) || !TRANSPORT_METHOD.test(value);
 }
 
-/** The action names a generic executor's arguments carry, nested batches included. `unreadable`
- * is set when the input goes past the depth cap, where an action could hide.
+/** Some executors pass the called tool's input as JSON text. Anything else stays a string. */
+function nestedJson(value: unknown): unknown {
+  if (typeof value !== "string" || value.length > MAX_JSON_CHARS || !/^\s*[[{]/.test(value)) return value;
+  try {
+    return JSON.parse(value);
+  } catch {
+    return value;
+  }
+}
+
+type NamedAction = { readonly name: string; readonly further: boolean };
+
+/** The action names a generic executor's arguments carry, nested batches included. `further` marks
+ * a name found under a further key or inside JSON text. `unreadable` is set when the input itself
+ * goes past the depth cap, where an action could hide.
  * @complexity O(n) in the argument tree's size, depth-capped. */
-function inspectArguments(args: unknown, executor: boolean): { named: string[]; unreadable: boolean } {
-  const named: string[] = [];
+function inspectArguments(args: unknown, executor: boolean): { named: NamedAction[]; unreadable: boolean } {
+  const named: NamedAction[] = [];
   let unreadable = false;
-  const walk = (value: unknown, depth: number): void => {
+  const visit = (key: string, child: unknown, depth: number, inJson: boolean): void => {
+    if (!executor) return walk(child, depth, inJson);
+    if (namesAction(key, child)) {
+      named.push({ name: child, further: inJson || FURTHER_ACTION_KEYS.has(key) });
+      return;
+    }
+    const parsed = nestedJson(child);
+    walk(parsed, depth, inJson || parsed !== child);
+  };
+  const walk = (value: unknown, depth: number, inJson: boolean): void => {
     if (value === null || typeof value !== "object") return;
     // Beyond this depth the call could contain an action that was not inspected.
-    if (depth > MAX_DEPTH) { unreadable = true; return; }
-    for (const [key, child] of Object.entries(value)) {
-      if (executor && namesAction(key, child)) named.push(child);
-      else walk(child, depth + 1);
-    }
+    if (depth > MAX_DEPTH) { unreadable ||= !inJson; return; }
+    for (const [key, child] of Object.entries(value)) visit(key, child, depth + 1, inJson);
   };
-  walk(args, 0);
+  walk(args, 0, false);
   return { named, unreadable };
 }
 
@@ -295,8 +328,15 @@ function activeDecision(decisions: readonly Decision[], settings: ApprovalCardsS
   return answer;
 }
 
-function nestedActionDecisions(named: readonly string[], call: Call) {
-  return named.map(action => ({ action, decisions: namedDecisions(action, call) }));
+function nestedActionDecisions(named: readonly NamedAction[], call: Call) {
+  return named.map(({ name, further }) => {
+    const decisions = namedDecisions(name, call);
+    return { action: name, decisions: further ? decisions.filter(deletesOrSpends) : decisions };
+  });
+}
+
+function deletesOrSpends({ reason }: Decision): boolean {
+  return reason === "deletion" || reason === "spending";
 }
 
 function callDecisions(call: Call, parts: readonly string[], nested: readonly { decisions: Decision[] }[]): Decision[] {

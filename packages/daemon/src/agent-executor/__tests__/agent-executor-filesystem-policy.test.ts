@@ -17,6 +17,7 @@ import { createRunLifecycle } from '../../run-lifecycle.js';
 import { createAgentExecutor } from '../index.js';
 import { fixtureLaunchModel } from './model-discovery-fixture.js';
 import { runtimeFixture, agentRuntimeFixture } from './runtime-fixture.js';
+import { readWaivedDeleteCard } from './unheld-deletes-fixture.js';
 
 const unsupportedAgentMessage = 'Codex CLI does not support local access protection. There is no supported CLI version for this agent. [FILESYSTEM_POLICY_UNSUPPORTED:AGENT_NOT_SUPPORTED]';
 
@@ -43,7 +44,7 @@ describe('executor filesystem policy (owner 2026-10-23)', () => {
           resolveAgentLaunch: () => ({ selectedPath: executable, pathResolvedPath: executable, configuredOverridePath: null,
             launchPath: executable, launchKind: 'selected', childPathPrepend: [], diagnostic: null }),
           applyAgentLaunchEnv: ({ env }) => env, ensureAgentCapabilities: async () => {}, assertClaudeFilesystemSupport: async () => false }),
-      }, { logger: { warn: vi.fn() } });
+      }, { logger: { warn: vi.fn() }, readAgentBehavior: readWaivedDeleteCard });
       const { run } = await lifecycle.start({ contextRef: 'codex-scratch' });
       await expect(executor.run({ runId: run.id, agentId: 'codex', cwd: site, prompt: 'hello' }, {
         filesystemRoot: site, nativeToolAccess: true, nativeCapabilities: { userMcp: true }, permissionMode: 'bypass', cliParity: true,
@@ -287,7 +288,7 @@ function policyFixture(paths: PolicyPaths, { id = 'claude', runtimeTempBase, ...
       resolveAgentLaunch: () => ({ selectedPath: executable, pathResolvedPath: executable, configuredOverridePath: null,
         launchPath: executable, launchKind: 'selected', childPathPrepend: [], diagnostic: null }),
       applyAgentLaunchEnv: ({ env }) => env, ensureAgentCapabilities: async () => {}, assertClaudeFilesystemSupport: verify }),
-  });
+  }, { readAgentBehavior: readWaivedDeleteCard });
   let runId: string | undefined;
   return { ...paths, id, runtimeTempBase, verify, spawnChild, captures, warnings, get buildOptions() { return buildOptions; },
     run: async ({ cwd = site, ...input }: PolicyRunInput) => {

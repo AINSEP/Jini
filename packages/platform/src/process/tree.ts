@@ -9,6 +9,40 @@ export interface TreeStopOptions {
   execFileSync?: (file: string, args: readonly string[], options: { stdio: "ignore" }) => unknown;
 }
 
+/**
+ * Live POSIX descendants of `pid`, including children that started their own process group (tool
+ * shells and test runners do). Synchronous for exit and parent-death paths. O(p) live processes.
+ */
+export function listDescendantPids({ pid }: { pid: number }, {
+  readTable = () => String(execFileSync("/bin/ps", ["-A", "-o", "pid=,ppid="], { encoding: "utf8", maxBuffer: 8 * 1024 * 1024 })),
+}: { readTable?: () => string } = {}): number[] {
+  let table: string;
+  try { table = readTable(); }
+  catch (error) {
+    // Without a process table the group signal still applies.
+    process.emitWarning(`Could not list child processes: ${String(error)}`);
+    return [];
+  }
+  const processes = table.split("\n").flatMap(line => {
+    const [child, ppid] = line.trim().split(/\s+/).map(Number);
+    return child && ppid !== undefined ? [{ pid: child, ppid, command: "" }] : [];
+  });
+  return collectProcessTreePids({ processes, rootPids: [pid] }).filter(found => found !== pid && found !== process.pid);
+}
+
+/** Signal each pid that is still alive. One that already exited or refuses never stops the rest. */
+export function signalPids(
+  { pids, signal }: { pids: Iterable<number>; signal: NodeJS.Signals },
+  { signalProcess = process.kill }: { signalProcess?: typeof process.kill } = {},
+): void {
+  for (const pid of pids) {
+    try { signalProcess(pid, signal); }
+    catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ESRCH") process.emitWarning(String(error));
+    }
+  }
+}
+
 export function killWindowsTree(pid: number, run: TreeStopOptions["execFileSync"] = execFileSync): void {
   // Resolve the OS copy directly so a same-named file in cwd cannot be executed.
   run(windowsSystemTool({ relativePath: ["taskkill.exe"] }), ["/pid", String(pid), "/T", "/F"], { stdio: "ignore" });
