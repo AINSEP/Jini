@@ -1,3 +1,11 @@
+## 0.7.62
+
+- Add `installAgentPluginBatch`, which installs many packages with one installed-identity read, and `readAgentPluginArchiveIdentity`, which returns a package's id and version without extracting it. A host can bind the new `identityAdmissionBatch` port to the plugin host's `withInstallIdentityBatch` so batched installs and bundled seeding read its identities once per batch.
+
+- `doc.replace_section` accepts `removeTables: true` to delete the tables the new Markdown leaves out. Without it, omitted tables are still kept.
+
+- Server log buffers take `redact`, `decode` and `maxMessageLength` and can be subscribed to; log files take `redact`; `readLogFileEntries` and `readStructuredLogRecord` are added. New: `createJsonConsoleLogger`, `createLocalIncidentReporter`, `createForwardingIncidentReporter`, `asyncRoute`, `addNullable`, `allowedOriginsFor`, `toAgentPluginToolId`, `confirmationChoiceInterrupt`, `createConfirmationDelivery`, `parseWhyCommentsDiff` and the lost-comment helpers. `extractPostPlainText` takes `maxChars` and `spacing`; `planMessageFork` takes `limits` and `buildForkSeed` a `sourceHref`. Defaults are unchanged.
+
 ## 0.7.59
 
 - Expose host-owned calendar source visibility through read and partial-update tools.

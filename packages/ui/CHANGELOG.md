@@ -1,3 +1,15 @@
+## 0.7.62
+
+- Fix approval cards staying short and hiding rows in a frame that sizes itself to the card. Cards with a details disclosure now include the rows in their scrolling pane in each size report, so the frame grows and shrinks with the card. A host height ceiling still scrolls the details and keeps the buttons visible.
+
+- Approval card rows name arguments in words ("Reply to", "Draft › Body text") instead of raw keys. `approvalFieldLabel` and `approvalPathLabel` are exported from `@jini-ai/core`. A tool's schema titles still take precedence.
+
+- Approval cards label arguments with the schema title or a readable name, never the raw argument name. Core adds `approvalArgumentLabel`.
+
+- A sortable mouse drag no longer stays on screen when its release never reaches the page: `RowMouseSensor` now cancels it when pointer capture is lost first, or on a mouse move with no button held.
+
+- `SortableGroups` waits for a promise returned by `onOrderChange` before announcing the move, and announces a failed save if it rejects. Two translation keys are new: `Could not save the move of {name}.` and `Could not save the order reset.`
+
 ## 0.7.59
 
 - A source list row drops its old status message when a refresh or trust change returns none.

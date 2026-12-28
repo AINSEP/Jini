@@ -1,3 +1,21 @@
+## 0.7.62
+
+- The data binding picker can edit a binding's refresh, selector and arguments: give `SchemaBindingPort` an `update` (and optionally `detailsSchema`), or give `CanvasNodeSettings` / `CanvasEditor` a `bindingDetails` host port, whose `write` runs on Apply.
+
+- Export `CanvasNodeControls` (move, remove) and `CanvasParentControl` (set parent) from `@jini-ai/canvas/views`, so a host's own dialog can offer them.
+
+- Add optional browser accessibility audits to screen lint. The axe adapter runs in the shared offline viewport and reports one bounded finding per failing node.
+
+- Add the optional Node-only `@jini-ai/canvas/adapters/paper` entry for closed-path normalization and boolean geometry. It uses the pinned `paper@1.0.0-rc.2` peer in cancellable, disposable workers.
+
+- `SchemaForm` draws lists of lists as nested rows, free-form maps as name and value rows, and a value that may be text or a number as an input with a type choice. These were JSON boxes before.
+
+- `CanvasNodeSettings`, the page editor's default settings form, now offers every edit a raw JSON box would: an "Other properties" box for keys the schema does not name (and for props it cannot split into fields), and Clear for an optional switch, list or defaulted text. Other `SchemaForm` users opt in with `allEdits`.
+
+- Add `@jini-ai/canvas/views/style.css` for the page editor and component settings.
+
+- `CanvasNodeSettings`, `canvasPropsSchema` and catalog `describe` now draw Zod 4 props schemas as well as Zod 3. `CanvasComponentManifest.propsSchema` accepts either (`CanvasZodSchema`).
+
 ## 0.7.59
 
 - Keep loading and focusing documents silent, and save the final paragraph only when it is part of the document. The caret remains available below the final block so editing can continue there.

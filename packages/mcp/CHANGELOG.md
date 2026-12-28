@@ -1,3 +1,11 @@
+## 0.7.62
+
+- Approval card rows name arguments in words ("Reply to", "Draft › Body text") instead of raw keys. `approvalFieldLabel` and `approvalPathLabel` are exported from `@jini-ai/core`. A tool's schema titles still take precedence.
+
+- Approval cards label arguments with the schema title or a readable name, never the raw argument name. Core adds `approvalArgumentLabel`.
+
+- `external_mcp_save` accepts a changed URL while the access is `*`, and narrowing `allowedToolNames` narrows a saved write `*` with it. The tool also takes `sse` connections and treats them as hosted servers.
+
 ## 0.7.59
 
 - Direct assistants to the run-local message tool and avoid repeated delegated calls when the tool is unavailable.

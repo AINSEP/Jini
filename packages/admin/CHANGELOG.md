@@ -1,3 +1,7 @@
+## 0.7.62
+
+- Faster module loading: the large `exports` maps now use wildcard patterns. The same subpaths resolve to the same files, and private modules stay unimportable. Tools that enumerate `exports` keys directly will now see patterns.
+
 ## 0.7.59
 
 - Keep the Agent Plugins, Observability and Integrations screens mounted when the language changes.

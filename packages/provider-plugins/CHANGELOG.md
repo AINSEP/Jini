@@ -1,3 +1,7 @@
+## 0.7.62
+
+- `openAppFailureRecord` now keeps failure records for 30 days (was 60), still up to 250 MiB.
+
 ## 0.7.58
 
 - Keep first-token timing with content capture off, record startup stages through the configured trace port, and surface standalone tool failures on their run's trace. The AI run result also indicates when a successful reply had tool failures.

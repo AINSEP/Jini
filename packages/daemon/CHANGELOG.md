@@ -1,3 +1,13 @@
+## 0.7.62
+
+- `chat.select_agent` runs without a confirmation card by default. Hosts that want one set `requireAgentSelectionConfirmation: true`; a capability that declares `requiresConfirmation` itself is still gated. The frontend session header names are exported as `FRONTEND_SESSION_HEADERS`.
+
+- Behaviour change: a Claude or Codex run with full CLI access and the person's own MCP servers on is now refused with `DELETE_APPROVAL_UNAVAILABLE` when the host passed no approval port, because nothing could show the delete approval card. Both are on by default, so this covers runs that state no permissions. Pass `nativeDeleteApproval` (on `createLocalNodeDaemon`, pass `approvalCards`), or report the user's card-waiver setting through `readAgentBehavior`.
+
+- Routines take new host options: a `paused` refusal for `runNow`, `createdByKind` on `create`, `logOriginalErrors`, and on the routine tools `confirm` (which cards open), `markAgentCreated` and `message` (words tool results). Defaults are unchanged.
+
+- Start-up timing now splits the provider wait into `stream.cli-startup` (spawn to first CLI output) and `stream.model-wait` (first output to first response).
+
 ## 0.7.61
 
 - Runs that say nothing about permissions now get all their tools: `AgentExecutor` defaults to `permissionMode: 'bypass'` with full CLI access. Pass `permissionMode: 'restricted'` or `cliParity: false` to limit a run. Turning built-in tools off still applies, and approval cards still ask.
