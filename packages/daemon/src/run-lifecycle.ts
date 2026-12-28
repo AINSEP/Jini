@@ -22,6 +22,7 @@ import type { DelegatedResultCorrelation } from './delegated-result-correlation.
 import { isTerminalRunState } from '@jini-ai/protocol';
 import type {
   RunAgentPayload,
+  RunApprovalEvidencePayload,
   RunApprovalWaitPayload,
   RunCancelRequest,
   RunChunkPayload,
@@ -133,6 +134,7 @@ export type DriverEmittableInput =
   | { readonly event: 'stderr'; readonly data: RunChunkPayload }
   | { readonly event: 'startup-timing'; readonly data: RunStartupTimingPayload }
   | { readonly event: 'approval-wait'; readonly data: RunApprovalWaitPayload }
+  | { readonly event: 'approval-evidence'; readonly data: RunApprovalEvidencePayload }
   | { readonly event: 'error'; readonly data: RunErrorPayload };
 
 export type Unsubscribe = () => void;
@@ -144,6 +146,8 @@ export interface StreamOptions {
 export type StreamSubscribeResult = { readonly kind: 'ok'; readonly unsubscribe: Unsubscribe } | Exclude<EventLogReplayResult, { kind: 'ok' }>;
 
 export interface RunLifecycle {
+  /** Trace-only input, subject to the active sink's capture policy. */
+  noteRunInput?(args: { runId: string; input: string }, options?: { fallback?: true }): void;
   /** The local failure-only trace of a retained run. Optional on custom lifecycle implementations. */
   readFailureTrace?: ReturnType<typeof createRunFailureTrace>['readFailureTrace'];
   /** Rebuilds the in-memory run index from durable EventLog records. Hosts must await this once during boot before accepting run requests. */

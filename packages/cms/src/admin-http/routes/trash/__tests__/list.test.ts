@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { TrashItem } from "../../../../trash/index.js";
 import { toAdminTrashResponse } from "../../../http/trash.js";
 import { trashListRoute, type TrashListRouteDeps } from "../list.js";
@@ -63,6 +63,29 @@ describe("trashListRoute", () => {
     } });
     expect(listed).toEqual([{ required: { workspaceId: WORKSPACE_ID, now: NOW, limit: 10 }, optional: { entityTypes: ["post"], cursor: "c" } }]);
     expect(kindsAsked).toEqual([[post, comment]]);
+  });
+
+  it("continues past a full hidden page to the first page with visible items", async () => {
+    const hidden = fakeItem();
+    const comment = fakeItem({ id: "trash-2", entityType: "comment", entityId: "comment-1" });
+    const list = vi.fn<TrashListRouteDeps["trash"]["list"]>()
+      .mockResolvedValueOnce({ items: [hidden], nextCursor: "after-hidden" })
+      .mockResolvedValueOnce({ items: [comment], nextCursor: "after-comment" });
+    const d = deps({
+      trash: { list },
+      filterVisible: async ({ items }) => items.filter((item) => item.entityType === "comment"),
+      userRepo: { list: async () => [] },
+    });
+
+    expect(await run(d, { limit: 1, entityTypes: undefined, cursor: null })).toEqual({
+      ok: true,
+      value: {
+        items: [toAdminTrashResponse({ item: comment, now: NOW, usernameByPrincipalId: new Map() })],
+        nextCursor: "after-comment",
+        retentionDays: 30,
+      },
+    });
+    expect(list.mock.calls.map(([, filter]) => filter?.cursor)).toEqual([null, "after-hidden"]);
   });
 
   it("reports no countdown and no window for entries kept forever", async () => {

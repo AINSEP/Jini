@@ -9,6 +9,7 @@ export function createSqliteAiTraceSink(required: { readonly store: SqliteTraceS
     capture: store.capture,
     keepsErrorText: store.errorText === 'redacted',
     record: (event) => store.recordAiTrace({ event }),
+    finishInterrupted: (event) => store.finishInterrupted?.(event),
     turnStarted: input => store.turnStarted(input),
     // Same admission and masking as a finished call; the result later updates this row.
     toolStarted: event => store.recordAiTrace({ event }),

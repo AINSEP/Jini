@@ -208,6 +208,8 @@ for (const [name, options, expectedPublishedId, warning] of [
     const publish = registrations.find(item => item.descriptor.id === 'consent_publish_settings')!;
     const card = await publish.handler({ executionId: 'e', principal: { id: 'p' }, run: { id: 'r' }, signal: new AbortController().signal, input: { draftId, expectedPublishedId } });
     expect(card).toMatchObject({ warning, confirmLabel: 'Publish policy', details: [{ label: 'Configuration' }] });
+    expect(publish.descriptor.description).toContain('The approval card uses the Publish policy button.');
+    expect(publish.descriptor.description).toContain('Once this call returns, report its result');
     assert.ok(!JSON.stringify(card).includes(draftId));
     assert.ok(!JSON.stringify(card).includes('previous-id'));
   });
