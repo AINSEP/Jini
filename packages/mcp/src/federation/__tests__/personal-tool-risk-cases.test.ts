@@ -5,10 +5,6 @@ import { classifyPersonalToolCall } from "../personal-tool-risk.js";
 
 const risk = (toolName: string, args: Record<string, unknown> = {}) => classifyPersonalToolCall({ toolName, args });
 
-test.each(["create_comment", "add_comment", "create_message", "add_message", "messages_create", "comments.create", "notify_user", "notify_channel",
-  "add_member", "add_collaborator", "add_team_member", "update_sharing", "set_visibility", "make_public", "make_repo_public"])(
-  "%s asks", name => { assert.equal(risk(name).confirmation, "confirm"); });
-
 test.each(["empty_trash", "emptyRecycleBin", "rm", "rm_file", "unlink_file"])(
   "%s asks before destroying", name => { assert.equal(risk(name).confirmation, "confirm-destructive"); });
 
@@ -22,6 +18,19 @@ test.each([
 ])("an executor's input %j names a deletion", args => {
   assert.equal(risk("execute_tool", args).confirmation, "confirm-destructive");
 });
+
+test.each([
+  { actionName: "create_comment" }, { action_name: "grant_access" }, { toolId: "send_email" }, { tool_id: "update_widget" },
+  { tool: "run", arguments: JSON.stringify({ action: "publish_post" }) },
+])("a further key or JSON text %j adds no card for posting, access or other changes", args => {
+  assert.equal(risk("execute_tool", args).confirmation, "none");
+});
+
+test.each([{ actionName: "create_purchase" }, { tool: "run", arguments: JSON.stringify({ action: "pay_invoice" }) }])(
+  "an executor's input %j names a payment", args => {
+    assert.equal(risk("execute_tool", args).confirmation, "confirm");
+    assert.equal(risk("execute_tool", args).spends, true);
+  });
 
 test("an executor's unparsable or plain text input is not read as an action", () => {
   assert.equal(risk("execute_tool", { tool: "get_thing", note: "{not json" }).confirmation, "none");

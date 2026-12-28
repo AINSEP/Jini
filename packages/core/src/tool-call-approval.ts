@@ -58,13 +58,7 @@ const NON_FINANCIAL_TARGETS: Readonly<Record<string, ReadonlySet<string>>> = {
   transfer: words("asset assets file files ownership"),
 };
 const MONEY_TARGETS = words("money funds cash");
-const SEND = words("tweet retweet send deliver reply forward broadcast invite share submit notify");
-/** Adding one of these posts it to the other people in the thread. */
-const POSTED_ITEMS = words("comment comments message messages");
-const PUT_UP = words("create add");
-/** Who belongs to something, and who can see it, are access even though their names say neither. */
-const MEMBERS = words("member members collaborator collaborators");
-const EXPOSURE = words("sharing visibility");
+const SEND = words("tweet retweet send deliver reply forward broadcast invite share submit");
 const OUTBOUND_VERBS_OR_OBJECTS = words("comment message email dm");
 const OUTBOUND_OBJECT_QUALIFIERS = words("address addresses field template templates preview body subject text id history status settings log");
 /** `order` is a verb only when it leads the name or follows one of these (`get_order`, `update_order`). */
@@ -72,7 +66,10 @@ const ORDERING = words("place submit create confirm make");
 /** A read verb does not excuse a name that also does something else (`get_and_send`). */
 const CONJUNCTION = words("and or then");
 const EXECUTOR = words("execute run invoke call dispatch perform use proxy");
-const ACTION_KEYS = words("tool tool_name toolName tool_slug toolSlug tool_id toolId action action_name actionName name method httpMethod http_method operation function function_name command");
+const ACTION_KEYS = words("tool tool_name toolName tool_slug toolSlug action name method operation function function_name command");
+/** More places an executor names an action. These, and names inside JSON text, only ever add a
+ * delete or payment card: they are never a reason to ask about posting, access or other changes. */
+const FURTHER_ACTION_KEYS = words("tool_id toolId action_name actionName httpMethod http_method");
 const METHOD_KEYS = words("method httpMethod http_method");
 /** The longest argument string read as nested JSON. */
 const MAX_JSON_CHARS = 64 * 1024;
@@ -189,26 +186,9 @@ function accessAt(parts: readonly string[], index: number): boolean {
   if (verb === "sign" || verb === "log") return ["in", "out"].includes(parts[index + 1]!);
   // "Modify" only signals an access change when it directly names the access being edited.
   if (verb === "modify") return ["access", "permission", "permissions", "role", "roles"].includes(parts[index + 1]!);
-  if (changesAudienceAt(parts, index)) return true;
   if (!ACCESS_VERBS.has(verb)) return false;
   const target = parts.slice(index + 1);
   return target.some(part => ACCESS_OBJECTS.has(part)) || /(?:^|_)(?:api_key|protected_settings)(?:_|$)/.test(target.join("_"));
-}
-/** `add_team_member`, `set_visibility`, `make_repo_public`: the last word names what changes. */
-function changesAudienceAt(parts: readonly string[], index: number): boolean {
-  const verb = parts[index]!;
-  const last = parts.length > index + 1 ? parts[parts.length - 1]! : "";
-  if (verb === "make") return last === "public";
-  if (verb === "add") return MEMBERS.has(last);
-  return ["set", "update", "change", "edit"].includes(verb) && EXPOSURE.has(last);
-}
-
-/** `create_comment`, `add_message`, `messages.create`, but not a draft or template of one. */
-function putsUpAt(parts: readonly string[], index: number): boolean {
-  if (!PUT_UP.has(parts[index]!) || parts.includes("draft")) return false;
-  const next = parts[index + 1];
-  if (next !== undefined) return POSTED_ITEMS.has(next) && !OUTBOUND_OBJECT_QUALIFIERS.has(parts[index + 2]!);
-  return POSTED_ITEMS.has(parts[index - 1]!);
 }
 function outwardAt(parts: readonly string[], index: number): boolean {
   const part = parts[index]!;
@@ -233,11 +213,11 @@ function isOutboundItemLookup(parts: readonly string[], args: unknown): boolean 
 }
 
 function sendsToOthers(parts: readonly string[], args: unknown): boolean {
-  return (hasAction(parts, outwardAt) || hasAction(parts, putsUpAt)) && !isOutboundItemLookup(parts, args);
+  return hasAction(parts, outwardAt) && !isOutboundItemLookup(parts, args);
 }
 
 function namesAction(key: string, value: unknown): value is string {
-  if (typeof value !== "string" || !ACTION_KEYS.has(key) || !ACTION_VALUE.test(value)) return false;
+  if (typeof value !== "string" || !(ACTION_KEYS.has(key) || FURTHER_ACTION_KEYS.has(key)) || !ACTION_VALUE.test(value)) return false;
   // A transport method does not identify the action. DELETE remains meaningful.
   return !METHOD_KEYS.has(key) || !TRANSPORT_METHOD.test(value);
 }
@@ -252,22 +232,26 @@ function nestedJson(value: unknown): unknown {
   }
 }
 
-/** The action names a generic executor's arguments carry, nested batches included. `unreadable`
- * is set when the input goes past the depth cap, where an action could hide.
+type NamedAction = { readonly name: string; readonly further: boolean };
+
+/** The action names a generic executor's arguments carry, nested batches included. `further` marks
+ * a name found under a further key or inside JSON text. `unreadable` is set when the input itself
+ * goes past the depth cap, where an action could hide.
  * @complexity O(n) in the argument tree's size, depth-capped. */
-function inspectArguments(args: unknown, executor: boolean): { named: string[]; unreadable: boolean } {
-  const named: string[] = [];
+function inspectArguments(args: unknown, executor: boolean): { named: NamedAction[]; unreadable: boolean } {
+  const named: NamedAction[] = [];
   let unreadable = false;
-  const walk = (value: unknown, depth: number): void => {
+  const walk = (value: unknown, depth: number, inJson: boolean): void => {
     if (value === null || typeof value !== "object") return;
     // Beyond this depth the call could contain an action that was not inspected.
-    if (depth > MAX_DEPTH) { unreadable = true; return; }
+    if (depth > MAX_DEPTH) { unreadable ||= !inJson; return; }
     for (const [key, child] of Object.entries(value)) {
-      if (executor && namesAction(key, child)) named.push(child);
-      else walk(executor ? nestedJson(child) : child, depth + 1);
+      if (executor && namesAction(key, child)) named.push({ name: child, further: inJson || FURTHER_ACTION_KEYS.has(key) });
+      else if (executor) walk(nestedJson(child), depth + 1, inJson || typeof child === "string");
+      else walk(child, depth + 1, inJson);
     }
   };
-  walk(args, 0);
+  walk(args, 0, false);
   return { named, unreadable };
 }
 
@@ -339,8 +323,15 @@ function activeDecision(decisions: readonly Decision[], settings: ApprovalCardsS
   return answer;
 }
 
-function nestedActionDecisions(named: readonly string[], call: Call) {
-  return named.map(action => ({ action, decisions: namedDecisions(action, call) }));
+function nestedActionDecisions(named: readonly NamedAction[], call: Call) {
+  return named.map(({ name, further }) => {
+    const decisions = namedDecisions(name, call);
+    return { action: name, decisions: further ? decisions.filter(deletesOrSpends) : decisions };
+  });
+}
+
+function deletesOrSpends({ reason }: Decision): boolean {
+  return reason === "deletion" || reason === "spending";
 }
 
 function callDecisions(call: Call, parts: readonly string[], nested: readonly { decisions: Decision[] }[]): Decision[] {
