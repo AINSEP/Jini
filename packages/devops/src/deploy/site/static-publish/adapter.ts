@@ -412,7 +412,7 @@ async function readPluginExportHosts({ deps }: { deps: StaticPublishDeps }, _opt
   });
 }
 
-/** Keep a successful publication's export warnings in the result without changing its status. */
+/** Keep a successful publication's export warning in the result without changing its status. */
 function publishExportWarnings({ outcome, report: { consentWarning, warnings } }: { outcome: StaticPublishOutcome; report: ExportReport }): StaticPublishOutcome {
   if (outcome.ok === false) return outcome;
   return { ...outcome, ...(consentWarning ? { consentWarning } : {}), ...(warnings?.length ? { warnings } : {}) };

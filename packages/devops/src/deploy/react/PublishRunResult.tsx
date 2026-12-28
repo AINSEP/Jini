@@ -41,10 +41,13 @@ export function PublishRunResult({ run, publishedLabel, linkLabel, linkHandle, c
   const detail = result?.ok === true
     ? <PublishSuccess {...{ result, publishedLabel, linkLabel, linkHandle, classes, t }} />
     : <PublishProblem outcome={result} error={error} className={classes.error} />;
-  // An uploaded-but-not-reachable publish carries the same warnings as a live one.
-  const partial = result?.ok === "partial"
+  return <>{detail}<PartialWarnings result={result} t={t} />{notes ? <p className="save-warning">{notes}</p> : null}</>;
+}
+
+/** An uploaded-but-not-reachable publish carries the same warnings as a live one. */
+function PartialWarnings({ result, t }: { result: PublishRunResultProps['run']['result']; t: Translate }) {
+  return result?.ok === "partial"
     ? <ExportWarnings consentWarning={result.consentWarning} warnings={result.warnings} t={t} /> : null;
-  return <>{detail}{partial}{notes ? <p className="save-warning">{notes}</p> : null}</>;
 }
 
 function PublishProblem({ outcome, error, className }: {

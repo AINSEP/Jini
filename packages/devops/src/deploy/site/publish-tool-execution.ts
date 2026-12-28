@@ -219,11 +219,14 @@ function publishOutcomeFields(outcome: StaticPublishOutcome) {
     ...(outcome.providerMetadata ? { providerMetadata: outcome.providerMetadata } : {}),
     ...(outcome.deploymentId !== undefined ? { deploymentId: outcome.deploymentId } : {}),
     ...(outcome.basePath !== undefined ? { basePath: outcome.basePath } : {}),
-    ...(outcome.consentWarning ? { consentWarning: outcome.consentWarning } : {}),
-    ...(outcome.formsWarning ? { formsWarning: outcome.formsWarning } : {}),
-    ...(outcome.warnings?.length ? { warnings: outcome.warnings } : {}),
+    ...publishWarningFields(outcome),
     ...(outcome.ok === "partial" ? { reachable: false, message: outcome.message } : { reachable: true }),
   };
+}
+
+/** The warnings an accepted publish carries; each is omitted when there is none. */
+function publishWarningFields({ consentWarning, formsWarning, warnings }: Extract<StaticPublishOutcome, { ok: true | "partial" }>) {
+  return { ...(consentWarning ? { consentWarning } : {}), ...(formsWarning ? { formsWarning } : {}), ...(warnings?.length ? { warnings } : {}) };
 }
 
 /** All blocked assistant publishes report the same event and product source. */

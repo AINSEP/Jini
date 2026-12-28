@@ -3,8 +3,9 @@ import { parse, type DefaultTreeAdapterMap } from "parse5";
 /**
  * @file Export/publish pre-flight checks over the rendered page HTML (A421, A400). Pure detectors
  * plus a per-export collector; the exporter feeds it every page it writes and folds the result into
- * the report's existing `consentWarning` field. A new warning kind belongs in the report's `warnings`
- * list instead (see `site-exporter.ts`). Warnings never block: the owner decides.
+ * the report's existing `consentWarning` field, the only warning channel that already reaches the
+ * publish outcome (admin card and assistant message). Warnings never block: the owner decides.
+ * A new warning kind belongs in the report's `warnings` list instead (see `site-exporter.ts`).
  */
 
 export interface ExportPreflightCopy {
