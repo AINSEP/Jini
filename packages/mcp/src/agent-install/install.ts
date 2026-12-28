@@ -207,6 +207,12 @@ function assertSafeJsonInstallPlan(plan: JsonInstallPlan): void {
   assertSafeObjectPathSegment(plan.serverKey, 'serverKey');
 }
 
+/** Lets a host recognise entries it wrote earlier, e.g. through its own launcher. When given, it
+ * decides alone which differing entry may be replaced, instead of the default bridge-path check. */
+export interface IsOwnEntryOptions {
+  isOwnEntry?: (required: { entry: unknown }) => boolean;
+}
+
 /**
  * Merge one server entry into existing config text without disturbing the
  * rest. Missing intermediate objects are created; an entry under the same name that launches this
@@ -215,7 +221,10 @@ function assertSafeJsonInstallPlan(plan: JsonInstallPlan): void {
  * (caller decides whether to bail or back up), or if `plan.keyPath` /
  * `plan.serverKey` contains a dangerous object-path segment (CR-007).
  */
-export function applyJsonInstall({ existingText, plan }: { existingText: string | null; plan: JsonInstallPlan }): string {
+export function applyJsonInstall(
+  { existingText, plan }: { existingText: string | null; plan: JsonInstallPlan },
+  { isOwnEntry = launchesJiniBridge }: IsOwnEntryOptions = {},
+): string {
   assertSafeJsonInstallPlan(plan);
   const root = parseJsonObject(existingText, plan.configPath);
   let cursor: Record<string, unknown> = root;
@@ -228,7 +237,7 @@ export function applyJsonInstall({ existingText, plan }: { existingText: string 
     cursor = cursor[key] as Record<string, unknown>;
   }
   if (Object.hasOwn(cursor, plan.serverKey) && !isDeepStrictEqual(cursor[plan.serverKey], plan.entry)
-    && !launchesJiniBridge({ entry: cursor[plan.serverKey] })) {
+    && !isOwnEntry({ entry: cursor[plan.serverKey] })) {
     throw new Error(`${plan.configPath} already has an MCP server named "${plan.serverKey}" that this app did not add, so it was left as it is. `
       + `Rename or remove that "${plan.serverKey}" entry, then try again, or choose another agent.`);
   }
