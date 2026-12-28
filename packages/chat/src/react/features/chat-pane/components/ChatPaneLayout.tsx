@@ -13,6 +13,7 @@ import type { useChatPaneSurface } from '../hooks/useChatPaneSurface.hooks.js';
 import { useChatPaneControlsHeight } from '../hooks/useChatPaneControlsHeight.hooks.js';
 import { useChatPaneSuggestion } from '../hooks/useChatPaneSuggestion.hooks.js';
 import { useChatPaneNewTabLinks } from '../hooks/useChatPaneNewTabLinks.hooks.js';
+import { useChatPaneQuestionForms } from '../hooks/useChatPaneQuestionForms.hooks.js';
 import { CHAT_PANE_STYLES } from '../styles.js';
 import { ChatPaneStatusMessages } from './ChatPaneStatus.js';
 import { ChatPaneComposerArea } from './ChatPaneComposerArea.js';
@@ -140,6 +141,7 @@ function ChatPaneTranscript({
   t,
 }: ChatPaneTranscriptProps): ReactNode {
   const actions = disabled ? renderMessageActions : recoveryActions({ pane, renderMessageActions, t });
+  const questionForms = useChatPaneQuestionForms({ pane, disabled });
   if (pane.conversation.messages.length === 0 && pendingPrompts.length === 0 && emptyState) {
     return (
       <div className="jini-message-list jini-message-list--empty">
@@ -157,6 +159,7 @@ function ChatPaneTranscript({
       scrollIntent={pane.conversation.scrollIntent}
       onScrolled={pane.conversation.acknowledgeScroll}
       pendingPrompts={pendingPrompts}
+      {...questionForms}
       onContinueRun={onContinueRun}
       toolCallDisplay={toolCallDisplay}
       showUsageLine={showUsageLine}
