@@ -75,6 +75,21 @@ describe('useMcpUiHost — rendererProps construction', () => {
     expect(latest!.rendererProps.hostInfo).toEqual({ name: 'jini', version: '1' });
     expect(latest!.rendererProps.hostContext).toEqual({ theme: 'light' });
   });
+
+  it('passes view input, result, and updated context to the same renderer session', () => {
+    const onMessage = vi.fn(async () => ({}));
+    const props = { html: '<p>view</p>', sandboxProxyUrl: SANDBOX_URL, onMessage, toolInput: { unit: 'C' } };
+    const { current, rerender } = renderHarness({ ...props, hostContext: { theme: 'light' } });
+    const first = current().rendererProps;
+    expect(first.toolInput).toEqual({ unit: 'C' });
+    expect(first.onMessage).toBe(onMessage);
+    const toolResult = { content: [{ type: 'text' as const, text: 'Ready' }] };
+    rerender(<Harness {...props} hostContext={{ theme: 'dark' }} toolResult={toolResult} />);
+    const next = current().rendererProps;
+    expect(next.hostContext).toEqual({ theme: 'dark' });
+    expect(next.toolResult).toEqual(toolResult);
+    expect(next.onCallTool).toBe(first.onCallTool);
+  });
 });
 
 describe('useMcpUiHost — state, keyed off the real onSizeChanged callback AppRenderer would call', () => {
