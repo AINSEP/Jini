@@ -36,7 +36,7 @@ export interface AdminMembersPort {
   /** No `enableMember` counterpart — see the file header. */
   disableMember(requiredArgs: { id: string }): Promise<AdminMember>;
   /**
-   * Sends a passwordless sign-in link to the given address. Always resolves `{ delivered: true }`
+   * Sends a passwordless sign-in link to the given address. Always resolves `{ delivered: boolean }`
    * regardless of whether the address belongs to a real member — an enumeration-safe response, not
    * a bug. `redirectPath` is where the link lands the member after it is followed; a host that
    * ignores it falls back to its own default landing location.
@@ -44,5 +44,5 @@ export interface AdminMembersPort {
   requestMemberMagicLink(
     input: { email: string },
     options?: { redirectPath?: string },
-  ): Promise<{ delivered: true }>;
+  ): Promise<{ delivered: boolean }>;
 }
