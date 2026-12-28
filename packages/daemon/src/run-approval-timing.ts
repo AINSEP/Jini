@@ -1,5 +1,6 @@
 import type { RunRef } from '@jini-ai/core';
 import type { RunApprovalWaitPayload } from '@jini-ai/protocol';
+import { frontendCallIds } from './frontend-call-ids.js';
 import type { RunLifecycle } from './run-lifecycle.js';
 
 type ApprovalObserver = (data: RunApprovalWaitPayload) => void;
@@ -24,7 +25,12 @@ export function unattendedRunScope(lifecycle: RunLifecycle, runId: string): Pick
 }
 
 export function withRunApprovalTiming(lifecycle: RunLifecycle, run: RunRef): RunRef {
-  approvalObservers.set(run, data => emitApprovalTiming(lifecycle, run.id, data));
+  approvalObservers.set(run, data => {
+    const toolUseId = frontendCallIds.get(run);
+    // The original bridge reference holds the canonical tool call ID even when the executor copies it.
+    const evidence = data.evidence;
+    emitApprovalTiming(lifecycle, run.id, evidence && toolUseId ? { ...data, evidence: { ...evidence, toolUseId } } : data);
+  });
   return run;
 }
 

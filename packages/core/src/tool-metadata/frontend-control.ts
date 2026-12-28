@@ -56,7 +56,10 @@ export const toolMetadata = {
     approval: { class: 'edit', confirmation: 'direct' },
   },
   "chat.select_agent": {
-    approval: { class: 'edit', confirmation: 'direct' },
+    title: 'Change chat agent or model',
+    actionVerb: 'Change selection',
+    summary: 'The next message will use the requested chat selection.',
+    approval: { class: 'edit', confirmation: 'policy' },
   },
   "chat.cancel_run": {
     approval: { class: 'edit', confirmation: 'direct' },

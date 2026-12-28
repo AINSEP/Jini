@@ -20,8 +20,8 @@ import {
   type AiTraceRecorderOptions,
   type AiTraceSink,
 } from '@jini-ai/core/contracts/ai-trace';
-import type { ObservabilityPort, TraceIds } from '@jini-ai/core/contracts/observability';
-import type { RunProtocolEvent } from '@jini-ai/protocol';
+import type { FinishedOperation, ObservabilityPort, TraceIds } from '@jini-ai/core/contracts/observability';
+import type { RunProtocolEvent, RunStatus } from '@jini-ai/protocol';
 import { deriveRunErrorCode } from './run/core/result.js';
 import type { RunLifecycle } from './run-lifecycle.js';
 
@@ -31,8 +31,8 @@ export interface AiTracingOptions extends Pick<AiTraceRecorderOptions, 'capture'
   /** Host session/chat id for a run's opaque `contextRef`. Default: the contextRef itself; a
    * JSON object ref instead gives its `conversationId`, else nothing (such a ref can carry the user's message). */
   readonly sessionOf?: (args: { contextRef: string }) => string | null;
-  /** Reads the active request trace when a run starts. */
-  readonly observability?: Pick<ObservabilityPort, 'activeTraceIds'> | undefined;
+  /** Reads the active request trace and records committed run lifecycle spans. */
+  readonly observability?: Pick<ObservabilityPort, 'activeTraceIds' | 'recordFinished'> | undefined;
 }
 
 export interface TracedRunLifecycle extends RunLifecycle {
@@ -97,16 +97,84 @@ function endOutcome({ event }: { event: Extract<RunProtocolEvent, { kind: 'end' 
 function terminalCode({ event }: { event: Extract<RunProtocolEvent, { kind: 'end' }> }): string | null {
   const { code, signal, status } = event.payload;
   if (status !== 'failed') return null;
-  const knownSignal = typeof signal === 'string' && Object.hasOwn(constants.signals, signal) ? signal : null;
+  const knownSignal = exitSignal(signal);
   const exitCode = Number.isSafeInteger(code) && code !== 0 ? code : null;
   if (!knownSignal && exitCode === null) return null;
   return deriveRunErrorCode({ status: { status, signal: knownSignal, exitCode } }) ?? null;
+}
+
+function exitSignal(signal: string | null | undefined): string | null {
+  return typeof signal === 'string' && Object.hasOwn(constants.signals, signal) ? signal : null;
+}
+
+function processExitSpan(event: Extract<RunProtocolEvent, { kind: 'end' }>): FinishedOperation | undefined {
+  const { code } = event.payload;
+  const signal = exitSignal(event.payload.signal);
+  // Restart and supervisor failures can close a run without observing a child exit.
+  if (!Number.isSafeInteger(code) && signal === null) return undefined;
+  const outcome = endOutcome({ event });
+  return {
+    kind: 'run',
+    name: 'process.exit',
+    traceId: event.runId,
+    startedAt: event.ts,
+    durationMs: 0,
+    outcome,
+    failed: outcome === 'failed',
+    attributes: {
+      ...(code !== null && Number.isSafeInteger(code) ? { 'process.exit_code': code } : {}),
+      ...(signal === null ? {} : { 'process.exit_signal': signal }),
+    },
+  };
+}
+
+/** Links a policy or receipt to the tool invocation without retaining its inputs or card text. */
+function approvalSpan(event: Extract<RunProtocolEvent, { kind: 'approval-wait' }>): FinishedOperation | undefined {
+  const { id, evidence } = event.payload;
+  if (!evidence) return undefined;
+  return {
+    kind: 'approval', name: `approval.${evidence.phase}`, traceId: event.runId,
+    startedAt: event.ts, durationMs: 0, outcome: evidence.outcome, failed: false,
+    attributes: {
+      'approval.id': id,
+      'tool.id': evidence.toolId,
+      'tool.execution_id': evidence.executionId,
+      ...(evidence.toolUseId === undefined ? {} : { 'tool.use_id': evidence.toolUseId }),
+      ...('respondedBy' in evidence && evidence.respondedBy !== undefined ? { 'approval.responded_by': evidence.respondedBy } : {}),
+    },
+  };
+}
+
+function lifecycleSpan(event: RunProtocolEvent): FinishedOperation | undefined {
+  if (event.kind === 'end') return processExitSpan(event);
+  if (event.kind === 'approval-wait') return approvalSpan(event);
+  // The committed Stop event proves receipt, while the end event records the actual outcome.
+  if (event.kind === 'stop-requested') return {
+    kind: 'run', name: 'run.stop-requested', traceId: event.runId, startedAt: event.ts,
+    durationMs: 0, outcome: 'accepted', failed: false,
+  };
+  return undefined;
 }
 
 /** Feeds one non-terminal committed event to its run's recorder (agent and error events only). */
 function recordTraceEvent({ event, recorder }: { event: RunProtocolEvent; recorder: AiTraceRecorder | undefined }): void {
   if (event.kind === 'agent') recorder?.observe(event.payload as unknown as Record<string, unknown>);
   if (event.kind === 'error') recorder?.observe({ type: 'error', message: event.payload.message, messageIsOutput: event.payload.messageIsOutput, code: event.payload.error?.code, requestId: event.payload.error?.requestId, failure: event.payload.failure });
+}
+
+/** Use only terminal facts from the recovered ledger; the old process already wrote its trace. */
+function finishInterruptedTrace({ run, sink, options }: { run: RunStatus; sink: AiTraceSink; options: AiTracingOptions }): void {
+  const { endedAt, failure } = run;
+  if (run.state !== 'failed' || failure?.code !== 'RUN_INTERRUPTED' || endedAt === undefined) return;
+  const recorder = createAiTraceRecorder({ runId: run.id, agentId: 'unknown', sink: {
+    capture: 'off',
+    keepsErrorText: sink.keepsErrorText === true,
+    record: (event) => {
+      // The original start row belongs to the previous process and must never be replaced.
+      if (event.kind === 'run_finished') sink.finishInterrupted?.(event);
+    },
+  } }, { ...options, capture: 'off', now: () => endedAt });
+  recorder.finish({ outcome: 'failed' }, { failure });
 }
 
 /**
@@ -128,8 +196,15 @@ export function withAiTracing({ lifecycle, sink }: { lifecycle: RunLifecycle; si
   }
 
   function observe({ event }: { event: RunProtocolEvent }): void {
+    const entry = recorders.get(event.runId);
+    // A late replay after terminal closure must not write a second exit point.
+    if (!entry) return;
+    if (observability?.recordFinished) safely({ action: () => {
+      const span = lifecycleSpan(event);
+      if (span) observability.recordFinished?.(span);
+    } });
     if (event.kind === 'end') return close({ runId: event.runId, outcome: endOutcome({ event }), failure: event.payload.failure, fallbackErrorCode: terminalCode({ event }) });
-    recordTraceEvent({ event, recorder: recorders.get(event.runId)?.recorder });
+    recordTraceEvent({ event, recorder: entry.recorder });
   }
 
   async function open({ runId, contextRef, agentId }: { runId: string; contextRef: string; agentId: string }): Promise<void> {
@@ -162,8 +237,18 @@ export function withAiTracing({ lifecycle, sink }: { lifecycle: RunLifecycle; si
       .catch(() => { recorders.delete(runId); });
   }
 
+  let recoveredTraces: Promise<void> | undefined;
+
   return {
     ...lifecycle,
+    async rehydrate(required, optional) {
+      await lifecycle.rehydrate(required, optional);
+      if (!sink.finishInterrupted) return;
+      recoveredTraces ??= lifecycle.list({}).then(runs => {
+        for (const run of runs) safely({ action: () => finishInterruptedTrace({ run, sink, options: recorderOptions }) });
+      }).catch(error => safely({ action: () => { throw error; } }));
+      await recoveredTraces;
+    },
     async start(required, optional = {}) {
       const result = await lifecycle.start(required, optional);
       // dispose() may run while the underlying start is pending; opening afterwards would leave a

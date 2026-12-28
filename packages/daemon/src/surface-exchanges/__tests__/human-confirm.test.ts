@@ -1,3 +1,9 @@
+import { frontendCallIds } from '../../frontend-call-ids.js';
+import { createRecordingAiTraceSink } from '@jini-ai/core/contracts/ai-trace';
+import { createInMemoryEventLog } from '../../event-log.js';
+import { createRunLifecycle } from '../../run-lifecycle.js';
+import { withAiTracing } from '../../ai-trace-lifecycle.js';
+import { withRunApprovalTiming } from '../../run-approval-timing.js';
 import { expect, it, vi } from "vitest";
 import type { HumanConfirmSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import type { HumanConfirmSpec } from "@jini-ai/core/contracts/site/human-confirm";
@@ -73,6 +79,44 @@ it("does not select an unoffered choice and observes non-restorable receipts", a
   if (!wrapped?.exchangeLifetime) throw new Error("missing exchange lifetime");
   await wrapped.exchangeLifetime.retry({ emit, signal: controller.signal });
   expect(retry).not.toHaveBeenCalled();
+});
+
+it("traces the approval policy, emitted card and authenticated decision against the same tool call", async () => {
+  const store = createSurfaceExchangeStore({ scheduler: { schedule: () => () => {} }, clock: { nowMs: () => 0 },
+    idGenerator: { newId: () => "card" }, defaultChannel: "mcp-ui" });
+  const recordFinished = vi.fn();
+  const traced = withAiTracing({
+    lifecycle: createRunLifecycle({ eventLog: createInMemoryEventLog({}) }), sink: createRecordingAiTraceSink(),
+  }, { observability: { recordFinished } });
+  const { run } = await traced.start({ contextRef: "approval-test" });
+  const ctx: ToolExecutionContext = { executionId: "execute", principal: { id: "person" },
+    run: withRunApprovalTiming(traced, { id: run.id }),
+    input: { value: "private value" }, signal: new AbortController().signal };
+  frontendCallIds.set(ctx.run, "tool-call");
+  const emitSurface: SurfaceEmitter = Object.assign(async () => {
+    expect(store.deliver({ exchangeId: "card", principalId: "person", params: {
+      decision: "confirm", extra: "private response",
+    } }, { toolId: spec.toolId, respondedBy: "human" })).toEqual({ ok: true });
+  }, { exchangeLifetime: { signal: ctx.signal, runId: run.id, toolId: spec.toolId,
+    principalId: "person", retry: async () => {} } });
+
+  await expect(requireHumanConfirm({ ctx, surfaces: { surfaceExchanges: store, assertAccessApprover: async () => {} },
+    spec, requireDeleteGrant: async () => {}, render: () => CARD }, { emitSurface })).resolves.toMatchObject({ confirmed: true });
+  await traced.finish({ runId: run.id, status: "succeeded", code: null, signal: null, resumable: false });
+
+  const spans = recordFinished.mock.calls.map(([span]) => span);
+  expect(spans).toEqual([
+    expect.objectContaining({ name: "approval.policy", outcome: "required" }),
+    expect.objectContaining({ name: "approval.card", outcome: "emitted" }),
+    expect.objectContaining({ name: "approval.decision", outcome: "approved",
+      attributes: expect.objectContaining({ "approval.responded_by": "human" }) }),
+  ]);
+  for (const span of spans) {
+    expect(span).toMatchObject({ traceId: run.id, attributes: {
+      "tool.id": spec.toolId, "tool.execution_id": "execute", "tool.use_id": "tool-call",
+    } });
+  }
+  expect(JSON.stringify(spans)).not.toMatch(/private value|private response/);
 });
 
 it("passes a non-restorable emitter with no exchange lifetime through unchanged", async () => {

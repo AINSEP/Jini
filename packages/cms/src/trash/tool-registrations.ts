@@ -31,7 +31,7 @@ import {
 } from "@jini-ai/core";
 import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
 import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/core/tool-permissions";
-import { loadTrashUsernames, type TrashUserLister } from "./presentation.js";
+import { listVisibleTrashPage, loadTrashUsernames, type TrashUserLister, type TrashVisibilityFilter } from "./presentation.js";
 import { buildTrashAgentToolCatalog } from "./agent-tools.js";
 import { SYSTEM_ACTOR_PRINCIPAL_ID, type TrashEntityType, type TrashItem, type TrashPort } from "./ports.js";
 import { TRASH_KEEP_FOREVER } from "./write-service.js";
@@ -47,7 +47,7 @@ const MAX_LIST_LIMIT = 100;
 export interface TrashToolPolicy {
   permissionFor(entityType: TrashEntityType): string | null;
   readPermission: string;
-  filterVisible(input: { principalId: string; items: readonly TrashItem[] }): Promise<readonly TrashItem[]>;
+  filterVisible: TrashVisibilityFilter;
   daysRemaining(input: { now: string; until: string }): number;
   /** The kinds the unknown-kind refusal names: not de-duplicated, in the host's order. */
   messageKinds(): readonly TrashEntityType[];
@@ -106,7 +106,7 @@ function toTrashToolView({ item, now, usernameByPrincipalId, daysRemaining }: { 
  * add here that would wire it by accident — it would have to add a catalog entry and a handler too.
  */
 export const trashDerivedRisk: ReadonlyMap<string, AgentToolSideEffect> = new Map<string, AgentToolSideEffect>([
-  // `TrashPort.list` is a single indexed read of the trash index. It touches no entity at all.
+  // Listing reads the trash index in batches. It touches no entity payload.
   ["trash_list_items", "none"],
   // Clears the domain marker and drops the index row. Reversible by deleting the item again, so
   // `mutates-durable-state` rather than `deletes-durable-state`: nothing is removed.
@@ -118,14 +118,7 @@ interface TrashHandlerArgs {
   deps: TrashPackageToolDeps;
 }
 
-/**
- * One page of the Trash, filtered to the kinds this principal could restore.
- *
- * The filter runs AFTER the page is fetched rather than as a narrowed `entityTypes` argument,
- * so a page can come back short. That is the honest shape: `nextCursor` still points at the
- * next row in the real keyset, and hiding rows by shrinking the query would make the cursor
- * skip rows the caller IS allowed to see when their permissions change mid-scan.
- */
+/** Lists the Trash using the same visibility-aware keyset scan as the admin route. */
 const trashListItemsHandler = ({ deps }: TrashHandlerArgs): ToolHandler => async (ctx) => {
   const input = ctx.input === undefined ? {} : requireInputRecord({ input: ctx.input });
   await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: deps.authorize }), workspaceId: deps.workspaceId, principalId: ctx.principal.id, permission: deps.trashPolicy.readPermission });
@@ -134,20 +127,23 @@ const trashListItemsHandler = ({ deps }: TrashHandlerArgs): ToolHandler => async
   const limit = readToolLimit({ input, max: MAX_LIST_LIMIT, fallback: DEFAULT_LIST_LIMIT });
   const now = deps.clock.nowIso();
 
-  const page = await deps.trash.list({
-    workspaceId: deps.workspaceId,
-    now,
-    limit      }, {
-    ...(requested === undefined ? {} : { entityTypes: requested }),
-    cursor: optionalString({ input: input, key: "cursor" }) ?? null      });
+  const { items: visible, nextCursor } = await listVisibleTrashPage({
+    trash: deps.trash,
+    query: { workspaceId: deps.workspaceId, now, limit },
+    principalId: ctx.principal.id,
+    filterVisible: (args) => deps.trashPolicy.filterVisible(args),
+  }, {
+    filter: {
+      ...(requested === undefined ? {} : { entityTypes: requested }),
+      cursor: optionalString({ input, key: "cursor" }) ?? null,
+    },
+    signal: ctx.signal,
+  });
 
-  const visible = await deps.trashPolicy.filterVisible({ principalId: ctx.principal.id, items: page.items });
-  // Skip the lookup on an empty page — nothing visible to this principal, or the Trash truly is
-  // empty — same as the host admin Trash list route.
   const usernameByPrincipalId = await loadTrashUsernames({ userRepo: deps.userRepo, workspaceId: deps.workspaceId, items: visible });
   return {
     items: visible.map((item) => toTrashToolView({ item, now, usernameByPrincipalId, daysRemaining: deps.trashPolicy.daysRemaining })),
-    nextCursor: page.nextCursor,
+    nextCursor,
   };
 };
 

@@ -1,8 +1,9 @@
 import { applyAssistantApprovalCopy, createApprovalHandler, createBatchApprovalHandler, declinedConfirmationResult, type ApprovalSteps, type HumanConfirmer, type RememberedApprovalPort, type ToolHandler } from '@jini-ai/core';
-import { ToolInputError, type AccessApprovalDescription, type SurfaceExchange, type SurfaceEmitter, type SurfaceMessage, type ToolExecutionContext, type ToolExecutionOptions } from "@jini-ai/core";
+import { ToolInputError, type AccessApprovalDescription, type ApprovalReceipt, type SurfaceExchange, type SurfaceEmitter, type SurfaceMessage, type ToolExecutionContext, type ToolExecutionOptions } from "@jini-ai/core";
 import type { ChatDeleteSurfaceDeps, HumanConfirmSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import type { HumanConfirmSpec, HumanConfirmAlternative } from "@jini-ai/core/contracts/site/human-confirm";
 import type { UIResource } from "@jini-ai/core/contracts/site/protocol-mcp-ui";
+import type { RunApprovalWaitPayload } from '@jini-ai/protocol';
 import { approvedWithSchedule } from "../routines/action-gate.js";
 import { recordRunApprovalTiming } from "../run-approval-timing.js";
 import { askOnce, classifyConfirmationAnswer, type ConfirmationOutcome } from "../surface-exchanges.js";
@@ -56,7 +57,9 @@ export async function requireHumanConfirm(
   if (ctx.run.unattended) throw new ToolInputError({ message: 'Nobody is watching this run. Use this tool from a chat where someone can approve the action.' });
   await requireDeleteGrant({ surfaces, toolId: spec.toolId, principalId: ctx.principal.id });
   await requireAccessApprover({ surfaces, principalId: ctx.principal.id, toolId: spec.toolId, access: spec.access });
-  if (answeredBySchedule({ ctx, spec })) return { confirmed: true };
+  const scheduled = answeredBySchedule({ ctx, spec });
+  recordConfirmationPolicy({ ctx, toolId: spec.toolId, scheduled });
+  if (scheduled) return { confirmed: true };
   if (!emitSurface) {
     throw new ToolInputError({ message: `${spec.errorCode}_NO_CONFIRMATION_CHANNEL: ${spec.toolId}: this execution context has no interactive ` +
         "confirmation channel (no emitSurface), so a human cannot approve this action here. Nothing was changed." });
@@ -123,6 +126,28 @@ export async function requireAccessApprover({ surfaces, principalId, toolId, acc
   await surfaces.assertAccessApprover({ toolId, principalId });
 }
 
+function recordConfirmationPolicy({ ctx, toolId, scheduled }: {
+  ctx: ToolExecutionContext; toolId: string; scheduled: boolean;
+}): void {
+  recordRunApprovalTiming(ctx.run, {
+    id: `policy:${ctx.executionId}`, pending: false,
+    evidence: { toolId, executionId: ctx.executionId, phase: 'policy', outcome: scheduled ? 'scheduled' : 'required' },
+  });
+}
+
+function confirmationReceiptEvidence({ receipt, toolId, executionId }: {
+  receipt: ApprovalReceipt; toolId: string; executionId: string;
+}): NonNullable<RunApprovalWaitPayload['evidence']> {
+  const coordinates = { toolId, executionId };
+  switch (receipt.kind) {
+    case 'open': return { ...coordinates, phase: 'card', outcome: 'emitted' };
+    case 'ended': return { ...coordinates, phase: 'decision', outcome: receipt.reason };
+    case 'answered': return { ...coordinates, phase: 'decision', outcome: receipt.confirmed ? 'approved' : 'declined',
+      ...(receipt.respondedBy === undefined ? {} : { respondedBy: receipt.respondedBy }),
+    };
+  }
+}
+
 function openConfirmation({ ctx, surfaces, spec, emitSurface }: { ctx: ToolExecutionContext; surfaces: HumanConfirmSurfaceDeps; spec: HumanConfirmSpec; emitSurface: SurfaceEmitter }) {
   // Shorthand `{ toolId }` on purpose: the allowlist completeness scan resolves the `toolId` of
   // each `requireHumanConfirm` CALL instead, and skips this parameterised open.
@@ -136,7 +161,10 @@ function openConfirmation({ ctx, surfaces, spec, emitSurface }: { ctx: ToolExecu
     singleAnswer: true,
     onApprovalReceipt(input, options) {
       const { receipt } = input;
-      recordRunApprovalTiming(ctx.run, { id: `exchange:${receipt.exchangeId}`, pending: receipt.kind === 'open' });
+      recordRunApprovalTiming(ctx.run, {
+        id: `exchange:${receipt.exchangeId}`, pending: receipt.kind === 'open',
+        evidence: confirmationReceiptEvidence({ receipt, toolId, executionId: ctx.executionId }),
+      });
       // The exchange catches rejected observer promises without delaying the answer.
       return receipts?.onApprovalReceipt(input, options);
     },
