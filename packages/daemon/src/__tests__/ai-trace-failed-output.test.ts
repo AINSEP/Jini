@@ -86,6 +86,30 @@ const claudeRepeatedReply = [
   { type: 'result', subtype: 'error_during_execution', is_error: true, result: MARKER, usage: {} },
 ];
 
+it('closes a persisted AI trace when a daemon restart interrupts the run', async () => {
+  using database = openTestTraceDatabase();
+  const { db } = database;
+  const options = { app: 'test', scenario: 'restart', commit: 'one', path: ':memory:', errorText: 'redacted' } as const;
+  const firstTrace = createSqliteTraceProvider(options, { open: () => db });
+  const eventLog = createInMemoryEventLog({});
+  const first = withAiTracing({ lifecycle: createRunLifecycle({ eventLog }), sink: firstTrace.port });
+  await first.start({ contextRef: 'conversation' });
+  await firstTrace.port.flush?.();
+  expect(db.query({ sql: "SELECT ended_at FROM runs" })).toEqual([{ ended_at: null }]);
+  first.dispose();
+  await firstTrace.dispose({});
+
+  const nextTrace = createSqliteTraceProvider(options, { open: () => db });
+  const recovered = withAiTracing({ lifecycle: createRunLifecycle({ eventLog }), sink: nextTrace.port });
+  await recovered.rehydrate({});
+  await nextTrace.port.flush?.();
+  expect(db.query({ sql: "SELECT outcome, ended_at, error_code FROM runs" })).toEqual([
+    { outcome: 'failed', ended_at: expect.any(Number), error_code: 'RUN_INTERRUPTED' },
+  ]);
+  expect(db.query({ sql: "SELECT COUNT(*) AS count FROM errors JOIN runs USING (trace_id)" })).toEqual([{ count: 1 }]);
+  await nextTrace.dispose({});
+});
+
 describe('a failed call whose text is output', () => {
   it.each([
     ['a failed shell command and a failed MCP call', parsed('codex', codexFailures), {}],
