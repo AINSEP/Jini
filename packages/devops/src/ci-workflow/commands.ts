@@ -98,7 +98,7 @@ const passiveCommand = /^(?:echo|printf|exit|set|shopt|cd|if|then|elif|else|fi|f
 const releaseRunner = /^(?:(?:npx|pnpm exec|npm exec)\s+)?(?:changeset\s+publish|semantic-release\b)\b/;
 // Match the deploy subcommand, excluding passive shell commands such as echo.
 const deployRunner = /^(?:\w+=\S+\s+)*(?:(?:npx|pnpm exec|npm exec)\s+)?((?:\S+\/)?[\w-]+(?:\.sh)?)\s+deploy(?=\s|$)/;
-const setupTool = /^(?:git\s+(?:(?:-c|-C)\s+(?:"[^"]*"|'[^']*'|\S+)\s+)*(?:checkout|clone|config)\b|.*\bplaywright install\b|corepack enable\b|tsc\b(?!.*--noEmit)|vite build\b|node\b.*\s(?:\S*\/)?(?:build(?:-[\w-]+)?|pack-[\w-]+-tarballs)\.[cm]?[jt]s\b|tar\s+-[a-z]*c[a-z]*\b)/;
+const setupTool = /^(?:git\s+(?:(?:-c|-C)\s+(?:"[^"]*"|'[^']*'|\S+)\s+)*(?:checkout|clone|config)\b|(?:bash|sh)\s+(?:-[a-z]+\s+)*["']?(?:[^\s"']*\/)?setup(?:[-_][\w-]+)?\.sh(?![^\s"'])|.*\bplaywright install\b|corepack enable\b|tsc\b(?!.*--noEmit)|vite build\b|node\b.*\s(?:\S*\/)?(?:build(?:-[\w-]+)?|pack-[\w-]+-tarballs)\.[cm]?[jt]s\b|tar\s+-[a-z]*c[a-z]*\b)/;
 
 function isDeploymentCommand(text: string): boolean {
   const runner = deployRunner.exec(text)?.[1];

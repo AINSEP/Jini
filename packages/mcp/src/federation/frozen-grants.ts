@@ -94,6 +94,7 @@ export async function refreshFrozenFederationGrants(
   const reports = [];
   const removedConnectionIds: string[] = [];
   const replaceConnectionIds: string[] = [];
+  const closeFailures: { connectionId: string; error: unknown }[] = [];
   const active = connectionsByRegistry.get(registry);
   for (const [connectionId, frozen] of active ?? []) {
     const current = currentById.get(connectionId);
@@ -103,7 +104,8 @@ export async function refreshFrozenFederationGrants(
       removedConnectionIds.push(connectionId);
       hideConnection({ frozen });
       active?.delete(connectionId);
-      await frozen.session.close({}).catch(() => undefined);
+      // A failed close must not stop the other connections; its error goes to the caller.
+      await frozen.session.close({}).catch((error: unknown) => closeFailures.push({ connectionId, error }));
       continue;
     }
     if (!isDeepStrictEqual(current.config.origin, frozen.config.origin)) {
@@ -111,10 +113,10 @@ export async function refreshFrozenFederationGrants(
       hideConnection({ frozen });
       active?.delete(connectionId);
       replaceConnectionIds.push(connectionId);
-      await frozen.session.close({}).catch(() => undefined);
+      await frozen.session.close({}).catch((error: unknown) => closeFailures.push({ connectionId, error }));
     } else {
       reports.push(...await refreshVisibleConnection({ registry, frozen, current }));
     }
   }
-  return { reports, removedConnectionIds, replaceConnectionIds };
+  return { reports, removedConnectionIds, replaceConnectionIds, closeFailures };
 }

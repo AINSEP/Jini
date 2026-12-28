@@ -49,7 +49,7 @@ export { createExecuteDelegatedToolTool, createExecuteReadonlyDelegatedToolTool 
 export { createInheritedMcpPreparation } from './agent-install/inherited-preparation.js';
 export type { InheritedMcpPreparation } from './agent-install/inherited-preparation.js';
 export type { OwnedJsonInstallFiles } from './agent-install/owned-json-install.js';
-export type { PlanContext, CliInstallPlan, JsonInstallPlan, ManualInstallPlan, InstallPlan } from './agent-install/install.js';
+export type { IsOwnEntryOptions, PlanContext, CliInstallPlan, JsonInstallPlan, ManualInstallPlan, InstallPlan } from './agent-install/install.js';
 export type { McpIdleTimerPort } from './client/client.js';
 export type { McpToolServerRequiredArgs, McpToolServerOptions, McpToolServerHandle } from './server/tool-server.js';
 export type { McpServerLike } from './server/adapters/sdk-server.js';

@@ -70,6 +70,9 @@ for (const [run, error] of [
   ['pnpm lint && echo done && pnpm test', /independently of &&/],
   ['pnpm -r --no-bail run test', undefined],
   ['pnpm install && pnpm test', undefined],
+  ['bash setup.sh && pnpm test', undefined],
+  ['sh -e "./scripts/setup-ci.sh" && pnpm test', undefined],
+  ['bash scripts/check-setup.sh && pnpm test', /independently of &&/],
   ['echo "literal && --bail" # && --bail', undefined],
 ]) {
   test(`checks command ${run}`, () => {
