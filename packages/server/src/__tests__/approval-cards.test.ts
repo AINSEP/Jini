@@ -94,6 +94,8 @@ describe('preset approval cards', () => {
     const decision = remove();
     const card = await nextCard(daemon, runId);
     expect(card.html).toContain('rm notes.txt');
+    // What will be deleted is on the card itself, not folded away.
+    expect(card.html).not.toContain('mcpui-detail-disclosure mcpui-detail-code');
     expect((await answer(daemon, card)).status).toBe(401);
     expect((await answer(daemon, card, { session: 'intruder' })).status).toBe(409);
     expect((await answer(daemon, card, { session: 'owner' })).status).toBe(202);

@@ -33,6 +33,12 @@ To open the same renderer in Chrome and Electron together:
 pnpm playground
 ```
 
+## Approving a delete or a payment
+
+When an agent wants to delete something or pay, the chat shows a card and waits. Only a signed-in
+browser can answer it: open the sign-in link the daemon prints at boot
+(`[Jini Playground] sign in to answer approval cards: …`) once per daemon run.
+
 ## Browser checks
 
 On a runner with Playwright and a system Chromium, use the installed browser. This avoids
