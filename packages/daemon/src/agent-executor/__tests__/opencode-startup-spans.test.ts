@@ -8,6 +8,7 @@ import { createInMemoryEventLog } from '../../event-log.js';
 import { createRunLifecycle } from '../../run-lifecycle.js';
 import { fixtureLaunchModel } from './model-discovery-fixture.js';
 import { agentRuntimeFixture, runtimeFixture } from './runtime-fixture.js';
+import { readWaivedDeleteCard } from './unheld-deletes-fixture.js';
 
 function setup() {
   let now = 0;
@@ -26,7 +27,7 @@ function setup() {
     ensureAgentCapabilities: async () => {},
     resolveModelForLaunch: async (required) => { now += 20; return fixtureLaunchModel(required); },
   });
-  const executor = createAgentExecutor({ lifecycle, runtime, agentRuntime, hostEnv: {} }, { startupNowMs: () => now });
+  const executor = createAgentExecutor({ lifecycle, runtime, agentRuntime, hostEnv: {} }, { startupNowMs: () => now, readAgentBehavior: readWaivedDeleteCard });
   return { lifecycle, executor, eventLog, child, advance(ms: number) { now += ms; } };
 }
 
@@ -57,9 +58,13 @@ it.each([['text', text], ['tool call', tool]] as const)('records ordered, once-o
     { name: 'process.spawn', phase: 'start', elapsedMs: 20 },
     { name: 'process.spawn', phase: 'end', elapsedMs: 25 },
     { name: 'stream.provider-wait', phase: 'start', elapsedMs: 25 },
+    { name: 'stream.cli-startup', phase: 'start', elapsedMs: 25 },
     { name: 'stream.first-stdout', phase: 'point', elapsedMs: 40 },
+    { name: 'stream.cli-startup', phase: 'end', elapsedMs: 40 },
+    { name: 'stream.model-wait', phase: 'start', elapsedMs: 40 },
     { name: 'stream.first-provider-output', phase: 'point', elapsedMs: 70 },
     { name: firstOutput === text ? 'stream.first-text' : 'stream.first-tool', phase: 'point', elapsedMs: 70 },
+    { name: 'stream.model-wait', phase: 'end', elapsedMs: 70 },
     { name: 'stream.provider-wait', phase: 'end', elapsedMs: 70 },
     { name: firstOutput === text ? 'stream.first-tool' : 'stream.first-text', phase: 'point', elapsedMs: 75 },
     { name: 'stream.terminal-missing', phase: 'point', elapsedMs: 75 },
@@ -86,7 +91,11 @@ it('records skipped discovery for CLI parity and no provider output for a sessio
     { name: 'process.spawn', phase: 'start', elapsedMs: 0 },
     { name: 'process.spawn', phase: 'end', elapsedMs: 5 },
     { name: 'stream.provider-wait', phase: 'start', elapsedMs: 5 },
+    { name: 'stream.cli-startup', phase: 'start', elapsedMs: 5 },
     { name: 'stream.first-stdout', phase: 'point', elapsedMs: 20 },
+    { name: 'stream.cli-startup', phase: 'end', elapsedMs: 20 },
+    { name: 'stream.model-wait', phase: 'start', elapsedMs: 20 },
+    { name: 'stream.model-wait', phase: 'end', elapsedMs: 20 },
     { name: 'stream.provider-wait', phase: 'end', elapsedMs: 20 },
     { name: 'stream.terminal-missing', phase: 'point', elapsedMs: 20 },
   ]);

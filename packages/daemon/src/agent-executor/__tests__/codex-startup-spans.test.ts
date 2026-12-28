@@ -11,6 +11,7 @@ import { createInMemoryEventLog } from '../../event-log.js';
 import { createRunLifecycle } from '../../run-lifecycle.js';
 import { fixtureModelDiscovery } from './model-discovery-fixture.js';
 import { agentRuntimeFixture, runtimeFixture } from './runtime-fixture.js';
+import { readWaivedDeleteCard } from './unheld-deletes-fixture.js';
 
 function launchFixture() {
   const child = Object.assign(new EventEmitter(), { stdout: new PassThrough(), stderr: new PassThrough(), stdin: new PassThrough() });
@@ -33,7 +34,7 @@ it('leaves malformed personal Codex TOML out of the spawn-failure event', async 
   const { strategies } = createAgentRuntimeBindings({ runtime: native });
   const canary = 'fixture-only-secret-canary';
   const executor = createAgentExecutor({ lifecycle, hostEnv, runtime: runtimeFixture(), agentRuntime: { ...agentRuntime, strategies } }, {
-    cliIsolation: 'inherit-user',
+    cliIsolation: 'inherit-user', readAgentBehavior: readWaivedDeleteCard,
     mcpJsonInjection: { command: 'bridge', daemonUrl: 'http://127.0.0.1:4000', credential: () => 'fixture-bearer',
       readFile: async () => `model = = ${canary}`, writeFile: async () => { throw new Error('Unexpected config write'); },
     },
@@ -57,7 +58,7 @@ it('emits ordered monotonic startup spans without model, path, bearer or output 
   let now = 40;
   const spans: unknown[] = [];
   const executor = createAgentExecutor({ lifecycle, runtime, agentRuntime, hostEnv: { CODEX_HOME: '/private/home' } }, {
-    startupNowMs: () => now++, startupSpanSink: span => spans.push(span),
+    startupNowMs: () => now++, readAgentBehavior: readWaivedDeleteCard, startupSpanSink: span => spans.push(span),
     mcpJsonInjection: { command: 'bridge', daemonUrl: 'http://127.0.0.1:4000', credential: () => 'private-bearer',
       mkdtemp: async () => '/private/scratch', readFile: async () => '', writeFile: async () => {},
       linkSessionStore: async () => {}, removeDir: async () => {},
@@ -79,8 +80,9 @@ it('emits ordered monotonic startup spans without model, path, bearer or output 
     'run.start:point', 'model.discovery:start', 'model.discovery:end', 'home.config-validate:start',
     'home.config-validate:end', 'home.create:start', 'home.create:end', 'home.config-write:start',
     'home.config-write:end', 'home.state-links:start', 'home.state-links:end',
-    'process.spawn:start', 'process.spawn:end', 'stream.provider-wait:start', 'stream.first-stdout:point', 'stream.thread-started:point',
-    'stream.first-tool:point', 'stream.provider-wait:end', 'stream.first-text:point', 'stream.turn-completed:point', 'run.complete:point',
+    'process.spawn:start', 'process.spawn:end', 'stream.provider-wait:start',
+    'stream.cli-startup:start', 'stream.first-stdout:point', 'stream.cli-startup:end', 'stream.model-wait:start', 'stream.thread-started:point',
+    'stream.first-tool:point', 'stream.model-wait:end', 'stream.provider-wait:end', 'stream.first-text:point', 'stream.turn-completed:point', 'run.complete:point',
   ];
   expect(spans).toEqual(order.map((entry, i) => {
     const [name, phase] = entry.split(':');
@@ -92,15 +94,16 @@ it('reports missing terminal evidence separately from a normal process exit', as
   const { child, def, lifecycle, runtime, agentRuntime } = launchFixture();
   const marks: string[] = [];
   const executor = createAgentExecutor({ lifecycle, runtime, agentRuntime, hostEnv: {} }, {
-    startupSpanSink: ({ name, phase }) => marks.push(`${name}:${phase}`),
+    readAgentBehavior: readWaivedDeleteCard, startupSpanSink: ({ name, phase }) => marks.push(`${name}:${phase}`),
   });
   const { run } = await lifecycle.start({ contextRef: 'startup-no-turn-end' });
   await executor.run({ runId: run.id, agentId: def.id, cwd: '/private/workspace', prompt: 'hello' });
   child.stdout.write(JSON.stringify({ type: 'item.completed', item: { type: 'agent_message', id: 'msg', text: 'partial reply' } }) + '\n');
   child.emit('close', 0, null);
   expect((await lifecycle.waitForTerminal({ runId: run.id })).state).toBe('succeeded');
-  expect(marks.slice(-5)).toEqual([
-    'stream.first-stdout:point', 'stream.first-text:point', 'stream.provider-wait:end',
+  expect(marks.slice(-8)).toEqual([
+    'stream.first-stdout:point', 'stream.cli-startup:end', 'stream.model-wait:start', 'stream.first-text:point',
+    'stream.model-wait:end', 'stream.provider-wait:end',
     'stream.terminal-missing:point', 'run.complete:point',
   ]);
 });
