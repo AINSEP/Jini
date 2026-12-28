@@ -18,9 +18,22 @@ export function selectionOrder(document: CanvasDocument): readonly { node: Canva
   return ordered;
 }
 
-export function NodeControls({ document, node, apply, select, settings, t }: Pick<CanvasSettingsProps, 'document' | 'node' | 'apply'> & {
-  select: (id: string) => void; settings: () => void; t: CanvasText;
-}): ReactNode {
+const plainText: CanvasText = text => text;
+
+type NodeEdit = Pick<CanvasSettingsProps, 'document' | 'node' | 'apply'>;
+
+export interface CanvasNodeControlsProps extends NodeEdit {
+  /** Called with the container's ID after the node is removed, so a host can move its selection. */
+  readonly onSelect?: ((id: string) => void) | undefined;
+  /** Omit to leave out the "Component settings" button. */
+  readonly onSettings?: (() => void) | undefined;
+  readonly translate?: CanvasText | undefined;
+}
+
+/** Move a node among its siblings or remove it. `CanvasEditor` draws these; a host's own dialog can too. */
+export function CanvasNodeControls(
+  { document, node, apply, onSelect, onSettings, translate: t = plainText }: CanvasNodeControlsProps,
+): ReactNode {
   const parent = canvasParent({ document, id: node.id });
   const siblings = parent?.children ?? [];
   const index = siblings.indexOf(node.id);
@@ -28,18 +41,24 @@ export function NodeControls({ document, node, apply, select, settings, t }: Pic
     if (parent) apply({ kind: 'move', id: node.id, parentId: parent.id, index: index + offset });
   };
   return <>
-    <button type="button" onClick={settings}>{t('Component settings')}</button>
+    {onSettings && <button type="button" onClick={onSettings}>{t('Component settings')}</button>}
     <button type="button" disabled={index <= 0} onClick={() => move(-1)}>{t('Move up')}</button>
     <button type="button" disabled={index < 0 || index >= siblings.length - 1} onClick={() => move(1)}>{t('Move down')}</button>
     <button type="button" disabled={!parent} onClick={() => {
-      if (parent && apply({ kind: 'remove', id: node.id })) select(parent.id);
+      if (parent && apply({ kind: 'remove', id: node.id })) onSelect?.(parent.id);
     }}>{t('Remove component')}</button>
   </>;
 }
 
-export function ParentControl({ document, node, apply, catalog, t }: Pick<CanvasSettingsProps, 'document' | 'node' | 'apply'> & {
-  catalog: CanvasCatalog; t: CanvasText;
-}): ReactNode {
+export interface CanvasParentControlProps extends NodeEdit {
+  readonly catalog: CanvasCatalog;
+  readonly translate?: CanvasText | undefined;
+}
+
+/** Move a node into another container. Draws nothing for the root, which has no parent. */
+export function CanvasParentControl(
+  { document, node, apply, catalog, translate: t = plainText }: CanvasParentControlProps,
+): ReactNode {
   const parent = canvasParent({ document, id: node.id });
   if (!parent) return null;
   const containers = selectionOrder(document).filter(({ node: item }) =>

@@ -52,7 +52,7 @@ import { createLiveChatRegistry, type LiveChatRegistry } from './live-chat/regis
 import { handoffLaunch } from './launch-child.js';
 import { createChatAttachments } from './live-chat/chat-attachments.js';
 import { liveChatControls, sweepEndedAttachmentFolders, useChatAttachmentFolder } from './live-chat/launch-attachments.js';
-import { computeRuntimeContext, enforceFilesystemRuntime, prepareLaunchInvocation, sessionRuntimeContext, stageLaunchConfiguration } from './launch-configuration.js';
+import { computeRuntimeContext, enforceFilesystemRuntime, loadAgentBehavior, prepareLaunchInvocation, sessionRuntimeContext, stageLaunchConfiguration } from './launch-configuration.js';
 import type { AcpPersonalServer } from './acp-personal-tools.js';
 import { prepareLaunchMcp, withPrivateMcpJsonPath, type LaunchMcpResources } from './launch-mcp.js';
 import { createFilesystemCleanup, defaultCleanupFailureSink } from './event-cleanup.js';
@@ -243,16 +243,6 @@ async function prepareRunContext({ scope, requiredArgs, optionalArgs }: { scope:
   // Previous launch rule: Install the default before launch staging so it follows the same path as explicit liveChat.
   // The default is gone because only the host knows which principal owns the process.
   return { input, ...resolved };
-}
-
-async function loadAgentBehavior({ scope, input }: { scope: ExecutorScope; input: MutableRunInput }) {
-  if (!scope.options.readAgentBehavior) return;
-  try {
-    input.agentBehavior = await scope.options.readAgentBehavior({ runId: input.runId });
-  } catch (cause) {
-    await scope.failBeforeSpawn({ runId: input.runId, code: 'AGENT_SPAWN_FAILED', cause,
-      message: 'The agent behavior preferences could not be read.' });
-  }
 }
 
 async function enforceNativeToolPolicy({ scope, input, def }: { scope: ExecutorScope; input: MutableRunInput; def: RuntimeAgentDef }, _options = {}) {

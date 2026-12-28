@@ -27,6 +27,7 @@ function executePostToolUpdate({ routeDeps, ctx, id, merged, patch, featuredMedi
   return updatePost({
     deps: {
       repo: routeDeps.postRepo,
+      monitoring: routeDeps.monitoring,
       clock: routeDeps.clock,
       outbox: routeDeps.outbox,
       beforeSaveHook: routeDeps.pluginBeforeSaveHook,

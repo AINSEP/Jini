@@ -2,8 +2,8 @@ import { promisify } from 'node:util';
 import { inflate } from 'node:zlib';
 import { malformed } from './errors.js';
 import { assertIccProfile } from './icc.js';
+import { MAX_PIXELS } from './limits.js';
 
-const MAX_PIXELS = 32_000_000;
 const MAX_PROFILE_BYTES = 32 * 1024 * 1024;
 const CHANNELS: Readonly<Record<number, number>> = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 };
 const DEPTHS: Readonly<Record<number, readonly number[]>> = {
@@ -128,7 +128,8 @@ function pngFormat(png: Buffer): Format {
   return { bits: CHANNELS[color]! * depth, interlaced: png[28] === 1 };
 }
 
-/** Check complete compressed streams. The decoder reads only an animated PNG's first picture, so the frames are checked here. */
+/** The decoder reads only an animated PNG's first picture, so the frames are checked here.
+ * Validate the complete compressed streams and the retained colour profile. */
 export async function assertPngImageData(png: Buffer): Promise<void> {
   const animation = readAnimation(png);
   if (animation.profile) assertIccProfile(await inflateComplete(animation.profile, MAX_PROFILE_BYTES));

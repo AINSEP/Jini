@@ -1,7 +1,7 @@
 import type { FormDeliveryStatusRow } from "@jini-ai/core/contracts/headless/form-delivery-status";
 import type { DomainEvent, OutboxRecord } from "@jini-ai/core/contracts/events";
 import type { StorageKernel } from "@jini-ai/core/contracts/storage";
-import { type FormDeliveryQueuedJob, type FormDeliveryPlan, type FormDeliveryPlanPort } from "../delivery/types.js";
+import { type FormDeliveryPlanJob, type FormDeliveryPlan, type FormDeliveryPlanPort } from "../delivery/types.js";
 import { type FormDeliveryJobStatus, formDeliveryStatusFromOutbox } from "../delivery/status.js";
 import { DELIVERY_STATUS_MAX_LIMIT } from "../delivery-status-limits.js";
 import type { Generated, Insertable, Kysely } from "kysely";
@@ -70,7 +70,9 @@ function statusQuery({ db, workspaceId, tables }: { db: Kysely<unknown>; workspa
 
 /** The job's event once its submission is purged: answers blanked. */
 function purgedJobEvent(row: { event_json: string }) {
-  const event = JSON.parse(row.event_json) as DomainEvent<FormDeliveryQueuedJob>;
+  const event = JSON.parse(row.event_json) as DomainEvent<FormDeliveryPlanJob>;
+  // A frozen message can contain rendered answers in addition to its recipient address.
+  if ("message" in event.payload) return { event_json: JSON.stringify({ ...event, payload: { ...event.payload, message: null } }) };
   const payload = "snapshot" in event.payload
     ? { ...event.payload, snapshot: { ...event.payload.snapshot, submission: { ...event.payload.snapshot.submission, answers: {} } } }
     : event.payload;
@@ -131,7 +133,7 @@ export class SqlFormDeliveryRepo implements FormDeliveryPlanPort {
     const jobs = await this.required.kernel.run(db => db.withTables<Record<string, JobRow & OutboxRow>>().selectFrom(`${this.required.tables.jobs} as j`)
       .innerJoin(`${this.required.tables.outboxEvents} as o`, "o.id", "j.job_id").select("o.event_json")
       .where(JOB_WORKSPACE_ID, "=", workspaceId).where(JOB_SUBMISSION_ID, "=", submissionId).orderBy("j.job_id").execute());
-    return { workspaceId, submissionId, formId: row.form_id, jobs: jobs.map(job => JSON.parse(job.event_json) as DomainEvent<FormDeliveryQueuedJob>) };
+    return { workspaceId, submissionId, formId: row.form_id, jobs: jobs.map(job => JSON.parse(job.event_json) as DomainEvent<FormDeliveryPlanJob>) };
   }
 
   private async store(required: { requested: { workspaceId: string; submissionId: string }; plan: FormDeliveryPlan }): Promise<void> {

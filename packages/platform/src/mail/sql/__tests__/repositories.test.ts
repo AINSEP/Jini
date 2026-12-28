@@ -1,3 +1,4 @@
+import { createMailFeedbackIngest } from "../../feedback.js";
 import { createMailDeliveryPolicy } from "../../policy.js";
 import { DatabaseSync } from "node:sqlite";
 import { DummyDriver, Kysely, SqliteAdapter, SqliteIntrospector, SqliteQueryCompiler, type RawBuilder } from "kysely";
@@ -199,6 +200,30 @@ it("replays incomplete feedback but keeps the original event and isolates provid
   ]);
 });
 
+it("blocks sends after verified hard bounce feedback through the shared repositories", async () => {
+  const { db } = store;
+  const suppression = createMailSuppressionRepo({ db }, { nowIso: () => at });
+  const inbox = createMailFeedbackInboxRepo({ db }, { nowIso: () => at });
+  const feedback = createMailFeedbackIngest({ suppression, inbox, secretsFor: async () => ["test-secret"] });
+  const request = {
+    providerId: reservation.providerId, workspaceId, rawBody: new Uint8Array(), headers: {},
+    parser: { verify: () => true, parse: () => [{ ...event, recipient: recipient.toUpperCase() }] },
+  };
+
+  expect(await feedback.handle(request)).toEqual({ status: 200, body: { ok: true, applied: 1, duplicates: 0 } });
+  expect(await feedback.handle(request)).toEqual({ status: 200, body: { ok: true, applied: 0, duplicates: 1 } });
+
+  const ledger = createMailSendLedgerRepo({ db }, { nowIso: () => at });
+  const policy = createMailDeliveryPolicy({ providerId: reservation.providerId, ledger, suppression, supportsAttachments: false });
+  const send = vi.fn(async () => ({ ok: true as const, providerMessageId: "mail-43", acceptedAt: at }));
+  const options = { ...key, sourceContext: { module: "forms" } };
+  expect(await policy.deliver({ message, options, send })).toMatchObject({
+    ok: false, errorCode: "MAIL_RECIPIENT_SUPPRESSED",
+  });
+  expect(send).not.toHaveBeenCalled();
+  expect(await ledger.reserve(reservation)).toEqual({ status: "reserved" });
+});
+
 it("keeps first suppression evidence and removes only the reviewed workspace and revision with an audit", async () => {
   const { db, sqlite } = store;
   let now = at;
@@ -266,7 +291,7 @@ it("reports only the newest processed feedback for the selected provider and wor
 
 it.each([
   ["members:signin:1", "sign_in"], ["newsletter:confirm-email:1", "newsletter_confirmation"],
-  ["newsletter:1", "newsletter"], ["forms:notify:1", "form_notification"], ["mail:test:1", "test"],
+  ["newsletter:1", "newsletter"], ["forms:notify:1", "form_notification"], ["forms:email:1", "form_notification"], ["mail:test:1", "test"],
   ["before:members:signin:1", "unknown"],
 ])("classifies activity key %s as %s", (idempotencyKey, expected) => {
   expect(mailActivityUse({ idempotencyKey })).toBe(expected);

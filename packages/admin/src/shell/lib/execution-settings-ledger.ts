@@ -28,7 +28,14 @@ const KEYS = {
   localCliAgentId: "localCli.agentId",
   localCliModel: "localCli.model",
   localCliReasoning: "localCli.reasoning",
+  localCliModelByAgentId: "localCli.modelByAgentId",
+  localCliReasoningByAgentId: "localCli.reasoningByAgentId",
 } as const;
+
+/** `{type:"json"}` keys a host may not have registered yet (`ensureChatExecutionPickSettings` in
+ *  `@jini-ai/cms/settings/site/chat-execution-write`). A write to an unregistered key rejects and
+ *  would roll back the whole save, so these are written only when the host's rows include them. */
+const PER_AGENT_KEYS: readonly string[] = [KEYS.localCliModelByAgentId, KEYS.localCliReasoningByAgentId];
 
 /** Mirrors `assistant/execution-mode-settings.ts`'s identical sentinel —
  *  the ledger's `byok.maxTokens` definition cannot default to `null`
@@ -136,33 +143,58 @@ export function buildByokConfigFromLedger({ byKey, defaults }: { byKey: Map<stri
   };
 }
 
+/** A stored per-agent map, keeping only non-blank string picks. Keys are sorted so two equal maps
+ *  serialize identically in {@link changedLedgerEntries}. */
+function readPicks({ raw }: { raw: unknown }, _optional: Record<string, never> = {}): Record<string, string> {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  return Object.fromEntries(
+    Object.entries(raw)
+      .filter((entry): entry is [string, string] => typeof entry[1] === "string" && entry[1].trim() !== "")
+      .sort(([a], [b]) => a.localeCompare(b)),
+  );
+}
+
+/** Lays the selected agent's scalar row over the stored map. The scalar is authoritative for that
+ *  agent: it is what the server runs and what the settings tools edit, and it is the only shape
+ *  older saves have. A host that stores the map also lets a blank scalar clear the entry. */
+function mergeSelectedPick(
+  { stored, hasMap, agentId, scalar }: { stored: unknown; hasMap: boolean; agentId: string; scalar: unknown },
+  _optional: Record<string, never> = {},
+): Record<string, string> {
+  const picks = readPicks({ raw: stored });
+  // A value with no agent to key it under would otherwise attach to whichever agent is picked next.
+  if (!agentId) return picks;
+  const value = asString({ value: scalar, fallback: "" }).trim();
+  if (value) return { ...picks, [agentId]: value };
+  if (hasMap) delete picks[agentId];
+  return picks;
+}
+
 /** Builds the `localCli` half of `loadExecutionConfig`'s result from the ledger rows — see
  *  {@link buildByokConfigFromLedger}'s doc for why this is split out the same way. */
 export function buildLocalCliConfigFromLedger({ byKey }: { byKey: Map<string, unknown> }, _optional: Record<string, never> = {}): ExecutionConfig["localCli"] {
   const agentId = asString({ value: byKey.get(KEYS.localCliAgentId), fallback: "" }).trim();
-  const model = asString({ value: byKey.get(KEYS.localCliModel), fallback: "" }).trim();
-  const reasoning = asString({ value: byKey.get(KEYS.localCliReasoning), fallback: "" }).trim();
+  const merge = (mapKey: string, scalarKey: string) =>
+    mergeSelectedPick({ stored: byKey.get(mapKey), hasMap: byKey.has(mapKey), agentId, scalar: byKey.get(scalarKey) });
+  // Each agent's pick survives a reload: the per-agent map row holds them all, and the selected
+  // agent's scalar row is laid over it (see mergeSelectedPick). A host that has not registered the
+  // map keys stores only the scalar, so there only the selected agent's pick is restored.
+  const models = merge(KEYS.localCliModelByAgentId, KEYS.localCliModel);
+  // Reasoning effort has its own map and scalar rows and follows the same merge rule. A scalar with
+  // no selected agent is ignored, so it cannot attach to whichever agent is picked next.
+  const reasoning = merge(KEYS.localCliReasoningByAgentId, KEYS.localCliReasoning);
   return {
     // `""` is the ledger's "nothing picked yet" (a non-null default is
     // required — see `execution-mode-settings.ts`), which `@jini-ai/ui`
     // spells as `null`.
     agentId: agentId ? agentId : null,
-    // Only the SELECTED agent's model round-trips through the ledger; see
-    // the `localCli.model` definition for why the per-agent map does not.
-    ...(agentId && model ? { modelByAgentId: { [agentId]: model } } : {}),
-    // The reasoning-effort pick mirrors the model pick exactly — same
-    // one-scalar-for-the-selected-agent shape, same per-agent map on the
-    // `@jini-ai/ui` side, and the same consequence spelled out in the
-    // `localCli.model` definition (a reload restores the selected agent's
-    // effort, not every agent's). Both are gated on `agentId` for the same
-    // reason: a value with no agent to key it under would otherwise attach
-    // to whichever agent is picked next.
-    ...(agentId && reasoning ? { reasoningByAgentId: { [agentId]: reasoning } } : {}),
+    ...(Object.keys(models).length ? { modelByAgentId: models } : {}),
+    ...(Object.keys(reasoning).length ? { reasoningByAgentId: reasoning } : {}),
   };
 }
 
-/** The model of whichever agent is currently selected — the one value the
- *  ledger persists out of `LocalCliConfig.modelByAgentId`. Returns `""` when
+/** The model of whichever agent is currently selected — the value the
+ *  ledger's scalar `localCli.model` row holds. Returns `""` when
  *  no agent is picked or that agent has no explicit model, which is exactly
  *  the registered default.
  *
@@ -178,8 +210,8 @@ export function selectedLocalCliModel({ config }: { config: ExecutionConfig }, _
 }
 
 /** The reasoning effort of whichever agent is currently selected — the mirror of
- *  {@link selectedLocalCliModel}, and the one value the ledger persists out of
- *  `LocalCliConfig.reasoningByAgentId`. Returns `""` when no agent is picked or that agent has no
+ *  {@link selectedLocalCliModel}, and the value the ledger's scalar
+ *  `localCli.reasoning` row holds. Returns `""` when no agent is picked or that agent has no
  *  explicit effort, which is exactly the registered default.
  *
  *  Only meaningful for a runtime whose CLI takes effort as its OWN flag (`claude --effort`,
@@ -204,6 +236,8 @@ function ledgerValues({ config }: { config: ExecutionConfig }): Record<string, u
     [KEYS.localCliAgentId]: config.localCli.agentId ?? "",
     [KEYS.localCliModel]: selectedLocalCliModel({ config }, {}),
     [KEYS.localCliReasoning]: selectedLocalCliReasoning({ config }, {}),
+    [KEYS.localCliModelByAgentId]: readPicks({ raw: config.localCli.modelByAgentId }),
+    [KEYS.localCliReasoningByAgentId]: readPicks({ raw: config.localCli.reasoningByAgentId }),
   };
 }
 
@@ -213,7 +247,7 @@ function changedLedgerEntries(
 ): Array<{ key: string; valueJson: unknown; previousValue: unknown }> {
   const before = ledgerValues({ config: previous });
   return Object.entries(ledgerValues({ config: next }))
-    .filter(([key, valueJson]) => valueJson !== before[key])
+    .filter(([key, valueJson]) => JSON.stringify(valueJson) !== JSON.stringify(before[key]))
     .map(([key, valueJson]) => ({ key, valueJson, previousValue: before[key] }));
 }
 
@@ -308,7 +342,12 @@ async function saveExecutionConfig(
   { next, previous, port, reportRestoreFailure }: { next: ExecutionConfig; previous: ExecutionConfig } & Pick<Parameters<typeof createExecutionSettingsLedger>[0], "port" | "reportRestoreFailure">,
   _optional: Record<string, never> = {},
 ): Promise<readonly string[]> {
-  const changed = changedLedgerEntries({ next, previous });
+  let changed = changedLedgerEntries({ next, previous });
+  if (changed.some(({ key }) => PER_AGENT_KEYS.includes(key))) {
+    const rows = await port.getSettingsEffective({ namespace: EXECUTION_NAMESPACE }, {});
+    const registered = new Set(rows.map((row) => row.key));
+    changed = changed.filter(({ key }) => !PER_AGENT_KEYS.includes(key) || registered.has(key));
+  }
   const written: ReturnType<typeof changedLedgerEntries> = [];
   try {
     for (const entry of changed) {

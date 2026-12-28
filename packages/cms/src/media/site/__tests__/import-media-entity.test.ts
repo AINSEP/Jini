@@ -515,3 +515,21 @@ test("reusing an existing blob clears its storage key from the GC journal", asyn
   assert.deepEqual(await importMediaEntity({ deps, input: importInput() }), { status: "imported", id: "source-asset-1", blobWritten: false });
   assert.deepEqual(cleared, [{ workspaceId: WORKSPACE_ID, storageKeys: [storageKey] }]);
 });
+
+test("carries the focal point with published image bytes and rejects it on other bytes", async () => {
+  const deps = makeDeps();
+  const focalPoint = { x: 0.3, y: 0.7 };
+  const bytes = Buffer.from("89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de", "hex");
+  const record = makeRecord({ focalPoint, source: { sha256: createHash("sha256").update(bytes).digest("hex") } });
+  const input = { workspaceId: WORKSPACE_ID, blobCreatedByPrincipal: "editor", baseVersion: null };
+  assert.deepEqual(await importMediaEntity({ deps, input: { ...input, record, bytes } }), {
+    status: "imported", id: record.id, blobWritten: true,
+  });
+  assert.deepEqual((await deps.mediaRepo.findById({ workspaceId: WORKSPACE_ID, id: record.id }))?.focalPoint, focalPoint);
+
+  const unrelated = makeRecord({ id: "not-image", slug: "not-image", focalPoint });
+  const outcome = await importMediaEntity({ deps, input: { ...input, record: unrelated, bytes: HELLO_BYTES } });
+  assert.equal(outcome.status, "blocked");
+  assert.equal(await deps.mediaRepo.findById({ workspaceId: WORKSPACE_ID, id: unrelated.id }), null);
+  assert.equal(await deps.assetBlobRepo.findByHash({ workspaceId: WORKSPACE_ID, sha256: HELLO_SHA256 }), null);
+});

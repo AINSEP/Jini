@@ -2,7 +2,7 @@ import { clickChangesCheckedState, createPublicationFilter, publicElement, publi
 import { bindDomPageInteractions } from './dom-page-interactions.js';
 import { waitForDomTarget } from './dom-page-wait.js';
 import { ToolInputError } from '@jini-ai/core';
-import { createDomVisualOperations, revealDomElement } from './dom-page-visual-operations.js';
+import { activateAgentControl, createDomVisualOperations, revealDomElement } from './dom-page-visual-operations.js';
 import { createConsoleLogger, type Logger } from '@jini-ai/core/primitives';
 import type { PagePublication } from '@jini-ai/core/contracts/site/agentic-core';
 import {
@@ -19,7 +19,7 @@ import type {
   AgentElementRawState,
   FieldDescriptor,
 } from '@jini-ai/core/agent-handles';
-import { normalizeAgentLabel } from '../guards.js';
+import { findFieldReadRefusal, normalizeAgentLabel } from '../guards.js';
 import type { DomPageDriverPage, PageNavigationInput, PageNavigationResult, ReorderPageList } from '@jini-ai/core/contracts/site/agentic-dom';
 import type { AgentNavigationScreen } from '@jini-ai/core/contracts/site/agentic';
 import type { FindElementsFilter, PageDriver } from '../page-driver.js';
@@ -549,7 +549,7 @@ function publishedElements(
 function createDomReadOperations(
   { root, pages, pageOf, report }: DomPageDriverRequired & { pageOf: (element: Element) => string | undefined; report: Pick<Logger, 'warn'> | undefined },
   { findAll, find, controlOf, publicationFilter }: ReturnType<typeof createDomElementResolver>,
-): Pick<PageDriver, 'findElements' | 'listPages' | 'describeField' | 'describeState' | 'waitFor'> {
+): Pick<PageDriver, 'findElements' | 'hasUniqueHandle' | 'listPages' | 'describeField' | 'describeState' | 'waitFor' | 'queryElements'> {
   const nodes = (): Element[] => publishedElements({ root, findAll, publicationFilter });
   const elements = (): AgentElementDescriptor[] => nodes()
     .map((element) => describe(element, pageOf(element), publicationFilter ? publishedText({ element }) : undefined))
@@ -567,6 +567,25 @@ function createDomReadOperations(
         if (query === undefined) return true;
         return element.handle.toLowerCase().includes(query)
           || element.label.toLowerCase().includes(query);
+      });
+    },
+
+    async hasUniqueHandle({ handle }) {
+      return findAll(handle).length === 1;
+    },
+
+    async queryElements(query) {
+      // Use the same publication scope as discovery. Public text excludes form values
+      // and private descendants, even on the trusted renderer.
+      return nodes().flatMap(element => {
+        const field = fieldDescriptorOf(controlOf(element));
+        // Matching a selector still reveals state about the target, so omit protected fields.
+        if (field && findFieldReadRefusal({ field })) return [];
+        const text = publishedText({ element });
+        const descriptor = describe(element, pageOf(element), text);
+        const matches = 'selector' in query ? element.matches(query.selector)
+          : [text, descriptor.label].some(value => value.toLowerCase().includes(query.text));
+        return matches ? [descriptor] : [];
       });
     },
 
@@ -650,9 +669,9 @@ function createDomWriteOperations(
           // A changed or replaced form/submitter cannot inherit the accepted plan.
           const live = controlOf(find(handle, 'click'));
           if (live !== control) throw new Error('Submission target changed');
-          control.click();
+          activateAgentControl({ control });
         } });
-      } else control.click();
+      } else activateAgentControl({ control });
     },
 
     async fill({ handle, text }: { handle: string; text: string }, _optional: Record<string, never> = {}) {

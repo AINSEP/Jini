@@ -35,6 +35,7 @@ export interface McpServerLike {
     handler: (requiredArgs: { request: { params: { uri: string } } }) => Promise<ReadResourceResult>;
   }): void;
   connect(args: { transport: McpTransportLike }): Promise<void>;
+  getClientCapabilities?(): ReturnType<Server["getClientCapabilities"]>;
   /** Optional for static embeddings; required when delegated publication is enabled. */
   sendToolListChanged?(required: Record<string, never>, optional?: Record<string, never>): Promise<void>;
 }
@@ -48,6 +49,7 @@ export function defaultCreateServer({ info, options }: { info: SdkServerInfo; op
       handler: (...args: any[]) => Promise<any>;
     }) => server.setRequestHandler(schema, (request, extra) => handler({ request }, { extra }))) as McpServerLike['setRequestHandler'],
     connect: ({ transport }) => server.connect(acceptEncodedDelegatedArguments({ transport: resolveSdkTransport({ transport }) })),
+    getClientCapabilities: () => server.getClientCapabilities(),
     sendToolListChanged: () => server.sendToolListChanged(),
   };
 }

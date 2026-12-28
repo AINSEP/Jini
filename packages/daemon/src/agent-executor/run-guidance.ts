@@ -1,6 +1,6 @@
-import type { AgentBehaviorSettings } from '@jini-ai/core/settings';
 import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 import type { MutableRunInput } from './launch.js';
+import { agentBehaviorGuidance } from './launch-configuration.js';
 
 const runtimeAbilityTools = {
   imageGeneration: ['image_gen'], webSearch: ['WebSearch'], webFetch: ['WebFetch'], fileWrite: ['Write', 'Edit'], shell: ['Bash'],
@@ -28,15 +28,4 @@ export function overlayWithRuntimeGuidance(hostOverlay: string | null | undefine
   const abilities = runtimeAbilityGuidance(def, input);
   const behavior = agentBehaviorGuidance(input.agentBehavior);
   return abilities || behavior ? [hostInstructions, abilities, behavior].filter(Boolean).join('\n\n') : hostInstructions;
-}
-
-function agentBehaviorGuidance(settings: AgentBehaviorSettings | undefined): string | undefined {
-  if (!settings) return undefined;
-  const browser = settings.askBeforeBrowserPosting
-    ? 'Before posting or publishing through your own browser, explain what you intend to post and ask the user for confirmation.'
-    : 'You do not need a separate conversational confirmation to post through your own browser. Follow all approval prompts from the tool.';
-  const reuse = settings.reuseExistingItem
-    ? 'Before creating an item, look for an existing item that fits. Reuse it unless the user asks for a new item.'
-    : undefined;
-  return [browser, reuse].filter(Boolean).join('\n\n');
 }

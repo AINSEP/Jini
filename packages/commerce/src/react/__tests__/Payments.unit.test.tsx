@@ -2,6 +2,7 @@ import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { Payments } from "..";
+import { readCommerceStatus } from "../../catalog/status.js";
 import { usePayments } from "../Payments.hooks.js";
 const classes = { page: "page", pageHeader: "page-header", pageHeaderText: "page-header-text", pageKicker: "page-kicker", pageTitle: "page-title", pageDescription: "page-description", notice: "notice", panels: "dash-panels", panel: "dash-panel", panelHead: "dash-panel-head", panelTitle: "dash-panel-title", panelBody: "dash-panel-body", actions: "page-actions", disabledStatus: "status status-disabled", secondaryButton: "btn-secondary" };
 
@@ -71,4 +72,19 @@ it("the host paints payments without changing the planned provider affordances",
     expect(screen.queryAllByRole('button')).toHaveLength(0);
     unmount();
   }
+});
+
+it("shows registered adapters and checkout readiness from the operational status", () => {
+  const status = readCommerceStatus({
+    workspaceId: "workspace",
+    resolvePaymentRuntime: () => ({ listProviders: () => [{
+      id: "fixture",
+      displayName: "Fixture Pay",
+      capabilities: { refunds: "none", tokenization: false, recurring: false, confirmation: ["redirect"], currencies: ["USD"], webhooks: true },
+    }] }),
+  }, { checkout: { active: true, ready: true, reason: null } });
+  render(<Payments classes={classes} usePaymentsHook={usePayments} status={status} />);
+  expect(within(screen.getByLabelText("Registered payment providers")).getByText("Fixture Pay")).toBeInTheDocument();
+  expect(within(screen.getByRole("region", { name: "Checkout and orders" })).getByText("Checkout ready")).toBeInTheDocument();
+  expect(screen.queryByText(/commerce read model is not connected yet/i)).not.toBeInTheDocument();
 });

@@ -1,5 +1,5 @@
 import { EmailSenderError, validateEmailSourceTemplate, type EmailSender, type EmailSourceDescription, type EmailSourceField,
-  type EmailSourceRequest, type EmailTemplatePort, type ResolvedEmailEvent } from "@jini-ai/core/contracts/mail";
+  type EmailBinding, type EmailSourceRequest, type EmailTemplatePort, type ResolvedEmailEvent } from "@jini-ai/core/contracts/mail";
 import type { EmailAddress } from '@jini-ai/core/contracts/mail';
 
 /** A preparation result is suitable for freezing in the sender's existing job, never a new queue. */
@@ -45,20 +45,46 @@ function recipientAddress(
   return recipient.address;
 }
 
+type PrepareSenderEmailRequest = EmailSourceRequest & {
+  readonly sender: EmailSender;
+  readonly templates: EmailTemplatePort;
+  readonly eventId: string;
+};
+
+async function describeEmail({ sender, workspaceId, principalId, sourceId }: PrepareSenderEmailRequest): Promise<EmailSourceDescription> {
+  const source = await sender.describeSource({ workspaceId, principalId, sourceId });
+  if (source.senderId !== sender.id || source.sourceId !== sourceId) throw new EmailSenderError({ code: "ownership" });
+  return source;
+}
+
 /** Resolves authoritative event data and the saved binding, then calls the existing renderer.
  * No preview samples, envelope overrides or delivery effects enter this operation.
  * @throws EmailSenderError for ownership, inactive/pre-activation events, readiness, compatibility or missing data; port errors propagate.
  * @complexity O(fields + declarations + placeholders); one describe, resolve and render per event. */
-export async function prepareSenderEmail(
-  required: EmailSourceRequest & { readonly sender: EmailSender; readonly templates: EmailTemplatePort; readonly eventId: string },
-  _optional: Record<string, never> = {},
-): Promise<PreparedSenderEmail> {
-  const { sender, templates, workspaceId, principalId, sourceId, eventId } = required;
-  const context = { workspaceId, principalId, sourceId };
-  const source = await sender.describeSource(context);
-  if (source.senderId !== sender.id || source.sourceId !== sourceId) throw new EmailSenderError({ code: "ownership" });
+export async function prepareSenderEmail(required: PrepareSenderEmailRequest, _optional: Record<string, never> = {}): Promise<PreparedSenderEmail> {
+  const source = await describeEmail(required);
   const binding = source.binding;
   if (!binding?.enabled) throw new EmailSenderError({ code: "configuration" });
+  return renderBoundEmail(required, { source, binding });
+}
+
+/** Prepare one queued notification. Unbound, disabled and pre-activation events leave an empty plan. */
+export async function prepareTriggeredSenderEmail(
+  required: PrepareSenderEmailRequest & { readonly submittedAt: string },
+  _optional: Record<string, never> = {},
+): Promise<PreparedSenderEmail | null> {
+  const source = await describeEmail(required);
+  const binding = source.binding;
+  // Use the stored submission timestamp to skip old events before reading answers or templates.
+  if (!binding?.enabled || !occurredSinceActivation({ activatedAt: binding.activatedAt, occurredAt: required.submittedAt })) return null;
+  return renderBoundEmail(required, { source, binding });
+}
+
+async function renderBoundEmail(
+  { sender, templates, workspaceId, principalId, sourceId, eventId }: PrepareSenderEmailRequest,
+  { source, binding }: { source: EmailSourceDescription; binding: EmailBinding },
+): Promise<PreparedSenderEmail> {
+  const context = { workspaceId, principalId, sourceId };
   if (!source.readiness.ready) throw new EmailSenderError({ code: "not_ready" });
   const templateContext = { workspaceId, principalId, templateId: binding.templateId };
   const template = await templates.describe(templateContext);

@@ -46,6 +46,7 @@ export interface UseChatPaneOptions extends UserTextRedactionOptions, Pick<UseCo
   onSelectionChange?: (selection: ChatPaneAgentSelection) => void;
   runContext?: ChatPaneRunContext;
   initialDraft?: string;
+  draftStorage?: import('../../../hooks/composer-draft-storage.js').TrustedComposerDraftStorage;
   composerHistoryScope?: string;
   composerHistoryStorage?: ComposerHistoryStoragePort;
   /** Omit for a memory-only queue. Restored messages always require an explicit send. */

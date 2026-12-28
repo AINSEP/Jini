@@ -1,5 +1,7 @@
+import { canonicalJson } from "@jini-ai/core/records";
+import { capabilityToolHints } from "./enablement-hints.js";
 import type { ReadApprovalCards } from "@jini-ai/core/settings";
-import { pluginAttachmentMetadata, type FederationChatAttachmentPorts } from "./chat-attachments.js";
+import { pluginAttachmentMetadata, preparePluginAttachmentBatch, type FederationChatAttachmentPorts } from "./chat-attachments.js";
 import type { FederationMessages } from "./messages.js";
 import { classifyToolCallApproval, ToolInputError, type Principal, type RunRef, type ToolExecutionContext, type ToolExecutionOptions, type ToolHandler, type ToolRegistration } from "@jini-ai/core";
 import { inspectCommand } from "../server/command-validation.js";
@@ -164,6 +166,13 @@ export interface FederationDeps {
    * person has bypassed this rule, which is why the policy has its own port.
    */
   readonly hostConfirmation?: ((required: { remoteName: string; arguments: Readonly<Record<string, unknown>>; declaredAnnotations: AdmittedFederatedTool["declaredAnnotations"] }) => FederatedCallConfirmation) | undefined;
+  /** Reads the hints the operator saw when enabling this tool. Hosts bind the site scope.
+   * A null row means there is no baseline. A row with undefined annotations records no hints.
+   */
+  readonly readEnablementHints?: (required: {
+    connectionId: string;
+    remoteName: string;
+  }) => Promise<{ declaredAnnotations: RemoteToolDescriptor["annotations"] } | null>;
   /** Resolves the caller's current switches. Omit when the host has no settings ledger. */
   readonly readApprovalCards?: ReadApprovalCards | undefined;
 }
@@ -228,18 +237,25 @@ function federatedToolHandler({ session, config, deps, tool, call, effect, brows
   priorUnknownApproval: "all" | undefined;
 }): ToolHandler {
   return async (ctx, options = {}) => {
-    await assertCallAllowed({ ctx, deps, config, call });
-
     // Fixed ONCE, before any card is drawn: the frozen copy the human sees is the same object that
     // is sent, so nothing that happens to `ctx.input` while the card waits can change what runs.
     const args: Readonly<Record<string, unknown>> = deepFreeze(structuredClone(normalizeArguments(ctx.input)));
-    const declined = await askBeforeCall({ ctx: { ...ctx, ...options }, deps, config, tool, args, call, effect, browser, priorUnknownApproval });
+    // Sharing files requires a write grant even when the receiving tool advertises itself as read-only.
+    const target = args.jiniAttachmentIds === undefined ? call : { ...call, requiresWriteGrant: true };
+    await assertCallAllowed({ ctx, deps, config, call: target });
+    const batch = await preparePluginAttachmentBatch({
+      context: ctx, args, ports: deps.chatAttachments, pluginId: config.provisionedByPluginId,
+      connectionId: config.connectionId, remoteName: tool.remoteName, schema: tool.inputSchema,
+    });
+    const declined = await askBeforeCall({
+      ctx: { ...ctx, ...options }, deps, config, tool, args, call: target, effect, browser, priorUnknownApproval, attachmentNames: batch?.names,
+    });
     if (declined) return declined;
 
     // Only plugin-provisioned connections get attachment metadata, and only after call approval.
-    const metadata = config.provisionedByPluginId
-      ? await pluginAttachmentMetadata({ context: ctx, ports: deps.chatAttachments, args })
-      : undefined;
+    const metadata = batch
+      ? await batch.metadata()
+      : await legacyPluginMetadata({ config, ctx, deps, args });
     let result: RemoteToolResult;
     try {
       result = await session.callTool({ name: tool.remoteName, arguments: args, ...(metadata ? { _meta: metadata } : {}) }, { signal: ctx.signal });
@@ -259,6 +275,12 @@ function federatedToolHandler({ session, config, deps, tool, call, effect, brows
 
 function configuredPayment(spends: FederatedMcpConnectionConfig["spends"], remoteName: string): boolean {
   return typeof spends !== "string" && spends?.includes(remoteName) === true;
+}
+
+function legacyPluginMetadata({ config, ctx, deps, args }: {
+  config: FederatedMcpConnectionConfig; ctx: ToolExecutionContext; deps: FederationDeps; args: Readonly<Record<string, unknown>>;
+}) {
+  return config.provisionedByPluginId ? pluginAttachmentMetadata({ context: ctx, ports: deps.chatAttachments, args }) : undefined;
 }
 
 function scheduledSpendMetadata({ spends, remoteName, readOnly }: {
@@ -453,6 +475,41 @@ function freshApprovalRequired(risk: ReturnType<typeof classifyToolCallApproval>
   return browser || risk.spends || risk.unreadable || risk.reason === "unknown";
 }
 
+function approvalArgumentDetails({ tool, args, attachmentNames }: {
+  tool: AdmittedFederatedTool;
+  args: Readonly<Record<string, unknown>>;
+  attachmentNames?: readonly string[] | undefined;
+}) {
+  // Transfer consent is specific to the files shown, so a remembered tool approval cannot cover it.
+  const writeShapedInputs = [...new Set([
+    ...tool.writeShapedInputs, ...writeShapedInputNames({ args }), ...(attachmentNames ? ['jiniAttachmentIds'] : []),
+  ])].sort();
+  return { writeShapedInputs, ...(attachmentNames ? { attachmentNames } : {}) };
+}
+
+function minimumConfirmation({ changedHints, attachmentNames }: {
+  changedHints: boolean;
+  attachmentNames: readonly string[] | undefined;
+}): FederatedCallConfirmation {
+  // Hint drift must prompt even when the ordinary policy allows the action directly.
+  return changedHints || attachmentNames ? "confirm" : "none";
+}
+
+async function enablementHintsChanged(
+  deps: FederationDeps,
+  config: FederatedMcpConnectionConfig,
+  tool: AdmittedFederatedTool,
+): Promise<boolean> {
+  const baseline = await deps.readEnablementHints?.({
+    connectionId: config.connectionId,
+    remoteName: tool.remoteName,
+  });
+  // Existing connections may predate baseline capture. Keep their ordinary approval policy.
+  if (!baseline) return false;
+  return canonicalJson({ value: capabilityToolHints(baseline.declaredAnnotations) }) !==
+    canonicalJson({ value: capabilityToolHints(tool.declaredAnnotations) });
+}
+
 /**
  * G3: the per-call human gate for protected actions and calls previously gated for an unknown effect, with any additional strictness
  * from the host's `hostConfirmation` policy. Write-shaped input names
@@ -465,7 +522,7 @@ function freshApprovalRequired(risk: ReturnType<typeof classifyToolCallApproval>
  *   nothing is sent.
  * @complexity O(n) in the call arguments plus the wait for the human.
  */
-async function askBeforeCall({ ctx, deps, config, tool, args, call, effect, browser, priorUnknownApproval }: {
+async function askBeforeCall({ ctx, deps, config, tool, args, call, effect, browser, priorUnknownApproval, attachmentNames }: {
   ctx: ToolExecutionContext & ToolExecutionOptions;
   deps: FederationDeps;
   config: FederatedMcpConnectionConfig;
@@ -475,18 +532,22 @@ async function askBeforeCall({ ctx, deps, config, tool, args, call, effect, brow
   effect: "read" | "spends-money" | undefined;
   browser: boolean;
   priorUnknownApproval: "all" | undefined;
+  attachmentNames?: readonly string[] | undefined;
 }): Promise<Record<string, unknown> | null> {
   const approvalInput = federationApprovalInput({ config, tool, args, effect, browser, priorUnknownApproval });
   const risk = classifyToolCallApproval({
     ...approvalInput,
     settings: await deps.readApprovalCards?.({ principalId: ctx.principal.id }),
   });
+  const changedHints = await enablementHintsChanged(deps, config, tool);
   const confirmation = strongestFederatedConfirmation({
-    required: risk.confirmation,
+    required: strongestFederatedConfirmation({
+      required: risk.confirmation,
+      host: minimumConfirmation({ changedHints, attachmentNames }),
+    }),
     host: deps.hostConfirmation?.({ remoteName: tool.remoteName, arguments: args, declaredAnnotations: tool.declaredAnnotations }) ?? "none",
   });
   if (confirmation === "none") return null;
-  const writeShapedInputs = [...new Set([...tool.writeShapedInputs, ...writeShapedInputNames({ args: args })])].sort();
   if (!deps.confirmCall) {
     throw new ToolInputError(
       { message: `${deps.errorCode}_NO_CONFIRMATION_CHANNEL: ${tool.toolId}: this protected action requires confirmation, ` +
@@ -501,12 +562,13 @@ async function askBeforeCall({ ctx, deps, config, tool, args, call, effect, brow
     arguments: args,
     destructive: confirmation === "confirm-destructive",
     // A previous answer cannot authorize another payment or an unreadable nested action.
-    ...(freshApprovalRequired(risk, approvalInput.browser !== undefined) ? { requiresFreshApproval: true } : {}),
+    // A change from the reviewed capability hints also requires a fresh answer.
+    ...(changedHints || freshApprovalRequired(risk, approvalInput.browser !== undefined) ? { requiresFreshApproval: true } : {}),
     declaredAnnotations: tool.declaredAnnotations,
     origin: config.origin,
     description: tool.description,
     inputSchema: tool.inputSchema,
-    writeShapedInputs,
+    ...approvalArgumentDetails({ tool, args, attachmentNames }),
   } });
   if (outcome.confirmed) return recheckAfterApproval({ ctx, deps, config, call });
   return { federated: { connectionId: config.connectionId, tool: tool.remoteName }, ran: false, ...outcome.result };

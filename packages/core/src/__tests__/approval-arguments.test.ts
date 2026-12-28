@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { approvalArgumentKind, redactApprovalInput } from '../approval-arguments.js';
+import { approvalArgumentKind, approvalFieldLabel, approvalPathLabel, redactApprovalInput } from '../approval-arguments.js';
 
 describe('redactApprovalInput', () => {
   it('replaces values under secret-like names by their length, at any depth', () => {
@@ -32,4 +32,16 @@ it.each([
   ['htmlBody', 'body'], ['payload.text', 'body'], ['emailCount', undefined], ['total', undefined],
 ])('reads the argument %s as %s', (path, kind) => {
   expect(approvalArgumentKind({ path })).toBe(kind);
+});
+
+describe('approval labels', () => {
+  it.each([
+    ['reply_to', 'Reply to'], ['replyTo', 'Reply to'], ['base-url', 'Base URL'], ['APIKey', 'API key'], ['sql', 'SQL'], ['title', 'Title'],
+  ])('reads %s as %s', (name, label) => expect(approvalFieldLabel({ name })).toBe(label));
+
+  it('counts list positions from 1 and keeps data keys verbatim', () => {
+    expect(approvalPathLabel({ segments: ['toRecipients', 0, 'address'] })).toBe('To recipients › 1 › Address');
+    expect(approvalPathLabel({ segments: ['files', 'notes/q_1.md', 'a.b@example.org', '2024'] }))
+      .toBe('Files › notes/q_1.md › a.b@example.org › 2024');
+  });
 });

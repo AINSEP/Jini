@@ -4,7 +4,9 @@ import { readThemeTokens } from './package.js';
 
 /** What a host puts on the root element for the active theme. A null attribute is removed. */
 export type ThemeLook = {
-  attributes: Record<'data-shell' | 'data-backdrop' | 'data-nav' | 'data-topbar', string | null>;
+  attributes: Record<'data-shell' | 'data-backdrop' | 'data-nav' | 'data-topbar', string | null>
+    /** Present only with pre-blurred pictures. */
+    & { 'data-preblurred-wallpaper'?: string };
   /** Hands the theme's tokens and pictures to shell.css; empty when the theme asks for no frame. */
   css: string;
 };
@@ -15,23 +17,36 @@ export type ThemeLookInput = {
   layout?: ThemeLayout | undefined;
   /** Addresses the page can load (a bundled asset URL or a data: URL), not package paths. */
   backdrop?: ThemeBackdrop | undefined;
+  /**
+   * Copies of the backdrop with the theme's panel blur, saturation and brightness already applied.
+   * With them, wide windows paint these behind the panels instead of blurring while scrolling.
+   * Ignored without a backdrop.
+   */
+  preblurred?: ThemeBackdrop | undefined;
 };
 
 const frameToken = /^--(?:shell-|panel-(?:tint|opacity)$|float-|card-sheen$|canvas-(?:from|to|glow)$)/;
 const styleId = 'jini-theme-look';
 
-function setsFrameTokens(sheets: readonly string[], options: ThemeCssOptions): boolean {
+const composerToken = /^--(?:composer-fill|placeholder)$/;
+
+function setsToken(sheets: readonly string[], token: RegExp, options: ThemeCssOptions): boolean {
   return sheets.some(sheet => Object.values(readThemeTokens(sheet, options))
-    .some(block => [...block.keys()].some(name => frameToken.test(name))));
+    .some(block => [...block.keys()].some(name => token.test(name))));
 }
+
+/** Only for a theme that asks: these rules also outrank the composer's focus and drop colours. */
+const composerCss = `:root .admin-chat-dock .jini-chat-pane .jini-composer { background: var(--composer-fill, var(--jini-chat-subtle)); }
+:root .admin-chat-dock .jini-chat-pane .jini-composer-input::placeholder { color: var(--placeholder, var(--jini-chat-muted)); opacity: 1; }
+`;
 
 /** A quoted CSS string; line breaks cannot appear inside one, so they are dropped. */
 const cssUrl = (url: string): string => `url("${url.replace(/[\r\n\f]/g, '').replace(/["\\]/g, '\\$&')}")`;
 
-function canvasCss(backdrop: ThemeBackdrop | undefined): string {
-  if (!backdrop) return '';
-  return `:root { --canvas-image: ${cssUrl(backdrop.light)}; }\n`
-    + `:root[data-color-scheme="dark"] { --canvas-image: ${cssUrl(backdrop.dark)}; }\n`;
+function pictureRules(property: string, pictures: ThemeBackdrop | undefined): string {
+  if (!pictures) return '';
+  return `:root { ${property}: ${cssUrl(pictures.light)}; }\n`
+    + `:root[data-color-scheme="dark"] { ${property}: ${cssUrl(pictures.dark)}; }\n`;
 }
 
 /**
@@ -68,27 +83,43 @@ const shellTokensCss = `:root {
   --jini-theming-float-tint: var(--float-tint);
   --jini-theming-float-opacity: var(--float-opacity);
   --jini-theming-card-sheen: var(--card-sheen);
+  --jini-theming-preblurred-wallpaper-image: var(--preblurred-wallpaper-image);
 }
 `;
+
+function lookAttributes(framed: boolean, { backdrop, preblurred }: Pick<ThemeLookInput, 'backdrop' | 'preblurred'>,
+  layout: ThemeLayout): ThemeLook['attributes'] {
+  return {
+    'data-shell': framed ? '' : null,
+    'data-backdrop': backdrop ? '' : null,
+    'data-nav': layout.navigation ?? null,
+    'data-topbar': layout.topbar ?? null,
+    ...(preblurred && { 'data-preblurred-wallpaper': '' }),
+  };
+}
 
 /**
  * Turn a theme into root attributes and the rules that `@jini-ai/theming/shell.css` reads.
  * A theme with no frame tokens, pictures or layout gets no attributes, so it looks as it always did.
  */
-export function themeLook({ sheets, layout = {}, backdrop }: ThemeLookInput, options: ThemeCssOptions = {}): ThemeLook {
-  const framed = !!backdrop || Object.keys(layout).length > 0 || setsFrameTokens(sheets, options);
+export function themeLook(input: ThemeLookInput, options: ThemeCssOptions = {}): ThemeLook {
+  const { attributes, tokensCss, pictureCss } = composeLook(input, options);
+  return { attributes, css: tokensCss + pictureCss };
+}
+
+/** The look with its pictures' rules apart, for a caller that stores the pictures by themselves. */
+export function composeLook({ sheets, layout = {}, backdrop, preblurred }: ThemeLookInput, options: ThemeCssOptions) {
+  const framed = !!backdrop || Object.keys(layout).length > 0 || setsToken(sheets, frameToken, options);
+  const sharp = backdrop ? preblurred : undefined;
   return {
-    attributes: {
-      'data-shell': framed ? '' : null,
-      'data-backdrop': backdrop ? '' : null,
-      'data-nav': layout.navigation ?? null,
-      'data-topbar': layout.topbar ?? null,
-    },
-    css: framed ? shellTokensCss + canvasCss(backdrop) : '',
+    attributes: lookAttributes(framed, { backdrop, preblurred: sharp }, layout),
+    tokensCss: (framed ? shellTokensCss : '') + (setsToken(sheets, composerToken, options) ? composerCss : ''),
+    pictureCss: pictureRules('--canvas-image', backdrop) + pictureRules('--preblurred-wallpaper-image', sharp),
   };
 }
 
 export function setLookAttributes(root: Element, attributes: ThemeLook['attributes']): void {
+  if (attributes['data-preblurred-wallpaper'] === undefined) root.removeAttribute('data-preblurred-wallpaper');
   for (const [name, value] of Object.entries(attributes)) {
     if (value === null) root.removeAttribute(name);
     else root.setAttribute(name, value);

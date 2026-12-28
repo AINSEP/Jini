@@ -4,7 +4,6 @@ import {
   EntryFieldValidationError,
   EntryNotFoundError,
   EntrySlugConflictError,
-  EntrySlugRequiredError,
   ForbiddenError,
   VersionConflictError,
 } from "./errors.js";
@@ -22,7 +21,6 @@ export function entryWriteErrorStatus({ error }: { error: Error }, _optional: Re
   if (error instanceof ContentTypeNotFoundError) return { status: 404, code: "CONTENT_TYPE_NOT_FOUND" };
   if (error instanceof EntryNotFoundError) return { status: 404, code: "ENTRY_NOT_FOUND" };
   if (error instanceof ContentTypeNotActiveError) return { status: 409, code: "CONTENT_TYPE_NOT_ACTIVE" };
-  if (error instanceof EntrySlugRequiredError) return { status: 400, code: "VALIDATION_ERROR" };
   if (error instanceof EntrySlugConflictError) return { status: 409, code: "ENTRY_SLUG_CONFLICT" };
   if (error instanceof VersionConflictError) return { status: 409, code: "VERSION_CONFLICT" };
   if (error instanceof EntryFieldValidationError) return { status: 400, code: "VALIDATION_ERROR" };

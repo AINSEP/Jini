@@ -90,6 +90,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@jini-ai/core": "workspace:^",
     "zod": "^4.6.6"
   }
 }

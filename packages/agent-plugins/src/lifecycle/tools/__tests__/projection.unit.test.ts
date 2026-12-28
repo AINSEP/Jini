@@ -210,7 +210,10 @@ describe('a call', () => {
     const tool = held.get('acme-office')!.tools[0]!;
     await expect(tool.handler({ pluginId: 'acme-office', auth: { workspaceId: 'w', principalId: 'member-1' }, input: {}, signal })).resolves.toBe('done');
     await expect(tool.handler({ pluginId: 'acme-office', auth: { workspaceId: 'w' }, input: {} })).resolves.toBe('done');
-    expect(scopes).toEqual([{ pluginId: 'acme-office', workspaceId: 'w', principalId: 'member-1', signal }, { pluginId: 'acme-office', workspaceId: 'w' }]);
+    expect(scopes).toEqual([
+      { pluginId: 'acme-office', workspaceId: 'w', principalId: 'member-1', effect: 'read', signal },
+      { pluginId: 'acme-office', workspaceId: 'w', effect: 'read' },
+    ]);
     expect(seen).toEqual([signal, undefined]);
   });
 

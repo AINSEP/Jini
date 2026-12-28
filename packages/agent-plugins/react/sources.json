@@ -78,8 +78,10 @@
     "seo-geo": {
       "files": {
         ".claude-plugin/plugin.json": "ea32b12d6775f115c9abbfbf18747439fe5aa49a7ad5bb1fe958291b37880d64",
-        "SKILL.md": "acd971f97968ca28986481c442797c0fe6d40f0710510cb9d8ed977edeab9e23",
+        "SKILL.md": "341504d3fb9491b1e1e144fd6eb72113ff7c3030b49efd3071e6617d17a74e8a",
         "examples/opc-skills-case-study.md": "ed3139fb6e57b4a8f9699532ea95534376a1095c9b2d57605402853082b9336e",
+        "references/answer-content-model.md": "1d06e2cf84915b4c1a4911abd941ee631f1d0d3c824a977eddde26027f929579",
+        "references/answer-content-model.schema.json": "eabba5e867b476248f48da4766ca2f9795fbc74a48627c39e2acd36659ee2910",
         "references/geo-research.md": "76f781cd26f929b87d943775db223523a444ef4c66e8ee143c4d9ccdb8850457",
         "references/google-docs-summary.md": "214544d0b4891c1f3613727b73da23be2361d83214190b7455a058dd0c784638",
         "references/platform-algorithms.md": "ad2f55b54e74be411f207f2662626beea0f8770c9e92fd3f1c5d14fee3faacb6",

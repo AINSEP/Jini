@@ -1,10 +1,11 @@
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
-import type { AdminMediaDto, MediaUploadResult } from "@jini-ai/core/contracts/site/cms-media";
+import type { AdminMediaDto, MediaFocalPoint, MediaUploadResult } from "@jini-ai/core/contracts/site/cms-media";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
 import type { OutwardErrorMessage } from "../../http/outward-error-message.js";
 import { MAX_DOCUMENT_BYTES } from "../../../media/document-ingress.js";
 import { documentContentType } from "../../../media/document-types.js";
+import { assertFocalPointImage, parseMediaFocalPoint } from "../../../media/focal-point.js";
 import { parseOptionalStringField } from "../../../media/metadata-fields.js";
 import { resolveUploadContentType } from "../../../media/site/upload-content-type.js";
 import { MediaUploadSizeError, MediaValidationError, type MediaKind, type MediaRecord } from "../../../media/types.js";
@@ -14,12 +15,14 @@ import { authorizeMedia, decodeMediaUploadBase64, MEDIA_CONFLICT, MEDIA_UPLOAD_S
 /** An upload request's fields after {@link parseUploadRequestFields}. */
 export interface UploadRequestFields {
   kind: MediaKind; filename: string; contentType: string; dataBase64: string;
+  focalPoint?: MediaFocalPoint;
   alt: string | undefined; caption: string | undefined; credit: string | undefined;
 }
 
 /** What the host's upload pipeline stores: verified bytes and type plus the request metadata and actor. */
 export interface MediaUploadInput {
   kind: MediaKind; bytes: Uint8Array; filename: string; contentType: string;
+  focalPoint?: MediaFocalPoint;
   alt: string | undefined; caption: string | undefined; credit: string | undefined; createdByPrincipal: string;
 }
 
@@ -50,6 +53,17 @@ function parseUploadKind({ raw }: { raw: unknown }, _optional: Record<string, ne
   return kind;
 }
 
+function parseUploadMetadata(body: Record<string, unknown>): Pick<UploadRequestFields, "alt" | "caption" | "credit" | "focalPoint"> {
+  const focalPoint = parseMediaFocalPoint(body.focalPoint);
+  return {
+    alt: parseOptionalStringField({ raw: body.alt, field: "alt" }),
+    caption: parseOptionalStringField({ raw: body.caption, field: "caption" }),
+    credit: parseOptionalStringField({ raw: body.credit, field: "credit" }),
+    // Omit the point when the client did not choose one.
+    ...(focalPoint ? { focalPoint } : {}),
+  };
+}
+
 /** The three required upload fields plus the three optional metadata fields, parsed off an untyped
  *  body in one place, or `null` if a required field is missing or the wrong shape. `dataBase64` must
  *  be a non-empty string — an absent or non-string value is rejected here rather than reaching
@@ -67,12 +81,7 @@ function parseUploadRequestFields({ rawBody }: { rawBody: unknown }, _optional: 
   const dataBase64 = body.dataBase64;
   if (!filename || (kind === "media" && !contentType)) return null;
   if (typeof dataBase64 !== "string" || !dataBase64) return null;
-  return {
-    kind, filename, contentType, dataBase64,
-    alt: parseOptionalStringField({ raw: body.alt, field: "alt" }),
-    caption: parseOptionalStringField({ raw: body.caption, field: "caption" }),
-    credit: parseOptionalStringField({ raw: body.credit, field: "credit" }),
-  };
+  return { kind, filename, contentType, dataBase64, ...parseUploadMetadata(body) };
 }
 
 /** The parsed body, or the thrown validation failure held until `handle` (the first thing it does), where the host's
@@ -129,9 +138,14 @@ async function persistUpload(
   { deps, fields, actorId }: { deps: MediaUploadRouteDeps; fields: UploadRequestFields; actorId: string },
   _optional: Record<string, never> = {},
 ): Promise<MediaUploadResult<AdminMediaDto>> {
-  const { kind, filename, alt, caption, credit } = fields;
+  const { kind, filename, alt, caption, credit, focalPoint } = fields;
   const { bytes, contentType } = decodeUploadPayload({ ...fields, maxJsonUploadBytes: deps.maxJsonUploadBytes, maxDocumentBytes: deps.maxDocumentBytes ?? MAX_DOCUMENT_BYTES });
-  const result = await deps.storeUpload({ kind, bytes, filename, contentType, alt, caption, credit, createdByPrincipal: actorId });
+  assertFocalPointImage(focalPoint, contentType);
+  const result = await deps.storeUpload({
+    kind, bytes, filename, contentType, alt, caption, credit, createdByPrincipal: actorId,
+    // Older host adapters receive the same request shape when no point was supplied.
+    ...(focalPoint ? { focalPoint } : {}),
+  });
   const { media } = result;
   // Only media uses the per-blob sniff cache; document type is its validated filename policy.
   // Record the sniffed type so the admin's type filter agrees with what `original.ts` serves

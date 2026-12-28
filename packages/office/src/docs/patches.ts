@@ -106,7 +106,8 @@ function replaceSection(root: HTMLElement, patch: Extract<DocumentPatch, { op: '
   const prose = blocks.filter(block => block.parentNode);
   const newHeading = content.firstElementChild?.matches(headingSelector);
   carryFormatting(newHeading ? [heading!, ...prose] : prose, content, { keep: patch.keepFormatting !== false, report });
-  restoreTables(content, tables);
+  // A rewrite that leaves a table out keeps it, unless the caller asks for the table to go.
+  if (!patch.removeTables) restoreTables(content, tables);
   if (newHeading) heading!.replaceWith(content);
   else heading!.after(content);
   for (const block of prose) block.remove();

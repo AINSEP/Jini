@@ -147,3 +147,19 @@ it('blocks release when the host draft writer throws and allows a retry after it
   expect(release()).toBe(true);
   expect(saved).toBe('keep this edited release draft');
 });
+
+it('keeps the composer alive until clearing the trusted draft has been persisted', () => {
+  const draftStorage = {
+    read: () => ({ draft: 'saved words', origin: 'composer' as const, typed: '11111111111' }),
+    write: vi.fn().mockImplementation(() => { throw new Error('Draft store unavailable'); }),
+  };
+  const { result } = renderHook(() => useComposer({ conversationId: 'trusted-release', draftStorage }));
+  expect(result.current.draft).toBe('saved words');
+  act(() => result.current.setDraft(''));
+  expect(release()).toBe(false);
+  expect(result.current.draft).toBe('');
+
+  draftStorage.write.mockReset();
+  expect(release()).toBe(true);
+  expect(draftStorage.write).toHaveBeenCalledWith({ conversationId: 'trusted-release', value: null });
+});

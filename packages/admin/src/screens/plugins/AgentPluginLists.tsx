@@ -141,6 +141,8 @@ export function AgentPluginListPanel({ hooks, deps, kit, controller, uninstallNo
   );
 }
 
+// The original empty-state rationale applies when the host supplies no catalog.
+
 /**
  * The Marketplace tab: a designed empty state, not a mocked store.
  *

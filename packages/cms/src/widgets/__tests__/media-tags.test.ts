@@ -58,3 +58,12 @@ test("audio never receives video dimensions", () => {
     { name: "width", value: "320" }, { name: "height", value: "240" },
   ] }), '<audio src="/media/audio.mp3" controls>Playback unavailable</audio>');
 });
+
+test("uses the asset focal point on an image and respects the author's position", () => {
+  const focalPoint = { x: 0.25, y: 0.75 };
+  assert.match(renderImageTag({ ...image, focalPoint }), /style="object-position:25\.000% 75\.000%;"/);
+  const html = renderImageTag({ ...image, focalPoint, markerAttributes: [{ name: "style", value: "object-position:center" }] });
+  assert.match(html, /style="object-position:center"/);
+  assert.equal(html.match(/style=/g)?.length, 1);
+  assert.equal(renderImageTag({ ...image, focalPoint: { x: 2, y: 1 } }), renderImageTag(image));
+});

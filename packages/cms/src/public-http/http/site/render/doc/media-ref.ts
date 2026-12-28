@@ -85,5 +85,5 @@ export function tryRenderRefImage(
    *  Built by every caller via `mediaUrlKey` (readable-slugs S3); this function only templates
    *  whatever key it is handed, same as before this field was renamed from `assetId`. */
   const src = media.mediaPublicPath({ key: urlKey, sha256: meta?.sha256 ?? null, variant: { kind: "transform", name: ids.transformName, version, ext: "jpg" } });
-  return media.renderImageTag({ src, alt, ...overrides });
+  return media.renderImageTag({ src, alt, ...overrides, focalPoint: meta?.focalPoint });
 }

@@ -155,6 +155,6 @@ export async function resolveHtmlFormatContentMarkers({ ports, html, depth, budg
     if (marker.type !== "content") return undefined;
     const key = toContentMarkerRef(marker)?.key;
     const replacement = key === undefined ? undefined : replacements.get(key);
-    return replacement === undefined ? undefined : withInnerContentFinal({ marker: marker, inner: replacement });
+    return replacement === undefined ? undefined : withInnerContentFinal({ marker, inner: marker.inner + replacement });
   } });
 }

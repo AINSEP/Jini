@@ -1,7 +1,7 @@
 import { assertImageDecodes } from '../adapters/image.sharp.js';
 import { assertPngImageData } from './apng.js';
 import { ImageMetadataScrubError, malformed } from './errors.js';
-import { type ImageMetadataLeftover, type Scrub } from './exif.js';
+import { type ExifAllowList, type ExifDirectory, type ImageMetadataLeftover, type Scrub } from './exif.js';
 import { stripGif } from './gif.js';
 import { stripJpeg } from './jpeg.js';
 import { stripPng } from './png.js';
@@ -9,14 +9,15 @@ import { stripTiff } from './tiff.js';
 import { stripWebp } from './webp.js';
 
 const PNG_SIGNATURE = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
-const MAX_BYTES = 32 * 1024 * 1024;
+const MAX_BYTES = 256 * 1024 * 1024;
 
 export interface LosslessImageMetadataOptions {
   /** Numeric EXIF tag IDs to retain. Orientation and ICC profiles are retained by default.
-   * A number is matched in every EXIF directory, and location fields are numbered 0 to 31,
-   * so listing any of those can keep location.
+   * A plain list is matched in every EXIF directory, and location fields are numbered 0 to 31,
+   * so listing any of those there can keep location. A list per directory keeps a number only
+   * where it is listed, so `{ interop: [1, 2] }` keeps no location.
    */
-  readonly allowedExifTags?: readonly number[];
+  readonly allowedExifTags?: readonly number[] | Readonly<Partial<Record<ExifDirectory, readonly number[]>>>;
 }
 
 /** Opt-in `allowedExifTags` for when, with what camera and lens, and at what exposure a picture was taken.
@@ -44,7 +45,7 @@ function stripContainer(bytes: Buffer, scrub: Scrub): Buffer {
   return malformed();
 }
 
-function allowedTags(tags: readonly number[]): ReadonlySet<number> {
+function tagSet(tags: readonly number[]): ReadonlySet<number> {
   if (tags.length > 65_536) return malformed();
   const allowed = new Set<number>();
   for (const tag of tags) {
@@ -54,10 +55,20 @@ function allowedTags(tags: readonly number[]): ReadonlySet<number> {
   return allowed;
 }
 
+function allowedTags(tags: NonNullable<LosslessImageMetadataOptions['allowedExifTags']>): ExifAllowList {
+  if (Array.isArray(tags)) return tagSet(tags);
+  const lists = tags as Exclude<typeof tags, readonly number[]>;
+  const sets = {
+    image: tagSet(lists.image ?? []), exif: tagSet(lists.exif ?? []),
+    gps: tagSet(lists.gps ?? []), interop: tagSet(lists.interop ?? []),
+  };
+  return { has: (tag, directory) => sets[directory].has(tag) };
+}
+
 const unreported = (): void => {};
 
 /** Verify the entire container, including rewritten EXIF and zeroed TIFF gaps. */
-export function assertScrubbedContainer(bytes: Buffer, allow: ReadonlySet<number>): void {
+export function assertScrubbedContainer(bytes: Buffer, allow: ExifAllowList): void {
   if (!stripContainer(bytes, { allow, found: unreported }).equals(bytes)) {
     throw new ImageMetadataScrubError('leftover-metadata');
   }
@@ -79,9 +90,9 @@ export function findImageMetadataLeftovers(
   return leftovers;
 }
 
-/** Remove image metadata without re-encoding JPEG, classic TIFF, PNG, WebP or GIF.
+/** Remove image metadata without re-encoding JPEG, PNG, WebP or GIF. Classic TIFF is also supported.
  * Verifies the scrubbed container and checks that the image decodes before returning it.
- * Bytes after the end of the picture and any later EXIF block are removed, not refused.
+ * Bytes after the end of the picture and any later EXIF block are removed before verification.
  * @throws If the format is unsupported, its container is malformed, or the codec cannot decode it.
  */
 export async function stripImageMetadataLosslessly(

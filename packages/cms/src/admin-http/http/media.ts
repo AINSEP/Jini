@@ -2,6 +2,7 @@ import type { AdminMediaDto, AdminMediaListEnvelope } from "@jini-ai/core/contra
 
 import { documentContentType, documentDisplayFilename } from "../../media/document-types.js";
 import type { MediaRecord } from "../../media/types.js";
+import { readMediaFocalPoint } from "../../core/value-readers.js";
 import { safeMediaProvenance } from "../../media/provenance.js";
 
 /**
@@ -33,9 +34,11 @@ function optionalProvenance({ media }: { media: MediaRecord }, _optional: Record
 
 /** The DTO's optional recorded facts: description, safe origin and confirmed video codec (unknown
  * values are omitted, never guessed). @complexity O(origin length). */
-function optionalMediaFields({ media, contentType }: { media: MediaRecord; contentType: string | null }, _optional: Record<string, never> = {}): Pick<AdminMediaDto, 'description' | 'videoCodec' | 'provenance' | 'captions'> {
+function optionalMediaFields({ media, contentType }: { media: MediaRecord; contentType: string | null }, _optional: Record<string, never> = {}): Pick<AdminMediaDto, 'description' | 'videoCodec' | 'provenance' | 'captions' | 'focalPoint'> {
+  const focalPoint = readMediaFocalPoint(media.focalPoint);
   return {
     ...optionalProvenance({ media }),
+    ...(focalPoint ? { focalPoint } : {}),
     ...(media.kind !== "document" && contentType?.startsWith("video/") ? { captions: media.captions ?? null } : {}),
     ...(media.description === undefined ? {} : { description: media.description }),
     ...(media.source.videoCodec ? { videoCodec: media.source.videoCodec } : {}),

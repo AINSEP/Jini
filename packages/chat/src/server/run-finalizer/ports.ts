@@ -11,7 +11,9 @@ export interface RunDaemonRequest {
 
 /** The host owns endpoint selection, authentication and replay from event zero. */
 export interface RunDaemonClient {
-  openEvents(required: RunDaemonRequest, optional?: { signal?: AbortSignal }): Promise<Response>;
+  /** `afterCursor` is passed only when the finalizer's `resumeFromCursor` option is on: the client
+   * then asks for the frames after that position. */
+  openEvents(required: RunDaemonRequest, optional?: { signal?: AbortSignal; afterCursor?: string }): Promise<Response>;
   runStatus(required: RunDaemonRequest, optional?: { signal?: AbortSignal }): Promise<number | null>;
   launch?(required: DurableLaunch, optional: {}): Promise<void>;
   cancel?(required: RunDaemonRequest, optional: {}): Promise<void>;

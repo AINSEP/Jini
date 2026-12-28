@@ -1,3 +1,4 @@
+import { expandManifest } from '../../../../scripts/lib/exports-map.mjs';
 import { readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect, it } from 'vitest';
@@ -10,7 +11,7 @@ import { SqlWebhookDeliveryRepo, SqlWebhookSubscriptionRepo } from '../webhooks/
 
 it('declares each independent subpath with a runtime, source entry and legacy type resolution', () => {
   const root = new URL('../../', import.meta.url);
-  const manifest = JSON.parse(readFileSync(new URL('package.json', root), 'utf8'));
+  const manifest = expandManifest(JSON.parse(readFileSync(new URL('package.json', root), 'utf8')), new URL('package.json', root));
   const entries = {
     './media-providers': 'node',
     './media-providers/catalog': 'universal',

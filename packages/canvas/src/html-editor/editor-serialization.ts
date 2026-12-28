@@ -74,7 +74,9 @@ function serializeCleaned(editor: Editor): string {
  *    even the paths themselves) can silently address the wrong element instead of failing loudly, so
  *    this is checked first and unconditionally, regardless of what is or isn't in `dirty`. There is no
  *    path back to `false` once this flips — a later purely-textual edit still cannot trust offsets
- *    computed before the structural change, so the whole rest of the mount stays on the cleaned path.
+ *    computed before the structural change, so the whole rest of the mount stays off the path splice.
+ *    Use the initial section identities if available, falling back to the cleaned model export
+ *    when the original source and current model cannot be reconciled.
  *  - `dirty` is empty — `update` fired (a real content/style/attribute mutation happened) but no
  *    text-component edit was ever recorded for it. Nothing addressable means nothing spliceable.
  *  - any individual `spliceElementInner` call returns `null` — that path's element is no longer where
@@ -95,8 +97,12 @@ function serializeWithSplice(
   dirty: Map<string, DirtyTextEdit>,
   structuralChange: string | undefined,
   sourcePlan: PreparedEditorSource, sourceRanges: HtmlEditorSourceRangePort, report: Pick<Logger, 'warn'> | undefined,
+  structuralSource: (() => string | undefined) | undefined,
 ): string {
   if (structuralChange) {
+    const spliced = structuralSource?.();
+    // Source-aligned sections can be moved by identity without re-exporting their HTML.
+    if (spliced !== undefined) return spliced;
     // The first change's label comes from the host's editor events, so only its category is logged.
     warnFallback({ trigger: 'a block was added, moved, copied or deleted since mount' }, { report });
     return serializeCleaned(editor);
@@ -133,10 +139,10 @@ function serializeWithSplice(
 /** Existing text-splice/full-export owner, also usable without a rendered canvas in contract tests. */
 export function serializeEditorSource(
   { editor, html, edits, sourcePlan, sourceRanges }: { editor: Editor; html: string; edits: Map<string, DirtyTextEdit>; sourcePlan: PreparedEditorSource; sourceRanges: HtmlEditorSourceRangePort },
-  { structuralChange, report }: { structuralChange?: string | undefined; report?: Pick<Logger, 'warn'> | undefined } = {},
+  { structuralChange, report, structuralSource }: { structuralChange?: string | undefined; report?: Pick<Logger, 'warn'> | undefined; structuralSource?: (() => string | undefined) | undefined } = {},
 ): string {
   assertProtectedSourceMetadata({ editor }, {});
-  const result = serializeWithSplice(editor, html, edits, structuralChange, sourcePlan, sourceRanges, report);
+  const result = serializeWithSplice(editor, html, edits, structuralChange, sourcePlan, sourceRanges, report, structuralSource);
   if (result.includes(sourcePlan.markerAttribute)) throw new EditorSourceError();
   return result;
 }

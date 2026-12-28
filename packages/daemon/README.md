@@ -99,6 +99,13 @@ With `@jini-ai/server`, pass that loader as `featureOptions.terminal.loadSpawnPt
   the schedule: a scheduled run makes each one once without a card, and anything else still asks.
   The host forwards the job context's `actionGate` with `scheduled` and `spendGate` on the run's
   `RunRef` (through `resolveRunScope` for delegated tools), using the same instance for every call.
+- **Feed watch jobs** — Add `createFeedWatchHandler({ fetch })` to the routine service's
+  `handlers` and pass the host's authorized GET port. Create jobs with `kind: 'feed-watch'`,
+  `input: { url }`, and routine `delivery.notify: 'new-match'`. The handler reads JSON Feed
+  1 or 1.1 by default. Supply `parse` to normalize another format to stable item keys, titles,
+  and optional links. Feed order determines the first 200 distinct matches considered per
+  run. The routine store keeps the reported-key checkpoint, and the host delivery port
+  determines the channels and alert presentation.
 - **Run-orchestration helpers** (`run/`) — `runResultFromStatus`, `deriveRunErrorCode`,
   `decideSafeRunRetry`, `classifyProcessExitFailure`, `resumableFromProcessExit`, and the
   `SAFE_RUN_RETRY_STRATEGY`/backoff constants — product-neutral retry/failure classification.

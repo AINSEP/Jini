@@ -31,10 +31,13 @@ export class ReleaseExportRemovalError extends Error {
 }
 
 /** Compare npm's public entry names, not implementation paths or export conditions. */
-export function assertDocumentedExportRemovals({ name, published, candidate, changesets }: {
+export function assertDocumentedExportRemovals({ name, published, candidate, expanded, changesets }: {
   name: string; published: unknown; candidate: unknown; changesets: readonly string[];
+  /** The candidate with its patterns written out, when `candidate` is a compact map. */
+  expanded?: unknown;
 }): void {
-  const retained = new Set(publicSubpaths(candidate));
+  // A published compact map names patterns; a published explicit map names subpaths. Keep both.
+  const retained = new Set([...publicSubpaths(candidate), ...publicSubpaths(expanded)]);
   const removed = publicSubpaths(published).filter(path => !retained.has(path));
   if (removed.length === 0) return;
   const documented = documentedPaths({ name, changesets });

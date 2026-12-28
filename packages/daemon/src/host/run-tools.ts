@@ -3,7 +3,7 @@ import { ToolInputError, isReadOnlyTool, normalizeToolInput, type Principal, typ
 import { compactCommandDescription } from '@jini-ai/core/tool-command-validation';
 import { principalIsReadOnlyConstrained } from '../core/read-only-tools.js';
 import { createRoutingToolExecutor } from '../routing-tool-executor.js';
-import type { ExecutorExecute, ToolExecutor } from '../tool-executor-types.js';
+import type { ExecutorExecute, NestedReadScope, ToolExecutor } from '../tool-executor-types.js';
 import { needsAttendedApproval } from '../tool-executor-invocation.js';
 import { commandFailure } from '../tool-command-validation.js';
 import { snapshotToolDescriptors, type PreparedToolView } from '../tool-view.js';
@@ -94,12 +94,25 @@ async function executeUnclassified({ request, descriptor, localExecutor }: {
   return executeScoped({ ...request, args: approvedArgs });
 }
 
+function captureNestedReadScope({ registry, localIds, catalog }: {
+  registry: RunToolView['registry']; localIds: ReadonlySet<string>; catalog: RunToolCatalog | undefined;
+}): NestedReadScope {
+  return ({ toolId }) => {
+    // A local script must retain the parent run's published allowlist and live frontend availability.
+    if (!localIds.has(toolId) || !registry.has({ toolId }) || (catalog && !catalog.describe({ id: toolId }))) {
+      throw new ToolInputError({ message: 'This tool is unavailable in the script.' });
+    }
+    return catalog?.commandFor({ id: toolId });
+  };
+}
+
 function scopedExecutor(
   { entry, routed, registry, unclassified, catalog, localIds, localExecutor }: {
     entry: Entry; routed: ToolExecutor; registry: RunToolView['registry']; unclassified: ReadonlySet<string>;
     catalog: RunToolCatalog | undefined; localIds: ReadonlySet<string>; localExecutor: Required<unknown>['localExecutor'];
   }, _optional: Pad = {},
 ): ToolExecutor {
+  const nestedReadScope = captureNestedReadScope({ registry, localIds, catalog });
   return {
     resumeConfirmation: args => routed.resumeConfirmation(args),
     cancel: args => routed.cancel(args),
@@ -117,7 +130,9 @@ function scopedExecutor(
       if (args.run.unattended && needsAttendedApproval(descriptor)) {
         throw new ToolInputError({ message: 'Nobody is watching this run. Use this tool from a chat where someone can approve the action.' });
       }
-      const request = { args, options, routed, localIds, catalog, entry };
+      // Only this process can use the captured scope closure. Remote tools own their own executor.
+      const executionOptions = localIds.has(args.toolId) ? { ...options, nestedReadScope } : options;
+      const request = { args, options: executionOptions, routed, localIds, catalog, entry };
       // The local card comes before an unclassified call goes to its owning executor.
       return unclassified.has(args.toolId)
         ? executeUnclassified({ request, descriptor, localExecutor })

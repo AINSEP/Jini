@@ -62,6 +62,20 @@ describe('formatting across a section replacement', () => {
     expect(lost).not.toContain('1 table');
   });
 
+  it('deletes omitted tables when removeTables is set, keeping supplied ones and other sections', () => {
+    const table = (cell: string) => `<table><tbody><tr><td>${cell}</td></tr></tbody></table>`;
+    const html = `<h1>A</h1>${table('First')}<p>old</p><section>${table('Second')}</section><h1>B</h1>${table('Outside')}`;
+    const removed = run(html, replace('New text', { removeTables: true }));
+    expect(removed.html).not.toMatch(/First|Second/u);
+    expect(removed.html).toContain(`<p>New text</p>`);
+    expect(removed.html).toContain(`<h1>B</h1>${table('Outside')}`);
+    const supplied = run(html, replace(`New text\n\n${table('First')}`, { removeTables: true }));
+    expect(supplied.html.match(/<table>/gu)).toHaveLength(2);
+    expect(supplied.html).toContain(table('First'));
+    expect(supplied.html).not.toContain('Second');
+    expect(run(html, replace('New text', { removeTables: false })).html.match(/<table>/gu)).toHaveLength(3);
+  });
+
   it('keeps omitted tables alongside a supplied copy and leaves the next section alone', () => {
     const first = '<table><tbody><tr><td>First</td></tr></tbody></table>';
     const second = '<table><tbody><tr><td colspan="2"><strong>Second</strong></td></tr></tbody></table>';

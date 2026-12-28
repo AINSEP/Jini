@@ -8,7 +8,7 @@ export { diffCheckpoint } from './commands/checkpoint.js';
 export { arrangeBoard, saveBoardLayout, type BoardArrangement } from './commands/board.js';
 export type * from './contracts.js';
 export type {
-  BoardStorePort, CanvasCommit, CanvasElement, CanvasHtmlPort, CanvasLintChecks, CanvasLintPort, CanvasLintRequest, CanvasMeasurePort, CanvasMeasureRequest, CanvasOutputPort,
+  BoardStorePort, CanvasAuditViolation, CanvasCommit, CanvasElement, CanvasHtmlPort, CanvasLintChecks, CanvasLintPort, CanvasLintRequest, CanvasMeasurePort, CanvasMeasureRequest, CanvasOutputPort,
   CanvasRenderPort, CanvasSignal, CanvasSourceAnalysis, CanvasSourceAnalyzer, CanvasSourceAttribute, CanvasSourceNode,
   CanvasSourceProblem, CanvasSourceRange, CanvasStore, CanvasTurn, DesignCanvasDependencies,
 } from './ports.js';

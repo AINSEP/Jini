@@ -9,6 +9,7 @@ import { expect, it, vi } from 'vitest';
 import { createLocalNodeDaemon } from '../create-local-node-daemon.js';
 import { hostEgressPorts } from './fixtures/host-egress-ports.js';
 import { nodeOsPorts } from './fixtures/node-os-ports.js';
+import { readWaivedDeleteCard } from './fixtures/waived-delete-card.js';
 
 const agent = `
 const send = frame => console.log(JSON.stringify(frame));
@@ -35,6 +36,7 @@ it('reuses the local preset executor across builtin HTTP chat runs and exits aft
       return child;
     } }) },
     agentExecutor: {
+      readAgentBehavior: readWaivedDeleteCard,
       bindAgentRuntime: ({ runtime, binding = createAgentRuntimeBindings({ runtime }) }) => ({
         ...binding,
         defs: { ...binding.defs, ensureCapabilities: async () => {},

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
 import { ProviderRegistryError } from "@jini-ai/core/provider-registry";
-import { createEmailSenderRegistry, listEmailSources, prepareSenderEmail } from "../senders.js";
+import { createEmailSenderRegistry, listEmailAutomations, listEmailSources, prepareSenderEmail, prepareTriggeredSenderEmail } from "../senders.js";
 import {
   EmailSenderError,
   validateEmailSourceTemplate,
@@ -133,4 +133,23 @@ test("changed-template errors and unresolved render fields never produce a prepa
   await assert.rejects(prepareSenderEmail({ ...context, sender: f.sender, templates: f.templates }), /template version changed/);
   f.templates.render = async () => ({ subject: "Hello", html: "", text: "", missingFields: ["unexpected"] });
   await assert.rejects(prepareSenderEmail({ ...context, sender: f.sender, templates: f.templates }), refusal({ code: "missing_value" }));
+});
+
+test("the automation overview shows only authorized source metadata and readiness", async () => {
+  const { sender, source } = fixture();
+  const registry = createEmailSenderRegistry({ senders: [sender] });
+  const read = { ...context, registry };
+  assert.deepEqual(await listEmailAutomations(read), [{
+    senderId: "forms", sourceId: "contact", label: "Contact", eventName: "form.submission.received",
+    readiness: { ready: true, blockers: [] }, configured: true, enabled: true,
+  }]);
+  assert.deepEqual(await listEmailAutomations({ ...read, workspaceId: "other" }), []);
+  sender.describeSource = async () => ({ ...source, sourceId: "other" });
+  await assert.rejects(listEmailAutomations(read), refusal({ code: "ownership" }));
+});
+
+test("a pre-activation form event produces no job and never reads submission data", async () => {
+  const { sender, templates } = fixture();
+  sender.resolveEvent = async () => { throw new Error("pre-activation events must not resolve answers"); };
+  assert.equal(await prepareTriggeredSenderEmail({ ...context, sender, templates, submittedAt: "2026-10-22T20:59:59Z" }), null);
 });

@@ -1,8 +1,9 @@
 import { RosterLoadFailure } from "../RosterLoadFailure.js";
+import { MemberInvitation } from "../../shared/MemberInvitation.js";
 import { RowMenu, ConfirmDialog } from "../kit.js";
 import { agentHandle, buildAgentListHandles } from "@jini-ai/core/agent-handles";
 import type { AdminMember } from "@jini-ai/core/contracts/site/user-management-react";
-import { memberRowMenuItems, type RowActionState } from "./rules.js";
+import { describeMembersError, memberRowMenuItems, type RowActionState } from "./rules.js";
 import type { MembersController, MembersDependencies, MembersOptions } from "./hooks/use-members.hooks.js";
 import type { ReactNode } from "react";
 
@@ -30,6 +31,8 @@ export interface MembersProps extends MembersDependencies, MembersOptions {
   /** The host binds the members controller (the package's `useMembers`, or its own); the screen
    *  has no default hook and never imports one. */
   useMembersHook: (required: MembersDependencies, optional?: MembersOptions) => MembersController;
+  /** Hosts with read-only roster access can hide the invitation action. */
+  canInvite?: boolean;
   /** Host terminology is copy, not a second members lifecycle. */
   description?: string | undefined;
   emptyDescription?: string | undefined;
@@ -259,6 +262,8 @@ export function Members(props: MembersProps) {
   return (
     <div className="page">
       {renderMembersHeader({ t, description })}
+      {props.canInvite === false ? null : <MemberInvitation key={queryScope} send={input => port.requestMemberMagicLink(input)}
+        describeError={input => describeMembersError({ ...input, translate: t })} t={t} />}
       {renderMembersRoster({ controller, members, memberMenuBases, emptyDescription, renderServerLabel })}
       {renderMembersPager(controller)}
       {renderMemberDisableDialog(controller)}

@@ -236,3 +236,31 @@ test("search reports a plugin off for the run's scope, and every plugin off when
   await expect(enabledFor('broken')).resolves.toEqual([['notes', false], ['weather', false]]);
   expect(warn).toHaveBeenCalledTimes(1);
 });
+
+test('adds host-visible summaries only to enabled installed plugins after authorization', async () => {
+  const candidate = { pluginId: 'weather', enabled: true, keywords: [], skills: [], mcpServerIds: [] };
+  const skill = { name: 'Radar', summary: 'Read a radar chart' };
+  const extraSkills = vi.fn(async () => new Map([
+    ['weather', [skill]], ['disabled', [skill]], ['missing', [skill]],
+  ]));
+  const deny = new Error('denied');
+  const rankInstalledAgentPlugins: AgentPluginHostToolPorts['lifecycle']['rankInstalledAgentPlugins'] = ({ candidates }) => {
+    expect(candidates.map(item => [item.pluginId, item.skills])).toEqual([['weather', [skill]], ['disabled', []]]);
+    return [{ ...candidates[0]!, score: 1 }];
+  };
+  const [registration] = buildAgentPluginSearchRegistrations({ workspaceId: 'workspace-a', ports: {
+    permissions: { use: 'workspace.plugins.use' }, lifecycle: { rankInstalledAgentPlugins },
+  }, requirePermission: async ({ principalId }) => { if (principalId === 'denied') throw deny; } }, {
+    list: async () => [candidate, { ...candidate, pluginId: 'disabled', enabled: false }], extraSkills,
+  });
+  const signal = new AbortController().signal;
+  const context = { executionId: 'host-search', run: { id: 'run-1' }, input: { query: 'radar' }, signal };
+  await expect(registration!.handler({ ...context, principal: { id: 'denied' } })).rejects.toThrow(deny);
+  expect(extraSkills).not.toHaveBeenCalled();
+  await expect(registration!.handler({ ...context, principal: { id: 'allowed' } })).resolves.toMatchObject({
+    matches: [{ pluginId: 'weather' }], totalInstalled: 2,
+  });
+  expect(extraSkills).toHaveBeenCalledExactlyOnceWith({
+    workspaceId: 'workspace-a', principalId: 'allowed', pluginScope: undefined,
+  }, { signal });
+});

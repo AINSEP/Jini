@@ -5,7 +5,6 @@ import {
   ContentTypeNotActiveError,
   EntryFieldValidationError,
   EntrySlugConflictError,
-  EntrySlugRequiredError,
   ForbiddenError,
 } from "../errors.js";
 import type { EntryRevisionInput } from "../write-service.js";
@@ -239,16 +238,39 @@ test("a non-delegated create writes null delegation columns on its revision, not
   assert.strictEqual(revision.delegatedById, null);
 });
 
-test("an empty slug is rejected before anything is written", async () => {
+test("a blank slug is still accepted, as hosts that never ask for one rely on", async () => {
   const entryRepo = fakeEntryRepo();
   const contentTypeRepo = fakeContentTypeRepo(activeContentType());
 
   const result = await createEntry({
     deps: { entryRepo, contentTypeRepo, clock, ids, authorize: alwaysAllow, outbox },
-    input: { workspaceId: "ws-1", actorId: "user-1", actor: { id: "user-1", kind: "user" }, type: "recipe", slug: "  ", title: "No slug", fieldsJson: { ext: { site: {} } } },
+    input: { workspaceId: "ws-1", actorId: "user-1", actor: { id: "user-1", kind: "user" }, type: "recipe", slug: "", title: "No slug", fieldsJson: { ext: { site: {} } } },
   });
 
-  assert.equal(result.ok, false);
-  if (!result.ok) assert.ok(result.error instanceof EntrySlugRequiredError);
-  assert.equal(entryRepo.rows.length, 0);
+  assert.equal(result.ok, true);
+  assert.deepEqual(entryRepo.rows.map((row) => row.slug), [""]);
+});
+
+test("a host policy refusal leaves no entry, revision or event", async () => {
+  const entryRepo = fakeEntryRepo();
+  const refusal = new ForbiddenError({ message: "Field is read-only for this principal" });
+  const result = await createEntry({
+    deps: {
+      entryRepo, contentTypeRepo: fakeContentTypeRepo(activeContentType()), clock, ids, authorize: alwaysAllow,
+      outbox: { enqueue: async (event) => { entryRepo.events.push(event); } },
+      beforeWrite: async ({ current, proposed, operation, principalId }) => {
+        assert.equal(current, null);
+        assert.equal(operation, "create");
+        assert.equal(principalId, "user-1");
+        assert.equal(proposed.workspaceId, "ws-1");
+        return refusal;
+      },
+    },
+    input: { workspaceId: "ws-1", actorId: "user-1", actor: { id: "user-1", kind: "user" },
+      type: "recipe", slug: "chili", title: "Chili", fieldsJson: { ext: { site: {} } } },
+  });
+  assert.deepEqual(result, { ok: false, error: refusal });
+  assert.deepEqual(entryRepo.rows, []);
+  assert.deepEqual(entryRepo.revisions, []);
+  assert.deepEqual(entryRepo.events, []);
 });

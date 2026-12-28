@@ -147,6 +147,7 @@ export * from './routines/occurrences.js';
 export * from './routines/cron.js';
 export * from './routines/scheduler.js';
 export * from './routines/handlers.js';
+export * from './routines/feed-watch.js';
 export * from './routines/spending.js';
 export { createRoutineActionGate, type RoutineToolContentPolicies } from './routines/action-gate.js';
 export * from './routines/routine-errors.js';
@@ -171,3 +172,4 @@ export * from './run-tool-consent.js';
 export * from './legacy-data-migration.js';
 
 export * from './delegated-result-correlation.js';
+export { createCodeModeRegistration, type CodeModeOptions } from './code-mode.js';

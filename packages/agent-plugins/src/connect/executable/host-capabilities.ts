@@ -23,6 +23,7 @@
  * Nothing here names a provider.
  */
 import type { AgentPluginHttpOptions, AgentPluginToolCapabilities, AgentPluginToolCapabilitiesPort } from '../../lifecycle/tools/capabilities.js';
+import { bindHttpUpload, type AgentPluginUploadFiles } from "./http-upload.js";
 import type { HttpClientPort } from '@jini-ai/core/primitives';
 
 import type { AgentPluginConnectionAccess, AgentPluginArtifactWriter, AgentPluginRateLimiter, AgentPluginStateReaderFor, AgentPluginApiOriginsFor, FrozenConnectionAccounts } from './ports.js';
@@ -119,19 +120,26 @@ export function createAgentPluginToolCapabilities(
     readonly connections: AgentPluginConnectionAccess; readonly http: HttpClientPort; readonly limiter: AgentPluginRateLimiter;
     readonly frozen: FrozenConnectionAccounts; readonly state: AgentPluginStateReaderFor; readonly apiOrigins: AgentPluginApiOriginsFor;
   },
-  optional: { readonly artifacts?: AgentPluginArtifactWriter } = {},
+  optional: { readonly artifacts?: AgentPluginArtifactWriter; readonly uploadFiles?: AgentPluginUploadFiles } = {},
 ): AgentPluginToolCapabilitiesPort {
   const { connections, limiter, frozen, state, apiOrigins } = required;
-  const writer = optional.artifacts;
-  return ({ pluginId, workspaceId, signal }): AgentPluginToolCapabilities => ({
-    connections: { async getAccessToken({ connectionRef }) {
-      return connections.getAccessToken({ workspaceId, pluginId, connectionRef }, confirmedTokenOptions({ frozen, signal, connectionRef }));
-    } },
-    http: declaredOriginsHttp(required.http, () => apiOrigins({ workspaceId, pluginId }), signal),
-    // NUL cannot appear in a workspace or plugin id, so one plugin's key can never name another's budget.
-    limiter: { check: ({ key }) => limiter.check({ key: `${workspaceId}\u0000${pluginId}\u0000${key}` }) },
-    ...(writer === undefined ? {} : { artifacts: { write: (input) => writer.write({ ...input, workspaceId, pluginId }) } }),
-    // A fresh object with `get` alone: whatever the store exposes, a tool can never write through it.
-    state: { get: (input) => state({ workspaceId, pluginId }).get(input) },
-  });
+  const { artifacts: writer, uploadFiles } = optional;
+  return scope => {
+    const { pluginId, workspaceId, signal, effect } = scope;
+    const origins = () => apiOrigins({ workspaceId, pluginId });
+    // An upload creates remote state. Only tool registrations declared as writes get this port.
+    const upload = uploadFiles && (effect === 'write' || effect === 'destructive')
+      ? { upload: bindHttpUpload({ http: required.http, files: uploadFiles, scope, apiOrigins: origins }) } : {};
+    return {
+      connections: { async getAccessToken({ connectionRef }) {
+        return connections.getAccessToken({ workspaceId, pluginId, connectionRef }, confirmedTokenOptions({ frozen, signal, connectionRef }));
+      } },
+      http: { ...declaredOriginsHttp(required.http, origins, signal), ...upload },
+      // NUL cannot appear in a workspace or plugin id, so one plugin's key can never name another's budget.
+      limiter: { check: ({ key }) => limiter.check({ key: `${workspaceId}\u0000${pluginId}\u0000${key}` }) },
+      ...(writer === undefined ? {} : { artifacts: { write: (input) => writer.write({ ...input, workspaceId, pluginId }) } }),
+      // A fresh object with `get` alone: whatever the store exposes, a tool can never write through it.
+      state: { get: (input) => state({ workspaceId, pluginId }).get(input) },
+    };
+  };
 }

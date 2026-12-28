@@ -137,3 +137,19 @@ management tool bindings as well so their list shows the same failure.
 For a host-owned list, include the same field on its enabled rows. Bind
 `runtime.onPluginUninstalled` to the uninstall route and tool, or call it
 after a successful uninstall in a host-owned route.
+
+
+### Tier-2 process isolation on Linux
+
+A host can supply `createLinuxTier2CallRunner` from `@jini-ai/plugins/host/worker` as its
+`tier2CallRunner`. The runner requires Bubblewrap with user namespaces, Node 24, and a dedicated
+directory with a compiled JavaScript host entry and its dependencies. In that entry, call
+`serveTier2ProcessCall` with the host SDK binding and resolver. Use a synchronous SDK resolver
+compatible with the Node permission model. A dynamically linked Node executable also needs its
+individual system libraries configured as read-only mounts.
+
+Each call gets read-only code mounts, no inherited environment, separate namespaces, a timeout, and
+a bounded JSON request and response. Use plain JSON data in the entry envelope. Stage only the code
+and dependencies needed for a call in the mounted runtime and plugin directories. The host provides
+process-level memory quotas if its workload needs a total memory cap. A launcher failure rejects the
+call. Site-folder Tier-2 admission remains disabled.

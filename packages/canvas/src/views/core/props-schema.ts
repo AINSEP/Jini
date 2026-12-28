@@ -1,7 +1,7 @@
 import type { z } from 'zod/v3';
-import { zodToJsonSchema } from 'zod-to-json-schema';
 import { canvasChildSlot } from './child-slots.js';
 import type { CanvasCatalog, CanvasDocument, CanvasNode } from './document.js';
+import { propsJsonSchema } from './json-schema.js';
 
 export interface CanvasPropsSchema {
   /** JSON Schema of the component's props. */
@@ -19,8 +19,8 @@ export interface CanvasPropsProblem {
 export function canvasPropsSchema({ catalog, component }: { catalog: CanvasCatalog; component: string }): CanvasPropsSchema | undefined {
   const spec = catalog.runtime.components.get(component);
   if (!spec) return undefined;
-  // Both the protocol base and host manifests supply Zod v3 schemas to the injected builder.
-  const schema = zodToJsonSchema(spec.propsSchema as z.ZodTypeAny) as Record<string, unknown>;
+  // The protocol base supplies Zod 3 schemas; host manifests may supply either major to the injected builder.
+  const schema = propsJsonSchema({ schema: spec.propsSchema });
   return { schema, hidden: canvasChildSlot({ catalog, component })?.keys ?? [] };
 }
 
@@ -34,6 +34,7 @@ export function canvasPropsProblems({ catalog, document, node, props }: {
   const children = (node.children ?? []).flatMap(id => document.nodes.filter(item => item.id === id));
   const result = spec.propsSchema.safeParse({ ...props, ...slot?.encode(children) });
   if (result.success) return [];
+  // Both majors report `path`, `message` and `code` on every issue.
   const issues = (result.error as z.ZodError).issues;
   return issues.filter(issue => !slot?.keys.includes(String(issue.path[0])))
     .map(({ path, message, code }) => ({ path, message, code }));
