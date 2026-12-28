@@ -80,12 +80,12 @@ function downloadRows(columns: string[], rows: Row[]): void {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-/** Receives the same redacted text as the expanded tool output. */
-export function ToolResultTable({ text, downloadLabel, partialDownloadLabel, previewLabel, detailsLabel }: {
-  text: string; downloadLabel: string; partialDownloadLabel: string; previewLabel: string; detailsLabel: string;
+/** `text` is the redacted JSON to parse; `readableText` is the same result as the person reads it. */
+export function ToolResultTable({ text, readableText, downloadLabel, partialDownloadLabel, previewLabel, detailsLabel }: {
+  text: string; readableText: string; downloadLabel: string; partialDownloadLabel: string; previewLabel: string; detailsLabel: string;
 }) {
   const result = readTable(text);
-  if (!result) return <pre className="op-output">{text}</pre>;
+  if (!result) return <pre className="op-output">{readableText}</pre>;
   const { rows, columns, wrapped, partial } = result;
   return (
     <div className="op-output">
@@ -102,7 +102,7 @@ export function ToolResultTable({ text, downloadLabel, partialDownloadLabel, pre
       </div>
       <button type="button" onClick={() => downloadRows(columns, rows)}>{partial ? partialDownloadLabel : downloadLabel}</button>
       {/* Wrapped results can include counts, cursors, and other details beyond the rows. */}
-      {wrapped ? <details><summary>{detailsLabel}</summary><pre>{text}</pre></details> : null}
+      {wrapped ? <details><summary>{detailsLabel}</summary><pre>{readableText}</pre></details> : null}
     </div>
   );
 }

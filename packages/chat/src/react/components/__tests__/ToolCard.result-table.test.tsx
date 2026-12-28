@@ -62,6 +62,12 @@ describe('tool result table', () => {
     expect(table.getAllByRole('cell').map((cell) => cell.textContent)).toEqual(['true', '0', '', 'second']);
   });
 
+  it('keeps the table when a cell makes the readable form differ from JSON', () => {
+    const view = expandResult(JSON.stringify({ rows: [{ Note: 'say "hi"\nthen go' }], truncated: false }));
+    expect(within(view.getByRole('table')).getByRole('cell').textContent).toBe('say "hi"\nthen go');
+    expect(view.getByText('Result details').parentElement?.querySelector('pre')?.textContent).toBe('rows:\n  -\n    Note:\n      say "hi"\n      then go\ntruncated: false');
+  });
+
   it('links explicit host file references and ignores other targets', () => {
     const view = expandResult(JSON.stringify({ files: [
       { name: 'Report.pdf', url: '/downloads/report.pdf' },
