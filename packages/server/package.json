@@ -164,7 +164,7 @@
     "better-sqlite3": "^13.0.0",
     "express": "^4.21.0 || ^5.0.0",
     "@jini-ai/mcp": "workspace:^",
-    "@jini-ai/ui": "workspace:^"
+    "@jini-ai/ui": "^0.7.61"
   },
   "sideEffects": false,
   "peerDependenciesMeta": {
