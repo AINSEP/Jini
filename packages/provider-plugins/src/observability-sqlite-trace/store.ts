@@ -11,11 +11,12 @@ import { orFallback, orFallbackSync } from '@jini-ai/core/errors/idioms';
 import { mintToolErrorId } from '@jini-ai/core/errors/error-id';
 import { UNAVAILABLE_ERROR_ID } from '@jini-ai/core/errors/reporter';
 import { serializeTraceAccess } from './contract.js';
-import type { AiContentCapture, AiTraceEvent, AiTracePayloadSizes } from '@jini-ai/core/contracts/ai-trace';
+import type { AiContentCapture, AiTraceEvent, AiTracePayloadSizes, AiTraceRunFinished } from '@jini-ai/core/contracts/ai-trace';
 import type { TraceClearRequest, TraceClearResult } from '@jini-ai/core/contracts/observability';
 import type { ErrorOrigin, FatalCrashReporter, ObservabilitySignalSink } from '@jini-ai/core/contracts/observability-module';
 import type { OpenSqliteTraceDatabase, ResourceSampleRecord, SqliteTraceDatabase, SqliteTraceTags, SpanEnd, SpanStart, TraceErrorRecord } from './contract.js';
-import { aiTraceStatement, fillRunInput, fillRunModel, turnPayloadStatement, type AiTraceRowSettings } from './ai-trace-rows.js';
+import { aiTraceStatement, fillRunInput, fillRunModel, interruptedRunUpdate, turnPayloadStatement, type AiTraceRowSettings } from './ai-trace-rows.js';
+import { maskStatement } from './evidence-masking.js';
 import { toolFailureStatements } from './tool-failure-rows.js';
 import { incidentIdOf, runFailureStatements } from './run-failure-rows.js';
 import { resourceSampleStatement, spanDiscardStatement, spanEndStatement, spanStartStatement } from './observability-rows.js';
@@ -51,6 +52,7 @@ export interface SqliteTraceStore {
   readonly signals?: ObservabilitySignalSink;
   readonly productAnalytics: ReturnType<typeof createLocalProductAnalytics>;
   recordAiTrace(required: { readonly event: AiTraceEvent }): void;
+  finishInterrupted?(event: AiTraceRunFinished): void;
   turnStarted(required: { readonly traceId: string; readonly turnId: string }): void;
   recordSpan(required: SpanStart): void;
   finishSpan(required: SpanEnd): void;
@@ -335,13 +337,30 @@ function spanPorts({ queue, settings, ids, admit, evidence }: {
   };
 }
 
+async function closeInterruptedTrace(db: SqliteTraceDatabase, cache: TraceOwners, input: {
+  event: AiTraceRunFinished; settings: AiRecording['settings']; evidence: AiRecording['evidence'];
+}): Promise<void> {
+  const { event, settings, evidence } = input;
+  const rule = await evidence.rule(db, cache, event.traceId);
+  const row = interruptedRunUpdate({ event, settings });
+  // The guarded UPDATE proves that this boot closed an existing trace.
+  const changed = await db.run(maskStatement(row, rule));
+  if (changed > 0) await saveRunFailure(db, cache, input);
+}
+
 /** The store's AI-run half: events, turn starts and the payload sizes reported for a turn. */
 function aiRecordingPorts({ queue, settings, sampler, ids, admit, report, evidence }: AiRecording & {
   ids: ReturnType<typeof createTraceIdentifiers>; admit: ReturnType<typeof admitIdentifiers>; report: FailureReporter;
-}): Pick<LocalTraceStore, 'recordAiTrace' | 'recordAiFailure' | 'turnStarted' | 'recordTurnPayload'> {
+}): Pick<LocalTraceStore, 'recordAiTrace' | 'recordAiFailure' | 'finishInterrupted' | 'turnStarted' | 'recordTurnPayload'> {
   const recordEvent = admit(ids.event, aiEventRecorder({ queue, settings, sampler, evidence }));
   return {
     recordAiTrace: ({ event }) => recordEvent(event),
+    finishInterrupted: admit(ids.event, event => {
+      // Ignore terminal notifications that are not proven restart failures.
+      if (event.kind === 'run_finished' && event.error?.code === 'RUN_INTERRUPTED') {
+        queue.writeRecord((db, cache) => closeInterruptedTrace(db, cache, { event, settings, evidence }), true);
+      }
+    }),
     recordAiFailure: admit(ids.event, event => {
       if (event.kind === 'run_finished' && event.outcome === 'failed') {
         queue.writeRecord((db, cache) => saveRunFailure(db, cache, { event, settings, evidence }), true);

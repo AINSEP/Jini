@@ -5,13 +5,12 @@ import type {
   FederatedCallConfirmerOptions, FederatedCallConfirmerRequired,
   FederatedCardOffers, FederatedConfirmationContext, FederatedConfirmationSpec, FederatedConfirmCallInput,
 } from "./ports.js";
+import { isFoldableText, VERY_LARGE_LENGTH } from "./argument-code.js";
 import { approvalContext, cardOffers, isRemembered, rememberApproval } from "./remembered-approval.js";
-
-const INLINE_ARGUMENT_MAX_LENGTH = 60;
 
 function argumentDetail(name: string, value: unknown): FederatedConfirmationSpec["details"][number] {
   if (typeof value === "string") {
-    return value.length > INLINE_ARGUMENT_MAX_LENGTH || value.includes("\n") ? { label: name, value, format: "code" } : { label: name, value };
+    return isFoldableText({ name, value }) ? { label: name, value, format: "code" } : { label: name, value };
   }
   if (value === null || typeof value === "number" || typeof value === "boolean") return { label: name, value: String(value) };
   return { label: name, value: JSON.stringify(value, null, 2) ?? String(value), format: "code" };
@@ -21,10 +20,22 @@ type ArgumentRow = FederatedConfirmationSpec["details"][number];
 
 function siblingRows(path: string, value: unknown): ArgumentRow[] {
   // Structured code rows are collapsed by the card renderer. Open each sibling's values.
+  if (typeof value === "string") return [argumentDetail(path, value)];
   if (value === null || typeof value !== "object") return [{ label: path, value: String(value) }];
   const children = Object.entries(value);
   if (!children.length) return [argumentDetail(path, value)];
   return children.flatMap(([key, item]) => siblingRows(path + "." + key, item));
+}
+
+function holdsText(value: unknown): boolean {
+  if (typeof value === "string") return true;
+  return value !== null && typeof value === "object" && Object.values(value).some(holdsText);
+}
+
+// A structured value folds as one JSON block, which would hide any prose inside it.
+function valueRows(name: string, value: unknown): ArgumentRow[] {
+  const open = typeof value !== "string" && holdsText(value) && JSON.stringify(value).length <= VERY_LARGE_LENGTH;
+  return open ? siblingRows(name, value) : [argumentDetail(name, value)];
 }
 
 // Expand groups containing routing or message fields and keep their other arguments visible.
@@ -42,7 +53,7 @@ function messageRows(path: string, value: unknown): ArgumentRow[] | undefined {
 
 function argumentDetails(args: Readonly<Record<string, unknown>>, messages: FederationMessages) {
   const shown = redactApprovalInput({ value: args, locale: "en" }) as Record<string, unknown>;
-  const rows = Object.entries(shown).flatMap(([name, value]) => messageRows(name, value) ?? [argumentDetail(name, value)]);
+  const rows = Object.entries(shown).flatMap(([name, value]) => messageRows(name, value) ?? valueRows(name, value));
   const disclosure = { label: messages.argumentsLabel, details: [{ label: messages.argumentsLabel, value: shown }] };
   return { rows, disclosure };
 }
