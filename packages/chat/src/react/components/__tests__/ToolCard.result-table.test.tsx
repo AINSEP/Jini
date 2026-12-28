@@ -1,0 +1,69 @@
+import { fireEvent, render, within } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { ToolCard } from '../ToolCard.js';
+
+function expandResult(content: string) {
+  const view = render(
+    <ToolCard use={{ kind: 'tool_use', id: 'call', name: 'list_records', input: {} }}
+      result={{ kind: 'tool_result', toolUseId: 'call', content }} runStreaming={false} runSucceeded />,
+  );
+  const panel = view.container.querySelector<HTMLButtonElement>('button[aria-expanded="false"]')!;
+  fireEvent.click(panel);
+  return within(view.container);
+}
+
+describe('tool result table', () => {
+  it('shows the shared columns and exports every row as spreadsheet-safe CSV', async () => {
+    vi.useFakeTimers();
+    const createObjectURL = vi.fn<(blob: Blob) => string>(() => 'blob:table');
+    const revokeObjectURL = vi.fn();
+    const NativeURL = URL;
+    vi.stubGlobal('URL', class extends NativeURL {
+      static override createObjectURL = createObjectURL;
+      static override revokeObjectURL = revokeObjectURL;
+    });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      expect(this.download).toBe('tool-result.csv');
+    });
+    try {
+      const rows = [{ Label: '=1+1', Count: -2 }, ...Array.from({ length: 50 }, (_, i) => ({ Label: `Row ${i}` }))];
+      const view = expandResult(JSON.stringify(rows));
+      const table = within(view.getByRole('table'));
+      expect(table.getAllByRole('columnheader').map((column) => column.textContent)).toEqual(['Label', 'Count']);
+      expect(table.getAllByRole('row')).toHaveLength(51);
+      fireEvent.click(view.getByRole('button', { name: 'Download CSV' }));
+      expect(click).toHaveBeenCalledOnce();
+      const reader = new FileReader();
+      const csv = await new Promise((resolve, reject) => {
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(reader.error);
+        reader.readAsText(createObjectURL.mock.calls[0]![0]);
+      });
+      expect(csv).toBe(['"Label","Count"', '"\'=1+1","-2"', ...Array.from({ length: 50 }, (_, i) => `"Row ${i}",""`), ''].join('\r\n'));
+      vi.runAllTimers();
+      expect(revokeObjectURL).toHaveBeenCalledWith('blob:table');
+    } finally {
+      click.mockRestore();
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
+  });
+
+  it('links explicit host file references and ignores other targets', () => {
+    const view = expandResult(JSON.stringify({ files: [
+      { name: 'Report.pdf', url: '/downloads/report.pdf' },
+      { name: 'External.pdf', url: '//example.test/report.pdf' },
+      { name: 'External.docx', url: '/\\example.test/report.docx' },
+    ] }));
+    const link = view.getByRole('link', { name: 'Report.pdf' });
+    expect(link.getAttribute('href')).toBe('/downloads/report.pdf');
+    expect(link.getAttribute('download')).toBe('Report.pdf');
+    expect(view.getAllByRole('link')).toHaveLength(1);
+  });
+
+  it('keeps nested output readable as JSON', () => {
+    const view = expandResult('[{"nested":{"value":1}}]');
+    expect(view.queryByRole('table')).toBeNull();
+    expect(view.getByText(/"value": 1/u)).toBeTruthy();
+  });
+});

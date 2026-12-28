@@ -31,6 +31,8 @@ import { isDeclinedResultContent } from './declined-result.js';
 import type { ToolRendererRegistry } from '../tool-renderer-registry.js';
 import { Icon } from './Icon.js';
 import { SAFE_LINK_HREF } from './Markdown.js';
+import { ToolResultFiles } from './ToolResultFiles.js';
+import { ToolResultTable } from './ToolResultTable.js';
 import { TodoCard } from './TodoCard.js';
 import { targetAtOffset, toolRowTarget, readableFailure } from './ToolCard.rules.js';
 import { delegatedCall, toolPresentation } from '../../core/tool-presentation.js';
@@ -503,7 +505,7 @@ function ToolCallDetail({ input, result, runStreaming, runSucceeded, children, u
   return (
     <div className="jini-op-card-detail">
       {detail.inputText !== null ? <pre className="jini-op-command jini-op-input">{detail.inputText}</pre> : null}
-      {detail.outputText !== null ? <ToolOutput text={detail.outputText} failed={result?.isError === true} t={t} /> : null}
+      {detail.outputText !== null ? <ToolOutput text={detail.outputText} failed={result?.isError === true} tabular={result?.outcome !== 'unknown'} t={t} /> : null}
       {detail.noteKey !== null ? <p className="jini-op-detail-note">{t(detail.noteKey)}</p> : null}
       {children}
     </div>
@@ -634,8 +636,14 @@ function ToolResultImageFigure({ block }: { block: ToolResultImage }) {
 }
 
 /** A call's output. A failed one says so in words and in colour, not only on the head's badge. */
-function ToolOutput({ text, failed, t }: { text: string; failed: boolean; t: ReturnType<typeof useT> }) {
-  if (!failed) return <pre className="op-output">{text}</pre>;
+function ToolOutput({ text, failed, tabular = false, t }: { text: string; failed: boolean; tabular?: boolean; t: ReturnType<typeof useT> }) {
+  // An uncertain outcome may carry diagnostics instead of a confirmed result.
+  if (!failed) return tabular
+    ? <>
+      <ToolResultFiles text={text} label={t('Download files')} />
+      <ToolResultTable text={text} downloadLabel={t('Download CSV')} previewLabel={t('First 50 rows')} />
+    </>
+    : <pre className="op-output">{text}</pre>;
   return (
     <>
       <span className="jini-op-error-caption">{t('Error')}</span>
