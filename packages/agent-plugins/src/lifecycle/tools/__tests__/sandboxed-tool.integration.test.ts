@@ -1,5 +1,7 @@
 import { expect, test, vi } from 'vitest';
 import { createHarness, fakeCapabilities, installPlugin, toolsFile, TOOLS_FILENAME, withWorkspace } from './support.js';
+import type { TrustedPluginPackage } from '../../trusted-plugin-files.js';
+import { loadSandboxedReadTool } from '../sandboxed-tool.js';
 
 const module = 'tools/preferences.tool.js';
 const pluginId = 'fixture-preferences';
@@ -54,4 +56,14 @@ test('does not register a sandbox script declared as a mutation', async () => {
     ]);
     expect(harness.tools.has({ toolId })).toBe(false);
   });
+});
+
+test('refuses a sandboxed script when the host supplies no script runner', async () => {
+  const readPageText = vi.fn(async () => 'return null;');
+  const plugin = { pluginId, readPageText } as unknown as TrustedPluginPackage;
+  const descriptor = { name: step.name, description: step.description, effect: 'read' as const, module, inputSchema: { type: 'object' as const } };
+  expect(await loadSandboxedReadTool({ plugin, descriptor })).toBe(
+    "agent tool 'preferences' from 'fixture-preferences' was not loaded: the host has not supplied a sandbox script runner",
+  );
+  expect(readPageText).not.toHaveBeenCalled();
 });

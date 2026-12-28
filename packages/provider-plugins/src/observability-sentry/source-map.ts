@@ -1,6 +1,6 @@
 import type { MonitoringSourceMap, MonitoringSourceMapAdapter } from '@jini-ai/core/contracts/observability-module';
 
-const WEB_PATH_SEGMENTS = new Set(['.', '..']);
+const WEB_PATH_SEGMENTS: ReadonlySet<string> = new Set(['.', '..']);
 
 interface SentrySourceMapOptions {
   readonly origin: string;

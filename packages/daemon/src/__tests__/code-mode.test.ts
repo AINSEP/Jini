@@ -1,6 +1,7 @@
 import { createToolRegistry, ToolInputError, type ToolPolicy, type ToolRegistration } from '@jini-ai/core';
 import { expect, test, vi } from 'vitest';
 import { createCodeModeRegistration } from '../code-mode.js';
+import { runToolScript } from '@jini-ai/sandbox/tool-script';
 import { createToolExecutor } from '../tool-executor.js';
 import type { NestedReadScope } from '../tool-executor-types.js';
 
@@ -11,7 +12,7 @@ const run = { id: 'chat' };
 function createHarness(children: readonly ToolRegistration[], allowedToolIds = children.map(({ descriptor }) => descriptor.id)) {
   const registry = createToolRegistry({});
   for (const child of children) registry.register(child);
-  registry.register(createCodeModeRegistration({ allowedToolIds, policy }));
+  registry.register(createCodeModeRegistration({ allowedToolIds, policy, runScript: runToolScript }));
   const executor = createToolExecutor({ registry });
   return (source: string, nestedReadScope?: NestedReadScope) =>
     executor.execute({ toolId: 'assistant.code', principal, run, input: { source } }, { nestedReadScope });

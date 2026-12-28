@@ -60,7 +60,7 @@ export type { BundledAgentPluginDigests, SeededBundledAgentPluginDigest, Install
 export type { PackedAgentPluginArchive, PackAgentPluginDirectoryOptional } from './bundled-source-archive.js';
 export type { InstallAgentPluginRequired, InstallAgentPluginOptional } from './install.js';
 export type { AgentPluginInstallErrorCode } from '../core/install-errors.js';
-export type { AgentPluginIntegrity, InstallAgentPluginFromUrlRequired, InstallAgentPluginFromUrlOptional, InstalledAgentPluginFromUrl } from './install-from-url.js';
+export type { AgentPluginIntegrity, AgentPluginReleaseAdmitter, InstallAgentPluginFromUrlRequired, InstallAgentPluginFromUrlOptional, InstalledAgentPluginFromUrl } from './install-from-url.js';
 export type { AgentPluginDeliveryMode, AgentPluginSkillRequest, ResolveAgentPluginRefsResult } from './resolve-agent-plugin-refs.js';
 export type { StagedTree } from './uninstall.js';
 export type { TrustedPluginPackage, TrustedPluginPackagesQuery, TrustedPluginVerdict } from './trusted-plugin-files.js';

@@ -5,6 +5,7 @@
  */
 export { parseAgentPluginToolsFile, type AgentPluginToolDescriptor, type AgentPluginToolEffect } from './manifest.js';
 export { defineAgentPluginToolContribution, type AgentPluginToolModule, type LoadedAgentPluginTool } from './definition.js';
+export type { SandboxScriptCall, SandboxScriptRunner } from './sandboxed-tool.js';
 export {
   WITHHELD_OUTPUT_MESSAGE, createIssuedTokenMemories, type IssuedTokenMemories,
   type AgentPluginToolCapabilities, type AgentPluginToolCapabilitiesPort, type AgentPluginToolCapabilityScope,

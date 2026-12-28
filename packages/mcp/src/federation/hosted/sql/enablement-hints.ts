@@ -2,10 +2,10 @@ import type { ExternalMcpServerKey, ExternalMcpServerRecord } from "@jini-ai/cor
 import { toBool, type StorageKernel } from "@jini-ai/core/contracts/storage";
 import { canonicalJson } from "@jini-ai/core/records";
 import type { Kysely } from "kysely";
-import type { RemoteToolAnnotations } from "../ports.js";
-import { REMOTE_TOOL_NAME_PATTERN } from "../remote-tool-name.js";
-import { capabilityToolHints } from "../enablement-hints.js";
-import { externalMcpAdmissionRevision, readExternalMcpToolGrants } from "./access.js";
+import type { RemoteToolAnnotations } from "../../ports.js";
+import { REMOTE_TOOL_NAME_PATTERN } from "../../remote-tool-name.js";
+import { capabilityToolHints } from "../../enablement-hints.js";
+import { externalMcpAdmissionRevision, readExternalMcpToolGrants } from "../access.js";
 
 type Kernel = Pick<StorageKernel<Kysely<unknown>, unknown>, "run">;
 

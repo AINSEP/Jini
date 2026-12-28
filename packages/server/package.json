@@ -18,8 +18,12 @@
       }
     },
     "optionalPeerEntries": {
-      "@jini-ai/chat": ["./storage/legacy/sqlite"],
-      "node-pty": ["./adapters/node-pty"]
+      "@jini-ai/chat": [
+        "./storage/legacy/sqlite"
+      ],
+      "node-pty": [
+        "./adapters/node-pty"
+      ]
     },
     "optionalPeers": {
       "@jini-ai/chat": "opt-in: import @jini-ai/server/storage/legacy/sqlite — Install @jini-ai/chat to read legacy SQLite storage.",
@@ -137,7 +141,8 @@
     "@jini-ai/sidecar": "workspace:^",
     "@jini-ai/node-adapters": "workspace:^",
     "@jini-ai/platform": "workspace:^",
-    "@jini-ai/protocol": "workspace:^"
+    "@jini-ai/protocol": "workspace:^",
+    "@jini-ai/sandbox": "workspace:^"
   },
   "peerDependencies": {
     "@jini-ai/chat": "workspace:^",

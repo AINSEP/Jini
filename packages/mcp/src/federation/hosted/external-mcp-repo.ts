@@ -7,12 +7,12 @@ import type { StorageKernel } from "@jini-ai/core/contracts/storage";
 import type { UUID } from "@jini-ai/core/primitives";
 
 import { externalMcpAccessSnapshot, externalMcpVaultEnvelope, deleteExternalMcpVaultEnvelope } from "./index.js";
-import { readExternalMcpToolEnablementHints, type ReadReviewedExternalMcpTools } from "./external-mcp-enablement-hints.js";
+import { readExternalMcpToolEnablementHints, type ReadReviewedExternalMcpTools } from "./sql/enablement-hints.js";
 import { insertRow, toRow, updateRowIfVersion, updateRuntime } from "./external-mcp-repo.writes.js";
 import type { ExternalMcpServerKey, ExternalMcpAccessUpdate, ExternalMcpOAuthRuntimePatch, ExternalMcpReplacedSecrets, ExternalMcpServerRecord, ExternalMcpServerRepoPort } from "@jini-ai/core/contracts/hosted-mcp";
 import type { SealedSecret } from "@jini-ai/core/contracts/vault";
 
-export { migrateExternalMcpToolEnablementHints, type ReadReviewedExternalMcpTools } from "./external-mcp-enablement-hints.js";
+export { migrateExternalMcpToolEnablementHints, type ReadReviewedExternalMcpTools } from "./sql/enablement-hints.js";
 
 export interface ExternalMcpServersTable {
   workspace_id: string;

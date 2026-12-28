@@ -26,7 +26,6 @@ import { definePack, type Principal, type ToolRegistration } from '@jini-ai/core
 import type { BaseUrlGuardPort, ProviderToolTurnPort } from '@jini-ai/core/contracts/agents';
 import type { ProxyProviderRegistration } from '@jini-ai/core/contracts/agents/proxy-provider';
 import {
-  type CodeModeOptions,
   createDefaultRunStartHandler,
   createTerminalSessionManager,
   createTerminalToolRegistrations,
@@ -49,7 +48,7 @@ import { packageVersion } from './route-host.js';
 import { defineJiniFeature, type FeatureBuildContext, type JiniFeature } from './feature.js';
 import type { DetectedAgent } from '@jini-ai/agent-runtime';
 import { createAgentScan, projectDetectedAgent } from './builtin-agent-summary.js';
-import { codeModeFeatures } from './builtin-code-mode.js';
+import { codeModeFeatures, type CodeModeFeatureOptions } from './builtin-code-mode.js';
 import { configuredFeature } from './feature-options.js';
 export { projectDetectedAgent };
 
@@ -66,7 +65,7 @@ export const LOCAL_DAEMON_PRINCIPAL: Principal = { id: 'local-daemon' };
 
 /** Per-feature configuration, closed over when the catalog is built. */
 export interface BuiltInFeatureOptions {
-  readonly codeMode?: CodeModeOptions;
+  readonly codeMode?: CodeModeFeatureOptions;
   readonly remoteRunEvents?: { readonly tokenConfig?: RemoteToolBridgeTokenConfig };
   readonly routines?: RoutineHttpDeps;
   readonly health?: {

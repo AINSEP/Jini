@@ -16,6 +16,7 @@ import {
 } from '../../__tests__/test-support.js';
 import { forceRemove } from '../../__tests__/fixtures/force-remove.js';
 import { createIssuedTokenMemories, type AgentPluginToolCapabilities, type AgentPluginToolCapabilitiesPort } from '../capabilities.js';
+import { runToolScript } from '@jini-ai/sandbox/tool-script';
 import { defineAgentPluginToolContribution } from '../definition.js';
 import { createAgentPluginToolProjection } from '../projection.js';
 import type { AgentPluginArchiveEntry } from "@jini-ai/core/contracts/site/agent-plugins-lifecycle";
@@ -86,7 +87,7 @@ export function createHarness(optional: { readonly capabilities?: AgentPluginToo
     readFile: ({ plugin, filename }) => readTrustedPluginFile(plugin, filename),
     importModule: ({ plugin, modulePath }) => importContainedModule(plugin, modulePath),
   });
-  const definition = defineAgentPluginToolContribution({ filename: TOOLS_FILENAME });
+  const definition = defineAgentPluginToolContribution({ filename: TOOLS_FILENAME }, { runScript: runToolScript });
   const contributions = createPluginContributionRegistry({});
   const tools = createToolRegistry({});
   const enabled = new Set<string>();

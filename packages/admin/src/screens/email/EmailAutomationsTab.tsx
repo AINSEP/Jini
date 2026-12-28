@@ -25,13 +25,14 @@ function AutomationRow({ row, locale, open }: {
 }
 
 /** The host supplies authenticated loading and, when available, its existing configuration route. */
-export function EmailAutomationsTab({ load, locale, ApiError, open }: {
+export function EmailAutomationsTab({ load, locale, ApiError, open, useLoadHook = useLoad }: {
   load: () => Promise<{ automations: readonly EmailAutomationSummary[] }>;
   locale: string;
   ApiError: EmailLoadApiError;
   open?: (source: EmailSourceRef) => void;
+  useLoadHook?: typeof useLoad;
 }) {
-  const { view, reload } = useLoad({ load, ApiError });
+  const { view, reload } = useLoadHook({ load, ApiError });
   return (
     <Section id="email-automations" title={t({ locale, key: "Email automations" })} hideTitle>
       <Loaded view={view} locale={locale} retry={reload}>

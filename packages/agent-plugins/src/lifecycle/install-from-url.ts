@@ -31,7 +31,6 @@
  * also binds the digest to the publisher, plugin name, version and minimum age.
  */
 
-import { admitSignedPluginRelease } from "@jini-ai/registry";
 import { AgentPluginInstallError } from "../core/install-errors.js";
 import { fetchAgentPluginArchive, type FetchAgentPluginArchiveOptional } from "./fetch-archive.js";
 import { createInstallModule } from "./install.js";
@@ -48,7 +47,20 @@ export type AgentPluginIntegrity =
       readonly sha256: string;
     }
   | { readonly kind: "trust-on-first-use" }
-  | ({ readonly kind: "signed-release" } & Readonly<Omit<Parameters<typeof admitSignedPluginRelease>[0], "archive">>);
+  | {
+      readonly kind: "signed-release";
+      readonly entry: { readonly name: string; readonly version: string };
+      /** Publisher, checksum and release-age check bound by the host, for example to
+       * `admitSignedPluginRelease` from `@jini-ai/registry` with this same entry. */
+      readonly admit: AgentPluginReleaseAdmitter;
+    };
+
+export type AgentPluginReleaseAdmitter = (
+  required: { readonly archive: Uint8Array },
+  optional: { readonly nowMs: number },
+) =>
+  | { readonly admitted: true; readonly sha256: string; readonly publisherIdentity: string }
+  | { readonly admitted: false; readonly reason: string };
 
 /**
  * Lowercase hex SHA-256 obtained OUT-OF-BAND — never computed from the downloaded bytes.
@@ -132,7 +144,7 @@ async function installSignedRelease({ input, integrity }: {
   input: Omit<Parameters<typeof installAgentPlugin>[0], "expectedSha256">;
   integrity: Extract<AgentPluginIntegrity, { kind: "signed-release" }>;
 }) {
-  const admission = admitSignedPluginRelease({ ...integrity, archive: input.archive }, { nowMs: ports.clock.nowMs() });
+  const admission = integrity.admit({ archive: input.archive }, { nowMs: ports.clock.nowMs() });
   // Refuse before extraction when the archive or publisher evidence does not match.
   if (!admission.admitted) {
     throw new AgentPluginInstallError({

@@ -408,7 +408,9 @@ function wireEditorChanges({
   const handleRteDisable = (view: { model?: Component }) => recordDirtyTextEdit(view?.model, dirty);
   // A block move, copy or delete (the Interactive tab keeps all three, owner decision 2026-09-23)
   // fires `component:add`/`component:remove` on the live tree. Once one fires outside a text
-  // component, serialization switches from live paths to the initial component identities.
+  // component, `serializeWithSplice` stops trusting any offset computed against the original string
+  // for the rest of this mount; see its own doc for why this never resets. Serialization switches
+  // from live paths to the initial component identities.
   const handleStructuralChange = (component?: Component) => {
     scheduleCardRepair();
     if (structuralChange || (component && !component.is(PROTECTED_ELEMENT_TYPE) && isInsideTextComponent(component))) return;
