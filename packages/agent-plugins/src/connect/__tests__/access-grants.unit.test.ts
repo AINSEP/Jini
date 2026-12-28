@@ -106,7 +106,7 @@ it('enable preview refuses a repointed row and a declaration whose transport can
   const { deps, preview } = fixture(row({ url: 'https://older.example.test/mcp' }));
   await expect(preview()).rejects.toThrow('Source main is configured separately.');
   await expect(previewAgentPluginEnableAccess({ ...deps, pluginId: 'sync', servers: { main: { type: 'sse', url: endpoint } },
-    classifyTrust: () => 'auto-admit', messages })).rejects.toThrow('The plugin connection cannot be enabled here: main: SSE is unsupported');
+    classifyTrust: () => 'requires-confirmation', messages })).rejects.toThrow('The plugin connection cannot be enabled here: main: host policy requires separate confirmation for this MCP server');
 });
 
 it('boot replays only historically ungranted signed-in rows of active plugins and logs actual changes', async () => {

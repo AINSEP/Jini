@@ -4,9 +4,8 @@ A gateway for generating images, video, and audio across many vendors behind one
 model capabilities (which models exist, what sizes/durations/aspect ratios each accepts, whether it
 supports image-to-video), hand a `MediaGenerationRequest` to the dispatch engine, and get bytes back
 — with the per-vendor request building, response parsing, size/duration snapping, and SSRF guarding
-already done. Generation costs real money, so two things default to *off*: the execution policy denies
-everything until a host opts in, and a missing renderer fails closed rather than silently returning a
-placeholder.
+already done. Hosts should obtain spend approval before dispatching a billable request. A missing
+renderer fails unless the caller explicitly allows a placeholder.
 
 ## Install
 
@@ -54,8 +53,9 @@ marks tasks still `queued`/`running` after a restart as `interrupted`, since not
 
 **Policy port** — `MediaPolicy` (`evaluate({ surface }, { model })` → denial or `null`),
 `createAllowlistMediaPolicy({}, policy)`, `MediaExecutionPolicy`, and
-`DEFAULT_MEDIA_EXECUTION_POLICY` — which is `{ mode: 'disabled' }`. Deny by default is deliberate: a
-host must opt in rather than getting unrestricted, real-money generation by omitting a config.
+`DEFAULT_MEDIA_EXECUTION_POLICY`, which is `{ mode: 'enabled' }`. Hosts can disable generation or
+restrict surfaces and models. The policy describes availability. Approval for a vendor charge is
+handled by the calling tool.
 
 **Attachment staging** — `createFsAttachmentStaging({ cwd }, options)` → `AttachmentStaging`,
 with `stage({ imagePaths }, { uploadRoot })`.

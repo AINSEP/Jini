@@ -328,6 +328,15 @@ it.each([
   expect(readRange(next, 'Report', 'A1').values).toEqual([[{ value: null, formula: `=${external}+Budget!${local}` }]]);
 });
 
+it('renames local references while preserving external workbook qualifiers and formula strings', async () => {
+  const external = "[Book.xlsx]Budget!E5+'[Other Book.xlsx]Budget'!E5+[Book.xlsx]Start:Budget!E5";
+  const literal = '"Budget!E5"';
+  const content = formulaAcrossTabs(`=SUM(${external}+Budget!E5+'BUDGET'!E5,${literal})`);
+  const next = await patchWorkbook(content, { op: 'sheet.manage_sheet', action: 'rename', sheet: 'Budget', name: "Next year's budget" });
+  expect(readRange(next, 'Report', 'A1').values).toEqual([[{
+    value: null, formula: `=SUM(${external}+'Next year''s budget'!E5+'Next year''s budget'!E5,${literal})`,
+  }]]);
+});
 it('shrinks a range with the same sheet qualifier on both endpoints', async () => {
   const content = formulaAcrossTabs('=SUM(Budget!A1:Budget!A5)');
   const next = await patchWorkbook(content, { op: 'sheet.delete_rows', sheet: 'Budget', rows: '1:1' });
@@ -351,6 +360,33 @@ it('patches a copy by default and edits caller-owned content with inPlace', asyn
   expect(await patchWorkbook(content, edit, { inPlace: true })).toBe(content);
   expect(content.workbook.worksheets[0]).toBe(originalTab);
   expect(content).toEqual(copy);
+});
+
+it('appends a large batch directly to the caller-owned sparse cell array', async () => {
+  const content = ownedWorkbook();
+  const [tab] = content.workbook.worksheets;
+  const cells = tab!.cells;
+  const first = cells[0];
+  const count = 150_000;
+  const values = Array.from({ length: count }, (_, index) => [index]);
+  const next = await patchWorkbook(content, { op: 'sheet.add_rows', values: [...values, [{ formula: '=A1+1' }, null]] },
+    { inPlace: true });
+  expect(next).toBe(content);
+  expect(tab!.cells).toBe(cells);
+  expect(cells[0]).toBe(first);
+  expect(cells).toHaveLength(count + 2);
+  expect(cells.at(-2)).toEqual({ row: count, column: 0, value: count - 1 });
+  expect(cells.at(-1)).toEqual({ row: count + 1, column: 0, value: null, formula: '=A1+1' });
+  expect(tab).toMatchObject({ rows: count + 2, columns: 2 });
+});
+
+it('validates the entire append destination before growing it in place', async () => {
+  const content = ownedWorkbook();
+  content.workbook.worksheets[0]!.rows = 1_048_575;
+  const original = structuredClone(content);
+  await expect(patchWorkbook(content, { op: 'sheet.add_rows', values: [[1], [2]] }, { inPlace: true }))
+    .rejects.toMatchObject({ code: 'invalid-range' });
+  expect(content).toEqual(original);
 });
 
 it('validates every sheet edit before writing to caller-owned content', async () => {
@@ -422,13 +458,13 @@ it('runs Office queries beyond the previous SQL and result row caps and reports 
   const limited = createSheets({ codec, analysis, sheetLimits: { queryRows: 10, saveRows: 20, sqlChars: 9_000 } });
   await expect(unrestricted.query(query)).resolves.toMatchObject({ rows: Array.from({ length: 10001 }, (_, index) => [index]), truncated: false });
   await expect(limited.query(query)).rejects.toMatchObject({
-    code: 'invalid-range', message: 'Spreadsheet limit queryRows (10) exceeded. Raise sheetLimits.queryRows in the host settings.',
+    code: 'invalid-range', message: 'The spreadsheet exceeds the query result rows limit (10). Add a SQL LIMIT or filter the results.',
   });
   await expect(limited.query(query, { save: true })).rejects.toMatchObject({
-    code: 'invalid-range', message: 'Spreadsheet limit saveRows (20) exceeded. Raise sheetLimits.saveRows in the host settings.',
+    code: 'invalid-range', message: 'The spreadsheet exceeds the saved query rows limit (20). Add a SQL LIMIT or filter the results.',
   });
   await expect(limited.query({ ...query, sql: query.sql + ' '.repeat(1000) })).rejects.toMatchObject({
-    code: 'invalid-range', message: 'Spreadsheet limit sqlChars (9000) exceeded. Raise sheetLimits.sqlChars in the host settings.',
+    code: 'invalid-range', message: 'The spreadsheet exceeds the SQL characters limit (9000). Shorten the query.',
   });
 });
 
@@ -450,8 +486,11 @@ it('saves a style-only edit on a workbook larger than a capture and refuses a st
   expect(sheetPatchSchema.safeParse(delta).success).toBe(true);
   const saved = await port.edit({ ref, expectedRevision: initial.revision, patch: delta });
   const savedGrid = workbookGrid(saved.workbook.grid);
-  expect(savedGrid.sheets!['sheet-0']!.cellData![0]![0]!.s).toEqual({ bl: 1 });
+  const savedStyle = savedGrid.sheets!['sheet-0']!.cellData![0]![0]!.s;
+  expect(typeof savedStyle).toBe('string');
+  expect(savedGrid.styles?.[String(savedStyle)]).toEqual({ bl: 1 });
   expect(saved.workbook.worksheets).toEqual(worksheets);
+  expect(Buffer.byteLength(saved.workbook.grid!)).toBeLessThanOrEqual(6_000_000);
   await expect(port.edit({ ref, expectedRevision: initial.revision, patch: delta })).rejects.toMatchObject({ code: 'stale-revision' });
 });
 
@@ -538,4 +577,45 @@ it('fits a tab name typed in the grid to what a saved workbook accepts, without 
   expect(fitTabName('Q1/Q2: [draft]', [])).toBe('Q1 Q2   draft');
   expect(fitTabName('x'.repeat(40), ['x'.repeat(31)])).toBe(`${'x'.repeat(29)} 2`);
   expect(fitTabName('///', [])).toBe('Sheet');
+});
+
+it('enforces tab, chart, and range-read limits without advancing a refused edit', async () => {
+  const store = createMemoryUnitOfWork<{ spreadsheets: WorkbookRow }>().store('spreadsheets');
+  const port = createWorkbookPort(store, { sheetLimits: { tabs: 1, charts: 1, chartRows: 2, readCells: 2 } });
+  await port.create({ ref, title: 'Data' });
+  await expect(port.readRange({ ref, range: 'A1:B2' })).rejects.toThrow(/cells per read/u);
+  await expect(port.readRange({ ref, range: 'A1:B1' })).resolves.toMatchObject({ values: [[null, null]] });
+  await expect(port.edit({ ref, expectedRevision: 1, patch: { op: 'sheet.add_sheet', name: 'Other' } })).rejects.toThrow(/worksheet tabs/u);
+  const chart = { op: 'sheet.add_chart' as const, title: 'Values', style: 'line' as const, range: 'A1:B2' };
+  await expect(port.edit({ ref, expectedRevision: 1, patch: { ...chart, range: 'A1:B3' } })).rejects.toThrow(/rows per chart/u);
+  await expect(port.edit({ ref, expectedRevision: 1, patch: chart })).resolves.toMatchObject({ revision: 2 });
+  await expect(port.edit({ ref, expectedRevision: 2, patch: chart })).rejects.toThrow(/charts per workbook/u);
+  await expect(port.edit({ ref, expectedRevision: 2, patch: { op: 'sheet.update_chart', chart: 1, range: 'A1:B3' } })).rejects.toThrow(/rows per chart/u);
+  await expect(port.open({ ref })).resolves.toMatchObject({ revision: 2, charts: [expect.objectContaining({ range: 'A1:B2' })] });
+});
+
+it('checks UTF-8 grid bytes for a screen save and the generated grid for an assistant edit', async () => {
+  const grid = JSON.stringify({ sheetOrder: ['a'], sheets: { a: { name: 'Sheet1', cellData: { 0: { 0: { v: '€' } } } } } });
+  const store = createMemoryUnitOfWork<{ spreadsheets: WorkbookRow }>().store('spreadsheets');
+  const port = createWorkbookPort(store, { sheetLimits: { gridBytes: grid.length } });
+  await port.create({ ref, title: 'Data' });
+  await expect(port.edit({ ref, expectedRevision: 1, patch: { op: 'sheet.capture', grid } })).rejects.toThrow(/grid size in bytes/u);
+  await expect(port.edit({ ref, expectedRevision: 1, suggestion: true,
+    patch: { op: 'sheet.format', range: 'A1:Z60', style: { bold: true } } })).rejects.toThrow(/grid size in bytes/u);
+  await expect(port.open({ ref })).resolves.toMatchObject({ revision: 1, pending: 0 });
+});
+
+it('refuses a native capture with a value or formula in a covered cell', async () => {
+  const port = fixture();
+  await port.create({ ref, title: 'Data' });
+  const form = (cell: { v?: number; f?: string }) => JSON.stringify({ sheetOrder: ['a'], sheets: { a: {
+    name: 'Sheet1', cellData: { 0: { 0: { v: 1 }, 1: cell } },
+    mergeData: [{ startRow: 0, startColumn: 0, endRow: 0, endColumn: 1 }],
+  } } });
+  for (const cell of [{ v: 0 }, { f: '=1' }]) {
+    await expect(port.edit({ ref, expectedRevision: 1, patch: { op: 'sheet.capture', grid: form(cell) } }))
+      .rejects.toThrow(/would hide B1/u);
+  }
+  await expect(port.edit({ ref, expectedRevision: 1, patch: { op: 'sheet.capture', grid: form({}) } }))
+    .resolves.toMatchObject({ revision: 2 });
 });

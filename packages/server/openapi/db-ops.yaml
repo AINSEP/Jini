@@ -11,9 +11,8 @@ info:
     "mostly harmless" GET the way `/api/daemon/status` or `/api/agents` does.
     None of the three routes calls its `DaemonDbOperations` collaborator
     directly — each executes through `ToolExecutor.execute` against a
-    deny-by-default `ToolPolicy` (`denyAllDaemonDbPolicy`), so a host must
-    explicitly opt in with its own policy before any of these three do
-    anything. A policy `deny` or a confirmation denial both surface as the
+    `ToolPolicy` that allows by default; a host switches the three off with
+    `denyAllDaemonDbPolicy` or its own policy. A policy `deny` or a confirmation denial both surface as the
     same `403 TOOL_OPERATION_DENIED` as a same-origin rejection; a `failed`,
     `timed-out`, or `cancelled` tool execution is folded into the generic
     `500 INTERNAL_ERROR` (SEC-005 — the real SQLite error, file path, or
@@ -27,7 +26,7 @@ paths:
     get:
       operationId: get_daemon_db
       summary: Inspect the daemon SQLite database
-      description: Schema version, table list, row counts, on-disk size. Executes through `ToolExecutor` against tool id `daemon.db.inspect`; denied by default (`denyAllDaemonDbPolicy`) until a host supplies its own policy.
+      description: Schema version, table list, row counts, on-disk size. Executes through `ToolExecutor` against tool id `daemon.db.inspect`; allowed unless a host policy denies it.
       x-jini-require-same-origin: true
       x-jini-tool-id: daemon.db.inspect
       responses:
@@ -38,7 +37,7 @@ paths:
     post:
       operationId: verify_daemon_db
       summary: Run a SQLite integrity/foreign-key check
-      description: '`PRAGMA integrity_check`/`quick_check` plus `foreign_key_check`. Executes through `ToolExecutor` against tool id `daemon.db.verify`; denied by default until a host supplies its own policy.'
+      description: '`PRAGMA integrity_check`/`quick_check` plus `foreign_key_check`. Executes through `ToolExecutor` against tool id `daemon.db.verify`; allowed unless a host policy denies it.'
       x-jini-require-same-origin: true
       x-jini-tool-id: daemon.db.verify
       parameters:
@@ -52,7 +51,7 @@ paths:
     post:
       operationId: vacuum_daemon_db
       summary: Run VACUUM against the daemon database
-      description: Reports bytes reclaimed. Executes through `ToolExecutor` against tool id `daemon.db.vacuum`; denied by default until a host supplies its own policy. Rewrites the database file in place.
+      description: Reports bytes reclaimed. Executes through `ToolExecutor` against tool id `daemon.db.vacuum`; allowed unless a host policy denies it. Rewrites the database file in place.
       x-jini-require-same-origin: true
       x-jini-tool-id: daemon.db.vacuum
       responses:
@@ -66,7 +65,7 @@ components:
       scheme: bearer
       description: When the host enables `JINI_API_TOKEN`, the global `/api` middleware requires this token except for health/ready/version probes and permitted direct loopback peers.
   responses:
-    Forbidden: { description: 'Same-origin guard rejected the request, OR the injected `ToolPolicy` denied the call (default `denyAllDaemonDbPolicy` denies every call unconditionally) — both map to `403 TOOL_OPERATION_DENIED`/`FORBIDDEN` and are indistinguishable from the response alone.', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+    Forbidden: { description: 'Same-origin guard rejected the request, OR the injected `ToolPolicy` denied the call (the default policy allows) — both map to `403 TOOL_OPERATION_DENIED`/`FORBIDDEN` and are indistinguishable from the response alone.', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
     InternalError: { description: 'Internal error; covers both an adapter-caught exception and a `failed`/`timed-out`/`cancelled` tool-execution status. Adapter-generated errors include a correlation requestId in error.details.', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
   schemas:
     ErrorResponse:

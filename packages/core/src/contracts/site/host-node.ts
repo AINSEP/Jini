@@ -202,7 +202,7 @@ export interface PluginInstallPreview {
 export type PluginInstallInput = ({ sourceDir: string; archive?: never } | { archive: Uint8Array; sourceDir?: never }) & { replace?: boolean };
 export interface PluginInstallerPort {
   preview(required: PluginInstallInput, optional?: PluginInstallOptions): Promise<PluginInstallPreview>;
-  install(required: PluginInstallInput & { expectedDigest: string }, optional?: PluginInstallOptions): Promise<PluginInstallPreview>;
+  install(required: PluginInstallInput & { expectedDigest: string }, optional?: PluginInstallOptions): Promise<PluginInstallPreview & { readonly enabled?: boolean }>;
 }
 /** Not a model input: the source authoring service opts into immutable version publication. */
 export interface PluginInstallOptions {

@@ -1,7 +1,7 @@
 import { detectUnicodeEncoding } from '@jini-ai/core/text';
 import { OfficeError } from '../core/errors.js';
 import { parse } from 'csv-parse/sync';
-import { stringify } from 'csv-stringify/sync';
+import { csvBytes } from './csv-bytes.js';
 import { checkSheetSize } from './limits.js';
 import type { SheetCell, SheetEdit, SheetResult, SheetValue } from './ports.js';
 
@@ -20,13 +20,6 @@ export function readCsv({ bytes }: { bytes: Uint8Array }, detectCsvDelimiter: (t
     }
   }
   return { name: 'Sheet1', rows: records.length, columns, cells };
-}
-
-function csvBytes({ rows, escape }: { rows: SheetValue[][]; escape: boolean }) {
-  const safe = escape ? rows.map((row) => row.map((value) =>
-    typeof value === 'string' && /^(?:\s*[=+\-@＝＋－＠]|[\t\r\n])/u.test(value) ? `'${value}` : value)) : rows;
-  const bytes = new TextEncoder().encode(stringify(safe, { cast: { boolean: (value) => String(value) } }));
-  return bytes;
 }
 
 export function saveCsv({ bytes, edits }: { bytes: Uint8Array; edits: SheetEdit[] }, detectCsvDelimiter: (text: string) => string) {

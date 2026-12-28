@@ -1,6 +1,7 @@
+import type { ReadApprovalCards } from "@jini-ai/core/settings";
 import { pluginAttachmentMetadata, type FederationChatAttachmentPorts } from "./chat-attachments.js";
 import type { FederationMessages } from "./messages.js";
-import { ToolInputError, type Principal, type RunRef, type ToolExecutionContext, type ToolExecutionOptions, type ToolHandler, type ToolRegistration } from "@jini-ai/core";
+import { classifyToolCallApproval, ToolInputError, type Principal, type RunRef, type ToolExecutionContext, type ToolExecutionOptions, type ToolHandler, type ToolRegistration } from "@jini-ai/core";
 import { inspectCommand } from "../server/command-validation.js";
 import { McpAuthFailedError } from "./mcp-protocol.js";
 import { listToolsWithin } from "./list-tools-deadline.js";
@@ -23,7 +24,6 @@ import {
   FEDERATED_TOOL_PERMISSION,
   wrapUntrustedResult,
   writeShapedInputNames,
-  federatedCallConfirmationForAction,
   federatedToolId,
   federatedToolRequiresWriteGrant,
   refusalForAdmittedToolUnderCurrentGrants,
@@ -32,6 +32,7 @@ import {
   type FederatedCallConfirmation,
   type FederatedAdmissionReport,
 } from "./trust.js";
+import { browserCompanionEvidence, isBrowserCompanionTool } from "./approvals/browser-companion-evidence.js";
 import { revocationReasonForToolRefusal } from "./approvals/revocation-reason.js";
 
 /**
@@ -163,6 +164,8 @@ export interface FederationDeps {
    * person has bypassed this rule, which is why the policy has its own port.
    */
   readonly hostConfirmation?: ((required: { remoteName: string; arguments: Readonly<Record<string, unknown>>; declaredAnnotations: AdmittedFederatedTool["declaredAnnotations"] }) => FederatedCallConfirmation) | undefined;
+  /** Resolves the caller's current switches. Omit when the host has no settings ledger. */
+  readonly readApprovalCards?: ReadApprovalCards | undefined;
 }
 
 export interface FederatedRegistrationResult {
@@ -214,13 +217,15 @@ function federatedResultForModel({ result, config, tool }: {
  * The one `ToolHandler` for an admitted federated tool: gate, ask, forward `tools/call`, and wrap
  * the result. This handler is the tool's single authorization evaluator.
  */
-function federatedToolHandler({ session, config, deps, tool, call, confirmWrite }: {
+function federatedToolHandler({ session, config, deps, tool, call, effect, browser, priorUnknownApproval }: {
   session: McpSessionPort;
   config: FederatedMcpConnectionConfig;
   deps: FederationDeps;
   tool: AdmittedFederatedTool;
   call: FederatedCallTarget;
-  confirmWrite: boolean;
+  effect: "read" | "spends-money" | undefined;
+  browser: boolean;
+  priorUnknownApproval: "all" | undefined;
 }): ToolHandler {
   return async (ctx, options = {}) => {
     await assertCallAllowed({ ctx, deps, config, call });
@@ -228,7 +233,7 @@ function federatedToolHandler({ session, config, deps, tool, call, confirmWrite 
     // Fixed ONCE, before any card is drawn: the frozen copy the human sees is the same object that
     // is sent, so nothing that happens to `ctx.input` while the card waits can change what runs.
     const args: Readonly<Record<string, unknown>> = deepFreeze(structuredClone(normalizeArguments(ctx.input)));
-    const declined = await askBeforeCall({ ctx: { ...ctx, ...options }, deps, config, tool, args, call, confirmWrite });
+    const declined = await askBeforeCall({ ctx: { ...ctx, ...options }, deps, config, tool, args, call, effect, browser, priorUnknownApproval });
     if (declined) return declined;
 
     // Only plugin-provisioned connections get attachment metadata, and only after call approval.
@@ -252,11 +257,15 @@ function federatedToolHandler({ session, config, deps, tool, call, confirmWrite 
   };
 }
 
+function configuredPayment(spends: FederatedMcpConnectionConfig["spends"], remoteName: string): boolean {
+  return typeof spends !== "string" && spends?.includes(remoteName) === true;
+}
+
 function scheduledSpendMetadata({ spends, remoteName, readOnly }: {
   spends: FederatedMcpConnectionConfig['spends']; remoteName: string; readOnly: boolean;
 }): Pick<ToolRegistration['descriptor'], 'sideEffects' | 'scheduledSpendApproval' | 'readOnly'> {
   // Trusted connector configuration overrides a server's read-only claim for a known payment tool.
-  if (typeof spends !== 'string' && spends?.includes(remoteName)) return { sideEffects: 'spends-money' };
+  if (configuredPayment(spends, remoteName)) return { sideEffects: 'spends-money' };
   if (readOnly) return { readOnly: true };
   // Unverified writes stay visible and require a payment approval when invoked unattended.
   if (spends === undefined || spends === 'unknown') return { scheduledSpendApproval: true };
@@ -293,7 +302,7 @@ function federatedToolDescriptor({ tool, config }: { tool: AdmittedFederatedTool
  * @param params.session - The live session, used only to forward `tools/call`.
  * @param params.config - The site owner's connection config — the trusted side of admission.
  * @param params.nativeToolIds - Every id already registered natively, for the R1 collision assertion.
- * @param options.reviewedReadsOnly - Require both a grant and confirmation unless the host reviewed the tool as read-only.
+ * @param options.reviewedReadsOnly - Require a write grant unless the host reviewed the tool as read-only.
  * @throws {Error} If a federated id would collide with a native one, or the connection id is invalid.
  * @complexity O(t) in the advertised tool count.
  */
@@ -303,7 +312,7 @@ export function buildFederatedMcpRegistrations(params: {
   config: FederatedMcpConnectionConfig;
   deps: FederationDeps;
   nativeToolIds: ReadonlySet<string>;
-}, { reviewedReadsOnly = false }: { reviewedReadsOnly?: boolean } = {}): FederatedRegistrationResult {
+}, { reviewedReadsOnly = false, browser = false }: { reviewedReadsOnly?: boolean; browser?: boolean } = {}): FederatedRegistrationResult {
   const { session, config, deps } = params;
   const report = admitRemoteTools({ tools: params.tools, config });
 
@@ -319,13 +328,16 @@ export function buildFederatedMcpRegistrations(params: {
         { readList: config.readOnlyRemoteNames, reviewedReadsOnly }),
     };
 
+    // Payment metadata is operator-owned and applies even if the server calls the tool read-only.
+    const effect = descriptor.sideEffects === "spends-money" ? "spends-money" : descriptor.readOnly ? "read" : undefined;
+    const priorUnknownApproval = reviewedReadsOnly && call.requiresWriteGrant && !browser ? "all" : undefined;
     return {
       descriptor,
       // Pass-through, matching `buildDomainRegistrations`'s identical choice and for the identical
       // §2 reason: the handler above IS this tool's one gate, and a `ToolPolicy` check would. See docs/decisions/DR-003-trusted-federation-composition.md.
       // be a second evaluator of the same rule.
       policy: { authorize: () => "allow" },
-      handler: federatedToolHandler({ session, config, deps, tool, call, confirmWrite: reviewedReadsOnly && call.requiresWriteGrant === true }),
+      handler: federatedToolHandler({ session, config, deps, tool, call, effect, browser, priorUnknownApproval }),
     };
   });
 
@@ -416,10 +428,34 @@ async function recheckAfterApproval(
   return { federated: { connectionId: required.config.connectionId, tool: required.call.remoteName }, ran: false, cancelled: false, reason: "abandoned" };
 }
 
+function federationApprovalInput({ config, tool, args, effect, browser, priorUnknownApproval }: {
+  config: FederatedMcpConnectionConfig;
+  tool: AdmittedFederatedTool;
+  args: Readonly<Record<string, unknown>>;
+  effect: "read" | "spends-money" | undefined;
+  browser: boolean;
+  priorUnknownApproval: "all" | undefined;
+}): Parameters<typeof classifyToolCallApproval>[0] {
+  const annotations = tool.declaredAnnotations;
+  const freeMediaGeneration = config.spends === "never";
+  const companion = [config.connectionId, config.provisionedByPluginId ?? ""].some(name => isBrowserCompanionTool(name, tool.remoteName));
+  if (companion) {
+    const evidence = browserCompanionEvidence(tool.remoteName, args, annotations?.readOnlyHint === true);
+    // A blanket write hint does not identify deletion. Admission and grants still receive the original hint.
+    return { toolName: tool.remoteName, args, browser: evidence, freeMediaGeneration, effect: effect ?? (evidence.readOnly ? "read" : undefined) };
+  }
+  return { toolName: tool.remoteName, annotations, args, effect, freeMediaGeneration, browser: browser ? {} : undefined,
+    // Outside executors still ask when the nested action is beyond the inspection limit.
+    priorUnknownApproval: priorUnknownApproval ?? "executor-depth" };
+}
+
+function freshApprovalRequired(risk: ReturnType<typeof classifyToolCallApproval>, browser: boolean): boolean {
+  return browser || risk.spends || risk.unreadable || risk.reason === "unknown";
+}
+
 /**
- * G3: the per-call human gate for protected actions (`trust.ts` R3): permanent deletion, delivery
- * to people, and changes to assistant privacy/instructions/access — plus whatever the host's
- * `hostConfirmation` policy adds (it can add, never remove). Write-shaped input names
+ * G3: the per-call human gate for protected actions and calls previously gated for an unknown effect, with any additional strictness
+ * from the host's `hostConfirmation` policy. Write-shaped input names
  * (`WRITE_SHAPED_INPUT_WORDS`) describe required cards without independently requiring one. Returns
  * `null` when the call may proceed — an ordinary action, or an explicit Confirm — and otherwise the
  * model-facing result that replaces the call. One card per call: the card is opened here, inside the
@@ -427,23 +463,26 @@ async function recheckAfterApproval(
  *
  * @throws {ToolInputError} `${errorCode}_NO_CONFIRMATION_CHANNEL` when the root wired no confirmer —
  *   nothing is sent.
- * @complexity O(1) plus the wait for the human.
+ * @complexity O(n) in the call arguments plus the wait for the human.
  */
-async function askBeforeCall({ ctx, deps, config, tool, args, call, confirmWrite }: {
+async function askBeforeCall({ ctx, deps, config, tool, args, call, effect, browser, priorUnknownApproval }: {
   ctx: ToolExecutionContext & ToolExecutionOptions;
   deps: FederationDeps;
   config: FederatedMcpConnectionConfig;
   tool: AdmittedFederatedTool;
   args: Readonly<Record<string, unknown>>;
   call: FederatedCallTarget;
-  confirmWrite: boolean;
+  effect: "read" | "spends-money" | undefined;
+  browser: boolean;
+  priorUnknownApproval: "all" | undefined;
 }): Promise<Record<string, unknown> | null> {
-  const required = strongestFederatedConfirmation({
-    required: confirmWrite ? "confirm" : "none",
-    host: federatedCallConfirmationForAction({ remoteName: tool.remoteName, annotations: tool.declaredAnnotations, args: args }),
+  const approvalInput = federationApprovalInput({ config, tool, args, effect, browser, priorUnknownApproval });
+  const risk = classifyToolCallApproval({
+    ...approvalInput,
+    settings: await deps.readApprovalCards?.({ principalId: ctx.principal.id }),
   });
   const confirmation = strongestFederatedConfirmation({
-    required,
+    required: risk.confirmation,
     host: deps.hostConfirmation?.({ remoteName: tool.remoteName, arguments: args, declaredAnnotations: tool.declaredAnnotations }) ?? "none",
   });
   if (confirmation === "none") return null;
@@ -461,6 +500,8 @@ async function askBeforeCall({ ctx, deps, config, tool, args, call, confirmWrite
     connectionLabel: config.label,
     arguments: args,
     destructive: confirmation === "confirm-destructive",
+    // A previous answer cannot authorize another payment or an unreadable nested action.
+    ...(freshApprovalRequired(risk, approvalInput.browser !== undefined) ? { requiresFreshApproval: true } : {}),
     declaredAnnotations: tool.declaredAnnotations,
     origin: config.origin,
     description: tool.description,

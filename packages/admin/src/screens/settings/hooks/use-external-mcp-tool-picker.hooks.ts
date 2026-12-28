@@ -166,8 +166,8 @@ function useToolPickerDraft({ tools, allowedToolNames, writeAllowedToolNames }: 
     setRows(seedToolPickerRows({ tools: seed.tools, allowedToolNames: seed.allowedToolNames, writeAllowedToolNames: seed.writeAllowedToolNames }));
   }, [signature]);
   // A refresh that changes a tool's annotations but not its name leaves `signature` alone, so the
-  // draft is not re-seeded — but the rows must still pick up the new declarations, or a tool that
-  // turns destructive keeps a stale unlocked row (`refreshToolRowDeclarations`'s doc). Declared after
+  // draft is not re-seeded — but the rows must still pick up the new declarations, so the
+  // approval warning reflects current hints (`refreshToolRowDeclarations`'s doc). Declared after
   // the seed effect so, when both fire in one commit, this runs on the freshly seeded rows.
   const declarations = toolDeclarationsSignature(tools);
   useEffect(() => {

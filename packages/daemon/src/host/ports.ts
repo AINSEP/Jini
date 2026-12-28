@@ -100,7 +100,7 @@ export interface AssistantHostRequired<Scope, Signals, Message> {
     /** Capture remote descriptors/executor for this run. A rejected preparation owns its partial cleanup. */
     prepareRun?: PrepareRunTools<Scope>;
     /** Classify captured remote tools before catalogFor. When supplied, remote approval metadata
-     * is replaced by this host's result and unclassified calls are refused before forwarding.
+     * is replaced by this host's result and unclassified calls request a local approval before forwarding.
      * Local tools keep their own policy. Omission preserves the existing owning-executor policy. */
     reviewFederatedApproval?: ReviewFederatedToolApproval<Scope>;
   };

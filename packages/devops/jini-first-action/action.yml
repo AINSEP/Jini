@@ -10,6 +10,9 @@ inputs:
   executable:
     description: Absolute path to a trusted installed jini-first executable, or path relative to the workspace
     default: ./node_modules/.bin/jini-first
+  bootstrap-owner-id:
+    description: Trusted GitHub account ID allowed to approve the first guard file (defaults to the repository owner ID)
+    required: false
 runs:
   using: composite
   steps:
@@ -20,6 +23,7 @@ runs:
         JINI_FIRST_BASE: ${{ inputs.base }}
         JINI_FIRST_CHECKOUT: ${{ inputs.checkout }}
         JINI_FIRST_BIN: ${{ inputs.executable }}
+        JINI_FIRST_BOOTSTRAP_OWNER_ID: ${{ inputs.bootstrap-owner-id || github.event.repository.owner.id }}
         JINI_FIRST_PR: ${{ github.event.pull_request.number }}
       run: |
         set -euo pipefail
@@ -31,4 +35,4 @@ runs:
           *) JINI_FIRST_BIN="$GITHUB_WORKSPACE/$JINI_FIRST_BIN" ;;
         esac
         cd "$JINI_FIRST_CHECKOUT"
-        "$JINI_FIRST_BIN" check --base "$JINI_FIRST_BASE" --label-events "$events"
+        "$JINI_FIRST_BIN" check --base "$JINI_FIRST_BASE" --label-events "$events" --bootstrap-owner-id "$JINI_FIRST_BOOTSTRAP_OWNER_ID"

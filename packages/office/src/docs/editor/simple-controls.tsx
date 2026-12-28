@@ -7,7 +7,7 @@ import {
   ImagePlusIcon, ItalicIcon, LinkIcon, ListIcon, Redo2Icon, StrikeIcon, UnderlineIcon, Undo2Icon,
 } from './tiptap-ui/icons.js';
 import { Toolbar } from './tiptap-ui/toolbar.js';
-import type { ToolItem } from '../../chrome/rows.js';
+import type { ToolItem } from '../../core/chrome/rows.js';
 import { codeLanguages } from './addons.js';
 import { safeLink, type EditorIcon } from './toolbar.js';
 import { imageReference, type EditorImage } from './images.js';

@@ -151,11 +151,15 @@ test('the bound identity policy survives capability projection with exactly one 
   expect(warnings.filter(event => event.message === 'Alpha legacy')).toHaveLength(1);
 });
 
-test('a server named as an OAuth proxyServer is marked unless the host opts in', async () => {
+test.each([
+  { type: 'stdio', command: 'node' },
+  { type: 'streamable-http', url: 'https://example.test/bridge' },
+  { type: 'sse', url: 'https://example.test/bridge' },
+])('a $type sign-in proxy is marked unless the host opts in', async bridge => {
   const root = await packageRoot('proxy-pkg', {
     'plugin.json': JSON.stringify({ $schema: PLUGIN_SCHEMA, name: 'proxied', extensions: { other: { oauth: { vendor: { proxyServer: 'bridge' } } } } }),
     'mcp.json': JSON.stringify({ $schema: MCP_SCHEMA, mcpServers: {
-      direct: { type: 'streamable-http', url: 'https://example.test/mcp' }, bridge: { type: 'stdio', command: 'node' }, tool: { type: 'stdio', command: 'node' },
+      direct: { type: 'streamable-http', url: 'https://example.test/mcp' }, bridge, tool: { type: 'stdio', command: 'node' },
     } }),
   });
   const marked = async (reader: typeof api) => Object.entries(await reader.readInstalledMcpServers({ packageRoot: root }))

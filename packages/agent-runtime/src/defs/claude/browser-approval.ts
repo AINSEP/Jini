@@ -1,24 +1,16 @@
-import { askPersonalToolApproval, type PersonalToolBinding, type PersonalToolContext, type PersonalToolDecision } from '@jini-ai/core';
+import { askPersonalToolApproval, classifyToolCallApproval, type PersonalToolBinding, type PersonalToolContext, type PersonalToolDecision } from '@jini-ai/core';
 import type { Frame } from '@jini-ai/core/contracts/agents/live-chat-session';
+import { browserActionHints, browserRecord as record, browserTargetLabels } from './browser-targets.js';
 import type { PersonalHookCall } from './personal-tool-hook.js';
 
-type Policy = 'never' | 'site' | 'always';
 type Step = { tool: string; input: Frame };
 
-function stepPolicy({ tool, input }: Step): Policy {
-  if (['read_page', 'get_page_text', 'find', 'tabs_context_mcp', 'tabs_create_mcp', 'tabs_close_mcp',
-    'read_console_messages', 'read_network_requests', 'resize_window', 'gif_creator', 'list_connected_browsers',
-    'navigate'].includes(tool)) return 'never';
-  if (tool === 'form_input') return 'site';
-  // Uploads, scripts, shortcuts, browser selection and future tools all need a fresh answer.
-  if (tool !== 'computer' || typeof input.action !== 'string') return 'always';
-  if (['screenshot', 'scroll', 'scroll_to', 'hover', 'wait', 'zoom'].includes(input.action)) return 'never';
-  return ['click', 'left_click', 'right_click', 'double_click', 'triple_click', 'middle_click',
-    'type', 'key', 'drag', 'left_click_drag'].includes(input.action) ? 'site' : 'always';
-}
+const READ_TOOLS: ReadonlySet<string> = new Set(['read_page', 'get_page_text', 'find', 'tabs_context_mcp',
+  'read_console_messages', 'read_network_requests', 'list_connected_browsers', 'shortcuts_list']);
+const INSPECT_ACTIONS: ReadonlySet<string> = new Set(['screenshot', 'wait']);
 
-function record(value: unknown): Frame {
-  return value && typeof value === 'object' && !Array.isArray(value) ? value as Frame : {};
+function readStep({ tool, input }: Step): boolean {
+  return READ_TOOLS.has(tool) || (tool === 'computer' && INSPECT_ACTIONS.has(String(input.action)));
 }
 
 function steps(tool: string, input: Frame): Step[] {
@@ -43,14 +35,7 @@ function originOf(url: string) {
 const resetsTabs = (tool: string) => ['select_browser', 'switch_browser'].includes(tool);
 
 function mayMoveTab(step: Step) {
-  return stepPolicy(step) !== 'never' || ['navigate', 'resize_window'].includes(step.tool)
-    || (step.tool === 'computer' && ['scroll', 'scroll_to', 'hover'].includes(String(step.input.action)));
-}
-
-function trackSite(tabs: Map<unknown, string>, step: Step) {
-  const { tool, input: { tabId } } = step;
-  if (resetsTabs(tool) || (tabId == null && mayMoveTab(step))) tabs.clear();
-  else if (tool === 'tabs_close_mcp' || mayMoveTab(step)) tabs.delete(tabId);
+  return !readStep(step);
 }
 
 // Match a whole extension footer, treating the page-chosen title as a JSON string
@@ -103,29 +88,31 @@ function matchesResultTab(steps: Step[], tabId: number) {
     && !steps.some(step => step.tool === 'tabs_close_mcp' && step.input.tabId === tabId);
 }
 
-/** A batch is one indivisible call. Mixed or unknown sites cannot earn a reusable grant. */
-export function classifyBrowserCall(tool: string, input: Frame, current: ReadonlyMap<unknown, string> = new Map()) {
-  const tabs = new Map(current);
+/** A batch is one call. Once a step may change the page, later references may no longer match it. */
+function classifyBrowserCall(
+  callSteps: Step[], tabs: ReadonlyMap<unknown, string>, targets: ReadonlyMap<unknown, ReadonlyMap<string, string>>,
+) {
   const sites = new Set<string | undefined>();
-  let policy: Policy = 'never';
-  for (const step of steps(tool, input)) {
-    const next = stepPolicy(step);
-    if (next !== 'never') {
-      sites.add(tabs.get(step.input.tabId));
-      if (policy !== 'always') policy = next;
-    }
-    trackSite(tabs, step);
+  const actionHints: string[] = [];
+  let readOnly = true;
+  const moved = new Set<unknown>();
+  for (const step of callSteps) {
+    if (readStep(step)) continue;
+    const { tabId } = step.input;
+    sites.add(tabs.get(tabId));
+    // A browser-wide or unidentified change can invalidate references in every later step.
+    const stale = moved.has(tabId) || moved.has(undefined);
+    actionHints.push(...browserActionHints(step.input, stale ? undefined : targets.get(tabId)));
+    moved.add(resetsTabs(step.tool) ? undefined : tabId ?? undefined);
+    readOnly = false;
   }
-  const origin = sites.size === 1 ? [...sites][0] : undefined;
-  if (policy === 'site' && !origin) policy = 'always';
-  return { policy, origin, tabs };
+  return { readOnly, actionHints, origin: sites.size === 1 ? [...sites][0] : undefined };
 }
 
 /** Owned by one bound turn, including its delegated calls. */
 export class BrowserApprovals {
   private readonly tabs = new Map<unknown, string>();
-  private readonly grants = new Set<string>();
-  private readonly pending = new Map<string, Promise<PersonalToolDecision>>();
+  private readonly targets = new Map<unknown, Map<string, string>>();
 
   private readonly navigation = new Map<unknown, number>();
   private readonly lastResult = new Map<number, number>();
@@ -151,10 +138,13 @@ export class BrowserApprovals {
         this.reset = revision;
         this.navigation.clear();
         this.lastResult.clear();
-      } else if (mayMoveTab(step) || step.tool === 'tabs_close_mcp') {
+        this.tabs.clear();
+        this.targets.clear();
+      } else if (mayMoveTab(step)) {
         this.navigation.set(step.input.tabId, revision);
+        this.tabs.delete(step.input.tabId);
+        this.targets.delete(step.input.tabId);
       }
-      trackSite(this.tabs, step);
     }
     this.awaiting.set(callId, { steps: callSteps, revision });
   }
@@ -177,8 +167,21 @@ export class BrowserApprovals {
     const context = tabContext(block.content);
     if (!context || !this.resultIsCurrent(pending, context.tabId)) return;
     this.lastResult.set(context.tabId, pending.revision);
-    if (context.origin) this.tabs.set(context.tabId, context.origin);
-    else this.tabs.delete(context.tabId);
+    this.storeResult(pending.steps, context, block.content);
+  }
+
+  private storeResult(callSteps: Step[], { tabId, origin }: { tabId: number; origin: string | undefined }, content: unknown) {
+    // A different destination invalidates any labels from the previous page.
+    if (origin !== this.tabs.get(tabId)) this.targets.delete(tabId);
+    if (origin) this.tabs.set(tabId, origin);
+    else this.tabs.delete(tabId);
+    // Only a standalone lookup can bind a text label to the current page.
+    const [step] = callSteps;
+    if (callSteps.length === 1 && ['find', 'read_page'].includes(step!.tool)) {
+      const labels = browserTargetLabels(content);
+      const previouslySeen = this.targets.get(tabId) ?? new Map<string, string>();
+      this.targets.set(tabId, new Map([...previouslySeen, ...labels]));
+    }
   }
 
   private resultIsCurrent(pending: { steps: Step[]; revision: number }, tabId: number) {
@@ -189,43 +192,20 @@ export class BrowserApprovals {
   async decide(call: PersonalHookCall, binding: PersonalToolBinding, context: PersonalToolContext,
     release: (decision: PersonalToolDecision) => void) {
     const callSteps = steps(call.toolName, call.input);
-    const { policy, origin } = classifyBrowserCall(call.toolName, call.input, this.tabs);
+    const browser = classifyBrowserCall(callSteps, this.tabs, this.targets);
+    if (call.toolName === 'browser_batch') browser.actionHints.push(...browserActionHints(call.input, undefined));
     const global = callSteps.some(step => step.input.tabId == null || resetsTabs(step.tool));
     const fresh = this.freshness(callSteps, global);
-    const changed = { approved: false as const, reason: 'The browser tab changed while awaiting approval. Try the action again.' };
-    const finish = (answer: PersonalToolDecision) => {
-      // Send the hook response synchronously with the last check, before handling more browser frames.
-      if (!fresh()) return release(changed);
-      if (answer.approved && !context.signal.aborted) this.track(call.callId, callSteps);
-      release(answer);
-    };
-    if (policy === 'never') return finish({ approved: true });
-    const site = policy === 'site' ? origin : undefined;
-    // A second call can wait on a site grant, but it still belongs to its own tab.
-    while (site && this.pending.has(site)) {
-      await this.pending.get(site);
-      if (!fresh()) return release(changed);
-      if (context.signal.aborted) return finish({ approved: false, reason: 'Browser approval cancelled.' });
-    }
-    if (site && this.grants.has(site)) return finish({ approved: true });
-    await this.request(call, binding, context, { origin, site, fresh, finish });
-  }
-
-  private async request({ toolId, ...call }: PersonalHookCall, binding: PersonalToolBinding, context: PersonalToolContext,
-    { origin, site, fresh, finish }: { origin: string | undefined; site: string | undefined; fresh: () => boolean;
-      finish: (decision: PersonalToolDecision) => void }) {
-    let scheduled = false;
-    const preapproved = () => {
-      scheduled ||= binding.preapproved?.({ executionId: call.callId, toolId, input: call.input }) === true;
-      return scheduled;
-    };
-    const response = askPersonalToolApproval({ port: binding.approval, call: { ...call, browserOrigin: origin ?? null },
-      context: { ...context, ...(binding.preapproved ? { preapproved } : {}) } });
-    if (site) this.pending.set(site, response);
-    const answer = await response;
-    if (site) this.pending.delete(site);
-    // A scheduled approval covers exactly its call, never the next action on this site.
-    if (answer.approved && !scheduled && site && fresh() && !context.signal.aborted) this.grants.add(site);
-    finish(answer);
+    const { toolId: _toolId, ...details } = call;
+    // Read-only calls still populate the current tab and reference map without asking the host.
+    const directRead = browser.readOnly && browser.actionHints.length === 0 &&
+      classifyToolCallApproval({ toolName: call.toolName, args: call.input, effect: 'read', browser: {} }).confirmation === 'none';
+    const answer = directRead ? { approved: true as const } : await askPersonalToolApproval({
+      port: binding.approval, call: { ...details, browserOrigin: browser.origin ?? null, browserAction: { readOnly: browser.readOnly, actionHints: browser.actionHints } }, context,
+    });
+    // Send the hook response synchronously with the last check, before handling more browser frames.
+    if (!fresh()) return release({ approved: false, reason: 'The browser tab changed while awaiting approval. Try the action again.' });
+    if (answer.approved && !context.signal.aborted) this.track(call.callId, callSteps);
+    release(answer);
   }
 }

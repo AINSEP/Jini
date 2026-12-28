@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/office",
-  "version": "0.7.59",
+  "version": "0.7.61",
   "description": "Host-neutral Office contracts, in-memory fixtures and opt-in SQLite storage.",
   "license": "Apache-2.0",
   "repository": {
@@ -63,6 +63,8 @@
       "./stickies/react": "browser",
       "./stickies/styles.css": "browser",
       "./export/styles.css": "browser",
+      "./editor-toolbar": "browser",
+      "./editor-toolbar.css": "browser",
       "./spreadsheets/react": "browser"
     },
     "optionalPeerEntries": {
@@ -88,6 +90,7 @@
         "./docs/tiptap"
       ],
       "react": [
+        "./editor-toolbar",
         "./docs/tiptap",
         "./notes/react",
         "./stickies/react",
@@ -136,6 +139,7 @@
         "./spreadsheets/xlsx"
       ],
       "csv-stringify": [
+        "./spreadsheets/univer",
         "./spreadsheets/xlsx"
       ],
       "rxjs": [
@@ -325,7 +329,7 @@
       "@tiptap/extension-table": "opt-in: import @jini-ai/office/docs/tiptap — Install @tiptap/extension-table to use this adapter.",
       "@tiptap/extension-image": "opt-in: import @jini-ai/office/docs/tiptap — Install @tiptap/extension-image to use this adapter.",
       "@tiptap/extension-list": "opt-in: import @jini-ai/office/docs/tiptap — Install @tiptap/extension-list to use this adapter.",
-      "react": "opt-in: import @jini-ai/office/docs/tiptap, import @jini-ai/office/notes/react, import @jini-ai/office/stickies/react, import @jini-ai/office/spreadsheets/react, import @jini-ai/office/slides/react — Install react to use these editor adapters.",
+      "react": "opt-in: import @jini-ai/office/editor-toolbar, import @jini-ai/office/docs/tiptap, import @jini-ai/office/notes/react, import @jini-ai/office/stickies/react, import @jini-ai/office/spreadsheets/react, import @jini-ai/office/slides/react — Install react to use these editor adapters.",
       "react-dom": "opt-in: import @jini-ai/office/spreadsheets/react, import @jini-ai/office/slides/react, import @jini-ai/office/notes/react, import @jini-ai/office/stickies/react, import @jini-ai/office/docs/tiptap — Install react-dom to use these editor adapters.",
       "jszip": "opt-in: import @jini-ai/office/docs/docx, import @jini-ai/office/slides/pptx — Install jszip to use these adapters.",
       "@univerjs/core": "opt-in: import @jini-ai/office/spreadsheets/univer, import @jini-ai/office/spreadsheets/univer-calc — Install @univerjs/core before enabling the corresponding spreadsheet adapter.",
@@ -337,7 +341,7 @@
       "exceljs": "opt-in: import @jini-ai/office/spreadsheets/xlsx — Install exceljs before enabling the corresponding spreadsheet adapter.",
       "yauzl": "opt-in: import @jini-ai/office/spreadsheets/xlsx — Install yauzl before enabling the corresponding spreadsheet adapter.",
       "csv-parse": "opt-in: import @jini-ai/office/spreadsheets/xlsx — Install csv-parse before enabling the corresponding spreadsheet adapter.",
-      "csv-stringify": "opt-in: import @jini-ai/office/spreadsheets/xlsx — Install csv-stringify before enabling the corresponding spreadsheet adapter.",
+      "csv-stringify": "opt-in: import @jini-ai/office/spreadsheets/univer — Install csv-stringify for grid CSV output. The file adapter (import @jini-ai/office/spreadsheets/xlsx — CSV and XLSX file operations) also uses it.",
       "rxjs": "opt-in: import @jini-ai/office/spreadsheets/univer, import @jini-ai/office/spreadsheets/univer-calc — Install rxjs before enabling the corresponding spreadsheet adapter.",
       "kysely": "opt-in: import @jini-ai/office/storage/sqlite — SQLite storage. Install kysely to use this adapter.",
       "@jini-ai/protocol": "opt-in: import @jini-ai/office/slides/tools — Install @jini-ai/protocol to enable this Slides adapter.",
@@ -464,6 +468,12 @@
       "import": "./dist/spreadsheets/univer.js",
       "default": "./dist/spreadsheets/univer.js"
     },
+    "./editor-toolbar": {
+      "types": "./dist/editor-toolbar.d.ts",
+      "import": "./dist/editor-toolbar.js",
+      "default": "./dist/editor-toolbar.js"
+    },
+    "./editor-toolbar.css": "./styles/chrome.css",
     "./spreadsheets/react": {
       "types": "./dist/spreadsheets/react/index.d.ts",
       "import": "./dist/spreadsheets/react/index.js",

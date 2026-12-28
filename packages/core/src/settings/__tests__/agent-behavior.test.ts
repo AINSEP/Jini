@@ -20,6 +20,7 @@ const cases: [AgentBehaviorKey, boolean, boolean][] = [
   ["allowBuiltInTools", true, true],
   ["allowDesktopControl", false, true],
   ["allowDeleteWithoutApproval", false, true],
+  ["allowTerminalTool", false, true],
   ["reuseExistingItem", true, false],
 ];
 

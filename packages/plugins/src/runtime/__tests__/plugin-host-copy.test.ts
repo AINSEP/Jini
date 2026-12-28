@@ -131,8 +131,8 @@ test("the stale-uninstall and activation-record notes name the plugin, version a
 
 test("the install messages keep the OFF wording and the retry hint", () => {
   const messages = createPluginInstallMessages({ copy });
-  assert.equal(messages.installedNote({ name: "Pea", version: "1.2.3" }),
-    "Installed Pea 1.2.3. It is OFF in every workspace; turn it on with plugins_set_enabled (family 'site-runtime') if the user wants it on.");
+  assert.equal(messages.installedNote({ name: "Pea", version: "1.2.3", enabled: false }),
+    "Installed Pea 1.2.3. It is OFF in this workspace.");
   assert.equal(messages.retryInstallHint, " Call plugins_install again to install what is there now.");
 });
 

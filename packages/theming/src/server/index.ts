@@ -2,6 +2,7 @@ import { resolveThemePackageLimits } from '../package-limits.js';
 import { afterSettled } from '@jini-ai/core/errors/idioms';
 import { randomUUID } from 'node:crypto';
 import { defaultAppearance, isAccent, isMode, maxImportedThemes, type AppearanceSettings, type AppearanceState, type BuiltInTheme, type ImportedTheme } from '../appearance.js';
+import { builtInFontFiles } from '../built-in.js';
 import { validateThemeCss } from '../css.js';
 import { asRecord, readManifest, type ThemeFont } from '../manifest.js';
 import { imageMimeType, readBackdrop, type ThemeBackdrop } from '../images.js';
@@ -203,7 +204,7 @@ function exportLook(stored: Stored, custom: ImportedTheme | undefined, base: Bui
   }
   if (!base) return refuse('Provide a built-in theme before exporting the default look.', 'theme-not-found');
   const { backdrop: _listed, ...manifest } = base.manifest;
-  return { ...manifest, ...frame, sheets: [base.css], look: stored, fonts: [] };
+  return { ...manifest, ...frame, sheets: [base.css], look: stored };
 }
 
 function exportImages(pictures: Pictures | undefined): { images?: Record<string, string> } {
@@ -227,7 +228,18 @@ async function exportActive(context: StoreContext): Promise<ExportedTheme> {
   const base = context.themes.find(item => item.id === (custom?.base ?? stored.theme));
   const pictures = custom ? await customPictures(context, custom, base) : base && builtInPictures(base);
   const look = exportLook({ ...stored, ...effectiveOverrides(stored, context.defaults) }, custom, base, pictures);
-  return { ...limitedPackage(look, context.options), fonts: custom ? await readFonts(context.store, custom) : {}, ...exportImages(pictures) };
+  const fonts = await exportFonts(context, custom, base);
+  return { ...limitedPackage({ ...look, fonts: fonts.manifest }, context.options), fonts: fonts.files, ...exportImages(pictures) };
+}
+
+async function exportFonts(context: StoreContext, custom: ImportedTheme | undefined, base: BuiltInTheme | undefined) {
+  // A package with its own font files supplies the faces for its layer.
+  if (custom?.fonts?.length) return { manifest: custom.fonts, files: await readFonts(context.store, custom) };
+  const fonts = builtInFontFiles(base);
+  return {
+    manifest: fonts.map(({ data: _data, ...font }) => font),
+    files: Object.fromEntries(fonts.map(({ file, data }) => [file, toBase64(data)])),
+  };
 }
 
 async function themePictures(context: StoreContext, id: unknown): Promise<Pictures | undefined> {

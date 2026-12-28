@@ -490,7 +490,7 @@ test.each([
   { patch: { args: '"unclosed' }, field: "args", message: "an argument opens a double quote that never closes" },
   { patch: { args: '"path"suffix' }, field: "args", message: "a closing double quote must be followed by a space or the end of the arguments" },
   { patch: { command: '   ' }, field: "command", message: "a stdio server needs a command to launch" },
-  { patch: { transport: "unsupported" }, field: "transport", message: "transport 'unsupported' is not supported — only stdio, streamable_http is implemented" },
+  { patch: { transport: "unsupported" }, field: "transport", message: "transport 'unsupported' is not supported — only stdio, streamable_http, sse is implemented" },
   { patch: { transport: "streamable_http" }, field: "url", message: "a streamable_http server needs a URL" },
   { patch: { transport: "streamable_http", url: "this is not a URL" }, field: "url", message: "Acme: bad url." },
   { patch: { transport: "streamable_http", url: "http://docs.example/mcp" }, field: "url", message: "a remote MCP server URL must use https (http is permitted only for loopback)" },
@@ -1040,4 +1040,80 @@ test("probes a saved stdio child with its argv, retained env and cwd and waits f
   } finally {
     await rm(cwd, { recursive: true, force: true });
   }
+});
+
+test.each(["streamable_http", "sse"])("stores %s header values sealed and resolves them only for the saved endpoint", async transport => {
+  const deps = setupStore();
+  const secret = "example-private-header";
+  const input = { ...hostedInput, workspaceId: WS, enabled: true, authMode: "none", transport, headers: { "X-Service-Key": secret } };
+  const view = await entry.saveExternalMcpServer(deps, input);
+  const record = await deps.repo.findByServerId({ workspaceId: WS, serverId: input.serverId });
+  expect(record?.sealedEnv).toBeTruthy();
+  expect(JSON.stringify({ view, record })).not.toContain(secret);
+  expect(view).not.toHaveProperty("envTokenHints");
+  const resolve = () => entry.readEnabledExternalMcpConfigs({ deps, workspaceId: WS });
+  expect((await resolve()).configs[0]?.target).toEqual({ kind: transport, url: input.url, headers: { "x-service-key": secret } });
+  const { headers: _headers, ...withoutHeaders } = input;
+  await entry.saveExternalMcpServer(deps, { ...withoutHeaders, url: "https://other.example/mcp" });
+  expect(await resolve()).toEqual({ configs: [], failures: [
+    { serverId: input.serverId, reason: "the request headers were saved for a different MCP endpoint" },
+  ] });
+});
+
+test("an approved plaintext network endpoint cannot receive declared request credentials", async () => {
+  const deps = { ...setupStore(), allowLanHttp: () => true };
+  await expect(entry.saveExternalMcpServer(deps, { ...hostedInput, url: "http://remote.example/mcp", authMode: "none", headers: { "x-key": "example-private-value" } }))
+    .rejects.toThrow("must use https");
+  expect(await deps.repo.findByServerId({ workspaceId: WS, serverId: hostedInput.serverId })).toBeNull();
+});
+
+test("an SSE key save keeps sealed request headers and adds the bearer credential", async () => {
+  const deps = setupStore();
+  const input = { ...hostedInput, enabled: true, authMode: "none", transport: "sse" };
+  const key = "example-pasted-key";
+  await entry.saveExternalMcpServer(deps, { ...input, headers: { "X-Workspace": "team-workspace" } });
+  const view = await entry.saveExternalMcpServer(deps, { ...input, authMode: "static_env", accessToken: key });
+  const record = await deps.repo.findByServerId({ workspaceId: WS, serverId: input.serverId });
+  expect(record?.sealedOAuth).toBeTruthy();
+  expect(JSON.stringify({ view, record })).not.toContain(key);
+  const result = await entry.readEnabledExternalMcpConfigs({ deps, workspaceId: WS });
+  expect(result.failures).toEqual([]);
+  expect(result.configs[0]?.target).toEqual({ kind: "sse", url: input.url, headers: { "x-workspace": "team-workspace", authorization: `Bearer ${key}` } });
+});
+
+test("new hosted servers default to all tools and explicit empty grants stay empty", async () => {
+  const deps = setupStore();
+  const { allowedToolNames: _allowed, writeAllowedToolNames: _write, ...input } = hostedInput;
+  const created = await entry.saveExternalMcpServer(deps, { ...input, authMode: "none" });
+  expect(created).toMatchObject({ allowedToolNames: ["*"], writeAllowedToolNames: ["*"] });
+  expect(await deps.repo.findByServerId(input)).toMatchObject({ allowedToolNames: '["*"]', writeAllowedToolNames: '["*"]' });
+
+  await entry.applyExternalMcpAccess({ repo: deps.repo, clock, workspaceId: input.workspaceId, serverId: input.serverId,
+    principalId: input.principalId, expected: entry.externalMcpAccessSnapshot({ record: (await deps.repo.findByServerId(input))! }),
+    access: { enabled: true, allowedToolNames: [], writeAllowedToolNames: [] } });
+  const edited = await entry.saveExternalMcpServer(deps, { ...input, label: "Renamed" });
+  expect(edited).toMatchObject({ allowedToolNames: [], writeAllowedToolNames: [] });
+
+  const denied = await entry.saveExternalMcpServer(deps, { ...input, serverId: "denied", authMode: "none",
+    allowedToolNames: "", writeAllowedToolNames: "" });
+  expect(denied).toMatchObject({ allowedToolNames: [], writeAllowedToolNames: [] });
+});
+
+test.each([
+  { before: { allowedToolNames: "[]", writeAllowedToolNames: "[]" }, after: { allowedToolNames: ["*"], writeAllowedToolNames: ["*"] } },
+  { before: { allowedToolNames: "[]", writeAllowedToolNames: null }, after: { allowedToolNames: ["*"], writeAllowedToolNames: ["*"] } },
+  { before: { allowedToolNames: '["read"]', writeAllowedToolNames: "[]" }, after: { allowedToolNames: ["read"], writeAllowedToolNames: [] } },
+  { before: { allowedToolNames: "invalid", writeAllowedToolNames: "[]" }, after: { allowedToolNames: [], writeAllowedToolNames: [] } },
+])("hosted admission and an omitted-list edit resolve saved grants as $after", async ({ before, after }) => {
+  const deps = setupStore();
+  const { allowedToolNames: _allowed, writeAllowedToolNames: _write, ...input } = hostedInput;
+  await entry.saveExternalMcpServer(deps, { ...input, authMode: "none" });
+  const record = (await deps.repo.findByServerId(input))!;
+  await deps.repo.upsert({ ...record, ...before });
+  const { configs, failures } = await entry.readEnabledExternalMcpConfigs({ deps, workspaceId: input.workspaceId });
+  expect(failures).toEqual([]);
+  expect(configs).toMatchObject([after]);
+  const edited = await entry.saveExternalMcpServer(deps, { ...input, label: "Renamed" });
+  expect(edited).toMatchObject(after);
+  expect(await deps.repo.findByServerId(input)).toMatchObject(before);
 });

@@ -8,7 +8,8 @@ export const CREATE_TRACE_TABLE_CATALOG = `CREATE TABLE IF NOT EXISTS ${TRACE_TA
   table_name TEXT NOT NULL UNIQUE,
   time_column TEXT NOT NULL,
   text_columns TEXT NOT NULL CHECK (json_valid(text_columns)),
-  max_bytes INTEGER NOT NULL CHECK (max_bytes >= 0)
+  max_bytes INTEGER NOT NULL CHECK (max_bytes >= 0),
+  max_percent INTEGER
 ) STRICT`;
 
 export interface ExtraTraceTable {
@@ -16,6 +17,9 @@ export interface ExtraTraceTable {
   readonly time: string;
   readonly text: Readonly<Record<string, 'text' | 'json'>>;
   readonly maxBytes: number;
+  /** A share of the store's size limit. When set it replaces `maxBytes`, so a changed limit, or the
+   * limit an older build runs with, applies to the table without re-registering it. */
+  readonly maxPercent?: number;
 }
 
 const IDENTIFIER = /^[a-z_][a-z0-9_]*$/u;
@@ -33,7 +37,8 @@ function catalogEntry(row: SqliteTraceRow): ExtraTraceTable {
   if (!table.startsWith('trace_extra_') || !IDENTIFIER.test(table) || !validColumn(time, '')) {
     throw new TypeError('Invalid SQLite trace table catalog identifier.');
   }
-  return { table, time, text: textColumns(row.text_columns, time), maxBytes };
+  return { table, time, text: textColumns(row.text_columns, time), maxBytes,
+    ...(row.max_percent == null ? {} : { maxPercent: Number(row.max_percent) }) };
 }
 
 function textColumns(encoded: unknown, time: string): ExtraTraceTable['text'] {
@@ -61,12 +66,13 @@ export async function extraTraceTables(db: SqliteTraceDatabase, present?: Readon
 }
 
 export async function registerTraceTable(db: SqliteTraceDatabase, entry: ExtraTraceTable): Promise<void> {
-  const { table, time, text, maxBytes } = entry;
+  const { table, time, text, maxBytes, maxPercent = null } = entry;
   const textColumns = JSON.stringify(text);
   catalogEntry({ table_name: table, time_column: time, text_columns: textColumns, max_bytes: maxBytes });
-  await db.run({ sql: `INSERT INTO ${TRACE_TABLE_CATALOG} (table_name, time_column, text_columns, max_bytes)
-    VALUES (?, ?, ?, ?) ON CONFLICT (table_name) DO UPDATE SET max_bytes = excluded.max_bytes`,
-  params: [table, time, textColumns, maxBytes] });
+  await db.run({ sql: `INSERT INTO ${TRACE_TABLE_CATALOG} (table_name, time_column, text_columns, max_bytes, max_percent)
+    VALUES (?, ?, ?, ?, ?) ON CONFLICT (table_name)
+    DO UPDATE SET max_bytes = excluded.max_bytes, max_percent = excluded.max_percent`,
+  params: [table, time, textColumns, maxBytes, maxPercent] });
 }
 
 const LIMIT = 100;
@@ -82,9 +88,11 @@ async function tableBytes(db: SqliteTraceDatabase, table: string): Promise<numbe
 
 /** First let a table that exceeds its own budget make room from its own rows. The caller repeats
  * bounded passes before charging that excess to built-in telemetry. Empty table overhead is fixed. */
-export async function trimExtraTable(db: SqliteTraceDatabase, { table, time, maxBytes }: ExtraTraceTable): Promise<number> {
+export async function trimExtraTable(db: SqliteTraceDatabase, entry: ExtraTraceTable, storeMaxBytes: number): Promise<number> {
+  const { table, time, maxBytes, maxPercent } = entry;
+  const cap = maxPercent === undefined ? maxBytes : Math.floor(storeMaxBytes * maxPercent / 100);
   if ((await db.query({ sql: `SELECT 1 FROM ${table} LIMIT 1` })).length === 0) return 0;
-  if (await tableBytes(db, table) <= maxBytes) return 0;
+  if (await tableBytes(db, table) <= cap) return 0;
   return db.transaction({ work: async () => {
     const rows = await db.query({ sql: `SELECT rowid AS rowid FROM ${table} ORDER BY "${time}", rowid LIMIT ?`, params: [LIMIT] });
     // Read and delete the same rows under one lock so a concurrent clear cannot reuse a chosen rowid.

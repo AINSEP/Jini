@@ -146,6 +146,8 @@ export interface FinishedOperation {
  /** The trace to save it under when there is no `traceparent`, for work whose trace id is the app's
   * own (a run's id). Optional to honor: a port that only understands `traceparent` ignores it. */
  traceId?: string;
+ /** IDs already propagated by this completed span. A receiver must preserve any existing row. */
+ spanContext?: TraceIds;
 }
 /** Which part of the app an error came from. */
 export type ErrorOrigin = 'server' | 'page' | 'window' | 'ai' | 'job' | 'outside' | (string & {});

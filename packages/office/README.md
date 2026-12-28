@@ -207,6 +207,18 @@ Office components ship their CSS with three levels of customization.
 2. Default styles read only `--jini-office-*` CSS custom properties for theme values, with fallbacks to the shared Jini tokens. Hosts can restyle the defaults by overriding those variables.
 3. Components expose stable class names and data attributes and work without Jini CSS. Hosts can omit the default stylesheet and style everything from scratch. Inline styles are limited to computed geometry.
 
+## Shared editor toolbar
+
+Use `ToolRow` and `IconButton` from `@jini-ai/office/editor-toolbar` and import
+`@jini-ai/office/editor-toolbar.css` for the default theme. Pass translated
+`label` and `moreLabel` props. List controls in `items` with stable keys, and use
+`separator: true` between groups. Put actions that must stay visible in `trailing`.
+Mark popup content with `data-toolbar-popup` so it keeps its own keyboard behavior.
+
+Tab enters the tool row once. Use Left, Right, Home and End to move between
+tools. For a native text input or select, hold Alt with those keys to move
+between tools while preserving the control's editing keys.
+
 ## Documents
 
 Use the @jini-ai/office/docs entry point to convert Markdown to HTML, convert HTML
@@ -253,8 +265,16 @@ and `section` narrows it to one numbered section.
 `doc.replace_section` and `doc.rewrite_selection` carry pictures, fonts, sizes, colors, highlight,
 underline and, for a section, alignment, spacing and indent into the new content wherever it does not
 set its own. Blocks are matched by identical text, then by position among blocks of the same kind.
-The command result lists what could not be kept in `formattingLost`. `keepFormatting: false` keeps
-none of it. `patchDocument` takes a fourth `report` callback for hosts that apply patches themselves.
+The command result lists what could not be kept in `formattingLost`. Set `keepFormatting: false`
+to use the supplied formatting. Section rewrites retain omitted tables. `patchDocument` takes a
+fourth `report` callback for hosts that apply patches themselves.
+
+`registerDocImageCommand` adds `doc.insert_image` when the host provides `readImage`.
+The command takes an absolute HTTPS image URL up to 2048 characters in `source` and the
+current document `revision`. Set `placement` to `top` (the default), `after_section`,
+or `append`. With `after_section`, set `afterSection` to a section number from
+`doc.read`. The host checks access and returns the image bytes. The command accepts
+PNG, JPEG, GIF and WebP up to 10 MiB.
 
 ## PDF
 
@@ -424,20 +444,47 @@ editor bridge and supply a lazy grid loader for editing. Library selection, file
 delivery, chart rendering, assistant focus, localization, and appearance are
 injected through the page's mount options.
 
+Saved grid protection rules apply to spreadsheet edits and history restores. Checks cover
+the affected worksheet, cells, and row or column operations. Headless commands use the
+saved rules as read-only restrictions because they have no live editor collaborator grant.
+
 Spreadsheet hosts can pass `sheetLimits` to `createWorkbookPort` (editor
 workbooks), `createSheets` (file and query operations), and
 `SpreadsheetToolHost` (tool range reads). Defaults support
-1,048,576 rows and 16,384 columns. Optional settings include `cells`,
-`cellChars`, `formulaChars`, `queryRows`, `saveRows`, and `sqlChars`.
-Cell count, text and formula length, query and save result rows, and SQL
-length have no default Office limits.
-Limit errors use `invalid-range` and name the setting and its configured value.
+1,048,576 rows, 16,384 columns, and a 6,000,000-byte saved grid
+(`gridBytes`). If an XLSX layout cannot fit even without styles, import
+keeps the worksheet values and retains the original file as the export template.
+
+The following additional settings are optional and have no Office defaults.
+
+| Settings | Scope |
+| --- | --- |
+| `fileBytes` | Bytes in a CSV or XLSX file |
+| `zipEntries`, `expandedZipBytes` | Entries and total expanded bytes in an XLSX archive |
+| `tabs` | Worksheet tabs per workbook |
+| `readCells` | Cells per range read, including empty cells |
+| `charts`, `chartRows` | Charts per workbook and rows in one chart's data range |
+| `cells`, `cellChars`, `formulaChars` | Cells and cell text or formula length |
+| `queryRows`, `saveRows`, `sqlChars` | Query and save result rows and SQL length |
+
+Limit errors use `invalid-range` with the configured limit and a way to proceed.
 
 ## Spreadsheet page
 
 `@jini-ai/office/spreadsheets/univer` mounts the grid with sort, filter, find and replace, links, comments, notes, conditional formats,
-validation, pictures, tables and row and column highlighting. Import `spreadsheets/univer.css` and `spreadsheets/styles.css`, and supply
-the `--jini-*` theme tokens.
+validation, pictures, tables and row and column highlighting. Import the required engine stylesheet
+`@jini-ai/office/spreadsheets/univer.css` before mounting. Use
+`@jini-ai/office/spreadsheets/styles.css` for the optional page chrome.
+
+Give the mount container the `jini-office-spreadsheets__surface` class. If your host places grid popups
+in a separate portal, add `data-office-spreadsheets-portal` to that portal's root and give it the same
+`data-color-scheme` and `--jini-*` theme tokens as the grid surface.
+
+Use `grid.csv()` to export UTF-8 CSV bytes for the active tab, with committed on-screen edits and
+display formatting. Call `await grid.finishEditing({})` first to include an edit still in progress.
+The CSV omits hidden rows and columns and escapes text that could be interpreted as a formula.
+Keep `grid.capture()` and pass it as the `restore` option on the next mount to recover unsaved work.
+The mounted grid's `xlsxStylesOmitted` flag reports when imported cell styles were left out.
 
 `@jini-ai/office/spreadsheets/react` draws the File, Edit and Insert menu row (`SheetMenuRow`, or `mountSheetMenuRow` for a page without
 React). Pass the grid's `run` and only the actions the host can perform: `exportXlsx`, `exportCsv`, `importFile`, `rename`, `duplicate`,

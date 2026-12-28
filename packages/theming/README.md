@@ -4,6 +4,80 @@ Portable themes for Jini hosts. The browser and Node entry point exports the
 [complete token table](src/contract.ts) as `themeTokens` and the required subset as
 `requiredTokens`. The validator and the settings dialog both use that list.
 
+## Adopt live theming
+
+1. **Register the theme folders.** Keep one ordered registry shared by the browser and
+   server. Give each folder a stable ID, such as its directory name. The manifest supplies
+   the display name and appearance metadata. The first registration is the default.
+
+   ```ts
+   import { defineBuiltInTheme } from '@jini-ai/theming';
+
+   // Use the JSON, CSS text, and optional file bytes from the same folder.
+   export const themes = [defineBuiltInTheme('paper', {
+     manifest: paperManifest,
+     css: paperCss,
+     // files: { 'fonts/face.woff2': fontBytes, 'images/day.webp': dayBytes, ... },
+   })] as const;
+   ```
+
+2. **Connect the service.** Create it with `createAppearance(store, { themes, ...policy })`
+   from `@jini-ai/theming/server`. Expose the existing authorized `get()` and `set(patch)`
+   operations through your transport. For imported assets, expose `fonts({ id })` and
+   `backdrop({ id })` on the same transport. Supply those client methods to the browser's
+   `port`. If the host delivers appearance-change notifications, implement
+   `port.subscribe(invalidate)` by calling `invalidate` on those events and returning the
+   unsubscribe function. A successful assistant mutation should emit the same notification.
+   Continue using the host's tool registration policies.
+
+3. **Start in the page head.** Load the host styles and
+   `@jini-ai/theming/shell.css`. Bundle the following call into the startup script you
+   execute in the head before mounting the app. For a parser-blocking first paint, load a
+   classic bundle in the head without `async` or `defer`, or inline it with your CSP
+   nonce. Give the inserted style elements the page's style nonce if required.
+
+   ```ts
+   import { defaultAdminTheme } from '@jini-ai/ui/theme';
+   import { startAppearance } from '@jini-ai/theming/browser';
+
+   const appearance = startAppearance({
+     themes, fallback: defaultAdminTheme, port, ...policy,
+     cacheKey: appearanceCacheKey,
+     // nonce: styleNonce,
+   });
+   ```
+
+   Use a cache key scoped to the app and appearance store, including the account when
+   applicable. The call paints synchronously from cached preferences and token CSS, or
+   from the default theme on a cache miss. Bundled assets are available at startup.
+   Uploaded fonts and pictures arrive through the asset port. Approved remote font imports
+   start after document load. Mount with `appearance.getSnapshot()` and subscribe for
+   updates. `appearance.ready` settles after the initial server read attempt. Pass
+   `onError` to handle cache, background refresh and asset failures. Call `appearance.dispose()`
+   when tearing down the controller.
+
+4. **Add a theme.** Create a folder with `manifest.json` and `theme.css` as described
+   below. Add the folder to the shared registry with one `defineBuiltInTheme` call, or
+   import it at runtime through the existing Appearance page or service. Register any
+   packaged font and backdrop bytes under the paths named by the manifest. A theme can
+   use only custom properties in its stylesheet. The package bridge maps them onto
+   Jini's UI, chat, and shell inputs and supplies the fallback roles.
+
+5. **Switch live.** Call `await appearance.set({ theme: 'paper' })` or pass a theme ID from
+   `appearance.getSnapshot().state.themes`. Use the same method for mode, font, accent and
+   token changes. Use `await appearance.update(() => port.importTheme(input))` and
+   `appearance.update(() => port.remove(input))` for authorized mutations that return
+   the updated state. Other tabs using the same cache key refresh after a saved change.
+   Call `appearance.refresh()` if your host handles server invalidation separately.
+
+   In React, use `useSyncExternalStore(appearance.subscribe, appearance.getSnapshot)`
+   to obtain `{ state, scheme }`. Pass those values as `state` and `resolvedScheme`
+   to the package's `Appearance` component. Give its client the runtime's `set` method
+   and implement the import and removal actions with `update` as above. Pass through the
+   existing export operation. On `AdminShell`, use `themeMode="stylesheet"` if providing
+   a theme prop and use the resolved scheme for `colorScheme`. For a host that starts in
+   rail mode, the shell stylesheet uses the active manifest's pill setting live.
+
 ## Apply a theme
 
 With the theme's CSS loaded as text, put this one expression in a style element after
@@ -33,7 +107,9 @@ the document root to the resolved light or dark scheme.
   Font imports must be leading HTTPS imports on the host allowlist, which defaults to empty.
   Other resource functions, `!important` and reserved `--jini-*` properties are rejected.
 - Optionally list `backdrop: { light, dark }` pictures (`images/name.webp`, `.png` or `.jpg`, 2 MB
-  each by default) and `layout: { navigation: "pill", topbar: "separate" }`. See Frame themes.
+  each by default) and `layout: { navigation: "pill", topbar: "separate" }`. Use
+  `"docked"` or `"integrated"` to opt out of those arrangements on a layered theme.
+  See Frame themes.
 
 Use `checkThemePackage({ manifest, css, files }, policy)` to validate. The server's
 JSON format uses `{ manifest, css, fonts, images }` with base64 strings keyed by file path.
@@ -44,7 +120,10 @@ The export result is ready for `importTheme({ package: exported })`.
 A theme can also frame the admin shell and assistant dock: a picture behind the page, frosted
 panels with gaps between them, a pill navigation and a separate top bar. A theme that sets none of
 the frame tokens (the `Frame` group in the token table), lists no pictures and asks for no layout is
-left as it was.
+left as it was. The page and dock can use `--panel-tint` and `--panel-opacity` to
+differ from the navigation. Floating menus and dialogs can use `--float-blur` and
+`--float-shadow` independently of the shell panels. Omitted values use the shell or
+overlay defaults.
 
 1. To offer the built-in Glass theme, add one from `@jini-ai/theming/glass` to the `themes` you give
    `createAppearance`: `glassTheme`, or `createGlassTheme` with your own pictures.

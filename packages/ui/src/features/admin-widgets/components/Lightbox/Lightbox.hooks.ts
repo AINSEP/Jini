@@ -1,29 +1,16 @@
 import { useCallback, useEffect, useRef, type MouseEvent, type RefObject, type SyntheticEvent } from "react";
+import { closeNativeDialog as closeLightboxDialog, openNativeDialog as openLightboxDialog } from "../../../../utils/native-dialog.js";
+
+export { openLightboxDialog };
+
+/** The close-side mirror of {@link openLightboxDialog} — same fallback and already-closed guard. */
+export { closeLightboxDialog };
 
 /**
  * Lifecycle for the shared `Lightbox`: native `<dialog>` open/close, focus capture and return,
  * arrow-key navigation, Escape and backdrop dismissal. Absorbs the open/close and focus logic the
  * media lightboxes and `ImagePreviewModal` each carried, so every caller gets the same behavior.
  */
-
-/** Idempotent native open. `showModal()` throws on an already-open dialog in real browsers; the
- *  attribute fallback covers DOM environments without it (jsdom). */
-export function openLightboxDialog(dialog: HTMLDialogElement): void {
-  if (typeof dialog.showModal === "function") {
-    if (!dialog.open) dialog.showModal();
-    return;
-  }
-  dialog.setAttribute("open", "");
-}
-
-/** The close-side mirror of {@link openLightboxDialog} — same fallback and already-closed guard. */
-export function closeLightboxDialog(dialog: HTMLDialogElement): void {
-  if (typeof dialog.close === "function") {
-    if (dialog.open) dialog.close();
-    return;
-  }
-  dialog.removeAttribute("open");
-}
 
 export interface LightboxHookInput {
   open: boolean;

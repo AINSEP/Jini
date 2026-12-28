@@ -43,7 +43,7 @@
  * transport-supplied seam that does, and `resumeConfirmation` is how its
  * answer gets back in.
  */
-import type { CreateToolExecutorOptions, ToolExecutor } from './tool-executor-types.js';
+import type { CreateToolExecutorOptions, ExecutorExecute, ToolExecutor } from './tool-executor-types.js';
 import { prepareToolRegistry } from '@jini-ai/core/composition';
 import { inspectRegisteredCommand, reportIgnoredCommandExample } from './tool-command-validation.js';
 import { createExecutionState, createExecutionRetireAudit, createExecutionAppendEvent, createExecutionOpenAudit } from './tool-executor-audit.js';
@@ -72,7 +72,7 @@ import { createExecutionExecute } from './tool-executor-invocation.js';
  * @complexity Known-id `execute` adds schema-guided normalization to the handler's cost; unknown ids scan O(n) descriptors for hints. `resumeConfirmation`/`cancel`/`getAuditRecord` are O(1) map lookups.
  * @overallScore 100/100
  */
-export function createToolExecutor(requiredArgs: Pick<CreateToolExecutorOptions, "registry">, optionalArgs: Pick<CreateToolExecutorOptions, "delegate" | "now" | "prepareGuidance" | "redactNestedFailure" | "settleNestedFailure" | "failureReporting" | "maxAuditRecords" | "outputValidation" | "commandLifecycle" | "onApprovalWait"> = {}): ToolExecutor {
+export function createToolExecutor(requiredArgs: Pick<CreateToolExecutorOptions, "registry">, optionalArgs: Pick<CreateToolExecutorOptions, "delegate" | "now" | "prepareGuidance" | "redactNestedFailure" | "settleNestedFailure" | "failureReporting" | "maxAuditRecords" | "outputValidation" | "commandLifecycle" | "onApprovalWait"> = {}): ToolExecutor & { execute: ExecutorExecute } {
   const options: CreateToolExecutorOptions = { ...requiredArgs, ...optionalArgs };
   const { registry, delegate, now, maxAuditRecords, audits, finishedAudits, pendingConfirmations, approvalWaits, activeControllers } = createExecutionState(options);
   prepareToolRegistry({ registry, inspect: descriptor => {

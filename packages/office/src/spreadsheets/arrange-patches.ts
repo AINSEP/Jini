@@ -335,7 +335,8 @@ export function setSheetHidden(grid: Grid, sheet: string, hidden: boolean) {
   if (hidden && !grid.sheetOrder!.some(other => other !== id && !grid.sheets![other]!.hidden)) {
     invalid('A workbook needs at least one visible worksheet. Show another one before hiding this one.');
   }
-  tab.hidden = hidden ? 1 : 0;
+  // Reapplying Hide preserves any stronger visibility state imported with the tab.
+  tab.hidden = hidden ? tab.hidden || 1 : 0;
 }
 
 export function setTabColor(grid: Grid, sheet: string, color: string | undefined) {

@@ -57,6 +57,8 @@ export interface SpanStart {
   readonly kind: string;
   readonly name: string;
   readonly startedAt: number;
+  /** A completed span supplied with external IDs must be inserted as a single row. */
+  readonly completion?: Pick<SpanEnd, 'endedAt' | 'outcome' | 'failed'>;
   readonly attributes?: OperationAttributes | undefined;
 }
 export interface SpanEnd {

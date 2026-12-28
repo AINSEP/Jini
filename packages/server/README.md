@@ -21,6 +21,9 @@ The preset ships no provider tool-turn or base-URL-guard implementation: `toolTu
 `baseUrlGuard` are required on `createLocalNodeDaemon`, and a `composeJiniKernel` that activates
 `modelProxy` or `research` must supply `featureOptions.modelProxy` / `featureOptions.research`.
 
+Configured memory, media, routines and web research start by default when the host grants their
+capabilities. A host can set an individual feature to `false` in `features` to leave it off.
+
 `composeJiniKernel` requires an explicit `security` choice: `{ mode: 'host' }` for host-owned
 security, `jini-local` for local bearer/origin middleware, or `sidecar-strict` for mandatory
 bearer validation before body parsing. Omitted and unknown modes fail before resources open.

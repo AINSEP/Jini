@@ -104,7 +104,7 @@ function applyChatPaneDefaults(props: ChatPaneProps): ResolvedChatPaneProps {
 
 function resolveAgentControlOptions({ agentControl, reporter }: Pick<ChatPaneProps, 'agentControl' | 'reporter'>) {
   return definedProps({ source: {
-    enabled: agentControl?.enabled ?? false,
+    enabled: agentControl?.enabled,
     bridgeAccess: agentControl?.bridgeAccess,
     webmcp: agentControl?.webmcp,
     reporter,

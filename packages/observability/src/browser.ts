@@ -28,7 +28,7 @@ export type BrowserObservabilityEvent =
   | { type: 'operation'; input: OperationTrackingInput; outcome: OperationTrackingOutcome; timing: BrowserTiming }
   | { type: 'request'; input: RequestTrackingInput; outcome: RequestTrackingOutcome; requestId?: string; timing: BrowserTiming }
   | { type: 'db'; input: DbQueryTrackingInput; outcome: Omit<DbQueryTrackingOutcome, 'error'> & { error?: string }; timing: BrowserTiming }
-  | { type: 'outbound'; input: OutboundCallTrackingInput; outcome: Omit<OutboundCallTrackingOutcome, 'error'> & { error?: string }; timing: BrowserTiming }
+  | { type: 'outbound'; input: OutboundCallTrackingInput; spanContext?: string; outcome: Omit<OutboundCallTrackingOutcome, 'error'> & { error?: string }; timing: BrowserTiming }
   | { type: 'agent'; input: AgentRunTrackingInput; options: Pick<AgentRunTrackingOptions, 'traceparent' | 'agentName'>; outcome: Omit<AgentRunTrackingOutcome, 'error'> & { error?: string }; timing: BrowserTiming }
   | { type: 'finished'; input: Pick<FinishedOperation, 'kind' | 'name' | 'attributes' | 'traceparent'>; outcome: Pick<FinishedOperation, 'outcome' | 'failed'>; timing: BrowserTiming }
   | { type: 'error'; error: BrowserError; activity?: readonly BrowserActivityStep[]; context: Omit<ErrorReport['context'], 'exactSecrets'> }
@@ -218,6 +218,30 @@ function requestTracker(enqueue: (event: BrowserObservabilityEvent) => boolean, 
   };
 }
 
+type OutboundScope = { spanContext?: string };
+
+function createOutboundScope() {
+  let active: OutboundScope | undefined;
+  return {
+    run<T>(scope: OutboundScope, work: () => T): T {
+      const parent = active;
+      active = scope;
+      // Fetch reads the context synchronously. Holding it across awaits would mix concurrent calls.
+      try { return work(); } finally { active = parent; }
+    },
+    traceparent(): string | undefined {
+      if (active === undefined) return undefined;
+      // Only calls that propagate an ID need to send one in their completed telemetry.
+      if (active.spanContext !== undefined) return active.spanContext;
+      // getRandomValues also works on HTTP origins where randomUUID is unavailable.
+      const bytes = globalThis.crypto.getRandomValues(new Uint8Array(24));
+      const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+      active.spanContext = `00-${hex.slice(0, 32)}-${hex.slice(32)}-01`;
+      return active.spanContext;
+    },
+  };
+}
+
 /** A same-origin browser port for completed telemetry. The host owns the route and its policy.
  * A full queue drops its oldest event and `droppedCount` counts the losses. Queued events are sent when
  * the page is hidden; `dispose` stops watching for that. */
@@ -266,12 +290,15 @@ export function createBrowserObservabilityPort(
       },
     };
   };
+  const outboundScope = createOutboundScope();
   const trackOutboundCall: ObservabilityPort['trackOutboundCall'] = ({ method, url }) => {
     const elapsed = startTiming();
+    const scope: OutboundScope = {};
     return {
-      run,
+      run: work => outboundScope.run(scope, work),
       end: ({ statusCode, error }) => {
-        enqueue({ type: 'outbound', input: { method: label(method), url: label(browserOutboundOrigin(url)) }, outcome: {
+        enqueue({ type: 'outbound', input: { method: label(method), url: label(browserOutboundOrigin(url)) },
+          ...scope, outcome: {
           ...(statusCode === undefined ? {} : { statusCode }), ...errorOutcome(error),
         }, timing: elapsed() });
       },
@@ -289,6 +316,7 @@ export function createBrowserObservabilityPort(
   return {
     flush, droppedCount, dispose, supportsMetric: true, recordFinished, record: signal => { enqueue(paintEvent(signal, label)); },
     trackOperation, trackRequest, trackDbQuery, trackOutboundCall, trackAgentRun,
+    activeTraceparent: outboundScope.traceparent,
     reportError: report => enqueue(browserError(report, exactSecrets, admission.admit, activity)),
     metric: ({ name, value }, { kind, unit, attributes }: MetricOptions = {}) => {
       enqueue({ type: 'metric', input: { name: label(name), value }, options: { ...(kind ? { kind } : {}), ...(unit ? { unit: label(unit) } : {}), attributes: attrs(attributes) } });

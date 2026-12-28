@@ -1,6 +1,6 @@
 import { maxAttachmentBytes, maxDraftFiles } from './attach.mjs';
 import { createMailboxClient, MailError } from './client.mjs';
-import { createDraft, sendDraft, updateDraft } from './drafts.mjs';
+import { createDraft, maxDraftBodyCharacters, sendDraft, updateDraft } from './drafts.mjs';
 import { listMessages, readThread } from './mailbox.mjs';
 import { attachFile, deleteDraft, listDrafts, readDraft } from './manage.mjs';
 
@@ -20,11 +20,11 @@ const draftFiles = {
 const draftFields = {
   to: { ...recipients, minItems: 1 }, cc: recipients, bcc: recipients,
   subject: { ...text(350), pattern: '^[^\\x00-\\x1f\\x7f]*$(?![\\s\\S])' },
-  body: { ...text(48_000), pattern: '^[^\\x00]*$(?![\\s\\S])' },
+  body: { ...text(maxDraftBodyCharacters), pattern: '^[^\\x00]*$(?![\\s\\S])' },
 };
 const page = { limit: range(10, 8), pageToken: text(2048, 1) };
 const version = { draftId: id, messageId: id };
-const reviewed = { from: text(480, 1), to: text(480, 1), cc: text(480), bcc: text(480), subject: text(480), body: text(8100), htmlVersion: text(480), attachments: text(480) };
+const reviewed = { from: text(480, 1), to: text(480, 1), cc: text(480), bcc: text(480), subject: text(480), body: text(maxDraftBodyCharacters), htmlVersion: text(480), attachments: text(480) };
 
 function descriptors(files) {
   const attachmentFields = files ? { files: draftFiles } : {};

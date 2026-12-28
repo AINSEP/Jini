@@ -3,11 +3,12 @@ import type { JSDOM } from 'jsdom';
 import { act, createElement, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { blankSlide, defaultDeckStyle, slidesHash, type DeckRequest, type DecksBridge, type SlideDeck } from '../src/slides.js';
+import { blankSlide, deckStyle, defaultDeckStyle, slidesHash, type DeckRequest, type DecksBridge, type SlideDeck } from '../src/slides.js';
 import {
   createDocumentsUi, DeckEditor, DeckExportMenu, DeckFilmstrip, DeckInspector, DeckStatus, DeckToolbar, SlidesPage,
   useDeckEditor, type DeckActionId, type DeckEditorApi, type DocumentsUi, type OfficeBridge, type SlideSorterProps,
 } from '../src/slides/react/index.js';
+import { replaceText } from '../src/slides/text-search.js';
 import { SlideCodeField } from '../src/slides/react/SlideCodeField.js';
 
 const { window } = await vi.hoisted(async () => {
@@ -30,28 +31,79 @@ const makeDeck = (id: number, titles: string[]): SlideDeck => ({
   slides: titles.map((title, index) => ({ id: uuid(id * 100 + index), content: blankSlide('bullets', title) })),
 });
 
+function changedSlides(deck: SlideDeck, input: DeckRequest, newId: () => string) {
+  const slides = [...deck.slides];
+  switch (input.type) {
+    case 'add_slide': {
+      const after = slides.findIndex(({ id }) => id === input.afterSlideId);
+      slides.splice(after + 1, 0, { id: newId(), content: input.slide });
+      break;
+    }
+    case 'duplicate_slide': {
+      const at = slides.findIndex(({ id }) => id === input.slideId);
+      slides.splice(at + 1, 0, { id: newId(), content: slides[at]!.content });
+      break;
+    }
+    case 'remove_slide':
+      slides.splice(slides.findIndex(({ id }) => id === input.slideId), 1);
+      break;
+    case 'move_slide': {
+      const at = slides.findIndex(({ id }) => id === input.slideId);
+      slides.splice(at + (input.direction === 'up' ? -1 : 1), 0, ...slides.splice(at, 1));
+      break;
+    }
+    case 'move_to': {
+      const at = slides.findIndex(({ id }) => id === input.slideId);
+      slides.splice(input.position - 1, 0, ...slides.splice(at, 1));
+      break;
+    }
+  }
+  return slides;
+}
+
+function fakeCopy(input: Extract<DeckRequest, { type: 'create' }>): SlideDeck {
+  return { ...makeDeck(3, []), title: input.title, theme: input.theme ?? 'paper',
+    ...(input.style && { style: deckStyle.parse({ ...defaultDeckStyle, ...input.style }) }),
+    slides: input.slides?.map((content, index) => ({ id: uuid(300 + index), content })) ?? [] };
+}
+
 function fakeHost(overrides: Partial<DocumentsUi> = {}) {
   const decks = new Map([makeDeck(1, ['One', 'Two', 'Three']), makeDeck(2, ['Other'])].map((deck) => [deck.id, deck]));
   const requests: Array<Record<string, unknown>> = [];
   const downloads: string[] = [];
   let added = 0;
+  const beforeReplacement = new Map<string, SlideDeck>();
+  const history = new Map<string, SlideDeck[]>();
   const failing = new Set<string>();
-  const request = async (input: Record<string, any>) => {
+  const saveFake = (deck: SlideDeck, input: DeckRequest): SlideDeck => {
+    const revision = deck.revision + 1;
+    switch (input.type) {
+      case 'restore': return { ...history.get(deck.id)![input.version]!, revision };
+      case 'replace_text':
+        beforeReplacement.set(deck.id, deck);
+        return { ...deck, slides: replaceText(deck, input).slides, revision, canUndo: true };
+      case 'undo': return { ...(beforeReplacement.get(deck.id) ?? deck), revision };
+      default: return { ...deck, slides: changedSlides(deck, input, () => uuid(900 + added++)), revision };
+    }
+  };
+  const request = async (input: DeckRequest) => {
     requests.push(input);
     if (input.type === 'list') return [];
     if (input.type === 'export') return { bytes: [1], name: `deck.${input.format}` };
     if (failing.has(input.type)) throw new Error('nope');
-    const deck = decks.get(input.id)!;
-    const slides = [...deck.slides];
-    const at = slides.findIndex(({ id }) => id === input.slideId);
-    if (input.type === 'add_slide' || input.type === 'duplicate_slide') {
-      const after = slides.findIndex(({ id }) => id === (input.afterSlideId ?? input.slideId));
-      slides.splice(after + 1, 0, { id: uuid(900 + added++), content: input.slide ?? slides[after]!.content });
+    // Rendering an HTML deck can issue a preview read as soon as it opens.
+    if (input.type === 'preview') return '<p>Preview</p>';
+    if (input.type === 'create') {
+      const copy = fakeCopy(input);
+      decks.set(copy.id, copy);
+      return copy;
     }
-    if (input.type === 'remove_slide') slides.splice(at, 1);
-    if (input.type === 'move_slide') slides.splice(at + (input.direction === 'up' ? -1 : 1), 0, ...slides.splice(at, 1));
-    if (input.type === 'move_to') slides.splice(input.position - 1, 0, ...slides.splice(at, 1));
-    const next = { ...deck, slides, revision: deck.revision + 1 };
+    if (!('id' in input)) throw new Error('The fixture requires a deck request.');
+    const deck = decks.get(input.id)!;
+    if (input.type === 'history') return (history.get(deck.id) ?? []).map(({ title, slides }) => ({
+      title, slides: slides.map(({ id, content: { title, layout, notes } }) => ({ id, title, layout, notes })),
+    }));
+    const next = saveFake(deck, input);
     decks.set(next.id, next);
     return next;
   };
@@ -60,7 +112,7 @@ function fakeHost(overrides: Partial<DocumentsUi> = {}) {
   const ui = createDocumentsUi({ decks: bridge, invoke }, {
     overrides: { deliverDownload: (_blob, name) => downloads.push(name), ...overrides },
   });
-  return { ui, bridge: { decks: bridge } as OfficeBridge, requests, downloads, failing, decks };
+  return { ui, bridge: { decks: bridge } as OfficeBridge, requests, downloads, failing, decks, history };
 }
 
 let host: HTMLElement;
@@ -111,9 +163,9 @@ function Probe({ into }: { into: { current?: DeckEditorApi } }) {
 
 it('draws every default command as a named icon button without visible text', async () => {
   await render(editor(fakeHost()));
-  // The menu row's three menus are the only buttons that show their name as text.
+  // The menu row's menus are the only buttons that show their name as text.
   const menus = [...host.querySelectorAll('.jini-office-chrome-menu-row .jini-office-chrome-text')];
-  expect(menus.map((menu) => menu.textContent)).toEqual(['File', 'Edit', 'Insert']);
+  expect(menus.map((menu) => menu.textContent)).toEqual(['File', 'Edit', 'View', 'Insert', 'Slide', 'Tools', 'Help']);
   const controls = [...host.querySelectorAll('button:not(.jini-office-slide-thumbnail, .jini-office-chrome-text)')];
   expect(controls.map((control) => control.getAttribute('aria-label'))).toEqual([
     'Rename', 'Slide details', 'Undo', 'Full screen', 'Present', 'Export', 'Add slide', 'Move up', 'Move down', 'Duplicate slide', 'Remove slide',
@@ -855,18 +907,17 @@ const chromeItem = (name: string) => chromeItems().find((item) => item.querySele
 const chromeNames = () => chromeItems().map((item) => item.querySelector('.jini-office-chrome-item-label')!.textContent);
 const status = () => host.querySelector('.jini-office-chrome-status')!.textContent;
 
-it('offers only the editor’s own actions in File, Edit and Insert, and delete only with a host port', async () => {
+it('offers only the editor’s own actions in File, Edit, Insert and Slide, and delete only with a host port', async () => {
   const fake = fakeHost();
   await render(editor(fake));
   await press(menuTrigger('File'));
-  expect(chromeNames()).toEqual(['Present', 'Rename', 'Export PPTX', 'Export PDF', 'Export slide PNG']);
+  expect(chromeNames()).toEqual(['Present', 'Rename', 'Make a copy', 'Version history', 'Print', 'Export PPTX', 'Export PDF', 'Export slide PNG']);
   await press(menuTrigger('File'));
   await press(menuTrigger('Edit'));
-  expect(chromeNames()).toEqual(['Undo', 'Move up', 'Move down', 'Remove slide']);
-  expect(chromeItem('Move up').disabled).toBe(true);
+  expect(chromeNames()).toEqual(['Undo', 'Find and replace']);
   await press(menuTrigger('Edit'));
   await press(menuTrigger('Insert'));
-  expect(chromeNames()).toEqual(['Add slide', 'Duplicate slide']);
+  expect(chromeNames()).toEqual(['Add slide', 'Duplicate slide', 'Emoji', 'Special characters']);
   await press(chromeItem('Add slide'));
   expect(fake.requests).toMatchObject([{ type: 'add_slide', id: uuid(1), afterSlideId: uuid(100) }]);
   expect(chromeItems()).toEqual([]);
@@ -888,7 +939,7 @@ it('leaves out of File what the host’s toolbar arrangement leaves out', async 
   await render(editor({ ...fake, bridge: { ...fake.bridge, deleteDeck: async () => {} } },
     createElement(DeckToolbar, { buttons: ['undo'], menu: ['exportPdf'] })));
   await press(menuTrigger('File'));
-  expect(chromeNames()).toEqual(['Present', 'Rename', 'Export PDF']);
+  expect(chromeNames()).toEqual(['Present', 'Rename', 'Make a copy', 'Version history', 'Print', 'Export PDF']);
 });
 
 it('returns focus to the menu button when a focused entry is run', async () => {
@@ -906,7 +957,7 @@ it('puts keyboard focus on the first entry that can be used', async () => {
   menuTrigger('Edit').focus();
   await key('ArrowDown');
   await act(async () => { await new Promise((resolve) => window.requestAnimationFrame(resolve)); });
-  expect(document.activeElement).toBe(chromeItem('Move down'));
+  expect(document.activeElement).toBe(chromeItem('Find and replace'));
 });
 
 it('says in the menu row whether the slide is saved', async () => {
@@ -963,4 +1014,211 @@ it('keeps the details of an arrangement without the button', async () => {
 it('places a host’s own icon button in the menu row', async () => {
   await render(editor(fakeHost(), createElement(DeckToolbar, { menuRowButtons: createElement('button', { type: 'button' }, 'Share') })));
   expect(host.querySelector('.jini-office-chrome-menu-row')!.textContent).toContain('Share');
+});
+
+
+it('moves the same slide to either end through the Slide menu and disables unavailable moves', async () => {
+  const fake = fakeHost();
+  await render(editor(fake));
+  await press(menuTrigger('Slide'));
+  expect(chromeNames()).toEqual(['Move up', 'Move down', 'Move to start', 'Move to end', 'Remove slide']);
+  expect(chromeItem('Move up').disabled).toBe(true);
+  expect(chromeItem('Move to start').disabled).toBe(true);
+  await press(chromeItem('Move to end'));
+  expect(thumbnails().map((item) => item.getAttribute('aria-label'))).toEqual(['Slide 1 · Two', 'Slide 2 · Three', 'Slide 3 · One']);
+  expect(thumbnails()[2]?.getAttribute('aria-current')).toBe('step');
+  await press(menuTrigger('Slide'));
+  expect(chromeItem('Move to end').disabled).toBe(true);
+  await press(chromeItem('Move to start'));
+  expect(thumbnails()[0]?.getAttribute('aria-label')).toBe('Slide 1 · One');
+  expect(thumbnails()[0]?.getAttribute('aria-current')).toBe('step');
+  expect(fake.requests.filter(({ type }) => type === 'move_to')).toEqual([
+    { type: 'move_to', id: uuid(1), slideId: uuid(100), position: 3, revision: 1 },
+    { type: 'move_to', id: uuid(1), slideId: uuid(100), position: 1, revision: 2 },
+  ]);
+});
+
+async function chooseMenu(menu: string, item: string) {
+  await press(menuTrigger(menu));
+  await press(chromeItem(item));
+}
+
+const dialog = () => host.querySelector<HTMLDialogElement>('dialog[open]')!;
+const dialogButton = (name: string) => [...dialog().querySelectorAll('button')]
+  .find((item) => (item.getAttribute('aria-label') ?? item.textContent?.trim()) === name)!;
+
+it('hides and shows the filmstrip and reflects its visibility in View', async () => {
+  await render(editor(fakeHost()));
+  await press(menuTrigger('View'));
+  expect(chromeItem('Show filmstrip').getAttribute('aria-checked')).toBe('true');
+  await press(chromeItem('Show filmstrip'));
+  expect(host.querySelector('.jini-office-slide-filmstrip')).toBeNull();
+  await press(menuTrigger('View'));
+  expect(chromeItem('Show filmstrip').getAttribute('aria-checked')).toBe('false');
+  await press(chromeItem('Show filmstrip'));
+  expect(thumbnails()).toHaveLength(3);
+});
+
+it('zooms the stage and lets the user return to Fit', async () => {
+  await render(editor(fakeHost()));
+  const stage = host.querySelector<HTMLElement>('.jini-office-slide-stage')!;
+  await chooseMenu('View', 'Zoom');
+  expect(dialogButton('Fit').getAttribute('aria-pressed')).toBe('true');
+  await press(dialogButton('125%'));
+  expect(stage.style.getPropertyValue('--jini-office-slide-zoom-width')).toBe('1200px');
+  await chooseMenu('View', 'Zoom');
+  expect(dialogButton('125%').getAttribute('aria-pressed')).toBe('true');
+  await press(dialogButton('Fit'));
+  expect(stage.style.getPropertyValue('--jini-office-slide-zoom-width')).toBe('');
+});
+
+it('shows all slides in a grid and selects the chosen slide', async () => {
+  await render(editor(fakeHost()));
+  await chooseMenu('View', 'Grid view');
+  expect([...dialog().querySelectorAll('ol button')].map((item) => item.getAttribute('aria-label')))
+    .toEqual(['Slide 1 · One', 'Slide 2 · Two', 'Slide 3 · Three']);
+  expect(dialogButton('Slide 1 · One').getAttribute('aria-current')).toBe('step');
+  await press(dialogButton('Slide 3 · Three'));
+  expect(dialog()).toBeNull();
+  expect(thumbnails()[2]?.getAttribute('aria-current')).toBe('step');
+  expect(document.activeElement).toBe(menuTrigger('View'));
+});
+
+it('finds passages across slides and replaces them in one undoable edit', async () => {
+  const fake = fakeHost();
+  fake.decks.set(uuid(1), makeDeck(1, ['Plan next', 'plan later', 'Other']));
+  await render(editor(fake));
+  await chooseMenu('Edit', 'Find and replace');
+  const inputs = dialog().querySelectorAll('input');
+  await type(inputs[0]!, 'Plan');
+  expect(dialog().querySelector('[role="status"]')?.textContent).toBe('Matching text passages: 2');
+  await act(async () => { dialog().querySelector('form')!.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true })); });
+  expect(fake.requests).toEqual([]);
+  await press(inputs[2]!);
+  expect(dialog().querySelector('[role="status"]')?.textContent).toBe('Matching text passages: 1');
+  await type(inputs[1]!, 'Schedule');
+  await press(dialogButton('Replace all'));
+  expect(thumbnails().map((item) => item.getAttribute('aria-label'))).toEqual([
+    'Slide 1 · Schedule next', 'Slide 2 · plan later', 'Slide 3 · Other',
+  ]);
+  expect(fake.requests.filter(({ type }) => type === 'replace_text')).toEqual([
+    { type: 'replace_text', id: uuid(1), revision: 1, find: 'Plan', replace: 'Schedule', matchCase: true },
+  ]);
+  await chooseMenu('Edit', 'Undo');
+  expect(thumbnails()[0]?.getAttribute('aria-label')).toBe('Slide 1 · Plan next');
+});
+
+it('opens a match on another slide without changing the deck', async () => {
+  const fake = fakeHost();
+  await render(editor(fake));
+  await chooseMenu('Edit', 'Find and replace');
+  await type(dialog().querySelector('input')!, 'Three');
+  await press(dialogButton('Slide 3 · Three'));
+  expect(thumbnails()[2]?.getAttribute('aria-current')).toBe('step');
+  expect(fake.requests).toEqual([]);
+});
+
+it('inserts an emoji and special character into the slide draft through the picker', async () => {
+  const fake = fakeHost();
+  await render(editor(fake));
+  await chooseMenu('Insert', 'Emoji');
+  await press(dialogButton('🎉'));
+  expect(titleInput().value).toBe('One🎉');
+  await chooseMenu('Insert', 'Special characters');
+  await press(dialogButton('©'));
+  expect(titleInput().value).toBe('One🎉©');
+  expect(status()).toBe('Unsaved changes');
+  await press([...host.querySelectorAll('button')].find((item) => item.textContent === 'Save slide')!);
+  expect(fake.requests).toMatchObject([{ type: 'update_slide', patch: { title: 'One🎉©' } }]);
+});
+
+it('counts only speaker notes, including unsaved notes on the current slide', async () => {
+  const fake = fakeHost();
+  const deck = fake.decks.get(uuid(1))!;
+  deck.slides[0]!.content.notes = 'One word';
+  deck.slides[1]!.content.notes = 'Three more words';
+  await render(editor(fake));
+  const notes = [...host.querySelectorAll('textarea')].find((item) => item.closest('label')?.textContent?.startsWith('Speaker notes'))!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value')!.set!.call(notes, 'One more word! 🎉');
+    notes.dispatchEvent(new window.Event('input', { bubbles: true }));
+  });
+  await chooseMenu('Tools', 'Word count');
+  expect([...dialog().querySelectorAll('dd')].map((item) => item.textContent)).toEqual(['3', '6']);
+  expect(fake.requests).toEqual([]);
+});
+
+it('lists menu and presentation keyboard shortcuts and restores focus on close', async () => {
+  await render(editor(fakeHost()));
+  await chooseMenu('Help', 'Keyboard shortcuts');
+  expect(dialog().querySelector('dl')?.textContent).toContain('Open a focused menuDown Arrow');
+  expect(dialog().querySelector('dl')?.textContent).toContain('Next slide in presentationRight Arrow / Page Down');
+  await press(dialogButton('Close'));
+  expect(document.activeElement).toBe(menuTrigger('Help'));
+});
+
+it('copies the deck contents and style into a new deck and opens it', async () => {
+  // Designed deck previews use observers that jsdom does not supply.
+  const observer = class { observe() {} disconnect() {} };
+  vi.stubGlobal('ResizeObserver', observer);
+  vi.stubGlobal('IntersectionObserver', observer);
+  const openDeck = vi.fn();
+  const fake = fakeHost({ openDeck });
+  const deck = fake.decks.get(uuid(1))!;
+  deck.style = defaultDeckStyle;
+  deck.theme = 'fern';
+  deck.slides[0]!.content.notes = 'Remember this';
+  await render(editor(fake));
+  await chooseMenu('File', 'Make a copy');
+  const copy = fake.decks.get(uuid(3))!;
+  expect(copy.slides.map(({ content }) => content)).toEqual(deck.slides.map(({ content }) => content));
+  expect(copy.slides[0]?.id).not.toBe(deck.slides[0]?.id);
+  expect(copy).toMatchObject({ title: 'Copy of Deck 1', theme: 'fern', style: defaultDeckStyle, revision: 1 });
+  expect(openDeck).toHaveBeenCalledWith(uuid(3), 'Copy of Deck 1');
+  expect(fake.decks.get(uuid(1))?.revision).toBe(1);
+});
+
+it('browses earlier versions and restores the chosen snapshot through the editor', async () => {
+  const fake = fakeHost();
+  const current = fake.decks.get(uuid(1))!;
+  const earlier = { ...makeDeck(1, ['Earlier opening']), title: 'Earlier deck' };
+  fake.decks.set(current.id, { ...current, revision: 3 });
+  fake.history.set(current.id, [{ ...current, title: 'Recent deck' }, earlier]);
+  await render(editor(fake));
+  await chooseMenu('File', 'Version history');
+  const select = dialog().querySelector('select')!;
+  expect([...select.options].map((option) => option.textContent)).toEqual([
+    'Earlier version 1 · Recent deck', 'Earlier version 2 · Earlier deck',
+  ]);
+  await act(async () => {
+    select.value = '1';
+    select.dispatchEvent(new window.Event('change', { bubbles: true }));
+  });
+  expect(dialog().querySelector('[aria-label="Version outline"]')?.textContent).toContain('Earlier opening');
+  await press(dialogButton('Restore this version'));
+  expect(thumbnails().map((item) => item.getAttribute('aria-label'))).toEqual(['Slide 1 · Earlier opening']);
+  expect(fake.requests).toEqual([
+    { type: 'history', id: uuid(1), revision: 3 },
+    { type: 'restore', id: uuid(1), revision: 3, version: 1 },
+  ]);
+});
+
+it('prepares a printable PDF of the entire saved deck and releases it when closed', async () => {
+  const createObjectURL = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:printable');
+  const revokeObjectURL = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+  try {
+    const fake = fakeHost();
+    await render(editor(fake));
+    await chooseMenu('File', 'Print');
+    await act(async () => { await vi.waitFor(() => expect(createObjectURL).toHaveBeenCalledOnce()); });
+    expect(dialog().querySelector('iframe')?.getAttribute('src')).toBe('blob:printable');
+    expect(dialog().querySelector('a')?.textContent).toBe('Open printable PDF');
+    expect(createObjectURL.mock.calls[0]?.[0]).toMatchObject({ type: 'application/pdf' });
+    expect(fake.requests).toMatchObject([{ type: 'export', id: uuid(1), revision: 1, format: 'pdf', slideId: undefined }]);
+    await press(dialogButton('Close'));
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:printable');
+  } finally {
+    createObjectURL.mockRestore();
+    revokeObjectURL.mockRestore();
+  }
 });

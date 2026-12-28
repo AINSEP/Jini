@@ -1,3 +1,5 @@
+import type { SheetLimits } from './limits.js';
+
 export type SheetFormat = 'csv' | 'xlsx';
 export type SheetValue = string | number | boolean | null;
 
@@ -15,16 +17,24 @@ export interface Worksheet {
   cells: SheetCell[];
 }
 
-export type SheetDocument = { format: SheetFormat; worksheets: Worksheet[]; grid?: string };
+export type SheetDocument = {
+  format: SheetFormat;
+  worksheets: Worksheet[];
+  grid?: string;
+  /** An import may have left out the grid entirely, so there is no custom marker to read. */
+  xlsxStylesOmitted?: true;
+};
 
 export interface SheetEdit extends SheetCell {
   sheet: string;
 }
 
+type WorkbookBytes = { bytes: Uint8Array; limits?: SheetLimits | undefined };
+
 export interface SheetCodec {
-  importWorkbook?(input: { bytes: Uint8Array; name: string; maxGridBytes?: number }): Promise<SheetDocument>;
-  open(input: { format: SheetFormat; bytes: Uint8Array }): Promise<Worksheet[]>;
-  save(input: { format: SheetFormat; bytes: Uint8Array; edits: SheetEdit[] }): Promise<Uint8Array>;
+  importWorkbook?(input: WorkbookBytes & { name: string; maxGridBytes?: number }): Promise<SheetDocument>;
+  open(input: WorkbookBytes & { format: SheetFormat }): Promise<Worksheet[]>;
+  save(input: WorkbookBytes & { format: SheetFormat; edits: SheetEdit[] }): Promise<Uint8Array>;
   result(input: { result: SheetResult }): Uint8Array;
 }
 

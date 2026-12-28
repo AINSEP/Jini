@@ -17,13 +17,17 @@ describe("newsletter agent tool catalog", () => {
       ["newsletter_create_list", { permission: "admin.newsletter.list.manage" }, "mutates-durable-state"],
       ["newsletter_archive_list", { permission: "admin.newsletter.list.manage" }, "mutates-durable-state"],
       ["newsletter_create_subscription", { permission: "admin.newsletter.subscriber.manage" }, "mutates-durable-state"],
+      ["newsletter_import_subscriptions", { permission: "admin.newsletter.subscriber.manage" }, "mutates-durable-state"],
       ["newsletter_remove_subscription", { permission: "admin.newsletter.subscriber.manage" }, "mutates-durable-state"],
       ["newsletter_resend_confirmation", { permission: "admin.newsletter.subscriber.manage" }, "mutates-durable-state"],
     ]);
     for (const tool of newsletterAgentToolCatalog) {
       expect(tool.inputSchema).toMatchObject({ additionalProperties: false });
     }
-    expect(newsletterAgentToolCatalog.map((tool) => tool.name)).not.toContain("newsletter_import_subscriptions");
+    expect(newsletterAgentToolCatalog.find(tool => tool.name === "newsletter_import_subscriptions")?.inputSchema).toMatchObject({
+      required: ["listId", "subscriberIds"],
+      properties: { subscriberIds: { minItems: 1, maxItems: 500, uniqueItems: true } },
+    });
   });
 
   it.each(["newsletter_create_campaign", "newsletter_update_campaign"])("%s agrees with campaign editorial bounds", (name) => {

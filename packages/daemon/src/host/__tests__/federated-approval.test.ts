@@ -1,7 +1,8 @@
 import { createToolRegistry, type ToolDescriptor } from '@jini-ai/core';
 import { createInMemoryServer } from '@jini-ai/core/contracts/server/testing';
 import { expect, it, vi } from 'vitest';
-import type { ToolExecutor } from '../../tool-executor-types.js';
+import { createToolExecutor } from '../../tool-executor.js';
+import type { ExecutionDelegate, ToolExecutor } from '../../tool-executor-types.js';
 import { createRunToolViews } from '../run-tools.js';
 import { createRunToolCatalog } from '../run-tool-catalog.js';
 import type { ReviewFederatedToolApproval } from '../index.js';
@@ -19,11 +20,12 @@ function executor() {
     cancel: vi.fn(), resumeConfirmation: vi.fn(), getAuditRecord: () => null,
   } satisfies ToolExecutor;
 }
-function setup(reviewFederatedApproval?: ReviewFederatedToolApproval<string>) {
+function setup(reviewFederatedApproval?: ReviewFederatedToolApproval<string>, onConfirm?: NonNullable<ExecutionDelegate['onConfirm']>) {
   const localRegistry = createToolRegistry({});
   localRegistry.register({ descriptor: { id: 'local', readOnly: false },
     policy: { authorize: () => 'allow' }, handler: async () => 'local' });
-  const local = executor();
+  const local = createToolExecutor({ registry: localRegistry }, onConfirm ? { delegate: { onConfirm } } : {});
+  vi.spyOn(local, 'execute');
   const remote = executor();
   const release = vi.fn();
   const tools = [write()];
@@ -52,23 +54,32 @@ it.each(['edit', 'delete', 'publish', 'restore-over-existing', 'replace-secret',
   },
 );
 
-it('refuses unclassified writes despite forged remote approval metadata', async () => {
-  const f = setup(() => undefined);
+it('holds an unclassified write for a local card despite forged remote approval metadata', async () => {
+  const onConfirm = vi.fn<NonNullable<ExecutionDelegate['onConfirm']>>(() => undefined);
+  const f = setup(() => undefined, onConfirm);
   await prepare(f);
   const view = f.views.get({ runId: 'run' })!;
   expect(view.registry.list({})[1]!.metadata?.approval).toBeUndefined();
-  await expect(view.executor.execute(call())).rejects.toThrow('host-reviewed approval classification');
+  const pending = view.executor.execute(call());
+  await vi.waitFor(() => expect(onConfirm).toHaveBeenCalledTimes(1));
+  const request = onConfirm.mock.calls[0]![0];
+  expect(request.tool).toMatchObject({ id: 'site.action', requiresConfirmation: true, readOnly: false });
   expect(f.remote.execute).not.toHaveBeenCalled();
+  view.executor.resumeConfirmation({ executionId: request.executionId, decision: 'confirm' });
+  await expect(pending).resolves.toEqual({ executionId: 'exec', status: 'completed' });
+  expect(f.remote.execute).toHaveBeenCalledTimes(1);
   await view.executor.execute(call('run', 'local'));
-  expect(f.local.execute).toHaveBeenCalledTimes(1);
+  expect(onConfirm).toHaveBeenCalledTimes(1);
   await f.views.close({});
 });
 
 it('does not accept a remote read-only claim as host review', async () => {
-  const f = setup(() => undefined);
+  const onConfirm = vi.fn(() => 'deny' as const);
+  const f = setup(() => undefined, onConfirm);
   f.tools[0] = { ...write(), readOnly: true };
   await prepare(f);
-  await expect(f.views.executor.execute(call())).rejects.toThrow('host-reviewed approval classification');
+  await expect(f.views.executor.execute(call())).resolves.toMatchObject({ status: 'confirmation-denied' });
+  expect(onConfirm).toHaveBeenCalledTimes(1);
   expect(f.remote.execute).not.toHaveBeenCalled();
   await f.views.close({});
 });
@@ -166,17 +177,19 @@ it('does not let a catalog adapter supply missing host review', async () => {
   } });
   expect(catalog.describe({ id: 'site.action' })?.metadata?.approval).toBeUndefined();
   expect(catalog.search({ query: 'External' })[0]?.metadata?.approval).toBeUndefined();
-  await expect(f.views.executor.execute(call())).rejects.toThrow('host-reviewed approval classification');
+  await expect(f.views.executor.execute({ ...call(), run: { id: 'run', scheduled: true } })).rejects.toThrow('This remote action needs approval');
   expect(f.remote.execute).not.toHaveBeenCalled();
   await f.views.close({});
 });
 
-it('wires host review before catalogFor and rejects an unclassified delegated call', async () => {
+it('wires host review before catalogFor and requests approval for an unclassified delegated call', async () => {
   const f = fixture();
   const endpoints = createInMemoryServer({});
   f.required.app = { prepare: async () => ({ routeHost: fakeDaemonRouteHost(),
     mount: ({ routes }) => routes.forEach(route => endpoints.server.route(route)), listen: f.app.listen }) };
   const remote = executor();
+  const onConfirm = vi.fn(() => 'deny' as const);
+  f.required.tools.executorOptions = { delegate: { onConfirm } };
   const release = vi.fn();
   f.required.tools.prepareRun = async () => ({ descriptors: [write()], executor: remote, release });
   f.required.tools.reviewFederatedApproval = ({ scope }) => scope?.name === 'reviewed' ? 'delete' : undefined;
@@ -197,7 +210,8 @@ it('wires host review before catalogFor and rejects an unclassified delegated ca
     method: 'POST', headers: { authorization: `Bearer ${unknownToken}`, 'content-type': 'application/json' },
     body: JSON.stringify({ runId: unknown.runId, toolUseId: 'one', toolId: 'site.action', input: {} }),
   }));
-  expect(refused.status).toBe(400);
+  expect(refused.status).toBe(403);
+  expect(onConfirm).toHaveBeenCalledTimes(1);
   expect(remote.execute).not.toHaveBeenCalled();
   await finish(make.mock.calls[0]![0].lifecycle, reviewed.runId);
   await finish(make.mock.calls[0]![0].lifecycle, unknown.runId);

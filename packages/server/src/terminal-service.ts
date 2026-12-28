@@ -1,6 +1,7 @@
-import type { Principal } from '@jini-ai/core';
+import type { Principal, ToolPolicy } from '@jini-ai/core';
 import type { CreateTerminalServiceOptions, TerminalService } from '@jini-ai/core/contracts/runtime';
 import { createTerminalService } from '@jini-ai/platform';
+import type { CreateTerminalToolRegistrationsOptions } from '@jini-ai/daemon';
 import type { WorkspaceRootResolver } from '@jini-ai/daemon/http';
 
 /**
@@ -20,7 +21,9 @@ export type TerminalFeatureOptions = Omit<CreateTerminalServiceOptions, 'loadSpa
   readonly resolveWorkspaceRoot?: WorkspaceRootResolver;
   readonly principal?: Principal;
   /** Include terminal creation in model discovery without changing its authorization policy. */
-  readonly exposeToModel?: true;
+  readonly exposeToModel?: boolean;
+  readonly policy?: ToolPolicy;
+  readonly settings?: NonNullable<CreateTerminalToolRegistrationsOptions['settings']>;
 };
 
 /** Boot stays inert without a host-selected PTY: the first `create()` rejects with this guidance (the host opts in explicitly, never by default). */

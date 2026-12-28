@@ -192,12 +192,9 @@ export interface AgentExecutorRunInput extends AgentConfigHomeOptions {
   readonly approvedSchedule?: Pick<import('@jini-ai/core').RunRef, 'scheduled' | 'actionGate'>;
   /**
    * This run's approval cards. A port given here is used in place of the executor's; an omitted one
-   * keeps the executor's. `'unattended'` is for a scheduled or background run nobody is watching: it
-   * shows no card, takes no live session for one, does not join a chat's process and does not get the
-   * person's browser or own MCP servers. A CLI that can not drop those servers refuses their calls
-   * where it can ask over its protocol, and otherwise reports `personal_tool_approval_unsupported`.
-   * Native deletes then follow the run's permissions. An `approvedSchedule` grant for a personal tool
-   * needs ports here, not `'unattended'`.
+   * keeps the executor's. Unattended runs use a separate turn and retain personal servers and
+   * browser tools on adapters that can hold a call before execution. Calls that need a human
+   * decision return a refusal without waiting on a card.
    */
   readonly approvals?: 'unattended' | Pick<CreateAgentExecutorOptions, 'personalToolApproval' | 'nativeDeleteApproval'>;
   /** Optional argv-fit alternatives; `prompt` stays the base (history, context, mandatory content). */
@@ -217,12 +214,11 @@ export interface AgentExecutorRunInput extends AgentConfigHomeOptions {
   /** Optional host-selected reasoning effort, forwarded to runtime argv builders. */
   readonly reasoning?: string;
   /**
-   * Forwarded verbatim to `RuntimeBuildOptions.permissionMode` (see `@jini-ai/agent-runtime`'s
-   * `types.ts`). Every def that has an auto-approve flag (`bypassPermissions` / `--yolo` /
-   * `--dangerously-skip-permissions`) historically enabled it when omitted because a spawned
-   * subprocess has no TTY for interactive approval. That rationale explains the old behavior;
-   * the daemon now fails closed with 'restricted'. A host must explicitly select 'bypass' to
-   * delegate auto-approval, and any unknown mode is rejected before launching a process.
+   * Forwarded to `RuntimeBuildOptions.permissionMode`. Omitted means 'bypass', so the assistant
+   * has all its tools: a spawned subprocess has no TTY to answer a CLI's own prompt, and app approval
+   * cards use hooks and protocol requests that still ask under bypass. It is 'restricted' when
+   * omitted only if built-in tools are off (`nativeToolAccess: false`, `disableNativeBuiltins`, or the
+   * person's own preference). Pass 'restricted' to limit a run. An unknown mode is rejected before launch.
    */
   readonly permissionMode?: 'bypass' | 'restricted';
   /** Host-authorized native shell/edit grant; unsupported restricted providers fail before spawn. */
@@ -231,7 +227,13 @@ export interface AgentExecutorRunInput extends AgentConfigHomeOptions {
   readonly nativeCapabilities?: Partial<import('@jini-ai/core/contracts/agents').NativeCapabilities>;
   /** Approved parent plugin IDs and short instructions for native child startup. */
   readonly subagentStartContext?: { ids: readonly string[]; instructions: string };
-  /** Trusted-host CLI parity; never derived from prompt/context fields. */
+  /**
+   * Trusted-host CLI parity; never derived from prompt/context fields.
+   *
+   * Omitted means full CLI access for a bypass run with native tool access; `false` turns it off.
+   * Passing `true` also keeps the CLI's own default model and tool loading; omission does not change
+   * those.
+   */
   readonly cliParity?: boolean;
   /**
    * Host-validated image files. How each one actually reaches the model

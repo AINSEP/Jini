@@ -1,10 +1,12 @@
+import { enforceSheetProtection, savedSheetProtection } from './sheet-protection.js';
 import { OfficeError } from '../core/errors.js';
-import { checkCoordinates, checkLimit, checkSheetSize, type SheetLimits } from './limits.js';
+import { checkCoordinates, checkLimit, checkSheetSize, checkWorksheets, gridSize, sheetLimits, type SheetLimits } from './limits.js';
 import type { SheetCell, SheetDocument, SheetEdit, Worksheet } from './ports.js';
-import { applyNumberFormat, captureWorkbook } from './workbook.js';
+import { applyNumberFormat, captureWorkbook, workbookGrid } from './workbook.js';
 import type { WorkbookContent, SheetPatch, Matrix } from './model.js';
-import { assertVisible, mergedRanges, rowPastMerges } from './merges.js';
+import { assertGridVisibility, assertVisible, mergedRanges, rowPastMerges } from './merges.js';
 import { applyLayout, layoutKeys, manageSheet, repaint, type FormatPatch } from './layout.js';
+import { fitEditedGrid } from './grid-budget.js';
 import { applyGridChanges, capturedCharts } from './grid-changes.js';
 import { applyFeaturePatch } from './feature-patches.js';
 import { captureNamedRangeDeletions, deleteSpan } from './delete-span.js';
@@ -48,6 +50,7 @@ export function readRange(content: WorkbookContent, name: string | undefined, ra
   checkLimit(limits, 'rows', end.row + 1);
   checkLimit(limits, 'columns', end.column + 1);
   checkLimit(limits, 'cells', size);
+  checkLimit(limits, 'readCells', size);
   const cells = new Map(tab.cells.map((cell) => [cellKey(cell), cell]));
   const values = Array.from({ length: end.row - start.row + 1 }, (_, row) =>
     Array.from({ length: end.column - start.column + 1 }, (_, column) => {
@@ -98,13 +101,41 @@ function preparedOverwrite(tab: Worksheet, edits: SheetCell[]) {
 
 type Place = { row: number; column: number; merges: ReturnType<typeof mergedRanges> };
 
+function matrixCell(entry: Matrix[number][number], row: number, column: number): SheetCell {
+  return entry !== null && typeof entry === 'object'
+    ? { row, column, value: null, formula: entry.formula }
+    : { row, column, value: entry };
+}
+
 function writeMatrix(tab: Worksheet, matrix: Matrix, start: Place) {
-  const cells = matrix.flatMap((line, r) => line.map((entry, c) => ({
-    row: start.row + r, column: start.column + c,
-    ...(entry !== null && typeof entry === 'object' ? { value: null, formula: entry.formula } : { value: entry }),
-  })));
+  const cells = matrix.flatMap((line, r) => line.map((entry, c) => matrixCell(entry, start.row + r, start.column + c)));
   assertVisible(start.merges, cells);
   Object.assign(tab, preparedOverwrite(tab, cells));
+}
+
+function appendRow(tab: Worksheet, row: number, values: Matrix[number]) {
+  values.forEach((value, column) => {
+    const cell = matrixCell(value, row, column);
+    // Blank positions extend the worksheet dimensions without taking up sparse cell storage.
+    if (cell.value !== null || cell.formula) tab.cells.push(cell);
+  });
+}
+
+function appendMatrix(tab: Worksheet, matrix: Matrix, merges: Place['merges']) {
+  const width = matrix.reduce((maximum, line) => Math.max(maximum, line.length), 0);
+  // An empty batch has no cell positions to add, even if it contains empty rows.
+  if (!width) return;
+  // A merge can reach below the last filled row. Start after any merge the append would touch.
+  const row = rowPastMerges(merges, tab.rows, { rows: matrix.length, columns: width });
+  const last = row + matrix.findLastIndex(line => line.length > 0);
+  checkCoordinates(row, 0);
+  checkCoordinates(last, width - 1);
+  const columns = Math.max(tab.columns, width);
+  checkSheetSize({ rows: last + 1, columns });
+  // The destination starts after the used rows, so there are no existing cells to index or overwrite.
+  matrix.forEach((line, offset) => appendRow(tab, row + offset, line));
+  tab.rows = last + 1;
+  tab.columns = columns;
 }
 
 function applyGridEdits(content: WorkbookContent, edits: SheetEdit[]) {
@@ -130,13 +161,7 @@ function applyCells(content: WorkbookContent, patch: Extract<SheetPatch, { op: '
   }
   const tab = worksheet(content, patch.sheet);
   const merges = mergedRanges(content.workbook.grid, tab.name);
-  if (patch.op === 'sheet.add_rows') {
-    // A merge can reach below the last filled row.
-    const columns = Math.max(0, ...patch.values.map((line) => line.length));
-    const row = rowPastMerges(merges, tab.rows, { rows: patch.values.length, columns });
-    writeMatrix(tab, patch.values, { row, column: 0, merges });
-    return;
-  }
+  if (patch.op === 'sheet.add_rows') return appendMatrix(tab, patch.values, merges);
   const { start, end } = bounds(patch.range);
   if (!patch.range.includes(':')) return writeMatrix(tab, patch.values, { ...start, merges });
   if (patch.values.length !== end.row - start.row + 1 || patch.values.some((row) => row.length !== end.column - start.column + 1)) {
@@ -244,6 +269,7 @@ async function arrange(content: WorkbookContent, patch: Extract<SheetPatch, { op
 type Calculate = (document: SheetDocument) => Promise<SheetDocument>;
 
 export interface WorkbookPatchOptions {
+  sheetLimits?: SheetLimits | undefined;
   calculate?: Calculate | undefined;
   /** Keep the edit and replace deleted references with #REF! in surviving formulas. */
   allowBrokenReferences?: boolean | undefined;
@@ -260,8 +286,60 @@ export interface WorkbookPatchOptions {
 export async function patchWorkbook(content: WorkbookContent, patch: SheetPatch, optional: WorkbookPatchOptions | Calculate = {}) {
   // Existing callers can still pass their calculation adapter directly.
   const options = typeof optional === 'function' ? { calculate: optional } : optional;
+  const protection = savedSheetProtection(content.workbook.grid);
+  // Stage protected edits even in-place so a refusal cannot leave part of a write applied.
+  if (protection.size) return protectedPatch({ content, patch, options, protection });
   const next = options.inPlace ? content : structuredClone(content);
-  return applyWorkbookPatch(next, patch, options);
+  return checkedWorkbookPatch(next, patch, options);
+}
+
+async function checkedWorkbookPatch(next: WorkbookContent, patch: SheetPatch, options: WorkbookPatchOptions) {
+  const limits = { ...sheetLimits, ...options.sheetLimits };
+  // A full capture is itself a saved grid. Check the payload before parsing it.
+  if (patch.op === 'sheet.capture') checkLimit(limits, 'gridBytes', gridSize(patch.grid));
+  const updated = await applyWorkbookPatch(next, patch, options);
+  if (patch.op !== 'sheet.capture') updated.workbook = fitEditedGrid(updated.workbook, limits);
+  checkWorkbookContent(updated, limits);
+  return updated;
+}
+
+export function checkWorkbookContent(content: WorkbookContent, limits: SheetLimits) {
+  checkLimit(limits, 'gridBytes', gridSize(content.workbook.grid));
+  checkWorksheets(limits, content.workbook.worksheets);
+  checkWorkbookCharts(content, limits);
+}
+
+export function checkWorkbookCharts({ charts }: WorkbookContent, limits: SheetLimits) {
+  checkLimit(limits, 'charts', charts.length);
+  // Older chart data needs no range parse unless there is a row limit.
+  if (limits.chartRows === undefined) return;
+  for (const chart of charts) {
+    const { start, end } = bounds(chart.range);
+    checkLimit(limits, 'chartRows', end.row - start.row + 1);
+  }
+}
+
+async function protectedPatch({ content, patch, options, protection }: {
+  content: WorkbookContent;
+  patch: SheetPatch;
+  options: WorkbookPatchOptions;
+  protection: ReturnType<typeof savedSheetProtection>;
+}) {
+  let checked = false;
+  const check = (draft: WorkbookContent) => {
+    enforceSheetProtection({ before: content, after: draft, patch, protection });
+    checked = true;
+  };
+  const draft = structuredClone(content);
+  const calculate = options.calculate;
+  const next = await checkedWorkbookPatch(draft, patch, { ...options, calculate: calculate && (workbook => {
+    // A calculation adapter receives the edited data only after the command's targets pass.
+    check(draft);
+    return calculate(workbook);
+  }) });
+  // The trusted calculation adapter can update cached results after the edit's check.
+  if (!checked) check(next);
+  return options.inPlace ? Object.assign(content, next) : next;
 }
 
 function applyWorkbookPatch(next: WorkbookContent, patch: SheetPatch, options: WorkbookPatchOptions) {
@@ -307,6 +385,7 @@ function captureNative(next: WorkbookContent, { grid, spans }: Extract<SheetPatc
   const previous = next.workbook;
   const savedGrid = previous.format === 'xlsx' ? captureNamedRangeDeletions(grid, previous.grid, spans) : grid;
   const workbook = captureWorkbook(savedGrid, previous.format);
+  assertGridVisibility(workbookGrid(savedGrid), workbook.worksheets);
   next.charts = capturedCharts(next.charts, spans ?? [], previous, workbook);
   next.workbook = workbook;
   return next;

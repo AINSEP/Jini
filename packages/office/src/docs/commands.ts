@@ -9,14 +9,23 @@ import type { DocExport, DocPort, DocSelection, DocSnapshot, DocumentPatch, Edit
 
 type WireTarget = { id?: string | undefined; officeId?: string | undefined; node?: string | undefined; revision?: number };
 type WireFile = { libraryId: string; name: string; reference: string; path: string };
+const httpsImageSource = z.string().trim().max(2048).regex(/^[Hh][Tt][Tt][Pp][Ss]:\/\//u).pipe(z.url({ protocol: /^https$/u }));
 const insertImageInput = z.strictObject({
-  source: z.string().trim().min(1).max(512),
+  source: z.union([z.string().trim().min(1).max(512), httpsImageSource]),
   revision: z.number().int().positive(),
   id: z.string().min(1).optional(), officeId: z.string().min(1).optional(), node: z.string().min(1).optional(),
-  afterSection: z.union([z.string().trim().min(1).max(300), z.number().int().positive()]).optional(),
+  afterSection: z.union([z.string().trim().min(1).max(300), z.number().int().nonnegative()]).optional(),
   alt: z.string().max(500).optional(),
 });
 type ImageInput = z.input<typeof insertImageInput>;
+// Reject conflicting locations before asking the host to open the source.
+const registeredImageInput = insertImageInput.omit({ afterSection: true }).extend({
+  source: httpsImageSource,
+  placement: z.enum(['top', 'after_section', 'append']).default('top'),
+  afterSection: z.number().int().positive().optional(),
+}).refine(({ placement, afterSection }) => (placement === 'after_section') === (afterSection !== undefined), {
+  path: ['afterSection'], message: 'Supply a numbered section only when placement is after_section.',
+});
 type EditId = 'doc.insert' | 'doc.replace_section' | 'doc.rewrite_selection' | 'doc.replace_text' | 'doc.format' | 'doc.page'
   | 'doc.insert_element' | 'doc.remove_element' | 'doc.edit_table' | 'doc.move_section';
 
@@ -64,7 +73,8 @@ async function saveLive(input: {
   const saved = await live({
     type: 'save', address: snapshot.target, storedRevision: snapshot.revision, revision: draft.revision,
   }, signal);
-  if (!saved) throw changed();
+  // A save response with newer unsaved edits has not settled the active draft.
+  if (!saved || saved.dirty) throw changed();
   return saved.storedRevision;
 }
 
@@ -95,6 +105,16 @@ function lostFormatting(html: string, patch: DocumentPatch, selection?: DocSelec
   const listed = [...new Set(lost)];
   if (!listed.length) return {};
   return { formattingLost: listed.slice(0, 30), ...(listed.length > 30 && { formattingLostMore: listed.length - 30 }) };
+}
+
+async function savedRevision(host: DocCommandHost, snapshot: DocSnapshot, input: WireTarget, signal: AbortSignal) {
+  const active = await liveSnapshot(host, snapshot, signal);
+  checkRevision(input.revision, snapshot.revision, active?.draft.revision);
+  if (!active?.draft.dirty) return snapshot.revision;
+  if (host.ownsDraft && !host.ownsDraft(snapshot.target, active.draft)) {
+    throw new OfficeError('stale-revision', 'The document has unsaved changes. Save them in the editor, then retry.');
+  }
+  return saveLive({ ...active, snapshot, signal });
 }
 
 export function createDocCommands(host: DocCommandHost) {
@@ -150,24 +170,18 @@ export function createDocCommands(host: DocCommandHost) {
     return applyPatch(snapshot, revision, patch, signal);
   }
 
-  async function undo(input: WireTarget & { revision: number }) {
+  async function undo(input: WireTarget & { revision: number }, signal = new AbortController().signal) {
+    signal.throwIfAborted();
     const snapshot = await open(input);
-    return editResult(await host.docs.undo({ ...snapshot.target, expectedRevision: input.revision }));
-  }
-
-  async function savedRevision(snapshot: DocSnapshot, input: WireTarget, signal: AbortSignal) {
-    const active = await liveSnapshot(host, snapshot, signal);
-    checkRevision(input.revision, snapshot.revision, active?.draft.revision);
-    if (!active?.draft.dirty) return snapshot.revision;
-    if (host.ownsDraft && !host.ownsDraft(snapshot.target, active.draft)) {
-      throw new OfficeError('stale-revision', 'The document has unsaved changes. Save them in the editor, then retry.');
-    }
-    return saveLive({ ...active, snapshot, signal });
+    // Saving first makes the current draft the latest edit and leaves the editor clean when undo publishes.
+    const expectedRevision = await savedRevision(host, snapshot, input, signal);
+    signal.throwIfAborted();
+    return editResult(await host.docs.undo({ ...snapshot.target, expectedRevision }));
   }
 
   async function save(input: WireTarget, signal: AbortSignal) {
     const snapshot = await open(input);
-    const expectedRevision = await savedRevision(snapshot, input, signal);
+    const expectedRevision = await savedRevision(host, snapshot, input, signal);
     const saved = await host.docs.save({ ...snapshot.target, expectedRevision });
     return { ...replyTarget(saved.target), revision: saved.revision, saved: true, pending: saved.pending,
       title: saved.title, ...host.describe?.(saved.target) };
@@ -175,7 +189,7 @@ export function createDocCommands(host: DocCommandHost) {
 
   async function exportDocument(input: WireTarget & ({ format: DocExport['format'] } | { formats: DocExport['format'][] }), signal: AbortSignal) {
     const snapshot = await open(input);
-    const expectedRevision = await savedRevision(snapshot, input, signal);
+    const expectedRevision = await savedRevision(host, snapshot, input, signal);
     const target = snapshot.target;
     const formats = 'format' in input ? [input.format] : [...new Set(input.formats)];
     const output = await Promise.all(formats.map(format => host.docs.export({ ...target, expectedRevision, format })));
@@ -191,21 +205,25 @@ export function createDocCommands(host: DocCommandHost) {
 export function registerDocImageCommand({ host, registry, policy }: { host: DocCommandHost; registry: ToolRegistry; policy: ToolPolicy }) {
   const { insertImage } = createDocCommands(host);
   if (!insertImage) return;
-  const inputSchema = z.toJSONSchema(insertImageInput);
+  // Advertise the URL length and keep defaulted placement optional for callers.
+  const inputSchema = z.toJSONSchema(registeredImageInput, { io: 'input' });
   registry.register({
     policy,
     descriptor: defineTool({
       id: 'doc.insert_image', purpose: 'Insert an image into a document.',
-      description: `Insert a granted PNG, JPEG, GIF, or WebP image after a section of a document or at its end.
+      description: `Insert a granted PNG, JPEG, GIF, or WebP image at a chosen location in a document.
 Use when: a picture the user shared or the host granted belongs in a Word-style document.
 Don't use when: you are adding or changing text; use doc.insert or doc.replace_section.
-Arguments: source is the granted picture reference; revision is the number from doc.read; id, officeId or node choose the document; afterSection is a section number or unique heading text, omitted for the end; alt is the alternate text.
+Arguments: source is the granted HTTPS image URL (up to 2048 characters); revision is the number from doc.read; id, officeId or node choose the document; alt is the alternate text. placement is top (default), after_section, or append. With after_section, set afterSection to the positive section number from doc.read.
 Returns: the document address and new revision, with unsaved while it is open in the editor, or the number of pending suggestions and whether it can be undone.
 Side effects: changes the document, or records a suggestion for review when the host asks for that; an open editor holds the change as an unsaved draft.
-Fails when: the source cannot be read, the file is not one of those image types or is larger than 10 MB, the section is missing or ambiguous, or the revision is out of date.`,
+Fails when: the URL is invalid or cannot be read, the file is not one of those image types or is larger than 10 MB, the placement is invalid, or the revision is out of date.`,
       inputSchema, readOnly: false,
     }),
     invocationSchema: inputSchema,
-    handler: ({ input, signal }) => insertImage(insertImageInput.parse(input), signal),
+    handler: ({ input, signal }) => {
+      const { placement, afterSection, ...image } = registeredImageInput.parse(input);
+      return insertImage({ ...image, afterSection: placement === 'top' ? 0 : afterSection }, signal);
+    },
   });
 }

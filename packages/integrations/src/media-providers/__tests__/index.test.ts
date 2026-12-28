@@ -30,7 +30,7 @@ describe('@jini-ai/integrations/media-providers barrel completeness', () => {
 
   it('re-exports the policy port', () => {
     expect(barrel.createAllowlistMediaPolicy).toBeTypeOf('function');
-    expect(barrel.DEFAULT_MEDIA_EXECUTION_POLICY).toEqual({ mode: 'disabled' });
+    expect(barrel.DEFAULT_MEDIA_EXECUTION_POLICY).toEqual({ mode: 'enabled' });
   });
 
   it('re-exports the tokens', () => {

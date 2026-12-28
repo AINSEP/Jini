@@ -4,7 +4,7 @@ import { detectCsvDelimiter } from '@jini-ai/file-processor/csv-dialect';
 import ExcelJS from 'exceljs';
 import { expect, it } from 'vitest';
 import { createNodeSheetCodec, encodeWorkbook } from '../src/spreadsheets/node.js';
-import { captureWorkbook, workbookGrid } from '../src/spreadsheets/workbook.js';
+import { captureWorkbook, restoreWorkbook, workbookGrid } from '../src/spreadsheets/workbook.js';
 
 const processor = { readXlsx, writeXlsx: xlsxExporter.write, detectCsvDelimiter };
 const codec = createNodeSheetCodec(processor);
@@ -119,5 +119,100 @@ it('falls back to sizes and merges before exceeding the styled grid byte budget'
   expect(tab(parsed).rowData?.[1]?.hd).toBe(1);
   expect(tab(parsed).cellData?.[0]?.[0]?.s).toBeUndefined();
   expect((await save(fallback.grid!, original)).getCell('A1').font.bold).toBe(true);
-  await expect(load(original, 1)).rejects.toMatchObject({ code: 'invalid-range' });
+  await expect(load(original, 1)).resolves.toEqual({
+    format: 'xlsx', worksheets: full.worksheets, xlsxStylesOmitted: true,
+  });
+});
+
+it('opens values and exports original layout when even the basic layout is over budget', async () => {
+  const original = await template();
+  const workbook = await load(original, 1);
+  expect(workbook.grid).toBeUndefined();
+  expect(workbook.xlsxStylesOmitted).toBe(true);
+  expect(workbook.worksheets[0]?.cells).toContainEqual(expect.objectContaining({ value: 42 }));
+  const { bytes } = await encodeWorkbook(processor)({
+    format: 'xlsx', original, content: { kind: 'Spreadsheet', charts: [], workbook },
+  });
+  expect(bytes).toEqual(original);
+  const book = new ExcelJS.Workbook();
+  await book.xlsx.load(new Uint8Array(bytes).buffer);
+  const sheet = book.getWorksheet('Data')!;
+  expect(sheet.getCell('A1')).toMatchObject({ value: 42, font: { color: { argb: 'FF123456' } } });
+  expect(sheet.getCell('B2').master.address).toBe('A2');
+  expect(sheet.getColumn(2)).toMatchObject({ width: 20, hidden: true });
+});
+
+it('keeps template styles and widths when exporting a changed value after a values-only import', async () => {
+  const original = await template();
+  const workbook = await load(original, 1);
+  workbook.worksheets[0]!.cells[0]!.value = 52;
+  const { bytes } = await encodeWorkbook(processor)({
+    format: 'xlsx', original, content: { kind: 'Spreadsheet', charts: [], workbook },
+  });
+  const book = new ExcelJS.Workbook();
+  await book.xlsx.load(new Uint8Array(bytes).buffer);
+  const sheet = book.getWorksheet('Data')!;
+  expect(sheet.getCell('A1')).toMatchObject({ value: 52, font: { color: { argb: 'FF123456' } } });
+  expect(sheet.getCell('B2').master.address).toBe('A2');
+  expect(sheet.getColumn(2)).toMatchObject({ width: 20, hidden: true });
+});
+
+it.each([
+  ['rgb(18, 52, 86)', 'FF123456'],
+  ['rgba(18, 52, 86, 0.5)', '80123456'],
+  ['rgb(18 52 86 / 50%)', '80123456'],
+  ['123456', 'FF123456'],
+  ['12345680', '80123456'],
+  ['1a4', 'FF11AA44'],
+  ['1a48', '8811AA44'],
+])('exports the grid color %s as %s', async (rgb, argb) => {
+  const original = await template();
+  const grid = workbookGrid((await load(original)).grid);
+  tab(grid).cellData![0]![0]!.s = { cl: { rgb }, bg: { rgb } };
+  const sheet = await save(JSON.stringify(grid), original);
+  expect(sheet.getCell('A1').font.color).toEqual({ argb });
+  expect(sheet.getCell('A1').fill).toMatchObject({ fgColor: { argb } });
+});
+
+it('checks file, archive and worksheet budgets on open and import', async () => {
+  const bytes = await template();
+  for (const [limits, message] of [
+    [{ fileBytes: bytes.length - 1 }, /file size in bytes/u],
+    [{ zipEntries: 1 }, /files inside the XLSX workbook/u],
+    [{ expandedZipBytes: 10 }, /expanded XLSX size/u],
+    [{ tabs: 0 }, /worksheet tabs/u],
+  ] as const) {
+    await expect(codec.open({ format: 'xlsx', bytes, limits })).rejects.toMatchObject({ code: 'invalid-range', message: expect.stringMatching(message) });
+    await expect(codec.importWorkbook!({ bytes, name: 'Data', limits })).rejects.toMatchObject({ code: 'invalid-range', message: expect.stringMatching(message) });
+  }
+  await expect(codec.open({ format: 'xlsx', bytes, limits: { fileBytes: bytes.length, tabs: 1 } })).resolves.toHaveLength(1);
+});
+
+it('checks charts and their data rows on XLSX open, import, and copy save', async () => {
+  const workbook = { format: 'xlsx' as const, worksheets: [{ name: 'Data', rows: 3, columns: 2,
+    cells: [{ row: 0, column: 0, value: 'one' }, { row: 0, column: 1, value: 1 },
+      { row: 1, column: 1, value: 2 }, { row: 2, column: 1, value: 3 }] }] };
+  const format = 'xlsx' as const;
+  const { bytes } = await encodeWorkbook(processor)({ format, content: {
+    kind: 'Spreadsheet', workbook, charts: [{ style: 'line', range: 'A1:B3', title: 'Series' }],
+  } });
+  await expect(codec.open({ format, bytes, limits: { charts: 0 } })).rejects.toThrow(/charts per workbook/u);
+  await expect(codec.importWorkbook!({ bytes, name: 'Chart', limits: { chartRows: 2 } })).rejects.toThrow(/rows per chart/u);
+  await expect(codec.save({ format, bytes, edits: [], limits: { charts: 0 } })).rejects.toThrow(/charts per workbook/u);
+  await expect(codec.open({ format, bytes, limits: { charts: 1, chartRows: 3 } })).resolves.toHaveLength(1);
+});
+
+it.each([false, true])('keeps very hidden tabs in the grid and XLSX export with a template: %s', async withTemplate => {
+  const book = new ExcelJS.Workbook();
+  book.addWorksheet('Data', { state: 'veryHidden' }).getCell('A1').value = 42;
+  book.addWorksheet('Ordinary hidden', { state: 'hidden' });
+  book.addWorksheet('Visible');
+  const original = new Uint8Array(await book.xlsx.writeBuffer());
+  const converted = await load(original);
+  const restored = restoreWorkbook(converted, 'Workbook');
+  expect(restored.sheetOrder?.map(id => restored.sheets?.[id]?.hidden)).toEqual([2, 1, undefined]);
+  const sheet = await save(JSON.stringify(restored), withTemplate ? original : undefined);
+  expect(sheet.state).toBe('veryHidden');
+  expect(sheet.workbook.getWorksheet('Ordinary hidden')?.state).toBe('hidden');
+  expect(sheet.workbook.getWorksheet('Visible')?.state).toBe('visible');
 });

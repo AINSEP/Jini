@@ -47,6 +47,12 @@ export interface DeckInternals extends Pick<DeckDeleteControls, 'deleteDeck' | '
   run(work: () => Promise<unknown>): Promise<void>;
   openTool(tool: DeckTool): void;
   details: DetailsPanel;
+  view: {
+    filmstrip: boolean;
+    setFilmstrip(shown: boolean): void;
+    zoom: number;
+    setZoom(percent: number): void;
+  };
 }
 
 export const DeckContext = createContext<{ editor: DeckEditorApi; internals: DeckInternals } | undefined>(undefined);

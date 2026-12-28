@@ -133,7 +133,7 @@ function fixture({ launcher = 'claude', approvals, allowUnheldDeletes, noScratch
   }, {
     ...approvals,
     ...(allowUnheldDeletes === undefined ? {} : { readAgentBehavior: async () => ({ askBeforeBrowserPosting: true,
-      allowBuiltInTools: true, allowDesktopControl: false, allowDeleteWithoutApproval: allowUnheldDeletes, reuseExistingItem: true }) }),
+      allowBuiltInTools: true, allowDesktopControl: false, allowTerminalTool: false, allowDeleteWithoutApproval: allowUnheldDeletes, reuseExistingItem: true }) }),
     cliIsolation: cliIsolation ?? (projectServers ? 'inherit-user' : 'app'),
     ...chatOptions({ live, inbox, persist, revoke: ({ runId }) => credentials.revoke({ runId }),
       hold: () => { const id = children.length; holds.add(id); return () => { holds.delete(id); }; },

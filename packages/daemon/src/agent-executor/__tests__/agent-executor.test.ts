@@ -682,7 +682,7 @@ describe('AgentExecutor — successful run end-to-end', () => {
     await runPromise;
 
     expect(buildArgs).toHaveBeenCalledWith(
-      { prompt: 'do the thing', imagePaths: ['/uploads/reference.png'] }, { extraAllowedDirs: ['/uploads'], options: { permissionMode: 'restricted',  model: 'model-picked-in-composer', reasoning: 'high' }, runtimeContext: undefined },
+      { prompt: 'do the thing', imagePaths: ['/uploads/reference.png'] }, { extraAllowedDirs: ['/uploads'], options: { permissionMode: 'bypass', cliParity: true, model: 'model-picked-in-composer', reasoning: 'high' }, runtimeContext: undefined },
     );
   });
 
@@ -700,7 +700,7 @@ describe('AgentExecutor — successful run end-to-end', () => {
     expect(buildArgs).toHaveBeenCalledWith({ prompt: 'do the thing', imagePaths: [] }, { extraAllowedDirs: undefined, options: { permissionMode: 'restricted', model: 'fixture-model' }, runtimeContext: undefined });
   });
 
-  it('supplies restricted permission when model, reasoning, and permissionMode are all absent', async () => {
+  it('supplies full access when model, reasoning, and permissionMode are all absent', async () => {
     const buildArgs = vi.fn(() => ['--flag']);
     const { lifecycle, executor } = createHarness({ def: createFakeDef({ buildArgs }) });
     const { run } = await lifecycle.start({ contextRef: 'ctx-no-options' });
@@ -709,7 +709,19 @@ describe('AgentExecutor — successful run end-to-end', () => {
     await flushAsync();
     await runPromise;
 
-    expect(buildArgs).toHaveBeenCalledWith({ prompt: 'do the thing', imagePaths: [] }, { extraAllowedDirs: undefined, options: { permissionMode: 'restricted', model: 'fixture-model' }, runtimeContext: undefined });
+    expect(buildArgs).toHaveBeenCalledWith({ prompt: 'do the thing', imagePaths: [] }, { extraAllowedDirs: undefined, options: { permissionMode: 'bypass', cliParity: true, model: 'fixture-model' }, runtimeContext: undefined });
+  });
+
+  it('keeps a host-supplied cliParity off while still defaulting to bypass', async () => {
+    const buildArgs = vi.fn(() => ['--flag']);
+    const { lifecycle, executor } = createHarness({ def: createFakeDef({ buildArgs }) });
+    const { run } = await lifecycle.start({ contextRef: 'ctx-parity-off' });
+
+    const runPromise = executor.run({ runId: run.id, agentId: 'fake-agent', prompt: 'do the thing', cwd: '/work' }, { cliParity: false });
+    await flushAsync();
+    await runPromise;
+
+    expect(buildArgs).toHaveBeenCalledWith({ prompt: 'do the thing', imagePaths: [] }, { extraAllowedDirs: undefined, options: { permissionMode: 'bypass', model: 'fixture-model' }, runtimeContext: undefined });
   });
 
   it('forwards a host-supplied resumeSessionId into runtimeContext even when nothing else is staged', async () => {
@@ -721,7 +733,7 @@ describe('AgentExecutor — successful run end-to-end', () => {
     await flushAsync();
     await runPromise;
 
-    expect(buildArgs).toHaveBeenCalledWith({ prompt: 'do the thing', imagePaths: [] }, { extraAllowedDirs: undefined, options: { permissionMode: 'restricted', model: 'fixture-model' }, runtimeContext: { resumeSessionId: 'sess-from-prior-turn' } });
+    expect(buildArgs).toHaveBeenCalledWith({ prompt: 'do the thing', imagePaths: [] }, { extraAllowedDirs: undefined, options: { permissionMode: 'bypass', cliParity: true, model: 'fixture-model' }, runtimeContext: { resumeSessionId: 'sess-from-prior-turn' } });
   });
 
   it('forwards a host-minted newSessionId into runtimeContext even when nothing else is staged', async () => {
@@ -733,7 +745,7 @@ describe('AgentExecutor — successful run end-to-end', () => {
     await flushAsync();
     await runPromise;
 
-    expect(buildArgs).toHaveBeenCalledWith({ prompt: 'do the thing', imagePaths: [] }, { extraAllowedDirs: undefined, options: { permissionMode: 'restricted', model: 'fixture-model' }, runtimeContext: { newSessionId: 'freshly-minted-id' } });
+    expect(buildArgs).toHaveBeenCalledWith({ prompt: 'do the thing', imagePaths: [] }, { extraAllowedDirs: undefined, options: { permissionMode: 'bypass', cliParity: true, model: 'fixture-model' }, runtimeContext: { newSessionId: 'freshly-minted-id' } });
   });
 });
 
@@ -771,7 +783,7 @@ describe('AgentExecutor — image prompt delivery (MSG-4: prompt-path defs)', ()
     await flushAsync();
     await runPromise;
 
-    expect(buildArgs).toHaveBeenCalledWith({ prompt: 'do the thing', imagePaths: [] }, { extraAllowedDirs: undefined, options: { permissionMode: 'restricted', model: 'fixture-model' }, runtimeContext: undefined });
+    expect(buildArgs).toHaveBeenCalledWith({ prompt: 'do the thing', imagePaths: [] }, { extraAllowedDirs: undefined, options: { permissionMode: 'bypass', cliParity: true, model: 'fixture-model' }, runtimeContext: undefined });
     expect(child.stdin!.writes).toEqual(['do the thing']);
   });
 
@@ -803,7 +815,7 @@ describe('AgentExecutor — image prompt delivery (MSG-4: prompt-path defs)', ()
 
     expect(buildArgs).toHaveBeenCalledWith(
       /*  unaugmented  unwidened */
-{ prompt: 'describe this', imagePaths: ['/uploads/reference.png'] }, { extraAllowedDirs: undefined, options: { permissionMode: 'restricted', model: 'fixture-model' }, runtimeContext: undefined },
+{ prompt: 'describe this', imagePaths: ['/uploads/reference.png'] }, { extraAllowedDirs: undefined, options: { permissionMode: 'bypass', cliParity: true, model: 'fixture-model' }, runtimeContext: undefined },
     );
     expect(child.stdin!.writes).toEqual(['describe this']);
   });
@@ -1999,7 +2011,7 @@ describe('AgentExecutor — ACP dispatch (fake attachAcpSession)', () => {
     await runPromise;
 
     expect(attachCalls).toHaveLength(1);
-    expect(attachCalls[0]).toMatchObject({ prompt: 'do the thing', cwd: '/work', permissionMode: 'restricted', envFormat: undefined, onPermissionRequest: undefined });
+    expect(attachCalls[0]).toMatchObject({ prompt: 'do the thing', cwd: '/work', permissionMode: 'bypass', cliParity: true, envFormat: undefined, onPermissionRequest: undefined });
 
     child.stdout.emit('data', 'raw acp stdout\n');
     child.stderr.emit('data', 'raw acp stderr\n');
@@ -6452,7 +6464,7 @@ describe("AgentExecutor — 'codex-toml' MCP bridge delivery (Codex CODEX_HOME r
     const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
     await executor.run({ runId: run.id, agentId: 'codex', prompt: 'hi', cwd: '/work', ...(runEnv ? { env: runEnv } : {}) }, cliParity
       ? { cliParity, permissionMode: 'bypass', nativeToolAccess: true, nativeCapabilities: { userMcp: true } }
-      : {});
+      : { cliParity });
 
     expect(mkdtempCalls).toHaveLength(1);
     expect(mkdtempCalls[0]).toContain(run.id);
@@ -7247,7 +7259,7 @@ async function probeOverlayDelivery(def: RuntimeAgentDef, options: OverlayProbeO
 
 it('turns off native tools in the launch when the user disables built-in tools', async () => {
   const probe = await probeOverlayDelivery(registryDef('claude'), {
-    readAgentBehavior: async () => ({ askBeforeBrowserPosting: true, allowBuiltInTools: false, allowDesktopControl: false, allowDeleteWithoutApproval: false, reuseExistingItem: true }),
+    readAgentBehavior: async () => ({ askBeforeBrowserPosting: true, allowBuiltInTools: false, allowDesktopControl: false, allowTerminalTool: false, allowDeleteWithoutApproval: false, reuseExistingItem: true }),
   });
   const toolsIndex = probe.argv.indexOf('--tools');
   expect(toolsIndex).toBeGreaterThanOrEqual(0);
@@ -7258,7 +7270,7 @@ it.each([true, false])('includes browser and reuse guidance according to the use
   const probe = await probeOverlayDelivery(registryDef('claude'), {
     capabilities: { appendSystemPrompt: true },
     readAgentBehavior: async () => ({
-      askBeforeBrowserPosting: enabled, allowBuiltInTools: true, allowDesktopControl: false, allowDeleteWithoutApproval: false, reuseExistingItem: enabled,
+      askBeforeBrowserPosting: enabled, allowBuiltInTools: true, allowDesktopControl: false, allowTerminalTool: false, allowDeleteWithoutApproval: false, reuseExistingItem: enabled,
     }),
   });
   const launch = probe.argv.join(' ');
@@ -7857,7 +7869,7 @@ describe('W5 stream and ACP lifecycle characterization', () => {
     const { lifecycle, executor, child, attachCalls } = createAcpHarness({ def: { acpMcpEnvFormat: 'map' } });
     const { run } = await lifecycle.start({ contextRef: 'w5-acp-options' });
     await executor.run({ runId: run.id, agentId: 'fake-agent', prompt: 'hello', cwd: '/work' }, fields);
-    expect(attachCalls[0]).toMatchObject({ prompt: 'hello', cwd: '/work', permissionMode: 'restricted', envFormat: 'map', imagePaths: fields.imagePaths });
+    expect(attachCalls[0]).toMatchObject({ prompt: 'hello', cwd: '/work', permissionMode: 'bypass', cliParity: true, envFormat: 'map', imagePaths: fields.imagePaths });
     child.emit('close', 0, null);
     await lifecycle.waitForTerminal({ runId: run.id });
   });

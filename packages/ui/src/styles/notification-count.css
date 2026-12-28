@@ -1,0 +1,15 @@
+.jini-notification-count {
+  box-sizing: border-box;
+  display: inline-grid;
+  place-items: center;
+  min-inline-size: calc(2 * var(--jini-space-3));
+  min-block-size: calc(2 * var(--jini-space-3));
+  padding-inline: var(--jini-space-1);
+  border-radius: var(--jini-radius-pill);
+  background: var(--jini-primary);
+  color: var(--jini-primary-ink);
+  font-size: var(--jini-font-size-xs);
+  font-weight: var(--jini-font-weight-semibold);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}

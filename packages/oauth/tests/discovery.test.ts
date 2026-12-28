@@ -1,4 +1,4 @@
-import { createOAuthUrlGuard } from '../src/index.js';
+import { createIssuerBoundDiscoveryPolicy, createOAuthUrlGuard } from '../src/index.js';
 import { fixturePorts } from "./fixtures.js";
 import assert from "node:assert/strict";
 import { test } from "vitest";
@@ -225,14 +225,88 @@ test('exact issuer policy rejects trailing-slash substitution and stops candidat
     assert.equal(attempts, 1);
 });
 
-test('non-JSON success is terminal and does not try another metadata candidate', async () => {
+test.each([
+    new Response('<html>missing</html>'),
+    Response.json(['not a metadata object']),
+    new Response(null, { status: 204 }),
+])('tries the next well-known path after a success without a JSON object', async (firstResponse) => {
+    const issuer = 'https://auth.example.com/tenant';
+    const requests: string[] = [];
+    const result = await fetchBoundAuthorizationServerMetadata({
+        issuer, guard: fixturePorts.guard,
+        fetchFn: async ({ url }) => {
+            requests.push(url);
+            return requests.length === 1 ? firstResponse : Response.json({ issuer, token_endpoint: 'https://auth.example.com/token' });
+        },
+    });
+    assert.equal(result.issuer, issuer);
+    assert.equal(result.tokenEndpoint, 'https://auth.example.com/token');
+    assert.deepEqual(requests, [
+        'https://auth.example.com/.well-known/oauth-authorization-server/tenant',
+        'https://auth.example.com/.well-known/openid-configuration/tenant',
+    ]);
+});
+
+test('does not fall back after a malformed metadata object', async () => {
+    let attempts = 0;
+    await assertOAuthRejects(() => fetchBoundAuthorizationServerMetadata({
+        issuer: 'https://auth.example.com/tenant', guard: fixturePorts.guard,
+        fetchFn: async () => {
+            attempts += 1;
+            return Response.json({ issuer: false });
+        },
+    }), 'OAUTH_MALFORMED_RESPONSE');
+    assert.equal(attempts, 1);
+});
+
+test('rejects a mismatched issuer discovered after a catch-all page', async () => {
+    const issuer = 'https://auth.example.com/tenant';
     let attempts = 0;
     const error = await assertOAuthRejects(() => fetchBoundAuthorizationServerMetadata({
-        issuer: 'https://auth.example.com/tenant', guard: fixturePorts.guard,
-        fetchFn: async () => { attempts += 1; return new Response('<html>missing</html>'); },
-    }), 'OAUTH_MALFORMED_RESPONSE');
-    assert.equal(error.message, 'the OAuth metadata endpoint did not return a JSON object');
-    assert.equal(attempts, 1);
+        issuer, guard: fixturePorts.guard,
+        fetchFn: async () => {
+            attempts += 1;
+            return attempts === 1 ? new Response('<html>missing</html>') :
+                Response.json({ issuer: `${issuer}/`, token_endpoint: 'https://auth.example.com/token' });
+        },
+    }), 'OAUTH_UNSAFE_ENDPOINT');
+    assert.equal(error.message, 'OAuth metadata issuer does not equal the requested issuer');
+    assert.equal(attempts, 2);
+});
+
+test('rejects an out-of-origin endpoint discovered after a catch-all page', async () => {
+    const issuer = 'https://auth.example.com/tenant';
+    let attempts = 0;
+    const error = await assertOAuthRejects(() => fetchBoundAuthorizationServerMetadata({
+        issuer, guard: fixturePorts.guard,
+        fetchFn: async () => {
+            attempts += 1;
+            return attempts === 1 ? new Response('<html>missing</html>') :
+                Response.json({ issuer, token_endpoint: 'https://other.example.com/token' });
+        },
+    }, { metadataPolicy: createIssuerBoundDiscoveryPolicy({}, { endpointOrigin: 'same-origin' }) }), 'OAUTH_UNSAFE_ENDPOINT');
+    assert.match(error.message, /failed endpointOrigin "same-origin"/);
+    assert.equal(attempts, 2);
+});
+
+test('keeps a tenant path with two leading slashes on the issuer origin', async () => {
+    const issuer = 'https://auth.example.com//tenant';
+    const requests: string[] = [];
+    const result = await fetchBoundAuthorizationServerMetadata({
+        issuer, guard: fixturePorts.guard,
+        fetchFn: async ({ url }) => {
+            requests.push(url);
+            if (requests.length === 1) return new Response('<html>missing</html>');
+            if (requests.length === 2) return new Response(null, { status: 404 });
+            return Response.json({ issuer, token_endpoint: 'https://auth.example.com/token' });
+        },
+    });
+    assert.equal(result.issuer, issuer);
+    assert.deepEqual(requests, [
+        'https://auth.example.com/.well-known/oauth-authorization-server//tenant',
+        'https://auth.example.com/.well-known/openid-configuration//tenant',
+        'https://auth.example.com//tenant/.well-known/openid-configuration',
+    ]);
 });
 
 test('a returned metadata redirect is terminal even when an injected fetch port ignores redirect refusal', async () => {

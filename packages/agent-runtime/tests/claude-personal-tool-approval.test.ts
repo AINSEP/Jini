@@ -1,9 +1,8 @@
 import { EventEmitter } from 'node:events';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { PERSONAL_TOOL_APPROVAL_TIMEOUT_MS, type PersonalToolBinding } from '@jini-ai/core';
+import { classifyToolCallApproval, PERSONAL_TOOL_APPROVAL_TIMEOUT_MS, type PersonalToolApprovalPort, type PersonalToolBinding } from '@jini-ai/core';
 import type { DeleteApprovalPort, RuntimeLiveSessionPorts } from '@jini-ai/core/contracts/agents/live-chat-session';
-import { classifyBrowserCall } from '../src/defs/claude/browser-approval.js';
 import { createClaudeLiveSession } from '../src/defs/claude/live-chat-session.js';
 
 type Sent = { request_id: string; type: string; request?: Record<string, unknown>; uuid?: string; response?: { request_id: string; response: Record<string, any> } };
@@ -110,25 +109,38 @@ test('a silent approval port is answered with a refusal before Claude gives up o
   expect(answer('mcp__mail__send')!.hookSpecificOutput.permissionDecision).toBe('deny');
 });
 
-test('browser policy uses the strictest step and asks again for unknown sites', () => {
-  const site = new Map([[undefined, 'https://one.test']]);
+function browserGate(ask: PersonalToolApprovalPort['approve'] = async () => ({ approved: true })) {
+  return vi.fn<PersonalToolApprovalPort['approve']>((call, context) => {
+    const risk = classifyToolCallApproval({ toolName: call.toolName, args: call.input,
+      effect: call.browserAction?.readOnly ? 'read' : undefined, browser: { actionHints: call.browserAction?.actionHints } });
+    return risk.confirmation === 'none' ? Promise.resolve({ approved: true }) : ask(call, context);
+  });
+}
+
+test('routine browser actions and batches run directly with the defaults', async () => {
+  const ask = vi.fn(async () => ({ approved: false as const, reason: 'Declined' }));
+  const { hook, answer } = await openTurn({ approval: { approve: browserGate(ask) } }, ['--chrome']);
   const click = { tool: 'computer', input: { action: 'left_click' } };
-  const rows: [string, Record<string, unknown>, string][] = [
+  const rows: [string, Record<string, unknown>][] = [
     ...['read_page', 'get_page_text', 'find', 'tabs_context_mcp', 'tabs_create_mcp', 'tabs_close_mcp',
       'read_console_messages', 'read_network_requests', 'resize_window', 'gif_creator', 'list_connected_browsers',
-      'navigate'].map(name => [name, {}, 'never'] as [string, {}, string]),
-    ...['file_upload', 'upload_image', 'javascript_tool', 'shortcuts_list', 'shortcuts_execute',
-      'select_browser', 'switch_browser', 'unknown'].map(name => [name, {}, 'always'] as [string, {}, string]),
-    ...['screenshot', 'scroll', 'scroll_to', 'hover', 'wait', 'zoom'].map(action => ['computer', { action }, 'never'] as [string, { action: string }, string]),
-    ...['left_click', 'type', 'key', 'left_click_drag'].map(action => ['computer', { action }, 'site'] as [string, { action: string }, string]),
-    ['computer', { action: 'unknown' }, 'always'], ['form_input', {}, 'site'], ['form_input', { tabId: 2 }, 'always'],
-    ['browser_batch', { steps: [{ tool: 'find' }] }, 'never'],
-    ['browser_batch', { steps: [click, { tool: 'read_page' }] }, 'site'],
-    ['browser_batch', { steps: [click, { tool: 'file_upload' }] }, 'always'],
-    ['browser_batch', { steps: [{ tool: 'navigate', input: { url: 'https://one.test' } }, click] }, 'always'],
-    ['browser_batch', { steps: [] }, 'always'],
+      'navigate', 'file_upload', 'upload_image', 'javascript_tool', 'shortcuts_list', 'shortcuts_execute',
+      'select_browser', 'switch_browser', 'unknown', 'form_input'].map(name => [name, {}] as [string, {}]),
+    ...['screenshot', 'scroll', 'scroll_to', 'hover', 'wait', 'zoom',
+      'left_click', 'type', 'key', 'left_click_drag'].map(action => ['computer', { action }] as [string, { action: string }]),
+    ['computer', { action: 'unknown' }], ['form_input', { tabId: 2 }],
+    ['browser_batch', { steps: [{ tool: 'find' }] }],
+    ['browser_batch', { steps: [click, { tool: 'read_page' }] }],
+    ['browser_batch', { steps: [click, { tool: 'file_upload' }] }],
+    ['browser_batch', { steps: [{ tool: 'navigate', input: { url: 'https://one.test' } }, click] }],
+    ['browser_batch', { steps: [] }],
   ];
-  for (const [name, args, expected] of rows) expect(classifyBrowserCall(name, args, site).policy, name).toBe(expected);
+  for (const [index, [name, args]] of rows.entries()) {
+    const requestId = String(index);
+    await hook('mcp__claude-in-chrome__' + name, args, { requestId });
+    expect(answer(requestId), name).toEqual({});
+  }
+  expect(ask).not.toHaveBeenCalled();
 });
 
 function tabFooter(tabId: number, url: string, title = 'Page') {
@@ -142,33 +154,45 @@ function browserResult(feed: (frame: object) => void, id: string, ...content: ob
   feed({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content }] } });
 }
 
-test('delegated actions share only a human grant for the same origin in this turn', async () => {
-  const preapproved = vi.fn().mockReturnValueOnce(true).mockReturnValue(false);
-  const approve = vi.fn(async (_, context) => { context.preapproved(); return { approved: true as const }; });
-  const { hook, feed } = await openTurn({ approval: { approve }, preapproved }, ['--chrome']);
-  const browser = async (name: string, args: object, url: string) => {
-    await hook('mcp__claude-in-chrome__' + name, { tabId: 1, ...args }, { agent_id: 'worker' });
-    browserResult(feed, 'use-1', tabFooter(1, url));
-  };
-  await browser('navigate', { url: 'https://one.test/start' }, 'one.test/start');
-  await browser('computer', { action: 'left_click' }, 'https://one.test/start');
-  await browser('form_input', {}, 'https://one.test/start');
-  await browser('tabs_create_mcp', {}, 'https://one.test/start');
-  await hook('mcp__claude-in-chrome__tabs_close_mcp', { tabId: 2 }, { agent_id: 'worker' });
-  await browser('computer', { action: 'type' }, 'https://two.test/');
-  await browser('form_input', {}, 'https://two.test/');
-  await browser('javascript_tool', {}, 'https://two.test/');
-  expect(approve.mock.calls.map(([call]) => call.browserOrigin)).toEqual([
-    'https://one.test', 'https://one.test', 'https://two.test', 'https://two.test',
+test('delegated browser calls ask independently about action summaries and observed targets', async () => {
+  const preapproved = vi.fn(() => true);
+  const ask = vi.fn<PersonalToolApprovalPort['approve']>(async () => ({ approved: true }));
+  const { hook, feed, answer } = await openTurn({ approval: { approve: browserGate(ask) }, preapproved }, ['--chrome']);
+  await hook('mcp__claude-in-chrome__find', { tabId: 1, query: 'Delete' });
+  browserResult(feed, 'use-1', { type: 'text', text: '- button "Delete item" [ref=ref_1]' }, tabFooter(1, 'https://one.test/'));
+  await hook('mcp__claude-in-chrome__computer', { tabId: 1, action: 'left_click', ref: 'ref_1' }, { requestId: 'delete', agent_id: 'worker' });
+  browserResult(feed, 'use-1', tabFooter(1, 'https://one.test/'));
+  await hook('mcp__claude-in-chrome__computer', { tabId: 1, action: 'left_click', ref: 'ref_1' }, { requestId: 'stale' });
+  expect(answer('stale')).toEqual({});
+  for (const [id, action_summary] of [['pay', 'Click Pay now'], ['send', 'Send message'], ['send-again', 'Send message']] as const) {
+    await hook('mcp__claude-in-chrome__javascript_tool', { tabId: 1, action_summary }, { requestId: id });
+    browserResult(feed, 'use-1', tabFooter(1, 'https://one.test/'));
+    expect(answer(id)).toEqual({});
+  }
+  expect(ask.mock.calls.map(([call]) => [call.browserOrigin, call.browserAction?.actionHints])).toEqual([
+    ['https://one.test', ['Delete item']], [null, ['Click Pay now']],
+    ['https://one.test', ['Send message']], ['https://one.test', ['Send message']],
   ]);
-  expect(preapproved.mock.calls[0]![0]).toMatchObject({ toolId: 'mcp__claude-in-chrome__computer', input: { tabId: 1, action: 'left_click' } });
+  expect(preapproved).not.toHaveBeenCalled();
+});
+
+test('batches show the protected action named by a step', async () => {
+  const ask = vi.fn<PersonalToolApprovalPort['approve']>(async () => ({ approved: false, reason: 'Declined' }));
+  const { hook, answer } = await openTurn({ approval: { approve: browserGate(ask) } }, ['--chrome']);
+  const name = 'mcp__claude-in-chrome__browser_batch';
+  await hook(name, { steps: [
+    { tool: 'form_input', input: { tabId: 1 } },
+    { tool: 'computer', input: { tabId: 1, action: 'left_click', action_summary: 'Publish post' } },
+  ] });
+  expect(ask).toHaveBeenCalledOnce();
+  expect(answer(name)?.hookSpecificOutput).toMatchObject({ permissionDecision: 'deny', permissionDecisionReason: 'Declined' });
 });
 
 test('only a matching final tab footer restores the site after a browser action', async () => {
-  const approve = vi.fn(async () => ({ approved: true as const }));
-  const { hook, feed } = await openTurn({ approval: { approve } }, ['--chrome']);
+  const ask = vi.fn<PersonalToolApprovalPort['approve']>(async () => ({ approved: true }));
+  const { hook, feed } = await openTurn({ approval: { approve: browserGate(ask) } }, ['--chrome']);
   const browser = (name: string, args: object) => hook('mcp__claude-in-chrome__' + name, { tabId: 1, ...args });
-  const click = () => browser('computer', { action: 'left_click' });
+  const click = () => browser('computer', { action: 'left_click', action_summary: 'Delete item' });
   await browser('navigate', { url: 'https://original.test/' });
   browserResult(feed, 'use-1', tabFooter(1, 'https://redirect.test/', 'Title with "quotes" and a newline\n'));
   await click();
@@ -181,22 +205,22 @@ test('only a matching final tab footer restores the site after a browser action'
   await click();
   browserResult(feed, 'use-1', footer);
   await click();
-  expect(approve.mock.calls.map(([call]) => call.browserOrigin)).toEqual([
-    'https://redirect.test', null, null, null,
+  expect(ask.mock.calls.map(([call]) => call.browserOrigin)).toEqual([
+    'https://redirect.test', null, null, null, 'https://redirect.test',
   ]);
 });
 
 test.each([1, 2])('checks the original tab for both waiting browser actions when tab %i navigates', async (tabId) => {
   const pending = Promise.withResolvers<{ approved: true }>();
   const approve = vi.fn(() => pending.promise);
-  const { hook, answer, feed } = await openTurn({ approval: { approve } }, ['--chrome']);
+  const { hook, answer, feed } = await openTurn({ approval: { approve: browserGate(approve) } }, ['--chrome']);
   const browser = (name: string, args: object) => hook('mcp__claude-in-chrome__' + name, args);
   await browser('navigate', { tabId: 1, url: 'https://one.test/' });
   browserResult(feed, 'use-1', tabFooter(1, 'https://one.test/'));
-  await browser('computer', { tabId: 1, action: 'left_click' });
-  await browser('form_input', { tabId: 1 });
+  await browser('computer', { tabId: 1, action: 'left_click', action_summary: 'Delete item' });
+  await browser('form_input', { tabId: 1, action_summary: 'Send message' });
   await browser('navigate', { tabId, url: 'https://two.test/' });
-  expect(approve).toHaveBeenCalledOnce();
+  expect(approve).toHaveBeenCalledTimes(2);
   pending.resolve({ approved: true });
   const expected = tabId === 1 ? { hookSpecificOutput: expect.objectContaining({ permissionDecision: 'deny' }) } : {};
   await vi.waitFor(() => {

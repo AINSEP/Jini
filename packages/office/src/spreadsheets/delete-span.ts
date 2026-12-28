@@ -65,7 +65,7 @@ function invalid(message: string): never {
   throw new OfficeError('invalid-range', message);
 }
 
-function deletedSpan(patch: DeletePatch): Span {
+export function deletedSpan(patch: DeletePatch): Span {
   const [axis, text] = patch.op === 'sheet.delete_rows' ? ['row', patch.rows] as const : ['column', patch.columns] as const;
   if (!shapes[axis].test(text)) invalid(axis === 'row' ? 'Enter whole rows, such as 2:5.' : 'Enter whole columns, such as B:D.');
   const [from, to] = text.split(':').map((part) => parsePoint(part)[axis]!) as [number, number];

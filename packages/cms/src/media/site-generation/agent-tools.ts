@@ -89,9 +89,9 @@ Use when: The user wants a new logo, illustration, photograph, or banner.
 Don't use when: You already have an existing image or link to save. Use media_upload_asset or media_import_from_url.
 Arguments: Describe the image you want and optionally choose the model. The saved provider key is tried before a key configured on the server.
 Returns: Read media for the new id and publicUrl, like ${mediaAssetReadToolId}. Tell the user the returned model and provider, or identify the image as a stand-in when placeholder is true.
-Side effects: Saves the asset. A real generation costs money. Generate once per request unless the user asks to try again.
+Side effects: Asks for approval before starting because a real generation can cost money, then saves the asset. Generate once per request unless the user asks to try again.
 Fails when: The provider is unavailable or has no working key. Open credential_copy_from_project first so the user can select a saved key or enter a new one. If the picker is unavailable, use credential_save with kind media-provider. After saving the key, retry the original request once.`,
-      sideEffects: "mutates-durable-state",
+      sideEffects: "spends-money",
       authorization: { permission: "media.upload" },
       inputSchema: generateSchema(imageModelIds),
     }),

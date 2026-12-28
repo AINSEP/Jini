@@ -20,8 +20,14 @@ export interface PersonalToolCall {
   readonly serverName: string;
   readonly toolName: string;
   readonly input: Readonly<Record<string, unknown>>;
-  /** Set by the browser adapter when this call needs a fresh card. Null means the site is unknown. */
+  /** Previously set by the browser adapter when this call needs a fresh card. Null means the site is unknown.
+   * The origin now accompanies ordinary browser actions too, in case the user enables their cards. */
   readonly browserOrigin?: string | null;
+  /** Evidence from the browser adapter for this one call, including any matched target labels. */
+  readonly browserAction?: {
+    readonly readOnly: boolean;
+    readonly actionHints: readonly string[];
+  };
   readonly annotations?: PersonalToolAnnotations | undefined;
   readonly description?: string | undefined;
   readonly inputSchema?: Readonly<Record<string, unknown>> | undefined;
@@ -45,6 +51,8 @@ export type PersonalToolDecision =
 
 export interface PersonalToolApprovalPort {
   approve(call: PersonalToolCall, context: PersonalToolContext): Promise<PersonalToolDecision>;
+  /** Classify one call and refuse any action needing a human without opening a card. */
+  approveUnattended?(call: PersonalToolCall): Promise<PersonalToolDecision>;
 }
 
 /** What one owner turn hands a live CLI session. */

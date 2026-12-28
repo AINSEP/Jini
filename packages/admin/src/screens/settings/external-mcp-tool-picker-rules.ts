@@ -39,15 +39,10 @@ export interface ExternalMcpProbeErrors {
  * an unrelated one. {@link seedToolPickerRows} therefore emits an `absent` row for each such name,
  * carrying its saved state forward, so dropping one is something the operator does on purpose.
  *
- * ## Why a destructive tool's row is locked rather than merely unchecked
+ * ## Why destructive tools still have individual controls
  *
- * `mcp-federation/trust.ts` refuses a `destructiveHint: true` tool REGARDLESS of both lists in this
- * slice (the outline's INV-003, owner decision D-1). An unchecked-but-tickable box would therefore
- * offer a grant the gate will refuse at call time — the UI teaching a model the backend does not
- * honour. {@link isToolRowLocked} marks those rows so the component renders them inoperable with the
- * reason stated. A destructive tool that is ALREADY saved keeps its saved value for the same
- * "existing servers do not change" reason above: the lock stops the picker CREATING that state, it
- * does not rewrite a state an operator arrived at some other way.
+ * A grant lets the assistant request a call. Destructive calls still need their approval card,
+ * so the picker can let an operator individually keep, withdraw, or restore that grant.
  */
 
 /**
@@ -134,7 +129,7 @@ export interface ToolPickerRow {
   readonly mayWrite: boolean;
   /** The remote declared `readOnlyHint: false` — it says it writes. */
   readonly writeDeclared: boolean;
-  /** The remote declared `destructiveHint: true`. Refused by the gate regardless of both lists. */
+  /** The remote declared `destructiveHint: true`. A call can require approval. */
   readonly destructiveDeclared: boolean;
   /** The remote said NOTHING about this tool. Never render as read-only or as safe — see
    *  `AdminRemoteToolSurfaceEntry.hintsAbsent`'s own doc, which states this as a MUST NOT. */
@@ -159,10 +154,7 @@ export function isRecommendedByDefault(tool: AdminRemoteToolSurfaceEntry, _optio
   return !tool.writeDeclared && !tool.destructiveDeclared && !tool.hintsAbsent;
 }
 
-/** Whether this row's grant is one the picker refuses to hand out — see this module's header on
- *  INV-003 / D-1. Locked rows still RENDER their saved value; they just cannot be changed here.
- *
- *  @complexity O(1). */
+/** Whether bulk selection skips this row so a destructive grant takes an individual choice. */
 export function isToolRowLocked(row: ToolPickerRow, _optional: Record<string, never> = {}): boolean {
   return row.destructiveDeclared;
 }
@@ -256,47 +248,13 @@ export function seedToolPickerRows(
   return [...advertised, ...absent];
 }
 
-/** One draft row brought up to date with what a re-probe now declares about the same tool. The
- *  operator's draft choice survives, EXCEPT on a row the refresh has just locked: there the draft
- *  falls back to the saved value, because an unsaved grant on a tool that only now declares
- *  `destructiveHint` is exactly the state the lock exists to stop the picker creating (this module's
- *  header), and leaving it in the draft would let the next Save persist it. */
-function refreshedRow(
-  { row, tool, allowed, write }: {
-    row: ToolPickerRow;
-    tool: AdminRemoteToolSurfaceEntry;
-    allowed: ReadonlySet<string>;
-    write: ReadonlySet<string>;
-  },
-  _options = {},
-): ToolPickerRow {
-  const newlyLocked = tool.destructiveDeclared && !row.destructiveDeclared;
-  return {
-    ...row,
-    ...toolDeclarations({ tool }),
-    enabled: newlyLocked ? savedGrants(allowed, row.remoteName) : row.enabled,
-    mayWrite: newlyLocked ? savedGrants(write, row.remoteName) : row.mayWrite,
-  };
-}
-
 /**
- * Applies a re-probe's declarations to an existing draft without re-seeding it.
- *
- * A vendor can change a tool's annotations without renaming it, and the hook's re-seed signature
- * deliberately keys on names only (so a refresh does not discard a selection in progress). Without
- * this pass a tool that becomes destructive on refresh would keep its stale, unlocked row — offering
- * a grant `trust.ts` refuses (INV-003 / D-1). Every row keeps its draft choice; only a row the
- * refresh newly locks falls back to its saved value (see {@link refreshedRow}). Rows the probe does
- * not advertise (`absent`) are left as they are.
- *
- * @param input.rows - The current draft.
- * @param input.tools - The re-probe's advertised surface.
- * @param input.allowedToolNames - The roster card's own `allowedToolNames` field, verbatim.
- * @param input.writeAllowedToolNames - The roster card's own `writeAllowedToolNames` field, verbatim.
+ * Applies current declarations to the existing draft. Re-probing with the same tool names does
+ * not reseed the draft, so hints need their own refresh without replacing pending selections.
  * @complexity O(n + t) in row count and advertised tools.
  */
 export function refreshToolRowDeclarations(
-  { rows, tools, allowedToolNames, writeAllowedToolNames }: {
+  { rows, tools }: {
     rows: readonly ToolPickerRow[];
     tools: readonly AdminRemoteToolSurfaceEntry[];
     allowedToolNames: string | undefined;
@@ -305,11 +263,10 @@ export function refreshToolRowDeclarations(
   _options = {},
 ): ToolPickerRow[] {
   const byName = new Map(tools.map((tool) => [tool.remoteName, tool]));
-  const allowed = new Set(parseSavedToolNames({ value: allowedToolNames }));
-  const write = new Set(parseSavedToolNames({ value: writeAllowedToolNames }));
   return rows.map((row) => {
     const tool = row.kind === "advertised" ? byName.get(row.remoteName) : undefined;
-    return tool ? refreshedRow({ row, tool, allowed, write }) : row;
+    // Unadvertised saved names have no declaration to refresh.
+    return tool ? { ...row, ...toolDeclarations({ tool }) } : row;
   });
 }
 
@@ -320,9 +277,6 @@ export function refreshToolRowDeclarations(
  * `writeAllowedButNotAllowlisted` — a grant `trust.ts` reports as drift and that can never take
  * effect (the outline's INV-002). Making that combination unreachable from this control is the whole
  * reason the picker renders two checkboxes rather than two text fields.
- *
- * A locked row is returned unchanged, so a caller that renders the control anyway still cannot
- * produce a grant the gate refuses.
  *
  * @complexity O(n) in row count.
  */
@@ -335,7 +289,7 @@ export function setToolRowEnabled(
   _options = {},
 ): ToolPickerRow[] {
   return rows.map((row) => {
-    if (row.remoteName !== remoteName || isToolRowLocked(row)) return row;
+    if (row.remoteName !== remoteName) return row;
     return { ...row, enabled, mayWrite: enabled && row.mayWrite };
   });
 }
@@ -359,7 +313,7 @@ export function setToolRowMayWrite(
   _options = {},
 ): ToolPickerRow[] {
   return rows.map((row) => {
-    if (row.remoteName !== remoteName || isToolRowLocked(row)) return row;
+    if (row.remoteName !== remoteName) return row;
     return { ...row, mayWrite, enabled: mayWrite || row.enabled };
   });
 }
@@ -400,12 +354,15 @@ export function toolPickerFieldValues(
 } {
   const enabled = rows.filter((row) => row.enabled);
   const writable = enabled.filter((row) => row.mayWrite);
+  const allowed = fieldValue({ saved: allowedToolNames, chosen: enabled, complete: enabled.length === rows.length });
   return {
-    allowedToolNames: fieldValue({ saved: allowedToolNames, chosen: enabled, complete: enabled.length === rows.length }),
+    allowedToolNames: allowed,
     writeAllowedToolNames: fieldValue({
       saved: writeAllowedToolNames,
       chosen: writable,
-      complete: enabled.length > 0 && writable.length === enabled.length,
+      // A write wildcard is only valid under a read wildcard. Once a tool is excluded from
+      // the read list, both grants must name the remaining tools the server advertises now.
+      complete: allowed === EVERY_TOOL && enabled.length > 0 && writable.length === enabled.length,
     }),
   };
 }

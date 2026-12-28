@@ -9,7 +9,7 @@ import type { Tracker } from "@jini-ai/core/contracts/site/diagnostics-observabi
 import type { GeneratedImageBytes, ImageGenerationCredential, ImageGenerationPorts, MediaToolStoragePorts } from "@jini-ai/core/contracts/site/media-tool-ports";
 import type { ToolFailureDiagnostic } from "@jini-ai/core/contracts/site/daemon-tool-recovery";
 import { toolMetadata } from "@jini-ai/core/tool-metadata/media-generation";
-import { buildDomainRegistrations, indexCatalogById, optionalBoolean, optionalString, requireInputRecord, requireString, requireToolPermission, withSchemaOnRejection, type AgentToolSideEffect, type DerivedRiskByToolId, type ToolContributor, type ToolExecutionContext, type ToolHandler, type ToolPermissionAuthorizationPort, type ToolRegistration } from "@jini-ai/core";
+import { buildDomainRegistrations, indexCatalogById, optionalBoolean, optionalString, requireInputRecord, requireString, requireToolPermission, withSchemaOnRejection, ToolInputError, type AgentToolSideEffect, type ToolContributor, type ToolExecutionContext, type ToolHandler, type ToolPermissionAuthorizationPort, type ToolRegistration } from "@jini-ai/core";
 import { buildMediaGenerationAgentToolCatalog } from "./agent-tools.js";
 import { adaptLegacyAuthorize } from "@jini-ai/core";
 import type { HttpClientPort } from "@jini-ai/core/primitives";
@@ -19,6 +19,8 @@ import type { MediaPublicUrlDeps } from "../site/contracts.js";
 
 export interface MediaGenerationToolDeps {
   workspaceId: string;
+  /** Host switch for assistant image generation. Defaults to true. */
+  mediaGenerationEnabled?: boolean | undefined;
   authorize: ToolPermissionAuthorizationPort;
   storage: MediaToolStoragePorts;
   providers: ImageGenerationPorts;
@@ -89,9 +91,8 @@ const DOMAIN = "media-generation";
 export const mediaGenerationDerivedRisk: ReadonlyMap<string, AgentToolSideEffect> = new Map<string, AgentToolSideEffect>([
   // -> resolveMediaProviderCredential (a decrypting read) + one outbound generation call to the
   // vendor's API + uploadMedia (mediaRepo.save/blobRepo.save/renditionRepo.save) +
-  // mediaContentTypeStore.set. A genuine durable host-side write, same classification
-  // media_upload_asset's own entry carries.
-  ["media_generate_asset", "mutates-durable-state"],
+  // mediaContentTypeStore.set. The vendor call can bill the workspace.
+  ["media_generate_asset", "spends-money"],
 ]);
 
 /**
@@ -269,13 +270,24 @@ export function buildMediaGenerationRegistrations(
     },
   };
 
-  return buildDomainRegistrations({ metadata: toolMetadata,
+  const registrations = buildDomainRegistrations({ metadata: toolMetadata,
     domain: DOMAIN,
     catalogModule: "@jini-ai/cms/media/site-generation/agent-tools",
     catalog: CATALOG_BY_ID,
     handlers,
     derivedRisk: mediaGenerationDerivedRisk,
   });
+  return registrations.map(registration => ({
+    ...registration,
+    descriptor: { ...registration.descriptor, requiresConfirmation: true },
+    policy: { authorize: ({ run }) => {
+      // A host can turn generation off before the executor asks for permission to spend.
+      if (routeDeps.mediaGenerationEnabled === false) return 'deny';
+      // A saved schedule cannot authorize an image provider charge.
+      if (run.scheduled === true) throw new ToolInputError({ message: "Image generation may cost money. Run it from a chat where someone can approve the charge." });
+      return 'allow';
+    } },
+  }));
 }
 
 /**
@@ -305,7 +317,8 @@ export function bindMediaGenerationTools<TRegistry extends object = object>(requ
   const bind = ({ deps: routeDeps, resolvePublicUrls }: { deps: MediaGenerationHostToolDeps<TRegistry>; resolvePublicUrls: (required: { deps: MediaPublicUrlDeps & { workspaceId: string }; assets: readonly MediaRecord[] }, optional?: Record<string, never>) => Promise<Map<string, string | null>> }): { deps: MediaGenerationToolDeps; catalogInput: MediaGenerationCatalogInput } => {
     const registry = routeDeps.mediaProviderRegistry;
     return { catalogInput: { imageModelIds: registry === undefined ? required.imageModelIds : required.imageModelIdsFrom({ catalog: registry }), defaultModelId: required.defaultModelId, mediaAssetReadToolId: required.mediaAssetReadToolId }, deps: {
-      get workspaceId() { return routeDeps.workspaceId; }, get authorize() { return adaptLegacyAuthorize({ authorize: routeDeps.authorize }); },
+      get workspaceId() { return routeDeps.workspaceId; },
+      get mediaGenerationEnabled() { return routeDeps.mediaGenerationEnabled; }, get authorize() { return adaptLegacyAuthorize({ authorize: routeDeps.authorize }); },
       get tracker() { return routeDeps.tracker; }, get imageCodec() { return routeDeps.imageCodec; },
       findModel: ({ id }) => required.findModel({ registry: registry!, id }),
       // Credential guidance and recovery payload belong to the host that owns the setup flow.

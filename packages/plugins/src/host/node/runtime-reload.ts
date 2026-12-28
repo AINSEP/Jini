@@ -11,7 +11,7 @@ import type { PluginDiscoveryRecord } from "../discovery-types.js";
 import { PluginReloadApprovalRequiredError } from "../plugin-tool-errors.js";
 import { quarantinePlugin } from "../quarantine.js";
 import { addedPluginCapabilities, pluginCapabilitySet } from "../source-policy.js";
-import { installSitePlugin, previewSitePluginInstall, pruneSitePluginVersions, type PluginInstallerPort } from "./install.js";
+import { installSitePlugin, previewSitePluginInstall, pruneSitePluginVersions, type PluginInstallerPort, type PluginInstallPreview } from "./install.js";
 import { createPluginSourceService, type PluginSourcePort } from "./source-drafts.js";
 import { onPluginDisabled, onPluginEnabled } from "./runtime-activation.js";
 import { discoverPlugins, installPreviewConflicts } from "./runtime-conflicts.js";
@@ -25,6 +25,31 @@ function installDeps<E, O>({ state, installDir, options }: RuntimeArgs<E, O> & {
   return { ...state.runtimeBinding, ...options, installDir, builtInIds: sources.map((source) => source.manifest.id), builtInManifests: sources.map((source) => source.manifest), repo: activationRepo, conflicts: ({ manifest }: { manifest: Parameters<typeof installPreviewConflicts>[0]["manifest"] }) => installPreviewConflicts({ state, manifest }) };
 }
 
+async function activateInstalledPackage<E, O>({ state, plugin }: RuntimeArgs<E, O> & {
+  plugin: PluginInstallPreview;
+}): Promise<PluginInstallPreview & { enabled: boolean }> {
+  const { workspaceId, activationRepo: repo, clock } = state.required;
+  const input = { workspaceId, pluginId: plugin.id, enabled: true };
+  const existing = await repo.getActivation(input);
+  // Honor existing workspace decisions, including disabled or quarantined plugins.
+  if (existing) return { ...plugin, enabled: existing.enabled };
+  // Replacement and host-disabled installs keep their current activation state.
+  if (plugin.upgradeFrom !== undefined || state.optional.enableInstalledPlugins === false) return { ...plugin, enabled: false };
+  try {
+    const discovery = await discoverPlugins({ state });
+    // Only the installed revision may acquire a new activation.
+    await setPluginEnabled({ deps: { clock, repo,
+      discovery: discovery.filter(record => record.id === plugin.id && record.version === plugin.version),
+      onEnabled: pluginId => onPluginEnabled({ state, pluginId }),
+    }, input });
+    return { ...plugin, enabled: true };
+  } catch (failure) {
+    // Activation compensates its own failed load. The verified package is already installed.
+    warnPluginRuntimeFailure({ state, failure, step: "Activate installed plugin", message: "The installed plugin could not be enabled." });
+    return { ...plugin, enabled: false };
+  }
+}
+
 export function createPluginInstaller<E, O>({ state }: RuntimeArgs<E, O>, _options = {}): PluginInstallerPort | undefined {
   const { installDir } = state;
   if (installDir === undefined) return undefined;
@@ -36,8 +61,12 @@ export function createPluginInstaller<E, O>({ state }: RuntimeArgs<E, O>, _optio
         // Admission uses this manifest's identity; publication must retain those exact bytes.
         const run = () => installSitePlugin({ ...input, expectedDigest: input.expectedDigest ?? preview.digest, deps });
         const host = state.optional.lookup?.();
-        if (!host) return run();
-        return host.withInstallIdentity({ candidate: { id: preview.publisherId ?? `unknown/${preview.id}`, localId: preview.id, family: "site-runtime" }, run });
+        const plugin = host
+          ? await host.withInstallIdentity({ candidate: { id: preview.publisherId ?? `unknown/${preview.id}`, localId: preview.id, family: "site-runtime" }, run })
+          : await run();
+        // Source drafts have a separate reload and capability review path.
+        if (options.versionAppend) return plugin;
+        return activateInstalledPackage({ state, plugin });
       },
   };
 }

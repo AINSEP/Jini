@@ -20,12 +20,37 @@ describe('user text paste guard', () => {
     expect(result.text).toBe('Please save ' + (name === 'short authorization' ? 'Bearer ' : name === 'short assignment' ? 'api_key=' : '') + '[token removed] for later.');
     expect(redactUserText({ text: result.text })).toEqual({ text: result.text, secretRedacted: false, count: 0 });
   });
+  it('masks the value of a session assignment', () => {
+    expect(redactUserText({ text: 'session=short' })).toEqual({
+      text: 'session=[token removed]', secretRedacted: true, count: 1,
+    });
+  });
   it.each([
-    ['Training session: 5 sets', 'Training session: [token removed] sets'],
-    ['session: morning', 'session: [token removed]'],
-    ['session=short', 'session=[token removed]'],
-  ])('masks the value written after a session name: %s', (text, expected) => {
+    'Training session: 5 sets',
+    'session: morning',
+    'session: blue',
+    'Token: acknowledgement of receipt',
+    'Key: blue for completed work',
+    'Secret: congratulations on the surprise',
+    'Password: synchronization is required',
+  ])('preserves ordinary chat text: %s', text => {
+    expect(redactUserText({ text })).toEqual({ text, secretRedacted: false, count: 0 });
+    expect(guardUserText({ text }, { modelNote: 'Rotate a removed key.' })).toBe(text);
+    expect(buildTranscript({ history: [{ id: 'user', role: 'user', content: text }] })).toBe(`## user\n${text}`);
+  });
+
+  it.each([
+    ['session', synthetic],
+    ['token', synthetic],
+    ['key', synthetic],
+    ['secret', synthetic],
+    ['password', 'F1xture!'],
+  ])('masks a credential following a chat label: %s', (label, value) => {
+    const text = `${label}: ${value}`;
+    const expected = `${label}: [token removed]`;
     expect(redactUserText({ text })).toEqual({ text: expected, secretRedacted: true, count: 1 });
+    expect(buildTranscript({ history: [{ id: 'user', role: 'user', content: text }] })).toBe(`## user\n${expected}`);
+    expect(redactUserText({ text: expected })).toEqual({ text: expected, secretRedacted: false, count: 0 });
   });
   it('leaves prose that only mentions a session readable', () => {
     const text = 'The training session ran long; book another session for desk-1.';
@@ -43,6 +68,12 @@ describe('user text paste guard', () => {
       text: 'desk-1 task-2 risk-free sessionId="[token removed]"',
       secretRedacted: true,
       count: 1,
+    });
+  });
+  it('preserves prose beside a structured credential', () => {
+    const text = 'session: blue\n{"session":"short"}';
+    expect(redactUserText({ text })).toEqual({
+      text: 'session: blue\n{"session":"[token removed]"}', secretRedacted: true, count: 1,
     });
   });
   const ordinary = [

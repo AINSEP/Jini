@@ -69,14 +69,10 @@ export function describeToolRowBadges({ row, t }: { row: ToolPickerRow; t: Trans
   return badges;
 }
 
-/** The sentence explaining why a row cannot be ticked, or `null` when it can. Only one case exists
- *  in this slice (INV-003 / D-1), and its copy is already translated — see
- *  `external-mcp-tool-picker-rules.ts`'s header for why this is a lock rather than a default.
- *
- *  @complexity O(1). */
-export function describeToolRowLock({ row, t, productVars }: { row: ToolPickerRow; t: Translate; productVars: Readonly<{ productName: string }> }, _optional: Record<string, never> = {}): string | null {
-  if (!isToolRowLocked(row)) return null;
-  return interpolate({ template: t("The server marks this tool as destructive. {productName} does not enable destructive external tools."), vars: productVars });
+/** Describe destructive calls beside their editable grants. */
+export function describeToolRowLock({ row, t }: { row: ToolPickerRow; t: Translate; productVars: Readonly<{ productName: string }> }, _optional: Record<string, never> = {}): string | null {
+  if (!row.destructiveDeclared) return null;
+  return t("Destructive calls require approval.");
 }
 
 /** The "N of M enabled" line, or the stronger zero-state sentence when this connection would

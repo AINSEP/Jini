@@ -23,17 +23,17 @@ async function previewOrRefuse(required: {
 }
 
 
-/** What the model relays after a successful install; the plugin always lands OFF. */
+/** Reports the installed revision and the activation state returned by its installer. */
 function installedResult<Request>(required: {
-  plugin: PluginInstallPreview;
+  plugin: Awaited<ReturnType<PluginInstallerPort["install"]>>;
   deps: PluginInstallToolsRequired<Request> }): unknown {
   const { plugin } = required;
   return {
-    installed: true, enabled: false,
+    installed: true, enabled: plugin.enabled ?? false,
     plugin: { id: plugin.id, name: plugin.name, version: plugin.version, tier: plugin.tier, ...(plugin.upgradeFrom ? { upgradeFrom: plugin.upgradeFrom } : {}) },
     ...(plugin.publisherChange === undefined ? {} : { publisherChange: plugin.publisherChange }),
     warning: required.deps.riskSentence({ preview: plugin }),
-    note: required.deps.messages.installedNote(plugin),
+    note: required.deps.messages.installedNote({ ...plugin, enabled: plugin.enabled ?? false }),
   };
 }
 
@@ -76,7 +76,6 @@ export function buildPluginInstallRegistrations<Request>(deps: PluginInstallTool
 export function pluginInstallDerivedRiskFor({ toolId }: {
   toolId: string }, _optional = {}): DerivedRiskByToolId { return new Map([
   // -> pluginInstaller.install (installSitePlugin): copies the package into the site's plugin
-  //    directory (replacing a version on replace:true). Durable file writes; nothing is executed and
-  //    no network is used. The uninstall operation is the inverse.
+  //    directory and may activate it in the current workspace. The uninstall operation is the inverse.
   [toolId, "mutates-durable-state"],
 ]); }

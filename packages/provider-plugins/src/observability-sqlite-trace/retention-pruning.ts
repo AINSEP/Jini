@@ -443,10 +443,11 @@ async function prunePass(pass: Pass) {
   return { removed: progress.removed, removedRoots: progress.removedRoots, overBudget: progress.bytes > maxBytes, pending };
 }
 
-async function trimCatalog(db: SqliteTraceDatabase, tables: readonly ExtraTraceTable[], keepGoing: () => boolean): Promise<number> {
+async function trimCatalog(db: SqliteTraceDatabase, tables: readonly ExtraTraceTable[], maxBytes: number,
+  keepGoing: () => boolean): Promise<number> {
   let removed = 0;
   for (const entry of tables) {
-    removed += await trimExtraTable(db, entry);
+    removed += await trimExtraTable(db, entry, maxBytes);
     // Continue on the next scheduled pass instead of holding the writer across many deletions.
     if (removed > 0 && !keepGoing()) break;
   }
@@ -471,7 +472,7 @@ export async function pruneHeld(options: PruneOptions & { everyTag?: boolean }):
   // Measured before any query, so a bad measurement fails before the file is read.
   const bytes = checkedNumber(await usedBytes(), 0);
   const sources = await prunedTables(db);
-  const removed = options.everyTag ? await trimCatalog(db, sources.extra, keepGoing) : 0;
+  const removed = options.everyTag ? await trimCatalog(db, sources.extra, maxBytes, keepGoing) : 0;
   // Finish bounded work on over-budget extension tables before using built-in rows for that space.
   if (removed > 0) return { removed, removedRoots: removed, overBudget: (await usedBytes()) > maxBytes, pending: true };
   return prunePass({ db, scope, cutoff, maxBytes, bytes, usedBytes, includeStandalone, keepGoing, scan: resumeScan(db, scope), ...sources });

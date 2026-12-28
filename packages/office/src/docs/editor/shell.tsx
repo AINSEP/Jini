@@ -1,7 +1,7 @@
 import { useContext, useState, type ReactNode, type RefObject } from 'react';
 import { EditorContent, useEditorState, type Editor } from '@tiptap/react';
-import { ChromeMenu } from '../../chrome/menu.js';
-import { IconButton, MenuRow, ToolRow } from '../../chrome/rows.js';
+import { ChromeMenu } from '../../core/chrome/menu.js';
+import { IconButton, MenuRow, ToolRow } from '../../core/chrome/rows.js';
 import { imageSizeVars, imageTooLarge } from '../asset-ref.js';
 import { EditorCopy } from './copy.js';
 import { embeddedImage } from './images.js';

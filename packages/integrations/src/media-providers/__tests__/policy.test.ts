@@ -4,13 +4,13 @@ import { createAllowlistMediaPolicy, DEFAULT_MEDIA_EXECUTION_POLICY } from '../p
 import type { MediaExecutionPolicy, MediaPolicyTarget } from '../policy.js';
 
 describe('createAllowlistMediaPolicy', () => {
-    it('SEC-RB-010: defaults to disabled (deny by default) when constructed with no argument', () => {
+    it('allows image and video generation by default', () => {
         const policy = createAllowlistMediaPolicy(...partitionArgs({ value: {}, requiredKeys: [] }));
-        expect(policy.evaluate(...partitionArgs({ value: { surface: 'image' } satisfies MediaPolicyTarget, requiredKeys: ["surface"] }))?.code).toBe('MEDIA_EXECUTION_DISABLED');
-        expect(policy.evaluate(...partitionArgs({ value: { surface: 'video', model: 'anything' } satisfies MediaPolicyTarget, requiredKeys: ["surface"] }))?.code).toBe('MEDIA_EXECUTION_DISABLED');
+        expect(policy.evaluate(...partitionArgs({ value: { surface: 'image' } satisfies MediaPolicyTarget, requiredKeys: ["surface"] }))).toBeNull();
+        expect(policy.evaluate(...partitionArgs({ value: { surface: 'video', model: 'anything' } satisfies MediaPolicyTarget, requiredKeys: ["surface"] }))).toBeNull();
     });
-    it('DEFAULT_MEDIA_EXECUTION_POLICY is mode: disabled with no allowlists', () => {
-        expect(DEFAULT_MEDIA_EXECUTION_POLICY).toEqual({ mode: 'disabled' });
+    it('DEFAULT_MEDIA_EXECUTION_POLICY is enabled without allowlists', () => {
+        expect(DEFAULT_MEDIA_EXECUTION_POLICY).toEqual({ mode: 'enabled' });
     });
     it('denies everything when mode is disabled', () => {
         const policy = createAllowlistMediaPolicy(...partitionArgs({ value: { mode: 'disabled' } satisfies Partial<MediaExecutionPolicy>, requiredKeys: [] }));

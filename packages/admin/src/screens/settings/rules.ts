@@ -1,3 +1,4 @@
+import type { ExternalMcpTransport } from "@jini-ai/core/contracts/hosted-mcp";
 import type { ByokConfig, ExecutionConfig } from "@jini-ai/core/contracts/execution";
 import { buildAgentListHandles } from "@jini-ai/core/agent-handles";
 import { type Translate } from "@jini-ai/core/text";
@@ -78,12 +79,13 @@ export function mergeSourceUpdate({ previous, patch }: { previous: SourceUpdateP
 // given). `ExternalMcpSettingsPanel.tsx` is what makes the recomputation live as the operator types —
 // this module stays the pure decision, same split as the rest of this file.
 
-/** A server is `stdio` unless it explicitly says `streamable_http` — the same default
+/** A server is `stdio` unless it explicitly selects a hosted transport — the same default
  *  `parseExternalMcpPutBody` applies server-side, restated here so the add form shows the SAME
  *  set of required/visible fields a freshly-opened, not-yet-touched draft would actually save as.
  *  @complexity O(1). */
-export function resolveExternalMcpEffectiveTransport(values: SourceFieldValues, _optional: Record<string, never> = {}): "stdio" | "streamable_http" {
-  return values.transport === "streamable_http" ? "streamable_http" : "stdio";
+export function resolveExternalMcpEffectiveTransport(values: SourceFieldValues, _optional: Record<string, never> = {}): ExternalMcpTransport {
+  const { transport } = values;
+  return transport === "streamable_http" || transport === "sse" ? transport : "stdio";
 }
 
 /** A server is `static_env` unless it explicitly says `none` or `oauth` — mirrors
@@ -106,6 +108,7 @@ function buildExternalMcpIdentityFieldSpecs({ t }: { t: Translate }): SourceFiel
       options: [
         { value: "stdio", label: t("Local command (stdio)") },
         { value: "streamable_http", label: t("Hosted server (URL)") },
+        { value: "sse", label: t("Hosted server (SSE)") },
       ],
     },
     // Third, right under Connection type (owner call, 2026-09-13): how the connection authenticates
@@ -159,25 +162,8 @@ export function buildExternalMcpFieldSpecs(values: SourceFieldValues, { t = iden
     specs.push({ key: "url", label: t("URL"), kind: "text", required: true, placeholder: t("https://…") });
   }
 
-  specs.push({
-    key: "allowedToolNames",
-    label: t("Allowed tools"),
-    kind: "text",
-    placeholder: t("Comma-separated. The assistant can call only these tools."),
-  });
-
-  // Unconditional, same as `allowedToolNames` immediately above: `trust.ts` R2/R3 apply this pair
-  // regardless of transport or auth mode — a remote tool declaring `readOnlyHint: false` is refused
-  // unless the operator has named it here, and that check does not care how the connection is
-  // reached or authenticated. See `mergeSourceUpdate`'s neighboring header comment and this
-  // module's own top-of-section note for why the spec array itself (not a hidden/disabled flag) is
-  // how a field is shown or withheld here.
-  specs.push({
-    key: "writeAllowedToolNames",
-    label: t("Allowed to make changes"),
-    kind: "text",
-    placeholder: t("comma-separated — a tool can change or create things only if it's listed both here and in Allowed tools above"),
-  });
+  // New servers start with all tools. Only a saved server has per-tool settings to edit.
+  if (editing) specs.push(...externalMcpToolGrantFields(t));
 
   if (isStdio) {
     specs.push({
@@ -191,6 +177,30 @@ export function buildExternalMcpFieldSpecs(values: SourceFieldValues, { t = iden
   if (isOAuth) specs.push(...buildOAuthFieldSpecs({ isStdio, t }, { editing }));
 
   return specs;
+}
+
+function externalMcpToolGrantFields(t: Translate): SourceFieldSpec[] {
+  return [
+    {
+      key: "allowedToolNames",
+      label: t("Allowed tools"),
+      kind: "text",
+      placeholder: t("Comma-separated. The assistant can call only these tools."),
+    },
+
+    // Unconditional, same as `allowedToolNames` immediately above: `trust.ts` R2/R3 apply this pair
+    // regardless of transport or auth mode — a remote tool declaring `readOnlyHint: false` is refused
+    // unless the operator has named it here, and that check does not care how the connection is
+    // reached or authenticated. See `mergeSourceUpdate`'s neighboring header comment and this
+    // module's own top-of-section note for why the spec array itself (not a hidden/disabled flag) is
+    // how a field is shown or withheld here.
+    {
+      key: "writeAllowedToolNames",
+      label: t("Allowed to make changes"),
+      kind: "text",
+      placeholder: t("comma-separated — a tool can change or create things only if it's listed both here and in Allowed tools above"),
+    },
+  ];
 }
 
 /**

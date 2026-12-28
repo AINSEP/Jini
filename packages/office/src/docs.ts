@@ -8,7 +8,7 @@ export type {
   DocumentContent, DocumentPatch, DocumentRead, EditorTarget, RevisionTarget,
 } from './docs/types.js';
 export { cleanDocument, fromMarkdown, toMarkdown } from './docs/transforms.js';
-export { patchDocument, readDocument } from './docs/patches.js';
+export { patchDocument, readDocument, readFormatting } from './docs/patches.js';
 export { OfficeError } from './core/errors.js';
 export { updateLiveDocument } from './docs/live.js';
 export type { LiveDocOperation, LiveDocRequest, LiveDocSnapshot } from './docs/live.js';

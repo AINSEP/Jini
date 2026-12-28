@@ -312,6 +312,10 @@ function aiEventRecorder({ queue, settings: defaults, sampler, evidence }: AiRec
 async function protectedSpanStart(db: SqliteTraceDatabase, cache: TraceOwners, input: SpanStart,
   settings: Parameters<typeof spanStartStatement>[0]['settings'], evidence: ReturnType<typeof createEvidenceMasking>,
 ) {
+  // A completed external span can only insert, so evidence on an existing row must stay untouched.
+  if (input.completion !== undefined) {
+    return writeEvidence(db, [spanStartStatement({ input, settings })], await evidence.rule(db, cache, input.traceId));
+  }
   const [prior] = await db.query({
     sql: `SELECT rowid, trace_id FROM spans WHERE ${SAME_TAGS} AND span_id = ?`,
     params: [...scopeValues(settings.tags), input.spanId],

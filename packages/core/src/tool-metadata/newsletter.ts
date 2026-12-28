@@ -68,6 +68,12 @@ export const toolMetadata = {
     },
     approval: { class: 'edit', confirmation: 'direct' },
   },
+  "newsletter_import_subscriptions": {
+    title: "Approve newsletter subscription import",
+    summary: "The selected members may receive a subscription confirmation email.",
+    search: { keywords: "bulk import add newsletter subscriptions subscriber list members" },
+    approval: { class: 'publish', confirmation: 'policy' },
+  },
   "newsletter_get_campaign": {
     search: {
       keywords: "email campaign read view details one specific status",

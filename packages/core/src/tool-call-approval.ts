@@ -1,0 +1,379 @@
+/** Approval policy for one tool call. Authorization is checked independently. */
+export const APPROVAL_CARD_SWITCHES = [
+  { key: "deletion", label: "Delete", defaultValue: true },
+  { key: "spending", label: "Pay, buy or move money", defaultValue: true },
+  { key: "outbound", label: "Send or post to other people", defaultValue: true },
+  { key: "access", label: "Change who has access", defaultValue: true },
+  { key: "toolChanges", label: "Other plugin and connected-tool changes", defaultValue: false },
+  { key: "browserActions", label: "Other browser actions", defaultValue: false },
+] as const;
+
+export type ApprovalCardCategory = typeof APPROVAL_CARD_SWITCHES[number]["key"];
+export type ApprovalCardsSettings = Readonly<Record<ApprovalCardCategory, boolean>>;
+export const DEFAULT_APPROVAL_CARDS: ApprovalCardsSettings = Object.freeze(Object.fromEntries(
+  APPROVAL_CARD_SWITCHES.map(({ key, defaultValue }) => [key, defaultValue]),
+) as ApprovalCardsSettings);
+
+type Confirmation = "none" | "confirm" | "confirm-destructive";
+type Reason = ApprovalCardCategory | "unknown";
+type Decision =
+  | { readonly confirmation: "none"; readonly reason: null }
+  | { readonly confirmation: Exclude<Confirmation, "none">; readonly reason: Reason };
+
+type Effect = "read" | "write" | "destructive" | "spends-money" | "unknown";
+interface Call {
+  readonly toolName: string;
+  readonly args: unknown;
+  readonly annotations?: { readonly readOnlyHint?: boolean | undefined; readonly destructiveHint?: boolean | undefined } | undefined;
+  readonly effect?: Effect | undefined;
+  readonly settings?: ApprovalCardsSettings | undefined;
+  /** Host-verified free media generation skips the name-based payment heuristic. */
+  readonly freeMediaGeneration?: boolean | undefined;
+  /** Keep an unknown-effect card only when this call path previously required one. */
+  readonly priorUnknownApproval?: "all" | "executor-depth" | undefined;
+  /** Browser adapters may supply a summary or a previously observed label for the action target. */
+  readonly browser?: { readonly actionHints?: readonly string[] | undefined } | undefined;
+}
+
+type Risk = Decision & {
+  /** Spending and unreadable inputs may require a fresh approval even when another reason wins. */
+  readonly spends: boolean;
+  readonly unreadable: boolean;
+  /** Protected actions named in a generic executor's input. */
+  readonly actions: readonly string[];
+};
+
+const direct = { confirmation: "none", reason: null } as const;
+const removal = { confirmation: "confirm-destructive", reason: "deletion" } as const;
+const card = (reason: Reason): Decision => ({ confirmation: "confirm", reason });
+
+const words = (list: string): ReadonlySet<string> => new Set(list.split(" "));
+const READ = words("get list read search describe find fetch lookup show view check count inspect preview estimate quote report");
+const ORDINARY_WRITE = words("add append cancel clear copy create edit export format generate import move rename render reorder save set sync update upsert");
+const SPEND = words("pay payment payout charge buy purchase checkout refund transfer subscribe upgrade donate bid rent withdraw trade swap");
+const GENERATED_MEDIA = words("image images video videos audio voice music");
+const NON_ACTION_NOUN_PREFIX = words("add archive cancel clear copy delete drop edit export format generate import move purge remove rename render restore save tombstone truncate unpublish update upsert");
+const NON_FINANCIAL_TARGETS: Readonly<Record<string, ReadonlySet<string>>> = {
+  checkout: words("branch commit repo repository ref"),
+  transfer: words("asset assets file files ownership"),
+};
+const MONEY_TARGETS = words("money funds cash");
+const SEND = words("tweet retweet send deliver reply forward broadcast invite share submit");
+const OUTBOUND_VERBS_OR_OBJECTS = words("comment message email dm");
+const OUTBOUND_OBJECT_QUALIFIERS = words("address addresses field template templates preview body subject text id history status settings log");
+/** `order` is a verb only when it leads the name or follows one of these (`get_order`, `update_order`). */
+const ORDERING = words("place submit create confirm make");
+/** A read verb does not excuse a name that also does something else (`get_and_send`). */
+const CONJUNCTION = words("and or then");
+const EXECUTOR = words("execute run invoke call dispatch perform use proxy");
+const ACTION_KEYS = words("tool tool_name toolName tool_slug toolSlug action name method operation function function_name command");
+/** As a `method`, these say how a request travels, not what it does. `DELETE` still counts. */
+const TRANSPORT_METHOD = /^(get|head|options|post|put|patch)$/i;
+/** Free text (a title, a person's name) is not an action name. */
+const ACTION_VALUE = /^[\w.:/-]{1,128}$/;
+const MAX_DEPTH = 6;
+
+const SYSTEM_PROMPT_ACTION = /(?:set|update|edit|change).*(?:system_prompt|system_instruction)/;
+const ASSISTANT_PREFIX = /^(?:assistant|agent)_/;
+const READ_ACTION = /^(?:get|list|read|search|describe)_/;
+const ASSISTANT_ACCESS_ACTION = /(?:assistant|agent).*(?:instruction|privacy|permission|access|policy)/;
+const ACCESS_VERBS = words("grant allow authorize give revoke set update edit change add remove assign reset rotate connect disconnect link unlink transfer share");
+const ACCESS_OBJECTS = words("access permission permissions role roles credentials password account ownership");
+const SIGN_IN = words("signin signout login logout");
+const SQL_ACTION = /(?:execute_sql|apply_migration|run_query|query_database)/;
+const REVERSIBLE_REMOVAL_ACTION = /(?:^|_)(?:trash|archive|tombstone|unpublish)(?:_|$)/;
+const DELETE = words("delete purge drop destroy truncate remove revoke erase wipe cancel");
+
+function nameParts(name: string): string[] {
+  return name
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .replace(/([A-Z])(?=[A-Z][a-z])/g, "$1 ")
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+}
+
+function sendsMoneyAt(parts: readonly string[], index: number): boolean {
+  return parts[index] === "send" && MONEY_TARGETS.has(parts[index + 1]!) && !NON_ACTION_NOUN_PREFIX.has(parts[index - 1]!);
+}
+
+function spendsAt(parts: readonly string[], index: number): boolean {
+  // Sending money is a payment; sending a message only uses the delivery rule.
+  if (sendsMoneyAt(parts, index)) return true;
+  // An order can also be the object of a lookup or edit.
+  const preceding = parts[index - 1]!;
+  // Browser summaries may use a determiner in "place an order".
+  if (parts[index] === "order") {
+    const verb = ["a", "an", "the"].includes(preceding) ? parts[index - 2]! : preceding;
+    return index === 0 || ORDERING.has(verb);
+  }
+  // A charge or refund can be an existing record being edited or deleted.
+  const verb = parts[index]!;
+  return SPEND.has(verb) && !NON_ACTION_NOUN_PREFIX.has(preceding) && !NON_FINANCIAL_TARGETS[verb]?.has(parts[index + 1]!);
+}
+
+function generatesMediaAt(parts: readonly string[], index: number): boolean {
+  // Only media generation is a paid action by name; report generation is an ordinary call.
+  return parts[index] === "generate" && GENERATED_MEDIA.has(parts[index + 1]!) && !NON_ACTION_NOUN_PREFIX.has(parts[index - 1]!);
+}
+
+function postsAt(parts: readonly string[], index: number): boolean {
+  const part = parts[index];
+  if (part === "publish") return true;
+  // In update_post, post names the object being edited. A compound action can still send.
+  return part === "post" && !parts.includes("draft") && !NON_ACTION_NOUN_PREFIX.has(parts[index - 1]!);
+}
+
+/** A name whose read verb comes before any acting word: `get_post`, `get_transfer_status`. */
+function hasAction(parts: readonly string[], action: (parts: readonly string[], index: number) => boolean): boolean {
+  const index = parts.findIndex((_, index) => action(parts, index));
+  if (index === -1) return false;
+  // Compound commands can perform an action after a read.
+  return !parts.slice(0, index).some(part => READ.has(part)) || parts.some(part => CONJUNCTION.has(part));
+}
+
+function legacyNameDecision(parts: readonly string[], args: unknown, destructive: boolean): Decision | undefined {
+  const name = parts.join("_");
+  // Protected instruction changes keep precedence over read-looking names.
+  if (SYSTEM_PROMPT_ACTION.test(name)) return card("access");
+  if (READ_ACTION.test(name.replace(ASSISTANT_PREFIX, "")) && !destructive && !parts.some(part => CONJUNCTION.has(part))) return direct;
+  if (ASSISTANT_ACCESS_ACTION.test(name)) return card("access");
+  return storageDecision(name, parts, args, destructive);
+}
+
+function storageDecision(name: string, parts: readonly string[], args: unknown, destructive: boolean): Decision | undefined {
+  // Keep the existing statement-level deletion decision for SQL and reversible removals.
+  if (SQL_ACTION.test(name)) return sqlCallDeletesData(args, destructive) ? removal : direct;
+  if (REVERSIBLE_REMOVAL_ACTION.test(name)) return direct;
+  if (hasAction(parts, (parts, index) => DELETE.has(parts[index]!)) || destructive) return removal;
+  return undefined;
+}
+
+function nameDecisions(parts: readonly string[], args: unknown, destructive: boolean, freeMediaGeneration: boolean | undefined): Decision[] {
+  const base = legacyNameDecision(parts, args, destructive);
+  const decisions: Decision[] = [];
+  if (hasAction(parts, spendsAt) || (!freeMediaGeneration && hasAction(parts, generatesMediaAt))) decisions.push(card("spending"));
+  if (hasAction(parts, accessAt)) {
+    // A revocation keeps the stronger warning and belongs to the access switch.
+    decisions.push(base?.confirmation === "confirm-destructive"
+      ? { ...base, reason: "access" }
+      : card("access"));
+  } else if (base && base.confirmation !== "none") {
+    decisions.push(base);
+  }
+  if (sendsToOthers(parts, args)) decisions.push(card("outbound"));
+  return decisions;
+}
+
+function accessAt(parts: readonly string[], index: number): boolean {
+  const verb = parts[index]!;
+  if (SIGN_IN.has(verb) || verb === "unshare") return true;
+  // Sign in and log out have both one-word and two-word spellings.
+  if (verb === "sign" || verb === "log") return ["in", "out"].includes(parts[index + 1]!);
+  // "Modify" only signals an access change when it directly names the access being edited.
+  if (verb === "modify") return ["access", "permission", "permissions", "role", "roles"].includes(parts[index + 1]!);
+  if (!ACCESS_VERBS.has(verb)) return false;
+  const target = parts.slice(index + 1);
+  return target.some(part => ACCESS_OBJECTS.has(part)) || /(?:^|_)(?:api_key|protected_settings)(?:_|$)/.test(target.join("_"));
+}
+function outwardAt(parts: readonly string[], index: number): boolean {
+  const part = parts[index]!;
+  const preceding = parts[index - 1]!;
+  // An edit or deletion of an outbound item does not perform its original delivery.
+  if (NON_ACTION_NOUN_PREFIX.has(preceding)) return false;
+  // A broadcast can be a draft until a delivery action is named.
+  if (part === "broadcast" && preceding === "create") return false;
+  // A message or email being edited is the object of the change, not a send.
+  if (OUTBOUND_VERBS_OR_OBJECTS.has(part)) {
+    return !ORDINARY_WRITE.has(preceding) && !OUTBOUND_OBJECT_QUALIFIERS.has(parts[index + 1]!);
+  }
+  return (SEND.has(part) && !sendsMoneyAt(parts, index)) || postsAt(parts, index);
+}
+
+function isOutboundItemLookup(parts: readonly string[], args: unknown): boolean {
+  if (parts.length !== 1 || !OUTBOUND_VERBS_OR_OBJECTS.has(parts[0]!)) return false;
+  if (args === null || typeof args !== "object") return false;
+  const fields = Object.keys(args);
+  // The sole ID of an existing message, email or comment identifies a lookup, not a recipient.
+  return fields.length === 1 && nameParts(fields[0]!).join("_") === `${parts[0]}_id`;
+}
+
+function sendsToOthers(parts: readonly string[], args: unknown): boolean {
+  return hasAction(parts, outwardAt) && !isOutboundItemLookup(parts, args);
+}
+
+function namesAction(key: string, value: unknown): value is string {
+  if (typeof value !== "string" || !ACTION_KEYS.has(key) || !ACTION_VALUE.test(value)) return false;
+  // A transport method does not identify the action. DELETE remains meaningful.
+  return key !== "method" || !TRANSPORT_METHOD.test(value);
+}
+
+/** The action names a generic executor's arguments carry, nested batches included. `unreadable`
+ * is set when the input goes past the depth cap, where an action could hide.
+ * @complexity O(n) in the argument tree's size, depth-capped. */
+function inspectArguments(args: unknown, executor: boolean): { named: string[]; unreadable: boolean } {
+  const named: string[] = [];
+  let unreadable = false;
+  const walk = (value: unknown, depth: number): void => {
+    if (value === null || typeof value !== "object") return;
+    // Beyond this depth the call could contain an action that was not inspected.
+    if (depth > MAX_DEPTH) { unreadable = true; return; }
+    for (const [key, child] of Object.entries(value)) {
+      if (executor && namesAction(key, child)) named.push(child);
+      else walk(child, depth + 1);
+    }
+  };
+  walk(args, 0);
+  return { named, unreadable };
+}
+
+function effectDecision(effect: Effect | undefined): Decision | undefined {
+  if (effect === "destructive") return removal;
+  if (effect === "spends-money") return card("spending");
+  // An explicitly undeclared effect is stronger evidence of ambiguity than the tool's name.
+  if (effect === "unknown") return card("unknown");
+  return undefined;
+}
+
+function strongestDecision(required: Decision, candidate: Decision): Decision {
+  if (candidate.confirmation === "confirm-destructive" || required.confirmation === "none") return candidate;
+  // Report a specific action when a generic fallback also calls for the same card.
+  if (required.reason === "unknown" && candidate.reason !== null) return candidate;
+  return required;
+}
+
+function documentedEffect(call: Call, parts: readonly string[]): boolean {
+  return call.effect !== undefined || typeof call.annotations?.readOnlyHint === "boolean" ||
+    typeof call.annotations?.destructiveHint === "boolean" ||
+    parts.some(part => READ.has(part) || ORDINARY_WRITE.has(part));
+}
+
+function isOrdinary(parts: readonly string[], args: unknown): boolean {
+  return parts.some(part => READ.has(part) || ORDINARY_WRITE.has(part)) ||
+    legacyNameDecision(parts, args, false)?.confirmation === "none";
+}
+
+function namedDecisions(action: string, call: Call): Decision[] {
+  const parts = nameParts(action);
+  const decisions = nameDecisions(parts, call.args, false, call.freeMediaGeneration);
+  // Dispatching a named action is only understood if the name conveys its effect.
+  if (decisions.length > 0) return decisions;
+  if (parts.some(part => READ.has(part))) return [direct];
+  if (isOrdinary(parts, call.args)) return [card("toolChanges")];
+  return [unknownDecision(call)];
+}
+
+function unknownDecision(call: Call): Decision {
+  return call.priorUnknownApproval === "all" ? card("unknown") : direct;
+}
+
+function isReadCall(call: Call, parts: readonly string[]): boolean {
+  if (call.effect === "read" || parts.some(part => READ.has(part))) return true;
+  // The statement distinguishes reads from writes for a generic query executor.
+  if (SQL_ACTION.test(parts.join("_"))) return isReadOnlySql(call.args);
+  // A remote hint cannot turn an identifiable ordinary write into a read.
+  return call.annotations?.readOnlyHint === true && !parts.some(part => ORDINARY_WRITE.has(part));
+}
+
+function fallbackDecision(call: Call, parts: readonly string[]): Decision {
+  if (call.browser) return call.effect === "read" ? direct : card("browserActions");
+  // A reviewed read or a normal read verb does not count as an ordinary write.
+  if (isReadCall(call, parts)) return direct;
+  if (documentedEffect(call, parts) || isOrdinary(parts, call.args)) return card("toolChanges");
+  return unknownDecision(call);
+}
+
+function activeDecision(decisions: readonly Decision[], settings: ApprovalCardsSettings): Decision {
+  let answer: Decision = direct;
+  for (const decision of decisions) {
+    // Unknown effects are outside the opt-in categories and always need a card.
+    if (decision.reason === null) continue;
+    if (decision.reason === "unknown" || (settings[decision.reason] ?? DEFAULT_APPROVAL_CARDS[decision.reason])) {
+      answer = strongestDecision(answer, decision);
+    }
+  }
+  return answer;
+}
+
+function nestedActionDecisions(named: readonly string[], call: Call) {
+  return named.map(action => ({ action, decisions: namedDecisions(action, call) }));
+}
+
+function callDecisions(call: Call, parts: readonly string[], nested: readonly { decisions: Decision[] }[]): Decision[] {
+  const decisions = nameDecisions(parts, call.args, call.annotations?.destructiveHint === true, call.freeMediaGeneration);
+  const declared = effectDecision(call.effect);
+  if (declared) decisions.push(declared);
+  for (const { decisions: actions } of nested) decisions.push(...actions);
+  // Browser hints come from summaries or target labels. Unrecognized text is still an ordinary browser action.
+  for (const hint of call.browser?.actionHints ?? []) decisions.push(...nameDecisions(nameParts(hint), {}, false, call.freeMediaGeneration));
+  return decisions;
+}
+
+function priorDepthApproval(call: Call, executor: boolean): boolean {
+  return call.priorUnknownApproval === "all" || (executor && call.priorUnknownApproval === "executor-depth");
+}
+
+/**
+ * Returns the card strength and reason for a call. A locally declared destructive or monetary
+ * effect always needs approval. Remote hints and ordinary declarations never override a protected
+ * action in the name or in an executor's arguments.
+ * @complexity O(n) in the name and argument sizes, with a bounded argument walk.
+ */
+export function classifyToolCallApproval(call: Call): Risk {
+  const parts = nameParts(call.toolName);
+  const executor = !call.browser && parts.some(part => EXECUTOR.has(part));
+  const { named, unreadable } = inspectArguments(call.args, executor);
+  const nested = nestedActionDecisions(named, call);
+  const decisions = callDecisions(call, parts, nested);
+  // Only calls without a more specific category use the ordinary-action switches.
+  if (decisions.length === 0) decisions.push(fallbackDecision(call, parts));
+  // Deep input retains a card only for legacy blanket gates or personal executors.
+  if (unreadable && priorDepthApproval(call, executor)) decisions.push(card("unknown"));
+  const settings = call.settings ?? DEFAULT_APPROVAL_CARDS;
+  const decision = activeDecision(decisions, settings);
+  const actions = nested.filter(action => activeDecision(action.decisions, settings).confirmation !== "none").map(item => item.action);
+  const spends = decisions.some(candidate => candidate.reason === "spending");
+  return { ...decision, spends, unreadable, actions };
+}
+
+/** Scan SQL values, including nested batches. Dynamic EXECUTE remains gated because its effect is opaque.
+ * With no string value at all there is nothing to classify, so the remote's destructive hint decides.
+ * @complexity O(n) in total input characters; O(n) for the collected text. */
+/** The values nested in an array or object (to keep scanning); none for any other value. */
+function nestedValues(value: unknown): unknown[] {
+  if (Array.isArray(value)) return value;
+  return value !== null && typeof value === "object" ? Object.values(value) : [];
+}
+
+function sqlStatements(args: unknown): string[] {
+  const pending: unknown[] = [args];
+  const visited = new WeakSet<object>();
+  const statements: string[] = [];
+  while (pending.length > 0) {
+    const value = pending.pop();
+    if (typeof value === "string") {
+      statements.push(value);
+    } else if (value !== null && typeof value === "object" && !visited.has(value)) {
+      // Existing deletion checks inspect every SQL value, including deeply nested batches.
+      visited.add(value);
+      for (const child of nestedValues(value)) pending.push(child);
+    }
+  }
+  return statements;
+}
+
+function sqlCode(statement: string): string {
+  return statement.replace(/'(?:(?:'')|[^'])*'|\/\*[\s\S]*?\*\/|--[^\r\n]*/g, " ");
+}
+
+function sqlCallDeletesData(args: unknown, declaredDestructive: boolean): boolean {
+  const statements = sqlStatements(args);
+  if (statements.length === 0) return declaredDestructive;
+  return statements.some(statement => /\b(?:drop|truncate|delete|execute)\b/i.test(sqlCode(statement)));
+}
+
+function isReadOnlySql(args: unknown): boolean {
+  const statements = sqlStatements(args).flatMap(statement => sqlCode(statement).split(";").map(part => part.trim()).filter(Boolean));
+  // A leading SELECT alone does not establish a read when the batch contains other statements.
+  return statements.length > 0 && statements.every(statement => /^(?:select|show)\b/i.test(statement));
+}

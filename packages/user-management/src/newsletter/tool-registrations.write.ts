@@ -5,7 +5,7 @@ import { createConsoleLogger } from "@jini-ai/core/primitives";
 /**
  * @file Newsletter's half of ADR-049 Decision 4 (ADR-PIPE-011/SPEC-011): maps `agent-tools.ts`'s
  * catalog entries onto existing campaign/list/subscription services as ToolRegistrations.
- * Delivery operations are contributed separately from delivery/tool-registrations.ts; bulk import is absent.
+ * Delivery operations are contributed separately from delivery/tool-registrations.ts.
  *
  * Authorization shape: `@jini-ai/user-management/newsletter/http-error-responses`'s consumers (the admin route specs in Jini's
  * `@jini-ai/cms/admin-http/routes/newsletter/*`) record that "none of Newsletter's domain functions call authorize() ...
@@ -13,7 +13,7 @@ import { createConsoleLogger } from "@jini-ai/core/primitives";
  * the kit's `requireToolPermission` — ADR-021 §2's single evaluation, located where the real route
  * locates it.
  */
-import { requireInputRecord, requireString, type ToolHandler } from "@jini-ai/core";
+import { requireInputRecord, requireString, ToolInputError, type ToolHandler } from "@jini-ai/core";
 import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/core";
 
 import { cancelCampaign, saveCampaign, type CampaignWriteServiceDeps } from "@jini-ai/user-management/newsletter/campaign-write-service";
@@ -24,7 +24,7 @@ import { NewsletterCampaignNotFoundError, NewsletterSubscriptionNotFoundError } 
 import { archiveList, saveList, type ListsDeps } from "@jini-ai/user-management/newsletter/lists";
 
 import { pauseCampaign } from "@jini-ai/user-management/newsletter/send-pipeline";
-import { saveSubscription, unsubscribeSubscription, type UnsubscribeSubscriptionDeps } from "@jini-ai/user-management/newsletter/subscriptions";
+import { IMPORT_BATCH_MAX, importSubscriptions, saveSubscription, unsubscribeSubscription, type UnsubscribeSubscriptionDeps } from "@jini-ai/user-management/newsletter/subscriptions";
 import type { SubscriptionRow } from "@jini-ai/user-management/newsletter/types";
 import type { NewsletterToolDeps } from "./tool-registrations.js";
 import { toNewsletterSendPipelineDeps } from "./tool-registrations.deps.js";
@@ -229,6 +229,38 @@ export function createNewsletterCreateSubscriptionHandler(deps: NewsletterToolDe
   return { subscription: toSubscriptionToolView(subscription), delivered, refusal,
     note: "The subscription was saved, but the mail provider refused its confirmation message. Check mail configuration, then resend it." };
 };
+}
+
+function parseSubscriberIds(value: unknown): string[] {
+  // Validate the full batch before opening the import loop or sending any mail.
+  if (!Array.isArray(value) || value.length < 1 || value.length > IMPORT_BATCH_MAX) {
+    throw new ToolInputError({ message: `Provide between 1 and ${IMPORT_BATCH_MAX} subscriber IDs.` });
+  }
+  const ids = value.map(subscriberId => requireString({ input: { subscriberId }, key: "subscriberId" }));
+  // A repeated ID would unnecessarily resend and supersede its confirmation link.
+  if (new Set(ids).size !== ids.length) throw new ToolInputError({ message: "Subscriber IDs must be distinct." });
+  return ids;
+}
+
+export function createNewsletterImportSubscriptionsHandler(deps: NewsletterToolDeps): ToolHandler {
+  return async ctx => {
+    await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: deps.authorize }),
+      workspaceId: deps.workspaceId, principalId: ctx.principal.id, permission: "admin.newsletter.subscriber.manage" },
+    { entityType: "newsletter_subscription" });
+    const input = requireInputRecord({ input: ctx.input });
+    const listId = requireString({ input, key: "listId" });
+    const subscribers = parseSubscriberIds(input.subscriberIds).map(subscriberId => ({ subscriberId, source: "import" as const }));
+    await deps.newsletterReady;
+    const { created, failed, undelivered } = await importSubscriptions({
+      deps: deps.buildSubscriptionsDeps({ deps }),
+      input: { workspaceId: deps.workspaceId, listId, subscribers },
+    }, { signal: ctx.signal });
+    return { created: created.map(toSubscriptionToolView),
+      // An internal failure can contain raw provider details.
+      failed: failed.map(row => row.code === "INTERNAL_ERROR" ? { ...row, message: "Could not import this subscription." } : row),
+      ...(undelivered === undefined ? {} : { undelivered }),
+    };
+  };
 }
 
 export function createNewsletterRemoveSubscriptionHandler(deps: NewsletterToolDeps): ToolHandler {
