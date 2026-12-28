@@ -509,6 +509,28 @@ plus suites that read other packages' sources (`scripts/ci-affected.mjs`). A cha
 whose `test:coverage` is its `test` command with `--coverage`, and which is not listed in
 `scripts/coverage-below-threshold.json`, runs that one suite once.
 
+`scripts/coverage-gate.mjs` runs `test:coverage` for each changed package:
+
+| Coverage run | Listed package | Unlisted package |
+| --- | --- | --- |
+| Tests and thresholds pass | passes, with a notice to remove it from the list | passes |
+| Tests pass, a threshold is missed | warning | fails |
+| A test or hook fails, a file does not load, or an error is unhandled | fails | fails |
+| No usable result, or any other non-zero exit | fails | fails |
+
+The list therefore forgives thresholds only. The gate reads what Vitest reports through
+`scripts/lib/vitest-verdict-reporter.mjs`, never log text. Vitest skips the threshold check
+when a test fails, so fix the tests first to see the coverage result. To run it locally:
+
+```bash
+CHANGED='["packages/core"]' node scripts/coverage-gate.mjs
+```
+
+Coverage instrumentation makes tests that parse many sources three to six times slower.
+Give such a test its own timeout, with both measured durations in a comment. A coverage
+config that is separate from `vitest.config.ts` should merge it (`mergeConfig`), as
+provider-plugins does, so that environment rules cannot drift between the two runs.
+
 `packed-install` installs every published tarball. On a pull request it first moves the
 runner's checkout to the next patch version (`scripts/release-prep.ts --trial`), because a
 peer range can install today and be unsatisfiable once the version moves. A checkout already
