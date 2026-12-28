@@ -100,3 +100,30 @@ test("a message lookup by message ID stays direct while addressing a message ask
   expect(classifyToolCallApproval({ toolName: "message", args: { message_id: "m-1" } }).confirmation).toBe("none");
   expect(classifyToolCallApproval({ toolName: "message", args: { recipient_id: "p-1", text: "Hello" } }).reason).toBe("outbound");
 });
+
+test.each([
+  "create_image", "create_video", "create_audio", "create_music", "create_speech", "createImage",
+  "make_image", "make_video", "make_audio", "generate_speech",
+  "create_video_from_image", "create_image_variation", "create_video_generation", "create_video_task",
+  "text_to_video", "textToVideo", "text_to_image", "text_to_speech", "text_to_speech_stream",
+  "image_to_video", "image_to_video_v2", "vendor_text_to_video", "convert_image_to_video",
+  "create_text_to_video", "generate_text_to_speech", "create_sound_effect",
+])("%s is paid media generation, like generate_video", toolName => {
+  expect(classifyToolCallApproval({ toolName, args: {} })).toMatchObject({ confirmation: "confirm", reason: "spending", spends: true });
+  expect(classifyToolCallApproval({ toolName, args: {}, freeMediaGeneration: true })).toMatchObject({ confirmation: "none", spends: false });
+});
+
+test.each([
+  "list_text_to_video_models", "get_image_to_video_status", "check_text_to_speech", "show_create_video_options",
+  "text_to_video_status", "text_to_video_task_status", "image_to_video_list", "text_to_speech_voices",
+  "create_video_status", "create_canvas", "create_blank_image", "create_image_canvas", "create_document",
+  "create_video_project", "create_music_playlist", "create_audio_folder", "create_image_gallery",
+  "create_video_call", "make_folder", "add_image_to_video", "attach_image_to_video", "add_text_to_image",
+  "upload_image_to_video_library", "image_to_text", "speech_to_text", "text_to_slug",
+])("%s costs nothing and gets no spending card", toolName => {
+  expect(classifyToolCallApproval({ toolName, args: {} })).toMatchObject({ confirmation: "none", spends: false });
+});
+
+test("cancelling a media job is a deletion, not a purchase", () => {
+  expect(classifyToolCallApproval({ toolName: "cancel_text_to_video", args: {} })).toMatchObject({ reason: "deletion", spends: false });
+});

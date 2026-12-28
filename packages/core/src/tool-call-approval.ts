@@ -51,7 +51,19 @@ const words = (list: string): ReadonlySet<string> => new Set(list.split(" "));
 const READ = words("get list read search describe find fetch lookup show view check count inspect preview estimate quote report");
 const ORDINARY_WRITE = words("add append cancel clear copy create edit export format generate import move rename render reorder save set sync update upsert");
 const SPEND = words("pay payment payout charge buy purchase checkout refund transfer subscribe upgrade donate bid rent withdraw trade swap");
-const GENERATED_MEDIA = words("image images video videos audio voice music");
+const GENERATED_MEDIA = words("image images video videos audio voice music speech sound");
+/** `generate_*` media always counts. These verbs also make free containers, so what follows decides. */
+const MEDIA_VERBS = words("create make");
+const CONVERSION_SOURCES = words("text image");
+const CONVERSION_TARGETS: ReadonlySet<string> = new Set([...GENERATED_MEDIA, "3d"]);
+/** `add_text_to_image` places something on an existing item rather than generating a new one. */
+const PLACEMENT = words("add append apply archive assign attach burn cancel clear copy delete drag draw drop edit embed export import insert link map move overlay paste purge remove rename restore save send set share update upload upsert write");
+/** Words that may follow the media noun while the name still asks for generation. A canvas, project,
+ * folder or playlist is not one of them: making those costs nothing. */
+const GENERATION_TAIL = words("variation variations variant variants clip clips generation task job request prediction batch async sync stream edit hd");
+const GENERATION_SOURCE = words("from with using by for via");
+/** `text_to_speech_voices` and the like only report on the service. */
+const REPORTING = words("status history models voices settings options");
 const NON_ACTION_NOUN_PREFIX = words("add archive cancel clear copy delete drop edit export format generate import move purge remove rename render restore save tombstone truncate unpublish update upsert");
 const NON_FINANCIAL_TARGETS: Readonly<Record<string, ReadonlySet<string>>> = {
   checkout: words("branch commit repo repository ref"),
@@ -117,6 +129,38 @@ function generatesMediaAt(parts: readonly string[], index: number): boolean {
   return parts[index] === "generate" && GENERATED_MEDIA.has(parts[index + 1]!) && !NON_ACTION_NOUN_PREFIX.has(parts[index - 1]!);
 }
 
+function reports(part: string): boolean {
+  return READ.has(part) || REPORTING.has(part);
+}
+
+function isGenerationTail(noun: string, tail: readonly string[]): boolean {
+  for (const [index, part] of tail.entries()) {
+    // After "from" or "with" the words describe the input, unless they ask about the job.
+    if (GENERATION_SOURCE.has(part)) return !tail.slice(index + 1).some(reports);
+    const soundEffect = noun === "sound" && (part === "effect" || part === "effects");
+    if (!soundEffect && !GENERATION_TAIL.has(part) && !/^v?\d+$/.test(part)) return false;
+  }
+  return true;
+}
+
+/** `create_video` and `make_image` are the same paid operation as `generate_video`. */
+function makesMediaAt(parts: readonly string[], index: number): boolean {
+  const noun = parts[index + 1]!;
+  return MEDIA_VERBS.has(parts[index]!) && GENERATED_MEDIA.has(noun) && !NON_ACTION_NOUN_PREFIX.has(parts[index - 1]!) &&
+    isGenerationTail(noun, parts.slice(index + 2));
+}
+
+/** `text_to_video`, `image_to_video`: the conversion itself names the generation. */
+function convertsMediaAt(parts: readonly string[], index: number): boolean {
+  const target = parts[index + 2]!;
+  return CONVERSION_SOURCES.has(parts[index]!) && parts[index + 1] === "to" && CONVERSION_TARGETS.has(target) &&
+    !PLACEMENT.has(parts[index - 1]!) && isGenerationTail(target, parts.slice(index + 3));
+}
+
+function paidMediaAt(parts: readonly string[], index: number): boolean {
+  return generatesMediaAt(parts, index) || makesMediaAt(parts, index) || convertsMediaAt(parts, index);
+}
+
 function postsAt(parts: readonly string[], index: number): boolean {
   const part = parts[index];
   if (part === "publish") return true;
@@ -152,7 +196,7 @@ function storageDecision(name: string, parts: readonly string[], args: unknown, 
 function nameDecisions(parts: readonly string[], args: unknown, destructive: boolean, freeMediaGeneration: boolean | undefined): Decision[] {
   const base = legacyNameDecision(parts, args, destructive);
   const decisions: Decision[] = [];
-  if (hasAction(parts, spendsAt) || (!freeMediaGeneration && hasAction(parts, generatesMediaAt))) decisions.push(card("spending"));
+  if (hasAction(parts, spendsAt) || (!freeMediaGeneration && hasAction(parts, paidMediaAt))) decisions.push(card("spending"));
   if (hasAction(parts, accessAt)) {
     // A revocation keeps the stronger warning and belongs to the access switch.
     decisions.push(base?.confirmation === "confirm-destructive"
