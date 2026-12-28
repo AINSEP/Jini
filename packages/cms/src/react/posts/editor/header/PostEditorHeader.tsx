@@ -2,6 +2,9 @@ import { agentHandle } from "@jini-ai/core/agent-handles";
 import { currentIso, isLiveAt } from "@jini-ai/core/scheduled-publish";
 import type { Translate } from "@jini-ai/core/text";
 import type { ComponentType } from "react";
+import { PostDocumentHistory, type PostDocumentHistoryProps } from "./PostDocumentHistory.js";
+
+export { PostDocumentHistory, type PostDocumentHistoryProps };
 
 interface PostTitleSlugProps {
   siteUrl(required: { path: string }, optional?: Record<string, never>): string;
@@ -44,10 +47,12 @@ export function PostEditorHeader({
   t,
   Icon,
   siteUrl,
+  history,
 }: {
   Icon: ComponentType<{ name: "arrow-left"; size: number; "aria-hidden": "true" }>;
   kindLabel: "post" | "page";
   confirmLeave: () => boolean;
+  history?: Omit<PostDocumentHistoryProps, "t">;
 } & PostTitleSlugProps) {
   return (
     // Owner, 2026-10-10: the "CONTENT / Edit post / Update this post's title, body, and publish
@@ -66,6 +71,8 @@ export function PostEditorHeader({
       <h1 className="visually-hidden">{t(kindLabel === "page" ? "Edit page" : "Edit post")}</h1>
       <PostEditorBackLink kindLabel={kindLabel} confirmLeave={confirmLeave} t={t} Icon={Icon} />
       <PostEditorTitleSlugFields title={title} setTitle={setTitle} slug={slug} setSlug={setSlug} post={post} t={t} siteUrl={siteUrl} />
+      {/* Hosts with a revision port can attach history to the shared editor header. */}
+      {history && <PostDocumentHistory {...history} t={t} />}
     </div>
   );
 }
