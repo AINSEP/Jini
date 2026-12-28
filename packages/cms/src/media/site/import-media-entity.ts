@@ -4,7 +4,7 @@ import { MEDIA_MAX_UPLOAD_BYTES } from "@jini-ai/core/contracts/site/media-uploa
 import type { AssetBlobRecord, AssetBlobRepoPort, BlobStorePort, MediaRecord, VersionedMediaRepoPort } from "../index.js";
 import type { OutwardErrorMessage } from "../../admin-http/http/outward-error-message.js";
 import type { BlobFence, BlobJournalEligibility, BlobStorageKeyFor } from "@jini-ai/core/contracts/blob-gc";
-import { readMediaFocalPoint } from "../focal-point.js";
+import { readMediaFocalPoint } from "../../core/value-readers.js";
 
 /** The reviewed source a replace-on-import may overwrite (publish-content's precheck refusal carries it). */
 interface MediaSourceReplacement {
