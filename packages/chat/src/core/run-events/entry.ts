@@ -350,19 +350,24 @@ function frameError(failure: FailureRecord, message = failureReason({ failure })
 const SAVED_WORK_REPLY_FAILURE = 'Changes were saved, but the reply could not finish.';
 const SAVED_WORK_TERMINAL_CODE = 'run_terminal_work_saved';
 
-/** A visible terminal classification rendered with host-supplied copy. */
-export function terminalOutcomeNotice({ raw, notices }: { raw: string | undefined; notices: RunNotices }, _options: Record<string, never> = {}): AgentEvent | null {
-  const outcome = readTerminalOutcome({ raw });
-  if (!outcome) return null;
+function terminalFailureNotice(raw: string | undefined): AgentEvent | null {
   const payload = parseWirePayload(raw);
-  const failure = outcome.status === 'failed' ? frameFailure(payload) : undefined;
+  const failure = frameFailure(payload);
   // A recorded durable commit is independent of the terminal error in the reply.
-  if (outcome.status === 'failed' && payload?.workSaved === true) {
+  if (payload?.workSaved === true) {
     return { kind: 'status', code: SAVED_WORK_TERMINAL_CODE, label: SAVED_WORK_REPLY_FAILURE,
       ...(failure === undefined ? {} : { failure }),
     };
   }
-  if (failure) return failureNotice(failure);
+  return failure ? failureNotice(failure) : null;
+}
+
+/** A visible terminal classification rendered with host-supplied copy. */
+export function terminalOutcomeNotice({ raw, notices }: { raw: string | undefined; notices: RunNotices }, _options: Record<string, never> = {}): AgentEvent | null {
+  const outcome = readTerminalOutcome({ raw });
+  if (!outcome) return null;
+  const notice = outcome.status === 'failed' ? terminalFailureNotice(raw) : null;
+  if (notice) return notice;
   if (neverStarted(outcome)) return { ...notices.neverStarted };
   return { kind: "status", label: outcome.status === "canceled" ? notices.canceledLabel : notices.failedLabel,
     detail: notices.terminalDetail({ outcome }) };
@@ -418,6 +423,10 @@ export function terminalFailureError({ raw }: { raw: string | undefined }, _opti
     return frameError(failure ?? { code: 'CHAT_AGENT_PROCESS_EXITED' }, SAVED_WORK_REPLY_FAILURE);
   }
   if (failure) return frameError(failure);
+  return terminalProcessFailure(outcome);
+}
+
+function terminalProcessFailure(outcome: NonNullable<ReturnType<typeof readTerminalOutcome>>): Error {
   // A launch refusal has no process exit to diagnose.
   if (neverStarted(outcome)) return Object.assign(new Error("The run failed before the agent started."), { code: "CHAT_AGENT_NOT_STARTED" });
   const evidence = fromThrown({ error: {
