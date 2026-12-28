@@ -89,3 +89,11 @@ test('malformed config errors do not disclose its contents', async () => {
   try { await installOwnedJsonAgent(required); } catch (error) { expect(String(error)).not.toContain('PRIVATE_SENTINEL'); }
   expect(await readFile(file, 'utf8')).toBe('PRIVATE_SENTINEL');
 });
+test('a host predicate decides which differing entry may be replaced', async () => {
+  const { required, file } = await fixture(); await mkdir(dirname(file), { recursive: true });
+  const original = JSON.stringify({ mcpServers: { jini: { command: 'my-launcher', args: [] } } }); await writeFile(file, original);
+  await expect(installOwnedJsonAgent(required, { isOwnEntry: () => false })).rejects.toThrow(/did not add/);
+  expect(await readFile(file, 'utf8')).toBe(original);
+  await installOwnedJsonAgent(required, { isOwnEntry: ({ entry }) => (entry as { command?: unknown }).command === 'my-launcher' });
+  expect(JSON.parse(await readFile(file, 'utf8')).mcpServers.jini).toEqual({ command: 'node', args: ['/bridge.js'] });
+});

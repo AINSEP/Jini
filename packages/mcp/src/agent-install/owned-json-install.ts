@@ -1,7 +1,7 @@
 import { promises as fs } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 import type { AtomicFileWriterPort, FileLockPort } from '@jini-ai/core/contracts/runtime';
-import { applyJsonInstall, isAgentSlug, planAgentInstall, type McpLaunchSpec, type PlanContext } from './install.js';
+import { applyJsonInstall, isAgentSlug, planAgentInstall, type IsOwnEntryOptions, type McpLaunchSpec, type PlanContext } from './install.js';
 
 /** Missing is the only condition permitting creation; reject symlinks even for an unchanged entry. */
 async function readConfig({ path }: { path: string }): Promise<string | null> {
@@ -33,7 +33,7 @@ export interface OwnedJsonInstallFiles {
  */
 export async function installOwnedJsonAgent(
   required: { agentId: string; spec: McpLaunchSpec; ctx: PlanContext; allowed: boolean; files: OwnedJsonInstallFiles },
-  _optional: Record<string, never> = {},
+  optional: IsOwnEntryOptions = {},
 ): Promise<void> {
   if (required.allowed !== true) throw new Error('Allow this agent to change its settings outside the host before installing its connector.');
   assertCredentialFree(required);
@@ -44,7 +44,7 @@ export async function installOwnedJsonAgent(
   const { fileLock, writer } = required.files;
   await fileLock.withFileLock({ lockPath: `${plan.configPath}.jini-lock`, run: async () => {
     const existingText = await readConfig({ path: plan.configPath });
-    const content = applyJsonInstall({ existingText, plan });
+    const content = applyJsonInstall({ existingText, plan }, optional);
     if (existingText !== null && isDeepStrictEqual(JSON.parse(existingText), JSON.parse(content))) return;
     if (existingText !== null) await writer.backupOriginalOnce({ filePath: plan.configPath });
     await writer.writeText({ filePath: plan.configPath, content }, { refuseSymlink: true });
