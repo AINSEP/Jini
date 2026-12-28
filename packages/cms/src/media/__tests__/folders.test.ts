@@ -100,3 +100,19 @@ it('delegates bounded folder pages to the host instead of reading the entire lib
   expect(list).not.toHaveBeenCalled();
   expect(listAssets.mock.calls.every(([arg]) => arg.folderId === 'one' && arg.limit === 101)).toBe(true);
 });
+
+it('moves a batch in one transaction using each asset revision and the principal scope', async () => {
+  const { repo, moveItem } = fixture();
+  const transaction = vi.fn(repo.transaction);
+  const folders = createMediaFolders({ repo: { ...repo, transaction }, mintId: () => 'new', now: () => 'now' });
+  const selected = [{ id: 'first', expectedRevision: '4' }, { id: 'second', expectedRevision: '8' }];
+  const registration = createMediaFolderToolRegistrations({ folders, policy: { authorize: () => 'allow' } })
+    .find(({ descriptor }) => descriptor.id === 'media.move')!;
+  await registration.handler({ principal: { id: 'owner' }, run: { id: 'run' }, executionId: 'call',
+    signal: new AbortController().signal, input: { folderId: null, items: selected } });
+  expect(transaction).toHaveBeenCalledTimes(1);
+  expect(moveItem.mock.calls).toEqual(selected.map(item => [{ ...item, scope: 'owner', folderId: null }]));
+  await expect(async () => folders.moveItems({ scope: 'owner', folderId: null, items: [selected[0]!, selected[0]!] }))
+    .rejects.toThrow('Each media item must appear only once.');
+  expect(transaction).toHaveBeenCalledTimes(1);
+});
