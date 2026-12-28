@@ -1,8 +1,10 @@
 import type { RunRef } from '@jini-ai/core';
-import type { RunApprovalWaitPayload } from '@jini-ai/protocol';
-import type { RunLifecycle } from './run-lifecycle.js';
+import type { RunApprovalEvidencePayload, RunApprovalWaitPayload } from '@jini-ai/protocol';
+import { frontendCallIds } from './frontend-call-ids.js';
+import type { DriverEmittableInput, RunLifecycle } from './run-lifecycle.js';
 
-type ApprovalObserver = (data: RunApprovalWaitPayload) => void;
+type ApprovalObservation = Extract<DriverEmittableInput, { event: 'approval-wait' | 'approval-evidence' }>;
+type ApprovalObserver = (input: ApprovalObservation) => void;
 
 // Host executors consume a structural run reference. Keep daemon observers off that object.
 const approvalObservers = new WeakMap<RunRef, ApprovalObserver>();
@@ -24,7 +26,14 @@ export function unattendedRunScope(lifecycle: RunLifecycle, runId: string): Pick
 }
 
 export function withRunApprovalTiming(lifecycle: RunLifecycle, run: RunRef): RunRef {
-  approvalObservers.set(run, data => emitApprovalTiming(lifecycle, run.id, data));
+  approvalObservers.set(run, input => {
+    const toolUseId = frontendCallIds.get(run);
+    // The original bridge reference holds the canonical tool call ID even when the executor copies it.
+    if (input.event === 'approval-evidence' && toolUseId) {
+      input = { ...input, data: { ...input.data, evidence: { ...input.data.evidence, toolUseId } } };
+    }
+    emitApprovalObservation(lifecycle, run.id, input);
+  });
   return run;
 }
 
@@ -37,11 +46,19 @@ export function copyRunWithApprovalTiming(run: RunRef): RunRef {
 }
 
 export function recordRunApprovalTiming(run: RunRef, data: RunApprovalWaitPayload): void {
-  approvalObservers.get(run)?.(data);
+  approvalObservers.get(run)?.({ event: 'approval-wait', data });
+}
+
+export function recordRunApprovalEvidence(run: RunRef, data: RunApprovalEvidencePayload): void {
+  approvalObservers.get(run)?.({ event: 'approval-evidence', data });
 }
 
 export function emitApprovalTiming(lifecycle: RunLifecycle, runId: string, data: RunApprovalWaitPayload): void {
+  emitApprovalObservation(lifecycle, runId, { event: 'approval-wait', data });
+}
+
+function emitApprovalObservation(lifecycle: RunLifecycle, runId: string, input: ApprovalObservation): void {
   // Timing is observational. A run can close before its outstanding approvals unwind.
-  try { void lifecycle.emit({ runId, input: { event: 'approval-wait', data } }).catch(() => {}); }
+  try { void lifecycle.emit({ runId, input }).catch(() => {}); }
   catch { /* Custom lifecycles can throw before returning a promise. */ }
 }

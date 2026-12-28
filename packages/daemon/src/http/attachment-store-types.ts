@@ -2,9 +2,13 @@
  * @file Construction options for the disk-backed attachment store. The `AttachmentStore` port itself
  * is owned by `@jini-ai/core/contracts/site/daemon-http`.
  */
+import type { ObservabilityPort } from '@jini-ai/core/contracts/observability';
+
 export interface CreateDiskAttachmentStoreOptions {
   /** Root directory this store owns outright — it is emptied on construction. */
   readonly uploadDirectory: string;
+  /** Run-bound acceptance spans carry counts only, without attachment names, paths, or contents. */
+  readonly observability?: Pick<ObservabilityPort, 'recordFinished'>;
   /** Files per batch, i.e. per composer turn. Also caps one `claim()`. Defaults to 10. */
   readonly maxAttachments?: number;
   /** Total bytes per batch. Defaults to 50 MB. */

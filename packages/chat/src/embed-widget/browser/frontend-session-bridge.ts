@@ -38,6 +38,7 @@ import { decodeSseFrames } from '@jini-ai/core/primitives';
 import { CHAT_CAPABILITIES } from '../../core/index.js';
 import type { ChatPagePort } from '../../core/page-port.js';
 
+import { FRONTEND_SESSION_HEADERS } from '@jini-ai/core/contracts/site/daemon-http';
 import type { ApprovalAnswer } from '@jini-ai/core';
 import { createInvocationHandler, type InvocationResponder } from './frontend-invocation-handler.js';
 import type { ChatPaneAgentToolAction, ChatPaneAgentBridgeAccess } from '../../react/features/chat-pane/types.js';
@@ -365,7 +366,7 @@ function createResponder(
       url: `${base}${endpointPrefix}/${encodeURIComponent(sessionId)}/responses`,
       init: { method: 'POST', headers: { 'content-type': 'application/json', ...headers?.(),
         // An early origin/body refusal cannot rely on the JSON being readable.
-        ...(core.bindToken ? { 'x-frontend-invocation-id': invocationId } : {}), ...(headers ? { 'x-frontend-bind-token': core.bindToken ?? '' } : {}) }, body: wire.payload },
+        ...(core.bindToken ? { [FRONTEND_SESSION_HEADERS.invocationId]: invocationId } : {}), ...(headers ? { [FRONTEND_SESSION_HEADERS.bindToken]: core.bindToken ?? '' } : {}) }, body: wire.payload },
       timeoutMs: 15_000,
     });
     // The daemon never lets a refused request settle the waiting call, so only closing the
@@ -430,7 +431,7 @@ function createReloadProof({ base, endpointPrefix, headers, reloadProof }: {
   let token = store?.take({ key });
   const stopWatching = store?.onLeave({ listener: () => { if (token) store.save({ key, token }); } });
   return {
-    headers: () => ({ ...headers?.(), ...(token ? { 'x-frontend-bind-token': token } : {}) }),
+    headers: () => ({ ...headers?.(), ...(token ? { [FRONTEND_SESSION_HEADERS.bindToken]: token } : {}) }),
     adopt: (bindToken: string) => { if (store) token = bindToken; },
     close: () => stopWatching?.(),
   };

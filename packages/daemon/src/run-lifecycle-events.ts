@@ -93,6 +93,11 @@ export function notifySubscribers(record: RunRecord, event: RunProtocolEvent): v
 /** Rolling stderr kept until the run ends. Larger than what a failure record shows, so the final mask sees it whole. */
 const STDERR_TAIL_CHARS = 16_384;
 
+export function toolRecordedDurableChange(data: unknown): boolean {
+  const payload = data as Partial<Extract<RunAgentPayload, { type: 'tool_result' }>> | undefined;
+  return payload?.type === 'tool_result' && payload.workSaved === true;
+}
+
 export function createRunEventWriter({ eventLog }: { eventLog: EventLog }) {
   return async function appendEvent({ runId, record, event, data }: { runId: string; record: RunRecord; event: string; data: unknown }): Promise<RunProtocolEvent> {
     const stderr = event === 'stderr' ? safeStderrChunk(record, (data as { chunk: string }).chunk) : undefined;
@@ -100,6 +105,8 @@ export function createRunEventWriter({ eventLog }: { eventLog: EventLog }) {
     if (stderr !== undefined) commitStderr(record, stderr);
     const runEvent = toRunEvent({ runId, entry });
     if (runEvent.kind === 'error' && runEvent.payload.failure) record.lastFailure = runEvent.payload.failure;
+    // Only a committed canonical tool result can establish that work was saved.
+    if (runEvent.kind === 'agent' && toolRecordedDurableChange(runEvent.payload)) record.workSaved = true;
     record.timing?.observe(runEvent, record.readSecrets);
     notifySubscribers(record, runEvent);
     return runEvent;
@@ -169,7 +176,7 @@ function assertEmittable({ runId, record, event }: { readonly runId: string; rea
 
 function noteEmitActivity({ record, event, data }: { readonly record: RunRecord; readonly event: string; readonly data: unknown }): void {
   // Instrumentation does not establish that the child is alive or the provider made progress.
-  if (event === 'startup-timing' || event === 'approval-wait') return;
+  if (event === 'startup-timing' || event === 'approval-wait' || event === 'approval-evidence') return;
   if (record.watchdog?.observe) record.watchdog.observe({ event, data });
   else record.watchdog?.noteActivity({});
   // The crash watchdog above counts ANY output (the process is alive). The slow-run notice asks

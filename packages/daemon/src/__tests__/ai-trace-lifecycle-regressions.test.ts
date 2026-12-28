@@ -9,7 +9,7 @@ import { translateAgentRuntimeEvent } from '../agent-executor/event-translation.
 
 function fixture(options: AiTracingOptions = {}, overrideSink?: AiTraceSink) {
   const sink = createRecordingAiTraceSink();
-  const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}, { terminalRetentionMs: null, maxRuns: null }) }, { slowRunThresholdMs: null });
+  const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}, { terminalRetentionMs: null, maxRuns: null }) }, { slowRunThresholdMs: null, recordStopRequests: true });
   const unsubscribed = vi.fn();
   let listener: ((event: RunProtocolEvent) => void) | undefined;
   const observed: RunLifecycle = { ...lifecycle, async stream(args, optional = {}) {
@@ -57,6 +57,34 @@ describe('AI trace lifecycle failure containment and terminal observation', () =
     await expect(traced.finish({ runId: run.id, ...success })).resolves.toMatchObject({ state: 'succeeded' });
     expect(sink.events.at(-1)).toMatchObject({ outcome: 'succeeded', totals: { turns: 1, inputTokens: 10, costUsd: null } });
     expect(unsubscribed).toHaveBeenCalledTimes(1);
+  });
+
+  it('correlates accepted Stop and process exit evidence with their run', async () => {
+    const recordFinished = vi.fn();
+    const { traced } = fixture({ observability: { recordFinished } });
+    const { run } = await traced.start({ contextRef: 'chat' });
+    await traced.cancel({ runId: run.id });
+    await traced.cancel({ runId: run.id });
+    await traced.finish({ runId: run.id, status: 'cancelled', code: null, signal: 'SIGTERM', resumable: false });
+
+    expect(recordFinished.mock.calls.map(([span]) => span)).toEqual([
+      expect.objectContaining({ traceId: run.id, name: 'run.stop-requested', outcome: 'accepted', failed: false }),
+      expect.objectContaining({ traceId: run.id, name: 'process.exit', outcome: 'cancelled', failed: false,
+        attributes: { 'process.exit_signal': 'SIGTERM' } }),
+    ]);
+  });
+
+  it('records exit codes without collecting process output in timing spans', async () => {
+    const recordFinished = vi.fn();
+    const { traced } = fixture({ observability: { recordFinished } });
+    const { run } = await traced.start({ contextRef: 'chat' });
+    await traced.emit({ runId: run.id, input: { event: 'stderr', data: { chunk: 'private diagnostic' } } });
+    await traced.finish({ runId: run.id, status: 'failed', code: 23, signal: null, resumable: false });
+
+    expect(recordFinished.mock.calls).toEqual([[expect.objectContaining({
+      traceId: run.id, name: 'process.exit', outcome: 'failed', failed: true, attributes: { 'process.exit_code': 23 },
+    })]]);
+    expect(JSON.stringify(recordFinished.mock.calls)).not.toContain('private diagnostic');
   });
 
   it('contains a recorder failure during emit and releases it even when finalization fails (#2)', async () => {
