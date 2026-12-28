@@ -10,6 +10,9 @@ import type { HumanConfirmSpec } from "@jini-ai/core/contracts/site/human-confir
 import type { ToolExecutionContext, SurfaceEmitter } from "@jini-ai/core";
 import { ToolInputError } from "@jini-ai/core";
 import { createSurfaceExchangeStore } from "../../surface-exchanges.js";
+import { createToolRegistry } from "@jini-ai/core";
+import { createToolExecutor } from "../../tool-executor.js";
+import { MCP_UI_ACTION_PLAN_META_KEY } from "@jini-ai/protocol/mcp-ui";
 import { approvalToolHandler, requireHumanConfirm } from "../human-confirm.js";
 import type { UIResource } from "@jini-ai/core/contracts/site/protocol-mcp-ui";
 
@@ -329,4 +332,32 @@ it("lets the exchange handle rejected receipt observers without changing confirm
   }, { emitSurface });
   expect(outcome).toEqual({ confirmed: true });
   expect(handled).toHaveBeenCalledTimes(2);
+});
+
+it.each([
+  ["confirm", undefined, "confirmed", "Publish policy"],
+  ["cancel", undefined, "declined", "Keep draft"],
+  ["confirm", "always", "confirmed", "Always publish"],
+] as const)("puts the card's own buttons and the pressed one on the tool result (%s %s)", async (decision, choice, expected, pressed) => {
+  const store = createSurfaceExchangeStore({ scheduler: { schedule: () => () => {} }, clock: { nowMs: () => 0 }, idGenerator: { newId: () => "exchange" }, defaultChannel: "mcp-ui" });
+  const registry = createToolRegistry({});
+  registry.register({
+    descriptor: { id: "publish" },
+    handler: async (ctx, options) => {
+      const outcome = await requireHumanConfirm({ ctx, surfaces: { surfaceExchanges: store },
+        spec: { toolId: "publish", errorCode: "PUBLISH", title: "Publish?", details: [], confirmLabel: "Unused spec label",
+          ...(choice ? { alternatives: [{ id: "always", label: "Always publish", choice: "always" }] } : {}) },
+        requireDeleteGrant: async () => {}, render: () => ({ ...CARD, resource: { ...CARD.resource, _meta: { [MCP_UI_ACTION_PLAN_META_KEY]: { title: "Publish?",
+          actions: [{ id: "confirm", label: "Publish policy" }, { id: "always", label: "Always publish" }, { id: "cancel", label: "Keep draft" }] } } } }) }, options);
+      return { published: outcome.confirmed };
+    },
+    policy: { authorize: () => "allow" },
+  });
+  const result = await createToolExecutor({ registry }).execute({ principal: { id: "person" }, run: { id: "run" }, toolId: "publish", input: {} }, {
+    emitSurface: async () => { store.deliver({ exchangeId: "exchange", principalId: "person", params: { decision, ...(choice ? { choice: "always" } : {}) } }, { toolId: "publish" }); },
+  });
+  expect(result.output).toEqual({ published: decision === "confirm", approvalCard: {
+    decision: expected, buttons: ["Publish policy", "Always publish", "Keep draft"], pressed,
+    note: "This approval card is closed. Do not ask the person to press a button on it.",
+  } });
 });
