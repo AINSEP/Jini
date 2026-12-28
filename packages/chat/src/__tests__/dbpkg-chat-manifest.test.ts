@@ -13,6 +13,8 @@ it('publishes every isolated extraction entry with its browser or universal clas
   }
   expect(manifest.exports['./browser/page-actions']).toBeUndefined();
   const expectedPeers = {
+    '@jini-ai/db': 'workspace:^',
+    'kysely': '^0.29.6',
     'react': '^18.3.0 || ^19.0.0',
     'react-dom': '^18.3.0 || ^19.0.0',
     'better-sqlite3': '^13.0.0',
@@ -39,11 +41,9 @@ it('publishes every isolated extraction entry with its browser or universal clas
     // Durable run recovery uses Agent Runtime outside the optional React entries.
     '@jini-ai/agent-runtime': 'workspace:^',
     '@jini-ai/core': 'workspace:^',
-    '@jini-ai/db': 'workspace:^',
     '@jini-ai/observability': 'workspace:^',
     // Wave B: core's run-activity reads A2UI surface ids from protocol, so it is required (7b601411).
     '@jini-ai/protocol': 'workspace:^',
-    'kysely': '^0.29.6',
     // The default React attachment preview loads the CSV and TSV parser at runtime.
     'papaparse': '5.7.1',
     'zod': '^4.6.6',
