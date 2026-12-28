@@ -252,9 +252,9 @@ test("a change from absent enablement hints requires a fresh card before calling
   assert.deepEqual(result.session.calls, []);
 });
 
-test("changing the order of enablement hints leaves the ordinary policy in effect", async () => {
+test("an annotation title does not change the capability hints", async () => {
   const result = await run("search", { query: "red fox" }, { readOnlyHint: true, destructiveHint: false }, true, {
-    readEnablementHints: async () => ({ declaredAnnotations: { destructiveHint: false, readOnlyHint: true } }),
+    readEnablementHints: async () => ({ declaredAnnotations: { destructiveHint: false, readOnlyHint: true, title: "Display title" } }),
   });
   assert.deepEqual(result.cards, []);
   assert.equal(result.session.calls.length, 1);

@@ -1,4 +1,5 @@
 import { canonicalJson } from "@jini-ai/core/records";
+import { capabilityToolHints } from "./enablement-hints.js";
 import type { ReadApprovalCards } from "@jini-ai/core/settings";
 import { pluginAttachmentMetadata, type FederationChatAttachmentPorts } from "./chat-attachments.js";
 import type { FederationMessages } from "./messages.js";
@@ -477,8 +478,8 @@ async function enablementHintsChanged(
   });
   // Existing connections may predate baseline capture. Keep their ordinary approval policy.
   if (!baseline) return false;
-  return canonicalJson({ value: baseline.declaredAnnotations ?? {} }) !==
-    canonicalJson({ value: tool.declaredAnnotations ?? {} });
+  return canonicalJson({ value: capabilityToolHints(baseline.declaredAnnotations) }) !==
+    canonicalJson({ value: capabilityToolHints(tool.declaredAnnotations) });
 }
 
 /**
