@@ -68,7 +68,7 @@ it('moved plugin host provisions with the real bodies, warns, then grants with t
   expect(JSON.stringify(steps)).not.toMatch(/tovu|Tovu|plugins_set_enabled|system:/);
 });
 
-it('attributes declined access and reports the host policy refusal', async () => {
+it('attributes declined access to the host actor, plans SSE with its declared transport, and reports the host policy refusal', async () => {
   const steps: Step[] = [];
   const { host, applied } = acmeHost(steps);
   const capability = host.getHostCapability({ capability: 'agent-plugin-lifecycle' })!;
@@ -77,15 +77,15 @@ it('attributes declined access and reports the host policy refusal', async () =>
   expect(applied).toMatchObject([{ workspaceId: 'acme-ws', serverId: 'c1', principalId: 'acme:declined' }]);
   const url = 'https://events.example.test/mcp';
   const servers = { events: { type: 'sse', url } } as const;
-  const messages = { sseTransportUnsupported: () => 'SSE is unavailable.', headersUnsupported: () => 'Headers are unavailable.' };
+  const messages = { sseTransportUnsupported: () => 'acme: sse unsupported', headersUnsupported: () => 'acme: headers unsupported' };
   const refused = planAgentPluginMcpFederation({ servers, messages, classifyTrust: () => 'requires-confirmation' });
-  expect(refused).toEqual({
+  expect(refused).toStrictEqual({
     toUpsert: [],
     skipped: [{ serverKey: 'events', reason: 'host policy requires separate confirmation for this MCP server' }],
   });
 
   const admitted = planAgentPluginMcpFederation({ servers, messages, classifyTrust: () => 'auto-admit' });
-  expect(admitted).toEqual({
+  expect(admitted).toStrictEqual({
     toUpsert: [{ serverKey: 'events', connectionId: 'events', url, transport: 'sse', authMode: 'none', acceptsAccessToken: false }],
     skipped: [],
   });
