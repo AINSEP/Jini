@@ -48,6 +48,8 @@ export const themeTokens: readonly ThemeToken[] = [
   colour('--chat-user-bubble-ink', 'Text of your own chat messages.'),
   colour('--shadow-sm', 'Small shadow under cards.'),
   colour('--shadow-md', 'Larger shadow under menus and dialogs.'),
+  colour('--composer-fill', 'Background of the chat composer on a framed theme.'),
+  colour('--placeholder', 'Placeholder text in the chat composer.'),
 
   must('Accent')('--highlight', 'The one brand colour. The owner can replace it under Accent colour.'),
   must('Accent')('--highlight-ink', 'Text on the brand colour. Black or white, whichever reads better.'),
