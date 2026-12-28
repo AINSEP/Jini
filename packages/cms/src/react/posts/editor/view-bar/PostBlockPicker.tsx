@@ -1,7 +1,9 @@
 import { useState } from "react";
-import type { JsonObject } from "@jini-ai/core/primitives";
+import { createConsoleLogger, type JsonObject } from "@jini-ai/core/primitives";
 import type { Translate } from "@jini-ai/core/text";
 import { isPlausibleMediaRefId } from "../../../../widgets/markers/media-reference.js";
+
+const logger = createConsoleLogger({ prefix: "[post-block-picker]" });
 
 export interface PostBlockPickerProps {
   patterns?: readonly { id: string; label: string; blocks: readonly JsonObject[] }[];
@@ -36,7 +38,8 @@ export function PostBlockPicker({ patterns = DEFAULT_PATTERNS, pickMedia, schema
       // Check the complete fragment against the live schema before dispatching an edit.
       schema.nodeFromJSON({ type: "doc", content: copy }).check();
       setFailed(!insertBlocks(copy));
-    } catch {
+    } catch (error) {
+      logger.warn({ message: "Could not insert the selected block." }, { error });
       setFailed(true);
     }
   }
@@ -54,7 +57,8 @@ export function PostBlockPicker({ patterns = DEFAULT_PATTERNS, pickMedia, schema
         return;
       }
       insert([{ type: "media", attrs: { assetId: media.id, transformName: "public", alt: media.alt ?? "" } }]);
-    } catch {
+    } catch (error) {
+      logger.warn({ message: "Could not select a library item." }, { error });
       setFailed(true);
     } finally {
       setPicking(false);

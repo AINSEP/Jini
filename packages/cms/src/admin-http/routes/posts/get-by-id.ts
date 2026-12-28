@@ -8,6 +8,7 @@ import { authorizePostRead, type PostRoutePrincipal } from "./shared.js";
 
 /** The carrier's code for the message-only not-found 404; `includeCode: false` keeps it off the wire (this body never carried a code). */
 const UNCODED_POST_NOT_FOUND = "POST_NOT_FOUND";
+const DOCUMENT_HISTORY_NOT_FOUND = { code: UNCODED_POST_NOT_FOUND, message: "Document was not found" };
 
 /** The deps this route reads. `readPost` is the host's id-or-slug lookup plus its admin post DTO and
  *  published-ever check; `isPostNotFound` recognizes the host's own not-found error. */
@@ -69,7 +70,7 @@ export const postDocumentHistoryRoute = defineJsonRoute<
       // A missing or unavailable document has the same response as other post reads.
       if (!(error instanceof PostNotFoundError)) throw error;
       return rejectClientFacing({ status: 404, refusal: new ClientFacingError({
-        apiError: { code: UNCODED_POST_NOT_FOUND, message: "Document was not found" },
+        apiError: DOCUMENT_HISTORY_NOT_FOUND,
       }) }, { includeCode: false });
     }
   },
