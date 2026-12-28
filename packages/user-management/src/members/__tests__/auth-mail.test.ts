@@ -17,19 +17,20 @@ test("signin picks the sign-in template and passes link and code through values"
   const { calls, render } = fakeRenderer();
   renderMemberAuthMail({ purpose: "signin", link: "https://x.test/signin#magic=abc", code: "123456", renderEmailForSend: render });
   expect(calls).toHaveLength(1);
-  expect(calls[0]?.values).toEqual({ link: "https://x.test/signin#magic=abc", code: "123456" });
+  expect(calls[0]?.values).toEqual({ sign_in_link: "https://x.test/signin#magic=abc", code: "123456" });
   expect(calls[0]?.html).toContain("<title>Your sign-in link and code</title>");
-  expect(calls[0]?.html).toContain('<a href="{{link}}">{{link}}</a>');
+  expect(calls[0]?.html).toContain('<a href="{{sign_in_link}}">{{sign_in_link}}</a>');
   expect(calls[0]?.html).toContain("Or enter this one-time code: {{code}}");
   expect(calls[0]?.html).not.toContain("Reset your password");
 });
 
 test("password_reset picks the reset template with no code field", () => {
   const { calls, render } = fakeRenderer();
-  renderMemberAuthMail({ purpose: "password_reset", link: "https://x.test/reset#t=1", renderEmailForSend: render });
+  renderMemberAuthMail({ purpose: "password_reset", link: "https://x.test/reset#t=1", code: "123456", renderEmailForSend: render });
   expect(calls).toHaveLength(1);
+  expect(calls[0]?.values).toEqual({ reset_link: "https://x.test/reset#t=1" });
   expect(calls[0]?.html).toContain("<title>Reset your password</title>");
-  expect(calls[0]?.html).toContain('<a href="{{link}}">{{link}}</a>');
+  expect(calls[0]?.html).toContain('<a href="{{reset_link}}">{{reset_link}}</a>');
   expect(calls[0]?.html).toContain("If you did not request this, ignore this email.");
   expect(calls[0]?.html).not.toContain("{{code}}");
   expect(calls[0]?.html).not.toContain("one-time code");
@@ -39,7 +40,7 @@ test("code defaults to an empty string when absent", () => {
   const { calls, render } = fakeRenderer();
   renderMemberAuthMail({ purpose: "signin", link: "L", renderEmailForSend: render });
   renderMemberAuthMail({ purpose: "password_reset", link: "L", renderEmailForSend: render });
-  expect(calls.map(call => call.values)).toEqual([{ link: "L", code: "" }, { link: "L", code: "" }]);
+  expect(calls.map(call => call.values)).toEqual([{ sign_in_link: "L", code: "" }, { reset_link: "L" }]);
 });
 
 test("returns exactly the renderer's subject, html and text and drops its other fields", () => {
