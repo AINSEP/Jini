@@ -1,5 +1,5 @@
 import { malformed } from './errors.js';
-import type { Scrub } from './exif.js';
+import type { ExifAllowList, ExifDirectory, Scrub } from './exif.js';
 import { assertIccProfile } from './icc.js';
 
 const ORIENTATION = 274;
@@ -19,7 +19,7 @@ const UNSAFE_TAGS: ReadonlySet<number> = new Set([288, 289, 513, 514, 519, 520, 
 
 interface Range { start: number; end: number }
 interface Field extends Range { tag: number; type: number; count: number; entry: number }
-interface Directory extends Range { fields: Field[]; next: number; image: boolean }
+interface Directory extends Range { fields: Field[]; next: number; image: boolean; kind: ExifDirectory }
 interface Layout {
   bytes: Buffer;
   short: (offset: number) => number;
@@ -57,7 +57,7 @@ function readField(tiff: Layout, entry: number): Field {
   return { tag, type, count, entry, ...range(bytes, start, size) };
 }
 
-function readDirectory(tiff: Layout, start: number, image: boolean): Directory {
+function readDirectory(tiff: Layout, { offset: start, image, kind }: DirectoryRef): Directory {
   const { bytes, short, long } = tiff;
   range(bytes, start, 2);
   const count = short(start);
@@ -70,37 +70,41 @@ function readDirectory(tiff: Layout, start: number, image: boolean): Directory {
     tags.add(field.tag);
     fields.push(field);
   }
-  return { start, end, fields, next: long(end - 4), image };
+  return { start, end, fields, next: long(end - 4), image, kind };
 }
 
-function links(tiff: Layout, field: Field, image: boolean): { offset: number; image: boolean }[] {
+/** A sub-image or next directory stays the kind of its parent. */
+const LINK_KINDS: ReadonlyMap<number, ExifDirectory> = new Map([[34665, 'exif'], [LOCATION, 'gps'], [40965, 'interop']]);
+
+function links(tiff: Layout, field: Field, { image, kind }: Pick<Directory, 'image' | 'kind'>): DirectoryRef[] {
   if (field.type !== 4 && field.type !== 13) return malformed();
   if (field.count > 1024 || (field.tag !== 330 && field.count !== 1)) return malformed();
   return Array.from({ length: field.count }, (_, index) => ({
     offset: tiff.long(field.start + 4 * index) || malformed(),
     image: image && field.tag === 330,
+    kind: LINK_KINDS.get(field.tag) ?? kind,
   }));
 }
 
-interface DirectoryRef { offset: number; image: boolean }
+interface DirectoryRef { offset: number; image: boolean; kind: ExifDirectory }
 
 function queueLinks(tiff: Layout, directory: Directory, pending: DirectoryRef[]): void {
-  if (directory.next) pending.push({ offset: directory.next, image: directory.image });
+  if (directory.next) pending.push({ offset: directory.next, image: directory.image, kind: directory.kind });
   for (const field of directory.fields) {
-    if (LINKS.has(field.tag)) pending.push(...links(tiff, field, directory.image));
+    if (LINKS.has(field.tag)) pending.push(...links(tiff, field, directory));
     if (pending.length > 1024) malformed();
   }
 }
 
 function directories(tiff: Layout, image: boolean): Directory[] {
-  const pending = [{ offset: tiff.long(4), image }];
+  const pending: DirectoryRef[] = [{ offset: tiff.long(4), image, kind: 'image' }];
   const seen = new Set<number>();
   const result = [];
   let entries = 0;
   for (const node of pending) {
     if (seen.has(node.offset) || pending.length > 1024) return malformed();
     seen.add(node.offset);
-    const directory = readDirectory(tiff, node.offset, node.image);
+    const directory = readDirectory(tiff, node);
     entries += directory.fields.length;
     if (entries > 65_536) return malformed();
     result.push(directory);
@@ -158,7 +162,7 @@ function validateProfile(tiff: Layout, field: Field): true {
   return true;
 }
 
-function keepField(tiff: Layout, field: Field, image: boolean, allow: ReadonlySet<number>): boolean {
+function keepField(tiff: Layout, field: Field, { image, kind }: Directory, allow: ExifAllowList): boolean {
   const { tag, type } = field;
   if (tag === ORIENTATION) return validateOrientation(tiff, field);
   if (tag === ICC) return validateProfile(tiff, field);
@@ -166,7 +170,7 @@ function keepField(tiff: Layout, field: Field, image: boolean, allow: ReadonlySe
   if (UNSAFE_TAGS.has(tag) || type === 13) return false;
   if (image && IMAGE_TAGS.has(tag)) return validateImageField(field);
   if (IMAGE_STORAGE_TAGS.has(tag)) return false;
-  return allow.has(tag);
+  return allow.has(tag, kind);
 }
 
 function copyDirectory(tiff: Layout, output: Buffer, directory: Directory, fields: Field[], next: number): void {
@@ -207,14 +211,14 @@ function plan(tiff: Layout, embedded: boolean, scrub: Scrub) {
   return { retained, payload: [...retained.flatMap(({ fields }) => fields.filter(external)), ...imageData] };
 }
 
-function keepsLink(tiff: Layout, field: Field, image: boolean, active: ReadonlySet<number>, scrub: Scrub): boolean {
-  const kept = links(tiff, field, image).some(({ offset }) => active.has(offset));
+function keepsLink(tiff: Layout, field: Field, directory: Directory, active: ReadonlySet<number>, scrub: Scrub): boolean {
+  const kept = links(tiff, field, directory).some(({ offset }) => active.has(offset));
   if (!kept && field.tag === LOCATION) scrub.found({ kind: 'block', name: 'location' });
   return kept;
 }
 
-function keepsValue(tiff: Layout, field: Field, image: boolean, scrub: Scrub): boolean {
-  const kept = keepField(tiff, field, image, scrub.allow);
+function keepsValue(tiff: Layout, field: Field, directory: Directory, scrub: Scrub): boolean {
+  const kept = keepField(tiff, field, directory, scrub.allow);
   if (!kept) scrub.found({ kind: 'exif-field', tag: field.tag });
   return kept;
 }
@@ -225,8 +229,8 @@ function pruneDirectories(tiff: Layout, source: Directory[], scrub: Scrub) {
   // to empty metadata directories, including empty thumbnail and location directories.
   const kept = source.toReversed().map(directory => {
     const fields = directory.fields.filter(field => {
-      if (!keepsValue(tiff, field, directory.image, scrub)) return false;
-      return !LINKS.has(field.tag) || keepsLink(tiff, field, directory.image, active, scrub);
+      if (!keepsValue(tiff, field, directory, scrub)) return false;
+      return !LINKS.has(field.tag) || keepsLink(tiff, field, directory, active, scrub);
     });
     const next = active.has(directory.next) ? directory.next : 0;
     if (fields.length || next || directory.image) active.add(directory.start);
@@ -237,7 +241,7 @@ function pruneDirectories(tiff: Layout, source: Directory[], scrub: Scrub) {
     if (!reachable.has(directory.start)) return false;
     if (next) reachable.add(next);
     for (const field of fields.filter(field => LINKS.has(field.tag))) {
-      for (const { offset } of links(tiff, field, directory.image)) reachable.add(offset);
+      for (const { offset } of links(tiff, field, directory)) reachable.add(offset);
     }
     return true;
   });
