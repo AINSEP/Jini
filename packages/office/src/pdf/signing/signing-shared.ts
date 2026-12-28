@@ -62,6 +62,16 @@ export function fieldPlacer(api: PdfApi, read: ReadPdf): PdfSigningService['plac
 
 type ReadLayout = (pages: number[] | undefined, lineOffset: number | undefined) => Promise<PdfPageLayout[]>;
 
+/** One page's share of the window: skip `start` of its lines, then list `count`. */
+async function pageWindow(read: ReadLayout, { omittedLines: _omitted, skippedLines: _skipped, lines, ...page }: PdfPageLayout,
+  { start, count, total }: { start: number; count: number; total: number }): Promise<PdfPageLayout> {
+  // A page's first read holds only its first window, so lines past that are read again.
+  const shown = count && start + count > lines.length
+    ? (await read([page.page], start))[0]!.lines.slice(0, count) : lines.slice(start, start + count);
+  const left = total - start - count;
+  return { ...page, lines: shown, ...(start && { skippedLines: start }), ...(left && { omittedLines: left }) };
+}
+
 /** The listed blank lines run across the searched pages: skip `lineOffset` of them, then list one window. */
 async function lineWindow(read: ReadLayout, pages: number[] | undefined, lineOffset = 0) {
   // One page is already windowed by its reader.
@@ -69,17 +79,13 @@ async function lineWindow(read: ReadLayout, pages: number[] | undefined, lineOff
   let skip = lineOffset;
   let room = pdfLinePageSize;
   const listed: PdfPageLayout[] = [];
-  for (const { omittedLines = 0, skippedLines: _skipped, lines, ...page } of await read(pages, undefined)) {
-    const total = lines.length + omittedLines;
+  for (const page of await read(pages, undefined)) {
+    const total = page.lines.length + (page.omittedLines ?? 0);
     const start = Math.min(skip, total);
     const count = Math.min(room, total - start);
     skip -= start;
     room -= count;
-    // A page's first read holds only its first window, so lines past that are read again.
-    const shown = count && start + count > lines.length
-      ? (await read([page.page], start))[0]!.lines.slice(0, count) : lines.slice(start, start + count);
-    const left = total - start - count;
-    listed.push({ ...page, lines: shown, ...(start && { skippedLines: start }), ...(left && { omittedLines: left }) });
+    listed.push(await pageWindow(read, page, { start, count, total }));
   }
   return listed;
 }
@@ -89,6 +95,7 @@ export function signingLayout(api: PdfApi, read: ReadPdf, blanks: ReturnType<typ
     const file = await requireFile(read, id);
     const readLayout: ReadLayout = async (pages, lineOffset) =>
       value(await api.layout({ bytes: file.bytes, pages, includeRules, lineOffset, forSigning: includeRules !== false }));
+    // Keep the same window as the search command so unlisted IDs never evict listed ones.
     return blanks.remember(id, await lineWindow(readLayout, pages, lineOffset));
   };
 }

@@ -188,8 +188,8 @@ function mentions(text: string, name: string) {
   return new RegExp(`(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`, 'iu').test(text.normalize('NFC'));
 }
 
-/** Who may take a date given by hand: every box except one assigned or labelled to a different signer.
- * The owner is the saved signature's name, else the draft's selected signer, else its only named signer. */
+/** Who may date a box by hand. Without a saved signature, a draft that names one signer is that signer's.
+ * Every box is datable except one assigned or labelled to a different signer. The owner is the saved signature's name, else the draft's selected signer, else its only named signer. */
 function handDatedFields(fields: readonly PdfSigningField[], draftSigner: string | null | undefined, saved: PdfSignatureAppearance | null): Datable {
   const names = [draftSigner, ...fields.map(({ signer }) => signer)].filter((name): name is string => Boolean(name));
   const lone = names.every((name) => sameSigner(name, names[0]!)) ? names[0] : undefined;
