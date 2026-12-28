@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
-import type { FieldProps } from './context.js';
+import { BindingDetails } from './binding-details.js';
+import type { ControlProps, FieldProps } from './context.js';
 import type { SchemaShape } from './schema-shape.js';
 import type { SchemaBinding, SchemaBindingPort, SchemaDataOption, SchemaTranslate } from './types.js';
 
@@ -38,8 +39,8 @@ function ChoiceList({ translate, choices, label, pick, retry }: {
   </ul>;
 }
 
-export function BindingPicker({ port, translate, field, shape, bound, written }: {
-  port: SchemaBindingPort; translate: SchemaTranslate;
+export function BindingPicker({ Field, port, translate, field, shape, bound, written }: {
+  Field: ControlProps['Field']; port: SchemaBindingPort; translate: SchemaTranslate;
   field: FieldProps; shape: SchemaShape; bound: SchemaBinding | null; written: () => void;
 }): ReactNode {
   const [choices, setChoices] = useState<Choices>({ status: 'closed' });
@@ -66,5 +67,7 @@ export function BindingPicker({ port, translate, field, shape, bound, written }:
       onClick={toggle}>{translate(bound ? 'Change data' : 'Use data')}</button>
     {bound && <button type="button" aria-label={named('Stop using data for {field}')} onClick={() => write(null)}>{translate('Stop using data')}</button>}
     <ChoiceList translate={translate} choices={choices} label={field.label} pick={write} retry={() => void open()} />
+    {bound && <BindingDetails Field={Field} port={port} translate={translate} field={field} schema={shape.source}
+      bound={bound} written={written} />}
   </div>;
 }

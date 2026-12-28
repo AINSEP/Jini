@@ -1,7 +1,8 @@
 import { useId, useState, type ComponentType, type ReactNode } from 'react';
 import { BindingPicker } from './binding-picker.js';
 import { resolveField, samePath, useSchemaForm, type ControlProps, type FieldProps, type FormContext } from './context.js';
-import { BooleanControl, ChoiceControl, JsonControl, NumberControl, TextControl } from './controls.js';
+import { BooleanControl, ChoiceControl, JsonControl, NumberControl, TextControl, TextOrNumberControl } from './controls.js';
+import { MapControl } from './map.js';
 import { fitsShape, type SchemaKind, type SchemaShape } from './schema-shape.js';
 import { ListControl, ObjectControl } from './structured.js';
 import type { SchemaBinding, SchemaPath, SchemaProblem, SchemaTranslate } from './types.js';
@@ -10,8 +11,8 @@ import type { SchemaBinding, SchemaPath, SchemaProblem, SchemaTranslate } from '
 const MAX_DEPTH = 8;
 
 const CONTROLS: Readonly<Record<SchemaKind, ComponentType<ControlProps>>> = {
-  text: TextControl, number: NumberControl, boolean: BooleanControl, choice: ChoiceControl,
-  list: ListControl, object: ObjectControl, json: JsonControl,
+  text: TextControl, number: NumberControl, mixed: TextOrNumberControl, boolean: BooleanControl, choice: ChoiceControl,
+  list: ListControl, map: MapControl, object: ObjectControl, json: JsonControl,
 };
 
 function drawnKind({ field, shape }: { field: FieldProps; shape: SchemaShape }): SchemaKind {
@@ -60,7 +61,7 @@ function Body({ control, field }: { control: ControlProps; field: Described }): 
     {field.hint && <span id={`${field.id}-hint`}>{field.hint}</span>}
     <ProblemList id={`${field.id}-problems`} problems={field.problems} />
   </>;
-  if (field.kind === 'list' || field.kind === 'object') {
+  if (field.kind === 'list' || field.kind === 'map' || field.kind === 'object') {
     return <fieldset id={field.id} aria-describedby={control.describedBy}><legend>{label}</legend>{notes}<Control {...control} /></fieldset>;
   }
   return <><label htmlFor={field.id}>{label}</label> <Control {...control} />{notes}</>;
@@ -99,6 +100,6 @@ export function Field({ useSchemaFormHook = useSchemaForm, ...props }: FieldProp
       {shape.nullable && kind !== 'json' && <EmptyToggle field={props} translate={context.translate} />}
       {context.allEdits && needsClear({ field: props, kind, shape }) && <ClearButton field={props} translate={context.translate} />}
     </>}
-    {offered && <BindingPicker port={context.bindings!} translate={context.translate} field={props} shape={shape} bound={bound} written={() => setWrites(count => count + 1)} />}
+    {offered && <BindingPicker Field={Field} port={context.bindings!} translate={context.translate} field={props} shape={shape} bound={bound} written={() => setWrites(count => count + 1)} />}
   </div>;
 }

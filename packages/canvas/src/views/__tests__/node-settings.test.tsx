@@ -11,7 +11,7 @@ const propsSchema = z.object({
   kind: z.enum(['text', 'select']),
   options: z.array(z.string()).optional(),
   when: z.union([z.string(), z.object({ path: z.string() }).strict()]).optional(),
-  extra: z.record(z.unknown()).optional(),
+  extra: z.unknown().optional(),
 }).strict().superRefine((value, context) => {
   if (value.kind === 'select' && !value.options) {
     context.addIssue({ code: 'custom', path: ['options'], message: 'Options are required when kind is select' });
@@ -55,6 +55,23 @@ describe('CanvasNodeSettings', () => {
     view.submit();
     expect(view.apply).toHaveBeenCalledWith(expect.objectContaining({
       props: { ...node.props, when: { path: '/task/name' } },
+    }));
+  });
+
+  it('saves changed binding details through the host only on Apply', () => {
+    const read = vi.fn(() => ({ selector: 'name' }));
+    const write = vi.fn();
+    const bound = { ...node, props: { ...node.props, when: { path: '/task/name' } } };
+    const apply = vi.fn(() => true);
+    render(<CanvasNodeSettings catalog={catalog} document={document} node={bound} apply={apply} close={() => {}}
+      bindingDetails={{ read, write }} />);
+    fireEvent.change(screen.getByLabelText('Selector'), { target: { value: 'title' } });
+    expect(screen.getByLabelText('Selector')).toHaveValue('title');
+    expect(write).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Apply settings' }));
+    expect(apply).toHaveBeenCalledWith(expect.objectContaining({ props: bound.props }));
+    expect(write).toHaveBeenCalledWith(expect.objectContaining({
+      path: ['when'], binding: { path: '/task/name' }, details: { selector: 'title' },
     }));
   });
 

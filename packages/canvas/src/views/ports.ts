@@ -1,6 +1,6 @@
 import type { A2uiIdsPort, A2uiInterpreter } from '@jini-ai/protocol/a2ui';
 import type { ReactNode } from 'react';
-import type { JsonSchema, SchemaDataOption, SchemaPath } from '../settings-form/index.js';
+import type { JsonSchema, SchemaBinding, SchemaBindingDetails, SchemaDataOption, SchemaPath } from '../settings-form/index.js';
 import type { CanvasCatalog, CanvasDocument, CanvasEdit, CanvasJsonObject, CanvasNode } from './core/index.js';
 
 export interface CanvasPageRevision {
@@ -71,6 +71,19 @@ export type CanvasSchemaFor = (input: {
   readonly node: CanvasNode; readonly path: SchemaPath; readonly schema: JsonSchema; readonly value: unknown;
 }) => JsonSchema | undefined;
 
+interface CanvasBindingAt {
+  readonly document: CanvasDocument; readonly node: CanvasNode; readonly path: SchemaPath; readonly binding: SchemaBinding;
+}
+
+/** Where a host keeps a binding's refresh, selector and arguments. The page itself stores only `{ path }`. */
+export interface CanvasBindingDetailsPort {
+  readonly read: (input: CanvasBindingAt) => SchemaBindingDetails | undefined;
+  /** Called after the settings are applied, once per binding the person changed. */
+  readonly write: (input: CanvasBindingAt & { readonly details: SchemaBindingDetails }) => void;
+  /** An object schema for this binding's details. Omit for plain refresh, selector and arguments. */
+  readonly schema?: (input: CanvasBindingAt) => JsonSchema | undefined;
+}
+
 export interface CanvasIncomingRevisionPort {
   /** Return a stable snapshot until the page's published revision changes. */
   readonly getSnapshot: (input: { readonly pageId: string }) => CanvasPageRevision | undefined;
@@ -87,6 +100,7 @@ export interface CanvasEditorPorts extends CanvasViewPorts {
   readonly newNodeId: () => string;
   readonly settings?: (props: CanvasSettingsProps) => ReactNode;
   readonly dataOptions?: CanvasDataOptions;
+  readonly bindingDetails?: CanvasBindingDetailsPort;
   readonly schemaFor?: CanvasSchemaFor;
   /** Called with the loaded draft and after every change to it. */
   readonly onDraftChange?: (input: { readonly pageId: string; readonly document: CanvasDocument }) => void;
