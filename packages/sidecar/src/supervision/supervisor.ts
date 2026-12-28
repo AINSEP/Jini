@@ -5,6 +5,7 @@
  * Construction is safe to import in tests because it does not invoke the host bootstrap.
  */
 import { recordFailureReference, type ErrorReporter } from '@jini-ai/core/errors/reporter';
+import type { MonitoringSymptomCounter } from '@jini-ai/core/contracts/observability-module';
 import { observed, orFallbackSync } from '@jini-ai/core/errors/idioms';
 import type { RespawnDecision, RespawnPolicy } from "./respawn-policy.js";
 
@@ -44,6 +45,7 @@ export interface DaemonSupervisorRequired {
 }
 export interface DaemonSupervisorOptions {
   reporter?: Pick<ErrorReporter, "record"> | undefined;
+  monitoring?: MonitoringSymptomCounter;
   onDemandCooldownMs?: number;
   quietRoutineLifecycle?: boolean;
   /** Normal exit codes that park until demand or manual restart, without charging the retry budget. */
@@ -251,7 +253,16 @@ function handleUnexpectedExit(context: SupervisorContext, code: number | null, s
     reportFailure(context, formatGiveUp({ decision, lastReason: classification.reason }), { decision });
     return;
   }
-  context.cancelRetry = deps.scheduler.schedule({ delayMs: decision.delayMs, run: () => { context.cancelRetry = undefined; attemptSpawn(context); } });
+  context.cancelRetry = deps.scheduler.schedule({ delayMs: decision.delayMs, run: () => {
+    context.cancelRetry = undefined;
+    // Count executed recovery attempts so a canceled retry does not count as a restart.
+    orFallbackSync({
+      work: () => context.options.monitoring?.increment({ symptom: "daemon.restart.unexpected" }),
+      fallback: undefined,
+      step: "Count automatic daemon restart",
+    });
+    attemptSpawn(context);
+  } });
 }
 
 function attemptSpawn(context: SupervisorContext): void {
