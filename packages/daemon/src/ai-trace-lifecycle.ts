@@ -21,7 +21,7 @@ import {
   type AiTraceSink,
 } from '@jini-ai/core/contracts/ai-trace';
 import type { FinishedOperation, ObservabilityPort, TraceIds } from '@jini-ai/core/contracts/observability';
-import type { RunProtocolEvent } from '@jini-ai/protocol';
+import type { RunProtocolEvent, RunStatus } from '@jini-ai/protocol';
 import { deriveRunErrorCode } from './run/core/result.js';
 import type { RunLifecycle } from './run-lifecycle.js';
 
@@ -162,6 +162,21 @@ function recordTraceEvent({ event, recorder }: { event: RunProtocolEvent; record
   if (event.kind === 'error') recorder?.observe({ type: 'error', message: event.payload.message, messageIsOutput: event.payload.messageIsOutput, code: event.payload.error?.code, requestId: event.payload.error?.requestId, failure: event.payload.failure });
 }
 
+/** Use only terminal facts from the recovered ledger; the old process already wrote its trace. */
+function finishInterruptedTrace({ run, sink, options }: { run: RunStatus; sink: AiTraceSink; options: AiTracingOptions }): void {
+  const { endedAt, failure } = run;
+  if (run.state !== 'failed' || failure?.code !== 'RUN_INTERRUPTED' || endedAt === undefined) return;
+  const recorder = createAiTraceRecorder({ runId: run.id, agentId: 'unknown', sink: {
+    capture: 'off',
+    keepsErrorText: sink.keepsErrorText === true,
+    record: (event) => {
+      // The original start row belongs to the previous process and must never be replaced.
+      if (event.kind === 'run_finished') sink.finishInterrupted?.(event);
+    },
+  } }, { ...options, capture: 'off', now: () => endedAt });
+  recorder.finish({ outcome: 'failed' }, { failure });
+}
+
 /**
  * Records the lifecycle's committed stream, including internal terminal transitions.
  * @param required - Existing lifecycle owner and vendor-neutral sink.
@@ -222,8 +237,18 @@ export function withAiTracing({ lifecycle, sink }: { lifecycle: RunLifecycle; si
       .catch(() => { recorders.delete(runId); });
   }
 
+  let recoveredTraces: Promise<void> | undefined;
+
   return {
     ...lifecycle,
+    async rehydrate(required, optional) {
+      await lifecycle.rehydrate(required, optional);
+      if (!sink.finishInterrupted) return;
+      recoveredTraces ??= lifecycle.list({}).then(runs => {
+        for (const run of runs) safely({ action: () => finishInterruptedTrace({ run, sink, options: recorderOptions }) });
+      }).catch(error => safely({ action: () => { throw error; } }));
+      await recoveredTraces;
+    },
     async start(required, optional = {}) {
       const result = await lifecycle.start(required, optional);
       // dispose() may run while the underlying start is pending; opening afterwards would leave a

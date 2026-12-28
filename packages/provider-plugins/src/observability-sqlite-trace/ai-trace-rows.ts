@@ -180,9 +180,9 @@ export function turnPayloadStatement({ payload, settings }: { payload: AiTracePa
   } });
 }
 
-function runFinish({ event, settings }: { event: AiTraceRunFinished; settings: AiTraceRowSettings }): Statement {
-  return upsert({ table: 'runs', conflictOn: RUN_KEY, row: {
-    ...settings.tags, trace_id: event.traceId, ended_at: whole(event.at), outcome: event.outcome,
+function runTerminalFields({ event, settings }: { event: AiTraceRunFinished; settings: AiTraceRowSettings }) {
+  return {
+    ended_at: whole(event.at), outcome: event.outcome,
     error_message: messageText({
       message: event.error?.message ?? null, isOutput: event.error?.messageIsOutput, label: 'run_error', settings,
     }),
@@ -190,6 +190,19 @@ function runFinish({ event, settings }: { event: AiTraceRunFinished; settings: A
       message: event.error?.message ?? null, isOutput: event.error?.messageIsOutput, label: 'run_error', settings,
     }),
     error_code: errorCode({ code: event.error?.code, settings }),
+  };
+}
+
+/** A recovery may only close an existing, open trace; missing starts and completed runs stay intact. */
+export function interruptedRunUpdate({ event, settings }: { event: AiTraceRunFinished; settings: AiTraceRowSettings }): Statement {
+  const statement = update({ table: 'runs', row: runTerminalFields({ event, settings }),
+    where: { ...settings.tags, trace_id: event.traceId } });
+  return { ...statement, sql: statement.sql + ' AND ended_at IS NULL' };
+}
+
+function runFinish({ event, settings }: { event: AiTraceRunFinished; settings: AiTraceRowSettings }): Statement {
+  return upsert({ table: 'runs', conflictOn: RUN_KEY, row: {
+    ...settings.tags, trace_id: event.traceId, ...runTerminalFields({ event, settings }),
     turns: event.totals.turns, tool_calls: event.totals.toolCalls, tool_errors: event.totals.toolErrors,
     input_tokens: event.totals.inputTokens, output_tokens: event.totals.outputTokens,
     // A fresh run policy cannot erase cost fields already written by another enabled writer.
