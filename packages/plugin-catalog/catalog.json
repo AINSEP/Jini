@@ -1889,9 +1889,10 @@
       "skills/observability-implementation/references/observability-principles.md": "sha256-580bb7ffbc034d75fc0a68feeb7c7c4964f975fae6690387568dcddb919f1ff6",
       "skills/observability-implementation/references/service-runbook-minimums.md": "sha256-4c7f15fb274037e20620cd97e1824f7a2781b78c1c3d751c4dca030bb26e5a13",
       "skills/observability-implementation/references/sre-golden-signals.md": "sha256-f2120d2c53e4dfc0287aade57167b6fa4b836c3ecb09983c03ac1de9956bd0d1",
-      "skills/operations/SKILL.md": "sha256-5b6f1d16d40f60c2eb408f38a0fd6db9aff18677e93dc9ebf4b2db6da3bbba6e",
+      "skills/operations/SKILL.md": "sha256-e4d8489b82a4419ae16276b29c50739c87189137b4289ebd23366919baf18382",
+      "skills/operations/references/support-handoff.md": "sha256-710cb0fef724c74961ba06f74690f09feedfd0aa183e81ed9fff3e72f1d158a8",
       "skills/role-devops/SKILL.md": "sha256-ef5a6a0162c3f61a1e0c8104d3e00100ecf06b5eb7021e784f2a7307c957e1c8",
-      "sources.json": "sha256-ea131dde17c9457a7f72cb39e2e45bce35f01e6aa941a30cdabdfefbe65fea73"
+      "sources.json": "sha256-939304cf2e3980a8227fe7fde97586055995fe5397656e08e604c2b0a1b60d7e"
     }
   },
   {
