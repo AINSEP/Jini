@@ -13,6 +13,9 @@
  * checked for a leftover `workspace:` range, `.map` files and compiled tests, and then `npm publish <tarball>
  * --access public --provenance` uploads it. Authentication is npm trusted publishing (the job's
  * GitHub OIDC token), so there is no token here; the workflow must already have built `dist/`.
+ * A package is uploaded as soon as npm has accepted what it depends on; a failed upload holds back
+ * only its dependents. npm takes minutes to show a new version, so the run waits for that once, at
+ * the end, for everything it uploaded.
  * When `GITHUB_STEP_SUMMARY` is set, the outcome per package is written to the job summary.
  *
  * Usage:
@@ -30,7 +33,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import semver from 'semver';
 import { assertJiniPackagePublicationAllowed, catalogPublicationDependencies, discoverJiniPackages, publicationDependencies, publishOrder, tarballFileName, type JiniPackageEntry } from './lib/pack-jini-packages.js';
-import { forEachLimited } from './lib/for-each-limited.js';
+import { forEachAfterDependencies } from './lib/for-each-after-dependencies.js';
 import { assertPackedExports } from './lib/packed-exports.js';
 import { assertCompatiblePeerRanges, assertDistributionPeersCurrent } from './lib/peer-range-compatibility.js';
 import { checkPluginReleaseConsistency } from './check-plugin-packages.js';
@@ -286,18 +289,20 @@ function preflight({ registry, order }: { registry: ReadonlyMap<string, JiniPack
 
 type Registry = ReadonlyMap<string, JiniPackageEntry>;
 
-/** Keep dependency barriers even across a filtered or already published intermediate package. */
-export function publicationLevels(registry: Registry, pending: readonly string[]): string[][] {
+/** The selected packages each selected package must follow, looking through any filtered or
+ * already published package in between. */
+export function uploadDependencies(registry: Registry, pending: readonly string[]): Map<string, string[]> {
   const selected = new Set(pending);
-  const levels: string[][] = [];
-  const depth = new Map<string, number>();
-  for (const name of publishOrder({ registry, names: pending })) {
-    const parents = publicationDependencies(registry, name);
-    const level = Math.max(0, ...parents.map(dep => depth.get(dep)!));
-    depth.set(name, level + 1);
-    if (selected.has(name)) (levels[level] ??= []).push(name);
-  }
-  return levels.filter(Boolean);
+  const reached = new Map<string, string[]>();
+  const reach = (name: string): string[] => {
+    const known = reached.get(name);
+    if (known) return known;
+    const found = [...new Set(publicationDependencies(registry, name)
+      .flatMap(dependency => (selected.has(dependency) ? [dependency] : reach(dependency))))];
+    reached.set(name, found);
+    return found;
+  };
+  return new Map(pending.map(name => [name, reach(name)]));
 }
 
 type Requirement = { name: string; range: string; pending: boolean };
@@ -366,23 +371,17 @@ function notShownAfterPublish(specifiers: readonly string[]): Error {
     + 'The publish itself went through, so a rerun is safe: versions already on npm are skipped.');
 }
 
-async function requireRegistryVersions(
-  requirements: readonly Requirement[], visible: Set<string>, { uploaded }: { uploaded: boolean },
-): Promise<void> {
-  const unique = new Map(requirements.map(requirement => [`${requirement.name}@${requirement.range}`, requirement.range]));
-  const unseen = [...unique].filter(([specifier]) => !visible.has(specifier));
-  for (const [specifier, range] of unseen) {
+async function requireExcludedVersions(requirements: readonly Requirement[]): Promise<void> {
+  const unique = [...new Map(requirements.map(requirement => [`${requirement.name}@${requirement.range}`, requirement.range]))];
+  for (const [specifier, range] of unique) {
     if (!semver.validRange(range)) throw new Error(`${specifier}: invalid packed dependency range`);
   }
-  const missing = await waitForRegistry(unseen, ([specifier, range]) => {
+  const missing = await waitForRegistry(unique, ([specifier, range]) => {
     const versions = npmView<string | string[]>({ specifier, fields: ['version'] }, { fresh: true });
-    const found = [versions].flat().some(version => typeof version === 'string' && semver.satisfies(version, range));
-    if (found) visible.add(specifier);
-    return found;
-  }, uploaded ? publishedWaitMs : excludedWaitMs);
+    return [versions].flat().some(version => typeof version === 'string' && semver.satisfies(version, range));
+  }, excludedWaitMs);
   if (missing.length === 0) return;
   const specifiers = missing.map(({ item: [specifier], registryError }) => missingName(specifier, registryError));
-  if (uploaded) throw notShownAfterPublish(specifiers);
   throw new Error(`${specifiers.join(', ')}: required publication is not visible in the registry; nothing was uploaded`);
 }
 
@@ -427,45 +426,95 @@ async function retryFailedPublish(
   }
 }
 
-/** Accept an existing version only if npm holds this exact archive. */
-async function confirmDuplicates(duplicates: readonly Upload[]): Promise<void> {
-  const missing = await waitForRegistry(duplicates, ({ name, version, tarball }) => {
-    const specifier = `${name}@${version}`;
-    const published = npmView<{ version?: string; 'dist.integrity'?: string }>(
-      { specifier, fields: ['version', 'dist.integrity'] }, { fresh: true },
-    );
-    if (published === undefined) return false;
-    const integrity = `sha512-${createHash('sha512').update(readFileSync(tarball)).digest('base64')}`;
-    if (published.version !== version || published['dist.integrity'] !== integrity) {
-      throw new Error(`${specifier}: duplicate publication does not match the release archive`);
-    }
-    return true;
-  }, publishedWaitMs);
-  if (missing.length > 0) throw notShownAfterPublish(missing.map(({ item, registryError }) => missingName(`${item.name}@${item.version}`, registryError)));
+/** An upload npm accepted, or refused because it already has that version. */
+type Accepted = Upload & { result: 'published' | 'duplicate' };
+
+/** @returns Whether npm shows the version yet.
+ * @throws If npm holds a different archive for a version it refused as a duplicate. */
+function isConfirmed({ name, version, tarball, result }: Accepted): boolean {
+  const specifier = `${name}@${version}`;
+  if (result === 'published') return npmView<string>({ specifier, fields: ['version'] }, { fresh: true }) === version;
+  const published = npmView<{ version?: string; 'dist.integrity'?: string }>(
+    { specifier, fields: ['version', 'dist.integrity'] }, { fresh: true },
+  );
+  if (published === undefined) return false;
+  const integrity = `sha512-${createHash('sha512').update(readFileSync(tarball)).digest('base64')}`;
+  if (published.version !== version || published['dist.integrity'] !== integrity) {
+    throw new DuplicateMismatchError(`${specifier}: duplicate publication does not match the release archive`);
+  }
+  return true;
 }
 
-async function uploadLevels(workspace: Registry, tarballs: ReadonlyMap<string, string>, rows: Array<[string, string]>) {
+class DuplicateMismatchError extends Error {}
+
+/** One wait for everything this run uploaded, under one shared deadline. Accepts an existing version
+ * only if npm holds this exact archive.
+ * @returns One line per problem; each upload's outcome is added to `rows`. */
+async function confirmUploads(accepted: readonly Accepted[], rows: Array<[string, string]>): Promise<string[]> {
+  const problems: string[] = [];
+  const settled = new Set<Accepted>();
+  const settle = (item: Accepted, outcome: string) => {
+    settled.add(item);
+    rows.push([`${item.name}@${item.version}`, outcome]);
+  };
+  let hidden: string[] = [];
+  try {
+    const missing = await waitForRegistry(accepted, item => {
+      try {
+        if (!isConfirmed(item)) return false;
+        settle(item, item.result === 'published' ? 'published' : 'skipped: matching version already on npm');
+      } catch (error) {
+        if (!(error instanceof DuplicateMismatchError)) throw error;
+        problems.push(error.message);
+        settle(item, 'failed: npm holds a different archive for this version');
+      }
+      return true;
+    }, publishedWaitMs);
+    hidden = missing.map(({ item, registryError }) => missingName(`${item.name}@${item.version}`, registryError));
+  } catch (error) {
+    problems.push(`Could not confirm the uploads: ${(error as Error).message}`);
+  }
+  if (hidden.length > 0) problems.push(notShownAfterPublish(hidden).message);
+  for (const item of accepted) {
+    if (!settled.has(item)) settle(item, 'not confirmed: npm accepted it but does not show it yet');
+  }
+  return problems;
+}
+
+async function uploadRelease(workspace: Registry, tarballs: ReadonlyMap<string, string>, rows: Array<[string, string]>) {
   const registry = registryWithPackedManifests(workspace, tarballs);
-  const requirements = new Map([...tarballs.keys()].map(name => [name, packageRequirements(registry, tarballs, name)]));
-  const visible = new Set<string>();
+  const names = [...tarballs.keys()];
   // Resolve excluded dependencies before any upload can leave a partial release.
-  await requireRegistryVersions([...requirements.values()].flat().filter(requirement => !requirement.pending), visible, { uploaded: false });
-  for (const level of publicationLevels(registry, [...tarballs.keys()])) {
-    await requireRegistryVersions(level.flatMap(name => requirements.get(name)!).filter(requirement => requirement.pending), visible, { uploaded: true });
-    const duplicates: Upload[] = [];
-    await forEachLimited(level, 4, async name => {
+  await requireExcludedVersions(names.flatMap(name => packageRequirements(registry, tarballs, name))
+    .filter(requirement => !requirement.pending));
+  const specifier = (name: string) => `${name}@${registry.get(name)!.pkg.version}`;
+  const accepted: Accepted[] = [];
+  const items = publishOrder({ registry, names }).filter(name => tarballs.has(name));
+  const { failures, held } = await forEachAfterDependencies(
+    { items, dependencies: uploadDependencies(registry, names), limit: 4 },
+    async name => {
       const version = registry.get(name)!.pkg.version!;
       const tarball = tarballs.get(name)!;
       const result = await retryFailedPublish(
         () => upload(name, version, tarball),
-        () => npmView<string>({ specifier: `${name}@${version}`, fields: ['version'] }, { fresh: true }) === version,
+        () => npmView<string>({ specifier: specifier(name), fields: ['version'] }, { fresh: true }) === version,
       );
-      if (result === 'published') rows.push([`${name}@${version}`, 'published']);
-      else duplicates.push({ name, version, tarball });
-    });
-    await confirmDuplicates(duplicates);
-    for (const { name, version } of duplicates) rows.push([`${name}@${version}`, 'skipped: matching version already on npm']);
+      accepted.push({ name, version, tarball, result });
+    },
+  );
+  const problems: string[] = [];
+  for (const [name, error] of failures) {
+    const { message } = error as Error;
+    problems.push(message.startsWith(specifier(name)) ? message : `${specifier(name)}: ${message}`);
+    rows.push([specifier(name), 'failed: upload']);
   }
+  for (const [name, needed] of held) {
+    const reason = `needs ${needed.map(specifier).join(', ')}, which was not uploaded`;
+    problems.push(`${specifier(name)}: held back, ${reason}`);
+    rows.push([specifier(name), `held back: ${reason}`]);
+  }
+  problems.push(...await confirmUploads(accepted, rows));
+  if (problems.length > 0) throw new Error(problems.join('\n'));
 }
 
 function stagePackages(registry: Registry, pending: readonly string[], destination: string) {
@@ -587,7 +636,7 @@ export async function main(): Promise<void> {
     if (argv.includes('--stage')) return stageRelease(registry, pending, argv);
     const options = argv.includes('--from-stage') ? { prepared: stageDirectory() } : {};
     const tarballs = await preparePluginRelease({ repoRoot, registry, pending }, options);
-    await uploadLevels(registry, tarballs, publicationRows);
+    await uploadRelease(registry, tarballs, publicationRows);
   } catch (error) {
     recordUnconfirmedPackages({ registry, pending: order, rows });
     rows.push(['Release', 'stopped before completion; see the step log']);
