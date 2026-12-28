@@ -50,7 +50,7 @@ export function MediaCard({ item, rowName = item.title, showTrashCountdown, hand
   item: MediaGridPage["media"][number];
   /** The title, numbered when another listed asset shares it; names this card's buttons. */
   rowName?: string; showTrashCountdown: boolean; handle: string | undefined; onExpand: () => void; menu: MediaCardMenuProps; t: (key: string) => string;
-} & Pick<MediaProps, "kit" | "deps">, _optional = {}) {
+} & Pick<MediaProps, "kit" | "deps">) {
   const { RowMenu, ServerLabel, ChromePlaybackNote } = kit;
   const { mediaTranslate } = deps;
   const preview = useMediaPreviewHook(item, t);
@@ -107,7 +107,7 @@ export function MediaCard({ item, rowName = item.title, showTrashCountdown, hand
 function MediaCardTitle({ item, rowName, isPhone, onOpenDetails, t, kit, mediaFileName }: {
   item: AdminMedia; rowName: string; isPhone: boolean; onOpenDetails: (item: AdminMedia) => void; t: (key: string) => string;
   mediaFileName: MediaProps["deps"]["mediaFileName"];
-} & Pick<MediaProps, "kit">, _optional = {}) {
+} & Pick<MediaProps, "kit">) {
   const { InfoTip, MiddleTruncate } = kit;
   const fileName = mediaFileName({ title: item.title, contentType: item.contentType });
   return (

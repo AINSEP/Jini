@@ -25,7 +25,7 @@ interface MenusProps {
   menuHref: (required: { slug: string }) => string;
 }
 
-export function Menus(props: MenusProps, _optional: Record<string, never> = {}) {
+export function Menus(props: MenusProps) {
   const { publishAction, newMenuHref, menuHref } = props;
   const { menus, error, pendingTrash, trashing, requestTrash, confirmTrash, cancelTrash, t, reload } = props.useMenusHook();
 

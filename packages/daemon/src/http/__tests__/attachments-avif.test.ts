@@ -19,8 +19,8 @@ async function harness(overrides: Partial<AttachmentsHttpDeps> = {}) {
   const root = await mkdtemp(resolve(tmpdir(), 'jini-avif-'));
   const store = await createDiskAttachmentStore({ uploadDirectory: root }, {});
   cleanups.push(async () => { await store.dispose(); await rm(root, { recursive: true, force: true }); });
-  const fetch = serveRoutes({ routes: attachmentUploadRoutes({ deps: { store, requireSameOrigin: false, ...overrides }, host: fakeDaemonRouteHost() }) });
-  const upload = (name: string, body: Uint8Array) => fetch(new Request(
+  const send = serveRoutes({ routes: attachmentUploadRoutes({ deps: { store, requireSameOrigin: false, ...overrides }, host: fakeDaemonRouteHost() }) });
+  const upload = (name: string, body: Uint8Array) => send(new Request(
     `http://127.0.0.1${ATTACHMENTS_ROUTE_PATH}?batch=${randomUUID()}&name=${encodeURIComponent(name)}`,
     { method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body },
   ));

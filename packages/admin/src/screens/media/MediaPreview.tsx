@@ -64,7 +64,7 @@ interface MediaPreviewProps {
  * so the interaction model doesn't change per asset type. Omitted entirely for `"unsupported"` —
  * that stage already renders a "Download original" link, and the lightbox would show nothing more
  * than the exact same placeholder, just bigger. */
-export function MediaPreview(props: MediaPreviewProps & Pick<MediaProps, "kit">, _optional = {}) {
+export function MediaPreview(props: MediaPreviewProps & Pick<MediaProps, "kit">) {
   const { kit } = props;
   const { EyeIcon } = kit;
   const { useMediaPreviewHook, t } = props;

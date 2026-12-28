@@ -73,7 +73,7 @@ export function PostsColumns({ posts, error, creating, createPost, rowMenuHandle
   Pick<PostsController, "error" | "creating" | "createPost" | "rowMenuHandleById" | "togglePostPublish" | "setPendingDelete"> & {
     posts: AdminPost[]; locale: string; t: (key: string) => string;
     sort: DataTableSortState; setSort: (next: DataTableSortState) => void;
-  }, _optional = {}) {
+  }) {
   return <>
       <div className="page-header">
         <div className="page-header-text">

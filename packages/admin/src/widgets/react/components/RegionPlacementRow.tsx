@@ -10,8 +10,7 @@ export function RegionPlacementRow(
     /** The widget's title, numbered when another placement shares it; names this row's controls. */
     rowName?: string; handle: string | undefined; widgetTypes: readonly WidgetTypeOption[]; t: Translate;
     toggleEnabled: (placementId: string) => void; moveUp: () => void; moveDown: () => void; remove: (placementId: string) => void;
-  },
-  _optional: Record<string, never> = {},
+  }
 ) {
   const rowName = distinctName ?? placement.widgetTitle ?? t("Untitled");
   return (
