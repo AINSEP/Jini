@@ -33,6 +33,18 @@ const HTTP_AUTH_SCHEME_RE = /\b(Bearer|Token|Basic)\s+([a-z0-9._~\-+/=:]{4,})/gi
 // The name part before the first `=` excludes `=`, so the match stays linear.
 const QUOTED_COOKIE_PAIRS_RE = /(cookie\\?["']?\s*[:=]\s*)(["'])(?!\[REDACTED)[^"'=\r\n]*=[^"'\r\n]*\2/gi;
 
+// A list with bare items (`token=[a, b]`), or any list under a plural name, holds a secret in every
+// item, so the whole list goes. Counts (`max_tokens`, `[1, 2]`) stay.
+const PLURAL_NAMES = String.raw`(?:passwords|passphrases|secrets|client_secrets|api[_-]?keys|access_tokens|refresh_tokens|(?<![_-])tokens)`;
+const SINGULAR_NAMES = String.raw`(?:password|passwd|passphrase|secret|api[_-]?key|access_token|refresh_token|auth_token|token)`;
+const LIST_OPEN = String.raw`(?:\\?["'])?\s{0,8}[:=]\s{0,8}\[`;
+const HOLDS_MORE_THAN_COUNTS = String.raw`(?![\s\d.,+-]*\])(?!\s*\[REDACTED)`;
+const SECRET_LIST_RES = [
+  String.raw`((?<![A-Za-z0-9])${SINGULAR_NAMES}${LIST_OPEN})${HOLDS_MORE_THAN_COUNTS}[^\[\]{}"'\r\n,]{0,512},[^\[\]{}"'\r\n]{1,4096}(?=\])`,
+  String.raw`((?<![A-Za-z0-9])${PLURAL_NAMES}${LIST_OPEN})${HOLDS_MORE_THAN_COUNTS}[^\[\]{}\r\n]{1,4096}(?=\])`,
+  String.raw`((?<![A-Za-z0-9])${PLURAL_NAMES}=)(?![\d.,+-]*(?![^\s&;]))[^\s,&;"'\[{]{1,512}(?:,[^\s,&;"']{1,512}){1,256}`,
+].map(source => new RegExp(source, "gi"));
+
 const REDACTED = "[REDACTED]";
 // This module reports one marker for every kind.
 const SHARED_MARKER_RE = /\[REDACTED:[a-z_0-9]+\]/g;
@@ -88,7 +100,8 @@ export function redactText({ text }: { text: string }, opts: RedactionOptions = 
   // the `Authorization: Bearer` prefix and stops at the space.
   // Lists, objects and cookie pairs under a secret name go first: the rules below would take only
   // their opening bracket and leave the later values readable.
-  const contained = redactSecrets({ input: text }, { containersOnly: true });
+  const listed = SECRET_LIST_RES.reduce((out, pattern) => out.replace(pattern, (_match, name) => `${name}${REDACTED}`), text);
+  const contained = redactSecrets({ input: listed }, { containersOnly: true });
   // The shared header and userinfo rules go next: they read custom auth headers and quoted Digest
   // parameters as written, before the looser rules below take only the first word of them.
   // Markers the text already carries keep their kind; only the ones added here become the plain one.
