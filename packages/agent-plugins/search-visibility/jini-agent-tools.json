@@ -371,6 +371,126 @@
           }
         }
       }
+    },
+    {
+      "name": "report_ai_citations",
+      "purpose": "Report which site pages answer engines cite and flag citation changes.",
+      "description": "Summarize observed citation URLs from answer engines, grouped by page and engine. Supply siteUrl, a dated current snapshot, and optionally an older baseline. Include a completed query with an empty sources array if no sources were cited. Report gains and losses only for queries observed on the same engine in both snapshots. No external requests.",
+      "effect": "read",
+      "module": "ai-citations.mjs",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "siteUrl": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048
+          },
+          "current": {
+            "type": "object",
+            "properties": {
+              "observedAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "observations": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 1000,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "engine": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 120
+                    },
+                    "query": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 1000
+                    },
+                    "sources": {
+                      "type": "array",
+                      "maxItems": 100,
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 2048
+                      }
+                    }
+                  },
+                  "required": [
+                    "engine",
+                    "query",
+                    "sources"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "observedAt",
+              "observations"
+            ],
+            "additionalProperties": false
+          },
+          "baseline": {
+            "type": "object",
+            "properties": {
+              "observedAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "observations": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 1000,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "engine": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 120
+                    },
+                    "query": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 1000
+                    },
+                    "sources": {
+                      "type": "array",
+                      "maxItems": 100,
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 2048
+                      }
+                    }
+                  },
+                  "required": [
+                    "engine",
+                    "query",
+                    "sources"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "observedAt",
+              "observations"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "siteUrl",
+          "current"
+        ],
+        "additionalProperties": false
+      }
     }
   ]
 }
