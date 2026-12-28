@@ -1,5 +1,5 @@
 import { malformed } from './errors.js';
-import { drop, scrubExif, trimmed, type Scrub } from './exif.js';
+import { assertExifBlocks, drop, nextExifBlock, trimmed, type ExifBlocks, type Scrub } from './exif.js';
 import { assertIccProfile } from './icc.js';
 
 const EXIF_FLAG = 0x08;
@@ -81,7 +81,7 @@ function sanitizedFlags(chunk: Buffer, hasExif: boolean): Buffer {
 
 interface WebpMetadata {
   canvas?: Dimensions;
-  exifSeen: boolean;
+  exif: ExifBlocks;
   hasExif: boolean;
   profile: boolean;
   animated: boolean;
@@ -92,11 +92,8 @@ interface WebpMetadata {
 
 function webpExif(data: Buffer, metadata: WebpMetadata, scrub: Scrub): Buffer | undefined {
   if (!metadata.canvas) return malformed();
-  // Readers use the first EXIF block, so a later one is only leftover metadata.
-  if (metadata.exifSeen) return drop(scrub, 'second EXIF block');
-  metadata.exifSeen = true;
-  const exif = scrubExif(data, scrub);
-  metadata.hasExif = exif !== undefined;
+  const exif = nextExifBlock(data, metadata.exif, scrub);
+  metadata.hasExif ||= exif !== undefined;
   return exif ? buildChunk('EXIF', exif) : undefined;
 }
 
@@ -175,7 +172,7 @@ export function stripWebp(input: Buffer, scrub: Scrub): Buffer {
   const bytes = riffBytes(input, scrub);
   const chunks: Buffer[] = [bytes.subarray(0, 12)];
   const metadata: WebpMetadata = {
-    exifSeen: false, hasExif: false, profile: false, animated: false, frames: 0, alphaChunk: false, picture: [],
+    exif: { count: 0, settled: false }, hasExif: false, profile: false, animated: false, frames: 0, alphaChunk: false, picture: [],
   };
   let count = 0;
   for (let start = 12; start < bytes.length;) {
@@ -186,6 +183,7 @@ export function stripWebp(input: Buffer, scrub: Scrub): Buffer {
     if (output) chunks.push(output);
     start = chunk.end;
   }
+  assertExifBlocks(metadata.exif);
   assertWebpPicture(metadata);
   assertWebpFlags(chunks[1], metadata);
   if (metadata.canvas) chunks[1] = sanitizedFlags(chunks[1]!, metadata.hasExif);

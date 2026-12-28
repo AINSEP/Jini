@@ -6,6 +6,7 @@ import {
   CAPTURE_EXIF_TAGS,
   findImageMetadataLeftovers,
   ImageMetadataScrubError,
+  type LosslessImageMetadataOptions,
   stripImageMetadataLosslessly,
 } from '../src/metadata/image.js';
 
@@ -295,7 +296,7 @@ it('reports malformed directory cycles, lying lengths and truncated payloads wit
   for (const bytes of [cycle.bytes, length.bytes, png, tiffFixture('II', Buffer.alloc(0)).bytes.subarray(0, 475)]) {
     await expect(stripImageMetadataLosslessly({ bytes })).rejects.toMatchObject({ code: 'invalid-image' });
   }
-  await expect(stripImageMetadataLosslessly({ bytes: new Uint8Array(32 * 1024 * 1024 + 1) }))
+  await expect(stripImageMetadataLosslessly({ bytes: new Uint8Array(256 * 1024 * 1024 + 1) }))
     .rejects.toMatchObject({ code: 'size-limit' });
 });
 
@@ -407,3 +408,96 @@ it('keeps capture fields on request, trims a second EXIF block and reports what 
   ]) expect(left).toContainEqual(item);
   expect(findImageMetadataLeftovers({ bytes: output }, options)).toEqual([]);
 });
+
+function exifSegment(data: Buffer): Buffer {
+  const marker = Buffer.from([0xff, 0xe1, 0, 0]);
+  marker.writeUInt16BE(data.length + 8, 2);
+  return Buffer.concat([marker, Buffer.from('Exif\0\0'), data]);
+}
+
+// Interoperability and GPS directories number their fields alike.
+function sharedNumbers() {
+  const bytes = Buffer.alloc(200);
+  const directory = (at: number, tags: [number, number, number, number][]) => {
+    bytes.writeUInt16LE(tags.length, at);
+    tags.forEach(([id, type, count, value], i) => {
+      const field = at + 2 + 12 * i;
+      bytes.writeUInt16LE(id, field);
+      bytes.writeUInt16LE(type, field + 2);
+      bytes.writeUInt32LE(count, field + 4);
+      bytes.writeUInt32LE(value, field + 8);
+    });
+  };
+  bytes.write('II');
+  bytes.writeUInt16LE(42, 2);
+  bytes.writeUInt32LE(8, 4);
+  directory(8, [[34853, 4, 1, 80], [40965, 4, 1, 40]]);
+  directory(40, [[1, 2, 8, 120]]);
+  directory(80, [[1, 2, 8, 140]]);
+  bytes.write('interop\0', 120);
+  bytes.write('where!!\0', 140);
+  return bytes;
+}
+
+it('retains a tag only in the directories that list it', async () => {
+  const jpeg = await image().jpeg().toBuffer();
+  const input = Buffer.concat([jpeg.subarray(0, 2), exifSegment(sharedNumbers()), jpeg.subarray(2)]);
+  const strip = async (allowedExifTags: NonNullable<LosslessImageMetadataOptions['allowedExifTags']>) =>
+    Buffer.from(await stripImageMetadataLosslessly({ bytes: input }, { allowedExifTags }));
+  const interop = await strip({ interop: [1] });
+  expect([interop.includes('interop'), interop.includes('where!!')]).toEqual([true, false]);
+  expect(findImageMetadataLeftovers({ bytes: interop }, { allowedExifTags: { interop: [1] } })).toEqual([]);
+  expect(findImageMetadataLeftovers({ bytes: input }, { allowedExifTags: { interop: [1] } }))
+    .toContainEqual({ kind: 'block', name: 'location' });
+  const gps = await strip({ gps: [1] });
+  expect([gps.includes('interop'), gps.includes('where!!')]).toEqual([false, true]);
+  const everywhere = await strip([1]);
+  expect([everywhere.includes('interop'), everywhere.includes('where!!')]).toEqual([true, true]);
+});
+
+const personal = {
+  IFD0: { Make: 'Camera-make', Artist: 'Owner-name' },
+  IFD2: { BodySerialNumber: 'Serial-4711' },
+  IFD3: { GPSLatitudeRef: 'N', GPSLatitude: '51/1 30/1 0/1', GPSAreaInformation: 'Home-street' },
+};
+
+it.each(['jpeg', 'png', 'webp'] as const)('saves a %s whose first of two EXIF blocks is unreadable', async format => {
+  const source = await image().withExif(personal).toFormat(format).toBuffer();
+  const exif = (await sharp(source).metadata()).exif!;
+  const block = exif.subarray(exif.toString('latin1', 0, 4) === 'Exif' ? 6 : 0);
+  // Orientation 6 and a pointer past the end of the block.
+  const broken = Buffer.from([73, 73, 42, 0, 8, 0, 0, 0, 2, 0, 18, 1, 3, 0, 1, 0, 0, 0, 6, 0, 0, 0,
+    105, 135, 4, 0, 1, 0, 0, 0, 255, 255, 0, 0, 0, 0, 0, 0]);
+  const unreadable = [Buffer.concat([broken, Buffer.from('Owner-name')]), Buffer.from('Home-street, not TIFF')];
+  for (const first of unreadable) {
+    let input: Buffer;
+    if (format === 'jpeg') {
+      input = Buffer.concat([source.subarray(0, 2), exifSegment(first), source.subarray(2)]);
+    } else if (format === 'png') {
+      input = Buffer.concat([source.subarray(0, 33), pngChunk('eXIf', first), source.subarray(33)]);
+    } else {
+      // The extended header must stay first.
+      input = Buffer.concat([source.subarray(0, 30), riffChunk('EXIF', first), source.subarray(30)]);
+      input.writeUInt32LE(input.length - 8, 4);
+    }
+    const output = Buffer.from(await stripImageMetadataLosslessly({ bytes: input }, { allowedExifTags: CAPTURE_EXIF_TAGS }));
+    for (const text of ['Owner-name', 'Serial-4711', 'Home-street']) expect(output.includes(text)).toBe(false);
+    expect((await sharp(output).metadata()).orientation ?? 1).toBe(first === unreadable[0] ? 6 : 1);
+    expect(findImageMetadataLeftovers({ bytes: output }, { allowedExifTags: CAPTURE_EXIF_TAGS })).toEqual([]);
+    expect(findImageMetadataLeftovers({ bytes: input })).toContainEqual({ kind: 'block', name: 'unreadable EXIF block' });
+  }
+});
+
+it('still refuses a file whose only EXIF block is unreadable', async () => {
+  const jpeg = await image().jpeg().toBuffer();
+  const input = Buffer.concat([jpeg.subarray(0, 2), exifSegment(Buffer.from('not TIFF')), jpeg.subarray(2)]);
+  await expect(stripImageMetadataLosslessly({ bytes: input })).rejects.toMatchObject({ code: 'invalid-image' });
+});
+
+it('cleans pictures larger than 32 MiB and 32 megapixels', async () => {
+  const jpeg = await image().jpeg().toBuffer();
+  const padded = Buffer.concat([jpeg, Buffer.alloc(33 * 1024 * 1024)]);
+  expect(Buffer.from(await stripImageMetadataLosslessly({ bytes: padded }))).toEqual(jpeg);
+  const large = await sharp({ create: { width: 6000, height: 6000, channels: 3, background: '#126789' } }).png().toBuffer();
+  expect((await stripImageMetadataLosslessly({ bytes: large })).byteLength).toBeGreaterThan(0);
+}, 60_000);

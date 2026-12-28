@@ -94,8 +94,9 @@ await prepareChatExecutionWrite({ deps, request, validateRuntimeSelection });
 
 **Provides**: `set`/`clear`/`resetNamespace` (chokepoint), `dedicatedSettingsWriters`,
 `COMMENTS_PROVIDER_*`, `writeFormDeliveryBindings`/`guardedBindingsRepo`, the `core.mail.provider` /
-`testMode` registrar, readers and writer, `prepareChatExecutionWrite`/`CHAT_EXECUTION_KEYS`, and the
-`SettingsToolDeps` type.
+`testMode` registrar, readers and writer, `prepareChatExecutionWrite`/`CHAT_EXECUTION_KEYS`, the
+`SettingsToolDeps` type, and `ensureChatExecutionPickSettings`. Call that registrar at boot so the
+admin's composer keeps every CLI's model and effort across reloads, not only the selected one's.
 
 **Visitor-tools management** (`visitor-tools-{contract,write,configure,service,registrations}.ts`):
 the host owns the visitor-tools policy contract and binds it once as a `VisitorToolsHostContract`

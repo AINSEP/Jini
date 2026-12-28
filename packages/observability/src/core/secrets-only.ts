@@ -361,6 +361,10 @@ function applyRedactionRules(
   for (const rule of rules) {
     if ("needs" in rule && rule.needs && lacks(rule.needs)) continue;
     const pattern = globalPattern(rule.pattern);
+    // Most rules find nothing in most strings, and a search costs far less than a replace that changes nothing.
+    pattern.lastIndex = 0;
+    if (!pattern.test(result)) continue;
+    pattern.lastIndex = 0;
     const mask = (...args: unknown[]): string => {
       redactions += 1;
       const match = args as readonly (string | undefined)[];
@@ -436,6 +440,11 @@ function isCredentialLiteral({ content }: { content: string }, _options = {}): b
 
 type CodeToken = Token | JSXToken;
 
+// Looked up once per token, so sets rather than patterns.
+const COMMENT_TYPES: ReadonlySet<string> = new Set(["SingleLineComment", "MultiLineComment", "HashbangComment"]);
+const TRIVIA_TYPES: ReadonlySet<string> = new Set([...COMMENT_TYPES, "WhiteSpace", "LineTerminatorSequence"]);
+const NAMED_LITERAL_TYPES: ReadonlySet<string> = new Set(["StringLiteral", "NoSubstitutionTemplate", "TemplateHead"]);
+
 function isFirstNamedCallArgument(
   { previous, separator, name }: {
     previous: readonly { type: string; value: string }[];
@@ -481,7 +490,7 @@ function codeTokenSpan(
     case "TemplateMiddle":
       return { start: 1, end: token.value.length - 2, literal: true };
   }
-  if (/^(SingleLineComment|MultiLineComment|HashbangComment)$/.test(token.type)) {
+  if (COMMENT_TYPES.has(token.type)) {
     return { start: 0, end: token.value.length, literal: false };
   }
   return undefined;
@@ -523,14 +532,18 @@ function decodeStaticLiteral({ content }: { content: string }, _options = {}): s
   });
 }
 
+/** `unmatched` holds strings no rule matched. Source repeats many strings, and the two tokenizer passes
+ * read the same ones, so each is searched once. A matched string is never held: its masking runs again. */
 function redactCodeTokenContent(
-  { content, literal, adjacentSecret, rules }: {
+  { content, literal, adjacentSecret, rules, unmatched }: {
     content: string; literal: boolean; adjacentSecret: boolean; rules: readonly (RedactionRule | BuiltInRule)[];
+    unmatched: Set<string>;
   },
   _options = {},
 ): SecretRedaction {
   if (!content) return { text: content, redactions: 0 };
-  const result = applyRedactionRules({ text: content, rules });
+  const result = unmatched.has(content) ? { text: content, redactions: 0 } : applyRedactionRules({ text: content, rules });
+  if (result.redactions === 0) unmatched.add(content);
   // Do not reclassify an existing replacement marker or count its bytes as another key.
   if (literal && result.redactions === 0 && !content.includes("[REDACTED:")) {
     return redactUnclassifiedLiteral({ content, adjacentSecret });
@@ -550,7 +563,7 @@ function rememberSignificantCodeToken(
   { previous, token }: { previous: { type: string; value: string }[]; token: CodeToken },
   _options = {},
 ): void {
-  if (/^(WhiteSpace|LineTerminatorSequence|SingleLineComment|MultiLineComment|HashbangComment)$/.test(token.type)) return;
+  if (TRIVIA_TYPES.has(token.type)) return;
   previous.push(token);
   if (previous.length > 4) previous.shift();
 }
@@ -559,8 +572,8 @@ function rememberSignificantCodeToken(
  * Regexes, references and interpolation syntax never reach it; nested literals do.
  * O(r*n) time and O(n) space for fixed strict rule count r and source length n. */
 function redactCodeLiterals(
-  { source, rules, tokens }: {
-    source: string; rules: readonly (RedactionRule | BuiltInRule)[]; tokens: Iterable<CodeToken>;
+  { source, rules, tokens, unmatched }: {
+    source: string; rules: readonly (RedactionRule | BuiltInRule)[]; tokens: Iterable<CodeToken>; unmatched: Set<string>;
   },
 ): SecretRedaction & { usedJsx: boolean } {
   const parts: string[] = [];
@@ -573,7 +586,7 @@ function redactCodeLiterals(
     const tokenStart = offset;
     offset += token.value.length;
     usedJsx ||= token.type === "JSXPunctuator";
-    const adjacentSecret = /^(StringLiteral|NoSubstitutionTemplate|TemplateHead)$/.test(token.type) &&
+    const adjacentSecret = NAMED_LITERAL_TYPES.has(token.type) &&
       hasSecretLiteralContext({ previous });
     rememberSignificantCodeToken({ previous, token });
     const span = codeTokenSpan({ token });
@@ -582,7 +595,7 @@ function redactCodeLiterals(
     const { start, end, literal } = span;
     const content = token.value.slice(start, end);
     const classified = literal ? decodeStaticLiteral({ content }) : content;
-    const result = redactCodeTokenContent({ content: classified, literal, adjacentSecret, rules });
+    const result = redactCodeTokenContent({ content: classified, literal, adjacentSecret, rules, unmatched });
     // Unchanged tokens are copied as part of one source slice, even across long stretches of code.
     if (result.redactions === 0) continue;
     parts.push(source.slice(copiedThrough, tokenStart + start), renderRedactedLiteral({ content, classified, result }));
@@ -598,12 +611,13 @@ function redactCode({ source, policy }: { source: string; policy: RedactionPolic
   // The flag covers both TS and TSX, whose angle syntax is ambiguous to a tokenizer:
   // JSX mode consumes <T>'key' as JSX text; JS mode consumes closing JSX tags as regexes.
   // Both library modes are needed; the second pass cannot re-count redacted literals.
-  const first = redactCodeLiterals({ source, rules, tokens: jsTokens(source, { jsx: true }) });
+  const unmatched = new Set<string>();
+  const first = redactCodeLiterals({ source, rules, unmatched, tokens: jsTokens(source, { jsx: true }) });
   // An unchanged script for which the first pass never entered JSX would tokenize the same way again.
   if (!first.usedJsx && first.redactions === 0 && !policy.additionalRules?.length) {
     return { text: first.text, redactions: 0 };
   }
-  const second = redactCodeLiterals({ source: first.text, rules, tokens: jsTokens(first.text) });
+  const second = redactCodeLiterals({ source: first.text, rules, unmatched, tokens: jsTokens(first.text) });
   return { text: second.text, redactions: first.redactions + second.redactions };
 }
 

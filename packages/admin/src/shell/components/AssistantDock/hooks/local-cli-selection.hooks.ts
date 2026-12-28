@@ -13,7 +13,54 @@ type LocalCliPickerState = {
   normalizationRef: React.MutableRefObject<{ key: string | null; selection: ChatPaneAgentSelection } | null>;
   persistRef: React.MutableRefObject<Parameters<typeof useExecutionConfig>[0]["persistWrite"]>;
   setLocalCliSelection: React.Dispatch<React.SetStateAction<ChatPaneAgentSelection>>;
+  localCliRef: React.MutableRefObject<ExecutionConfig["localCli"]>;
 };
+
+type AgentPick = { model: string | undefined; reasoning: string | undefined };
+
+function rememberedPick(
+  { localCli, agentId }: { localCli: ExecutionConfig["localCli"]; agentId: string },
+  _options: Record<string, never> = {},
+): AgentPick {
+  return { model: localCli.modelByAgentId?.[agentId], reasoning: localCli.reasoningByAgentId?.[agentId] };
+}
+
+/** Whether a switch carries no choice of its own: a bare id, or just the CLI's catalog defaults. */
+function namesOnlyAgent(
+  { incoming, agents, resolveChatPaneSelection }:
+    Pick<Parameters<typeof isSelectionNormalizationEcho>[0], "incoming" | "agents" | "resolveChatPaneSelection">,
+  _options: Record<string, never> = {},
+): boolean {
+  if (!incoming.model && !incoming.reasoning) return true;
+  if (!agents?.length) return false;
+  // Compared raw: resolving `incoming` too would turn an unlisted explicit model into the default.
+  const defaults = resolveChatPaneSelection({ agents, requested: { agentId: incoming.agentId } });
+  return incoming.model === defaults?.model && incoming.reasoning === defaults?.reasoning;
+}
+
+function restoreSelection(
+  { incoming, remembered }: { incoming: ChatPaneAgentSelection; remembered: AgentPick },
+  _options: Record<string, never> = {},
+): ChatPaneAgentSelection {
+  const model = remembered.model ?? incoming.model;
+  // The default effort belongs to the default model, so it does not travel with a remembered one.
+  const reasoning = remembered.reasoning ?? (remembered.model ? undefined : incoming.reasoning);
+  return { agentId: incoming.agentId, ...(model ? { model } : {}), ...(reasoning ? { reasoning } : {}) };
+}
+
+/** Clicking another CLI's row reports that CLI's DEFAULT model and effort (or the bare id while its
+ *  catalog is pending). Saving that would overwrite the pick remembered for it, so a switch that
+ *  names nothing but the CLI takes the remembered one. A switch naming its own values keeps them. */
+function withRememberedPick({ current, incoming, localCli, agents, resolveChatPaneSelection }:
+  Parameters<typeof isSelectionNormalizationEcho>[0] & { localCli: ExecutionConfig["localCli"] },
+  _options: Record<string, never> = {},
+): ChatPaneAgentSelection {
+  if (incoming.agentId === current.agentId) return incoming;
+  const remembered = rememberedPick({ localCli, agentId: incoming.agentId });
+  if (!remembered.model && !remembered.reasoning) return incoming;
+  if (!namesOnlyAgent({ incoming, agents, resolveChatPaneSelection })) return incoming;
+  return restoreSelection({ incoming, remembered });
+}
 
 /** Serialize ledger writes so a rollback never restores a pick that failed to save. */
 function queueLocalCliWrite({ write, state, savedSelection, setExecutionConfig }: {
@@ -25,7 +72,6 @@ function queueLocalCliWrite({ write, state, savedSelection, setExecutionConfig }
   const { pendingWrite, persistRef, touchedRef, setLocalCliSelection, localCliSelectionRef } = state;
   function finish(saved: boolean, previous: ExecutionConfig) {
     const committed = saved ? write.next.localCli : previous.localCli;
-    // An older save's completion cannot unlock a newer, unsaved pick.
     if (pendingWrite.current === pending) {
       pendingWrite.current = null;
       touchedRef.current = false;
@@ -73,9 +119,12 @@ function applyLocalCliPickerChange(
     return;
   }
   normalizationRef.current = null;
-  localCliSelectionRef.current = selection;
-  setLocalCliSelection(selection);
-  const write = applyChange({ setExecutionConfig, change: (previous) => withSelection({ previous, selection }) });
+  const picked = withRememberedPick({
+    current: localCliSelectionRef.current, incoming: selection, localCli: state.localCliRef.current, agents: readAgentsSnapshot(), resolveChatPaneSelection,
+  });
+  localCliSelectionRef.current = picked;
+  setLocalCliSelection(picked);
+  const write = applyChange({ setExecutionConfig, change: (previous) => withSelection({ previous, selection: picked }) });
   if (write) {
     touchedRef.current = true;
     queueLocalCliWrite({ write, state, savedSelection, setExecutionConfig });
@@ -87,9 +136,7 @@ export interface UseLocalCliSelection {
    *  `<ChatPane selection={...}>` (see {@link AssistantDock}'s JSX). */
   localCliSelection: ChatPaneAgentSelection;
   handleLocalCliSelectionChange: (selection: ChatPaneAgentSelection) => void;
-  /** Selection at dispatch time, including a pending local pick.
-   * The previous picker read the saved selection at dispatch time, preserving a pending/failed local pick.
-   * A pending choice stays visible during the write. A failure now restores the last saved choice. */
+  /** Selection at dispatch time, including a pending local pick. */
   readLocalCliSelectionForSend?: (config: ExecutionConfig) => ChatPaneAgentSelection;
 }
 
@@ -164,9 +211,7 @@ export function useLocalCliSelection(
    * `touchedRef` stops a ledger GET from silently overwriting a selection the operator already
    * picked with their own hand: the load and a fast pick have no ordering guarantee. Previously
    * `hydratedRef` also blocked every later ledger read. Refreshes must now synchronize saved picks,
-   * so only a pending save stays protected. A successful save unlocks external sync, as before.
-   * The latest failed save also unlocks sync after restoring the last committed pick.
-   * The promise identity now provides the guard that previously used `pickGeneration`.
+   * so only a pending save stays protected. The latest save settling unlocks external sync.
    */
   const touchedRef = useRef(false);
   const pendingWrite = useRef<Promise<ExecutionConfig["localCli"]> | null>(null);
@@ -174,6 +219,8 @@ export function useLocalCliSelection(
   const normalizationRef = useRef<{ key: string | null; selection: ChatPaneAgentSelection } | null>(null);
   const persistRef = useRef(persistWrite);
   persistRef.current = persistWrite;
+  const localCliRef = useRef(executionConfig.localCli);
+  localCliRef.current = executionConfig.localCli;
 
   const readLocalCliSelectionForSend = useCallback((config: ExecutionConfig) => {
     if (touchedRef.current) return localCliSelectionRef.current;
@@ -203,7 +250,7 @@ export function useLocalCliSelection(
    */
   const handleLocalCliSelectionChange = useCallback((selection: ChatPaneAgentSelection) => {
     applyLocalCliPickerChange({
-      selection, state: { localCliSelectionRef, touchedRef, pendingWrite, syncedSelection, normalizationRef, persistRef, setLocalCliSelection }, savedSelection, setExecutionConfig, readAgentsSnapshot, resolveChatPaneSelection, withSelection, applyChange,
+      selection, state: { localCliSelectionRef, touchedRef, pendingWrite, syncedSelection, normalizationRef, persistRef, setLocalCliSelection, localCliRef }, savedSelection, setExecutionConfig, readAgentsSnapshot, resolveChatPaneSelection, withSelection, applyChange,
     });
   }, [savedSelection, setExecutionConfig, readAgentsSnapshot, resolveChatPaneSelection, withSelection, applyChange]);
 

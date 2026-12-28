@@ -2,7 +2,7 @@ import { cssSizeError, fontSizeError, resolveThemePackageLimits, totalFontSizeEr
 import { convert } from '@asamuzakjp/css-color';
 import { accentInk, isAccent, type AppearanceSettings, type FontChoice, type TokenOverrides } from './appearance.js';
 import { maxThemeCssBytes, normalizeSelector, splitThemeCss, stripCssComments, themeCssText, utf8Bytes, validateThemeCss, type ThemeCssOptions } from './css.js';
-import { requiredTokens } from './contract.js';
+import { themeTokens } from './contract.js';
 import { backdropSchemes, imageProblem, type ThemeBackdrop, type ThemeLayout } from './images.js';
 import { fail, isWoff2, readManifest, swatchKeys,
   type PackageManifest, type PackageResult, type Preview, type Scheme, type Swatch, type ThemeFont } from './manifest.js';
@@ -198,7 +198,8 @@ function checkedCss(input: unknown, options: ThemeCssOptions): PackageResult<str
   const css = themeCssText(input)!;
   const blocks = readThemeTokens(css, options);
   if (!blocks.dark.size) return fail('theme.css needs a :root[data-color-scheme="dark"] block, so the theme also works in dark mode.');
-  const missing = requiredTokens.filter(name => !blocks.root.has(name) && !(blocks.light.has(name) && blocks.dark.has(name)));
+  const required = (options.tokenContract ?? themeTokens).filter(token => token.required).map(token => token.name);
+  const missing = required.filter(name => !blocks.root.has(name) && !(blocks.light.has(name) && blocks.dark.has(name)));
   if (missing.length) return fail('Set each required token in :root or in both scheme blocks. Missing: ' + missing.join(', ') + '.');
   return { ok: true, value: css };
 }

@@ -1,5 +1,5 @@
 import { recordedToolIncident, ReportedToolError } from './core/tool-incident.js';
-import { APPROVAL_WAIT_TIMEOUT_MS, type SurfaceEmitter, type Principal, type RunRef, type ToolDescriptor, type ToolRegistry, type ToolExecutionOptions, ToolInputError, toolDiscoveryMetadata, type ApprovalCardReceipt } from '@jini-ai/core';
+import { APPROVAL_WAIT_TIMEOUT_MS, type SurfaceEmitter, type Principal, type RunRef, type ToolDescriptor, type ToolRegistry, type ToolExecutionOptions, ToolInputError, type ApprovalCardReceipt, toolDiscoveryMetadata } from '@jini-ai/core';
 import type { CreateToolExecutorOptions, ToolExecutionResult, ExecutorExecute, AdmittedCall, NestedReadScope } from './tool-executor-types.js';
 import { NestedToolPermissionRefusal, settledPermissionRefusal } from './tool-permission-refusal.js';
 import type { createExecutionTerminal, createExecutionSettleOutput, createExecutionFailureResult } from './tool-executor-output.js';

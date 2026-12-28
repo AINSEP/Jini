@@ -1,7 +1,6 @@
 import { createLabCatalog, type Catalog } from '@jini-ai/protocol/a2ui';
-import type { z } from 'zod/v3';
-import { zodToJsonSchema } from 'zod-to-json-schema';
 import type { CanvasCatalog, CanvasChildSlot } from './document.js';
+import { propsJsonSchema, type CanvasZodSchema } from './json-schema.js';
 
 interface ComponentMetadata {
   readonly id: string;
@@ -11,7 +10,7 @@ interface ComponentMetadata {
 }
 
 export interface CanvasComponentManifest extends ComponentMetadata {
-  readonly propsSchema: z.ZodTypeAny;
+  readonly propsSchema: CanvasZodSchema;
 }
 
 export type CanvasCatalogBuilder = (
@@ -24,7 +23,7 @@ export interface CanvasCatalogSearchHit extends ComponentMetadata {
 }
 
 export interface CanvasCatalogDescription extends ComponentMetadata {
-  readonly propsSchema: ReturnType<typeof zodToJsonSchema>;
+  readonly propsSchema: Readonly<Record<string, unknown>>;
 }
 
 /** Fits the daemon's injected ComponentCatalogQuery without depending on the daemon or browser. */
@@ -79,8 +78,8 @@ function catalogQuery(runtime: Catalog, entries: ReadonlyMap<string, ComponentMe
       const entry = entries.get(id);
       const spec = runtime.components.get(id);
       if (!entry || !spec) return null;
-      // Both the protocol base and host manifests supply Zod v3 schemas to the injected builder.
-      return { ...entry, propsSchema: zodToJsonSchema(spec.propsSchema as z.ZodTypeAny) };
+      // The protocol base supplies Zod 3 schemas; host manifests may supply either major to the injected builder.
+      return { ...entry, propsSchema: propsJsonSchema({ schema: spec.propsSchema }) };
     },
   };
 }

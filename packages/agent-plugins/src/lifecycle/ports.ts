@@ -41,13 +41,20 @@ export interface AgentPluginOutboundGuardPort {
    * adapter that pins DNS at connection time is responsible for preventing DNS rebinding. */
   assertAllowed(required: { readonly url: string }): Promise<void>;
 }
+/** Admits one publisher identity, then publishes it by running `run`. */
+export type AgentPluginIdentityAdmission = <T>(required: { id: string; localId: string; run: () => Promise<T> }, optional?: Record<string, never>) => Promise<T>;
+
 export interface AgentPluginLifecyclePorts {
   /** Revoke live approval leases under the same lock as uninstall. */
   readonly approvalScopes?: { revoke(required: { pluginId: string; workspaceId: string }): void } | undefined;
   /** Observe a real activation transition after the serialized durable write. No config is exposed. */
   readonly onActivationChanged?: ((required: { pluginId: string; workspaceId: string; enabled: boolean; actor: string }, optional: Record<string, never>) => void) | undefined;
   /** Optional host admission serializes cross-kind identity checking and publication. */
-  readonly identityAdmission?: (<T>(required: { id: string; localId: string; run: () => Promise<T> }, optional?: Record<string, never>) => Promise<T>) | undefined;
+  readonly identityAdmission?: AgentPluginIdentityAdmission | undefined;
+  /** Optional batched form of `identityAdmission`, used by a batched install and bundled seeding so
+   * the host reads its installed identities once per batch. `admit` takes the place of
+   * `identityAdmission` inside `run`; the host holds its identity lock until `run` settles. */
+  readonly identityAdmissionBatch?: (<T>(required: { run: (admit: AgentPluginIdentityAdmission) => Promise<T> }, optional?: Record<string, never>) => Promise<T>) | undefined;
   /** Identity warnings include pluginId so the host can deduplicate repeated package indexes. */
   readonly onEvent?: ((required: { readonly event: string; readonly message: string; readonly pluginId?: string }) => void) | undefined;
   /** The host owns tool names and supports explicit skill/file pointers as well as default instructions. */
@@ -91,5 +98,5 @@ export interface AgentPluginLifecyclePorts {
 }
 
 /** Application policy/effects are required; observers and metadata translators are optional. */
-export type AgentPluginLifecycleRequired = Omit<AgentPluginLifecyclePorts, 'approvalScopes' | 'onActivationChanged' | 'onEvent' | 'readServerMetadata' | 'legacyMcpAliases' | 'legacyIdentity' | 'migrateBeforeSeed' | 'formatBundledUninstallRecovery' | 'identityAdmission' | 'includeLoginProxyServers'>;
-export type AgentPluginLifecycleOptional = Pick<AgentPluginLifecyclePorts, 'approvalScopes' | 'onActivationChanged' | 'onEvent' | 'readServerMetadata' | 'legacyMcpAliases' | 'legacyIdentity' | 'migrateBeforeSeed' | 'formatBundledUninstallRecovery' | 'identityAdmission' | 'includeLoginProxyServers'>;
+export type AgentPluginLifecycleRequired = Omit<AgentPluginLifecyclePorts, 'approvalScopes' | 'onActivationChanged' | 'onEvent' | 'readServerMetadata' | 'legacyMcpAliases' | 'legacyIdentity' | 'migrateBeforeSeed' | 'formatBundledUninstallRecovery' | 'identityAdmission' | 'identityAdmissionBatch' | 'includeLoginProxyServers'>;
+export type AgentPluginLifecycleOptional = Pick<AgentPluginLifecyclePorts, 'approvalScopes' | 'onActivationChanged' | 'onEvent' | 'readServerMetadata' | 'legacyMcpAliases' | 'legacyIdentity' | 'migrateBeforeSeed' | 'formatBundledUninstallRecovery' | 'identityAdmission' | 'identityAdmissionBatch' | 'includeLoginProxyServers'>;

@@ -1,6 +1,6 @@
 import { Buffer } from "node:buffer";
 import {
-  appendFileSync, closeSync, fstatSync, mkdirSync, openSync, readSync, readdirSync, renameSync, unlinkSync,
+  appendFileSync, closeSync, existsSync, fstatSync, mkdirSync, openSync, readSync, readdirSync, renameSync, unlinkSync,
 } from "node:fs";
 import { appendFile, mkdir, open } from "node:fs/promises";
 import { basename, dirname, resolve } from "node:path";
@@ -10,10 +10,14 @@ import type { IngressReceipt } from "./renderer-fault.js";
 import { installConsoleTee, type InstallConsoleTeeOptional } from "./console-tee.js";
 import {
   createLogBufferCapture, cutToFit, encodeLogEntry, fitLogEntry, logMetadataOf, redactLogInput, redactLogText, validateLogLimit,
-  type EncodedLogEntry, type FittedLogRecord, type LogBuffer, type LogBufferOptions, type LogEntry,
+  type EncodedLogEntry, type FittedLogRecord, type LogBuffer, type LogBufferOptions, type LogEntry, type LogRedactor,
 } from "./log-buffer.js";
 
-export { createLogBuffer, type LogBuffer, type LogBufferOptions, type LogEntry, type LogInput } from "./log-buffer.js";
+export {
+  createLogBuffer, type DecodedLogLine, type LogBuffer, type LogBufferOptions, type LogDecoder, type LogEntry, type LogInput,
+  type LogRedactor, type SubscribableLogBuffer,
+} from "./log-buffer.js";
+export { readStructuredLogRecord } from "./structured-log-record.js";
 
 const DEFAULT_MAX_BYTES = 5_000_000;
 const DEFAULT_KEEP_FILES = 3;
@@ -26,6 +30,8 @@ export interface LogFileOptions {
   readonly maxBytes?: number;
   /** Number of files including the active file. Defaults to 3. */
   readonly keepFiles?: number;
+  /** Replaces the default masking of a record's time, source, message and ids. */
+  readonly redact?: LogRedactor;
 }
 
 /** Host values kept beside a record, for example an incident's own identifiers. */
@@ -100,8 +106,9 @@ function prepareLog(filePath: string, keepFiles: number): { size: number; partia
 
 function createLogFileCapture(
   { filePath }: { filePath: string },
-  { maxBytes = DEFAULT_MAX_BYTES, keepFiles = DEFAULT_KEEP_FILES }: LogFileOptions = {},
+  { maxBytes = DEFAULT_MAX_BYTES, keepFiles = DEFAULT_KEEP_FILES, redact }: LogFileOptions = {},
 ) {
+  const mask = redact ? (text: string) => redact({ text }) : redactLogText;
   validateLogLimit("maxBytes", maxBytes);
   validateLogLimit("keepFiles", keepFiles);
   const activePath = resolve(filePath);
@@ -136,7 +143,7 @@ function createLogFileCapture(
 
   const writeEntry = (record: LogEntry & { readonly fields?: unknown }) => writeFitted(fitLogEntry(record, maxBytes));
   const sink: LogFileSink = {
-    write: ({ entry, fields }) => writeEntry(redactedEntry(entry, fields)),
+    write: ({ entry, fields }) => writeEntry(redactedEntry(entry, fields, mask)),
     isHealthy: () => healthy,
     cutCount: () => cuts,
   };
@@ -158,8 +165,13 @@ export function createRotatingLogFileSink(required: { filePath: string }, option
   return createLogFileCapture(required, options).sink;
 }
 
-function redactedRecord(entry: LogEntry): LogEntry {
-  return { seq: entry.seq, at: redactLogText(entry.at), ...redactLogInput(entry) };
+function redactedRecord(entry: LogEntry, mask: (text: string) => string = redactLogText): LogEntry {
+  const { event, errorCode } = entry;
+  return {
+    seq: entry.seq, at: mask(entry.at), ...redactLogInput(entry, mask),
+    ...(event === undefined ? {} : { event: mask(event) }),
+    ...(errorCode === undefined ? {} : { errorCode: errorCode === null ? null : mask(errorCode) }),
+  };
 }
 
 /** Field names count as labels, so a value under `password` is masked whatever its shape.
@@ -168,8 +180,8 @@ function redactedFields(fields: LogFields | undefined): object {
   return fields === undefined ? {} : { fields: redactValue({ value: fields }) };
 }
 
-function redactedEntry(entry: LogEntry, fields?: LogFields): LogEntry & { readonly fields?: unknown } {
-  return { ...redactedRecord(entry), ...redactedFields(fields) };
+function redactedEntry(entry: LogEntry, fields: LogFields | undefined, mask: (text: string) => string): LogEntry & { readonly fields?: unknown } {
+  return { ...redactedRecord(entry, mask), ...redactedFields(fields) };
 }
 
 export interface TextLogSink {
@@ -362,6 +374,18 @@ export function readLogFileTail(
   return lines.reverse();
 }
 
+/** The newest whole records of the active log and its archives, oldest first. Null when no log file
+ * exists, so a reader can tell "nothing recorded" from "no lines". Lines that are not records are
+ * skipped. The limits are those of {@link readLogFileTail}, except 2,000 lines by default. */
+export function readLogFileEntries(
+  { filePath }: { filePath: string },
+  { maxLines = 2_000, keepFiles = DEFAULT_KEEP_FILES, maxBytes = DEFAULT_MAX_BYTES }: { maxLines?: number; keepFiles?: number; maxBytes?: number } = {},
+): LogEntry[] | null {
+  const exists = Array.from({ length: keepFiles }, (_, age) => logPath(filePath, age)).some(path => existsSync(path));
+  if (!exists) return null;
+  return readLogFileIncidents({ filePath }, { maxLines, keepFiles, maxBytes }).incidents;
+}
+
 /** A record read back from an incident or JSON log file. `fields` are the host's own values. */
 export type LogIncident = LogEntry & IncidentLogMetadata & { readonly fields?: LogFields };
 
@@ -409,6 +433,7 @@ export function installConsoleLogFile(
 ): { buffer: LogBuffer; file: LogFileSink; uninstall: () => void } {
   const memory = createLogBufferCapture(buffer);
   const disk = createLogFileCapture(required, file);
+  const mask = buffer?.redact ?? (({ text }: { text: string }) => redactLogText(text));
   const untee = installConsoleTee({
     buffer: {
       append(input) {
@@ -418,8 +443,8 @@ export function installConsoleLogFile(
   }, {
     ...(target === undefined ? {} : { target }),
     ...(correlate === undefined ? {} : { correlate }),
-    source: redactLogText(source),
-    redact: ({ text }) => redactLogText(text),
+    source: mask({ text: source }),
+    redact: ({ text }) => mask({ text }),
   });
   let installed = true;
   return {

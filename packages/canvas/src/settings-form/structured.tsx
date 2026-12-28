@@ -1,5 +1,6 @@
 import { useRef, type ReactNode } from 'react';
 import type { ControlProps, FieldProps } from './context.js';
+import { ExtraKeys } from './extra-keys.js';
 import { isRecord, readShape, type SchemaShape } from './schema-shape.js';
 import type { JsonSchema, SchemaTranslate } from './types.js';
 
@@ -30,6 +31,8 @@ export function ObjectControl({ Field, field, shape, translate }: ControlProps):
   if (field.value === null) return null;
   return <>
     <ObjectFields Field={Field} field={field} schema={shape.schema} />
+    <ExtraKeys Field={Field} field={field} schema={shape.schema}
+      label={translate('Other properties of {field}').replace('{field}', field.label)} />
     {!field.required && field.value !== undefined && <button type="button"
       aria-label={translate('Clear {field}').replace('{field}', field.label)}
       onClick={() => field.onChange(undefined, { path: field.path })}>{translate('Clear')}</button>}
@@ -46,10 +49,10 @@ function useRowKeys(length: number) {
 }
 
 const BLANK: Readonly<Record<SchemaShape['kind'], unknown>> = {
-  text: '', number: 0, boolean: false, choice: undefined, list: [], object: {}, json: null,
+  text: '', number: 0, mixed: '', boolean: false, choice: undefined, list: [], map: {}, object: {}, json: null,
 };
 
-function newRow(shape: SchemaShape): unknown {
+export function newRow(shape: SchemaShape): unknown {
   const fallback = shape.schema['default'];
   if (fallback !== undefined) return fallback;
   if (shape.nullable) return null;

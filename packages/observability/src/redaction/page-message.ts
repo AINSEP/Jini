@@ -13,7 +13,9 @@ export function redactPageMessage({ text, limit }: { text: string; limit: number
   // Backslash escapes consume the next character, including a line break.
   // Without a closing quote the entire remaining input belongs to the value.
   const quoted = /(?<open>["'\x60])(?:\\[\s\S]|(?!\k<open>)[^\\])*(?:\k<open>|\\?$)/.source;
-  const location = /(?:(?<![\w+.-])[\w+.-]+:\/\/|(?:data|blob|file|mailto):|[a-z]:[\\/]|\\\\|\/)/.source;
+  // Development and socket addresses also appear without slashes. A space or closing punctuation after
+  // the colon is prose or a field name (`exp: 1700000000`), not an address.
+  const location = /(?:(?<![\w+.-])[\w+.-]+:\/\/|(?:data|blob|file|mailto):|(?:exp|wss):(?![\s"'\x60),.;\]}]|$)|[a-z]:[\\/]|\\\\|\/)/.source;
   const label = /(?<![\w.-])(?:[\w.-]*?(?:password|passwd|pwd|secret|token|credentials?|key|signature|passphrase|auth)|sig|session_?id)/.source;
   // JS whitespace already covers tab through carriage return.
   const gap = /[\s\x00-\x08\x0e-\x1f\x7f-\x9f]/.source;

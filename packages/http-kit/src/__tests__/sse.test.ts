@@ -260,6 +260,55 @@ describe('@jini-ai/http-kit — sse — createSseChannel', () => {
     });
   });
 
+  describe('large backlog', () => {
+    const writtenCursors = (res: ReturnType<typeof makeRes>) =>
+      res.write.mock.calls.map(([chunk]) => chunk.slice('id: '.length, chunk.indexOf('\n')));
+
+    it('keeps order across repeated backpressure with events added mid-drain, without shifting the queue', () => {
+      const res = makeRes();
+      let budget = 0;
+      res.write.mockImplementation(() => --budget > 0);
+      const channel = createSseChannel<TestEvent>({ res: asResponse(res) }, { maxQueuedEvents: 20_000 });
+      for (let i = 0; i < 10_000; i += 1) channel.enqueue({ event: event(String(i)) });
+      // `vi.spyOn` itself uses arrays, so the built-in is wrapped by hand.
+      const shift = Array.prototype.shift;
+      let backlogShifts = 0;
+      Array.prototype.shift = function (this: unknown[]) {
+        if (this.length > 1_000) backlogShifts += 1;
+        return shift.call(this);
+      };
+      let next = 10_000;
+      try {
+        budget = 3;
+        channel.open();
+        while (res.write.mock.calls.length < next) {
+          if (next < 10_500) channel.enqueue({ event: event(String(next++)) });
+          budget = 700;
+          res.emitDrain();
+        }
+      } finally {
+        Array.prototype.shift = shift;
+      }
+      expect(backlogShifts).toBe(0);
+      expect(writtenCursors(res)).toEqual(Array.from({ length: next }, (_, i) => String(i)));
+    });
+
+    it('counts only unwritten events against maxQueuedEvents', () => {
+      const res = makeRes();
+      res.write.mockReturnValue(false);
+      const channel = createSseChannel<TestEvent>({ res: asResponse(res) }, { maxQueuedEvents: 5 });
+      for (let i = 0; i < 5; i += 1) channel.enqueue({ event: event(String(i)) });
+      channel.open(); // writes 0, leaving four pending
+      res.emitDrain(); // writes 1, leaving three pending
+      channel.enqueue({ event: event('5') });
+      channel.enqueue({ event: event('6') });
+      expect(channel.isClosed()).toBe(false);
+      channel.enqueue({ event: event('7') });
+      expect(channel.isClosed()).toBe(true);
+      expect(writtenCursors(res)).toEqual(['0', '1']);
+    });
+  });
+
   describe('overflow (SEC-006)', () => {
     it('ends the channel once the queue exceeds maxQueuedEvents, without writing the excess', () => {
       const res = makeRes();

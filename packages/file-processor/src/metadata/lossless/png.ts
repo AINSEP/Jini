@@ -1,11 +1,13 @@
 import { crc32 } from 'node:zlib';
 import { malformed } from './errors.js';
-import { drop, scrubExif, trimmed, type Scrub } from './exif.js';
+import { assertExifBlocks, drop, nextExifBlock, trimmed, type ExifBlocks, type Scrub } from './exif.js';
 
 const renderingChunks = [
   'IHDR', 'PLTE', 'IDAT', 'IEND', 'tRNS', 'bKGD', 'sBIT', 'pHYs', 'sCAL',
   'cHRM', 'gAMA', 'iCCP', 'sRGB', 'cICP', 'mDCV', 'cLLI', 'acTL', 'fcTL', 'fdAT',
 ] as const;
+
+const MAX_CHUNKS = 524_288;
 
 function pngChunk(bytes: Buffer, start: number) {
   if (start + 12 > bytes.length) return malformed();
@@ -27,8 +29,8 @@ function buildChunk(type: string, data: Buffer): Buffer {
   return chunk;
 }
 
-function pngExif(data: Buffer, scrub: Scrub): Buffer | undefined {
-  const orientation = scrubExif(data, scrub);
+function pngExif(data: Buffer, blocks: ExifBlocks, scrub: Scrub): Buffer | undefined {
+  const orientation = nextExifBlock(data, blocks, scrub);
   return orientation ? buildChunk('eXIf', orientation) : undefined;
 }
 
@@ -40,9 +42,9 @@ function neutralProfile(data: Buffer): Buffer {
   return buildChunk('iCCP', Buffer.concat([Buffer.from('icc\0'), data.subarray(nameEnd + 1)]));
 }
 
-interface PngSeen { exif: boolean; profile: boolean }
+interface PngSeen { exif: ExifBlocks; profile: boolean }
 
-function once(type: keyof PngSeen, seen: PngSeen): void {
+function once(type: 'profile', seen: PngSeen): void {
   if (seen[type]) malformed();
   seen[type] = true;
 }
@@ -69,12 +71,7 @@ function namedProfile(chunk: Buffer, scrub: Scrub): Buffer {
 }
 
 function pngOutputChunk(type: string, chunk: Buffer, seen: PngSeen, scrub: Scrub): Buffer | undefined {
-  if (type === 'eXIf') {
-    // Readers use the first EXIF block, so a later one is only leftover metadata.
-    if (seen.exif) return drop(scrub, 'second EXIF block');
-    seen.exif = true;
-    return pngExif(chunk.subarray(8, -4), scrub);
-  }
+  if (type === 'eXIf') return pngExif(chunk.subarray(8, -4), seen.exif, scrub);
   if (type === 'iCCP') {
     once('profile', seen);
     return namedProfile(chunk, scrub);
@@ -102,16 +99,18 @@ function assertPngEnd({ size, hasPixels }: { size: number; hasPixels: boolean })
 
 export function stripPng(bytes: Buffer, scrub: Scrub): Buffer {
   const chunks = [bytes.subarray(0, 8)];
-  const seen = { exif: false, profile: false };
+  const seen: PngSeen = { exif: { count: 0, settled: false }, profile: false };
   let hasPixels = false;
   let count = 0;
   for (let start = 8; start < bytes.length;) {
     count += 1;
-    if (count > 65_536) return malformed();
+    // Encoders split picture data into chunks of a few KiB, so a large file has many.
+    if (count > MAX_CHUNKS) return malformed();
     const { type, size, end } = pngChunk(bytes, start);
     assertPngChunk(type, size, start, bytes[25]);
     if (type === 'IEND') {
       assertPngEnd({ size, hasPixels });
+      assertExifBlocks(seen.exif);
       trimmed(scrub, bytes.length - end);
       return Buffer.concat([...chunks, bytes.subarray(start, end)]);
     }

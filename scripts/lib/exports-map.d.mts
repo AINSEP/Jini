@@ -1,0 +1,11 @@
+export type ExportMap = Record<string, unknown>;
+export declare const LIST_FILE: string;
+export declare function sourceModules(packageDir: string): Set<string>;
+export declare function resolveExport(map: ExportMap, subpath: string): unknown;
+export declare function expandExports(required: { map: ExportMap; list?: ExportMap; modules: ReadonlySet<string> }): ExportMap;
+export declare function compressExports(required: { list: ExportMap; modules: ReadonlySet<string> }): ExportMap;
+export declare function exportMapOversize(required: { map: ExportMap; list: ExportMap; modules: ReadonlySet<string> }): { actual: number; generated: number } | undefined;
+export declare function shouldCompress(required: { map: ExportMap; modules: ReadonlySet<string> }): boolean;
+export declare function exportListProblems(required: { map: ExportMap; list: ExportMap; modules: ReadonlySet<string> }): string[];
+export declare function readExportList(packageDir: string): ExportMap | undefined;
+export declare function expandManifest<T>(manifest: T, from: string | URL): T;

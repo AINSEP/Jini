@@ -18,7 +18,8 @@ import { createBundledDigestsModule } from './bundled-digests.js';
 import { createBundledSourceArchiveModule } from './bundled-source-archive.js';
 import type { PackAgentPluginDirectoryOptional } from './bundled-source-archive.js';
 import { createCapabilityProjectionModule } from './capability-projection.js';
-import { createInstallModule } from './install.js';
+import { createInstallModule, type AgentPluginBatchInstall } from './install.js';
+import { readAgentPluginArchiveIdentity, type ReadAgentPluginArchiveIdentityRequired } from './archive-identity.js';
 import { createInstallFromUrlModule } from './install-from-url.js';
 import { createPluginResourceReader } from './plugin-resource.js';
 import { createPackagePathsModule } from './package-paths.js';
@@ -58,7 +59,9 @@ export { AgentPluginNotFoundError, AgentPluginNotUninstallableError, AgentPlugin
 export type { AgentPluginOrigin, AgentPluginActivationRecord, AgentPluginActivations, AgentPluginActivationVerdict, SetAgentPluginActivationRequired, SetAgentPluginActivationOptional, BundledAgentPluginEnableOutcome, DeleteAgentPluginActivationRequired, SetScopeAgentPluginEnabledRequired } from './activation.js';
 export type { BundledAgentPluginDigests, SeededBundledAgentPluginDigest, InstalledDigestIdentity } from './bundled-digests.js';
 export type { PackedAgentPluginArchive, PackAgentPluginDirectoryOptional } from './bundled-source-archive.js';
-export type { InstallAgentPluginRequired, InstallAgentPluginOptional } from './install.js';
+export type { InstallAgentPluginRequired, InstallAgentPluginOptional, AgentPluginBatchInstall } from './install.js';
+export type { ReadAgentPluginArchiveIdentityRequired, AgentPluginArchiveIdentity } from './archive-identity.js';
+export type { AgentPluginIdentityAdmission } from './ports.js';
 export type { AgentPluginInstallErrorCode } from '../core/install-errors.js';
 export type { AgentPluginIntegrity, AgentPluginReleaseAdmitter, InstallAgentPluginFromUrlRequired, InstallAgentPluginFromUrlOptional, InstalledAgentPluginFromUrl } from './install-from-url.js';
 export type { AgentPluginDeliveryMode, AgentPluginSkillRequest, ResolveAgentPluginRefsResult } from './resolve-agent-plugin-refs.js';
@@ -108,6 +111,12 @@ function lifecycleCoreFacade(context: AgentPluginLifecyclePorts, modules: Lifecy
     recordBundledAgentPluginDigests: (input: { readonly workspaceRoot: string; readonly seeded: Parameters<typeof digests.recordBundledAgentPluginDigests>[0]['seeded'] }, optional: { readonly now?: (required: Record<string, never>) => Date } = {}) => digests.recordBundledAgentPluginDigests({ ...input, ...optional }),
     removeBundledAgentPluginDigest: digests.removeBundledAgentPluginDigest,
     installAgentPlugin: install.installAgentPlugin,
+    /** Installs many packages with one installed-identity read. The workspace's identity lock is
+     * held until `run` settles, so `run` installs through `install` and must not call
+     * `installAgentPlugin` itself. Each install succeeds or fails on its own. */
+    installAgentPluginBatch: <T>(input: { readonly layout: Parameters<typeof install.installAgentPlugin>[0]['layout']; readonly workspaceId: string; readonly run: (install: AgentPluginBatchInstall) => Promise<T> }) =>
+      install.withInstallBatch(input.layout.forWorkspace({ workspaceId: input.workspaceId }).root, input.run),
+    readAgentPluginArchiveIdentity: (required: ReadAgentPluginArchiveIdentityRequired) => readAgentPluginArchiveIdentity({ ports: context, required }),
     installAgentPluginFromUrl: fromUrl.installAgentPluginFromUrl,
     setAgentPluginEnabled: enabled.setAgentPluginEnabled,
     setAgentPluginsEnabled: enabled.setAgentPluginsEnabled,

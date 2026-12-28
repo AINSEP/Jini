@@ -212,7 +212,7 @@ test("a remembered approval cannot skip a payment card, and confirmation sends e
   const ask = vi.fn(async ({ spec }: { spec: FederatedConfirmationSpec }) => {
     assert.deepEqual(session.calls, []);
     assert.equal(spec.alternatives, undefined);
-    assert.ok(spec.details.some(detail => detail.label === "invoice" && detail.value === input.invoice));
+    assert.ok(spec.details.some(detail => detail.label === "Invoice" && detail.value === input.invoice));
     return { confirmed: true as const };
   });
   const confirmCall = createFederatedCallConfirmer({

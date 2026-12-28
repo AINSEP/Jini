@@ -121,6 +121,8 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Translate copy outside React | `@jini-ai/core/text` | `createStandaloneTranslate` reads the current locale, falls back per key and interpolates values |
 | Install skills into a workspace or publish them to a host registry | `@jini-ai/agentic/skills/install` | `createSkillInstaller` with optional registry publishing, source catalog and compatibility policy |
 | Install, activate and remove plugins | `@jini-ai/agent-plugins/lifecycle` | `createAgentPluginLifecycle` |
+| Install a plugin catalog with one installed-identity read | `@jini-ai/agent-plugins/lifecycle` | `createAgentPluginLifecycle`: call installAgentPluginBatch; bind identityAdmissionBatch to the plugin host's withInstallIdentityBatch |
+| Read a plugin package's id and version without extracting it | `@jini-ai/agent-plugins/lifecycle` | `createAgentPluginLifecycle`: call readAgentPluginArchiveIdentity; `AgentPluginArchiveIdentity` |
 | Export a folder as a ZIP | `@jini-ai/agent-plugins/folder-zip`, `@jini-ai/agent-plugins/folder-zip/node` | Pass `maxFiles` in the second argument to `zipFolderFiles` or `zipLocalFolder` to raise the 4,096-entry default up to 65,535. The Node traversal counts directories toward its limit. |
 | Restore many plugin switches at once, read plugins with their on/off verdict, or tell whether plugins changed | `@jini-ai/agent-plugins/lifecycle` | setAgentPluginsEnabled, listInstalledAgentPluginsWithState (pluginId, enabledOnly), listInstalledAgentPluginNames, isAgentPluginEnabled, readAgentPluginsRevision (pass skillRoots to cover installed skills) from `createAgentPluginLifecycle`. Refresh guidance and tools only when the revision changes; pass the listing to findTrustedPluginPackages as listed. |
 | Remove old bundled plugin revisions at start | `@jini-ai/agent-plugins/lifecycle` | Pass `pruneSupersededBundled: true` to seedBundledAgentPlugins; edited, user-installed and mid-update copies stay. |
@@ -583,6 +585,7 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 | Entry point | What it does | Key exports |
 |---|---|---|
 | `@jini-ai/server` | Compose a local daemon/listener with explicit security and memory or injected SQLite storage. | `createLocalNodeDaemon`, `composeJiniKernel` |
+| `@jini-ai/server/approval-cards` | Show the delete and payment approval card in a `createLocalNodeDaemon` host, and let only the signed-in person answer it. Pass the result as `approvalCards`; post answers to `APPROVAL_CARD_ANSWER_PATH`. | `createApprovalCards`, `APPROVAL_CARD_ANSWER_PATH` |
 | `@jini-ai/server/observability` | Start default local diagnostics and fan out to selected plugin-host exporters with product analytics consent. | `createDefaultLocalObservability`, `bindDefaultObservabilityProviders`, `defaultObservabilityProviderContracts` |
 
 | Prefix | Subpaths |
@@ -601,6 +604,7 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 | `@jini-ai/desktop-host/electron` | Electron host adapters, including a main-frame application-version bridge and optional native pre-close drain. | `registerAppVersionBridge`, `createElectronWindowLifecyclePort` |
 | `@jini-ai/desktop-host/electron` | Register custom scheme privileges before readiness, then install an authority-checked proxy with request rules, credential forwarding, redirect rejection and a host-defined failure response. | `createElectronProtocolHandlerPort` |
 | `@jini-ai/desktop-host/electron/navigation-policy` | Pin navigation to the app or renderer, with an optional development origin and a deny mode for foreign popups, frames and redirects. | `installAppWindowNavigationPolicy`, `installRendererNavigationPolicy` |
+| `@jini-ai/desktop-host/electron/preload` | Accept a preload's message only from the expected window's main frame on an allowed URL. | `isTrustedSender`, `createPreloadSubscriber` |
 | `@jini-ai/desktop-host/electron/memory-sampler` | Batch process memory readings with RSS fallback | `readDesktopMemory`, `groupMemoryMetric` |
 | `@jini-ai/desktop-host/electron` | Show desktop notifications as system notifications; a click focuses the window and hands the host the delivery id. | `createSystemNotificationChannel` |
 | `@jini-ai/desktop-host/electron/usability` | Zoom, reload and developer-tools actions on the window, as functions and assistant tools. | `createWindowActionTools`, `zoomInWindow`, `reloadWindow`, `openWindowDevTools` |
@@ -701,7 +705,7 @@ After `runProgram` rejects, read the bounded stderr from `stderr` on the origina
 | `@jini-ai/file-processor/captions` | Parse and write bounded SRT and WebVTT caption cues. | `parseCaptions`, `writeCaptions` |
 | `@jini-ai/file-processor/captions` | Accept arrows in WebVTT title text when requested and distinguish size limits (RangeError) from malformed captions (TypeError). | `parseCaptions`, `ParseCaptionsOptions` |
 | `@jini-ai/file-processor/isolated` | Extract host-approved attachments in queued Node child processes with timeouts and heap limits. | `createIsolatedFileReader`, `IsolatedFileReaderError` |
-| `@jini-ai/file-processor/metadata/image` | Strip raster metadata while preserving visual orientation. Use the lossless export to verify JPEG, classic TIFF, PNG, WebP and GIF without re-encoding. Pass numeric EXIF tag IDs in `allowedExifTags` (or `CAPTURE_EXIF_TAGS`) to retain additional fields, and check what a file still carries with `findImageMetadataLeftovers`. | `stripImageMetadata`, `stripImageMetadataLosslessly`, `findImageMetadataLeftovers`, `CAPTURE_EXIF_TAGS`, `ImageMetadataScrubError` |
+| `@jini-ai/file-processor/metadata/image` | Strip raster metadata while preserving visual orientation. Use the lossless export to verify JPEG, classic TIFF, PNG, WebP and GIF without re-encoding. Pass numeric EXIF tag IDs in `allowedExifTags` (or `CAPTURE_EXIF_TAGS`) to retain additional fields, or a list per EXIF directory (`image`, `exif`, `gps`, `interop`), and check what a file still carries with `findImageMetadataLeftovers`. The lossless functions take files up to 256 MiB. | `stripImageMetadata`, `stripImageMetadataLosslessly`, `findImageMetadataLeftovers`, `CAPTURE_EXIF_TAGS`, `ImageMetadataScrubError` |
 | `@jini-ai/file-processor/metadata/pdf` | Remove PDF document information and XMP metadata. | `stripPdfMetadata` |
 | `@jini-ai/file-processor/read/docx` | Opt-in Word (.docx) text extractor. | `docxExtractor` |
 | `@jini-ai/file-processor/read/pdf` | Extract PDF text with page selection, viewer-space text boxes and scanned-page detection. | `pdfExtractor` |
@@ -989,9 +993,12 @@ Board, screen and input guards report specific error codes through `ToolExecutor
 | `@jini-ai/canvas/adapters/grida-snap` | Bind optional Grida snap and distance math. | `createGridaSnap` |
 | `@jini-ai/canvas/views` | Edit Canvas pages with incoming revision rebases. | `CanvasEditor`, `CanvasIncomingRevisionPort` |
 | `@jini-ai/canvas/views` | Edit a component's props as fields drawn from its catalog schema, bind properties to page data, and follow draft changes. | `CanvasNodeSettings`, `CanvasDataOptions`, `CanvasSchemaFor` |
+| `@jini-ai/canvas/views` | Move, re-parent or remove a page component from a host's own dialog with the controls the page editor uses. | `CanvasNodeControls`, `CanvasParentControl` |
+| `@jini-ai/canvas/views` | Let a person change a data binding's refresh, selector and arguments, saved by the host when settings are applied. | `CanvasBindingDetailsPort` |
+| `@jini-ai/canvas/views/style.css` | Style the page editor and component settings without touching the preview's own styles. | |
 | `@jini-ai/canvas/views/core` | Rebase Canvas documents with configurable order for concurrent child appends. | `rebaseCanvas` |
-| `@jini-ai/canvas/views/core` | Read a catalog component's props as JSON Schema and check props with the catalog's own parse. | `canvasPropsSchema`, `canvasPropsProblems` |
-| `@jini-ai/canvas/settings-form` | Let a person edit settings described by a JSON Schema without writing JSON: lists of objects, empty values, host-supplied sub-schemas and rules, and a data picker behind a binding port. | `SchemaForm`, `schemaProblems`, `hasUnparsedInput`, `SchemaBindingPort` |
+| `@jini-ai/canvas/views/core` | Read a catalog component's Zod 3 or Zod 4 props as JSON Schema and check props with the catalog's own parse. | `canvasPropsSchema`, `canvasPropsProblems` |
+| `@jini-ai/canvas/settings-form` | Let a person edit settings described by a JSON Schema without writing JSON: lists (nested too), free-form maps, text-or-number values, empty values, host-supplied sub-schemas and rules, and a data picker behind a binding port. | `SchemaForm`, `schemaProblems`, `hasUnparsedInput`, `SchemaBindingPort` |
 | `@jini-ai/canvas/sketch-editor`, `@jini-ai/canvas/adapters/excalidraw` | Save editable drawing SVG through an optional engine and host callback. | `SketchEditor`, `SketchEditorEnginePort`, `SketchExportToSvgOptions`, `SketchSvgExport` |
 | `@jini-ai/canvas/prototype` | Play click, hover and timed prototype links over inert previews with overlay focus and Back. | `PrototypePlayer`, `PrototypePlayerProps`, `PrototypeMeasureRequest`, `PrototypePlayerError` |
 | `@jini-ai/canvas/prototype` | Animate prototype links with dissolve, slide, push and smart motion for shared handles, with instant playback for reduced motion or unavailable native support. | `PrototypePlayer`, `CanvasTransitionPort` |
@@ -1019,7 +1026,7 @@ Bind `createCustomViews` to a `CustomViewStore` for revision-checked writes. Ass
 | `@jini-ai/ui/browser` | Browser interaction hooks, including disableable file drops with directory expansion or native files. | `useFileDropTarget` |
 | `@jini-ai/ui/browser` | Await one native file drop at a time and expose busy state while the host validates and uploads it. | `useFileDropTarget` with `mode: 'native-files'` |
 | `@jini-ai/ui/sortable` | Re-export of `@jini-ai/core/sortable` for UI consumers. | `parseSortableOrder`, `mergeSortableOrder`, `applySortableCommand` |
-| `@jini-ai/ui/sortable/react` | Reorder host-rendered groups and items with mouse, touch, or keyboard. Pointer releases outside every drop target restore the original order silently. | `SortableGroups`, `SortableGroup`, `SortableItem`, `useSortableOrder` |
+| `@jini-ai/ui/sortable/react` | Reorder host-rendered groups and items with mouse, touch, or keyboard. Pointer releases outside every drop target restore the original order silently. A promise from `onOrderChange` delays the move announcement until the save commits. | `SortableGroups`, `SortableGroup`, `SortableItem`, `useSortableOrder` |
 | `@jini-ai/ui/tab-strip` | Controlled tabs with horizontal or vertical keyboard navigation, groups, mounted panels, and host-defined layout. | `TabBar`, `resolveTabBarKeyTarget` |
 | `@jini-ai/ui/resource-monitor` | Show memory and CPU readings and host-owned Stop actions in a controlled process dialog. | `ResourceMonitorDialog`, `ResourceMonitorDialogProps`, `ResourceTable` |
 | `@jini-ai/ui/resource-monitor.css` | Style the process dialog and its resource table. | stylesheet |
@@ -1404,10 +1411,14 @@ Bind `createCustomViews` to a `CustomViewStore` for revision-checked writes. Ass
 | `@jini-ai/theming` | Validate font declarations, paths, and WOFF2 envelopes with an aggregate font byte budget. | `isThemeFont`, `isThemeFontPath`, `isWoff2`, `maxPackageTotalFontBytes` |
 | `@jini-ai/theming` | Register a validated built-in theme from its manifest, token stylesheet, and optional bundled assets. | `defineBuiltInTheme` |
 | `@jini-ai/theming/browser` | Paint the cached appearance before app mount and reconcile theme changes with the server. | `startAppearance` |
+| `@jini-ai/theming/bootstrap` | Build the head script that paints the saved theme before the app's modules load. | `appearanceFirstPaintScript` |
+| `@jini-ai/theming` | Starter manifest.json and commented theme.css from an existing theme. | `templatePackage` |
+| `@jini-ai/theming/browser` | Zip, download and read theme packages. | `zipTheme`, `downloadTheme`, `readThemeUpload` |
+| `@jini-ai/theming/themes` | Opt-in Glide, Mono and Classic built-in themes. | `glideTheme`, `monoTheme`, `classicTheme` |
 
 | Prefix | Subpaths |
 |---|---|
-|`.`|`browser` `fallback` `glass` `react` `react.css` `server` `shell.css`|
+|`.`|`bootstrap` `browser` `fallback` `glass` `react` `react.css` `server` `shell.css` `themes`|
 
 ## capability · `@jini-ai/rn-app-modules`
 
@@ -1818,6 +1829,11 @@ Deprecated: every entry forwards to [`@jini-ai/observability`](CAPABILITIES-INDE
 | Rebind an authenticated window while preserving its exchange subscription | `@jini-ai/daemon/surface-exchanges/window-binding` and `@jini-ai/daemon/surface-exchanges` | Call `createWindowExchangeBinding(...).rebind()` and pass the binding to `createWindowExchangeDelivery`. |
 | Open both SQLite trace contracts with one provider setup | `@jini-ai/provider-plugins/observability-sqlite-trace/load` | Pass `loadProviders: loadPackagedProviderPlugins` to `openSqliteTrace`. |
 | Configure the shell session cookie name | `@jini-ai/http-kit/local-access` | Set the shellCookieName option on `LocalAccessPolicy` and `createLocalAccessSecretStore` |
+| Lock a local listener down for a desktop host: loopback peers only, no Origin on internal callbacks, sign-in route exemptions | `@jini-ai/http-kit/local-access` | `decideLocalAccess`, `LocalAccessRouteRule`, `hasLocalAccessShellCookie` |
+| Forward a rejected async Express route to the error middleware | `@jini-ai/http-kit` | `asyncRoute` |
+| Print JSON-line server logs and keep local incident records | `@jini-ai/observability` | `createJsonConsoleLogger`, `createLocalIncidentReporter`, `createForwardingIncidentReporter` |
+| Keep a subscribable server log buffer with host masking and structured-line decoding, and read log files back as entries | `@jini-ai/observability/log-file` | `createLogBuffer`, `readStructuredLogRecord`, `readLogFileEntries` |
+| Replace a compatibility confirmation card with an AG-UI interrupt | `@jini-ai/chat/server/ag-ui` | `confirmationChoiceInterrupt`, `createConfirmationDelivery` |
 | Supply a host process runner for sandbox-wrapped launches | `@jini-ai/platform/sandbox` | Pass the runner option through `createConfinement` overrides |
 | Bound command history in units of the host persistence format | `@jini-ai/core` | Call `createCommandHistoryRecorder` with the measureSize and byteLimit options together |
 | Identify malformed cue markup in plain caption files | `@jini-ai/file-processor/captions` | Catch `CaptionMarkupError` with code INVALID_CUE_MARKUP |

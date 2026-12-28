@@ -430,13 +430,16 @@
     },
     {
       "name": "doc_replace_section",
-      "description": "Replace a numbered Office document section with Markdown.\nUse when: You want to rewrite a whole section under a heading.\nDon't use when: You want to edit an exact phrase or the active selection, or only change styling; use doc.format.\nArguments: Section number, replacement Markdown, current revision, optional keepFormatting and document selectors. Pictures, fonts, sizes, colors, highlight, underline and alignment are carried over where the new Markdown does not set its own; set keepFormatting false to drop them.\nReturns: The updated revision and the pending suggestion count or live draft state. formattingLost lists what could not be kept, such as a style on words that are gone, a table, comment, footnote or page break; restore it with doc.format or tell the user.\nSide effects: Replaces the targeted section.\nFails when: The revision changed or the selected section is unavailable.",
+      "description": "Replace a numbered Office document section with Markdown.\nUse when: You want to rewrite a whole section under a heading.\nDon't use when: You want to edit an exact phrase or the active selection, or only change styling; use doc.format.\nArguments: Section number, replacement Markdown, current revision, optional keepFormatting, removeTables and document selectors. Pictures, fonts, sizes, colors, highlight, underline and alignment are carried over where the new Markdown does not set its own; set keepFormatting false to drop them. Tables the Markdown leaves out are kept; set removeTables true to delete them.\nReturns: The updated revision and the pending suggestion count or live draft state. formattingLost lists what could not be kept, such as a style on words that are gone, a table, comment, footnote or page break; restore it with doc.format or tell the user.\nSide effects: Replaces the targeted section.\nFails when: The revision changed or the selected section is unavailable.",
       "effect": "write",
       "module": "tools/doc-replace-section.mjs",
       "inputSchema": {
         "type": "object",
         "properties": {
           "keepFormatting": {
+            "type": "boolean"
+          },
+          "removeTables": {
             "type": "boolean"
           },
           "section": {

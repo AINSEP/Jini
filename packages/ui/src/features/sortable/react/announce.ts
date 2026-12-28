@@ -3,7 +3,7 @@
  * after every committed move (drop, menu, Alt+Arrow), all through the host's `translate`.
  */
 import type { Announcements, DragEndEvent, ScreenReaderInstructions } from '@dnd-kit/core';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { parseSortableHandle, type SortableCommand, type SortableGroupOrder, type SortableTarget } from '../index.js';
 import { labelOf, type SortableNavValue } from './context.js';
 import type { SortableTranslate } from './translate.js';
@@ -46,9 +46,36 @@ export function commandMessage(labels: Labels, t: SortableTranslate, { command, 
   return t('Moved {name}.', { name });
 }
 
+/** The status when a host's save of a command rejects. */
+export function commandFailureMessage(labels: Labels, t: SortableTranslate, { command, target }: {
+  command: SortableCommand; target: SortableTarget;
+}): string {
+  if (command.type === 'reset') return t('Could not save the order reset.');
+  return t('Could not save the move of {name}.', { name: labelOf(labels, target) });
+}
+
+function isThenable(value: unknown): value is PromiseLike<unknown> {
+  return typeof (value as Partial<PromiseLike<unknown>> | null | undefined)?.then === 'function';
+}
+
 /** A polite live region's text. Clearing first makes a repeated message speak again. */
 export function useStatus(): { status: string; announce: (message: string) => void } {
   const [status, setStatus] = useState('');
   const announce = (message: string) => { setStatus(''); requestAnimationFrame(() => setStatus(message)); };
   return { status, announce };
+}
+
+/**
+ * {@link useStatus} for a change that may still be saving. A success that a newer change has
+ * overtaken is not announced, since it would describe an outdated order; a failure always is.
+ */
+export function useSaveAnnouncement() {
+  const { status, announce } = useStatus();
+  const latest = useRef(0);
+  const announceAfter = ({ saved, done, failed }: { saved: unknown; done: string; failed: string }) => {
+    const current = ++latest.current;
+    if (!isThenable(saved)) { announce(done); return; }
+    saved.then(() => { if (current === latest.current) announce(done); }, () => announce(failed));
+  };
+  return { status, announceAfter };
 }

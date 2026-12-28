@@ -39,6 +39,23 @@ export function redactApprovalInput({ value, locale, name = '' }: { value: unkno
   return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, redactApprovalInput({ value: item, locale, name: key })]));
 }
 
+/** An argument name as words: `replyTo` and `reply_to` both read "Reply to". @complexity O(n) in name length. */
+export function approvalFieldLabel({ name }: { name: string }, _options = {}): string {
+  const words = name.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/([A-Z])([A-Z][a-z])/g, '$1 $2').replace(/[_-]+/g, ' ').toLowerCase();
+  const acronyms = words.replace(/\b(url|css|html|json|api|sql|id)\b/g, word => word.toUpperCase()).trim();
+  return acronyms.charAt(0).toUpperCase() + acronyms.slice(1);
+}
+
+/** The label of a nested argument. A number is a list position, shown from 1. A key that is not a plain
+ * name (a file path, an address) is data the person is approving, so it stays exactly as sent.
+ * @complexity O(n) in total key length. */
+export function approvalPathLabel({ segments }: { segments: readonly (string | number)[] }, _options = {}): string {
+  return segments.map(segment => {
+    if (typeof segment === 'number') return String(segment + 1);
+    return /^_*[A-Za-z][A-Za-z0-9_-]*$/.test(segment) ? approvalFieldLabel({ name: segment }) : segment;
+  }).join(' › ');
+}
+
 /** Keep routing and message text open even inside a nested list of recipients.
  * @complexity O(n) in path length. */
 export function approvalArgumentKind({ path }: { path: string }, _options = {}): 'header' | 'body' | undefined {
@@ -47,4 +64,15 @@ export function approvalArgumentKind({ path }: { path: string }, _options = {}):
   if (words.some(word => /^(body|html|message|content|text|plaintext|markdown)$/.test(word))) return 'body';
   if (/^(emails?|title)$/.test(words.at(-1) ?? '')) return 'header';
   return undefined;
+}
+
+/** The approval card label for one argument: the schema title, else its path as words.
+ * A title that loses what the name says (a recipient or message text) keeps the name beside it,
+ * because the card decides from the label what to leave open.
+ * @complexity O(k) in path and title length. */
+export function approvalArgumentLabel({ segments }: { segments: readonly (string | number)[] }, { title }: { title?: string | undefined } = {}): string {
+  const readable = approvalPathLabel({ segments });
+  if (!title) return readable;
+  const kind = approvalArgumentKind({ path: segments.join('.') });
+  return kind && approvalArgumentKind({ path: title }) !== kind ? `${title} (${readable})` : title;
 }

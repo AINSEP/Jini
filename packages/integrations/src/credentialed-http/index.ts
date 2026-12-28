@@ -1,7 +1,7 @@
 export * from "./ports.js";
 export * from "./auth-schemes.js";
 export {
-  buildAuthorizationHeader, ConsoleCredentialedRequestAuditLog, CredentialedRequestTransportError,
+  allowedOriginsFor, buildAuthorizationHeader, ConsoleCredentialedRequestAuditLog, CredentialedRequestTransportError,
   CredentialedRequestValidationError, CredentialNotFoundError, InMemoryCredentialedRequestAuditLog,
   makeCredentialedRequest, probeCredentialConnection, resolveRequestTarget, verifyCustomCredential,
 } from "./credentialed-request.js";

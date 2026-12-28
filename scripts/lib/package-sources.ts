@@ -4,6 +4,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import ts from 'typescript';
+import { expandManifest } from './exports-map.mjs';
 
 export interface PackageManifest {
   name: string;
@@ -78,7 +79,14 @@ function readSourcePackage(required: { manifest: string; directory: string }): S
   return manifest.name?.startsWith('@jini-ai/') ? { directory: required.directory, manifest } : undefined;
 }
 
+/** Workspace packages with `exports` written out subpath by subpath (see `exports-map.mjs`). */
 export function sourcePackages(required: { packagesDir: string }, _optional: Record<string, never> = {}): SourcePackage[] {
+  return sourcePackageDirectories(required)
+    .map(({ directory, manifest }) => ({ directory, manifest: expandManifest(manifest, directory) }));
+}
+
+/** Workspace packages with their manifests exactly as written. */
+export function sourcePackageDirectories(required: { packagesDir: string }, _optional: Record<string, never> = {}): SourcePackage[] {
   const packages: SourcePackage[] = [];
   // Every child of the agent-plugins package is its src or plugin content (a plugin folder may ship
   // its own package.json fixtures); none is a workspace package.

@@ -48,5 +48,6 @@ export function safeBackdrop(backdrop: ThemeBackdrop | undefined, options: LookO
 }
 
 export function assetSource(custom: ImportedTheme | undefined) {
-  return custom ? JSON.stringify([custom.id, custom.backdrop, custom.fonts]) : '';
+  // The cached copy of a theme spells "no fonts" as an empty list, the server's leaves it out.
+  return custom ? JSON.stringify([custom.id, custom.backdrop, custom.fonts ?? []]) : '';
 }

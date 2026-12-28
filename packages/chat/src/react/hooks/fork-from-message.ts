@@ -1,5 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
-import { buildForkSeed, ForkMessageError, planMessageFork, type ForkSummaryPort } from '../../core/fork-from-message.js';
+import { buildForkSeed, ForkMessageError, planMessageFork, type ForkLimits, type ForkSummaryPort } from '../../core/fork-from-message.js';
 import type { ChatMessage } from '../../core/messages.js';
 
 type Source = { activeId: string | null; paneKey: string; initialMessages: readonly ChatMessage[] };
@@ -10,14 +10,16 @@ type ForkPort<Conversation extends { id: string }> = {
   select(conversation: Conversation): void;
 };
 
-async function seedFork<Conversation extends { id: string }>({ port, title, summary, signal }: {
-  port: ForkPort<Conversation>; title: string; summary: string; signal: AbortSignal;
+type SourceHref = (required: { conversationId: string }) => string;
+
+async function seedFork<Conversation extends { id: string }>({ port, title, summary, signal, sourceId, sourceHref }: {
+  port: ForkPort<Conversation>; title: string; summary: string; signal: AbortSignal; sourceId: string; sourceHref: SourceHref | undefined;
 }) {
   signal.throwIfAborted();
   const conversation = await port.create(title);
   try {
     signal.throwIfAborted();
-    await port.save({ conversationId: conversation.id, message: buildForkSeed({ summary, conversationId: conversation.id }) });
+    await port.save({ conversationId: conversation.id, message: buildForkSeed({ summary, conversationId: conversation.id }, { sourceHref: sourceHref?.({ conversationId: sourceId }) }) });
     signal.throwIfAborted();
   } catch (error) {
     // Avoid leaving an empty or stale fork behind after a failed write or conversation switch.
@@ -28,8 +30,12 @@ async function seedFork<Conversation extends { id: string }>({ port, title, summ
 }
 
 /** Capture the live transcript and seed a durable conversation through host ports. */
-export function useForkFromMessage<Conversation extends { id: string }>({ source, port, summarize }: {
+export function useForkFromMessage<Conversation extends { id: string }>({ source, port, summarize, limits, sourceHref }: {
   source: Source; port: ForkPort<Conversation>; summarize?: ForkSummaryPort | undefined;
+  /** Bound what is carried over. Omitted, the whole transcript up to the message is. */
+  limits?: ForkLimits | undefined;
+  /** The host's own link to a source conversation, put at the top of the seed. */
+  sourceHref?: SourceHref | undefined;
 }) {
   const { activeId, paneKey, initialMessages } = source;
   const live = useRef<{ paneKey: string; messages: readonly ChatMessage[] } | undefined>(undefined);
@@ -49,9 +55,9 @@ export function useForkFromMessage<Conversation extends { id: string }>({ source
     setFailure(undefined);
     try {
       if (!activeId || activeId !== sessionId) throw new ForkMessageError('The source chat changed. Open it and try again.', 'FORK_SOURCE_MISSING');
-      const plan = planMessageFork({ messages: live.current?.paneKey === paneKey ? live.current.messages : initialMessages, messageId });
+      const plan = planMessageFork({ messages: live.current?.paneKey === paneKey ? live.current.messages : initialMessages, messageId }, { limits });
       const summary = summarize ? await summarize({ excerpts: plan.excerpts, signal }) : plan.summary;
-      await seedFork({ port, title: plan.title, summary, signal });
+      await seedFork({ port, title: plan.title, summary, signal, sourceId: sessionId, sourceHref });
     } catch (cause) {
       if (signal.aborted) return;
       const error = cause instanceof ForkMessageError ? cause : new ForkMessageError('Could not open the new chat. Please try again.', 'FORK_CREATE_FAILED');

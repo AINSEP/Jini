@@ -1,16 +1,17 @@
 import { useId, useRef, useState, type ChangeEvent, type ReactElement, type ReactNode, type RefObject } from 'react';
 import { isAccent, modes, type AppearancePatch, type AppearanceRefusalCode, type AppearanceSettings, type AppearanceState, type FontChoice, type ThemeCard } from '../appearance.js';
-import { themeTokens } from '../contract.js';
+import { themeTokens, type ThemeToken } from '../contract.js';
 import type { ThemeCssOptions } from '../css.js';
 import { asRecord, swatchKeys, type Scheme } from '../manifest.js';
 import type { ExportedTheme, ThemePackageUpload } from '../package.js';
 import { appearanceCopy, type AppearanceCopy, type AppearanceCopyOverrides, type ResolvedAppearanceCopy } from './copy.js';
-import { downloadTheme, readThemeUpload } from './files.js';
+import { downloadTheme, readThemeUpload } from '../files.js';
 import { TokenControls } from './token-controls.js';
 import { ThemeFileTools } from './theme-file-tools.js';
 import { placeTabs, Tabs, type AppearanceHostTab, type AppearanceTab, type AppearanceTabControl } from './tabs.js';
 
-export { readThemeUpload };
+export { downloadTheme, readThemeUpload };
+export { zipTheme } from '../files.js';
 export { defaultAppearanceCopy, type AppearanceCopy, type AppearanceCopyOverrides } from './copy.js';
 export type { AppearanceHostTab, AppearanceTabControl } from './tabs.js';
 
@@ -33,6 +34,8 @@ export type AppearanceProps = ThemeCssOptions & AppearanceTabControl & {
   themeFileTools?: boolean;
   /** Host actions or content in the built-in Theme files tab. */
   extraThemeFiles?: ReactNode;
+  /** Also offer picking a theme's files without their folders. Off by default. */
+  looseFiles?: boolean;
 };
 
 type Run = (work: () => Promise<void>, refusal: string) => Promise<void>;
@@ -54,7 +57,9 @@ function Card({ theme, selected, busy, copy, onSelect, onRemove }: {
   </div>;
 }
 
-function AddCard({ busy, copy, onFiles }: { busy: boolean; copy: AppearanceCopy; onFiles: (files: File[]) => void }): ReactElement {
+function AddCard({ busy, copy, looseFiles, onFiles }: {
+  busy: boolean; copy: ResolvedAppearanceCopy; looseFiles: boolean; onFiles: (files: File[]) => void;
+}): ReactElement {
   const onChange = (event: ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(event.currentTarget.files ?? []);
     event.currentTarget.value = '';
@@ -64,16 +69,19 @@ function AddCard({ busy, copy, onFiles }: { busy: boolean; copy: AppearanceCopy;
     <legend>{copy.addTheme}</legend>
     <label>{copy.uploadFolder} <input type="file" {...{ webkitdirectory: '' }} multiple onChange={onChange} /></label>
     <label>{copy.uploadZip} <input type="file" accept=".zip,application/zip" onChange={onChange} /></label>
+    {looseFiles && <label>{copy.uploadFiles} <input type="file" accept=".json,.css,.woff2,.webp,.png,.jpg,.jpeg" multiple onChange={onChange} /></label>}
   </fieldset>;
 }
 
-function ContractDialog({ dialog, copy }: { dialog: RefObject<HTMLDialogElement | null>; copy: AppearanceCopy }): ReactElement {
+function ContractDialog({ dialog, copy, tokens }: {
+  dialog: RefObject<HTMLDialogElement | null>; copy: AppearanceCopy; tokens: readonly ThemeToken[];
+}): ReactElement {
   const title = useId();
   return <dialog className="jini-appearance-contract" ref={dialog} aria-labelledby={title}>
     <h2 id={title}>{copy.needsTitle}</h2>
     <p>{copy.needsIntro}</p>
     <dl>
-      {themeTokens.map(({ name, group, description, required }) => <div key={name}>
+      {tokens.map(({ name, group, description, required }) => <div key={name}>
         <dt><code>{name}</code> · {group}{required && ` · ${copy.required}`}</dt>
         <dd>{description}</dd>
       </div>)}
@@ -89,7 +97,8 @@ function initialAccent(state: AppearanceState, scheme: Scheme): string {
   return isAccent(fromTheme) ? fromTheme : '';
 }
 
-function Controls({ state, resolvedScheme, fontChoices, busy, copy, set }: {
+function Controls({ state, resolvedScheme, fontChoices, busy, copy, set, tokens }: {
+  tokens: readonly ThemeToken[];
   state: AppearanceState; resolvedScheme: Scheme; fontChoices: readonly FontChoice[]; busy: boolean; copy: ResolvedAppearanceCopy; set: (patch: AppearancePatch) => void;
 }): ReactElement {
   return <fieldset className="jini-appearance-controls" disabled={busy}>
@@ -103,7 +112,7 @@ function Controls({ state, resolvedScheme, fontChoices, busy, copy, set }: {
     </select></label>
     <label>{copy.accentLabel} <input type="color" value={initialAccent(state, resolvedScheme)} onChange={event => set({ accent: event.currentTarget.value })} /></label>
     {state.rememberThemeOverrides !== undefined && <ThemeOverrideControls state={state} copy={copy} set={set} />}
-    {state.tokenOverrides && <TokenControls key={state.theme} state={state} scheme={resolvedScheme} copy={copy} set={set} />}
+    {state.tokenOverrides && <TokenControls key={state.theme} state={state} scheme={resolvedScheme} copy={copy} set={set} tokens={tokens} />}
     <button type="button" disabled={state.accent === null} onClick={() => set({ accent: null })}>{copy.resetAccent}</button>
   </fieldset>;
 }
@@ -119,9 +128,17 @@ function ThemeOverrideControls({ state, copy, set }: {
   </>;
 }
 
-function applyUpload(files: File[], { client, allowedFontImports, packageLimits }: AppearanceProps, setError: (error: string) => void): () => Promise<void> {
+function uploadOptions({ allowedFontImports, packageLimits, tokenContract, looseFiles }: AppearanceProps) {
+  return {
+    ...(allowedFontImports ? { allowedFontImports } : {}), ...(packageLimits === undefined ? {} : { packageLimits }),
+    ...(tokenContract ? { tokenContract } : {}), ...(looseFiles ? { looseFiles } : {}),
+  };
+}
+
+function applyUpload(files: File[], page: AppearanceProps, setError: (error: string) => void): () => Promise<void> {
+  const { client } = page;
   return async () => {
-    const parsed = await readThemeUpload(files, { ...(allowedFontImports ? { allowedFontImports } : {}), ...(packageLimits === undefined ? {} : { packageLimits }) });
+    const parsed = await readThemeUpload(files, uploadOptions(page));
     if (!parsed.ok) return setError(parsed.error);
     await client.importTheme({ package: parsed.value });
   };
@@ -161,16 +178,16 @@ function ThemesPanel({ page, copy, action: { busy, run, setError }, set }: Panel
     {state.themes.map(theme => <Card key={theme.id} theme={theme} selected={state.theme === theme.id} busy={busy} copy={copy}
       onSelect={() => set({ theme: theme.id })}
       onRemove={() => void run(() => client.remove({ id: theme.id }), copy.notRemoved)} />)}
-    <AddCard busy={busy} copy={copy} onFiles={files => void run(applyUpload(files, page, setError), copy.notImported)} />
+    <AddCard busy={busy} copy={copy} looseFiles={page.looseFiles === true} onFiles={files => void run(applyUpload(files, page, setError), copy.notImported)} />
   </div>;
 }
 
 function FilesPanel({ page, copy, action: { busy, run }, onShowContract }: PanelProps & { onShowContract: () => void }): ReactElement {
-  const { client, state, themeFileTools, extraThemeFiles } = page;
+  const { client, state, themeFileTools, extraThemeFiles, tokenContract } = page;
   return <div className="jini-appearance-actions">
     <button type="button" disabled={busy} onClick={() => void run(async () => downloadTheme(await client.exportActive()), copy.notExported)}>{copy.exportTheme}</button>
     <button type="button" onClick={onShowContract}>{copy.needsTitle}</button>
-    {themeFileTools && <ThemeFileTools key={state.theme} client={client} busy={busy} copy={copy} run={run} />}
+    {themeFileTools && <ThemeFileTools key={state.theme} client={client} busy={busy} copy={copy} run={run} tokenContract={tokenContract} />}
     {extraThemeFiles}
   </div>;
 }
@@ -179,12 +196,13 @@ function FilesPanel({ page, copy, action: { busy, run }, onShowContract }: Panel
 export function Appearance({ useActionHook = useAction, ...props }: AppearanceProps & { useActionHook?: typeof useAction }): ReactElement {
   const { state, resolvedScheme, client, fontChoices = [], extraTabs = [], tab, onTabChange } = props;
   const copy = appearanceCopy(props.copy);
+  const tokens = props.tokenContract ?? themeTokens;
   const action = useActionHook(copy.refusals);
   const dialog = useRef<HTMLDialogElement>(null);
   const set = (patch: AppearancePatch) => void action.run(() => client.set(patch), copy.notSaved);
   const panel: PanelProps = { page: props, copy, action, set };
   const builtIn: AppearanceTab[] = [
-    { id: 'ui', label: copy.uiTab, content: <Controls state={state} resolvedScheme={resolvedScheme} fontChoices={fontChoices} busy={action.busy} copy={copy} set={set} /> },
+    { id: 'ui', label: copy.uiTab, content: <Controls state={state} resolvedScheme={resolvedScheme} fontChoices={fontChoices} busy={action.busy} copy={copy} set={set} tokens={tokens} /> },
     { id: 'themes', label: copy.themesTab, content: <ThemesPanel {...panel} /> },
     { id: 'files', label: copy.filesTab, content: <FilesPanel {...panel} onShowContract={() => dialog.current?.showModal()} /> },
   ];
@@ -192,6 +210,6 @@ export function Appearance({ useActionHook = useAction, ...props }: AppearancePr
     <Tabs tabs={placeTabs(builtIn, extraTabs)} label={copy.tabsLabel}
       {...(tab === undefined ? {} : { tab })} {...(onTabChange ? { onTabChange } : {})} />
     {action.error && <p role="alert">{action.error}</p>}
-    <ContractDialog dialog={dialog} copy={copy} />
+    <ContractDialog dialog={dialog} copy={copy} tokens={tokens} />
   </section>;
 }

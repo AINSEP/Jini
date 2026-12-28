@@ -142,12 +142,13 @@ export interface InstallAgentPluginOptional {
   readonly pruneSupersededRevisions?: boolean;
 }
 
-const LIMITS = {
+export const AGENT_PLUGIN_INSTALL_LIMITS = {
   maxArchiveBytes: 32 * 1024 * 1024,
   maxEntries: 4096,
   maxFileBytes: 16 * 1024 * 1024,
   maxTotalExtractedBytes: 64 * 1024 * 1024,
 } as const;
+const LIMITS = AGENT_PLUGIN_INSTALL_LIMITS;
 
 const SHA256_HEX_PATTERN = /^[a-f0-9]{64}$/;
 
@@ -272,10 +273,12 @@ interface InstallScope {
   readonly extractionRoot: string;
   readonly executablePaths: Awaited<ReturnType<typeof extractEntries>>;
   published: InstalledAgentPlugin | undefined;
+  /** A batch's admission, which reuses one read; absent uses the host's per-install admission. */
+  admit?: AgentPluginLifecyclePorts['identityAdmission'];
 }
 
 /** Size and digest gates on the archive bytes before anything touches disk; returns the verified digest. */
-function verifyArchiveBytes({ archive, expectedSha256 }: { archive: Uint8Array; expectedSha256: string }): string {
+export function verifyArchiveBytes({ archive, expectedSha256 }: { archive: Uint8Array; expectedSha256: string }): string {
   if (archive.byteLength > LIMITS.maxArchiveBytes) {
     throw new AgentPluginInstallError({ code: "ARCHIVE_TOO_LARGE", message: `archive is ${archive.byteLength} bytes, over the ${LIMITS.maxArchiveBytes}-byte cap` });
   }
@@ -370,7 +373,8 @@ async function admitAndPublish(scope: InstallScope, installed: InstalledIdentity
     throw new AgentPluginInstallError({ code: 'PLUGIN_ID_CONFLICT', message: 'The publisher-qualified plugin id conflicts with an installed package.' });
   }
   try {
-    if (ports.identityAdmission) return await ports.identityAdmission({ id: candidate.id, localId: candidate.localId, run: () => publishWithinPluginLock(scope) }, {});
+    const admit = scope.admit ?? ports.identityAdmission;
+    if (admit) return await admit({ id: candidate.id, localId: candidate.localId, run: () => publishWithinPluginLock(scope) }, {});
     return await publishWithinPluginLock(scope);
   } finally {
     if (scope.published) installed.push(installedIdentity(scope.published));
@@ -385,23 +389,30 @@ function publishUnderIdentityLock(scope: InstallScope): Promise<InstalledAgentPl
   });
 }
 
-type SeedInstall = (required: InstallAgentPluginRequired) => Promise<InstalledAgentPlugin>;
+/** One install inside a batch. It must not be called after the batch's `run` has settled. */
+export type AgentPluginBatchInstall = (required: InstallAgentPluginRequired, optional?: InstallAgentPluginOptional) => Promise<InstalledAgentPlugin>;
 
-/** Keep the identity lock through the pass so an outside install cannot invalidate its snapshot. */
-function withSeedInstall<T>({ ports, workspaceRoot, run }: {
+/** Keep the identity lock through the batch so an outside install cannot invalidate its snapshot. */
+function withInstallBatch<T>({ ports, workspaceRoot, run }: {
   ports: AgentPluginLifecyclePorts;
   workspaceRoot: string;
-  run: (install: SeedInstall) => Promise<T>;
+  run: (install: AgentPluginBatchInstall) => Promise<T>;
 }): Promise<T> {
   return createPersistentStateModule(ports).withIdentityLock({ workspaceRoot, run: () => {
     let identities: InstalledIdentity[] | undefined;
-    const install: SeedInstall = required => installAgentPlugin({ ports, required }, { pruneSupersededRevisions: false }, async scope => {
-      // A seed pass that reuses every recorded digest needs no identity scan. A scan that fails
-      // assigns nothing, so the next install in the pass reads again.
-      identities ??= await readInstalledIdentities({ ports, workspaceRoot });
-      return admitAndPublish(scope, identities);
+    const batch = (admit: AgentPluginLifecyclePorts['identityAdmission']) => run((required, optional = {}) => {
+      // The lock and the identity list cover one workspace only.
+      if (required.layout.forWorkspace({ workspaceId: required.workspaceId }).root !== workspaceRoot) {
+        throw new Error('A batched install must target the workspace its batch was opened for.');
+      }
+      return installAgentPlugin({ ports, required }, optional, async scope => {
+        // A seed pass that reuses every recorded digest needs no identity scan. A scan that fails
+        // assigns nothing, so the next install in the pass reads again.
+        identities ??= await readInstalledIdentities({ ports, workspaceRoot });
+        return admitAndPublish(Object.assign(scope, { admit }), identities);
+      });
     });
-    return run(install);
+    return ports.identityAdmissionBatch ? ports.identityAdmissionBatch({ run: batch }, {}) : batch(undefined);
   } });
 }
 
@@ -506,14 +517,14 @@ async function sameFile({ ports, left, right }: {
 /** The `(target '...')` suffix on the symlink-rejection message, or nothing when the entry carries
  * no `linkTarget` at all — split out purely to keep that `&&`/ternary pair out of
  * {@link extractOneEntry}'s own branch count. */
-function symlinkRejectionMessage(entry: AgentPluginArchiveEntry): string {
+export function symlinkRejectionMessage(entry: AgentPluginArchiveEntry): string {
   const targetSuffix = "linkTarget" in entry && entry.linkTarget ? ` (target '${entry.linkTarget}')` : "";
   return `archive entry '${entry.entryPath}' has kind '${entry.kind}', which Agent Plugin packages are not permitted to contain${targetSuffix}`;
 }
 
 /** `createPackagePathsModule(ports).normalizePackageEntryPath()`, with its thrown error re-shaped into the module's own
  * `AgentPluginInstallError` vocabulary. */
-function normalizeEntryPathOrThrow({ ports, entryPath }: {
+export function normalizeEntryPathOrThrow({ ports, entryPath }: {
   ports: AgentPluginLifecyclePorts;
   entryPath: string;
 }): string {
@@ -600,7 +611,7 @@ async function extractOneEntry(ports: AgentPluginLifecyclePorts, args: {
  */
 /** Ported from Jini 78d4b60b: reject from metadata before a staging transaction exists.
  * A second central-directory walk opens no content streams and avoids over-cap disk churn. */
-async function assertEntryCountWithinCap(entries: AsyncIterable<AgentPluginArchiveEntry>): Promise<void> {
+export async function assertEntryCountWithinCap(entries: AsyncIterable<AgentPluginArchiveEntry>): Promise<void> {
   // Only the count matters, so the entries are stepped through without being bound to a name.
   // Leaving early closes the walk the way for-await would, without letting a failing close
   // replace the cap error.
@@ -762,7 +773,7 @@ function isErrnoException(error: unknown): error is NodeJS.ErrnoException {
 function buildModule(ports: AgentPluginLifecyclePorts) {
   return {
     maxAgentPluginInstallArchiveBytes,
-    withSeedInstall: <T>(workspaceRoot: string, run: (install: SeedInstall) => Promise<T>) => withSeedInstall({ ports, workspaceRoot, run }),
+    withInstallBatch: <T>(workspaceRoot: string, run: (install: AgentPluginBatchInstall) => Promise<T>) => withInstallBatch({ ports, workspaceRoot, run }),
     installAgentPlugin: (required: InstallAgentPluginRequired, optional: InstallAgentPluginOptional = {}) => installAgentPlugin({ ports, required }, optional),
     indexInstalledRoot: (packageRoot: string, archiveDigest: string) => indexInstalledRoot({ ports, packageRoot, archiveDigest }),
   };

@@ -5430,7 +5430,7 @@
     "value": 2
   },
   {
-    "file": "packages/theming/src/react/files.ts",
+    "file": "packages/theming/src/files.ts",
     "rule": "fallback-observes-error",
     "value": 3
   },
