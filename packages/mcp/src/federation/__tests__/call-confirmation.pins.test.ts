@@ -65,9 +65,9 @@ describe("buildFederatedCallConfirmSpec argument rows", () => {
     expect(spec.details[2]).toEqual({ label: "Missing", value: "undefined", format: "code" });
   });
 
-  test("a short string with a newline renders in code format", () => {
+  test("a short string with a newline renders as open text", () => {
     const spec = buildFederatedCallConfirmSpec({ request: { ...request, arguments: { s: "a\n" } }, messages: defaultFederationMessages, errorCode: "E" });
-    expect(spec.details[2]).toEqual({ label: "S", value: "a\n", format: "code" });
+    expect(spec.details[2]).toEqual({ label: "S", value: "a\n" });
   });
 
   test("a boolean renders inline", () => {
@@ -320,8 +320,8 @@ test("shows a file-upload step next to a text step in the main approval rows", (
 test("labels argument names as words and keeps keys that are data exactly as sent", () => {
   const spec = buildFederatedCallConfirmSpec({ request: { ...request, arguments: { reply_to: "a@example.org",
     fileIds: { "notes/q_1.md": "keep" }, targetUrl: "https://example.org" } }, messages: defaultFederationMessages, errorCode: "E" });
-  expect(spec.details.slice(2).map(row => row.label)).toEqual(["Reply to", "File ids", "Target URL"]);
+  expect(spec.details.slice(2).map(row => row.label)).toEqual(["Reply to", "File ids › notes/q_1.md", "Target URL"]);
   const nested = buildFederatedCallConfirmSpec({ request: { ...request, arguments: { emails: { "a_b@example.org": "Sam" } } },
     messages: defaultFederationMessages, errorCode: "E" });
-  expect(nested.details.slice(2)).toEqual([{ label: "Emails", value: JSON.stringify({ "a_b@example.org": "Sam" }, null, 2), format: "code" }]);
+  expect(nested.details.slice(2)).toEqual([{ label: "Emails › a_b@example.org", value: "Sam" }]);
 });
