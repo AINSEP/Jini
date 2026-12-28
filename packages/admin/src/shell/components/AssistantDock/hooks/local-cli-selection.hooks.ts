@@ -13,7 +13,30 @@ type LocalCliPickerState = {
   normalizationRef: React.MutableRefObject<{ key: string | null; selection: ChatPaneAgentSelection } | null>;
   persistRef: React.MutableRefObject<Parameters<typeof useExecutionConfig>[0]["persistWrite"]>;
   setLocalCliSelection: React.Dispatch<React.SetStateAction<ChatPaneAgentSelection>>;
+  localCliRef: React.MutableRefObject<ExecutionConfig["localCli"]>;
 };
+
+/** Clicking another CLI's row reports that CLI's DEFAULT model and effort (or the bare id while its
+ *  catalog is pending). Saving that would overwrite the pick remembered for it, so a switch that
+ *  names nothing but the CLI takes the remembered one. A switch naming its own values keeps them. */
+function withRememberedPick({ current, incoming, localCli, agents, resolveChatPaneSelection }:
+  Parameters<typeof isSelectionNormalizationEcho>[0] & { localCli: ExecutionConfig["localCli"] },
+  _options: Record<string, never> = {},
+): ChatPaneAgentSelection {
+  const { agentId } = incoming;
+  if (agentId === current.agentId) return incoming;
+  const model = localCli.modelByAgentId?.[agentId];
+  const reasoning = localCli.reasoningByAgentId?.[agentId];
+  if (!model && !reasoning) return incoming;
+  // Compared raw: resolving `incoming` too would turn an unlisted explicit model into the default.
+  const defaults = agents?.length ? resolveChatPaneSelection({ agents, requested: { agentId } }) : undefined;
+  const namesOnlyAgent = (!incoming.model && !incoming.reasoning)
+    || (incoming.model === defaults?.model && incoming.reasoning === defaults?.reasoning);
+  if (!namesOnlyAgent) return incoming;
+  // The default effort belongs to the default model, so it does not travel with a remembered one.
+  const restored = { model: model ?? incoming.model, reasoning: reasoning ?? (model ? undefined : incoming.reasoning) };
+  return { agentId, ...(restored.model ? { model: restored.model } : {}), ...(restored.reasoning ? { reasoning: restored.reasoning } : {}) };
+}
 
 /** Serialize ledger writes so a rollback never restores a pick that failed to save. */
 function queueLocalCliWrite({ write, state, savedSelection, setExecutionConfig }: {
@@ -72,9 +95,12 @@ function applyLocalCliPickerChange(
     return;
   }
   normalizationRef.current = null;
-  localCliSelectionRef.current = selection;
-  setLocalCliSelection(selection);
-  const write = applyChange({ setExecutionConfig, change: (previous) => withSelection({ previous, selection }) });
+  const picked = withRememberedPick({
+    current: localCliSelectionRef.current, incoming: selection, localCli: state.localCliRef.current, agents: readAgentsSnapshot(), resolveChatPaneSelection,
+  });
+  localCliSelectionRef.current = picked;
+  setLocalCliSelection(picked);
+  const write = applyChange({ setExecutionConfig, change: (previous) => withSelection({ previous, selection: picked }) });
   if (write) {
     touchedRef.current = true;
     queueLocalCliWrite({ write, state, savedSelection, setExecutionConfig });
@@ -169,6 +195,8 @@ export function useLocalCliSelection(
   const normalizationRef = useRef<{ key: string | null; selection: ChatPaneAgentSelection } | null>(null);
   const persistRef = useRef(persistWrite);
   persistRef.current = persistWrite;
+  const localCliRef = useRef(executionConfig.localCli);
+  localCliRef.current = executionConfig.localCli;
 
   const readLocalCliSelectionForSend = useCallback((config: ExecutionConfig) => {
     if (touchedRef.current) return localCliSelectionRef.current;
@@ -198,7 +226,7 @@ export function useLocalCliSelection(
    */
   const handleLocalCliSelectionChange = useCallback((selection: ChatPaneAgentSelection) => {
     applyLocalCliPickerChange({
-      selection, state: { localCliSelectionRef, touchedRef, pendingWrite, syncedSelection, normalizationRef, persistRef, setLocalCliSelection }, savedSelection, setExecutionConfig, readAgentsSnapshot, resolveChatPaneSelection, withSelection, applyChange,
+      selection, state: { localCliSelectionRef, touchedRef, pendingWrite, syncedSelection, normalizationRef, persistRef, setLocalCliSelection, localCliRef }, savedSelection, setExecutionConfig, readAgentsSnapshot, resolveChatPaneSelection, withSelection, applyChange,
     });
   }, [savedSelection, setExecutionConfig, readAgentsSnapshot, resolveChatPaneSelection, withSelection, applyChange]);
 

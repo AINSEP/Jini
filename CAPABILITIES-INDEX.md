@@ -2306,7 +2306,7 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | `@jini-ai/cms/settings/publish-ports` | `SettingPublishPorts` | universal | — |
 | `@jini-ai/cms/settings/site/admin-interface` | `ensureAdminInterfaceSettingDefinitions`, `ADMIN_INTERFACE_NAMESPACE`, `HIDE_CHAT_FAB_WHILE_OPEN_KEY`, `WRAP_TABS_KEY`, `CHAT_TOOL_CALLS_KEY`, `CHAT_SHOW_USAGE_LINE_KEY`, `CHAT_SHOW_THINKING_KEY`, `CHAT_AGENT_PLUGINS_KEY`, `PREFER_SUBAGENTS_KEY`, `REPLY_LENGTH_KEY`, `USE_CLAUDE_IN_CHROME_KEY`, `ADMIN_THEME_KEY`, `ADMIN_THEME_ACCENTS_KEY`, `SITE_LIST_KEY`, `EnsureAdminInterfaceSettingDefinitionsInput` | universal | Tovu |
 | `@jini-ai/cms/settings/site/chart-provider` | `ensureChartProviderSetting` | universal | Tovu |
-| `@jini-ai/cms/settings/site/chat-execution-write` | `isChatExecutionSetting`, `prepareChatExecutionWrite`, `CHAT_EXECUTION_KEYS` | universal | Tovu |
+| `@jini-ai/cms/settings/site/chat-execution-write` | `isChatExecutionSetting`, `prepareChatExecutionWrite`, `CHAT_EXECUTION_KEYS`, `ensureChatExecutionPickSettings` | universal | Tovu |
 | `@jini-ai/cms/settings/site/form-delivery` | `readFormsAutoPull`, `readFormDeliveryBindings`, `parseFormDeliveryBindings`, `ensureFormDeliverySettings`, `enforceFormDeliveryBindingsWrite` | universal | Tovu |
 | `@jini-ai/cms/settings/site/form-delivery-write` | `guardedBindingsRepo`, `writeFormDeliveryBindings`, `FormDeliveryBindingsConflictError` | universal | Tovu |
 | `@jini-ai/cms/settings/site/form-destination` | `readFormDestinationSetting`, `ensureFormDestinationSetting` | universal | Tovu |
