@@ -1,9 +1,10 @@
 /**
  * The neutral host: each moved class must work in a product that is not the one it came from, with
- * memory stores and public `@jini-ai/*` entries only. Each class gets a check, through the test
- * dispatcher where it has a tool, with the moved code itself (never a stand-in fixture). The cost
- * counters are read across complete calls, before and after.
- *
+ * memory stores and public `@jini-ai/*` entries only. One `.todo` per class; the batch that moves a
+ * class turns its `.todo` into a check here, through the test dispatcher, with the moved tool itself
+ * (never a stand-in fixture). The cost counters are read across complete calls, before and after.
+ */
+/*
  * This file holds the harness, the dispatcher and the plugin host tools. The other moved classes are
  * beside it by topic: `agent-plugins.moved`, `connect.moved`, `api-connections.moved` and
  * `hosted-mcp.moved` (each `*.test.ts`).
