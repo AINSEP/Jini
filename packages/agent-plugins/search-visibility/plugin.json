@@ -9,7 +9,8 @@
       "displayName": "Search Visibility",
       "provides": [
         "search-visibility"
-      ]
+      ],
+      "id": "jini/search-visibility"
     }
   }
 }
