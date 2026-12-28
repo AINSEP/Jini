@@ -28,9 +28,30 @@
  *
  * **Inner content is now allowed, and that is a widening.** The old empty-div requirement meant any
  * content inside a placeholder kept it from matching at all — it rendered verbatim and inert. The
- * shared parser captures inner content. Resolved embeds on container elements append the rendered
- * output after the authored children. A widget with only whitespace and no authored attributes
- * still renders directly at the marker position. Self-rendering media uses its resolved tag.
+ * shared parser captures inner content instead, because a theme marker's authored content is a real
+ * fallback that must survive when nothing resolves. {@link substituteHtmlEmbeds} also keeps
+ * authored children in resolved container embeds, ahead of the generated markup. Unresolved
+ * still degrades to the
+ * REQ-28 placeholder via the caller's own `resolve`, never to a crash and never to raw marker markup
+ * reaching a visitor.
+ *
+ * **`"media"`, `"post"`, and `"content"` are wrapper-preserving.** An author who wraps one of these
+ * markers in their own element — `<div style="max-width:600px"
+ * data-embed-config='{"type":"media","id":"..."}'></div>`, or `<main class="page-body"
+ * data-embed-config='{"type":"content","id":"..."}'></main>` — expects that element and its own
+ * attributes (style, class, id, aria-*) to survive alongside its children and the resolved
+ * markup. See {@link WRAPPER_PRESERVING_EMBED_TYPES}'s own doc for the per-type reasoning,
+ * and {@link substituteHtmlEmbeds}'s own doc for the one tag-nesting exception `"media"` alone needs.
+ *
+ * **`"widget"` (and any other type this stage resolves) keeps its element if the author gave it
+ * children or attributes.** This also preserves the earlier rule that regular attributes on a
+ * marker should reach the rendered output. A BARE `<div
+ * data-embed-config='{"type":"widget","id":"w1"}'></div>` is still whole-element replaced,
+ * byte-identical to before — `"widget"`'s resolved root tag is not a small, closed set (see
+ * {@link WRAPPER_PRESERVING_EMBED_TYPES}'s own doc for why it still cannot unconditionally join the
+ * wrapper-preserving group), but an author who wrote `<div style="max-width:600px"
+ * data-embed-config='{"type":"widget","id":"w1"}'></div>` plainly wants that `style` to survive.
+ * {@link withElementKeptIfAttributed} is the shared primitive for this rule.
  *
  * **`"media"`'s own attributes (2026-09-16) are partitioned, not simply kept-or-dropped.** See
  * {@link MEDIA_ELEMENT_ATTRIBUTE_NAMES} and {@link substituteHtmlEmbeds}'s own doc.
@@ -387,6 +408,7 @@ export function substituteHtmlEmbeds(
     // A missing widget contributes nothing, including its authored wrapper/fallback content.
     if (ref.type === "widget" && replacement === "") return "";
     const inner = marker.inner + replacement;
+    // Final output strips marker metadata while retaining the authored wrapper.
     // Children need their original container, even when the author gave it no attributes.
     if (WRAPPER_PRESERVING_EMBED_TYPES.has(ref.type) || marker.inner.trim()) return withInnerContentFinal({ marker, inner });
     return withElementKeptIfAttributed({ marker, inner: replacement });
