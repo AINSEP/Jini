@@ -9,6 +9,7 @@ import { attachFederatedMcpTools } from '../bootstrap.js';
 import { FEDERATED_CONNECTION_DEFAULTS, type ResolvedFederatedConnection } from '../config.js';
 import type { McpSessionPort } from '../ports.js';
 import { createFederationReloadCoordinator } from '../reload.js';
+import { refreshFrozenFederationGrants } from '../frozen-grants.js';
 import { connectMcpStdioSession, spawnMcpStdioChannel } from '../stdio/adapter.stdio.js';
 import { InMemoryMcpSession, ScriptedMcpStdioChannel } from '../testing/adapter.memory.js';
 import { messages } from './fixtures.js';
@@ -164,4 +165,14 @@ it('ends the process of a removed stdio server that ignores stdin end', async ()
   roster.connections = [];
   await coordinator.reload({});
   await vi.waitFor(() => expect(isRunning(pid)).toBe(false), { timeout: 5_000 });
+});
+
+it('keeps the close error of a dropped connection', async () => {
+  const session = new InMemoryMcpSession({ tools: [TOOL] });
+  const error = new Error('close failed');
+  session.close = async () => { throw error; };
+  const { registry, roster } = await attachRoster(async () => session);
+  roster.connections = [];
+  const result = await refreshFrozenFederationGrants({ registry, connections: [] });
+  expect(result.closeFailures).toEqual([{ connectionId: 'media', error }]);
 });

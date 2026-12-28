@@ -238,6 +238,19 @@ test("a non-delegated create writes null delegation columns on its revision, not
   assert.strictEqual(revision.delegatedById, null);
 });
 
+test("a blank slug is still accepted, as hosts that never ask for one rely on", async () => {
+  const entryRepo = fakeEntryRepo();
+  const contentTypeRepo = fakeContentTypeRepo(activeContentType());
+
+  const result = await createEntry({
+    deps: { entryRepo, contentTypeRepo, clock, ids, authorize: alwaysAllow, outbox },
+    input: { workspaceId: "ws-1", actorId: "user-1", actor: { id: "user-1", kind: "user" }, type: "recipe", slug: "", title: "No slug", fieldsJson: { ext: { site: {} } } },
+  });
+
+  assert.equal(result.ok, true);
+  assert.deepEqual(entryRepo.rows.map((row) => row.slug), [""]);
+});
+
 test("a host policy refusal leaves no entry, revision or event", async () => {
   const entryRepo = fakeEntryRepo();
   const refusal = new ForbiddenError({ message: "Field is read-only for this principal" });

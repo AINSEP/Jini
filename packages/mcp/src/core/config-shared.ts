@@ -1,6 +1,8 @@
 import { isLoopbackHostname } from '@jini-ai/core/net';
 import type { McpAuthMode, McpServerConfig } from './config.js';
 
+export const MCP_SERVER_ID_PATTERN = /^[a-z0-9][a-z0-9_-]{0,63}$/i;
+
 export function isPlainObject(required: { v: unknown }, _optional: Record<string, never> = {}): required is { v: Record<string, unknown> } {
   const { v } = required;
   return Boolean(v) && typeof v === 'object' && !Array.isArray(v);

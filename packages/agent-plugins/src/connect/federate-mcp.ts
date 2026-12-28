@@ -1,3 +1,4 @@
+import { isSameEndpointUrl } from "./endpoint-url.js";
 import { describeErrorForLog, redactSecrets } from '@jini-ai/core';
 import { createConsoleLogger, type Logger } from '@jini-ai/core/primitives';
 import type { AgentPluginMcpPort } from "./ports.js";
@@ -330,7 +331,7 @@ export function findAgentPluginMcpServerDefaults(
 ): AgentPluginDefaultTools | null {
   for (const [serverKey, config] of Object.entries(servers)) {
     if (config.type === "stdio" || deriveAgentPluginConnectionId({ serverKey }) !== row.serverId) continue;
-    return config.url === row.url ? config.defaultTools ?? null : null;
+    return isSameEndpointUrl({ stored: row.url, declared: config.url }) ? config.defaultTools ?? null : null;
   }
   return null;
 }
@@ -465,7 +466,7 @@ export function isEmptyJsonList({ raw }: { raw: string | null }, _optional = {})
 }
 
 function matchesProvisionedTarget(existing: AgentPluginMcpRecord, planned: PlannedAgentPluginMcpUpsert): boolean {
-  if (!planned.stdio) return existing.transport === (planned.transport ?? "streamable_http") && existing.url === planned.url;
+  if (!planned.stdio) return existing.transport === (planned.transport ?? "streamable_http") && isSameEndpointUrl({ stored: existing.url, declared: planned.url });
   return existing.transport === "stdio" && existing.command === planned.stdio.command
     && (existing.args ?? "[]") === JSON.stringify(planned.stdio.args ?? []);
 }
