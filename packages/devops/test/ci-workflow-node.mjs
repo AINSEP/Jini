@@ -225,3 +225,53 @@ test('the CLI aggregates violations across YAML files and exits nonzero', t => {
   assert.equal(passed.status, 0, passed.stderr);
   assert.match(passed.stdout, /CI workflow guard: ok/);
 });
+
+const aliased = run => `on: pull_request
+x-steps: &steps
+  - run: pnpm lint
+  - name: check
+    run: ${run}
+    if: ${expression(runAfterFailure)}
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps: *steps
+`;
+
+test('an aliased step list with valid steps is clean', () => {
+  assert.deepEqual(inspectWorkflow(file, aliased('pnpm test')), []);
+});
+
+test('an aliased step list is checked like an ordinary one', () => {
+  assert.deepEqual(inspectWorkflow(file, aliased('pnpm test --bail')).map(({ job, step, rule }) => ({ job, step, rule })),
+    [{ job: 'verify', step: 'check', rule: 'check-command' }]);
+});
+
+test('merged jobs and aliased steps keep their exception comments', () => {
+  const source = `on: pull_request
+x-check: &check
+  name: check
+  run: pnpm test --bail # ci-guard-exception check-command: wanted here
+x-job: &base
+  runs-on: ubuntu-latest
+  steps:
+    - *check
+jobs:
+  verify:
+    <<: *base
+`;
+  assert.deepEqual(inspectWorkflow(file, source), []);
+  assert.deepEqual(inspectWorkflow(file, source.replace(/ # ci-guard-exception.*/, '')).map(({ job, step, rule }) => ({ job, step, rule })),
+    [{ job: 'verify', step: 'check', rule: 'check-command' }]);
+});
+
+for (const [name, steps, reason] of [
+  ['an alias with no anchor', '*missing', 'Could not resolve a YAML alias: no anchor comes before it'],
+  ['steps that are not a list', 'nope', 'Could not read steps: expected a list of step mappings'],
+  ['a step that is not a mapping', '[null]', 'Could not read steps: expected a list of step mappings'],
+]) {
+  test(`reports ${name} naming the workflow and job`, () => {
+    const findings = inspectWorkflow(file, `jobs:\n  verify:\n    steps: ${steps}\n`);
+    assert.deepEqual(findings.map(({ file, job, reason }) => ({ file, job, reason })), [{ file, job: 'verify', reason }]);
+  });
+}
