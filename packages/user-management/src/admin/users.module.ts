@@ -11,4 +11,4 @@ export const usersModule = defineAdminModule({
     nav: { group: 'people', icon: 'users' },
     tabs: { users: { label: 'Users' } },
   } },
-});
+} as const);

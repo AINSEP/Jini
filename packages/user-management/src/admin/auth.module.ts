@@ -10,4 +10,4 @@ export const authModule = defineAdminModule({
     
     tabs: { auth: { label: 'Login' } },
   } },
-});
+} as const);
