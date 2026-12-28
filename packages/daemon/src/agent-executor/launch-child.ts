@@ -151,6 +151,11 @@ export async function handoffLaunch({ scope, staged }: { scope: ExecutorScope; s
   });
   // A live session can take ownership of the staged home during acquire.
   const scratchSession = staged.prepared.resources.preparedRunHome?.sessionPersistence === 'scratch';
+  try {
+    requireDeleteCardBeforeLaunch(scope, staged);
+  } catch (error) {
+    return failWarmLaunch({ scope, staged, error });
+  }
   let warm;
   if (scope.warm) {
     try {
@@ -200,10 +205,21 @@ async function acquireLiveTurn(admission: Parameters<NonNullable<ExecutorScope['
   return turn;
 }
 
-/** Whether this run's agent could hold its deletes for a card the host asked for. */
+/** Whether this run's agent could hold its deletes for a card, so a run without one is refused. A
+ * host that passed no approval port at all counts too when the run states full CLI access with the
+ * person's own MCP servers on: nothing else would ask before those delete. */
 function holdsDeletes(scope: ExecutorScope, { prepared }: StagedLaunch) {
-  return !!scope.options.nativeDeleteApproval
-    && scope.agentRuntime.strategies.for({ def: prepared.admitted.def }).liveChatWire?.nativeDeleteApproval === 'supported';
+  const { def, input } = prepared.admitted;
+  if (scope.agentRuntime.strategies.for({ def }).liveChatWire?.nativeDeleteApproval !== 'supported') return false;
+  if (scope.options.nativeDeleteApproval) return true;
+  return !scope.options.personalToolApproval && input.cliParity === true && input.nativeCapabilities?.userMcp === true;
+}
+
+/** Refuses before anything starts when the host gave nothing that could ever show a delete card. */
+function requireDeleteCardBeforeLaunch(scope: ExecutorScope, staged: StagedLaunch) {
+  if (!scope.options.nativeDeleteApproval && !scope.options.personalToolApproval) {
+    requireDeleteCard(scope, staged, 'this app passed no delete approval port');
+  }
 }
 
 /** Without the card nothing stops a delete, so only the user's own setting lets such a run start. */
@@ -226,7 +242,8 @@ function requireBrowserHook(scope: ExecutorScope, staged: StagedLaunch) {
 /** A one-shot run of an agent that could have held its deletes says that nothing holds them now. */
 async function reportUnaskedDeletes({ scope, staged, turn }: { scope: ExecutorScope; staged: StagedLaunch; turn: LiveTurn | undefined }) {
   const { input: { runId } } = staged.prepared.admitted;
-  if (turn || !holdsDeletes(scope, staged)) return;
+  // A live turn holds deletes only when the host gave it a delete approval port.
+  if ((turn && scope.options.nativeDeleteApproval) || !holdsDeletes(scope, staged)) return;
   await scope.lifecycle.emit({ runId, input: { event: 'agent', data: unaskedDeletesStatus() } });
 }
 

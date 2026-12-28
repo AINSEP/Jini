@@ -69,6 +69,7 @@ import {
   type McpBridgeProbe,
 } from '../../index.js';
 import { runtimeFixture, agentRuntimeFixture, boundEnvContent, boundInstructionsDocument, boundMcpDelivery, boundMcpConfigFile, boundMcpHome, type AgentRuntimeScript } from './runtime-fixture.js';
+import { readWaivedDeleteCard } from './unheld-deletes-fixture.js';
 
 // Fake defs take no stream-json stdin, so every bridged run also carries the mid-run message
 // relay (f40db242) with a fresh per-run nonce.
@@ -399,6 +400,8 @@ interface SpawnCall {
 }
 
 interface HarnessOptions {
+  /** This host passes no delete approval port, so it states the user's own waiver for the card. */
+  readonly waiveDeleteCard?: boolean;
   reporter?: Pick<ErrorReporter, 'record'>;
   /** The host env the executor is given (it never reads the ambient process env). Default: empty. */
   hostEnv?: NodeJS.ProcessEnv;
@@ -501,7 +504,7 @@ function createHarness(options: HarnessOptions = {}, traceSink?: ReturnType<type
         launchKind: 'selected',
         childPathPrepend: [],
         diagnostic: null,
-      }) as AgentLaunchResolution, applyAgentLaunchEnv: ({ env }) => env }) }, { ...(options.cliIsolation ? { cliIsolation: options.cliIsolation } : {}), ...(options.delegatedResultCorrelation ? { delegatedResultCorrelation: options.delegatedResultCorrelation } : {}), ...(options.stdoutJournalBlobs ? { stdoutJournalBlobs: options.stdoutJournalBlobs } : {}), ...(options.probeMcpBridge ? { probeMcpBridge: options.probeMcpBridge } : {}), onCleanupFailure, ...(options.reporter ? { reporter: options.reporter } : {}), ...(options.journal !== undefined ? { journal: options.journal } : {}), ...(options.continuation !== undefined ? { continuation: options.continuation } : {}), ...(options.classifyFailure !== undefined ? { classifyFailure: options.classifyFailure } : {}), ...(options.mcpJsonInjection !== undefined ? { mcpJsonInjection: options.mcpJsonInjection } : {}), ...(options.claudeConfigDirIsolation !== undefined
+      }) as AgentLaunchResolution, applyAgentLaunchEnv: ({ env }) => env }) }, { ...(options.waiveDeleteCard ? { readAgentBehavior: readWaivedDeleteCard } : {}), ...(options.cliIsolation ? { cliIsolation: options.cliIsolation } : {}), ...(options.delegatedResultCorrelation ? { delegatedResultCorrelation: options.delegatedResultCorrelation } : {}), ...(options.stdoutJournalBlobs ? { stdoutJournalBlobs: options.stdoutJournalBlobs } : {}), ...(options.probeMcpBridge ? { probeMcpBridge: options.probeMcpBridge } : {}), onCleanupFailure, ...(options.reporter ? { reporter: options.reporter } : {}), ...(options.journal !== undefined ? { journal: options.journal } : {}), ...(options.continuation !== undefined ? { continuation: options.continuation } : {}), ...(options.classifyFailure !== undefined ? { classifyFailure: options.classifyFailure } : {}), ...(options.mcpJsonInjection !== undefined ? { mcpJsonInjection: options.mcpJsonInjection } : {}), ...(options.claudeConfigDirIsolation !== undefined
       ? { claudeConfigDirIsolation: options.claudeConfigDirIsolation }
       : {}), ...(options.claudeConfigDirIsolationEnabled !== undefined
       ? { claudeConfigDirIsolationEnabled: options.claudeConfigDirIsolationEnabled }
@@ -5240,7 +5243,7 @@ describe('Claude personal MCP with blank setting sources', () => {
     const personal = { command: 'personal', env: { API_TOKEN: 'fixture-secret' } };
     const project = { type: 'http', url: 'https://mcp.invalid/', headers: { Authorization: 'fixture-header' } };
     const { lifecycle, executor, child, spawnCalls } = createHarness({
-      cliIsolation: 'inherit-user',
+      cliIsolation: 'inherit-user', waiveDeleteCard: true,
       def: getAgentDef({ id: 'claude' })!, hostEnv: transport === 'http' ? { CLAUDE_CONFIG_DIR: home, HOME: dir } : { HOME: home },
       // Folder isolation canonicalizes the executable even when spawn and the version probe are faked.
       launchPath: process.execPath, filesystemProbe: { assertClaudeFilesystemSupport: async () => true },
@@ -5290,7 +5293,7 @@ describe('Claude personal MCP with blank setting sources', () => {
     });
     // Claude's own verified per-run isolation claim admits the denied run without a consent prompt.
     const def = getAgentDef({ id: 'claude' })!;
-    const { lifecycle, executor, child, spawnCalls } = createHarness({ cliIsolation: 'inherit-user', def,
+    const { lifecycle, executor, child, spawnCalls } = createHarness({ cliIsolation: 'inherit-user', def, waiveDeleteCard: true,
       hostEnv: { CLAUDE_CONFIG_DIR: '/fixture/config' }, mcpJsonInjection: { ...bridge, readFile, prepareHttp: async () => endpoint } });
     const { run } = await lifecycle.start({ contextRef: 'unavailable-personal-mcp' });
     await executor.run({ runId: run.id, agentId: 'claude', prompt: 'hi', cwd: '/fixture/project' }, {
