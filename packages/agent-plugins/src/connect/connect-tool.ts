@@ -1,3 +1,4 @@
+import { isSameEndpointUrl } from "./endpoint-url.js";
 import { selectPluginTokenServers } from "../core/token-sign-in-list.js";
 import type { AgentPluginConnectSignInPort, AgentPluginConnectHost, AgentPluginConnectDeps, AgentPluginConnectOptions, AgentPluginConnectResult, ConnectDeps } from './contracts.js';
 import { resolvePluginScope } from "../lifecycle/host-tools/scope.js";
@@ -153,7 +154,7 @@ function hasReusablePluginCredential(
 ): boolean {
   if (!row) return false;
   const reusableOwner = row.provisionedByPluginId === null || row.provisionedByPluginId === pluginId;
-  return reusableOwner && row.url === url && hasStoredAgentPluginCredential({ row, projections: optional.projections });
+  return reusableOwner && isSameEndpointUrl({ stored: row.url, declared: url }) && hasStoredAgentPluginCredential({ row, projections: optional.projections });
 }
 
 /** Connect a token-only declaration through the existing card, or retain the API-connection path.

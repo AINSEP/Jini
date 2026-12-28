@@ -1,4 +1,5 @@
 /** Bind Jini's grant plan to the existing external-MCP rows and plugin enable card. */
+import { isSameEndpointUrl } from "./endpoint-url.js";
 import { ToolInputError, redactSecrets, type AccessApprovalResource } from '@jini-ai/core';
 import { planAgentPluginToolGrant, type AgentPluginToolGrant, type AgentPluginDeclaredTools } from '../lifecycle/enable-grants.js';
 import type { AgentPluginMcpRecord, AgentPluginMcpProjectionPorts, AgentPluginMcpProjections } from './ports.js';
@@ -49,7 +50,7 @@ function assertPluginSource({ row, pluginId, source, messages }: { row: AgentPlu
   const declaredSignIn = row.authMode === source.authMode || (source.acceptsAccessToken && row.authMode === 'static_env');
   const matchesOwner = row.provisionedByPluginId === null || row.provisionedByPluginId === pluginId;
   const matchesTransport = row.transport === (source.transport ?? 'streamable_http');
-  if (matchesOwner && row.url === source.url && matchesTransport && declaredSignIn) return;
+  if (matchesOwner && isSameEndpointUrl({ stored: row.url, declared: source.url }) && matchesTransport && declaredSignIn) return;
   throw new ToolInputError({ message: messages.sourceConfiguredSeparately({ connectionId: source.connectionId }) });
 }
 
