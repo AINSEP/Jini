@@ -323,7 +323,7 @@ type AssistantBlock = MessageBlock<ToolTimelineRow>;
  * re-renders per composer keystroke) only re-renders rows whose props actually changed. Messages
  * are replaced, never mutated, so identity is a sound change signal.
  */
-export const MessageRow = memo(function MessageRow({
+export const MessageRow: React.NamedExoticComponent<MessageRowProps & { useSurfaceAnswerContextsHook?: typeof useSurfaceAnswerContexts }> = memo(function MessageRow({
   useSurfaceAnswerContextsHook = useSurfaceAnswerContexts, ...props
 }: MessageRowProps & { useSurfaceAnswerContextsHook?: typeof useSurfaceAnswerContexts }) {
   const answerContexts = useSurfaceAnswerContextsHook({ events: props.message.events });
