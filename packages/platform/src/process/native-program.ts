@@ -1,7 +1,7 @@
 import { runProgram, type ProgramRequest, type ProgramRun } from './bounded.js';
 
 type ManagedRequest = Omit<ProgramRequest, 'command' | 'signal' | 'maxStderr' | 'env' | 'cwd'>;
-type VersionProbe = ManagedRequest & { accepts(version: string): boolean };
+type VersionProbe = Omit<ManagedRequest, 'output'> & { accepts(version: string): boolean };
 
 export interface NativeProgramProviderOptions {
   command: string;
@@ -31,6 +31,8 @@ export async function openNativeProgramProvider(
     const combined = AbortSignal.any([caller, lifetime.signal]);
     combined.throwIfAborted();
     const run = launch({
+      // A nonzero exit is a crash unless the caller recognizes an expected refusal.
+      refuses: () => false,
       ...request, command: options.command, signal: combined, maxStderr: options.maxStderr,
       ...(options.env === undefined ? {} : { env: options.env }),
       ...(options.cwd === undefined ? {} : { cwd: options.cwd }),

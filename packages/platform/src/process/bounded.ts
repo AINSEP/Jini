@@ -119,8 +119,10 @@ function createDiagnosticOutput(request: ProgramRequest) {
   const { maxStderr, stderrOutput, messages } = request;
   // Legacy callers keep the bounded diagnostic tail without a cumulative stderr refusal.
   if (maxStderr === undefined && stderrOutput === undefined) return undefined;
-  if (!Number.isSafeInteger(maxStderr) || maxStderr! < 0) throw new RangeError('Invalid stderr limit.');
-  return outputCollector({ maxStdout: maxStderr!, messages, output: stderrOutput ?? (() => undefined) });
+  if (maxStderr === undefined || !Number.isSafeInteger(maxStderr) || maxStderr < 0) {
+    throw new RangeError('Invalid stderr limit.');
+  }
+  return outputCollector({ maxStdout: maxStderr, messages, output: stderrOutput ?? (() => undefined) });
 }
 
 function checkExit(request: ProgramRequest, code: number | null, signal: NodeJS.Signals | null, stderr: string) {
