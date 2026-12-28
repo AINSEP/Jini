@@ -188,7 +188,22 @@ function createAttachmentRegisterMethod({ resolveBatchDirectory, records, maxAtt
   };
 }
 
-function createAttachmentClaimMethod({ records, maxAttachments, stagedPathsByRecord }: { records: Map<string, AttachmentRecord>; maxAttachments: number; stagedPathsByRecord: WeakMap<AttachmentRecord, Set<string>> }): AttachmentStore["claim"] {
+function createClaimObserver(observability: CreateDiskAttachmentStoreOptions['observability']) {
+  return ({ runId, count, startedAt }: { runId: string; count: number; startedAt: number }): void => {
+    try {
+      observability?.recordFinished?.({
+        traceId: runId, kind: 'attachment', name: 'attachment.accepted', startedAt,
+        durationMs: Math.max(0, Date.now() - startedAt), outcome: 'accepted', failed: false,
+        attributes: { 'attachment.count': count },
+      });
+    } catch { /* An unavailable trace sink cannot undo a verified claim. */ }
+  };
+}
+
+function createAttachmentClaimMethod({ records, maxAttachments, stagedPathsByRecord, observeClaim }: {
+  records: Map<string, AttachmentRecord>; maxAttachments: number; stagedPathsByRecord: WeakMap<AttachmentRecord, Set<string>>;
+  observeClaim: ReturnType<typeof createClaimObserver>;
+}): AttachmentStore["claim"] {
   return async function claim({ attachments, runId }: { readonly attachments: readonly StoredAttachment[]; readonly runId: string }, _optional: Record<string, never> = {}) {
     if (attachments.length === 0) return { attachments: [] };
     // Phase 1 (`reserveAttachmentRecords`) reserves synchronously; Phase 2
@@ -196,9 +211,12 @@ function createAttachmentClaimMethod({ records, maxAttachments, stagedPathsByRec
     // releases the whole reservation here, so a rejected claim still leaves nothing half-claimed
     // and the caller can retry with a corrected set. Only reservations made by *this* call are
     // released, so a concurrent winner's claim is never revoked by a loser's rollback.
+    const startedAt = Date.now();
     const claimed = reserveAttachmentRecords({ attachments, records, runId, maxAttachments });
     try {
       const batchDirectory = await verifyClaimedAttachments({ claimed });
+      // A batch is accepted only after every reserved file passes integrity checks.
+      observeClaim({ runId, count: claimed.length, startedAt });
       return {
         attachments: claimed.map((record) => {
           const attachment = { path: record.filePath, ...describeAttachment({ record }) };
@@ -216,7 +234,10 @@ function createAttachmentClaimMethod({ records, maxAttachments, stagedPathsByRec
   };
 }
 
-function createAttachmentResolveForRunMethod({ findRecord }: { findRecord: ({ ref }: { readonly ref: string }) => AttachmentRecord | undefined }): AttachmentStore["resolveForRun"] {
+function createAttachmentResolveForRunMethod({ findRecord, observeClaim }: {
+  findRecord: ({ ref }: { readonly ref: string }) => AttachmentRecord | undefined;
+  observeClaim: ReturnType<typeof createClaimObserver>;
+}): AttachmentStore["resolveForRun"] {
   return async function resolveForRun({ ref, runId }: { readonly ref: string; readonly runId: string }, _optional: Record<string, never> = {}) {
     // Synchronous check-then-reserve, same reasoning as `reserveAttachmentRecords`: nothing may
     // `await` between reading `claimedRunId` and writing it, or a concurrent call could observe
@@ -226,6 +247,7 @@ function createAttachmentResolveForRunMethod({ findRecord }: { findRecord: ({ re
     if (record.claimedRunId !== undefined && record.claimedRunId !== runId) {
       throw new AttachmentRejectedError({ reason: 'attachment-unknown-or-claimed', message: 'Attachment is unknown or already claimed' });
     }
+    const startedAt = Date.now();
     const reservedNow = record.claimedRunId === undefined;
     if (reservedNow) record.claimedRunId = runId;
     try {
@@ -236,6 +258,8 @@ function createAttachmentResolveForRunMethod({ findRecord }: { findRecord: ({ re
       if (reservedNow) delete record.claimedRunId;
       throw error;
     }
+    // Subsequent lookups for this run are reads of the accepted attachment.
+    if (reservedNow) observeClaim({ runId, count: 1, startedAt });
     return { path: record.filePath, ...describeAttachment({ record }) };
   };
 }
@@ -303,7 +327,7 @@ function createAttachmentCleanupMethods(
  * @complexity `register`/`claim` are O(n) in the number of tracked records (a small bounded number
  * — `maxStoredAttachments`), which is what keeps the quota decision synchronous; see `register`.
  */
-export async function createDiskAttachmentStore(requiredArgs: Omit<CreateDiskAttachmentStoreOptions, 'maxAttachments' | 'maxBatchBytes' | 'maxStoredAttachments' | 'maxStoredBytes' | 'retentionMs' | 'retainAcrossRestarts'>, optionalArgs: Pick<CreateDiskAttachmentStoreOptions, 'maxAttachments' | 'maxBatchBytes' | 'maxStoredAttachments' | 'maxStoredBytes' | 'retentionMs' | 'retainAcrossRestarts'> = {}): Promise<AttachmentStore> {
+export async function createDiskAttachmentStore(requiredArgs: Omit<CreateDiskAttachmentStoreOptions, 'maxAttachments' | 'maxBatchBytes' | 'maxStoredAttachments' | 'maxStoredBytes' | 'retentionMs' | 'retainAcrossRestarts' | 'observability'>, optionalArgs: Pick<CreateDiskAttachmentStoreOptions, 'maxAttachments' | 'maxBatchBytes' | 'maxStoredAttachments' | 'maxStoredBytes' | 'retentionMs' | 'retainAcrossRestarts' | 'observability'> = {}): Promise<AttachmentStore> {
   const {
     uploadDirectory,
     maxAttachments = 10,
@@ -312,6 +336,7 @@ export async function createDiskAttachmentStore(requiredArgs: Omit<CreateDiskAtt
     maxStoredBytes = 200 * 1024 * 1024,
     retentionMs = 60 * 60 * 1_000,
     retainAcrossRestarts = false,
+    observability,
   }: CreateDiskAttachmentStoreOptions = { ...requiredArgs, ...optionalArgs };
   await mkdir(uploadDirectory, { recursive: true, mode: 0o700 });
   await chmod(uploadDirectory, 0o700);
@@ -328,12 +353,13 @@ export async function createDiskAttachmentStore(requiredArgs: Omit<CreateDiskAtt
       candidate.filePath === ref || stagedPathsByRecord.get(candidate)?.has(ref));
   const { persistRecord, forgetRecord } = createAttachmentPersistence({ records, canonicalUploadDirectory, retainAcrossRestarts });
   const resolveBatchDirectory = createBatchDirectoryResolver({ canonicalUploadDirectory });
+  const observeClaim = createClaimObserver(observability);
   const deleteRecord = createAttachmentRecordDeleter({ records, forgetRecord });
   return {
     createBatchDirectory: createAttachmentCreateBatchDirectoryMethod({ resolveBatchDirectory }),
     register: createAttachmentRegisterMethod({ resolveBatchDirectory, records, maxAttachments, maxBatchBytes, maxStoredAttachments, maxStoredBytes, persistRecord }),
-    claim: createAttachmentClaimMethod({ records, maxAttachments, stagedPathsByRecord }),
-    resolveForRun: createAttachmentResolveForRunMethod({ findRecord }),
+    claim: createAttachmentClaimMethod({ records, maxAttachments, stagedPathsByRecord, observeClaim }),
+    resolveForRun: createAttachmentResolveForRunMethod({ findRecord, observeClaim }),
     listPendingForOwner: createAttachmentListPendingForOwnerMethod({ records }),
     deleteUnclaimed: createAttachmentDeleteUnclaimedMethod({ resolveBatchDirectory, records, deleteRecord }),
     ...createAttachmentCleanupMethods({ records, deleteRecord, retentionMs }),

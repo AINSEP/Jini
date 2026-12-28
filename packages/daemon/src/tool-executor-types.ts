@@ -97,6 +97,8 @@ export interface ToolExecutionResult {
   /** Only the human wait expired. An ordinary execution timeout cannot prove the action never ran. */
   readonly approvalTimedOut?: true;
   readonly output?: unknown;
+  /** A writer explicitly reported a durable commit during this invocation. */
+  readonly workSaved?: true;
   /** Opaque receipt for a committed reversible command. */
   readonly receiptId?: string;
   readonly truncated?: boolean;

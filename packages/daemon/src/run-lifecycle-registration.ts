@@ -7,7 +7,7 @@ import type { RunStartPayload } from '@jini-ai/protocol';
 import type { TerminalRunOutcome } from './close-status.js';
 import type { EventLog, EventLogEntry } from './event-log.js';
 import type { CreateRunLifecycleInput, RunLifecycle, StartRunInput, StartRunResult } from './run-lifecycle.js';
-import type { createRunEventWriter } from './run-lifecycle-events.js';
+import { toolRecordedDurableChange, type createRunEventWriter } from './run-lifecycle-events.js';
 import type { RunRecord, createRunLookup } from './run-lifecycle-registry.js';
 import {
   clearIdempotencyIndexEntryIfMatching,
@@ -74,6 +74,9 @@ function rehydratedRunRecord(
       status: rehydratedStatus(runId, { startEntry, endEntry, firstEntry, lastEntry, terminal }),
       resumable: terminal?.resumable ?? false,
       terminalEndEntry: endEntry,
+      // Recover a confirmed commit even if the daemon died before writing the terminal outcome.
+      ...(entries.some(entry => entry.event === 'agent' && toolRecordedDurableChange(entry.data))
+        ? { workSaved: true as const } : {}),
     },
     idempotencyKey,
     // Terminal exactly when the log holds an 'end' entry (`terminal` is derived from it), so the

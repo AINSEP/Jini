@@ -714,6 +714,9 @@ export function createAgentExecutor(requiredArgs: Pick<CreateAgentExecutorOption
         const runScope = startupTrace ? { ...approvalScope, startupTrace } : approvalScope;
         const admitted = await admitLaunch({ scope: runScope, context });
         if (!admitted) return;
+        // Supply the admitted prompt before peer messages and launch overlays are added.
+        try { options.lifecycle.noteRunInput?.({ runId: requiredArgs.runId, input: requiredArgs.prompt }, { fallback: true }); }
+        catch { /* Trace input capture cannot prevent a launch. */ }
         const prepared = await prepareLaunchInputs({ scope: runScope, admitted });
         const configuration = await stageLaunchConfiguration({ scope: runScope, prepared });
         const staged = await prepareLaunchInvocation({ scope: runScope, prepared, ...configuration });

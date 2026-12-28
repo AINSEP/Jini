@@ -670,6 +670,8 @@ describe('AgentExecutor — successful run end-to-end', () => {
 
     const endEvent = events[events.length - 1];
     expect(endEvent).toMatchObject({ kind: 'end', payload: { status: 'succeeded', code: 0, signal: null } });
+    expect(trace.events.find(event => event.kind === 'model_turn')).toMatchObject({ input: { chars: 12 } });
+    expect(JSON.stringify(trace.events)).not.toContain('do the thing');
   });
 
   it('forwards the host-selected model, reasoning, images, and allowed directories to argv-based runtime buildArgs', async () => {

@@ -74,6 +74,27 @@ describe('DelegatedToolBridge', () => {
     ]);
   });
 
+  it.each([true, false])('reports saved work on a failed reply only after a tool records a commit (%s)', async committed => {
+    const registry = createToolRegistry({});
+    registry.register({
+      descriptor: { id: 'save_draft', sideEffects: 'mutates-durable-state' },
+      handler: async ctx => {
+        if (committed) ctx.noteDurableChange?.();
+        return { saved: committed };
+      },
+      policy: { authorize: () => 'allow' },
+    });
+    const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
+    const bridge = createDelegatedToolBridge({ lifecycle, toolExecutor: createToolExecutor({ registry }) });
+    const { run } = await lifecycle.start({ contextRef: 'save' });
+    await bridge.execute({ runId: run.id, toolUseId: 'save', toolId: 'save_draft', principal: { id: 'member' }, input: {} });
+    await lifecycle.finish({ runId: run.id, status: 'failed', code: 1, signal: null, resumable: false });
+
+    const end = (await collectEvents(lifecycle, run.id)).find(event => event.kind === 'end');
+    expect(end?.payload).toMatchObject({ status: 'failed', code: 1 });
+    expect(end?.kind === 'end' ? end.payload.workSaved : undefined).toBe(committed ? true : undefined);
+  });
+
   it('passes unattended run scope to each call and refuses only actions that need a person', async () => {
     const registry = createToolRegistry({});
     const read = vi.fn(async () => 'available');
