@@ -257,3 +257,54 @@ describe("workspace cache and form drafts", () => {
     expect(result.current.error).toBeNull();
   });
 });
+
+describe("useWorkspace — values the server rewrites on save", () => {
+  /** A port that stores the trimmed name and lowercased slug, holding each save until released. */
+  function normalizingPort(): WorkspacePort & { release: () => void } {
+    const port = createFakePort({ workspace: WORKSPACE });
+    let release = (): void => {};
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const update = port.updateWorkspace.bind(port);
+    return Object.assign(port, {
+      release: () => release(),
+      async updateWorkspace({ patch }: Parameters<WorkspacePort["updateWorkspace"]>[0]) {
+        await gate;
+        return update({ patch: { name: patch.name!.trim(), slug: patch.slug!.toLowerCase() } });
+      },
+    });
+  }
+
+  async function loadedHook(port: WorkspacePort) {
+    const rendered = renderHook(() => useWorkspace(deps(port)));
+    await waitFor(() => expect(rendered.result.current.workspace).not.toBeNull());
+    return rendered;
+  }
+
+  it("writes the stored values back into the form, so it is no longer unsaved", async () => {
+    const port = normalizingPort();
+    const { result } = await loadedHook(port);
+    act(() => { result.current.setName("  New name  "); result.current.setSlug("New-Slug"); });
+
+    let save!: Promise<void>;
+    act(() => { save = result.current.onSave(fakeSubmitEvent()) as unknown as Promise<void>; });
+    await act(async () => { port.release(); await save; });
+
+    expect(result.current.name).toBe("New name");
+    expect(result.current.slug).toBe("new-slug");
+    await waitFor(() => expect(result.current.workspace?.slug).toBe("new-slug"));
+  });
+
+  it("keeps what the person typed while the save was running", async () => {
+    const port = normalizingPort();
+    const { result } = await loadedHook(port);
+    act(() => { result.current.setName("  New name  "); result.current.setSlug("New-Slug"); });
+
+    let save!: Promise<void>;
+    act(() => { save = result.current.onSave(fakeSubmitEvent()) as unknown as Promise<void>; });
+    act(() => result.current.setName("Newer name"));
+    await act(async () => { port.release(); await save; });
+
+    expect(result.current.name).toBe("Newer name");
+    expect(result.current.slug).toBe("new-slug");
+  });
+});

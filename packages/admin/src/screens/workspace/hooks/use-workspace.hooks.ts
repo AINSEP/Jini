@@ -100,6 +100,10 @@ export function useWorkspace({ port, locale, translate, describeError }: Workspa
     try {
       const { workspace: updated } = await update.mutate({ input: { name, slug } });
       loader.replace({ value: updated });
+      // The server may trim or lowercase what it stores, so show the stored values. A field edited
+      // while the save ran no longer holds what was sent, and keeps the newer text.
+      setName(current => (current === name ? updated.name : current));
+      setSlug(current => (current === slug ? updated.slug : current));
       setSaved(true);
     } catch (e) {
       setSaveError(describeError({ e, fallback: translate({ locale: locale, key: "failed to save workspace" }), locale }));
