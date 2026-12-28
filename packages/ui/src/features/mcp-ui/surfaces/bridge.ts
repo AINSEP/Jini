@@ -41,6 +41,7 @@ export type { BridgeScriptSpec } from '@jini-ai/core/contracts/cards';
  * through {@link SURFACE_BRIDGE_GLOBAL} instead).
  */
 import { escapeJsValue } from '../escape.js';
+import { SURFACE_SCROLL_PANE_ATTRIBUTE } from './scroll-pane.js';
 import { MCP_UI_PROTOCOL_VERSION } from '../protocol.js';
 
 /**
@@ -76,14 +77,41 @@ export const SURFACE_HANDSHAKE_FAILED_ATTRIBUTE = 'data-mcpui-handshake-failed';
  * responded would stall every teardown to its timeout.
  *
  * @param spec - See {@link BridgeScriptSpec}.
+ * @param options.scrollPanes - The document has {@link SURFACE_SCROLL_PANE_ATTRIBUTE} panes: add the
+ * rows they scroll out of view to each size report.
  * @returns JavaScript source, to be placed in a classic `<script>` before the surface's own script.
  * @complexity O(1) — a constant template with three interpolations.
  */
-export function renderBridgeScript(spec: BridgeScriptSpec): string {
+export function renderBridgeScript(spec: BridgeScriptSpec, options: { scrollPanes?: boolean } = {}): string {
   const appInfo = escapeJsValue({ value: { name: spec.appName, version: spec.appVersion } });
   const protocolVersion = escapeJsValue({ value: spec.protocolVersion ?? MCP_UI_PROTOCOL_VERSION });
   const global = SURFACE_BRIDGE_GLOBAL;
   const failedAttribute = escapeJsValue({ value: SURFACE_HANDSHAKE_FAILED_ATTRIBUTE });
+
+  // A pane capped at the frame's height keeps the body box from ever outgrowing the frame, and hides
+  // growth from an observer on the body. Measure and watch what is inside the pane as well.
+  // Documents without a pane get the plain body measurement, byte for byte.
+  const paneSelector = escapeJsValue({ value: `[${SURFACE_SCROLL_PANE_ATTRIBUTE}]` });
+  const hiddenHeight = options.scrollPanes !== true ? '' : `
+  function hiddenHeight() {
+    var panes = document.querySelectorAll(${paneSelector});
+    var hidden = 0;
+    for (var i = 0; i < panes.length; i++) {
+      hidden += Math.max(0, panes[i].firstElementChild.getBoundingClientRect().height - panes[i].getBoundingClientRect().height);
+    }
+    return hidden;
+  }
+`;
+  const addHiddenHeight = options.scrollPanes !== true ? '' : ' + hiddenHeight()';
+  const observePanes = options.scrollPanes !== true ? '' : `
+    if (typeof ResizeObserver === "function") {
+      var panes = document.querySelectorAll(${paneSelector});
+      var observer = new ResizeObserver(reportSize);
+      for (var k = 0; k < panes.length; k++) {
+        observer.observe(panes[k]);
+        observer.observe(panes[k].firstElementChild);
+      }
+    }`;
 
   return `(function () {
   "use strict";
@@ -144,10 +172,10 @@ export function renderBridgeScript(spec: BridgeScriptSpec): string {
   // reported while mounting in a hidden or narrow pane it froze the frame at min-content width for
   // good (owner bug 2026-10-08: an ask-choice card stuck at 192px after a reload). Leaving width out
   // keeps the frame at the host's width: 100%, and the ResizeObserver below re-reports height on resize.
-  function reportSize() {
+${hiddenHeight}  function reportSize() {
     // Root scrollHeight includes the iframe viewport, so a short card could never shrink.
     // The body box includes the surface and its padding without that viewport floor.
-    notify("ui/notifications/size-changed", { height: Math.ceil(document.body.getBoundingClientRect().height) });
+    notify("ui/notifications/size-changed", { height: Math.ceil(document.body.getBoundingClientRect().height${addHiddenHeight}) });
   }
 
   window.addEventListener("message", function (event) {
@@ -188,7 +216,7 @@ export function renderBridgeScript(spec: BridgeScriptSpec): string {
     readyHandlers = [];
     for (var i = 0; i < calls.length; i++) request(calls[i].method, calls[i].params).then(calls[i].resolve, calls[i].reject);
     for (var j = 0; j < handlers.length; j++) handlers[j]();
-    if (typeof ResizeObserver === "function") new ResizeObserver(reportSize).observe(document.body);
+    if (typeof ResizeObserver === "function") new ResizeObserver(reportSize).observe(document.body);${observePanes}
   }
 
   function onHandshakeFailed(error) {
