@@ -3,6 +3,8 @@ import { createFormEmailPreparation } from "../../email-sender.js";
 import { deliverFrozenFormEmail } from "../deliver-email.js";
 import { planFormDeliveries } from "../planner.js";
 import { FORM_DELIVERY_EVENT, FORM_EMAIL_DELIVERY_EVENT, type FrozenFormEmailJob, type FormDeliveryPlan } from "../types.js";
+import { formsMailOutboxReady } from "../../site/mail-outbox-readiness.js";
+import { wrapMailerWithPurposeGate } from "@jini-ai/platform/mail";
 import type { MailerPort } from "@jini-ai/core/contracts/mail";
 
 const workspaceId = "site";
@@ -16,7 +18,7 @@ const message = { from: { email: "site@example.test" }, to: { email: "reader@exa
 const frozen: FrozenFormEmailJob = {
   binding: { bindingId: "receipt", adapterId: "email" },
   templateId: "thanks", templateVersion: "v1", submissionRef: { formId, submissionId },
-  idempotencyKey: '["form-email","submission","receipt"]',
+  idempotencyKey: 'forms:email:["submission","receipt"]',
   message,
 };
 
@@ -73,4 +75,22 @@ test("never sends a purged form email and stops retry when acceptance is uncerta
   expect(send).not.toHaveBeenCalled();
   await expect(deliverFrozenFormEmail({ deps, workspaceId, job: frozen }))
     .rejects.toMatchObject({ message: "outcome-unknown", retryable: false, outcome: "unknown" });
+});
+
+test("a queued form email cannot use the production notification lane before readiness", async () => {
+  const send = vi.fn<MailerPort["send"]>().mockResolvedValue({ ok: true, providerMessageId: "accepted", acceptedAt: submittedAt });
+  const inner: MailerPort = {
+    send, sendBatch: async () => [],
+    capabilities: () => { throw new Error("delivery must not query capabilities"); },
+  };
+  let formEmailOutboxReady = false;
+  const mailer = wrapMailerWithPurposeGate({ inner, mode: "production", readiness: {
+    isReady: args => formsMailOutboxReady(args, { formEmailOutboxReady }),
+  } });
+  const deps = { mailer, readSubmission: async () => submission };
+  await expect(deliverFrozenFormEmail({ workspaceId, job: frozen, deps })).rejects.toThrow();
+  expect(send).not.toHaveBeenCalled();
+  formEmailOutboxReady = true;
+  await deliverFrozenFormEmail({ workspaceId, job: frozen, deps });
+  expect(send).toHaveBeenCalledTimes(1);
 });

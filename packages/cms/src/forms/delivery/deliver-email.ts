@@ -5,6 +5,7 @@ import type { FormDeliverySubmissionReader, FrozenFormEmailJob } from "./types.j
 export const FORM_EMAIL_CAPABILITY = "form-email";
 
 export interface FormEmailDeliveryDeps {
+  /** Production hosts bind their purpose-gated mailer here. */
   readonly mailer: Pick<MailerPort, "send">;
   readonly readSubmission: FormDeliverySubmissionReader;
 }

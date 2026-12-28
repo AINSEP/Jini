@@ -76,7 +76,7 @@ async function emailJob({ deps, workspaceId, submissionId, formId, submittedAt, 
   const { bindingId, templateId, templateVersion, message } = prepared;
   return { id: deps.newId(), name: FORM_EMAIL_DELIVERY_EVENT, workspaceId, aggregateId: submissionId, occurredAt,
     payload: { binding: { bindingId, adapterId: "email" }, submissionRef: { submissionId, formId },
-      idempotencyKey: JSON.stringify(["form-email", submissionId, bindingId]), templateId, templateVersion,
+      idempotencyKey: `forms:email:${JSON.stringify([submissionId, bindingId])}`, templateId, templateVersion,
       message: freezeEmailMessage(message),
     } };
 }
