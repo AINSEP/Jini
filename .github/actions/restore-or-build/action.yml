@@ -1,0 +1,34 @@
+name: Shared workspace build
+description: Restore this run's one workspace build, or build here when it saved no archive
+inputs:
+  checksum:
+    description: SHA-256 from the build job; empty when that job saved no archive
+    required: false
+    default: ""
+  filter:
+    description: pnpm filter for the local fallback build; empty builds the whole workspace
+    required: false
+    default: ""
+runs:
+  using: composite
+  steps:
+    - if: inputs.checksum != ''
+      uses: ./.github/actions/restore-build
+      with:
+        install-dependencies: "false"
+        checksum: ${{ inputs.checksum }}
+    # A broken package leaves no shared archive. Build here so the checks that do not need that
+    # package still report, instead of every job skipping behind one failure.
+    - if: inputs.checksum == ''
+      shell: bash
+      env:
+        FILTER: ${{ inputs.filter }}
+      run: |
+        if [[ -n "$FILTER" ]]; then
+          pnpm -r --no-bail --filter "$FILTER" run build
+        else
+          failed=0
+          pnpm -r --no-bail run build || failed=1
+          pnpm --filter @jini-ai/plugin-catalog run generate || failed=1
+          exit "$failed"
+        fi

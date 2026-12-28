@@ -448,6 +448,8 @@ function replacesExecutorGate(
  * A descriptor's `requiresConfirmation` is left off only when the tool declares `'policy'` and
  * `asks` is true for its declared class; such a call always asks, whatever `classify` returns for
  * the input. In every other case the flag is kept, and the executor's gate applies as well.
+ * A call whose `spend.approvedByPerson` is set was just approved on the payment card, so
+ * no second question is asked; the precondition and context steps still run.
  * @returns The registration with one approval handler; authorization policy is preserved.
  * @complexity O(input bytes) snapshot plus bounded injected ports; no retained cross-call state.
  * @overallScore 100
@@ -482,13 +484,13 @@ export function applyApprovalPolicy<TDescription>(
       if (!optional.context) return { actionClass, ask, precondition: binding };
       return { actionClass, ask, precondition: binding, snapshot: await optional.context.capture({ ctx }) };
     },
-    describe: async ({ ctx, prepared }) => {
+    describe: async ({ ctx, prepared }, options) => {
       const description = await describe({
         ctx, class: prepared.actionClass,
         ...(prepared.precondition ? { precondition: prepared.precondition } : {}),
       });
       const candidate = { value: description };
-      return { ask: prepared.ask, description, ...(isNonArrayRecord(candidate) && typeof candidate.value.rememberKey === 'string'
+      return { ask: prepared.ask && !options?.spend?.approvedByPerson, description, ...(isNonArrayRecord(candidate) && typeof candidate.value.rememberKey === 'string'
         ? { rememberKey: candidate.value.rememberKey } : {}) };
     },
     askHuman,

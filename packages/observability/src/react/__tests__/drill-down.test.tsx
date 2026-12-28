@@ -17,6 +17,27 @@ const group = {
 };
 const occurrence = { errorId: 'e1', at: 2, operation: 'load', message: null, stack: null, traceId: 't1', appVersion: null };
 
+describe('a long error message', () => {
+  const message = `{"error":"${'upstream refused '.repeat(24)}"}`;
+  const title = `TypeError: ${message}`;
+
+  it('stays whole in the name and title of the row, and in the view opened from it', async () => {
+    const data = { readErrorGroups: answer([{ ...group, message }]), readErrorOccurrences: answer([occurrence]) };
+    render(<ObservabilityPage data={data} />);
+    const link = await screen.findByRole('button', { name: title });
+    expect(link.textContent).toBe(title);
+    expect(link.getAttribute('title')).toBe(title);
+    fireEvent.click(link);
+    expect((await screen.findByRole('heading', { level: 3, name: title })).textContent).toBe(title);
+  });
+
+  it('keeps the whole text in the title of a row that cannot be opened', async () => {
+    render(<ObservabilityPage data={{ readErrorGroups: answer([{ ...group, message }]) }} />);
+    expect((await screen.findByText(title)).getAttribute('title')).toBe(title);
+    expect(screen.queryByRole('button', { name: title })).toBeNull();
+  });
+});
+
 describe('one trace', () => {
   it('opens from an error, parents before their children', async () => {
     const readTraceSpans = vi.fn(spans);

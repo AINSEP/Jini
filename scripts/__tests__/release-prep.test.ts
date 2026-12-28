@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  trialVersion,
   assertNextVersion, bumpLockfile, bumpManifest, bumpPluginVersion, changedPluginIds, driftedPluginIds, foldChangelog,
   parseChangeset, planPluginBumps, selectLockstep, splitChangesets, verifyRelease,
   type Manifest, type VerifyInput,
@@ -20,6 +21,11 @@ const lockstep = new Set(['@jini-ai/core', '@jini-ai/provider-plugins']);
 const bump = { current: '1.0.0', next: '1.0.1', lockstep };
 
 describe('release version and package set', () => {
+  it('tries an install at the next patch unless the checkout already carries an unpublished version', () => {
+    expect(trialVersion({ current: '0.7.9', published: true })).toBe('0.7.10');
+    expect(trialVersion({ current: '0.7.10', published: false })).toBeUndefined();
+  });
+
   it.each(['1.0.0', '0.9.0', 'next'])('rejects %s after 1.0.0', next => {
     expect(() => assertNextVersion({ current: '1.0.0', next })).toThrow(next);
   });
