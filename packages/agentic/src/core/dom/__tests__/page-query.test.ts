@@ -33,6 +33,8 @@ describe('page.query', () => {
     await expect(search('SAVE Changes')).resolves.toMatchObject({ elements: [{ handle: 'save' }] });
     await expect(search('confidential')).resolves.toMatchObject({ elements: [] });
     await expect(search('sensitive')).resolves.toMatchObject({ elements: [] });
+    await expect(port.execute({ capabilityId: 'page.query', input: { selector: 'input' } }))
+      .resolves.toMatchObject({ elements: [] });
   });
 
   it('refuses ambiguous searches and selectors that could inspect protected state', async () => {

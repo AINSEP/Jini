@@ -19,7 +19,7 @@ import type {
   AgentElementRawState,
   FieldDescriptor,
 } from '@jini-ai/core/agent-handles';
-import { normalizeAgentLabel } from '../guards.js';
+import { findFieldReadRefusal, normalizeAgentLabel } from '../guards.js';
 import type { DomPageDriverPage, PageNavigationInput, PageNavigationResult, ReorderPageList } from '@jini-ai/core/contracts/site/agentic-dom';
 import type { AgentNavigationScreen } from '@jini-ai/core/contracts/site/agentic';
 import type { FindElementsFilter, PageDriver } from '../page-driver.js';
@@ -574,6 +574,9 @@ function createDomReadOperations(
       // Use the same publication scope as discovery. Public text excludes form values
       // and private descendants, even on the trusted renderer.
       return nodes().flatMap(element => {
+        const field = fieldDescriptorOf(controlOf(element));
+        // Matching a selector still reveals state about the target, so omit protected fields.
+        if (field && findFieldReadRefusal({ field })) return [];
         const text = publishedText({ element });
         const descriptor = describe(element, pageOf(element), text);
         const matches = 'selector' in query ? element.matches(query.selector)
