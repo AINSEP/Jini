@@ -157,6 +157,15 @@ test('submits the exact reviewed MIME when the draft has not changed', async () 
   assert.deepEqual(JSON.parse(service.seen[2].body), { id: 'd1', message: { raw, threadId: 't1' } });
 });
 
+test('refuses a send when the draft changes between review and raw retrieval', async () => {
+  const body = 'Before';
+  const changed = { ...draft, message: { ...draft.message, id: 'm2', raw: 'changed-mime' } };
+  const service = harness([draftWithBody(body), changed], { approve: true });
+  const result = await service.call('mail.send_draft', { ...version, ...review, body });
+  assert.equal(result.content[0].text, 'This draft changed. Review the current version before editing or sending.');
+  assert.deepEqual(service.seen.map(({ method }) => method), ['GET', 'GET']);
+});
+
 test('refuses changed review recipients before loading raw contents', async () => {
   const service = harness([reviewed], { approve: true });
   const result = await service.call('mail.send_draft', { ...version, ...review, bcc: 'unexpected@example.test' });

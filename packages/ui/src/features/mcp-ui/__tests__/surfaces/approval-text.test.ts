@@ -144,7 +144,8 @@ it('keeps routing complete past both limits and wraps literal body text in a scr
 });
 
 it('renders the full send body at the draft limit with its final line intact', () => {
-  const body = 'x'.repeat(47_986) + '\nLast <line> &.';
+  const finalLine = '\nLast <line> &.';
+  const body = finalLine.padStart(48_000, 'x');
   expect(body).toHaveLength(48_000);
   const spec = toolApprovalConfirmation({ descriptor: { id: 'mail.send_draft' },
     input: { body, to: 'recipient@example.test' }, locale: 'en' });
