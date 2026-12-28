@@ -1,3 +1,7 @@
+## 0.7.61
+
+- An ACP session with no `permissionMode` now allows each tool request once, as the runtime definitions already treat an omitted mode. Pass `permissionMode: 'restricted'` to reject.
+
 ## 0.7.59
 
 - Provider tool schemas: a type that contains itself through `allOf` no longer overflows the stack, and `allOf` members keep the fields behind `$ref` aliases, `$ref` siblings and shared properties.

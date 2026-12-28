@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.61
+
+- Add a framework-free browser appearance runtime with cached startup and live updates. Register built-in theme folders from their manifests and control page and floating surfaces with theme tokens.
+
 ## 0.7.59
 
 - Save token overrides per theme and light or dark mode. Edit or reset them in Appearance, or send a partial patch through the existing Appearance tool.
