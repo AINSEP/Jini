@@ -1,4 +1,5 @@
 import { runToolScript, type ScriptToolCall } from '@jini-ai/sandbox/tool-script';
+import { PackagePathViolation } from '../package-paths.js';
 import type { TrustedPluginPackage } from '../trusted-plugin-files.js';
 import type { AgentPluginToolModule, LoadedAgentPluginTool } from './definition.js';
 import type { AgentPluginToolDescriptor } from './manifest.js';
@@ -39,8 +40,9 @@ export async function loadSandboxedReadTool({ plugin, descriptor }: {
   try {
     const source = await plugin.readPageText({ filename: descriptor.module });
     return { descriptor, pluginId: plugin.pluginId, module: createSandboxedModule(source) };
-  } catch {
-    // Containment errors can include host filesystem details.
+  } catch (error) {
+    // Distinguish containment refusals without copying the filesystem path.
+    if (error instanceof PackagePathViolation) return refusal('the sandboxed tool path is outside its package');
     return refusal('the sandboxed tool file could not be read');
   }
 }
