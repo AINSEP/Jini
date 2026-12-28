@@ -351,7 +351,8 @@ function settingsPatch({ byok }: { byok: UseExecutionCredentialInput['byok'] }):
     providerId: byok.providerId,
     baseUrl: byok.baseUrl,
     model: byok.model,
-    ...(byok.maxTokens !== undefined ? { maxTokens: byok.maxTokens } : {}),
+    // An empty field must be sent: an omitted `maxTokens` leaves the old limit on the stored row.
+    maxTokens: byok.maxTokens ?? null,
   };
 }
 

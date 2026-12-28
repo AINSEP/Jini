@@ -104,7 +104,7 @@ export function createFakeAdminExecutionCredentialPort(
         providerId: patch.providerId !== undefined ? patch.providerId : stored.providerId,
         baseUrl: patch.baseUrl ?? stored.baseUrl,
         model: patch.model ?? stored.model,
-        maxTokens: patch.maxTokens ?? stored.maxTokens,
+        maxTokens: patch.maxTokens !== undefined ? patch.maxTokens : stored.maxTokens,
         updatedAt: new Date(0).toISOString(),
       };
       return stored;
