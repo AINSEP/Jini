@@ -20,13 +20,40 @@ function startsOnRow(event: SyntheticEvent) {
 const pointerStart = PointerSensor.activators[0];
 const touchStart = TouchSensor.activators[0];
 
+/**
+ * A release can happen without the page hearing of it, and the stock sensor then drags on until a
+ * click or Escape. Calls `lost` when the pointer capture ends first, or when the pointer moves with
+ * no button held. Returns the function that stops watching, to call once the sensor has ended.
+ */
+function watchForLostRelease(root: HTMLElement, pointerId: number, lost: () => void) {
+  const captureLost = (event: PointerEvent) => {
+    // A child of the row that captured the press also reports losing it, when the drag takes over.
+    if (event.target === root && event.pointerId === pointerId) lost();
+  };
+  const moved = (event: PointerEvent) => {
+    if (event.pointerId === pointerId && event.buttons === 0) lost();
+  };
+  root.addEventListener('lostpointercapture', captureLost);
+  // Capture phase: ahead of the sensor's own listener, which would start or move the drag.
+  root.ownerDocument.addEventListener('pointermove', moved, true);
+  return () => {
+    root.removeEventListener('lostpointercapture', captureLost);
+    root.ownerDocument.removeEventListener('pointermove', moved, true);
+  };
+}
+
 /** The stock pointer sensor, except Ctrl/Cmd presses (open in new tab, macOS context click) and menu buttons.
- * Mouse drags use pointer capture so releasing outside the document still ends the drag. */
+ * Mouse drags use pointer capture so releasing outside the document still ends the drag, and a drag
+ * whose release never arrives is cancelled. */
 export class RowMouseSensor extends PointerSensor {
   constructor(props: PointerSensorProps) {
     const event = props.event as PointerEvent;
     const root = (event.target as Element).ownerDocument.documentElement;
-    const releaseCapture = () => {
+    let unwatch: (() => void) | undefined;
+    // The sensor ends on the release, before the capture is dropped, so an ordinary drop is never
+    // seen as a lost one.
+    const end = () => {
+      unwatch?.();
       if (root.hasPointerCapture?.(event.pointerId)) root.releasePointerCapture(event.pointerId);
     };
     super({
@@ -38,14 +65,17 @@ export class RowMouseSensor extends PointerSensor {
         props.onStart(coordinates);
       },
       onEnd: () => {
-        releaseCapture();
+        end();
         props.onEnd();
       },
       onCancel: () => {
-        releaseCapture();
+        end();
         props.onCancel();
       },
     });
+    // dnd-kit types its cancel as private; it is the one path that also removes its own listeners.
+    const sensor = this as unknown as { handleCancel: () => void };
+    unwatch = watchForLostRelease(root, event.pointerId, () => sensor.handleCancel());
   }
 
   static override activators = [{

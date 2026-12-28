@@ -40,6 +40,16 @@ describe("createExportRunner", () => {
     expect(runner.getExportRunSnapshot()).toMatchObject({ status: "completed", ok: true, consentWarning });
   });
 
+  it("carries export warnings on the snapshot and the diagnosis", async () => {
+    const runner = createExportRunner(DESCRIBE);
+    const warnings = [{ code: "STATIC_HOST_BROKEN_ROUTES", message: "These pages need a server.", paths: ["/account"] }];
+    const runExportSite = async () => ({ ...emptyReport(), warnings });
+    runner.startExportRun({ routeDeps: deps(), clean: false, runExportSite });
+    await tick();
+    expect(runner.getExportRunSnapshot()).toMatchObject({ status: "completed", ok: true, warnings });
+    expect(await runner.diagnoseStaticExport({ routeDeps: deps(), runExportSite })).toMatchObject({ ok: true, warnings });
+  });
+
   it("records a rejected export as errored with its message and tells the settle hook and tracker", async () => {
     const runner = createExportRunner(DESCRIBE);
     const settled: unknown[] = [];

@@ -2,6 +2,7 @@ import { agentHandle } from "@jini-ai/core/agent-handles";
 import type { Translate } from "@jini-ai/core/text";
 import type { ExportRunSnapshot as AdminExportRunSnapshot } from "@jini-ai/core/contracts/site/export-run";
 import type { StaticExportController } from "./hooks/use-static-export.hooks.js";
+import { ExportWarnings } from "./ExportWarnings.js";
 import { exportRunStatusLabelKey, runStatusTone } from "./rules.js";
 import type { StaticSiteTabProps } from "./StaticSiteTab.js";
 
@@ -151,7 +152,7 @@ function ExportRunResult({ run, t: translate }: { run: AdminExportRunSnapshot; t
       <ExportRunCounts counts={run.counts} outputDir={run.outputDir} t={translate} />
       <ExportRunFailures run={run} t={translate} />
       <DroppedReferenceNotice run={run} t={translate} />
-      {run.consentWarning ? <p className="save-warning">{translate(run.consentWarning)}</p> : null}
+      <ExportWarnings consentWarning={run.consentWarning} warnings={run.warnings} t={translate} />
     </>
   );
 }

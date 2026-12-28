@@ -48,6 +48,7 @@ import { confirmationRows } from './approval-rows.js';
 import { renderCheckbox } from './checkbox.js';
 import { renderChoiceGroup } from './choice-group.js';
 import type { BridgeScriptSpec } from './bridge.js';
+import { SURFACE_SCROLL_PANE_ATTRIBUTE } from './scroll-pane.js';
 import type { SurfaceTokenName } from './tokens.js';
 
 /**
@@ -236,9 +237,11 @@ function assertChoicesParamFree(spec: ConfirmationSurfaceSpec, required: { choic
 }
 
 // Keep the action row outside the scrolling details in a height-constrained approval frame.
+// The pane's inner block is what the bridge measures, so the frame is still asked for every row.
 const CONFIRMATION_CONTENT_CSS = `
 .mcpui-surface { display: grid; grid-template-rows: minmax(0, 1fr) auto auto; max-height: calc(100dvh - 32px); }
 .mcpui-confirmation-content { overflow-y: auto; }
+.mcpui-confirmation-content > div { display: flow-root; }
 `;
 
 /** Header, context, choices, warning, actions and the status region. @complexity O(n) in the rendered length. */
@@ -257,7 +260,7 @@ function confirmationBodyHtml(spec: ConfirmationSurfaceSpec, required: { affirma
   ].filter(fragment => fragment !== '').join('\n');
   return [
     // Tool approvals disclose input in this pane so expanding Details leaves the actions visible.
-    spec.detailDisclosure === undefined ? content : `<div class="mcpui-confirmation-content" tabindex="0">${content}</div>`,
+    spec.detailDisclosure === undefined ? content : `<div class="mcpui-confirmation-content" tabindex="0" ${SURFACE_SCROLL_PANE_ATTRIBUTE}><div>${content}</div></div>`,
     // Confirm starts disabled; the script enables it once the dwell has run out.
     renderActions({ actions: confirmationActions(spec).map((action) => (affirmative.has(action.id) ? { ...action, disabled: true } : action)) }, { humanOnly: true }),
     renderStatusRegion(),
