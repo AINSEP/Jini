@@ -301,6 +301,17 @@ function useComposerFolders({ conversationId, openingDraft }: {
   return { folders, setFolders, addFolders, removeFolder, rememberFolders: remember };
 }
 
+function scheduleDraftWrite(draft: string, write: () => void, deferredWrite: ReturnType<typeof useDeferredDraftWrite>): void {
+  // A cleared draft (send, reset) is written at once and drops any pending write, so a stale
+  // timer can never put the sent text back.
+  if (draft.trim() === '') {
+    deferredWrite.cancel();
+    write();
+    return;
+  }
+  deferredWrite.schedule(write);
+}
+
 function useComposerDraftActions({ options, draft: renderedDraft, setDraftState, originRef, typedRef, deferredWrite }: {
   options: UseComposerOptions;
   draft: string;
@@ -329,14 +340,7 @@ function useComposerDraftActions({ options, draft: renderedDraft, setDraftState,
         writeOpeningAwareText(conversationId, openingDraft, { draft: next, origin, typed });
         writeTrustedDraft(conversationId, draftStorage, { draft: next, origin, typed });
       };
-      // A cleared draft (send, reset) is written at once and drops any pending write, so a stale
-      // timer can never put the sent text back.
-      if (next.trim() === '') {
-        deferredWrite.cancel();
-        write();
-        return;
-      }
-      deferredWrite.schedule(write);
+      scheduleDraftWrite(next, write, deferredWrite);
     },
     [persistence, conversationId, deferredWrite, setDraftState, openingDraft, draftBaseline, draftStorage],
   );
