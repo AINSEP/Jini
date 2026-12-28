@@ -44,8 +44,8 @@ test("card preserves exact argument values and injects branding", () => {
   const spec = buildFederatedCallConfirmSpec({ errorCode: "EXTERNAL_MCP", request: { ...request, arguments: { name: "Ada", sql: "a\nb", payload: { z: 1 }, count: 2, nil: null }, writeShapedInputs: ["sql"] }, messages: defaultFederationMessages }, { offers: { offerChat: true, offerAlways: true } });
   assert.deepEqual(spec.details, [
     { label: "Service", value: "Service" }, { label: "Tool", value: "send" },
-    { label: "name", value: "Ada" }, { label: "sql", value: "a\nb", format: "code" },
-    { label: "payload", value: '{\n  "z": 1\n}', format: "code" }, { label: "count", value: "2" }, { label: "nil", value: "null" },
+    { label: "Name", value: "Ada" }, { label: "SQL", value: "a\nb", format: "code" },
+    { label: "Payload", value: '{\n  "z": 1\n}', format: "code" }, { label: "Count", value: "2" }, { label: "Nil", value: "null" },
   ]);
   assert.equal(spec.warning, "This can change things in Service. Its input sql looks like it can change data, so the host asks every time.");
   assert.equal(spec.alternatives, undefined);
@@ -54,7 +54,7 @@ test("card preserves exact argument values and injects branding", () => {
 test("card formatting preserves the inline threshold, destructive wording and no-argument row", () => {
   const long = "a".repeat(61), inline = "b".repeat(60);
   const spec = buildFederatedCallConfirmSpec({ errorCode: "EXTERNAL_MCP", request: { ...request, arguments: { long, inline } }, messages: defaultFederationMessages });
-  assert.deepEqual(spec.details.slice(2), [{ label: "long", value: long, format: "code" }, { label: "inline", value: inline }]);
+  assert.deepEqual(spec.details.slice(2), [{ label: "Long", value: long, format: "code" }, { label: "Inline", value: inline }]);
   const destructive = buildFederatedCallConfirmSpec({ errorCode: "EXTERNAL_MCP", request: { ...request, arguments: {}, destructive: true }, messages: defaultFederationMessages }, { offers: { offerChat: true, offerAlways: true } });
   assert.equal(destructive.title, "Run send on Service?"); assert.equal(destructive.errorCode, "EXTERNAL_MCP");
   assert.equal(destructive.warning, "Service marks this tool as destructive: it can delete or overwrite data, and that may not be undoable.");

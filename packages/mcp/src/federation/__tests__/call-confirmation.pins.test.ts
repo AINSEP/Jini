@@ -62,17 +62,17 @@ const choices = (spec: FederatedConfirmationSpec | undefined) => spec?.alternati
 describe("buildFederatedCallConfirmSpec argument rows", () => {
   test("an undefined argument value renders as the string undefined in code format", () => {
     const spec = buildFederatedCallConfirmSpec({ request: { ...request, arguments: { missing: undefined } }, messages: defaultFederationMessages, errorCode: "E" });
-    expect(spec.details[2]).toEqual({ label: "missing", value: "undefined", format: "code" });
+    expect(spec.details[2]).toEqual({ label: "Missing", value: "undefined", format: "code" });
   });
 
   test("a short string with a newline renders in code format", () => {
     const spec = buildFederatedCallConfirmSpec({ request: { ...request, arguments: { s: "a\n" } }, messages: defaultFederationMessages, errorCode: "E" });
-    expect(spec.details[2]).toEqual({ label: "s", value: "a\n", format: "code" });
+    expect(spec.details[2]).toEqual({ label: "S", value: "a\n", format: "code" });
   });
 
   test("a boolean renders inline", () => {
     const spec = buildFederatedCallConfirmSpec({ request: { ...request, arguments: { flag: false } }, messages: defaultFederationMessages, errorCode: "E" });
-    expect(spec.details[2]).toEqual({ label: "flag", value: "false" });
+    expect(spec.details[2]).toEqual({ label: "Flag", value: "false" });
   });
 
   test("offers are absent by default", () => {
@@ -292,12 +292,12 @@ test("opens nested routing and message fields while retaining the redacted argum
     subject: "s".repeat(500), bodyText: "first\nlast", attachments: ["draft.pdf"], smtpPassword: "private", priority: 2 };
   const spec = buildFederatedCallConfirmSpec({ request: { ...request, arguments: { draft } }, messages: defaultFederationMessages, errorCode: "E" });
   expect(spec.details.slice(2)).toEqual([
-    { label: "draft.toRecipients.0.address", value: "first@example.org" },
-    { label: "draft.toRecipients.1.address", value: "last@example.org" },
-    { label: "draft.subject", value: draft.subject }, { label: "draft.bodyText", value: draft.bodyText },
-    { label: "draft.attachments.0", value: "draft.pdf" },
-    { label: "draft.smtpPassword", value: "Hidden value, 7 characters" },
-    { label: "draft.priority", value: "2" },
+    { label: "Draft › To recipients › 1 › Address", value: "first@example.org" },
+    { label: "Draft › To recipients › 2 › Address", value: "last@example.org" },
+    { label: "Draft › Subject", value: draft.subject }, { label: "Draft › Body text", value: draft.bodyText },
+    { label: "Draft › Attachments › 1", value: "draft.pdf" },
+    { label: "Draft › Smtp password", value: "Hidden value, 7 characters" },
+    { label: "Draft › Priority", value: "2" },
   ]);
   expect(spec.detailDisclosure?.details[0]?.value).toEqual({ draft: { ...draft, smtpPassword: "Hidden value, 7 characters" } });
   expect(JSON.stringify(spec)).not.toContain("private");
@@ -310,9 +310,18 @@ test("shows a file-upload step next to a text step in the main approval rows", (
   const spec = buildFederatedCallConfirmSpec({ request: { ...request, arguments: { steps } },
     messages: defaultFederationMessages, errorCode: "E" });
   expect(spec.details.slice(2)).toEqual([
-    { label: "steps.0.action", value: "type" },
-    { label: "steps.0.text", value: "draft" },
-    { label: "steps.1.action", value: "file_upload" },
-    { label: "steps.1.paths.0", value: file },
+    { label: "Steps › 1 › Action", value: "type" },
+    { label: "Steps › 1 › Text", value: "draft" },
+    { label: "Steps › 2 › Action", value: "file_upload" },
+    { label: "Steps › 2 › Paths › 1", value: file },
   ]);
+});
+
+test("labels argument names as words and keeps keys that are data exactly as sent", () => {
+  const spec = buildFederatedCallConfirmSpec({ request: { ...request, arguments: { reply_to: "a@example.org",
+    fileIds: { "notes/q_1.md": "keep" }, targetUrl: "https://example.org" } }, messages: defaultFederationMessages, errorCode: "E" });
+  expect(spec.details.slice(2).map(row => row.label)).toEqual(["Reply to", "File ids", "Target URL"]);
+  const nested = buildFederatedCallConfirmSpec({ request: { ...request, arguments: { emails: { "a_b@example.org": "Sam" } } },
+    messages: defaultFederationMessages, errorCode: "E" });
+  expect(nested.details.slice(2)).toEqual([{ label: "Emails", value: JSON.stringify({ "a_b@example.org": "Sam" }, null, 2), format: "code" }]);
 });

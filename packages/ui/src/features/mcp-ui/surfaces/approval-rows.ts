@@ -1,15 +1,15 @@
 /** Which tool arguments an approval card shows without a click. Nobody should approve text they have not seen. */
 import type { SurfaceDetail } from '@jini-ai/core/contracts/cards';
 import { approvalText } from '@jini-ai/core/contracts/site/approval-i18n';
-import { approvalArgumentKind } from '@jini-ai/core';
-import { codeKind, isHtml, surfaceDetailLabel } from './structured-details.js';
+import { approvalArgumentKind, approvalPathLabel } from '@jini-ai/core';
+import { codeKind, isHtml } from './structured-details.js';
 
 const MAX_ROWS = 12;
 const ENTITIES: Readonly<Record<string, string>> = { '&nbsp;': ' ', '&amp;': '&', '&quot;': '"', '&#39;': "'" };
 
 type Labels = Readonly<Record<string, string>>;
 /** One argument: `parts` are the texts a person has to see for it to count as shown. */
-type Field = { path: string; value: unknown; parts: readonly string[] };
+type Field = { path: string; segments: readonly (string | number)[]; value: unknown; parts: readonly string[] };
 
 function copy({ locale, key, count }: { locale: string; key: string; count: number }, _options = {}): string {
   return approvalText({ locale, key: count === 1 ? key.replace(/s$/, '') : key }).replace('{count}', String(count));
@@ -47,23 +47,30 @@ function isShortList(value: unknown): value is readonly unknown[] {
   return Array.isArray(value) && value.length > 0 && value.every(isShortScalar);
 }
 
-function singleField({ value, path }: { value: unknown; path: string }): Field[] {
+function singleField({ value, segments }: { value: unknown; segments: Field['segments'] }): Field[] {
+  const path = segments.join('.');
   if (!path && isEmpty({ value })) return [];
   const text = typeof value === 'object' ? '' : shownText({ value });
-  return [{ path, value, parts: text ? [text] : [] }];
+  return [{ path, segments, value, parts: text ? [text] : [] }];
 }
 
 /** One field per argument, nested ones under dotted paths; a short list stays one comma-joined field.
  * @complexity O(n * depth) in the input size. */
-function fields({ value, path = '' }: { value: unknown; path?: string }, _options = {}): Field[] {
+function fields({ value, segments = [] }: { value: unknown; segments?: Field['segments'] }, _options = {}): Field[] {
   if (isShortList(value)) {
     const parts = value.map((item) => shownText({ value: item }));
-    return [{ path, value: parts.join(', '), parts: parts.filter(Boolean) }];
+    return [{ path: segments.join('.'), segments, value: parts.join(', '), parts: parts.filter(Boolean) }];
   }
   if (value !== null && typeof value === 'object' && !isEmpty({ value })) {
-    return Object.entries(value).flatMap(([key, item]) => fields({ value: item, path: path ? `${path}.${key}` : key }));
+    return Object.entries(value).flatMap(([key, item]) =>
+      fields({ value: item, segments: [...segments, Array.isArray(value) ? Number(key) : key] }));
   }
-  return singleField({ value, path });
+  return singleField({ value, segments });
+}
+
+/** A schema title when the tool declares one, else the argument names as words. */
+function fieldLabel({ path, segments }: Field, labels: Labels): string {
+  return Object.hasOwn(labels, path) ? labels[path]! : approvalPathLabel({ segments });
 }
 
 /** Tags dropped and line breaks kept, for reading only. The result is escaped like any other text. */
@@ -91,7 +98,7 @@ function bodyRows(row: SurfaceDetail, path: string): SurfaceDetail[] {
 
 function fieldRows({ field, labels, locale }: { field: Field; labels: Labels; locale: string }, _options = {}): SurfaceDetail[] {
   const { path, value } = field;
-  const label = path ? surfaceDetailLabel({ key: path, path, labels }) : approvalText({ locale, key: 'Input' });
+  const label = path ? fieldLabel(field, labels) : approvalText({ locale, key: 'Input' });
   return bodyRows({ label, value }, path);
 }
 
@@ -125,7 +132,8 @@ function afterHostRows(
   const needed = new Set(missing.filter(field => approvalArgumentKind({ path: field.path })
     || field.parts.some(text => isLongText({ text }))));
   const names = detailsAreComplete ? []
-    : missing.filter(field => !needed.has(field)).map(field => field.path || approvalText({ locale, key: 'Input' }));
+    : missing.filter(field => !needed.has(field))
+      .map(field => field.path ? fieldLabel(field, labels) : approvalText({ locale, key: 'Input' }));
   return [
     ...details.flatMap(detail => bodyRows(detail, bodyValues.has(detail.value) ? 'body' : detail.label)),
     ...[...needed].flatMap(field => fieldRows({ field, labels, locale })),
@@ -188,10 +196,11 @@ export function confirmationRows({ details, input }: {
   // Federated rows already use the argument paths as labels.
   if (!input.labels) return rows;
   const byValue = new Map(rows.map(row => [JSON.stringify([row.label, row.value]), row]));
-  for (const { path, value } of fields({ value: input.value })) {
+  for (const field of fields({ value: input.value })) {
+    const { path, value } = field;
     const approvalKind = approvalArgumentKind({ path });
     if (!approvalKind || typeof value !== 'string') continue;
-    const label = surfaceDetailLabel({ key: path, path, labels: input.labels });
+    const label = fieldLabel(field, input.labels);
     const match = byValue.get(JSON.stringify([label, value]));
     if (match) match.approvalKind = approvalKind;
     else rows.push({ label, value, approvalKind });
