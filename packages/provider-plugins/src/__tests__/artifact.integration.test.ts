@@ -227,7 +227,7 @@ async function assertDigestsMatchBytes(required: { artifact: string; manifest: P
 async function installAndLoad(required: { pluginId: string; artifact: string; manifest: PluginManifest; namespace: string; runtimeSdkVersion: string },
   optional: { reviewedBrowserProvider?: boolean } = {}) {
   const { pluginId, artifact, manifest, namespace, runtimeSdkVersion } = required;
-  const deps = { ...host, identityNamespace: namespace, tierPolicy, installDir: path.join(root, pluginId, namespace, 'installed'), builtInIds: [],
+  const deps = { ...host, identityNamespace: namespace, tierPolicy, installDir: path.join(root, pluginId, namespace, runtimeSdkVersion, 'installed'), builtInIds: [],
     repo: { listAll: async () => [] }, conflicts: async () => [], archiveReader: async () => new Map<string, Uint8Array>(),
   };
   const preview = await previewSitePluginInstall({ sourceDir: artifact, deps });
@@ -342,7 +342,7 @@ async function assertServerSdkAbi(required: {
   if (spec.probe) expect(spec.probe(lease.port)).toBeUndefined();
 }
 
-it.each(SERVER_IDS)('%s: packs, installs and loads identical standalone bytes with both host SDK ABIs outside the workspace', async (pluginId) => {
+it.each(SERVER_IDS)('%s: packs, installs and loads identical standalone bytes with all supported host SDK versions outside the workspace', async (pluginId) => {
   const spec = SPECS[pluginId]!;
   // The spec union also includes browser fixtures, which have no server factory.
   if (isBrowserSpec(spec)) throw Object.assign(new Error(`${pluginId} is a browser provider and cannot run server artifact checks`), { code: 'artifact_server_fixture_expected' });
@@ -417,7 +417,7 @@ async function remainingImports(required: { file: string }): Promise<string[]> {
   return Object.values(result.metafile.outputs).flatMap(output => output.imports.map(entry => entry.path));
 }
 
-it.each(BROWSER_IDS)('%s: packs, installs, loads and admits identical browser-only bytes with both host SDK ABIs outside the workspace', async (pluginId) => {
+it.each(BROWSER_IDS)('%s: packs, installs, loads and admits identical browser-only bytes with all supported host SDK versions outside the workspace', async (pluginId) => {
   const spec = SPECS[pluginId]!;
   if (!isBrowserSpec(spec)) throw new Error(`${pluginId} is a server provider`);
   const { artifact, installedPackage, packedPaths } = artifacts.get(pluginId)!;
