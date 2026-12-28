@@ -101,7 +101,14 @@ function isBareHtml(html, text) {
 /** The one node the new plain text can replace, or a refusal that says why not. */
 function textNode(root, parts) {
   let node = root;
-  while (node.type === 'multipart/mixed' || node.type === 'multipart/related') node = node.children[0];
+  while (node.type === 'multipart/mixed' || node.type === 'multipart/related') {
+    // A mixed draft may place attachment parts before the message body.
+    const firstText = parts[0];
+    const child = node.type === 'multipart/related' ? node.children[0]
+      : firstText && node.children.find(part => part.start <= firstText.start && firstText.end <= part.end);
+    if (!child) break;
+    node = child;
+  }
   const inside = textParts(node);
   if (inside.length !== parts.length) {
     throw new MailError('The text of this draft was not changed: it is split across several parts, so replacing it would lose some. ' + mailboxEdit);

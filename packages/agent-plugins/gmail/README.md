@@ -19,7 +19,9 @@ text unchanged changes only the recipients or subject and leaves the body, inclu
 HTML, byte for byte. New text replaces a plain-text body or an HTML body without formatting; it
 is refused, with the reason, where it would lose formatting, part of a split text, or a signed
 or encrypted body. With a files port, **mail.create_draft** and **mail.update_draft** also take
-`files` (`fileId` and `fileName`).
+`files` (`fileId` and `fileName`). Pass approved Library files in the create call
+to save the body and attachments as one draft. Every file must be available
+through the same host files port before the draft is saved.
 
 For **mail.create_draft**, **mail.update_draft**, **mail.send_draft**, **mail.delete_draft**,
 and **mail.attach_file**, require
@@ -33,8 +35,9 @@ For **mail.send_draft**, give the user access to the complete reviewed body and
 attachment list before accepting approval. Pass the exact `sendReview.body` as
 the approval card's scrollable `detail.value` with a label such as “Message body”.
 A host with its own approval UI should use a scrollable plain-text area for the
-same value. If the draft has no `sendReview`, direct the user to their mailbox
-for review and sending.
+same value. A send review requires exactly one complete, readable plain-text
+body. If the draft has no `sendReview`, show `sendReviewUnavailable` so the user
+knows why they need to review and send it in their mailbox.
 
 Keep inbox summaries read-only by invoking **mail.list_unread** and
 **mail.read_thread** with read grants. Schedule them through the host if needed.
