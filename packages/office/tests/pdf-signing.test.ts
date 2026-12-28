@@ -310,12 +310,13 @@ test('the owner can finalize with one explicitly claimed signing date in a multi
     signing.adopt({ appearance: { kind: 'type', name: 'Sam Rivera', initials: 'SR', font: 'Allura' } });
     const value = '2026-12-22';
     const input = { id, revision: 1, fieldId: mark!.id, values: [{ fieldId: own!.id, value }] };
-    await expect(run('pdf.fill_and_sign', input)).rejects.toMatchObject({ code: 'INPUT', message: expect.stringContaining('Only the owner') });
+    review.mockResolvedValueOnce(false);
+    await expect(run('pdf.fill_and_sign', input)).rejects.toMatchObject({ code: 'APPROVAL_DECLINED' });
     await expect(run('pdf.fill_and_sign', { ...input, dateFieldId: other!.id, values: [{ fieldId: other!.id, value }] }))
       .rejects.toMatchObject({ code: 'INPUT', message: expect.stringContaining('unassigned signing date') });
     await expect(run('pdf.fill_and_sign', { ...input, dateFieldId: own!.id, values: [] }))
       .rejects.toMatchObject({ code: 'INPUT', message: expect.stringContaining('Supply a value') });
-    expect(review).not.toHaveBeenCalled();
+    expect(review).toHaveBeenCalledOnce();
     review.mockResolvedValueOnce(false);
     const claimed = { ...input, dateFieldId: own!.id };
     await expect(run('pdf.fill_and_sign', claimed)).rejects.toMatchObject({ code: 'APPROVAL_DECLINED' });
@@ -608,5 +609,81 @@ test('a paged blank search can also extract OCR words from the selected page', a
       { page: 1, text: '', source: 'rule', bounds: { x: 0.125, y: 0.75, width: 0.25, height: 0 }, blankId: expect.stringMatching(/^blank-[a-f0-9]{20}$/u) },
       { page: 1, text: 'Date signed', source: 'ocr', bounds: { x: 0.125, y: 0.25, width: 0.25, height: 0.25 }, confidence: 0.875 },
     ] });
+  } finally { db.close(); }
+});
+
+test('without a saved signature the owner’s own and unassigned date boxes can still be filled', () => {
+  const at = '2026-12-22T12:00:00.000Z';
+  const date = { ...position, kind: 'date' } as const;
+  const fields = [{ ...date, id: 'own', label: 'Date signed' }, { ...date, id: 'other', signer: 'Alex Tenant', label: 'Date signed' },
+    { ...date, id: 'open', signer: '' }, { ...date, id: 'named', signer: '', label: 'Alex Tenant signature date' }];
+  const draft = { revision: 1, signer: 'Sam Rivera', fields, appearances: {} };
+  const fill = (fieldId: string) => planSigningBatch(draft, null, { values: [{ fieldId, value: '2026-12-22' }] }, at);
+  for (const fieldId of ['own', 'open']) expect(fill(fieldId).updates.get(fieldId)?.after.value).toMatchObject({ kind: 'text' });
+  for (const fieldId of ['other', 'named']) expect(() => fill(fieldId)).toThrow('Only the owner');
+  const placed = planSigningBatch(draft, null, { placements: [{ ...date, initialValue: '2026-12-22' }, { ...date, signer: '', initialValue: '2026-12-22' }] }, at);
+  expect(placed.created.size).toBe(2);
+  // Nothing on a draft with several signers is newly dated unasked.
+  expect(planSigningBatch(draft, null, { finish: true }, at).updates.size).toBe(0);
+});
+
+test('an unassigned date box is fillable beside another signer, with or without a saved signature', () => {
+  const at = '2026-12-22T12:00:00.000Z';
+  const date = { ...position, kind: 'date', signer: '' } as const;
+  const draft = { revision: 1, signer: null, fields: [{ ...date, id: 'open' }, { ...date, id: 'other', signer: 'Alex Tenant' }], appearances: {} };
+  const saved = { kind: 'type', name: 'Sam Rivera', initials: 'SR', font: 'Allura' } as const;
+  for (const appearance of [saved, null]) {
+    expect(planSigningBatch(draft, appearance, { values: [{ fieldId: 'open', value: '2026-12-22' }] }, at).updates.size).toBe(1);
+  }
+});
+
+test('find text reaches every blank across pages', async () => {
+  const pdf = await PDFDocument.create();
+  for (let pageIndex = 0; pageIndex < 12; pageIndex++) {
+    const page = pdf.addPage([600, 800]);
+    for (let index = 0; index < 30; index++) {
+      page.drawRectangle({ x: 20 + (index % 10) * 40, y: 40 + Math.floor(index / 10) * 40, width: 12, height: 12, borderColor: rgb(0, 0, 0), borderWidth: 1 });
+    }
+  }
+  const { db, run } = await fixture({ pdfBytes: await pdf.save() });
+  try {
+    type Found = { matchCount: number; nextLineOffset?: number; matches: { page: number; blankId?: string; source: string; reason?: string }[] };
+    const find = async (lineOffset?: number) => (await run('pdf.find_text', { id, includeSummary: true, lineOffset })).output as Found;
+    const first = await find();
+    expect(first).toMatchObject({ matchCount: 360, nextLineOffset: 200 });
+    expect(first.matches.find(({ source }) => source === 'lines-skipped')?.reason).toContain('160 more blank lines were left out');
+    const second = await find(first.nextLineOffset);
+    expect(second.matchCount).toBe(360);
+    expect(second).not.toHaveProperty('nextLineOffset');
+    const ids = [...first.matches, ...second.matches].flatMap(({ blankId }) => blankId ? [blankId] : []);
+    expect(ids).toHaveLength(360);
+    expect(new Set(ids).size).toBe(360);
+    // Every returned ID can be used, including those on the page the window split and the pages after it.
+    const placements = [second.matches[0]!, second.matches.at(-1)!].map(({ blankId }) => ({ blankId, kind: 'checkbox', value: true }));
+    const filled = await run('pdf.fill_fields', { id, revision: 0, placements });
+    expect(filled.output).toMatchObject({ fields: [{ page: 7, completed: true }, { page: 12, completed: true }] });
+  } finally { db.close(); }
+});
+
+test('repeating Finish with the same revision returns the signed draft', async () => {
+  const { db, signing, run, review } = await fixture();
+  try {
+    signing.adopt({ appearance: { kind: 'type', name: 'Sam Rivera', initials: 'SR', font: 'Allura' } });
+    const added = await signing.update({ id, revision: 0, change: { action: 'add', fields: [{ ...position, kind: 'signature' }] } });
+    await signing.update({ id, revision: 1, change: { action: 'apply', fieldId: added.fields[0]!.id } });
+    const signed = await signing.finish({ id, revision: 2 }, 'user');
+    await expect(signing.finish({ id, revision: 2 }, 'user')).resolves.toEqual(signed);
+    for (const caller of [{ actor: 'user' }, { actor: 'agent' }] as const) {
+      expect((await run('pdf.finish_signing', { id, revision: 2 }, caller)).output).toMatchObject({ revision: 3, signedCopy: signed.signedCopy });
+    }
+    expect(review).toHaveBeenLastCalledWith(expect.objectContaining({ detail: expect.stringContaining('already saved') }));
+    for (const revision of [1, 4]) {
+      await expect(signing.finish({ id, revision }, 'user')).rejects.toThrow('The signing draft changed');
+      await expect(run('pdf.finish_signing', { id, revision })).rejects.toThrow('The signing draft changed');
+    }
+    expect(db.prepare('SELECT * FROM pdf_signing_audit').all()).toHaveLength(1);
+    // A new draft ends the repeat: the old revision no longer names what is on screen.
+    signing.newDraft({ id, revision: 3 });
+    await expect(signing.finish({ id, revision: 2 }, 'user')).rejects.toThrow('The signing draft changed');
   } finally { db.close(); }
 });

@@ -152,3 +152,35 @@ it("sends only local listing batches and pagination routes to the runner", async
     expect(listingJsonNextPath.mock.calls).toEqual([[{ path: "/news", body: home }], [{ path: "/news/_more/first", body: batch }]]);
   } finally { await rm(outputDir, { recursive: true, force: true }); }
 });
+
+const brokenRoutes = { code: "STATIC_HOST_BROKEN_ROUTES", message: "These pages need a server.", paths: ["/account"] };
+
+async function exportWithWarnings(overrides: Partial<ExportSiteRouteDeps>) {
+  const outputDir = await mkdtemp(path.join(tmpdir(), "wmz-export-"));
+  try { return await exportHostSite({ routeDeps: { ...fixture(), ...overrides }, outputDir }); }
+  finally { await rm(outputDir, { recursive: true, force: true }); }
+}
+
+it("puts the host's export warnings on the report, given the finished export and its manifest", async () => {
+  const exportWarnings = vi.fn(async () => [brokenRoutes]);
+  const result = await exportWithWarnings({ exportWarnings });
+  expect(result.warnings).toEqual([brokenRoutes]);
+  expect(result.consentWarning).toBe("Consent first. Placeholder second. Scripts third.");
+  expect(exportWarnings).toHaveBeenCalledExactlyOnceWith({
+    report: expect.objectContaining({ unreferencedThemeFiles: [] }),
+    manifest: expect.objectContaining({ routes: expect.arrayContaining([expect.objectContaining({ path: "/" })]) }),
+  });
+});
+
+it("omits the warnings list when the host raises none", async () => {
+  expect(await exportWithWarnings({ exportWarnings: () => [] })).not.toHaveProperty("warnings");
+  expect(await exportWithWarnings({})).not.toHaveProperty("warnings");
+});
+
+it("finishes the export and records the failure when the warning check throws", async () => {
+  const reportInfo = vi.fn();
+  const result = await exportWithWarnings({ reportInfo, exportWarnings: () => { throw new Error("private detail"); } });
+  expect(result).not.toHaveProperty("warnings");
+  expect(reportInfo).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("[export] Could not check the export for warnings."));
+  expect(reportInfo.mock.calls[0]![0]).not.toContain("private detail");
+});

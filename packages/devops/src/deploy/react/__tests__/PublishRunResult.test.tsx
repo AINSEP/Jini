@@ -23,6 +23,19 @@ describe('PublishRunResult', () => {
   it.each([
     { ok: true, url: 'https://site.example/' },
     { ok: 'partial', message: 'Waiting for the public address.' },
+  ] as const)('shows export warnings and their paths when ok=$ok', result => {
+    const run: PublishRunResultProps['run'] = {
+      status: 'completed',
+      result: { ...result, consentWarning: 'Review consent.', warnings: [{ code: 'STATIC_HOST_BROKEN_ROUTES', message: 'These pages need a server.', paths: ['/account', '/cart'] }] },
+    };
+    const html = renderToStaticMarkup(<PublishRunResult run={run} {...presentation} t={text => `Translated ${text}`} />);
+    expect(html).toContain('<p class="save-warning">Translated Review consent.</p>');
+    expect(html).toContain('<p class="save-warning">Translated These pages need a server. <code translate="no">/account, /cart</code></p>');
+  });
+
+  it.each([
+    { ok: true, url: 'https://site.example/' },
+    { ok: 'partial', message: 'Waiting for the public address.' },
     { ok: false, message: 'Publish failed.' },
   ] as const)('shows target notes as text on a terminal result with ok=$ok', result => {
     const run: PublishRunResultProps['run'] = {
