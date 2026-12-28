@@ -1,4 +1,4 @@
-import type { DuckDBConnection, DuckDBResult, DuckDBValueConverter } from '@duckdb/node-api';
+import type { DuckDBConnection, DuckDBResult, DuckDBValueConverter, JS } from '@duckdb/node-api';
 import type { SheetResult, SheetTable, SheetValue } from './ports.js';
 import { defaultLimits, fail, type Result } from './types.js';
 
@@ -41,7 +41,7 @@ function rowBytes(value: unknown, preview: boolean) {
 async function page(
   result: DuckDBResult,
   { limit, offset }: DuckDbInput,
-  convert: DuckDBValueConverter<unknown>,
+  convert: DuckDBValueConverter<JS>,
 ): Promise<Result<SheetResult>> {
   const columns = result.deduplicatedColumnNames();
   const rows: SheetResult['rows'] = [];
