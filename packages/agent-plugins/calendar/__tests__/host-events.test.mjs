@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createProviderRegistry } from '@jini-ai/core';
 import list from '../tools/list-events.mjs';
 import get from '../tools/get-event.mjs';
 import { renderCalendarFragment } from '../ui/fragment.mjs';
@@ -12,7 +13,10 @@ test('list and get project host events without picking up writable fields or fai
   const valid = { id: 'posts', label: 'Posts', async list() { return [row, { ...row, start: 'broken' }]; } };
   const failed = { id: 'failed', async list() { throw new Error('internal'); } };
   const local = { id: 'workspace-calendar', async list() { return [row]; } };
-  const workspace = { timeZone: 'UTC', store: { async listByRange() { return []; } }, eventSources: [valid, failed, local] };
+  const eventSourceRegistry = createProviderRegistry({ contract: 'calendar.event-source' });
+  eventSourceRegistry.register({ definition: { id: 'posts', provider: valid } });
+  const workspace = { timeZone: 'UTC', store: { async listByRange() { return []; } },
+    eventSources: [failed, local], eventSourceRegistry };
   const input = { range, query: 'draft' };
   const result = await list.withWorkspace(workspace).invoke({ input });
   assert.deepEqual(result.unavailableSources, ['failed']);

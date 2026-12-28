@@ -3,9 +3,9 @@ import { requestedRange, todayRange } from '../lib/range.mjs';
 import { getOccurrence } from '../lib/recurrence.mjs';
 import { calendarTool, check, target } from '../lib/validate.mjs';
 
-async function readHost({ eventSources, input, signal, zone, nowMs }) {
+async function readHost({ eventSources, eventSourceRegistry, input, signal, zone, nowMs }) {
   check(input.occurrenceStart === undefined);
-  const source = externalEventSources(eventSources).get(input.sourceId);
+  const source = externalEventSources(eventSources, eventSourceRegistry).get(input.sourceId);
   check(source, 'NOT_FOUND');
   const range = input.range === undefined ? todayRange(nowMs(), zone) : requestedRange(input.range, zone);
   const event = await getHostEvent({ source, id: input.eventId, range, signal });
@@ -13,10 +13,10 @@ async function readHost({ eventSources, input, signal, zone, nowMs }) {
   return { event };
 }
 
-export default calendarTool(async ({ store, eventSources, input, signal, zone, nowMs = Date.now }) => {
+export default calendarTool(async ({ store, eventSources, eventSourceRegistry, input, signal, zone, nowMs = Date.now }) => {
   target(input, ['eventId', 'occurrenceStart', 'sourceId', 'range']);
   // A provider ID distinguishes its records from local events with the same ID.
-  if (input.sourceId !== undefined) return readHost({ eventSources, input, signal, zone, nowMs });
+  if (input.sourceId !== undefined) return readHost({ eventSources, eventSourceRegistry, input, signal, zone, nowMs });
   check(input.range === undefined);
   const event = await store.get({ id: input.eventId, signal });
   check(event, 'NOT_FOUND');

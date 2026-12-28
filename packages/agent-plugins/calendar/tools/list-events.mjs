@@ -15,7 +15,7 @@ function matches(event, query) {
   return [event.title, event.location, event.notes, event.label].some(value => value?.toLowerCase().includes(query));
 }
 
-export default calendarTool(async ({ store, eventSources, input, signal, zone, nowMs = Date.now }) => {
+export default calendarTool(async ({ store, eventSources, eventSourceRegistry, input, signal, zone, nowMs = Date.now }) => {
   const { range, limit, query } = search(input, zone, nowMs);
   const events = [];
   const skipped = [];
@@ -32,7 +32,7 @@ export default calendarTool(async ({ store, eventSources, input, signal, zone, n
     if (!days.has(row.start)) days.set(row.start, dayStartMs(Date.parse(row.start), zone));
     return days.get(row.start);
   }
-  const hosted = await listHostEvents({ eventSources, range, signal });
+  const hosted = await listHostEvents({ eventSources, eventSourceRegistry, range, signal });
   const sorted = events.concat(hosted.events.filter(row => matches(row, query)));
   sorted.sort((a, b) => startMs(a) - startMs(b));
   return {

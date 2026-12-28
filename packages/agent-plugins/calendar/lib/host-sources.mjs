@@ -6,9 +6,18 @@ import { hostEventLink } from './host-event-link.mjs';
 
 const sourceId = /^[a-z][a-z0-9_-]{0,63}$/;
 
-export function externalEventSources(sources = []) {
+function registeredSources(registry) {
+  if (registry?.contract !== 'calendar.event-source') return [];
+  return registry.list().map(({ provider, label }) => ({
+    id: provider.id, label: provider.label ?? label,
+    list: provider.list.bind(provider), get: provider.get?.bind(provider),
+  }));
+}
+
+export function externalEventSources(sources = [], registry) {
   const active = new Map();
-  for (const source of sources) {
+  // The host can supply a source explicitly to replace a registered default.
+  for (const source of [...registeredSources(registry), ...sources]) {
     // The workspace's own provider is already read by the calendar store.
     if (!sourceId.test(source.id) || ['workspace', 'workspace-calendar', 'workspace_calendar'].includes(source.id)) continue;
     active.set(source.id, source);
@@ -75,8 +84,8 @@ async function readSource(source, range, signal) {
   return rows.flatMap(row => visibleRow(row, source, range));
 }
 
-export async function listHostEvents({ eventSources, range, signal = new AbortController().signal }) {
-  const sources = [...externalEventSources(eventSources).values()];
+export async function listHostEvents({ eventSources, eventSourceRegistry, range, signal = new AbortController().signal }) {
+  const sources = [...externalEventSources(eventSources, eventSourceRegistry).values()];
   const results = await Promise.allSettled(sources.map(source => readSource(source, range, signal)));
   signal.throwIfAborted();
   return {
