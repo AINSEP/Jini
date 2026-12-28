@@ -200,8 +200,8 @@ async function encodeHtmlPdf(
   const { window } = new JSDOM();
   const layout = prepareLayout({ page, title: document.title, fonts, converter: { window, htmlToPdfmake }, printer });
   // Ask the renderer for one extra page to detect overflow without silently truncating the document.
-  layout.maxPagesNumber = budget.maxPages + 1;
-  const pdf = printer.createPdfKitDocument(layout, { bufferPages: true });
+  const boundedLayout = { ...layout, maxPagesNumber: budget.maxPages + 1 };
+  const pdf = printer.createPdfKitDocument(boundedLayout, { bufferPages: true });
   const stop = () => pdf.destroy(new FileProcessingError({ code: 'denied', message: 'PDF writing was cancelled.' }));
   signal?.addEventListener('abort', stop, { once: true });
   try {
