@@ -132,3 +132,14 @@ it('a lookup with no execution signal finds no frozen binding even after another
   expect(frozen.lookup({ signal, connectionRef: 'beta' })).toBe('acct-1');
   expect(frozen.lookup({ signal: undefined, connectionRef: 'beta' })).toBeUndefined();
 });
+
+it('only exposes upload when the host supplies a file resolver and the tool declares a write', () => {
+  const f = fixture();
+  const open = vi.fn(async () => ({ size: 0, read: async () => new Uint8Array(), close: async () => {} }));
+  const host = createAgentPluginToolCapabilities(f.required, { uploadFiles: { open } });
+  expect(host({ ...scope, effect: 'read' }).http.upload).toBeUndefined();
+  expect(host(scope).http.upload).toBeUndefined();
+  expect(createAgentPluginToolCapabilities(f.required)({ ...scope, effect: 'write' }).http.upload).toBeUndefined();
+  expect(typeof host({ ...scope, effect: 'write' }).http.upload).toBe('function');
+  expect(open).not.toHaveBeenCalled();
+});

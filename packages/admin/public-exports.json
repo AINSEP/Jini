@@ -263,6 +263,7 @@
   "./screens/database/rules": {"types":"./dist/screens/database/rules.d.ts","import":"./dist/screens/database/rules.js","default":"./dist/screens/database/rules.js"},
   "./screens/email/Email.hooks": {"types":"./dist/screens/email/Email.hooks.d.ts","import":"./dist/screens/email/Email.hooks.js","default":"./dist/screens/email/Email.hooks.js"},
   "./screens/email/EmailActivityTab": {"types":"./dist/screens/email/EmailActivityTab.d.ts","import":"./dist/screens/email/EmailActivityTab.js","default":"./dist/screens/email/EmailActivityTab.js"},
+  "./screens/email/EmailAutomationsTab": {"types":"./dist/screens/email/EmailAutomationsTab.d.ts","import":"./dist/screens/email/EmailAutomationsTab.js","default":"./dist/screens/email/EmailAutomationsTab.js"},
   "./screens/email/EmailOverviewTab": {"types":"./dist/screens/email/EmailOverviewTab.d.ts","import":"./dist/screens/email/EmailOverviewTab.js","default":"./dist/screens/email/EmailOverviewTab.js"},
   "./screens/email/EmailParts": {"types":"./dist/screens/email/EmailParts.d.ts","import":"./dist/screens/email/EmailParts.js","default":"./dist/screens/email/EmailParts.js"},
   "./screens/email/EmailProviderTab.hooks": {"types":"./dist/screens/email/EmailProviderTab.hooks.d.ts","import":"./dist/screens/email/EmailProviderTab.hooks.js","default":"./dist/screens/email/EmailProviderTab.hooks.js"},

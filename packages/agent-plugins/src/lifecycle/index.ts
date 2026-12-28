@@ -63,7 +63,7 @@ export type { InstallAgentPluginRequired, InstallAgentPluginOptional, AgentPlugi
 export type { ReadAgentPluginArchiveIdentityRequired, AgentPluginArchiveIdentity } from './archive-identity.js';
 export type { AgentPluginIdentityAdmission } from './ports.js';
 export type { AgentPluginInstallErrorCode } from '../core/install-errors.js';
-export type { AgentPluginIntegrity, InstallAgentPluginFromUrlRequired, InstallAgentPluginFromUrlOptional, InstalledAgentPluginFromUrl } from './install-from-url.js';
+export type { AgentPluginIntegrity, AgentPluginReleaseAdmitter, InstallAgentPluginFromUrlRequired, InstallAgentPluginFromUrlOptional, InstalledAgentPluginFromUrl } from './install-from-url.js';
 export type { AgentPluginDeliveryMode, AgentPluginSkillRequest, ResolveAgentPluginRefsResult } from './resolve-agent-plugin-refs.js';
 export type { StagedTree } from './uninstall.js';
 export type { TrustedPluginPackage, TrustedPluginPackagesQuery, TrustedPluginVerdict } from './trusted-plugin-files.js';
@@ -213,3 +213,4 @@ export * from './plugin-stdio.js';
 export * from './plugin-stdio-server.js';
 export * from './service-contribution.js';
 export * from './channel-services.js';
+export { bindChannelTasks, type ChannelTaskPorts } from './channel-tasks.js';

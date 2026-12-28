@@ -1,6 +1,6 @@
 import { diagnosticLabel, rejectInput } from '../../commands/input.js';
 import type { CanvasContrastSample } from '../../contracts.js';
-import { maxContrastSamples, type CanvasLintPort } from '../../ports.js';
+import { maxContrastSamples, type CanvasAuditViolation, type CanvasLintPort } from '../../ports.js';
 import { offlineTimeout, withOfflineDocument, type BrowserMeasureEnvironment } from './offline.js';
 
 type Color = readonly [red: number, green: number, blue: number, alpha: number];
@@ -135,14 +135,30 @@ function readContrast(doc: Document, screenId: string, check: () => void): Canva
   return samples;
 }
 
+
+export interface BrowserAuditPort {
+  run(required: { readonly document: Document; readonly signal: AbortSignal }): Promise<readonly CanvasAuditViolation[]>;
+}
+
+export interface BrowserLintOptions {
+  readonly timeoutMs?: number;
+  readonly audit?: BrowserAuditPort;
+}
+
 /** Check visible, handled direct text in one authorized offline viewport. */
-export function createBrowserLint(environment: BrowserMeasureEnvironment, options: { readonly timeoutMs?: number } = {}): CanvasLintPort {
-  const timeoutMs = offlineTimeout(options.timeoutMs);
+export function createBrowserLint(environment: BrowserMeasureEnvironment, { timeoutMs, audit }: BrowserLintOptions = {}): CanvasLintPort {
+  const timeout = offlineTimeout(timeoutMs);
   return {
-    async check(request, { signal }) {
-      const samples = await withOfflineDocument(environment, request, signal, timeoutMs,
-        (doc, deadline) => readContrast(doc, request.screenId, deadline.check), 'lint');
-      return { contrast: true, samples };
+    check(request, { signal }) {
+      return withOfflineDocument(environment, request, signal, timeout, async (doc, deadline) => {
+        const samples = readContrast(doc, request.screenId, deadline.check);
+        deadline.check();
+        // An omitted adapter leaves audit coverage unavailable.
+        if (!audit) return { contrast: true, samples };
+        const violations = await audit.run({ document: doc, signal: deadline.signal });
+        deadline.check();
+        return { contrast: true, samples, audit: violations };
+      }, 'lint');
     },
   };
 }

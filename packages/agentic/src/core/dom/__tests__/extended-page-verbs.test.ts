@@ -369,7 +369,7 @@ it.each(extendedInputs)('rejects pre-aborted $capabilityId before any page effec
 });
 
 const sampleInputs: Record<string, Record<string, unknown>> = {
-  'page.find_elements': {}, 'page.highlight': { handle: 'save', durationMs: 1 },
+  'page.find_elements': {}, 'page.query': { selector: 'button' }, 'page.highlight': { handle: 'save', durationMs: 1 },
   'page.scroll_to': { handle: 'save' }, 'page.click': { handle: 'save' },
   'page.fill': { handle: 'entry', text: 'hello' }, 'page.select_option': { handle: 'choice', option: 'B' },
   'page.navigate': { page: 'records' }, 'page.scroll': { direction: 'down', handle: 'region' },

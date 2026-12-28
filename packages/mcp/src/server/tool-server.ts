@@ -22,6 +22,7 @@ import { defaultCreateServer, defaultCreateTransport, bindSdkToolHandlers, bindS
 import { parseMcpToolInputSchema } from './adapters/sdk-wire.js';
 import { createMcpIdleExitController } from '../client/client.js';
 import { startCallProgress, type CallProgressExtra, type CallProgressScheduler } from './call-progress.js';
+import { appServerExtension, clientSupportsMcpApps } from './app-capability.js';
 import { buildResourceIndex, handleResourceRead, resourcesToList, type McpResourceDef } from './resource-protocol.js';
 import { buildToolIndex, daemonCallOptions, handleToolCall, mcpFailureReference, renderNormalizationNotes, toolsToList, type McpToolContext, type McpToolDef, type ToolPublication } from './tool-protocol.js';
 import { createTypedDelegatedToolTool, type CreateExecuteDelegatedToolToolOptions } from './tools/delegated-tool.js';
@@ -438,6 +439,7 @@ type HostConfig = {
   readonly options: McpToolServerOptions;
   readonly resources: readonly McpResourceDef[];
   readonly resourceIndex: ReturnType<typeof buildResourceIndex>;
+  readonly appExtension: ReturnType<typeof appServerExtension>;
   readonly createServer: NonNullable<McpToolServerOptions['createServer']>;
   readonly createTransport: NonNullable<McpToolServerOptions['createTransport']>;
 };
@@ -530,7 +532,7 @@ async function connectHost(cfg: HostConfig, { transport, withActivity }: {
   const server = cfg.createServer({
     info: { name: requiredArgs.name, version: requiredArgs.version },
     options: {
-      capabilities: { tools: options.delegatedTools ? { listChanged: true } : {}, ...(resources.length > 0 ? { resources: {} } : {}) },
+      capabilities: { tools: options.delegatedTools ? { listChanged: true } : {}, ...(resources.length > 0 ? { resources: {} } : {}), ...cfg.appExtension },
       ...(options.instructions !== undefined ? { instructions: options.instructions } : {}),
     },
   });
@@ -542,7 +544,10 @@ async function connectHost(cfg: HostConfig, { transport, withActivity }: {
 
   bindSdkToolHandlers({ server,
     listTools: withActivity(async () => ({
-      tools: toolsToList({ tools: [...toolIndex.values()] }, { hasDeleteApproval: options.deleteApproval !== undefined }),
+      tools: toolsToList({ tools: [...toolIndex.values()] }, {
+        hasDeleteApproval: options.deleteApproval !== undefined,
+        includeAppMetadata: clientSupportsMcpApps(server),
+      }),
     })),
     callTool: () => withActivity(createCallToolHandler(cfg, { toolIndex, ctx, resultPages })),
   });
@@ -610,8 +615,10 @@ export function createMcpToolServer(requiredArgs: McpToolServerRequiredArgs, opt
   // Validate eagerly, but keep the mutable dispatch index inside run() so re-runs are isolated.
   buildToolIndex({ tools: requiredArgs.tools });
   const resources = options.resources ?? [];
+  const resourceIndex = buildResourceIndex({ resources });
   const cfg: HostConfig = {
-    requiredArgs, options, resources, resourceIndex: buildResourceIndex({ resources }),
+    requiredArgs, options, resources, resourceIndex,
+    appExtension: appServerExtension({ tools: requiredArgs.tools, resources: resourceIndex }),
     createServer: options.createServer ?? defaultCreateServer,
     createTransport: options.createTransport ?? ((required, optional) =>
       defaultCreateTransport(required, { ...optional, startupTrace: options.startupTrace })),

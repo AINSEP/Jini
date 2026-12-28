@@ -139,7 +139,7 @@ describe('effect', () => {
 });
 
 describe('module', () => {
-  const reason = "tool 'list_rows' module must be a .mjs path inside the plugin";
+  const reason = "tool 'list_rows' module must be a .mjs or .tool.js path inside the plugin";
 
   test('refuses a non-string module', () => {
     expect(withTool({ module: 42 })).toEqual({ ok: false, reason });

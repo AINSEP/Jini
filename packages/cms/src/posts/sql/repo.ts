@@ -1,3 +1,4 @@
+import { observeMonitoringFailure, type MonitoringSymptomCounter } from "@jini-ai/core/contracts/observability-module";
 import type { MediaAccessEvidence } from "@jini-ai/cms/media/site/access-evidence";
 
 import { sql } from "kysely";
@@ -44,6 +45,7 @@ const notHeldAgentSchedule = sql<boolean>`NOT (posts.created_by_kind = 'agent' A
 /** Host-supplied clock, id, hashing and lock-key policy. Named (not `SqlPostRepo["runtime"]`) because a
  * private member's type is erased from the emitted declarations, which left host callbacks untyped. */
 export interface SqlPostRepoRuntime {
+  monitoring?: MonitoringSymptomCounter;
   nowIso: () => string; newId: () => string; hashJsonText: (text: string) => string;
   postRevisionLockKey: (scope: { workspaceId: string; postId: string }) => string;
 }
@@ -293,16 +295,18 @@ export class SqlPostRepo implements PostRepoPort, GoLiveCandidatesPort {
     id: string;
     snapshot: PostAutosaveSnapshot;
   }): Promise<{ applied: boolean }> {
-    const updated = await this.kernel.run((db) =>
-      db.withTables<PostTables>()
-        .updateTable("posts")
-        .set({ autosave_json: JSON.stringify(required.snapshot) })
-        .where("workspace_id", "=", required.workspaceId)
-        .where("id", "=", required.id)
-        .where("version", "=", required.snapshot.baseVersion)
-        .returning("id")
-        .execute()
-    );
+    const updated = await observeMonitoringFailure({
+      counter: this.runtime.monitoring, symptom: "post.autosave.failed",
+      work: () => this.kernel.run((db) =>
+        db.withTables<PostTables>()
+          .updateTable("posts")
+          .set({ autosave_json: JSON.stringify(required.snapshot) })
+          .where("workspace_id", "=", required.workspaceId)
+          .where("id", "=", required.id)
+          .where("version", "=", required.snapshot.baseVersion)
+          .returning("id")
+          .execute()),
+    });
     return { applied: updated.length > 0 };
   }
 

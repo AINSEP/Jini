@@ -67,13 +67,16 @@ function schemaTitle(schema: unknown, path: ArgumentPath): string | undefined {
   return readAssistantApprovalCopy({ value: { title: (field as { title?: unknown } | null | undefined)?.title } })?.title;
 }
 
-function argumentDetails(
-  { args, schema, messages }: { args: Readonly<Record<string, unknown>>; schema: unknown; messages: FederationMessages },
-) {
+function argumentDetails(request: FederatedCallConfirmationRequest, messages: FederationMessages) {
+  // The opaque references stay in the call. The card substitutes the names bound to the approval.
+  const args = request.attachmentNames ? { ...request.arguments, jiniAttachmentIds: request.attachmentNames } : request.arguments;
   const shown = redactApprovalInput({ value: args, locale: "en" }) as Record<string, unknown>;
-  const label: PathLabel = (path) => approvalArgumentLabel({ segments: path }, { title: schemaTitle(schema, path) });
-  const rows = Object.entries(shown).flatMap(([name, value]) =>
-    messageRows([name], value, label) ?? valueRows([name], value, label));
+  const label: PathLabel = (path) => approvalArgumentLabel({ segments: path }, { title: schemaTitle(request.inputSchema, path) });
+  const rows = Object.entries(shown).flatMap(([name, value]) => {
+    // The checked files must be visible before confirmation, including on collapsed cards.
+    if (name === 'jiniAttachmentIds' && request.attachmentNames) return siblingRows([name], value, label);
+    return messageRows([name], value, label) ?? valueRows([name], value, label);
+  });
   const disclosure = { label: messages.argumentsLabel, details: [{ label: messages.argumentsLabel, value: shown }] };
   return { rows, disclosure };
 }
@@ -98,7 +101,7 @@ export function buildFederatedCallConfirmSpec(
   { request, messages, errorCode }: { request: FederatedCallConfirmationRequest; messages: FederationMessages; errorCode: string },
   { offers = { offerChat: false, offerAlways: false } }: { offers?: FederatedCardOffers } = {},
 ): FederatedConfirmationSpec {
-  const { rows: argumentRows, disclosure } = argumentDetails({ args: request.arguments, schema: request.inputSchema, messages });
+  const { rows: argumentRows, disclosure } = argumentDetails(request, messages);
   const alternatives = confirmationAlternatives({ request, messages, offers });
   return {
     toolId: request.toolId, errorCode, title: messages.confirmationTitle({ request }),

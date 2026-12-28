@@ -680,6 +680,7 @@
       "./screens/email/EmailOverviewTab": "browser",
       "./screens/email/EmailSenderTab": "browser",
       "./screens/email/EmailActivityTab": "browser",
+      "./screens/email/EmailAutomationsTab": "browser",
       "./screens/email/EmailTemplatesTab": "browser",
       "./screens/trash/trash-i18n/create-trash-dictionary": "universal",
       "./screens/providers/AlwaysAllowPanel": "browser",
@@ -1491,6 +1492,7 @@
     "./posts/__tests__/*": null,
     "./posts/post-url-dialog.css": "./src/posts/post-url-dialog.css",
     "./posts/posts-i18n/__tests__/*": null,
+    "./posts/posts-i18n/posts-document-tools-i18n": null,
     "./posts/posts-i18n/posts-save-conflict-i18n": null,
     "./publish-content/screen/hooks/*": {
       "types": "./dist/publish-content/screen/hooks/*.d.ts",
@@ -1839,6 +1841,7 @@
       "default": "./dist/screens/observability/trace-port.js"
     },
     "./screens/plugins/AgentPluginLists": null,
+    "./screens/plugins/AgentPluginMarketplace": null,
     "./screens/plugins/AgentPluginUninstall": null,
     "./screens/plugins/AgentPluginsOverlays": null,
     "./screens/plugins/AgentPluginsTabs": null,

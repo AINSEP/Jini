@@ -1,3 +1,4 @@
+import { getReviewedEnablementHints, writeEnablementHints } from "./sql/external-mcp-enablement-hints.js";
 import type { SealedSecret } from "@jini-ai/core/contracts/vault";
 import type { UUID } from "@jini-ai/core/primitives";
 import type { VaultRepoPort } from "@jini-ai/core/contracts/vault";
@@ -17,7 +18,9 @@ import type { ExternalMcpServersTable, SqlExternalMcpServerRepo } from "./extern
  */
 
 type Pointers = { env_secret_id: string | null; oauth_secret_id: string | null };
-type WriteDeps = ConstructorParameters<typeof SqlExternalMcpServerRepo>[0];
+type ConstructorDeps = ConstructorParameters<typeof SqlExternalMcpServerRepo>[0];
+type WriteDeps = Omit<ConstructorDeps, "readReviewedTools">;
+type EditorWriteDeps = WriteDeps & { readReviewedTools?: ConstructorDeps["readReviewedTools"] };
 
 class WriteMissed extends Error {}
 
@@ -65,7 +68,7 @@ function pointerOf({ sealed, key, kind, vaultErrors }: { vaultErrors: WriteDeps[
 }
 
 async function readPointers({ kernel, key, tables }: { kernel: WriteDeps["kernel"]; key: ExternalMcpServerKey; tables: WriteDeps["tables"] }) {
-  return kernel.run(db => db.withTables<Record<string, ExternalMcpServersTable>>().selectFrom(tables.servers).select(["env_secret_id", "oauth_secret_id", "version", "created_at"])
+  return kernel.run(db => db.withTables<Record<string, ExternalMcpServersTable>>().selectFrom(tables.servers).select(["env_secret_id", "oauth_secret_id", "version", "created_at", "enabled", "allowed_tool_names", "write_allowed_tool_names"])
     .where("workspace_id", "=", key.workspaceId).where("server_id", "=", key.serverId).executeTakeFirst());
 }
 
@@ -90,17 +93,20 @@ async function stagePointers({ vaultRepo, record, vaultErrors }: { vaultRepo: Va
 }
 
 /** Creates the row at version 1; `false` and nothing written when the key is taken. */
-export async function insertRow({ kernel, vaultRepo, tables, vaultErrors, record }: WriteDeps & { record: ExternalMcpServerRecord }, _optional = {}): Promise<boolean> {
+export async function insertRow({ kernel, vaultRepo, tables, vaultErrors, readReviewedTools, record }: EditorWriteDeps & { record: ExternalMcpServerRecord }, _optional = {}): Promise<boolean> {
+  const reviewed = await getReviewedEnablementHints({ readReviewedTools, record, expectedVersion: null });
   return lockedWrite({ kernel, workspaceId: record.workspaceId, body: async () => {
     if (await readPointers({ kernel, tables, key: record })) return false;
     const row = toRow({ record: { ...record, version: 1 }, pointers: await stagePointers({ vaultRepo, record, vaultErrors }) });
     await kernel.run(db => db.withTables<Record<string, ExternalMcpServersTable>>().insertInto(tables.servers).values(row).execute());
+    await writeEnablementHints({ kernel, record, reviewed, previous: null });
     return true;
   } });
 }
 
 /** The edit write: version and both credential pointers compared in the `WHERE`, version + 1 set. */
-export async function updateRowIfVersion({ kernel, vaultRepo, tables, vaultErrors, record, expectedVersion, expectedCreatedAt, replaces }: WriteDeps & { record: ExternalMcpServerRecord; expectedVersion: number; expectedCreatedAt?: string; replaces: ExternalMcpReplacedSecrets }, _optional = {}): Promise<boolean> {
+export async function updateRowIfVersion({ kernel, vaultRepo, tables, vaultErrors, readReviewedTools, record, expectedVersion, expectedCreatedAt, replaces }: EditorWriteDeps & { record: ExternalMcpServerRecord; expectedVersion: number; expectedCreatedAt?: string; replaces: ExternalMcpReplacedSecrets }, _optional = {}): Promise<boolean> {
+  const reviewed = await getReviewedEnablementHints({ readReviewedTools, record, expectedVersion });
   const replacedEnv = pointerOf({ sealed: replaces.sealedEnv, key: record, kind: "mcp-env", vaultErrors });
   const replacedAuth = pointerOf({ sealed: replaces.sealedOAuth, key: record, kind: "mcp-auth", vaultErrors });
   return lockedWrite({ kernel, workspaceId: record.workspaceId, body: async () => {
@@ -117,6 +123,7 @@ export async function updateRowIfVersion({ kernel, vaultRepo, tables, vaultError
       return update.executeTakeFirst();
     });
     if (Number(result.numUpdatedRows) !== 1) throw new WriteMissed();
+    await writeEnablementHints({ kernel, record, reviewed, previous });
     // The update unlinked the old pointers; RESTRICT foreign keys are satisfied.
     if (previous.env_secret_id !== pointers.env_secret_id) await deleteExternalMcpVaultEnvelope({ repo: vaultRepo, workspaceId: record.workspaceId, id: previous.env_secret_id });
     if (previous.oauth_secret_id !== pointers.oauth_secret_id) await deleteExternalMcpVaultEnvelope({ repo: vaultRepo, workspaceId: record.workspaceId, id: previous.oauth_secret_id });

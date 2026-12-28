@@ -135,7 +135,7 @@ export async function registerAgentPluginExecutableTools<Registry extends AgentP
   const { registry, workspaceId, host, withExtensionApprovalPolicy } = required;
   const { definition: toolContribution, toolIdFor: pluginToolIdFor } = required.contributions;
   const frozen = host.frozen ?? createFrozenConnectionAccounts();
-  const capabilities = createAgentPluginToolCapabilities({ connections: host.connections, http: host.http, limiter: host.limiter, frozen, state: host.state, apiOrigins: host.apiOrigins }, host.artifacts ? { artifacts: host.artifacts } : {});
+  const capabilities = createAgentPluginToolCapabilities({ connections: host.connections, http: host.http, limiter: host.limiter, frozen, state: host.state, apiOrigins: host.apiOrigins }, { ...(host.artifacts && { artifacts: host.artifacts }), ...(host.uploadFiles && { uploadFiles: host.uploadFiles }) });
   const contributions = required.contributions.createRegistry({});
   const projection = createAgentPluginToolProjection({ registry: contributions, toolIdFor: pluginToolIdFor, capabilities, issuedTokens: host.issuedTokens });
   const disclose = createAgentPluginDisclosure({ source: projection, connections: host.connections, frozen, messages: required.disclosureMessages });

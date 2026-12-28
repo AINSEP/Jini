@@ -77,7 +77,12 @@ export type OriginalPageInteraction = Extract<PageInteractionMethod, 'scroll' | 
  * Implementations resolve a handle with `resolveHandleSelector` and nothing else — never a
  * caller-supplied selector, and never by evaluating caller-supplied script.
  */
+export type PageQuery = { readonly selector: string } | { readonly text: string };
+
 export interface PageDriver {
+  /** Find visible, published controls using a validated selector or public label/text. */
+  queryElements?(query: PageQuery): Promise<readonly AgentElementDescriptor[]>;
+
   /**
    * Every element the current page has published to agents.
    *
@@ -85,6 +90,9 @@ export interface PageDriver {
    * @returns Descriptors. `label` may be raw page text; the executor normalizes it.
    */
   findElements(_required: Record<string, never>, filter?: FindElementsFilter): Promise<readonly AgentElementDescriptor[]>;
+
+  /** Whether exactly one currently published element has this case-sensitive handle. */
+  hasUniqueHandle?(required: { handle: string }, _optional?: Record<string, never>): Promise<boolean>;
 
   /**
    * The pages this host can navigate to.

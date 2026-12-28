@@ -6,6 +6,7 @@ export const toolMetadata = {
     search: { keywords: "read this screen read admin UI page controls inspect current state show me discover buttons find elements open bring up go to navigate" },
     approval: { class: 'read', confirmation: 'direct' },
   },
+  "page.query": { approval: { class: 'read', confirmation: 'direct' } },
   "page.highlight": {
     approval: { class: 'read', confirmation: 'direct' },
   },

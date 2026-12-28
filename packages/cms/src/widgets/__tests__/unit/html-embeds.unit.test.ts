@@ -11,9 +11,9 @@ test("legacy widget attributes resolve in either order/quoting, alongside curren
   assert.equal(substituteHtmlEmbeds(html, (ref) => `<b>${ref.id}</b>`), "<p>before</p><b>w1</b><b>w2</b><b>w3</b><p>after</p>");
 });
 
-test("legacy widgets keep authored attributes and consume nested fallback content", () => {
+test("legacy widgets keep authored attributes and nested content", () => {
   const html = `<aside class="promo" data-embed-type="widget" data-embed-id="w1"><div>fallback</div></aside>`;
-  assert.equal(substituteHtmlEmbeds(html, () => "<b>real widget</b>"), '<aside class="promo"><b>real widget</b></aside>');
+  assert.equal(substituteHtmlEmbeds(html, () => "<b>real widget</b>"), '<aside class="promo"><div>fallback</div><b>real widget</b></aside>');
 });
 
 test("legacy marker text in comments, scripts and styles stays byte-identical", () => {
@@ -231,14 +231,14 @@ test("substituteHtmlEmbeds: resolve() returning undefined leaves the marker EXAC
   assert.equal(out, html);
 });
 
-test("substituteHtmlEmbeds: an element WITH content is matched and replaced when resolve() returns a value — the pre-b7acc21 rule that skipped it is gone (this inverts that test, it does not re-spell it)", () => {
+test("substituteHtmlEmbeds: authored children and resolved output share the original container", () => {
   const html = `<div data-embed-config='{"type":"widget","id":"w1"}'><em>fallback</em></div>`;
   let calls = 0;
   const out = substituteHtmlEmbeds(html, () => {
     calls += 1;
     return "REPLACED";
   });
-  assert.equal(out, "REPLACED");
+  assert.equal(out, "<div><em>fallback</em>REPLACED</div>");
   assert.equal(calls, 1);
 });
 
@@ -302,6 +302,12 @@ test('substituteHtmlEmbeds: a "media" marker\'s own tag/attrs survive even when 
   const html = `<figure class="hero" data-embed-config='{"type":"media","id":"asset-1"}'></figure>`;
   const out = substituteHtmlEmbeds(html, () => `<img src="/m/asset-1/x.jpg" alt="">`);
   assert.equal(out, `<figure class="hero"><img src="/m/asset-1/x.jpg" alt=""></figure>`);
+});
+
+test("substituteHtmlEmbeds: a media container keeps its authored caption when attributes move", () => {
+  const html = `<figure autoplay data-embed-config='{"type":"media","id":"asset-1"}'><figcaption>Demo</figcaption></figure>`;
+  const out = substituteHtmlEmbeds(html, () => '<video src="/demo.mp4" autoplay></video>');
+  assert.equal(out, '<figure><figcaption>Demo</figcaption><video src="/demo.mp4" autoplay></video></figure>');
 });
 
 test('substituteHtmlEmbeds: a "media" marker authored DIRECTLY on a self-rendering tag (video/img/audio) falls back to whole-element replace — nesting the resolved tag inside an identical marker tag would not be meaningful, playable markup', () => {

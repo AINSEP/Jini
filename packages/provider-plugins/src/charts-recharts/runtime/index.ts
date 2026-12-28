@@ -35,7 +35,7 @@ export function createRechartsRuntimeSource(
     source: {
       source: 'built-in' as const, sourceDir, entryPath: path.join(sourceDir, 'server/index.mjs'),
       manifest: {
-        id: PLUGIN_ID, name: 'Recharts', version: approval.version, sdkRange: '^0.1.0 || ^1.0.0',
+        id: PLUGIN_ID, name: 'Recharts', version: approval.version, sdkRange: '^0.1.0 || ^0.2.0 || ^1.0.0',
         engine: 1, tier: 'tier-3', capabilities: [], hooks: [], fields: [],
         extensions: { jini: { id: 'jini/charts-recharts' } },
         integrity: approval.integrity, browserProviders: approval.browserProviders,

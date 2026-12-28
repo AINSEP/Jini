@@ -1,6 +1,9 @@
 import { agentHandle } from "@jini-ai/core/agent-handles";
 import type { Translate } from "@jini-ai/core/text";
 import type { ComponentType, KeyboardEventHandler } from "react";
+import { PostBlockPicker, type PostBlockPickerProps } from "./PostBlockPicker.js";
+
+export { PostBlockPicker, type PostBlockPickerProps };
 
 /* Edit/Preview toolbar (2026-08-11, owner: "Let's have a preview button... a tab that shows
     either tiptap so they can edit, or how it looks when it's rendered" + "Keeping the template
@@ -19,6 +22,7 @@ export function PostEditorViewBar({
   device,
   setDevice,
   bodyFormat,
+  blockPicker,
   availableTemplates,
   templateChoice,
   setTemplateChoice,
@@ -36,6 +40,7 @@ export function PostEditorViewBar({
   device: "desktop" | "tablet" | "mobile";
   setDevice: (value: "desktop" | "tablet" | "mobile") => void;
   bodyFormat: "doc" | "html" | undefined;
+  blockPicker?: Omit<PostBlockPickerProps, "t">;
   availableTemplates: string[];
   templateChoice: string | null;
   setTemplateChoice: (templateChoice: string) => void;
@@ -61,6 +66,8 @@ export function PostEditorViewBar({
             </button>
           ))}
         </div>
+        {/* HTML pages and preview mode have no document insertion command. */}
+        {blockPicker && view === "edit" && bodyFormat !== "html" && <PostBlockPicker {...blockPicker} t={t} />}
         {view === "preview" ? (
           <DevicePreviewToggle device={device} setDevice={setDevice} t={t} handlePrefix="post-preview-width" />
         ) : null}

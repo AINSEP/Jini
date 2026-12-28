@@ -119,6 +119,8 @@ primitives as dependencies of its interactive controls so hosts need not share a
 | `@jini-ai/canvas` | `grapesjs` | `./adapters/grapesjs` |
 | `@jini-ai/canvas` | `parse5` (included dependency) | `./adapters/grapesjs`, `./adapters/parse5` |
 | `@jini-ai/canvas` | `@grida/cmath` | `./adapters/grida-snap` |
+| `@jini-ai/canvas` | `axe-core` | `./adapters/axe` |
+| `@jini-ai/canvas` | `paper@1.0.0-rc.2` | `./adapters/paper` |
 | `@jini-ai/canvas` | `html2canvas-pro` | `./adapters/browser-capture` |
 | `@jini-ai/canvas` | `kysely` | `./sql` |
 | `@jini-ai/canvas` | React | `./views` (host binds the shared A2UI renderer from UI) |
@@ -217,6 +219,39 @@ oversight in any one package.
 | Daemon | `@jini-ai/daemon/store/*` | Borrowed session kernels; explicit owned event-log opener |
 | Tool catalog | `@jini-ai/registry/tool-catalog/sqlite` | Borrowed host handle |
 | Generic SQL | `@jini-ai/db/{core,sqlite,kernel/*}` | Injected host drivers |
+
+## Migrating to fewer public subpaths
+
+The baseline contains 3,410 declared export-map keys across 50 publishable workspace packages
+with export maps. Use the workspace package list to include nested packages when recounting.
+CMS has 874 keys and admin has 826, together accounting for about half the total. These counts
+include each wildcard once and count a conditional entry once regardless of its conditions.
+Record expanded specifier counts separately when assessing wildcard entries.
+
+| Package | First families to audit | Declared keys |
+|---|---|---:|
+| CMS | `./admin-http`, `./public-http` and their descendants | 329 and 91 |
+| Admin | `./screens`, `./shell` and their descendants | 436 and 180 |
+
+1. Compare each workspace manifest with the latest published manifest and the API baseline.
+   Inventory consumers in the workspace and in maintained hosts. For each candidate record the
+   old specifier, replacement, exported symbols, runtime, optional peers and release status.
+   An import with no known callers can still be part of the published contract.
+2. Prefer an existing feature entry as the replacement. Add a feature entry only when needed,
+   and preserve distinctions such as browser versus Node, public versus admin HTTP, and required
+   versus optional peers. Keep internal calls relative within their feature. A wildcard may
+   shorten the manifest while exposing the same or more specifiers.
+3. Move known consumers onto the replacement and document the migration in a changeset. Keep the
+   legacy paths resolvable through the compatibility period. Where a legacy entry delegates to a
+   replacement, verify its declarations, side effects and dependency reachability under the
+   original import conditions.
+4. In the designated breaking release for each package, remove the approved legacy keys, update
+   matching runtime and optional peer metadata, and list each removed specifier with its
+   replacement in the changeset. Use the published manifest comparison in release preparation to
+   catch removals missing from the guide. Recount both declared keys and expanded specifiers.
+5. Build the affected packages and run their tests and typechecks, `pnpm api:check`, `pnpm guard`
+   and the packed-install audit. Verify the replacement paths in a packed consumer and exercise
+   both old and new imports while the compatibility paths are still available.
 
 ## Subpath runtime and installation isolation
 

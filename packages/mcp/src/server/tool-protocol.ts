@@ -171,6 +171,8 @@ export interface McpToolDef<Args extends Record<string, unknown> = Record<string
   readonly name: string;
   readonly description: string;
   readonly annotations?: Tool['annotations'];
+  /** URI of a registered MCP Apps HTML resource accompanying the normal tool result. */
+  readonly uiResourceUri?: string;
   /** A delegated gateway resolves its canonical name at dispatch, after any local routing. */
   readonly resolvesDeleteTarget?: true;
   readonly handler: (requiredArgs: { args: Args; ctx: McpToolContext }) => Promise<unknown> | unknown;
@@ -360,7 +362,7 @@ function wireInputSchema(tool: McpToolDef): McpToolDef['inputSchema'] {
 /** Projects a tool list into the `Tool[]` shape `tools/list` returns. */
 export function toolsToList(
   { tools }: { tools: readonly McpToolDef[] },
-  { hasDeleteApproval = false }: { hasDeleteApproval?: boolean } = {},
+  { hasDeleteApproval = false, includeAppMetadata = false }: { hasDeleteApproval?: boolean; includeAppMetadata?: boolean } = {},
 ): Tool[] {
   return tools.map((tool) => ({
     name: tool.name,
@@ -370,6 +372,8 @@ export function toolsToList(
       : tool.description,
     inputSchema: wireInputSchema(tool),
     ...(tool.annotations !== undefined ? { annotations: tool.annotations } : {}),
+    // A text-only client still receives the same tool and its normal result.
+    ...(includeAppMetadata && tool.uiResourceUri !== undefined ? { _meta: { ui: { resourceUri: tool.uiResourceUri } } } : {}),
   }));
 }
 

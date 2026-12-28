@@ -154,3 +154,17 @@ it('keeps routing complete past both limits and wraps literal body text in a scr
     expect(open).toContain(message);
   }
 });
+
+it('renders the full send body at the draft limit with its final line intact', () => {
+  const finalLine = '\nLast <line> &.';
+  const body = finalLine.padStart(48_000, 'x');
+  expect(body).toHaveLength(48_000);
+  const spec = toolApprovalConfirmation({ descriptor: { id: 'mail.send_draft' },
+    input: { body, to: 'recipient@example.test' }, locale: 'en' });
+  const doc = parse(renderConfirmationDocument({ title: spec.title, details: spec.details, detailDisclosure: spec.detailDisclosure!,
+    confirm: { label: 'Send', toolName: 't', params: {} } }));
+  const preview = doc.querySelector<HTMLElement>('.mcpui-detail-preview');
+  expect(preview?.textContent).toBe(body);
+  expect(preview?.style.overflowY).toBe('auto');
+  expect(preview?.querySelector('line')).toBeNull();
+});

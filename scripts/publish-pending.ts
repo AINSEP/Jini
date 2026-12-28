@@ -64,15 +64,19 @@ const temporaryRegistryCodes: ReadonlySet<string> = new Set([
   'E408', 'E429', 'E500', 'E502', 'E503', 'E504',
 ]);
 
-function npmView<T>(
-  { specifier, fields }: { specifier: string; fields: readonly string[] },
-  { fresh }: { fresh?: boolean } = {},
-): T | undefined {
+function readRegistryView({ specifier, fields, fresh }: { specifier: string; fields: readonly string[]; fresh?: boolean | undefined }) {
   const args = ['view', specifier, ...fields, '--json'];
   // Visibility must come from the registry, with a bound on each request as well as on retries.
   // The spawn timeout is that bound: npm's own fetch timeout reports FETCH_ERROR, as an unreadable answer does.
   if (fresh) args.push('--prefer-online', '--fetch-retries=0');
-  const result = spawnSync('npm', args, fresh ? { encoding: 'utf8', timeout: 7_000 } : { encoding: 'utf8' });
+  return spawnSync('npm', args, fresh ? { encoding: 'utf8', timeout: 7_000 } : { encoding: 'utf8' });
+}
+
+function npmView<T>(
+  { specifier, fields }: { specifier: string; fields: readonly string[] },
+  { fresh }: { fresh?: boolean } = {},
+): T | undefined {
+  const result = readRegistryView({ specifier, fields, fresh });
   if (result.status === 0) return result.stdout.trim() ? JSON.parse(result.stdout) as T : undefined;
   const code = /^npm (?:error|ERR!) code ([A-Z][A-Z0-9_]+)\s*$/m.exec(result.stderr ?? '')?.[1];
   if (code === 'E404') return undefined;
@@ -401,7 +405,10 @@ function upload(name: string, version: string, tarball: string): Promise<'publis
     child.once('error', reject);
     child.once('close', (code, signal) => {
       if (code === 0) resolve('published');
-      else if (isDuplicatePublish(output)) resolve('duplicate');
+      else if (isDuplicatePublish(output)) {
+        // npm refused these as already published; accept each only if npm holds this exact archive.
+        resolve('duplicate');
+      }
       else reject(new Error(`${name}@${version}: npm publish failed (${signal ?? code})`));
     });
   });
@@ -420,7 +427,7 @@ async function retryFailedPublish(
   }
 }
 
-/** npm refused these as already published; accept each only if npm holds this exact archive. */
+/** Accept an existing version only if npm holds this exact archive. */
 async function confirmDuplicates(duplicates: readonly Upload[]): Promise<void> {
   const missing = await waitForRegistry(duplicates, ({ name, version, tarball }) => {
     const specifier = `${name}@${version}`;

@@ -20,7 +20,10 @@ export interface SheetResult {
 }
 
 /** Execute a bounded, read-only query over a decoded worksheet. */
-export interface SheetAnalysis<Query, Output extends SheetResult = SheetResult> {
+export interface TableQueryEngine<Query, Output extends SheetResult = SheetResult> {
   query: (input: { table: SheetTable; query: Query; limit: number; offset?: number; signal: AbortSignal }) =>
     Result<Output> | Promise<Result<Output>>;
 }
+
+/** Compatibility name for existing spreadsheet adapters. */
+export type SheetAnalysis<Query, Output extends SheetResult = SheetResult> = TableQueryEngine<Query, Output>;

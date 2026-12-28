@@ -8,10 +8,10 @@ export type RenderEmailForSend = (input: { html: string; values: Record<string, 
 
 const TEMPLATES = {
   "members.sign_in": `<!doctype html><html><head><title>Your sign-in link and code</title></head><body>
-<p>Sign in using this link (expires in 15 minutes): <a href="{{link}}">{{link}}</a></p>
+<p>Sign in using this link (expires in 15 minutes): <a href="{{sign_in_link}}">{{sign_in_link}}</a></p>
 <p>Or enter this one-time code: {{code}}</p></body></html>`,
   "members.password_reset": `<!doctype html><html><head><title>Reset your password</title></head><body>
-<p>Reset your password (expires in 15 minutes): <a href="{{link}}">{{link}}</a></p>
+<p>Reset your password (expires in 15 minutes): <a href="{{reset_link}}">{{reset_link}}</a></p>
 <p>If you did not request this, ignore this email.</p></body></html>`,
 } as const;
 
@@ -24,7 +24,10 @@ export function renderMemberAuthMail(required: {
   purpose: "signin" | "password_reset"; link: string; code?: string; renderEmailForSend: RenderEmailForSend;
 }, _options: Record<string, never> = {}): { subject: string; html: string; text: string } {
   const { purpose, link, code = "", renderEmailForSend } = required;
-  const html = TEMPLATES[purpose === "signin" ? "members.sign_in" : "members.password_reset"];
-  const rendered = renderEmailForSend({ html, values: { link, code } });
+  // Only hand the renderer the secrets that the selected purpose can use.
+  const input: Parameters<RenderEmailForSend>[0] = purpose === "signin"
+    ? { html: TEMPLATES["members.sign_in"], values: { sign_in_link: link, code } }
+    : { html: TEMPLATES["members.password_reset"], values: { reset_link: link } };
+  const rendered = renderEmailForSend(input);
   return { subject: rendered.subject, html: rendered.html, text: rendered.text };
 }

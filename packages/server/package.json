@@ -155,7 +155,8 @@
     "@jini-ai/sidecar": "workspace:^",
     "@jini-ai/node-adapters": "workspace:^",
     "@jini-ai/platform": "workspace:^",
-    "@jini-ai/protocol": "workspace:^"
+    "@jini-ai/protocol": "workspace:^",
+    "@jini-ai/sandbox": "workspace:^"
   },
   "peerDependencies": {
     "@jini-ai/chat": "workspace:^",

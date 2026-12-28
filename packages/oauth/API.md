@@ -5,7 +5,7 @@ All entries use the Node runtime. Public operations take a required argument obj
 | Import | Contents |
 |---|---|
 | `@jini-ai/oauth` | All protocol operations, factories, constants and port/value types below; memory stores are excluded |
-| `@jini-ai/oauth/testing` | Three independent memory store factories |
+| `@jini-ai/oauth/testing` | Three independent memory store factories and `createTestAuthorizationServer` |
 | `@jini-ai/oauth/discovery-policy` | `createIssuerBoundDiscoveryPolicy`, `OAuthDiscoveryPolicy` |
 | `@jini-ai/oauth/dns-pinned-transport` | `createDnsPinnedOAuthTransport`, `DnsPinnedOAuthTransport`, `DnsPinnedOAuthTransportDeps` and DNS/address/dispatcher port types |
 | `@jini-ai/oauth/callback-page` | `renderOAuthCallbackPage`, `OAuthCallbackPageCopy`, `OAuthCallbackPageInput` |
@@ -70,6 +70,10 @@ The names in the argument columns are fields of their respective objects. `http`
 | `OAuthProviderRegistry` | `register({ descriptor })`, `get({ providerId })`, `list({})` |
 
 `OAuthTokenSet` contains normalized camelCase fields, absolute expiry and normalized scopes. `OAuthError` provides typed recovery guidance; only pending/slow-down polling codes are retryable. Grant operations make one request, with bounded responses, redirect refusal and explicit timeout options. A durable pending store must retain resource binding and consume state atomically before checking ownership.
+
+## Authorization server fixture
+
+`createTestAuthorizationServer({ clientId, redirectUri })` supplies an in-memory public-client authorization-code server. Inject its `fetchFn` into the OAuth client, use its `issuer` for discovery, and call `authorize({ url })` with the URL produced by `beginAuthorizationCode` to simulate the browser redirect. The returned callback URL carries the issued code and state. The fixture requires S256 PKCE and consumes each code on successful exchange.
 
 ## Discovery policy and pinned transport
 

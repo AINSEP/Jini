@@ -32,6 +32,19 @@ export interface SourceElement {
   readonly children: readonly SourceElement[];
 }
 
+/** Explicit bytes of a source node, in the parser's child order. */
+export type StructuralSourceNode = {
+  readonly outerStart: number;
+  readonly outerEnd: number;
+} & (
+  | { readonly kind: 'text' | 'comment' }
+  | {
+    readonly kind: 'element';
+    readonly tagName: string;
+    readonly content?: { readonly start: number; readonly end: number; readonly children: readonly StructuralSourceNode[] };
+  }
+);
+
 /** Canonical string key for a path, for use as a `Map` key (`Map<pathKey({ path }), ...>`). */
 export function pathKey({ path }: { path: ElementPath }, _optional: Record<string, never> = {}): string {
   return path.join('.');
@@ -40,6 +53,7 @@ export function pathKey({ path }: { path: ElementPath }, _optional: Record<strin
 /** Indexes the exact input string. Implementations must agree with the editor model's path numbering. */
 export interface HtmlEditorSourceRangePort {
   indexElementSourceRanges(required: { html: string }): ReadonlyMap<string, ElementSourceRange>;
+  indexStructuralSource?(required: { html: string }): readonly StructuralSourceNode[] | undefined;
   indexSourceElements(required: { html: string }): readonly SourceElement[];
   spliceElementInner(required: { html: string; path: ElementPath; expectedTagName: string; newInner: string }): string | null;
 }

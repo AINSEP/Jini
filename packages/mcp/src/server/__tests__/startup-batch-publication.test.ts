@@ -38,6 +38,15 @@ it('starts a real MCP session with only the schema-backed tool from batch discov
     for (const name of ['execute_delegated_tool', 'execute_readonly_delegated_tool']) {
       const schema = listed.find(tool => tool.name === name)?.inputSchema;
       expect(schema?.properties?.operationId).toMatchObject({ type: 'string' });
+      expect(schema?.properties?.input).toMatchObject({ type: 'object' });
+      expect(schema?.required).toEqual(['toolId']);
+      expect(schema?.properties?.assistantApproval).toMatchObject({
+        type: 'object', additionalProperties: false,
+        properties: {
+          title: { type: 'string', maxLength: 300 },
+          explanation: { type: 'string', maxLength: 512 },
+        },
+      });
       expect(Buffer.byteLength(JSON.stringify(schema))).toBeLessThanOrEqual(Buffer.byteLength(JSON.stringify(legacyGateway)));
     }
     expect(fetchImpl).toHaveBeenCalledTimes(1);

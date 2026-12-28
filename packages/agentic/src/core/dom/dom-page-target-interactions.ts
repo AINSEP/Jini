@@ -4,7 +4,7 @@ import type { FieldDescriptor } from '@jini-ai/core/agent-handles';
 import type { ReorderPageList } from '@jini-ai/core/contracts/site/agentic-dom';
 import { assertPageFieldWritable, findFieldReadRefusal } from '../guards.js';
 import type { PageDriver } from '../page-driver.js';
-import { bindDomPointerInteractions } from './dom-page-visual-operations.js';
+import { activateAgentControl, bindDomPointerInteractions } from './dom-page-visual-operations.js';
 import { publicElement, publishedText } from './publication-filter.js';
 
 export interface DomTargetScope {
@@ -62,7 +62,7 @@ function applyChecked({ element, checked }: { element: Element; checked: boolean
   if (!(element instanceof HTMLElement) || unsafeSwitchActivation(element)) {
     throw new ToolInputError({ message: 'The switch must expose an activatable control that does not submit a form.' });
   }
-  element.click();
+  activateAgentControl({ control: element });
 }
 
 async function setChecked(

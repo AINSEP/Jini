@@ -13,6 +13,7 @@ Headless design commands and A2UI page documents with opt-in browser editing, ca
 | `/sql` | Durable board and checkpoint store over a host database kernel | Kysely |
 | `/adapters/parse5` | Analyze HTML source and fragment context without a DOM | None |
 | `/adapters/browser-capture` | Offline screen measurement, screen snapshot SVG, PNG and the incoming `page.screenshot` port | html2canvas-pro |
+| `/adapters/axe` | Optional whole-document accessibility audit for offline lint | axe-core |
 | `/sketch-editor` | Inject your own sketch engine | React, Jini UI |
 | `/annotation-canvas` | Draw marks over host content and inject capture/submission | React, React DOM, Jini UI |
 | `/html-editor` | Inject the editing engine and source-range parser | React, Jini UI |
@@ -133,6 +134,18 @@ const lint = createBrowserLint({ document, resolveDocument });
 Reuse the authorized document resolver from `createBrowserMeasure`. Contrast checks
 visible direct text at unique handles and reports unknown backdrops separately.
 Inspect `coverage` to see whether contrast ran for each screen.
+
+Add the optional accessibility audit to the same offline pass:
+
+```ts
+import { createAxeAudit } from '@jini-ai/canvas/adapters/axe';
+const lint = createBrowserLint({ document, resolveDocument }, { audit: createAxeAudit() });
+```
+
+The installed optional `axe-core@4.14.1` engine initializes in the host realm with the offline
+window as its DOM context. The host script policy must allow that initialization. Scripts remain
+disabled in the offline frame. The command reports one finding per failing node. A unique published
+handle addresses the finding when available. `coverage.audit` records whether the audit ran.
 
 Import `LintPanel` from `@jini-ai/canvas/panels` to show findings by screen with
 coverage and truncation notices. Pass the current `scope` as
@@ -290,6 +303,20 @@ To enable the existing agentic page tool, pass
 when composing its page port. The adapter rejects stale or cancelled captures and blocks network resources.
 
 ## Vector snapshot contract
+
+The optional `@jini-ai/canvas/adapters/paper` entry supplies headless path operations on Node
+22.22.0 or later with `paper@1.0.0-rc.2`. Bind it as `pathOps` for vector commands.
+
+```ts
+import { createPaperPathOps } from '@jini-ai/canvas/adapters/paper';
+const pathOps = createPaperPathOps({ timeoutMs: 2_000 });
+const { path, bounds } = await pathOps.normalize({
+  d: 'M 10 10 L 30 10 L 30 30 L 10 30 Z',
+  fillRule: 'nonzero',
+});
+```
+
+Each operation runs in a disposable worker and returns a path local to its geometric bounds.
 
 Boards can persist `CanvasVectorItem` records in `items`. Each vector carries a closed,
 absolute M/L/C/Z path, a fill rule, local view dimensions, and solid fill and stroke paints.

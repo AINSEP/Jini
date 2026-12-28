@@ -6,7 +6,29 @@ import type { useRolesState } from "./use-roles-state.hooks.js";
 import type { useRolesMutations } from "./use-roles-mutations.hooks.js";
 
 /** Keep the row locked across its delete and clear only the confirmation owned by this call.
- * List invalidation is handled by the mutation so every observer reads the same snapshot. */
+ * List invalidation is handled by the mutation so every observer reads the same snapshot.
+ *
+ * Rationale from the previous shared busy-row state:
+ * The shape `onDeleteRole`/`onDeletePolicy` both repeat: guard on nothing pending, set the shared
+ *  `rowSavingId`/`rowError` pair keyed by the row's own id (deliberately not a fit for
+ *  `useAsyncAction` — see that file's own header on why a busy-row-id, not a boolean, is a
+ *  different shape), delete, and always clear both the saving flag and the pending selection in
+ *  `finally` regardless of outcome. `reload()` is gone — `deleteMutation` itself `invalidates:
+ *  [KEYS.list]` — this helper's job now is purely the shared busy-id/error bookkeeping. The
+ *  "whole-hook" complexity view (brief §2) counts both ~10-line blocks against `useRoles` even
+ *  though each is individually small under ESLint's own per-function view — `onDeletePolicy` had no
+ *  test at all before the extraction pass that introduced this helper; characterisation tests were
+ *  added first (`use-roles.unit.test.ts`) so this extraction has coverage to prove it behavior-
+ *  preserving against.
+ *
+ *  `setRowSavingId`'s `finally` reset (2026-09-05 fix, same bug class as `use-sites.hooks.ts`'s
+ *  `activate`/`use-themes.hooks.ts`'s `activate`/`download`/`use-theme-explore.hooks.ts`'s rename)
+ *  is a functional update keyed on THIS call's own `id`, not a blind `setRowSavingId(null)`: nothing
+ *  gated a second delete (on a DIFFERENT row) from starting before this one settles, so an
+ *  unconditional reset would clear the busy indicator out from under a still-in-flight newer
+ *  delete. `clearPending` is the caller's own responsibility to guard the same way (see
+ *  `onDeleteRole`/`onDeletePolicy` below) since only the caller knows which pending-selection state
+ *  it owns. */
 async function runRowDelete(
   { id, kind, mutate, pendingWrites, setRowError, clearPending, describeError }: {
     id: string;
@@ -114,7 +136,18 @@ export function createRoleActions(
   }
 
   /** Close only the editor that saved. The operator can open an editor for another role
-   * while this write is in flight, so clearing the editing id unconditionally could lose a draft. */
+   * while this write is in flight, so clearing the editing id unconditionally could lose a draft.
+   * The per-row lock also releases only this call's row.
+   *
+   * Rationale from the previous shared busy-row state:
+   * `setEditingRoleId`/`setRowSavingId`'s settle-time writes (2026-09-05 fix, same bug class as
+   *  `use-sites.hooks.ts`'s `activate`/`use-themes.hooks.ts`'s `activate`/`download`/
+   *  `use-theme-explore.hooks.ts`'s rename) are functional updates keyed on THIS call's own
+   *  `roleId`, not a blind `setEditingRoleId(null)`/`setRowSavingId(null)`: nothing gates a second
+   *  `onSaveRole` (for a DIFFERENT role) from starting before this one settles — the operator can
+   *  freely click "Edit" on another row at any time, no modal blocks it — so an unconditional reset
+   *  would close a DIFFERENT, still-open and unsaved row's inline edit UI out from under the
+   *  operator the moment this stale call finally settles. */
   async function onSaveRole({ roleId }: { roleId: string }, _optional: Record<string, never> = {}) {
     const release = pendingWrites.start("role", roleId);
     if (!release) return;

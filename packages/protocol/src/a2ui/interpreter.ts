@@ -136,13 +136,12 @@ export function buildParseFailureResult({ parsed, raw }: { parsed: ParseFailure;
     return { rendererMessages: [], unattributedViolation: parsed.message };
   }
   // VALIDATION_FAILED from the dispatcher: either `raw` wasn't even an object (`bestEffortSurfaceId`
-  // safely returns `undefined` for that, same as every other shape it doesn't recognize — no
-  // separate guard needed here), or exactly one of the six known message-type keys was present
-  // and its body failed schema validation. Checked against the *known* keys specifically
-  // (`AGENT_TO_RENDERER_MESSAGE_KEYS`), not "whatever the first non-version object key happens to
-  // be" — an envelope could carry unrelated extra top-level junk ahead of the real message key in
-  // insertion order, and grabbing that first would attribute the error to the wrong place. Best-
-  // effort surfaceId extraction so this can still be a spec-shaped error where possible
+  // safely returns `undefined` for that, same as every other shape it doesn't recognize), or exactly
+  // one of the six known message-type keys was present and its body failed schema validation.
+  // Checked against the known keys specifically (`AGENT_TO_RENDERER_MESSAGE_KEYS`) because an
+  // envelope could carry unrelated extra top-level fields ahead of the real message key in
+  // insertion order, and grabbing that first would attribute the error to the wrong place.
+  // Best-effort surfaceId extraction so this can still be a spec-shaped error where possible
   // (createSurface/updateComponents/updateDataModel/deleteSurface all carry surfaceId at the top
   // of their body even when some other field is what actually failed validation); callFunction/
   // actionResponse have no surfaceId at all, so those fall back to the out-of-band channel too,
@@ -154,6 +153,10 @@ export function buildParseFailureResult({ parsed, raw }: { parsed: ParseFailure;
       code: 'INVALID_FUNCTION_CALL', message: parsed.message, target: { functionCallId: raw.functionCallId },
     })] };
   }
+  // Match the known message keys so unrelated envelope fields cannot misattribute an error.
+  // The surface operations carry a surfaceId even when another field failed validation.
+  // Calls and action responses have no surface target, even if malformed input
+  // supplies a field named surfaceId inside their bodies.
   const surfaceId = AGENT_TO_RENDERER_MESSAGE_KEYS
     .filter((key) => key !== 'callFunction' && key !== 'actionResponse')
     .map((key) => bestEffortSurfaceId(raw, key))

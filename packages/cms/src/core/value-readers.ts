@@ -1,4 +1,5 @@
 import type { JsonObject, JsonValue } from "@jini-ai/core/primitives";
+import type { MediaFocalPoint } from "@jini-ai/core/contracts/site/cms-media";
 
 /** Defensive JSON readers shared by navigation and the public template renderer.
  * Templates are untrusted declarative data: accept exact JSON shapes without coercion
@@ -28,4 +29,16 @@ export function siteFieldValue(
 ): unknown {
   const fields = row.fieldsJson as { ext?: { site?: Record<string, unknown> } } | null | undefined;
   return fields?.ext?.site?.[field];
+}
+
+function isNormalizedCoordinate(value: unknown): value is number {
+  return typeof value === "number" && value >= 0 && value <= 1;
+}
+
+/** Shared template and storage reader for an image point measured from its top left. */
+export function readMediaFocalPoint(value: unknown): MediaFocalPoint | undefined {
+  // Hosts may load this field from an older or external store.
+  if (!isObject(value)) return undefined;
+  const { x, y } = value;
+  return isNormalizedCoordinate(x) && isNormalizedCoordinate(y) ? { x, y } : undefined;
 }

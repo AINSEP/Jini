@@ -1,3 +1,4 @@
+import { recordMonitoringSymptom, type MonitoringSymptomCounter } from "@jini-ai/core/contracts/observability-module";
 import { orFallback } from "@jini-ai/core/errors/idioms";
 import type { DigestCryptoPort } from "@jini-ai/core/records";
 import { assertCurrentFormSchema } from "./stale-form.js";
@@ -51,6 +52,7 @@ import { FORM_SUBMISSION_RECEIVED_EVENT, type FormDefinitionRecord, type FormSub
 import { type FormFileReference } from "@jini-ai/core/contracts/forms";
 
 export interface SubmitFormDeps {
+  monitoring?: MonitoringSymptomCounter;
   definitionRepo: FormDefinitionRepoPort;
   submissionRepo: FormSubmissionRepoPort;
   outbox: FormOutboxPort;
@@ -258,6 +260,7 @@ async function persistSubmission(
       await deps.outbox.enqueue(event);
     });
   } catch (error) {
+    recordMonitoringSymptom({ counter: deps.monitoring, symptom: "form.submit.failed" });
     await discardUploads({ deps, input, uploaded });
     throw error;
   }

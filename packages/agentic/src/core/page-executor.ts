@@ -31,6 +31,7 @@ import {
 import { PAGE_CAPABILITIES } from './page-capabilities.js';
 import { executePageInteraction, requireHandle } from './page-interactions.js';
 import { executeTargetInteraction } from './page-target-interactions.js';
+import { queryPageElements } from './page-query.js';
 import { capturePageImage } from './page-screenshot.js';
 import type { PageNavigationInput, PageNavigationResult, PageScreenshotPorts, PageSelectionAcknowledgement } from '@jini-ai/core/contracts/site/agentic-dom';
 import type { PageDriver, PageInteractionMethod, PageSummary } from './page-driver.js';
@@ -279,6 +280,7 @@ type PageExecutionOptions = PageScreenshotPorts & { signal?: AbortSignal };
 export async function executePageCapability({ driver, capabilityId, input }: { driver: PageDriver; capabilityId: string; input: Record<string, unknown> }, options: PageExecutionOptions = {}
 ): Promise<unknown> {
   const capability = validatePageCapability({ capabilityId, input });
+  if (capability.driverMethod === 'queryElements') return queryPageElements({ driver, input }, options);
   if (capability.driverMethod === 'captureScreenshot') return capturePageImage({ driver, input }, options);
   if (capability.driverMethod) return executeOptionalPageCapability({ driver, capabilityId, method: capability.driverMethod, input }, options);
   if (options.signal) driver = cancellablePageDriver({ driver, signal: options.signal });
@@ -525,8 +527,11 @@ async function observeNavigationSelection(
 async function revealClickedElement(
   { driver, handle }: { driver: PageDriver; handle: string }, _options = {},
 ): Promise<void> {
-  const matches = (await driver.findElements({}, { query: handle })).filter(element => element.handle === handle);
-  if (matches.length === 1) await driver.scrollTo({ handle });
+  // Legacy drivers use discovery, while exact lookup avoids host search limits and label matches.
+  const unique = driver.hasUniqueHandle
+    ? await driver.hasUniqueHandle({ handle })
+    : (await driver.findElements({}, { query: handle })).filter(element => element.handle === handle).length === 1;
+  if (unique) await driver.scrollTo({ handle });
 }
 
 /** Reveal only an unambiguous, published entity control. Never activate the follow-up action.
@@ -571,6 +576,7 @@ function supportedNavigationInput({ input, published }: { input: Record<string, 
 function cancellablePageDriver({ driver, signal }: { driver: PageDriver; signal: AbortSignal }): PageDriver {
   return { ...driver,
     findElements: (...call) => driver.findElements(...call),
+    ...(driver.hasUniqueHandle ? { hasUniqueHandle: driver.hasUniqueHandle.bind(driver) } : {}),
     listPages: (...call) => driver.listPages(...call),
     describeField: (...call) => driver.describeField(...call),
     ...(driver.describeState ? { describeState: driver.describeState.bind(driver) } : {}),

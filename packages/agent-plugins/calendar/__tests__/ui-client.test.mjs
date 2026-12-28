@@ -1286,3 +1286,22 @@ test('ready waits for the first loaded cards when a form button is held', { time
   await ready;
   assert.ok(root.querySelector('[data-action="select"]'));
 });
+
+test('list tool host events render as read-only cards with a source label and link', async (t) => {
+  const published = {
+    id: 'event', title: 'Upcoming announcement', start: '2026-03-03T11:00:00Z', allDay: false,
+    readOnly: true, sourceId: 'posts', sourceLabel: 'Posts', label: 'Draft', href: '/records/one',
+  };
+  const { find, calls } = await mount(t, () => ({ events: [item, published] }));
+  assert.equal(find('[data-action="select"]').dataset.source, 'workspace');
+  const host = find('[data-action="host"]');
+  assert.equal(host.dataset.source, 'posts');
+  assert.equal(host.draggable, false);
+  host.click();
+  assert.equal(find('aside h3').textContent, published.title);
+  assert.equal(find('aside .jini-calendar__note').textContent, 'Draft');
+  assert.equal(find('aside a').getAttribute('href'), '/records/one');
+  assert.equal(find('aside [data-action="edit"]'), null);
+  assert.equal(find('aside [data-action="delete"]'), null);
+  assert.deepEqual(calls.map(call => call.name), ['calendar_list_events']);
+});

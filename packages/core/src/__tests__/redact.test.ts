@@ -1,3 +1,4 @@
+import { redactCreditCardsWithCounts } from '../redaction.js';
 import { describe, expect, it } from 'vitest';
 
 import { createPrivateKeyLineRedactor } from '../secret-shapes.js';
@@ -619,4 +620,14 @@ it('opts into text PII patterns for nested numbers with ordinary keys and array 
   });
   expect(redactValue({ value }, { ...options, redactPii: false })).toEqual(value);
   expect(redactValue({ value }, { ...options, policy: 'exact-only' })).toEqual(value);
+});
+
+
+it('counts only Luhn-valid card matches when masking cards alone', () => {
+  const input = 'reader@example.com; 4111 1111 1111 1111; 4111111111111112; 5555555555554444';
+  expect(redactCreditCardsWithCounts({ input })).toEqual({
+    redacted: 'reader@example.com; [REDACTED:credit_card]; 4111111111111112; [REDACTED:credit_card]',
+    counts: { credit_card: 2 },
+  });
+  expect(redactCreditCardsWithCounts({ input: '4111111111111112' })).toEqual({ redacted: '4111111111111112', counts: {} });
 });

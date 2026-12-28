@@ -52,6 +52,29 @@ function markElement({ style }: HTMLElement): () => void {
   return () => { for (const restore of changes) restore(); };
 }
 
+/** Draw a temporary outline on an already resolved target, without scrolling. */
+function markDomTarget({ element, durationMs }: { element: HTMLElement; durationMs: number }): void {
+  const active = highlights.get(element);
+  if (active !== undefined) {
+    clearTimeout(active.timer);
+    // Restore the last capture on a restart; see the map's own doc for what re-reading would cost.
+    active.restore();
+  }
+  const restore = markElement(element);
+  const timer = setTimeout(() => {
+    // Restore what was there rather than clearing: the element may have had its own outline.
+    restore();
+    highlights.delete(element);
+  }, durationMs);
+  highlights.set(element, { timer, restore });
+}
+
+export function activateAgentControl({ control }: { control: HTMLElement }, _optional: Record<string, never> = {}): void {
+  control.click();
+  // Navigation and rerenders can remove the target before it can be outlined.
+  if (control.isConnected) markDomTarget({ element: control, durationMs: 1200 });
+}
+
 export function createDomVisualOperations(
   { find }: { find: (handle: string, action: string) => Element },
 ): Pick<PageDriver, 'settle' | 'highlight' | 'scrollTo'> {
@@ -91,19 +114,7 @@ export function createDomVisualOperations(
       // Embedded DOMs may omit scrolling; highlighting must still restore its styles.
       // Scroll before touching the previous timer or styles in case scrolling throws.
       revealDomElement({ element });
-      const active = highlights.get(element);
-      if (active !== undefined) {
-        clearTimeout(active.timer);
-        // Restore the last capture on a restart; see the map's own doc for what re-reading would cost.
-        active.restore();
-      }
-      const restore = markElement(element);
-      const timer = setTimeout(() => {
-        // Restore what was there rather than clearing: the element may have had its own outline.
-        restore();
-        highlights.delete(element);
-      }, durationMs);
-      highlights.set(element, { timer, restore });
+      markDomTarget({ element, durationMs });
     },
 
     async scrollTo({ handle }: { handle: string }, _optional: Record<string, never> = {}) {

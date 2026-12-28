@@ -2051,8 +2051,12 @@
       "default": "./dist/react/posts/*.js"
     },
     "./react/posts/__tests__/*": null,
+    "./react/posts/editor/header/PostDocumentHistory": null,
+    "./react/posts/editor/header/__tests__/PostDocumentHistory.test": null,
     "./react/posts/editor/notices/__tests__/PostEditorNotices.unit.test": null,
     "./react/posts/editor/preview/__tests__/post-editor-chrome.guard.unit.test": null,
+    "./react/posts/editor/view-bar/PostBlockPicker": null,
+    "./react/posts/editor/view-bar/__tests__/PostBlockPicker.test": null,
     "./react/posts/hooks/__tests__/*": null,
     "./react/publish-content/PublishContentDialog": {
       "types": "./dist/react/publish-content/PublishContentDialog.d.ts",

@@ -342,11 +342,30 @@ have been removed.
   decodable 8-bit truecolor PNG `Buffer` of one solid color (dependency-free, `node:zlib` only). Hosts use it for
   deterministic typed-image fixtures; it validates dimensions and channels and throws with the exact field named.
 
+### SMS delivery
+
+Use `createSmsDelivery({ isSuppressed, send })` with the host's suppression
+store and the provider plugin's `send` adapter. Pass the trusted workspace
+identifier, recipient in international format, message text, and the caller's
+stable idempotency key. The policy checks suppression against the same number
+it passes to the plugin. The plugin maps provider responses and uses the
+idempotency key when its transport supports one. Treat `unknown` as an ambiguous
+acceptance that needs reconciliation before a retry.
+
 ### Confined native programs
 
 Use `runProgram` from `@jini-ai/platform/process` to run an absolute executable with literal arguments and an empty PATH. It bounds stdout and runtime, retains the last 8 KiB of stderr on failure after launch, and signals the whole process group on POSIX.
 
 Keep the original promise from `runProgram(request)`. If it rejects, read `execution.stderr` from that promise after awaiting it. The rejection reason is preserved by identity, even for a frozen object or primitive abort reason. If validation or pre-launch cancellation prevents the run, `execution.stderr` is undefined. `ProgramFailure.stderr` remains available on unexpected exits.
+
+
+Use `openNativeProgramProvider` to check a host-configured executable before
+using it. Supply the version probe's literal arguments, deadline, stdout byte
+budget, and an `accepts(version)` predicate. The provider binds subsequent
+invocations to the checked launch configuration and applies a stderr byte
+budget to both buffered and streamed runs. Use `output` and `stderrOutput`
+for streaming, and read a failed run's diagnostic tail from its promise.
+Call `dispose()` to cancel active runs and await cleanup.
 
 
 Use `createConfinement` and `runConfined` from `@jini-ai/platform/sandbox` to apply OS isolation and sample memory and files under writable directories. Create job directories under the configured work root and pass their paths in the launch scope. The host controls the executable, installer, staging directories, and sandbox options. Resource watches sample usage and do not enforce hard quotas.

@@ -15,9 +15,37 @@ export function decodeText(bytes, charset = 'utf-8') {
   }
 }
 
-export function partText(part) {
+function partCharset(part) {
   const charset = /charset\s*=\s*(?:"([^"]+)"|([^;\s]+))/i.exec(header(part, 'Content-Type'));
-  return decodeText(Buffer.from(part.body?.data ?? '', 'base64url'), charset?.[1] ?? charset?.[2]);
+  return charset?.[1] ?? charset?.[2] ?? 'utf-8';
+}
+
+export function partText(part) {
+  return decodeText(Buffer.from(part.body?.data ?? '', 'base64url'), partCharset(part));
+}
+
+function verifiedInlineBytes(data, size) {
+  if (typeof data !== 'string') return undefined;
+  const bytes = Buffer.from(data, 'base64url');
+  const encoded = bytes.toString('base64url');
+  const padded = encoded.padEnd(Math.ceil(encoded.length / 4) * 4, '=');
+  if ((data !== encoded && data !== padded) || (size !== undefined && size !== bytes.length)) return undefined;
+  return bytes;
+}
+
+// A preview can tolerate an incomplete decode. A send review needs every byte.
+export function verifiedPartText(part) {
+  const { data, size, attachmentId } = part.body ?? {};
+  if (attachmentId) return undefined;
+  if (data === undefined && size === 0) return '';
+  const bytes = verifiedInlineBytes(data, size);
+  if (!bytes) return undefined;
+  try {
+    const text = new TextDecoder(partCharset(part), { fatal: true }).decode(bytes);
+    return text.includes('\0') ? undefined : text;
+  } catch {
+    return undefined;
+  }
 }
 
 const entities = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
