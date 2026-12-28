@@ -80,6 +80,40 @@ export type RemovedFile = { oldPath: string; oldSource: string; ranges: readonly
 export type CorpusText = { path: string; text: string; own?: boolean };
 type Identity = { normalized: string; id: string };
 type Block = Identity & { file: string; startLine: number; endLine: number };
+/** One deleted comment block that nothing kept. */
+export type LostCommentBlock = Block;
+
+type DiffFile = { oldPath: string | undefined; ranges: [number, number][]; added: string[]; inHunk: boolean };
+
+function applyDiffLine(file: DiffFile, line: string): void {
+  if (line.startsWith('@@')) {
+    file.inHunk = true;
+    const match = /^@@ -(\d+)(?:,(\d+))? \+/.exec(line);
+    if (match) file.ranges.push([Number(match[1]), Number(match[1]) + Number(match[2] ?? 1) - 1]);
+    // Headers only count before a file's first hunk, so an added line that starts with `++ ` is content.
+  } else if (!file.inHunk && line.startsWith('--- ')) file.oldPath = line === '--- /dev/null' ? undefined : line.slice(6);
+  else if (file.inHunk && line.startsWith('+')) file.added.push(line.slice(1));
+}
+
+/** Parses `git diff -U0 --no-renames` into the old-file line ranges each hunk removed or rewrote and
+ * the text each file gained: the inputs of `findLostBlocks`, once each `oldSource` is read.
+ * @complexity O(n) over the diff text. */
+export function parseWhyCommentsDiff({ diffText }: { diffText: string }, _optional: Record<string, never> = {}): {
+  files: Omit<RemovedFile, 'oldSource'>[]; addedTexts: string[];
+} {
+  const parsed: DiffFile[] = [];
+  let file: DiffFile | undefined;
+  for (const line of diffText.split('\n')) {
+    if (line.startsWith('diff --git ')) {
+      file = { oldPath: undefined, ranges: [], added: [], inHunk: false };
+      parsed.push(file);
+    } else if (file) applyDiffLine(file, line);
+  }
+  return {
+    files: parsed.flatMap(({ oldPath, ranges }) => oldPath && SOURCE_FILE.test(oldPath) ? [{ oldPath, ranges }] : []),
+    addedTexts: parsed.map(entry => entry.added.join('\n')).filter(Boolean),
+  };
+}
 
 function touched(block: Pick<Block, 'startLine' | 'endLine'>, ranges: RemovedFile['ranges']) {
   return ranges.some(([from, to]) => block.endLine >= from && block.startLine <= to);

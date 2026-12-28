@@ -79,3 +79,21 @@ Use the per-plugin README to map the vault fields and host write approval to a
 single-use credential grant. Keep a host-owned instance for connectors that
 buffer inbound messages between polls. A fresh stdio child is appropriate for
 individual calls that do not depend on a surviving inbound connection.
+
+### Start a task from a paired channel
+
+Load `jini-channel-services.json` through the channel contribution, then bind one
+`bindChannelTasks` instance per workspace and connected account. Supply scoped credential
+lookup, peer pairing, the standard delivery approval, and the host's existing task entry
+point. Pass that entry point the supplied idempotency key so replays of a provider event
+resolve to the original run. A paired peer can send `/task followed by the request`.
+Override the slash command with `taskPrefix` if needed. Hosts can also route ordinary
+paired text to their chat entry point with `onMessage`.
+
+For polling connectors, serialize polls per connection, and persist the returned cursor
+only after the entire batch has been accepted. A rejected call can be retried from the
+last saved cursor. For webhook connectors, mount the provider's GET and signed POST
+handler and return its status only after dispatch succeeds. Keep the original request
+bytes for signature verification. Use a dedicated connection for each account, close it
+on disable or credential changes, and rebind after credentials rotate. Provider credentials
+and the host's route and run composition are supplied by the consuming application.

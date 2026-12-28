@@ -1,8 +1,13 @@
+import type { ThemeToken } from './contract.js';
 import { cssSizeError, resolveThemePackageLimits, type ThemePackageLimits } from './package-limits.js';
 
 export { maxThemeCssBytes } from './package-limits.js';
 
-export type ThemeCssOptions = { allowedFontImports?: readonly string[]; packageLimits?: Partial<ThemePackageLimits> };
+export type ThemeCssOptions = {
+  allowedFontImports?: readonly string[]; packageLimits?: Partial<ThemePackageLimits>;
+  /** The tokens a theme package is checked and explained against. Defaults to `themeTokens`. */
+  tokenContract?: readonly ThemeToken[];
+};
 export type Validation = { ok: true; tokens: number } | { ok: false; error: string };
 
 const fontImport = /^@import[ \t\r\n\f]+(?:url\([ \t\r\n\f]*(['"]?)(https:\/\/[a-zA-Z0-9_+%:;@&=,./?-]+)\1[ \t\r\n\f]*\)|(['"])(https:\/\/[a-zA-Z0-9_+%:;@&=,./?-]+)\3)[ \t\r\n\f]*;/;

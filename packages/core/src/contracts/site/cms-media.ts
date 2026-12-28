@@ -43,6 +43,12 @@ export type MediaProvenance =
    * 2026-11-13 carry neither and still parse. */
   | { kind: 'generated'; path?: string | undefined; model?: string | undefined; provider?: string | undefined };
 
+/** A point within an image in normalized coordinates, measured from the top left. */
+export interface MediaFocalPoint {
+  readonly x: number;
+  readonly y: number;
+}
+
 export interface MediaRecord {
   /** Absent only in legacy callers/serialized records; persistent adapters default to media. */
   kind?: MediaKind | undefined;
@@ -81,6 +87,8 @@ export interface MediaRecord {
   createdAt: ISODateTime;
   updatedAt: ISODateTime;
   version: number;
+  /** Omit or clear the point to use the theme’s normal image position. */
+  focalPoint?: MediaFocalPoint | null | undefined;
   /**
    * Quick-and-dirty public-render sizing fields (owner-directed skip-the-ADR fix — "should we have
    * more lines on the upload/edit media page for css tags and height and width?"). An operator-set
@@ -220,6 +228,7 @@ export interface AdminMediaDto {
   createdAt: string;
   updatedAt: string;
   version: number;
+  focalPoint?: MediaFocalPoint | null;
   width: number | null;
   height: number | null;
   cssClass: string | null;
@@ -288,6 +297,7 @@ export type AdminMediaProviderMarkers = Record<string, unknown>;
  * own doc. `null` on any field means "not set", not "zero"/"empty string". */
 export interface MediaAssetRenderMeta {
   sha256?: string;
+  focalPoint?: MediaFocalPoint | null | undefined;
   width: number | null;
   height: number | null;
   cssClass: string | null;

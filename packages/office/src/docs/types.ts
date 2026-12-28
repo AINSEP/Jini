@@ -32,7 +32,9 @@ export type DocumentPatch =
   | { op: 'doc.edit'; html: string; review?: boolean }
   | { op: 'doc.insert_image'; bytes: Uint8Array; alt?: string; afterSection?: string | number }
   | { op: 'doc.insert'; markdown: string; afterSection?: number }
-  | { op: 'doc.replace_section'; section: number; markdown: string; keepFormatting?: boolean }
+  | { op: 'doc.replace_section'; section: number; markdown: string; keepFormatting?: boolean;
+      /** Delete the section's tables that the Markdown does not rewrite. Omitted tables are kept by default. */
+      removeTables?: boolean }
   | { op: 'doc.rewrite_selection'; expected: string; markdown: string; keepFormatting?: boolean }
   | { op: 'doc.replace_text'; find: string; replace: string; occurrence?: 'all' | number }
   | { op: 'doc.format'; section?: number; bold?: boolean; italic?: boolean; underline?: boolean;

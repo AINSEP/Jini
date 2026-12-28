@@ -13,20 +13,20 @@ import { createAssistantRunFinalizer, type AssistantRunFinalizer, type Assistant
 // avoids a browser-triggered recovery creating an independent boot/finalization engine.
 type SharedFinalizer = {
   readonly finalizer: AssistantRunFinalizer;
-  readonly options: Omit<AssistantRunFinalizerOptions, "recoveryDaemon" | "onBecameIdle" | "onAttemptEnded" | "admit"> & { admit?: AssistantRunFinalizerOptions["admit"];
-    onBecameIdle?: () => void;
+  readonly options: Omit<AssistantRunFinalizerOptions, "recoveryDaemon" | "onBecameIdle" | "onAttemptEnded" | "admit" | "reporter"> & { admit?: AssistantRunFinalizerOptions["admit"];
+    onBecameIdle?: () => void; reporter?: AssistantRunFinalizerOptions["reporter"];
     recoveryDaemon?: RunDaemonClient; onAttemptEnded?: AssistantRunFinalizerOptions["onAttemptEnded"];
   };
 };
 const sharedFinalizers = new WeakMap<RunFinalizerLedger, SharedFinalizer>();
+const LATE_PORTS = ["recoveryDaemon", "onBecameIdle", "onAttemptEnded", "admit", "reporter"] as const;
 export function assistantRunFinalizerFor(required: AssistantRunFinalizerOptions, _optional = {}): AssistantRunFinalizer {
   const existing = sharedFinalizers.get(required.ledger);
   if (existing) {
     // Serving composition can install host ports after other callers started using the ledger.
-    if (required.recoveryDaemon) existing.options.recoveryDaemon = required.recoveryDaemon;
-    if (required.onBecameIdle) existing.options.onBecameIdle = required.onBecameIdle;
-    if (required.onAttemptEnded) existing.options.onAttemptEnded = required.onAttemptEnded;
-    if (required.admit) existing.options.admit = required.admit;
+    for (const port of LATE_PORTS) {
+      if (required[port]) Object.assign(existing.options, { [port]: required[port] });
+    }
     return existing.finalizer;
   }
   const options = { ...required };

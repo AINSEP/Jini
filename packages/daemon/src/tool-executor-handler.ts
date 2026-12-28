@@ -1,6 +1,6 @@
 import { recordedToolIncident, ReportedToolError } from './core/tool-incident.js';
-import { APPROVAL_WAIT_TIMEOUT_MS, type SurfaceEmitter, type Principal, type RunRef, type ToolDescriptor, type ToolRegistry, type ToolExecutionOptions, ToolInputError, type ApprovalCardReceipt } from '@jini-ai/core';
-import type { CreateToolExecutorOptions, ToolExecutionResult, ExecutorExecute, AdmittedCall } from './tool-executor-types.js';
+import { APPROVAL_WAIT_TIMEOUT_MS, type SurfaceEmitter, type Principal, type RunRef, type ToolDescriptor, type ToolRegistry, type ToolExecutionOptions, ToolInputError, type ApprovalCardReceipt, toolDiscoveryMetadata } from '@jini-ai/core';
+import type { CreateToolExecutorOptions, ToolExecutionResult, ExecutorExecute, AdmittedCall, NestedReadScope } from './tool-executor-types.js';
 import { NestedToolPermissionRefusal, settledPermissionRefusal } from './tool-permission-refusal.js';
 import type { createExecutionTerminal, createExecutionSettleOutput, createExecutionFailureResult } from './tool-executor-output.js';
 import type { createExecutionApprovalRefusal, createExecutionApprovalStateChange } from './tool-executor-approval.js';
@@ -132,18 +132,49 @@ function nestedCallError(
   return withNestedFailureEvidence(result.errorKind === 'validation' ? new ToolInputError({ message, ...(result.recordIds ? { recordIds: result.recordIds } : {}) }) : new Error(message));
 }
 
+async function requireVisibleNestedRead({ registry, principal, toolId }: {
+  registry: ToolRegistry; principal: Principal; toolId: string;
+}): Promise<void> {
+  // Specialized registries may lack dynamic checks. They still carry static host-only metadata.
+  const visible = await (registry.listForModel?.({ principal }) ?? registry.list({}));
+  const descriptor = visible.find(tool => tool.id === toolId && tool.metadata?.callerScope !== 'host-only');
+  const risk = toolDiscoveryMetadata({ descriptor });
+  if (!risk.readOnly || risk.sideEffects !== 'none') {
+    throw new ToolInputError({ message: 'This tool is unavailable in the script.' });
+  }
+}
+
+function nestedInvocationOptions({ toolId, principal, invocationRegistry, nestedRegistry, parentToolId, requireReadOnly, nestedReadScope }: {
+  toolId: string; principal: Principal; invocationRegistry: ToolRegistry; nestedRegistry: ToolRegistry;
+  parentToolId: string; requireReadOnly?: true | undefined; nestedReadScope?: NestedReadScope | undefined;
+}) {
+  // Scripts can only use this invocation's registry and can never delegate a mutation.
+  if (requireReadOnly) {
+    const commandContract = nestedReadScope?.({ toolId });
+    return requireVisibleNestedRead({ registry: invocationRegistry, principal, toolId }).then(() => ({
+      invocationRegistry, ...(commandContract === undefined ? {} : { commandContract, validateCommandInput: true as const }),
+    }));
+  }
+  const registeredHere = toolId === parentToolId || invocationRegistry.has({ toolId });
+  return { invocationRegistry: registeredHere ? invocationRegistry : nestedRegistry };
+}
+
 export function createExecutionNestedInvoker(
   { getExecute, nestedFailureMessage }: { getExecute: () => ExecutorExecute; nestedFailureMessage: NestedFailureMessage },
   { settleNestedFailure }: { settleNestedFailure?: CreateToolExecutorOptions['settleNestedFailure'] } = {},
-): (required: { principal: Principal; run: RunRef; toolId: string; invocationRegistry: ToolRegistry; signal: AbortSignal }, optional: { emitSurface?: SurfaceEmitter | undefined }) => NonNullable<ToolExecutionOptions['invokeTool']> {
+): (required: { principal: Principal; run: RunRef; toolId: string; invocationRegistry: ToolRegistry; signal: AbortSignal; nestedReadScope?: NestedReadScope | undefined }, optional: { emitSurface?: SurfaceEmitter | undefined }) => NonNullable<ToolExecutionOptions['invokeTool']> {
   /** The handler's `invokeTool` port: a nested call through this same executor and its gates. */
   function nestedInvoker(
-    { principal, run, toolId, invocationRegistry, signal }: { principal: Principal; run: RunRef; toolId: string; invocationRegistry: ToolRegistry; signal: AbortSignal },
+    { principal, run, toolId, invocationRegistry, signal, nestedReadScope }: { principal: Principal; run: RunRef; toolId: string; invocationRegistry: ToolRegistry; signal: AbortSignal; nestedReadScope?: NestedReadScope | undefined },
     { emitSurface }: { emitSurface?: SurfaceEmitter | undefined },
   ): NonNullable<ToolExecutionOptions['invokeTool']> {
-    return async ({ toolId: nestedToolId, input: nestedInput }, { registry: nestedRegistry = invocationRegistry, batchItem } = {}) => {
-      const selectedRegistry = nestedToolId === toolId || invocationRegistry.has({ toolId: nestedToolId }) ? invocationRegistry : nestedRegistry;
-      const result = await getExecute()({ principal, run, toolId: nestedToolId, input: nestedInput }, { signal, ...surfaceOption(batchItemEmitter({ emitSurface, batchItem })), invocationRegistry: selectedRegistry });
+    return async ({ toolId: nestedToolId, input: nestedInput }, { registry: nestedRegistry = invocationRegistry, batchItem, requireReadOnly } = {}) => {
+      const options = nestedInvocationOptions({
+        toolId: nestedToolId, principal, invocationRegistry, nestedRegistry, parentToolId: toolId, requireReadOnly, nestedReadScope,
+      });
+      const result = await getExecute()({ principal, run, toolId: nestedToolId, input: nestedInput }, {
+        ...(options instanceof Promise ? await options : options), signal, ...surfaceOption(batchItemEmitter({ emitSurface, batchItem })),
+      });
       if (result.status === 'completed') return result.output;
       const failure = settleNestedFailure?.({ result, toolId: nestedToolId, runId: run.id }) ?? result;
       throw nestedCallError({ failure: { result: failure, toolId: nestedToolId, run, principal }, messageFor: nestedFailureMessage });
@@ -243,7 +274,7 @@ export function createExecutionRunHandler({ wantsGuidance, prepareGuidanceSafely
           timeout.approval({ pending });
           approvalStateChange({ run, executionId, toolId: call.toolId, pending });
         },
-        invokeTool: nestedInvoker({ principal, run, toolId: call.toolId, invocationRegistry: call.invocationRegistry, signal: controller.signal }, { emitSurface }),
+        invokeTool: nestedInvoker({ principal, run, toolId: call.toolId, invocationRegistry: call.invocationRegistry, signal: controller.signal, nestedReadScope: call.nestedReadScope }, { emitSurface }),
       });
       const rawOutput = await Promise.race([work, abandoned]);
       if (timeout.approvalTimedOut()) return terminal({ executionId, status: 'timed-out', approvalTimedOut: true });

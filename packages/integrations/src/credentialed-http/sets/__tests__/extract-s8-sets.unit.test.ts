@@ -1,3 +1,4 @@
+import { expandManifest } from '../../../../../../scripts/lib/exports-map.mjs';
 import { readdirSync, readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import type { VaultRepoPort } from '@jini-ai/core/contracts/vault';
@@ -75,7 +76,7 @@ function makeHost() {
 const input = { workspaceId: WS, label: 'Main', category: 'red', baseUrl: 'https://api.second.test', connection: { token: 'tok-abcdefghijklmnop' } };
 
 it('declares ./credentialed-http/sets like the other node entries, with a source entry and legacy types', () => {
-  const manifest = JSON.parse(readFileSync(new URL('package.json', packageRoot), 'utf8'));
+  const manifest = expandManifest(JSON.parse(readFileSync(new URL('package.json', packageRoot), 'utf8')), new URL('package.json', packageRoot));
   expect(manifest.exports['./credentialed-http/sets']).toEqual({
     types: './dist/credentialed-http/sets/index.d.ts', import: './dist/credentialed-http/sets/index.js', default: './dist/credentialed-http/sets/index.js',
   });

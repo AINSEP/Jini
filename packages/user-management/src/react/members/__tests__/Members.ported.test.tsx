@@ -128,3 +128,27 @@ describe("Resend sign-in link — via RowMenu, immediate", () => {
     expect(within(bobRow).queryByText("Sign-in link sent.")).not.toBeInTheDocument();
   });
 });
+
+describe("member invitations", () => {
+  it("sends a sign-in link to a new address from an empty roster", async () => {
+    const user = userEvent.setup();
+    render(<Members useMembersHook={useMembers} port={port} translate={translate} />);
+    const email = await screen.findByRole("textbox", { name: "Invite a member by email" });
+    await user.type(email, "new@example.com");
+    await user.click(screen.getByRole("button", { name: "Send invitation" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("Invitation sent.");
+    expect(requestLink).toHaveBeenCalledExactlyOnceWith({ email: "new@example.com" });
+    expect(email).toHaveValue("");
+  });
+
+  it("keeps the address available for retry if mail delivery is refused", async () => {
+    const user = userEvent.setup();
+    requestLink.mockResolvedValueOnce({ delivered: false });
+    render(<Members useMembersHook={useMembers} port={port} translate={translate} />);
+    const email = await screen.findByRole("textbox", { name: "Invite a member by email" });
+    await user.type(email, "new@example.com");
+    await user.click(screen.getByRole("button", { name: "Send invitation" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("The invitation could not be delivered.");
+    expect(email).toHaveValue("new@example.com");
+  });
+});

@@ -159,7 +159,9 @@ export interface EnsureSettingsUiTabDefinitionsInput {
 }
 
 /**
- * Idempotently registers the shared settings tab definitions. Safe to call on every boot.
+ * Idempotently registers the Instructions, Notifications, and Privacy
+ * definitions. Safe to call on every boot.
+ * Appearance, language, and agent behavior settings use the same registration path.
  *
  * @complexity O(n) in the total number of definitions, each a
  * skip-if-registered check plus at most one `registerDefinitions` call.

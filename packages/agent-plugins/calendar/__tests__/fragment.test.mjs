@@ -12,7 +12,7 @@ const timeZone = 'America/Los_Angeles';
 test('fragment names the text assets required by its inert, namespaced mount', async () => {
   const route = {
     html: 'ui/calendar.html',
-    assets: ['ui/calendar.css', 'ui/calendar.mjs', 'ui/fragment.mjs', 'ui/copy.mjs',
+    assets: ['lib/host-event-link.mjs', 'ui/calendar.css', 'ui/calendar.mjs', 'ui/fragment.mjs', 'ui/copy.mjs',
       'ui/actions.mjs', 'ui/drag.mjs', 'ui/pickers.mjs', 'ui/timeline.mjs'],
   };
   assert.ok((await read('README.md')).includes(route.html));
@@ -107,7 +107,8 @@ test('trusted lifecycle verdict serves only declared script and CSS URLs', async
   const entryPath = 'ui/calendar.html';
   const { html, assets } = await readAgentPluginHtmlFragment({ plugin, entryPath });
   assert.equal(html, `<div data-jini-plugin="${plugin.pluginId}">${await read(entryPath)}</div>`);
-  assert.equal(assets.length, 8);
+  assert.equal(assets.length, 9);
+  assert.ok(assets.includes('lib/host-event-link.js'));
   for (const assetPath of assets) {
     const { body, contentType, headers } = await readAgentPluginAsset({ plugin, assetPath });
     assert.equal(headers['X-Content-Type-Options'], 'nosniff');

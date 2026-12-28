@@ -133,6 +133,8 @@ const AGENT_EVENT_READERS = new Map<string, AgentPayloadReader>([
     return { kind: 'tool_result', toolUseId: payload.toolUseId, content: payload.content, isError: payload.isError === true };
   }],
   ['usage', usageAgentEvent],
+  // The card reads the bare resource block, not the `{type, resource}` wire envelope.
+  ['mcp-ui', payload => ({ kind: 'ext', name: 'mcp-ui', data: payload.resource })],
   ['a2ui', payload => {
     // Unwrap `.message` here rather than letting the generic `ext` fallback below carry the whole
     // `{type, message}` envelope — `A2uiSurfaceCard` (registered against `ext-event-renderer-registry.ts`'s

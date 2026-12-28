@@ -1,3 +1,4 @@
+import { expandManifest } from "../../../../scripts/lib/exports-map.mjs";
 import { expect, it } from "vitest";
 import * as settings from "@jini-ai/core/settings";
 import { readFileSync } from "node:fs";
@@ -10,7 +11,7 @@ it("keeps every settings compatibility export identical to its core owner", () =
   // Identity matters for caches, error instanceof checks and revision/write service wiring.
   expect(Object.keys(legacySettings).sort()).toEqual(Object.keys(settings).sort());
   for (const key of Object.keys(settings)) expect(Reflect.get(legacySettings, key)).toBe(Reflect.get(settings, key));
-  const manifest = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8"));
+  const manifest = expandManifest(JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")), new URL("../../package.json", import.meta.url));
   expect(manifest.exports["./settings"]).toEqual({ types: "./dist/settings/index.d.ts", import: "./dist/settings/index.js", default: "./dist/settings/index.js" });
   expect(manifest.jini.entries["./settings"]).toBe("universal");
   expect(Object.hasOwn(manifest.exports, "./settings/express")).toBe(false);

@@ -1,8 +1,9 @@
+import { expandManifest } from '../../../../../scripts/lib/exports-map.mjs';
 import { existsSync, readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 
 const root = new URL('../../../', import.meta.url);
-const manifest = JSON.parse(readFileSync(new URL('package.json', root), 'utf8'));
+const manifest = expandManifest(JSON.parse(readFileSync(new URL('package.json', root), 'utf8')), new URL('package.json', root));
 
 it.each([
   ['./browser/shell-navigation', 'browser/shell-navigation', 'browser'],

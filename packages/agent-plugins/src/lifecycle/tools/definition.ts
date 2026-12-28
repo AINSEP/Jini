@@ -6,7 +6,8 @@
  */
 import { defineExecutablePluginContribution, type LoadedPluginContribution, type PluginContributionDefinition } from '../contribution-loader.js';
 import type { AgentPluginToolCapabilities } from './capabilities.js';
-import { parseAgentPluginToolsFile, type AgentPluginToolDescriptor } from './manifest.js';
+import { isSandboxedToolPath, parseAgentPluginToolsFile, type AgentPluginToolDescriptor } from './manifest.js';
+import { loadSandboxedReadTool, type SandboxScriptRunner } from './sandboxed-tool.js';
 
 /** What a tool module's default export must be. `input` has already passed the declared schema. */
 export interface AgentPluginToolModule {
@@ -32,19 +33,25 @@ function validateToolModule({ exported }: { readonly exported: unknown }): Agent
 /**
  * Defines the tool contribution for a host-chosen filename (e.g. `<product>-agent-tools.json`).
  * @param required.filename - The file a plugin ships at its package root to contribute tools.
+ * @param optional.runScript - Interpreter for sandboxed read tools. Without it they are refused.
  * @returns A definition for `loadPluginContributions`; executable, so activation is always required.
  * @complexity O(1); each load is one contained import per declared tool (Node caches per file URL).
  */
 export function defineAgentPluginToolContribution(
   required: { readonly filename: string },
-  _optional: Record<string, never> = {},
+  { runScript }: { readonly runScript?: SandboxScriptRunner | undefined } = {},
 ): PluginContributionDefinition<AgentPluginToolDescriptor, LoadedAgentPluginTool> {
   const definition = defineExecutablePluginContribution<AgentPluginToolDescriptor, AgentPluginToolModule>({
     filename: required.filename, contribution: 'agent tools',
     parse: parseAgentPluginToolsFile, modulePath: ({ descriptor }) => descriptor.module, validate: validateToolModule,
     refusal: ({ plugin, descriptor, reason }) => `agent tool '${descriptor.name}' from '${plugin.pluginId}' was not loaded: ${reason}`,
   });
-  return { ...definition, fallback: { filename: 'plugin.json', parse: parseInlineTools } };
+  return {
+    ...definition,
+    fallback: { filename: 'plugin.json', parse: parseInlineTools },
+    // Sandboxed code enters as bounded text and never through the host module importer.
+    load: args => isSandboxedToolPath(args.descriptor.module) ? loadSandboxedReadTool(args, { runScript }) : definition.load(args),
+  };
 }
 
 function parseInlineTools({ raw }: { readonly raw: string }): ReturnType<typeof parseAgentPluginToolsFile> {

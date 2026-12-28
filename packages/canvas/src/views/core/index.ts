@@ -10,6 +10,7 @@ export {
   createCanvasCatalog, type CanvasCatalogBuilder, type CanvasCatalogDescription,
   type CanvasCatalogQuery, type CanvasCatalogSearchHit, type CanvasComponentManifest,
 } from './catalog.js';
+export type { CanvasZodSchema } from './json-schema.js';
 export {
   canvasPropsSchema, canvasPropsProblems, type CanvasPropsProblem, type CanvasPropsSchema,
 } from './props-schema.js';

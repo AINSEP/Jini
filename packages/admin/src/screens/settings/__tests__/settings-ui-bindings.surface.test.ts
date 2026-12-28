@@ -1,8 +1,9 @@
+import { expandManifest } from "../../../../../../scripts/lib/exports-map.mjs";
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 
 it("publishes the settings bindings with browser runtime metadata and a capability entry", () => {
-  const manifest = JSON.parse(readFileSync(new URL("../../../../package.json", import.meta.url), "utf8"));
+  const manifest = expandManifest(JSON.parse(readFileSync(new URL("../../../../package.json", import.meta.url), "utf8")), new URL("../../../../package.json", import.meta.url));
   const entry = "./screens/settings/settings-ui-bindings";
   expect(manifest.exports[entry]).toEqual({
     types: "./dist/screens/settings/settings-ui-bindings.d.ts",

@@ -266,7 +266,8 @@ and `section` narrows it to one numbered section.
 underline and, for a section, alignment, spacing and indent into the new content wherever it does not
 set its own. Blocks are matched by identical text, then by position among blocks of the same kind.
 The command result lists what could not be kept in `formattingLost`. Set `keepFormatting: false`
-to use the supplied formatting. Section rewrites retain omitted tables. `patchDocument` takes a
+to use the supplied formatting. Section rewrites retain omitted tables; set
+`removeTables: true` to delete the ones the new Markdown leaves out. `patchDocument` takes a
 fourth `report` callback for hosts that apply patches themselves.
 
 `registerDocImageCommand` adds `doc.insert_image` when the host provides `readImage`.

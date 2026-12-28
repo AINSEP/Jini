@@ -127,8 +127,7 @@ function NewUserToggle({ formOpen, setFormOpen, t, buttonRef }: UsersPageHeaderP
   );
 }
 
-/** The page title plus the "New user"/"Cancel" toggle button — extracted from `Users` verbatim so
- *  its two `formOpen` ternaries (class, label) count against this function, not `Users`'. */
+/** The page title and the New user entry point. The open form supplies its own actions. */
 function UsersPageHeader({ formOpen, setFormOpen, t }: UsersPageHeaderProps) {
   const openButton = useRef<HTMLButtonElement>(null);
   const wasOpen = useRef(formOpen);

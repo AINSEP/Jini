@@ -1,3 +1,4 @@
+import { expandManifest } from '../../../../../scripts/lib/exports-map.mjs';
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { isBlockedExternalApiHostname, isLoopbackApiHost } from '../index.js';
@@ -39,7 +40,7 @@ const IMPORTED = /(?:^\s*(?:import|export)\s(?:[^'";]*?\sfrom\s*)?|^\s*import|\b
 
 describe('literal endpoint hostname contract', () => {
   it('publishes the pure policy as a universal entry without Node imports', () => {
-    const manifest = JSON.parse(readFileSync(new URL('../../../package.json', import.meta.url), 'utf8'));
+    const manifest = expandManifest(JSON.parse(readFileSync(new URL('../../../package.json', import.meta.url), 'utf8')), new URL('../../../package.json', import.meta.url));
     expect(manifest.jini.entries['./net']).toBe('universal');
     expect(manifest.exports['./net']).toEqual({
       types: './dist/net/index.d.ts',

@@ -5,6 +5,8 @@ import { closeAgUiRun, createAgUiTranslationState, translateAgentEventToAgUi,
 import { confirmationInterrupt } from './resume.js';
 import { readApprovalCardRequest, type ApprovalCardRequest } from './approval-cards.js';
 
+export { confirmationChoiceInterrupt, createConfirmationDelivery } from './confirmation-delivery.js';
+
 interface AgUiSseEncoder {
   getContentType(): string;
   encodeSSE(event: AGUIEvent): string;

@@ -12,3 +12,13 @@ test.each([
   expect(redactSecretShapes({ text, policy: { codeAware: true } })).toEqual({ text, redactions: 0 });
   expect(jsTokens).toHaveBeenCalledTimes(passes);
 });
+
+test("every copy of a repeated literal is masked and counted, and repeated plain strings stay", () => {
+  const source = `const a = 'plain words'; const password = 'hunter2hunter2'; const b = 'plain words';\n` +
+    `const secret = 'hunter2hunter2'; const c = 'hunter2hunter2';`;
+  expect(redactSecretShapes({ text: source, policy: { codeAware: true } })).toEqual({
+    text: `const a = 'plain words'; const password = '[REDACTED:labeled_secret]'; const b = 'plain words';\n` +
+      `const secret = '[REDACTED:labeled_secret]'; const c = 'hunter2hunter2';`,
+    redactions: 2,
+  });
+});

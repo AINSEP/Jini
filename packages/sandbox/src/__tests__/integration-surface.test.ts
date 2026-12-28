@@ -3,7 +3,7 @@ import { expect, test } from "vitest";
 
 test("driver-neutral core and isolated adapters declare matching runtime entries", () => {
   const manifest = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8"));
-  expect(manifest.jini.entries).toEqual({ "./core": "universal", "./browser-worker": "browser", "./e2b": "node", "./node-worker": "node", "./node-worker/per-call-runner": "node" });
+  expect(manifest.jini.entries).toEqual({ "./core": "universal", "./browser-worker": "browser", "./e2b": "node", "./node-worker": "node", "./node-worker/per-call-runner": "node", "./tool-script": "node" });
   expect(manifest.dependencies?.["@e2b/code-interpreter"]).toBeUndefined();
   expect(manifest.peerDependencies["@e2b/code-interpreter"]).toBe("^2.0.0");
   expect(manifest.devDependencies["@e2b/code-interpreter"]).toBe("^2.0.0");
@@ -26,4 +26,9 @@ test("driver-neutral core and isolated adapters declare matching runtime entries
     require: { types: "./dist/cjs/node-worker/per-call-runner.d.ts", default: "./dist/cjs/node-worker/per-call-runner.js" },
   });
   expect(manifest.typesVersions["*"]["node-worker/per-call-runner"]).toEqual(["./dist/node-worker/per-call-runner.d.ts"]);
+  expect(manifest.exports["./tool-script"]).toEqual({
+    import: { types: "./dist/tool-script.d.ts", default: "./dist/tool-script.js" },
+    require: { types: "./dist/cjs/tool-script.d.ts", default: "./dist/cjs/tool-script.js" },
+  });
+  expect(manifest.typesVersions["*"]["tool-script"]).toEqual(["./dist/tool-script.d.ts"]);
 });

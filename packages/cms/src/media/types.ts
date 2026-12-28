@@ -26,7 +26,7 @@ import type { ISODateTime, UUID } from "@jini-ai/core/primitives";
 import { StorageFullError } from "@jini-ai/core/primitives/errors";
 import { MEDIA_UPLOAD_TOO_LARGE, type VideoCodec, type MediaSource as CoreMediaSource, type MediaRecord as CoreMediaRecord } from "@jini-ai/core/contracts/site/cms-media";
 
-export type { MediaStatus, MediaKind, MediaProvenance } from "@jini-ai/core/contracts/site/cms-media";
+export type { MediaStatus, MediaKind, MediaProvenance, MediaFocalPoint } from "@jini-ai/core/contracts/site/cms-media";
 
 /** CMS adds a confirmed codec hint without changing Core's write-once source binding. */
 export interface MediaSource extends CoreMediaSource {

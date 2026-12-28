@@ -1,11 +1,11 @@
 import { orFallback, orFallbackSync } from '@jini-ai/core/errors/idioms';
 import { unzipSync, zipSync } from 'fflate';
-import { decodeUtf8, type ThemeCssOptions } from '../css.js';
-import { asRecord, fail, isThemeFontPath, readManifest, type PackageResult } from '../manifest.js';
-import { isThemeImagePath } from '../images.js';
-import { checkThemePackage, toBase64, type ExportedTheme, type ThemePackageUpload } from '../package.js';
+import { decodeUtf8, type ThemeCssOptions } from './css.js';
+import { asRecord, fail, isThemeFontPath, readManifest, type PackageResult } from './manifest.js';
+import { isThemeImagePath } from './images.js';
+import { checkThemePackage, toBase64, type ExportedTheme, type ThemePackageUpload } from './package.js';
 
-import { fontCountError, manifestSizeError, resolveThemePackageLimits, totalFontSizeError, type ThemePackageLimits } from '../package-limits.js';
+import { fontCountError, manifestSizeError, resolveThemePackageLimits, totalFontSizeError, type ThemePackageLimits } from './package-limits.js';
 
 function entryName(path: string): string | undefined {
   // A zip may wrap its package in one directory, as a folder picker does.
@@ -142,7 +142,8 @@ export async function readThemeUpload(files: readonly File[], options: UploadOpt
 
 const fromBase64 = (value: string): Uint8Array => Uint8Array.from(atob(value), char => char.charCodeAt(0));
 
-export function downloadTheme({ manifest, css, fonts, images = {} }: ExportedTheme): void {
+/** The zip the Appearance page downloads, and the file name it uses. It imports again as it is. */
+export function zipTheme({ manifest, css, fonts, images = {} }: ExportedTheme): { name: string; bytes: Uint8Array } {
   const encoder = new TextEncoder();
   const entries = { 'manifest.json': encoder.encode(JSON.stringify(manifest, null, 2)), 'theme.css': encoder.encode(css) };
   const files = [
@@ -151,7 +152,13 @@ export function downloadTheme({ manifest, css, fonts, images = {} }: ExportedThe
   ];
   const data = zipSync({ ...entries, ...Object.fromEntries(files) });
   const name = manifest.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'theme';
-  downloadThemeFile(new Blob([new Uint8Array(data)]), name + '.zip');
+  return { name: name + '.zip', bytes: new Uint8Array(data) };
+}
+
+/** Save an exported theme as a zip from the browser. */
+export function downloadTheme(theme: ExportedTheme): void {
+  const { name, bytes } = zipTheme(theme);
+  downloadThemeFile(new Blob([new Uint8Array(bytes)]), name);
 }
 
 export function downloadThemeFile(blob: Blob, name: string): void {

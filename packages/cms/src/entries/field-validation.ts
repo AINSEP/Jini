@@ -221,7 +221,7 @@ export function validateFieldsAgainstSchema(required: {
  *
  * @complexity O(1).
  */
-function readOwnerBag(required: { fieldsJson: unknown; owner: string }): Record<string, unknown> | undefined {
+export function readOwnerBag(required: { fieldsJson: unknown; owner: string }): Record<string, unknown> | undefined {
   const { fieldsJson, owner } = required;
   const fields = { value: fieldsJson };
   const ext = { value: isNonArrayRecord(fields) ? fields.value.ext : undefined };

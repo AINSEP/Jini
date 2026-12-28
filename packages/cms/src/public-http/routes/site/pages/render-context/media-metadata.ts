@@ -160,6 +160,7 @@ async function readPendingMediaAssetMeta({ deps, assetId }: {
       height: record.height,
       cssClass: record.cssClass,
       htmlAttributes: record.htmlAttributes,
+      ...(record.focalPoint ? { focalPoint: { ...record.focalPoint } } : {}),
       slug: record.slug,
       sha256: record.source.sha256,
       ...(captionsTrack ? { captionsTrack } : {}),

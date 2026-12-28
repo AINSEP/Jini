@@ -148,3 +148,24 @@ export function createFormsEmailSender(
     },
   };
 }
+
+/** Bind the shared sender renderer to this form's durable plan builder. */
+export function createFormEmailPreparation(required: {
+  readonly principalId: string;
+  readonly from: (required: { workspaceId: string }) => Promise<import("@jini-ai/core/contracts/mail").EmailAddress>;
+  readonly prepare: (required: EmailSourceRequest & { eventId: string; submittedAt: string }) => Promise<{
+    readonly bindingId: string; readonly templateId: string; readonly templateVersion: string;
+    readonly to: import("@jini-ai/core/contracts/mail").EmailAddress;
+    readonly replyTo: import("@jini-ai/core/contracts/mail").EmailAddress;
+    readonly subject: string; readonly html: string; readonly text: string;
+  } | null>;
+}, _optional: Record<string, never> = {}): import("./delivery/planner.js").PrepareFormEmail {
+  return async ({ workspaceId, formId, submissionId, submittedAt }) => {
+    const prepared = await required.prepare({ workspaceId, principalId: required.principalId, sourceId: formId, eventId: submissionId, submittedAt });
+    // Disabled and pre-activation events do not resolve the current From address.
+    if (!prepared) return null;
+    const { bindingId, templateId, templateVersion, to, replyTo, subject, html, text } = prepared;
+    return { bindingId, templateId, templateVersion,
+      message: { to, from: await required.from({ workspaceId }), replyTo, subject, html, text } };
+  };
+}

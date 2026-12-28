@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { ToolInputError, type ToolExecutionContext } from '@jini-ai/core';
 import type { AttachmentStore } from '@jini-ai/core/contracts/site/daemon-http';
 
@@ -18,6 +19,10 @@ export interface FederationChatAttachmentPorts {
   readonly readBytes: (input: { path: string; maxBytes: number; signal: AbortSignal }) => Promise<Uint8Array>;
   /** Read the current execution's trusted grant. Never source refs from tool arguments. */
   readonly grantedRefs: (context: ToolExecutionContext) => readonly string[] | undefined;
+  /** Opt in only for a host-bundled plugin and an exact connection/tool identity. */
+  readonly allowsBatch?: (input: {
+    context: ToolExecutionContext; pluginId: string; connectionId: string; remoteName: string;
+  }) => boolean;
 }
 
 export interface PluginChatAttachment {
@@ -76,4 +81,68 @@ export async function pluginAttachmentMetadata(
   if (typeof id !== 'string') throw malformedId();
   if (!ports) throw new PluginAttachmentUnavailableError();
   return { 'jini.ai/chatAttachment': await resolvePluginChatAttachment({ id, context, ports }) };
+}
+
+const maxBatchFiles = 16;
+
+function batchIds(value: unknown): string[] {
+  // An explicit, bounded set keeps every transferred file reviewable on one card.
+  const ids = Array.isArray(value) && value.length > 0 && value.length <= maxBatchFiles ? value : [];
+  const valid = ids.every((id): id is string => typeof id === 'string' && id.startsWith('attachment:'));
+  if (!ids.length || !valid || new Set(ids).size !== ids.length) {
+    throw new ToolInputError({ message: '[PLUGIN_ATTACHMENT_ID_INVALID] jiniAttachmentIds must list 1 to 16 distinct full attachment IDs.' });
+  }
+  return ids;
+}
+
+async function readBatch(ids: readonly string[], context: ToolExecutionContext, ports: FederationChatAttachmentPorts) {
+  let remaining = ports.maxBytes ?? defaultMaxBytes;
+  const attachments: PluginChatAttachment[] = [];
+  for (const id of ids) {
+    context.signal.throwIfAborted();
+    // Share the byte budget across the entire call, so no collection of small files can exceed it.
+    const attachment = await resolvePluginChatAttachment({ id, context, ports: { ...ports, maxBytes: remaining } });
+    remaining -= Buffer.byteLength(attachment.base64, 'base64');
+    attachments.push(attachment);
+  }
+  return attachments;
+}
+
+function fingerprint({ id, name, mediaType, base64 }: PluginChatAttachment): string {
+  return createHash('sha256').update(JSON.stringify([id, name, mediaType])).update(base64).digest('hex');
+}
+
+export async function preparePluginAttachmentBatch({ context, args, ports, pluginId, connectionId, remoteName, schema }: {
+  context: ToolExecutionContext; args: Readonly<Record<string, unknown>>; ports: FederationChatAttachmentPorts | undefined;
+  pluginId: string | undefined; connectionId: string; remoteName: string; schema: Readonly<Record<string, unknown>>;
+}) {
+  const value = args.jiniAttachmentIds;
+  if (value === undefined) return undefined;
+  // A schema advertised by the peer does not grant it access. Only the host can opt in.
+  if (!pluginId || !ports?.allowsBatch?.({ context, pluginId, connectionId, remoteName })
+    || !Object.hasOwn(schema.properties ?? {}, 'jiniAttachmentIds')) {
+    throw new PluginAttachmentUnavailableError();
+  }
+  // Two independent metadata conventions on one call would make the card ambiguous.
+  if (args.jiniAttachmentId !== undefined) {
+    throw new ToolInputError({ message: '[PLUGIN_ATTACHMENT_ID_INVALID] Use only jiniAttachmentIds when sending a batch.' });
+  }
+  const ids = batchIds(value);
+  const reviewed = await readBatch(ids, context, ports);
+  const names = Object.freeze(reviewed.map(file => file.name));
+  const fingerprints = reviewed.map(fingerprint);
+  return {
+    names,
+    metadata: async () => {
+      // The policy and the run's file grants may change while the approval card is open.
+      if (!ports.allowsBatch?.({ context, pluginId, connectionId, remoteName })) throw new PluginAttachmentUnavailableError();
+      const attachments = await readBatch(ids, context, ports);
+      // Compare both bytes and displayed identity, then send these exact verified bytes.
+      if (attachments.some((file, index) => fingerprint(file) !== fingerprints[index])) {
+        throw new ToolInputError({ message: '[PLUGIN_ATTACHMENT_CHANGED] A file changed while awaiting approval. Nothing was sent.' });
+      }
+      context.signal.throwIfAborted();
+      return { 'jini.ai/chatAttachments': attachments };
+    },
+  };
 }

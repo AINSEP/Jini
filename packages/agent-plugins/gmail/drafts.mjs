@@ -1,6 +1,6 @@
 import { addDraftFiles } from './attach.mjs';
 import { MailError } from './client.mjs';
-import { displayHeader, encodeMessage, excerpt, header, htmlText, messageIds, partText, replyThread } from './message.mjs';
+import { displayHeader, encodeMessage, excerpt, header, htmlText, messageIds, replyThread, verifiedPartText } from './message.mjs';
 import { preserveDraft } from './preserve.mjs';
 
 export const draftPath = id => 'drafts/' + encodeURIComponent(id);
@@ -27,14 +27,18 @@ export async function readVersion(request, { draftId, messageId }, format) {
   return draft.message;
 }
 
-function leafParts(part) {
-  // An attached message has parts of its own but is one file to the reader.
-  return part?.parts?.length && !part.filename && !part.mimeType?.startsWith('message/')
-    ? part.parts.flatMap(leafParts) : [part];
+function isAttachment(part) {
+  const { filename, mimeType } = part ?? {};
+  return Boolean(filename) || /^attachment(?:[\s;]|$)/i.test(header(part, 'Content-Disposition').trim())
+    || Boolean(mimeType) && !/^(text\/(plain|html)$|multipart\/)/.test(mimeType);
 }
 
-function isAttachment({ filename, mimeType } = {}) {
-  return Boolean(filename) || Boolean(mimeType) && !/^(text\/(plain|html)$|multipart\/)/.test(mimeType);
+function leafParts(part) {
+  // An attached message has parts of its own but is one file to the reader.
+  if (part?.mimeType?.startsWith('multipart/') && !isAttachment(part) && part.parts?.length) {
+    return part.parts.flatMap(leafParts);
+  }
+  return [part];
 }
 
 // Names are quoted so that one file cannot pose as two entries.
@@ -46,7 +50,6 @@ function listAttachments(payload) {
 
 export const maxDraftBodyCharacters = 48_000;
 const shownLimit = 8000;
-const readable = ({ body }) => Boolean(body?.data) || (body?.size === 0 && !body.attachmentId);
 const lines = text => text.replace(/\r\n?/g, '\n');
 
 // Preserve the established excerpt when a draft edit keeps the existing MIME text.
@@ -58,57 +61,65 @@ function shownBody(text) {
 
 function htmlNote(plain, html) {
   if (!html.length) return '';
-  if (!plain.length) return 'This draft has only an HTML version. The text shown was read from it.';
   const words = text => text.replace(/\s+/g, '');
-  const same = words(plain.map(partText).join('')) === words(htmlText(html.map(partText).join('\n')));
+  const same = words(plain) === words(htmlText(html.join('\n')));
   return 'An HTML version is included. ' + (same ? 'Its text matches the plain text.'
     : 'Its text differs from the plain text, so check the draft in the mailbox before sending.');
 }
 
-// Every unnamed text part is sent as message text, so all of them are shown.
-function reviewText(payload, forSend) {
-  const parts = leafParts(payload).filter(part => part && !part.filename);
-  const plain = parts.filter(part => part.mimeType === 'text/plain');
-  const html = parts.filter(part => part.mimeType === 'text/html');
-  const textParts = [...plain, ...html];
+const unreadableBody = 'Exactly one complete, readable plain-text body could not be verified. Review and send this draft in the mailbox.';
+const unavailableReview = sendReviewUnavailable => ({ sendReview: null, sendReviewUnavailable });
+
+export const savedReviewUnavailable = unavailableReview(
+  'The saved draft could not be read for send approval. Open it in the mailbox to review it.',
+);
+
+export function reviewDraft(payload) {
+  // The earlier preview rule was:
+  // Every unnamed text part is sent as message text, so all of them are shown.
+  // The send card has one body field. It verifies one plain-text part and checks any HTML alternatives.
+  const parts = leafParts(payload).filter(part => !isAttachment(part));
+  const plain = parts.filter(part => part?.mimeType === 'text/plain');
+  if (plain.length !== 1) return unavailableReview(unreadableBody);
   // Text the mailbox holds back cannot be shown, so it cannot be approved.
   // A missing or unfetched body is different from a readable, zero-byte text part.
-  if (!textParts.length || !textParts.every(readable)) {
-    if (forSend) throw new MailError('The draft has no complete, readable text body. Review and send it in the mailbox.');
-    return null;
+  const text = verifiedPartText(plain[0]);
+  if (text === undefined || parts.some(part => !part?.mimeType || part.mimeType.startsWith('multipart/'))) {
+    return unavailableReview(unreadableBody);
   }
-  const text = plain.length ? plain.map(partText).join('\n') : htmlText(html.map(partText).join('\n'));
+  const html = parts.filter(part => part.mimeType === 'text/html').map(verifiedPartText);
+  if (html.some(part => part === undefined)) {
+    return unavailableReview('The HTML version could not be reviewed in full. Review and send this draft in the mailbox.');
+  }
+
   const body = lines(text);
   // A partial body cannot be used as the approved send text.
   if (body.length > maxDraftBodyCharacters && Array.from(body).length > maxDraftBodyCharacters) {
-    if (forSend) throw new MailError('The message text is too long to show in full for approval. Review and send it in the mailbox.');
-    return null;
+    return unavailableReview('The message text is too long to show in full for approval. Review and send it in the mailbox.');
   }
-  return { body, htmlVersion: htmlNote(plain, html) };
-}
 
-export function reviewDraft(payload, { forSend = false } = {}) {
-  const text = reviewText(payload, forSend);
   const fields = reviewFields.map(name => [name, displayHeader(header(payload, name))]);
   fields.push(['attachments', listAttachments(payload)]);
   // A confirmation must show every recipient and the complete subject.
   // Attachments are held to the same rule.
-  if (fields.some(([, value]) => excerpt(value, 480).truncated)) return null;
-  return text && { ...Object.fromEntries(fields), ...text };
+  if (fields.some(([, value]) => excerpt(value, 480).truncated)) {
+    return unavailableReview('The message headers or attachments could not be shown in full. Review and send this draft in the mailbox.');
+  }
+  return { sendReview: { ...Object.fromEntries(fields), body, htmlVersion: htmlNote(body, html) } };
 }
 
 async function reviewSavedDraft(request, { id: draftId, message }, body) {
   const { id: messageId, threadId } = message ?? {};
   const preview = excerpt(body, 5200);
-  let sendReview = null;
+  let review = savedReviewUnavailable;
   try {
     // Metadata reads omit the parts that name the attachments.
     const current = await readVersion(request, { draftId, messageId }, 'full');
-    sendReview = reviewDraft(current.payload);
+    review = reviewDraft(current.payload);
   } catch {
     // Saving succeeded. Return the draft even when it cannot be reviewed for sending.
   }
-  return { draftId, messageId, threadId, body: preview.text, bodyTruncated: preview.truncated, sendReview };
+  return { draftId, messageId, threadId, body: preview.text, bodyTruncated: preview.truncated, ...review };
 }
 
 async function sender(request) {
@@ -187,7 +198,7 @@ function checkReviewedContent(review, input) {
   if ((input.attachments ?? '') !== review.attachments) {
     throw new MailError(`The attachments differ from the approved review. The draft now has: ${review.attachments || 'none'}. Review the draft again.`);
   }
-  if (lines(input.body ?? '') !== review.body) {
+  if (input.body !== review.body) {
     throw new MailError(`The message text differs from the approved review. The draft now reads: ${JSON.stringify(review.body)}. Review the draft again.`);
   }
   if ((input.htmlVersion ?? '') !== review.htmlVersion) {
@@ -197,7 +208,9 @@ function checkReviewedContent(review, input) {
 
 export async function sendDraft(request, input) {
   const current = await readVersion(request, input, 'full');
-  checkReview(reviewDraft(current.payload, { forSend: true }), input);
+  const { sendReview, sendReviewUnavailable } = reviewDraft(current.payload);
+  if (!sendReview) throw new MailError(sendReviewUnavailable);
+  checkReview(sendReview, input);
   const { raw, threadId } = await readVersion(request, input, 'raw');
   // Without the reviewed MIME, the provider could send a newer revision by draft ID alone.
   if (typeof raw !== 'string' || !raw) throw new MailError('The mailbox did not return the reviewed draft contents.');

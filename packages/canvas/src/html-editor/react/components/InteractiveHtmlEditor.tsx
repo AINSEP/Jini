@@ -1,7 +1,8 @@
-import { forwardRef, useImperativeHandle, type CSSProperties } from 'react';
+import { forwardRef, useImperativeHandle, useState, type CSSProperties } from 'react';
 import type { HtmlEditorDependencies } from '../../ports.js';
 import type { CanvasEmbedPlaceholderDescriptor } from '../../canvas-embed-placeholders.js';
 import type { CanvasStyling } from '../../canvas-style.js';
+import { ScriptPreview } from './ScriptPreview.js';
 import { useInteractiveHtmlEditor, type InteractiveEditorOptions } from '../hooks/useInteractiveHtmlEditor.js';
 
 /**
@@ -15,8 +16,8 @@ import { useInteractiveHtmlEditor, type InteractiveEditorOptions } from '../hook
  * **Scope: text editing, basic formatting, and GrapesJS's own block move/copy/delete.** Selecting a
  * block shows GrapesJS's selection toolbar (move, copy, delete) and Delete removes it; the owner kept
  * these on purpose (2026-09-23). A text edit is saved as a byte-minimal splice of the original
- * `html`; a block move/copy/delete falls back to a cleaned full re-serialization, with a dev warning
- * naming the category (see `../../editor-serialization.ts`). No Style Manager, Layers panel or block
+ * `html`. Structural edits reuse source for unchanged, source-aligned sections
+ * (see `../../editor-serialization.ts`). No Style Manager, Layers panel or block
  * library is enabled (`panels: { defaults: [] }`, `blockManager: { blocks: [] }` in the hook).
  *
  * **`GJS_STYLE_VARS` below is a consequence of that same choice, not a separate styling decision.**
@@ -75,6 +76,8 @@ export interface InteractiveHtmlEditorProps extends InteractiveEditorOptions {
   /** The document to load into the editor. Read once, at mount — see this file's header and
    *  `react/hooks/useInteractiveHtmlEditor.ts` for why. */
   html: string;
+  /** Offer an isolated preview of inline page scripts alongside the editable source. Defaults on. */
+  scriptPreview?: boolean;
   /** Fires with the editor's current serialized HTML on every content edit. Does not persist
    *  anything itself — the caller decides when/whether to save, same as an HTML source textarea's
    *  `onChange`. A host that saves or unmounts should `await ref.flush()` first, to sync an RTE
@@ -118,7 +121,7 @@ export interface InteractiveHtmlEditorHandle {
 
 export const InteractiveHtmlEditor = forwardRef<InteractiveHtmlEditorHandle, InteractiveHtmlEditorProps & { dependencies: HtmlEditorDependencies; useInteractiveHtmlEditorHook?: typeof useInteractiveHtmlEditor }>(
   function InteractiveHtmlEditor(
-    { html, onChange, dependencies, className, isProtectedElement, canvasStyling, describeEmbedPlaceholder, onRequestEditHtml, translate, onSerializationError, report, useInteractiveHtmlEditorHook = useInteractiveHtmlEditor },
+    { html, onChange, dependencies, className, scriptPreview = true, isProtectedElement, canvasStyling, describeEmbedPlaceholder, onRequestEditHtml, translate, onSerializationError, report, useInteractiveHtmlEditorHook = useInteractiveHtmlEditor },
     ref,
   ) {
     const { containerRef, flush, sourceError } = useInteractiveHtmlEditorHook(
@@ -127,6 +130,11 @@ export const InteractiveHtmlEditor = forwardRef<InteractiveHtmlEditorHandle, Int
     );
     useImperativeHandle(ref, () => ({ flush }), [flush]);
     const wrapperClassName = className ? `interactive-html-editor ${className}` : 'interactive-html-editor';
-    return <div ref={containerRef} className={wrapperClassName} style={GJS_STYLE_VARS}>{sourceError && <p role="alert">{sourceError}</p>}</div>;
+    const canvas = <div ref={containerRef} className={wrapperClassName} style={GJS_STYLE_VARS}>{sourceError && <p role="alert">{sourceError}</p>}</div>;
+    // Eligibility is based on the mounted source so deleting its last script leaves Stop available.
+    const [hasScripts] = useState(() => /<script(?:\s|>)/i.test(html));
+    const canPreview = scriptPreview && !sourceError && hasScripts;
+    // The preview is a sibling with its own document. Its runtime DOM is never an editor input.
+    return <>{canvas}{canPreview && <ScriptPreview html={html} flush={flush} translate={translate} />}</>;
   },
 );

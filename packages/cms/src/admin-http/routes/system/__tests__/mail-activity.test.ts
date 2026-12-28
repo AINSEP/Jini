@@ -2,7 +2,7 @@ import { ToolInputError } from "@jini-ai/core";
 import { createRecordingReporter } from "@jini-ai/core/errors/testing";
 import { describe, expect, it } from "vitest";
 import {
-  mailActivityGetRoute, mailActivityListRoute, mailCaptureClearRoute, type MailCaptureClearRouteDeps, mailFeedbackRoute, mailSuppressionRemoveRoute, mailSuppressionsListRoute, mailUsesRoute,
+  mailActivityGetRoute, mailActivityListRoute, mailAutomationsRoute, mailCaptureClearRoute, type MailCaptureClearRouteDeps, mailFeedbackRoute, mailSuppressionRemoveRoute, mailSuppressionsListRoute, mailUsesRoute,
   type MailActivityFailure, type MailActivityGetRouteDeps, type MailActivityListRouteDeps, type MailFeedbackRouteDeps,
   type MailSuppressionRemoveRouteDeps, type MailSuppressionsListRouteDeps, type MailUsesRouteDeps,
 } from "../mail-activity.js";
@@ -200,4 +200,19 @@ it("clears only the reviewed capture revision, previewing first and preserving c
     .toEqual({ ok: true, value: { cleared: true, deleted: 3 } });
   expect(captured).toEqual(new Set());
   expect(plans).toEqual(Array.from({ length: 3 }, () => ({ principalId: "principal-1" })));
+});
+
+it("loads automations as the authenticated principal only after the status permission", async () => {
+  const calls: string[] = [];
+  const listMailAutomations = async ({ principalId }: { principalId: string }) => {
+    calls.push(principalId);
+    return [];
+  };
+  const input = { input: {}, context: PRINCIPAL };
+  await expect(mailAutomationsRoute.handle({ ...input, deps: { ...makeDeps(), listMailAutomations } }))
+    .resolves.toEqual({ ok: true, value: { automations: [] } });
+  const denied = makeDeps({ checkPermission: async () => ({ allowed: false, reason: "no_grant" }) });
+  await expect(refusalOf(async () => mailAutomationsRoute.handle({ ...input, deps: { ...denied, listMailAutomations } })))
+    .resolves.toMatchObject({ status: 403 });
+  expect(calls).toEqual([PRINCIPAL.id]);
 });

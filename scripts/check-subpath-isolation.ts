@@ -87,6 +87,7 @@ function targetSource(pkg: SourcePackage, target: string): string {
   if (pkg.manifest.name === '@jini-ai/agent-plugins') {
     if (target === './dist/spreadsheets/analysis.mjs') return resolve(pkg.directory, 'spreadsheets/lib/engine.ts');
     if (target === './dist/spreadsheets/sqlite.mjs') return resolve(pkg.directory, 'spreadsheets/lib/sqlite.ts');
+    if (target === './dist/spreadsheets/duckdb.mjs') return resolve(pkg.directory, 'spreadsheets/lib/duckdb.ts');
   }
   // The provider build seals this source entry into a versioned server bundle.
   const unbundled = pkg.manifest.name === '@jini-ai/provider-plugins'

@@ -1,5 +1,5 @@
 import { malformed } from './errors.js';
-import { drop, isExif, scrubExif, trimmed, type Scrub } from './exif.js';
+import { assertExifBlocks, drop, isExif, nextExifBlock, trimmed, type ExifBlocks, type Scrub } from './exif.js';
 import { assertIccProfile } from './icc.js';
 
 const APP0 = 0xe0;
@@ -38,8 +38,8 @@ function scanEnd(bytes: Buffer, start: number): number {
   }
 }
 
-function jpegExif(data: Buffer, scrub: Scrub): Buffer | undefined {
-  const orientation = scrubExif(data, scrub);
+function jpegExif(data: Buffer, blocks: ExifBlocks, scrub: Scrub): Buffer | undefined {
+  const orientation = nextExifBlock(data, blocks, scrub);
   if (!orientation) return undefined;
   const marker = Buffer.from([0xff, APP1, 0, 0]);
   marker.writeUInt16BE(orientation.length + 2, 2);
@@ -81,7 +81,7 @@ function jpegSegment(bytes: Buffer, start: number) {
 }
 
 interface JpegMetadata {
-  exif: boolean;
+  exif: ExifBlocks;
   profileCount: number;
   profileParts: Map<number, Buffer>;
 }
@@ -109,12 +109,7 @@ function dropSegment(marker: number, scrub: Scrub): undefined {
 }
 
 function jpegOutputSegment(marker: number, data: Buffer, buffer: Buffer, seen: JpegMetadata, scrub: Scrub): Buffer | undefined {
-  if (marker === APP1 && isExif(data)) {
-    // Readers use the first EXIF block, so a later one is only leftover metadata.
-    if (seen.exif) return drop(scrub, 'second EXIF block');
-    seen.exif = true;
-    return jpegExif(data, scrub);
-  }
+  if (marker === APP1 && isExif(data)) return jpegExif(data, seen.exif, scrub);
   if (!keepSegment(marker, data)) return dropSegment(marker, scrub);
   if (marker === APP0) return jfifSegment(data, buffer, scrub);
   if (marker === APP2) rememberProfilePart(data, seen);
@@ -124,13 +119,14 @@ function jpegOutputSegment(marker: number, data: Buffer, buffer: Buffer, seen: J
 
 function finishJpeg(endMarker: Buffer, scanned: boolean, chunks: Buffer[], seen: JpegMetadata): Buffer {
   if (!scanned) return malformed();
+  assertExifBlocks(seen.exif);
   assertJpegProfile(seen);
   return Buffer.concat([...chunks, endMarker]);
 }
 
 export function stripJpeg(bytes: Buffer, scrub: Scrub): Buffer {
   const chunks = [bytes.subarray(0, 2)];
-  const seen: JpegMetadata = { exif: false, profileCount: 0, profileParts: new Map() };
+  const seen: JpegMetadata = { exif: { count: 0, settled: false }, profileCount: 0, profileParts: new Map() };
   let scanned = false;
   let segments = 0;
   for (let start = 2; start < bytes.length;) {

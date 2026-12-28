@@ -237,3 +237,27 @@ test("a non-delegated create writes null delegation columns on its revision, not
   assert.strictEqual(revision.delegatedByWorkspaceId, null, "the common non-delegated case must still bind null");
   assert.strictEqual(revision.delegatedById, null);
 });
+
+test("a host policy refusal leaves no entry, revision or event", async () => {
+  const entryRepo = fakeEntryRepo();
+  const refusal = new ForbiddenError({ message: "Field is read-only for this principal" });
+  const result = await createEntry({
+    deps: {
+      entryRepo, contentTypeRepo: fakeContentTypeRepo(activeContentType()), clock, ids, authorize: alwaysAllow,
+      outbox: { enqueue: async (event) => { entryRepo.events.push(event); } },
+      beforeWrite: async ({ current, proposed, operation, principalId }) => {
+        assert.equal(current, null);
+        assert.equal(operation, "create");
+        assert.equal(principalId, "user-1");
+        assert.equal(proposed.workspaceId, "ws-1");
+        return refusal;
+      },
+    },
+    input: { workspaceId: "ws-1", actorId: "user-1", actor: { id: "user-1", kind: "user" },
+      type: "recipe", slug: "chili", title: "Chili", fieldsJson: { ext: { site: {} } } },
+  });
+  assert.deepEqual(result, { ok: false, error: refusal });
+  assert.deepEqual(entryRepo.rows, []);
+  assert.deepEqual(entryRepo.revisions, []);
+  assert.deepEqual(entryRepo.events, []);
+});

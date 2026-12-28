@@ -132,7 +132,7 @@ export interface MembersPort {
   listMembers(required: Record<string, never>, optional?: { cursor?: string }): Promise<{ members: AdminMember[]; nextCursor?: string | null }>;
   getMember(required: { id: string }): Promise<{ member: AdminMember }>;
   disableMember(required: { id: string }): Promise<{ member: AdminMember }>;
-  requestMemberMagicLink(input: { email: string }): Promise<{ delivered: true }>;
+  requestMemberMagicLink(input: { email: string }): Promise<{ delivered: boolean }>;
 }
 
 export interface TotpSettingsPort {

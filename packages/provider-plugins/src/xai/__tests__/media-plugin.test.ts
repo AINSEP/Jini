@@ -37,7 +37,7 @@ it('fails at initialize, in plain words, when the host injected no wire helpers'
 it('declares the media contribution in its manifest, with no credential settings of its own', async () => {
   const manifest = JSON.parse(await readFile(new URL('../jini.plugin.json', import.meta.url), 'utf8'));
   expect(manifest).toMatchObject({
-    id: 'xai', name: 'xAI provider', sdkRange: '^0.1.0 || ^1.0.0', engine: 1, tier: 'tier-3',
+    id: 'xai', name: 'xAI provider', sdkRange: '^0.1.0 || ^0.2.0 || ^1.0.0', engine: 1, tier: 'tier-3',
     extensions: { jini: { id: 'jini/xai' } }, capabilities: ['providers.register'], hooks: [], fields: [], integrity: {},
   });
   expect(manifest.contributes.providers.filter((entry: { contract: string }) => entry.contract === 'media')).toEqual([{ contract: 'media', id: 'grok', contractVersion: 1, settings: [] }]);

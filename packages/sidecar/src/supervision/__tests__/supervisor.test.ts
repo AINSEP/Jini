@@ -2,13 +2,15 @@ import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { createRecordingReporter } from "@jini-ai/core/errors/testing";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
+import type { MonitoringSymptomCounter } from "@jini-ai/core/contracts/observability-module";
 import { test } from "vitest";
 import { createRespawnPolicy } from "../respawn-policy.js";
 import { createDaemonSupervisor } from "../supervisor.js";
-import type { SpawnedDaemonProcess, SupervisorEvent } from "../supervisor.js";
+import type { DaemonSupervisorRequired, SpawnedDaemonProcess, SupervisorEvent } from "../supervisor.js";
 
 // Generalized from the original supervisor tests: in-memory readiness and deterministic timers.
-function harness({ maxFailures = 5, quiet = false, terminate, launchFailures = [], cooldownMs = 30, parkedExitCodes, reporter }: {
+function harness({ maxFailures = 5, quiet = false, terminate, launchFailures = [], cooldownMs = 30, parkedExitCodes, reporter, monitoring }: {
+  monitoring?: MonitoringSymptomCounter;
   reporter?: Pick<ErrorReporter, "record">;
   maxFailures?: number; quiet?: boolean; cooldownMs?: number;
   parkedExitCodes?: readonly number[];
@@ -40,7 +42,7 @@ function harness({ maxFailures = 5, quiet = false, terminate, launchFailures = [
     classifyExit: ({ code, signal }) => ({ isPortConflict: code === 9, reason: `exit ${code}/${signal ?? "none"}` }),
     failureReporter: { clear: () => { failure = undefined; }, record: ({ reason }) => { failure = reason; } },
     logger: { emit: (event) => { events.push(event); } },
-  }, { onDemandCooldownMs: cooldownMs, quietRoutineLifecycle: quiet, reporter, ...(parkedExitCodes === undefined ? {} : { parkedExitCodes }) });
+  }, { onDemandCooldownMs: cooldownMs, quietRoutineLifecycle: quiet, reporter, ...(monitoring === undefined ? {} : { monitoring }), ...(parkedExitCodes === undefined ? {} : { parkedExitCodes }) });
   return { supervisor, children, tasks, events, advance: (ms: number) => { time += ms; }, failure: () => failure,
     retry: () => { for (const run of [...tasks]) { tasks.delete(run); run(); } } };
 }
@@ -305,7 +307,12 @@ test("restart or shutdown while a crash retry is scheduled cancels that retry", 
   assert.equal(s.children.length, 1);
 });
 
-function readyHarness({ probe, parkedExitCodes }: { probe?: (input: { pid: number }) => Promise<boolean>; parkedExitCodes?: readonly number[] } = {}) {
+function readyHarness({ probe, parkedExitCodes, monitoring, liveness }: {
+  probe?: (input: { pid: number }) => Promise<boolean>;
+  parkedExitCodes?: readonly number[];
+  monitoring?: MonitoringSymptomCounter;
+  liveness?: DaemonSupervisorRequired['liveness'];
+} = {}) {
   let now = 0;
   let readyPid: number | undefined;
   const tasks = new Map<() => void, number>();
@@ -325,7 +332,8 @@ function readyHarness({ probe, parkedExitCodes }: { probe?: (input: { pid: numbe
     classifyExit: () => ({ isPortConflict: false, reason: "crashed" }),
     failureReporter: { clear() {}, record() {} }, logger: { emit() {} },
     readiness: { isReady: async ({ pid }) => probe ? probe({ pid }) : pid === readyPid },
-  }, { ...(parkedExitCodes === undefined ? {} : { parkedExitCodes }) });
+    ...(liveness === undefined ? {} : { liveness }),
+  }, { ...(parkedExitCodes === undefined ? {} : { parkedExitCodes }), ...(monitoring === undefined ? {} : { monitoring }) });
   return { supervisor, children, tasks, ready: (pid: number) => { readyPid = pid; },
     async tick(ms = 250) {
       // Drain readiness continuations before moving the fake clock, as the real event loop
@@ -652,4 +660,85 @@ test("a spawn fault records one reference without exposing the command or arming
   assert.equal(h.tasks.size, 0);
   assert.equal(h.supervisor.restart().ok, true);
   assert.equal(h.children.length, 1);
+});
+
+test("counts an automatic restart only when its scheduled attempt runs", () => {
+  const symptoms: string[] = [];
+  const h = harness({ monitoring: { increment: ({ symptom }) => { symptoms.push(symptom); } } });
+  h.supervisor.start();
+  h.children[0]!.emitter.emit("exit", 1, null);
+  assert.deepEqual(symptoms, []);
+  h.retry();
+  assert.deepEqual(symptoms, ["daemon.restart.unexpected"]);
+  h.children[1]!.emitter.emit("exit", 1, null);
+  h.supervisor.shutdown();
+  h.retry();
+  assert.equal(h.children.length, 2);
+  assert.deepEqual(symptoms, ["daemon.restart.unexpected"]);
+});
+
+test("counts one unready startup without requiring a caller to wait", async () => {
+  const symptoms: string[] = [];
+  const h = readyHarness({ monitoring: { increment: ({ symptom }) => { symptoms.push(symptom); } } });
+  try {
+    h.supervisor.start();
+    await h.tick(30_000);
+    assert.deepEqual(symptoms, ["daemon.stalled"]);
+    await h.tick(30_000);
+    assert.deepEqual(symptoms, ["daemon.stalled"]);
+    h.ready(100);
+    await h.tick();
+    await h.supervisor.ensureReady({});
+    assert.equal(h.supervisor.isReady(), true);
+  } finally { h.supervisor.shutdown(); }
+});
+
+test("cancels startup monitoring after readiness", async () => {
+  const symptoms: string[] = [];
+  const h = readyHarness({ monitoring: { increment: ({ symptom }) => { symptoms.push(symptom); } } });
+  try {
+    h.ready(100);
+    await h.supervisor.ensureReady({});
+    await h.tick(30_000);
+    assert.deepEqual(symptoms, []);
+  } finally { h.supervisor.shutdown(); }
+});
+
+
+test("counts a running stall once per outage and cancels probes when parking", async () => {
+  const symptoms: string[] = [];
+  const calls: { pid: number; signal: AbortSignal; answer: (healthy: boolean) => void }[] = [];
+  const h = readyHarness({
+    monitoring: { increment: ({ symptom }) => { symptoms.push(symptom); } },
+    liveness: { intervalMs: 100, timeoutMs: 20, check: ({ pid, signal }) => new Promise(answer => {
+      calls.push({ pid, signal, answer });
+    }) },
+  });
+  try {
+    h.ready(100);
+    await h.supervisor.ensureReady({});
+    await h.tick(100);
+    assert.deepEqual(calls.map(call => call.pid), [100]);
+    await h.tick(20);
+    assert.equal(calls[0]!.signal.aborted, true);
+    assert.deepEqual(symptoms, ["daemon.stalled"]);
+    calls[0]!.answer(true);
+    await h.tick(100);
+    calls[1]!.answer(false);
+    await h.tick(0);
+    assert.deepEqual(symptoms, ["daemon.stalled"], "a late healthy response cannot reset the incident");
+    await h.tick(100);
+    calls[2]!.answer(true);
+    await h.tick(0);
+    await h.tick(100);
+    calls[3]!.answer(false);
+    await h.tick(0);
+    assert.deepEqual(symptoms, ["daemon.stalled", "daemon.stalled"]);
+    await h.tick(100);
+    h.supervisor.markParking({ pid: 100 });
+    assert.equal(calls[4]!.signal.aborted, true);
+    await h.tick(1_000);
+    assert.equal(calls.length, 5);
+    assert.deepEqual(symptoms, ["daemon.stalled", "daemon.stalled"]);
+  } finally { h.supervisor.shutdown(); }
 });

@@ -4,6 +4,56 @@ Portable themes for Jini hosts. The browser and Node entry point exports the
 [complete token table](src/contract.ts) as `themeTokens` and the required subset as
 `requiredTokens`. The validator and the settings dialog both use that list.
 
+## Switch themes and add one
+
+A theme is one folder, `manifest.json` and `theme.css`, plus any fonts and pictures it lists (see
+[Package format](#package-format)). One registry holds the themes a host offers:
+
+```ts
+import { defineBuiltInTheme } from '@jini-ai/theming';
+import { createGlassTheme } from '@jini-ai/theming/glass';
+import { classicTheme, glideTheme, monoTheme } from '@jini-ai/theming/themes';
+
+export const themes = [glideTheme, monoTheme, classicTheme, createGlassTheme()] as const;
+```
+
+The first is the default. Give the same list to `createAppearance` (server) and `startAppearance`
+(browser).
+
+**Switch:** `await appearance.set({ theme: 'glass' })`. It saves through your `port`, repaints at
+once, and other tabs follow.
+
+**Add a theme:** drop its folder into the app and add one line to the registry:
+
+```ts
+defineBuiltInTheme('paper', { manifest: paperManifest, css: paperCss /* , files */ })
+```
+
+A person can also import the same folder or its zip on the Appearance page, with no rebuild.
+`templatePackage([glideTheme.css])` writes a commented starting point.
+
+### Optional
+
+- **No flash on reload.** Pass `firstPaint: true` to `startAppearance`, and put the script below in
+  the document head, after your stylesheets, as a classic script (not `module`, `defer` or `async`).
+
+  ```ts
+  import { appearanceFirstPaintScript } from '@jini-ai/theming/bootstrap';
+
+  const tag = `<script>${appearanceFirstPaintScript({ cacheKey })}</script>`; // add nonce="…" under a CSP
+  ```
+
+  Fonts and pictures that would take the saved look over 1,500,000 characters are left out
+  (`firstPaint: { maxChars }` changes that).
+- **A preview window:** `live: false` paints the saved look and does not follow it.
+- **Pictures your app serves:** `wallpapers: { glass: { picture: { light, dark }, preblurred } }`.
+  `preblurred` is a second pair with the theme's `--shell-blur`, `--shell-saturate` and
+  `--shell-brightness` already applied, at your usual window size, so wide windows need not blur
+  while scrolling. The server's export does not include pictures given this way.
+- **Your own tokens:** `tokenContract` replaces `themeTokens` wherever packages are checked or
+  explained. Give it to `createAppearance`, `defineBuiltInTheme` and `Appearance` alike.
+- **Files without folders:** `<Appearance looseFiles />`.
+
 ## Adopt live theming
 
 1. **Register the theme folders.** Keep one ordered registry shared by the browser and
@@ -139,7 +189,8 @@ overlay defaults.
    Glass ships no pictures. Without them the panels float over a soft gradient made from the
    `--canvas-*` tokens. Yours pass the same size and file checks as an imported package's, and a
    refused one throws an error with code `THEME_PICTURE_INVALID`. Its panels keep body text at
-   4.5:1 even over pure black or pure white, so any picture is safe.
+   4.5:1 even over pure black or pure white, so any picture is safe. `createGlassTheme({ panels: 'clear' })`
+   lets more of the picture through and gives up that guarantee.
 2. Load `@jini-ai/theming/shell.css` after Jini's admin and dock styles.
 3. Whenever the theme changes, mark the root element:
 

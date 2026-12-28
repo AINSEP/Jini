@@ -1,4 +1,5 @@
 import { loadEngine } from '../../base/optional-engine.js';
+import { MAX_PIXELS } from '../lossless/limits.js';
 
 const formats = ['jpeg', 'png', 'webp', 'gif'];
 
@@ -19,5 +20,5 @@ export async function stripImageMetadata({ bytes }: { bytes: Uint8Array }, _opti
  */
 export async function assertImageDecodes({ bytes }: { bytes: Uint8Array }, _optional = {}): Promise<void> {
   const { default: sharp } = await loadEngine(() => import('sharp'), 'sharp');
-  await sharp(bytes, { animated: true, failOn: 'warning', limitInputPixels: 32_000_000 }).raw().toBuffer();
+  await sharp(bytes, { animated: true, failOn: 'warning', limitInputPixels: MAX_PIXELS }).raw().toBuffer();
 }
