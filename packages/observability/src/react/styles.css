@@ -155,6 +155,10 @@
 
 .jini-obs-name { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; min-inline-size: 9.5rem; }
 .jini-obs .jini-obs-link { padding: 0; border: 0; background: none; text-align: start; text-decoration: underline; }
+.jini-obs-table tbody th.jini-obs-long { inline-size: 40%; }
+/* No width of its own, so that a long name neither widens the table nor makes `use-fit` put columns
+ * away: it is cut to the room the column has. */
+.jini-obs .jini-obs-name > .jini-obs-one-line { display: block; flex: 1 1 0; inline-size: 0; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: 0; }
 .jini-obs .jini-obs-more { display: none; flex: none; inline-size: 2rem; block-size: 2rem; border: 0; background: none; color: var(--jini-observability-muted); }
 
 .jini-obs-status,
@@ -259,6 +263,9 @@ a.jini-obs-button { display: inline-flex; align-items: center; text-decoration: 
   .jini-obs-under { display: block; }
   .jini-obs-wide { display: none; }
   .jini-obs-narrow { display: inline; white-space: nowrap; }
+  /* A phone keeps only one other column, so the long name gets most of the width, leaving that one
+   * room for its heading. */
+  .jini-obs-table tbody th.jini-obs-long { inline-size: 65%; }
 }
 
 .jini-obs-form { display: flex; flex-direction: column; align-items: flex-start; gap: 0.75rem; max-inline-size: 32rem; padding: 0.75rem; }

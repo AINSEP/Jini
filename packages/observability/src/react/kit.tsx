@@ -19,6 +19,11 @@ export const TranslateContext = createContext<(key: string) => string>(identity)
 /** The page's `locale`, for the default parts that are not passed one. */
 export const LocaleContext = createContext<string | undefined>(undefined);
 
+/** Set where a row's name can be any length, such as an error's message: it is cut to one line by
+ * the stylesheet, and `title` still gives all of it. A context, so that the table contract a host
+ * implements does not change. */
+export const OneLineNames = createContext(false);
+
 interface Shape extends ObservabilityTableProps {
   readonly translate: (key: string) => string;
   readonly scales: readonly ColumnScale[];
@@ -97,11 +102,13 @@ function Cell({ shape, row, column }: { shape: Shape; row: number; column: numbe
 function Name({ shape, row, open, onToggle }: { shape: Shape; row: number; open: boolean; onToggle: () => void }) {
   const text = figure(shape, shape.data.rows[row]![0]!, 0);
   const { onOpenRow } = shape;
+  const oneLine = useContext(OneLineNames);
+  const whole = oneLine ? String(shape.data.rows[row]![0] ?? '') || undefined : undefined;
   return (
-    <th scope="row">
+    <th scope="row" className={classes(oneLine && 'jini-obs-long')}>
       <span className="jini-obs-name">
-        {onOpenRow === undefined ? <span>{text}</span>
-          : <button type="button" className="jini-obs-link" onClick={() => onOpenRow(row)}>{text}</button>}
+        {onOpenRow === undefined ? <span className={classes(oneLine && 'jini-obs-one-line')} title={whole}>{text}</span>
+          : <button type="button" className={classes('jini-obs-link', oneLine && 'jini-obs-one-line')} title={whole} onClick={() => onOpenRow(row)}>{text}</button>}
         <button type="button" className="jini-obs-more" aria-expanded={open} aria-label={shape.translate('Show all figures')} onClick={onToggle}>
           {open ? '\u2212' : '+'}
         </button>
