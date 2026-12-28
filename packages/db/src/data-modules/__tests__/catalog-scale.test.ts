@@ -4,11 +4,11 @@ import Database from "better-sqlite3";
 import { sql } from "kysely";
 import { expect, test } from "vitest";
 import { declareDataModule, type PluginCoreTables } from "@jini-ai/db/data-modules";
-import { sqliteKernel } from "@jini-ai/db/kernel/sqlite";
+import { openSqliteFileKernel } from "@jini-ai/db/kernel/sqlite";
 
 type Facet = { brand: number; count: number };
 type Product = { id: number };
-type Kernel = ReturnType<typeof sqliteKernel<PluginCoreTables>>;
+type Kernel = ReturnType<typeof openSqliteFileKernel<PluginCoreTables>>;
 
 async function seed(store: Kernel) {
   await store.execute(sql`
@@ -67,7 +67,7 @@ test("SQLite plugin catalog supports faceted browsing over 50,000 products", asy
 });
 
 async function exerciseCatalog(dbPath: string) {
-  const store = sqliteKernel<PluginCoreTables>({ source: new Database(dbPath) });
+  const store = openSqliteFileKernel<PluginCoreTables>({ filePath: dbPath, open: (file, options) => new Database(file, options) });
   try {
     expect(await declareDataModule({ db: store, dbPath, decl: {
       pluginId: "catalog",
