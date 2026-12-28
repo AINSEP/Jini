@@ -414,3 +414,10 @@ test("the id of a new connection is shown read-only, since a save under another 
   const id = buildExternalMcpSaveFormFields({ input: { id: "srv-1", transport: "stdio" }, isUpdate: false }).find((f) => f.name === "id");
   assert.equal(id?.disabled, true);
 });
+
+test("sse is a hosted transport: a URL field and pasted token, never a local command or its variable name", () => {
+  assert.deepEqual(fieldNames({ id: "srv-1", transport: "sse" }, false), ["id", "label", "url", "accessToken"]);
+  const form = buildExternalMcpSaveForm({ save: { id: "srv-1", transport: "sse" }, isUpdate: false, appName: "host-save" });
+  assert.deepEqual(form.details?.map(detail => detail.label), ["Connection type", "Credentials", "Allowed tools", "May write"]);
+  assert.equal(form.details?.[0]?.value, "Hosted server (SSE)");
+});

@@ -2,7 +2,8 @@ import { describeToolApprovalAsync, type ToolApprovalDescriber, APPROVAL_WAIT_TI
 import type { createExecutionAppendEvent } from './tool-executor-audit.js';
 import type { ToolExecutionResult, ExecutionDelegate, ConfirmationDecision, ToolConfirmationRequest } from './tool-executor-types.js';
 import type { createExecutionOperationalFailure, createExecutionTerminal } from './tool-executor-output.js';
-import { recordRunApprovalTiming } from './run-approval-timing.js';
+import type { RunApprovalEvidence } from '@jini-ai/protocol';
+import { recordRunApprovalEvidence, recordRunApprovalTiming } from './run-approval-timing.js';
 
 
 export const APPROVAL_TIMEOUT_MESSAGE = `The approval expired. The action was not done because nobody approved it within ${APPROVAL_WAIT_TIMEOUT_MS / 60_000} minutes. Ask again and approve it in the chat, or do it in the admin.`;
@@ -89,6 +90,13 @@ export function createExecutionWatchTransportAbort({ cancel }: { cancel: ReturnT
   return watchTransportAbort;
 }
 
+function approvalOutcome({ expired, signal, confirmation }: { expired: boolean; signal: AbortSignal; confirmation: ConfirmationDecision }) {
+  // The deadline also aborts the controller, so it takes precedence over a transport disconnect.
+  if (expired) return 'expired';
+  if (signal.aborted) return 'abandoned';
+  return confirmation === 'confirm' ? 'approved' : 'declined';
+}
+
 export function createExecutionConfirmGate({ approvalStateChange, delegate, pendingConfirmations, operationalFailure, appendEvent, terminal }: {
   approvalStateChange: ReturnType<typeof createExecutionApprovalStateChange>;
   delegate: ExecutionDelegate;
@@ -116,11 +124,14 @@ export function createExecutionConfirmGate({ approvalStateChange, delegate, pend
     const { signal } = controller;
     if (signal.aborted) return terminal({ executionId, status: 'cancelled' });
     const state = { run: request.run, executionId, toolId: request.tool.id };
+    const coordinates = { executionId, toolId: request.tool.id };
+    const observe = (evidence: RunApprovalEvidence) => recordRunApprovalEvidence(request.run, { id: executionId, evidence });
     let expired = false;
     const timer = setTimeout(() => { expired = true; controller.abort(); }, Math.min(APPROVAL_WAIT_TIMEOUT_MS, request.expiresInMs ?? APPROVAL_WAIT_TIMEOUT_MS));
     timer.unref?.();
     let abandon!: () => void;
     try {
+      observe({ ...coordinates, phase: 'policy', outcome: 'required' });
       approvalStateChange({ ...state, pending: true });
       const confirmation = await new Promise<ConfirmationDecision>((resolve, reject) => {
         abandon = () => {
@@ -131,6 +142,8 @@ export function createExecutionConfirmGate({ approvalStateChange, delegate, pend
         const show = (card: ToolConfirmationRequest) => {
           if (signal.aborted) return;
           const decision = delegate.onConfirm?.({ ...card, signal });
+          // Invoking the host delegate establishes a handoff. Rendering belongs to the host.
+          if (delegate.onConfirm) observe({ ...coordinates, phase: 'card', outcome: 'handed-off' });
           if (decision !== undefined) Promise.resolve(decision).then(resolve, reject);
           else if (!signal.aborted) pendingConfirmations.set(executionId, resolve);
         };
@@ -147,9 +160,11 @@ export function createExecutionConfirmGate({ approvalStateChange, delegate, pend
       // before answering. The abort signal distinguishes them so the audit trail never
       // reports a decision nobody made.
       // The deadline also aborts this controller, so expiry takes precedence.
-      if (expired) return terminal({ executionId, status: 'timed-out', approvalTimedOut: true });
-      if (signal.aborted) return terminal({ executionId, status: 'cancelled' });
-      if (confirmation !== 'confirm') return terminal({ executionId, status: 'confirmation-denied' });
+      const outcome = approvalOutcome({ expired, signal, confirmation });
+      observe({ ...coordinates, phase: 'decision', outcome });
+      if (outcome === 'expired') return terminal({ executionId, status: 'timed-out', approvalTimedOut: true });
+      if (outcome === 'abandoned') return terminal({ executionId, status: 'cancelled' });
+      if (outcome === 'declined') return terminal({ executionId, status: 'confirmation-denied' });
       appendEvent(executionId, 'confirmed');
       return undefined;
     } catch (cause) {

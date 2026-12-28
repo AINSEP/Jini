@@ -245,6 +245,7 @@ async function emitExecutedResult({ lifecycle, runId, toolUseId, delegatedResult
       type: 'tool_result',
       toolUseId,
       ...projection,
+      ...(result.workSaved === true ? { workSaved: true as const } : {}),
     },
   } });
   // Record only after the canonical result is saved; failed emission cannot hide an echo.

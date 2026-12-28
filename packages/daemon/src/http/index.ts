@@ -233,6 +233,7 @@ export type {
   FrontendSessionsHttpDeps,
 } from './frontend-sessions.js';
 export {
+  FRONTEND_SESSION_HEADERS,
   FRONTEND_SESSION_RESPONSE_ROUTE_PATH,
   FRONTEND_SESSION_STREAM_ROUTE_PATH,
   frontendSessionResponseRoute,

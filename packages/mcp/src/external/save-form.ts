@@ -127,6 +127,16 @@ function buildStdioTransportFields(input: ExternalMcpSaveInput): SecretCardField
   ];
 }
 
+/** Both remote transports are reached by URL; only a local command has a process environment. */
+function isHostedTransport(transport: string): boolean {
+  return transport === "streamable_http" || transport === "sse";
+}
+
+function describeTransport(transport: string): string {
+  if (!isHostedTransport(transport)) return "Local command (stdio)";
+  return transport === "sse" ? "Hosted server (SSE)" : "Hosted server (URL)";
+}
+
 /** A credential stays exclusively in the human form, with blank update submissions preserving it.
  * @complexity O(1) for a fixed field list.
  */
@@ -245,7 +255,7 @@ function buildOAuthFields({ input, isUpdate, isStdio }: { input: ExternalMcpSave
  * @complexity O(1) — a fixed, bounded number of conditionally-included entries.
  */
 export function buildExternalMcpSaveFormFields({ input, isUpdate }: { input: ExternalMcpSaveInput; isUpdate: boolean }, _optional = {}): SecretCardField[] {
-  const isStdio = input.transport !== "streamable_http";
+  const isStdio = !isHostedTransport(input.transport);
   const isOAuth = input.authMode === "oauth";
 
   return [
@@ -302,10 +312,10 @@ export function buildExternalMcpSaveForm(input: {
       : "The assistant wants to add this external MCP server. Review and edit anything before saving.") +
       " Saved for the whole site: every chat and agent can use it, with approvals.",
     details: [
-      { label: "Connection type", value: save.transport === "streamable_http" ? "Hosted server (URL)" : "Local command (stdio)" },
+      { label: "Connection type", value: describeTransport(save.transport) },
       { label: "Credentials", value: credentials },
       ...fixedAccessDetails(save),
-      ...(save.transport === "streamable_http" ? [] : [{ label: "Local access", value: `Saving lets chats start ${save.command ?? "the command below"} on this computer as your OS user.` }]),
+      ...(isHostedTransport(save.transport) ? [] : [{ label: "Local access", value: `Saving lets chats start ${save.command ?? "the command below"} on this computer as your OS user.` }]),
     ],
     submitLabel: isUpdate ? "Save changes" : "Add server",
     fields: buildExternalMcpSaveFormFields({ input: save, isUpdate }),
