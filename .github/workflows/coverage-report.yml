@@ -28,8 +28,14 @@ jobs:
         if: ${{ !cancelled() && steps.node.outcome == 'success' }}
         run: node scripts/coverage-report.mjs matrix >> "$GITHUB_OUTPUT"
 
+  # One build, restored by every shard.
+  build:
+    uses: ./.github/workflows/workspace-build.yml
+
   coverage:
-    needs: plan
+    needs: [plan, build]
+    # A failed build still produces each shard's status, so the report names what did not run.
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
     name: coverage (${{ matrix.id }})
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -38,22 +44,15 @@ jobs:
       max-parallel: 8
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     steps:
-      # Match nightly.yml: cross-package imports need the workspace build in a clean checkout.
+      # Match nightly.yml: cross-package imports need the workspace build.
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - id: build
+        uses: ./.github/actions/restore-build
         with:
-          node-version: 24
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-        id: install
-      - run: pnpm -r --no-bail run build
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        id: build
-        timeout-minutes: 15
+          checksum: ${{ needs.build.outputs.checksum }}
 
       - name: Package tests with all-source coverage
         id: suites
