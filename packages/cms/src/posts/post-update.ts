@@ -248,9 +248,13 @@ async function unchangedLiveRow(
  * a stale expectedVersion, including one that became stale during the before-save hook.
  * @complexity O(n) comparison time/space for n body/ext JSON values, with bounded repo operations.
  */
-export async function updatePost(
+export function updatePost(required: UpdatePostRequired, _optional: UpdatePostOptional = {}) {
+  return savePost(required);
+}
+
+async function savePost(
   required: UpdatePostRequired,
-  _optional: UpdatePostOptional = {}
+  restoredFrom?: string
 ): Promise<{ post: PublicPostRecord; revisionId: string | null; previousRevisionId: string | null }> {
   const { deps, input } = required;
   // The channel vouches for the kind, the principal authorizes: an actor naming somebody else is refused before any write.
@@ -318,11 +322,65 @@ export async function updatePost(
     if (trashedHolder) await releaseTrashedSlug({ repo: deps.repo, holder: trashedHolder });
     await persistUpdatedPost({ repo: deps.repo, post, expectedVersion: input.expectedVersion });
     await captureSlugChange({ lookup: deps.slugChangeCapture, existing, post, actor: input.actorId ?? SYSTEM_ACTOR_ID, postPublicPath: deps.postPublicPath });
-    const { id: revisionId, previousId: previousRevisionId } = await appendPostRevision({ repo: deps.repo, post, op: "update", attribution: input });
+    const { id: revisionId, previousId: previousRevisionId } = await appendPostRevision({ repo: deps.repo, post, op: restoredFrom ? "restore" : "update", attribution: input }, restoredFrom === undefined ? {} : { restoredFrom });
     // Inside the transaction (2026-10-21): committing the edit without its event (a crash, a failed
     // enqueue) would push `updatedAt` past a pending go-live and lose that announcement for good.
     await enqueueContentWrite({ outbox: deps.outbox, post, actorId: input.actorId, source: input.analyticsSource, operation: "saved", actor: input.actor });
     await emitPublicTransitionEvent({ outbox: deps.outbox, previous: existing, next: post, nowIso: now, actorId: input.actorId, source: input.analyticsSource, actor: input.actor });
     return { post, revisionId, previousRevisionId };
   } });
+}
+
+/** Restore the title and rich-text document through the normal guarded save path. */
+export async function restorePostDocumentRevision({ deps, input }: {
+  deps: UpdatePostDeps;
+  input: Pick<UpdatePostInput, "workspaceId" | "id" | "actorId" | "actor" | "analyticsSource"> & {
+    revisionId: string;
+    expectedVersion: number;
+  };
+}) {
+  const { workspaceId, id, revisionId, expectedVersion } = input;
+  const current = await deps.repo.findById({ workspaceId, id });
+  // Editing history must respect the same live-record boundary as a normal save.
+  if (!isPublicPost(current) || isTrashed(current)) throw new PostNotFoundError("Content was not found");
+  // A restore replaces the document, so callers must supply the version they compared against.
+  if (!Number.isSafeInteger(expectedVersion)) throw new PostValidationError("A saved version is required");
+  assertExpectedVersion({ existing: current, expectedVersion });
+
+  const revisions = await deps.repo.listRevisions({ workspaceId, postId: id });
+  const selected = revisions.find((revision) => revision.id === revisionId);
+  // The lookup is scoped to this record, including when an ID from another workspace is supplied.
+  if (!selected) throw new PostNotFoundError("Revision was not found");
+
+  const snapshot = selected.stateJson;
+  // File-backed HTML has a separate write path and cannot be restored from a rich-text snapshot.
+  if (current.bodyFormat === "html" || snapshot.bodyFormat === "html") {
+    throw new PostValidationError("This revision cannot be restored as a rich-text document");
+  }
+  return savePost({ deps, input: {
+    ...input,
+    title: snapshot.title,
+    bodyJson: snapshot.bodyJson,
+    status: current.status,
+    slug: current.slug,
+  } }, selected.id);
+}
+
+/** Read the rich-text portion of history without exposing internal snapshot metadata. */
+export async function listPostDocumentRevisions({ repo, workspaceId, id }: {
+  repo: Pick<PostRepoPort, "findById" | "listRevisions">;
+  workspaceId: UUID;
+  id: UUID;
+}) {
+  const current = await repo.findById({ workspaceId, id });
+  // Match the editor boundary and exclude file-backed HTML from this document projection.
+  if (!isPublicPost(current) || isTrashed(current) || current.bodyFormat === "html") {
+    throw new PostNotFoundError("Document was not found");
+  }
+  const revisions = await repo.listRevisions({ workspaceId, postId: id });
+  return revisions
+    .filter(({ stateJson }) => stateJson.bodyFormat !== "html")
+    .map(({ id, seq, recordedAt, stateJson }) => ({
+      id, seq, recordedAt, document: { title: stateJson.title, bodyJson: stateJson.bodyJson },
+    }));
 }

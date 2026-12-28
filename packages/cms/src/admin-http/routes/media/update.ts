@@ -4,6 +4,7 @@ import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import type { AdminMediaEnvelope } from "@jini-ai/core/contracts/site/cms-media";
 
 import type { OutwardErrorMessage } from "../../http/outward-error-message.js";
+import { parseMediaFocalPoint } from "../../../media/focal-point.js";
 import { updateMediaMetadata, type UpdateMediaMetadataRequired } from "../../../media/media-service.js";
 import { parseOptionalMediaVersion, parseOptionalSlugField, parseOptionalStringField, parseOptionalTitleField } from "../../../media/metadata-fields.js";
 import {
@@ -54,6 +55,7 @@ function parseMediaMetadataPatch({ rawBody }: { rawBody: unknown }, _optional = 
     expectedVersion: parseOptionalMediaVersion({ raw: body.expectedVersion }),
     // The metadata service validates the reference before writing.
     captions: body.captions as UpdateMediaMetadataRequired["input"]["captions"],
+    focalPoint: parseMediaFocalPoint(body.focalPoint),
     title: parseOptionalTitleField({ raw: body.title }),
     slug: parseOptionalSlugField({ raw: body.slug }),
     alt: parseOptionalStringField({ raw: body.alt, field: "alt" }),

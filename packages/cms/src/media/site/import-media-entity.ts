@@ -4,6 +4,7 @@ import { MEDIA_MAX_UPLOAD_BYTES } from "@jini-ai/core/contracts/site/media-uploa
 import type { AssetBlobRecord, AssetBlobRepoPort, BlobStorePort, MediaRecord, VersionedMediaRepoPort } from "../index.js";
 import type { OutwardErrorMessage } from "../../admin-http/http/outward-error-message.js";
 import type { BlobFence, BlobJournalEligibility, BlobStorageKeyFor } from "@jini-ai/core/contracts/blob-gc";
+import { readMediaFocalPoint } from "../focal-point.js";
 
 /** The reviewed source a replace-on-import may overwrite (publish-content's precheck refusal carries it). */
 interface MediaSourceReplacement {
@@ -377,6 +378,19 @@ function importedRow(
   };
 }
 
+function focalPointRefusal(record: MediaRecord, bytes: Uint8Array): ImportRefusal | null {
+  // Legacy bundles omit the point, and a cleared point can travel with any record.
+  if (record.focalPoint == null) return null;
+  if (!readMediaFocalPoint(record.focalPoint)) {
+    return { status: "blocked", code: "precondition", reason: "Focal point requires x and y coordinates between 0 and 1." };
+  }
+  // A bundle's claimed content type cannot establish that its bytes contain an image.
+  if (record.kind === "document" || !sniffContentType({ bytes }).startsWith("image/")) {
+    return { status: "blocked", code: "precondition", reason: "Focal points are available for images." };
+  }
+  return null;
+}
+
 /**
  * Imports one media entity, preserving its source `id`. See this file's header for the full safety
  * case and the bug this exists to prevent.
@@ -393,6 +407,8 @@ export async function importMediaEntity(required: {
 
   const checked = checkedBytes({ record, bytes: input.bytes, sha256: deps.sha256 });
   if (!("bytes" in checked)) return checked;
+  const focalRefusal = focalPointRefusal(record, checked.bytes);
+  if (focalRefusal) return focalRefusal;
 
   const [existingById, slugHolder] = await Promise.all([
     deps.mediaRepo.findById({ workspaceId, id: record.id }),

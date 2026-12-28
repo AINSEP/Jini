@@ -1,4 +1,6 @@
-import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
+import { defineJsonRoute, ok, routeReply, type RouteReply } from "@jini-ai/core/contracts/server";
+import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
+import { restorePostDocumentRevision, type UpdatePostDeps } from "../../../posts/post-update.js";
 
 import {
   DUPLICATE_RUNG, FORBIDDEN_RUNG, contentWriteActorId, idempotencyKeyOf, messageRung, pathParam, rejectContentWriteError, resolveEntryId, runContentCommand,
@@ -44,18 +46,24 @@ function postUpdateRungs({ errors }: { errors: PostUpdateRouteDeps["postErrors"]
  * (SPEC-001 REQ-01/EC-08/AC-17) restores the post exactly if the change-set record fails to persist.
  * @complexity O(1) plus the gateway and the injected service.
  */
-async function executePostUpdate(
-  { deps, postId, actorId, input }: { deps: PostUpdateRouteDeps; postId: string; actorId: string; input: { body: unknown; idempotencyKey: string | undefined } },
-  _optional: Record<string, never> = {},
-) {
+async function executePostMutation({
+  deps, postId, actorId, idempotencyKey, summary, execute,
+}: {
+  deps: Pick<PostUpdateRouteDeps, "workspaceId" | "commandDeps" | "findEntry" | "updateInverse" | "restoreEntry">;
+  postId: string;
+  actorId: string;
+  idempotencyKey: string | undefined;
+  summary: string;
+  execute: () => Promise<{ post: ContentEntry }>;
+}) {
   let prior: ContentEntry | null = null;
   return runContentCommand({ deps, command: {
-    actorId, idempotencyKey: input.idempotencyKey, summary: `Update post ${postId}`, entityId: postId, operation: "update",
+    actorId, idempotencyKey, summary, entityId: postId, operation: "update",
     captureInverse: async () => {
       prior = await deps.findEntry({ workspaceId: deps.workspaceId, id: postId });
       return prior ? deps.updateInverse({ prior }) : null; // execute() throws the not-found → 404
     },
-    execute: () => deps.updateEntry({ workspaceId: deps.workspaceId, id: postId, actorId, body: input.body }),
+    execute,
     rollback: async () => {
       if (prior) await deps.restoreEntry({ prior, actorId });
     },
@@ -78,7 +86,10 @@ export const postUpdateRoute = defineJsonRoute<{ postId: string; body: unknown; 
     const actorId = contentWriteActorId({ context, family: "posts" });
     try {
       const postId = await resolveEntryId({ workspaceId: deps.workspaceId, findPostId: (input) => deps.findPostId(input), isNotFound: (input) => deps.postErrors.isNotFound(input), rawParam: input.postId });
-      const result = await executePostUpdate({ deps, postId, actorId, input });
+      const result = await executePostMutation({
+        deps, postId, actorId, idempotencyKey: input.idempotencyKey, summary: `Update post ${postId}`,
+        execute: () => deps.updateEntry({ workspaceId: deps.workspaceId, id: postId, actorId, body: input.body }),
+      });
       await deps.drainOutbox();
       return ok({ value: deps.toAdminPostResponse({ post: result.post }) });
     } catch (err) {
@@ -86,3 +97,57 @@ export const postUpdateRoute = defineJsonRoute<{ postId: string; body: unknown; 
     }
   },
 });
+
+interface PostDocumentRestoreRouteDeps extends Omit<PostUpdateRouteDeps, "findPostId" | "updateEntry"> {
+  revisionUpdates: UpdatePostDeps;
+}
+
+interface PostDocumentRestoreInput {
+  postId: string;
+  revisionId: string;
+  body: unknown;
+  idempotencyKey: string | undefined;
+}
+
+function readRestoreVersion(body: unknown): number {
+  const { expectedVersion } = (body ?? {}) as { expectedVersion?: unknown };
+  // Restore must compare against the exact saved version viewed by the editor.
+  if (typeof expectedVersion !== "number" || !Number.isSafeInteger(expectedVersion) || expectedVersion < 1) {
+    rejectRoute({ status: 400, code: "VALIDATION_ERROR", error: "A saved version is required." });
+  }
+  return expectedVersion;
+}
+
+/** A restore is authorized, recorded, and invalidated the same way as the regular post save. */
+export const postDocumentRestoreRoute = defineJsonRoute<PostDocumentRestoreInput, RouteReply<object>, PostDocumentRestoreRouteDeps, ContentWriteRoutePrincipal>({
+  method: "post",
+  path: "/api/admin/v1/workspaces/:workspaceId/posts/:postId/revisions/:revisionId/restore",
+  parse: raw => ok({ value: {
+    postId: pathParam({ params: raw.params, name: "postId" }),
+    revisionId: pathParam({ params: raw.params, name: "revisionId" }),
+    body: raw.body,
+    idempotencyKey: idempotencyKeyOf({ headers: raw.headers }),
+  } }),
+  handle: async ({ input, deps, context, authorize }) => {
+    const actorId = contentWriteActorId({ context, family: "posts" });
+    // A write grant alone must not let a caller use history to publish text they cannot read.
+    if (!authorize) throw new Error("Post restore has no authorizer");
+    await authorize({ permission: "content.read", entityType: "post" }, { entityId: input.postId });
+    try {
+      const result = await executePostMutation({
+        deps, postId: input.postId, actorId, idempotencyKey: input.idempotencyKey,
+        summary: `Restore document revision for post ${input.postId}`,
+        execute: () => restorePostDocumentRevision({ deps: deps.revisionUpdates, input: {
+          workspaceId: deps.workspaceId, id: input.postId, revisionId: input.revisionId,
+          expectedVersion: readRestoreVersion(input.body), actorId, actor: { id: actorId, kind: "user" },
+        } }),
+      });
+      await deps.drainOutbox();
+      return ok({ value: routeReply({
+        status: 200, body: deps.toAdminPostResponse({ post: result.post }), headers: { "Cache-Control": "private, no-store" },
+      }) });
+    } catch (err) {
+      return rejectContentWriteError({ err, rungs: postUpdateRungs({ errors: deps.postErrors }) }, { rejectPluginHookFailure: deps.rejectPluginHookFailure });
+    }
+  },
+}, { requireSameOrigin: true });
