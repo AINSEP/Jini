@@ -190,8 +190,12 @@ function uniqueHostTabs(tabs: readonly ChatSettingsHostTab[]) {
   });
 }
 
-/** The behavior tab shows only when it has a row, and Approval cards only when the host connects a
- * store: without one its switches could not be changed. A host that offers neither sees two tabs.
+/** The behavior tab shows only when it has a row.
+ * Before Approval cards the rule was the same, so a host that offers none sees two tabs.
+ * The third tab now displays the approval defaults in that case.
+ *
+ * Later: Approval cards shows only when the host connects a store, because without one its switches
+ * could not be changed. A host with neither row nor store sees two tabs again.
  */
 function settingsTabs({ behavior, approval, hostTabs, t, base }: {
   behavior: boolean; approval: boolean; hostTabs: readonly ChatSettingsHostTab[]; t: (key: string) => string; base: string | undefined;
