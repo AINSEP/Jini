@@ -2,7 +2,7 @@ import * as filesystem from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { expect, test, vi } from 'vitest';
-import type { ToolExecutionContext, ToolRegistration } from '@jini-ai/core';
+import { ToolInputError, type ToolExecutionContext, type ToolRegistration } from '@jini-ai/core';
 import { createPluginMemory } from '../../../../persistent-state.js';
 import { buildPluginMemoryRegistrations } from '../memory-tools.js';
 import { pluginNoteHandler, pluginNoteRisk, pluginNoteToolCatalog } from '../write-note-tool.js';
@@ -187,6 +187,18 @@ test.each([
     await expect(writeNote(toolContext({ pluginId, entryPath: 'project.md', text: 'keep in notes', ...override }))).rejects.toThrow(message);
     expect(requirePermission.mock.calls).toEqual([]);
     expect(f.ports.memory.pluginMemory.mock.calls).toEqual([]);
+  } finally { await f.close(); }
+});
+
+test('classifies a note above the UTF-8 byte limit as a tool input error', async () => {
+  const f = await fixture();
+  try {
+    const requirePermission = vi.fn<RequireHostToolPermission>(async () => {});
+    const writeNote = pluginNoteHandler({ workspaceId, requirePermission, ports: f.ports });
+    const input = { pluginId, entryPath: 'project.md', text: 'é'.repeat(8193) };
+    await expect(writeNote(toolContext(input))).rejects.toBeInstanceOf(ToolInputError);
+    expect(requirePermission).not.toHaveBeenCalled();
+    expect(f.ports.memory.pluginMemory).not.toHaveBeenCalled();
   } finally { await f.close(); }
 });
 
