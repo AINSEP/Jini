@@ -571,6 +571,7 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 | Entry point | What it does | Key exports |
 |---|---|---|
 | `@jini-ai/server` | Compose a local daemon/listener with explicit security and memory or injected SQLite storage. | `createLocalNodeDaemon`, `composeJiniKernel` |
+| `@jini-ai/server/approval-cards` | Show the delete and payment approval card in a `createLocalNodeDaemon` host, and let only the signed-in person answer it. Pass the result as `approvalCards`; post answers to `APPROVAL_CARD_ANSWER_PATH`. | `createApprovalCards`, `APPROVAL_CARD_ANSWER_PATH` |
 | `@jini-ai/server/observability` | Start default local diagnostics and fan out to selected plugin-host exporters with product analytics consent. | `createDefaultLocalObservability`, `bindDefaultObservabilityProviders`, `defaultObservabilityProviderContracts` |
 
 | Prefix | Subpaths |
