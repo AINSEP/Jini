@@ -3,9 +3,8 @@
  * Caller integrity constraints:
  * - A digest-only preview downloads and reports SHA-256 without installing. Hashing those bytes
  *   does not establish provenance; the host must make that distinction visible to the operator.
- * - A real install requires exactly one explicit integrity decision: an independent pinned digest
- *   signed release evidence, or trust-on-first-use. Missing or conflicting choices must be refused before execution, with
- *   diagnostics naming the choice the operator needs to supply.
+ * - An install requires an independent digest pin, signed release evidence, or an explicit
+ *   trust-on-first-use decision.
  * - The CLI composes shared download/extraction operations; digest verification, expansion bounds,
  *   path containment and tenant isolation belong in those operations rather than a CLI-only guard.
  * @file The one composition step that turns "here is an address" into "the plugin is on this
