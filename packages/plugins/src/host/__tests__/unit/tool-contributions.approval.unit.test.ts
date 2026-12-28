@@ -2,8 +2,7 @@
  * and ordinary tools gain no card. `call` asks exactly when the daemon executor would
  * (`requiresConfirmation`); the wrapper is core's real `applyApprovalPolicy`. */
 import { describe, expect, it, vi } from 'vitest';
-import { authorizeToolInvocation } from '@jini-ai/core/composition';
-import { applyApprovalPolicy, createToolRegistrationScope, createToolRegistry, type ToolRegistration } from '@jini-ai/core';
+import { applyApprovalPolicy, createToolRegistry, type ToolRegistration } from '@jini-ai/core';
 import type { PluginToolContribution } from '@jini-ai/core/contracts/plugin-sdk';
 import { buildCapabilityScopedSdk } from '../../capability-sdk.js';
 import { createPluginContributionCapture, createPluginContributionRegistry } from '../../contributions.js';
@@ -52,21 +51,21 @@ const GATED = ['wipe', 'pay', 'wipe_pay'];
 const ORDINARY = ['look', 'note'];
 type Mode = 'no wrapper' | 'host wraps through attach' | 'host wraps the built registrations itself';
 
-/** Puts one generation-following set of the tools on a real registry, the way the mode's host does. */
+/** Answers the current generation's registration the way the mode's host gets hold of it. */
 function registrationsFor(mode: Mode, wrap: (r: ToolRegistration) => ToolRegistration, ports: PluginToolContributionPorts) {
-  const registry = createToolRegistry({});
-  if (mode === 'host wraps the built registrations itself') {
-    const scope = createToolRegistrationScope({ registry });
-    const replace = () => scope.replace({ registrations: buildPluginContributionToolRegistrations(ports).map(wrap) });
-    replace();
-    ports.contributions.subscribe({ onChanged: replace });
-  } else {
-    attachPluginContributionTools({ ...ports, registry }, mode === 'no wrapper' ? {} : { applyApproval: ({ registration }) => wrap(registration) });
+  const attached = new Map<string, ToolRegistration>();
+  if (mode === 'host wraps through attach') {
+    attachPluginContributionTools({ ...ports, registry: createToolRegistry({}) }, { applyApproval: ({ registration }) => {
+      const wrapped = wrap(registration);
+      attached.set(wrapped.descriptor.id, wrapped);
+      return wrapped;
+    } });
   }
-  return async (name: string): Promise<ToolRegistration> => {
-    const admitted = await authorizeToolInvocation({ registry, principal: { id: 'p1' }, run: { id: 'r' }, toolId: `p_gate__${name}`, input: {} });
-    if (admitted?.decision !== 'allow') throw new Error(`${name} was not authorized`);
-    return { descriptor: admitted.descriptor, handler: admitted.handler, policy: { authorize: () => 'allow' } };
+  return (name: string): ToolRegistration => {
+    const id = `p_gate__${name}`;
+    if (mode === 'host wraps through attach') return attached.get(id)!;
+    const built = buildPluginContributionToolRegistrations(ports).find(r => r.descriptor.id === id)!;
+    return mode === 'no wrapper' ? built : wrap(built);
   };
 }
 
@@ -75,9 +74,9 @@ describe.each<Mode>(['no wrapper', 'host wraps through attach', 'host wraps the 
     const { ports, ran, load } = fixture();
     const { cards, wrap, call } = host(false);
     const current = registrationsFor(mode, wrap, ports);
-    await call(await current(name));
+    await call(current(name));
     load();
-    await call(await current(name));
+    await call(current(name));
     expect(cards.wrapper + cards.executor).toBe(2);
     expect(ran).not.toHaveBeenCalled();
   });
@@ -86,15 +85,15 @@ describe.each<Mode>(['no wrapper', 'host wraps through attach', 'host wraps the 
     const { ports, ran, load } = fixture();
     const { cards, wrap, call } = host(true);
     const current = registrationsFor(mode, wrap, ports);
-    const first = await current(name);
+    const first = current(name);
     await call(first);
     expect(cards.wrapper + cards.executor).toBe(1);
     expect(ran).toHaveBeenCalledOnce();
     load();
-    await expect(call(first)).rejects.toThrow('tool registration was revoked');
+    await expect(call(first)).rejects.toThrow('Plugin tool is disabled or was reloaded.');
     cards.wrapper = 0;
     cards.executor = 0;
-    await call(await current(name));
+    await call(current(name));
     expect(cards.wrapper + cards.executor).toBe(1);
     expect(ran).toHaveBeenCalledTimes(2);
   });
@@ -103,12 +102,25 @@ describe.each<Mode>(['no wrapper', 'host wraps through attach', 'host wraps the 
     const { ports, ran, load } = fixture();
     const { cards, wrap, call } = host(false);
     const current = registrationsFor(mode, wrap, ports);
-    await call(await current(name));
+    await call(current(name));
     load();
-    await call(await current(name));
+    await call(current(name));
     expect(cards).toEqual({ wrapper: 0, executor: 0 });
     expect(ran).toHaveBeenCalledTimes(2);
   });
+});
+
+it('attaching with no wrapper keeps the gate on the registry after every rebuild', () => {
+  const { ports, load } = fixture();
+  const registry = createToolRegistry({});
+  const attachment = attachPluginContributionTools({ ...ports, registry });
+  const gated = () => registry.list({}).filter(tool => tool.requiresConfirmation).map(tool => tool.id).sort();
+  const expected = ['p_gate__pay', 'p_gate__wipe', 'p_gate__wipe_pay'];
+  expect(gated()).toEqual(expected);
+  load();
+  expect(gated()).toEqual(expected);
+  attachment.dispose({});
+  expect(registry.list({})).toEqual([]);
 });
 
 it('a wrapper that drops the gate without asking in its place keeps the gate', () => {
