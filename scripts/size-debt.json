@@ -58,9 +58,9 @@
   {
     "file": "packages/server/src/builtin-features.ts",
     "function": "createBuiltInFeatures",
-    "line": 217,
+    "line": 228,
     "rule": "max-lines-per-function",
-    "value": 323
+    "value": 315
   },
   {
     "file": "packages/ui/src/features/memory/react/components/MemoryList.tsx",

@@ -1,5 +1,7 @@
 import type { MonitoringSourceMap, MonitoringSourceMapAdapter } from '@jini-ai/core/contracts/observability-module';
 
+const WEB_PATH_SEGMENTS = new Set(['.', '..']);
+
 interface SentrySourceMapOptions {
   readonly origin: string;
   readonly organization: string;
@@ -22,7 +24,7 @@ function projectPath({ origin, organization, project }: SentrySourceMapOptions):
 
 function uploadRequest({ release, asset, content }: MonitoringSourceMap): { version: string; body: FormData } {
   // URL normalizes literal dot segments, even when the caller supplies an encoded spelling.
-  if (!release || release === '.' || release === '..' || release.length > 200 || /[\/\\\r\n\0]/.test(release)) {
+  if (!release || WEB_PATH_SEGMENTS.has(release) || release.length > 200 || /[\/\\\r\n\0]/.test(release)) {
     throw new TypeError('Invalid source map release.');
   }
   if (asset.length === 0 || asset.length > 2048 || /[\r\n\0]/.test(asset)) throw new TypeError('Invalid source map asset name.');

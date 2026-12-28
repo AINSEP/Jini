@@ -26,7 +26,6 @@ import { definePack, type Principal, type ToolRegistration } from '@jini-ai/core
 import type { BaseUrlGuardPort, ProviderToolTurnPort } from '@jini-ai/core/contracts/agents';
 import type { ProxyProviderRegistration } from '@jini-ai/core/contracts/agents/proxy-provider';
 import {
-  createCodeModeRegistration,
   type CodeModeOptions,
   createDefaultRunStartHandler,
   createTerminalSessionManager,
@@ -50,6 +49,8 @@ import { packageVersion } from './route-host.js';
 import { defineJiniFeature, type FeatureBuildContext, type JiniFeature } from './feature.js';
 import type { DetectedAgent } from '@jini-ai/agent-runtime';
 import { createAgentScan, projectDetectedAgent } from './builtin-agent-summary.js';
+import { codeModeFeatures } from './builtin-code-mode.js';
+import { configuredFeature, requireOptions } from './feature-options.js';
 export { projectDetectedAgent };
 
 export { resolveDelegatedToolPrincipal } from './builtin-feature-routes.js';
@@ -203,22 +204,6 @@ function sqliteReady(connection: Parameters<typeof verifySqliteIntegrity>[0]['db
   // route: a thrown pragma read is a legitimate "not ready" signal, not a 500.
   try { return verifySqliteIntegrity({ db: connection, quick: true }).ok; }
   catch { return false; }
-}
-
-/** A feature's dependencies supply its default selection. The activation planner checks the grants. */
-function configuredFeature(options: unknown, feature: JiniFeature): JiniFeature {
-  return defineJiniFeature({ ...feature, defaultOn: options !== undefined });
-}
-
-function codeModeFeature(options: CodeModeOptions | undefined): JiniFeature {
-  return configuredFeature(options, {
-    id: 'codeMode', provides: ['tool:delegated'], requires: ['delegatedToolCalls'],
-    compose: () => ({
-      pack: definePack({ name: 'assistant.code', deps: [], services: () => ({}) }, {
-        tools: () => [createCodeModeRegistration(requireOptions(options, 'codeMode', 'featureOptions.codeMode'))],
-      }),
-    }),
-  });
 }
 
 function routinesFeature(options: BuiltInFeatureOptions['routines']): JiniFeature {
@@ -580,7 +565,7 @@ export function createBuiltInFeatures(options: BuiltInFeatureOptions = {}): read
     daemonDbFeature,
     toolCatalogFeature,
     delegatedToolCallsFeature,
-    codeModeFeature(options.codeMode),
+    ...codeModeFeatures(options.codeMode),
     connectorsFeature,
     researchFeature,
     remoteRunEventsFeature,
