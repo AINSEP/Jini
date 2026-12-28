@@ -1,7 +1,7 @@
 import { pdfLinePageSize } from '../layout-limits.js';
 /** Steps that the synchronous and asynchronous signing services do the same way. */
 import { CommandRefusal } from '../command-errors.js';
-import { avoidPrintedText, type PdfApi, type PdfInspection, type PdfResult, type PdfSignatureAppearance, type PdfSigningCertificate } from '../index.js';
+import { avoidPrintedText, type PdfApi, type PdfInspection, type PdfPageLayout, type PdfResult, type PdfSignatureAppearance, type PdfSigningCertificate } from '../index.js';
 import type { PdfSigningBridge, PdfSigningDraft } from '../workspace.js';
 import type { PdfLibraryFile } from '../core/pdf-library.js';
 import type { PdfSigningService } from '../core/pdf-signing-service.js';
@@ -60,10 +60,36 @@ export function fieldPlacer(api: PdfApi, read: ReadPdf): PdfSigningService['plac
   };
 }
 
+type ReadLayout = (pages: number[] | undefined, lineOffset: number | undefined) => Promise<PdfPageLayout[]>;
+
+/** The listed blank lines run across the searched pages: skip `lineOffset` of them, then list one window. */
+async function lineWindow(read: ReadLayout, pages: number[] | undefined, lineOffset = 0) {
+  // One page is already windowed by its reader.
+  if (pages?.length === 1) return read(pages, lineOffset || undefined);
+  let skip = lineOffset;
+  let room = pdfLinePageSize;
+  const listed: PdfPageLayout[] = [];
+  for (const { omittedLines = 0, skippedLines: _skipped, lines, ...page } of await read(pages, undefined)) {
+    const total = lines.length + omittedLines;
+    const start = Math.min(skip, total);
+    const count = Math.min(room, total - start);
+    skip -= start;
+    room -= count;
+    // A page's first read holds only its first window, so lines past that are read again.
+    const shown = count && start + count > lines.length
+      ? (await read([page.page], start))[0]!.lines.slice(0, count) : lines.slice(start, start + count);
+    const left = total - start - count;
+    listed.push({ ...page, lines: shown, ...(start && { skippedLines: start }), ...(left && { omittedLines: left }) });
+  }
+  return listed;
+}
+
 export function signingLayout(api: PdfApi, read: ReadPdf, blanks: ReturnType<typeof createBlankCache>): PdfSigningService['layout'] {
   return async ({ id, pages, includeRules, lineOffset }) => {
     const file = await requireFile(read, id);
-    return blanks.remember(id, value(await api.layout({ bytes: file.bytes, pages, includeRules, lineOffset, forSigning: includeRules !== false })), pdfLinePageSize);
+    const readLayout: ReadLayout = async (pages, lineOffset) =>
+      value(await api.layout({ bytes: file.bytes, pages, includeRules, lineOffset, forSigning: includeRules !== false }));
+    return blanks.remember(id, await lineWindow(readLayout, pages, lineOffset));
   };
 }
 

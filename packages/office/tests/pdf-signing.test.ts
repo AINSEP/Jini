@@ -636,3 +636,31 @@ test('an unassigned date box is fillable beside another signer, with or without 
     expect(planSigningBatch(draft, appearance, { values: [{ fieldId: 'open', value: '2026-12-22' }] }, at).updates.size).toBe(1);
   }
 });
+
+test('find text reaches every blank across pages', async () => {
+  const pdf = await PDFDocument.create();
+  for (let pageIndex = 0; pageIndex < 12; pageIndex++) {
+    const page = pdf.addPage([600, 800]);
+    for (let index = 0; index < 30; index++) {
+      page.drawRectangle({ x: 20 + (index % 10) * 40, y: 40 + Math.floor(index / 10) * 40, width: 12, height: 12, borderColor: rgb(0, 0, 0), borderWidth: 1 });
+    }
+  }
+  const { db, run } = await fixture({ pdfBytes: await pdf.save() });
+  try {
+    type Found = { matchCount: number; nextLineOffset?: number; matches: { page: number; blankId?: string; source: string; reason?: string }[] };
+    const find = async (lineOffset?: number) => (await run('pdf.find_text', { id, includeSummary: true, lineOffset })).output as Found;
+    const first = await find();
+    expect(first).toMatchObject({ matchCount: 360, nextLineOffset: 200 });
+    expect(first.matches.find(({ source }) => source === 'lines-skipped')?.reason).toContain('160 more blank lines were left out');
+    const second = await find(first.nextLineOffset);
+    expect(second.matchCount).toBe(360);
+    expect(second).not.toHaveProperty('nextLineOffset');
+    const ids = [...first.matches, ...second.matches].flatMap(({ blankId }) => blankId ? [blankId] : []);
+    expect(ids).toHaveLength(360);
+    expect(new Set(ids).size).toBe(360);
+    // Every returned ID can be used, including those on the page the window split and the pages after it.
+    const placements = [second.matches[0]!, second.matches.at(-1)!].map(({ blankId }) => ({ blankId, kind: 'checkbox', value: true }));
+    const filled = await run('pdf.fill_fields', { id, revision: 0, placements });
+    expect(filled.output).toMatchObject({ fields: [{ page: 7, completed: true }, { page: 12, completed: true }] });
+  } finally { db.close(); }
+});
