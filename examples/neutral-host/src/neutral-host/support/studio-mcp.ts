@@ -25,7 +25,7 @@ class StudioInputError extends Error { constructor(message: string, readonly fie
 /** The host's own credential policy and settings wording around the real vault service. */
 export const studioStorePorts: HostedMcpStorePorts = {
   vault: {
-    createMemoryRepo: () => new InMemoryVaultRepo(),
+    createMemoryRepo: () => new InMemoryVaultRepo({}),
     createService: deps => new SecretsVaultService(deps),
   },
   vaultErrors: { create: ({ code }) => new Error(`studio vault: ${code}`) },
@@ -112,7 +112,7 @@ export function createStudioMcp(required: { readonly counters: CostCounters }) {
     signInLink: ({ serverId, callbackUrl }) => `${STUDIO_ORIGIN}/studio/link/${encodeURIComponent(serverId)}?back=${encodeURIComponent(callbackUrl)}`,
     registrationIdentity: { softwareId: 'studio-agent', clientName: record => `Studio ${record.label ?? record.serverId}`, sharedClientName: 'Studio' },
     oauthMessages: defaultOAuthMessages,
-    discoveryPolicy: ({ guard: urlGuard }) => createIssuerBoundDiscoveryPolicy({ guard: urlGuard }),
+    discoveryPolicy: ({ guard: urlGuard }) => createIssuerBoundDiscoveryPolicy({}, { guard: urlGuard }),
     withCopy: async ({ call }) => call(),
     copy: {
       actions: { noProvider: 'Pick a provider.', noClientId: 'Add a client id.', chooseGrant: 'Choose a sign-in method.',

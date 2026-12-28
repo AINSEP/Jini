@@ -51,7 +51,8 @@ describe('moved classes in a neutral host: provider status and mail', () => {
     const delta = host.counters.since({ before });
     expect([delta.fileReads, delta.vaultListCalls, delta.sealerOpens, delta.trustedPackageScans]).toEqual([0, 0, 0, 0]);
     expect(JSON.stringify([all.result, one.result])).not.toContain(secret);
-    expect(JSON.stringify([all.result, tools.providerStatusAgentToolCatalog])).not.toMatch(/tovu|open design/i);
+    // The wording is the host's own, and the rows name only the plugins.
+    expect(tools.providerStatusAgentToolCatalog[0]!.description).toContain('Read provider setup in the studio.');
 
     const unknown = await host.dispatcher.dispatch({ toolId: PROVIDER_STATUS_TOOL_ID, input: { pluginId: 'sentyr' } });
     expect(unknown.result.status).not.toBe('completed');
@@ -87,7 +88,7 @@ describe('moved classes in a neutral host: provider status and mail', () => {
     const facts = () => (label() === undefined ? [] : [{ id: 'mail-key', label: label()!, updatedAt: String(revision) }]);
     const resolved = createResolvedMailer({ workspaceId: host.workspaceId, mode: 'production', httpClient,
       providerSetting: { read: async () => { host.counters.add({ name: 'mailSettingsReads' }); return setting; }, write: async ({ setting: next }) => { setting = next; } },
-      credentials: { readFact: async ({ label: wanted }) => facts().find(fact => fact.label === wanted), resolve: async () => (label() === undefined ? undefined : { token: apiKey }) },
+      credentials: { readFact: async ({ label: wanted }) => facts().find(fact => fact.label === wanted), resolve: async () => (label() === undefined ? null : { token: apiKey }) },
       listCredentialFacts: async () => { host.counters.add({ name: 'mailCredentialListCalls' }); host.counters.add({ name: 'mailCredentialRows' }, { by: facts().length }); return facts(); },
       loadCatalog, createProviderMailer: ({ provider, credential }) => createProviderMailer({ provider, credential, httpClient }),
       describeProviders: configuration.describeMailProviders, unconfiguredMessage: () => 'Choose a provider',

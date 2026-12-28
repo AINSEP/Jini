@@ -12,7 +12,7 @@ import { mcpUiCards } from '@jini-ai/ui/mcp-ui/cards';
 import {
   agentPluginConnectAgentToolCatalogFor, agentPluginConnectDerivedRiskFor, buildAgentPluginConnectCardWithPorts, createCredentialSaveTools,
   createApplyConnectDefaults, parsePluginCredentialCards, resolveAgentPluginMcpServers, runAgentPluginConnect, saveAgentPluginToken,
-  switchOnSavedTokenConnection, waitAtAgentPluginSignInCardWithPorts, type AgentPluginAccessTokenToolDeps, type AgentPluginConnectDeps,
+  switchOnSavedTokenConnection, waitAtAgentPluginSignInCardWithPorts, type AgentPluginAccessTokenToolDeps, type AgentPluginConnectDeps, type AgentPluginConnectResult,
 } from '@jini-ai/agent-plugins/connect';
 import { createPluginHost, type PluginHostDeps } from '@jini-ai/agent-plugins/connect/plugin-host';
 import { resolveInstalledAgentPlugin } from '@jini-ai/agent-plugins/connect/installed-plugin';
@@ -43,10 +43,12 @@ const federationMessages = {
 const classifyTrust = (server: Parameters<NeutralHost['lifecycle']['classifyAgentPluginMcpServerTrust']>[0]['server']) => host.lifecycle.classifyAgentPluginMcpServerTrust({ server });
 const activationOf = (pluginId: string, enabled: boolean) => host.lifecycle.setAgentPluginActivation({ workspaceRoot: host.workspaceRoot, pluginId, enabled, actor: ADMIN });
 const isOn = async (pluginId: string) => host.lifecycle.isAgentPluginActive({ activations: await host.lifecycle.readAgentPluginActivations({ workspaceRoot: host.workspaceRoot }), pluginId });
-const resolveInstalledPlugin = (pluginId: string) => resolveInstalledAgentPlugin({ workspaceId: host.workspaceId, pluginId, agentPluginLayout: host.layout,
+/** The host's plugin tree as the connect bodies read it: the lifecycle's layout plus its workspaces folder. */
+const layout = () => ({ ...host.layout, workspacesDir: join(host.layout.root, 'ws') });
+const resolveInstalledPlugin = (pluginId: string) => resolveInstalledAgentPlugin({ workspaceId: host.workspaceId, pluginId, agentPluginLayout: layout(),
   parseCredentialCards: parsePluginCredentialCards, lifecycle: host.lifecycle });
 const resolveServers = ({ workspaceId, pluginId }: { workspaceId: string; pluginId: string }) =>
-  resolveAgentPluginMcpServers({ agentPluginLayout: host.layout, lifecycle: host.lifecycle, workspaceId, pluginId });
+  resolveAgentPluginMcpServers({ agentPluginLayout: layout(), lifecycle: host.lifecycle, workspaceId, pluginId });
 const authorize = async () => ({ allowed: true as const, reason: 'studio grant' });
 /** The grant every sign-in (and saved token) makes: only the declared lists, only on the plugin's own row. */
 const applyConnectDefaults = () => createApplyConnectDefaults({
@@ -64,7 +66,8 @@ function registerConnectTool() {
   const deps: AgentPluginConnectDeps<typeof surfaces, never> = {
     workspaceId: host.workspaceId, authorize, isPluginEnabled: isOn, resolveInstalledPlugin,
     credentials: { loadSafe: async () => [] }, mcp: studio.mcp, pollIntervalMs: 5, waitTimeoutMs: 5_000,
-    externalMcpOAuth: { beginConnect: input => studio.signIn.beginConnect(input), isSignInRefusal: () => false },
+    externalMcpOAuth: { isSignInRefusal: () => false, beginConnect: ({ serverId, redirectUri, delivery }) =>
+      studio.signIn.beginConnect({ serverId, ...(redirectUri === undefined ? {} : { redirectUri }), ...(delivery === undefined ? {} : { delivery }) }) },
     host: {
       toolId: CONNECT_TOOL, permissions: PERMISSIONS, entityType: 'studio-plugin', approvalErrorCode: 'STUDIO_ACCESS', actors,
       messages: {
@@ -90,7 +93,7 @@ function registerConnectTool() {
       waitAtSignInCard: (required, optional) => waitAtAgentPluginSignInCardWithPorts({
         ...required, surfaceExchanges: surfaces.surfaceExchanges, cards: mcpUiCards, toolId: CONNECT_TOOL,
         buildCard: spec => buildAgentPluginConnectCardWithPorts({ spec, cards: mcpUiCards, identity: { uriNamespace: 'studio', toolId: CONNECT_TOOL, app: { appName: 'studio-connect', appVersion: '1' } } }),
-        missingEmitterMessage: 'Studio cannot show a card here.', skippedResult: () => ({ status: 'not-connected' as const, reason: 'skipped' }),
+        missingEmitterMessage: 'Studio cannot show a card here.', skippedResult: (): AgentPluginConnectResult => ({ status: 'not-connected', reason: 'skipped' }),
       }, optional),
     },
   };
@@ -244,7 +247,7 @@ describe('moved classes in a neutral host: credential save and connect', () => {
     } };
     const unused = async (): Promise<never> => { throw new Error('not used by provisioning'); };
     const deps: PluginHostDeps<never> = {
-      workspaceId: host.workspaceId, agentPluginLayout: host.layout, clock: studio.clock, namespace: 'another-studio', discoverPlugins: async () => [],
+      workspaceId: host.workspaceId, agentPluginLayout: layout(), clock: studio.clock, namespace: 'another-studio', discoverPlugins: async () => [],
       getActivation: async () => null, installedMcp: host.lifecycle, classifyTrust, declinedAccessActor: actors.connectDeclined, withLock: ({ run }) => run(),
       mcp, mcpPorts: { projections: mcp.projections, classifyError: mcp.classifyError }, warn: message => warnings.push(message),
       grantSignedInDefaults: async ({ pluginId, servers }, options) => { granted.push({ pluginId, servers: Object.keys(servers), skipped: options.skipServerKeys }); return []; },

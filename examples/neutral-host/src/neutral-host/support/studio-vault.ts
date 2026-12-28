@@ -32,7 +32,7 @@ export function createStudioCipher(required: { readonly counters: CostCounters }
 export function createStudioVault(required: { readonly counters: CostCounters }) {
   const { counters } = required;
   const { keyring, sealer } = createStudioCipher({ counters });
-  const repo = new InMemoryVaultRepo();
+  const repo = new InMemoryVaultRepo({});
   let next = 0;
   const vault = new SecretsVaultService({ repo, sealer, keyring, metaParsers: studioMetaParsers, authorize: async () => {},
     now: () => '2031-03-04T05:06:07.000Z', newId: () => `vault-${++next}` });
