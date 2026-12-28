@@ -1,3 +1,4 @@
+import { isNonArrayRecord } from '@jini-ai/core/records';
 import type { McpServerLike, SdkServerOptions } from './adapters/sdk-server.js';
 import type { McpResourceDef } from './resource-protocol.js';
 import type { McpToolDef } from './tool-protocol.js';
@@ -35,6 +36,9 @@ function assertAppResource({ name, uri, resources }: {
 
 /** The client must advertise the actual MIME type it can display. */
 export function clientSupportsMcpApps(server: McpServerLike): boolean {
-  const mimeTypes = server.getClientCapabilities?.()?.extensions?.[MCP_APPS_EXTENSION]?.mimeTypes;
-  return Array.isArray(mimeTypes) && mimeTypes.includes(MCP_APP_HTML);
+  const capability = server.getClientCapabilities?.()?.extensions?.[MCP_APPS_EXTENSION];
+  // The SDK accepts arbitrary extension objects. Narrow the peer's setting before inspecting it.
+  return isNonArrayRecord({ value: capability })
+    && Array.isArray(capability.mimeTypes)
+    && capability.mimeTypes.includes(MCP_APP_HTML);
 }
