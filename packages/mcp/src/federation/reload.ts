@@ -147,7 +147,10 @@ interface FederationReloadState {
 async function runOnePass(state: FederationReloadState): Promise<FederationReloadResult> {
   const { coordDeps, admitted, awaitingGrants, attach } = state;
   const allConnections = await coordDeps.resolveConnections();
-  const { reports: refreshed, removedConnectionIds, replaceConnectionIds } = await refreshFrozenFederationGrants({ registry: coordDeps.registry, connections: allConnections });
+  const { reports: refreshed, removedConnectionIds, replaceConnectionIds, closeFailures } = await refreshFrozenFederationGrants({ registry: coordDeps.registry, connections: allConnections });
+  for (const { connectionId, error } of closeFailures) {
+    coordDeps.logger?.warn({ message: `mcp-federation: '${connectionId}' was dropped but its connection did not close` }, { error });
+  }
   const withdrawals = forgetWithdrawn(state, { allConnections, closedConnectionIds: removedConnectionIds });
   for (const id of replaceConnectionIds) admitted.delete(id);
   const eligibleIds = new Set(admitted);
