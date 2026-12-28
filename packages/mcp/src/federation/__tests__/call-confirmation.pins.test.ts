@@ -65,9 +65,9 @@ describe("buildFederatedCallConfirmSpec argument rows", () => {
     expect(spec.details[2]).toEqual({ label: "missing", value: "undefined", format: "code" });
   });
 
-  test("a short string with a newline renders in code format", () => {
+  test("a short string with a newline renders as open text", () => {
     const spec = buildFederatedCallConfirmSpec({ request: { ...request, arguments: { s: "a\n" } }, messages: defaultFederationMessages, errorCode: "E" });
-    expect(spec.details[2]).toEqual({ label: "s", value: "a\n", format: "code" });
+    expect(spec.details[2]).toEqual({ label: "s", value: "a\n" });
   });
 
   test("a boolean renders inline", () => {
