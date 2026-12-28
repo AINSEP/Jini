@@ -3860,6 +3860,18 @@
     {
       "id": "fd70eb3eddf3",
       "reason": "Host manifests may now supply Zod 3 or Zod 4 schemas. Both call sites carry a replacement comment saying so."
+    },
+    {
+      "id": "16d0b08376cf",
+      "reason": "Reversed by product decision: every agent pick now round-trips through the ledger in a per-agent map, documented on readPicks and mergeSelectedPick."
+    },
+    {
+      "id": "55c6239bb263",
+      "reason": "Reversed by the same change: reasoning picks are stored per agent too, not as one scalar; mergeSelectedPick documents how the scalar and the map combine."
+    },
+    {
+      "id": "4af10d229941",
+      "reason": "Rewritten in place on jsonBodyPolicy: exemptions now cover routes as well as exact paths, which the replacement comment states."
     }
   ]
 }

@@ -307,19 +307,29 @@ function readTarget(input: Input): { id: string; revision: number } | null {
   return id && typeof input.revision === "number" && Number.isSafeInteger(input.revision) ? { id, revision: input.revision } : null;
 }
 
-async function setEnabledHandler({ host, requireHumanConfirm, guard, surfaces }: Tools, { ctx, options }: Call) {
+type Allowed = { actor: RoutineActor } | Record<string, unknown>;
+
+/** The pause/resume card over the row the person is shown. A refusal comes back instead of an actor. */
+async function confirmSetEnabled(
+  { host, requireHumanConfirm, guard, surfaces }: Tools, { ctx, options }: Call,
+  { actor, target, enabled }: { actor: RoutineActor; target: { id: string; revision: number }; enabled: boolean },
+): Promise<Allowed> {
+  const shown = await readShownRow({ host, actor, ...target });
+  if ("error" in shown) return { changed: false, ...shown };
+  const title = enabled ? "Resume routine" : "Pause routine";
+  const answer = await requireHumanConfirm({ ctx, surfaces, spec: { toolId: ROUTINE_SET_ENABLED_TOOL_ID, ...cardFields({ copy: host.copy, title, row: shown.row }) } }, options).catch(noChannelAnswer);
+  return settle({ host, guard }, { ctx, answer, flag: "changed" });
+}
+
+async function setEnabledHandler(tools: Tools, call: Call) {
+  const { host, guard } = tools;
+  const { ctx } = call;
   const checked = await guard(ctx);
   if (refused(checked)) return { changed: false, ...checked };
   const input = ctx.input as Input; const target = readTarget(input);
   if (!target || typeof input.enabled !== "boolean") return { changed: false, error: say(host, "Pass the routine id, enabled and the revision from routine_list.") };
-  let allowed: { actor: RoutineActor } | Record<string, unknown> = checked;
-  if (host.confirm?.setEnabled !== false) {
-    const shown = await readShownRow({ host, actor: checked.actor, ...target });
-    if ("error" in shown) return { changed: false, ...shown };
-    const title = input.enabled ? "Resume routine" : "Pause routine";
-    const answer = await requireHumanConfirm({ ctx, surfaces, spec: { toolId: ROUTINE_SET_ENABLED_TOOL_ID, ...cardFields({ copy: host.copy, title, row: shown.row }) } }, options).catch(noChannelAnswer);
-    allowed = await settle({ host, guard }, { ctx, answer, flag: "changed" });
-  }
+  const allowed: Allowed = host.confirm?.setEnabled === false ? checked
+    : await confirmSetEnabled(tools, call, { actor: checked.actor, target, enabled: input.enabled });
   if (!proceed(allowed)) return allowed;
   try {
     const result = await host.commands.setEnabled({ actor: allowed.actor, id: target.id, enabled: input.enabled }, { expectedRevision: target.revision });

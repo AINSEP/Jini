@@ -28,14 +28,27 @@ function withRememberedPick({ current, incoming, localCli, agents, resolveChatPa
   const model = localCli.modelByAgentId?.[agentId];
   const reasoning = localCli.reasoningByAgentId?.[agentId];
   if (!model && !reasoning) return incoming;
+  if (!namesOnlyAgent({ incoming, agents, resolveChatPaneSelection })) return incoming;
+  return restoredSelection({ incoming, model, reasoning });
+}
+
+function namesOnlyAgent({ incoming, agents, resolveChatPaneSelection }:
+  Pick<Parameters<typeof isSelectionNormalizationEcho>[0], "incoming" | "agents" | "resolveChatPaneSelection">,
+  _options: Record<string, never> = {},
+): boolean {
+  if (!incoming.model && !incoming.reasoning) return true;
   // Compared raw: resolving `incoming` too would turn an unlisted explicit model into the default.
-  const defaults = agents?.length ? resolveChatPaneSelection({ agents, requested: { agentId } }) : undefined;
-  const namesOnlyAgent = (!incoming.model && !incoming.reasoning)
-    || (incoming.model === defaults?.model && incoming.reasoning === defaults?.reasoning);
-  if (!namesOnlyAgent) return incoming;
+  const defaults = agents?.length ? resolveChatPaneSelection({ agents, requested: { agentId: incoming.agentId } }) : undefined;
+  return incoming.model === defaults?.model && incoming.reasoning === defaults?.reasoning;
+}
+
+function restoredSelection(
+  { incoming, model, reasoning }: { incoming: ChatPaneAgentSelection; model: string | undefined; reasoning: string | undefined },
+  _options: Record<string, never> = {},
+): ChatPaneAgentSelection {
   // The default effort belongs to the default model, so it does not travel with a remembered one.
   const restored = { model: model ?? incoming.model, reasoning: reasoning ?? (model ? undefined : incoming.reasoning) };
-  return { agentId, ...(restored.model ? { model: restored.model } : {}), ...(restored.reasoning ? { reasoning: restored.reasoning } : {}) };
+  return { agentId: incoming.agentId, ...(restored.model ? { model: restored.model } : {}), ...(restored.reasoning ? { reasoning: restored.reasoning } : {}) };
 }
 
 /** Serialize ledger writes so a rollback never restores a pick that failed to save. */

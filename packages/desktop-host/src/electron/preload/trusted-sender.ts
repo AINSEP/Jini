@@ -31,17 +31,26 @@ export interface TrustedSenderRequired {
  * @example if (!isTrustedSender({ event, window, isAllowedUrl })) throw new Error(refusal);
  * @complexity O(1) besides one `isAllowedUrl` call.
  */
-export function isTrustedSender({ event, window, isAllowedUrl }: TrustedSenderRequired, _optional: Record<string, never> = {}): boolean {
+export function isTrustedSender(
+  { event, window, isAllowedUrl }: TrustedSenderRequired,
+  { onError }: { onError?: (required: { error: unknown }) => void } = {},
+): boolean {
   try {
-    if (!event || !window || window.isDestroyed?.() === true) return false;
-    const contents = window.webContents;
-    const frame = event.senderFrame;
-    // Both checks: a popup or guest is another sender, and a subframe is another frame.
-    if (event.sender !== contents || !frame || frame !== contents.mainFrame) return false;
-    const url = frame.url;
+    const url = mainFrameUrl({ event, window });
     return typeof url === 'string' && isAllowedUrl({ url }) === true;
-  } catch {
+  } catch (error) {
     // Electron throws from destroyed windows and disposed frames. Neither can be trusted.
+    onError?.({ error });
     return false;
   }
+}
+
+/** The sending frame's URL, only when it is the expected window's own main frame. */
+function mainFrameUrl({ event, window }: Pick<TrustedSenderRequired, 'event' | 'window'>): unknown {
+  if (!event || !window || window.isDestroyed?.() === true) return undefined;
+  const contents = window.webContents;
+  const frame = event.senderFrame;
+  // Both checks: a popup or guest is another sender, and a subframe is another frame.
+  if (event.sender !== contents || !frame || frame !== contents.mainFrame) return undefined;
+  return frame.url;
 }

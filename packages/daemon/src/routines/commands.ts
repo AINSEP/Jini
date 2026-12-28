@@ -189,6 +189,17 @@ function routineCommandContext(required: RoutineCommandsRequired, options: Routi
   return { missing, afterCommit, gate, scopedRoutine, committed };
 }
 
+function creationOwner(
+  { actor, input, tenant }: { actor: RoutineActor; input: RoutineCreateInput; tenant: RoutineCommandsRequired['tenant'] },
+  options: RoutineCommandOptions = {},
+) {
+  return {
+    creatorId: actor.principalId,
+    ...(options.createdByKind === 'agent' || (options.agent && input.job) ? { createdByKind: 'agent' as const } : {}),
+    ...(tenant === undefined ? {} : { tenant }),
+  };
+}
+
 function bindRoutineWrites(required: RoutineCommandsRequired, { gate, scopedRoutine, missing, committed }: ReturnType<typeof routineCommandContext>) {
   const { store, service, target } = required;
   return {
@@ -206,9 +217,7 @@ function bindRoutineWrites(required: RoutineCommandsRequired, { gate, scopedRout
       const legacyFields = pick(fields, ['skillId', 'agentId', 'model', 'context', 'enabled'] as const);
       return committed('create', await store.create(input, {
         ...legacyFields as Pick<RoutineCreateInput, 'skillId' | 'agentId' | 'model' | 'context' | 'enabled'>,
-        creatorId: actor.principalId,
-        ...(options.createdByKind === 'agent' || (options.agent && input.job) ? { createdByKind: 'agent' as const } : {}),
-        ...(required.tenant === undefined ? {} : { tenant: required.tenant }),
+        ...creationOwner({ actor, input, tenant: required.tenant }, options),
       }));
     },
     async update({ actor, id, patch }: ActorAndId & { patch: Patch }, options: RoutineCommandOptions = {}) {
