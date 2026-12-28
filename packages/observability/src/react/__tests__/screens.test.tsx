@@ -207,7 +207,7 @@ describe('the overview', () => {
 
 describe('single calls', () => {
   it('are table rows, slowest first and said to be, with steps opened under their call', async () => {
-    const readTimings = answer([{ ...{ kind: 'http.request', name: '/a', count: 2, failed: 1 }, p50Ms: 1, p90Ms: 1, p95Ms: 1, p99Ms: 1, maxMs: 1, totalMs: 1, lastSeenAt: 1 }]);
+    const readTimings = answer([{ kind: 'http.request', name: '/a', count: 2, failed: 1, p50Ms: 1, p90Ms: 1, p95Ms: 1, p99Ms: 1, maxMs: 1, totalMs: 1, lastSeenAt: 1 }]);
     const call = (at: number, durationMs: number, extra: object = {}) =>
       ({ at, durationMs, outcome: null, failed: false, attributes: {}, traceId: null, ...extra });
     const readExamples = async () => [call(1, 5, { outcome: 'ok', attributes: { region: 'north' } }), call(2, 50, { failed: true, traceId: 't' })];
