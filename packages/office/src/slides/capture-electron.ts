@@ -1,3 +1,4 @@
+import { observed } from '@jini-ai/core/errors/idioms';
 import type { BrowserWindow as Window } from 'electron';
 import { slideSize } from '../slides.js';
 import type { OpenSlideCapture, PrintSlidePdf } from './slide-ports.js';
@@ -103,7 +104,7 @@ export function createElectronSlidePdfCapture(
     let closing: Promise<void> | undefined;
     const close = () => closing ??= page.close();
     // Start closing on cancellation. The final await still reports any native cleanup failure.
-    const abort = () => { void close().catch(() => {}); };
+    const abort = () => { observed({ promise: close() }); };
     signal?.addEventListener('abort', abort, { once: true });
     try {
       // Opening the capture and registering the close listener are separated by an await.

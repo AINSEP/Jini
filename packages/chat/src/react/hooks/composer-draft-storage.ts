@@ -1,6 +1,9 @@
+import { createConsoleLogger } from '@jini-ai/core/primitives';
 import { draftOriginAfterWrite, type ChatMessageOrigin } from '../../core/message-origin.js';
 import { readCachedDraft, readCachedDraftOrigin, readCachedDraftProvenance } from './composer-draft-cache.js';
 import type { UseComposerOptions } from './useComposer.js';
+
+const logger = createConsoleLogger({ prefix: '[composer-draft]' });
 
 export interface ComposerDraftSnapshot {
   readonly draft: string;
@@ -32,7 +35,8 @@ function readTrustedDraft(conversationId: string | null | undefined, storage: Tr
   try {
     const snapshot = storage.read({ conversationId });
     return typeof snapshot?.draft === 'string' ? validatedSnapshot(snapshot) : null;
-  } catch {
+  } catch (error) {
+    logger.warn({ message: 'Could not read the conversation draft.' }, { error });
     // The browser cache can still recover text while the host store is unavailable.
     return null;
   }
@@ -43,7 +47,8 @@ export function writeTrustedDraft(conversationId: string | null | undefined, sto
   try {
     storage.write({ conversationId, value: snapshot.draft.trim() === '' ? null : snapshot });
     return true;
-  } catch {
+  } catch (error) {
+    logger.warn({ message: 'Could not save the conversation draft.' }, { error });
     // Returning false lets the release check keep the current guest and retry the durable write.
     return false;
   }

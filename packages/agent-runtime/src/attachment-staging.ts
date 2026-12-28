@@ -28,7 +28,7 @@ export async function stageCliAttachments({ attachments }: {
       await dispose();
     } catch (cleanupError) {
       // Preserve both errors when a staging failure also leaves files requiring cleanup.
-      throw new AggregateError([error, cleanupError], 'Attachment staging and cleanup failed.');
+      throw new AggregateError([error, cleanupError], 'Attachment staging and cleanup failed.', { cause: error });
     }
     throw error;
   }

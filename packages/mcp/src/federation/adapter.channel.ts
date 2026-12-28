@@ -124,11 +124,10 @@ class McpStdioSession implements McpSessionPort {
     // A reply, timeout or close may already have consumed this request.
     if (!entry) return;
     entry.reject(new McpProtocolError({ message: `mcp-federation: '${method}' was aborted` }));
-    try {
-      this.channel.send({ message: JSON.stringify({ jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId: id } }) });
-    } catch {
-      // A broken transport must never replace the caller's cancellation.
-    }
+    void cleanupMcpTransport({
+      work: () => this.channel.send({ message: JSON.stringify({ jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId: id } }) }),
+      step: "Send request cancellation",
+    });
   }
 
   private settleRejection(id: number, error: Error): void {

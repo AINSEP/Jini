@@ -112,11 +112,17 @@ function writeCaptureReply(
   }, fallback: undefined, step: 'Write desktop capture reply' }, { observe: ({ error }) => failOnce(error) });
 }
 
+function parseCaptureJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    // A parse failure quotes the request body. Treat it as invalid input.
+    return undefined;
+  }
+}
+
 function readCaptureInput({ body }: { body: Buffer }): UrlCaptureRequest {
-  const value: unknown = orFallbackSync({
-    work: () => JSON.parse(body.toString('utf8')) as unknown, fallback: undefined, step: 'Read desktop capture JSON',
-  });
-  return readUrlCaptureRequest({ value });
+  return readUrlCaptureRequest({ value: parseCaptureJson(body.toString('utf8')) });
 }
 
 function readPdfInput(value: unknown): { html: string } {
@@ -132,10 +138,7 @@ async function capturePdf({ req, renderPdf, signal }: {
   req: IncomingMessage; renderPdf: DesktopPdfCapture; signal: AbortSignal;
 }): Promise<CaptureReply> {
   const body = await readBody({ stream: req, limit: PDF_MAX_BYTES });
-  const value: unknown = orFallbackSync({
-    work: () => JSON.parse(body.toString('utf8')) as unknown, fallback: undefined, step: 'Read desktop PDF capture JSON',
-  });
-  const pdf = await renderPdf(readPdfInput(value), { signal });
+  const pdf = await renderPdf(readPdfInput(parseCaptureJson(body.toString('utf8'))), { signal });
   // Bound what crosses the process boundary and reject failed native prints with no output.
   if (pdf.byteLength === 0 || pdf.byteLength > PDF_MAX_BYTES) {
     throw new RenderServiceError({ code: LOAD_FAILED, message: 'invalid PDF capture output size' });
