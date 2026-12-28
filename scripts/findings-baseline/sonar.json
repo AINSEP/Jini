@@ -1242,6 +1242,7 @@
  "sonarjs/regex-complexity packages/devops/src/static-export/site/public-origin-policy.ts": 1,
  "sonarjs/regex-complexity packages/file-processor/src/read/docx-html.ts": 1,
  "sonarjs/regex-complexity packages/file-processor/src/read/pdf-signature-lines.ts": 1,
+ "sonarjs/regex-complexity packages/mcp/src/federation/approvals/argument-code.ts": 1,
  "sonarjs/regex-complexity packages/observability/src/core/secrets-only.ts": 2,
  "sonarjs/regex-complexity packages/observability/src/redaction.ts": 1,
  "sonarjs/regex-complexity packages/observability/src/redaction/page-message.ts": 2,
