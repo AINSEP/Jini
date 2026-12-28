@@ -53,7 +53,7 @@ function markElement({ style }: HTMLElement): () => void {
 }
 
 /** Draw a temporary outline on an already resolved target, without scrolling. */
-export function markDomTarget({ element, durationMs }: { element: HTMLElement; durationMs: number }): void {
+function markDomTarget({ element, durationMs }: { element: HTMLElement; durationMs: number }): void {
   const active = highlights.get(element);
   if (active !== undefined) {
     clearTimeout(active.timer);
@@ -67,6 +67,12 @@ export function markDomTarget({ element, durationMs }: { element: HTMLElement; d
     highlights.delete(element);
   }, durationMs);
   highlights.set(element, { timer, restore });
+}
+
+export function activateAgentControl({ control }: { control: HTMLElement }, _optional: Record<string, never> = {}): void {
+  control.click();
+  // Navigation and rerenders can remove the target before it can be outlined.
+  if (control.isConnected) markDomTarget({ element: control, durationMs: 1200 });
 }
 
 export function createDomVisualOperations(
