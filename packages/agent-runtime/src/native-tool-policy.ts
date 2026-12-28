@@ -121,5 +121,42 @@ function planConsent({ host, keys }: { host: RunPlanHost; keys: RunConsentKey[] 
   return { verdict: 'ASK', keys, ...(host.isolationBlocked ? { why: 'isolation_blocked' as const } : {}) };
 }
 
+const READ_ONLY_LAUNCH_POLICY = Object.freeze({
+  nativeToolAccess: false,
+  permissionMode: 'restricted',
+  cliParity: false,
+  nativeCapabilities: Object.freeze({
+    shell: false,
+    fileWrite: false,
+    subagents: false,
+    workflows: false,
+    userMcp: false,
+    userSettings: false,
+  }),
+} as const satisfies NativeToolPolicyInput);
+
+export type ReadOnlyLaunchCheck =
+  | { readonly supported: true; readonly policy: typeof READ_ONLY_LAUNCH_POLICY }
+  | { readonly supported: false; readonly reason: 'full_cli_access_required' | 'scoped_bridge_unavailable' }
+  | { readonly supported: false; readonly reason: 'launch_unavailable'; readonly plan: Exclude<RunPlan, { verdict: 'RUN' }> };
+
+/** Preflight for a launch that blocks native writes and keeps host-scoped tools available.
+ * Use the returned policy for launch. The host still supplies and authorizes the bridge,
+ * and the executor validates and stages isolation before it starts the runtime.
+ */
+export function checkReadOnlyLaunch({ def, host = {} }: {
+  def: PlanningDef & { fullCliAccessOnly?: boolean };
+  host?: RunPlanHost;
+}, _optional: Record<string, never> = {}): ReadOnlyLaunchCheck {
+  // A full-access requirement vetoes even a runtime that advertises individual capabilities.
+  if (def.fullCliAccessOnly) return { supported: false, reason: 'full_cli_access_required' };
+  const plan = planRun({ def, host, policy: READ_ONLY_LAUNCH_POLICY });
+  // An approval to relax this policy would defeat the requested read-only launch.
+  if (plan.verdict !== 'RUN') return { supported: false, reason: 'launch_unavailable', plan };
+  // Personal servers can expose write tools outside the host's scoped tool policy.
+  if (!plan.bridged || plan.loadsOwn) return { supported: false, reason: 'scoped_bridge_unavailable' };
+  return { supported: true, policy: READ_ONLY_LAUNCH_POLICY };
+}
+
 export { createMcpOnlyToolPolicy, LOCAL_HOST_DEFAULT_PERMISSIONS, resolveNativeToolPolicy } from './core/native-tool-presets.js';
 export * from './native-delete-policy.js';
