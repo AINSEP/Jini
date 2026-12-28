@@ -1,7 +1,7 @@
 import { ClientFacingError, defineJsonRoute, ok, routeReply, type RouteReply } from "@jini-ai/core/contracts/server";
 import { rejectClientFacing } from "../../../core/client-facing-refusal.js";
 import { PostNotFoundError } from "@jini-ai/cms/posts/post";
-import { listPostDocumentRevisions } from "../../../posts/post-update.js";
+import type { listPostDocumentRevisions } from "../../../posts/post-update.js";
 
 import type { OutwardErrorMessage } from "../../http/outward-error-message.js";
 import { authorizePostRead, type PostRoutePrincipal } from "./shared.js";
@@ -43,9 +43,9 @@ export const postGetRoute = defineJsonRoute<{ idOrSlug: string }, { post: object
   },
 });
 
-interface PostDocumentHistoryRouteDeps {
+export interface PostDocumentHistoryRouteDeps {
   workspaceId: string;
-  repo: Parameters<typeof listPostDocumentRevisions>[0]["repo"];
+  listDocumentRevisions(input: Omit<Parameters<typeof listPostDocumentRevisions>[0], "repo">): ReturnType<typeof listPostDocumentRevisions>;
 }
 
 type PostDocumentHistoryOutput = { revisions: Awaited<ReturnType<typeof listPostDocumentRevisions>> };
@@ -63,12 +63,12 @@ export const postDocumentHistoryRoute = defineJsonRoute<
     await authorize({ permission: "content.read", entityType: "post" }, { entityId: input.postId });
     await authorize({ permission: "content.write", entityType: "post" }, { entityId: input.postId });
     try {
-      const revisions = await listPostDocumentRevisions({ repo: deps.repo, workspaceId: deps.workspaceId, id: input.postId });
+      const revisions = await deps.listDocumentRevisions({ workspaceId: deps.workspaceId, id: input.postId });
       return ok({ value: routeReply({ status: 200, body: { revisions }, headers: { "Cache-Control": "private, no-store" } }) });
     } catch (error) {
       // A missing or unavailable document has the same response as other post reads.
       if (!(error instanceof PostNotFoundError)) throw error;
-      rejectClientFacing({ status: 404, refusal: new ClientFacingError({
+      return rejectClientFacing({ status: 404, refusal: new ClientFacingError({
         apiError: { code: UNCODED_POST_NOT_FOUND, message: "Document was not found" },
       }) }, { includeCode: false });
     }

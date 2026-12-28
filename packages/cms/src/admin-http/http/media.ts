@@ -2,7 +2,7 @@ import type { AdminMediaDto, AdminMediaListEnvelope } from "@jini-ai/core/contra
 
 import { documentContentType, documentDisplayFilename } from "../../media/document-types.js";
 import type { MediaRecord } from "../../media/types.js";
-import { readMediaFocalPoint } from "../../media/focal-point.js";
+import { readMediaFocalPoint } from "../../core/value-readers.js";
 import { safeMediaProvenance } from "../../media/provenance.js";
 
 /**
