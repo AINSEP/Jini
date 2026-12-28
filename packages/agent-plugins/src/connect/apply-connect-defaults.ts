@@ -1,3 +1,4 @@
+import { isSameEndpointUrl } from "./endpoint-url.js";
 import { ToolInputError } from '@jini-ai/core';
 import type { AgentPluginMcpAccessSnapshot, AgentPluginMcpRecord, AgentPluginMcpProjectionPorts } from './ports.js';
 /**
@@ -152,7 +153,7 @@ function assertApprovedSource({ approved, grant, current, url, expected }: {
   const sameGrant = JSON.stringify(approved.grant) === JSON.stringify(grant);
   const sameNewSource = approved.expected !== null || JSON.stringify(approved.current) === JSON.stringify(current);
   const sameExistingSource = approved.expected === null || JSON.stringify(approved.expected) === JSON.stringify(expected);
-  if (!sameGrant || !sameNewSource || !sameExistingSource || approved.url !== url) throw new ToolInputError({ message: 'The plugin declaration or access changed after approval. Request the access change again. Nothing was granted.' });
+  if (!sameGrant || !sameNewSource || !sameExistingSource || !isSameEndpointUrl({ stored: url, declared: approved.url })) throw new ToolInputError({ message: 'The plugin declaration or access changed after approval. Request the access change again. Nothing was granted.' });
 }
 
 

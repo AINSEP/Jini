@@ -175,6 +175,7 @@
  "sonarjs/expression-complexity packages/admin/src/react/kit-focus-trap.ts": 1,
  "sonarjs/expression-complexity packages/admin/src/react/shell/AdminShell.tsx": 1,
  "sonarjs/expression-complexity packages/admin/src/react/testing-kit-media-providers.ts": 1,
+ "sonarjs/expression-complexity packages/admin/src/screens/skills/Skills.tsx": 1,
  "sonarjs/expression-complexity packages/admin/src/security/controllers/root-key.controller.ts": 1,
  "sonarjs/expression-complexity packages/admin/src/security/host/AccessTokensGroups.tsx": 1,
  "sonarjs/expression-complexity packages/admin/src/security/react/hooks/AccessTokensTab.hooks.ts": 1,

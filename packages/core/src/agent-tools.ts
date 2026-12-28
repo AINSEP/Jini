@@ -90,6 +90,8 @@ export interface ToolActionGate {
 
 /** Payment terms and accounting callbacks for the authorized tool implementation. */
 export interface ToolSpendAuthorization {
+  /** Set for a `spendApprovalConfirms` tool when a person just approved this payment on a card. */
+  readonly approvedByPerson?: true;
   readonly quote?: ToolSpendQuote;
   settle(amountMicros: number): Promise<void>;
   release(): Promise<void>;

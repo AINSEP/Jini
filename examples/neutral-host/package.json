@@ -23,6 +23,7 @@
     "@jini-ai/platform": "workspace:*",
     "@jini-ai/plugins": "workspace:*",
     "@jini-ai/search": "workspace:*",
+    "@jini-ai/ui": "workspace:*",
     "@jini-ai/user-management": "workspace:*",
     "@types/node": "^24.0.0",
     "typescript": "^5.6.0",

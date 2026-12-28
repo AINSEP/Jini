@@ -4,6 +4,11 @@
  * class turns its `.todo` into a check here, through the test dispatcher, with the moved tool itself
  * (never a stand-in fixture). The cost counters are read across complete calls, before and after.
  */
+/*
+ * This file holds the harness, the dispatcher and the plugin host tools. The other moved classes are
+ * beside it by topic: `agent-plugins.moved`, `connect.moved`, `api-connections.moved` and
+ * `hosted-mcp.moved` (each `*.test.ts`).
+ */
 import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -301,20 +306,4 @@ describe('moved classes in a neutral host', () => {
     const skill = await host.dispatcher.dispatch({ toolId: toolIdOf('site-import'), input: {} });
     expect((skill.result.output as { guidance: string }).guidance).toContain('Keep slugs.');
   });
-  it.todo('provider status: reports configured providers with no product names');
-  // @jini-ai/agent-plugins/lifecycle/mail
-  it.todo('mail: loads adapters, selects a provider and sends through the host mailer');
-  // @jini-ai/server/agent-plugin-host
-  it.todo('credential save: saves a key through the host card, never echoing it');
-  it.todo('connect: connects a plugin through one card');
-  it.todo('access token: issues a token for a connected plugin, with one credential open per lookup');
-  it.todo('provisioning: provisions what a plugin declares, through the host ports');
-  it.todo('API connection host: calls a declared API connection with the saved credential');
-  it.todo('connect orchestration: completes an exchange started by a card');
-  it.todo('executable-tool host: runs p_<plugin>__<tool> with the plugin\'s own disclosure and approval');
-  // @jini-ai/server/hosted-mcp
-  it.todo('MCP store: lists servers, opening each envelope as counted');
-  it.todo('MCP sign-in: completes an OAuth exchange for a hosted MCP server');
-  it.todo('revocation: revokes a hosted MCP grant and forgets its credential');
-  it.todo('vault: plugin-state writes list the workspace vault as counted');
 });
