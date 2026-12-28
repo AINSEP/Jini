@@ -31,11 +31,11 @@ export function widgetsLibraryColumns(
     t: Translate; widgetTypes: readonly WidgetTypeOption[]; statusLabel: WidgetsTranslate | undefined;
     rowHandleById: ReadonlyMap<string, string>; requestTrash: (widget: AdminWidget) => void;
     /** Every listed widget, so rows sharing a title get distinct button names. */
-    rows: readonly AdminWidget[];
+    rows?: readonly AdminWidget[];
   },
   _optional: Record<string, never> = {},
 ): DataTableColumn<AdminWidget>[] {
-  const rowNames = distinctRowNames({ rows, id: widget => widget.id, name: widget => widget.title });
+  const rowNames = distinctRowNames({ rows: rows ?? [], id: widget => widget.id, name: widget => widget.title });
   return [
     widgetTitleColumn({ t, rowHandleById }),
     {
@@ -65,7 +65,7 @@ export function widgetsLibraryColumns(
       cell: (widget) => (
         <button
           onClick={() => requestTrash(widget)}
-          aria-label={`${t("Trash")}: ${rowNames.get(widget.id)}`}
+          aria-label={`${t("Trash")}: ${rowNames.get(widget.id) ?? widget.title}`}
           {...agentHandle({ handle: `${rowHandleById.get(widget.id)}-trash` }, {
             role: "button",
             label: `Move "${widget.title}" to trash`,

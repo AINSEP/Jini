@@ -38,7 +38,7 @@ export function queueColumns(props: {
   onRequestPurge: (comment: AdminComment) => void;
   handleForRow: (commentId: string) => string;
   /** The author name each row's menu uses, numbered when one author has several comments. */
-  nameForRow: (commentId: string) => string;
+  nameForRow?: (commentId: string) => string;
   /** IANA zone the Created column renders in; resolved by the browser-side hook, never inside core. */
   viewerTimeZone: string;
 }, _optional: Record<string, never> = {}): DataTableColumn<AdminComment>[] {
@@ -56,7 +56,7 @@ export function queueColumns(props: {
       key: "actions",
       header: props.t("More"),
       cell: (comment) => createElement(QueueActionsCell, {
-        comment, rowName: props.nameForRow(comment.id), agentHandleBase: props.handleForRow(comment.id), permissions: props.permissions,
+        comment, rowName: props.nameForRow?.(comment.id), agentHandleBase: props.handleForRow(comment.id), permissions: props.permissions,
         status: props.status, rowState: props.stateFor(comment.id), t: props.t,
         onModerate: props.onModerate, onRequestPurge: props.onRequestPurge,
       }),

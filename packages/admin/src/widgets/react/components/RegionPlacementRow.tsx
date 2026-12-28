@@ -5,14 +5,15 @@ import { widgetTypeLabel } from "../../rules.js";
 
 /** One placement of a region: reference state, enable toggle and the move / remove controls. */
 export function RegionPlacementRow(
-  { placement, rowName, handle, widgetTypes, t, toggleEnabled, moveUp, moveDown, remove }: {
+  { placement, rowName: distinctName, handle, widgetTypes, t, toggleEnabled, moveUp, moveDown, remove }: {
     placement: AdminWidgetPlacement;
     /** The widget's title, numbered when another placement shares it; names this row's controls. */
-    rowName: string; handle: string | undefined; widgetTypes: readonly WidgetTypeOption[]; t: Translate;
+    rowName?: string; handle: string | undefined; widgetTypes: readonly WidgetTypeOption[]; t: Translate;
     toggleEnabled: (placementId: string) => void; moveUp: () => void; moveDown: () => void; remove: (placementId: string) => void;
   },
   _optional: Record<string, never> = {},
 ) {
+  const rowName = distinctName ?? placement.widgetTitle ?? t("Untitled");
   return (
   <div className="menu-item-row">
     <div className="menu-item-fields">

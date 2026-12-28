@@ -44,12 +44,12 @@ function MediaCardMetadata(props: { useMediaCardMetadataHook: typeof useMediaCar
  * loaded shape feeds two places: how the picture fits, and the "1440×900 · 0:38" part of the card's
  * second info row (owner design, 2026-11-01 — they were badges on the picture).
  */
-export function MediaCard({ item, rowName, showTrashCountdown, handle, onExpand, menu, selection, t, useMediaPreviewHook, useMediaCardMetadataHook, kit, deps }: {
+export function MediaCard({ item, rowName = item.title, showTrashCountdown, handle, onExpand, menu, selection, t, useMediaPreviewHook, useMediaCardMetadataHook, kit, deps }: {
   selection?: { checked: boolean; pending: boolean; toggle: () => void };
   useMediaPreviewHook: MediaProps["hooks"]["useMediaPreviewHook"]; useMediaCardMetadataHook: typeof useMediaCardMetadata;
   item: MediaGridPage["media"][number];
   /** The title, numbered when another listed asset shares it; names this card's buttons. */
-  rowName: string; showTrashCountdown: boolean; handle: string | undefined; onExpand: () => void; menu: MediaCardMenuProps; t: (key: string) => string;
+  rowName?: string; showTrashCountdown: boolean; handle: string | undefined; onExpand: () => void; menu: MediaCardMenuProps; t: (key: string) => string;
 } & Pick<MediaProps, "kit" | "deps">, _optional = {}) {
   const { RowMenu, ServerLabel, ChromePlaybackNote } = kit;
   const { mediaTranslate } = deps;
