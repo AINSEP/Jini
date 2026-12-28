@@ -3,8 +3,10 @@
 Keep the existing sandboxed renderer as the compatibility baseline while
 evaluating the standard extension. The shared engine already handles
 `resources/read` for registered resources and teardown requests from mounted
-views. Verify those paths alongside the new wire behavior when changing the
-renderer.
+views. A server tool can associate an MCP Apps HTML resource by declaring
+`uiResourceUri`. The server advertises the extension when it hosts these
+resources and includes the tool metadata for clients that advertise the
+matching media type.
 
 1. Record the client and server SDK versions and negotiate
    `io.modelcontextprotocol/ui` during initialization in both directions.
