@@ -327,6 +327,50 @@
         ],
         "additionalProperties": false
       }
+    },
+    {
+      "name": "compare_sitemap_topology",
+      "purpose": "Flag substantial URL path overlap between two domain sitemap snapshots.",
+      "description": "Compare parsed sitemap URL lists from different domains. Ignores query strings, fragments, root paths, trailing slashes, and duplicate paths. Defaults to at least 10 shared paths and 80 percent reference coverage. A match is a review signal. Provide referenceUrls, comparisonUrls, and optional thresholds. No external requests.",
+      "effect": "read",
+      "module": "sitemap-topology.mjs",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "referenceUrls",
+          "comparisonUrls"
+        ],
+        "properties": {
+          "referenceUrls": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 50000,
+            "items": {
+              "type": "string",
+              "maxLength": 2048
+            }
+          },
+          "comparisonUrls": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 50000,
+            "items": {
+              "type": "string",
+              "maxLength": 2048
+            }
+          },
+          "minSharedPaths": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "minReferenceCoverage": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          }
+        }
+      }
     }
   ]
 }
