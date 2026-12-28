@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import * as sortable from '../index.js';
 import { useSortableNav } from '../react/context.js';
 import { SortableGroup, SortableGroups, SortableItem } from '../react/index.js';
+import { stubPointerEvent } from './pointer-event.js';
 
 it('reports the keyboard move as a reusable command without replacing host row content', () => {
   const onOrderChange = vi.fn();
@@ -112,24 +113,10 @@ it('ignores a command for a stale row but propagates an unexpected application e
 });
 
 
-const mousePointer = { pointerId: 1, pointerType: 'mouse', isPrimary: true };
+// A real browser reports the held button on every move of a mouse drag.
+const mousePointer = { pointerId: 1, pointerType: 'mouse', isPrimary: true, buttons: 1 };
 
-beforeEach(() => {
-  if (typeof PointerEvent !== 'undefined') return;
-  // Older DOM test environments lack PointerEvent; retain the fields the sensor reads.
-  vi.stubGlobal('PointerEvent', class extends MouseEvent {
-    readonly pointerType: string;
-    readonly pointerId: number;
-    readonly isPrimary: boolean;
-
-    constructor(type: string, init: PointerEventInit = {}) {
-      super(type, init);
-      this.pointerType = init.pointerType ?? '';
-      this.pointerId = init.pointerId ?? 0;
-      this.isPrimary = init.isPrimary ?? false;
-    }
-  });
-});
+beforeEach(stubPointerEvent);
 afterEach(() => vi.unstubAllGlobals());
 
 function sortableRect(this: HTMLElement): DOMRect {

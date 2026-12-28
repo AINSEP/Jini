@@ -190,6 +190,7 @@ export function mapPublishOutcomeToToolResult(
   const state = !outcome.ok ? "failure" : outcome.ok === "partial" ? "partial" : "success";
   const messages = !outcome.ok ? [outcome.message] : [
     outcome.ok === "partial" ? outcome.message : `Published live at ${outcome.url}.`, outcome.consentWarning, outcome.formsWarning?.message,
+    ...(outcome.warnings ?? []).map(warning => warning.message),
   ];
   const message = messages.concat(outcome.notes ?? []).filter(Boolean).join(" ");
   return {
@@ -218,10 +219,14 @@ function publishOutcomeFields(outcome: StaticPublishOutcome) {
     ...(outcome.providerMetadata ? { providerMetadata: outcome.providerMetadata } : {}),
     ...(outcome.deploymentId !== undefined ? { deploymentId: outcome.deploymentId } : {}),
     ...(outcome.basePath !== undefined ? { basePath: outcome.basePath } : {}),
-    ...(outcome.consentWarning ? { consentWarning: outcome.consentWarning } : {}),
-    ...(outcome.formsWarning ? { formsWarning: outcome.formsWarning } : {}),
+    ...publishWarningFields(outcome),
     ...(outcome.ok === "partial" ? { reachable: false, message: outcome.message } : { reachable: true }),
   };
+}
+
+/** The warnings an accepted publish carries; each is omitted when there is none. */
+function publishWarningFields({ consentWarning, formsWarning, warnings }: Extract<StaticPublishOutcome, { ok: true | "partial" }>) {
+  return { ...(consentWarning ? { consentWarning } : {}), ...(formsWarning ? { formsWarning } : {}), ...(warnings?.length ? { warnings } : {}) };
 }
 
 /** All blocked assistant publishes report the same event and product source. */
