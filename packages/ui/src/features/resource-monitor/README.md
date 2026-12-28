@@ -11,6 +11,9 @@ Mount `ResourceMonitorDialog` to show the table in a labelled modal. Pass
 when there are no groups. They are wrapped in `jini-resource-monitor__total` and
 `jini-resource-monitor__notes`.
 
+`title` (string, optional) replaces the built-in heading and accessible name. `dataAttributes`
+(`data-*` keys only) goes on the `<dialog>` element.
+
 ## Wiring
 
 - **Needs injected:**
