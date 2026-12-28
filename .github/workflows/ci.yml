@@ -119,6 +119,30 @@ jobs:
           done < <(jq -r '.[]' <<< "$PACKAGES")
           exit "$failed"
 
+      # Existing thresholds, for the packages this change edits. A package listed in the JSON file was
+      # already under its threshold when this gate arrived: it reports without failing until it passes.
+      - name: Coverage thresholds (changed packages)
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        env:
+          CHANGED: ${{ toJSON(matrix.changed) }}
+        shell: bash
+        run: |
+          failed=0
+          while IFS= read -r dir; do
+            jq -e '.scripts["test:coverage"]' "$dir/package.json" > /dev/null || continue
+            echo "::group::$dir"
+            if ! pnpm --dir "$dir" run test:coverage < /dev/null; then
+              if jq -e --arg dir "$dir" '.packages | index($dir)' scripts/coverage-below-threshold.json > /dev/null; then
+                echo "::warning::$dir was already under its coverage threshold; not failing on it"
+              else
+                failed=1
+                echo "::error::Coverage failed: $dir"
+              fi
+            fi
+            echo "::endgroup::"
+          done < <(jq -r '.[]' <<< "$CHANGED")
+          exit "$failed"
+
   quality-gates:
     if: (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
     runs-on: ubuntu-latest
