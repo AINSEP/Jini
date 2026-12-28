@@ -1,15 +1,16 @@
 import { definePack } from '@jini-ai/core';
 import { createCodeModeRegistration, type CodeModeOptions } from '@jini-ai/daemon';
-import type { JiniFeature } from './feature.js';
-import { configuredFeature, requireOptions } from './feature-options.js';
+import { defineJiniFeature, type JiniFeature } from './feature.js';
 
-export function codeModeFeature(options: CodeModeOptions | undefined): JiniFeature {
-  return configuredFeature(options, {
-    id: 'codeMode', provides: ['tool:delegated'], requires: ['delegatedToolCalls'],
+export function codeModeFeatures(options: CodeModeOptions | undefined): readonly JiniFeature[] {
+  // Profiles can activate every permitted feature. An unconfigured script tool has no runnable pack.
+  if (!options) return [];
+  return [defineJiniFeature({
+    id: 'codeMode', provides: ['tool:delegated'], requires: ['delegatedToolCalls'], defaultOn: true,
     compose: () => ({
       pack: definePack({ name: 'assistant.code', deps: [], services: () => ({}) }, {
-        tools: () => [createCodeModeRegistration(requireOptions(options, 'codeMode', 'featureOptions.codeMode'))],
+        tools: () => [createCodeModeRegistration(options)],
       }),
     }),
-  });
+  })];
 }

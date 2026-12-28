@@ -49,7 +49,7 @@ import { packageVersion } from './route-host.js';
 import { defineJiniFeature, type FeatureBuildContext, type JiniFeature } from './feature.js';
 import type { DetectedAgent } from '@jini-ai/agent-runtime';
 import { createAgentScan, projectDetectedAgent } from './builtin-agent-summary.js';
-import { codeModeFeature } from './builtin-code-mode.js';
+import { codeModeFeatures } from './builtin-code-mode.js';
 import { configuredFeature, requireOptions } from './feature-options.js';
 export { projectDetectedAgent };
 
@@ -584,7 +584,7 @@ export function createBuiltInFeatures(options: BuiltInFeatureOptions = {}): read
     daemonDbFeature,
     toolCatalogFeature,
     delegatedToolCallsFeature,
-    codeModeFeature(options.codeMode),
+    ...codeModeFeatures(options.codeMode),
     connectorsFeature,
     researchFeature,
     remoteRunEventsFeature,
