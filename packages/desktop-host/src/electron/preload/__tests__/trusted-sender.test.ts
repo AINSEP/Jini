@@ -66,6 +66,14 @@ describe("isTrustedSender", () => {
     expect(predicate).not.toHaveBeenCalled();
   });
 
+  it("hands the host what a failed check threw", () => {
+    const { window, event } = setup();
+    const failure = new Error("bad URL");
+    const observe = vi.fn();
+    expect(isTrustedSender({ event, window, isAllowedUrl: () => { throw failure; } }, { observe })).toBe(false);
+    expect(observe).toHaveBeenCalledExactlyOnceWith({ error: failure, step: "check an IPC sender" });
+  });
+
   it("refuses when the URL check throws or answers anything but true", () => {
     const { window, event } = setup();
     expect(isTrustedSender({ event, window, isAllowedUrl: () => { throw new Error("bad URL"); } })).toBe(false);
