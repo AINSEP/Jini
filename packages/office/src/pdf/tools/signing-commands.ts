@@ -9,6 +9,7 @@ import { addAgentField, addSigningFields, editAgentField, finishSigning, setSign
 import { canUseAppearance, eligibleSavedMarks, isMark, localSigningDate, signingReviewRows } from '../signing/signing-fields.js';
 import { pdfFileInput } from './schemas.js';
 import { requireReadyToFinish } from '../core/pdf-signing-service.js';
+import { isSignedFrom } from '../signing/signing-shared.js';
 import { requirePdfEntry } from '../core/pdf-library.js';
 import { resolveBlank } from './signing-placements.js';
 import { publicDraft, registerSigningBatchCommands } from './signing-batch-commands.js';
@@ -174,14 +175,20 @@ function registerFinishSigning({ registry, signing, library, requireAccess }: Pd
     approvalBinding: revisionBinding('1', 'pdf.finish_signing', finishSigning, async ({ id, revision, values }, caller) => {
       await requireAccess(id, caller);
       const { draft } = await signing.state({ id });
-      if (draft.revision !== revision) throw new CommandRefusal('INPUT', 'The signing draft changed. Reload it and try again.');
+      // A repeat of the Finish that signed the draft returns that copy.
+      if (draft.revision !== revision && !isSignedFrom(draft, revision)) throw new CommandRefusal('INPUT', 'The signing draft changed. Reload it and try again.');
       requireReadyToFinish(draft, caller.actor);
       if (values) throw new CommandRefusal('INPUT', 'The user must finish from the viewer to include local form edits.');
       return JSON.stringify([draft.revision, (await requirePdfEntry(library, id)).name]);
     }),
-    approval: async ({ id, includeCertificate }) => ({ title: 'Finish signing', confirmLabel: 'Save signed copy',
-      detail: `Save a signed copy of ${(await requirePdfEntry(library, id)).name} in Office › PDFs.${includeCertificate ? ' Include a signing certificate page.' : ''}`,
-      rows: signingReviewRows((await signing.state({ id })).draft) }),
+    approval: async ({ id, includeCertificate }) => {
+      const { draft } = await signing.state({ id });
+      const { name } = await requirePdfEntry(library, id);
+      return { title: 'Finish signing', confirmLabel: 'Save signed copy',
+        detail: draft.signedCopy ? `The signed copy of ${name} is already saved. Confirming returns it without saving another.`
+          : `Save a signed copy of ${name} in Office › PDFs.${includeCertificate ? ' Include a signing certificate page.' : ''}`,
+        rows: signingReviewRows(draft) };
+    },
     apply: async (input, caller) => {
       await requireAccess(input.id, caller);
       return publicDraft(await signing.finish({ ...input, chatId: caller.chatScope?.libraryChatId }, caller.actor, caller.signal));

@@ -1,4 +1,6 @@
 import type { Translate } from "@jini-ai/core/text";
+import type { ExportWarning } from "@jini-ai/core/contracts/site/export-run";
+import { ExportWarnings } from "./ExportWarnings.js";
 import { agentHandle } from "@jini-ai/core/agent-handles";
 
 /**
@@ -11,8 +13,8 @@ export interface PublishRunResultProps {
   run: {
     status: 'idle' | 'running' | 'completed' | 'errored';
     result?: { readonly notes?: readonly string[] } & (
-      | { ok: true; url: string; formsWarning?: { message: string }; consentWarning?: string }
-      | { ok: 'partial'; url?: string; message: string }
+      | { ok: true; url: string; formsWarning?: { message: string }; consentWarning?: string; warnings?: readonly ExportWarning[] }
+      | { ok: 'partial'; url?: string; message: string; consentWarning?: string; warnings?: readonly ExportWarning[] }
       | { ok: false; message: string }
     );
     error?: string;
@@ -39,7 +41,13 @@ export function PublishRunResult({ run, publishedLabel, linkLabel, linkHandle, c
   const detail = result?.ok === true
     ? <PublishSuccess {...{ result, publishedLabel, linkLabel, linkHandle, classes, t }} />
     : <PublishProblem outcome={result} error={error} className={classes.error} />;
-  return <>{detail}{notes ? <p className="save-warning">{notes}</p> : null}</>;
+  return <>{detail}<PartialWarnings result={result} t={t} />{notes ? <p className="save-warning">{notes}</p> : null}</>;
+}
+
+/** An uploaded-but-not-reachable publish carries the same warnings as a live one. */
+function PartialWarnings({ result, t }: { result: PublishRunResultProps['run']['result']; t: Translate }) {
+  return result?.ok === "partial"
+    ? <ExportWarnings consentWarning={result.consentWarning} warnings={result.warnings} t={t} /> : null;
 }
 
 function PublishProblem({ outcome, error, className }: {
@@ -53,7 +61,7 @@ function PublishProblem({ outcome, error, className }: {
 function PublishSuccess({ result, publishedLabel, linkLabel, linkHandle, classes, t }:
   Pick<PublishRunResultProps, 'publishedLabel' | 'linkLabel' | 'linkHandle' | 'classes'>
   & { result: Extract<NonNullable<PublishRunResultProps['run']['result']>, { ok: true }>; t: Translate }) {
-  const { consentWarning, formsWarning } = result;
+  const { consentWarning, warnings, formsWarning } = result;
   const warning = formsWarning?.message;
   const link = (
     <p className={classes.success}>
@@ -72,7 +80,7 @@ function PublishSuccess({ result, publishedLabel, linkLabel, linkHandle, classes
   // The publish succeeded; the warning sits under the link, styled as something to act on.
   return <>
     {link}
-    {consentWarning ? <p className="save-warning">{t(consentWarning)}</p> : null}
+    <ExportWarnings consentWarning={consentWarning} warnings={warnings} t={t} />
     {warning ? <p className={classes.error} role="alert">{warning}</p> : null}
   </>;
 }

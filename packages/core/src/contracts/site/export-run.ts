@@ -8,6 +8,19 @@
 
 export type ExportRunStatus = "idle" | "running" | "completed" | "errored";
 
+/**
+ * Something the owner should know about an otherwise successful export or publish. A warning never
+ * blocks and asks for no approval. New kinds only need a new `code`.
+ */
+export interface ExportWarning {
+  /** Stable kind, e.g. `STATIC_HOST_BROKEN_ROUTES`. */
+  readonly code: string;
+  /** Person-facing text supplied by the host from its copy catalog. */
+  readonly message: string;
+  /** Site paths the warning is about, when it names any. */
+  readonly paths?: readonly string[];
+}
+
 export interface ExportRunCounts {
   routesSucceeded: number;
   routesFailed: number;
@@ -39,6 +52,8 @@ export interface ExportRunSnapshot {
   droppedReferences?: { page: string; url: string; attribute: string; reason: "not-exported" | "needs-server" }[];
   basePathRewriteWarning?: string;
   consentWarning?: string;
+  /** Present only once `status` is `"completed"` and the export raised any. */
+  warnings?: readonly ExportWarning[];
   /** Present only when `status` is `"errored"` — always a message, never the raw error object. */
   error?: string;
 }

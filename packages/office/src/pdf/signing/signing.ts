@@ -9,7 +9,7 @@ import { checkAppearance, planSigningBatch, undoSigningBatch, updatedDraft, vali
 import { requireReadyToFinish, type PdfSigningService, type SigningBatchTarget } from '../core/pdf-signing-service.js';
 import { createBlankCache } from './signing-blanks.js';
 import type { PdfSigningRepository } from './signing-store.js';
-import { createInspectionLookup, editablePageCount, fieldPlacer, requireExpectedSignature, signedPdfBytes, signedPdfName, signingLayout, signingSummary, value } from './signing-shared.js';
+import { createInspectionLookup, editablePageCount, fieldPlacer, requireExpectedSignature, signedPdfBytes, signedPdfName, signingLayout, signingSummary, isSignedFrom, value } from './signing-shared.js';
 
 function sourcePdf(library: PdfLibrary, id: string) {
   const entry = library.entry({ id });
@@ -21,6 +21,9 @@ function sourcePdf(library: PdfLibrary, id: string) {
 function finishSigning({ store, library, api, changed }: { store: PdfSigningRepository; library: PdfLibrary; api: PdfApi; changed: () => void }) {
   return async ({ id, revision, values, includeCertificate, chatId }: Parameters<PdfSigningService['finish']>[0], actor: 'user' | 'agent', signal?: AbortSignal,
     batch?: { draft: PdfSigningDraft; recheck: () => void }) => {
+    const found = store.read(id);
+    // Signing advances the revision once, so this is a repeat of the Finish that made the copy.
+    if (!batch && isSignedFrom(found, revision)) return found;
     const current = store.requireRevision({ id, revision });
     if (!batch && current.signedCopy) return current;
     const draft = batch?.draft ?? current;
