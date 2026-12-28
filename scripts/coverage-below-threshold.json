@@ -1,3 +1,27 @@
 {
- "packages": []
+ "packages": [
+  "packages/agent-runtime",
+  "packages/agentic",
+  "packages/canvas",
+  "packages/chat",
+  "packages/cli",
+  "packages/commerce",
+  "packages/core",
+  "packages/daemon",
+  "packages/desktop-host",
+  "packages/devops",
+  "packages/http-kit",
+  "packages/infra",
+  "packages/integrations",
+  "packages/mcp",
+  "packages/memory",
+  "packages/observability",
+  "packages/platform",
+  "packages/protocol",
+  "packages/registry",
+  "packages/sandbox",
+  "packages/server",
+  "packages/sidecar",
+  "packages/ui"
+ ]
 }
