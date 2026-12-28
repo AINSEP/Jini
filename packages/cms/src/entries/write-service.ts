@@ -152,8 +152,16 @@ async function findWorkspaceContentType(required: {
   return { ok: true, value: contentType };
 }
 
+/** Host-supplied policy for entry writes, including field and relationship checks. */
+export type BeforeEntryWrite = (input: {
+  current: Readonly<EntryRecord> | null;
+  proposed: Readonly<EntryRecord>;
+  operation: EntryRevisionInput["op"];
+  principalId: string;
+}) => Promise<void>;
+
 /**
- * The body of every entry write's transaction: save the row, append its revision, then the optional
+ * The body of every entry write's transaction: run host policy, save the row, append its revision, then the optional
  * watermark stamp and optional `onWritten` side effect — in that order, all in the caller's
  * transaction so a failure in any step rolls back the whole write.
  *
@@ -164,7 +172,8 @@ async function findWorkspaceContentType(required: {
  */
 async function persistEntryWrite(
   required: {
-    deps: { entryRepo: EntryRepoPort; watermark?: WatermarkPort | undefined };
+    deps: Pick<EntryWriteDeps, "entryRepo" | "watermark" | "beforeWrite">;
+    current: EntryRecord | null;
     entry: EntryRecord;
     op: EntryRevisionInput["op"];
     input: ActorIdentityInput & { workspaceId: string };
@@ -172,7 +181,9 @@ async function persistEntryWrite(
   },
   optional: { saveOptions?: EntrySaveOptions; onWritten?: ((entry: EntryRecord) => Promise<void>) | undefined } = {},
 ): Promise<void> {
-  const { deps, entry, op, input, recordedAt } = required;
+  const { deps, current, entry, op, input, recordedAt } = required;
+  // Apply host policy inside the transaction before writing any row or revision.
+  await deps.beforeWrite?.({ current, proposed: entry, operation: op, principalId: input.actorId });
   const { saveOptions, onWritten } = optional;
   await (saveOptions ? deps.entryRepo.save(entry, saveOptions) : deps.entryRepo.save(entry));
   await deps.entryRepo.appendRevision({
@@ -247,7 +258,7 @@ export async function createEntry(required: CreateEntryRequired): Promise<Result
   const now = kernelNowIso({ clock: deps.clock });
   const entry = buildEntry({ input: { ...input, id: deps.ids.newId(), status: "draft", publishedAt: null }, existing: null, now });
 
-  await deps.entryRepo.transaction({ fn: () => persistEntryWrite({ deps, entry, op: "create", input, recordedAt: now }, { onWritten: deps.onWritten }) });
+  await deps.entryRepo.transaction({ fn: () => persistEntryWrite({ deps, current: null, entry, op: "create", input, recordedAt: now }, { onWritten: deps.onWritten }) });
 
   await deps.outbox.enqueue({ name: "entry.created", payload: { workspaceId: input.workspaceId, entryId: entry.id, type: input.type, slug: input.slug }, actor });
 
@@ -261,6 +272,8 @@ interface EntryWriteDeps {
   authorize: AuthorizeFn;
   outbox: OutboxPort;
   watermark?: WatermarkPort;
+  /** Throw a domain error to refuse a proposed write. Scope any policy reads to the proposed workspace. */
+  beforeWrite?: BeforeEntryWrite;
   /** Optional side effect after save/revision/watermark, inside the write's transaction: failure
    * rolls back the write. Create, update and import invoke it; publish/unpublish leave fields and
    * body unchanged and do not re-extract references. */
@@ -384,7 +397,7 @@ export async function updateEntry(required: UpdateEntryRequired, optional: { sig
 
   const conflict = await runVersionedWrite(deps.entryRepo, () => {
     optional.signal?.throwIfAborted();
-    return persistEntryWrite({ deps, entry: updated, op: "update", input, recordedAt: now }, { saveOptions: { expectedVersion: input.expectedVersion }, onWritten: deps.onWritten });
+    return persistEntryWrite({ deps, current, entry: updated, op: "update", input, recordedAt: now }, { saveOptions: { expectedVersion: input.expectedVersion }, onWritten: deps.onWritten });
   },
   );
   if (conflict) return { ok: false, error: conflict };
@@ -481,7 +494,7 @@ export async function importEntry(required: ImportEntryRequired): Promise<Result
 
   const conflict = await runVersionedWrite(deps.entryRepo, () =>
     persistEntryWrite(
-      { deps, entry, op: existing ? "update" : "create", input, recordedAt: now },
+      { deps, current: existing, entry, op: existing ? "update" : "create", input, recordedAt: now },
       { saveOptions: { expectedVersion: input.expectedVersion ?? null }, onWritten: deps.onWritten },
     ),
   );
@@ -603,7 +616,7 @@ async function transitionEntryStatus(
 
   // No `onWritten`: a status flip changes neither `fieldsJson` nor `bodyJson`, so there is nothing to re-extract.
   const conflict = await runVersionedWrite(deps.entryRepo, () =>
-    persistEntryWrite({ deps, entry: updated, op: target.op, input, recordedAt: now }, { saveOptions: { expectedVersion: input.expectedVersion } }),
+    persistEntryWrite({ deps, current, entry: updated, op: target.op, input, recordedAt: now }, { saveOptions: { expectedVersion: input.expectedVersion } }),
   );
   if (conflict) return { ok: false, error: conflict };
 
