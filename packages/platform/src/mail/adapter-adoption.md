@@ -21,3 +21,9 @@ through the shared policy. Compare outcomes and suppression records without
 sending duplicate messages. Retire an adapter only after its callers have
 moved, pending retries and callbacks still resolve, and the fallback has been
 exercised.
+
+The shared SQL repository suite exercises verified feedback through the same
+suppression port used at send time, including duplicate callbacks. The shared
+signing suite includes a regional SES v2 request fixture generated with the AWS
+SDK signer. Repeat those checks through each host's actual transport and
+feedback parser during cutover.
