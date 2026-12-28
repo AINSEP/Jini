@@ -22,7 +22,7 @@ export interface AgentPluginToolDescriptor {
   readonly metadata?: Pick<ToolMetadata, 'title' | 'search'>;
   readonly effect: AgentPluginToolEffect;
   readonly sideEffects?: 'spends-money';
-  /** Plain-JS module inside the plugin root (`.mjs`); containment is checked on disk at import. */
+  /** Contained host module (`.mjs`) or isolated tool script (`.tool.js`). */
   readonly module: string;
   /** JSON Schema (2020-12) for the tool input; must describe an object. */
   readonly inputSchema: Readonly<Record<string, unknown>>;
@@ -48,10 +48,14 @@ function descriptionProblem(name: string, description: unknown): string | undefi
   return `tool '${name}' needs a non-empty description`;
 }
 
+export function isSandboxedToolPath(module: string): boolean {
+  return module.endsWith('.tool.js');
+}
+
 /** Why a module path is unusable here, or undefined; containment is checked on disk at import. @complexity O(1). */
 function moduleProblem(name: string, module: unknown): string | undefined {
-  if (typeof module === 'string' && module.endsWith('.mjs') && module.length <= MAX_MODULE_PATH) return undefined;
-  return `tool '${name}' module must be a .mjs path inside the plugin`;
+  if (typeof module === 'string' && module.length <= MAX_MODULE_PATH && (module.endsWith('.mjs') || isSandboxedToolPath(module))) return undefined;
+  return `tool '${name}' module must be a .mjs or .tool.js path inside the plugin`;
 }
 
 /** Why one declaration's scalar fields are invalid, or undefined. @complexity O(1). */

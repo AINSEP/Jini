@@ -16,11 +16,11 @@ const MAX_CALLS = 12;
 const GUEST_CPU_MS = 200;
 
 /** The generator is compiled in the guest's global scope so it cannot access this closure. */
-const DRIVER = `(source) => {
+const DRIVER = `(source, input) => {
   const stringify = JSON.stringify;
   const parse = JSON.parse;
   const Generator = (function* () {}).constructor;
-  const iterator = new Generator(source)();
+  const iterator = new Generator('input', source)(parse(input));
   const next = iterator.next.bind(iterator);
   return (previous) => {
     const step = next(parse(previous));
@@ -83,6 +83,7 @@ type ScriptInvocation = {
   readonly invoke: (call: ScriptToolCall) => Promise<unknown>;
   readonly signal: AbortSignal;
   readonly source: string;
+  readonly input?: unknown;
 };
 
 async function runSteps(vm: QuickJSContext, next: QuickJSHandle, { invoke, signal }: ScriptInvocation, budget: ReturnType<typeof configureRuntime>): Promise<unknown> {
@@ -122,7 +123,8 @@ function configureRuntime(runtime: QuickJSRuntime, signal: AbortSignal) {
 async function runInContext(vm: QuickJSContext, budget: ReturnType<typeof configureRuntime>, invocation: ScriptInvocation): Promise<unknown> {
   const driver = budget(() => guestValue(vm.evalCode(DRIVER, 'driver.js', { type: 'global' })));
   const next = driver.consume(handle => vm.newString(invocation.source).consume(source =>
-    budget(() => guestValue(vm.callFunction(handle, vm.undefined, source)))));
+    vm.newString(jsonMessage(invocation.input)).consume(input =>
+      budget(() => guestValue(vm.callFunction(handle, vm.undefined, source, input))))));
   try {
     return await runSteps(vm, next, invocation, budget);
   } finally {
