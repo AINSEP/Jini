@@ -307,19 +307,32 @@ function readTarget(input: Input): { id: string; revision: number } | null {
   return id && typeof input.revision === "number" && Number.isSafeInteger(input.revision) ? { id, revision: input.revision } : null;
 }
 
-async function setEnabledHandler({ host, requireHumanConfirm, guard, surfaces }: Tools, { ctx, options }: Call) {
-  const checked = await guard(ctx);
+/** Shows the row the owner will approve, unless the host turned that card off. Returns the actor to
+ * write as, or the tool result when nothing is to be written. */
+async function allowWrite({ tools, ctx, options, actor, target, card }: {
+  tools: Tools; ctx: ToolExecutionContext; options: ToolExecutionOptions; actor: RoutineActor;
+  target: { id: string; revision: number };
+  card: { enabled: boolean; toolId: string; title: RoutineCopyKey; flag: Flag; danger?: boolean };
+}): Promise<{ actor: RoutineActor } | Record<string, unknown>> {
+  const { host, requireHumanConfirm, surfaces, guard } = tools;
+  if (!card.enabled) return { actor };
+  const shown = await readShownRow({ host, actor, ...target });
+  if ("error" in shown) return { [card.flag]: false, ...shown };
+  const spec = { toolId: card.toolId, ...cardFields({ copy: host.copy, title: card.title, row: shown.row, danger: card.danger ?? false }) };
+  const answer = await requireHumanConfirm({ ctx, surfaces, spec }, options).catch(noChannelAnswer);
+  return settle({ host, guard }, { ctx, answer, flag: card.flag });
+}
+
+async function setEnabledHandler(tools: Tools, { ctx, options }: Call) {
+  const { host } = tools;
+  const checked = await tools.guard(ctx);
   if (refused(checked)) return { changed: false, ...checked };
   const input = ctx.input as Input; const target = readTarget(input);
   if (!target || typeof input.enabled !== "boolean") return { changed: false, error: say(host, "Pass the routine id, enabled and the revision from routine_list.") };
-  let allowed: { actor: RoutineActor } | Record<string, unknown> = checked;
-  if (host.confirm?.setEnabled !== false) {
-    const shown = await readShownRow({ host, actor: checked.actor, ...target });
-    if ("error" in shown) return { changed: false, ...shown };
-    const title = input.enabled ? "Resume routine" : "Pause routine";
-    const answer = await requireHumanConfirm({ ctx, surfaces, spec: { toolId: ROUTINE_SET_ENABLED_TOOL_ID, ...cardFields({ copy: host.copy, title, row: shown.row }) } }, options).catch(noChannelAnswer);
-    allowed = await settle({ host, guard }, { ctx, answer, flag: "changed" });
-  }
+  const allowed = await allowWrite({ tools, ctx, options, actor: checked.actor, target, card: {
+    enabled: host.confirm?.setEnabled !== false, toolId: ROUTINE_SET_ENABLED_TOOL_ID,
+    title: input.enabled ? "Resume routine" : "Pause routine", flag: "changed",
+  } });
   if (!proceed(allowed)) return allowed;
   try {
     const result = await host.commands.setEnabled({ actor: allowed.actor, id: target.id, enabled: input.enabled }, { expectedRevision: target.revision });
@@ -327,18 +340,15 @@ async function setEnabledHandler({ host, requireHumanConfirm, guard, surfaces }:
   } catch (error) { return { changed: false, ...writeFailure(host, error) }; }
 }
 
-async function deleteHandler({ host, requireHumanConfirm, guard, surfaces }: Tools, { ctx, options }: Call) {
-  const checked = await guard(ctx);
+async function deleteHandler(tools: Tools, { ctx, options }: Call) {
+  const { host } = tools;
+  const checked = await tools.guard(ctx);
   if (refused(checked)) return { deleted: false, ...checked };
   const target = readTarget(ctx.input as Input);
   if (!target) return { deleted: false, error: say(host, "Pass the routine id and the revision from routine_list.") };
-  let allowed: { actor: RoutineActor } | Record<string, unknown> = checked;
-  if (host.confirm?.delete !== false) {
-    const shown = await readShownRow({ host, actor: checked.actor, ...target });
-    if ("error" in shown) return { deleted: false, ...shown };
-    const answer = await requireHumanConfirm({ ctx, surfaces, spec: { toolId: ROUTINE_DELETE_TOOL_ID, ...cardFields({ copy: host.copy, title: "Delete routine", row: shown.row, danger: true }) } }, options).catch(noChannelAnswer);
-    allowed = await settle({ host, guard }, { ctx, answer, flag: "deleted" });
-  }
+  const allowed = await allowWrite({ tools, ctx, options, actor: checked.actor, target, card: {
+    enabled: host.confirm?.delete !== false, toolId: ROUTINE_DELETE_TOOL_ID, title: "Delete routine", flag: "deleted", danger: true,
+  } });
   if (!proceed(allowed)) return allowed;
   try {
     const result = await host.commands.delete({ actor: allowed.actor, id: target.id }, { expectedRevision: target.revision });

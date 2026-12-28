@@ -189,6 +189,11 @@ function routineCommandContext(required: RoutineCommandsRequired, options: Routi
   return { missing, afterCommit, gate, scopedRoutine, committed };
 }
 
+/** A job an agent asked approval for is agent-made, as is anything trusted composition says is. */
+function provenance(options: RoutineCommandOptions, input: RoutineCreateInput): { createdByKind?: 'agent' } {
+  return options.createdByKind === 'agent' || (options.agent && input.job) ? { createdByKind: 'agent' } : {};
+}
+
 function bindRoutineWrites(required: RoutineCommandsRequired, { gate, scopedRoutine, missing, committed }: ReturnType<typeof routineCommandContext>) {
   const { store, service, target } = required;
   return {
@@ -207,7 +212,7 @@ function bindRoutineWrites(required: RoutineCommandsRequired, { gate, scopedRout
       return committed('create', await store.create(input, {
         ...legacyFields as Pick<RoutineCreateInput, 'skillId' | 'agentId' | 'model' | 'context' | 'enabled'>,
         creatorId: actor.principalId,
-        ...(options.createdByKind === 'agent' || (options.agent && input.job) ? { createdByKind: 'agent' as const } : {}),
+        ...provenance(options, input),
         ...(required.tenant === undefined ? {} : { tenant: required.tenant }),
       }));
     },

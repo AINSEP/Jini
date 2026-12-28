@@ -263,14 +263,18 @@ function matchesRoute(rules: readonly LocalAccessRouteRule[] | undefined, method
     matchesPath(rule.path, path)) === true;
 }
 
+function requiresJsonAlways(jsonPolicy: NonNullable<LocalAccessPolicy['jsonBodyPolicy']>, method: string, path: string | undefined) {
+  return path !== undefined && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method) &&
+    matchesRoute(jsonPolicy.requiredRoutes, method, path);
+}
+
 function requiresJson(request: LocalAccessRequest, headers: Headers, policy: LocalAccessPolicy) {
   if (request.route === 'upload') return false;
   const method = request.method.toUpperCase();
   const jsonPolicy = policy.jsonBodyPolicy;
   if (!jsonPolicy) return !['GET', 'HEAD', 'OPTIONS'].includes(method);
   const path = applicationPath(request);
-  if (path !== undefined && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method) &&
-    matchesRoute(jsonPolicy.requiredRoutes, method, path)) return true;
+  if (requiresJsonAlways(jsonPolicy, method, path)) return true;
   if (!hasFramedBody(headers)) return false;
   if (path === undefined) return true;
   if (jsonPolicy.exemptPaths?.includes(path)) return false;
