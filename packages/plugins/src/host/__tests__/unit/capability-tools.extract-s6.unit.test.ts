@@ -294,6 +294,26 @@ describe('capability tools: field decoding and executable contribution ports', (
     expect(executableRegistry.has({ toolId: 'p_exec_plug__echo' })).toBe(false);
   });
 
+  it('hands executable tools to the approval port with the family for their effect, else the field family', async () => {
+    const run = async (approvalFamilies?: { write: 'second-family' | 'writer-family' }) => {
+      const families: string[] = [];
+      const tools = createPluginCapabilityTools<SecondRecord, SecondDraft, 'second-family' | 'writer-family'>({
+        identityNamespace: 'second', beforeSaveHook: 'record.beforeSave', text: TEXT,
+        catalog: { domain: 'records', catalogModule: 'records.ts', metadata: {} }, access: { permission: 'records.read', entityType: 'record' },
+        executableAccess: { permission: 'records.admin', entityType: 'extension', metadata: {}, ...(approvalFamilies && { approvalFamilies }) },
+        approvalFamily: 'second-family', toPreviewDraft: () => ({ draft: true }) as unknown as SecondDraft,
+      });
+      const repo = new InMemoryPluginActivationRepo();
+      const attachment = await tools.registerEnabled({ registry: createToolRegistry({}),
+        deps: { ...deps({ pluginActivationRepo: repo, authorize: async () => ({ allowed: true, reason: 'ok' }) }), discoverPlugins: async () => [], pluginContributions: executableContributions().contributions },
+        applyApprovalPolicy: ({ registration, family }) => { families.push(`${registration.descriptor.id}:${family}`); return registration; } });
+      attachment!.dispose({});
+      return families;
+    };
+    expect(await run()).toEqual(['p_exec_plug__echo:second-family']);
+    expect(await run({ write: 'writer-family' })).toEqual(['p_exec_plug__echo:writer-family']);
+  });
+
   it('falls back to the capability registry when it can list, and attaches nothing to a register-only port', async () => {
     const { tools, applyApprovalPolicy } = secondHost();
     const repo = await enabledRepo();

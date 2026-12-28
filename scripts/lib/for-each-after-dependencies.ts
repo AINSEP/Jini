@@ -1,4 +1,4 @@
-export type DependencyRunResult<T> = {
+type DependencyRunResult<T> = {
   readonly failures: ReadonlyMap<T, unknown>;
   /** Items never run, each with the dependencies of its own that did not complete. */
   readonly held: ReadonlyMap<T, readonly T[]>;

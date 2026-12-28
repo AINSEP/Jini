@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode, type RefObject } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode, type RefObject } from 'react';
 import { useToolbarFocus } from './roving.hooks.js';
 import { visibleCount } from './fit.js';
 import { ChromeMenu, type ChromeItem } from './menu.js';
@@ -22,7 +22,17 @@ export function MenuRow({ menus, status, children, label, backLabel }: {
   </div>;
 }
 
-export type ToolItem = { key: string; node?: ReactNode; separator?: boolean };
+export type ToolItem = {
+  key: string;
+  node?: ReactNode;
+  separator?: boolean;
+  /**
+   * A dialog the tool opens. `node` is remounted when the tool moves in or out of "More tools";
+   * this is drawn outside the toolbar, so it and what was typed in it stay. Keep its open state
+   * above the row, and use a modal or fixed dialog: it is a sibling of the toolbar.
+   */
+  dialog?: ReactNode;
+};
 
 export interface ToolRowProps {
   items: readonly ToolItem[];
@@ -85,11 +95,13 @@ export function ToolRow({ items, label, moreLabel, moreIcon = '⋯', className, 
     : <span key={item.key} data-tool={item.key} className="jini-office-chrome-tool">{item.node}</span>;
   const rest = items.slice(fit.shown);
   while (rest[0]?.separator) rest.shift();
-  return <div ref={row} className={className ? `jini-office-chrome-toolbar ${className}` : "jini-office-chrome-toolbar"} role="toolbar" aria-label={label} onKeyDown={onKeyDown} onFocus={onFocus}>
+  // The toolbar and the dialogs keep their places in this fragment, whichever side a tool is on.
+  return <><div ref={row} className={className ? `jini-office-chrome-toolbar ${className}` : "jini-office-chrome-toolbar"} role="toolbar" aria-label={label} onKeyDown={onKeyDown} onFocus={onFocus}>
     {items.slice(0, fit.shown).map(draw)}
     {rest.length > 0 && <span className="jini-office-chrome-more"><ChromeMenu label={moreLabel} trigger={moreIcon}>
       <div className="jini-office-chrome-overflow">{rest.map(draw)}</div>
     </ChromeMenu></span>}
     <span ref={fit.trailing} className="jini-office-chrome-end">{trailing}</span>
-  </div>;
+  </div>
+  {items.map(item => item.dialog ? <Fragment key={item.key}>{item.dialog}</Fragment> : null)}</>;
 }

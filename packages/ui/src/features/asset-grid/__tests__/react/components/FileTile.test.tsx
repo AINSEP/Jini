@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
 import { I18nProvider } from '../../../../i18n/context.js';
@@ -33,4 +33,46 @@ it('looks up the accessible name in the active dictionary', () => {
     <FolderTile name="Datos" onOpen={vi.fn()} />
   </I18nProvider>);
   expect(screen.getByRole('button', { name: 'Abrir carpeta Datos' })).toBeInTheDocument();
+});
+
+it('keeps the default markup when no optional prop is passed', () => {
+  render(<><FolderTile name="Reports" onOpen={vi.fn()} /><FileTile name="a.pdf" onOpen={vi.fn()} /></>);
+  for (const [button, name] of [
+    [screen.getByRole('button', { name: 'Open folder Reports' }), 'Reports'],
+    [screen.getByRole('button', { name: 'Open file a.pdf' }), 'a.pdf'],
+  ] as const) {
+    expect(button.getAttributeNames().sort()).toEqual(['aria-label', 'class', 'title', 'type']);
+    expect(button).toHaveAttribute('title', name);
+    expect([...button.children].map(child => child.className)).toEqual(['jini-file-tile-icon', 'jini-file-tile__name']);
+  }
+});
+
+it.each([['file', FileTile], ['folder', FolderTile]] as const)('gives the %s tile a host title and data attributes', (_kind, Component) => {
+  const widened = { 'data-item': '7', className: 'host' };
+  render(<Component name="Reports" onOpen={vi.fn()} title="Updated today" dataAttributes={widened} />);
+  const button = screen.getByRole('button', { name: /Reports/ });
+  expect(button).toHaveAttribute('title', 'Updated today');
+  expect(button).toHaveAttribute('data-item', '7');
+  expect(button).toHaveClass('jini-file-tile');
+  expect(button).not.toHaveClass('host');
+});
+
+it('shows a decorative preview, falls back to the icon when it fails, and tries a new source', () => {
+  const { container, rerender } = render(<FileTile name="photo.png" onOpen={vi.fn()} previewSrc="/one.png" />);
+  const preview = () => container.querySelector('img');
+  expect(preview()).toHaveAttribute('src', '/one.png');
+  expect(preview()).toHaveAttribute('alt', '');
+  expect(container.querySelector('.jini-file-tile-icon')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Open file photo.png' })).toBeInTheDocument();
+  fireEvent.error(preview()!);
+  expect(preview()).toBeNull();
+  expect(container.querySelector('.jini-file-tile-icon')).toHaveAttribute('data-file-type', 'image');
+  rerender(<FileTile name="photo.png" onOpen={vi.fn()} previewSrc="/two.png" />);
+  expect(preview()).toHaveAttribute('src', '/two.png');
+});
+
+it.each([null, '', undefined])('shows the icon for the preview source %j', previewSrc => {
+  const { container } = render(<FileTile name="photo.png" onOpen={vi.fn()} previewSrc={previewSrc} />);
+  expect(container.querySelector('img')).toBeNull();
+  expect(container.querySelector('.jini-file-tile-icon')).not.toBeNull();
 });

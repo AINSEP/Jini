@@ -206,6 +206,9 @@ importers:
       '@jini-ai/search':
         specifier: workspace:*
         version: link:../../packages/search
+      '@jini-ai/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
       '@jini-ai/user-management':
         specifier: workspace:*
         version: link:../../packages/user-management
