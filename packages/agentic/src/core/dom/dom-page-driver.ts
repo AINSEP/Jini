@@ -2,7 +2,7 @@ import { clickChangesCheckedState, createPublicationFilter, publicElement, publi
 import { bindDomPageInteractions } from './dom-page-interactions.js';
 import { waitForDomTarget } from './dom-page-wait.js';
 import { ToolInputError } from '@jini-ai/core';
-import { createDomVisualOperations, revealDomElement } from './dom-page-visual-operations.js';
+import { activateAgentControl, createDomVisualOperations, revealDomElement } from './dom-page-visual-operations.js';
 import { createConsoleLogger, type Logger } from '@jini-ai/core/primitives';
 import type { PagePublication } from '@jini-ai/core/contracts/site/agentic-core';
 import {
@@ -654,9 +654,9 @@ function createDomWriteOperations(
           // A changed or replaced form/submitter cannot inherit the accepted plan.
           const live = controlOf(find(handle, 'click'));
           if (live !== control) throw new Error('Submission target changed');
-          control.click();
+          activateAgentControl({ control });
         } });
-      } else control.click();
+      } else activateAgentControl({ control });
     },
 
     async fill({ handle, text }: { handle: string; text: string }, _optional: Record<string, never> = {}) {
