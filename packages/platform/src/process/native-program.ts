@@ -1,0 +1,59 @@
+import { runProgram, type ProgramRequest, type ProgramRun } from './bounded.js';
+
+type ManagedRequest = Omit<ProgramRequest, 'command' | 'signal' | 'maxStderr' | 'env' | 'cwd'>;
+type VersionProbe = ManagedRequest & { accepts(version: string): boolean };
+
+export interface NativeProgramProviderOptions {
+  command: string;
+  maxStderr: number;
+  version: VersionProbe;
+  env?: ProgramRequest['env'];
+  cwd?: ProgramRequest['cwd'];
+  /** Inject an execution port with the same cancellation and byte-budget guarantees as runProgram. */
+  launch?: (request: ProgramRequest) => ProgramRun;
+}
+
+export interface NativeProgramProvider {
+  run(request: ManagedRequest, signal: AbortSignal): Promise<string>;
+  /** Abort this provider's active launches and wait for their cleanup. */
+  dispose(): Promise<void>;
+}
+
+export async function openNativeProgramProvider(
+  options: NativeProgramProviderOptions,
+  signal: AbortSignal,
+): Promise<NativeProgramProvider> {
+  const lifetime = new AbortController();
+  const active = new Set<Promise<string>>();
+  const launch = options.launch ?? runProgram;
+
+  async function execute(request: ManagedRequest, caller: AbortSignal): Promise<string> {
+    const combined = AbortSignal.any([caller, lifetime.signal]);
+    combined.throwIfAborted();
+    const run = launch({
+      ...request, command: options.command, signal: combined, maxStderr: options.maxStderr,
+      ...(options.env === undefined ? {} : { env: options.env }),
+      ...(options.cwd === undefined ? {} : { cwd: options.cwd }),
+    });
+    active.add(run);
+    try {
+      return await run;
+    } finally {
+      active.delete(run);
+    }
+  }
+
+  const { accepts, ...probe } = options.version;
+  const version = (await execute(probe, signal)).trim();
+  signal.throwIfAborted();
+  // A failed compatibility check must prevent the provider from being exposed.
+  if (!accepts(version)) throw new Error('Unsupported native program version.');
+
+  return {
+    run: execute,
+    async dispose() {
+      lifetime.abort(new Error('Native program provider disposed.'));
+      await Promise.allSettled(active);
+    },
+  };
+}

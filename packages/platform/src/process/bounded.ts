@@ -10,6 +10,9 @@ export interface ProgramRequest {
   timeout: number;
   label: string;
   maxStdout: number;
+  /** Optional cumulative stderr cap. Diagnostic retention remains bounded independently. */
+  maxStderr?: number;
+  stderrOutput?(chunk: string): void;
   messages: { timeout: string; overflow: string; refused: string };
   refuses?(stderr: string): boolean;
   /** Child environment. PATH defaults to an empty string and is never inherited. */
@@ -89,7 +92,7 @@ function interactiveInput(stdin: Writable): ProgramInput {
   };
 }
 
-function outputCollector(request: ProgramRequest) {
+function outputCollector(request: { maxStdout: number; messages: ProgramRequest['messages']; output?: ProgramRequest['output'] }) {
   const decoder = new StringDecoder('utf8');
   const buffered: string[] = [];
   let bytes = 0;
@@ -110,6 +113,14 @@ function outputCollector(request: ProgramRequest) {
       return buffered.join('');
     },
   };
+}
+
+function createDiagnosticOutput(request: ProgramRequest) {
+  const { maxStderr, stderrOutput, messages } = request;
+  // Legacy callers keep the bounded diagnostic tail without a cumulative stderr refusal.
+  if (maxStderr === undefined && stderrOutput === undefined) return undefined;
+  if (!Number.isSafeInteger(maxStderr) || maxStderr! < 0) throw new RangeError('Invalid stderr limit.');
+  return outputCollector({ maxStdout: maxStderr!, messages, output: stderrOutput ?? (() => undefined) });
 }
 
 function checkExit(request: ProgramRequest, code: number | null, signal: NodeJS.Signals | null, stderr: string) {
@@ -143,6 +154,7 @@ async function executeProgram(request: ProgramRequest, failed: (stderr: string) 
   if (!Number.isSafeInteger(request.timeout) || request.timeout < 1 || request.timeout > 2 ** 31 - 1) {
     throw new RangeError('Invalid process timeout.');
   }
+  const diagnosticOutput = createDiagnosticOutput(request);
   const child = launch(request);
   return new Promise((resolve, reject) => {
     const output = outputCollector(request);
@@ -184,6 +196,7 @@ async function executeProgram(request: ProgramRequest, failed: (stderr: string) 
       }
       try {
         checkExit(request, code, signal, stderr.toString('utf8'));
+        diagnosticOutput?.result();
         resolve(output.result());
       } catch (error) {
         failed(stderr.toString('utf8'));
@@ -203,7 +216,11 @@ async function executeProgram(request: ProgramRequest, failed: (stderr: string) 
 
     observe({ child, stop, finish, onExit, push: chunk => {
       if (!stopped) output.push(chunk);
-    }, diagnostic: chunk => { stderr = Buffer.concat([stderr, chunk]).subarray(-stderrBytes); } });
+    }, diagnostic: chunk => {
+      // Keep a copy of the tail without retaining the backing store of a large incoming chunk.
+      stderr = Buffer.concat([stderr, chunk.subarray(-stderrBytes)]).subarray(-stderrBytes);
+      if (!stopped) diagnosticOutput?.push(chunk);
+    } });
     request.signal.addEventListener('abort', abort, { once: true });
     later(request.timeout, () => stop(new ProgramRefusal('timeout', request.messages.timeout)));
     notifyStarted(child, request, stop);
@@ -229,7 +246,10 @@ function observe({ child, stop, finish, onExit, push, diagnostic }: {
     try { push(chunk); }
     catch (error) { stop(error); }
   });
-  child.stderr.on('data', diagnostic);
+  child.stderr.on('data', (chunk: Buffer) => {
+    try { diagnostic(chunk); }
+    catch (error) { stop(error); }
+  });
 }
 
 function notifyStarted(child: RunningChild, request: ProgramRequest, stop: (reason: unknown) => void) {
