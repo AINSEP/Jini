@@ -2,7 +2,7 @@
   {
     "kind": "agent",
     "path": "agent-memory",
-    "pluginVersion": "0.1.1",
+    "pluginVersion": "0.1.2",
     "contract": {
       "id": "agent-plugins",
       "version": "1.0.0"
@@ -10,7 +10,7 @@
     "id": "agent-memory",
     "publisherIdentity": "jini/agent-memory",
     "packageName": "@jini-ai/agent-plugins",
-    "version": "0.7.61",
+    "version": "0.7.62",
     "description": "Recall private notes and repeatable procedures from the host's database.",
     "expectedDigests": {
       "AGENTS.md": "sha256-90c36af6dee35ad6dd2b9f5df6098cc369af06327bc0f2fbfcc35d46e1c0904a",
@@ -71,7 +71,7 @@
       "dist/validation.d.ts": "sha256-20a6101f3a67d72369a6e371b31735743bd8edf3f43a4ec67c090e4f033af9f1",
       "dist/validation.js": "sha256-7d4b260ff35cb966e49839443face0585219bc73e50360687cbca0f76b14674f",
       "jini-agent-tools.json": "sha256-66b810c3a8504980e61fc0c27ab928e21eb749861e7c408a53ca66e914d19f17",
-      "plugin.json": "sha256-f26851730d18a73032bd746409cd3a85872462fc62a04241d0e59b6240d651d0",
+      "plugin.json": "sha256-150f742c9cbb6d779071877b21db13e53fce772aa10d6d84e1f0e287f30e02ff",
       "skills/memory/SKILL.md": "sha256-587ac7ee6b153a5408d7afc29168b5098164b4e99bf39269e4c75b2166919061",
       "tools/memory_purge_data.mjs": "sha256-9ff164348b7513e5d0eb6ac294d5c5fc2a5b9832d2175350fb61168e4d7e1567",
       "tools/memory_settings.mjs": "sha256-4059653bc1582794d72ba22825a49517603b819cb5b8e5107a3ff7f115071ab9",
@@ -95,7 +95,7 @@
     "id": "ai-engineering",
     "publisherIdentity": "jini/ai-engineering",
     "packageName": "@jini-ai/agent-plugins",
-    "version": "0.7.61",
+    "version": "0.7.62",
     "description": "Build and operate AI-powered application features with retrieval, model runtime controls, evaluation, context, and tools.",
     "expectedDigests": {
       "CHANGELOG.md": "sha256-eca327279b1387e9595172daae24a5c10d2dfd8bae0f4691a443ecf80065e11f",
@@ -119,8 +119,8 @@
   },
   {
     "kind": "provider",
-    "path": "plugins/ai-trace-langfuse/0.7.61",
-    "pluginVersion": "0.7.61",
+    "path": "plugins/ai-trace-langfuse/0.7.62",
+    "pluginVersion": "0.7.62",
     "contract": {
       "id": "ai_trace",
       "version": 1
@@ -128,7 +128,7 @@
     "id": "ai-trace-langfuse",
     "publisherIdentity": "jini/ai-trace-langfuse",
     "packageName": "@jini-ai/provider-plugins",
-    "version": "0.7.61",
+    "version": "0.7.62",
     "description": "Langfuse",
     "expectedDigests": {
       "CHANGELOG.md": "sha256-bd2036b212f0dc0f28f651d9810531cfdc69b4dc89273ef2671f2479a1366795",
@@ -136,10 +136,10 @@
       "NOTICE": "sha256-3e795e2d068b53ee6964c05e2724f467451faaf9749dec970884dfa1ad4368de",
       "README.md": "sha256-a5e9d3d8dd1079cb2c9fc5150aed5540ac147de64d0417cb83dd7eb5363470b9",
       "licenses/_jini-ai_core/LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
-      "licenses/_jini-ai_core/package-license.json": "sha256-ea16af5456ce2552cdc8575d6f9f9b79e76bf30ecf62bf33c995e064f189ef5e",
+      "licenses/_jini-ai_core/package-license.json": "sha256-bb8d71afd916c53b0892495ff62a079bbe6fa367fbffbe9b33f98bee083f1113",
       "licenses/_jini-ai_provider-plugins/LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
       "licenses/_jini-ai_provider-plugins/NOTICE": "sha256-41f25c5b9af4c8e8e98e2a7c658b3922253c760686e17e0ef7fa003fae83cb95",
-      "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-c53920688f982ee55828735f7eaf6b7bb27894d8e28e14d34d36fcf1148a7ff4",
+      "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-31e53981eb3998807ccf9560acdbe316a98079e1108c755a1e5fded35f3f823b",
       "licenses/langfuse/LICENSE": "sha256-500dc50774b3a1b58900bf28e03f63906d6e910a56da147ef154cddb5c1619b3",
       "licenses/langfuse/LICENSE-SOURCE": "sha256-86e467e07d45cff307b1b33738dea99cf2ae2a22fbe5fb571ae3a03819d41f54",
       "licenses/langfuse/SOURCE": "sha256-7828b8d9c40401be34ccf1682306881431fd1ee6d86a3b5ad10f4104c217ce0a",
@@ -164,7 +164,7 @@
     "id": "ainsep-browser",
     "publisherIdentity": "jini/ainsep-browser",
     "packageName": "@jini-ai/agent-plugins",
-    "version": "0.7.61",
+    "version": "0.7.62",
     "description": "Use the installed AINSEP companion to inspect and act in browser tabs shared with a local agent.",
     "expectedDigests": {
       "CHANGELOG.md": "sha256-1f6d10a770519bdc32ebcaf990e846ac26e84e9cce08f3ed475e9d83b1bb18ba",
@@ -176,8 +176,8 @@
   },
   {
     "kind": "provider",
-    "path": "plugins/analytics-posthog/0.7.61",
-    "pluginVersion": "0.7.61",
+    "path": "plugins/analytics-posthog/0.7.62",
+    "pluginVersion": "0.7.62",
     "contract": {
       "id": "product_analytics",
       "version": 1
@@ -185,7 +185,7 @@
     "id": "analytics-posthog",
     "publisherIdentity": "jini/analytics-posthog",
     "packageName": "@jini-ai/provider-plugins",
-    "version": "0.7.61",
+    "version": "0.7.62",
     "description": "PostHog",
     "expectedDigests": {
       "CHANGELOG.md": "sha256-24133b66cc1aa98538cb8b5120843ba24d9f26a26fa7b133b3667672bfde4838",
@@ -194,7 +194,7 @@
       "README.md": "sha256-dd8964c33c582c53b4175e2bd1b50d05cd7106851351262565dea1e604f9c1ab",
       "licenses/_jini-ai_provider-plugins/LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
       "licenses/_jini-ai_provider-plugins/NOTICE": "sha256-41f25c5b9af4c8e8e98e2a7c658b3922253c760686e17e0ef7fa003fae83cb95",
-      "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-c53920688f982ee55828735f7eaf6b7bb27894d8e28e14d34d36fcf1148a7ff4",
+      "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-31e53981eb3998807ccf9560acdbe316a98079e1108c755a1e5fded35f3f823b",
       "licenses/_posthog_core/LICENSE": "sha256-d3fb92ac01f0bef4078f89aac9f20f76da3383ad45becf6204abdf5495f43f8f",
       "licenses/_posthog_core/package-license.json": "sha256-51e1e60575cebc489313e9ffe4c5b9c08582bdefa071de03cf4c0772df66ccc5",
       "licenses/posthog-js/LICENSE": "sha256-a3f86c7ac54e89e50df3f0944fd14ec8bb23d4350721fc6f59db0558d0d160b0",
@@ -217,7 +217,7 @@
     "id": "apply-to-jobs",
     "publisherIdentity": "jini/apply-to-jobs",
     "packageName": "@jini-ai/agent-plugins",
-    "version": "0.7.61",
+    "version": "0.7.62",
     "description": "Read public job feeds and parse application trackers for review.",
     "expectedDigests": {
       "README.md": "sha256-15dc92df456572f8c667d5d4ae99ed5bf49151bffbf37b076e8fdfb6168263d5",
@@ -235,7 +235,7 @@
   {
     "kind": "agent",
     "path": "calendar",
-    "pluginVersion": "0.2.11",
+    "pluginVersion": "0.2.12",
     "contract": {
       "id": "agent-plugins",
       "version": "1.0.0"
@@ -243,7 +243,7 @@
     "id": "calendar",
     "publisherIdentity": "jini/calendar",
     "packageName": "@jini-ai/agent-plugins",
-    "version": "0.7.61",
+    "version": "0.7.62",
     "description": "Stores calendar events in this workspace, expands their recurrence, and shows them in the host’s calendar page.",
     "expectedDigests": {
       "README.md": "sha256-121d0fca1420238053b9d454d509673d802f7fd6d5fc5201249062253d7358e3",
@@ -272,7 +272,7 @@
       "lib/validate.mjs": "sha256-1fe332df26eab959db64b7e884b3b60e075538b7ca18ee9b2eb04fb9740145a3",
       "mcp.json": "sha256-91496bc8fd78bcacda833adf19c93f33c95154981ef617c6159cff0fa6eead13",
       "oauth-proxy.mjs": "sha256-57e0dde572945bc9cf3967171cdca017c6c2c3481547d4b39e368cd2c90503f7",
-      "plugin.json": "sha256-49428e47a63abaa6649b1c1d54fd9405a0611989db8b94e855434e3854d4cd85",
+      "plugin.json": "sha256-64db4af018d0d1a1ac2a124d6d6ee264524a7de619dc079ab9a6897c77712b3f",
       "providers/event-source.mjs": "sha256-7ce9cbe9011bf5a221cce3a3c602466624723ee0cf656ad8272a7e5e9ff5d463",
       "providers/remote/availability.mjs": "sha256-d4e51b291fd361874436b51fd92da506f566231f52e32e2c97d52ff4cfba6d37",
       "providers/remote/events.mjs": "sha256-826f5eb2093bbc70514bbd8b05cb2380eaac8ac9c37fd4e5a67a553badb264d9",
@@ -318,7 +318,7 @@
     "id": "calendly",
     "publisherIdentity": "jini/calendly",
     "packageName": "@jini-ai/agent-plugins",
-    "version": "0.7.61",
+    "version": "0.7.62",
     "description": "Shows a live Calendly booking calendar on a site page. A public Calendly link is all it needs; signing in to Calendly is optional.",
     "expectedDigests": {
       "README.md": "sha256-83952341994ec624721ac3a32dc63b076d9668fba288d0af5222709273f4877e",
@@ -340,7 +340,7 @@
     "id": "charts-echarts",
     "publisherIdentity": "jini/charts-echarts-agent",
     "packageName": "@jini-ai/agent-plugins",
-    "version": "0.7.61",
+    "version": "0.7.62",
     "description": "Teaches the assistant to draw bar, stacked bar, line, area, pie, donut, scatter, funnel, heatmap and combo (bar and line) charts in chat with the Apache ECharts chart provider: finding the chart components with search_components, the data shape each one takes, several series in one chart through the generic chart.spec entry, axis names and number formats, and what falls back to a table. Know-how only: no code, no MCP server; the ECharts provider plugin (charts-echarts) draws the charts and switches this plugin on and off.",
     "expectedDigests": {
       "plugin.json": "sha256-fac9374c566aba09c96f14e3858d4a6a457668a1ce1c5a64e6122d48d8f09c67",
@@ -349,8 +349,8 @@
   },
   {
     "kind": "provider",
-    "path": "plugins/charts-echarts/0.7.61",
-    "pluginVersion": "0.7.61",
+    "path": "plugins/charts-echarts/0.7.62",
+    "pluginVersion": "0.7.62",
     "contract": {
       "id": "browser-provider:chart",
       "version": 1
@@ -358,16 +358,16 @@
     "id": "charts-echarts",
     "publisherIdentity": "jini/charts-echarts",
     "packageName": "@jini-ai/provider-plugins",
-    "version": "0.7.61",
+    "version": "0.7.62",
     "description": "Apache ECharts",
     "expectedDigests": {
       "client/provider.js": "sha256-ecc6e32c53d090f23abe8623b0b75fb349399809d5f0ea8960d0979c02f9b24a",
       "client/styles.css": "sha256-b2975a08219fcad7eebc30fd6337e5179d3349714d6730e7bc1c32421923dd67",
       "licenses/_jini-ai_core/LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
-      "licenses/_jini-ai_core/package-license.json": "sha256-ea16af5456ce2552cdc8575d6f9f9b79e76bf30ecf62bf33c995e064f189ef5e",
+      "licenses/_jini-ai_core/package-license.json": "sha256-bb8d71afd916c53b0892495ff62a079bbe6fa367fbffbe9b33f98bee083f1113",
       "licenses/_jini-ai_provider-plugins/LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
       "licenses/_jini-ai_provider-plugins/NOTICE": "sha256-41f25c5b9af4c8e8e98e2a7c658b3922253c760686e17e0ef7fa003fae83cb95",
-      "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-c53920688f982ee55828735f7eaf6b7bb27894d8e28e14d34d36fcf1148a7ff4",
+      "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-31e53981eb3998807ccf9560acdbe316a98079e1108c755a1e5fded35f3f823b",
       "licenses/echarts/LICENSE": "sha256-634293835b43a6dd2094fa39182a3d9a6b9ca43b7fdb9ac354e8037af2a3093a",
       "licenses/echarts/NOTICE": "sha256-d491d358344f842685c1b1585970999db65fe30ecf7ef3867af8814f4016c016",
       "licenses/echarts/package-license.json": "sha256-adef4e80c943177659d316c9b67cad6a7bacc06320d4b29984f3c0c1342ddd29",
@@ -389,7 +389,7 @@
     "id": "charts-recharts",
     "publisherIdentity": "jini/charts-recharts-agent",
     "packageName": "@jini-ai/agent-plugins",
-    "version": "0.7.61",
+    "version": "0.7.62",
     "description": "Teaches the assistant to draw bar, line and pie charts in chat with the Recharts chart provider: finding the chart components with search_components, the data shape each one takes, what Recharts draws and what falls back to a table, and the generic chart.spec entry for several series. Know-how only: no code, no MCP server; the Recharts provider plugin (charts-recharts) draws the charts and switches this plugin on and off.",
     "expectedDigests": {
       "plugin.json": "sha256-a7463f8f4cdd6c5890759796921683db1a716bce921a374bda0c4d3ed373f0b7",
@@ -398,8 +398,8 @@
   },
   {
     "kind": "provider",
-    "path": "plugins/charts-recharts/0.7.61",
-    "pluginVersion": "0.7.61",
+    "path": "plugins/charts-recharts/0.7.62",
+    "pluginVersion": "0.7.62",
     "contract": {
       "id": "browser-provider:chart",
       "version": 1
@@ -407,16 +407,16 @@
     "id": "charts-recharts",
     "publisherIdentity": "jini/charts-recharts",
     "packageName": "@jini-ai/provider-plugins",
-    "version": "0.7.61",
+    "version": "0.7.62",
     "description": "Draws charts with Recharts.",
     "expectedDigests": {
       "client/provider.js": "sha256-a73742f27e45709cba2454d4600f0c0a6785669ed12a4dcda8fea2f036108951",
       "client/styles.css": "sha256-2e7506e1337306adacd2b5ac242bd0aa8d804d9da64eb3e38e71843b850e4c97",
       "licenses/_jini-ai_core/LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
-      "licenses/_jini-ai_core/package-license.json": "sha256-ea16af5456ce2552cdc8575d6f9f9b79e76bf30ecf62bf33c995e064f189ef5e",
+      "licenses/_jini-ai_core/package-license.json": "sha256-bb8d71afd916c53b0892495ff62a079bbe6fa367fbffbe9b33f98bee083f1113",
       "licenses/_jini-ai_provider-plugins/LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
       "licenses/_jini-ai_provider-plugins/NOTICE": "sha256-41f25c5b9af4c8e8e98e2a7c658b3922253c760686e17e0ef7fa003fae83cb95",
-      "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-c53920688f982ee55828735f7eaf6b7bb27894d8e28e14d34d36fcf1148a7ff4",
+      "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-31e53981eb3998807ccf9560acdbe316a98079e1108c755a1e5fded35f3f823b",
       "licenses/_reduxjs_toolkit/LICENSE": "sha256-49784961ec6c4941437b7a2c54d8977d0528076a9e7c73dd40f7d0942b8f106d",
       "licenses/_reduxjs_toolkit/package-license.json": "sha256-841f76ddac88a780f1d16a201f72ad529d0b50148fcba84d103a65a8689f95b0",
       "licenses/clsx/license": "sha256-9a9edad7baae52622bddf3c15b2ef8a33d2c89f2d25408ad13e8a7481c6b0c97",
@@ -488,7 +488,7 @@
     "id": "cloudflare",
     "publisherIdentity": "jini/cloudflare",
     "packageName": "@jini-ai/agent-plugins",
-    "version": "0.7.61",
+    "version": "0.7.62",
     "description": "Publishes static exports to Cloudflare Workers or Pages and attaches reviewed custom domains using your saved Cloudflare connection. Workers sites with active forms store submissions in a D1 database in your Cloudflare account for the host to pull. Preview reads current infrastructure; domain changes require human confirmation.",
     "expectedDigests": {
       "NOTES.md": "sha256-94890a71a6e82a45295d796c12ccd38113dab1bd32cf4077e9572b5f370cf016",
@@ -534,7 +534,7 @@
     "id": "commerce",
     "publisherIdentity": "jini/commerce",
     "packageName": "@jini-ai/agent-plugins",
-    "version": "0.7.61",
+    "version": "0.7.62",
     "description": "One-time catalog and member checkout using the host's configured payment provider. Disabled until the host activates and configures it.",
     "expectedDigests": {
       "plugin.json": "sha256-fd3895e0f9c9417733a4fee52a02b30e9df0f0b137600daaf686ac70ad546595",
@@ -552,7 +552,7 @@
     "id": "composio",
     "publisherIdentity": "jini/composio",
     "packageName": "@jini-ai/agent-plugins",
-    "version": "0.7.61",
+    "version": "0.7.62",
     "description": "Lets the assistant use the user's other apps (Gmail, Google Calendar, Slack, Notion, GitHub, HubSpot, Linear and 1000+ more) through Composio Connect, Composio's hosted MCP server. One browser sign-in to Composio connects it; each app is then connected on first use by a Composio sign-in link, with no API keys anywhere.",
     "expectedDigests": {
       "mcp.json": "sha256-8bffa7c8b72854769059867543fd1b18caf3b0cbdf9db7358543d7aa29b3d94e",
@@ -571,7 +571,7 @@
     "id": "computer-use",
     "publisherIdentity": "jini/computer-use",
     "packageName": "@jini-ai/agent-plugins",
-    "version": "0.7.61",
+    "version": "0.7.62",
     "description": "Inspect and operate one authorized desktop window with explicit approval for input.",
     "expectedDigests": {
       "README.md": "sha256-443a64740064a2d305d706d98f8a4c426fcff4122a030acdd9c16b4194497d8b",
@@ -592,7 +592,7 @@
     "id": "database",
     "publisherIdentity": "jini/database",
     "packageName": "@jini-ai/agent-plugins",
-    "version": "0.7.61",
+    "version": "0.7.62",
     "description": "Design relational schemas, PostgreSQL queries and migrations, and engineer Supabase-backed application data.",
     "expectedDigests": {
       "CHANGELOG.md": "sha256-a9424880e37765dcb2aaf05a4befac2e497ac0b99caac385328c9c6a70800567",
@@ -680,7 +680,7 @@
     "id": "design-taste",
     "publisherIdentity": "jini/design-taste",
     "packageName": "@jini-ai/agent-plugins",
-    "version": "0.7.61",
+    "version": "0.7.62",
     "description": "Opt-in opinionated aesthetic guidance. Use only when the user asks for a style or taste direction.",
     "expectedDigests": {
       "CHANGELOG.md": "sha256-ea77b54a6295611908b2d03bcd67177fa88bb5de2e5fdba7a20a46cfcf355b03",
@@ -777,8 +777,8 @@
   },
   {
     "kind": "provider",
-    "path": "plugins/diagram-dagre/0.7.61",
-    "pluginVersion": "0.7.61",
+    "path": "plugins/diagram-dagre/0.7.62",
+    "pluginVersion": "0.7.62",
     "contract": {
       "id": "browser-provider:diagram",
       "version": 1
@@ -786,16 +786,16 @@
     "id": "diagram-dagre",
     "publisherIdentity": "jini/diagram-dagre",
     "packageName": "@jini-ai/provider-plugins",
-    "version": "0.7.61",
+    "version": "0.7.62",
     "description": "Layered diagrams",
     "expectedDigests": {
       "client/provider.js": "sha256-5654a892b5bc75b244dd270ff202e82287340280b93c25ecc788de2bddb1f5a8",
       "client/styles.css": "sha256-2f2207948932463113ca78ae2180f3061448eb12a38db38783eed02ed3acd9c7",
       "licenses/_jini-ai_core/LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
-      "licenses/_jini-ai_core/package-license.json": "sha256-ea16af5456ce2552cdc8575d6f9f9b79e76bf30ecf62bf33c995e064f189ef5e",
+      "licenses/_jini-ai_core/package-license.json": "sha256-bb8d71afd916c53b0892495ff62a079bbe6fa367fbffbe9b33f98bee083f1113",
       "licenses/_jini-ai_provider-plugins/LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
       "licenses/_jini-ai_provider-plugins/NOTICE": "sha256-41f25c5b9af4c8e8e98e2a7c658b3922253c760686e17e0ef7fa003fae83cb95",
-      "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-c53920688f982ee55828735f7eaf6b7bb27894d8e28e14d34d36fcf1148a7ff4",
+      "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-31e53981eb3998807ccf9560acdbe316a98079e1108c755a1e5fded35f3f823b",
       "server/index.mjs": "sha256-e5cde32c87501e4aaa00066f5da8cba9e018334581b13d4ca38ec06d6c877542"
     }
   },
@@ -810,7 +810,7 @@
     "id": "diagrams",
     "publisherIdentity": "jini/diagrams-agent",
     "packageName": "@jini-ai/agent-plugins",
-    "version": "0.7.61",
+    "version": "0.7.62",
     "description": "Teaches the assistant to draw ER maps, flowcharts and customer journeys with the layered diagram provider: when to send a Diagram, the DiagramSpec props, how to keep labels short, and an ER example built from tables and foreign keys. Know-how only: no code, no MCP server; the diagram provider plugin (diagram-dagre) draws the diagrams and switches this plugin on and off.",
     "expectedDigests": {
       "plugin.json": "sha256-fb25cfd63a8f8a43e3c224a31ef1daf74bc47d6564603c7ecbc2bbaf5ba60ead",
@@ -828,7 +828,7 @@
     "id": "discord",
     "publisherIdentity": "jini/discord",
     "packageName": "@jini-ai/agent-plugins",
-    "version": "0.7.61",
+    "version": "0.7.62",
     "description": "Read bot messages from direct conversations and configured channels, and send approved replies.",
     "expectedDigests": {
       "README.md": "sha256-b3cf5b9f529477dce0a75004c01cb2616a89f2492fa99cec28af981ea9abb7a5",
@@ -854,7 +854,7 @@
     "id": "email",
     "publisherIdentity": "jini/email",
     "packageName": "@jini-ai/agent-plugins",
-    "version": "0.7.61",
+    "version": "0.7.62",
     "description": "Read authenticated inbox messages and send approved email replies.",
     "expectedDigests": {
       "README.md": "sha256-17dea2829f314e79629e1c9895dd26a3160e5d58332b10fbfee755c5ffd0d373",
@@ -881,7 +881,7 @@
     "id": "expo-rn",
     "publisherIdentity": "jini/expo-rn",
     "packageName": "@jini-ai/agent-plugins",
-    "version": "0.7.61",
+    "version": "0.7.62",
     "description": "Build, test, debug and release native phone apps with Expo and React Native. The plugin works on its own.",
     "expectedDigests": {
       "CHANGELOG.md": "sha256-3d9b58bc5f661f9158e61d616301e333723579834c1582dff5d1f63572fbf5e4",
@@ -1068,7 +1068,7 @@
     "id": "ffmpeg-transcode",
     "publisherIdentity": "jini/ffmpeg-transcode",
     "packageName": "@jini-ai/agent-plugins",
-    "version": "0.7.61",
+    "version": "0.7.62",
     "description": "Converts videos to a web-safe MP4 on the host computer with a local ffmpeg program. Local ffmpeg is required and is not bundled or installed by this plugin; without it, conversion is refused in plain words.",
     "expectedDigests": {
       "plugin.json": "sha256-861ad510ed620f159d1b0de649e2c7dde4625cc31818f6f79573da4e8373404a"
@@ -1085,7 +1085,7 @@
     "id": "fly",
     "publisherIdentity": "jini/fly",
     "packageName": "@jini-ai/agent-plugins",
-    "version": "0.7.61",
+    "version": "0.7.62",
     "description": "Deploys the host's server to fly.io: one machine only for volume-backed state, secrets never in fly.toml, deploying ships code, not content. Contributes Fly operations, server config generation and the FlyV1 credential scheme.",
     "expectedDigests": {
       "deploy-configs/fly.mjs": "sha256-1a79d00d5a2a343309e81c27fee738b13d834b78233318b8b87e637f5cf39aed",
@@ -1112,7 +1112,7 @@
     "id": "formspree",
     "publisherIdentity": "jini/formspree-agent",
     "packageName": "@jini-ai/agent-plugins",
-    "version": "0.7.61",
+    "version": "0.7.62",
     "description": "Connects native forms to Formspree. Visitors POST directly to Formspree; this site keeps its existing form definitions and historical answers. Installation alone never switches a form.",
     "expectedDigests": {
       "plugin.json": "sha256-6017816d2dfc9ddd51a39c46827e74f98eda6c65be953ccf21c2446258f9bf50",
@@ -1121,8 +1121,8 @@
   },
   {
     "kind": "provider",
-    "path": "plugins/formspree/0.7.61",
-    "pluginVersion": "0.7.61",
+    "path": "plugins/formspree/0.7.62",
+    "pluginVersion": "0.7.62",
     "contract": {
       "id": "form_collection",
       "version": 1
@@ -1130,12 +1130,12 @@
     "id": "formspree",
     "publisherIdentity": "jini/formspree",
     "packageName": "@jini-ai/provider-plugins",
-    "version": "0.7.61",
+    "version": "0.7.62",
     "description": "Formspree form collection",
     "expectedDigests": {
       "licenses/_jini-ai_provider-plugins/LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
       "licenses/_jini-ai_provider-plugins/NOTICE": "sha256-41f25c5b9af4c8e8e98e2a7c658b3922253c760686e17e0ef7fa003fae83cb95",
-      "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-c53920688f982ee55828735f7eaf6b7bb27894d8e28e14d34d36fcf1148a7ff4",
+      "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-31e53981eb3998807ccf9560acdbe316a98079e1108c755a1e5fded35f3f823b",
       "server/index.mjs": "sha256-26b9e32337e867a5fa69096c4f52d9f5ecda2ca952c098808fe0bfb2e0bf5808"
     }
   },
@@ -1150,7 +1150,7 @@
     "id": "github",
     "publisherIdentity": "jini/github",
     "packageName": "@jini-ai/agent-plugins",
-    "version": "0.7.61",
+    "version": "0.7.62",
     "description": "Everything a host's assistant needs to work against a GitHub repository through the workspace's own saved credentials, with no git, no gh CLI, and no token ever passing through the assistant: writing and updating files in one atomic commit, dispatching and following a GitHub Actions run, reading a failed run's logs, committing the site's rendered static export, backing up the site itself (database, media, themes, plugins, settings) to a private repository, and deploying the host's server through its GitHub Actions deploy workflow (the `github-actions` deployment ops platform). Encodes the rules that generic GitHub knowledge gets wrong here — a 204 dispatch means queued and never deployed, a workflow only fires on the branch its own trigger names, a repository secret is the human's step and never the assistant's, a 403 on an org-wide listing is a normal app-scoped-token boundary rather than a broken credential, and editing an existing file means diffing the MODIFIED files and not only the added and deleted ones.",
     "expectedDigests": {
       "deploy-ops/github-actions.mjs": "sha256-a3b5f3b414a455a98d53624c64364afd7dd438ce3a59f2fedcd364d99b26af72",
@@ -1181,7 +1181,7 @@
     "id": "github-pages",
     "publisherIdentity": "jini/github-pages",
     "packageName": "@jini-ai/agent-plugins",
-    "version": "0.7.61",
+    "version": "0.7.62",
     "description": "Publishes the site's static export to GitHub Pages with the workspace's own saved token. Ships the host code itself (a host loads it only because that host chose to ship this plugin) and the know-how an agent needs: which token permissions to grant, never guessing the owner, the address and base path, and what each failure means in plain words.",
     "expectedDigests": {
       "NOTES.md": "sha256-203ec670780b90eb7087ceaf09675e32d254a507a2f5c8ac390e08a3f18793ae",
@@ -1195,7 +1195,7 @@
   {
     "kind": "agent",
     "path": "gmail",
-    "pluginVersion": "1.0.5",
+    "pluginVersion": "1.0.6",
     "contract": {
       "id": "agent-plugins",
       "version": "1.0.0"
@@ -1203,7 +1203,7 @@
     "id": "gmail",
     "publisherIdentity": "jini/gmail",
     "packageName": "@jini-ai/agent-plugins",
-    "version": "0.7.61",
+    "version": "0.7.62",
     "description": "Read a connected Gmail inbox and prepare or send reviewed drafts.",
     "expectedDigests": {
       "README.md": "sha256-ad633210248048f18e36effeded92e0f2ea78cbb3c6b6856048ffce4893e615a",
@@ -1214,7 +1214,7 @@
       "manage.mjs": "sha256-4ec9db02a133e6fccb98f2be7565dd2203e94f10b20a7d2bbdada87dcf49925c",
       "mcp.json": "sha256-199be5974cd6176a15ea95e73728e1e11573b6a69278ae588248a4e809c0ecc1",
       "message.mjs": "sha256-deb10fd3371e7b192f84087bdb43cd85fe35802cf2d25120aa9ed3998578b6ca",
-      "plugin.json": "sha256-0caff9c4f2fa371b5e2a3514c8a220f5f55d9e3fa85184161d302475e3d988c4",
+      "plugin.json": "sha256-ce9d34323ce8849a563f158a1ab968342c3cff97d6a86d6dd35c2ebe0c44edf2",
       "preserve.mjs": "sha256-c44d657a9e71599cda3cd49d7268710caea5723e7fa233c488053e340a8e9ea9",
       "rpc.mjs": "sha256-8f3d25f345c5e8bf35f2f60860280e104a4d5f81b769cdf2c6ed814a54349945",
       "skills/draft-reply/SKILL.md": "sha256-1e38878639b372bbfd41bda50e26e01ba9d228aa79bfc3cad3aedec4fc709898",
@@ -1233,7 +1233,7 @@
     "id": "google-forms",
     "publisherIdentity": "jini/google-forms-agent",
     "packageName": "@jini-ai/agent-plugins",
-    "version": "0.7.61",
+    "version": "0.7.62",
     "description": "Select a published public Google Form as a form collection provider. Questions and answers stay in Google; switching preserves local definitions and historical answers. Installation alone never switches a form.",
     "expectedDigests": {
       "plugin.json": "sha256-cdfd5005abd51a2b99c8e31a2f4e7b5d5ef7e7d006349a61e57c6d9ce4d46e9e",
@@ -1242,8 +1242,8 @@
   },
   {
     "kind": "provider",
-    "path": "plugins/google-forms/0.7.61",
-    "pluginVersion": "0.7.61",
+    "path": "plugins/google-forms/0.7.62",
+    "pluginVersion": "0.7.62",
     "contract": {
       "id": "form_collection",
       "version": 1
@@ -1251,12 +1251,12 @@
     "id": "google-forms",
     "publisherIdentity": "jini/google-forms",
     "packageName": "@jini-ai/provider-plugins",
-    "version": "0.7.61",
+    "version": "0.7.62",
     "description": "Google Forms collection",
     "expectedDigests": {
       "licenses/_jini-ai_provider-plugins/LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
       "licenses/_jini-ai_provider-plugins/NOTICE": "sha256-41f25c5b9af4c8e8e98e2a7c658b3922253c760686e17e0ef7fa003fae83cb95",
-      "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-c53920688f982ee55828735f7eaf6b7bb27894d8e28e14d34d36fcf1148a7ff4",
+      "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-31e53981eb3998807ccf9560acdbe316a98079e1108c755a1e5fded35f3f823b",
       "server/index.mjs": "sha256-4d2eddc17a0453489dada1936203d1320be1c9b8457707eb46d701defc067c72"
     }
   },
@@ -1271,7 +1271,7 @@
     "id": "google-login",
     "publisherIdentity": "jini/google-login",
     "packageName": "@jini-ai/agent-plugins",
-    "version": "0.7.61",
+    "version": "0.7.62",
     "description": "Adds Google sign-in for site members using this site's own Google OAuth client. Includes setup guidance for apps using Supabase Auth.",
     "expectedDigests": {
       "exports/google-g.svg": "sha256-95bcef150b35e3fe4544af6052763471e6bb545106af862075d08d03455b8138",
@@ -1294,7 +1294,7 @@
     "id": "google-workspace",
     "publisherIdentity": "jini/google-workspace",
     "packageName": "@jini-ai/agent-plugins",
-    "version": "0.7.61",
+    "version": "0.7.62",
     "description": "Connects one Google account to this site with Google's own sign-in, then works with the Google files the person picks or this site creates (the drive.file permission, never the whole Drive). v1 ships Google Sheets: chat tools for spreadsheets and a form destination that appends submissions as rows. Products are turned on separately; turning one off stops its tools and deliveries without revoking the sign-in.",
     "expectedDigests": {
       "README.md": "sha256-3345e6ec8232cf78dc7f7e6de6c7bb91c29316490f2d8a717b75e780ca454d14",
@@ -1386,7 +1386,7 @@
     "id": "higgsfield-media",
     "publisherIdentity": "jini/higgsfield-media",
     "packageName": "@jini-ai/agent-plugins",
-    "version": "0.7.61",
+    "version": "0.7.62",
     "description": "Generate images and video through Higgsfield, then check the asynchronous job for the resulting assets.",
     "expectedDigests": {
       "http-session.mjs": "sha256-b76bb9550ef9e2e2936b3fca57f3065214d33e8d799e8fda77104d07edf63746",
@@ -1411,7 +1411,7 @@
     "id": "home-assistant",
     "publisherIdentity": "jini/home-assistant",
     "packageName": "@jini-ai/agent-plugins",
-    "version": "0.7.61",
+    "version": "0.7.62",
     "description": "List home automation rooms, devices, and states, and approve exact device controls.",
     "expectedDigests": {
       "README.md": "sha256-6da5292ed1c82f822570b74d409401c9d43b6ebb879f5d198890142d2b04e8ea",
@@ -1435,7 +1435,7 @@
     "id": "jev",
     "publisherIdentity": "jini/jev",
     "packageName": "@jini-ai/agent-plugins",
-    "version": "0.7.61",
+    "version": "0.7.62",
     "description": "Teaches an agent what Jev (TypeSafe's 'System One' model) is and when it belongs in a design: a fast, cheap, non-generative model that takes state plus a typed Choice/Score/Noul question and returns a typed answer with a calibrated probability distribution, for classification, routing, scoring, and confidence-gated automation — not for writing prose. Covers the three primitives' exact request/response shapes, how to read and threshold confidence, the documented architectural patterns, jev-1.13's known jaggedness (counting, dates, indirection, adversarial content, generation), and both the HTTP API and the JavaScript SDK. This plugin declares no MCP server: Jev has no official MCP integration, so a host's assistant cannot call it directly through chat yet. The skill exists for designing and writing code that calls Jev itself, authenticated with an API key (TYPESAFE_API_KEY, the documented SDK env var) the operator sets outside of chat.",
     "expectedDigests": {
       "mcp.json": "sha256-1788697eb2d3aa1caa8da59a62331a92529e24885f0e7151418f915000fbf7fd",
@@ -1459,7 +1459,7 @@
     "id": "kuinetic",
     "publisherIdentity": "jini/kuinetic",
     "packageName": "@jini-ai/agent-plugins",
-    "version": "0.7.61",
+    "version": "0.7.62",
     "description": "kUInetic, the declarative data-kui animation library: detection, setup, attribute grammar, effect names, reduced motion and opt-in tiers, as one portable Agent Plugin.",
     "expectedDigests": {
       "CHANGELOG.md": "sha256-1c4c7db1d2b612f0319412712144bfe5c9cd431964b7f97bb0ec4285322be69e",
@@ -1482,7 +1482,7 @@
     "id": "langfuse",
     "publisherIdentity": "jini/langfuse",
     "packageName": "@jini-ai/agent-plugins",
-    "version": "0.7.61",
+    "version": "0.7.62",
     "description": "Connects the site to Langfuse through the ai-trace-langfuse provider in @jini-ai/provider-plugins. Installation alone does not enable or configure the provider.",
     "expectedDigests": {
       "plugin.json": "sha256-4cf23de760ca9385713228dd827cd24916a7e92ecc7a484224866649112dd4bf"
@@ -1499,7 +1499,7 @@
     "id": "meetings",
     "publisherIdentity": "jini/meetings",
     "packageName": "@jini-ai/agent-plugins",
-    "version": "0.7.61",
+    "version": "0.7.62",
     "description": "Record private microphone audio and approve transcript access for meeting notes.",
     "expectedDigests": {
       "README.md": "sha256-5912026297e34fe209a01971e7d40150952a9332615569523ab6c3fed3e771f1",
@@ -1521,7 +1521,7 @@
     "id": "meilisearch",
     "publisherIdentity": "jini/meilisearch",
     "packageName": "@jini-ai/agent-plugins",
-    "version": "0.7.61",
+    "version": "0.7.62",
     "description": "Runs the site's visitor search on a Meilisearch server (self-hosted or Meilisearch Cloud) instead of the host's built-in search. Ships the search provider itself (a host loads it only when the host shipped it) and the know-how to connect it. Meilisearch receives PUBLIC content only: published, publicly visible titles, text and URLs. Members-only or otherwise restricted content is never sent to it and stays in the host's built-in search.",
     "expectedDigests": {
       "jini-search-providers.json": "sha256-7828483352cf3161f85557fd1a3d05646701aa9367c093fe77260b2a0e68e0a0",
@@ -1542,7 +1542,7 @@
     "id": "meta-description",
     "publisherIdentity": "jini/meta-description",
     "packageName": "@jini-ai/agent-plugins",
-    "version": "0.7.61",
+    "version": "0.7.62",
     "description": "Drafts factual page meta descriptions in complete sentences for search and AI extraction.",
     "expectedDigests": {
       "plugin.json": "sha256-6772c6ebc76e33b6a373fe464c0db2e11b300ef7f9a6d1cb93bda443ff9eb7fb",
@@ -1560,7 +1560,7 @@
     "id": "netlify",
     "publisherIdentity": "jini/netlify",
     "packageName": "@jini-ai/agent-plugins",
-    "version": "0.7.61",
+    "version": "0.7.62",
     "description": "Publishes the site's static export to Netlify with the workspace's own saved token. Ships the host code itself (a host loads it only because that host chose to ship this plugin) and the know-how an agent needs: where to get a token, how the Netlify site is named, and what each failure means in plain words.",
     "expectedDigests": {
       "NOTES.md": "sha256-bd8c3fba094156e1fdb1673b211b4de2e15507b0bdfae9c7518f20ab3b03495a",
@@ -1583,7 +1583,7 @@
     "id": "notion",
     "publisherIdentity": "jini/notion",
     "packageName": "@jini-ai/agent-plugins",
-    "version": "0.7.61",
+    "version": "0.7.62",
     "description": "Search connected pages and create a child page after approval.",
     "expectedDigests": {
       "README.md": "sha256-772c6c356a4f9e5cccc2eb47e6dc2f7bb95dc0e682fd0ad1e3d229e812176170",
@@ -1606,7 +1606,7 @@
     "id": "observability",
     "publisherIdentity": "jini/observability",
     "packageName": "@jini-ai/agent-plugins",
-    "version": "0.7.61",
+    "version": "0.7.62",
     "description": "Teaches the assistant to investigate what an app recorded about itself: which read tool answers which question (slow, failing, crashed, frozen, memory, background jobs, AI runs, startup and page speed), what typical, slow and slowest figures mean, when a figure has too few samples or an error group is too rough to trust, and how a person turns on export to another service. Know-how only: no code, no MCP server; the tools come from the app's @jini-ai/observability setup.",
     "expectedDigests": {
       "plugin.json": "sha256-4586f501d4d83b726f50d6be672bd933b4ba96eee9909272ec902082e758749e",
@@ -1615,8 +1615,8 @@
   },
   {
     "kind": "provider",
-    "path": "plugins/observability-opentelemetry/0.7.61",
-    "pluginVersion": "0.7.61",
+    "path": "plugins/observability-opentelemetry/0.7.62",
+    "pluginVersion": "0.7.62",
     "contract": {
       "id": "observability",
       "version": 1
@@ -1624,7 +1624,7 @@
     "id": "observability-opentelemetry",
     "publisherIdentity": "jini/observability-opentelemetry",
     "packageName": "@jini-ai/provider-plugins",
-    "version": "0.7.61",
+    "version": "0.7.62",
     "description": "OpenTelemetry",
     "expectedDigests": {
       "CHANGELOG.md": "sha256-d5d0c8f094fe3eb3358a9041fb043e5753b83674eb730ddf414a31ddc04110ff",
@@ -1632,10 +1632,10 @@
       "NOTICE": "sha256-4a7f0e18c512c3a2d50e3c5072e8dcee983e4a5a904f189194310b1e1db3edc7",
       "README.md": "sha256-2bef216ebbb2d55203271546ca8064969fe0666d98354f771687ff2b35d11420",
       "licenses/_jini-ai_core/LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
-      "licenses/_jini-ai_core/package-license.json": "sha256-ea16af5456ce2552cdc8575d6f9f9b79e76bf30ecf62bf33c995e064f189ef5e",
+      "licenses/_jini-ai_core/package-license.json": "sha256-bb8d71afd916c53b0892495ff62a079bbe6fa367fbffbe9b33f98bee083f1113",
       "licenses/_jini-ai_provider-plugins/LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
       "licenses/_jini-ai_provider-plugins/NOTICE": "sha256-41f25c5b9af4c8e8e98e2a7c658b3922253c760686e17e0ef7fa003fae83cb95",
-      "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-c53920688f982ee55828735f7eaf6b7bb27894d8e28e14d34d36fcf1148a7ff4",
+      "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-31e53981eb3998807ccf9560acdbe316a98079e1108c755a1e5fded35f3f823b",
       "licenses/_opentelemetry_api/LICENSE": "sha256-c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
       "licenses/_opentelemetry_api/package-license.json": "sha256-1535b30eb72144f96b0f2f473308b5a6239bd81c6346d9c151842b2e9b3cd3d1",
       "licenses/_opentelemetry_api-logs/LICENSE": "sha256-c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
@@ -1665,8 +1665,8 @@
   },
   {
     "kind": "provider",
-    "path": "plugins/observability-sentry/0.7.61",
-    "pluginVersion": "0.7.61",
+    "path": "plugins/observability-sentry/0.7.62",
+    "pluginVersion": "0.7.62",
     "contract": {
       "id": "observability",
       "version": 1
@@ -1674,7 +1674,7 @@
     "id": "observability-sentry",
     "publisherIdentity": "jini/observability-sentry",
     "packageName": "@jini-ai/provider-plugins",
-    "version": "0.7.61",
+    "version": "0.7.62",
     "description": "Sentry",
     "expectedDigests": {
       "CHANGELOG.md": "sha256-32fc6ab34ab7c794f0117b266acfdf5583eaf08695252fafc203ce8ffa6a4d86",
@@ -1682,10 +1682,10 @@
       "NOTICE": "sha256-9b76d3e8027cefee5f9df2dbffd3f71e6d95d7b7c0a4f4e4e47a2eaae81b63d7",
       "README.md": "sha256-39e3f30a0ec07bcec0d35b4118fdb07adf3c4e15c30d03e8053a23d619d2bae0",
       "licenses/_jini-ai_core/LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
-      "licenses/_jini-ai_core/package-license.json": "sha256-ea16af5456ce2552cdc8575d6f9f9b79e76bf30ecf62bf33c995e064f189ef5e",
+      "licenses/_jini-ai_core/package-license.json": "sha256-bb8d71afd916c53b0892495ff62a079bbe6fa367fbffbe9b33f98bee083f1113",
       "licenses/_jini-ai_provider-plugins/LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
       "licenses/_jini-ai_provider-plugins/NOTICE": "sha256-41f25c5b9af4c8e8e98e2a7c658b3922253c760686e17e0ef7fa003fae83cb95",
-      "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-c53920688f982ee55828735f7eaf6b7bb27894d8e28e14d34d36fcf1148a7ff4",
+      "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-31e53981eb3998807ccf9560acdbe316a98079e1108c755a1e5fded35f3f823b",
       "licenses/_opentelemetry_api/LICENSE": "sha256-c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
       "licenses/_opentelemetry_api/package-license.json": "sha256-1535b30eb72144f96b0f2f473308b5a6239bd81c6346d9c151842b2e9b3cd3d1",
       "licenses/_sentry_conventions/LICENSE": "sha256-6c459083310e285797954222cc75bb33a56c04512d4f07c8b1b80258f99b0278",
@@ -1705,8 +1705,8 @@
   },
   {
     "kind": "provider",
-    "path": "plugins/observability-sqlite-trace/0.7.61",
-    "pluginVersion": "0.7.61",
+    "path": "plugins/observability-sqlite-trace/0.7.62",
+    "pluginVersion": "0.7.62",
     "contract": {
       "id": "ai_trace",
       "version": 1
@@ -1714,15 +1714,15 @@
     "id": "observability-sqlite-trace",
     "publisherIdentity": "jini/observability-sqlite-trace",
     "packageName": "@jini-ai/provider-plugins",
-    "version": "0.7.61",
+    "version": "0.7.62",
     "description": "SQLite trace",
     "expectedDigests": {
       "README.md": "sha256-cb09e928235134304193a9baf7d4dfc519acf7adb23e16ea5a9cd59481e7b279",
       "licenses/_jini-ai_core/LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
-      "licenses/_jini-ai_core/package-license.json": "sha256-ea16af5456ce2552cdc8575d6f9f9b79e76bf30ecf62bf33c995e064f189ef5e",
+      "licenses/_jini-ai_core/package-license.json": "sha256-bb8d71afd916c53b0892495ff62a079bbe6fa367fbffbe9b33f98bee083f1113",
       "licenses/_jini-ai_provider-plugins/LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
       "licenses/_jini-ai_provider-plugins/NOTICE": "sha256-41f25c5b9af4c8e8e98e2a7c658b3922253c760686e17e0ef7fa003fae83cb95",
-      "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-c53920688f982ee55828735f7eaf6b7bb27894d8e28e14d34d36fcf1148a7ff4",
+      "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-31e53981eb3998807ccf9560acdbe316a98079e1108c755a1e5fded35f3f823b",
       "server/index.mjs": "sha256-1e95b2f16d8e8167be0b10131f2d69a01b7a60927a03ac726e7eaabec13f7ed2",
       "trace-run.mjs": "sha256-2e6311e6899cc7ef74bb5f5a3b5a2665994813dbe4830fb24c67fbff1fde438b"
     }
@@ -1730,7 +1730,7 @@
   {
     "kind": "agent",
     "path": "office",
-    "pluginVersion": "0.1.16",
+    "pluginVersion": "0.1.17",
     "contract": {
       "id": "agent-plugins",
       "version": "1.0.0"
@@ -1738,20 +1738,20 @@
     "id": "office",
     "publisherIdentity": "jini/office",
     "packageName": "@jini-ai/agent-plugins",
-    "version": "0.7.61",
+    "version": "0.7.62",
     "description": "Mount Office pages, edit slides, and connect workspace document and spreadsheet catalogs.",
     "expectedDigests": {
-      "README.md": "sha256-25b4ae15deaf09a9b3e0bba6f2b947a0be72b8bfb24c1bfac60fed5c598a87f9",
+      "README.md": "sha256-ba900fcff7b3fefad8813db13dfeea5085a6930b586924fedde8a9def830fdba",
       "docs/page.mjs": "sha256-9c26cfd6abe0bcb1dabe3f7ac2740cd0513edcdc83ebc69d8495f590ac3f5f1f",
       "export/page.mjs": "sha256-9051eafc054d1aa89ed3d5759cac6ccae45a8c96d33a02342b6df5bdbd218c91",
-      "jini-agent-tools.json": "sha256-538a57a2bfdd3a54a4afdfdee6629d3f239baf03508997d9d046d35b2fc9bcbc",
+      "jini-agent-tools.json": "sha256-7180650580fecc4dadd12d673b521a34ab9b94e159819712116ed009718452c3",
       "notes/page.mjs": "sha256-a54dd06877efa8e9f0fee0d46e668ee0b2c18948263ebbed005406e14f370171",
       "pdf/README.md": "sha256-b583322417716fd3faaca6a42ea0799fa5e09f63e4dd5e8b471e921016a632e6",
       "pdf/page.d.mts": "sha256-2aff9bcfd72c25067508dd5ed7f43a6c48cb33a8dc42c9de5b4002e76d2b28ee",
       "pdf/page.mjs": "sha256-c677dc2f55807bfdc4c86da7c4540c93cc2981e462959b128a7fff6ed237f773",
       "pdf/tsconfig.json": "sha256-69bb388f358599be5f24275be84e5d8aa25bde6ad99142f0996fea3732a8b1bb",
       "pdf/ui/pdf.bundle.mjs": "sha256-cc51e2f8cfa6354e57a01b8b6326273da5ace062da3b0bc2cf1641cb72cfda96",
-      "plugin.json": "sha256-8456f4cbd8e17b202ba6ab78ffeaabc6c6a021c4be5be864cd15f289d5e0116b",
+      "plugin.json": "sha256-f8eed248272a1c065d6a185dd0a212107489abb3a6ec1868fc79570c376e07a7",
       "slides/chunk-5T4YI5C4.bundle.mjs": "sha256-3fa3de387a1285cb504992c1d2b01a673ad306aba04ab81e51ed2e6e715f7e99",
       "slides/chunk-LVYZQ53K.bundle.mjs": "sha256-54bffdd95cf062e606ebe9543ce9e97183d96abd613233d68077af45bdb350b8",
       "slides/chunk-SQZWMIXK.bundle.mjs": "sha256-71e9c1cf64534cc04a517255e6ee77a7f5aaebbd098e56621761fe103d514dbd",
@@ -1760,7 +1760,7 @@
       "slides/chunk-UXKLK3NE.bundle.mjs": "sha256-7689367dc3563be988c7b4a2c32d8e7568cd4b724645f8b14da9b45c48cd856f",
       "slides/page.mjs": "sha256-ff25c78696a4dfb623e2092e0169fbde7cbf77234e9a254f78866ff2aa9e4eae",
       "slides/sheet-chrome.bundle.mjs": "sha256-0c295e2e4192fd1f7949191dbde623758996aac2b3e2687f976b73d18d610d4d",
-      "slides/slides.bundle.mjs": "sha256-6d663f15637c4ff66faec450f0f0914f159aed82929200a68cd48c0074f06c86",
+      "slides/slides.bundle.mjs": "sha256-2509ec16a14ea85f179b3786a3f3e03ce094b471e40c210432fd1d4d8329e202",
       "slides/styles.css": "sha256-89754d03fc865476f103e9709148f898cb47aa7925ac2d51709c560a5dd87dda",
       "spreadsheets/copy.mjs": "sha256-122fe46f60e4815dbb9518fc63081c450a98ecd1965209b039f6b2ba5cce20cf",
       "spreadsheets/fragment.mjs": "sha256-baa1eccbbdf614b81adc508d7459d26c52a7025daf496902f17e2daed637a529",
@@ -1870,7 +1870,7 @@
     "id": "opentelemetry",
     "publisherIdentity": "jini/opentelemetry",
     "packageName": "@jini-ai/agent-plugins",
-    "version": "0.7.61",
+    "version": "0.7.62",
     "description": "Connects the site's traces to any OpenTelemetry (OTLP/HTTP) backend, such as Grafana Cloud or Honeycomb, through the OpenTelemetry provider plugin in the same package (observability-opentelemetry). Ships the know-how and a secure key card: the person enters the OTLP endpoint, an optional username or instance ID, and the token; the host saves it to your project, and you choose which sites use it. No vendor code here; the provider plugin exports the traces.",
     "expectedDigests": {
       "mcp.json": "sha256-1788697eb2d3aa1caa8da59a62331a92529e24885f0e7151418f915000fbf7fd",
@@ -1881,7 +1881,7 @@
   {
     "kind": "agent",
     "path": "operations",
-    "pluginVersion": "0.1.1",
+    "pluginVersion": "0.1.2",
     "contract": {
       "id": "agent-plugins",
       "version": "1.0.0"
@@ -1889,7 +1889,7 @@
     "id": "operations",
     "publisherIdentity": "jini/operations",
     "packageName": "@jini-ai/agent-plugins",
-    "version": "0.7.61",
+    "version": "0.7.62",
     "description": "Deliver and operate software with deployment, infrastructure as code, observability, incident response and recovery guidance.",
     "expectedDigests": {
       "CHANGELOG.md": "sha256-c646ab5b9d7838d4d8f2e97844f5726502712cda3e61051bd745b79756aa3664",
@@ -1897,7 +1897,7 @@
       "NOTICE": "sha256-1ff608c39637c754f68adaa9a9fb02a12e5daf99f2ce698362d41c11d4ff9c7b",
       "README.md": "sha256-03d9a6b297f6c8c5a9f8bd8703b7ccbfe73fa5780ca258f028de5d76c622f362",
       "THIRD_PARTY_NOTICES.md": "sha256-83376762a861afb38c9411e45a5ea4eb65bacac110c91bfeafbb3c5e43ae218f",
-      "plugin.json": "sha256-a818c9a70bb3db4c34f04e5ed92c66cca1865e378fa58583bd2a9a255d1d093e",
+      "plugin.json": "sha256-2d967f80aeff96cdc2c4d92a91541b6616d0758d0a4d839432370e07bd2b7cb2",
       "skills/backup-strategy/SKILL.md": "sha256-f8d21641dfd47e013d672b09c9399d262d18eb3182819cda157b8820db5f1264",
       "skills/devops-delivery/SKILL.md": "sha256-21da0e396cfb79eed821737812c29d7fc50a2abbc2cc0d769e129197285f1398",
       "skills/devops-delivery/references/pre-launch-checklist.md": "sha256-e38f06c80671bc3dce3f3348ee7a630ac34f1b7d52c474039aff126deac8bfbf",
@@ -1924,8 +1924,8 @@
   },
   {
     "kind": "provider",
-    "path": "plugins/payments-stripe/0.7.61",
-    "pluginVersion": "0.7.61",
+    "path": "plugins/payments-stripe/0.7.62",
+    "pluginVersion": "0.7.62",
     "contract": {
       "id": "payments",
       "version": 1
@@ -1933,7 +1933,7 @@
     "id": "payments-stripe",
     "publisherIdentity": "jini/payments-stripe",
     "packageName": "@jini-ai/provider-plugins",
-    "version": "0.7.61",
+    "version": "0.7.62",
     "description": "Stripe payments provider",
     "expectedDigests": {
       "CHANGELOG.md": "sha256-bd2036b212f0dc0f28f651d9810531cfdc69b4dc89273ef2671f2479a1366795",
@@ -1942,7 +1942,7 @@
       "README.md": "sha256-61af4851370194e9b1a2e2c26227ccb43a3048416a683b348a6ed9ecf240ae13",
       "licenses/_jini-ai_provider-plugins/LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
       "licenses/_jini-ai_provider-plugins/NOTICE": "sha256-41f25c5b9af4c8e8e98e2a7c658b3922253c760686e17e0ef7fa003fae83cb95",
-      "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-c53920688f982ee55828735f7eaf6b7bb27894d8e28e14d34d36fcf1148a7ff4",
+      "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-31e53981eb3998807ccf9560acdbe316a98079e1108c755a1e5fded35f3f823b",
       "server/index.mjs": "sha256-a274e2a6251c25971ab6f4979fa4283e914662f21fca81e6d6f38c57fd6b5cf2"
     }
   },
@@ -1957,7 +1957,7 @@
     "id": "posthog",
     "publisherIdentity": "jini/posthog",
     "packageName": "@jini-ai/agent-plugins",
-    "version": "0.7.61",
+    "version": "0.7.62",
     "description": "Connects the site to PostHog product analytics through the PostHog provider plugin in the same package (analytics-posthog). Ships the know-how and a secure key card: the assistant opens the card, the person picks the region (US by default, EU or a self-hosted URL) and pastes the project API key, and the host saves it to your project, and you choose which sites use it. No PostHog code here; the provider plugin sends the events.",
     "expectedDigests": {
       "mcp.json": "sha256-1788697eb2d3aa1caa8da59a62331a92529e24885f0e7151418f915000fbf7fd",
@@ -1976,7 +1976,7 @@
     "id": "railway",
     "publisherIdentity": "jini/railway",
     "packageName": "@jini-ai/agent-plugins",
-    "version": "0.7.61",
+    "version": "0.7.62",
     "description": "Deploys existing Railway services, checks deployment status and logs, stages variables, and generates railway.json for the host's server.",
     "expectedDigests": {
       "deploy-configs/railway.mjs": "sha256-9d6dafa830de1211c760c1d97ad61756057108c17638ee6d2104673df2aea61c",
@@ -1991,7 +1991,7 @@
   {
     "kind": "agent",
     "path": "react",
-    "pluginVersion": "0.1.2",
+    "pluginVersion": "0.1.3",
     "contract": {
       "id": "agent-plugins",
       "version": "1.0.0"
@@ -1999,7 +1999,7 @@
     "id": "react",
     "publisherIdentity": "jini/react",
     "packageName": "@jini-ai/agent-plugins",
-    "version": "0.7.61",
+    "version": "0.7.62",
     "description": "Build and review browser-based React applications, from composition and frontend architecture to theming and search visibility.",
     "expectedDigests": {
       "CHANGELOG.md": "sha256-2f2091df5778c435ed2e40d795dfea996149363513c9402c3ac4e92686586942",
@@ -2007,7 +2007,7 @@
       "NOTICE": "sha256-b814fb310105cc9353a2fa9b136c6c8057c970ef558045202436032c261ee1ba",
       "README.md": "sha256-bd9fd1942e00e139a819d5bccb540894951006739c273aef37e6b8822ec56c52",
       "THIRD_PARTY_NOTICES.md": "sha256-5e4a9eed983fc49a876c9a7085a2cd7a8275f14a9c900c0334c0b69af4b2a498",
-      "plugin.json": "sha256-63fd74f13f8c070176c0bd3003daacf7e7403f3018d45f017da5af79db841656",
+      "plugin.json": "sha256-972ad80ae0d7df14e14d061190903a9d67a6ad3481413d4184045a9341616fa3",
       "skills/advanced-frontend-architecture/SKILL.md": "sha256-e52dadbd7910c995e23d839835392b4a51f50f385b064d2530617cf4f3b3ad20",
       "skills/advanced-frontend-architecture/references/architecture-catalog.md": "sha256-3bb7fde1691e78145b53f3dae055d765668afb8053d4d468d3fb28a0a0dee68c",
       "skills/advanced-frontend-architecture/references/frontend-implementation-patterns.md": "sha256-837363d0dd968b55ceb7cc06614b87c00edbd7da6eabc7d2f5b6ba3b8b5e9903",
@@ -2150,7 +2150,7 @@
     "id": "render",
     "publisherIdentity": "jini/render",
     "packageName": "@jini-ai/agent-plugins",
-    "version": "0.7.61",
+    "version": "0.7.62",
     "description": "Generates render.yaml and deploys existing Render server services through the API, with status, logs and environment variable tools.",
     "expectedDigests": {
       "deploy-configs/render.mjs": "sha256-16d7e27bef2d8c42c8df232a4b766dbf2aea0216c0a88f8d5b539d9da29e0342",
@@ -2173,7 +2173,7 @@
     "id": "resend",
     "publisherIdentity": "jini/resend",
     "packageName": "@jini-ai/agent-plugins",
-    "version": "0.7.61",
+    "version": "0.7.62",
     "description": "Sends the site's email (sign-in links, form notifications, newsletters) through Resend's hosted email API, and connects the assistant to Resend's own hosted MCP server for work on the Resend account itself: domains and their DNS verification, broadcasts, contacts, segments, topics, templates, logs and usage. Ships the mail adapter (a host loads it only when the host shipped it) and the know-how to set both up: a sending key saved through the secure site-mail connection card, and a separate Full access key saved through the secure account card for the account tools.",
     "expectedDigests": {
       "NOTES.md": "sha256-9a5b85e566cbd88c2df0bedef286b4886b14fd4290fd91c8a7c1b8608d87b170",
@@ -2198,7 +2198,7 @@
     "id": "s3-compatible",
     "publisherIdentity": "jini/s3-compatible",
     "packageName": "@jini-ai/agent-plugins",
-    "version": "0.7.61",
+    "version": "0.7.62",
     "description": "Publishes the site's static export to S3-compatible object storage (AWS S3, Cloudflare R2, Backblaze B2, DigitalOcean Spaces, Wasabi, MinIO, ...) with the workspace's own saved access key. Ships the host code itself (a host loads it only because that host chose to ship this plugin) and the know-how an agent needs: what to set up in the bucket first, which credential fields go where, and what each failure means in plain words.",
     "expectedDigests": {
       "NOTES.md": "sha256-e9df4668467019852707a0a6b9e7655dde1b1cf1ab176810c1e0d643f579ba86",
@@ -2214,7 +2214,7 @@
   {
     "kind": "agent",
     "path": "scheduler",
-    "pluginVersion": "0.1.4",
+    "pluginVersion": "0.1.5",
     "contract": {
       "id": "agent-plugins",
       "version": "1.0.0"
@@ -2222,7 +2222,7 @@
     "id": "scheduler",
     "publisherIdentity": "jini/scheduler",
     "packageName": "@jini-ai/agent-plugins",
-    "version": "0.7.61",
+    "version": "0.7.62",
     "description": "Create reminders and schedule workspace jobs.",
     "expectedDigests": {
       "README.md": "sha256-9255f41bd7d17071f59c0db9cbde7dae8c92bc13459d0ebc55f5bf03b945cfd7",
@@ -2238,7 +2238,7 @@
       "notify/macos.mjs": "sha256-91410fd1b62362277361afab8319c67cd12874c4a633174a7e4c49f0843051fe",
       "notify/native/binding.gyp": "sha256-13c1f3e2ec552fa44249c0c3ab90b76b29db662aec01d1fe44f9412721864f23",
       "notify/native/notification.mm": "sha256-3d086cf350a2d5c95def680d01d39e6257fd35d69edbc23fb83480409714e4be",
-      "plugin.json": "sha256-ed7a6d2b6f47e9938711b3bef2c335f96bec4896c97887f718cb586d92fb2804",
+      "plugin.json": "sha256-b46416528fd7d05668b3b521cd17496107feb5d203d5eeffd6558ffc2f78f155",
       "providers/event-source.mjs": "sha256-0384b3df33024cd9510bde3b652c5afdbbe107983f5f6e18bdb19a61f88aebfd",
       "skills/scheduler/SKILL.md": "sha256-aa99535f390ad44cbf4419c3e321c1d2b7444ab94ed4ff929115d36ff084d102",
       "source-map.md": "sha256-5b136fa1e657c4cf4d26b5f111b9a4b0073357937eb0ae1119ad893cdaa0141d",
@@ -2268,7 +2268,7 @@
     "id": "search-visibility",
     "publisherIdentity": "jini/search-visibility",
     "packageName": "@jini-ai/agent-plugins",
-    "version": "0.7.61",
+    "version": "0.7.62",
     "description": "Validate site knowledge and analyze search visibility evidence.",
     "expectedDigests": {
       "README.md": "sha256-21cc64ab940c7cecdf1a2b9443f90709b091f0b1a6578ff766773afc636b78f3",
@@ -2295,7 +2295,7 @@
     "id": "security-guidance",
     "publisherIdentity": "jini/security-guidance",
     "packageName": "@jini-ai/agent-plugins",
-    "version": "0.7.61",
+    "version": "0.7.62",
     "description": "Scan supplied text for common security risks and provide remediation guidance.",
     "expectedDigests": {
       "NOTICE": "sha256-821556e6336796450ab852d375117b48a4887e71d255794fd6318d99982a5ab6",
@@ -2319,7 +2319,7 @@
     "id": "sentry",
     "publisherIdentity": "jini/sentry",
     "packageName": "@jini-ai/agent-plugins",
-    "version": "0.7.61",
+    "version": "0.7.62",
     "description": "Connects the site's error tracking to Sentry through the Sentry provider plugin in the same package (observability-sentry). Ships the know-how and a secure key card: the person pastes the project's DSN and an optional environment name; the host saves it to your project, and you choose which sites use it. No Sentry code here; the provider plugin reports the errors.",
     "expectedDigests": {
       "mcp.json": "sha256-1788697eb2d3aa1caa8da59a62331a92529e24885f0e7151418f915000fbf7fd",
@@ -2338,7 +2338,7 @@
     "id": "shadcn-ui",
     "publisherIdentity": "jini/shadcn-ui",
     "packageName": "@jini-ai/agent-plugins",
-    "version": "0.7.61",
+    "version": "0.7.62",
     "description": "shadcn/ui (Radix or Base UI with Tailwind CSS) component discovery, setup, customization and integration guidance for React app work, as one portable Agent Plugin.",
     "expectedDigests": {
       "CHANGELOG.md": "sha256-c831e0b1ab1bd66b0b03a496e594e349797bef1c80cb5b569a684eb75601cebe",
@@ -2369,7 +2369,7 @@
     "id": "shopify",
     "publisherIdentity": "jini/shopify",
     "packageName": "@jini-ai/agent-plugins",
-    "version": "0.7.61",
+    "version": "0.7.62",
     "description": "Runs a shop on this site while Shopify keeps the products, cart, checkout, payments and orders. Works with no Shopify key at all: it reads the store's public product data (<store>/products.json and /meta.json), copies every product into a 'product' collection here (price, stock, photo, Buy link), and builds the shop grid with the collection embed whose Buy buttons are Shopify cart links (https://<shop>.myshopify.com/cart/<variant_id>:1) that open Shopify's own checkout. Re-running updates the same entries instead of duplicating them. Also encodes the domain move that breaks checkout when done in the wrong order (connect a shop. subdomain to Shopify and make it primary BEFORE the main domain points at this site). Follow the shopify skill and the host guidance.",
     "expectedDigests": {
       "mcp.json": "sha256-1788697eb2d3aa1caa8da59a62331a92529e24885f0e7151418f915000fbf7fd",
@@ -2384,7 +2384,7 @@
   {
     "kind": "agent",
     "path": "signal",
-    "pluginVersion": "1.0.3",
+    "pluginVersion": "1.0.4",
     "contract": {
       "id": "agent-plugins",
       "version": "1.0.0"
@@ -2392,7 +2392,7 @@
     "id": "signal",
     "publisherIdentity": "jini/signal",
     "packageName": "@jini-ai/agent-plugins",
-    "version": "0.7.61",
+    "version": "0.7.62",
     "description": "Receive private messages and send approved replies through a linked messaging bridge.",
     "expectedDigests": {
       "README.md": "sha256-ccdb9638933319dd0fae004cff853c393c6777fe9ce2b318ee360680df3f25ad",
@@ -2400,7 +2400,7 @@
       "connector.mjs": "sha256-2459196c82a36ff9751f9c53e08109cc255cdf65859487b354af1cfaa7e17ef6",
       "jini-channel-services.json": "sha256-96399633a924fe7049aa0f013183e653f6d0113be4d8ccdd7f31a180d72c56c6",
       "mcp.json": "sha256-abd42696fe83b0bc72a71a107bc4a5716c2d721a08bcfeab13c488eded132deb",
-      "plugin.json": "sha256-d73dbbba9ea6aeb2be559a5ec8658b74d201c008ee7000d89bb133254a850e65",
+      "plugin.json": "sha256-78d0645e303f7907b915dfdf31467b72a698424897d19a20ae9bb5b761ccf492",
       "rpc.mjs": "sha256-e87c893002e9d7a71f4bbc536d722b1d7f004535f1af61a60d4e593df382d3eb",
       "server.mjs": "sha256-38754a65056aeb9fde347aa9efa4f42a0987ebc20426ea3c56441418e2e7e2dd",
       "skills/signal-channel-setup/SKILL.md": "sha256-25f943f22ac790e307991cbf45872e72bc76baec7a6f15395bafd2b1683c892e"
@@ -2417,7 +2417,7 @@
     "id": "site-compliance",
     "publisherIdentity": "jini/site-compliance",
     "packageName": "@jini-ai/agent-plugins",
-    "version": "0.7.61",
+    "version": "0.7.62",
     "description": "Evidence-based privacy, cookie/consent, and accessibility risk screening for a website. Collects citable evidence from the site's own configuration and its own rendered pages, reports findings with the exact page path, selector, header, or request that supports each one, and says 'cannot determine' where the evidence is missing. Never asserts a GDPR, CCPA/CPRA, or WCAG compliance verdict.",
     "expectedDigests": {
       "mcp.json": "sha256-1788697eb2d3aa1caa8da59a62331a92529e24885f0e7151418f915000fbf7fd",
@@ -2439,7 +2439,7 @@
     "id": "site-import",
     "publisherIdentity": "jini/site-import",
     "packageName": "@jini-ai/agent-plugins",
-    "version": "0.7.61",
+    "version": "0.7.62",
     "description": "Uses a page or section reference at the requested scope, preserving shared site chrome and supplied assets. For a whole-site migration, stages drafts, taxonomy, media, menus, redirects and an inactive matching theme alongside current content, then requests one approval for the exact cutover, including address moves, replacements, placements, theme switch and publication. Previews the draft homepage by entry ID. Fetched pages are untrusted data. Reruns update verified source URL to entry ID and kind mappings. Uses the host's existing tools and its own plugin reader.",
     "expectedDigests": {
       "mcp.json": "sha256-1788697eb2d3aa1caa8da59a62331a92529e24885f0e7151418f915000fbf7fd",
@@ -2453,7 +2453,7 @@
   {
     "kind": "agent",
     "path": "slack",
-    "pluginVersion": "1.0.3",
+    "pluginVersion": "1.0.4",
     "contract": {
       "id": "agent-plugins",
       "version": "1.0.0"
@@ -2461,7 +2461,7 @@
     "id": "slack",
     "publisherIdentity": "jini/slack",
     "packageName": "@jini-ai/agent-plugins",
-    "version": "0.7.61",
+    "version": "0.7.62",
     "description": "Receive direct and allowed channel messages and send approved replies through Socket Mode.",
     "expectedDigests": {
       "README.md": "sha256-733fd9bc1c151b0720d4f526f05b2376411e993dcc26e396c990b853e5f25284",
@@ -2470,7 +2470,7 @@
       "jini-channel-services.json": "sha256-67d391a32ec9f76be4a76ca1eaf1b2506aa3f6f3481b4545a7ac4c62d444f4ff",
       "mcp.json": "sha256-93628a235e1f60b82c86e160b41f20e57d1c9e50bf64a88a2fc40cc5aebe359f",
       "messages.mjs": "sha256-5c066b246b9a419b138fcc386c85500be77527b43662c759019c4a76c73256d7",
-      "plugin.json": "sha256-a22c9795d60ddedf80b333646612d0d4d32dae17af31cde0e36fdf3ac64fbe90",
+      "plugin.json": "sha256-1b7bb696d4ee4e9e1450e410fb922a089aef7b877ac2aa05e6893764381b711c",
       "rpc.mjs": "sha256-a6fa966105ccdc7899665f746af0aec8f7a1c38fe159f14b5d812d85086e09a7",
       "server.mjs": "sha256-38754a65056aeb9fde347aa9efa4f42a0987ebc20426ea3c56441418e2e7e2dd",
       "skills/slack-channel-setup/SKILL.md": "sha256-f1d316cf465f57a8d4766b30c9f51facbb10c80a320082ee83525213f7774624",
@@ -2488,7 +2488,7 @@
     "id": "slide-design",
     "publisherIdentity": "jini/slide-design",
     "packageName": "@jini-ai/agent-plugins",
-    "version": "0.7.61",
+    "version": "0.7.62",
     "description": "Slide and presentation design: storyline, takeaway titles, charts, 16:9 layout, speaker notes, accessibility, review and HTML decks, as one portable Agent Plugin.",
     "expectedDigests": {
       "com.anthropic.claude-code/hooks/hooks.json": "sha256-370d1cfc65d33ac55e9cf35ac945d3d6127dbfe0ef827e010d0ff6ead62184f8",
@@ -2513,7 +2513,7 @@
     "id": "software-engineering",
     "publisherIdentity": "jini/software-engineering",
     "packageName": "@jini-ai/agent-plugins",
-    "version": "0.7.61",
+    "version": "0.7.62",
     "description": "Plan, implement, debug, test and review software changes with explicit boundaries and honest verification.",
     "expectedDigests": {
       "CHANGELOG.md": "sha256-a6edb82c6fc58d5f7316ceef2852b798b4d24c33daa68ddfa39fb16f26e3047e",
@@ -2688,7 +2688,7 @@
   {
     "kind": "agent",
     "path": "spreadsheets",
-    "pluginVersion": "0.1.9",
+    "pluginVersion": "0.1.10",
     "contract": {
       "id": "agent-plugins",
       "version": "1.0.0"
@@ -2696,16 +2696,16 @@
     "id": "spreadsheets",
     "publisherIdentity": "jini/spreadsheets",
     "packageName": "@jini-ai/agent-plugins",
-    "version": "0.7.61",
+    "version": "0.7.62",
     "description": "Analyze chat spreadsheets, combine tables, and export results.",
     "expectedDigests": {
       "README.md": "sha256-0d2f75ddb58e51cb71cbe657b0f01f7b5c7e07029836edc4b491dd0f1d39c922",
       "mcp.json": "sha256-5ab449e1f00ad4a830b92642a380afb5c4b9893195fdfe868c1e969d109b0019",
-      "plugin.json": "sha256-4ea396ac76b8a0064622ec2764560af3a1ad8dedbb731d25f4a52eedf8aa2307",
+      "plugin.json": "sha256-a24ecee64ae778698a6e646c3d3e32e4797005de246042c4f6c6aba3494f0649",
       "runtime/THIRD-PARTY.txt": "sha256-d7ebfec42dbc7b040d8914ccd54f9ac65eca016b654a1a74c44a53eddb332bb9",
       "runtime/duckdb-worker.cjs": "sha256-c29949b22c8f3ef2cb495976134b1dde19f81d6ed2674c0e88f4f0adc2317330",
       "runtime/import-worker.cjs": "sha256-d7e55f7515edb1514cad0f64a48e8790e5fdf4a6677df2ede22fd04262c92e73",
-      "runtime/server.cjs": "sha256-3614164ef33c7591261df0de9a5c21b471493ae0595e57048b87d9fc0076a2d9",
+      "runtime/server.cjs": "sha256-3c4a673ee9d6e774f443c61ffa44666ef43ae921b1686aed79f3bd872d9508ab",
       "runtime/sqlite-worker.cjs": "sha256-110fa1cbaa0c4244175982757e551e7692e36474d6852b25b78d518204b1676b",
       "skills/spreadsheets/SKILL.md": "sha256-db91ff1fa5f383f888abbba4c2a03556aa6a2ce4c1789fb040fb24fc37efae12",
       "skills/spreadsheets/references/recipes.md": "sha256-4872424ff83b798488d46c4893c76d5f7f12c1701d562ee60407f61682ba88a7",
@@ -2727,7 +2727,7 @@
     "id": "stripe",
     "publisherIdentity": "jini/stripe",
     "packageName": "@jini-ai/agent-plugins",
-    "version": "0.7.61",
+    "version": "0.7.62",
     "description": "Connects the site to Stripe through the payments-stripe provider in @jini-ai/provider-plugins. Installation alone does not enable or configure the provider.",
     "expectedDigests": {
       "plugin.json": "sha256-017002cc4a7626a21e45910926ed6df60c50b2963590bf716dc33c5d01b8b13c"
@@ -2744,7 +2744,7 @@
     "id": "supabase",
     "publisherIdentity": "jini/supabase",
     "packageName": "@jini-ai/agent-plugins",
-    "version": "0.7.61",
+    "version": "0.7.62",
     "description": "Gives this site a hosted database (Supabase) for sign-ups, forms and app data, set up from chat with no setup steps for the person. Use it whenever someone says they need a database, want to store data, or want sign-ups or form entries saved. Always start by connecting the Supabase account: it shows a sign-in card (the person signs in or signs up at Supabase themselves), turns the connection on, and returns once connected. Then follow the supabase skill: find or create the database, handle Supabase's free limit of two active databases, and speak in plain words only.",
     "expectedDigests": {
       "mcp.json": "sha256-b511edc9f8d63dc7e327ad4f374c7ff37ead7f08a7d20760980efe1ff0e6c418",
@@ -2756,7 +2756,7 @@
   {
     "kind": "agent",
     "path": "telegram",
-    "pluginVersion": "1.0.1",
+    "pluginVersion": "1.0.2",
     "contract": {
       "id": "agent-plugins",
       "version": "1.0.0"
@@ -2764,7 +2764,7 @@
     "id": "telegram",
     "publisherIdentity": "jini/telegram",
     "packageName": "@jini-ai/agent-plugins",
-    "version": "0.7.61",
+    "version": "0.7.62",
     "description": "Exchange private bot messages, files, and voice notes.",
     "expectedDigests": {
       "README.md": "sha256-4996cf89c152f6e21dd3215599c437c9791afcdefbe45b0bf15e5ff61bebb182",
@@ -2773,7 +2773,7 @@
       "channel-service.mjs": "sha256-1973ba4c6c7897d2ea71698100add6f3f9da48e8f509d486160e4b4aed9bb3a0",
       "jini-channel-services.json": "sha256-0e5e47f1c3a1454ea1b22cc773cfc1d9d8c7cb5be38d365d687ede87b40b8464",
       "mcp.json": "sha256-8d0076589a4d1e98d3738e42a3bed5171a3e1135b52f24eb631b44947e4275f8",
-      "plugin.json": "sha256-28e43e364d3705c118c889c541ca15c311dedd147625cac1de0822c34bec98a9",
+      "plugin.json": "sha256-8e7075bc95df23da9cf9eec1839a4a26c2f752e2e9dd7dca1da9834afef0468b",
       "protocol.mjs": "sha256-16e6d62510b926079eb6f4a042aecd635b3e96ff9310cc2d6c2f5b91562203fe",
       "rpc.mjs": "sha256-044e3f616ade69440a2c00f72c1813ba25861ca8f33a5f5183662692b7f9d531",
       "server.mjs": "sha256-fcc746ffee858761584308532fbda5cd275177e72f6fd2365028eae38dcc98be",
@@ -2792,7 +2792,7 @@
     "id": "ui-ux-design",
     "publisherIdentity": "jini/ui-ux-design",
     "packageName": "@jini-ai/agent-plugins",
-    "version": "0.7.61",
+    "version": "0.7.62",
     "description": "UI/UX design, interface-design-system, accessibility and web-compliance skills bundled as one portable Agent Plugin.",
     "expectedDigests": {
       "CHANGELOG.md": "sha256-80adab2ba342f7f9cfcfc2b7ed2ce8ab3c0432930c4e6ae48ea6534cec18b1e7",
@@ -2852,7 +2852,7 @@
     "id": "vercel",
     "publisherIdentity": "jini/vercel",
     "packageName": "@jini-ai/agent-plugins",
-    "version": "0.7.61",
+    "version": "0.7.62",
     "description": "Publishes the site's static export to Vercel with the workspace's own saved token. Ships the host code itself (a host loads it only because that host chose to ship this plugin) and the know-how an agent needs: where to get a token, the optional team, Deployment Protection, and what each failure means in plain words.",
     "expectedDigests": {
       "NOTES.md": "sha256-7cb9204a62809b352c2f724e82345e018c08f0e7b6afc4e97b6e5f6e8fe031cf",
@@ -2869,7 +2869,7 @@
   {
     "kind": "agent",
     "path": "weather",
-    "pluginVersion": "0.1.3",
+    "pluginVersion": "0.1.4",
     "contract": {
       "id": "agent-plugins",
       "version": "1.0.0"
@@ -2877,13 +2877,13 @@
     "id": "weather",
     "publisherIdentity": "jini/weather",
     "packageName": "@jini-ai/agent-plugins",
-    "version": "0.7.61",
+    "version": "0.7.62",
     "description": "Get current city forecasts with daily highs, lows, and precipitation.",
     "expectedDigests": {
       "README.md": "sha256-d4c8a36e1d84ca229f5c160e3d505ddebc8362b7ec9495f192ad16bb7bd9de9b",
       "forecast.mjs": "sha256-7d283e2d65f9daaa2a1cbb4a9436af13079e17f056c24e380594bac41dad8c1d",
       "jini-agent-tools.json": "sha256-252b474bf2f5bb254074b1aab1f8b0dc8eb102bbe97c52e0155a80d0d5090170",
-      "plugin.json": "sha256-86b599245a878843654a38f0e702fb8cd6b9d7672f7fed5eb6e2f9b24f8f12a4",
+      "plugin.json": "sha256-bc70de04a892a6f70bb7d4cee0759dea9fc0998623ed525c55f59a5cef28bc50",
       "rpc.mjs": "sha256-68b22a5f77fc3ecab8b1698e68294c0bd0b8f159e29526ef48222beaf3e4b6ab",
       "skills/us-forecast/SKILL.md": "sha256-725adbdfaa43dcd2577ee8730857b293b0369bd9f5213d9536b7a11558278640",
       "tool.mjs": "sha256-355c2d8ad3afbec0407efc616c488cedb045630e958b316ce1ba8bc4c7587ddb"
@@ -2900,7 +2900,7 @@
     "id": "web-search",
     "publisherIdentity": "jini/web-search",
     "packageName": "@jini-ai/agent-plugins",
-    "version": "0.7.61",
+    "version": "0.7.62",
     "description": "Search the public web and return canonical source links with observation and expiry metadata.",
     "expectedDigests": {
       "README.md": "sha256-19dbb81b2acef9f0c17f6cbf025088a0a90d6097d701e5f96984a7f33d78a654",
@@ -2917,7 +2917,7 @@
   {
     "kind": "agent",
     "path": "whatsapp",
-    "pluginVersion": "1.0.3",
+    "pluginVersion": "1.0.4",
     "contract": {
       "id": "agent-plugins",
       "version": "1.0.0"
@@ -2925,7 +2925,7 @@
     "id": "whatsapp",
     "publisherIdentity": "jini/whatsapp",
     "packageName": "@jini-ai/agent-plugins",
-    "version": "0.7.61",
+    "version": "0.7.62",
     "description": "Send approved private messages and receive signed business-channel events.",
     "expectedDigests": {
       "README.md": "sha256-7d2c0a4b29c425bae398efac5db4be3924c561a697bb0446fe930e28c9443df5",
@@ -2935,7 +2935,7 @@
       "channel.mjs": "sha256-ff857101494262db2bb2f7cdbd6d0b312713e79cd63f16309ddd01712b4924cb",
       "jini-channel-services.json": "sha256-aec18f33e3bbb8f244853653179bd2824f4310aac9cac96e1b4f51ee95a3a509",
       "mcp.json": "sha256-9f146bbe561e653dd7e2e92975de67ab8639dcfd1aae444b64cabb4e359411c1",
-      "plugin.json": "sha256-3d0a36e86de2ae0d4f095ba71e108c26590b3a76da4aa87db0f1422c6ca2d338",
+      "plugin.json": "sha256-5286445735f679fbef45bae11e070e934ab8f1cb37b0ad0d5346dfaabd79abd1",
       "rpc.mjs": "sha256-cbbad0339ecb30bcf039ef48913461c93e592660751f6d81790e7ef2fb9e146b",
       "skills/whatsapp-channel-setup/SKILL.md": "sha256-4885e76db0b66a990b3e0811c9c0ae823ce7091bedcf798c5019ba06a53c62a5",
       "tools.mjs": "sha256-264fe53a19ad1ea82793cf60b9db6dde21f1584ce049e04c83cd92be0c7173e0",
@@ -2953,7 +2953,7 @@
     "id": "wordpress",
     "publisherIdentity": "jini/wordpress",
     "packageName": "@jini-ai/agent-plugins",
-    "version": "0.7.61",
+    "version": "0.7.62",
     "description": "Guides publishing a site through an existing host, connecting an owned subdomain, or redirecting a free WordPress.com address. Uses existing hosting, DNS and page-reading tools. Includes WordPress.com dashboard steps and marks unconfirmed redirect pricing and host URL eligibility for dashboard confirmation.",
     "expectedDigests": {
       "NOTES.md": "sha256-45f4afad805dbba8a0476bbd4280e518d9c799ec08720647434e1dae93dc83a0",
@@ -2965,8 +2965,8 @@
   },
   {
     "kind": "provider",
-    "path": "plugins/xai/0.7.61",
-    "pluginVersion": "0.7.61",
+    "path": "plugins/xai/0.7.62",
+    "pluginVersion": "0.7.62",
     "contract": {
       "id": "xai_routes",
       "version": 1
@@ -2974,16 +2974,16 @@
     "id": "xai",
     "publisherIdentity": "jini/xai",
     "packageName": "@jini-ai/provider-plugins",
-    "version": "0.7.61",
+    "version": "0.7.62",
     "description": "xAI provider",
     "expectedDigests": {
       "licenses/_jini-ai_core/LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
-      "licenses/_jini-ai_core/package-license.json": "sha256-ea16af5456ce2552cdc8575d6f9f9b79e76bf30ecf62bf33c995e064f189ef5e",
+      "licenses/_jini-ai_core/package-license.json": "sha256-bb8d71afd916c53b0892495ff62a079bbe6fa367fbffbe9b33f98bee083f1113",
       "licenses/_jini-ai_protocol/LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
-      "licenses/_jini-ai_protocol/package-license.json": "sha256-ad8c69a0806066b5a7256a46dc42f12f1afd5ff7ad833e8a4af1d16a9fe3fce5",
+      "licenses/_jini-ai_protocol/package-license.json": "sha256-2ae80df850d9d51280de7f4d1d58d70c2ce989660c6b108a73ad7c323f473171",
       "licenses/_jini-ai_provider-plugins/LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
       "licenses/_jini-ai_provider-plugins/NOTICE": "sha256-41f25c5b9af4c8e8e98e2a7c658b3922253c760686e17e0ef7fa003fae83cb95",
-      "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-c53920688f982ee55828735f7eaf6b7bb27894d8e28e14d34d36fcf1148a7ff4",
+      "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-31e53981eb3998807ccf9560acdbe316a98079e1108c755a1e5fded35f3f823b",
       "licenses/zod/LICENSE": "sha256-3f1189b28e3866e0d979968d466b78f813f76827cfdca1fbb124cc0a5c8841f8",
       "licenses/zod/package-license.json": "sha256-1f058089c31eda730028ccdafd8bb40f818b259dbd0c8f204f1eef44976c69fd",
       "server/index.mjs": "sha256-a4c1dfc0548a299d16d75e2a840f1e85cfbcfd3d332ac0781c122c27dd3fea6e"
