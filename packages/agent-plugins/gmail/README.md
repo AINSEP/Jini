@@ -19,7 +19,9 @@ text unchanged changes only the recipients or subject and leaves the body, inclu
 HTML, byte for byte. New text replaces a plain-text body or an HTML body without formatting; it
 is refused, with the reason, where it would lose formatting, part of a split text, or a signed
 or encrypted body. With a files port, **mail.create_draft** and **mail.update_draft** also take
-`files` (`fileId` and `fileName`).
+`files` (`fileId` and `fileName`). Pass approved Library files in the create call
+to save the body and attachments as one draft. Every file must be available
+through the same host files port before the draft is saved.
 
 For **mail.create_draft**, **mail.update_draft**, **mail.send_draft**, **mail.delete_draft**,
 and **mail.attach_file**, require

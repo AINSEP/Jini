@@ -505,3 +505,52 @@ test('explains an unverifiable plain-text body on read and refuses to send it', 
     });
   }
 });
+
+test('creates a single draft with all files shared through the host', async () => {
+  const refs = [{ fileId: 'f1', fileName: 'one.txt' }, { fileId: 'f2', fileName: 'two.txt' }];
+  const shared = new Map([['f1', { name: 'one.txt', mimeType: 'text/plain', bytes: Buffer.from('first') }],
+    ['f2', { name: 'two.txt', mimeType: 'text/plain', bytes: Buffer.from('second') }]]);
+  const requested = [];
+  const files = { read: async (id, { maxBytes }) => {
+    requested.push({ id, maxBytes });
+    return shared.get(id);
+  } };
+  const payload = {
+    mimeType: 'multipart/mixed', headers: headers(review), parts: [
+      draftWithBody('Text for review').message.payload,
+      ...[...shared.values()].map(file => ({ mimeType: file.mimeType, filename: file.name, body: { size: file.bytes.length } })),
+    ],
+  };
+  const saved = { ...draft, message: { ...draft.message, payload } };
+  const service = harness([{ emailAddress: account }, draft, saved], { approve: true, files });
+  const tool = service.tools.find(tool => tool.name === 'mail.create_draft');
+  assert.ok(tool.inputSchema.properties.files);
+  const result = await service.call('mail.create_draft', {
+    to: [recipient], subject: 'Status', body: 'Text for review', files: refs,
+  });
+  assert.deepEqual(service.seen.map(({ method }) => method), ['GET', 'POST', 'GET']);
+  assert.match(service.seen[1].url.pathname, /\/drafts$/);
+  assert.deepEqual(requested, [{ id: 'f1', maxBytes: 3 * 1024 * 1024 }, { id: 'f2', maxBytes: 3 * 1024 * 1024 - 5 }]);
+  const raw = JSON.parse(service.seen[1].body).message.raw;
+  const wire = Buffer.from(raw, 'base64url').toString();
+  assert.ok(wire.includes(crlf("filename*=UTF-8''one.txt", 'Content-Transfer-Encoding: base64', '', 'Zmlyc3Q=')));
+  assert.ok(wire.includes(crlf("filename*=UTF-8''two.txt", 'Content-Transfer-Encoding: base64', '', 'c2Vjb25k')));
+  assert.equal(result.structuredContent.sendReview.body, 'Text for review');
+  assert.equal(result.structuredContent.sendReview.attachments, '"one.txt" (text/plain, 5 bytes); "two.txt" (text/plain, 6 bytes)');
+
+  const unavailable = harness([{ emailAddress: account }], { approve: true, files });
+  const refusal = await unavailable.call('mail.create_draft', {
+    to: [recipient], subject: 'Status', body: 'Text for review', files: [refs[0], { ...refs[1], fileId: 'unshared' }],
+  });
+  assert.equal(refusal.content[0].text, 'That file is not available to attach.');
+  assert.deepEqual(unavailable.seen.map(({ method }) => method), ['GET']);
+});
+
+test('edits the plain-text body when an attachment appears first in the saved draft', async () => {
+  const textFile = crlf('Content-Type: text/plain', 'Content-Disposition: attachment; filename="notes.txt"', '', 'Attachment');
+  const initial = savedMail(multipart('multipart/mixed', 'outer', textFile, plainPartWire, pdfPart));
+  const { result, wire } = await updateSaved(initial, { body: 'Changed  ' });
+  const revised = crlf('Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', 'Q2hhbmdlZCAg', '');
+  assert.equal(result.isError, undefined);
+  assert.equal(bodyOf(wire), bodyOf(initial.replace(plainPartWire, revised)));
+});
