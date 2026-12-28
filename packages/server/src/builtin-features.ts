@@ -26,6 +26,8 @@ import { definePack, type Principal, type ToolRegistration } from '@jini-ai/core
 import type { BaseUrlGuardPort, ProviderToolTurnPort } from '@jini-ai/core/contracts/agents';
 import type { ProxyProviderRegistration } from '@jini-ai/core/contracts/agents/proxy-provider';
 import {
+  createCodeModeRegistration,
+  type CodeModeOptions,
   createDefaultRunStartHandler,
   createTerminalSessionManager,
   createTerminalToolRegistrations,
@@ -63,6 +65,7 @@ export const LOCAL_DAEMON_PRINCIPAL: Principal = { id: 'local-daemon' };
 
 /** Per-feature configuration, closed over when the catalog is built. */
 export interface BuiltInFeatureOptions {
+  readonly codeMode?: CodeModeOptions;
   readonly remoteRunEvents?: { readonly tokenConfig?: RemoteToolBridgeTokenConfig };
   readonly routines?: RoutineHttpDeps;
   readonly health?: {
@@ -592,6 +595,14 @@ export function createBuiltInFeatures(options: BuiltInFeatureOptions = {}): read
     daemonDbFeature,
     toolCatalogFeature,
     delegatedToolCallsFeature,
+    configuredFeature(options.codeMode, {
+      id: 'codeMode', provides: ['tool:delegated'], requires: ['delegatedToolCalls'],
+      compose: () => ({
+        pack: definePack({ name: 'assistant.code', deps: [], services: () => ({}) }, {
+          tools: () => [createCodeModeRegistration(requireOptions(options.codeMode, 'codeMode', 'featureOptions.codeMode'))],
+        }),
+      }),
+    }),
     connectorsFeature,
     researchFeature,
     remoteRunEventsFeature,
