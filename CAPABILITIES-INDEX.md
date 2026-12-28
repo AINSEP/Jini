@@ -276,6 +276,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/admin/screens/database/rules` | `resolveSchemaStateWarning`, `viewInRecoveryAccessibleName`, `KEYS`, `SchemaStateWarning` | browser | — |
 | `@jini-ai/admin/screens/email/Email.hooks` | `createEmailTabLabel`, `createEmailNavigate` | universal | Tovu |
 | `@jini-ai/admin/screens/email/EmailActivityTab` | `EmailActivityTab` | browser | Tovu |
+| `@jini-ai/admin/screens/email/EmailAutomationsTab` | `EmailAutomationsTab` | browser | — |
 | `@jini-ai/admin/screens/email/EmailOverviewTab` | `testResultLine`, `EmailOverviewTab` | browser | Tovu |
 | `@jini-ai/admin/screens/email/EmailParts` | `when`, `Chip`, `Section`, `Tone`, `Loaded`, `CopyButton` | browser | Tovu |
 | `@jini-ai/admin/screens/email/EmailProviderTab.hooks` | `createEmailProviderLabel`, `createEmailProviderSelect` | browser | Tovu |
@@ -4071,6 +4072,7 @@ Deprecated: every entry forwards to `@jini-ai/observability`.
 | `@jini-ai/sandbox/e2b` | `createE2bSandboxProvider`, `mapE2bFileChangeKind`, `wrapE2bSandbox`, `E2bProviderConfig`, `DEFAULT_VITE_REACT_TEMPLATE`, `E2bSessionConfig`, `categorizeE2bError`, `toArrayBuffer`, `shellQuote`, `E2bCommandHandle`, `E2bCommandResult`, `E2bCommands`, `E2bEntryInfo`, `E2bFilesystem`, `E2bFileType`, `E2bFilesystemEvent`, `E2bFilesystemEventType`, `E2bRunOptions`, `E2bSandboxHandle`, `E2bWatchHandle`, `E2bWriteEntry` | node | — |
 | `@jini-ai/sandbox/node-worker` | `runInWorkerSandbox`, `renderInWorkerSandbox`, `createNodeWorkerFactory`, `WorkerSubscription`, `WorkerHandle`, `WorkerFactory`, `WorkerScheduler`, `WorkerCapacity`, `WorkerCapacityError`, `createWorkerCapacity`, `QueuedWorkerCapacity`, `createQueuedWorkerCapacity`, `WorkerCapacityCancelledError`, `WorkerSandboxRequired`, `WorkerSandboxOptions`, `SandboxRenderResult`, `resolveDefaultTimeoutMs`, `NodeWorkerFactoryOptions`, `createNodeWorkerScheduler` | node | Tovu |
 | `@jini-ai/sandbox/node-worker/per-call-runner` | `resolvePerCallWorkerTimeoutMs`, `createPerCallWorkerRunner`, `perCallWorkerEnv`, `PerCallWorkerTimeoutPolicy`, `CreatePerCallWorkerRunnerRequired`, `CreatePerCallWorkerRunnerOptional` | node | Tovu |
+| `@jini-ai/sandbox/tool-script` | `runToolScript`, `ToolScriptError`, `ScriptToolCall` | node | — |
 
 </details>
 

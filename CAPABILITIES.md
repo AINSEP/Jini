@@ -147,6 +147,7 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Full-text search over app content | `@jini-ai/search` | `createSearchService`, `createSearchIndexer` |
 | Push-to-talk voice input | `@jini-ai/voice/react` | `PushToTalkMicButton`, `usePushToTalk`, `useComposerVoiceInput` |
 | Run untrusted code in a worker | `@jini-ai/sandbox/node-worker` | `runInWorkerSandbox` |
+| `@jini-ai/sandbox/tool-script` | Execute bounded JavaScript tool scripts through a JSON message broker. | `runToolScript`, `ToolScriptError` |
 | Make extra worker calls wait for a slot | `@jini-ai/sandbox/node-worker` | `createQueuedWorkerCapacity` |
 | Sign in with OAuth and PKCE | `@jini-ai/oauth` | `createPkcePair` |
 | Report a [vendor or CLI failure](docs/failure-record.md) in a run or chat notice | `@jini-ai/core/redaction` | `FailureRecord`, `fromHttpResponse`, `fromChildExit`, `fromThrown`, `failureReason` |
@@ -850,6 +851,7 @@ After `runProgram` rejects, read the bounded stderr from `stderr` on the origina
 |`screens/database`|`Database` `Database.hooks` `api/database-api` `database-i18n` `rules`|
 |`screens/database/hooks`|`migrate-forward-section-port.hooks` `schema-state-section-port.hooks` `timeline-section-port.hooks` `use-migrate-forward-section.hooks` `use-schema-state-section.hooks` `use-timeline-section.hooks`|
 |`screens/email`|`Email.hooks` `EmailActivityTab` `EmailOverviewTab` `EmailParts` `EmailProviderTab.hooks` `EmailSegments` `EmailSenderTab` `EmailTemplateEditor` `EmailTemplateEditor.hooks` `EmailTemplatesTab` `api/mail-status-api`|
+| `@jini-ai/admin/screens/email/EmailAutomationsTab` | Show authorized email automations and their readiness. | `EmailAutomationsTab` |
 |`screens/email`|`api/mail-status-api.types` `email-api` `email-api.types` `email-i18n` `email.css`|
 |`screens/email/hooks`|`email-load.hooks` `use-email-activity.hooks` `use-email-overview.hooks` `use-email-provider.hooks` `use-email-sender.hooks` `use-email-template-editor.hooks` `use-email-template-view.hooks`|
 |`screens/email/hooks`|`use-email-templates.hooks` `use-email.hooks`|
