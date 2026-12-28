@@ -36,9 +36,9 @@ function assertAppResource({ name, uri, resources }: {
 
 /** The client must advertise the actual MIME type it can display. */
 export function clientSupportsMcpApps(server: McpServerLike): boolean {
-  const capability = server.getClientCapabilities?.()?.extensions?.[MCP_APPS_EXTENSION];
+  const capability = { value: server.getClientCapabilities?.()?.extensions?.[MCP_APPS_EXTENSION] };
   // The SDK accepts arbitrary extension objects. Narrow the peer's setting before inspecting it.
-  return isNonArrayRecord({ value: capability })
-    && Array.isArray(capability.mimeTypes)
-    && capability.mimeTypes.includes(MCP_APP_HTML);
+  return isNonArrayRecord(capability)
+    && Array.isArray(capability.value.mimeTypes)
+    && capability.value.mimeTypes.includes(MCP_APP_HTML);
 }
