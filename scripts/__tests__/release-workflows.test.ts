@@ -49,7 +49,7 @@ it('checks packed plugins after the CI build and before standalone installation'
   const workflow = releaseFile('workflows/ci.yml');
   const job = workflow.split('\n  packed-install:\n')[1]?.split('\n  metro-smoke:\n')[0];
   expect(job).toContain("github.event_name != 'pull_request'");
-  expect(job).toMatch(/run: pnpm -r --no-bail run build[\s\S]*run: pnpm guard:plugins:packed[\s\S]*run: pnpm check:packed-install/);
+  expect(job).toMatch(/uses: \.\/\.github\/actions\/restore-or-build[\s\S]*run: pnpm guard:plugins:packed[\s\S]*run: pnpm check:packed-install/);
 });
 
 it('checks repository scripts against the build of an affected ready pull request', () => {
@@ -58,7 +58,9 @@ it('checks repository scripts against the build of an affected ready pull reques
   expect(workflow).toContain('ready_for_review');
   expect(job).toContain('github.event.pull_request.draft == false');
   expect(job).toContain("github.event_name == 'pull_request' && steps.workspace_build.outcome == 'success'");
-  expect(job).toMatch(/run: pnpm -r --no-bail run build\n +id: workspace_build[\s\S]*pnpm test:scripts\n/);
+  expect(job).toMatch(/id: workspace_build\n[^\n]*\n +uses: \.\/\.github\/actions\/restore-or-build[\s\S]*pnpm test:scripts\n/);
+  // A shared build that saved nothing must still build here.
+  expect(releaseFile('actions/restore-or-build/action.yml')).toMatch(/if: inputs\.checksum == ''[\s\S]*pnpm -r --no-bail run build/);
 });
 
 function actionScripts(name: string): string[] {

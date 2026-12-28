@@ -49,102 +49,9 @@ permissions:
   contents: read
 
 jobs:
-  # One build per run; the jobs below restore it.
-  build:
-    if: (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
-    uses: ./.github/workflows/workspace-build.yml
-
-  # Which suites this change needs: the touched packages and every package that depends on them.
-  plan:
-    if: github.event_name != 'push' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      matrix: ${{ steps.matrix.outputs.matrix }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - id: matrix
-        env:
-          BASE_SHA: ${{ inputs.base || github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
-        run: node scripts/ci-affected.mjs >> "$GITHUB_OUTPUT"
-
-  package-tests:
-    needs: [plan, build]
-    if: ${{ !cancelled() && needs.plan.result == 'success' }}
-    name: package tests (${{ matrix.id }})
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    strategy:
-      # A red package must not cancel the remaining suites.
-      fail-fast: false
-      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
-    steps:
-      - uses: actions/checkout@v4
-        id: checkout
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-        id: install
-      - id: build
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        uses: ./.github/actions/shared-build
-        with:
-          checksum: ${{ needs.build.outputs.checksum }}
-
-      - name: Package tests
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        env:
-          PACKAGES: ${{ toJSON(matrix.packages) }}
-          # Only a verified restore may supply the boot fixture's build.
-          WORKSPACE_BUILD_SHA: ${{ needs.build.outputs.checksum != '' && steps.build.outcome == 'success' && github.sha || '' }}
-        shell: bash
-        run: |
-          failed=0
-          while IFS= read -r dir; do
-            echo "::group::$dir"
-            pnpm --dir "$dir" run test < /dev/null || { failed=1; echo "::error::Tests failed: $dir"; }
-            echo "::endgroup::"
-          done < <(jq -r '.[]' <<< "$PACKAGES")
-          exit "$failed"
-
-      # Existing thresholds, for the packages this change edits. A package listed in the JSON file was
-      # already under its threshold when this gate arrived: it reports without failing until it passes.
-      - name: Coverage thresholds (changed packages)
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        env:
-          CHANGED: ${{ toJSON(matrix.changed) }}
-        shell: bash
-        run: |
-          failed=0
-          while IFS= read -r dir; do
-            jq -e '.scripts["test:coverage"]' "$dir/package.json" > /dev/null || continue
-            echo "::group::$dir"
-            if ! pnpm --dir "$dir" run test:coverage < /dev/null; then
-              if jq -e --arg dir "$dir" '.packages | index($dir)' scripts/coverage-below-threshold.json > /dev/null; then
-                echo "::warning::$dir was already under its coverage threshold; not failing on it"
-              else
-                failed=1
-                echo "::error::Coverage failed: $dir"
-              fi
-            fi
-            echo "::endgroup::"
-          done < <(jq -r '.[]' <<< "$CHANGED")
-          exit "$failed"
-
   quality-gates:
-    if: (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
+    needs: build
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -181,9 +88,11 @@ jobs:
       # hit — a local dev tree only avoids it because a prior `pnpm -r --no-bail run build` left `dist/` on
       # disk). The published runtime import guard also needs the built files so it can audit
       # the modules in the actual publish inventory, including private dist modules.
-      - run: pnpm -r --no-bail run build
-        id: workspace_build
+      - id: workspace_build
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        uses: ./.github/actions/restore-or-build
+        with:
+          checksum: ${{ needs.build.outputs.checksum }}
 
       # Consumer declarations can load lib.dom alongside Node types. Exercise that compiler
       # environment explicitly so a clean CI install also catches the Cloud-only type failures.
@@ -392,9 +301,11 @@ jobs:
           echo "agent-plugin content tests: ${{ steps.agent_plugin_content.outcome }}"
           exit 1
 
-  # Build only the adapter test dependencies so unrelated workspace failures cannot skip this job.
+  # When the shared build saved nothing, build only the adapter test dependencies, so unrelated
+  # workspace failures cannot skip this job.
   jsdom-compatibility:
-    if: (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
+    needs: build
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -405,9 +316,12 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
         id: install
-      - run: pnpm -r --no-bail --filter @jini-ai/file-processor... run build
+      - id: build
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        id: build
+        uses: ./.github/actions/restore-or-build
+        with:
+          checksum: ${{ needs.build.outputs.checksum }}
+          filter: "@jini-ai/file-processor..."
       - name: Verify jsdom 29 compatibility
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
@@ -422,7 +336,8 @@ jobs:
   # dispatch only (CI waste rule 3, 2026-12-19); a packaging break shows on main before the
   # release candidate, which gates every publish.
   packed-install:
-    if: github.event_name != 'pull_request'
+    needs: build
+    if: ${{ !cancelled() && github.event_name != 'pull_request' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -436,9 +351,11 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
         id: install
-      - run: pnpm -r --no-bail run build
+      - id: build
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        id: build
+        uses: ./.github/actions/restore-or-build
+        with:
+          checksum: ${{ needs.build.outputs.checksum }}
       - name: Verify packed plugin packages
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: pnpm guard:plugins:packed
@@ -458,7 +375,8 @@ jobs:
   # resolved the native entry to that installed dist target for Android and iOS.
   # Heavy: clones the pinned Expo consumer and bundles it. Main pushes and dispatch only (rule 3).
   metro-smoke:
-    if: github.event_name != 'pull_request'
+    needs: build
+    if: ${{ !cancelled() && github.event_name != 'pull_request' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -472,9 +390,11 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
         id: install
-      - run: pnpm -r --no-bail run build
+      - id: build
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        id: build
+        uses: ./.github/actions/restore-or-build
+        with:
+          checksum: ${{ needs.build.outputs.checksum }}
       - name: Pack the native app modules and their Jini sibling
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         id: pack
@@ -621,3 +541,101 @@ jobs:
             -Dproject.settings=development/sonarqube/sonar-project.properties
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+
+  # One build per run; the jobs below restore it.
+  build:
+    if: (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
+    uses: ./.github/workflows/workspace-build.yml
+
+  # Which suites this change needs: the touched packages and every package that depends on them.
+  plan:
+    if: github.event_name != 'push' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.matrix.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+        id: checkout
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        id: node
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+        with:
+          node-version: 24
+      - id: matrix
+        if: ${{ !cancelled() && steps.node.outcome == 'success' }}
+        env:
+          BASE_SHA: ${{ inputs.base || github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+        run: node scripts/ci-affected.mjs >> "$GITHUB_OUTPUT"
+
+  package-tests:
+    needs: [plan, build]
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    name: package tests (${{ matrix.id }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      # A red package must not cancel the remaining suites.
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+        id: checkout
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+        id: install
+      - id: build
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        uses: ./.github/actions/restore-or-build
+        with:
+          checksum: ${{ needs.build.outputs.checksum }}
+
+      - name: Package tests
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        env:
+          PACKAGES: ${{ toJSON(matrix.packages) }}
+          # Only a verified restore may supply the boot fixture's build.
+          WORKSPACE_BUILD_SHA: ${{ needs.build.outputs.checksum != '' && steps.build.outcome == 'success' && github.sha || '' }}
+        shell: bash
+        run: |
+          failed=0
+          while IFS= read -r dir; do
+            echo "::group::$dir"
+            pnpm --dir "$dir" run test < /dev/null || { failed=1; echo "::error::Tests failed: $dir"; }
+            echo "::endgroup::"
+          done < <(jq -r '.[]' <<< "$PACKAGES")
+          exit "$failed"
+
+      # Existing thresholds, for the packages this change edits. A package listed in the JSON file was
+      # already under its threshold when this gate arrived: it reports without failing until it passes.
+      - name: Coverage thresholds (changed packages)
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        env:
+          CHANGED: ${{ toJSON(matrix.changed) }}
+        shell: bash
+        run: |
+          failed=0
+          while IFS= read -r dir; do
+            jq -e '.scripts["test:coverage"]' "$dir/package.json" > /dev/null || continue
+            echo "::group::$dir"
+            if ! pnpm --dir "$dir" run test:coverage < /dev/null; then
+              if jq -e --arg dir "$dir" '.packages | index($dir)' scripts/coverage-below-threshold.json > /dev/null; then
+                echo "::warning::$dir was already under its coverage threshold; not failing on it"
+              else
+                failed=1
+                echo "::error::Coverage failed: $dir"
+              fi
+            fi
+            echo "::endgroup::"
+          done < <(jq -r '.[]' <<< "$CHANGED")
+          exit "$failed"

@@ -10,7 +10,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 /** A change to one of these can alter any package's test run, so it selects the whole workspace. */
 const workspaceWide = [
   /^(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|vitest[^/]*\.config\.[cm]?[jt]s|tsconfig[^/]*\.json)$/,
-  /^\.github\/(workflows\/(ci|workspace-build)\.yml|actions\/(restore-build|save-build|shared-build)\/)/,
+  /^\.github\/(workflows\/(ci|workspace-build)\.yml|actions\/(restore-build|save-build|restore-or-build)\/)/,
   /^scripts\/ci-affected\.mjs$/,
 ];
 
