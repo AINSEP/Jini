@@ -194,9 +194,10 @@ export interface PluginCapabilityPostReadPort<TPost extends PluginCapabilityPost
 export type PluginCapabilityPreviewPort<TDraft> = (pluginId: string, entry: TDraft) => Promise<Readonly<Record<string, unknown>> | null>;
 
 /** Applies the host's extension approval policy to one built registration.
- *  @agent-note Second-host rules: called once per built registration (field tools AFTER the
- *  activation gate is wrapped; executable tools again on every rebuild), with `approvalFamily` or the
- *  executable tool's entry in `approvalFamilies`; must return a registration for the same id. */
+ *  @agent-note Second-host rules: called once per registration AFTER the activation gate is
+ *  wrapped, with the host-supplied `approvalFamily`; must return a registration for the same id.
+ *  Executable tools differ: called again on every rebuild, with the tool's entry in
+ *  `approvalFamilies` when it has one. */
 export type PluginCapabilityApprovalPort<TFamily extends string> = (required: { registration: ToolRegistration; family: TFamily }, optional?: Record<string, never>) => ToolRegistration;
 
 /** One resolved, already-namespace-parsed `ext.{pluginId}.*` field this tool can read back.
