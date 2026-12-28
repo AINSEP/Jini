@@ -172,6 +172,12 @@ it.each([
     card: { title: "Uploaded, not live yet", state: "partial", message: "DNS pending Review allowed origins", openLinkUrl: "https://docs.example.test", openLinkLabel: "Open when ready" },
   },
   {
+    label: "live with export warnings",
+    value: { ok: true, targetId: "docs", url: "https://docs.example.test", status: "ready", warnings: [{ code: "STATIC_HOST_BROKEN_ROUTES", message: "These pages need a server.", paths: ["/account"] }] },
+    result: { published: true, target: "docs", url: "https://docs.example.test", status: "ready", reachable: true, warnings: [{ code: "STATIC_HOST_BROKEN_ROUTES", message: "These pages need a server.", paths: ["/account"] }] },
+    card: { title: "Published", state: "success", message: "Published live at https://docs.example.test. These pages need a server.", openLinkUrl: "https://docs.example.test", openLinkLabel: "Open site" },
+  },
+  {
     label: "live", value: { ok: true, notes: ["Using the fallback address."], targetId: "docs", url: "https://docs.example.test", status: "ready", basePath: "/guide", deploymentId: "deploy-7", providerMetadata: { repo: "guide" } },
     result: { published: true, notes: ["Using the fallback address."], target: "docs", url: "https://docs.example.test", status: "ready", reachable: true, basePath: "/guide", deploymentId: "deploy-7", providerMetadata: { repo: "guide" } },
     card: { title: "Published", state: "success", message: "Published live at https://docs.example.test. Using the fallback address.", openLinkUrl: "https://docs.example.test", openLinkLabel: "Open site" },

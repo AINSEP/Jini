@@ -1,6 +1,6 @@
 import type { DeployTargetDescriptor } from "../deploy-targets/types.js";
 import type { ToolFailureDiagnostic } from "@jini-ai/core/contracts/site/daemon-tool-recovery";
-import type { ExportReport as BaseExportReport } from '../../../static-export/contracts.js';
+import type { ExportReport as BaseExportReport, ExportWarning } from '../../../static-export/contracts.js';
 import type { UUID } from "@jini-ai/core/primitives";
 
 /**
@@ -69,6 +69,8 @@ interface AcceptedPublishFields {
   readonly basePath?: string;
   readonly consentWarning?: string;
   readonly formsWarning?: StaticPublishFormsWarning;
+  /** The export report's warnings, for every surface that shows this outcome. */
+  readonly warnings?: readonly ExportWarning[];
   /** Provider-reported facts carried into publish history. */
   readonly providerMetadata?: Readonly<Record<string, unknown>>;
 }

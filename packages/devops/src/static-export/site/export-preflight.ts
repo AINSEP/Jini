@@ -5,6 +5,7 @@ import { parse, type DefaultTreeAdapterMap } from "parse5";
  * plus a per-export collector; the exporter feeds it every page it writes and folds the result into
  * the report's existing `consentWarning` field, the only warning channel that already reaches the
  * publish outcome (admin card and assistant message). Warnings never block: the owner decides.
+ * A new warning kind belongs in the report's `warnings` list instead (see `site-exporter.ts`).
  */
 
 export interface ExportPreflightCopy {

@@ -1,5 +1,5 @@
 import type { Tracker } from "@jini-ai/core/contracts/site/diagnostics-observability";
-import type { ExportRunCounts, ExportRunSnapshot, ExportRunStatus } from "@jini-ai/core/contracts/site/export-run";
+import type { ExportRunCounts, ExportRunSnapshot, ExportRunStatus, ExportWarning } from "@jini-ai/core/contracts/site/export-run";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -59,6 +59,7 @@ export interface ExportRunReportLike {
   basePath?: string;
   basePathRewriteWarning?: string;
   consentWarning?: string;
+  warnings?: readonly ExportWarning[];
 }
 
 /**
@@ -100,7 +101,7 @@ export interface ExportRunner {
 /** The "completed" fields of {@link ExportRunSnapshot}, as the diagnostic returns them. */
 type ExportRunDiagnostics = Pick<
   ExportRunSnapshot,
-  "basePath" | "ok" | "counts" | "failedRoutes" | "failedAssets" | "skippedManifestEntries" | "unreferencedThemeFiles" | "droppedReferences" | "droppedReferenceCount" | "basePathRewriteWarning" | "consentWarning"
+  "basePath" | "ok" | "counts" | "failedRoutes" | "failedAssets" | "skippedManifestEntries" | "unreferencedThemeFiles" | "droppedReferences" | "droppedReferenceCount" | "basePathRewriteWarning" | "consentWarning" | "warnings"
 >;
 
 /** Slims a full export report down to `ExportRunSnapshot`'s "completed" fields. */
@@ -121,6 +122,7 @@ function summarizeCompletedReport(report: ExportRunReportLike): ExportRunDiagnos
     droppedReferences: report.droppedReferences,
     ...(report.droppedReferenceCount === undefined ? {} : { droppedReferenceCount: report.droppedReferenceCount }),
     ...(report.consentWarning ? { consentWarning: report.consentWarning } : {}),
+    ...(report.warnings?.length ? { warnings: report.warnings } : {}),
     ...(report.basePathRewriteWarning !== undefined ? { basePathRewriteWarning: report.basePathRewriteWarning } : {}),
   };
 }

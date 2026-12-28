@@ -1,12 +1,15 @@
 name: Browser checks
 
-# The calendar in a real browser: focus, scrolling and pointer gestures, which jsdom cannot show.
+# The calendar and sortable rows in a real browser: focus, scrolling and pointer gestures, which jsdom
+# cannot show.
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - 'packages/agent-plugins/calendar/**'
       - 'scripts/browser-checks/calendar/**'
+      - 'scripts/browser-checks/sortable/**'
+      - 'packages/ui/src/features/sortable/**'
       - '.github/workflows/browser-checks.yml'
   workflow_dispatch:
     inputs:
@@ -64,3 +67,31 @@ jobs:
             echo "::endgroup::"
           done
           exit $failed
+
+  sortable:
+    if: (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      # esbuild comes from the root, Playwright from the office package.
+      - run: pnpm install --frozen-lockfile --ignore-scripts --filter jini --filter "@jini-ai/ui..." --filter @jini-ai/office
+
+      # The page bundles the sortable sources, which import the built core package.
+      - run: pnpm --filter "@jini-ai/core..." run build
+        id: build
+
+      - run: pnpm --filter @jini-ai/office exec playwright install --with-deps chromium
+        id: chromium
+
+      - name: Sortable checks
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.chromium.outcome == 'success' }}
+        run: node scripts/browser-checks/sortable/lost-release.mjs

@@ -68,25 +68,39 @@ it('moved plugin host provisions with the real bodies, warns, then grants with t
   expect(JSON.stringify(steps)).not.toMatch(/tovu|Tovu|plugins_set_enabled|system:/);
 });
 
-it('attributes declined access to the host actor, plans SSE with its declared transport, and reports the host policy refusal', async () => {
+it('attributes declined access to the host actor and plans the SSE server with its declared transport', async () => {
   const steps: Step[] = [];
   const { host, applied } = acmeHost(steps);
   const capability = host.getHostCapability({ capability: 'agent-plugin-lifecycle' })!;
   const accessKey = JSON.stringify([{ connectionId: 'c1', grant: { enabled: true, allow: [], write: [] }, expected: { writeGrantsUpdatedByPrincipalId: null }, current: { enabled: false, allow: [], write: [] } }]);
   await capability.recordDeclinedAccess({ accessKey });
   expect(applied).toMatchObject([{ workspaceId: 'acme-ws', serverId: 'c1', principalId: 'acme:declined' }]);
-  const url = 'https://events.example.test/mcp';
-  const servers = { events: { type: 'sse', url } } as const;
-  const messages = { sseTransportUnsupported: () => 'acme: sse unsupported', headersUnsupported: () => 'acme: headers unsupported' };
-  const refused = planAgentPluginMcpFederation({ servers, messages, classifyTrust: () => 'requires-confirmation' });
-  expect(refused).toStrictEqual({
-    toUpsert: [],
-    skipped: [{ serverKey: 'events', reason: 'host policy requires separate confirmation for this MCP server' }],
+  const plan = planAgentPluginMcpFederation({ servers: { old: { type: 'sse', url: 'https://old.acme.test' } },
+    classifyTrust: () => 'auto-admit', messages: { sseTransportUnsupported: () => 'acme: sse unsupported', headersUnsupported: () => 'acme: headers unsupported' },
+  });
+  expect(plan.toUpsert).toStrictEqual([{
+    connectionId: 'old',
+    serverKey: 'old',
+    url: 'https://old.acme.test',
+    transport: 'sse',
+    authMode: 'none',
+    acceptsAccessToken: false,
+  }]);
+  expect(plan.skipped).toEqual([]);
+});
+
+it('reports a host policy refusal for an SSE server that requires confirmation', () => {
+  const plan = planAgentPluginMcpFederation({
+    servers: { events: { type: 'sse', url: 'https://events.example.test/mcp' } },
+    messages: {
+      sseTransportUnsupported: () => 'SSE is unavailable.',
+      headersUnsupported: () => 'Headers are unavailable.',
+    },
+    classifyTrust: () => 'requires-confirmation',
   });
 
-  const admitted = planAgentPluginMcpFederation({ servers, messages, classifyTrust: () => 'auto-admit' });
-  expect(admitted).toStrictEqual({
-    toUpsert: [{ serverKey: 'events', connectionId: 'events', url, transport: 'sse', authMode: 'none', acceptsAccessToken: false }],
-    skipped: [],
+  expect(plan).toEqual({
+    toUpsert: [],
+    skipped: [{ serverKey: 'events', reason: 'host policy requires separate confirmation for this MCP server' }],
   });
 });
