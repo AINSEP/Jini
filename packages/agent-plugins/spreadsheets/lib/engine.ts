@@ -5,8 +5,8 @@ import { describeTable } from "./describe.js";
 import { loadTable, type LoadedTable } from "./loaded-table.js";
 import { frameOf, type RowBudget } from "./frame.js";
 import { rankColumns } from "./signals.js";
-import type { SheetAnalysis } from "./ports.js";
-export type { SheetAnalysis, SheetResult, SheetRow, SheetTable, SheetValue } from "./ports.js";
+import type { TableQueryEngine } from "./ports.js";
+export type { SheetAnalysis, SheetResult, SheetRow, SheetTable, SheetValue, TableQueryEngine } from "./ports.js";
 import { recipeFrame, runQuery } from "./query.js";
 import type { Limits, Result } from "./types.js";
 import { defaultLimits, fail } from "./types.js";
@@ -29,13 +29,13 @@ export function createArqueroAnalysis() {
   return { query: ({ table, query, limit, signal }) => {
     signal.throwIfAborted();
     return runQuery({ table, ...query, resultRows: limit });
-  } } satisfies SheetAnalysis<Recipe>;
+  } } satisfies TableQueryEngine<Recipe>;
 }
 
 type AttachmentInput = { name: string; bytes: Buffer; fileName: string; sheet?: string | undefined };
 type Selection = { table?: string | undefined; source?: LoadedTable };
 
-export function createSpreadsheetEngine(required: { limits?: Partial<Limits>; sqlAnalysis?: SheetAnalysis<string> }) {
+export function createSpreadsheetEngine(required: { limits?: Partial<Limits>; sqlAnalysis?: TableQueryEngine<string> }) {
   const limits: Limits = { ...defaultLimits, ...required.limits };
   const tables = new Map<string, LoadedTable>();
   const analysis = createArqueroAnalysis();

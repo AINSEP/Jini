@@ -25,7 +25,7 @@ Recipes use Arquero by default. With the optional `better-sqlite3` peer availabl
 
 To download a complete SQL result, pass the same `sql` to `spreadsheet_export` with `format: "csv"` and an optional `fileName`. Exports reject partial results and enforce the 1,000,000-row and 100 MiB output limits. The plugin page downloads returned CSV content.
 
-For host composition, `@jini-ai/agent-plugins/spreadsheets/analysis` exports the `SheetAnalysis` type and the default Arquero implementation. Import `createSqliteAnalysis` from `@jini-ai/agent-plugins/spreadsheets/sqlite` to supply an optional SQL adapter. For an installed MCP copy, make the native peer resolvable from the connector's server file.
+For host composition, `@jini-ai/agent-plugins/spreadsheets/analysis` exports the `TableQueryEngine` type, its compatibility alias `SheetAnalysis`, and the default Arquero implementation. The host can inject an optional `TableQueryEngine<string>` for SQL via `createSpreadsheetEngine({ sqlAnalysis })`. SQL adapters must enforce read-only queries, cancellation, and bounded results. Import `createSqliteAnalysis` from `@jini-ai/agent-plugins/spreadsheets/sqlite` to supply an optional SQL adapter. For an installed MCP copy, make the native peer resolvable from the connector's server file.
 
 ## Recipe examples
 
