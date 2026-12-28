@@ -97,11 +97,15 @@ function checkShellDirectory(requested: Shell, canonical: Shell, scope: DeleteSc
   };
 }
 
+function isOrdinary(operation: NativeOperation) {
+  return operation.kind === 'shell' && classifyDeleteShell(operation.command).mode === 'pass';
+}
+
 export function createNativeDeleteHook(scope: DeleteScope, { wholeCall = false }: { wholeCall?: boolean } = {}): NativeDeleteHook {
   return async (requested, execute) => {
     try {
       // Workspace, cancel and turn checks belong to deletes. An ordinary command just runs.
-      if (requested.kind === 'shell' && classifyDeleteShell(requested.command).mode === 'pass') {
+      if (isOrdinary(requested)) {
         await execute(requested, []);
         return [];
       }

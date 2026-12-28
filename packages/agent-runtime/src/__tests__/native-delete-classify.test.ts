@@ -19,7 +19,8 @@ const ordinary = [
   'sudo apt-get update', 'env A=1 node s.js', 'command -v rm', 'timeout 5 npm test', 'python -c pass',
   'cat <<EOF > notes\nrm a\nEOF', "cat <<'EOF'\n$(rm a)\nEOF", 'set -e\ncd x\nfor f in *.txt; do\n  cat "$f"\ndone',
   'if [ -f a ]; then\n  cp a b\nfi', 'python3 - <<EOF\nitems.remove(1)\nEOF', 'powershell -Command "Get-ChildItem"',
-  'Get-ChildItem -Recurse', 'x=$(date); echo "$x"', 'case $x in a) echo b;; esac',
+ 'Get-ChildItem -Recurse', 'npm rm left-pad', 'bash -s arg <<EOF\necho ok\nEOF', 'bash -c \'echo "rm a"\'',
+  'python -c "print(\'rm a\')"', 'Write-Host "a`n"; Get-Item x', 'x=$(date); echo "$x"', 'case $x in a) echo b;; esac',
 ];
 
 // Text that only mentions a delete.
@@ -59,7 +60,8 @@ const deletes = [
   "sh -c 'rm a'", 'bash -c "cd x && rm a"', "zsh -c 'rm a'", '/bin/bash -lc "rm a"', 'bash -o pipefail -c "rm a"',
   'sudo sh -c "rm a"', 'eval "rm a"', 'eval rm a', 'trap "rm a" EXIT', 'su bob -c "rm a"', 'ssh host "rm a"',
   'bash <<EOF\nrm a\nEOF', "sh <<'EOF'\ncd x\nrm a\nEOF", "cat <<'EOF' | sh\nrm a\nEOF", 'echo "rm a" | bash',
-  'bash <<< "rm a"',
+  'bash <<< "rm a"', 'bash -s arg <<EOF\nrm a\nEOF', 'python - arg <<EOF\nimport os\nos.remove("a")\nEOF',
+  'yarn rimraf dist', 'Write-Host "a`n"; Remove-Item x; Write-Host "b`n"',
   // inline interpreter code
   'python -c "import os; os.remove(\'a\')"', 'python3 -c "import shutil; shutil.rmtree(\'a\')"',
   'python -c "from pathlib import Path; Path(\'a\').unlink()"', 'python -c "from os import remove; remove(\'a\')"',
@@ -87,7 +89,7 @@ describe('which commands ask', () => {
     }
   });
   it('says so when the text could not be read', () => {
-    expect(classifyDeleteShell('if (Test-Path a) { Remove-Item a }')).toEqual({ mode: 'raw-command',
+    expect(classifyDeleteShell(') del a')).toEqual({ mode: 'raw-command',
       reason: 'This command names a delete command, and its text could not be read fully.' });
   });
   it('cannot see what a script deletes when run', () => {

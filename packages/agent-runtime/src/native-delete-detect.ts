@@ -19,7 +19,7 @@ export type FoundDelete = 'delete' | 'unreadable';
 const MAX_DEPTH = 8;
 
 /** `rm` and `rmdir` are also PowerShell aliases of Remove-Item, as are the cmd-style names. */
-const DELETE_PROGRAMS = new Set(['rm', 'rmdir', 'unlink', 'srm', 'rimraf', 'trash', 'trash-put',
+const DELETE_PROGRAMS: ReadonlySet<string> = new Set(['rm', 'rmdir', 'unlink', 'srm', 'rimraf', 'trash', 'trash-put',
   'remove-item', 'ri', 'del', 'erase', 'rd']);
 
 /** Consulted only for text that could not be parsed, or a command name built at run time. */
@@ -31,6 +31,8 @@ const DELETE_WORD = new RegExp([
   String.raw`::Delete\(`,
   String.raw`\.Delete\(\)`,
 ].join('|'), 'i');
+
+const POWERSHELL_CMDLET = /\b(?:Get|Set|New|Remove|Test|Write|Out|ForEach|Where)-[A-Z]\w*/;
 
 interface Scan {
   readonly depth: number;
@@ -48,6 +50,8 @@ interface Call {
 export function findDelete(command: string): FoundDelete | undefined {
   const scan: Scan = { depth: 0, variables: new Map(), unreadable: false };
   if (scriptDeletes(command, scan)) return 'delete';
+  // PowerShell escapes with a backtick, which this parser would read as opening a substitution.
+  if (command.includes('`') && POWERSHELL_CMDLET.test(command) && scriptDeletes(command.replaceAll('`', ''), scan)) return 'delete';
   if (scan.unreadable && DELETE_WORD.test(command)) return 'unreadable';
   return undefined;
 }
@@ -163,15 +167,21 @@ function takesNextWord(option: string, { letters = '', long = [] }: Wrapper) {
   return [...option.slice(1)].findIndex(letter => letters.includes(letter)) === option.length - 2;
 }
 
+/** How many words an option or assignment occupies; 0 for an operand. */
+function optionWidth(arg: string, wrapper: Wrapper) {
+  if (/^\w+=/.test(arg)) return 1;
+  if (!arg.startsWith('-') || arg.length === 1) return 0;
+  return takesNextWord(arg, wrapper) ? 2 : 1;
+}
+
 /** The index of the first word that is neither an option, its value, nor an assignment. */
 function firstOperand(args: readonly string[], wrapper: Wrapper) {
   let index = 0;
   while (index < args.length) {
-    const arg = args[index]!;
-    if (arg === '--') return index + 1;
-    if (/^\w+=/.test(arg)) index += 1;
-    else if (arg.startsWith('-') && arg.length > 1) index += takesNextWord(arg, wrapper) ? 2 : 1;
-    else return index;
+    if (args[index] === '--') return index + 1;
+    const width = optionWidth(args[index]!, wrapper);
+    if (width === 0) break;
+    index += width;
   }
   return index;
 }
@@ -187,6 +197,7 @@ function joined(args: readonly string[], scan: Scan) {
 /** `pnpm exec`, `npm exec`, `yarn dlx`: a package manager running a named program. */
 function packageRunner({ args, stdin, scan }: Call) {
   const index = firstOperand(args, { letters: 'CF', long: ['--filter', '--dir', '--prefix', '--workspace'] });
+  if (args[index] === 'rimraf') return true;
   if (!['exec', 'dlx'].includes(args[index] ?? '')) return false;
   const rest = args.slice(index + 1);
   return runs(rest.slice(firstOperand(rest, WRAPPERS.npx!)), stdin, scan);
@@ -312,17 +323,21 @@ const RULES: Readonly<Record<string, (call: Call) => boolean>> = {
   '%': scriptBlockDeletes,
 };
 
-const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh', 'ash', 'fish']);
+const SHELLS: ReadonlySet<string> = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh', 'ash', 'fish']);
 
 /** `sh -c text` runs the text; a shell with no script operand runs its standard input. */
 function shellDeletes({ args, stdin, scan }: Call) {
   let inline = false;
+  let fromStdin = false;
   for (let index = 0; index < args.length; index++) {
     const arg = args[index]!;
     if (/^[-+][oO]$/.test(arg)) index++;
-    else if (/^-[A-Za-z]+$/.test(arg)) inline ||= arg.includes('c');
-    // A first operand without -c is a script file, which cannot be seen.
-    else if (!arg.startsWith('-')) return inline && scriptDeletes(arg, scan);
+    else if (/^-[A-Za-z]+$/.test(arg)) {
+      inline ||= arg.includes('c');
+      fromStdin ||= arg.includes('s');
+    }
+    // With -s the operands are arguments. Otherwise a first operand without -c is a script file.
+    else if (!arg.startsWith('-') && !fromStdin) return inline && scriptDeletes(arg, scan);
   }
   return stdin.some(text => scriptDeletes(text, scan));
 }
@@ -370,6 +385,6 @@ function inlineCodeDeletes(language: Language, { args, stdin, scan }: Call) {
   const inline = optionValue(args, language.inline);
   if (inline !== undefined) return codeDeletes(language, inline, scan);
   // A script file operand cannot be seen; otherwise the source arrives on standard input.
-  if (args.some(arg => !arg.startsWith('-'))) return false;
+  if (!args.includes('-') && args.some(arg => !arg.startsWith('-'))) return false;
   return stdin.some(text => codeDeletes(language, text, scan));
 }
