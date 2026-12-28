@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { checkExportMaps } from '../check-export-maps.js';
+import { assertDocumentedExportRemovals } from '../lib/release-export-removals.js';
 import {
   compressExports, expandExports, exportListProblems, resolveExport, shouldCompress,
 } from '../lib/exports-map.mjs';
@@ -71,6 +72,15 @@ describe('compact exports maps', () => {
     const probes = [...new Set([...Object.keys(list), ...[...modules].map(name => `./${name}`)])];
     const output = execFileSync(process.execPath, [join(root, 'probe.mjs'), JSON.stringify(probes)], { encoding: 'utf8' });
     expect((JSON.parse(output) as string[]).sort()).toEqual(Object.keys(list).sort());
+  });
+
+  it('does not report subpaths folded into patterns as removed at release', () => {
+    const map = compressExports({ list, modules });
+    const release = (candidate: typeof map) => assertDocumentedExportRemovals({
+      name: 'sample', published: list, candidate, expanded: expandExports({ map: candidate, list, modules }), changesets: [],
+    });
+    expect(() => release(map)).not.toThrow();
+    expect(() => release({ ...map, './a/one': null })).toThrow('sample/a/one');
   });
 
   it('asks for a list once an unlisted map is large and repetitive', () => {
