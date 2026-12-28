@@ -34,6 +34,10 @@ export function createDuckDbAnalysis(): TableQueryEngine<string> {
       // Avoid overlapping native memory budgets within this connector instance.
       if (busy) return fail({ code: 'sql_busy', message: 'Another SQL query is still running.' });
       if (signal.aborted) return fail({ code: 'cancelled', message: 'The spreadsheet query was cancelled.' });
+      // The public analysis port also serves callers outside the connector's schema validation.
+      if (!Number.isSafeInteger(limit) || limit < 1 || !Number.isSafeInteger(offset) || offset < 0) {
+        return fail({ code: 'bad_page', message: 'Use a positive page limit and a nonnegative offset.' });
+      }
       busy = true;
       const deadline = AbortSignal.timeout(5_000);
       try {

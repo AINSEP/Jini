@@ -26,9 +26,10 @@ function pick(required: { tables: Map<string, LoadedTable>; table?: string | und
 type Recipe = Pick<Parameters<typeof runQuery>[0], "steps" | "budget" | "tables" | "maxRows" | "maxColumns" | "offset">;
 
 export function createArqueroAnalysis() {
-  return { query: ({ table, query, limit, signal }) => {
+  return { query: ({ table, query, limit, offset, signal }) => {
     signal.throwIfAborted();
-    return runQuery({ table, ...query, resultRows: limit });
+    // Prefer the port's pagination argument and preserve recipes that included an offset.
+    return runQuery({ table, ...query, resultRows: limit, ...(offset === undefined ? {} : { offset }) });
   } } satisfies TableQueryEngine<Recipe>;
 }
 
@@ -71,7 +72,8 @@ export function createSpreadsheetEngine(required: { limits?: Partial<Limits>; sq
       const loaded = select(selection);
       if (!loaded.ok) return loaded;
       const result = analysis.query({ table: frameOf({ loaded: loaded.value }), limit: resultRows, signal,
-        query: { steps, tables, maxRows: limits.maxRows, maxColumns: limits.maxColumns, ...(offset === undefined ? {} : { offset }), ...(budget ? { budget } : {}) } });
+        ...(offset === undefined ? {} : { offset }),
+        query: { steps, tables, maxRows: limits.maxRows, maxColumns: limits.maxColumns, ...(budget ? { budget } : {}) } });
       return result.ok ? { ok: true as const, value: { table: loaded.value.name, ...result.value } } : result;
     },
     exportFrame({ steps, signal, ...selection }: Selection & { steps: unknown; signal?: AbortSignal }) {

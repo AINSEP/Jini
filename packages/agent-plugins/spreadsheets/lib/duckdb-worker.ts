@@ -43,6 +43,8 @@ async function page(result: DuckDBResult, { limit, offset }: DuckDbInput): Promi
   const rows: SheetResult['rows'] = [];
   const preview = limit <= 100;
   let remaining = (preview ? 48 * 1024 : defaultLimits.maxBytes) - rowBytes(columns, preview);
+  // A wide schema can exceed the preview budget even when the page has no rows.
+  if (remaining < 0) return fail({ code: 'output_too_large', message: 'The SQL result columns exceed the response limit.' });
   let skip = offset;
   for await (const chunk of result.yieldRowsJs()) {
     for (const cells of chunk) {
