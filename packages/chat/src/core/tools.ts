@@ -34,16 +34,16 @@ export interface ToolRenderProps {
  * - `error`     — the tool returned with `isError`.
  * - `complete`  — the tool returned cleanly.
  * - `executing` — no result yet and the run is still streaming.
- * - `error`     — no result and the run has ended: the call did not finish. A successful run says
- *   nothing about a call that never answered, so it is not reported as done.
- *
- * Some stored assistant turns are missing a trailing `tool_result` even though the run succeeded.
- * Those used to read as `complete` (no result yet but the run finished successfully); they now read
- * as `error` too.
+ * - `error`     — no result after a run that finished unsuccessfully.
+ * - `error`     — no result yet but the run finished successfully (some
+ *   stored assistant turns are missing a trailing `tool_result` even though
+ *   the run succeeded). A successful run says nothing about a call that never
+ *   answered, so it is not reported as done.
  *
  * @param result - The matching `tool_result` event, if one has arrived.
  * @param runStreaming - Whether the owning run is still emitting events.
- * @param runSucceeded - Accepted for callers that track it; a missing result reads the same either way.
+ * @param runSucceeded - Whether the (already-terminal) run succeeded. Ignored while `runStreaming` is true,
+ *   and afterwards too; accepted for callers that track it.
  * @complexity O(1).
  */
 export function deriveToolStatus({ result, runStreaming }: { result: ToolResultEvent | undefined; runStreaming: boolean }, _optional: { runSucceeded?: (boolean) | undefined } = {}
