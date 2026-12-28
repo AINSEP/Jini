@@ -1,5 +1,6 @@
 import type { useExternalMcp, ExternalMcpPort, ExternalMcpController } from "./use-external-mcp.hooks.js";
 import { toItem, toWriteBody, fieldOrEmpty, expectedVersionOf } from "./external-mcp-form.rules.js";
+import { MCP_SERVER_ID_PATTERN } from "../../../core/config-shared.js";
 import type { AdminExternalMcpServer } from "@jini-ai/core/contracts/site/cms-external-mcp";
 type SourceConfigItem = Awaited<ReturnType<ExternalMcpController["dependencies"]["port"]["fetchSources"]>>[number];
 
@@ -36,6 +37,10 @@ function hostedTokenDraftIssue(
 export async function addSource({ input, deps, port, locale, lastKnown, setRestartRequired, t }: { input: { fields: Record<string, string>; trust?: string }; deps: Parameters<typeof useExternalMcp>[0]["deps"]; port: ExternalMcpPort; locale: string; lastKnown: { current: Map<string, SourceConfigItem> }; setRestartRequired: (value: boolean) => void; t: (key: string) => string; }, _optional = {}): Promise<{ ok: boolean; source?: SourceConfigItem; message?: string }> {
   const serverId = (input.fields.id ?? "").trim();
   if (serverId === "") return { ok: false, message: t("An ID is required.") };
+  // The daemon drops a server whose id it cannot use, so say so before saving.
+  if (!MCP_SERVER_ID_PATTERN.test(serverId)) {
+    return { ok: false, message: t("An ID starts with a letter or number and has only letters, numbers, dashes and underscores (64 at most).") };
+  }
   // The write is a create-OR-replace PUT, so an id already on the list would silently
   // replace that server's command, tool allowlists and auth instead of adding a new one.
   if (lastKnown.current.has(serverId)) {

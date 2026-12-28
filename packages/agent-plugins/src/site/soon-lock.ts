@@ -21,8 +21,8 @@ export class AgentPluginNotReadyError extends Error {
 /** The manifest's maturity flag wins; an unflagged plugin on the host's list reads "soon".
  *  Jini's reader takes no plugin id, so the host list is applied here, not in `identity.ts`.
  *  @complexity O(1). */
-export function readHostPluginMaturity({ manifest, pluginId, hostSoonPluginIds }: { manifest: unknown; pluginId: string; hostSoonPluginIds: ReadonlySet<string> }, options: Pick<AgentPluginIdentityReadOptions, "legacyIdentity"> & { warn?: (message: string) => void } = {}): PluginMaturity | undefined {
-  return readPluginMaturity({ manifest }, options) ?? (hostSoonPluginIds.has(pluginId) ? "soon" : undefined);
+export function readHostPluginMaturity({ manifest, pluginId, hostSoonPluginIds }: { manifest: unknown; pluginId: string; hostSoonPluginIds?: ReadonlySet<string> | undefined }, options: Pick<AgentPluginIdentityReadOptions, "legacyIdentity"> & { warn?: (message: string) => void } = {}): PluginMaturity | undefined {
+  return readPluginMaturity({ manifest }, options) ?? (hostSoonPluginIds?.has(pluginId) ? "soon" : undefined);
 }
 
 type SoonPlugin = { readonly pluginId: string; readonly displayName?: string | undefined };
@@ -40,7 +40,7 @@ export interface SoonCatalogPort<P extends SoonPlugin = SoonPlugin> {
  * @complexity One package listing plus one manifest read per installed revision of `pluginId`.
  */
 export async function findSoonAgentPlugin<P extends SoonPlugin>(
-  { catalog, workspaceRoot, pluginId, hostSoonPluginIds }: { catalog: SoonCatalogPort<P>; workspaceRoot: string; pluginId: string; hostSoonPluginIds: ReadonlySet<string> },
+  { catalog, workspaceRoot, pluginId, hostSoonPluginIds }: { catalog: SoonCatalogPort<P>; workspaceRoot: string; pluginId: string; hostSoonPluginIds?: ReadonlySet<string> | undefined },
   optional: Pick<AgentPluginIdentityReadOptions, "legacyIdentity"> = {},
 ): Promise<{ readonly name: string } | undefined> {
   const revisions = (await catalog.list({ workspaceRoot })).filter(plugin => plugin.pluginId === pluginId);
@@ -58,7 +58,7 @@ export async function findSoonAgentPlugin<P extends SoonPlugin>(
 }
 
 /** @deprecated Maturity metadata does not affect activation. */
-export async function assertAgentPluginReady<P extends SoonPlugin>(_required: { catalog: SoonCatalogPort<P>; workspaceRoot: string; pluginId: string; hostSoonPluginIds: ReadonlySet<string> }, _optional: Pick<AgentPluginIdentityReadOptions, "legacyIdentity"> = {}): Promise<void> {}
+export async function assertAgentPluginReady<P extends SoonPlugin>(_required: { catalog: SoonCatalogPort<P>; workspaceRoot: string; pluginId: string; hostSoonPluginIds?: ReadonlySet<string> | undefined }, _optional: Pick<AgentPluginIdentityReadOptions, "legacyIdentity"> = {}): Promise<void> {}
 
 /** @deprecated Boot no longer writes activation decisions based on maturity. */
 export async function lockSoonAgentPlugins<P extends SoonPlugin>(
@@ -69,7 +69,7 @@ export async function lockSoonAgentPlugins<P extends SoonPlugin>(
       readonly setAgentPluginActivation: (required: { workspaceRoot: string; pluginId: string; enabled: boolean; actor: string }) => Promise<unknown>;
     };
     workspaceRoot: string;
-    hostSoonPluginIds: ReadonlySet<string>;
+    hostSoonPluginIds?: ReadonlySet<string> | undefined;
   },
   _optional: Pick<AgentPluginIdentityReadOptions, "legacyIdentity"> = {},
 ): Promise<readonly string[]> {

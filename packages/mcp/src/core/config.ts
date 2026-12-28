@@ -25,7 +25,7 @@ import path from 'node:path';
 import { afterSettled, orFallbackSync } from '@jini-ai/core/errors/idioms';
 import { createConsoleLogger, pathContains, type Logger } from '@jini-ai/core/primitives';
 import type { AtomicFileWriterPort } from '@jini-ai/core/contracts/runtime';
-import { inferMcpAuthModeForUrl, isPlainObject } from './config-shared.js';
+import { inferMcpAuthModeForUrl, isPlainObject, MCP_SERVER_ID_PATTERN } from './config-shared.js';
 export { inferMcpAuthModeForUrl } from './config-shared.js';
 export { buildClaudeMcpJson } from './claude/config.js';
 export { buildOpenCodeMcpConfigContent, type OpenCodeConfigBuildOptions } from './opencode/config.js';
@@ -108,7 +108,6 @@ const VALID_AUTH_MODES: ReadonlySet<McpAuthMode> = new Set(['none', 'oauth']);
 // Slug rule for server ids. The id flows into agent-facing config files
 // (Claude Code's `mcpServers` map keys, ACP `name`) and in some cases into
 // argv / env, so we keep it strictly alphanumeric + `-` / `_`.
-const SERVER_ID_PATTERN = /^[a-z0-9][a-z0-9_-]{0,63}$/i;
 
 function configFile(dataDir: string): string {
   return path.join(dataDir, 'mcp-config.json');
@@ -160,7 +159,7 @@ export function sanitizeMcpServer({ raw: value }: { raw: unknown }): McpServerCo
   if (!isPlainObject(input)) return null;
   const raw = input.v;
   const id = typeof raw.id === 'string' ? raw.id.trim() : '';
-  if (!SERVER_ID_PATTERN.test(id)) return null;
+  if (!MCP_SERVER_ID_PATTERN.test(id)) return null;
   const transport = sanitizeTransport(raw.transport);
   if (!transport) return null;
   if (raw.authMode !== undefined && sanitizeMcpAuthMode(raw.authMode) === undefined) return null;

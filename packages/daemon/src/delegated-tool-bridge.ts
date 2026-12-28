@@ -10,7 +10,8 @@ import { unattendedRunScope, withRunApprovalTiming } from './run-approval-timing
  * enforces Jini's registry policy, confirmation, timeout, cancellation, and
  * audit trail before any registered handler runs.
  */
-import { errorMessageOf } from '@jini-ai/core/primitives';
+import { createConsoleLogger, errorMessageOf } from '@jini-ai/core/primitives';
+import { describeErrorForLog } from '@jini-ai/core/model-facing-tool-errors';
 import { CommandInvocationError, type AssistantApprovalCopy, type InvocationKey, type Principal, type RunRef, type SurfaceEmission } from '@jini-ai/core';
 import { formatNormalizationNotes } from '@jini-ai/core/tool-input-repairs';
 import { readDelegatedOperationReceipt, type RunAgentPayload } from '@jini-ai/protocol';
@@ -313,10 +314,17 @@ export function createDelegatedToolBridge(requiredArgs: Pick<CreateDelegatedTool
       } catch (error) {
         seam.settle();
         const failed = failedResult({ error }, {});
-        await lifecycle.emit({ runId: runId, input: {
-          event: 'agent',
-          data: { type: 'tool_result', toolUseId, ...failed, errorMessage: failed.content, isError: true },
-        } });
+        try {
+          await lifecycle.emit({ runId: runId, input: {
+            event: 'agent',
+            data: { type: 'tool_result', toolUseId, ...failed, errorMessage: failed.content, isError: true },
+          } });
+        } catch (recordError) {
+          // The recording failure still propagates (an ended run cannot take the result), which would
+          // otherwise lose the tool's own failure. Named by class so no content reaches the log.
+          createConsoleLogger({ prefix: '' }).warn({ message: `[@jini-ai/daemon] a tool failed and its result could not be recorded (runId=${runId}): ${describeErrorForLog({ err: error })}` });
+          throw recordError;
+        }
         throw error;
       }
     } finally {

@@ -207,6 +207,16 @@ function assertSafeJsonInstallPlan(plan: JsonInstallPlan): void {
   assertSafeObjectPathSegment(plan.serverKey, 'serverKey');
 }
 
+/** A differing entry under the same name is replaced only when it is one this install may overwrite. */
+function assertReplaceable({ servers, plan, isOwnEntry }: {
+  servers: Record<string, unknown>; plan: JsonInstallPlan; isOwnEntry: NonNullable<IsOwnEntryOptions['isOwnEntry']>;
+}): void {
+  if (!Object.hasOwn(servers, plan.serverKey) || isDeepStrictEqual(servers[plan.serverKey], plan.entry)) return;
+  if (isOwnEntry({ entry: servers[plan.serverKey] })) return;
+  throw new Error(`${plan.configPath} already has an MCP server named "${plan.serverKey}" that this app did not add, so it was left as it is. `
+    + `Rename or remove that "${plan.serverKey}" entry, then try again, or choose another agent.`);
+}
+
 /** Lets a host recognise entries it wrote earlier, e.g. through its own launcher. When given, it
  * decides alone which differing entry may be replaced, instead of the default bridge-path check. */
 export interface IsOwnEntryOptions {
@@ -236,11 +246,7 @@ export function applyJsonInstall(
     if (next === undefined) cursor[key] = {};
     cursor = cursor[key] as Record<string, unknown>;
   }
-  if (Object.hasOwn(cursor, plan.serverKey) && !isDeepStrictEqual(cursor[plan.serverKey], plan.entry)
-    && !isOwnEntry({ entry: cursor[plan.serverKey] })) {
-    throw new Error(`${plan.configPath} already has an MCP server named "${plan.serverKey}" that this app did not add, so it was left as it is. `
-      + `Rename or remove that "${plan.serverKey}" entry, then try again, or choose another agent.`);
-  }
+  assertReplaceable({ servers: cursor, plan, isOwnEntry });
   cursor[plan.serverKey] = plan.entry;
   return `${JSON.stringify(root, null, 2)}\n`;
 }

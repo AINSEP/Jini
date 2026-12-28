@@ -1,6 +1,21 @@
-import { Suspense, useState } from 'react';
+import { Suspense, useState, type KeyboardEvent } from 'react';
 import type { MediaPageProps } from '../hooks/MediaPage.hooks.js';
 import { MediaLibraryContext, useMediaPage } from '../hooks/MediaPage.hooks.js';
+/** Arrow, Home and End keys move between tabs: the tab reached is focused and selected. */
+function selectTabByKey({ event, tabs }: { event: KeyboardEvent<HTMLElement>; tabs: readonly { onPress: () => void }[] }) {
+  const buttons = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+  const current = buttons.indexOf(event.target as HTMLButtonElement);
+  if (current < 0) return;
+  const step = event.currentTarget.closest('[dir="rtl"]') ? -1 : 1;
+  const moves: Record<string, number> = { ArrowRight: current + step, ArrowLeft: current - step, Home: 0, End: buttons.length - 1 };
+  const target = moves[event.key];
+  if (target === undefined) return;
+  event.preventDefault();
+  const next = (target + buttons.length) % buttons.length;
+  buttons[next]?.focus();
+  tabs[next]?.onPress();
+}
+
 export function MediaPage({ useMediaPageHook = useMediaPage, ...props }: MediaPageProps & { useMediaPageHook?: typeof useMediaPage }) {
   const vm = useMediaPageHook(props);
   const [tabFailed, setTabFailed] = useState(false);
@@ -23,7 +38,7 @@ export function MediaPage({ useMediaPageHook = useMediaPage, ...props }: MediaPa
         <p className="jini-notice jini-notice-error" role="alert">Permission denied</p>
       ) : (
         <>
-          <nav className="jini-tab-bar" role="tablist" aria-label="Media">
+          <nav className="jini-tab-bar" role="tablist" aria-label="Media" onKeyDown={(event) => selectTabByKey({ event, tabs: vm.tabs })}>
             {vm.tabs.map((tab) => (
               <button
                 className="jini-tab-bar-item"
@@ -33,6 +48,7 @@ export function MediaPage({ useMediaPageHook = useMediaPage, ...props }: MediaPa
                 data-jini-part="media.tab"
                 data-agent-element={tab.handle}
                 aria-selected={tab.selected}
+                tabIndex={tab.selected ? 0 : -1}
                 aria-label={tab.label}
                 onClick={tab.onPress}
               >

@@ -21,6 +21,9 @@ function InstalledSkillsPanel({ controller, t, PlainTextBlocks, classNames: cx }
           </div>
         </div>
       ) : null}
+      {controller.failure && controller.reload && !controller.loading && !controller.empty && controller.rows.length === 0 ? (
+        <button type="button" className={cx.buttonSecondary} onClick={() => void controller.reload?.()}>{t("Try again")}</button>
+      ) : null}
       {controller.rows.length > 0 ? (
         <ul className={cx.rows} aria-label={t("Installed skills")}>
           {controller.rows.map(row => <SkillRow key={row.skill.toolId} row={row} t={t} PlainTextBlocks={PlainTextBlocks} classNames={cx} />)}
