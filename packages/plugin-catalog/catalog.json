@@ -1658,7 +1658,7 @@
       "licenses/_opentelemetry_sdk-trace-node/package-license.json": "sha256-a9e210dd7a5ae500f89190574449fcfc99d2f9ad8a44bf83e4e81a889841af78",
       "licenses/_opentelemetry_semantic-conventions/LICENSE": "sha256-c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
       "licenses/_opentelemetry_semantic-conventions/package-license.json": "sha256-0ec80485a2d86ac074d8840badc0243f5c4481e542dfb9c3aa5d9dcbed96c386",
-      "server/index.mjs": "sha256-39660f75ca09fe132888e610c5fcd79dfd1fbfb03c1b92d42c15a49389a09b18"
+      "server/index.mjs": "sha256-19117cf8c7c0896d43e7fbb1aacfba779cb208773ec0ec54deda5aceb79dbd8b"
     }
   },
   {
@@ -1721,7 +1721,7 @@
       "licenses/_jini-ai_provider-plugins/LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
       "licenses/_jini-ai_provider-plugins/NOTICE": "sha256-41f25c5b9af4c8e8e98e2a7c658b3922253c760686e17e0ef7fa003fae83cb95",
       "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-fff80db79c6221b968c35e8317c236e326864245e974e5fd5ff52670928eadf6",
-      "server/index.mjs": "sha256-eeeebab4f9966869d810c2b051cf26319cf180a665f087f6e73fc8234562261e",
+      "server/index.mjs": "sha256-832d4c2e30c104ef72d324a4722336d3ec5084f05b317fa22592298b82914c08",
       "trace-run.mjs": "sha256-2e6311e6899cc7ef74bb5f5a3b5a2665994813dbe4830fb24c67fbff1fde438b"
     }
   },
@@ -1750,13 +1750,13 @@
       "pdf/tsconfig.json": "sha256-69bb388f358599be5f24275be84e5d8aa25bde6ad99142f0996fea3732a8b1bb",
       "pdf/ui/pdf.bundle.mjs": "sha256-cc51e2f8cfa6354e57a01b8b6326273da5ace062da3b0bc2cf1641cb72cfda96",
       "plugin.json": "sha256-5051b08af1bc79a79b4fbfd8b19f75528dd57d2c4ad183a59bb643c015a2d59b",
-      "slides/chunk-B4UXMW3J.bundle.mjs": "sha256-2849567121931a78b7d8f28d840c3c25e6def4f9d54c679f0946e6284eeba199",
-      "slides/chunk-IJI2T5X7.bundle.mjs": "sha256-db537b73bd1a6f98e50532a32feef3784119a8411a1b72b02b8ff178515c0ad5",
+      "slides/chunk-MCC745G4.bundle.mjs": "sha256-2bb6f344b1320b83ca5898edbdbb618c6743d3dd010802f7f4abba7cf59965cb",
       "slides/chunk-SQZWMIXK.bundle.mjs": "sha256-71e9c1cf64534cc04a517255e6ee77a7f5aaebbd098e56621761fe103d514dbd",
+      "slides/chunk-UOOJKKEI.bundle.mjs": "sha256-b92aa272666ceb6444c07109e5d1cd83d9354231cb021a1e6a3ee656b54f02e3",
       "slides/chunk-UXKLK3NE.bundle.mjs": "sha256-7689367dc3563be988c7b4a2c32d8e7568cd4b724645f8b14da9b45c48cd856f",
       "slides/page.mjs": "sha256-ff25c78696a4dfb623e2092e0169fbde7cbf77234e9a254f78866ff2aa9e4eae",
-      "slides/slides.bundle.mjs": "sha256-e94387c3e80877d13d54c513ba8eba0769fee2df330bf35e9708b58b9e99bdf3",
-      "slides/styles.css": "sha256-dda8f053c7ac382a82fb75227c13623ac0c71a081429262e577b9d4cb59e943b",
+      "slides/slides.bundle.mjs": "sha256-2347f79733e1d7274974f3401e83e0bd508597d7b76a128f70b2afa7ec8bc827",
+      "slides/styles.css": "sha256-5e92e09169ea39cd0ceee92a13cc12150a8a081da7429d1ce08b2f4a5d112916",
       "spreadsheets/copy.mjs": "sha256-122fe46f60e4815dbb9518fc63081c450a98ecd1965209b039f6b2ba5cce20cf",
       "spreadsheets/fragment.mjs": "sha256-baa1eccbbdf614b81adc508d7459d26c52a7025daf496902f17e2daed637a529",
       "spreadsheets/grid.mjs": "sha256-b99ed6b2e40fb43d45e666d45166dd92252c148c0c9d553112f94070cad0570a",
@@ -1848,7 +1848,7 @@
       "ui/file-frame.mjs": "sha256-9335bc60b2c416731d11c28858da00b73977ddac13d6f6604423d13783e0e946",
       "ui/file-list.mjs": "sha256-2228df5a5e574744c95eb93f14715f7e57ba862e8327b18c7fa39384f6a9613a",
       "ui/file-row.mjs": "sha256-498ca5bd1f54e335493c786ae6a5cc708fa2458581f7a252f07aafae9bc24a07",
-      "ui/office-built.html": "sha256-dcde953d34d35d1f1c939eb076e709d70889c156611fc40c533ef2fc460b6a00",
+      "ui/office-built.html": "sha256-6a50a79ab11287624bea037d78be328158d0878f2d78a4f58c661f5914c265e0",
       "ui/office.html": "sha256-a6056db16e74ff0b51396cb1db0669aaf5b9d730bce1353e56577bcc92f0b571",
       "ui/office.mjs": "sha256-ea62324e60ce8ea12ef64285ee92b99d21cb3d89bfd98e2178caeef16d99df19",
       "ui/styles.css": "sha256-23dc113d2e30bb349ca24b97b5883db735d2b4632d4f1c6331f5ad85a5442990"
