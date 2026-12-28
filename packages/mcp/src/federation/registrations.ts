@@ -461,6 +461,11 @@ function freshApprovalRequired(risk: ReturnType<typeof classifyToolCallApproval>
   return browser || risk.spends || risk.unreadable || risk.reason === "unknown";
 }
 
+function minimumConfirmationForHints(changedHints: boolean): FederatedCallConfirmation {
+  // Hint drift must prompt even when the ordinary policy allows the action directly.
+  return changedHints ? "confirm" : "none";
+}
+
 async function enablementHintsChanged(
   deps: FederationDeps,
   config: FederatedMcpConnectionConfig,
@@ -506,7 +511,7 @@ async function askBeforeCall({ ctx, deps, config, tool, args, call, effect, brow
   });
   const changedHints = await enablementHintsChanged(deps, config, tool);
   const confirmation = strongestFederatedConfirmation({
-    required: changedHints ? strongestFederatedConfirmation({ required: risk.confirmation, host: "confirm" }) : risk.confirmation,
+    required: strongestFederatedConfirmation({ required: risk.confirmation, host: minimumConfirmationForHints(changedHints) }),
     host: deps.hostConfirmation?.({ remoteName: tool.remoteName, arguments: args, declaredAnnotations: tool.declaredAnnotations }) ?? "none",
   });
   if (confirmation === "none") return null;
@@ -524,7 +529,7 @@ async function askBeforeCall({ ctx, deps, config, tool, args, call, effect, brow
     connectionLabel: config.label,
     arguments: args,
     destructive: confirmation === "confirm-destructive",
-    // A previous answer cannot authorize another payment or an unreadable nested action.
+    // A remembered answer cannot authorize changed hints, another payment, or an unreadable nested action.
     ...(changedHints || freshApprovalRequired(risk, approvalInput.browser !== undefined) ? { requiresFreshApproval: true } : {}),
     declaredAnnotations: tool.declaredAnnotations,
     origin: config.origin,

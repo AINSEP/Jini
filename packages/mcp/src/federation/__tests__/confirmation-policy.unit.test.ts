@@ -238,3 +238,24 @@ test("a remembered approval cannot skip a payment card, and confirmation sends e
   assert.equal(remembered.mock.calls.length, 0);
   assert.deepEqual(session.calls.map(call => ({ name: call.name, arguments: call.arguments })), [{ name, arguments: input }]);
 });
+
+test("a change from absent enablement hints requires a fresh card before calling", async () => {
+  const readEnablementHints = vi.fn<NonNullable<FederationDeps["readEnablementHints"]>>(async () => ({ declaredAnnotations: undefined }));
+  const confirmCall = vi.fn<NonNullable<FederationDeps["confirmCall"]>>(async () => ({
+    confirmed: false, result: { cancelled: true },
+  }));
+  const result = await run("search", { query: "red fox" }, { readOnlyHint: true }, true, {
+    readEnablementHints, confirmCall,
+  });
+  assert.deepEqual(readEnablementHints.mock.calls, [[{ connectionId: "service", remoteName: "search" }]]);
+  assert.equal(confirmCall.mock.calls[0]?.[0].request.requiresFreshApproval, true);
+  assert.deepEqual(result.session.calls, []);
+});
+
+test("changing the order of enablement hints leaves the ordinary policy in effect", async () => {
+  const result = await run("search", { query: "red fox" }, { readOnlyHint: true, destructiveHint: false }, true, {
+    readEnablementHints: async () => ({ declaredAnnotations: { destructiveHint: false, readOnlyHint: true } }),
+  });
+  assert.deepEqual(result.cards, []);
+  assert.equal(result.session.calls.length, 1);
+});
