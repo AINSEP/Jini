@@ -751,6 +751,27 @@ describe('catalog options are closed over at construction', () => {
   });
 });
 
+describe('code mode composition', () => {
+  it('keeps zero-config boot usable and installs the script tool only with a reviewed allowlist', async () => {
+    const config = { security: { mode: 'host' }, osPorts: nodeOsPorts, storage: { kind: 'memory' }, profile: 'agent-core-v1' } as const;
+    const unconfigured = await boot({ ...config, featureOptions: shutdownOption });
+    expect(unconfigured.kernel.base.registry.has({ toolId: 'assistant.code' })).toBe(false);
+
+    const configured = await boot({ ...config, featureOptions: {
+      ...shutdownOption, codeMode: { allowedToolIds: ['fixture.read'], policy: { authorize: () => 'allow' } },
+    }, toolRegistrations: [{
+      descriptor: { id: 'fixture.read', readOnly: true },
+      policy: { authorize: () => 'allow' },
+      handler: async () => 'visible',
+    }] });
+    const result = await configured.kernel.base.toolExecutor.execute({
+      principal: { id: 'reader' }, run: { id: 'fixture-run' }, toolId: 'assistant.code',
+      input: { source: "return yield ['fixture.read', {}];" },
+    });
+    expect(result).toMatchObject({ status: 'completed', output: 'visible' });
+  });
+});
+
 describe('host-supplied option overrides reach their feature', () => {
   it('honors an explicit principal for the gated terminal and daemon-db tools', async () => {
     const { kernel } = await boot({ security: { mode: 'host' },

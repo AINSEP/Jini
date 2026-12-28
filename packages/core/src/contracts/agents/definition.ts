@@ -336,6 +336,12 @@ export type RuntimeLock = {
 
 // Static host definitions predate native model discovery; both ports remain opt-in.
 export type RuntimeAgentDef = Partial<AgentModelDiscoveryPort> & {
+  /** Native skill locations for discovery. Paths are relative to the named root, and reading them
+   *  remains subject to the host's workspace and personal-settings policy. */
+  readonly nativeSkills?: {
+    readonly label: string;
+    readonly locations: readonly { readonly root: 'workspace' | 'home'; readonly path: string }[];
+  };
   /** Built-ins the adapter's CLI supports, subject to the run's permissions. */
   readonly runtimeCapabilities?: readonly ('imageGeneration' | 'webSearch' | 'webFetch' | 'fileWrite' | 'shell')[];
   /** This adapter enforces nativeToolAccess and emits normalized shell/edit tool_use events.

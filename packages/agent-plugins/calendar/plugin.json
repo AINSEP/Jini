@@ -12,6 +12,13 @@
       "displayName": "Calendar",
       "summary": "Keep events in this workspace and expand recurring ones.",
       "provides": ["calendar", "calendar.event-source"],
+      "oauth": {
+        "google-calendar": {
+          "label": "Google Calendar",
+          "proxyServer": "calendar-oauth-proxy",
+          "readTools": ["calendar.listEvents", "calendar.freeBusy", "calendar.proposeEvent"]
+        }
+      },
       "page": {
         "html": "ui/calendar.html",
         "options": {

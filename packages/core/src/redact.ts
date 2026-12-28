@@ -58,13 +58,24 @@ export function redactSecrets({ input }: { input: string }, options: SecretRedac
 
 /** Masks only Luhn-valid card numbers, leaving every other secret and PII shape as written. */
 export function redactCardNumbers({ input }: { input: string }): string {
+  return redactCreditCardsWithCounts({ input }).redacted;
+}
+
+/** Count card-only replacements using the same matching rules as the uncounted form. */
+export function redactCreditCardsWithCounts({ input }: { input: string }, _options = {}): {
+  redacted: string; counts: Record<string, number>;
+} {
+  const spans = collectCardSpans({ text: input });
   let redacted = '';
   let cursor = 0;
-  for (const { start, end, category } of collectCardSpans({ text: input })) {
+  for (const { start, end, category } of spans) {
     redacted += `${input.slice(cursor, start)}[REDACTED:${category}]`;
     cursor = end;
   }
-  return redacted + input.slice(cursor);
+  return {
+    redacted: redacted + input.slice(cursor),
+    counts: spans.length === 0 ? {} : { credit_card: spans.length },
+  };
 }
 
 /** Scrub keys and strings in the value's JSON form, including the output of toJSON. */

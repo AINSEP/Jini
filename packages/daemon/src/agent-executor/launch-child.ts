@@ -212,7 +212,8 @@ function holdsDeletes(scope: ExecutorScope, { prepared }: StagedLaunch) {
   const { def, input } = prepared.admitted;
   if (scope.agentRuntime.strategies.for({ def }).liveChatWire?.nativeDeleteApproval !== 'supported') return false;
   if (scope.options.nativeDeleteApproval) return true;
-  return !scope.options.personalToolApproval && input.cliParity === true && input.nativeCapabilities?.userMcp === true;
+  // Both are on unless turned off, so a run that states nothing is covered too.
+  return !scope.options.personalToolApproval && input.cliParity === true && input.nativeCapabilities?.userMcp !== false;
 }
 
 /** Refuses before anything starts when the host gave nothing that could ever show a delete card. */

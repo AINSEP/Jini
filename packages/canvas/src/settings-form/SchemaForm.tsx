@@ -1,5 +1,6 @@
 import { useId, type ReactNode } from 'react';
 import { SchemaFormContext, samePath, type FormContext } from './context.js';
+import { ExtraKeys } from './extra-keys.js';
 import { Field, ProblemList } from './field.js';
 import { schemaProblems } from './problems.js';
 import { isRecord, readShape } from './schema-shape.js';
@@ -23,6 +24,8 @@ export interface SchemaFormProps {
   readonly hidden?: readonly string[] | undefined;
   readonly translate?: SchemaTranslate | undefined;
   readonly idPrefix?: string | undefined;
+  /** Also offer the edits only a raw JSON editor would: unnamed keys, and unsetting any optional value. */
+  readonly allEdits?: boolean | undefined;
 }
 
 const plain: SchemaTranslate = text => text;
@@ -44,16 +47,18 @@ function looseProblems({ problems, drawn }: { problems: FormContext['problems'];
 
 /** A controlled form for a JSON Schema object. It draws no styles and stores nothing itself. */
 export function SchemaForm(props: SchemaFormProps): ReactNode {
-  const { schema, value, onChange, bindings, schemaFor, hidden = [], translate = plain, idPrefix } = props;
+  const { schema, value, onChange, bindings, schemaFor, hidden = [], translate = plain, idPrefix, allEdits } = props;
   const generated = useId();
   const prefix = idPrefix ?? generated;
   const problems = allProblems({ ...props, translate });
   const shape = readShape({ schema, root: schema }).schema;
   const properties = isRecord(shape['properties']) ? Object.keys(shape['properties']).filter(key => !hidden.includes(key)) : [];
   const loose = looseProblems({ problems, drawn: properties });
-  return <SchemaFormContext.Provider value={{ idPrefix: prefix, translate, bindings, schemaFor, problems }}>
+  return <SchemaFormContext.Provider value={{ idPrefix: prefix, translate, bindings, schemaFor, problems, allEdits }}>
     <ProblemList id={`${prefix}-problems`} problems={loose} />
     <ObjectFields Field={Field} schema={shape} hidden={hidden}
+      field={{ path: [], root: schema, value, onChange: (next, meta) => onChange(next as SchemaValue, meta) }} />
+    <ExtraKeys Field={Field} schema={shape} hidden={hidden} label={translate('Other properties')}
       field={{ path: [], root: schema, value, onChange: (next, meta) => onChange(next as SchemaValue, meta) }} />
   </SchemaFormContext.Provider>;
 }

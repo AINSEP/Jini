@@ -1,10 +1,29 @@
 import { ToolInputError } from "@jini-ai/core";
-import { getEffective, resolveDefinitionRaw } from "@jini-ai/core/settings";
+import { type EnsureSettingDefinitionsDeps, type EnsureSettingDefinitionsPort, getEffective, resolveDefinitionRaw, SCOPE_BIT } from "@jini-ai/core/settings";
+import type { UUID } from "@jini-ai/core/primitives";
 import type { DetectedAgent } from "@jini-ai/core/contracts/site/agent-runtime";
 import type { ChatAgentInventoryPort, SettingsToolDeps, ValidateRuntimeSelectionPort } from "./tool-deps.js";
 
 /** These coordinates already belong to the composer ledger; no parallel selection store. */
 export const CHAT_EXECUTION_KEYS = ["localCli.agentId", "localCli.model", "localCli.reasoning"] as const;
+
+/** Registers the per-agent maps the composer ledger keeps beside its selected-agent scalars, so each
+ * CLI's model and effort survive a reload. Without them the ledger saves the selected agent only.
+ * A map is unbounded (one entry per installed CLI), hence `json`. Safe on every boot.
+ * @complexity O(1), two definitions.
+ */
+export async function ensureChatExecutionPickSettings(
+  deps: EnsureSettingDefinitionsDeps & EnsureSettingDefinitionsPort,
+  input: { systemPrincipalId: UUID },
+): Promise<void> {
+  await deps.ensureSettingDefinitions(deps, {
+    namespace: "core.execution",
+    definitions: ["localCli.modelByAgentId", "localCli.reasoningByAgentId"].map(key => (
+      { key, schema: { type: "json" as const }, defaultValue: {}, scopes: SCOPE_BIT.user | SCOPE_BIT.workspace }
+    )),
+    systemPrincipalId: input.systemPrincipalId,
+  });
+}
 
 /** Whether a canonical setting is one of the native composer's saved axes. O(1). */
 export function isChatExecutionSetting({ namespace, key }: { namespace: string; key: string }, _options = {}): boolean {

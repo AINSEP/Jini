@@ -68,7 +68,7 @@ async function assertCurrent(source: BrowserOfflineSource, key: BrowserOfflineDo
 }
 
 async function inspectFrame<T>(document: Document, source: BrowserOfflineSource, key: BrowserOfflineDocumentKey,
-  deadline: CaptureDeadline, read: (doc: Document, deadline: CaptureDeadline) => T): Promise<T> {
+  deadline: CaptureDeadline, read: (doc: Document, deadline: CaptureDeadline) => T | Promise<T>): Promise<T> {
   const frame = createCaptureFrame({ document, viewport: source.viewport, html: source.html });
   try {
     const doc = await loadCaptureFrame({ body: document.body, frame, deadline, screenId: key.screenId });
@@ -76,7 +76,7 @@ async function inspectFrame<T>(document: Document, source: BrowserOfflineSource,
     doc.documentElement.getBoundingClientRect();
     await deadline.wait(doc.fonts.ready);
     await assertCurrent(source, key, deadline);
-    const result = read(doc, deadline);
+    const result = await deadline.wait(Promise.resolve(read(doc, deadline)));
     await assertCurrent(source, key, deadline);
     return result;
   } finally {
@@ -86,7 +86,7 @@ async function inspectFrame<T>(document: Document, source: BrowserOfflineSource,
 
 export async function withOfflineDocument<T>({ document, resolveDocument }: BrowserMeasureEnvironment,
   request: CanvasLintRequest, signal: CanvasSignal, timeoutMs: number,
-  read: (doc: Document, deadline: CaptureDeadline) => T, operation: 'measure' | 'lint' = 'measure'): Promise<T> {
+  read: (doc: Document, deadline: CaptureDeadline) => T | Promise<T>, operation: 'measure' | 'lint' = 'measure'): Promise<T> {
   const { board, principal, screenId } = request;
   const key = { boardId: board.id, principalId: principal.id, screenId, revision: board.revision };
   const deadline = captureDeadline(timeoutMs, { signal });

@@ -1,3 +1,4 @@
+import { expandManifest } from '../../../../scripts/lib/exports-map.mjs';
 import { readFileSync, readdirSync, mkdirSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
@@ -26,7 +27,7 @@ const subpaths = {
 test('publishes the credential host binding factories with universal runtime metadata', () => {
   expect(typeof bindSourceControlCredentials).toBe('function');
   expect(typeof bindSourceControlCredentialStore).toBe('function');
-  const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+  const manifest = expandManifest(JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')), root);
   const entry = 'source-control/site/credential-bindings';
   expect(manifest.jini.entries[`./${entry}`]).toBe('universal');
   expect(manifest.exports[`./${entry}`]).toEqual({
@@ -35,7 +36,7 @@ test('publishes the credential host binding factories with universal runtime met
 });
 
 test('each extracted subpath has matching declarations, ESM and runtime metadata', () => {
-  const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+  const manifest = expandManifest(JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')), root);
   for (const [name, entry] of Object.entries(subpaths)) {
     expect(manifest.exports[name]).toEqual({ types: `./dist/${entry}.d.ts`, import: `./dist/${entry}.js`, default: `./dist/${entry}.js` });
     expect(manifest.jini.entries[name]).toBe('node');
@@ -58,7 +59,7 @@ test('public entry points expose orchestration', () => {
 });
 
 test('static-site screen and controller subpaths retain browser runtime metadata and declarations', () => {
-  const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+  const manifest = expandManifest(JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')), root);
   for (const entry of ['StaticSiteTab', 'hooks/use-static-export.hooks', 'hooks/use-static-publish.hooks', 'hooks/use-publish-credentials.hooks']) {
     const subpath = `./deploy/react/${entry}`;
     expect(manifest.exports[subpath]).toEqual({

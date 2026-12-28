@@ -16,6 +16,9 @@ type FolderChange = { kind: 'rename'; name: string } | { kind: 'move'; parentId:
   | { kind: 'trash' } | { kind: 'restore' };
 type FolderLookup = { scope: string; id: string };
 type MoveItem = FolderLookup & { folderId: string | null; expectedRevision: string };
+type BulkMoveItem = Pick<MoveItem, 'id' | 'expectedRevision'>;
+const MAX_BULK_MOVE_ITEMS = 100;
+
 interface FolderTransaction {
   get(input: FolderLookup): Promise<MediaFolder | null>;
   /** The host assigns a new revision on insert/update and enforces its sibling uniqueness policy. */
@@ -65,6 +68,20 @@ function nameOf(name: string): string {
   return value;
 }
 
+function validatedMoveItems(items: readonly BulkMoveItem[]): readonly BulkMoveItem[] {
+  // Bound the transaction and reject duplicate compare-and-set writes to the same asset.
+  if (items.length === 0 || items.length > MAX_BULK_MOVE_ITEMS) invalid('Select 1–100 media items.');
+  const ids = new Set<string>();
+  return items.map(item => {
+    const id = text({ ...item }, 'id');
+    const expectedRevision = text({ ...item }, 'expectedRevision');
+    // A repeated ID cannot use its original revision twice.
+    if (ids.has(id)) invalid('Each media item must appear only once.');
+    ids.add(id);
+    return { id, expectedRevision };
+  });
+}
+
 export function createMediaFolders({ repo, mintId, now }: { repo: FolderRepo; mintId: () => string; now: () => string }) {
   return {
     getItem: (input: FolderLookup) => repo.getItem(input),
@@ -103,6 +120,16 @@ export function createMediaFolders({ repo, mintId, now }: { repo: FolderRepo; mi
         if (change.kind === 'rename') return tx.save({ scope, folder: { ...folder, name: nameOf(change.name) } });
         await assertParent({ tx, scope, parentId: change.parentId, childId: id });
         return tx.save({ scope, folder: { ...folder, parentId: change.parentId } });
+      } });
+    },
+    moveItems({ scope, folderId, items }: { scope: string; folderId: string | null; items: readonly BulkMoveItem[] }) {
+      const selected = validatedMoveItems(items);
+      return repo.transaction({ work: async tx => {
+        await assertParent({ tx, scope, parentId: folderId });
+        const moved: MediaRecord[] = [];
+        // Keep writes serial on the same transaction and let any failure roll back the batch.
+        for (const item of selected) moved.push(await tx.moveItem({ ...item, scope, folderId }));
+        return moved;
       } });
     },
     moveItem(input: MoveItem) {
@@ -225,12 +252,12 @@ Fails when: The folder has changed, the parent is unavailable, the change would 
   },
   move: {
     id: 'media.move',
-    purpose: 'Move one media item to another folder.',
-    description: `Move one media item to another folder.
+    purpose: 'Move media items to another folder.',
+    description: `Move media items to another folder.
 Use when: You want to organize a saved image, video, or other asset in a different folder.
 Don't use when: You want to move a folder with its contents. Use media.folder.change.
-Arguments: Use the item id, its current revision, and a destination folder id from media.folder.list. Use null to put it at the top level.
-Returns: Read id, version, and folderId for the updated asset.
+Arguments: Use id and expectedRevision for a single move. For a batch, supply items with id and expectedRevision for each asset. Use a folder id from media.folder.list, or null for the top level.
+Returns: Read id, version, and folderId for the updated asset or each asset in a batch.
 Side effects: Changes the asset’s folder without replacing its contents or id.
 Fails when: The item is unavailable, the revision is stale, the destination is missing, or you lack permission.`,
     inputExample: { id: 'example-asset', expectedRevision: '1', folderId: 'example-folder' },
@@ -244,6 +271,36 @@ Fails when: The item is unavailable, the revision is stale, the destination is m
     } },
   },
 } as const;
+
+const moveItemFields = {
+  id: arg.string({ description: 'The media item id.' }, { minLength: 1 }),
+  expectedRevision: arg.string({ description: 'The item’s current revision.' }, { minLength: 1 }),
+};
+
+function readMoveItems(value: unknown): BulkMoveItem[] {
+  // An invalid nested element must fail before the folder transaction starts.
+  if (!Array.isArray(value)) return invalid('Expected an array of media items.');
+  return value.map(item => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return invalid('Expected a media item with its revision.');
+    return { id: text(item, 'id'), expectedRevision: text(item, 'expectedRevision') };
+  });
+}
+
+function movedItemView({ id, version, folderId }: MediaRecord) {
+  return { id, version, folderId };
+}
+
+async function moveThroughTool(folders: ReturnType<typeof createMediaFolders>, input: Record<string, unknown>, scope: string) {
+  const folderId = parent(input, 'folderId');
+  // Keep the original single-item response for existing callers.
+  if (!Object.hasOwn(input, 'items')) {
+    return movedItemView(await folders.moveItem({ scope, folderId, id: text(input, 'id'), expectedRevision: text(input, 'expectedRevision') }));
+  }
+  // Mixing the two forms makes it unclear which assets the operator selected.
+  if (Object.hasOwn(input, 'id') || Object.hasOwn(input, 'expectedRevision')) return invalid('Choose a single item or a batch.');
+  const moved = await folders.moveItems({ scope, folderId, items: readMoveItems(input.items) });
+  return { items: moved.map(movedItemView) };
+}
 
 export function createMediaFolderToolRegistrations({ folders, policy }: {
   folders: ReturnType<typeof createMediaFolders>; policy: ToolPolicy;
@@ -281,9 +338,11 @@ export function createMediaFolderToolRegistrations({ folders, policy }: {
     }, ['id', 'expectedRevision', 'change'], (input, scope, actorId) => folders.change({
       scope, id: text(input, 'id'), expectedRevision: text(input, 'expectedRevision'), actorId, change: decodeChange(input.change),
     })),
-    make(folderToolPresentation.move, false,
-      { id: arg.string({ description: 'The media item id.' }, { minLength: 1 }), expectedRevision: arg.string({ description: 'The item’s current revision.' }, { minLength: 1 }), folderId: nullableFolder }, ['id', 'expectedRevision', 'folderId'], (input, scope) => folders.moveItem({
-        scope, id: text(input, 'id'), expectedRevision: text(input, 'expectedRevision'), folderId: parent(input, 'folderId'),
-      }).then(({ id, version, folderId }) => ({ id, version, folderId }))),
+    make(folderToolPresentation.move, false, {
+      ...moveItemFields,
+      folderId: nullableFolder,
+      items: { type: 'array', description: 'Media items to move together.', minItems: 1, maxItems: MAX_BULK_MOVE_ITEMS,
+        items: { type: 'object', properties: moveItemFields, required: ['id', 'expectedRevision'], additionalProperties: false } },
+    }, ['folderId'], (input, scope) => moveThroughTool(folders, input, scope)),
   ];
 }

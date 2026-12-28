@@ -195,5 +195,5 @@ export function substitutePluginExport(
   const attrs = parseMarkerAttributes({ marker }).filter(attr => !STAMPS.has(attr.name) && attr.name !== 'data-consent-category');
   const values = [resolved.plugin, resolved.component, String(resolved.version)];
   const stamps = [...STAMPS].map((name, index) => ({ name, value: escapeHtml({ text: values[index]! }) }));
-  return withInnerContentAndAttributes({ marker, attrs: [...attrs, ...stamps], inner: resolved.html });
+  return withInnerContentAndAttributes({ marker, attrs: [...attrs, ...stamps], inner: marker.inner + resolved.html });
 }

@@ -89,6 +89,19 @@ records it the same way and the request continues.
 - `jsonBodyPolicy` requires JSON when HTTP framing indicates a body. A transfer
   encoding is treated as a body because the guard runs before the stream is
   read. Use `exemptPaths` for exact application paths, excluding query strings.
+  `exemptRoutes` also exempts prefixes and patterns, optionally by method, and
+  `requiredRoutes` requires JSON for state changes there even without a body.
+- `requireLoopbackPeer` refuses every request from a non-loopback address.
+  `refuseOriginPaths` refuses any `Origin` header, your own included, on
+  internal callback paths. `caseInsensitiveAuthority` ignores letter case when
+  comparing `Host` and `Origin`.
+- `credentialExemptRoutes` names routes a direct local caller reaches without a
+  shell cookie or bearer, such as a sign-in exchange. The other checks still
+  apply. Upgrades and `mcp-bearer` routes are never exempt.
+- The adapters take `refusalCodes` and `refusalBody` to change what a refusal
+  response says. Statuses come from `refusalStatuses`.
+- `hasLocalAccessShellCookie` checks the shell cookie outside a request
+  decision, for example on a lock screen.
 - Pass `shellCookiePath` to `createLocalAccessSecretStore` to set a path other
   than `/`. Send the result of `clearCookie({ origin })` as `Set-Cookie` to expire
   the matching cookie.

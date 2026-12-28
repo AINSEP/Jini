@@ -24,7 +24,7 @@ const RUNNING_TITLE_CLASS = ' shimmer-text';
  * generic rendering for it.
  */
 import { createContext, useContext, useId, useMemo, useState, type ReactNode } from 'react';
-import { COLLAPSED_DETAIL_MAX_CHARS, describeCollapsedToolCall, describeToolCallDetail, humanizeToolName, isDelegatedWrapperToolName, isTodoWriteToolName, parseTodoWriteInput, redactUserText, showSafely, toRenderProps } from '../../core/index.js';
+import { COLLAPSED_DETAIL_MAX_CHARS, describeCollapsedToolCall, describeToolCallDetail, formatToolOutputForDisplay, humanizeToolName, isDelegatedWrapperToolName, isTodoWriteToolName, parseTodoWriteInput, redactUserText, showSafely, toRenderProps } from '../../core/index.js';
 import { isCutToolInput } from '../../core/persisted-events.js';
 import { useT, useToolRendererRegistry } from '../hooks/context.js';
 import { useCopyToClipboard } from '../hooks/useCopyToClipboard.js';
@@ -32,6 +32,8 @@ import { isDeclinedResultContent } from './declined-result.js';
 import type { ToolRendererRegistry } from '../tool-renderer-registry.js';
 import { Icon } from './Icon.js';
 import { SAFE_LINK_HREF } from './Markdown.js';
+import { ToolResultFiles } from './ToolResultFiles.js';
+import { ToolResultTable } from './ToolResultTable.js';
 import { TodoCard } from './TodoCard.js';
 import { targetAtOffset, toolRowTarget, readableFailure } from './ToolCard.rules.js';
 import { delegatedCall, toolPresentation } from '../../core/tool-presentation.js';
@@ -502,10 +504,13 @@ function ToolCallDetail({ input, result, runStreaming, runSucceeded, children, u
   // Only mounted on expansion: keep the compact preview cheap without losing any of the stored
   // call when the person opens it. The core formatter still owns formatting and secret redaction.
   const detail = describeToolCallDetail({ input: input, result: result }, { runStreaming: runStreaming, runSucceeded: runSucceeded, maxChars: Infinity });
+  // File links and tables parse JSON, while `outputText` may be the readable (non-JSON) form of the
+  // same result. Give them the JSON, through the same redactor.
+  const outputData = showSafely({ text: result ? formatToolOutputForDisplay({ text: result.content }) : null, redact: redactUserText, maxChars: Infinity });
   return (
     <div className="jini-op-card-detail">
       {detail.inputText !== null ? <pre className="jini-op-command jini-op-input">{detail.inputText}</pre> : null}
-      {detail.outputText !== null ? <ToolOutput text={detail.outputText} failed={result?.isError === true} t={t} /> : null}
+      {detail.outputText !== null ? <ToolOutput text={detail.outputText} data={outputData} failed={result?.isError === true} tabular={result?.outcome !== 'unknown'} t={t} /> : null}
       {detail.noteKey !== null ? <p className="jini-op-detail-note">{t(detail.noteKey)}</p> : null}
       {children}
     </div>
@@ -636,8 +641,15 @@ function ToolResultImageFigure({ block }: { block: ToolResultImage }) {
 }
 
 /** A call's output. A failed one says so in words and in colour, not only on the head's badge. */
-function ToolOutput({ text, failed, t }: { text: string; failed: boolean; t: ReturnType<typeof useT> }) {
-  if (!failed) return <pre className="op-output">{text}</pre>;
+function ToolOutput({ text, data, failed, tabular = false, t }: { text: string; data?: string | null; failed: boolean; tabular?: boolean; t: ReturnType<typeof useT> }) {
+  // An uncertain outcome may carry diagnostics instead of a confirmed result.
+  if (!failed) return tabular
+    ? <>
+      <ToolResultFiles text={data ?? text} label={t('Download files')} />
+      <ToolResultTable text={data ?? text} readableText={text} downloadLabel={t('Download CSV')} partialDownloadLabel={t('Download returned rows as CSV')}
+        previewLabel={t('First 50 rows')} detailsLabel={t('Result details')} />
+    </>
+    : <pre className="op-output">{text}</pre>;
   return (
     <>
       <span className="jini-op-error-caption">{t('Error')}</span>

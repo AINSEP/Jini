@@ -3,7 +3,7 @@ import type { RecoveryTrigger } from "../durable-runs/entry.js";
 import type { RunSettlement } from "../../core/durable-runs/run-contracts.js";
 
 import type { RunDaemonClient, RunDaemonRequest } from "./ports.js";
-import type { RunTimerPort, RunWatchOutcome } from "../../core/durable-runs/run-finalizer.js";
+import { reportSafely, type RunLogPort, type RunTimerPort, type RunWatchOutcome } from "../../core/durable-runs/run-finalizer.js";
 import type { StreamReader, StreamResult } from "./stream.js";
 import { interruptionEvents, stopWatch, type Watch } from "./watch-state.js";
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
@@ -75,6 +75,27 @@ export function delay({ timers, ms }: { timers: RunTimerPort; ms: number }, _opt
   return new Promise<void>((resolve) => {
     timers.schedule({ delayMs: ms, run: resolve });
   });
+}
+
+/** A write that ends or hands off a watch is tried `attempts` times: one storage fault must not leave
+ * the row `running` with nothing watching it. The last failure propagates to the watch's log.
+ * @complexity At most `attempts` writes and `attempts - 1` timers. */
+export async function writeWithRetry(
+  { timers, delayMs, runId, attempts, log, write }: {
+    timers: RunTimerPort; delayMs: number; runId: string; attempts: number; log: Pick<RunLogPort, "warn">; write: () => Promise<unknown>;
+  },
+  _optional = {},
+): Promise<void> {
+  for (let retries = attempts - 1; retries > 0; retries--) {
+    try {
+      await write();
+      return;
+    } catch (error) {
+      reportSafely({ report: log.warn.bind(log, { operation: "write-retry", runId, error }) });
+      await delay({ timers, ms: delayMs });
+    }
+  }
+  await write();
 }
 
 function probeOwner({ ports, watch }: { ports: FollowerPorts; watch: Watch }, _optional = {}): Promise<number | null> {

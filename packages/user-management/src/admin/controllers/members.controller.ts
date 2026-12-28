@@ -112,6 +112,14 @@ function createMemberLinkSender(ctx: MembersContext) {
   };
 }
 
+function createInvitationSender({ api, call, gate }: MembersContext) {
+  return async ({ email }: { email: string }) => {
+    // A controller retained across a workspace change must no longer send mail.
+    if (!gate()) return { delivered: false };
+    return api.requestMemberMagicLink({ email }, call);
+  };
+}
+
 function createMemberDisableConfirmation(ctx: MembersContext) {
   const { read, gate, row, set, patchRow, api, call, list, store, report, generations } = ctx;
   return async function confirmDestructive(_required: Record<string, never>, _optional: Record<string, never> = {}) {
@@ -151,10 +159,11 @@ export function createMembersController({ api }: { api: MembersApiPort }, { perm
   const load = createMembersLoader(ctx, loadDetail);
   const toggleDetail = createMemberDetailToggle(ctx, loadDetail);
   const resendSignInLink = createMemberLinkSender(ctx);
+  const sendInvitation = createInvitationSender(ctx);
   const confirmDestructive = createMemberDisableConfirmation(ctx);
   const unsubscribe = refresh?.subscribe({ onRefresh: () => { void load({}); } });
   return {
-    getSnapshot: store.getSnapshot, subscribe: store.subscribe, load, stateFor, toggleDetail, resendSignInLink, confirmDestructive,
+    getSnapshot: store.getSnapshot, subscribe: store.subscribe, load, stateFor, toggleDetail, resendSignInLink, sendInvitation, confirmDestructive,
     requestDestructive({ id }: { id: string }, _optional: Record<string, never> = {}) {
       const member = row(id); if (gate() && member && member.status !== 'disabled' && !read({}).confirming) {
         set({ pending: Object.freeze({ ...member }) });

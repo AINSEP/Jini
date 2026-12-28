@@ -60,6 +60,7 @@
       "./spreadsheets/*": "universal",
       "./spreadsheets/analysis": "node",
       "./spreadsheets/sqlite": "node",
+      "./spreadsheets/duckdb": "node",
       "./ffmpeg-transcode": "universal",
       "./ffmpeg-transcode/adapter": "node",
       "./ffmpeg-transcode/*": "universal",
@@ -95,6 +96,8 @@
       "./kuinetic/*": "universal",
       "./meilisearch": "universal",
       "./meilisearch/*": "universal",
+      "./meta-description": "universal",
+      "./meta-description/*": "universal",
       "./netlify": "universal",
       "./netlify/*": "universal",
       "./observability": "universal",
@@ -117,6 +120,8 @@
       "./shadcn-ui/*": "universal",
       "./shopify": "universal",
       "./shopify/*": "universal",
+      "./search-visibility": "universal",
+      "./search-visibility/*": "universal",
       "./site-compliance": "universal",
       "./site-compliance/*": "universal",
       "./site-import": "universal",
@@ -264,6 +269,9 @@
       ]
     },
     "optionalPeerEntries": {
+      "@duckdb/node-api": [
+        "./spreadsheets/duckdb"
+      ],
       "@e965/xlsx": [
         "./spreadsheets/analysis"
       ],
@@ -288,6 +296,7 @@
       ]
     },
     "optionalPeers": {
+      "@duckdb/node-api": "opt-in: import @jini-ai/agent-plugins/spreadsheets/duckdb, import @jini-ai/agent-plugins/spreadsheets/lib/duckdb-worker.ts, import @jini-ai/agent-plugins/spreadsheets/runtime/duckdb-worker.cjs — DuckDB analysis requires the optional native peer.",
       "@e965/xlsx": "opt-in: import @jini-ai/agent-plugins/spreadsheets/analysis — Legacy XLS parsing requires @e965/xlsx; import @jini-ai/agent-plugins/spreadsheets/runtime/server.cjs, import @jini-ai/agent-plugins/spreadsheets/runtime/import-worker.cjs — the workbook worker loads it lazily for XLS imports.",
       "better-sqlite3": "opt-in: import @jini-ai/agent-plugins/spreadsheets/sqlite — SQLite SQL analysis requires better-sqlite3; import @jini-ai/agent-plugins/spreadsheets/runtime/server.cjs — the bundled spreadsheets plugin's server runtime loads it lazily for its SQL tools.",
       "react": "opt-in: react browser bindings; import @jini-ai/agent-plugins/react/*, import @jini-ai/agent-plugins/react/use-agent-plugins.hooks — React browser bindings could not load react. Install react to enable this feature, or check its installed version.",
@@ -460,6 +469,10 @@
       "types": "./dist/spreadsheets/types/engine.d.ts",
       "import": "./dist/spreadsheets/analysis.mjs"
     },
+    "./spreadsheets/duckdb": {
+      "types": "./dist/spreadsheets/types/duckdb.d.ts",
+      "import": "./dist/spreadsheets/duckdb.mjs"
+    },
     "./spreadsheets/sqlite": {
       "types": "./dist/spreadsheets/types/sqlite.d.ts",
       "import": "./dist/spreadsheets/sqlite.mjs"
@@ -501,6 +514,8 @@
     "./kuinetic/*": "./kuinetic/*",
     "./meilisearch": "./meilisearch/plugin.json",
     "./meilisearch/*": "./meilisearch/*",
+    "./meta-description": "./meta-description/plugin.json",
+    "./meta-description/*": "./meta-description/*",
     "./netlify": "./netlify/plugin.json",
     "./netlify/*": "./netlify/*",
     "./observability": "./observability/plugin.json",
@@ -523,6 +538,8 @@
     "./shadcn-ui/*": "./shadcn-ui/*",
     "./shopify": "./shopify/plugin.json",
     "./shopify/*": "./shopify/*",
+    "./search-visibility": "./search-visibility/plugin.json",
+    "./search-visibility/*": "./search-visibility/*",
     "./site-compliance": "./site-compliance/plugin.json",
     "./site-compliance/*": "./site-compliance/*",
     "./site-import": "./site-import/plugin.json",
@@ -815,6 +832,7 @@
     "jev",
     "kuinetic",
     "meilisearch",
+    "meta-description",
     "netlify",
     "observability",
     "opentelemetry",
@@ -826,6 +844,7 @@
     "sentry",
     "shadcn-ui",
     "shopify",
+    "search-visibility",
     "site-compliance",
     "site-import",
     "slide-design",
@@ -892,7 +911,6 @@
     "@jini-ai/platform": "workspace:^",
     "@jini-ai/cms": "workspace:^",
     "@jini-ai/plugins": "workspace:^",
-    "@jini-ai/registry": "workspace:^",
     "@types/semver": "^7.5.8",
     "@jini-ai/oauth": "workspace:^",
     "fast-check": "4.3.0",
@@ -906,6 +924,7 @@
     "@testing-library/react": "^16.3.0",
     "@jini-ai/ui": "workspace:^",
     "arquero": "8.0.3",
+    "@duckdb/node-api": "1.4.5-r.1",
     "exceljs": "4.4.0",
     "@e965/xlsx": "0.20.3",
     "@modelcontextprotocol/sdk": "1.32.2",
@@ -915,9 +934,12 @@
     "better-sqlite3": "13.0.3",
     "@jini-ai/office": "workspace:^",
     "@jini-ai/memory": "workspace:^",
-    "@jini-ai/ui-kit": "workspace:^"
+    "@jini-ai/ui-kit": "workspace:^",
+    "@jini-ai/registry": "workspace:^",
+    "@jini-ai/sandbox": "workspace:^"
   },
   "peerDependencies": {
+    "@duckdb/node-api": "1.4.5-r.1",
     "@e965/xlsx": "^0.20.3",
     "better-sqlite3": "^13.0.0",
     "@jini-ai/core": "^0.7.12",
@@ -928,6 +950,9 @@
     "nodemailer": "^10.6.2"
   },
   "peerDependenciesMeta": {
+    "@duckdb/node-api": {
+      "optional": true
+    },
     "@e965/xlsx": {
       "optional": true
     },

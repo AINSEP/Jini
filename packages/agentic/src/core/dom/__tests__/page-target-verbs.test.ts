@@ -167,6 +167,7 @@ describe('page.set_checked', () => {
     const change = (handle: string) => port.execute({ capabilityId: 'page.set_checked', input: { handle, checked: true } });
     for (const handle of ['check', 'radio', 'switch']) {
       await expect(change(handle)).resolves.toEqual({ handle, checked: true, changed: true });
+      expect(node<HTMLElement>(handle).style.outline).toBe('3px solid #e11d48');
     }
     for (const handle of ['entry', 'disabled', 'unpublished']) {
       await expect(change(handle)).rejects.toThrow(/Published action unavailable|no element published/i);

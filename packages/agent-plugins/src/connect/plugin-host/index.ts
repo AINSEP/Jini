@@ -153,6 +153,10 @@ export interface AgentPluginLifecycleCapability<UninstallInput> {
 
 export interface PortablePluginHost<UninstallInput> extends PluginLookupPort {
   withInstallIdentity<T>(required: { candidate: PluginIdentityCandidate; run: () => Promise<T> }): Promise<T>;
+  /** `withInstallIdentity` for many installs: one lock and one admission inventory for the batch.
+   * Admit every install in `run` through `admit`; calling `withInstallIdentity` there would wait
+   * on the lock this batch holds. Bind it to the lifecycle's `identityAdmissionBatch`. */
+  withInstallIdentityBatch<T>(required: { run: (admit: <R>(required: { candidate: PluginIdentityCandidate; run: () => Promise<R> }) => Promise<R>) => Promise<T> }): Promise<T>;
   getHostCapability(required: { capability: 'agent-plugin-lifecycle' }): AgentPluginLifecycleCapability<UninstallInput> | undefined;
 }
 
@@ -328,5 +332,16 @@ export function createPluginHost<UninstallInput, Layout extends AgentPluginLayou
     withInstallIdentity: ({ candidate, run }) => deps.withLock({
       run: async () => { assertPluginIdentityAvailable({ candidate, installed: await listProviders({ forAdmission: true }) }); return run(); },
     }),
+    withInstallIdentityBatch: ({ run }) => deps.withLock({ run: () => {
+      // Read at the first admission; the held lock keeps it current apart from this batch's own installs.
+      let installed: PluginProvider[] | undefined;
+      return run(async ({ candidate, run: publish }) => {
+        installed ??= await listProviders({ forAdmission: true });
+        assertPluginIdentityAvailable({ candidate, installed });
+        const result = await publish();
+        installed.push({ ...candidate, version: null, enabled: false, keywords: [], provides: [] });
+        return result;
+      });
+    } }),
     getHostCapability: ({ capability }) => capability === 'agent-plugin-lifecycle' ? agentPlugins : undefined };
 }

@@ -31,6 +31,8 @@ import { createBuiltinVendorAdapterRegistry, createMediaDispatchEngine, createSq
 import { createNodeMediaHttpClient, nodeMediaGuardedFetch } from '@jini-ai/integrations/media-providers/node';
 import { createExtractionLog, createNoteStore, createVerifyLog } from '@jini-ai/memory';
 import { createLocalNodeDaemon, installGracefulShutdown, mountRoutes, nodeSessionTimer } from '@jini-ai/server';
+import { createApprovalCards } from '@jini-ai/server/approval-cards';
+import { createPlaygroundSignIn, PLAYGROUND_OWNER, PLAYGROUND_SIGN_IN_PATH } from './approval-sign-in.js';
 import { CHAT_CAPABILITIES } from '@jini-ai/chat/core';
 import { PAGE_CAPABILITIES } from '@jini-ai/agentic';
 import type { RunAgentPayload } from '@jini-ai/protocol';
@@ -428,10 +430,13 @@ async function main(): Promise<void> {
   // Owned here so `onShutdown` stops the same loopback listener the xAI routes opened: the fixed
   // 127.0.0.1:56121 socket would otherwise outlive the daemon by up to its 30-minute self-close timeout.
   const xaiListenerRef: { current: OAuthCallbackListener | null } = { current: null };
+  // Deleting and paying ask first, and only a signed-in browser can say yes.
+  const signIn = createPlaygroundSignIn();
   let daemon: Awaited<ReturnType<typeof createLocalNodeDaemon>>;
   try {
     daemon = await createLocalNodeDaemon({
       agentExecutor: runtimeExecutorOptions,
+      approvalCards: createApprovalCards({ personForRun: () => PLAYGROUND_OWNER, resolvePerson: signIn.resolvePerson }),
       // Provider tool turns and the base-URL guard are host-bound: the server preset ships no implementation.
       toolTurns: { anthropic: runAnthropicToolTurn, openai: runOpenAiToolTurn, azure: runAzureToolTurn, google: runGoogleToolTurn, ollama: runOllamaToolTurn },
       // The proxy serves exactly these providers: the host picks the vendors, the daemon and server list none.
@@ -449,6 +454,17 @@ async function main(): Promise<void> {
         PROJECTS.has(resourceRef) ? resolve(repoRoot, 'examples/sample-projects', resourceRef) : undefined,
       toolRegistrations: [...frontendControl.toolRegistrations, showMcpUiWidgetTool],
       httpExtensions: [
+        (app) => {
+          app.get(PLAYGROUND_SIGN_IN_PATH, (request, response) => {
+            const cookie = signIn.cookieFor(request.query['token']);
+            if (cookie === undefined) {
+              response.status(403).json({ message: 'Sign-in refused' });
+              return;
+            }
+            response.setHeader('Set-Cookie', cookie);
+            response.redirect(303, '/');
+          });
+        },
         (app, context) => mountRoutes({ app, routes: frontendControl.routes({ host: context.routeHost }) }),
         (app) => {
           // Served from THIS daemon's own origin — a genuinely different port than the Vite dev
@@ -588,6 +604,8 @@ async function main(): Promise<void> {
               // Gives the spawned CLI `execute_delegated_tool`, the agent-native route into the
               // same `ToolExecutor` gate `frontendControl` registers its capabilities behind.
               ...(mcpBridge !== undefined ? { mcpJsonInjection: mcpBridge } : {}),
+              // The preset's cards, so this host's own executor shows them too.
+              ...daemon.approvalPorts,
             });
             await executor.run({
               runId: run.id,
@@ -623,6 +641,7 @@ async function main(): Promise<void> {
   const a2uiActionRelay = startA2uiActionRelay(A2UI_ACTION_PORT);
 
   console.log(`[Jini Playground] daemon ready at ${daemon.url}`);
+  console.log(`[Jini Playground] sign in to answer approval cards: http://127.0.0.1:${PLAYGROUND_WEB_PORT}${signIn.path}`);
   console.log(`[A2UI Lab] action relay ready at http://127.0.0.1:${A2UI_ACTION_PORT}`);
   // `@jini-ai/server`'s installGracefulShutdown, not a hand-rolled SIGINT/SIGTERM pair: same
   // idempotent-on-a-second-signal behavior this file used to implement itself, plus a 10s

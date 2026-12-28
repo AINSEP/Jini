@@ -17,30 +17,31 @@ const prose = "Fresh from the orchard this week.\n\nCome and taste the first app
 describe("argument text on the approval card", () => {
   test("captions, descriptions, comments and unknown prose stay open", () => {
     const args = { caption: prose, description: prose.repeat(20), comment: "Two\nlines", altText: prose, link: `https://example.org/${"a".repeat(90)}` };
-    expect(rows(args)).toEqual(Object.entries(args).map(([label, value]) => ({ label, value })));
+    const labels = ["Caption", "Description", "Comment", "Alt text", "Link"];
+    expect(rows(args)).toEqual(Object.values(args).map((value, index) => ({ label: labels[index], value })));
   });
 
   test("prose inside a structured argument gets its own open rows", () => {
     expect(rows({ post: { caption: prose, pinned: true }, comments: ["First one", "Second one"] })).toEqual([
-      { label: "post.caption", value: prose }, { label: "post.pinned", value: "true" },
-      { label: "comments.0", value: "First one" }, { label: "comments.1", value: "Second one" },
+      { label: "Post › Caption", value: prose }, { label: "Post › Pinned", value: "true" },
+      { label: "Comments › 1", value: "First one" }, { label: "Comments › 2", value: "Second one" },
     ]);
   });
 
   test.each([
-    ["query", "SELECT id, name, created_at FROM orders WHERE total > 100 ORDER BY created_at DESC LIMIT 20"],
-    ["script", "echo one\necho two"],
-    ["source", "const total = 1;\nif (total) {\n  run(total);\n}"],
-    ["template", "<div class=\"card\">\n  <p>Hello</p>\n</div>"],
-    ["payload", '{"items":[1,2,3],"note":"a long enough serialized object to need folding away"}'],
-    ["file", "#!/bin/sh\nrm -rf build"],
-    ["blob", "word ".repeat(2001)],
-  ])("folds real code or very large data: %s", (label, value) => {
-    expect(rows({ [label]: value })).toEqual([{ label, value, format: "code" }]);
+    ["query", "Query", "SELECT id, name, created_at FROM orders WHERE total > 100 ORDER BY created_at DESC LIMIT 20"],
+    ["script", "Script", "echo one\necho two"],
+    ["source", "Source", "const total = 1;\nif (total) {\n  run(total);\n}"],
+    ["template", "Template", "<div class=\"card\">\n  <p>Hello</p>\n</div>"],
+    ["payload", "Payload", '{"items":[1,2,3],"note":"a long enough serialized object to need folding away"}'],
+    ["file", "File", "#!/bin/sh\nrm -rf build"],
+    ["blob", "Blob", "word ".repeat(2001)],
+  ])("folds real code or very large data: %s", (name, label, value) => {
+    expect(rows({ [name]: value })).toEqual([{ label, value, format: "code" }]);
   });
 
   test("a very large structured argument stays one folded row", () => {
     const value = { items: Array.from({ length: 800 }, (_, index) => `item number ${index}`) };
-    expect(rows({ batch: value })).toEqual([{ label: "batch", value: JSON.stringify(value, null, 2), format: "code" }]);
+    expect(rows({ batch: value })).toEqual([{ label: "Batch", value: JSON.stringify(value, null, 2), format: "code" }]);
   });
 });

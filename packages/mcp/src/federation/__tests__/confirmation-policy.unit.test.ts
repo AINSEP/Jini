@@ -212,7 +212,7 @@ test("a remembered approval cannot skip a payment card, and confirmation sends e
   const ask = vi.fn(async ({ spec }: { spec: FederatedConfirmationSpec }) => {
     assert.deepEqual(session.calls, []);
     assert.equal(spec.alternatives, undefined);
-    assert.ok(spec.details.some(detail => detail.label === "invoice" && detail.value === input.invoice));
+    assert.ok(spec.details.some(detail => detail.label === "Invoice" && detail.value === input.invoice));
     return { confirmed: true as const };
   });
   const confirmCall = createFederatedCallConfirmer({
@@ -237,4 +237,25 @@ test("a remembered approval cannot skip a payment card, and confirmation sends e
   assert.equal(ask.mock.calls.length, 1);
   assert.equal(remembered.mock.calls.length, 0);
   assert.deepEqual(session.calls.map(call => ({ name: call.name, arguments: call.arguments })), [{ name, arguments: input }]);
+});
+
+test("a change from absent enablement hints requires a fresh card before calling", async () => {
+  const readEnablementHints = vi.fn<NonNullable<FederationDeps["readEnablementHints"]>>(async () => ({ declaredAnnotations: undefined }));
+  const confirmCall = vi.fn<NonNullable<FederationDeps["confirmCall"]>>(async () => ({
+    confirmed: false, result: { cancelled: true },
+  }));
+  const result = await run("search", { query: "red fox" }, { readOnlyHint: true }, true, {
+    readEnablementHints, confirmCall,
+  });
+  assert.deepEqual(readEnablementHints.mock.calls, [[{ connectionId: "service", remoteName: "search" }]]);
+  assert.equal(confirmCall.mock.calls[0]?.[0].request.requiresFreshApproval, true);
+  assert.deepEqual(result.session.calls, []);
+});
+
+test("an annotation title does not change the capability hints", async () => {
+  const result = await run("search", { query: "red fox" }, { readOnlyHint: true, destructiveHint: false }, true, {
+    readEnablementHints: async () => ({ declaredAnnotations: { destructiveHint: false, readOnlyHint: true, title: "Display title" } }),
+  });
+  assert.deepEqual(result.cards, []);
+  assert.equal(result.session.calls.length, 1);
 });

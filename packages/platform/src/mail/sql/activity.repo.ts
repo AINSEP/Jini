@@ -31,7 +31,7 @@ type Row = {
 
 const USE_PREFIXES = [
   ["members:signin:", "sign_in"], ["newsletter:confirm-email:", "newsletter_confirmation"],
-  ["forms:notify:", "form_notification"], ["mail:test:", "test"], ["newsletter:", "newsletter"],
+  ["forms:notify:", "form_notification"], ["forms:email:", "form_notification"], ["mail:test:", "test"], ["newsletter:", "newsletter"],
 ] as const;
 
 /** Classify an observation once, before writing it; unknown keys stay explicitly unknown. */

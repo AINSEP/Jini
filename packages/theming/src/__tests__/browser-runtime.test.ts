@@ -1,7 +1,7 @@
 import { JSDOM } from 'jsdom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { defineBuiltInTheme } from '../built-in.js';
-import { startAppearance, type AppearanceBrowserPort, type BrowserAppearance } from '../browser/index.js';
+import { startAppearance, type AppearanceBrowserOptions, type AppearanceBrowserPort, type BrowserAppearance, type BrowserThemeFont } from '../browser/index.js';
 import type { BuiltInTheme, AppearanceState, AppearancePatch } from '../appearance.js';
 import type { ThemeBackdrop } from '../images.js';
 import { createAppearance } from '../server/index.js';
@@ -23,7 +23,8 @@ afterEach(() => {
   for (const cleanup of cleanups.splice(0).reverse()) cleanup();
 });
 
-function setup(port: AppearanceBrowserPort, cache?: object, registry: readonly [BuiltInTheme, ...BuiltInTheme[]] = themes) {
+function setup(port: AppearanceBrowserPort, cache?: object, registry: readonly [BuiltInTheme, ...BuiltInTheme[]] = themes,
+  extra: Partial<AppearanceBrowserOptions> = {}) {
   const { window: dom } = new JSDOM('<!doctype html>', { url: 'https://example.test' });
   cleanups.push(() => dom.close());
   const browser = dom as unknown as Window;
@@ -33,7 +34,7 @@ function setup(port: AppearanceBrowserPort, cache?: object, registry: readonly [
   if (cache) browser.localStorage.setItem(cacheKey, JSON.stringify(cache));
 
   const fontChoices = [{ id: 'reader', label: 'Reader', family: 'Sample Serif' }];
-  const runtime = startAppearance({ window: browser, themes: registry, fallback, cacheKey, port, fontChoices, nonce: 'appearance' });
+  const runtime = startAppearance({ window: browser, themes: registry, fallback, cacheKey, port, fontChoices, nonce: 'appearance', ...extra });
   cleanups.push(runtime.dispose);
   const sheets = () => Array.from(browser.document.querySelectorAll<HTMLStyleElement>('style[data-jini-theme-layer]'));
   return { runtime, browser, dom, media, root: browser.document.documentElement, sheets };
@@ -163,5 +164,41 @@ describe('appearance browser runtime', () => {
     const exported = await server.exportActive();
     expect(exported.manifest.fonts).toEqual([]);
     expect(exported.fonts).toEqual({});
+  });
+
+  it('paints only the cache in a preview window, until asked to change', async () => {
+    const server = createAppearance(memoryStore(), { themes });
+    const get = vi.fn(() => server.get());
+    const subscribe = vi.fn(() => () => {});
+    const { runtime, root, browser, dom } = setup({ get, set: patch => server.set(patch), subscribe },
+      { version: 1, theme: 'framed', mode: 'light' }, themes, { live: false });
+    await runtime.ready;
+    browser.dispatchEvent(new dom.StorageEvent('storage', { key: cacheKey }));
+    await Promise.resolve();
+    expect(root.dataset.jiniTheme).toBe('framed');
+    expect(get).not.toHaveBeenCalled();
+    expect(subscribe).not.toHaveBeenCalled();
+    await runtime.set({ theme: 'plain' });
+    expect(root.dataset.jiniTheme).toBe('plain');
+  });
+
+  it('drops a font reply that arrives after switching to another theme', async () => {
+    const server = createAppearance(memoryStore(), { themes });
+    const old: AppearanceState = {
+      ...await server.get(), theme: 'custom',
+      imported: [{ id: 'custom', base: 'plain', name: 'Custom', css: ':root { --bg: #101010; }',
+        fonts: [{ family: 'Late', weight: '400', style: 'normal', file: 'fonts/0.woff2' }] }],
+    };
+    const { promise, resolve } = Promise.withResolvers<{ fonts: BrowserThemeFont[] }>();
+    const fonts = vi.fn(() => promise);
+    const { runtime, sheets } = setup({ get: async () => old, set: patch => server.set(patch), fonts });
+    await runtime.ready;
+    expect(fonts).toHaveBeenCalledWith({ id: 'custom' });
+
+    await runtime.set({ theme: 'framed' });
+    resolve({ fonts: [{ family: 'Late', weight: '400', style: 'normal', data: 'YWJj' }] });
+    await promise;
+    await new Promise(done => setTimeout(done, 0));
+    expect(sheets()[1]?.textContent).not.toContain('Late');
   });
 });

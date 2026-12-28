@@ -35,6 +35,7 @@
       "./scheduler": "universal",
       "./tool-audit": "universal",
       "./surface-exchanges": "universal",
+      "./surface-exchanges/sqlite": "node",
       "./surface-exchanges/window-binding": "node",
       "./session-coordination": "universal",
       "./run-start-decisions": "universal",
@@ -213,6 +214,11 @@
       "import": "./dist/tool-audit.js",
       "default": "./dist/tool-audit.js"
     },
+    "./surface-exchanges/sqlite": {
+      "types": "./dist/surface-exchanges/sqlite.d.ts",
+      "import": "./dist/surface-exchanges/sqlite.js",
+      "default": "./dist/surface-exchanges/sqlite.js"
+    },
     "./surface-exchanges/window-binding": {
       "types": "./dist/surface-exchanges/window-binding.d.ts",
       "import": "./dist/surface-exchanges/window-binding.js",
@@ -316,7 +322,8 @@
     "@jini-ai/core": "workspace:^",
     "@jini-ai/node-adapters": "workspace:^",
     "@jini-ai/platform": "workspace:^",
-    "@jini-ai/protocol": "workspace:^"
+    "@jini-ai/protocol": "workspace:^",
+    "@jini-ai/sandbox": "workspace:^"
   },
   "dependencies": {
     "@cfworker/json-schema": "^4.1.1",

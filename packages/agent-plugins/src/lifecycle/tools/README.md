@@ -107,6 +107,7 @@ The host passes `capabilities: ({ pluginId, workspaceId, principalId?, signal? }
 - `http.fetch({ url }, { method, headers, body, signal })` — the host's guarded HTTP client.
 - `limiter.check({ key })` — `{ allowed: true } | { allowed: false, retryAfterSeconds }`, the same shape
   as `@jini-ai/http-kit`'s `RateLimiter.check`.
+- `http.upload({ url, fileRef, resume? }, { headers?, signal?, onProgress? })` transfers an immutable host-issued file reference to a tus 1.0 server. Available to write tools when the executable host supplies scoped `uploadFiles.open`. The host can use `createNodePluginUploadFiles` with its authorized file-descriptor resolver for positional disk reads and closure. The client uses one MiB chunks, checks each acknowledged offset, and reports the first and subsequent checkpoints through `onProgress`. Retain the checkpoint privately to resume with the same file reference and creation URL. Resume reads the server's offset first. Cancel leaves the remote session available for resume. Endpoints and sessions must stay on the same declared HTTPS origin.
 - `artifacts.write({ name, mediaType, content })` — returns `{ artifactRef }`. Optional: absent (not a throwing stub) when the host has no artifact store, so a tool checks `capabilities.artifacts` before relying on it.
 - `state.get({ key })` — the plugin's own settings, read-only (`null` when unset). The host backs it with
   the SAME store the plugin's admin-surface `state` writes, keyed by the same plugin and workspace, so a
@@ -174,3 +175,13 @@ re-syncing for another plugin never interrupts its calls.
 A second provider needs no change here: it ships its own contribution file and modules, uses its own
 `connectionRef` values, and receives the same capability ports. Provider-specific endpoints, scopes
 and parsing stay in the plugin.
+
+## Sandboxed read tools
+
+Use a `.tool.js` file in a read tool's `module` field. Write a JavaScript generator body that reads
+its validated arguments from `input` and returns a JSON value. The only brokered call is
+`yield ['state.get', { key }]`, which reads state for the calling plugin and workspace. The host
+creates a fresh WebAssembly runtime for each call. It bounds guest compute, memory and messages.
+The existing package activation and digest checks apply before the host reads the script.
+
+Existing bundled `.mjs` modules still use the host's trusted module loader.

@@ -1,4 +1,8 @@
 const es = {
+  'Build an ordered flow': 'Crear un flujo ordenado',
+  'Steps, one per line': 'Pasos, uno por línea',
+  'Use these steps as job input': 'Usar estos pasos como datos de la tarea',
+  'Enter at least one step.': 'Introduce al menos un paso.',
   'Scheduler': 'Programador',
   'New schedule': 'Nueva programación',
   'Name': 'Nombre',

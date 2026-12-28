@@ -112,6 +112,9 @@ export interface ToolExecutionResult {
   readonly inputRecovery?: CommandInputRecovery;
 }
 
+/** Captured host scope for scripts that delegate a read through the local executor. */
+export type NestedReadScope = (required: { toolId: string }) => CommandInspection | undefined;
+
 export interface ToolExecutor {
   /**
    * @param emitSurface - Transport-supplied seam letting the handler push a human-only surface into
@@ -120,7 +123,7 @@ export interface ToolExecutor {
    * @param requireConfirmation - Strengthens this call only; cannot bypass a descriptor confirmation.
    * @throws {ToolInputError} If `toolId` isn't registered, with up to eight registered prefix matches.
    */
-  execute(args: { readonly principal: Principal; readonly run: RunRef; readonly toolId: string; readonly input: unknown; readonly operationId?: string; readonly commandScope?: string; readonly assistantApproval?: AssistantApprovalCopy }, optionalArgs?: { readonly signal?: AbortSignal; readonly emitSurface?: SurfaceEmitter; readonly requireConfirmation?: true; readonly validateCommandInput?: true; readonly commandContract?: CommandInspection }
+  execute(args: { readonly principal: Principal; readonly run: RunRef; readonly toolId: string; readonly input: unknown; readonly operationId?: string; readonly commandScope?: string; readonly assistantApproval?: AssistantApprovalCopy }, optionalArgs?: { readonly signal?: AbortSignal; readonly emitSurface?: SurfaceEmitter; readonly requireConfirmation?: true; readonly validateCommandInput?: true; readonly commandContract?: CommandInspection; readonly nestedReadScope?: NestedReadScope | undefined }
   ): Promise<ToolExecutionResult>;
   /** @throws If `executionId` has no confirmation currently pending (already resumed, never required one, or unknown). */
   resumeConfirmation(args: { readonly executionId: string; readonly decision: ConfirmationDecision }): void;
@@ -187,6 +190,7 @@ export interface AdmittedCall {
   readonly describeApproval?: ToolRegistration['describeApproval'];
   readonly normalizationNotes: readonly string[];
   readonly invocationRegistry: ToolRegistry;
+  readonly nestedReadScope?: NestedReadScope | undefined;
 }
 
 export type ExecutorExecute = (required: Parameters<ToolExecutor['execute']>[0], optional?: NonNullable<Parameters<ToolExecutor['execute']>[1]> & { invocationRegistry?: ToolRegistry }) => Promise<ToolExecutionResult>;

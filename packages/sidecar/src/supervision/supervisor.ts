@@ -5,8 +5,12 @@
  * Construction is safe to import in tests because it does not invoke the host bootstrap.
  */
 import { recordFailureReference, type ErrorReporter } from '@jini-ai/core/errors/reporter';
+import { recordMonitoringSymptom, type MonitoringSymptomCounter } from '@jini-ai/core/contracts/observability-module';
 import { observed, orFallbackSync } from '@jini-ai/core/errors/idioms';
+import { createLivenessWatch, type DaemonLivenessProbe } from "./liveness-watch.js";
 import type { RespawnDecision, RespawnPolicy } from "./respawn-policy.js";
+
+const READINESS_TIMEOUT_MS = 30_000;
 
 export type DaemonProcessSubscription =
   | { event: "exit"; listener: (input: { code: number | null; signal: NodeJS.Signals | null }) => void }
@@ -41,9 +45,12 @@ export interface DaemonSupervisorRequired {
   logger: { emit(event: SupervisorEvent): void };
   /** Discovery is host-owned; true only for this live child identity. */
   readiness?: { isReady(input: { pid: number }): Promise<boolean> };
+  /** Optional live health check after this child publishes readiness. */
+  liveness?: DaemonLivenessProbe;
 }
 export interface DaemonSupervisorOptions {
   reporter?: Pick<ErrorReporter, "record"> | undefined;
+  monitoring?: MonitoringSymptomCounter;
   onDemandCooldownMs?: number;
   quietRoutineLifecycle?: boolean;
   /** Normal exit codes that park until demand or manual restart, without charging the retry budget. */
@@ -74,6 +81,7 @@ interface ChildState {
   replaceAfterExit: boolean;
   stopping: boolean;
   parking: boolean;
+  cancelStallWatch?: (() => void) | undefined;
 }
 
 function giveUpReason({ decision, lastReason }: { decision: Extract<RespawnDecision, { action: "give-up" }>; lastReason: string }): string {
@@ -86,6 +94,7 @@ interface SupervisorContext {
   options: DaemonSupervisorOptions;
   cooldown: number;
   formatGiveUp: NonNullable<DaemonSupervisorOptions["formatGiveUp"]>;
+  watchLiveness: ReturnType<typeof createLivenessWatch>;
   parkedExitCodes: Set<number>;
   parked: boolean;
   current: ChildState | undefined;
@@ -114,6 +123,19 @@ function hasUnreapedChild(context: SupervisorContext): boolean {
   return context.current !== undefined && (!context.current.exited || context.current.stopping);
 }
 
+function watchReadyChild(context: SupervisorContext, candidate: ChildState): void {
+  const { pid } = candidate.child;
+  // A probe belongs to the discovered child, and lifecycle transitions cancel its timers.
+  if (pid !== undefined) candidate.cancelStallWatch = context.watchLiveness?.(pid);
+}
+
+function markReady(context: SupervisorContext, candidate: ChildState): void {
+  candidate.cancelStallWatch?.();
+  context.readyChild = candidate;
+  watchReadyChild(context, candidate);
+  context.deps.failureReporter.clear();
+}
+
 /** Discovery outlives individual request deadlines; never re-enter the demand cooldown.
  * O(1) state and at most one discovery read per 250ms, excluding the injected read itself. */
 function waitForReady(context: SupervisorContext): Promise<void> {
@@ -135,7 +157,7 @@ function waitForReady(context: SupervisorContext): Promise<void> {
           const discovered = await deps.readiness!.isReady({ pid: candidate.child.pid });
           // The read may have crossed an exit/replacement or terminal shutdown.
           if (discovered && !settled && isCurrentLive(context, { candidate })) {
-            context.readyChild = candidate; deps.failureReporter.clear(); finish(); return;
+            markReady(context, candidate); finish(); return;
           }
         }
       } catch { /* Missing or partly-published discovery is not readiness; keep waiting. */ }
@@ -216,6 +238,7 @@ function cancelPendingRetry(context: SupervisorContext): void {
 function terminate(context: SupervisorContext, state: ChildState): void {
   const { deps } = context;
   state.stopping = true;
+  state.cancelStallWatch?.();
   function stopped(): void {
     state.stopping = false;
     if (context.current === state && state.exited && state.replaceAfterExit && !context.terminating) attemptSpawn(context);
@@ -225,7 +248,11 @@ function terminate(context: SupervisorContext, state: ChildState): void {
     state.replaceAfterExit = false;
     // A failed replacement must not suppress recovery from a later crash.
     state.deliberate = false;
-    if (context.current === state) reportLifecycleFault(context, { error, step: "Stop daemon", reason: "failed to stop daemon" });
+    if (context.current === state) {
+      // A failed stop leaves a ready child in service, so restore its canceled liveness watch.
+      if (isReady(context)) watchReadyChild(context, state);
+      reportLifecycleFault(context, { error, step: "Stop daemon", reason: "failed to stop daemon" });
+    }
   }
   try {
     const result = deps.terminateProcess({ child: state.child });
@@ -251,7 +278,24 @@ function handleUnexpectedExit(context: SupervisorContext, code: number | null, s
     reportFailure(context, formatGiveUp({ decision, lastReason: classification.reason }), { decision });
     return;
   }
-  context.cancelRetry = deps.scheduler.schedule({ delayMs: decision.delayMs, run: () => { context.cancelRetry = undefined; attemptSpawn(context); } });
+  context.cancelRetry = deps.scheduler.schedule({ delayMs: decision.delayMs, run: () => {
+    context.cancelRetry = undefined;
+    // Count executed recovery attempts so a canceled retry does not count as a restart.
+    recordMonitoringSymptom({ counter: context.options.monitoring, symptom: "daemon.restart.unexpected" }, { reporter: context.options.reporter });
+    attemptSpawn(context);
+  } });
+}
+
+function watchStartupStall(context: SupervisorContext, candidate: ChildState): void {
+  const { deps, options } = context;
+  // A stalled startup requires a configured readiness signal, including when no request waits.
+  if (!options.monitoring || !deps.readiness || candidate.child.pid === undefined) return;
+  candidate.cancelStallWatch = deps.scheduler.schedule({ delayMs: READINESS_TIMEOUT_MS, run: () => {
+    // Process identity excludes a replaced child or one intentionally shutting down or parking.
+    if (!isCurrentLive(context, { candidate }) || context.readyChild === candidate) return;
+    recordMonitoringSymptom({ counter: options.monitoring, symptom: "daemon.stalled" }, { reporter: options.reporter });
+  } });
+  void discoverReadiness(context);
 }
 
 function attemptSpawn(context: SupervisorContext): void {
@@ -274,6 +318,7 @@ function attemptSpawn(context: SupervisorContext): void {
     deps.logger.emit({ type: "spawn", at: deps.now(), pid: child.pid, attempt: context.spawnAttempts });
   }
   subscribeToChild(context, state);
+  watchStartupStall(context, state);
   // Cold construction and an idle park do no discovery. A replacement must still publish
   // readiness when no caller is waiting; reuse the current monitor if startup is ongoing.
   if (context.spawnAttempts > 1 && deps.readiness) void discoverReadiness(context);
@@ -311,6 +356,7 @@ function subscribeToChild(context: SupervisorContext, state: ChildState): void {
   child.on({ event: "exit", listener: ({ code, signal }) => {
     if (context.current !== state || state.exited) return;
     state.exited = true;
+    state.cancelStallWatch?.();
     if (!options.quietRoutineLifecycle || !state.deliberate) {
       deps.logger.emit({ type: "exit", at: deps.now(), pid: child.pid, code, signal, deliberate: state.deliberate });
     }
@@ -355,6 +401,7 @@ function createSupervisorActions(context: SupervisorContext): DaemonSupervisor {
     markParking({ pid }, _optional = {}) {
       if (!context.current || context.current.child.pid !== pid || context.current.exited || context.terminating) return;
       context.current.parking = true;
+      context.current.cancelStallWatch?.();
       context.readyChild = undefined;
     },
     getState() {
@@ -384,7 +431,7 @@ function createSupervisorActions(context: SupervisorContext): DaemonSupervisor {
  * @param deps Required process, policy, clock, scheduler, readiness and observability ports.
  * @param options On-demand cooldown, park exit codes, routine-event suppression and give-up formatter.
  * @returns Inspectable lifecycle with idempotent start, demand wake, manual replacement and terminal shutdown.
- * @throws RangeError for a negative or non-finite cooldown.
+ * @throws RangeError for a negative or non-finite cooldown or invalid liveness timing.
  * @complexity O(1) state/work per event, excluding injected ports and policy window pruning.
  */
 export function createDaemonSupervisor(deps: DaemonSupervisorRequired, options: DaemonSupervisorOptions = {}): DaemonSupervisor {
@@ -394,6 +441,7 @@ export function createDaemonSupervisor(deps: DaemonSupervisorRequired, options: 
   const parkedExitCodes = new Set(options.parkedExitCodes);
   const context: SupervisorContext = {
     deps, options, cooldown, formatGiveUp, parkedExitCodes,
+    watchLiveness: createLivenessWatch({ probe: deps.liveness, counter: options.monitoring, reporter: options.reporter, scheduler: deps.scheduler }),
     parked: false,
     current: undefined,
     cancelRetry: undefined,
@@ -411,7 +459,7 @@ export function createDaemonSupervisor(deps: DaemonSupervisorRequired, options: 
 /** Bound demand waits without cancelling shared discovery. O(1) timers and handlers per wait. */
 function readinessDeadline({ work, scheduler }: { work: Promise<void>; scheduler: SupervisorScheduler }, _options = {}): Promise<void> {
   return new Promise((resolve, reject) => {
-    const cancel = scheduler.schedule({ delayMs: 30_000, run: () => reject(new Error("daemon readiness timed out")) });
+    const cancel = scheduler.schedule({ delayMs: READINESS_TIMEOUT_MS, run: () => reject(new Error("daemon readiness timed out")) });
     work.then(() => { cancel(); resolve(); }, error => { cancel(); reject(error); });
   });
 }

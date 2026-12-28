@@ -1,7 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Duplex } from 'node:stream';
 import {
-  decideLocalAccess, logFailedCallback, refuseFailedCallback, type LocalAccessMode, type LocalAccessOutcome, type LocalAccessPolicy,
+  decideLocalAccess, logFailedCallback, refuseFailedCallback, type LocalAccessCode, type LocalAccessMode, type LocalAccessOutcome, type LocalAccessPolicy,
 } from './local-access-policy.js';
 
 export interface LocalAccessModeStore {
@@ -17,12 +17,30 @@ export interface LocalAccessOptions extends Omit<LocalAccessPolicy, 'mode'> {
   /** Called for admitted launcher requests after removing the credential header. */
   readonly onLauncherRequest?: (request: IncomingMessage) => void;
   readonly isUpload?: (request: IncomingMessage) => boolean;
+  /** Replace the `code` a refusal response carries, by reason. */
+  readonly refusalCodes?: Partial<Record<LocalAccessCode, string>>;
+  /** Replace the JSON body of a refusal response. Receives the reason, never request input. A thrown
+   * or unserializable result falls back to the default body; the request stays refused. */
+  readonly refusalBody?: (refusal: LocalAccessRefusal) => unknown;
+}
+
+export type LocalAccessRefusal = Extract<LocalAccessOutcome, { ok: false }>;
+
+function refusalPayload(refusal: LocalAccessRefusal, { refusalCodes, refusalBody }: LocalAccessOptions): string {
+  const fallback = JSON.stringify({ ...refusal, code: refusalCodes?.[refusal.code] ?? refusal.code });
+  if (!refusalBody) return fallback;
+  try {
+    return JSON.stringify(refusalBody(refusal)) ?? fallback;
+  } catch (error) {
+    logFailedCallback({ callback: 'refusalBody', error });
+    return fallback;
+  }
 }
 
 function admit({ request, options, upgrade = false }: {
   request: IncomingMessage; options: LocalAccessOptions; upgrade?: boolean;
 }) {
-  const { modes, credentialForRequest, isUpload, onLauncherRequest, ...policy } = options;
+  const { modes, credentialForRequest, isUpload, onLauncherRequest, refusalCodes: _codes, refusalBody: _body, ...policy } = options;
   const originalHeaders = stripLauncherHeader(request, policy.launcherCredential?.header);
   let route: ReturnType<typeof classifyRoute>;
   try {
@@ -118,7 +136,7 @@ export function createLocalAccessMiddleware(options: LocalAccessOptions) {
     response.removeHeader('Access-Control-Allow-Origin');
     response.removeHeader('Access-Control-Allow-Private-Network');
     response.writeHead(result.status, { 'Content-Type': 'application/json' });
-    response.end(JSON.stringify(result));
+    response.end(refusalPayload(result, options));
   };
 }
 
@@ -132,7 +150,7 @@ export function createLocalAccessUpgradeGuard({ accept, ...options }: LocalAcces
       accept(request, socket, head);
       return;
     }
-    const body = JSON.stringify(result);
+    const body = refusalPayload(result, options);
     // The refused socket is ours alone: without a listener, a client reset would be an uncaught error.
     socket.on('error', () => socket.destroy());
     socket.end([

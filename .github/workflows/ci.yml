@@ -145,8 +145,24 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm api:check
 
+      # On affected pull requests the whole script suite runs further down. The focused script-test
+      # steps between here and there are part of that suite, so they stand aside instead of running
+      # the same files twice.
+      - name: Decide whether the whole script suite runs
+        id: script_suite
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && steps.workspace_build.outcome == 'success' }}
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          changed=$(git diff --name-only --no-renames "$PR_BASE_SHA" HEAD -- \
+            scripts packages examples package.json pnpm-lock.yaml pnpm-workspace.yaml \
+            vitest.config.ts .github/workflows/ci.yml)
+          if [ -n "$changed" ]; then
+            echo "full=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: capability guard and local cleanup fixtures
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.script_suite.outputs.full != 'true' }}
         run: |
           failed=0
           pnpm exec vitest run scripts/__tests__/check-capabilities.test.ts || failed=1
@@ -160,7 +176,7 @@ jobs:
         run: node --import tsx scripts/check-screen-declarations.ts
 
       - name: capability table generator tests
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.script_suite.outputs.full != 'true' }}
         run: pnpm exec vitest run scripts/__tests__/capability-table.test.ts
 
       # Release preparation runs the generator, so a tool declaration it cannot read must fail here.
@@ -260,35 +276,32 @@ jobs:
         run: pnpm check:errors
 
       - name: error gate rules on copied sites (the exemption's executable examples; blocking)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.script_suite.outputs.full != 'true' }}
         run: pnpm exec vitest run scripts/__tests__/check-error-gate.test.ts scripts/__tests__/check-error-disclosure-callers.test.ts
 
       - name: tool-search benchmark runner on its synthetic fixture
         if: ${{ !cancelled() }}
+        env:
+          FULL_SCRIPT_SUITE: ${{ steps.script_suite.outputs.full }}
         run: |
           status=0
-          pnpm exec vitest run scripts/__tests__/tool-search-eval.test.ts || status=$?
+          if [ "$FULL_SCRIPT_SUITE" != true ]; then
+            pnpm exec vitest run scripts/__tests__/tool-search-eval.test.ts || status=$?
+          fi
           pnpm exec tsx scripts/tool-search-eval/run.ts --fixture --out "$RUNNER_TEMP/tool-search-eval.json" || status=$?
           exit "$status"
 
       # Published files can live outside src, and their import closures can reach sibling
       # packages. Use the workspace trees so a payload change cannot bypass the script suite.
       - name: Run repository script tests for affected pull requests
-        if: ${{ !cancelled() && github.event_name == 'pull_request' && steps.workspace_build.outcome == 'success' }}
-        env:
-          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        if: ${{ !cancelled() && steps.script_suite.outputs.full == 'true' }}
         run: |
-          changed=$(git diff --name-only --no-renames "$PR_BASE_SHA" HEAD -- \
-            scripts packages examples package.json pnpm-lock.yaml pnpm-workspace.yaml \
-            vitest.config.ts .github/workflows/ci.yml)
-          if [ -n "$changed" ]; then
-            pnpm --filter @jini-ai/plugin-catalog run generate
-            # The installed-package browser fixture needs the runner's Chrome executable.
-            if chrome=$(command -v google-chrome); then
-              export JINI_CHROMIUM_PATH="$chrome"
-            fi
-            pnpm test:scripts
+          pnpm --filter @jini-ai/plugin-catalog run generate
+          # The installed-package browser fixture needs the runner's Chrome executable.
+          if chrome=$(command -v google-chrome); then
+            export JINI_CHROMIUM_PATH="$chrome"
           fi
+          pnpm test:scripts
 
       - name: fail if a blocking gate failed
         if: ${{ !cancelled() && (steps.guard.outcome == 'failure' || steps.typecheck.outcome == 'failure' || steps.agent_plugin_content.outcome == 'failure') }}

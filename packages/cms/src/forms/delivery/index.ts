@@ -4,6 +4,9 @@
  */
 export {
   FORM_DELIVERY_EVENT,
+  FORM_EMAIL_DELIVERY_EVENT,
+  type FrozenFormEmailJob,
+  type FormDeliveryPlanJob,
   type FormDeliveryBinding,
   type FormDeliveryErrorCode,
   type FormDeliveryField,
@@ -19,7 +22,8 @@ export {
   type FormDeliverySubmission,
 } from "./types.js";
 export { FORM_DELIVERY_MAX_RETRY_AFTER_MS, FormDeliveryError } from "./errors.js";
-export { planFormDeliveries, type FormDeliveryPlannerDeps, type PlanFormDeliveriesOptions } from "./planner.js";
+export { planFormDeliveries, type FormDeliveryPlannerDeps, type PlanFormDeliveriesOptions, type PrepareFormEmail, type FormEmailPreparation } from "./planner.js";
+export { FORM_EMAIL_CAPABILITY, type FormEmailDeliveryDeps } from "./deliver-email.js";
 export { deliverFormJob } from "./deliver-job.js";
 export { createFormDeliverySubscriptions } from "./subscriptions.js";
 export { formDeliveryRetryPolicy, type FormDeliveryRetryPolicy } from "./retry-policy.js";

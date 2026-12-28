@@ -75,6 +75,10 @@ export function createPermissionRemovalActions(
     } catch (e) {
       setRowError(describeApiError({ e, fallback: t({ locale: locale, key: "failed to remove permission" }), locale, errors }));
     } finally {
+      // The old setter documented the invariant this release preserves.
+      // Keyed functional update (same fix class as `runRowDelete`'s `setRowSavingId` above):
+      // nothing gates starting a removal on a SECOND row while this one is still in flight, so an
+      // unconditional reset would clear a still-in-flight newer removal's own busy indicator.
       release();
     }
   }

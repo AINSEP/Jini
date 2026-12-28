@@ -1,9 +1,10 @@
+import { expandManifest } from '../../../../scripts/lib/exports-map.mjs';
 import { existsSync, readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import { bindKernelUserTrashAdapter } from '../identity/sql/kernel-user-trash-store.js';
 import { createUserTrashAdapter, USER_ENTITY_TYPE } from '../identity/sql/kernel-user-trash-adapter.js';
 
-const manifest = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
+const manifest = expandManifest(JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')), new URL('../../package.json', import.meta.url));
 // Member and newsletter entries that reach node:crypto or the Argon2/session-token server barrel,
 // and SQL repositories that load kysely (a universal entry must not reach the query builder).
 const nodeEntries = new Set(['./server/sql', './identity/repo', './identity/repo.authentication', './identity/repo.authorization',

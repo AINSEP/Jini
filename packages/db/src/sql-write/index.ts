@@ -92,6 +92,17 @@ function snapshotOptions(opts: SqliteWriteOptions): SqliteSnapshotOptions {
   };
 }
 
+function mutationOptions(opts: SqliteWriteOptions): SqliteMutationOptions {
+  return {
+    writable: structuredClone(opts.writable),
+    readable: structuredClone(opts.readable ?? []),
+    protectedTables: [...(opts.protectedTables ?? [])],
+    exactSecrets: [...(opts.exactSecrets ?? [])],
+    foreignKeys: opts.foreignKeys,
+    maxRows: positive("maxRows", opts.maxRows ?? 100),
+  };
+}
+
 function newSnapshotId(): string {
   return `${String(Date.now()).padStart(13, "0")}-${randomBytes(16).toString("hex")}`;
 }
@@ -103,17 +114,6 @@ function cancelled(answer: ApprovalAnswer): Cancelled | undefined {
 }
 
 /** A host-owned command surface. Even trusted hosts use the human approval path. */
-function mutationOptions(options: SqliteWriteOptions): SqliteMutationOptions {
-  return {
-    writable: structuredClone(options.writable),
-    readable: structuredClone(options.readable ?? []),
-    protectedTables: [...(options.protectedTables ?? [])],
-    exactSecrets: [...(options.exactSecrets ?? [])],
-    foreignKeys: options.foreignKeys,
-    maxRows: positive("maxRows", options.maxRows ?? 100),
-  };
-}
-
 export function createSqliteWriteCommands(options: SqliteWriteOptions): SqliteWriteCommands {
   requireSqliteWriteRuntime();
   if (!options.filePath || options.filePath === ":memory:") throw new Error("A file-backed SQLite database is required.");

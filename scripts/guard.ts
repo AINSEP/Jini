@@ -71,6 +71,7 @@ import { checkDriverIsolation } from './check-driver-isolation.js';
 import { checkHardwiring } from './check-hardwiring.js';
 import { checkEnvAccess } from './check-env-access.js';
 import { checkEngineBoundaries } from './check-engine-boundaries.js';
+import { checkExportMaps } from './check-export-maps.js';
 import { checkErrorDisclosureCallers } from './check-error-disclosure-callers.js';
 import { checkExtensionlessImports } from './check-extensionless-imports.js';
 import { checkModuleContract } from './check-module-contract.js';
@@ -181,6 +182,8 @@ async function main() {
     checkCapabilities({ repoRoot: REPO_ROOT }),
     checkCapabilityManifest(REPO_ROOT),
     checkShippedTools(REPO_ROOT),
+    // Large exports maps stay compact and resolve exactly public-exports.json; proven in scripts/__tests__/exports-map.test.ts.
+    checkExportMaps(),
     // TODO: vocabulary-firewall check (foundry/automation/** must not import engine domain types) —
     // genuinely unimplemented, not covered by either check above (both are scoped to packages/).
     // TODO: residual-JS allowlist — genuinely unimplemented; scope not yet specified precisely

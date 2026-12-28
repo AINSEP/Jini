@@ -1,3 +1,4 @@
+import { TRASH_BIN_NAMES } from '@jini-ai/core';
 import type { ComputerElement, ComputerProviderApp, ComputerSnapshot } from './contracts.js';
 
 // Deletion words can name ordinary windows and text. Action labels and confirmation prompts use approvalTerms.
@@ -15,7 +16,7 @@ const toggleRole = /^(?:ax(?:checkbox|switch)|check ?box|switch)$/iu;
 const controlTerms = /\b(?:submit|send|pay|purchase|checkout|buy|place (?:an? |your )?order|sign[ -]?in|log[ -]?in)\b/giu;
 /** Each of these needs an approval card, which this policy cannot request, so the click is refused. */
 const approvalTerms: [reason: string, terms: RegExp][] = [
-  ['delete', /\b(?:delete|erase|trash|bin|remove|discard|destroy|wipe|purge|shred|empty|clear|reset|overwrite|replace|uninstall|don[’']?t save)\b/iu],
+  ['delete', new RegExp(`\\b(?:delete|erase|${TRASH_BIN_NAMES.join('|')}|remove|discard|destroy|wipe|purge|shred|empty|clear|reset|overwrite|replace|uninstall|don[’']?t save)\\b`, 'iu')],
   ['spend money', /\b(?:pay|purchase|buy|checkout|check out|place (?:an? |your )?order|order now|subscribe|donate|upgrade|renew|top up|add funds|transfer|bid|rent)\b/iu],
   ['send or publish', /\b(?:send|submit|publish|post|share|tweet|deploy|go live)\b/iu],
 ];

@@ -35,6 +35,7 @@ import { assertPackedExports } from './lib/packed-exports.js';
 import { assertCompatiblePeerRanges, assertDistributionPeersCurrent } from './lib/peer-range-compatibility.js';
 import { checkPluginReleaseConsistency } from './check-plugin-packages.js';
 import { isMainModule } from './lib/is-main-module.js';
+import { expandManifest } from './lib/exports-map.mjs';
 import { assertDocumentedExportRemovals } from './lib/release-export-removals.js';
 import { describeErrorForLog } from '../packages/core/src/model-facing-tool-errors.js';
 import type { CatalogEntry } from '../packages/plugin-catalog/scripts/generate.js';
@@ -63,15 +64,19 @@ const temporaryRegistryCodes: ReadonlySet<string> = new Set([
   'E408', 'E429', 'E500', 'E502', 'E503', 'E504',
 ]);
 
-function npmView<T>(
-  { specifier, fields }: { specifier: string; fields: readonly string[] },
-  { fresh }: { fresh?: boolean } = {},
-): T | undefined {
+function readRegistryView({ specifier, fields, fresh }: { specifier: string; fields: readonly string[]; fresh?: boolean | undefined }) {
   const args = ['view', specifier, ...fields, '--json'];
   // Visibility must come from the registry, with a bound on each request as well as on retries.
   // The spawn timeout is that bound: npm's own fetch timeout reports FETCH_ERROR, as an unreadable answer does.
   if (fresh) args.push('--prefer-online', '--fetch-retries=0');
-  const result = spawnSync('npm', args, fresh ? { encoding: 'utf8', timeout: 7_000 } : { encoding: 'utf8' });
+  return spawnSync('npm', args, fresh ? { encoding: 'utf8', timeout: 7_000 } : { encoding: 'utf8' });
+}
+
+function npmView<T>(
+  { specifier, fields }: { specifier: string; fields: readonly string[] },
+  { fresh }: { fresh?: boolean } = {},
+): T | undefined {
+  const result = readRegistryView({ specifier, fields, fresh });
   if (result.status === 0) return result.stdout.trim() ? JSON.parse(result.stdout) as T : undefined;
   const code = /^npm (?:error|ERR!) code ([A-Z][A-Z0-9_]+)\s*$/m.exec(result.stderr ?? '')?.[1];
   if (code === 'E404') return undefined;
@@ -80,13 +85,13 @@ function npmView<T>(
 }
 
 /** Where `name@version` stands on npm; a 404 on the name means never published, any other failure throws. */
-function npmState({ name, pkg, changesets }: { name: string; pkg: JiniPackageEntry['pkg']; changesets: readonly string[] }): NpmState {
+function npmState({ name, pkg, dir, changesets }: { name: string; changesets: readonly string[] } & JiniPackageEntry): NpmState {
   // npm's latest tag is not necessarily the most recently published version (for example, next).
   // A newer `next` prerelease does not define the API stable consumers install.
   const published = npmView<PublishedPackage>({ specifier: `${name}@latest`, fields: ['version', 'versions', 'exports'] });
   const versions = published?.versions ?? npmView<string | string[]>({ specifier: `${name}@next`, fields: ['versions'] });
   if (!versions) return 'never-published';
-  if (published) assertDocumentedExportRemovals({ name, published: published.exports, candidate: pkg.exports, changesets });
+  if (published) assertDocumentedExportRemovals({ name, published: published.exports, candidate: pkg.exports, expanded: expandManifest(pkg, dir).exports, changesets });
   return pkg.version !== undefined && [versions].flat().includes(pkg.version) ? 'on-npm' : 'pending';
 }
 
@@ -199,9 +204,9 @@ function publicationStates({ registry, order, changesets, rows }: {
   const pending: string[] = [];
   const states = new Map<string, NpmState>();
   for (const name of order) {
-    const { pkg } = registry.get(name)!;
+    const { pkg, dir } = registry.get(name)!;
     const { version } = pkg;
-    const state = npmState({ name, pkg, changesets });
+    const state = npmState({ name, pkg, dir, changesets });
     console.log(`${state.padEnd(15)}  ${name}@${version}`);
     states.set(name, state);
     if (state === 'pending') pending.push(name);
@@ -230,7 +235,7 @@ function unpublishedDependencies({ registry, pending, states, changesets }: {
   states: Map<string, NpmState>; changesets: readonly string[];
 }): string[] {
   const stateOf = (name: string): NpmState => {
-    const state = states.get(name) ?? npmState({ name, pkg: registry.get(name)!.pkg, changesets });
+    const state = states.get(name) ?? npmState({ name, ...registry.get(name)!, changesets });
     states.set(name, state);
     return state;
   };
@@ -400,7 +405,10 @@ function upload(name: string, version: string, tarball: string): Promise<'publis
     child.once('error', reject);
     child.once('close', (code, signal) => {
       if (code === 0) resolve('published');
-      else if (isDuplicatePublish(output)) resolve('duplicate');
+      else if (isDuplicatePublish(output)) {
+        // npm refused these as already published; accept each only if npm holds this exact archive.
+        resolve('duplicate');
+      }
       else reject(new Error(`${name}@${version}: npm publish failed (${signal ?? code})`));
     });
   });
@@ -419,7 +427,7 @@ async function retryFailedPublish(
   }
 }
 
-/** npm refused these as already published; accept each only if npm holds this exact archive. */
+/** Accept an existing version only if npm holds this exact archive. */
 async function confirmDuplicates(duplicates: readonly Upload[]): Promise<void> {
   const missing = await waitForRegistry(duplicates, ({ name, version, tarball }) => {
     const specifier = `${name}@${version}`;

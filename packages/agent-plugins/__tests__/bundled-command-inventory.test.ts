@@ -29,13 +29,14 @@ it('accounts for every shipped executable tool manifest in the bundled command c
     'notion/jini-agent-tools.json',
     'office/jini-agent-tools.json',
     'scheduler/jini-agent-tools.json',
+    'search-visibility/jini-agent-tools.json',
     'security-guidance/jini-agent-tools.json',
     'weather/jini-agent-tools.json',
     'web-search/jini-agent-tools.json',
   ]);
 });
 
-const migratedPlugins = ['agent-memory', 'apply-to-jobs', 'notion', 'scheduler', 'security-guidance', 'weather', 'web-search'];
+const migratedPlugins = ['agent-memory', 'apply-to-jobs', 'notion', 'scheduler', 'search-visibility', 'security-guidance', 'weather', 'web-search'];
 
 it.each(migratedPlugins)('loads the executable tool declarations for %s', async (plugin) => {
   const root = new URL(`../${plugin}/`, import.meta.url);

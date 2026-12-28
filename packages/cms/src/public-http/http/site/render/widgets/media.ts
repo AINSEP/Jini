@@ -127,7 +127,7 @@ export function renderWidgetMediaImage({ props, host }: { props: JsonObject; hos
    *  Built by every caller via `mediaUrlKey` (readable-slugs S3); this function only templates
    *  whatever key it is handed, same as before this field was renamed from `assetId`. */
   const src = mediaPublicPath({ key: urlKey, ...sha256, variant: { kind: "transform", name: transformName, version, ext: "jpg" } });
-  return renderImageTag({ src, alt, width, height, cssClass, htmlAttributes, markerAttributes, responsive: props.galleryResponsive === true });
+  return renderImageTag({ src, alt, width, height, cssClass, htmlAttributes, markerAttributes, focalPoint: props.focalPoint, responsive: props.galleryResponsive === true });
 }
 
 /** Gallery image adapter: managed media uses the canonical renderer; URL images retain the

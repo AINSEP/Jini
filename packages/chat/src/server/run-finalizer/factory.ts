@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 
+import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
+
 import type { AgentRunTrackingOutcome } from "@jini-ai/core/contracts/observability";
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
 import type { Tracker, TrackerSpan } from "@jini-ai/core/contracts/site/diagnostics-observability";
@@ -11,7 +13,7 @@ import type { RunSettlement } from "../../core/durable-runs/run-contracts.js";
 import { reportSafely, type RunLogPort, type RunTimerPort } from "../../core/durable-runs/run-finalizer.js";
 import { runContentFromEvents, runEventsForSave } from "../../core/run-events/entry.js";
 
-import { createFollower, delay, probeRun, type Follower } from "./bounded-follow.js";
+import { createFollower, delay, probeRun, writeWithRetry, type Follower } from "./bounded-follow.js";
 import { createCheckpointer } from "./checkpointer.js";
 import type { RunDaemonClient, RunFinalizerLedger, TranslateRunFrame } from "./ports.js";
 import { createRecoveryBinding, type RecoveryBinding } from "./recovery-binding.js";
@@ -56,6 +58,20 @@ export interface AssistantRunFinalizerOptions {
   readonly scheduler?: RunTimerPort;
   /** Override the size-based interval between in-flight checkpoints; tests pass 0. */
   readonly checkpointIntervalMs?: number;
+  /** Reconnect a dropped events stream from the last applied frame (passed to
+   * `daemon.openEvents` as `afterCursor`); a position refused with 400 or 409 is forgotten and the
+   * next connection replays the whole run. Default false: every connection replays the whole run. */
+  readonly resumeFromCursor?: boolean;
+  /** How many times a terminal write, and the checkpoint before a hand-off to recovery, are tried,
+   * `reconnectDelayMs` apart. Default 1. */
+  readonly writeAttempts?: number;
+  /** Records why a checkpoint write failed. Read at each failure, so a host may install it later. */
+  reporter?: Pick<ErrorReporter, "record">;
+  /** While another watch of the same run is live when one ends, keep remembering that this finalizer
+   * launched the attempt, so later probes and cancels still go to the current daemon. Default false. */
+  readonly keepLaunchedForLiveSuccessor?: boolean;
+  /** Add each attempt's timing summary to its saved events. Default true. */
+  readonly runTiming?: boolean;
   /** Optional span facade for recording watch outcomes. */
   readonly tracker?: Pick<Tracker, "trace">;
   readonly verifyChildDead?: (required: { pid: number; startedAt: string }, optional: {}) => Promise<boolean>;
@@ -75,6 +91,16 @@ export interface AssistantRunFinalizer {
   idle(): Promise<void>;
   /** How many runs are being watched right now. */
   activeCount(): number;
+}
+
+/** The host options that default to off or to the earlier behavior. */
+function optionalBehavior({ options }: { options: AssistantRunFinalizerOptions }) {
+  return {
+    writeAttempts: Math.max(1, Math.trunc(options.writeAttempts ?? 1)),
+    resumeFromCursor: options.resumeFromCursor ?? false,
+    runTiming: options.runTiming ?? true,
+    keepLaunchedForLiveSuccessor: options.keepLaunchedForLiveSuccessor ?? false,
+  };
 }
 
 function recoverySettings({ options }: { options: AssistantRunFinalizerOptions }, _optional = {}) {
@@ -107,16 +133,24 @@ const consoleRunLog: RunLogPort = {
     const action = operation === "checkpoint" ? "checkpoint of" : "watching";
     consoleLogger.error({ message: `${action} run ${runId} failed` }, { error });
   },
-  warn: ({ error }) => consoleLogger.warn({ message: "attempt resource cleanup unavailable" }, { error }),
+  warn: ({ operation, runId, error }) => consoleLogger.warn({
+    message: operation === "write-retry" ? `write for run ${runId} failed; trying again` : "attempt resource cleanup unavailable",
+  }, { error }),
 };
 
 /** What a terminal write needs. `ledger` is the host's own object, called as `ledger.settle(...)`. */
-interface SettlePorts { readonly ledger: Pick<RunFinalizerLedger, "settle">; readonly now: () => number }
+interface SettlePorts {
+  readonly ledger: Pick<RunFinalizerLedger, "settle">;
+  readonly now: () => number;
+  /** A rejected write is tried again after `reconnectDelayMs`, waited through `timers`. */
+  readonly timers: RunTimerPort;
+  readonly reconnectDelayMs: number;
+  readonly writeAttempts: number;
+  readonly log: RunLogPort;
+}
 /** What the hand-off of a watch to recovery needs on top of a terminal write. */
 interface HandOffPorts extends SettlePorts {
   readonly ledger: Pick<RunFinalizerLedger, "settle" | "checkpoint">;
-  readonly timers: RunTimerPort;
-  readonly reconnectDelayMs: number;
   readonly recovery: DurableRecovery | undefined;
   readonly savedWorkNotice: string;
 }
@@ -127,6 +161,7 @@ interface Registry {
   readonly follower: Follower;
   readonly log: RunLogPort;
   readonly onBecameIdle: () => void;
+  readonly keepLaunchedForLiveSuccessor: boolean;
   readonly attemptEnded: RecoveryBinding["attemptEnded"];
   /** Asks the host's handler at every watch end, never cached: a host may install it after construction. */
   onAttemptEnded(required: { runId: string }, optional?: {}): Promise<void> | undefined;
@@ -138,7 +173,7 @@ async function settle(
   _optional = {},
 ): Promise<void> {
   stopWatch({ watch });
-  await ports.ledger.settle({
+  const settlement: RunSettlement = {
     conversationId: watch.conversationId,
     messageId: watch.messageId,
     runId: watch.runId,
@@ -146,16 +181,23 @@ async function settle(
     content: runContentFromEvents({ events }),
     events: runEventsForSave({ events }),
     endedAt: ports.now(),
+  };
+  await retried({ ports, runId: watch.runId, write: () => ports.ledger.settle(settlement) });
+}
+
+function retried({ ports, runId, write }: { ports: SettlePorts; runId: string; write: () => Promise<unknown> }): Promise<void> {
+  return writeWithRetry({
+    timers: ports.timers, delayMs: ports.reconnectDelayMs, attempts: ports.writeAttempts, log: ports.log, runId, write,
   });
 }
 
 async function recoverWatch({ ports, watch, trigger }: { ports: HandOffPorts; watch: Watch; trigger: RecoveryTrigger }, _optional = {}): Promise<void> {
   const events = interruptionEvents({ watch });
   stopWatch({ watch });
-  await ports.ledger.checkpoint({
+  await retried({ ports, runId: watch.runId, write: () => ports.ledger.checkpoint({
     conversationId: watch.conversationId, messageId: watch.messageId, runId: watch.runId,
     content: runContentFromEvents({ events }), events: runEventsForSave({ events }),
-  });
+  }) });
   if (!ports.recovery) {
     // Only a fresh status 404 selects "stream". Reconnect/deadline exhaustion is uncertain;
     // without durable recovery's budget and session quarantine, retain this run's saved row.
@@ -194,12 +236,9 @@ async function recoverAtBoot({ recovery, message }: { recovery: DurableRecovery 
 async function endAttempt({ registry, watch }: { registry: Registry; watch: Watch }, _optional = {}): Promise<void> {
   const { runId } = watch;
   stopWatch({ watch });
-  registry.attemptEnded({ runId });
+  forgetLaunched({ registry, watch });
   try {
-    // Preserve a successor's pin on the same client, but release an old client's
-    // credentials when a replacement watch uses a different daemon client.
-    const successor = registry.active.get(runId)?.watch;
-    if (successor === watch || successor?.daemon !== watch.daemon) watch.daemon.release?.({ runId, principalId: watch.principalId }, {});
+    releaseDaemonPin({ registry, watch });
     await registry.onAttemptEnded({ runId });
   }
   catch (error) {
@@ -210,6 +249,21 @@ async function endAttempt({ registry, watch }: { registry: Registry; watch: Watc
   finally {
     forgetWatch({ registry, watch });
   }
+}
+
+function forgetLaunched({ registry, watch }: { registry: Registry; watch: Watch }): void {
+  const live = registry.active.get(watch.runId)?.watch;
+  // A live successor still needs the memory that this engine launched the attempt, so that its
+  // probe and cancel reach the daemon that holds it, not the previous one.
+  if (!registry.keepLaunchedForLiveSuccessor || !live || live === watch) registry.attemptEnded({ runId: watch.runId });
+}
+
+function releaseDaemonPin({ registry, watch }: { registry: Registry; watch: Watch }): void {
+  const { runId } = watch;
+  // Preserve a successor's pin on the same client, but release an old client's
+  // credentials when a replacement watch uses a different daemon client.
+  const successor = registry.active.get(runId)?.watch;
+  if (successor === watch || successor?.daemon !== watch.daemon) watch.daemon.release?.({ runId, principalId: watch.principalId }, {});
 }
 
 function forgetWatch({ registry, watch }: { registry: Registry; watch: Watch }): void {
@@ -248,11 +302,13 @@ export function createAssistantRunFinalizer(options: AssistantRunFinalizerOption
   const log = options.log ?? consoleRunLog;
   const now = options.now ?? Date.now;
   const settings = recoverySettings({ options });
+  const behavior = optionalBehavior({ options });
   const timers = options.scheduler ?? defaultTimers;
   const active: Registry["active"] = new Map();
   const durable = options.ledger.durable;
   const checkpointer = createCheckpointer({
     ledger: options.ledger, now, checkpointTimers: options.checkpointTimers ?? unrefTimers, log, checkpointIntervalMs: options.checkpointIntervalMs,
+    get reporter() { return options.reporter; },
   });
   const { recovery, attemptEnded } = createRecoveryBinding({
     ledger: options.ledger, durable, now, mintRunId: options.mintRunId ?? randomUUID, daemon,
@@ -264,15 +320,22 @@ export function createAssistantRunFinalizer(options: AssistantRunFinalizerOption
     verifyChildDead: options.verifyChildDead ?? (async () => false),
     supportsNativeResume: options.supportsNativeResume ?? (() => false),
   });
-  const handOff: HandOffPorts = { ledger: options.ledger, now, timers, reconnectDelayMs: settings.reconnectDelayMs, recovery, savedWorkNotice: options.savedWorkNotice };
+  const handOff: HandOffPorts = {
+    ledger: options.ledger, now, timers, reconnectDelayMs: settings.reconnectDelayMs, recovery, savedWorkNotice: options.savedWorkNotice,
+    writeAttempts: behavior.writeAttempts, log,
+  };
   const follower = createFollower({
-    stream: createStreamReader({ checkpointer, translateRunFrame: options.translateRunFrame }), now, timers, settings, recoveryAvailable: recovery !== undefined,
+    stream: createStreamReader({
+      checkpointer, translateRunFrame: options.translateRunFrame,
+      resumeFromCursor: behavior.resumeFromCursor, runTiming: behavior.runTiming,
+    }), now, timers, settings, recoveryAvailable: recovery !== undefined,
     settle: ({ watch, status, events }) => settle({ ports: handOff, watch, status, events }),
     recoverWatch: ({ watch, trigger }) => recoverWatch({ ports: handOff, watch, trigger }),
     retainLive: ({ watch }) => retainLive({ recovery, watch }),
   });
   const registry: Registry = {
     onBecameIdle: () => options.onBecameIdle?.(),
+    keepLaunchedForLiveSuccessor: behavior.keepLaunchedForLiveSuccessor,
     active, tracker, follower, log, attemptEnded, onAttemptEnded: ({ runId }) => options.onAttemptEnded?.({ runId }),
   };
   const finalizer: AssistantRunFinalizer = {

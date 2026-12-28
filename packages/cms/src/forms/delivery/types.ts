@@ -3,12 +3,14 @@
  * the adapter result, the safe error codes and the persistence port the planner writes through.
  * Kept free of behaviour so hosts and adapter ABIs can import the shapes without pulling logic.
  */
+import type { OutboundEmail } from "@jini-ai/core/contracts/mail";
 import type { DomainEvent } from "@jini-ai/core/contracts/events";
 import type { FormDeliveryBinding, FormDeliveryErrorCode } from "@jini-ai/core/contracts/site/cms-forms";
 export type { FormDeliveryBinding, FormDeliveryErrorCode } from "@jini-ai/core/contracts/site/cms-forms";
 
 /** Outbox event name of one child delivery job (one per selected binding per submission). */
 export const FORM_DELIVERY_EVENT = "form.submission.delivery";
+export const FORM_EMAIL_DELIVERY_EVENT = "form.email.deliver";
 
 /** One field as a destination sees it. `name` is the stable field id that keys `answers`;
  * `label`/`type` are optional so adapters written before them keep working. */
@@ -58,13 +60,26 @@ export type FormDeliverySubmissionReader = (required: {
   workspaceId: string; submissionId: string; formId: string;
 }) => Promise<FormDeliverySubmission | null>;
 
+/** The form owns the email job. The outbox stores a frozen, send-safe message until retention or purge. */
+export interface FrozenFormEmailJob {
+  readonly binding: { readonly bindingId: string; readonly adapterId: "email" };
+  readonly submissionRef: FormDeliveryReferenceJob["submissionRef"];
+  readonly idempotencyKey: string;
+  readonly templateId: string;
+  readonly templateVersion: string;
+  /** Purging the submission removes the rendered content and all addresses. */
+  readonly message: Omit<OutboundEmail, "workspaceId" | "attachments" | "headers"> | null;
+}
+
+export type FormDeliveryPlanJob = FormDeliveryQueuedJob | FrozenFormEmailJob;
+
 /** The one plan recorded per (workspace, submission), even when no binding matched. */
 export interface FormDeliveryPlan {
   readonly workspaceId: string;
   readonly submissionId: string;
   readonly formId: string;
   /** Child outbox events; their ids are generated here and never regenerated. */
-  readonly jobs: readonly DomainEvent<FormDeliveryQueuedJob>[];
+  readonly jobs: readonly DomainEvent<FormDeliveryPlanJob>[];
 }
 
 /** What a push adapter may return. `void` (legacy adapters) means success. */

@@ -156,6 +156,7 @@ revision for persisted changes and the editor revision for active drafts.
 `doc_read` returns formatting and pictures by block with `formatting: true`.
 `doc_replace_section` and `doc_rewrite_selection` keep styles the new Markdown does
 not set, report the rest in `formattingLost`, and accept `keepFormatting: false`.
+`doc_replace_section` keeps tables the Markdown leaves out unless `removeTables: true`.
 
 `createDocCommands` from `@jini-ai/office/docs` supplies read, edit, save, undo
 and export over the injected document port. Use `bindDocumentTools` from

@@ -61,6 +61,7 @@ function executePostToolCreate({ routeDeps, ctx, kind, title, slug, bodyJson, st
   return createPost({
     deps: {
       repo: routeDeps.postRepo,
+      monitoring: routeDeps.monitoring,
       clock: routeDeps.clock,
       beforeSaveHook: routeDeps.pluginBeforeSaveHook,
       outbox: routeDeps.outbox,

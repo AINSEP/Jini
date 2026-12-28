@@ -74,7 +74,7 @@ describe('message text on approval cards', () => {
   it('shows the message of a generic approval above the closed technical details', () => {
     const value = 'Hi Sam,\nplease pay today.';
     const spec = toolApprovalConfirmation({ descriptor: { id: 'email.send' }, input: { to: 'sam@example.com', message: { bodyText: value } }, locale: 'en' });
-    expect(spec.details).toEqual([{ label: 'To', value: 'sam@example.com' }, { label: 'Message.body text', value }]);
+    expect(spec.details).toEqual([{ label: 'To', value: 'sam@example.com' }, { label: 'Message › Body text', value }]);
     const html = renderConfirmationDocument({ title: spec.title, details: spec.details, detailDisclosure: spec.detailDisclosure!, confirm: { label: 'Send', toolName: 't', params: {} } });
     expect(visibleText(parse(html))).toContain(value);
   });
@@ -153,4 +153,18 @@ it('keeps routing complete past both limits and wraps literal body text in a scr
     expect(open).toContain(subject);
     expect(open).toContain(message);
   }
+});
+
+it('renders the full send body at the draft limit with its final line intact', () => {
+  const finalLine = '\nLast <line> &.';
+  const body = finalLine.padStart(48_000, 'x');
+  expect(body).toHaveLength(48_000);
+  const spec = toolApprovalConfirmation({ descriptor: { id: 'mail.send_draft' },
+    input: { body, to: 'recipient@example.test' }, locale: 'en' });
+  const doc = parse(renderConfirmationDocument({ title: spec.title, details: spec.details, detailDisclosure: spec.detailDisclosure!,
+    confirm: { label: 'Send', toolName: 't', params: {} } }));
+  const preview = doc.querySelector<HTMLElement>('.mcpui-detail-preview');
+  expect(preview?.textContent).toBe(body);
+  expect(preview?.style.overflowY).toBe('auto');
+  expect(preview?.querySelector('line')).toBeNull();
 });

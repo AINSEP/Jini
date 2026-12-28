@@ -109,7 +109,8 @@ export interface CommandSurfaceHost<Ctx = undefined> {
   /** The registry snapshot supplies commands to every caller. App bindings validate examples before advertising tools.
    * Commands do not need an example to be advertised. */
   readonly commands: readonly SurfaceCommand[] | LiveCommands;
-  /** Optional ranking adapter. The registry supplies the command contract, including for members.
+  /** Optional ranking adapter. The registry supplies the command contract.
+   * The same contract applies to members.
    * Member IDs can appear in search results; only this explicit lookup can identify them as members. */
   readonly catalog?: ToolCatalogBinding & {
     readonly describeMember?: (required: { id: string; context: Ctx }) => CatalogRead<CommandCatalogMember>;

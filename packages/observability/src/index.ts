@@ -23,6 +23,8 @@ export type { ObservabilitySelfTestCheck, ObservabilitySelfTestResult } from './
 export type { TrackerOptions, TrackerProviders } from "./tracker-types.js";
 export { createNoopTracker } from "./tracker-noop.js";
 export * from './renderer-fault.js';
+export { createJsonConsoleLogger, formatJsonLogRecord } from '@jini-ai/core/primitives';
+export { createForwardingIncidentReporter, createLocalIncidentReporter } from './incident-reporters.js';
 
 export { redactedError, type ErrorRedactionOptions } from "./redacted-error.js";
 export { safeErrorSummary, type SafeErrorSummary, type SafeErrorSummaryOptions } from "./safe-error-summary.js";

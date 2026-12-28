@@ -7,6 +7,8 @@ export interface FormContext {
   readonly translate: SchemaTranslate;
   readonly bindings?: SchemaBindingPort | undefined;
   readonly schemaFor?: SchemaForNode | undefined;
+  /** Also offer the edits only a raw JSON editor would: unnamed keys, and unsetting any optional value. */
+  readonly allEdits?: boolean | undefined;
   /** Built-in problems and the host's, already de-duplicated. */
   readonly problems: readonly (SchemaProblem & { readonly source: 'schema' | 'host' })[];
 }

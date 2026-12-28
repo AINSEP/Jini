@@ -91,6 +91,8 @@ These rules are safe defaults for implementers and reviewers.
 
 ### Content Extraction
 
+For reusable public questions and answers, use the [answer content model](references/answer-content-model.md) and its [JSON Schema](references/answer-content-model.schema.json).
+
 - Put a direct answer or summary near the top of explainers, docs, FAQs, and knowledge-base pages.
 - Use short, focused paragraphs, descriptive headings, lists, and tables where they improve extraction.
 - Cite authoritative sources for factual claims in public content when appropriate.

@@ -39,6 +39,7 @@ import type { SqliteSyncOpener } from '@jini-ai/core/contracts/storage';
  */
 import type { Server } from 'node:http';
 import { bindQueueRetention, type QueueRetentionConfig } from './queue-retention.js';
+import type { ApprovalCardPorts, ApprovalCardsAdapter, BoundApprovalCards } from './approval-cards-port.js';
 
 import express, { type Express } from 'express';
 import type { DetectedAgent } from '@jini-ai/agent-runtime';
@@ -167,6 +168,12 @@ export interface CreateLocalNodeDaemonConfig<
    * One still going after that is recorded as failed and resumable. Defaults to 4000ms.
    */
   runStopTimeoutMs?: number;
+  /**
+   * Delete and payment approval cards, from `createApprovalCards` in
+   * `@jini-ai/server/approval-cards`. Without it (or ports in `agentExecutor`) nothing can show a
+   * card, and a run whose CLI could delete unasked is refused. Ports in `agentExecutor` win.
+   */
+  approvalCards?: ApprovalCardsAdapter;
   /** Snapshotted per daemon; defaults to `process.env`. The caller's object is never mutated. */
   env?: NodeJS.ProcessEnv;
   /** Bind the preset and custom run handlers to the same owned runtime and explicit policies. */
@@ -273,6 +280,8 @@ export interface LocalNodeDaemon {
   stop(): Promise<void>;
   /** Every feature actually composed, with why and what it grants. */
   readonly activeFeatures: readonly string[];
+  /** Present with `approvalCards`. A host that drives its own `createAgentExecutor` spreads these into it. */
+  readonly approvalPorts?: ApprovalCardPorts;
 }
 
 type LocalPresetConfig = CreateLocalNodeDaemonConfig<readonly AnyPack[], string>;
@@ -371,8 +380,9 @@ function composeLocalDaemonKernel(config: LocalPresetConfig, context: {
  
   isShuttingDown: () => boolean;
   requestShutdown: () => void;
+  cards: BoundApprovalCards | undefined;
 }): ReturnType<typeof composeJiniKernel> {
-  const { app, adapter, host, env, resolvedPortRef, isShuttingDown, requestShutdown } = context;
+  const { app, adapter, host, env, resolvedPortRef, isShuttingDown, requestShutdown, cards } = context;
   return composeJiniKernel({
     app, adapter, resolvedPortRef,
     storage: { kind: 'sqlite', dataDir: config.dataDir, open: config.open },
@@ -380,7 +390,7 @@ function composeLocalDaemonKernel(config: LocalPresetConfig, context: {
     ...localKernelOptions({ config }),
     security: localSecurity({ config, host }),
     env,
-    ...(config.agentExecutor ? { agentExecutor: config.agentExecutor } : {}),
+    ...(cards || config.agentExecutor ? { agentExecutor: { ...cards?.ports, ...config.agentExecutor } } : {}),
     featureOptions: localFeatureOptions({ config, host,
       isShuttingDown,
       requestShutdown,
@@ -395,6 +405,7 @@ function composeLocalDaemonKernel(config: LocalPresetConfig, context: {
       if (base.sqliteDurability && localSecurity({ config, host }).mode === 'jini-local') {
         mountRoutes({ app: mountedApp, routes: sqliteDurabilityRoutes(base.sqliteDurability) });
       }
+      if (cards) mountRoutes({ app: mountedApp, routes: cards.routes({ host: presetRouteHost({ context: adapter, parserLimitBytes: PRESET_JSON_PARSER_LIMIT_BYTES }) }) });
       for (const registerExtension of config.httpExtensions ?? []) {
         registerExtension(mountedApp, { adapter, routeHost: presetRouteHost({ context: adapter, parserLimitBytes: PRESET_JSON_PARSER_LIMIT_BYTES }), lifecycle: base.lifecycle, dataDir: config.dataDir });
       }
@@ -515,6 +526,20 @@ async function teardownLocalDaemon(
   if (firstFailure) throw firstFailure.error;
 }
 
+function bindLocalApprovalCards(
+  { config, lifecycle }: { config: LocalPresetConfig; lifecycle: () => RunLifecycle },
+  _optional: Record<string, never> = {},
+): BoundApprovalCards | undefined {
+  return config.approvalCards?.bind({ lifecycle, clock: config.osPorts.clock });
+}
+
+function withApprovalPorts(
+  { daemon, cards }: { daemon: LocalNodeDaemon; cards: BoundApprovalCards | undefined },
+  _optional: Record<string, never> = {},
+): LocalNodeDaemon {
+  return cards ? { ...daemon, approvalPorts: cards.ports } : daemon;
+}
+
 /**
  * Boots a complete, runnable `@jini-ai/core` daemon process.
  *
@@ -579,12 +604,17 @@ export async function createLocalNodeDaemon(
   let server: Server;
 
   const app = createLocalDaemonApp(errors, config.testRunCorrelation);
+  // Cards are raised only by a running agent, by which time the kernel exists.
+  let composedLifecycle: RunLifecycle;
+  const cards = bindLocalApprovalCards({ config, lifecycle: () => composedLifecycle });
 
   const kernel = await composeLocalDaemonKernel(config, {
     app, adapter, host, env, resolvedPortRef,
     isShuttingDown: () => shuttingDown,
     requestShutdown: stop,
+    cards,
   });
+  composedLifecycle = kernel.base.lifecycle;
   app.use(createExpressErrorResponder({ reporter: errors.reporter }));
 
   function stop(): Promise<void> {
@@ -604,5 +634,5 @@ export async function createLocalNodeDaemon(
   });
   // A client can request shutdown while listener startup finishes registering discovery.
   if (!shuttingDown) retention?.start();
-  return daemon;
+  return withApprovalPorts({ daemon, cards });
 }

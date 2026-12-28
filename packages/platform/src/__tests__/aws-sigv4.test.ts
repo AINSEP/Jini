@@ -141,3 +141,32 @@ describe('encodeS3PathSegment', () => {
     expect(encodeS3PathSegment('a b+c')).toBe('a%20b%2Bc');
   });
 });
+
+it('matches the AWS SDK signer for a regional SES v2 send with temporary credentials', () => {
+  const body = Buffer.from(JSON.stringify({
+    Content: { Simple: { Subject: { Data: 'Receipt' }, Body: { Text: { Data: 'Example' } } } },
+    FromEmailAddress: 'sender@example.com',
+    Destination: { ToAddresses: ['recipient@example.com'] },
+  }));
+  const headers = { host: 'email.eu-west-1.amazonaws.com', 'content-type': 'application/json' };
+  const result = signSigV4(baseInput({
+    method: 'POST',
+    path: '/v2/email/outbound-emails',
+    service: 'ses',
+    region: 'eu-west-1',
+    headers,
+    credentials: { ...CREDENTIALS, sessionToken: 'fixture-token' },
+    body,
+  }));
+
+  expect(headers).toMatchObject({
+    'x-amz-security-token': 'fixture-token',
+    'x-amz-date': '20260115T123456Z',
+    'x-amz-content-sha256': 'b2329788a5b3017c94e6f91d497b23a6a1be34bb846713a5dea4992bea950de3',
+  });
+  expect(result.authorization).toBe(
+    'AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20260115/eu-west-1/ses/aws4_request, ' +
+    'SignedHeaders=content-type;host;x-amz-content-sha256;x-amz-date;x-amz-security-token, ' +
+    'Signature=b5ec577db0b40d0887f65460d6c66320e5b4f9e73c993b880940c82d752b4e06',
+  );
+});

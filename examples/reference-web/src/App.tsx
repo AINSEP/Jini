@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { ChatMessage } from '@jini-ai/chat/core';
 import { ChatPane } from '@jini-ai/chat/react';
+import { registerApprovalCardRenderer } from './approval-cards.js';
 import { PLAYGROUND_DAEMON_CHAT_PANE_PROPS } from './daemon-chat-pane-props.js';
 import { createDaemonChatTransport } from './daemon-transport.js';
 import { getDesktopBridge } from './desktop-bridge.js';
@@ -55,6 +56,7 @@ const INITIAL_MESSAGES: ChatMessage[] = [
 ];
 
 const PLAYGROUND_CHAT_TRANSPORT = createDaemonChatTransport();
+registerApprovalCardRenderer();
 
 function shellName(): string {
   return new URLSearchParams(window.location.search).get('shell') === 'desktop' ? 'Desktop' : 'Chrome';

@@ -21,11 +21,11 @@ Omit `table` when exactly one is loaded. Describe, query and export also accept 
 
 ## SQL and downloadable results
 
-Recipes use Arquero by default. With the optional `better-sqlite3` peer available to the connector process, pass `sql` instead of `steps` to query the selected worksheet as the table `sheet`. Quote column names returned by `spreadsheet_describe`. The adapter accepts one read-only statement and returns up to 100 rows per page with a truncation flag and `nextOffset`. Use a stable `ORDER BY` for SQL paging. It uses an isolated, in-memory SQLite database.
+Recipes use Arquero by default. With the selected SQL engine's optional peer available to the connector process, pass `sql` instead of `steps` to query the selected worksheet as the table `sheet`. Quote column names returned by `spreadsheet_describe`. The adapter accepts one read-only statement and returns up to 100 rows per page with a truncation flag and `nextOffset`. Use a stable `ORDER BY` for SQL paging. The connector's default SQL adapter uses an isolated, in-memory SQLite database with the `better-sqlite3` peer.
 
 To download a complete SQL result, pass the same `sql` to `spreadsheet_export` with `format: "csv"` and an optional `fileName`. Exports reject partial results and enforce the 1,000,000-row and 100 MiB output limits. The plugin page downloads returned CSV content.
 
-For host composition, `@jini-ai/agent-plugins/spreadsheets/analysis` exports the `SheetAnalysis` type and the default Arquero implementation. Import `createSqliteAnalysis` from `@jini-ai/agent-plugins/spreadsheets/sqlite` to supply an optional SQL adapter. For an installed MCP copy, make the native peer resolvable from the connector's server file.
+For host composition, `@jini-ai/agent-plugins/spreadsheets/analysis` exports the `TableQueryEngine` type, its compatibility alias `SheetAnalysis`, and the default Arquero implementation. The host can inject an optional `TableQueryEngine<string>` for SQL via `createSpreadsheetEngine({ sqlAnalysis })`. SQL adapters must enforce read-only queries, cancellation, and bounded results. Import `createSqliteAnalysis` from `@jini-ai/agent-plugins/spreadsheets/sqlite` to supply an optional SQL adapter. For an installed MCP copy, make the native peer resolvable from the connector's server file.
 
 ## Recipe examples
 
@@ -51,3 +51,11 @@ The authenticated generic plugin page route serves the manifest's HTML fragment 
 From the repository root, run `corepack pnpm --filter @jini-ai/agent-plugins build` before launching the server or packing the plugin. The build emits a portable server for installation outside the package's dependency tree. After changing published plugin files, regenerate the catalog with `corepack pnpm --filter @jini-ai/plugin-catalog generate`.
 
 The table and recipe modules are adapted from the Apache-2.0 [Open-Marketing reference](https://github.com/AINSEP/Open-Marketing/pull/52) at commit `5b520b6b2dc5ebda964570d70cb6c9562b941a5f`.
+
+To opt into DuckDB for SQL, install the optional `@duckdb/node-api@1.4.5-r.1`
+peer where the connector can resolve it and set `SPREADSHEET_SQL_ENGINE=duckdb`
+in the connector environment. A composed host can instead use
+`createDuckDbAnalysis` from `@jini-ai/agent-plugins/spreadsheets/duckdb` as
+`sqlAnalysis`. Recipe queries continue to use Arquero. DuckDB accepts one
+read-only query and runs it in a memory-only worker with external access and
+extension loading disabled.

@@ -5,8 +5,8 @@ import { describeTable } from "./describe.js";
 import { loadTable, type LoadedTable } from "./loaded-table.js";
 import { frameOf, type RowBudget } from "./frame.js";
 import { rankColumns } from "./signals.js";
-import type { SheetAnalysis } from "./ports.js";
-export type { SheetAnalysis, SheetResult, SheetRow, SheetTable, SheetValue } from "./ports.js";
+import type { TableQueryEngine } from "./ports.js";
+export type { SheetAnalysis, SheetResult, SheetRow, SheetTable, SheetValue, TableQueryEngine } from "./ports.js";
 import { recipeFrame, runQuery } from "./query.js";
 import type { Limits, Result } from "./types.js";
 import { defaultLimits, fail } from "./types.js";
@@ -26,16 +26,17 @@ function pick(required: { tables: Map<string, LoadedTable>; table?: string | und
 type Recipe = Pick<Parameters<typeof runQuery>[0], "steps" | "budget" | "tables" | "maxRows" | "maxColumns" | "offset">;
 
 export function createArqueroAnalysis() {
-  return { query: ({ table, query, limit, signal }) => {
+  return { query: ({ table, query, limit, offset, signal }) => {
     signal.throwIfAborted();
-    return runQuery({ table, ...query, resultRows: limit });
-  } } satisfies SheetAnalysis<Recipe>;
+    // Prefer the port's pagination argument and preserve recipes that included an offset.
+    return runQuery({ table, ...query, resultRows: limit, ...(offset === undefined ? {} : { offset }) });
+  } } satisfies TableQueryEngine<Recipe>;
 }
 
 type AttachmentInput = { name: string; bytes: Buffer; fileName: string; sheet?: string | undefined };
 type Selection = { table?: string | undefined; source?: LoadedTable };
 
-export function createSpreadsheetEngine(required: { limits?: Partial<Limits>; sqlAnalysis?: SheetAnalysis<string> }) {
+export function createSpreadsheetEngine(required: { limits?: Partial<Limits>; sqlAnalysis?: TableQueryEngine<string> }) {
   const limits: Limits = { ...defaultLimits, ...required.limits };
   const tables = new Map<string, LoadedTable>();
   const analysis = createArqueroAnalysis();
@@ -71,7 +72,8 @@ export function createSpreadsheetEngine(required: { limits?: Partial<Limits>; sq
       const loaded = select(selection);
       if (!loaded.ok) return loaded;
       const result = analysis.query({ table: frameOf({ loaded: loaded.value }), limit: resultRows, signal,
-        query: { steps, tables, maxRows: limits.maxRows, maxColumns: limits.maxColumns, ...(offset === undefined ? {} : { offset }), ...(budget ? { budget } : {}) } });
+        ...(offset === undefined ? {} : { offset }),
+        query: { steps, tables, maxRows: limits.maxRows, maxColumns: limits.maxColumns, ...(budget ? { budget } : {}) } });
       return result.ok ? { ok: true as const, value: { table: loaded.value.name, ...result.value } } : result;
     },
     exportFrame({ steps, signal, ...selection }: Selection & { steps: unknown; signal?: AbortSignal }) {

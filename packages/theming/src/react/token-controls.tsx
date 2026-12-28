@@ -1,10 +1,11 @@
 import { useId, useState } from 'react';
 import type { AppearancePatch, AppearanceState } from '../appearance.js';
-import { themeTokens } from '../contract.js';
+import type { ThemeToken } from '../contract.js';
 import type { Scheme } from '../manifest.js';
 import type { ResolvedAppearanceCopy } from './copy.js';
 
-export function TokenControls({ state, scheme, copy, set }: {
+export function TokenControls({ state, scheme, copy, set, tokens }: {
+  tokens: readonly ThemeToken[];
   state: AppearanceState; scheme: Scheme; copy: ResolvedAppearanceCopy; set: (patch: AppearancePatch) => void;
 }) {
   const [mode, chooseMode] = useState(scheme);
@@ -16,7 +17,7 @@ export function TokenControls({ state, scheme, copy, set }: {
   const name = token.trim();
   const saved = layer?.[mode]?.[name];
   const value = draft ?? saved ?? '';
-  const names = new Set([...themeTokens.map(({ name }) => name), ...Object.keys(layer?.[mode] ?? {})]);
+  const names = new Set([...tokens.map(({ name }) => name), ...Object.keys(layer?.[mode] ?? {})]);
 
   function submit(value: string | null) {
     set({ themeId, mode, tokens: { [name]: value } });

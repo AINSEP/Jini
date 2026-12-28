@@ -59,7 +59,7 @@ import { createActivationModule } from "./activation.js";
 import { createBundledDigestsModule } from "./bundled-digests.js";
 import { createBundledSourceArchiveModule } from "./bundled-source-archive.js";
 import type { PackAgentPluginDirectoryOptional } from "./bundled-source-archive.js";
-import { createInstallModule } from "./install.js";
+import { createInstallModule, type AgentPluginBatchInstall } from "./install.js";
 import { pruneSupersededBundledRevisions, type ShippedRevision } from "./prune-superseded-bundled.js";
 import { openSeedRecords } from "./seed-record.js";
 import type {  RetiredAgentPluginOutcome } from "./retire-bundled.js";
@@ -220,7 +220,7 @@ async function seedDirectories({ ports, required, pluginDirNames, records, encod
   const { layout, workspaceId, sourceRoot } = required;
   try {
     const workspaceRoot = layout.forWorkspace({ workspaceId }).root;
-    return await createInstallModule(ports).withSeedInstall(workspaceRoot, async install => {
+    return await createInstallModule(ports).withInstallBatch(workspaceRoot, async install => {
       const outcomes: SeededAgentPluginOutcome[] = [];
       for (const dirName of pluginDirNames) {
         const heldReason = optional.heldPluginIds?.get(dirName);
@@ -237,7 +237,7 @@ async function seedDirectories({ ports, required, pluginDirNames, records, encod
   }
 }
 
-type SeedInstall = Parameters<Parameters<ReturnType<typeof createInstallModule>["withSeedInstall"]>[1]>[0];
+type SeedInstall = AgentPluginBatchInstall;
 
 /** Prunes only once the ledger names this boot's digests, so the copy kept is the one the read side
  *  selects. */
@@ -372,7 +372,7 @@ async function packAndInstall({ ports, args, packing, install }: {
     archiveReader: packed.archiveReader ?? createBundledSourceArchiveModule(ports).createBundledSourceArchiveReader(),
     layout: args.layout,
     workspaceId: args.workspaceId,
-  });
+  }, { pruneSupersededRevisions: false });
 }
 
 /** Safe, fixed boot-log copy per install error code. `AgentPluginInstallError.message` is written for
@@ -382,6 +382,7 @@ const SAFE_INSTALL_FAILURE_COPY: Record<AgentPluginInstallErrorCode, string> = {
   PLUGIN_ID_CONFLICT: "The plugin id is already installed from different contents.",
   ARCHIVE_TOO_LARGE: "The plugin archive is too large.",
   DIGEST_MISMATCH: "The plugin archive does not match its expected digest.",
+  SIGNED_RELEASE_REFUSED: "The plugin release could not be verified.",
   TOO_MANY_ENTRIES: "The plugin archive has too many entries.",
   UNSAFE_ENTRY_PATH: "The plugin archive has an unsafe entry path.",
   SYMLINK_ENTRY_REJECTED: "The plugin archive contains a symbolic link.",

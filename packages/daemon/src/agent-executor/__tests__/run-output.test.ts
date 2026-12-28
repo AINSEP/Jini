@@ -53,6 +53,7 @@ describe('observeRunOutput settle', () => {
     { chunk: '', reason: 'no_output' },
     { chunk: 'error: no output produced.\n', reason: 'no_output' },
     { chunk: 'error: no output produced: headless worker exited\n', reason: 'no_output' },
+    { chunk: 'error: no output produced: the tool required a permission and headless mode auto-denied it\n', reason: 'permission_denied' },
     { chunk: 'error: no output produced.\nfatal: headless call was auto-denied\n', reason: 'permission_denied' },
     { chunk: 'fatal: headless call was auto-denied\n', reason: 'permission_denied' },
   ])('emits a structured reply failure for $reason with input "$chunk"', async ({ chunk, reason }) => {

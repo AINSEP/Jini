@@ -32,6 +32,8 @@ const accessModes = z.object({
   localAgentsEnabled: z.boolean().default(false),
   rejectDuplicateHeaders: z.boolean().default(false),
   strictBearer: z.boolean().default(false),
+  requireLoopbackPeer: z.boolean().default(false),
+  caseInsensitiveAuthority: z.boolean().default(false),
 });
 type AccessModes = z.output<typeof accessModes>;
 
@@ -43,6 +45,16 @@ export interface LocalAccessSecretStore {
   cookie(required: { origin: string }): string;
   /** Serialize an expired cookie using the same scope as cookie(). */
   clearCookie?(required: { origin: string }): string;
+}
+
+/** A path the host names: a string matches itself and everything below it (`/internal` matches
+ * `/internal/x`, not `/internals`); a RegExp is searched in the application path, so anchor it. */
+export type LocalAccessPathRule = string | RegExp;
+
+/** A route the host names. Without `methods` the rule covers every method. */
+export interface LocalAccessRouteRule {
+  readonly methods?: readonly string[];
+  readonly path: LocalAccessPathRule;
 }
 
 export interface LocalAccessPolicy {
@@ -69,8 +81,24 @@ export interface LocalAccessPolicy {
   readonly rejectDuplicateHeaders?: boolean;
   /** Require a case-sensitive Bearer scheme, one ASCII space, and no surrounding whitespace. */
   readonly strictBearer?: boolean;
-  /** Gate JSON checks on request framing and optionally exempt exact application paths. */
-  readonly jsonBodyPolicy?: { readonly exemptPaths?: readonly string[] };
+  /** Gate JSON checks on request framing and optionally exempt exact application paths.
+   * Routes can also be exempted by prefix or pattern, or made to require JSON. */
+  readonly jsonBodyPolicy?: {
+    readonly exemptPaths?: readonly string[];
+    readonly exemptRoutes?: readonly LocalAccessRouteRule[];
+    /** State changes (POST, PUT, PATCH, DELETE) here need JSON even without a body. */
+    readonly requiredRoutes?: readonly LocalAccessRouteRule[];
+  };
+  /** Refuse every request whose transport peer is not a loopback address. */
+  readonly requireLoopbackPeer?: boolean;
+  /** Refuse any Origin header, the application's own included, on these paths (internal callbacks). */
+  readonly refuseOriginPaths?: readonly LocalAccessPathRule[];
+  /** Compare Host and Origin with the bound authority without regard to letter case. */
+  readonly caseInsensitiveAuthority?: boolean;
+  /** Routes a direct local caller reaches without a shell cookie or bearer, such as a sign-in
+   * exchange. Host, Origin, fetch metadata and JSON checks still apply. Upgrades and routes
+   * that require an MCP bearer are never exempt. */
+  readonly credentialExemptRoutes?: readonly LocalAccessRouteRule[];
   /** Override HTTP refusal status by reason. */
   readonly refusalStatuses?: Partial<Record<LocalAccessCode, number>>;
 }
@@ -97,6 +125,8 @@ const refusals = {
   ORIGIN_NULL: [403, 'Opaque Origin null is forbidden on local routes.'],
   ORIGIN_NULL_TOKEN_REQUIRED: [401, 'For Origin: null, send Authorization: Bearer <token> using the current launch token.'],
   ORIGIN_MISMATCH: [403, 'Origin must match the local application origin exactly.'],
+  ORIGIN_FORBIDDEN: [403, 'This route accepts no Origin header.'],
+  PEER_NOT_LOOPBACK: [403, 'Only connections from this computer are accepted.'],
   FETCH_SITE: [403, 'Sec-Fetch-Site must be same-origin or none.'],
   JSON_REQUIRED: [415, 'State changes on JSON routes require Content-Type application/json.'],
   BEARER_FORMAT: [401, 'Send Authorization with the case-sensitive Bearer scheme, one space, and the launch token.'],
@@ -131,7 +161,7 @@ const logger = createConsoleLogger({ prefix: '[@jini-ai/http-kit]' });
 
 /** Log a host callback's exception without its message. */
 export function logFailedCallback({ callback: source, error }: {
-  callback: 'admitOpaqueAsset' | 'credentialForRequest' | 'isUpload' | 'onLauncherRequest'; error: unknown;
+  callback: 'admitOpaqueAsset' | 'credentialForRequest' | 'isUpload' | 'onLauncherRequest' | 'refusalBody'; error: unknown;
 }): void {
   logger.error({ message: `local access callback failed (${source})` }, { error });
 }
@@ -196,11 +226,16 @@ function collectHeaders({ rawHeaders }: LocalAccessRequest): Headers {
   return headers;
 }
 
-function checkHost({ headers, url }: { headers: Headers; url: URL }): LocalAccessCode | undefined {
+/** The spelling compared with the bound authority or origin, which URL parsing already lowercased. */
+function authorityValue(value: string, caseInsensitive: boolean) {
+  return caseInsensitive ? value.toLowerCase() : value;
+}
+
+function checkHost({ headers, url, modes }: { headers: Headers; url: URL; modes: AccessModes }): LocalAccessCode | undefined {
   const hosts = headers.get('host');
   if (!hosts) return 'HOST_MISSING';
   if (hosts.length !== 1) return 'HOST_DUPLICATE';
-  if (hosts[0] !== url.host) return 'HOST_MISMATCH';
+  if (authorityValue(hosts[0]!, modes.caseInsensitiveAuthority) !== url.host) return 'HOST_MISMATCH';
   return undefined;
 }
 
@@ -218,12 +253,34 @@ function hasFramedBody(headers: Headers) {
   return length !== undefined && (length.length !== 1 || !/^0+(?![\s\S])/.test(length[0]!));
 }
 
+function matchesPath(rule: LocalAccessPathRule, path: string) {
+  // `search` ignores a global pattern's lastIndex, so a shared RegExp answers the same every time.
+  if (typeof rule !== 'string') return path.search(rule) !== -1;
+  return path === rule || path.startsWith(rule.endsWith('/') ? rule : rule + '/');
+}
+
+function matchesRoute(rules: readonly LocalAccessRouteRule[] | undefined, method: string, path: string) {
+  return rules?.some(rule => (rule.methods?.some(name => name.toUpperCase() === method.toUpperCase()) ?? true) &&
+    matchesPath(rule.path, path)) === true;
+}
+
+function requiresJsonAlways(jsonPolicy: NonNullable<LocalAccessPolicy['jsonBodyPolicy']>, method: string, path: string | undefined) {
+  return path !== undefined && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method) &&
+    matchesRoute(jsonPolicy.requiredRoutes, method, path);
+}
+
 function requiresJson(request: LocalAccessRequest, headers: Headers, policy: LocalAccessPolicy) {
   if (request.route === 'upload') return false;
-  if (!policy.jsonBodyPolicy) return !['GET', 'HEAD', 'OPTIONS'].includes(request.method.toUpperCase());
-  if (!hasFramedBody(headers)) return false;
+  const method = request.method.toUpperCase();
+  const jsonPolicy = policy.jsonBodyPolicy;
+  if (!jsonPolicy) return !['GET', 'HEAD', 'OPTIONS'].includes(method);
   const path = applicationPath(request);
-  return path === undefined || policy.jsonBodyPolicy.exemptPaths?.includes(path) !== true;
+  if (requiresJsonAlways(jsonPolicy, method, path)) return true;
+  if (!hasFramedBody(headers)) return false;
+  if (path === undefined) return true;
+  if (jsonPolicy.exemptPaths?.includes(path)) return false;
+  // A prefix or pattern must not exempt a target that a router could resolve elsewhere.
+  return hasDotSegment(path) || !matchesRoute(jsonPolicy.exemptRoutes, method, path);
 }
 
 function applicationPath(request: LocalAccessRequest) {
@@ -262,19 +319,41 @@ function matchesBearer(presented: string | null, secret: LocalAccessSecretStore)
   return !!presented && timingSafeTokenMatch({ presented, expected: secret.token() });
 }
 
+/**
+ * Whether a Cookie header carries this launch's shell cookie exactly once. For hosts that check the
+ * cookie outside `decideLocalAccess`, such as a lock screen. The name defaults to
+ * `local_access_` followed by the origin's port. False for a non-loopback origin.
+ */
+export function hasLocalAccessShellCookie(
+  { cookieHeader, origin, secret }: {
+    cookieHeader: string | undefined; origin: string; secret: Pick<LocalAccessSecretStore, 'token' | 'shellToken'>;
+  },
+  { shellCookieName }: { shellCookieName?: string } = {},
+): boolean {
+  const url = boundOrigin({ origin });
+  if (!url) return false;
+  const matches = shellCookieValues(cookieHeader ?? '', shellCookieName ?? defaultCookieName({ url }));
+  return matches.length === 1 && !verifyShellToken(matches[0], secret);
+}
+
+function shellCookieValues(cookies: string, name: string) {
+  const prefix = name + '=';
+  return cookies.split(';').map(pair => pair.trim()).filter(pair => pair.startsWith(prefix))
+    .map(pair => pair.slice(prefix.length));
+}
+
 function checkShellCookie({ cookies, url, modes, secret }: {
   cookies: string | undefined; url: URL; modes: AccessModes; secret: LocalAccessSecretStore;
 }): LocalAccessCode | undefined {
   if (cookies === undefined) return 'SECRET_INVALID';
-  const prefix = (modes.shellCookieName ?? defaultCookieName({ url })) + '=';
-  const matches = cookies.split(';').map(pair => pair.trim()).filter(pair => pair.startsWith(prefix));
+  const matches = shellCookieValues(cookies, modes.shellCookieName ?? defaultCookieName({ url }));
   const strict = modes.credential !== undefined || modes.rejectDuplicateHeaders;
   // Multiple values for the same session cookie are ambiguous across parsers.
   if (strict && matches.length > 1) return 'HEADER_DUPLICATE';
-  return verifyShellToken(matches[0]?.slice(prefix.length), secret);
+  return verifyShellToken(matches[0], secret);
 }
 
-function verifyShellToken(presented: string | undefined, secret: LocalAccessSecretStore): LocalAccessCode | undefined {
+function verifyShellToken(presented: string | undefined, secret: Pick<LocalAccessSecretStore, 'token' | 'shellToken'>): LocalAccessCode | undefined {
   const expected = secret.shellToken?.() ?? secret.token();
   return presented && timingSafeTokenMatch({ presented, expected }) ? undefined : 'SECRET_INVALID';
 }
@@ -292,7 +371,8 @@ function checkOrigin({ headers, origin, url, modes, policy }: {
   policy: LocalAccessPolicy;
 }): LocalAccessCode | undefined {
   if (origin !== 'null') {
-    return origin !== undefined && origin !== url.origin ? 'ORIGIN_MISMATCH' : undefined;
+    return origin !== undefined && authorityValue(origin, modes.caseInsensitiveAuthority) !== url.origin
+      ? 'ORIGIN_MISMATCH' : undefined;
   }
   if (modes.opaqueOrigin === 'refuse' || modes.credential === 'shell-cookie') return 'ORIGIN_NULL';
   const authorization = headers.get('authorization');
@@ -389,7 +469,10 @@ function checkRequestHeaders(
   policy: LocalAccessPolicy,
 ): LocalAccessOutcome {
   const headers = collectHeaders(request);
-  const host = checkHost({ headers, url });
+  if (modes.requireLoopbackPeer && !isLoopbackPeerAddress({ address: request.peerAddress })) {
+    return refuse({ code: 'PEER_NOT_LOOPBACK', policy });
+  }
+  const host = checkHost({ headers, url, modes });
   if (host) return refuse({ code: host, policy });
   // Raw values remain available here even when Node merges or discards duplicates.
   if (modes.rejectDuplicateHeaders && repeatsSecurityHeader(headers)) {
@@ -410,6 +493,7 @@ function checkBrowserRequest({ request, headers, url, modes, policy }: {
   modes: AccessModes; policy: LocalAccessPolicy;
 }): LocalAccessOutcome {
   const origin = headers.get('origin')?.join(',');
+  if (origin !== undefined && refusesOrigin(request, policy)) return refuse({ code: 'ORIGIN_FORBIDDEN', policy });
   const opaque = origin === 'null';
   const fetchAllowed = allowsFetchSite({ headers, opaque });
   const directLocal = isDirectLocalRequest(request, headers);
@@ -420,6 +504,18 @@ function checkBrowserRequest({ request, headers, url, modes, policy }: {
   const originRefusal = checkOrigin({ headers, origin, url, modes, policy });
   if (originRefusal) return refuse({ code: originRefusal, policy });
   return checkRouteAccess({ request, headers, url, policy, opaque, modes, fetchAllowed, directLocal });
+}
+
+function refusesOrigin(request: LocalAccessRequest, policy: LocalAccessPolicy) {
+  // Match the raw target even when it is unusual: an unmatched spelling must not slip past a refusal.
+  const path = (request.basePath ?? '') + (request.path ?? '');
+  return policy.refuseOriginPaths?.some(rule => matchesPath(rule, path)) === true;
+}
+
+function isCredentialExempt(request: LocalAccessRequest, modes: AccessModes, policy: LocalAccessPolicy) {
+  if (request.upgrade || modes.credential === 'mcp-bearer') return false;
+  const path = applicationPath(request);
+  return path !== undefined && !hasDotSegment(path) && matchesRoute(policy.credentialExemptRoutes, request.method, path);
 }
 
 function hasLauncherHeader(headers: Headers, modes: AccessModes) {
@@ -449,7 +545,8 @@ function checkRouteAccess({ request, headers, url, policy, opaque, modes, fetchA
     return refuse({ code: 'FETCH_SITE', policy });
   }
   if (requiresJson(request, headers, policy) && !isJson({ headers })) return refuse({ code: 'JSON_REQUIRED', policy });
-  return finishRouteAccess({ headers, url, policy, opaque, modes, publicPage, directLocal });
+  const exempt = isCredentialExempt(request, modes, policy);
+  return finishRouteAccess({ headers, url, policy, opaque, modes, publicPage, exempt, directLocal });
 }
 
 function allowsExternalPage(headers: Headers, modes: AccessModes, publicPage: boolean) {
@@ -457,15 +554,15 @@ function allowsExternalPage(headers: Headers, modes: AccessModes, publicPage: bo
   return publicPage && !hasLauncherHeader(headers, modes) && isExternalPageNavigation(headers);
 }
 
-function finishRouteAccess({ headers, url, policy, opaque, modes, publicPage, directLocal }: {
+function finishRouteAccess({ headers, url, policy, opaque, modes, publicPage, exempt, directLocal }: {
   headers: Headers; url: URL; policy: LocalAccessPolicy;
-  opaque: boolean; modes: AccessModes; publicPage: boolean; directLocal: boolean;
+  opaque: boolean; modes: AccessModes; publicPage: boolean; exempt: boolean; directLocal: boolean;
 }): LocalAccessOutcome {
   const launcher = checkLauncher(headers, modes, policy);
   if (launcher) return launcher;
   // Opaque requests already passed the bearer check, even in open mode.
   if (opaque) return { ok: true };
-  const anonymousRoute = publicPage || allowsAnonymousMode(modes);
+  const anonymousRoute = publicPage || exempt || allowsAnonymousMode(modes);
   if (anonymousRoute && directLocal) return { ok: true };
   const code = checkSecret({ headers, url, policy, modes });
   if (!code) return { ok: true };

@@ -44,8 +44,8 @@ test("card preserves exact argument values and injects branding", () => {
   const spec = buildFederatedCallConfirmSpec({ errorCode: "EXTERNAL_MCP", request: { ...request, arguments: { name: "Ada", sql: "a\nb", payload: { z: 1 }, count: 2, nil: null }, writeShapedInputs: ["sql"] }, messages: defaultFederationMessages }, { offers: { offerChat: true, offerAlways: true } });
   assert.deepEqual(spec.details, [
     { label: "Service", value: "Service" }, { label: "Tool", value: "send" },
-    { label: "name", value: "Ada" }, { label: "sql", value: "a\nb", format: "code" },
-    { label: "payload", value: '{\n  "z": 1\n}', format: "code" }, { label: "count", value: "2" }, { label: "nil", value: "null" },
+    { label: "Name", value: "Ada" }, { label: "SQL", value: "a\nb", format: "code" },
+    { label: "Payload", value: '{\n  "z": 1\n}', format: "code" }, { label: "Count", value: "2" }, { label: "Nil", value: "null" },
   ]);
   assert.equal(spec.warning, "This can change things in Service. Its input sql looks like it can change data, so the host asks every time.");
   assert.equal(spec.alternatives, undefined);
@@ -55,7 +55,7 @@ test("card preserves exact argument values and injects branding", () => {
 test("card formatting keeps long plain text open, destructive wording and no-argument row", () => {
   const long = "a".repeat(61), inline = "b".repeat(60);
   const spec = buildFederatedCallConfirmSpec({ errorCode: "EXTERNAL_MCP", request: { ...request, arguments: { long, inline } }, messages: defaultFederationMessages });
-  assert.deepEqual(spec.details.slice(2), [{ label: "long", value: long }, { label: "inline", value: inline }]);
+  assert.deepEqual(spec.details.slice(2), [{ label: "Long", value: long }, { label: "Inline", value: inline }]);
   const destructive = buildFederatedCallConfirmSpec({ errorCode: "EXTERNAL_MCP", request: { ...request, arguments: {}, destructive: true }, messages: defaultFederationMessages }, { offers: { offerChat: true, offerAlways: true } });
   assert.equal(destructive.title, "Run send on Service?"); assert.equal(destructive.errorCode, "EXTERNAL_MCP");
   assert.equal(destructive.warning, "Service marks this tool as destructive: it can delete or overwrite data, and that may not be undoable.");
@@ -260,4 +260,12 @@ test("a fresh approval ignores a matching saved grant and offers no reuse", asyn
   assert.equal(h.specs.length, 2);
   assert.equal(h.specs[1]!.alternatives, undefined);
   assert.equal(h.notifications.length, 1);
+});
+
+test("argument rows take the schema title, else a readable name, never the raw one", () => {
+  const spec = buildFederatedCallConfirmSpec({ errorCode: "E", messages: defaultFederationMessages, request: { ...request,
+    arguments: { id: "p-1", post_id: "p-2", to: "a@example.org", meta: {} },
+    inputSchema: { type: "object", properties: { post_id: { title: "Article\u202e" }, to: { title: "Send copies" } } } } });
+  assert.deepEqual(spec.details.slice(2).map(({ label, value }) => [label, value]),
+    [["ID", "p-1"], ["Article", "p-2"], ["Send copies (To)", "a@example.org"], ["Meta", "{}"]]);
 });

@@ -94,6 +94,18 @@ describe('standalone plugin catalog', () => {
     expect(agent?.expectedDigests).toEqual(Object.fromEntries(pairs));
   });
 
+  it.each([
+    ['meta-description', 'skills/meta-description/SKILL.md'],
+    ['operations', 'skills/operations/references/support-handoff.md'],
+    ['operations', 'skills/staff-backend-changes/SKILL.md'],
+    ['operations', 'skills/staff-operations/SKILL.md'],
+    ['react', 'skills/seo-geo/references/answer-content-model.schema.json'],
+  ])('pins the published %s payload at %s', async (id, file) => {
+    const entry = entries.find(entry => entry.kind === 'agent' && entry.id === id);
+    const bytes = await readFile(path.join(packagesRoot, 'agent-plugins', id, file));
+    expect(entry?.expectedDigests?.[file]).toBe(`sha256-${createHash('sha256').update(bytes).digest('hex')}`);
+  });
+
   it('has no dependencies, executable exports or install hooks', async () => {
     const pkg = await readJson(path.join(root, 'package.json'));
     for (const key of ['dependencies', 'optionalDependencies', 'peerDependencies', 'devDependencies', 'bundledDependencies', 'bundleDependencies']) {

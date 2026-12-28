@@ -10,6 +10,8 @@
     }
   },
   "host_skills": [
-    "jini-observability-boundaries"
+    "jini-observability-boundaries",
+    "staff-backend-changes",
+    "staff-operations"
   ]
 }

@@ -45,7 +45,7 @@ test('a module path that escapes the plugin root is refused before import', asyn
 
 test('a non-.mjs module path is refused by the parser', async () => {
   expect(await loadOne({ [TOOLS_FILENAME]: toolsFile([declare({ module: 'tools/look.js' })]) })).toEqual({
-    refusals: [`agent tools from 'fixture-tools' were not loaded: ${TOOLS_FILENAME} is invalid: tool 'look' module must be a .mjs path inside the plugin`], registered: false });
+    refusals: [`agent tools from 'fixture-tools' were not loaded: ${TOOLS_FILENAME} is invalid: tool 'look' module must be a .mjs or .tool.js path inside the plugin`], registered: false });
 });
 
 test('a local name declared twice refuses the whole file (duplicate id)', async () => {

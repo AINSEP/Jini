@@ -22,6 +22,14 @@ it('gives each kernel a separate state, shares it with its executor, and clears 
       bindAgentRuntime: ({ runtime }) => {
         const bound = createAgentRuntimeBindings({ runtime }) satisfies AgentRuntimePort;
         return { ...bound,
+          // This host shows no delete card and the test reads argv bytes, which the user's waiver would change.
+          // It runs as a CLI that cannot hold deletes; approval-cards.test.ts covers the refusal.
+          strategies: { ...bound.strategies, for: required => {
+            const strategies = bound.strategies.for(required);
+            if (!strategies.liveChatWire) return strategies;
+            const { nativeDeleteApproval: _held, ...liveChatWire } = strategies.liveChatWire;
+            return { ...strategies, liveChatWire };
+          } },
           // The runtime's own `bind` closes the definition over this kernel's state: that is how `hostFlag` reaches `buildArgs`.
           defs: { ...bound.defs, get: () => bound.defs.bind({ def: { ...def, buildArgs: (_required, { options } = {}) =>
             options?.capabilities?.hostFlag ? ['--host-flag'] : [] } }), ensureCapabilities: async () => {} },

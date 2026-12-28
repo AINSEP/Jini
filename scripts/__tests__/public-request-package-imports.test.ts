@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { expandManifest } from '../lib/exports-map.mjs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, it } from 'vitest';
@@ -26,7 +27,7 @@ interface Manifest {
 }
 
 function manifest({ pkg }: { pkg: string }): Manifest {
-  return JSON.parse(readFileSync(resolve(root, 'packages', pkg, 'package.json'), 'utf8'));
+  return expandManifest(JSON.parse(readFileSync(resolve(root, 'packages', pkg, 'package.json'), 'utf8')), resolve(root, 'packages', pkg));
 }
 
 /** Mixed imports remain executable if any binding is a value. */
