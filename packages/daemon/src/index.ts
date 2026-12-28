@@ -163,6 +163,7 @@ export * from './routines/wake-receiver.js';
 export * from './attachment-content.js';
 
 export type { StdoutJournalBlobPort } from './tool-result-diagnostics.js';
+export { sliceWholeChars, sliceWholeTail } from './tool-result-diagnostics.js';
 export * from './tool-access-lowering.js';
 
 export * from './run-tool-consent.js';
