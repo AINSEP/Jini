@@ -113,6 +113,10 @@ export interface ToolDescriptor {
   readonly sideEffects?: AgentToolSideEffect;
   /** Host-classified federated write with unverified spending behavior. */
   readonly scheduledSpendApproval?: true;
+  /** For a paying tool: when the executor's scheduled-payment card is answered for a call, that
+   * answer is the call's confirmation and no second card is shown. With no payment card (an attended
+   * run, or a spending cap paid it) `requiresConfirmation` and the handler's own card apply as usual. */
+  readonly spendApprovalConfirms?: true;
 }
 
 /**

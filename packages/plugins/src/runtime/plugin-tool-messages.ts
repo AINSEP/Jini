@@ -66,7 +66,10 @@ export function activationsUnreadableNote({ pluginId, enabled }: { pluginId: str
 export function activationsBusyNote({ pluginId, enabled, copy }: { pluginId: string; enabled: boolean; copy: PluginHostCopy }, _optional = {}): string { return `Nothing changed: another ${copy.productName} process was writing this workspace's Agent Plugin activation record at the same ` +
       `moment, so '${pluginId}' was NOT ${enabled ? "enabled" : "disabled"}. Tell the user nothing was ` +
       "changed and to try again in a moment; if it keeps happening, the server log names the lock file."; }
-export function installedNote(plugin: { name: string; version: string; enabled?: boolean }): string { return `Installed ${plugin.name} ${plugin.version}. It is ${plugin.enabled ? "ON" : "OFF"} in this workspace.`; }
+export function installedNote(plugin: { name: string; version: string; enabled?: boolean }, { pluginSetEnabledToolName }: { pluginSetEnabledToolName?: string | undefined } = {}): string {
+  const turnOn = !plugin.enabled && pluginSetEnabledToolName ? ` Call ${pluginSetEnabledToolName} to turn it on.` : "";
+  return `Installed ${plugin.name} ${plugin.version}. It is ${plugin.enabled ? "ON" : "OFF"} in this workspace.${turnOn}`;
+}
 export const localInstallDisabledNote = ({ copy }: { copy: PluginHostCopy }): string => `Nothing was installed: local plugin installs are off on this server. The owner has to start ${copy.productName} with ${copy.localInstallEnv}=1 first.`;
 export const retryInstallHint = " Call plugins_install again to install what is there now.";
 /** The host-bound set-enabled/uninstall messages; product copy arrives through `copy`. @complexity O(1). */
@@ -83,5 +86,6 @@ export function createPluginToolMessages({ copy }: { copy: PluginHostCopy }, _op
 }
 /** The host-bound install messages; product copy arrives through `copy`. @complexity O(1). */
 export function createPluginInstallMessages({ copy }: { copy: PluginHostCopy }, _optional = {}) {
-  return { installedNote, localInstallDisabledNote: localInstallDisabledNote({ copy }), retryInstallHint };
+  return { installedNote: (plugin: Parameters<typeof installedNote>[0]) => installedNote(plugin, { pluginSetEnabledToolName: copy.pluginSetEnabledToolName }),
+    localInstallDisabledNote: localInstallDisabledNote({ copy }), retryInstallHint };
 }

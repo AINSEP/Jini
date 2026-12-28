@@ -214,16 +214,18 @@ function ConversationItemBody({ item, view, t, onRename }: {
       />
     );
   }
+  const title = item.title ?? t('Untitled');
   return (
     <button
       type="button"
       className="jini-conv-item-select"
       data-testid={`conversation-select-${item.id}`}
-      title={onRename ? t('Double-click to rename') : undefined}
+      // The row shows one ellipsized line, so the tooltip is where a long title is read in full.
+      title={onRename ? `${title}\n${t('Double-click to rename')}` : title}
       onClick={() => scheduleSelect(item.id)}
       onDoubleClick={onRename ? () => startRename(item.id) : undefined}
     >
-      <span className="jini-conv-item-title">{item.title ?? t('Untitled')}</span>
+      <span className="jini-conv-item-title">{title}</span>
       <span className="jini-conv-item-meta">
         {item.messageCount === undefined ? '' : `${item.messageCount} msg · `}
         {relativeTime(item.updatedAt, now)}

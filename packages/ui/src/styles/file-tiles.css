@@ -51,3 +51,12 @@
 .jini-file-tile__description {
   color: var(--jini-muted);
 }
+
+.jini-file-tile__preview {
+  display: block;
+  inline-size: 100%;
+  block-size: 4rem;
+  object-fit: cover;
+  border-radius: var(--jini-radius-sm);
+  background: var(--jini-surface);
+}

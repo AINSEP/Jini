@@ -64,6 +64,19 @@ describe('opening and listing', () => {
     await waitFor(() => expect(screen.getByTestId('conversation-select-found')).toHaveTextContent('Plannie API'));
   });
 
+  it.each([
+    { rename: true, expected: (title: string) => `${title}\nDouble-click to rename` },
+    { rename: false, expected: (title: string) => title },
+  ])('puts the full row title in the tooltip, with the rename hint only when renaming is offered: %j', async ({ rename, expected }) => {
+    const title = `A long conversation title ${'that the row cuts off '.repeat(8)}tail`;
+    const user = userEvent.setup();
+    render(<ConversationList conversations={[{ id: 'long', title }, { id: 'none', title: null }]} activeConversationId="long"
+      onSelect={vi.fn()} onCreate={vi.fn()} {...(rename ? { onRename: vi.fn() } : {})} />);
+    await openMenu(user);
+    expect(screen.getByTestId('conversation-select-long').getAttribute('title')).toBe(expected(title));
+    expect(screen.getByTestId('conversation-select-none').getAttribute('title')).toBe(expected('Untitled'));
+  });
+
   it('renders every conversation once open, and an untitled fallback', async () => {
     const { user } = setup();
     await openMenu(user);
@@ -445,14 +458,14 @@ describe('host-supported conversation actions', () => {
     expect(screen.queryByRole('menuitem', { name: 'Delete conversation' })).toBeNull();
     const row = screen.getByTestId('conversation-select-c2');
     if (rename) {
-      expect(row).toHaveAttribute('title', 'Double-click to rename');
+      expect(row).toHaveAttribute('title', 'Hawke Media design system\nDouble-click to rename');
       screen.getByTestId('conversation-rename-button-c2').focus();
       await user.keyboard('{Enter}');
       await user.clear(screen.getByTestId('conversation-rename-c2'));
       await user.type(screen.getByTestId('conversation-rename-c2'), 'Renamed{Enter}');
       expect(onRename).toHaveBeenCalledWith('c2', 'Renamed');
     } else {
-      expect(row).not.toHaveAttribute('title');
+      expect(row).toHaveAttribute('title', 'Hawke Media design system');
       fireEvent.doubleClick(row);
       expect(screen.queryByTestId('conversation-rename-c2')).not.toBeInTheDocument();
       expect(onRename).not.toHaveBeenCalled();

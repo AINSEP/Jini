@@ -14,4 +14,6 @@ export interface PluginHostCopy {
   readonly localInstallEnv: string;
   /** The host tool the model calls to list site plugins (the catalogs and messages point the model at it). */
   readonly pluginListToolName: string;
+  /** The host tool that turns a plugin on. Omit when the host has none. */
+  readonly pluginSetEnabledToolName?: string | undefined;
 }

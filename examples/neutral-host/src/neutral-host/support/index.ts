@@ -8,3 +8,5 @@ export * from './memory-ports.ts';
 export * from './dispatcher.ts';
 export * from './host.ts';
 export * from './plugins.ts';
+export * from './studio-vault.ts';
+export * from './studio-mcp.ts';
