@@ -5,7 +5,7 @@ import { ToolCard } from '../ToolCard.js';
 function expandResult(content: string) {
   const view = render(
     <ToolCard use={{ kind: 'tool_use', id: 'call', name: 'list_records', input: {} }}
-      result={{ kind: 'tool_result', toolUseId: 'call', content }} runStreaming={false} runSucceeded />,
+      result={{ kind: 'tool_result', toolUseId: 'call', content, isError: false }} runStreaming={false} runSucceeded />,
   );
   const panel = view.container.querySelector<HTMLButtonElement>('button[aria-expanded="false"]')!;
   fireEvent.click(panel);
@@ -65,6 +65,24 @@ describe('tool result table', () => {
     expect(link.getAttribute('href')).toBe('/downloads/report.pdf');
     expect(link.getAttribute('download')).toBe('Report.pdf');
     expect(view.getAllByRole('link')).toHaveLength(1);
+  });
+
+  it('links published document files using their existing export metadata', () => {
+    const view = expandResult(JSON.stringify({ revision: 2, files: [
+      { libraryId: 'file-id', reference: 'LIB:file-id', name: 'Draft.docx', path: '/downloads/draft.docx' },
+      { name: 'Local.pdf', path: '/private/local.pdf' },
+    ] }));
+    const link = view.getByRole('link', { name: 'Draft.docx' });
+    expect(link.getAttribute('href')).toBe('/downloads/draft.docx');
+    expect(link.getAttribute('download')).toBe('Draft.docx');
+    expect(view.getAllByRole('link')).toHaveLength(1);
+  });
+
+  it('links a single published export', () => {
+    const view = expandResult(JSON.stringify({
+      libraryId: 'file-id', reference: 'LIB:file-id', name: 'Deck.pdf', path: '/downloads/deck.pdf', revision: 3,
+    }));
+    expect(view.getByRole('link', { name: 'Deck.pdf' }).getAttribute('href')).toBe('/downloads/deck.pdf');
   });
 
   it('keeps nested output readable as JSON', () => {
