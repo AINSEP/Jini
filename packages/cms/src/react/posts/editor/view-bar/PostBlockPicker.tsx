@@ -6,7 +6,9 @@ import { isPlausibleMediaRefId } from "../../../../widgets/markers/media-referen
 export interface PostBlockPickerProps {
   patterns?: readonly { id: string; label: string; blocks: readonly JsonObject[] }[];
   pickMedia: () => Promise<{ id: string; alt?: string } | null>;
-  /** Insert as one edit after validating all blocks with the live editor schema. */
+  /** Supply the mounted editor's ProseMirror schema. */
+  schema: { nodeFromJSON(json: JsonObject): { check(): void } };
+  /** Insert all blocks as a single edit. */
   insertBlocks: (blocks: JsonObject[]) => boolean;
   t: Translate;
 }
@@ -22,7 +24,7 @@ const DEFAULT_PATTERNS: NonNullable<PostBlockPickerProps["patterns"]> = [
 ];
 
 /** Uses the same document nodes as the site renderer and existing media reference resolver. */
-export function PostBlockPicker({ patterns = DEFAULT_PATTERNS, pickMedia, insertBlocks, t }: PostBlockPickerProps) {
+export function PostBlockPicker({ patterns = DEFAULT_PATTERNS, pickMedia, schema, insertBlocks, t }: PostBlockPickerProps) {
   const [picking, setPicking] = useState(false);
   const [failed, setFailed] = useState(false);
 
@@ -30,7 +32,10 @@ export function PostBlockPicker({ patterns = DEFAULT_PATTERNS, pickMedia, insert
     setFailed(false);
     try {
       // A saved pattern is a template: later editor changes must not mutate its source.
-      setFailed(!insertBlocks(structuredClone([...blocks])));
+      const copy = structuredClone([...blocks]);
+      // Check the complete fragment against the live schema before dispatching an edit.
+      schema.nodeFromJSON({ type: "doc", content: copy }).check();
+      setFailed(!insertBlocks(copy));
     } catch {
       setFailed(true);
     }
