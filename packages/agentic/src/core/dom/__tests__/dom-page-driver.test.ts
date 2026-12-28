@@ -923,6 +923,23 @@ describe('click', () => {
     expect(clicked).toHaveBeenCalledOnce();
   });
 
+  it('briefly outlines agent clicks and restores the original outline', async () => {
+    const button = root.querySelector('[data-agent-element="save-button"]') as HTMLButtonElement;
+    button.style.outline = '1px solid black';
+    button.click();
+    expect(button.style.outline).toBe('1px solid black');
+
+    vi.useFakeTimers();
+    try {
+      await makeDriver().click({ handle: 'save-button' });
+      expect(button.style.outline).toBe('3px solid rgb(225, 29, 72)');
+      await vi.advanceTimersByTimeAsync(1200);
+      expect(button.style.outline).toBe('1px solid black');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('refuses a target with nothing clickable in it', async () => {
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     svg.setAttribute('data-agent-element', 'chart-svg');
