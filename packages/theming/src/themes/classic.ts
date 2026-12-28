@@ -93,7 +93,7 @@ const css = `:root {
 `;
 
 const preview = {
-  light: { bg: '#ffffff', surface: '#f5f6f8', text: '#1e2330', accent: '#a5583a', border: '#e3e3e3' },,
+  light: { bg: '#ffffff', surface: '#f5f6f8', text: '#1e2330', accent: '#a5583a', border: '#e3e3e3' },
   dark: { bg: '#171717', surface: '#232323', text: '#f2f3f5', accent: '#a8613f', border: '#333333' },
 };
 

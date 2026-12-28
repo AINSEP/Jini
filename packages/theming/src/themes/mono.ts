@@ -101,7 +101,7 @@ const css = `:root {
 `;
 
 const preview = {
-  light: { bg: '#ffffff', surface: '#ffffff', text: '#000000', accent: '#000000', border: '#dcdcdc' },,
+  light: { bg: '#ffffff', surface: '#ffffff', text: '#000000', accent: '#000000', border: '#dcdcdc' },
   dark: { bg: '#000000', surface: '#000000', text: '#ffffff', accent: '#ffffff', border: '#2e2e2e' },
 };
 

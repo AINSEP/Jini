@@ -104,7 +104,7 @@ const css = `:root {
 `;
 
 const preview = {
-  light: { bg: '#e9e9e7', surface: '#ffffff', text: '#111111', accent: '#c6de4a', border: '#e0e0de' },,
+  light: { bg: '#e9e9e7', surface: '#ffffff', text: '#111111', accent: '#c6de4a', border: '#e0e0de' },
   dark: { bg: '#000000', surface: '#121212', text: '#d7d7d5', accent: '#c6de4a', border: '#222222' },
 };
 
