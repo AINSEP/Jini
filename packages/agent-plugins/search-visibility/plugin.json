@@ -10,7 +10,10 @@
       "provides": [
         "search-visibility"
       ],
-      "id": "jini/search-visibility"
+      "id": "jini/search-visibility",
+      "page": {
+        "html": "ui/citations.html"
+      }
     }
   }
 }
