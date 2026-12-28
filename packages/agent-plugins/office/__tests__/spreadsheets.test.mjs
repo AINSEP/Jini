@@ -66,17 +66,59 @@ test('routes the shared Office catalog to the spreadsheet editor with an opaque 
   window.close();
 });
 
+function enableGridLayout(window) {
+  Object.assign(window, {
+    ResizeObserver: class { observe() {} disconnect() {} },
+    matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
+  });
+  for (const size of ['clientWidth', 'clientHeight']) Object.defineProperty(window.HTMLElement.prototype, size, { value: 100 });
+}
+
+test('loads the packaged spreadsheet toolbar when the editor mounts a grid', async t => {
+  const { window } = new JSDOM('<main></main>');
+  enableGridLayout(window);
+  const names = ['window', 'document', 'MutationObserver'];
+  const before = names.map(name => Object.getOwnPropertyDescriptor(globalThis, name));
+  for (const name of names) Object.defineProperty(globalThis, name, { value: window[name], configurable: true });
+  let destroy;
+  t.after(() => {
+    destroy?.();
+    names.forEach((name, index) => before[index] ? Object.defineProperty(globalThis, name, before[index]) : delete globalThis[name]);
+    window.close();
+  });
+
+  const commands = [];
+  const adapter = createSpreadsheetPageAdapter({
+    bindings: { open: async () => ({ title: 'Budget', pending: 0, revision: 1, charts: [],
+      workbook: { format: 'xlsx', worksheets: [{ name: 'Data', cells: [], rows: 0, columns: 0 }] } }) },
+    loadGrid: async () => () => ({
+      selection: () => undefined,
+      editing: () => false,
+      run: command => commands.push(command),
+      dispose() {},
+    }),
+  });
+  const root = window.document.querySelector('main');
+  destroy = await adapter.mount({
+    root, route: { view: 'editor', params: { ref: 'book-1' } },
+    signal: new window.AbortController().signal, t: message => message, locale: 'en',
+  });
+  const toolbar = root.querySelector('[role="toolbar"][aria-label="Spreadsheet tools"]');
+  assert.ok(toolbar);
+  assert.equal(toolbar.querySelectorAll('button[tabindex="0"]').length, 1);
+  toolbar.querySelector('button[aria-label="Filter"]').click();
+  assert.deepEqual(commands, ['filter']);
+});
+
 /** One open workbook whose timers, grid and outside changes the test drives by hand. */
 function followedSheet(engine = {}) {
   const { window } = new JSDOM(fragment);
   const timers = new Set();
+  enableGridLayout(window);
   Object.assign(window, {
-    ResizeObserver: class { observe() {} disconnect() {} },
-    matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
     setTimeout: callback => { timers.add(callback); return callback; },
     clearTimeout: callback => timers.delete(callback),
   });
-  for (const size of ['clientWidth', 'clientHeight']) Object.defineProperty(window.HTMLElement.prototype, size, { value: 100 });
   const settle = () => new Promise(resolve => setImmediate(resolve));
   const tick = () => {
     const due = [...timers];

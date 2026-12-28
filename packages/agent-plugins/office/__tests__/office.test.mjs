@@ -72,6 +72,8 @@ test('serves the active Office fragment and assets through the shared page handl
   assert.match(assets.get('slides/styles.css'), /--jini-office-slides-cover-bg/);
   assert.match(assets.get('slides/page.js'), /import\('\.\/slides\.bundle\.js'\)/);
   assert.ok(assets.get('slides/slides.bundle.js').includes('mountSlides'));
+  assert.match(assets.get('spreadsheets/page.js'), /sheet-chrome\.bundle\.js/);
+  assert.ok(assets.get('slides/sheet-chrome.bundle.js').includes('mountSheetMenuRow'));
   // Every import a browser would follow from a served module has to name another served asset.
   await init;
   for (const [assetPath, source] of assets) {

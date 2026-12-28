@@ -1,6 +1,6 @@
 import { useLayoutEffect, useState } from 'react';
-import { MenuRow, type ChromeMenuSpec } from '../../chrome/rows.js';
-import type { ChromeItem } from '../../chrome/menu.js';
+import { MenuRow, type ChromeMenuSpec } from '../../core/chrome/rows.js';
+import type { ChromeItem } from '../../core/chrome/menu.js';
 import { isHtmlDeck, slidesHash, type SlideDeck } from '../../slides.js';
 import { DeckHistoryDialog } from './DeckHistoryDialog.js';
 import { DeckPrintDialog } from './DeckPrintDialog.js';

@@ -1,0 +1,53 @@
+.jini-file-tile {
+  display: grid;
+  gap: var(--jini-space-2);
+  min-inline-size: 0;
+  padding: var(--jini-space-3);
+  border: 1px solid var(--jini-border);
+  border-radius: var(--jini-radius-md);
+  background: var(--jini-bg);
+  color: var(--jini-text);
+  text-align: start;
+  font: inherit;
+  cursor: pointer;
+}
+
+.jini-file-tile:hover:enabled {
+  border-color: var(--jini-primary);
+  background: var(--jini-surface);
+}
+
+.jini-file-tile:focus-visible {
+  outline: 2px solid var(--jini-primary);
+  outline-offset: 2px;
+}
+
+.jini-file-tile:disabled {
+  color: var(--jini-muted);
+  cursor: default;
+}
+
+.jini-file-tile-icon {
+  display: grid;
+  place-items: center;
+  min-block-size: 4rem;
+  inline-size: 100%;
+  border-radius: var(--jini-radius-sm);
+  background: var(--jini-surface);
+  color: var(--jini-text);
+}
+
+.jini-file-tile-icon[data-file-type='folder'] {
+  background: var(--jini-accent-soft);
+  color: var(--jini-accent-text);
+}
+
+.jini-file-tile__name, .jini-file-tile__description {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.jini-file-tile__description {
+  color: var(--jini-muted);
+}
