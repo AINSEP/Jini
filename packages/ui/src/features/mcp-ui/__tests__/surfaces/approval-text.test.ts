@@ -52,6 +52,18 @@ describe('message text on approval cards', () => {
     expect(disclosure.querySelector('summary')?.textContent).toBe(summary);
   });
 
+  it('keeps all of a long caption readable on the confirmation card, but not long code', () => {
+    const caption = `${'A line about the harvest.\n'.repeat(40)}The last line.`;
+    const sql = `SELECT *\n${'-- filler\n'.repeat(60)}FROM orders`;
+    const doc = parse(renderConfirmationDocument({
+      title: 'Publish?', confirm: { label: 'Publish', toolName: 'publish', params: {} },
+      details: [{ label: 'caption', value: caption }, { label: 'sql', value: sql, format: 'code' }],
+    }));
+    expect(doc.querySelector('.mcpui-detail-cut')).toBeNull();
+    expect(visibleText(doc)).toContain(caption);
+    expect(visibleText(doc)).not.toContain('-- filler');
+  });
+
   it('escapes the open text', () => {
     const value = 'Hello\n<img src=x onerror=alert(1)>';
     const html = renderDetailList({ details: [{ label: 'Message', value }] });

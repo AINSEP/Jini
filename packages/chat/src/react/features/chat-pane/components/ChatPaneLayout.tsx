@@ -13,6 +13,7 @@ import type { useChatPaneSurface } from '../hooks/useChatPaneSurface.hooks.js';
 import { useChatPaneControlsHeight } from '../hooks/useChatPaneControlsHeight.hooks.js';
 import { useChatPaneSuggestion } from '../hooks/useChatPaneSuggestion.hooks.js';
 import { useChatPaneNewTabLinks } from '../hooks/useChatPaneNewTabLinks.hooks.js';
+import { useChatPaneQuestionForms } from '../hooks/useChatPaneQuestionForms.hooks.js';
 import { CHAT_PANE_STYLES } from '../styles.js';
 import { ChatPaneStatusMessages } from './ChatPaneStatus.js';
 import { ChatPaneComposerArea } from './ChatPaneComposerArea.js';
@@ -121,6 +122,8 @@ interface ChatPaneTranscriptProps {
   showUsageLine: boolean;
   showThinking: boolean;
   t: (key: string) => string;
+  report: ChatPaneProps['report'];
+  useChatPaneQuestionFormsHook?: typeof useChatPaneQuestionForms;
 }
 
 function ChatPaneTranscript({
@@ -138,8 +141,11 @@ function ChatPaneTranscript({
   showUsageLine,
   showThinking,
   t,
+  report,
+  useChatPaneQuestionFormsHook = useChatPaneQuestionForms,
 }: ChatPaneTranscriptProps): ReactNode {
   const actions = disabled ? renderMessageActions : recoveryActions({ pane, renderMessageActions, t });
+  const questionForms = useChatPaneQuestionFormsHook({ pane, disabled }, { report });
   if (pane.conversation.messages.length === 0 && pendingPrompts.length === 0 && emptyState) {
     return (
       <div className="jini-message-list jini-message-list--empty">
@@ -157,6 +163,7 @@ function ChatPaneTranscript({
       scrollIntent={pane.conversation.scrollIntent}
       onScrolled={pane.conversation.acknowledgeScroll}
       pendingPrompts={pendingPrompts}
+      {...questionForms}
       onContinueRun={onContinueRun}
       toolCallDisplay={toolCallDisplay}
       showUsageLine={showUsageLine}
@@ -207,7 +214,7 @@ export function ChatPaneLayout({ p, pane, surface, runtimeView, base, unavailabl
           emptyState={p.emptyState} embed={surface.embed}
           suggestions={p.suggestions} onSelectSuggestion={selectSuggestion} pendingPrompts={pendingPrompts}
           projectFileNameSet={projectFileNameSet} toolCallDisplay={p.toolCallDisplay}
-          showUsageLine={p.showUsageLine} showThinking={p.showThinking} renderMessageActions={p.renderMessageActions} onForkFromMessage={p.onForkFromMessage} onRetryToolCall={p.onRetryToolCall} t={t} />
+          showUsageLine={p.showUsageLine} showThinking={p.showThinking} renderMessageActions={p.renderMessageActions} onForkFromMessage={p.onForkFromMessage} onRetryToolCall={p.onRetryToolCall} t={t} report={p.report} />
         <ChatPaneControls p={p} pane={pane} surface={surface} runtimeView={runtimeView} base={base}
           unavailable={unavailable} fileDrop={fileDrop} inventory={inventory} t={t} slots={slots}
           composerPlaceholder={composerPlaceholder} selectSuggestion={selectSuggestion} controlsRef={controlsRef} />

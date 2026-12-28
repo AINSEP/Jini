@@ -51,10 +51,11 @@ test("card preserves exact argument values and injects branding", () => {
   assert.equal(spec.alternatives, undefined);
 });
 
-test("card formatting preserves the inline threshold, destructive wording and no-argument row", () => {
+// Length alone never folds text: only code or very large data does (argument-code.ts).
+test("card formatting keeps long plain text open, destructive wording and no-argument row", () => {
   const long = "a".repeat(61), inline = "b".repeat(60);
   const spec = buildFederatedCallConfirmSpec({ errorCode: "EXTERNAL_MCP", request: { ...request, arguments: { long, inline } }, messages: defaultFederationMessages });
-  assert.deepEqual(spec.details.slice(2), [{ label: "long", value: long, format: "code" }, { label: "inline", value: inline }]);
+  assert.deepEqual(spec.details.slice(2), [{ label: "long", value: long }, { label: "inline", value: inline }]);
   const destructive = buildFederatedCallConfirmSpec({ errorCode: "EXTERNAL_MCP", request: { ...request, arguments: {}, destructive: true }, messages: defaultFederationMessages }, { offers: { offerChat: true, offerAlways: true } });
   assert.equal(destructive.title, "Run send on Service?"); assert.equal(destructive.errorCode, "EXTERNAL_MCP");
   assert.equal(destructive.warning, "Service marks this tool as destructive: it can delete or overwrite data, and that may not be undoable.");
