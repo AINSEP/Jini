@@ -39,8 +39,13 @@ export const COLON_ASSIGNMENT_RULE = {
 // supply credential context of their own and use the existing rules.
 const PROSE_LABEL = String.raw`(?<![\w.'"\\-])(?:session|token|key|secret|password)`;
 const PROSE_SEPARATOR = String.raw`[ \t]*:[ \t]+`;
-const PROSE_VALUE = String.raw`(?:[a-z]{1,24}(?:-[a-z]{1,24}){0,3}|\d{1,3})[.!?,;]?(?=\s|$)`;
-export const KEEP_PROSE = String.raw`(?!${PROSE_LABEL}${PROSE_SEPARATOR}${PROSE_VALUE})`;
+// The ordinary-word exception. A password label is left out: passwords are often one plain word.
+const KEEP_LABEL = String.raw`(?<![\w.'"\\-])(?:session|token|key|secret)`;
+// A short word or count stays. A longer value can be a key or passphrase, so it stays only as one
+// plain word that a sentence carries on from (`acknowledgement of receipt`), never on its own.
+const SHORT_VALUE = String.raw`(?=[a-z\d-]{1,11}[.!?,;]?(?=\s|$))(?:[a-z]{1,11}(?:-[a-z]{1,11}){0,3}|\d{1,3})[.!?,;]?(?=\s|$)`;
+const SENTENCE_WORD = String.raw`[a-z]{12,24}(?=[ \t]+[a-z]{1,24}[.!?,;]?(?=\s|$))`;
+export const KEEP_PROSE = String.raw`(?!${KEEP_LABEL}${PROSE_SEPARATOR}(?:${SHORT_VALUE}|${SENTENCE_WORD}))`;
 
 // Covers an opaque value under a generic label or a short mixed value under a password label.
 // Leave address-shaped contact details to the same exception as the other colon rules.

@@ -32,7 +32,11 @@ describe('user text paste guard', () => {
     'Token: acknowledgement of receipt',
     'Key: blue for completed work',
     'Secret: congratulations on the surprise',
-    'Password: synchronization is required',
+    'Password: blue is required',
+    'token: well-known',
+    'token: abcdefghijk.',
+    'password: morning',
+    'The training session ran long; see desk-1.',
   ])('preserves ordinary chat text: %s', text => {
     expect(redactUserText({ text })).toEqual({ text, secretRedacted: false, count: 0 });
     expect(guardUserText({ text }, { modelNote: 'Rotate a removed key.' })).toBe(text);
@@ -52,6 +56,26 @@ describe('user text paste guard', () => {
     expect(buildTranscript({ history: [{ id: 'user', role: 'user', content: text }] })).toBe(`## user\n${expected}`);
     expect(redactUserText({ text: expected })).toEqual({ text: expected, secretRedacted: false, count: 0 });
   });
+  it.each([
+    ['password', 'synchronization'],
+    ['Password', 'correct-horse-battery'],
+    ['session', 'telecommunications'],
+    ['token', 'correcthorsebattery'],
+    ['secret', 'correct-horse'],
+    ['secret', 'abcdefghijkl'],
+  ])('masks a lone long word following a chat label: %s: %s', (label, value) => {
+    expect(redactUserText({ text: `${label}: ${value}` })).toEqual({
+      text: `${label}: [token removed]`, secretRedacted: true, count: 1,
+    });
+  });
+
+  it.each([
+    ['Password: synchronization is required', 'Password: [token removed] is required'],
+    ['token: correct-horse-battery for staging', 'token: [token removed] for staging'],
+  ])('masks a long value even when words follow it: %s', (text, expected) => {
+    expect(redactUserText({ text })).toEqual({ text: expected, secretRedacted: true, count: 1 });
+  });
+
   it('leaves prose that only mentions a session readable', () => {
     const text = 'The training session ran long; book another session for desk-1.';
     expect(redactUserText({ text })).toEqual({ text, secretRedacted: false, count: 0 });
