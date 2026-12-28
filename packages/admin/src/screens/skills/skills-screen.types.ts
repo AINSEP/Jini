@@ -26,7 +26,7 @@ export interface SkillRowView {
 }
 
 /** The host's transport error class, its describer and its product redaction options, bound once by the host. */
-export type SkillFailureHost = Omit<Parameters<typeof skillFailure>[0], "error" | "message" | "t">;
+export type SkillFailureHost = Omit<Parameters<typeof skillFailure>[0], "error" | "message" | "t" | "time">;
 
 /** The fields of the host's held install (`useSkillInstall`) the confirmation reads. */
 export interface SkillInstallView {
@@ -34,6 +34,8 @@ export interface SkillInstallView {
   readonly busy: boolean;
   readonly error: string | null;
   readonly cause?: unknown;
+  /** ISO time `cause` was caught. */
+  readonly failedAt?: string | undefined;
   readonly cancel: () => void;
   readonly confirm: () => Promise<unknown> | void;
 }

@@ -1,7 +1,7 @@
 import { createContext, useContext, useMemo, useRef, useState } from "react";
 import type { ChatMessage, ChatPaneAgentSelection, ChatPaneRuntimeAccess, ChatTransport, KitChatTranslator } from "../../../react/kit.js";
 import { GENERIC_AGENT_FAILURE, extractAgentFailure, matchAgentFailureHint, projectAgentFailureMessage, redactAgentFailure,
-  suggestedFailureAgent, withAgentFailureSurface, type AgentFailure, type FailureAgent, type IsAbortError } from "./agent-failure.js";
+  savedFailureTime, suggestedFailureAgent, systemClock, withAgentFailureSurface, type AgentFailure, type FailureAgent, type IsAbortError } from "./agent-failure.js";
 import { localFailureHints } from "./agent-failure-hints.js";
 
 export interface FailureSurfaceActions {
@@ -14,7 +14,7 @@ export const FailureSurfaceContext = createContext<FailureSurfaceActions>({ agen
 export function useAgentFailureSurface({ transport, runtimeAccess, initialMessages, onSelectionChange, onExecutionModeChange, isAbortError }: {
   transport: ChatTransport; isAbortError: IsAbortError; runtimeAccess: ChatPaneRuntimeAccess; initialMessages: ChatMessage[] | undefined;
   onSelectionChange: (selection: ChatPaneAgentSelection) => void; onExecutionModeChange: (mode: "local" | "api") => void;
-}, _optional = {}) {
+}, { now = systemClock }: { now?: () => Date } = {}) {
   const [agents, setAgents] = useState<readonly FailureAgent[]>([]);
   const inventoryGeneration = useRef(0);
   const access = useMemo<ChatPaneRuntimeAccess>(() => {
@@ -31,7 +31,7 @@ export function useAgentFailureSurface({ transport, runtimeAccess, initialMessag
       rescanAgents: () => capture({ load: () => runtimeAccess.rescanAgents() }),
     };
   }, [runtimeAccess]);
-  const projectedTransport = useMemo(() => withAgentFailureSurface({ transport, isAbortError }, {}), [transport, isAbortError]);
+  const projectedTransport = useMemo(() => withAgentFailureSurface({ transport, isAbortError }, { now }), [transport, isAbortError, now]);
   const messages = useMemo(() => initialMessages?.map(message => projectAgentFailureMessage({ message }, {})), [initialMessages]);
   const actions = useMemo<FailureSurfaceActions>(() => ({ agents, switchAgent({ agentId }, _options = {}) {
     if (!agents.some(agent => agent.id === agentId && agent.available === true)) return;
@@ -47,10 +47,13 @@ function failureData({ value }: { value: unknown }, _options: Record<string, nev
   const data = value as Partial<AgentFailure>;
   if (typeof data.reason !== "string" || typeof data.details !== "string") return null;
   const agent = typeof data.agentId === "string" ? { agentId: data.agentId } : {};
-  if (data.reason === GENERIC_AGENT_FAILURE) return { reason: data.reason, details: redactAgentFailure({ text: data.details }, {}), ...agent };
+  const saved = savedFailureTime({ value: data.time });
+  const time = saved === undefined ? {} : { time: saved };
+  if (data.reason === GENERIC_AGENT_FAILURE) return { reason: data.reason, details: redactAgentFailure({ text: data.details }, {}), ...agent, ...time };
   // The renderer is also a boundary: persisted extension data need not have used our transport.
   const failure = extractAgentFailure({ events: [{ kind: "raw", line: data.details || data.reason }], ...agent }, {});
-  return withServerSentence({ failure, said: data.failure?.vendorMessage });
+  const shown = withServerSentence({ failure, said: data.failure?.vendorMessage });
+  return shown && { ...shown, ...time };
 }
 
 /** A refusal's headline is picked from the server's sentence alone: among all the details, a code

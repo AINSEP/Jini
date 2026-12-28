@@ -129,6 +129,8 @@ export function useStaticPublish(required: {
     publishPreviewErrorMessage: (required: { locale: string; error: string }) => string;
     publishTriggerErrorMessage: (required: { locale: string; error: string }) => string;
     errorRedactionOptions: Parameters<typeof formatUserFacingError>[1];
+    /** Clock stamped when a publish failure is caught; the system clock by default. */
+    now?: (() => Date) | undefined;
     setTimeout: typeof globalThis.setTimeout; clearTimeout: typeof globalThis.clearTimeout;
   };
 }, _optional = {}): StaticPublishController {
