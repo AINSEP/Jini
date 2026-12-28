@@ -106,7 +106,8 @@ function toTrashToolView({ item, now, usernameByPrincipalId, daysRemaining }: { 
  * add here that would wire it by accident — it would have to add a catalog entry and a handler too.
  */
 export const trashDerivedRisk: ReadonlyMap<string, AgentToolSideEffect> = new Map<string, AgentToolSideEffect>([
-  // Listing reads the trash index in batches. It touches no entity payload.
+  // `TrashPort.list` is a single indexed read of the trash index. It touches no entity at all.
+  // A visible page can use several of those reads.
   ["trash_list_items", "none"],
   // Clears the domain marker and drops the index row. Reversible by deleting the item again, so
   // `mutates-durable-state` rather than `deletes-durable-state`: nothing is removed.
@@ -140,6 +141,8 @@ const trashListItemsHandler = ({ deps }: TrashHandlerArgs): ToolHandler => async
     signal: ctx.signal,
   });
 
+  // Skip the lookup on an empty page — nothing visible to this principal, or the Trash truly is
+  // empty — same as the host admin Trash list route.
   const usernameByPrincipalId = await loadTrashUsernames({ userRepo: deps.userRepo, workspaceId: deps.workspaceId, items: visible });
   return {
     items: visible.map((item) => toTrashToolView({ item, now, usernameByPrincipalId, daysRemaining: deps.trashPolicy.daysRemaining })),

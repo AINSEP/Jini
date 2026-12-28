@@ -1,10 +1,9 @@
 import { test, expect, vi } from 'vitest';
-import { admitSignedPluginRelease } from '@jini-ai/registry';
 import { mkdtemp, readFile, readdir } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import { createAgentPluginLifecycle, createAgentPluginLayout} from '../../index.js';
+import { createAgentPluginLifecycle, createAgentPluginLayout, type AgentPluginReleaseAdmitter } from '../../index.js';
 import { AgentPluginInstallError } from '../../../core/install-errors.js';
 import { ports } from '../test-support.js';
 import { forceRemove } from '../fixtures/force-remove.js';
@@ -50,15 +49,13 @@ test('pinned URL install verifies the independent digest, TOFU is labelled, and 
 });
 
 
-vi.mock('@jini-ai/registry', () => ({ admitSignedPluginRelease: vi.fn() }));
-
 test('signed URL install requires admission before extraction and verifies the manifest before publishing', async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'signed-plugin-url-install-'));
   const layout = createAgentPluginLayout({ root });
   const bytes = Buffer.from('signed archive contents');
   const sha256 = createHash('sha256').update(bytes).digest('hex');
   const publisherIdentity = 'https://example.test/publisher';
-  const admission = vi.mocked(admitSignedPluginRelease);
+  const admission = vi.fn<AgentPluginReleaseAdmitter>();
   let version = '2.0.0';
   let readerCalls = 0;
   const archiveReader: AgentPluginArchiveReaderPort = { async *entries() {
@@ -75,17 +72,17 @@ test('signed URL install requires admission before extraction and verifies the m
   } };
   const api = createAgentPluginLifecycle({ ...ports, layout, fetch: async () => new Response(bytes), outboundGuard: { assertAllowed: async () => {} } });
   const entry = { name: 'publisher/fixture', version: '1.0.0', source: 'https://example.test/package.zip', integrity: sha256 };
-  const policy = { publisherIdentity, trustRoot: { caCertificates: [] }, minimumAgeMs: 500 };
   const input = {
     url: entry.source, layout, workspaceId: 'workspace-a', archiveReader,
-    integrity: { kind: 'signed-release' as const, entry, policy },
+    integrity: { kind: 'signed-release' as const, entry, admit: admission },
   };
   try {
     admission.mockReturnValueOnce({ admitted: false, reason: 'publisher' });
     await expect(api.installAgentPluginFromUrl(input)).rejects.toMatchObject({
       code: 'SIGNED_RELEASE_REFUSED', message: 'Signed release admission failed (publisher).',
     });
-    expect(admission.mock.calls[0]?.[0]).toMatchObject({ entry, policy, archive: new Uint8Array(bytes) });
+    expect(admission.mock.calls[0]?.[0]).toMatchObject({ archive: new Uint8Array(bytes) });
+    expect(admission.mock.calls[0]?.[1]).toEqual({ nowMs: expect.any(Number) });
     expect(readerCalls).toBe(0);
 
     admission.mockReturnValue({ admitted: true, sha256, publisherIdentity });

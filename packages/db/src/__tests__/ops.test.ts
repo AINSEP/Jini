@@ -7,7 +7,7 @@ import { afterAll as after, test } from "vitest";
 import Database from "better-sqlite3";
 import { sql } from "kysely";
 
-import { closeSqliteConnection, openSqliteFileKernel, sqliteKernel, sqliteOps } from "../kernel/sqlite/index.js";
+import { closeSqliteConnection, openSqliteFileKernel, sqliteConnectionOf, sqliteKernel, sqliteOps } from "../kernel/sqlite/index.js";
 import { openPgliteKernel, pgliteOps } from "../kernel/pglite/index.js";
 import { startPgliteOwner } from "../pglite/index.js";
 import { openPgliteSocketKernel, postgresOps } from "../kernel/postgres/index.js";
@@ -53,6 +53,17 @@ test("SQLite copyTo from a read-only open includes rows still in the WAL, and ne
   const copy = new Database(path.join(tmp, "wal-copy.db"), { readonly: true });
   assert.deepEqual(copy.prepare("SELECT id FROM t ORDER BY id").all(), [{ id: "a" }, { id: "b" }]);
   copy.close();
+});
+
+test("a writable file kernel over a WAL database syncs every commit", async () => {
+  const { file, writer } = walSource("sync-source.db");
+  writer.close();
+  const kernel = openSqliteFileKernel<unknown>({ filePath: file, open: openSqlite });
+  try {
+    assert.deepEqual(sqliteConnectionOf({ kernel })?.pragma("synchronous"), [{ synchronous: 2 }]); // FULL
+  } finally {
+    await kernel.close();
+  }
 });
 
 test("SQLite copyTo refuses an existing target with the driver's own error", async () => {

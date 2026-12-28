@@ -36,6 +36,13 @@ test('stops an infinite loop and never copies guest error text', async () => {
   expect(invoke).not.toHaveBeenCalled();
 });
 
+test('discards private host values when tool output cannot be serialized', async () => {
+  const toJSON = () => { throw new Error('private tool data'); };
+  const invoke = vi.fn().mockResolvedValue({ toJSON });
+  await expect(runToolScript({ invoke, signal: new AbortController().signal, source: "yield ['notes.read', {}];" }))
+    .rejects.toMatchObject({ message: 'A tool returned a value that the script cannot read.', cause: 'TOOL_OUTPUT_SERIALIZER_FAILED' });
+});
+
 test('bounds tool calls and rejects malformed messages before dispatch', async () => {
   const invoke = vi.fn().mockResolvedValue(null);
   const signal = new AbortController().signal;

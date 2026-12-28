@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/platform",
-  "version": "0.7.60",
+  "version": "0.7.61",
   "description": "Generic OS/platform primitives: process exec and lifecycle, filesystem containment, HTTP readiness polling, toolchain discovery, and public URL and DNS guards.",
   "license": "Apache-2.0",
   "repository": {
@@ -38,6 +38,7 @@
       "./mail/use-readiness": "node",
       "./mail/sql": "node",
       "./fs/guarded-reader": "node",
+      "./fs/guarded-reader/windows": "node",
       "./fs/durable-json": "node",
       "./fs": "node",
       "./object-store": "node",
@@ -239,6 +240,11 @@
       "types": "./dist/fs/guarded-reader.d.ts",
       "import": "./dist/fs/guarded-reader.js",
       "default": "./dist/fs/guarded-reader.js"
+    },
+    "./fs/guarded-reader/windows": {
+      "types": "./dist/fs/guarded-reader-windows.d.ts",
+      "import": "./dist/fs/guarded-reader-windows.js",
+      "default": "./dist/fs/guarded-reader-windows.js"
     },
     "./fs/durable-json": {
       "types": "./dist/fs/durable-json.d.ts",

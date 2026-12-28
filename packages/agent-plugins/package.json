@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/agent-plugins",
-  "version": "0.7.60",
+  "version": "0.7.61",
   "description": "Support for Agent Plugins: vendor-neutral manifest types and validators, installation, activation, digests and trusted contribution loading. Every Jini agent plugin ships here as its own subpath (@jini-ai/agent-plugins/<id>); resolving one never loads another plugin's files.",
   "license": "Apache-2.0",
   "repository": {
@@ -296,7 +296,7 @@
       ]
     },
     "optionalPeers": {
-      "@duckdb/node-api": "opt-in: import @jini-ai/agent-plugins/spreadsheets/duckdb — DuckDB analysis requires the optional native peer.",
+      "@duckdb/node-api": "opt-in: import @jini-ai/agent-plugins/spreadsheets/duckdb, import @jini-ai/agent-plugins/spreadsheets/lib/duckdb-worker.ts, import @jini-ai/agent-plugins/spreadsheets/runtime/duckdb-worker.cjs — DuckDB analysis requires the optional native peer.",
       "@e965/xlsx": "opt-in: import @jini-ai/agent-plugins/spreadsheets/analysis — Legacy XLS parsing requires @e965/xlsx; import @jini-ai/agent-plugins/spreadsheets/runtime/server.cjs, import @jini-ai/agent-plugins/spreadsheets/runtime/import-worker.cjs — the workbook worker loads it lazily for XLS imports.",
       "better-sqlite3": "opt-in: import @jini-ai/agent-plugins/spreadsheets/sqlite — SQLite SQL analysis requires better-sqlite3; import @jini-ai/agent-plugins/spreadsheets/runtime/server.cjs — the bundled spreadsheets plugin's server runtime loads it lazily for its SQL tools.",
       "react": "opt-in: react browser bindings; import @jini-ai/agent-plugins/react/*, import @jini-ai/agent-plugins/react/use-agent-plugins.hooks — React browser bindings could not load react. Install react to enable this feature, or check its installed version.",
@@ -880,6 +880,7 @@
     "!**/__tests__/**",
     "!**/screen.json",
     "office/ui/office-built.html",
+    "office/slides/sheet-chrome.bundle.mjs",
     "office/slides/styles.css"
   ],
   "publishConfig": {
@@ -894,8 +895,6 @@
     "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
-    "@jini-ai/registry": "workspace:^",
-    "@jini-ai/sandbox": "workspace:^",
     "js-yaml": "^5.3.0",
     "yauzl": "^3.4.0",
     "semver": "^7.8.6",
@@ -935,7 +934,9 @@
     "better-sqlite3": "13.0.3",
     "@jini-ai/office": "workspace:^",
     "@jini-ai/memory": "workspace:^",
-    "@jini-ai/ui-kit": "workspace:^"
+    "@jini-ai/ui-kit": "workspace:^",
+    "@jini-ai/registry": "workspace:^",
+    "@jini-ai/sandbox": "workspace:^"
   },
   "peerDependencies": {
     "@duckdb/node-api": "1.4.5-r.1",

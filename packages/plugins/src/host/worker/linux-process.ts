@@ -1,9 +1,12 @@
+import { createConsoleLogger } from '@jini-ai/core/primitives';
 import { execFile } from 'node:child_process';
 import { realpathSync, statSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { decodeTier2Reply, type Tier2CallRunner, type Tier2Request } from './protocol.js';
 import { TIER2_PROCESS_MAX_BYTES } from './process-entry.js';
+
+const logger = createConsoleLogger({ prefix: '[jini:plugin-tier2]' });
 
 export interface LinuxTier2ProcessOptions {
   /** An absolute path to the host's trusted Bubblewrap executable. */
@@ -115,7 +118,9 @@ function runProcess({ launcher, args, payload, timeout, maxBuffer, kind }: {
       }
       try {
         resolveReply(decodeTier2Reply({ message: JSON.parse(output), expectedKind: kind }));
-      } catch {
+      } catch (replyError) {
+        // The reply can quote plugin data, so only its class reaches the log.
+        logger.warn({ message: 'A Tier-2 sandbox reply could not be read.' }, { error: replyError });
         reject(new Error('Invalid Tier-2 sandbox reply.'));
       }
     });

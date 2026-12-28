@@ -7,6 +7,7 @@
 import { recordFailureReference, type ErrorReporter } from '@jini-ai/core/errors/reporter';
 import { recordMonitoringSymptom, type MonitoringSymptomCounter } from '@jini-ai/core/contracts/observability-module';
 import { observed, orFallbackSync } from '@jini-ai/core/errors/idioms';
+import { createLivenessWatch, type DaemonLivenessProbe } from "./liveness-watch.js";
 import type { RespawnDecision, RespawnPolicy } from "./respawn-policy.js";
 
 const READINESS_TIMEOUT_MS = 30_000;
@@ -44,6 +45,8 @@ export interface DaemonSupervisorRequired {
   logger: { emit(event: SupervisorEvent): void };
   /** Discovery is host-owned; true only for this live child identity. */
   readiness?: { isReady(input: { pid: number }): Promise<boolean> };
+  /** Optional live health check after this child publishes readiness. */
+  liveness?: DaemonLivenessProbe;
 }
 export interface DaemonSupervisorOptions {
   reporter?: Pick<ErrorReporter, "record"> | undefined;
@@ -78,7 +81,7 @@ interface ChildState {
   replaceAfterExit: boolean;
   stopping: boolean;
   parking: boolean;
-  cancelStallWatch?: () => void;
+  cancelStallWatch?: (() => void) | undefined;
 }
 
 function giveUpReason({ decision, lastReason }: { decision: Extract<RespawnDecision, { action: "give-up" }>; lastReason: string }): string {
@@ -91,6 +94,7 @@ interface SupervisorContext {
   options: DaemonSupervisorOptions;
   cooldown: number;
   formatGiveUp: NonNullable<DaemonSupervisorOptions["formatGiveUp"]>;
+  watchLiveness: ReturnType<typeof createLivenessWatch>;
   parkedExitCodes: Set<number>;
   parked: boolean;
   current: ChildState | undefined;
@@ -119,9 +123,16 @@ function hasUnreapedChild(context: SupervisorContext): boolean {
   return context.current !== undefined && (!context.current.exited || context.current.stopping);
 }
 
+function watchReadyChild(context: SupervisorContext, candidate: ChildState): void {
+  const { pid } = candidate.child;
+  // A probe belongs to the discovered child, and lifecycle transitions cancel its timers.
+  if (pid !== undefined) candidate.cancelStallWatch = context.watchLiveness?.(pid);
+}
+
 function markReady(context: SupervisorContext, candidate: ChildState): void {
   candidate.cancelStallWatch?.();
   context.readyChild = candidate;
+  watchReadyChild(context, candidate);
   context.deps.failureReporter.clear();
 }
 
@@ -237,7 +248,11 @@ function terminate(context: SupervisorContext, state: ChildState): void {
     state.replaceAfterExit = false;
     // A failed replacement must not suppress recovery from a later crash.
     state.deliberate = false;
-    if (context.current === state) reportLifecycleFault(context, { error, step: "Stop daemon", reason: "failed to stop daemon" });
+    if (context.current === state) {
+      // A failed stop leaves a ready child in service, so restore its canceled liveness watch.
+      if (isReady(context)) watchReadyChild(context, state);
+      reportLifecycleFault(context, { error, step: "Stop daemon", reason: "failed to stop daemon" });
+    }
   }
   try {
     const result = deps.terminateProcess({ child: state.child });
@@ -266,7 +281,7 @@ function handleUnexpectedExit(context: SupervisorContext, code: number | null, s
   context.cancelRetry = deps.scheduler.schedule({ delayMs: decision.delayMs, run: () => {
     context.cancelRetry = undefined;
     // Count executed recovery attempts so a canceled retry does not count as a restart.
-    recordMonitoringSymptom({ counter: context.options.monitoring, symptom: "daemon.restart.unexpected" });
+    recordMonitoringSymptom({ counter: context.options.monitoring, symptom: "daemon.restart.unexpected" }, { reporter: context.options.reporter });
     attemptSpawn(context);
   } });
 }
@@ -278,7 +293,7 @@ function watchStartupStall(context: SupervisorContext, candidate: ChildState): v
   candidate.cancelStallWatch = deps.scheduler.schedule({ delayMs: READINESS_TIMEOUT_MS, run: () => {
     // Process identity excludes a replaced child or one intentionally shutting down or parking.
     if (!isCurrentLive(context, { candidate }) || context.readyChild === candidate) return;
-    recordMonitoringSymptom({ counter: options.monitoring, symptom: "daemon.stalled" });
+    recordMonitoringSymptom({ counter: options.monitoring, symptom: "daemon.stalled" }, { reporter: options.reporter });
   } });
   void discoverReadiness(context);
 }
@@ -416,7 +431,7 @@ function createSupervisorActions(context: SupervisorContext): DaemonSupervisor {
  * @param deps Required process, policy, clock, scheduler, readiness and observability ports.
  * @param options On-demand cooldown, park exit codes, routine-event suppression and give-up formatter.
  * @returns Inspectable lifecycle with idempotent start, demand wake, manual replacement and terminal shutdown.
- * @throws RangeError for a negative or non-finite cooldown.
+ * @throws RangeError for a negative or non-finite cooldown or invalid liveness timing.
  * @complexity O(1) state/work per event, excluding injected ports and policy window pruning.
  */
 export function createDaemonSupervisor(deps: DaemonSupervisorRequired, options: DaemonSupervisorOptions = {}): DaemonSupervisor {
@@ -426,6 +441,7 @@ export function createDaemonSupervisor(deps: DaemonSupervisorRequired, options: 
   const parkedExitCodes = new Set(options.parkedExitCodes);
   const context: SupervisorContext = {
     deps, options, cooldown, formatGiveUp, parkedExitCodes,
+    watchLiveness: createLivenessWatch({ probe: deps.liveness, counter: options.monitoring, reporter: options.reporter, scheduler: deps.scheduler }),
     parked: false,
     current: undefined,
     cancelRetry: undefined,

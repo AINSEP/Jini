@@ -1,5 +1,6 @@
 import { expect, test, vi } from 'vitest';
 import { createFeedWatchHandler } from '../feed-watch.js';
+import { readFetchResponseText } from '@jini-ai/platform/fetch-with-timeout';
 import type { RoutineJobContext } from '../handlers.js';
 import { selectNewMatches } from '../reported-matches.js';
 
@@ -18,7 +19,7 @@ const context = {
 
 test('emits stable source-scoped matches for routine delivery deduplication', async () => {
   const fetch = vi.fn(async () => Response.json(feed));
-  const handler = createFeedWatchHandler({ fetch });
+  const handler = createFeedWatchHandler({ fetch, readText: readFetchResponseText });
   const first = await handler.start(context).completion;
   expect(first.matches).toEqual([
     { key: expect.any(String), title: 'First', url: 'https://example.org/first' },
@@ -34,7 +35,7 @@ test('emits stable source-scoped matches for routine delivery deduplication', as
 
 test('refuses an oversized body before calling the parser', async () => {
   const parse = vi.fn();
-  const handler = createFeedWatchHandler({ fetch: async () => new Response('x'.repeat(2_000_001)), parse });
+  const handler = createFeedWatchHandler({ readText: readFetchResponseText, fetch: async () => new Response('x'.repeat(2_000_001)), parse });
   await expect(handler.start(context).completion).rejects.toThrow();
   expect(parse).not.toHaveBeenCalled();
 });

@@ -20,6 +20,17 @@ test('uploads a selected map to its Sentry release using a scoped credential and
   expect(fetch).toHaveBeenCalledTimes(1);
 });
 
+test('surfaces a source map timeout without copying transport details', async () => {
+  const fetch = vi.fn<typeof globalThis.fetch>().mockRejectedValue(new DOMException('private transport details', 'TimeoutError'));
+  const upload = createSentrySourceMapAdapter({
+    fetch, origin: 'https://us.sentry.io', organization: 'team', project: 'frontend', resolveToken: async () => 'test-credential',
+  });
+  const sourceMap = { release: 'v1', asset: '~/editor.js.map', content: new TextEncoder().encode('{"version":3}') };
+  await expect(upload.upload({ sourceMap })).rejects.toMatchObject({
+    message: 'The source map upload could not be sent.', cause: 'TIMEOUT',
+  });
+});
+
 test('ships only explicitly exported, masked log records to the OTLP log endpoint', async () => {
   const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(new Response(null, { status: 200 }));
   const exporter = createOtlpExporter({ target: { endpoint: 'https://collector.example.test', credentialRef: null }, resolveCredential: async () => undefined }, { fetch });

@@ -11,6 +11,7 @@ import { createInMemoryEventLog } from '../../event-log.js';
 import { fixtureModelDiscovery } from './model-discovery-fixture.js';
 import type { McpJsonInjectionOptions } from '../index.js';
 import { runtimeFixture, agentRuntimeFixture } from './runtime-fixture.js';
+import { readWaivedDeleteCard } from './unheld-deletes-fixture.js';
 
 class FakeChild extends EventEmitter {
   stdin = new PassThrough();
@@ -41,7 +42,7 @@ async function startFixture(
       queueMicrotask(() => child.emit('spawn'));
       return child as unknown as ChildProcess;
     }) as typeof nodeSpawn }), agentRuntime: agentRuntimeFixture({ getAgentDef: () => def, resolveAgentLaunch: () => ({ selectedPath: '/fake/cli', pathResolvedPath: '/fake/cli',
-      configuredOverridePath: null, launchPath: '/fake/cli', launchKind: 'selected', childPathPrepend: [], diagnostic: null }), applyAgentLaunchEnv: ({ env }) => env, ensureAgentCapabilities: async () => {}, codexDisablePlugins, piGracefulShutdownMs }, { env: hostEnv }) }, executorPolicies);
+      configuredOverridePath: null, launchPath: '/fake/cli', launchKind: 'selected', childPathPrepend: [], diagnostic: null }), applyAgentLaunchEnv: ({ env }) => env, ensureAgentCapabilities: async () => {}, codexDisablePlugins, piGracefulShutdownMs }, { env: hostEnv }) }, { readAgentBehavior: readWaivedDeleteCard, ...executorPolicies });
   const { run } = await lifecycle.start({ contextRef: 'host-policy' });
   await executor.run({ runId: run.id, agentId, prompt: 'question', cwd: '/missing-fixture-workspace' }, runPolicy);
   return { child, calls, lifecycle, runId: run.id };

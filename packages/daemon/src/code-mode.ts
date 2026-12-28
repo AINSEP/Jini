@@ -1,14 +1,20 @@
 import { ToolInputError, type ToolPolicy, type ToolRegistration } from '@jini-ai/core';
-import { runToolScript, ToolScriptError } from '@jini-ai/sandbox/tool-script';
 
 export interface CodeModeOptions {
   /** IDs of read tools the host has reviewed for composition inside scripts. */
   readonly allowedToolIds: readonly string[];
   readonly policy: ToolPolicy;
+  /** Isolated interpreter, such as `runToolScript` from `@jini-ai/sandbox/tool-script`.
+   * It must report its own failures as errors named `ToolScriptError`. */
+  readonly runScript: (required: {
+    source: string;
+    signal: AbortSignal;
+    invoke: (call: { readonly toolId: string; readonly input: Record<string, unknown> }) => Promise<unknown>;
+  }) => Promise<unknown>;
 }
 
 /** A script can transform JSON and coordinate reads. The existing executor owns every tool call. */
-export function createCodeModeRegistration({ allowedToolIds, policy }: CodeModeOptions, _optional: Record<string, never> = {}): ToolRegistration {
+export function createCodeModeRegistration({ allowedToolIds, policy, runScript }: CodeModeOptions, _optional: Record<string, never> = {}): ToolRegistration {
   const allowed = new Set(allowedToolIds);
   allowed.delete('assistant.code');
   return {
@@ -36,14 +42,14 @@ Examples: const rows = yield ['notes.search', { query: 'draft' }]; return rows;`
       const source = (input as { source?: unknown } | null)?.source;
       if (typeof source !== 'string' || source.length === 0) throw new ToolInputError({ message: 'Supply a script body in source.' });
       try {
-        return await runToolScript({ source, signal, invoke: call => {
+        return await runScript({ source, signal, invoke: call => {
           // The script can choose inputs and order, but only for the host's reviewed tool IDs.
           if (!allowed.has(call.toolId)) throw new ToolInputError({ message: 'This tool is unavailable in the script.' });
           return invokeTool(call, { requireReadOnly: true });
         } });
       } catch (error) {
         // Only interpreter failures are recast. Child refusals keep their executor evidence.
-        if (error instanceof ToolScriptError) throw new ToolInputError({ message: error.message });
+        if (error instanceof Error && error.name === 'ToolScriptError') throw new ToolInputError({ message: error.message });
         throw error;
       }
     },

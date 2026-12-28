@@ -351,8 +351,9 @@ function treeCpuMs(rows: readonly CpuUsage[], rootPid: number): number {
  */
 export function watchEngineLiveness(
   { pid, onProgress }: { pid: number | undefined; onProgress: () => void },
-  { intervalMs = 20_000, sample = sampleEngineUsage }: {
+  { intervalMs = 20_000, sample = sampleEngineUsage, onSampleError = () => {} }: {
     intervalMs?: number;
+    onSampleError?: (required: { error: unknown }) => void;
     sample?: () => Promise<readonly CpuUsage[]>;
   } = {},
 ): () => void {
@@ -375,8 +376,9 @@ export function watchEngineLiveness(
       last = current;
       // The first reading includes CPU time from before the watcher started.
       if (previous !== undefined && current > previous) onProgress();
-    } catch {
+    } catch (error) {
       // Sampling is advisory. The caller's inactivity policy applies when it fails.
+      onSampleError({ error });
     } finally {
       busy = false;
     }

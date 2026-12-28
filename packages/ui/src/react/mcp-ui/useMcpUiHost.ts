@@ -178,6 +178,8 @@ export function useMcpUiHost(options: McpUiHostOptions): McpUiHostResult {
       onOpenLink: handleOpenLink,
       onSizeChanged: handleSizeChanged,
       onError: handleError,
+      // optionsRef.current.toolName/hostInfo
+      // are read once per `html`/`sandboxProxyUrl` change intentionally, same ref-read pattern as the rest of this hook.
       // Tool name and host identity belong to the mounting session; context and results can change in place.
     }),
     [html, sandboxProxyUrl, hostContext, toolInput, toolResult, onMessage, handleCallTool, handleOpenLink, handleSizeChanged, handleError],

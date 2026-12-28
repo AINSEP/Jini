@@ -1,4 +1,7 @@
+import { createConsoleLogger } from '@jini-ai/core/primitives';
 import { useEffect, useRef, useState } from 'react';
+
+const logger = createConsoleLogger({ prefix: '[jini:canvas]' });
 
 const previewPolicy = [
   "default-src 'none'",
@@ -42,8 +45,9 @@ export function ScriptPreview({ html, flush, translate = text => text }: {
     try {
       const source = await flush() ?? html;
       setPreview({ html: source, revision });
-    } catch {
+    } catch (error) {
       // If the editor cannot export intact source, retain the last preview.
+      logger.warn({ message: 'The preview source could not be exported.' }, { error });
       setFailed(true);
     } finally {
       setPending(false);

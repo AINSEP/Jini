@@ -21,6 +21,7 @@ import {
 } from '@jini-ai/core/agent-handles';
 import { escapeHtml } from '@jini-ai/core/text';
 import { SURFACE_BRIDGE_GLOBAL, renderBridgeScript, type BridgeScriptSpec } from './bridge.js';
+import { SURFACE_SCROLL_PANE_ATTRIBUTE } from './scroll-pane.js';
 import { renderTokenBlock, type SurfaceTokenName } from './tokens.js';
 import { DETAIL_DISCLOSURE_SCRIPT, renderStructuredDetail, type SurfaceDetail } from './structured-details.js';
 export type { SurfaceDetail } from './structured-details.js';
@@ -303,6 +304,8 @@ export function renderSurfaceDocument(spec: SurfaceDocumentSpec): string {
   const extraCss = spec.extraCss === undefined ? '' : `\n${spec.extraCss}`;
   const hasDisclosures = spec.bodyHtml.includes('<details class="mcpui-detail-disclosure');
   const detailCss = hasDisclosures ? STRUCTURED_DETAILS_CSS : '';
+  // Body text is escaped, so a closing `>` after the attribute can only come from markup.
+  const hasScrollPane = spec.bodyHtml.includes(` ${SURFACE_SCROLL_PANE_ATTRIBUTE}>`);
   const detailScript = hasDisclosures ? `\n${DETAIL_DISCLOSURE_SCRIPT}` : '';
   return `<!doctype html>
 <html lang="${escapeHtml({ text: spec.lang ?? 'en' })}">
@@ -321,7 +324,7 @@ ${SURFACE_BASE_CSS}${detailCss}${extraCss}
 ${spec.bodyHtml}
 </main>
 <script>
-${renderBridgeScript(spec.app)}
+${renderBridgeScript(spec.app, { scrollPanes: hasScrollPane })}
 </script>
 <script>
 ${spec.script}${detailScript}

@@ -57,6 +57,7 @@ describe('platform OS helper import isolation', () => {
     platform('process/launch'), // added by 96a4f578a3; spawns, as part of the spawn owner.
     platform('process/tree'), // added by ba9bfd6204; spawns, as part of the spawn owner.
     platform('shell-bytes'), // added by 27aa30ce7c; spawns, re-exported by the shell spawn owner.
+    platform('process/native-program'), // native program provider; spawns through process/bounded.
   ];
   const owners: Record<string, string[]> = {
     command: commandFiles,

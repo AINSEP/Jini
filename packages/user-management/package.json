@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/user-management",
-  "version": "0.7.60",
+  "version": "0.7.61",
   "description": "Runtime-separated user management contracts and Node authentication, authorization, and administration services.",
   "license": "Apache-2.0",
   "repository": {
@@ -226,6 +226,7 @@
         "./admin-http/owner/passkey-routes": "server"
       },
       "shared": [
+        "src/shared/MemberInvitation.tsx",
         "src/server/auth-challenge.ts",
         "src/server/hasher.ts",
         "src/server/link-policy.ts",

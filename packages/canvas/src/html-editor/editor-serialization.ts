@@ -66,8 +66,16 @@ function serializeCleaned(editor: Editor): string {
  * unrelated formatting — passes through unchanged instead of being rebuilt from GrapesJS's component
  * model. Falls back to `serializeCleaned` (and warns via `warnFallback`, so it is never silent)
  * whenever that guarantee cannot be trusted:
- *  - `structuralChange` — live paths may now identify different components. Use the
- *    initial section identities if available, falling back to the cleaned model export
+ *  - `structuralChange` — a block was added or removed since mount (a block move, clone, or delete;
+ *    a move fires a remove then an add). Its value names the first such event, for the warning. The
+ *    child churn inside a text component that every RTE close causes does not count (see
+ *    `isInsideTextComponent`); that is a text edit, which the splice covers. Every dirty path's offset was computed against the
+ *    pristine `original` string; once the LIVE tree's shape has diverged from it, those offsets (and
+ *    even the paths themselves) can silently address the wrong element instead of failing loudly, so
+ *    this is checked first and unconditionally, regardless of what is or isn't in `dirty`. There is no
+ *    path back to `false` once this flips — a later purely-textual edit still cannot trust offsets
+ *    computed before the structural change, so the whole rest of the mount stays off the path splice.
+ *    Use the initial section identities if available, falling back to the cleaned model export
  *    when the original source and current model cannot be reconciled.
  *  - `dirty` is empty — `update` fired (a real content/style/attribute mutation happened) but no
  *    text-component edit was ever recorded for it. Nothing addressable means nothing spliceable.

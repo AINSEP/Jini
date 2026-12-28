@@ -459,6 +459,10 @@ export function mountOfficeSpreadsheets({ root, invoke, page }, options = {}) {
   } };
 }
 
+function loadSheetChrome() {
+  return import('../slides/sheet-chrome.bundle.mjs');
+}
+
 export function createSpreadsheetPageAdapter(options = {}) {
   const list = options.list ?? (({ invoke, query, signal }) => invoke('sheet_list', query, { signal }));
   return {
@@ -466,8 +470,9 @@ export function createSpreadsheetPageAdapter(options = {}) {
       const { root, route, signal, invoke, locale, t, onLeaveSave, guardClose } = context;
       if (route.view === 'list') return mountSpreadsheetList(context, list, options.actions);
       root.innerHTML = spreadsheetFragment;
+      // The editable grid gets command chrome by default. Read-only previews keep their lightweight header.
       const editor = mountOfficeSpreadsheets({ root: root.firstElementChild, invoke }, {
-        ...options, onLeaveSave, guardClose, locale, t: message => {
+        ...options, loadChrome: options.loadChrome ?? (options.loadGrid && !options.readOnly ? loadSheetChrome : undefined), onLeaveSave, guardClose, locale, t: message => {
           const translated = t(message);
           return translated === message ? spreadsheetCopy(locale, message) : translated;
         }, target: route.params,

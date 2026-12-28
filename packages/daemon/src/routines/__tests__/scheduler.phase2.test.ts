@@ -3,6 +3,7 @@ import { SQLITE_ROUTINE_AHEAD_SCHEMA } from '../sql/migrations/0004_jini_routine
 import Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFeedWatchHandler } from '../feed-watch.js';
+import { readFetchResponseText } from '@jini-ai/platform/fetch-with-timeout';
 import { RoutineService } from '../scheduler.js';
 import type { RoutineJobContext, RoutineJobHandler, RoutineDeliveryPort } from '../handlers.js';
 import { createSqliteRoutineStore } from '../sql/routine-store.sqlite.js';
@@ -377,7 +378,7 @@ it('delivers only the new feed entries after reopening the routine service', asy
     .mockResolvedValueOnce(response([a]))
     .mockResolvedValueOnce(response([b, a]));
   const deliver = vi.fn<RoutineDeliveryPort['deliver']>(() => ({ ref: 'notice' }));
-  const handlers = [createFeedWatchHandler({ fetch })];
+  const handlers = [createFeedWatchHandler({ fetch, readText: readFetchResponseText })];
 
   const first = await f.start(handlers, { deliver });
   await vi.advanceTimersByTimeAsync(at - boot);

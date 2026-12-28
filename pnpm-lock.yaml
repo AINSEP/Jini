@@ -496,12 +496,6 @@ importers:
       '@cfworker/json-schema':
         specifier: ^4.1.1
         version: 4.1.1
-      '@jini-ai/registry':
-        specifier: workspace:^
-        version: link:../registry
-      '@jini-ai/sandbox':
-        specifier: workspace:^
-        version: link:../sandbox
       es-module-lexer:
         specifier: ^1.7.0
         version: 1.7.0
@@ -548,6 +542,12 @@ importers:
       '@jini-ai/plugins':
         specifier: workspace:^
         version: link:../plugins
+      '@jini-ai/registry':
+        specifier: workspace:^
+        version: link:../registry
+      '@jini-ai/sandbox':
+        specifier: workspace:^
+        version: link:../sandbox
       '@jini-ai/ui':
         specifier: workspace:^
         version: link:../ui
@@ -798,7 +798,7 @@ importers:
         version: 0.29.6
       paper:
         specifier: 1.0.0-rc.2
-        version: 1.0.0-rc.2
+        version: 1.0.0-rc.2(@napi-rs/canvas@1.2.1)
       react:
         specifier: ^19.2.0
         version: 19.2.7
@@ -839,6 +839,9 @@ importers:
       '@jini-ai/core':
         specifier: workspace:^
         version: link:../core
+      '@jini-ai/db':
+        specifier: workspace:^
+        version: link:../db
       '@jini-ai/observability':
         specifier: workspace:^
         version: link:../observability
@@ -858,9 +861,6 @@ importers:
       '@jini-ai/agentic':
         specifier: workspace:^
         version: link:../agentic
-      '@jini-ai/db':
-        specifier: workspace:*
-        version: link:../db
       '@jini-ai/ui':
         specifier: workspace:^
         version: link:../ui
@@ -1270,9 +1270,6 @@ importers:
       '@jini-ai/protocol':
         specifier: workspace:^
         version: link:../protocol
-      '@jini-ai/sandbox':
-        specifier: workspace:^
-        version: link:../sandbox
       croner:
         specifier: 11.0.1
         version: 11.0.1
@@ -1298,6 +1295,9 @@ importers:
       '@jini-ai/provider-plugins':
         specifier: workspace:^
         version: link:../provider-plugins
+      '@jini-ai/sandbox':
+        specifier: workspace:^
+        version: link:../sandbox
       '@types/better-sqlite3':
         specifier: ^7.6.11
         version: 7.6.13
@@ -2499,6 +2499,9 @@ importers:
       '@jini-ai/registry':
         specifier: workspace:^
         version: link:../registry
+      '@jini-ai/sandbox':
+        specifier: workspace:^
+        version: link:../sandbox
       '@jini-ai/sidecar':
         specifier: workspace:^
         version: link:../sidecar
@@ -4761,10 +4764,6 @@ packages:
   '@pnpm/fs.graceful-fs@1100.2.7':
     resolution: {integrity: sha512-M8PFIwKGpNT8sGvHZCJWAQs5ORL+ht1T4y3M16mym9i6A5wkptAZ7w53kfViHA17bgcpfhGY87U4jNGEadH0Iw==}
     engines: {node: '>=22.13'}
-
-  '@pnpm/fs.packlist@1000.0.0':
-    resolution: {integrity: sha512-2WXDfqKVIfLskyDUmqKP+n8RzlEqPk8jpsiPXRA5Zx0La5IAadlo94Yttlu0f152t/ogmuOtHFReOgCT2uUzQg==}
-    engines: {node: '>=18.12'}
 
   '@pnpm/fs.packlist@1100.0.15':
     resolution: {integrity: sha512-r8hMRYAqazPm18uDoPIa7XdyCqw8x8hfGcqVTxdE+YKSlu1HOxXNo0AuiQ3/2vQ0UeeUUSLIT2j8hkuBRHLaTQ==}
@@ -8672,11 +8671,6 @@ packages:
     resolution: {integrity: sha512-nFR0zLpU2YCaRxwoCJvL6UvCH2JFyFVIvwTLsIf21AuHlMskA1hhTdk+LlYJtOlYt9v6dvszD2BGRqBL+iQK9Q==}
     deprecated: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
 
-  glob@8.1.0:
-    resolution: {integrity: sha512-r8hpEjiQEYlF2QU0df3dS+nxxSIreXQS1qRhMJM0Q5NDdR386C7jb7Hwwod8Fgiuex+k0GFjgft18yvxm5XoCQ==}
-    engines: {node: '>=12'}
-    deprecated: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
-
   global-directory@4.0.1:
     resolution: {integrity: sha512-wHTUcDUoZ1H5/0iVqEudYW4/kAlN5cZ3j/bXn0Dpbizl9iaUVeWSHqiOjsgk6OW2bkLclbBjzewBz6weQ1zA2Q==}
     engines: {node: '>=18'}
@@ -8882,10 +8876,6 @@ packages:
 
   ieee754@1.2.1:
     resolution: {integrity: sha512-dcyqhDvX1C46lXZcVqCpK+FtMRQVdIMN6/Df5js2zouUsqG7I6sFxitIC+7KYK29KdXOLHdu9zL4sFnoVQnqaA==}
-
-  ignore-walk@5.0.1:
-    resolution: {integrity: sha512-yemi4pMf51WKT7khInJqAvsIGzoqYXblnsz0ql8tM+yi1EKYTY1evX4NAbJrLL/Aanr2HyZeluqU+Oi7MGHokw==}
-    engines: {node: ^12.13.0 || ^14.15.0 || >=16.0.0}
 
   ignore-walk@8.0.0:
     resolution: {integrity: sha512-FCeMZT4NiRQGh+YkeKMtWrOmBgWjHjMJ26WQWrRQyoyzqevdaGSakUaJW5xQYmjLlUVk2qUnCjYVBax9EKKg8A==}
@@ -9837,22 +9827,9 @@ packages:
     resolution: {integrity: sha512-6eZs5Ls3WtCisHWp9S2GUy8dqkpGi4BVSz3GaqiE6ezub0512ESztXUwUB6C6IKbQkY2Pnb/mD4WYojCRwcwLA==}
     engines: {node: '>=0.10.0'}
 
-  npm-bundled@2.0.1:
-    resolution: {integrity: sha512-gZLxXdjEzE/+mOstGDqR6b0EkhJ+kM6fxM6vUuckuctuVPh80Q6pw/rSZj9s4Gex9GxWtIicO1pc8DB9KZWudw==}
-    engines: {node: ^12.13.0 || ^14.15.0 || >=16.0.0}
-
-  npm-normalize-package-bin@2.0.0:
-    resolution: {integrity: sha512-awzfKUO7v0FscrSpRoogyNm0sajikhBWpU0QMrW09AMi9n1PoKU6WaIqUzuJSQnpciZZmJ/jMZ2Egfmb/9LiWQ==}
-    engines: {node: ^12.13.0 || ^14.15.0 || >=16.0.0}
-
   npm-packlist@10.0.4:
     resolution: {integrity: sha512-uMW73iajD8hiH4ZBxEV3HC+eTnppIqwakjOYuvgddnalIw2lJguKviK1pcUJDlIWm1wSJkchpDZDSVVsZEYRng==}
     engines: {node: ^20.17.0 || >=22.9.0}
-
-  npm-packlist@5.1.3:
-    resolution: {integrity: sha512-263/0NGrn32YFYi4J533qzrQ/krmmrWwhKkzwTuM4f/07ug51odoaNjUexxO4vxlzURHcmYMH1QjvHjsNDKLVg==}
-    engines: {node: ^12.13.0 || ^14.15.0 || >=16.0.0}
-    hasBin: true
 
   nth-check@3.0.1:
     resolution: {integrity: sha512-GX0gsdbGVCgnRgbeGaubfjpBXyYRWOOCVeYh08bSQvDZqxz5ndXs1OTfAt/h36G1xvI94YIspsI0sVFqAV9+RQ==}
@@ -13246,10 +13223,6 @@ snapshots:
     dependencies:
       '@pnpm/error': 1100.2.3
       graceful-fs: 4.2.12
-
-  '@pnpm/fs.packlist@1000.0.0':
-    dependencies:
-      npm-packlist: 5.1.3
 
   '@pnpm/fs.packlist@1100.0.15(@pnpm/logger@1100.0.0)':
     dependencies:
@@ -17925,16 +17898,6 @@ snapshots:
       once: 1.4.0
       path-is-absolute: 1.0.1
 
-  glob@8.1.0:
-    dependencies:
-      fs.realpath: 1.0.0
-      inflight: 1.0.6
-      inherits: 2.0.4
-      merge2: 1.4.1
-      minimatch: 5.1.9
-      once: 1.4.0
-      slash: 3.0.0
-
   global-directory@4.0.1:
     dependencies:
       ini: 4.1.1
@@ -17954,6 +17917,8 @@ snapshots:
       dir-glob: 3.0.1
       fast-glob: 3.3.3
       ignore: 5.3.2
+      merge2: 1.4.1
+      slash: 3.0.0
 
   glur@1.1.2: {}
 
@@ -18222,13 +18187,6 @@ snapshots:
 
   ieee754@1.2.1: {}
 
-  ignore-walk@5.0.1:
-    dependencies:
-      libqp: 2.1.1
-      minimatch: 5.1.9
-      pino: 10.3.1
-      socks: 2.8.9
-
   ignore-walk@8.0.0:
     dependencies:
       minimatch: 10.2.5
@@ -18252,6 +18210,9 @@ snapshots:
       iconv-lite: 0.7.3
       libbase64: 1.3.0
       libmime: 5.4.3
+      libqp: 2.1.1
+      pino: 10.3.1
+      socks: 2.8.9
 
   immediate@3.0.6: {}
 
@@ -19256,23 +19217,10 @@ snapshots:
 
   normalize-path@3.0.0: {}
 
-  npm-bundled@2.0.1:
-    dependencies:
-      npm-normalize-package-bin: 2.0.0
-
-  npm-normalize-package-bin@2.0.0: {}
-
   npm-packlist@10.0.4:
     dependencies:
       ignore-walk: 8.0.0
       proc-log: 6.1.0
-
-  npm-packlist@5.1.3:
-    dependencies:
-      glob: 8.1.0
-      ignore-walk: 5.0.1
-      npm-bundled: 2.0.1
-      npm-normalize-package-bin: 2.0.0
 
   nth-check@3.0.1:
     dependencies:
@@ -19460,9 +19408,11 @@ snapshots:
 
   papaparse@5.7.1: {}
 
-  paper@1.0.0-rc.2:
+  paper@1.0.0-rc.2(@napi-rs/canvas@1.2.1):
     dependencies:
       acorn: 8.15.0
+    optionalDependencies:
+      '@napi-rs/canvas': 1.2.1
 
   parse-json@8.3.0:
     dependencies:

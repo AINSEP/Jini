@@ -67,6 +67,8 @@ async function content(path) {
   }
   if (path.startsWith('/theme/')) return ['text/css', await readFile(join(repo, 'packages/ui/src/styles', basename(path)))];
   if (path.startsWith('/ui/')) return ['text/javascript', await readFile(join(plugin, 'ui', basename(path)))];
+  // Declared in the fragment's data-assets; the page module imports it from beside `ui/`.
+  if (path === '/lib/host-event-link.mjs') return ['text/javascript', await readFile(join(plugin, 'lib/host-event-link.mjs'))];
 }
 
 async function serve() {

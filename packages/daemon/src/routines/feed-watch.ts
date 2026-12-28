@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readFetchResponseText } from '@jini-ai/platform/fetch-with-timeout';
+import { observed } from '@jini-ai/core/errors/idioms';
 import { RoutineJobError, type RoutineJobHandler, type RoutineJobOutcome, type RoutineMatch } from './handlers.js';
 
 interface FeedWatchInput { url: string }
@@ -7,6 +7,11 @@ interface FeedWatchInput { url: string }
 export interface FeedWatchDependencies {
   /** Use the host's authorized GET implementation, including egress and redirect checks. */
   fetch(input: { url: string; signal: AbortSignal }): Promise<Response>;
+  /** Bounded body reader, such as `readFetchResponseText` from `@jini-ai/platform/fetch-with-timeout`. */
+  readText(
+    required: { response: Response; signal: AbortSignal },
+    optional: { maxResponseBytes: number; strictUtf8: boolean },
+  ): Promise<string>;
   parse?: (input: { url: string; text: string }) => readonly RoutineMatch[];
 }
 
@@ -72,10 +77,10 @@ async function readWatch(input: FeedWatchInput, caller: AbortSignal, deps: FeedW
   const response = await deps.fetch({ url, signal });
   // Release unsuccessful responses without waiting for an unresponsive body.
   if (!response.ok) {
-    void response.body?.cancel().catch(() => undefined);
+    if (response.body) observed({ promise: response.body.cancel() });
     throw new RoutineJobError('FEED_RESPONSE', 'The feed could not be read.');
   }
-  const text = await readFetchResponseText({ response, signal }, { maxResponseBytes: 2_000_000, strictUtf8: true });
+  const text = await deps.readText({ response, signal }, { maxResponseBytes: 2_000_000, strictUtf8: true });
   signal.throwIfAborted();
   const matches = scopedMatches(url, (deps.parse ?? parseJsonFeed)({ url, text }));
   return { status: 'succeeded', matches };

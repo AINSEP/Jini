@@ -1,3 +1,4 @@
+import { createConsoleLogger } from '@jini-ai/core/primitives';
 export interface SmsMessage {
   workspaceId: string;
   to: string;
@@ -18,6 +19,7 @@ export interface SmsDeliveryDependencies {
   send(input: SmsMessage, signal: AbortSignal): Promise<SmsTransportResult>;
 }
 
+const logger = createConsoleLogger({ prefix: '[jini:sms]' });
 const internationalNumber = /^\+[1-9][0-9]{1,14}$/u;
 
 /** Apply host suppression before calling the provider plugin. */
@@ -34,8 +36,9 @@ export function createSmsDelivery(deps: SmsDeliveryDependencies) {
 
     try {
       return await deps.send({ ...message, to }, signal);
-    } catch {
+    } catch (error) {
       // The provider might have accepted the message before the connection failed.
+      logger.warn({ message: 'An SMS transport failed with an unknown outcome.' }, { error });
       return { status: 'unknown' };
     }
   };

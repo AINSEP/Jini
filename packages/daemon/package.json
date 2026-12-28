@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/daemon",
-  "version": "0.7.60",
+  "version": "0.7.61",
   "description": "The stateful agent daemon runtime: run lifecycle, durable event-log port, the tool-execution boundary, agent executor, terminal sessions, and routines.",
   "license": "Apache-2.0",
   "repository": {
@@ -322,7 +322,8 @@
     "@jini-ai/core": "workspace:^",
     "@jini-ai/node-adapters": "workspace:^",
     "@jini-ai/platform": "workspace:^",
-    "@jini-ai/protocol": "workspace:^"
+    "@jini-ai/protocol": "workspace:^",
+    "@jini-ai/sandbox": "workspace:^"
   },
   "dependencies": {
     "@cfworker/json-schema": "^4.1.1",
@@ -331,7 +332,6 @@
     "@jini-ai/protocol": "workspace:^",
     "@jini-ai/agent-runtime": "workspace:^",
     "@jini-ai/platform": "workspace:^",
-    "@jini-ai/sandbox": "workspace:^",
     "croner": "11.0.1",
     "kysely": "^0.29.6",
     "zod": "^4.6.6"

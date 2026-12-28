@@ -1,5 +1,3 @@
-import { orFallbackSync } from '@jini-ai/core/errors/idioms';
-
 type FileReference = { readonly name: string; readonly url: string };
 
 function safeDownloadPath(value: unknown): value is string {
@@ -24,7 +22,9 @@ function fileReference(value: unknown, explicitList: boolean): FileReference | u
 function fileReferences(text: string): FileReference[] {
   // Other JSON results still use the existing text renderer.
   if (!text.trimStart().startsWith('{')) return [];
-  const value = orFallbackSync({ work: () => JSON.parse(text) as { files?: unknown }, fallback: null, step: 'Read tool result files' });
+  let value: { files?: unknown } | null;
+  // Text that only looks like JSON stays with the text renderer.
+  try { value = JSON.parse(text) as { files?: unknown }; } catch { return []; }
   if (Array.isArray(value?.files)) {
     return value.files.map((file: unknown) => fileReference(file, true)).filter((file) => file !== undefined);
   }

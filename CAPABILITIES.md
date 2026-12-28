@@ -8,6 +8,10 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 
 | I want to… | Entry point | Use |
 |---|---|---|
+| Show a notification count | `@jini-ai/ui` | Use `NotificationCountBadge` with `@jini-ai/ui/styles/notification-count.css` to cap the visual count at 99+ and announce the actual count. |
+| Open a process monitor dialog | `@jini-ai/ui/resource-monitor` | Use `ResourceMonitorDialog` with `@jini-ai/ui/resource-monitor.css` and pass host-owned readings and Stop actions. |
+| Show tool audit activity and resolve person and tool names | `@jini-ai/ui` | Use `ActivityTable` and `createToolGapActivityReader` with the existing scoped audit reader and `@jini-ai/ui/styles/activity-table.css`. |
+| Show folders and file types in a grid | `@jini-ai/ui` | Use `FolderTile`, `FileTile`, or `FileTileIcon` for an AssetGrid thumbnail, with `@jini-ai/ui/styles/file-tiles.css`. |
 | Recover a browser tab after a deployment removes a lazy chunk | `@jini-ai/core/stale-chunk`, `@jini-ai/ui` | Classify dynamic-import errors with `isStaleChunkError` and call `reloadCurrentTab` when the person confirms; nothing reloads the tab by itself. `KitErrorBoundary` shows the Reload action for these errors. Admin page and tab bindings opt in automatically. For standalone React loaders, use `recoverableLazy` from `@jini-ai/ui-kit/react`. |
 | Warn that an open tab runs older code than its server (version skew after a deploy) | `@jini-ai/ui/build-identity` with `@jini-ai/http-kit/build-identity` | Serve an opaque build string with `buildIdentityRoute` or `defineBuildIdentityRoute` and mount `StaleBuildNotice`. It offers Reload and Dismiss and never reloads by itself. Search for stale tab, outdated client, new version available. |
 | Recover an admin tab after its import fails | `@jini-ai/admin/core/react` | `bindReact` gives bound tabs a centered recovery state with Retry or Reload. A page can pass onLoadFailureChange to its active tab to hide toolbar actions while recovery is visible. |
@@ -321,6 +325,9 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 |---|---|---|
 | `@jini-ai/agent-plugins/scheduler` | Scheduler plugin manifest and workspace tools. | asset |
 | `@jini-ai/agent-plugins/scheduler/*` | Scheduler handlers, page, skill and agent tool assets. | asset |
+| `@jini-ai/agent-plugins/meta-description/*` | Packaged metadata drafting skill. | asset |
+| `@jini-ai/agent-plugins/search-visibility` | Search visibility plugin manifest. | asset |
+| `@jini-ai/agent-plugins/search-visibility/*` | Citation reports, sitemap analysis, and entity graph tools. | asset |
 | `@jini-ai/agent-plugins/scheduler/notify/core` | Route deliveries and fill ahead-capable channels. | `createNotificationRouter`, `createChatChannel`, `createEmailChannel`, `createRemoteChannel` |
 | `@jini-ai/agent-plugins/scheduler/notify/macos` | Deliver and arm native macOS notifications using the host’s bundle identity. | `createMacOSChannel` |
 | `@jini-ai/core/contracts/site/notification-channel` | Portable contracts for native and remote notification channels. | `Notice`, `AheadNotice`, `NoticeSeverity`, `NotificationChannel` |
@@ -660,6 +667,7 @@ After `runProgram` rejects, read the bounded stderr from `stderr` on the origina
 | `@jini-ai/platform/fs/durable-json` | Atomic JSON replacement, corruption/quarantine handling and coordinated updates. | `createNodeDurableJsonPorts`, `createDurableJsonFile`, `salvageJsonPrefix` |
 | `@jini-ai/platform/fs` | Reserve durable directory aliases and move marker-backed directories by same-filesystem rename. | `openDirectoryAliasIndex`, `createMarkedDirectoryStore`, `AppTrashMarker` |
 | `@jini-ai/platform/fs/guarded-reader` | Bounded filesystem reads with roots, deny rules and traversal limits. | `createNodeGuardedReaderFilesystem`, `createGuardedFileReader` |
+| `@jini-ai/platform/fs/guarded-reader/windows` | Windows filesystem adapter that gives the guarded reader its descriptor reads without POSIX open flags. | `createWindowsGuardedReaderFilesystem` |
 | `@jini-ai/platform/http/guarded` | Opt-in strict HTTPS guard and pinned TLS transport for a single authorized send with bounded upload and reads. | `createStrictGuard`, `createStrictPinnedTransport` |
 | `@jini-ai/platform/object-store` | Local filesystem provider for core’s object store | `createLocalFsObjectStoreProvider`, `createLocalFsObjectStore` |
 
@@ -1013,6 +1021,8 @@ Bind `createCustomViews` to a `CustomViewStore` for revision-checked writes. Ass
 | `@jini-ai/ui/sortable` | Re-export of `@jini-ai/core/sortable` for UI consumers. | `parseSortableOrder`, `mergeSortableOrder`, `applySortableCommand` |
 | `@jini-ai/ui/sortable/react` | Reorder host-rendered groups and items with mouse, touch, or keyboard. Pointer releases outside every drop target restore the original order silently. | `SortableGroups`, `SortableGroup`, `SortableItem`, `useSortableOrder` |
 | `@jini-ai/ui/tab-strip` | Controlled tabs with horizontal or vertical keyboard navigation, groups, mounted panels, and host-defined layout. | `TabBar`, `resolveTabBarKeyTarget` |
+| `@jini-ai/ui/resource-monitor` | Show memory and CPU readings and host-owned Stop actions in a controlled process dialog. | `ResourceMonitorDialog`, `ResourceMonitorDialogProps`, `ResourceTable` |
+| `@jini-ai/ui/resource-monitor.css` | Style the process dialog and its resource table. | stylesheet |
 | `@jini-ai/ui` | Trace render failures with an incident reference, host-rendered or hidden recovery, and route retry. | `TracedErrorBoundary` |
 | `@jini-ai/ui/tab-strip` | Controlled tabs with horizontal or vertical keyboard navigation, groups, mounted panels, caller-supplied ARIA associations, and host-defined layout. | `TabBar`, `resolveTabBarKeyTarget` |
 | `@jini-ai/ui/diagrams/browser` | Load diagram providers with coded module diagnostics and render accessible fallback lists that preserve edge direction and row references. | `loadDiagramProvider`, `mountDiagram`, `renderDiagramList` |
@@ -1556,6 +1566,7 @@ connector-catalog · [README](packages/connectors/README.md)
 | `@jini-ai/agent-plugins/ffmpeg-transcode/adapter` | Run the local FFmpeg adapter | `createFfmpegMediaTranscoder` |
 | `@jini-ai/agent-plugins/spreadsheets/analysis` | Inspect worksheets and analyze granted spreadsheet attachments with the default Arquero recipe adapter. | `SheetAnalysis`, `createSpreadsheetEngine`, `createArqueroAnalysis` | node | Jini: Spreadsheets agent plugin |
 | `@jini-ai/agent-plugins/spreadsheets/sqlite` | Optional read-only SQLite SQL adapter for a selected worksheet with MCP result paging. | `createSqliteAnalysis` | node | Jini: Spreadsheets agent plugin |
+| `@jini-ai/agent-plugins/spreadsheets/duckdb` | Opt-in read-only DuckDB SQL adapter over one in-memory worksheet. | `createDuckDbAnalysis` | node | Jini: Spreadsheets agent plugin |
 | `@jini-ai/agent-plugins/lifecycle` | Install, activate and remove plugins. Register contributed providers. | `createAgentPluginLifecycle`, `createAgentPluginActivations`, `createAgentPluginLayout`, `defineProviderContribution`, `contributeProviders` |
 | `@jini-ai/agent-plugins/lifecycle/yauzl` | Read ZIP archives over a host-supplied yauzl module. Opt into original-name admission and bounded manifest reads. | `createYauzlAgentPluginArchiveReader`, `ArchiveBudget`, `ValidatedPluginArchive`, `AgentPluginArchiveAdmissionError` |
 | `@jini-ai/agent-plugins/site/install-upload` | Preview and publish uploaded agent plugins with optional strict archive admission. | `installUploadedAgentPlugin`, `previewUploadedAgentPlugin` |
@@ -1635,6 +1646,8 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | `jini/kuinetic` | Apply kUInetic animation effects | `@jini-ai/agent-plugins/kuinetic` |
 | `jini/langfuse` | Connect the Langfuse tracing provider | `@jini-ai/agent-plugins/langfuse` |
 | `jini/meilisearch` | Index public content for search (soon) | `@jini-ai/agent-plugins/meilisearch` |
+| `jini/meta-description` | Draft factual meta descriptions | `@jini-ai/agent-plugins/meta-description/*` |
+| `jini/search-visibility` | Site knowledge and search visibility tools | `@jini-ai/agent-plugins/search-visibility`, `@jini-ai/agent-plugins/search-visibility/*` |
 | `jini/netlify` | Preview and publish to Netlify (soon) | `@jini-ai/agent-plugins/netlify` |
 | `jini/observability` | Find out why an app is slow, failing or crashing from what it recorded | `@jini-ai/agent-plugins/observability` |
 | `jini/opentelemetry` | Export traces to an OpenTelemetry backend | `@jini-ai/agent-plugins/opentelemetry` |
@@ -1887,6 +1900,8 @@ Notes: `mountNotes` and `NotesPage` take a Markdown editor through their `RichTe
 | `@jini-ai/office/spreadsheets` | Headless sparse workbook model, A1 range edits, revision history, suggested edits and host-configurable limits. Row and column deletion preserves external workbook references. Hosts can opt into retaining #REF! references after a row or column deletion. Callers can patch an exclusively owned workbook in place. | `WorkbookPort`, `createWorkbookPort`, `WorkbookAdapters`, `patchWorkbook`, `WorkbookPatchOptions`, `readRange`, `bounds`, `SheetLimits` |
 | `@jini-ai/office/spreadsheets/xlsx` | CSV and XLSX import, staged copy editing and export that preserves original worksheet styles and protection after tab renames or moves. Defined ranges follow row and column deletions in the exported workbook. | `createNodeSheetCodec`, `encodeWorkbook` |
 | `@jini-ai/office/spreadsheets/univer` | Optional browser spreadsheet grid with selection, capture, menu commands, sort, filter, find and replace, links, comments, notes, conditional formats, validation, pictures and tables. | `mountSheetGrid` |
+| `@jini-ai/office/editor-toolbar` | Reuse grouped editing controls, responsive overflow and keyboard focus in an editor. | `ToolRow`, `ToolItem`, `ToolRowProps`, `IconButton`, `MenuRow`, `ChromeMenuSpec` |
+| `@jini-ai/office/editor-toolbar.css` | Style the shared menu and editing toolbar. | CSS |
 | `@jini-ai/office/spreadsheets/react` | The spreadsheet page's File, Edit and Insert menu row; host actions appear only when supplied. | `SheetMenuRow`, `mountSheetMenuRow` |
 | `@jini-ai/office/spreadsheets/univer-calc` | Optional headless spreadsheet formula engine. | `calculateWorkbook` |
 | `@jini-ai/office/spreadsheets/styles.css` | Optional stylesheet for spreadsheet editor chrome and preview. | — |

@@ -1,3 +1,6 @@
+import type { ExportWarning } from '@jini-ai/core/contracts/site/export-run';
+
+export type { ExportWarning };
 export interface ManifestRoute {
   path: string;
   /** Kinds describe the host's routes; only redirect/not-found/well-known affect writing. */
@@ -42,6 +45,8 @@ export interface ExportReport {
   droppedReferenceCount?: number;
   basePath?: string;
   basePathRewriteWarning?: string;
+  /** Host-facing warnings that never block; omitted when there are none. */
+  warnings?: readonly ExportWarning[];
 }
 /** The host selects the transport; the runner supplies redirect and timeout policy. */
 export type ExportFetchPort = (required: { url: string }, optional?: { init?: RequestInit }) => Promise<Response>;

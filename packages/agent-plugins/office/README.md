@@ -187,6 +187,8 @@ public raster image by URL.
 
 ## Spreadsheet editor
 
+The docs and slides editor adapters include the shared Office toolbar. The spreadsheet page includes it when there is an editable grid. Import `@jini-ai/office/editor-toolbar` and its stylesheet to use the toolbar in another editor.
+
 Use `createSpreadsheetPageAdapter` from
 `@jini-ai/agent-plugins/office/spreadsheets` as the shell's `spreadsheets` loader.
 The list view shares the Docs list layout and invokes the existing `sheet_list`
