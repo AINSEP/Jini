@@ -172,18 +172,14 @@
       "./admin/conformance": "universal"
     },
     "optionalPeerEntries": {
-      "@jini-ai/ui-kit": [
-        "./admin/react"
-      ],
+      "@jini-ai/ui-kit": ["./admin/react"],
       "kysely": [
         "./identity/repo.authentication",
         "./identity/repo.authorization",
         "./project-keys/sql/attachments",
         "./identity/repo"
       ],
-      "argon2": [
-        "./server"
-      ],
+      "argon2": ["./server"],
       "react": [
         "./admin/react",
         "./react/auth/RecoveryCodesCard",
@@ -193,9 +189,7 @@
         "./react/mail/EmailTemplateEditor",
         "./react"
       ],
-      "react-dom": [
-        "./admin/react"
-      ]
+      "react-dom": ["./admin/react"]
     },
     "optionalPeers": {
       "@jini-ai/ui-kit": "opt-in: ui kit integrations; import @jini-ai/user-management/admin/react — UI kit integrations could not load @jini-ai/ui-kit. Install @jini-ai/ui-kit to enable this feature, or check its installed version and native binaries.",
@@ -232,14 +226,14 @@
         "./admin-http/owner/passkey-routes": "server"
       },
       "shared": [
+        "src/shared/MemberInvitation.tsx",
         "src/server/auth-challenge.ts",
         "src/server/hasher.ts",
         "src/server/link-policy.ts",
         "src/server/login-types.ts",
         "src/server/password-policy.ts",
         "src/server/session-tokens.ts",
-        "src/server/agent-tool-input.ts",
-        "src/react/members/MemberInvitation.tsx"
+        "src/server/agent-tool-input.ts"
       ]
     }
   },

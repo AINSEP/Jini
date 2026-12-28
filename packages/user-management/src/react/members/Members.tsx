@@ -1,5 +1,5 @@
 import { RosterLoadFailure } from "../RosterLoadFailure.js";
-import { MemberInvitation } from "./MemberInvitation.js";
+import { MemberInvitation } from "../../shared/MemberInvitation.js";
 import { RowMenu, ConfirmDialog } from "../kit.js";
 import { agentHandle, buildAgentListHandles } from "@jini-ai/core/agent-handles";
 import type { AdminMember } from "@jini-ai/core/contracts/site/user-management-react";
@@ -262,8 +262,8 @@ export function Members(props: MembersProps) {
   return (
     <div className="page">
       {renderMembersHeader({ t, description })}
-      {props.canInvite === false ? null : <MemberInvitation key={queryScope} send={input => port.requestMemberMagicLink(input)} t={t}
-        describeError={input => describeMembersError({ ...input, translate: t })} />}
+      {props.canInvite === false ? null : <MemberInvitation key={queryScope} send={input => port.requestMemberMagicLink(input)}
+        describeError={input => describeMembersError({ ...input, translate: t })} t={t} />}
       {renderMembersRoster({ controller, members, memberMenuBases, emptyDescription, renderServerLabel })}
       {renderMembersPager(controller)}
       {renderMemberDisableDialog(controller)}

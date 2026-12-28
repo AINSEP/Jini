@@ -3,11 +3,10 @@ import type { Translate } from '@jini-ai/core/text';
 
 type InviteResult = { delivered: boolean };
 
-export function MemberInvitation({ send, t, describeError }: {
+export function MemberInvitation({ send, describeError, t }: {
   send: (input: { email: string }) => Promise<InviteResult>;
+  describeError: (input: { error: unknown; fallback: string }) => string;
   t: Translate;
-  /** Each screen keeps its own error copy; this form stays free of either domain's rules. */
-  describeError: (required: { error: unknown; fallback: string }) => string;
 }) {
   const [email, setEmail] = useState('');
   const [status, setStatus] = useState<{ text: string; failed: boolean }>();
