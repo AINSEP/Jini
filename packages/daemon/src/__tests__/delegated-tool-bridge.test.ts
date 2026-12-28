@@ -620,3 +620,23 @@ describe('DelegatedToolBridge remote tool RPC failures', () => {
     });
   });
 });
+
+describe('DelegatedToolBridge when the failed result cannot be recorded', () => {
+  it('logs the class of the tool failure that the recording failure replaces', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const toolExecutor = { execute: async () => { throw new TypeError('private words'); } } as unknown as ToolExecutor;
+    const real = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
+    const refused = new RangeError('log refused');
+    const lifecycle: typeof real = { ...real, emit: (args) => (args.input.data as { type?: string }).type === 'tool_result'
+      ? Promise.reject(refused) : real.emit(args) };
+    const bridge = createDelegatedToolBridge({ lifecycle, toolExecutor });
+    const { run } = await lifecycle.start({ contextRef: 'delegated-tools' });
+
+    await expect(bridge.execute({ runId: run.id, toolUseId: 'call', toolId: 'probe', principal: { id: 'user-1' }, input: {} })).rejects.toBe(refused);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(warn.mock.calls)).toContain('a tool failed and its result could not be recorded');
+    expect(JSON.stringify(warn.mock.calls)).toContain('TypeError');
+    expect(JSON.stringify(warn.mock.calls)).not.toContain('private words');
+    warn.mockRestore();
+  });
+});
