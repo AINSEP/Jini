@@ -45,3 +45,18 @@ it('offers Close and describes an empty snapshot', async () => {
   await user.click(within(dialog).getByRole('button', { name: 'Close' }));
   expect(close).toHaveBeenCalledOnce();
 });
+
+it('draws only the header and the table or empty message when no slot is passed', () => {
+  const { rerender } = render(<ResourceMonitorDialog {...props} open onClose={() => {}} />);
+  const dialog = screen.getByRole('dialog');
+  expect([...dialog.children].map(child => child.className)).toEqual(['jini-resource-monitor__header', 'jini-resource-monitor__table']);
+  rerender(<ResourceMonitorDialog {...props} groups={[]} open onClose={() => {}} total={false} notes={null} />);
+  expect([...dialog.children].map(child => child.tagName)).toEqual(['HEADER', 'P']);
+});
+
+it.each([['with groups', props.groups], ['without groups', []]] as const)('shows the host total and notes %s', (_name, groups) => {
+  render(<ResourceMonitorDialog {...props} groups={groups} open onClose={() => {}} total={0} notes={<p>CPU is per core.</p>} />);
+  const dialog = screen.getByRole('dialog');
+  expect(dialog.querySelector('.jini-resource-monitor__total')).toHaveTextContent(/^0$/);
+  expect(dialog.querySelector('.jini-resource-monitor__notes')).toContainElement(within(dialog).getByText('CPU is per core.'));
+});

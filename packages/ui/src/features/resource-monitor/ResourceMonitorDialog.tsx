@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type MouseEvent } from 'react';
+import { useEffect, useId, useRef, type MouseEvent, type ReactNode } from 'react';
 import { closeNativeDialog, openNativeDialog } from '../../utils/native-dialog.js';
 import { useT } from '../i18n/context.js';
 import { resourceMonitorMessages as copy } from '../i18n/dictionaries/shared-ui.js';
@@ -9,6 +9,10 @@ export interface ResourceMonitorDialogProps<M extends ResourceReading = Resource
   open: boolean;
   onClose: () => void;
   useTHook?: typeof useT;
+  /** The host's total, shown below the table (or below the empty message). */
+  total?: ReactNode;
+  /** The host's notes, shown last, also when there are no groups. */
+  notes?: ReactNode;
 }
 
 function isBackdropClick(event: MouseEvent<HTMLDialogElement>) {
@@ -18,9 +22,14 @@ function isBackdropClick(event: MouseEvent<HTMLDialogElement>) {
   return event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom;
 }
 
+/** Keeps a numeric zero, and draws no wrapper for the values React renders as nothing. */
+function hasContent(content: ReactNode) {
+  return content != null && typeof content !== 'boolean' && content !== '';
+}
+
 /** A controlled modal around host-owned process readings and Stop actions. */
 export function ResourceMonitorDialog<M extends ResourceReading, P extends ResourceProcessRow>({
-  open, onClose, useTHook = useT, ...table
+  open, onClose, useTHook = useT, total, notes, ...table
 }: ResourceMonitorDialogProps<M, P>) {
   const t = useTHook();
   const titleId = useId();
@@ -50,5 +59,7 @@ export function ResourceMonitorDialog<M extends ResourceReading, P extends Resou
     {table.groups.length ? <div className="jini-resource-monitor__table">
       <ResourceTable {...table} />
     </div> : <p>{t(copy.empty)}</p>}
+    {hasContent(total) && <div className="jini-resource-monitor__total">{total}</div>}
+    {hasContent(notes) && <div className="jini-resource-monitor__notes">{notes}</div>}
   </dialog>;
 }
