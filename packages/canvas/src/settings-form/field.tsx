@@ -66,6 +66,17 @@ function Body({ control, field }: { control: ControlProps; field: Described }): 
   return <><label htmlFor={field.id}>{label}</label> <Control {...control} />{notes}</>;
 }
 
+/** Controls with no empty state of their own: once set, only removing the key restores "unset". */
+function needsClear({ field, kind, shape }: { field: FieldProps; kind: SchemaKind; shape: SchemaShape }): boolean {
+  if (field.required || field.value === undefined || field.value === null) return false;
+  return kind === 'boolean' || kind === 'list' || (kind === 'text' && shape.schema['default'] !== undefined);
+}
+
+function ClearButton({ field, translate }: { field: FieldProps; translate: SchemaTranslate }): ReactNode {
+  return <button type="button" aria-label={translate('Clear {field}').replace('{field}', field.label)}
+    onClick={() => field.onChange(undefined, { path: field.path })}>{translate('Clear')}</button>;
+}
+
 /** One property: its control or bound state, hint, problems, empty choice and data picker. */
 export function Field({ useSchemaFormHook = useSchemaForm, ...props }: FieldProps & { useSchemaFormHook?: typeof useSchemaForm }): ReactNode {
   const context = useSchemaFormHook();
@@ -86,6 +97,7 @@ export function Field({ useSchemaFormHook = useSchemaForm, ...props }: FieldProp
     {bound ? <><span>{props.label}</span><ProblemList id={`${id}-problems`} problems={problems} /></> : <>
       <Body control={control} field={described} />
       {shape.nullable && kind !== 'json' && <EmptyToggle field={props} translate={context.translate} />}
+      {context.allEdits && needsClear({ field: props, kind, shape }) && <ClearButton field={props} translate={context.translate} />}
     </>}
     {offered && <BindingPicker port={context.bindings!} translate={context.translate} field={props} shape={shape} bound={bound} written={() => setWrites(count => count + 1)} />}
   </div>;
