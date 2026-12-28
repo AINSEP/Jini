@@ -496,6 +496,9 @@ importers:
       '@cfworker/json-schema':
         specifier: ^4.1.1
         version: 4.1.1
+      '@jini-ai/registry':
+        specifier: workspace:^
+        version: link:../registry
       es-module-lexer:
         specifier: ^1.7.0
         version: 1.7.0
@@ -539,9 +542,6 @@ importers:
       '@jini-ai/plugins':
         specifier: workspace:^
         version: link:../plugins
-      '@jini-ai/registry':
-        specifier: workspace:^
-        version: link:../registry
       '@jini-ai/ui':
         specifier: workspace:^
         version: link:../ui

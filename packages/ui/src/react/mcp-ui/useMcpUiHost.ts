@@ -104,7 +104,13 @@ export interface McpUiHostOptions {
   readonly onSizeChanged?: (size: { readonly width: number; readonly height: number }) => void;
   readonly onEvent?: (event: McpUiHostEvent) => void;
   readonly hostInfo?: { readonly name: string; readonly version: string };
+  /** The current public view context. The renderer sends updates after initialization. */
   readonly hostContext?: Readonly<Record<string, unknown>>;
+  /** Arguments and result selected by the host for this view. Supply only view-safe data. */
+  readonly toolInput?: AppRendererProps['toolInput'];
+  readonly toolResult?: AppRendererProps['toolResult'];
+  /** Routes a view message through the host's conversation policy. */
+  readonly onMessage?: AppRendererProps['onMessage'];
   /** How long to wait for the View's first size report before {@link McpUiHostState} becomes `'timed-out'`.
    *  A non-finite value, such as `Infinity`, or one past a timer's maximum (2147483647) sets no limit.
    *  It cannot lift `@mcp-ui/client`'s own fixed 10 s wait for the sandbox proxy page to report ready:
@@ -149,7 +155,7 @@ function errorMessage(error: unknown): string {
  * @returns See {@link McpUiHostResult}.
  */
 export function useMcpUiHost(options: McpUiHostOptions): McpUiHostResult {
-  const { html, sandboxProxyUrl } = options;
+  const { html, sandboxProxyUrl, hostContext, toolInput, toolResult, onMessage } = options;
 
   const session = useMcpUiHostSession(options);
   const { state, size, teardownAcknowledged, optionsRef, handleRef, emit } = session;
@@ -164,15 +170,17 @@ export function useMcpUiHost(options: McpUiHostOptions): McpUiHostResult {
       sandbox: { url: sandboxProxyUrl },
       html,
       ...(optionsRef.current.hostInfo === undefined ? {} : { hostInfo: optionsRef.current.hostInfo }),
-      ...(optionsRef.current.hostContext === undefined ? {} : { hostContext: optionsRef.current.hostContext }),
+      ...(hostContext === undefined ? {} : { hostContext }),
+      ...(toolInput === undefined ? {} : { toolInput }),
+      ...(toolResult === undefined ? {} : { toolResult }),
+      ...(onMessage === undefined ? {} : { onMessage }),
       onCallTool: handleCallTool,
       onOpenLink: handleOpenLink,
       onSizeChanged: handleSizeChanged,
       onError: handleError,
-      // optionsRef.current.toolName/hostInfo/hostContext
-      // are read once per `html`/`sandboxProxyUrl` change intentionally, same ref-read pattern as the rest of this hook.
+      // Tool name and host identity belong to the mounting session; context and results can change in place.
     }),
-    [html, sandboxProxyUrl, handleCallTool, handleOpenLink, handleSizeChanged, handleError],
+    [html, sandboxProxyUrl, hostContext, toolInput, toolResult, onMessage, handleCallTool, handleOpenLink, handleSizeChanged, handleError],
   );
 
   return { state, size, requestTeardown, teardownAcknowledged, rendererProps, rendererRef: handleRef };

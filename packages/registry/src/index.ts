@@ -30,4 +30,7 @@ export { GITHUB_ACTIONS_OIDC_ISSUER, canonicalRegistrySigningPayload, verifyRegi
 export type { GithubApiRegistryClientOptions } from './github-client.js';
 export { GithubApiRegistryClient } from './github-client.js';
 
+export { admitSignedPluginRelease } from './plugin-release-admission.js';
+export type { PluginReleaseAdmission, PluginReleaseAdmissionPolicy, PluginReleaseObservation } from './plugin-release-admission.js';
+
 export type { RegistryDatabasePort } from './ports.js';

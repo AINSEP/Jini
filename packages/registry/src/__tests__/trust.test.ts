@@ -1,7 +1,8 @@
-import { X509Certificate, sign } from 'node:crypto';
+import { createHash, X509Certificate, sign } from 'node:crypto';
 import type { RegistryEntry, RegistrySignature } from '@jini-ai/protocol';
 import { describe, expect, it } from 'vitest';
 import { StaticRegistryBackend } from '../static-backend.js';
+import { admitSignedPluginRelease } from '../plugin-release-admission.js';
 import {
   GITHUB_ACTIONS_OIDC_ISSUER,
   canonicalRegistrySigningPayload,
@@ -622,5 +623,48 @@ describe('verifyRegistrySignature characterization pins (precedence, boundaries,
       kind: 'github-oidc',
       reason: 'signature is empty after base64 decoding',
     });
+  });
+});
+
+describe('signed plugin release admission', () => {
+  const archive = new TextEncoder().encode('plugin contents');
+  const sha256 = createHash('sha256').update(archive).digest('hex');
+  const release = { ...entry, integrity: sha256 };
+  const signature = githubOidcSignature({
+    signature: signBase64(canonicalRegistrySigningPayload({ entry: release }), LEAF_KEY_PEM),
+  });
+  const input = {
+    entry: { ...release, signatures: [signature] },
+    archive,
+    observation: { name: release.name, version: release.version!, sha256, firstSeenAtMs: 1_000 },
+    policy: { publisherIdentity: WORKFLOW_IDENTITY, trustRoot: { caCertificates: [CA_CERT_PEM] }, minimumAgeMs: 500 },
+  };
+
+  it('admits the observed archive at the minimum age', () => {
+    expect(admitSignedPluginRelease(input, { nowMs: 1_500 })).toEqual({
+      admitted: true, sha256, publisherIdentity: WORKFLOW_IDENTITY,
+    });
+  });
+
+  it('requires an archive checksum and rejects altered bytes', () => {
+    expect(admitSignedPluginRelease({ ...input, archive: new Uint8Array() })).toEqual({ admitted: false, reason: 'checksum' });
+    expect(admitSignedPluginRelease({ ...input, entry: { ...input.entry, integrity: undefined, manifestDigest: sha256 } }))
+      .toEqual({ admitted: false, reason: 'checksum' });
+  });
+
+  it('requires a signature from the configured publisher for the exact release', () => {
+    expect(admitSignedPluginRelease({ ...input, policy: { ...input.policy, publisherIdentity: 'https://example.test/other' } }))
+      .toEqual({ admitted: false, reason: 'publisher' });
+    expect(admitSignedPluginRelease({ ...input, entry: { ...input.entry, version: '9.0.0' } }))
+      .toEqual({ admitted: false, reason: 'publisher' });
+  });
+
+  it('requires an observation for the same archive and rejects young releases', () => {
+    const refused = { admitted: false, reason: 'release-age' };
+    expect(admitSignedPluginRelease(input, { nowMs: 1_499 })).toEqual(refused);
+    expect(admitSignedPluginRelease({ ...input, observation: { ...input.observation, sha256: '0'.repeat(64) } }, { nowMs: 2_000 }))
+      .toEqual(refused);
+    const { observation: _observation, ...unobserved } = input;
+    expect(admitSignedPluginRelease(unobserved, { nowMs: 2_000 })).toEqual(refused);
   });
 });
