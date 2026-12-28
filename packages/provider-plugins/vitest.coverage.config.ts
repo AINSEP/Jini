@@ -11,6 +11,7 @@ const thresholds = Object.assign({}, ...readdirSync(gateDirectory).filter(name =
 
 // Environment rules, React dedupe and allowed folders come from vitest.config.ts, so that a test cannot
 // pass there and fail here. Only what the coverage run measures belongs in this file.
+// Same temp-root allowance as vitest.config.ts: the artifact tests import .mjs files built under os.tmpdir().
 export default mergeConfig(testSettings, defineConfig({
   test: {
     environment: "node",
