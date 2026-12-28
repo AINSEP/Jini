@@ -7,7 +7,7 @@
   --jini-observability-back: var(--jini-bg, Canvas);
   --jini-observability-radius: var(--jini-radius, 8px);
   /* The one accent. Not the host's primary, which is often near black. */
-  --jini-observability-accent: var(--jini-success, #18763b);
+  --jini-observability-accent: var(--jini-success, var(--jini-primary, Highlight));
   --jini-observability-field: var(--jini-observability-back);
   container-type: inline-size;
   min-width: 0;
@@ -64,7 +64,7 @@
   color: var(--jini-observability-back);
   font-weight: 600;
 }
-.jini-obs .jini-obs-button--danger { border-color: var(--jini-danger, #b42318); color: var(--jini-danger, #b42318); }
+.jini-obs .jini-obs-button--danger { border-color: var(--jini-danger, currentColor); color: var(--jini-danger, var(--jini-text, inherit)); }
 
 .jini-obs .jini-obs-button[aria-disabled='true'],
 .jini-obs .jini-obs-button:disabled { opacity: 0.6; cursor: default; }

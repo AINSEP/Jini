@@ -36,6 +36,11 @@ function statusOf({ recording, truncated, endedSampled }: JobTotals, translate: 
   ].join(' ');
 }
 
+/** Nothing to count, nothing to say about the counts and no failing name. */
+function nothingCounted({ failures, failuresTruncated }: JobTotals, cards: readonly Card[], status: string): boolean {
+  return cards.length === 0 && status === '' && !failures?.length && !failuresTruncated;
+}
+
 const NO_JOB_FAILURES: NonNullable<JobTotals['failures']> = [];
 
 export function JobCounts(context: Context & ReadHooked) {
@@ -50,7 +55,7 @@ export function JobCounts(context: Context & ReadHooked) {
   // An empty figure says nothing: zero, or a count the store cannot tell.
   const cards = cardsOf(value, context).filter(card => Boolean(card.figure?.value));
   // With the list below, its own empty line is the one line this screen needs.
-  if (cards.length === 0 && status === '' && !value.failures?.length && !value.failuresTruncated) {
+  if (nothingCounted(value, cards, status)) {
     return context.data.readJobs === undefined ? <p className="jini-obs-empty">{translate('No jobs in this time range.')}</p> : null;
   }
   return (

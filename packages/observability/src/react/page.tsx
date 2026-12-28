@@ -90,6 +90,39 @@ export function ObservabilityPage(props: ObservabilityPageProps) {
   return <ObservabilityPageInner {...props} useAddressHook={useAddress} useScopeHook={useScope} useRowRequestHook={useRowRequest} />;
 }
 
+type Tabs = ReturnType<typeof resolveTabs<ReactNode>>;
+type CountContext = Parameters<typeof useTabCounts>[2];
+
+/** The second row of a tab: its panels, and whether there is a row at all. */
+function secondRow(tab: Tabs[number] | undefined) {
+  if (tab === undefined) return { tabId: '', split: false, panels: [] };
+  const split = tab.split === true && tab.panels.length > 1;
+  return { tabId: tab.id, split, panels: split ? tab.panels : [] };
+}
+
+function secondItems(panels: Tabs[number]['panels'], counts: ReturnType<typeof useTabCounts>['counts']) {
+  return panels.map(entry => {
+    const count = counts?.get(entry.id);
+    return { id: entry.id, label: entry.title ?? entry.id, count: count === undefined ? undefined : countLabel(count) };
+  });
+}
+
+/** The tab and second-row panel on screen. A tab with a second row, opened without naming a panel,
+ * opens on the first that has rows. */
+function useOpenPanel({ tabs, address, context }: { tabs: Tabs; address: string | undefined; context: CountContext }) {
+  const { tab, panel: asked } = openTarget(tabs, address);
+  const { tabId, split, panels } = secondRow(tab);
+  const { counts, pending } = useTabCounts(tabId, panels, context);
+  const named = address?.split('/')[1] === asked?.id;
+  // With no count at all, there is nothing to choose by.
+  const settled = named || !split || counts?.size === 0;
+  const first = useFirstWithRows({ tabId, panels, named: settled, counts });
+  const panel = panels.find(entry => entry.id === first) ?? asked;
+  // Waiting for the counts, rather than showing one panel and then moving to another.
+  const shown = panel === undefined ? [] : tab?.split === true ? [panel] : tab?.panels ?? [];
+  return { tab, panel, shown, split, counts, waiting: pending && !named };
+}
+
 export function ObservabilityPageInner(props: ObservabilityPageProps & {
   useAddressHook?: typeof useAddress | undefined; useScopeHook?: typeof useScope | undefined;
   useRowRequestHook?: typeof useRowRequest | undefined;
@@ -105,19 +138,10 @@ export function ObservabilityPageInner(props: ObservabilityPageProps & {
   const time = useScopeHook(props);
   const ids = useId();
   const rowRequest = useRowRequestHook();
-  const target = openTarget(tabs, address);
-  const tab = target.tab;
   const context = withLocale({ scope: time.scope, data, slots, openTab }, locale);
-  const split = tab?.split === true && tab.panels.length > 1;
-  const { counts, pending } = useTabCounts(tab?.id ?? '', split ? tab.panels : [], context);
-  const named = address?.split('/')[1] === target.panel?.id;
-  const first = useFirstWithRows({ tabId: tab?.id ?? '', panels: split ? tab.panels : [], named: named || !split || counts?.size === 0, counts });
-  const panel = tab?.panels.find(entry => entry.id === first) ?? target.panel;
+  const { tab, panel, shown, split, counts, waiting } = useOpenPanel({ tabs, address, context });
   if (tab === undefined || panel === undefined) return <p className="jini-obs jini-obs-empty">{translate('Nothing is recorded here to show.')}</p>;
-  // Waiting for the counts, rather than showing one panel and then moving to another.
-  const waiting = pending && !named;
   const panelId = `${ids}-panel`;
-  const shown = tab.split === true ? [panel] : tab.panels;
   const settings = settingsControl(props.exportSettings, translate);
   const limits = settingsControl(props.warningSettings, translate);
   return (
@@ -139,10 +163,7 @@ export function ObservabilityPageInner(props: ObservabilityPageProps & {
           <TabRow items={tabs} selected={tab.id} label={translate('Observability')} idPrefix={`${ids}-tab`} panelId={panelId} onSelect={openTab} />
         </div>
         {split ? (
-          <TabRow second selected={panel.id} items={tab.panels.map(entry => {
-            const count = counts?.get(entry.id);
-            return { id: entry.id, label: entry.title ?? entry.id, count: count === undefined ? undefined : countLabel(count) };
-          })}
+          <TabRow second selected={panel.id} items={secondItems(tab.panels, counts)}
             label={tab.label} idPrefix={`${ids}-part`} panelId={panelId} onSelect={id => openTab(`${tab.id}/${id}`)} />
         ) : null}
         <VersionFailure versions={{ ...time.versions, retry: time.refresh }} translate={translate} />

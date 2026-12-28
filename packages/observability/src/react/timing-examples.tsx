@@ -129,6 +129,25 @@ function factsOf({ attributes = {} }: TraceTimingExample, context: Context): Fac
   return [...database, ...own.map(([name, value]) => [name, String(value)] as const)];
 }
 
+function Result({ example, translate }: { example: TraceTimingExample; translate: (key: string) => string }) {
+  return (
+    <td>
+      {example.failed ? <span className="jini-obs-step-failed">{translate('Failed')} </span> : null}
+      {example.outcome}
+    </td>
+  );
+}
+
+function FactList({ facts }: { facts: Facts }) {
+  return (
+    <td>
+      <dl className="jini-obs-inline">
+        {facts.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}
+      </dl>
+    </td>
+  );
+}
+
 /** One call as a row, and its steps in a row under it once asked for. */
 function Example({ example, facts, shown, scale, context }: {
   example: TraceTimingExample; facts: Facts; shown: { readonly result: boolean; readonly facts: boolean; readonly steps: boolean };
@@ -137,33 +156,19 @@ function Example({ example, facts, shown, scale, context }: {
   const { translate } = context.slots;
   const [open, setOpen] = useState(false);
   const columns = 2 + Object.values(shown).filter(Boolean).length;
+  const steps = example.traceId === null ? null : (
+    <button type="button" className="jini-obs-link" aria-expanded={open} onClick={() => setOpen(!open)}>
+      {translate(open ? 'Hide steps' : 'Show steps')}
+    </button>
+  );
   return (
     <>
       <tr>
         <td>{formatTime({ at: example.at, locale: context.locale })}</td>
         <td className="jini-obs-num">{formatCell({ value: example.durationMs, scale, locale: context.locale })}</td>
-        {shown.result ? (
-          <td>
-            {example.failed ? <span className="jini-obs-step-failed">{translate('Failed')} </span> : null}
-            {example.outcome}
-          </td>
-        ) : null}
-        {shown.facts ? (
-          <td>
-            <dl className="jini-obs-inline">
-              {facts.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}
-            </dl>
-          </td>
-        ) : null}
-        {shown.steps ? (
-          <td>
-            {example.traceId === null ? null : (
-              <button type="button" className="jini-obs-link" aria-expanded={open} onClick={() => setOpen(!open)}>
-                {translate(open ? 'Hide steps' : 'Show steps')}
-              </button>
-            )}
-          </td>
-        ) : null}
+        {shown.result ? <Result example={example} translate={translate} /> : null}
+        {shown.facts ? <FactList facts={facts} /> : null}
+        {shown.steps ? <td>{steps}</td> : null}
       </tr>
       {open && example.traceId !== null ? (
         <tr><td colSpan={columns}><TraceSteps context={context} traceId={example.traceId} /></td></tr>

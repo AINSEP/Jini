@@ -77,14 +77,24 @@ function unsaid(stack: string, said: string | null): string {
   return stack.slice(at + said!.length).replace(/^\s*\n/, '');
 }
 
+/** Left out where the heading above or the stack below already says it. */
+function ownMessage({ message, stack }: ErrorOccurrenceRow, said: string | null): string | null {
+  return message === said || (message !== null && stack?.includes(message) === true) ? null : message;
+}
+
+function Stack({ stack, said, translate }: { stack: string | null; said: string | null; translate: (key: string) => string }) {
+  if (stack === null) return <p>{translate('No stack was stored.')}</p>;
+  const rest = unsaid(stack, said);
+  return rest === '' ? null : <pre tabIndex={0}>{rest}</pre>;
+}
+
 /** `said` is the message the heading above already shows. */
 function Occurrence({ row, context, open, said = null }: {
   row: ErrorOccurrenceRow; context: Context; open: boolean; said?: string | null;
 }) {
   const { translate } = context.slots;
   // A stack usually opens with the message; saying it twice helps nobody.
-  const message = row.message === said || (row.message !== null && row.stack?.includes(row.message) === true) ? null : row.message;
-  const stack = row.stack === null ? null : unsaid(row.stack, said);
+  const message = ownMessage(row, said);
   return (
     <details className="jini-obs-occurrence" open={open}>
       <summary>
@@ -92,7 +102,7 @@ function Occurrence({ row, context, open, said = null }: {
         {row.appVersion === null ? null : <span>{`${translate('Version')} ${row.appVersion}`}</span>}
       </summary>
       {message === null ? null : <p>{message}</p>}
-      {stack === null ? <p>{translate('No stack was stored.')}</p> : stack === '' ? null : <pre tabIndex={0}>{stack}</pre>}
+      <Stack stack={row.stack} said={said} translate={translate} />
       <Facts row={row} translate={translate} />
       {row.details ? <pre tabIndex={0}>{row.details}</pre> : null}
       <StepsToggle context={context} traceId={row.traceId} />

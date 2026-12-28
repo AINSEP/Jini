@@ -103,12 +103,16 @@ function Cell({ shape, row, column }: { shape: Shape; row: number; column: numbe
   );
 }
 
+/** The recorded id of a reworded name comes first; else a cut name is given whole. */
+function nameTitle(shape: Shape, row: number, oneLine: boolean): string | undefined {
+  return shape.mark?.(row, 0)?.hint ?? (oneLine ? String(shape.data.rows[row]![0] ?? '') || undefined : undefined);
+}
+
 function Name({ shape, row, open, onToggle }: { shape: Shape; row: number; open: boolean; onToggle: () => void }) {
   const text = figure(shape, shape.data.rows[row]![0]!, 0);
   const { onOpenRow } = shape;
   const oneLine = useContext(OneLineNames);
-  // The recorded id of a reworded name comes first; else a cut name is given whole.
-  const whole = shape.mark?.(row, 0)?.hint ?? (oneLine ? String(shape.data.rows[row]![0] ?? '') || undefined : undefined);
+  const whole = nameTitle(shape, row, oneLine);
   return (
     <th scope="row" className={classes(oneLine && 'jini-obs-long')}>
       <span className="jini-obs-name">

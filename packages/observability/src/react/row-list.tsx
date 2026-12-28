@@ -70,6 +70,27 @@ function withCoverage<Row>(rows: readonly Row[], specs: readonly ColumnSpec<Row>
     value: row => isSampled(row) ? translate('Based on the newest sample') : '' }];
 }
 
+/** An empty screen is one line: the empty text, which also says when recording is off. */
+function footnote(value: ObservabilityRows<unknown>, translate: (key: string) => string): string {
+  return value.rows.length === 0 && !value.truncated ? '' : statusOf(value, translate);
+}
+
+/** The table's view of the rows. `sort` counts over every column, so that it holds while one is left
+ * out; `shownSort` counts over those shown, as the table takes it. */
+function viewOf<Row>({ value, specs, sort, rowKey, translate, repeated }: {
+  value: ObservabilityRows<Row>; specs: readonly ColumnSpec<Row>[]; sort: Sort | undefined;
+  rowKey: ((row: Row) => string) | undefined; translate: (key: string) => string; repeated: boolean | undefined;
+}) {
+  const all = withCoverage(value.rows, specs, translate);
+  const shown = informative(value.rows, all, { repeated });
+  const at = sort === undefined ? -1 : shown.indexOf(all[sort.column]!);
+  const shownSort = at < 0 ? undefined : { column: at, descending: sort!.descending };
+  const view = tableView({ rows: value.rows, specs: shown, translate, truncated: value.truncated }, { sort: shownSort, rowKey });
+  /** The column pressed in the table, counted over every column again. */
+  const pressed = (column: number) => ({ column: all.indexOf(shown[column]!), all });
+  return { view, shownSort, pressed };
+}
+
 export function RowList<Row>({ state, specs, rowKey, text, context, onOpenRow, dropRepeated }: {
   state: ReadState<ObservabilityRows<Row>>;
   specs: readonly ColumnSpec<Row>[];
@@ -86,14 +107,8 @@ export function RowList<Row>({ state, specs, rowKey, text, context, onOpenRow, d
   const { value, error, loading, retry } = state;
   if (error !== undefined) return <Failure failure={error} retry={retry} translate={translate} />;
   if (value === undefined) return <p role="status" className="jini-obs-empty">{translate('Loading')}</p>;
-  const all = withCoverage(value.rows, specs, translate);
-  const shown = informative(value.rows, all, { repeated: dropRepeated });
-  // `sort` counts over every column, so that it holds while one is left out.
-  const at = sort === undefined ? -1 : shown.indexOf(all[sort.column]!);
-  const shownSort = at < 0 ? undefined : { column: at, descending: sort!.descending };
-  const view = tableView({ rows: value.rows, specs: shown, translate, truncated: value.truncated }, { sort: shownSort, rowKey });
-  // An empty screen is one line: the empty text, which also says when recording is off.
-  const status = value.rows.length === 0 && !value.truncated ? '' : statusOf(value, translate);
+  const { view, shownSort, pressed } = viewOf({ value, specs, sort, rowKey, translate, repeated: dropRepeated });
+  const status = footnote(value, translate);
   return (
     <div aria-busy={loading}>
       <Table
@@ -109,7 +124,10 @@ export function RowList<Row>({ state, specs, rowKey, text, context, onOpenRow, d
         emptyText={translate(value.recording === false ? 'Nothing was recorded, because recording is off.' : text.empty)}
         {...(context.locale === undefined ? {} : { locale: context.locale })}
         {...(shownSort === undefined ? {} : { sort: shownSort })}
-        onSort={column => setSort(current => nextSort(current, all.indexOf(shown[column]!), all))}
+        onSort={column => {
+          const full = pressed(column);
+          setSort(current => nextSort(current, full.column, full.all));
+        }}
       />
       {status === '' ? null : <p className="jini-obs-status">{status}</p>}
     </div>
