@@ -1,7 +1,7 @@
 import { buildDomainRegistrations, indexCatalogById, isRecord, describeErrorForLog, requireInputRecord, requireString, ToolInputError, requireToolPermission, adaptLegacyAuthorize, type DerivedRiskByToolId, type ToolHandler, type ToolRegistration, type ToolRegistry, type AgentToolDefinition, type LegacyToolAuthorizeFn, type ToolMetadata, type ToolMetadataById } from "@jini-ai/core";
 import { readPluginIdentity } from "@jini-ai/core/plugin-directory";
 import type { JsonObject } from "@jini-ai/core/primitives";
-import { attachPluginContributionTools, type PluginToolContributionPorts } from "./tool-contributions.js";
+import { attachPluginContributionTools, type PluginToolApprovalEffect, type PluginToolContributionPorts } from "./tool-contributions.js";
 import type { PluginContributionRegistry } from "./contributions.js";
 import type { PluginActivationRepoPort } from "./activation.js";
 import type { PluginDiscoveryRecord } from "./discovery-types.js";
@@ -157,13 +157,17 @@ export interface PluginCapabilityToolAccess {
  *  @agent-note Second-host rules: checked on every call with the plugin id as entity id, after the
  *  live activation check; `metadata` is the host's approval metadata for arbitrary plugin code and is
  *  passed unchanged to `attachPluginContributionTools`. A grant resolves to admin access. */
-export interface PluginCapabilityExecutableAccess {
+export interface PluginCapabilityExecutableAccess<TFamily extends string = string> {
   /** @agent-note Host permission required to call an executable plugin tool. */
   readonly permission: string;
   /** @agent-note Host authorization entity type; the entity id is the plugin id. */
   readonly entityType: string;
   /** @agent-note Host tool metadata (approval class/confirmation) for executable plugin tools. */
   readonly metadata: ToolMetadata;
+  /** @agent-note Family handed to the approval port for an executable tool of each effect. An effect
+   *  left out gets `approvalFamily`. Name `destructive` and `spends-money` when the host's approval
+   *  port, not the executor, must show their cards. */
+  readonly approvalFamilies?: Readonly<Partial<Record<PluginToolApprovalEffect, TFamily>>> | undefined;
 }
 
 /** The minimum a stored post must carry for the capability tools.
@@ -190,8 +194,9 @@ export interface PluginCapabilityPostReadPort<TPost extends PluginCapabilityPost
 export type PluginCapabilityPreviewPort<TDraft> = (pluginId: string, entry: TDraft) => Promise<Readonly<Record<string, unknown>> | null>;
 
 /** Applies the host's extension approval policy to one built registration.
- *  @agent-note Second-host rules: called once per registration AFTER the activation gate is
- *  wrapped, with the host-supplied `approvalFamily`; must return a registration for the same id. */
+ *  @agent-note Second-host rules: called once per built registration (field tools AFTER the
+ *  activation gate is wrapped; executable tools again on every rebuild), with `approvalFamily` or the
+ *  executable tool's entry in `approvalFamilies`; must return a registration for the same id. */
 export type PluginCapabilityApprovalPort<TFamily extends string> = (required: { registration: ToolRegistration; family: TFamily }, optional?: Record<string, never>) => ToolRegistration;
 
 /** One resolved, already-namespace-parsed `ext.{pluginId}.*` field this tool can read back.
@@ -295,7 +300,7 @@ export interface PluginCapabilityToolsRequired<TPost extends PluginCapabilityPos
   /** @agent-note Same object reaches catalog entry and handler. */
   readonly access: PluginCapabilityToolAccess;
   /** @agent-note Authority for executable contribution tools. */
-  readonly executableAccess: PluginCapabilityExecutableAccess;
+  readonly executableAccess: PluginCapabilityExecutableAccess<TFamily>;
   /** @agent-note Family handed to the approval port with every registration. */
   readonly approvalFamily: TFamily;
   /** @agent-note Builds the host's before-save draft from the stored post, per fresh call; the host
@@ -670,6 +675,8 @@ async function registerEnabledPluginCapabilityTools<TPost extends PluginCapabili
     registry.register(registration);
   }
   if (deps.pluginContributions && (deps.executablePluginToolRegistry || (registry.has && registry.list))) {
-    return attachPluginContributionTools({ ...executablePluginToolPorts(host, { deps, contributions: deps.pluginContributions }), registry: deps.executablePluginToolRegistry ?? registry as ToolRegistry });
+    const { approvalFamily, executableAccess } = host;
+    return attachPluginContributionTools({ ...executablePluginToolPorts(host, { deps, contributions: deps.pluginContributions }), registry: deps.executablePluginToolRegistry ?? registry as ToolRegistry },
+      { applyApproval: ({ registration, effect }) => applyApprovalPolicy({ registration, family: executableAccess.approvalFamilies?.[effect] ?? approvalFamily }) });
   }
 }
