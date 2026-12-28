@@ -44,7 +44,7 @@ export function ChatSettingsDialog({ useChatSettingsViewHook = useChatSettingsVi
   permissions: ChatPermissionsPort; t?: (key: string) => string;
   /** Additional tabs backed by the host’s settings store. */
   hostTabs?: readonly ChatSettingsHostTab[];
-  /** User-scoped ledger values. Without a store the tab shows the effective defaults. */
+  /** User-scoped ledger values. Without a store the Approval cards tab is hidden. */
   approvalCards?: ChatApprovalCardsPort;
   /** Request port for the local daemon preference if the host does not supply a settings port. */
   personalCliToolsFetch?: typeof globalThis.fetch;

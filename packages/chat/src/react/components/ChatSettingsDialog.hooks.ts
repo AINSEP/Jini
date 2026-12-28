@@ -140,7 +140,7 @@ export function useChatSettingsView(required: {
   const hostTabs = uniqueHostTabs(required.hostTabs ?? []);
   const approvalCards = approvalCardRows(required.approvalCards, t);
   const tabs = settingsTabs({ behavior: [alwaysOn, multipleAgents, historyCompaction, stopOnExit, memory, behaviorRow].some(Boolean),
-    hostTabs, t, base: required.agentHandle });
+    approval: !!required.approvalCards, hostTabs, t, base: required.agentHandle });
   return { t, permissions, agentHandle: required.agentHandle,
     ...selectedSettingsTab({ tab, tabs, hostTabs, approvalCards }), tabs,
     setTab: (next: string) => setTab(tabs.find(entry => entry.id === next)?.id ?? 'display'),
@@ -190,14 +190,15 @@ function uniqueHostTabs(tabs: readonly ChatSettingsHostTab[]) {
   });
 }
 
-/** The behavior tab shows only when it has a row.
- * Before Approval cards the rule was the same, so a host that offers none sees two tabs.
- * The third tab now displays the approval defaults in that case.
+/** The behavior tab shows only when it has a row, and Approval cards only when the host connects a
+ * store: without one its switches could not be changed. A host that offers neither sees two tabs.
  */
-function settingsTabs({ behavior, hostTabs, t, base }: {
-  behavior: boolean; hostTabs: readonly ChatSettingsHostTab[]; t: (key: string) => string; base: string | undefined;
+function settingsTabs({ behavior, approval, hostTabs, t, base }: {
+  behavior: boolean; approval: boolean; hostTabs: readonly ChatSettingsHostTab[]; t: (key: string) => string; base: string | undefined;
 }) {
-  const ids: ChatSettingsTab[] = behavior ? ['display', 'permissions', 'behavior', 'approval-cards'] : ['display', 'permissions', 'approval-cards'];
+  const ids: ChatSettingsTab[] = ['display', 'permissions'];
+  if (behavior) ids.push('behavior');
+  if (approval) ids.push('approval-cards');
   return [...ids.map(id => ({ id, label: t(TAB_LABELS[id]) })), ...hostTabs.map(({ id, label }) => ({ id, label }))]
     .map(tab => ({ ...tab, ...(base ? { handle: agentSubHandle({ base, action: `tab-${tab.id}` }) } : {}) }));
 }
@@ -205,6 +206,7 @@ function settingsTabs({ behavior, hostTabs, t, base }: {
 function approvalCardRows(port: ChatApprovalCardsPort | undefined, t: (key: string) => string): ChatSettingsHostSwitch[] {
   return APPROVAL_CARD_SWITCHES.map(({ key, label, defaultValue }, index) => ({
     key, label: t(label), defaultValue, value: port?.values[key],
+    // With no port the tab is not listed, so these rows are never drawn.
     disabled: !port, busy: port?.busy, error: index === 0 ? port?.error : undefined,
     onChange: ({ value }) => port?.onChange({ key, value }),
   }));
