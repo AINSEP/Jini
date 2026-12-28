@@ -23,8 +23,10 @@ export interface RunTimerPort { schedule(required: { delayMs: number; run: () =>
 export interface RunLogPort {
   /** A rejected checkpoint write (it is retried) or a watch that threw (it is abandoned). */
   error(required: { operation: "checkpoint" | "watch"; runId: string; error: unknown }, optional?: {}): void;
-  /** The release of a daemon pin or the host's attempt-ended handler failed at a watch's end. */
-  warn(required: { operation: "attempt-cleanup"; runId: string; error: unknown }, optional?: {}): void;
+  /** The release of a daemon pin or the host's attempt-ended handler failed at a watch's end
+   * (`attempt-cleanup`), or a terminal or recovery write failed and will be tried again
+   * (`write-retry`, only with more than one write attempt). */
+  warn(required: { operation: "attempt-cleanup" | "write-retry"; runId: string; error: unknown }, optional?: {}): void;
 }
 
 /** How a watch ended: the run's terminal status, `interrupted` when the watch handed the run to
@@ -122,7 +124,7 @@ export interface RunCheckpointerPorts<Watch extends CheckpointWatch, Saved = rea
    * not let it keep the process alive: a quiet run must not hold an idle site open. */
   readonly checkpointTimers: RunTimerPort;
   readonly log: Pick<RunLogPort, "error">;
-  readonly reporter?: Pick<ErrorReporter, "record">;
+  readonly reporter?: Pick<ErrorReporter, "record"> | undefined;
   /** Override the size-based interval between in-flight checkpoints; tests pass 0. */
   readonly checkpointIntervalMs: number | undefined;
 }

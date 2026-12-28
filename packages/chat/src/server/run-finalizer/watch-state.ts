@@ -8,6 +8,7 @@ import { runContentFromEvents } from "../../core/run-events/entry.js";
 import type { RunFrameCarry } from "@jini-ai/core/contracts/site/core-run-events";
 
 import type { RunDaemonClient } from "./ports.js";
+import type { collectRunTiming } from "./run-timing.js";
 import { approximateJsonBytes, type CheckpointWatch } from "../../core/durable-runs/run-finalizer.js";
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
 
@@ -35,7 +36,13 @@ export interface Watch extends CheckpointWatch {
   events: AgentEvent[];
   /** Keep the last complete checkpoint while a reconnect is still replaying an earlier prefix. */
   retainedEvents: AgentEvent[];
-  /** Split-echo-line memory for the current connection; reset with `events` on every replay. */
+  /** The daemon's position of the last applied frame; a reconnect asks for what follows it.
+   * Set only when the finalizer resumes from cursors. */
+  replayCursor?: string | undefined;
+  /** The timing collector of the current replay; a resumed connection keeps feeding it. */
+  timingCollector?: ReturnType<typeof collectRunTiming> | undefined;
+  /** Split-echo-line memory for the current connection; reset with `events` on every replay.
+   * A cursor-based resume continues that replay and keeps the existing carry. */
   frameCarry: RunFrameCarry;
   failed: boolean;
 }
