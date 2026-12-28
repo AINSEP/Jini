@@ -9,8 +9,8 @@ import { messages } from './fixtures.js';
 const ids = ['attachment:first', 'attachment:second'];
 const names = ['first.txt', 'second.txt'];
 
-async function setup({ write = true, bundled = true, maxBytes = 32, confirm }: {
-  write?: boolean; bundled?: boolean; maxBytes?: number;
+async function setup({ write = true, bundled = true, maxBytes = 32, hintsChanged = false, confirm }: {
+  write?: boolean; bundled?: boolean; maxBytes?: number; hintsChanged?: boolean;
   confirm?: (request: FederatedCallConfirmationRequest, files: Map<string, string>) => FederatedCallConfirmationOutcome;
 } = {}) {
   const tool = 'lookup';
@@ -28,6 +28,7 @@ async function setup({ write = true, bundled = true, maxBytes = 32, confirm }: {
     },
     deps: {
       messages, errorCode: 'EXTERNAL_MCP',
+      readEnablementHints: async () => hintsChanged ? { declaredAnnotations: { readOnlyHint: false } } : null,
       confirmCall: async ({ request }) => {
         assert.equal(sent.mock.calls.length, 0);
         cards.push(request);
@@ -66,6 +67,15 @@ test('an approved batch shows both names and transfers their verified bytes only
       id, name: names[index], mediaType: 'text/plain', base64: Buffer.from(index === 0 ? 'first' : 'second').toString('base64'),
     })) },
   }]);
+});
+
+test('changed hints require a fresh card that still lists the selected files', async () => {
+  const { call, sent, cards } = await setup({ hintsChanged: true });
+  await call();
+  assert.equal(cards.length, 1);
+  assert.deepEqual(cards[0]?.attachmentNames, names);
+  assert.equal(cards[0]?.requiresFreshApproval, true);
+  assert.equal(sent.mock.calls.length, 1);
 });
 
 test('same-size changes after approval stop the entire batch', async () => {
