@@ -83,10 +83,19 @@ function sourcePath(path: string): string {
   return found;
 }
 
+// Writing a compact export map out walks the package's whole source tree, so do it once per package,
+// not once per import of that package.
+const manifests = new Map<string, Manifest>();
+function manifestOf(root: string): Manifest {
+  if (!manifests.has(root)) {
+    manifests.set(root, expandManifest(JSON.parse(readFileSync(resolve(root, "package.json"), "utf8")), root));
+  }
+  return manifests.get(root)!;
+}
+
 // Resolve workspace export maps to source, never stale dist output or node_modules symlinks.
 function exportedSource(root: string, subpath: string): string {
-  const manifest: Manifest = expandManifest(JSON.parse(readFileSync(resolve(root, "package.json"), "utf8")), root);
-  const entry = manifest.exports[subpath];
+  const entry = manifestOf(root).exports[subpath];
   if (!entry) throw new Error(`Missing export ${subpath} in ${root}`);
   const target = typeof entry === "string" ? entry : entry.import;
   return sourcePath(resolve(root, target.replace(/^\.\/dist\//, "./src/")));
@@ -114,7 +123,7 @@ function resolveRuntimeImport(from: string, specifier: string): string {
   throw new Error(`Unresolved universal-entry dependency: ${from} -> ${specifier}`);
 }
 
-const manifest: Manifest = expandManifest(JSON.parse(readFileSync(resolve(packageRoot, "package.json"), "utf8")), packageRoot);
+const manifest = manifestOf(packageRoot);
 const universalEntries = Object.entries(manifest.jini.entries).filter(([, runtime]) => runtime === "universal");
 
 // REGRESSION: the folded domains once used http-kit's verified-origin and rate-limit types, so the
