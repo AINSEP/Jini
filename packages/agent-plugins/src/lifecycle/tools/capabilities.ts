@@ -232,14 +232,20 @@ export type AgentPluginCredentialScan = ReturnType<typeof openCredentialScan>;
 export function openCapabilityGate(required: { readonly isLive: () => boolean; readonly issued: IssuedTokenMemory }, optional: { readonly signal?: AbortSignal } = {}) {
   const { isLive, issued } = required;
   const { signal } = optional;
-  let ended = false;
+  const ended = new AbortController();
+  const lifetime = signal ? AbortSignal.any([signal, ended.signal]) : ended.signal;
+  const assertActive = (): void => {
+    if (!isLive()) throw new Error(REVOKED_MESSAGE);
+    if (lifetime.aborted) throw new Error(CALL_ENDED_MESSAGE);
+  };
   return {
+    lifetime,
+    assertActive,
     guard: <A extends unknown[], R>(call: (...args: A) => Promise<R>) => async (...args: A): Promise<R> => {
-      if (!isLive()) throw new Error(REVOKED_MESSAGE);
-      if (ended || signal?.aborted) throw new Error(CALL_ENDED_MESSAGE);
+      assertActive();
       return call(...args);
     },
-    end: (): void => { ended = true; },
+    end: (): void => { ended.abort(); },
     noteToken({ token }: { readonly token: string }): string {
       if (token) remember(issued, token);
       return token;
@@ -289,13 +295,20 @@ export function guardSharedCapabilities(
   };
 }
 
+type UploadOptions = NonNullable<Parameters<AgentPluginHttpUpload>[1]>;
+type UploadProgress = Parameters<NonNullable<UploadOptions['onProgress']>>[0];
+
 function guardUpload({ gate, upload }: { gate: AgentPluginCapabilityGate; upload: AgentPluginHttpUpload | undefined }) {
   if (!upload) return {};
-  return { upload: gate.guard((input: Parameters<AgentPluginHttpUpload>[0], options?: Parameters<AgentPluginHttpUpload>[1]) => upload(input, {
-    ...options,
-    // The progress hook also rechecks session lifetime before the next chunk.
-    onProgress: gate.guard(async progress => options?.onProgress?.(progress)),
-  })) } satisfies { upload: AgentPluginHttpUpload };
+  return { upload: gate.guard((input: Parameters<AgentPluginHttpUpload>[0], options?: Parameters<AgentPluginHttpUpload>[1]) => {
+    const signal = options?.signal ? AbortSignal.any([options.signal, gate.lifetime]) : gate.lifetime;
+    const scoped = {
+      ...options, signal, verifyActive: gate.assertActive,
+      // Also guard host-supplied implementations that report progress between chunks.
+      onProgress: gate.guard(async (progress: UploadProgress) => options?.onProgress?.(progress)),
+    };
+    return upload(input, scoped);
+  }) } satisfies { upload: AgentPluginHttpUpload };
 }
 
 /** The key shape every plugin state call shares, so a key never reaches the host as a path or a scope. */

@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import type { HttpRequest, HttpResponse } from '@jini-ai/core/primitives';
 import { bindHttpUpload } from '../executable/http-upload.js';
-import type { AgentPluginUploadCheckpoint } from '../../lifecycle/tools/capabilities.js';
+import { openCapabilitySession, type AgentPluginUploadCheckpoint } from '../../lifecycle/tools/capabilities.js';
 
 const url = 'https://upload.example/files';
 const fileRef = 'immutable-file';
@@ -86,4 +86,25 @@ it('reads an approved on-disk range by offset and rejects a changed file', async
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+it('checks plugin revocation again after an in-flight disk read', async () => {
+  const { upload, read, close, send } = fixture();
+  let live = true;
+  read.mockImplementationOnce(async () => {
+    live = false;
+    return Uint8Array.of(1, 2);
+  });
+  const session = openCapabilitySession({
+    isLive: () => live, issued: new Set(), connections: [],
+    capabilities: {
+      connections: { getAccessToken: async () => '' },
+      http: { fetch: async () => new Response(), upload },
+      limiter: { check: async () => ({ allowed: true }) },
+      state: { get: async () => null },
+    },
+  });
+  await expect(session.capabilities.http.upload!({ url, fileRef })).rejects.toThrow('capabilities are revoked');
+  expect(send.mock.calls.map(([{ request }]) => request.method)).toEqual(['POST']);
+  expect(close).toHaveBeenCalledOnce();
 });

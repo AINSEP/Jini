@@ -333,6 +333,14 @@ function applyListedEvents(state, result, hosted) {
   state.truncated = result.truncated ?? false;
 }
 
+function reportListFailures({ result, hosted, text, say, notify }) {
+  // Each source is independent, so the grid remains available on a partial read.
+  if (hosted.failure) say(text.hostFailure(reasonOf(hosted.failure)));
+  if (result.unavailableSources?.length) say(text.hostFailure(result.unavailableSources.join(', ')));
+  if (result.error) notify(result.error);
+  return !hosted.failure && !result.error;
+}
+
 function requests({ root, listeners, state, invoke, host, render, draw, notify, text }) {
   let revision = 0;
   let saving = false;
@@ -363,10 +371,7 @@ function requests({ root, listeners, state, invoke, host, render, draw, notify, 
       render();
     }
     // The calendar's own events still show, and the host's reason stays readable.
-    if (hosted.failure) say(text.hostFailure(reasonOf(hosted.failure)));
-    if (result.unavailableSources?.length) say(text.hostFailure(result.unavailableSources.join(', ')));
-    if (result.error) notify(result.error);
-    return !hosted.failure && !result.error;
+    return reportListFailures({ result, hosted, text, say, notify });
   }
 
   // An expanded row may have a moved date or title override. Never use it as the series draft.

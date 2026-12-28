@@ -36,8 +36,12 @@ function offsetOf(response: HttpResponse, name: string): number {
 
 type TusRequest = (url: URL, method: HttpRequest['method'], headers?: Record<string, string>, body?: Uint8Array) => Promise<HttpResponse>;
 
-function bindRequest({ http, headers, signal }: { http: HttpClientPort; headers: Headers; signal: AbortSignal }): TusRequest {
+function bindRequest({ http, headers, signal, verifyActive }: {
+  http: HttpClientPort; headers: Headers; signal: AbortSignal; verifyActive?: (() => void) | undefined;
+}): TusRequest {
   return async (url, method, extra, body) => {
+    // A tool can be revoked during disk I/O. Recheck immediately before every network write.
+    verifyActive?.();
     signal.throwIfAborted();
     return http.send({ request: {
       url: url.href, method, headers: { ...Object.fromEntries(headers), 'tus-resumable': '1.0.0', ...extra },
@@ -88,6 +92,10 @@ async function transfer({ file, checkpoint, url, offset, chunkBytes, signal, req
   return { checkpoint, bytesSent: offset };
 }
 
+type HostUploadOptions = NonNullable<Parameters<AgentPluginHttpUpload>[1]> & {
+  verifyActive?: () => void;
+};
+
 export function bindHttpUpload({ http, files, scope, apiOrigins, chunkBytes = defaultChunkBytes }: {
   http: HttpClientPort; files: AgentPluginUploadFiles; scope: AgentPluginToolCapabilityScope;
   apiOrigins: () => Promise<readonly string[]>; chunkBytes?: number;
@@ -95,17 +103,18 @@ export function bindHttpUpload({ http, files, scope, apiOrigins, chunkBytes = de
   if (!Number.isSafeInteger(chunkBytes) || chunkBytes < 1 || chunkBytes > 8 * defaultChunkBytes) {
     throw new Error('Upload chunks must be between one byte and eight MiB.');
   }
-  return async ({ url: raw, fileRef, resume }, { signal: cancel, headers, onProgress } = {}) => {
+  return async ({ url: raw, fileRef, resume }, { signal: cancel, headers, onProgress, verifyActive }: HostUploadOptions = {}) => {
     const url = endpoint(raw);
     const signal = AbortSignal.any([scope.signal, cancel].filter((value): value is AbortSignal => value !== undefined));
     signal.throwIfAborted();
     if (!(await apiOrigins()).includes(url.origin)) throw new Error('The upload origin is absent from the plugin API configuration.');
     const previous = resume ? validateCheckpoint({ resume, url, fileRef }) : undefined;
+    verifyActive?.();
     signal.throwIfAborted();
     const file = await files.open({ ...scope, fileRef, signal });
     try {
       if (!Number.isSafeInteger(file.size) || file.size < 0) throw new Error('The selected file has an invalid size.');
-      const request = bindRequest({ http, headers: new Headers(headers), signal });
+      const request = bindRequest({ http, headers: new Headers(headers), signal, verifyActive });
       const target = previous ?? await startSession(request, url, file.size);
       const checkpoint = Object.freeze({ url: target.href, endpoint: url.href, fileRef });
       const offset = previous ? await resumeSession(request, target, file.size) : 0;

@@ -36,17 +36,23 @@ function validAdapter(value: unknown): value is ChannelAdapter {
     (typeof adapter.receive === 'function' || typeof adapter.webhook === 'function');
 }
 
-function taskRequest(message: Message, prefix: string) {
-  if (!message.text.startsWith(prefix)) return;
+function textMessage(message: Message | undefined): message is Message {
+  return !!message && !!message.chatId && !!message.userId &&
+    typeof message.text === 'string' && !!message.text.trim();
+}
+
+function taskRequest(message: Message, prefix: string): string | undefined {
+  if (!message.text.startsWith(prefix)) return undefined;
   const remainder = message.text.slice(prefix.length);
   // Exact command boundary keeps ordinary messages and similarly named commands out of the run queue.
-  if (!/^\s/.test(remainder)) return;
+  if (!/^\s/.test(remainder)) return undefined;
   return remainder.trim();
 }
 
 function bindDispatch({ scope, ports, prefix }: { scope: Scope; ports: ChannelTaskPorts; prefix: string }) {
   return async (message: Message | undefined, eventId: string, signal: AbortSignal) => {
-    if (!message || !message.chatId || !message.userId || typeof message.text !== 'string' || !message.text.trim()) return;
+    // Some providers send an empty-text item for voice messages or acknowledgement cursors.
+    if (!textMessage(message)) return;
     const task = taskRequest(message, prefix);
     // A host can opt into ordinary chat independently of task commands.
     if (!task && !ports.onMessage) return;
