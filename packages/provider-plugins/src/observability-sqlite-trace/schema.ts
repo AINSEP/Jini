@@ -3,12 +3,11 @@ import { orFallback } from '@jini-ai/core/errors/idioms';
 import type { SqliteTraceDatabase } from './contract.js';
 import { ensureWithheldIndexes, ensureWithheldSchema } from './withheld-schema.js';
 
-const SCHEMA_VERSION = 5;
+import { SCHEMA_VERSION, ensureCompatibility, writableVersion } from './trace-compatibility.js';
+import { CREATE_TRACE_TABLE_CATALOG } from './trace-table-catalog.js';
+
 const TABLES = ['runs', 'turns', 'tool_calls', 'spans', 'errors', 'resource_samples'] as const;
 
-class UnsupportedTraceSchemaError extends RangeError {
-  readonly code = 'sqlite_trace_unsupported_schema' as const;
-}
 class NotATraceFileError extends Error {
   readonly code = 'sqlite_trace_not_a_trace_file' as const;
 }
@@ -126,21 +125,6 @@ const SCHEMA_V3 = [
 
 /** Every schema version's statements, applied in order from the file's stored `user_version`. */
 const MIGRATIONS: Readonly<Record<number, readonly string[]>> = { 1: SCHEMA_V1, 2: SCHEMA_V2, 3: SCHEMA_V3, 4: SCHEMA_V4, 5: SCHEMA_V5 };
-
-/** Validate the stored version before changing the database file. */
-export function validateTraceSchemaVersion(value: unknown): number {
-  const version = Number(value ?? 0);
-  if (!Number.isInteger(version) || version < 0 || version > SCHEMA_VERSION) {
-    throw new UnsupportedTraceSchemaError(`Unsupported SQLite trace schema version: ${version}`);
-  }
-  return version;
-}
-
-/** The file's schema version; a version this build does not know is refused, never guessed at. */
-async function storedVersion({ db }: { db: SqliteTraceDatabase }): Promise<number> {
-  const rows = await db.query({ sql: 'PRAGMA user_version' });
-  return validateTraceSchemaVersion(rows[0]?.user_version);
-}
 
 async function upgrade(db: SqliteTraceDatabase, from: number): Promise<void> {
   // A new file can create its final tables directly without copying empty legacy tables.
@@ -272,17 +256,25 @@ async function ensureChildThreadColumn(db: SqliteTraceDatabase): Promise<void> {
 }
 
 /** Runs the versioned migrations once per file, inside one transaction. */
+async function migrateVersion(db: SqliteTraceDatabase): Promise<void> {
+  await writableVersion(db);
+  await db.transaction({ work: async () => {
+    // A different process may have migrated the file while we acquired the write lock.
+    const from = await writableVersion(db);
+    if (from < SCHEMA_VERSION) {
+      await upgrade(db, from);
+      // A PRAGMA takes no parameters; the value is this module's own integer constant.
+      await db.exec({ sql: `PRAGMA user_version = ${SCHEMA_VERSION}` });
+    }
+    await ensureCompatibility(db);
+    await db.exec({ sql: CREATE_TRACE_TABLE_CATALOG });
+  } });
+}
+
 export async function migrate({ db, retentionAge }: { db: SqliteTraceDatabase; retentionAge?: number | undefined }): Promise<void> {
   // Per-connection, not stored: two provider instances may open the same file.
   await db.exec({ sql: 'PRAGMA busy_timeout = 5000' });
-  if ((await storedVersion({ db })) < SCHEMA_VERSION) await db.transaction({ work: async () => {
-    // A different process may have migrated the file while we acquired the write lock.
-    const from = await storedVersion({ db });
-    if (from === SCHEMA_VERSION) return;
-    await upgrade(db, from);
-    // A PRAGMA takes no parameters; the value is this module's own integer constant.
-    await db.exec({ sql: `PRAGMA user_version = ${SCHEMA_VERSION}` });
-  } });
+  await migrateVersion(db);
   await ensureTurnColumns(db);
   await ensureErrorColumns(db);
   await ensureDiagnosticColumns(db);
