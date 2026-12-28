@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import type { DeclaredRecord, RecordInput, RecordKind } from '@jini-ai/core/contracts/observability-module';
+import { useRef, useState } from 'react';
+import type { DeclaredRecord, ObservabilityPageData, RecordInput, RecordKind } from '@jini-ai/core/contracts/observability-module';
 import { formatTime } from './model.js';
 import { Failure, timeQuery, type Context } from './row-list.js';
 import { useRead, type ReadHooked } from './use-read.js';
@@ -57,6 +57,17 @@ function RecordList({ context, kind, rows }: {
     {rows.value.rows.map(row => <RecordDetails key={row.id} row={row} kind={kind} context={context} />)}
     {rows.value.truncated ? <p>{translate('Showing the most recent records.')}</p> : null}
   </>;
+}
+
+/**
+ * Whether the app declares a record kind, asked before the tab is offered: a server with none answers
+ * an empty list or has no such route. A later failed answer keeps the tab, where the failure is shown.
+ */
+export function useDeclaredKinds({ data, asked }: { data: ObservabilityPageData; asked: unknown }): boolean {
+  const read = useRead(async () => (data.readRecordKinds ? (await data.readRecordKinds()).kinds.length : 0), asked);
+  const declared = useRef(false);
+  if (read.value !== undefined) declared.current = read.value > 0;
+  return declared.current;
 }
 
 export function DeclaredRecordsPanel({ useReadHook = useRead, ...context }: Context & ReadHooked) {

@@ -52,7 +52,7 @@ function browser(routes: Map<string, ObservabilityRoute>) {
     fetch: (url, init) => routes.get(new URL(url).pathname)!.handler({
       request: new Request(url, { ...init, headers: { ...init.headers, 'x-fixture-access': 'allow' } }), params: {},
     }),
-  }, { reads: ['readRecordKinds', 'readRecords'], clear: true });
+  }, { clear: true });
 }
 
 function toolContext(input: unknown): ToolExecutionContext {
@@ -78,6 +78,8 @@ async function recorded(server: Awaited<ReturnType<typeof host>>) {
 async function checkScreen(routes: Map<string, ObservabilityRoute>) {
   const data = browser(routes);
   render(createElement(ObservabilityPage, { data }));
+  // The default client lists no reads, and the tab still arrives with the declared kind.
+  fireEvent.click(await screen.findByRole('tab', { name: 'Records' }));
   expect(await screen.findByRole('option', { name: 'Parcel checks' })).toBeDefined();
   const failed = await screen.findByText(/· Failed$/);
   fireEvent.click(failed);

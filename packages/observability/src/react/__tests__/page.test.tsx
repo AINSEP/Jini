@@ -178,6 +178,31 @@ describe('ObservabilityPage', () => {
       .rejects.toMatchObject({ code: 'observability_bad_response', message: expect.stringContaining('"examples"') });
   });
 
+  const declaring = (kinds: () => Response) => vi.fn(async (url: string) => {
+    if (url === '/o/record-kinds') return kinds();
+    return Response.json({ error: { code: 'observability_not_mounted', message: 'No such route.' } }, { status: 404 });
+  });
+
+  it('offers the Records tab with the default client once the server names a record kind', async () => {
+    const declaration = { name: 'parcelCheck', title: 'Parcel checks', fields: { result: { type: 'id' } } };
+    const fetch = declaring(() => Response.json({ kinds: [{ declaration, dropped: {} }] }));
+    render(<ObservabilityPage data={createObservabilityClient({ fetch, baseUrl: '/o' })} />);
+    fireEvent.click(await screen.findByRole('tab', { name: 'Records' }));
+    expect(await screen.findByRole('option', { name: 'Parcel checks' })).toBeDefined();
+  });
+
+  it.each([
+    ['names no record kind', () => Response.json({ kinds: [] })],
+    ['has no record routes', () => new Response('Not Found', { status: 404 })],
+  ])('offers no Records tab with the default client when the server %s', async (_, kinds) => {
+    const fetch = declaring(kinds);
+    render(<ObservabilityPage data={createObservabilityClient({ fetch, baseUrl: '/o' })} />);
+    await waitFor(() => expect(fetch).toHaveBeenCalledWith('/o/record-kinds', expect.any(Object)));
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
+    expect(tab('Records')).toBeNull();
+    expect(tab('Errors')).not.toBeNull();
+  });
+
   it('shows a panel the host adds', () => {
     const addedPanels = [{ tab: 'errors', id: 'mine', title: 'Mine', Panel: () => <p>Host content</p> }];
     render(<ObservabilityPage data={{ readCrashes: answer([]) }} addedPanels={addedPanels} />);

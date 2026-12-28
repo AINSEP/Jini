@@ -118,7 +118,8 @@ function unwrap({ body, wrap, status }: { body: object; wrap: string; status: nu
  * The page's `data` over HTTP. `baseUrl` is where the host mounted the routes.
  *
  * `reads` names what the server's reader has: a read left out gets no tab, instead of a tab whose
- * requests all answer 404. Absent offers every read. `clear`, `exportStatus` and `losses` are `true` when the
+ * requests all answer 404. Absent offers every read; the Records tab also waits until the server names a
+ * record kind, so an app that declares none keeps its page. `clear`, `exportStatus` and `losses` are `true` when the
  * routes were mounted with them.
  */
 export function createObservabilityClient(
@@ -129,8 +130,7 @@ export function createObservabilityClient(
     losses?: boolean | undefined;
   } = {},
 ): ObservabilityPageData {
-  // Custom record routes exist only when offered by the host. Preserve the default page layout.
-  const offered = READS.filter(({ method }) => reads?.includes(method) ?? (method !== 'readRecords' && method !== 'readRecordKinds'));
+  const offered = READS.filter(({ method }) => reads?.includes(method) ?? true);
   const root = baseUrl.endsWith('/') ? baseUrl.slice(0, -1) : baseUrl;
   const reading = Object.fromEntries(offered.map(definition => [definition.method, read({ fetch, baseUrl: root, definition })]));
   return {
