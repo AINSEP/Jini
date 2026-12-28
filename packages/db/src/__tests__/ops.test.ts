@@ -60,7 +60,7 @@ test("a writable file kernel over a WAL database syncs every commit", async () =
   writer.close();
   const kernel = openSqliteFileKernel<unknown>({ filePath: file, open: openSqlite });
   try {
-    assert.equal(sqliteConnectionOf({ kernel })?.pragma("synchronous", { simple: true }), 2); // FULL
+    assert.deepEqual(sqliteConnectionOf({ kernel })?.pragma("synchronous"), [{ synchronous: 2 }]); // FULL
   } finally {
     await kernel.close();
   }

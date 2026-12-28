@@ -12,6 +12,15 @@ import { useT } from './context.js';
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
 
 
+type RunClock = { key: string | undefined; at: number };
+
+/** A queued turn has no run id yet; learning it is not a new run. Only a different id restarts the clock. */
+function runClock(current: RunClock | null, runKey: string | undefined, at: number): RunClock {
+  if (current === null) return { key: runKey, at };
+  if (current.key === undefined) return { key: runKey, at: current.at };
+  return runKey === undefined || runKey === current.key ? current : { key: runKey, at };
+}
+
 /**
  * @param events - The running message's events.
  * @param active - True while the turn is in progress; the clock only ticks while true.
@@ -27,7 +36,7 @@ export function useRunActivity(
   const t = useT();
   const state = useMemo(() => deriveRunActivity({ events: events }, { isAnsweredCard }), [events, isAnsweredCard]);
   const [, setTick] = useState(0);
-  const run = useRef<{ key: string | undefined; at: number } | null>(null);
+  const run = useRef<RunClock | null>(null);
   const visible = useRef<{ count: number; at: number } | null>(null);
 
   useEffect(() => {
@@ -43,9 +52,7 @@ export function useRunActivity(
   }
   const at = now();
   // A single run can pass through several signals, and can be reattached with a saved start time.
-  // A queued turn has no run id yet; learning it is not a new run. Only a different id restarts the clock.
-  if (run.current === null || (run.current.key !== undefined && runKey !== undefined && run.current.key !== runKey)) run.current = { key: runKey, at };
-  run.current.key ??= runKey;
+  run.current = runClock(run.current, runKey, at);
   if (visible.current?.count !== state.visibleCount) visible.current = { count: state.visibleCount, at };
   const seconds = Math.max(0, at - (startedAt ?? run.current.at)) / 1000;
   return describeRunActivity({ activity: state.activity, clock: { seconds, idleMs: at - visible.current.at }, t });

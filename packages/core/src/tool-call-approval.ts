@@ -241,15 +241,20 @@ type NamedAction = { readonly name: string; readonly further: boolean };
 function inspectArguments(args: unknown, executor: boolean): { named: NamedAction[]; unreadable: boolean } {
   const named: NamedAction[] = [];
   let unreadable = false;
+  const visit = (key: string, child: unknown, depth: number, inJson: boolean): void => {
+    if (!executor) return walk(child, depth, inJson);
+    if (namesAction(key, child)) {
+      named.push({ name: child, further: inJson || FURTHER_ACTION_KEYS.has(key) });
+      return;
+    }
+    const parsed = nestedJson(child);
+    walk(parsed, depth, inJson || parsed !== child);
+  };
   const walk = (value: unknown, depth: number, inJson: boolean): void => {
     if (value === null || typeof value !== "object") return;
     // Beyond this depth the call could contain an action that was not inspected.
     if (depth > MAX_DEPTH) { unreadable ||= !inJson; return; }
-    for (const [key, child] of Object.entries(value)) {
-      if (executor && namesAction(key, child)) named.push({ name: child, further: inJson || FURTHER_ACTION_KEYS.has(key) });
-      else if (executor) walk(nestedJson(child), depth + 1, inJson || typeof child === "string");
-      else walk(child, depth + 1, inJson);
-    }
+    for (const [key, child] of Object.entries(value)) visit(key, child, depth + 1, inJson);
   };
   walk(args, 0, false);
   return { named, unreadable };

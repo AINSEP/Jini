@@ -205,9 +205,9 @@ async function acquireLiveTurn(admission: Parameters<NonNullable<ExecutorScope['
   return turn;
 }
 
-/** Whether this run's agent could hold its deletes for a card, so a run without one is refused. A
- * host that passed no approval port at all counts too when the run states full CLI access with the
- * person's own MCP servers on: nothing else would ask before those delete. */
+/** Whether this run's agent could hold its deletes for a card the host asked for. A host that passed
+ * no approval port at all counts too when the run states full CLI access with the person's own MCP
+ * servers on: nothing else would ask before those delete. Such a run is refused without the card. */
 function holdsDeletes(scope: ExecutorScope, { prepared }: StagedLaunch) {
   const { def, input } = prepared.admitted;
   if (scope.agentRuntime.strategies.for({ def }).liveChatWire?.nativeDeleteApproval !== 'supported') return false;
