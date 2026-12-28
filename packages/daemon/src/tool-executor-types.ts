@@ -191,9 +191,13 @@ export interface AdmittedCall {
   readonly normalizationNotes: readonly string[];
   readonly invocationRegistry: ToolRegistry;
   readonly nestedReadScope?: NestedReadScope | undefined;
+  /** Calls this one runs inside, outermost first. Empty for a top-level call. */
+  readonly ancestorExecutionIds?: readonly string[];
+  /** Waits for earlier writes to the same item, when there are any to wait for. */
+  readonly turn?: () => Promise<void> | undefined;
 }
 
-export type ExecutorExecute = (required: Parameters<ToolExecutor['execute']>[0], optional?: NonNullable<Parameters<ToolExecutor['execute']>[1]> & { invocationRegistry?: ToolRegistry }) => Promise<ToolExecutionResult>;
+export type ExecutorExecute = (required: Parameters<ToolExecutor['execute']>[0], optional?: NonNullable<Parameters<ToolExecutor['execute']>[1]> & { invocationRegistry?: ToolRegistry; ancestorExecutionIds?: readonly string[] }) => Promise<ToolExecutionResult>;
 
 /** Compatibility name for Core's canonical executor authorization context. */
 export type ToolAuthorizationRequest = ToolAuthorizationContext;
