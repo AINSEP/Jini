@@ -22,7 +22,7 @@ import { captureText, ERROR_TEXT_LIMIT, stringifyForCapture, type CaptureTextOpt
 import { mediaSummary } from './recorder-media.js';
 export { traceImageBytes } from './recorder-media.js';
 import { classifyToolError, readToolInputFailureStage } from './classify.js';
-import { claimBridgeCall, inputKey, type BridgeCall } from './delegated-link.js';
+import { bridgeKey, bridgeLink, countTool, inputKey, turnToolKey, type BridgeCall } from './delegated-link.js';
 import { addNullable, normalizeAiUsage } from './usage.js';
 import { reportError } from './sinks.js';
 import type { AiCapturedText, AiContentCapture, AiCostSource, AiRunOutcome, AiTokenUsage, AiToolErrorClass, AiTraceEvent, AiTraceRunStarted, AiTraceSink, AiTraceTotals } from './types.js';
@@ -305,25 +305,6 @@ function abandonedEvidence({ abandoned }: { abandoned?: true }): { abandoned?: t
   return abandoned === true ? { abandoned } : {};
 }
 
-function bridgeKey(tool: PendingTool): string | undefined {
-  return tool.bridgeToolUseId ?? tool.delegatedToolUseId;
-}
-
-function turnToolKey(tool: PendingTool): string {
-  const bridge = bridgeKey(tool);
-  return bridge === undefined ? `tool:${tool.id}` : `bridge:${bridge}`;
-}
-
-/** One call through a CLI is reported twice: by the bridge that ran it and by the CLI that asked for
- * it, linked by `delegatedToolUseId`. Both rows are kept; the totals count the call once. */
-function countTool(c: RecorderCtx, { tool, isError }: { tool: PendingTool; isError: boolean }): void {
-  const key = bridgeKey(tool);
-  const previous = key === undefined ? undefined : c.bridged.get(key);
-  if (key !== undefined) c.bridged.set(key, previous === true || isError);
-  if (previous === undefined) c.totals.toolCalls += 1;
-  if (isError && previous !== true) c.totals.toolErrors += 1;
-}
-
 function toolChildThreads(c: RecorderCtx, value: unknown): Pick<Extract<AiTraceEvent, { kind: 'tool_call' }>, 'childThreads'> {
   if (!Array.isArray(value)) return {};
   const childThreads = value.slice(0, 32).flatMap((entry: unknown) => {
@@ -437,24 +418,8 @@ function onToolResult(c: RecorderCtx, event: AgentEvent): void {
   if (!tools?.length) c.pending.delete(id);
   // Some CLI streams name the bridge call only on the result.
   const link = safeCode(c, { code: str(event.delegatedToolUseId) });
-  const linked = linkToolResult(c, { tool, link: bridgeLink(c, { tool, link, isError: event.isError === true }) });
+  const linked = linkToolResult(c, { tool, link: bridgeLink({ calls: c.bridgeCalls, tool, link, isError: event.isError === true }) });
   emitTool(c, { tool: linked, result: { content: typeof event.content === 'string' ? event.content : null, errorMessage: str(event.errorMessage), isError: event.isError === true, endedAt: c.now(), failureStage: event.failureStage, media: event.media, childThreads: event.childThreads } });
-}
-
-/** Records a bridge call's outcome, or finds which bridge call a CLI call stands for. */
-function bridgeLink(c: RecorderCtx, { tool, link, isError }: { tool: PendingTool; link: string | null; isError: boolean | undefined }): string | null {
-  if (tool.bridgeToolUseId) {
-    const own = c.bridgeCalls.find(call => call.id === tool.bridgeToolUseId);
-    if (own && isError !== undefined) own.isError = isError;
-    return link;
-  }
-  const marked = tool.delegatedToolUseId ?? link;
-  if (marked !== null) {
-    const call = c.bridgeCalls.find(entry => entry.id === marked);
-    if (call) call.claimed = true;
-    return link;
-  }
-  return claimBridgeCall({ calls: c.bridgeCalls, name: tool.name, input: tool.input, order: tool.order, isError }) ?? null;
 }
 
 // CLI streams (OpenCode step_finish, pi-rpc turn_end, ...) report per-step usage with no request
@@ -526,7 +491,7 @@ function flushOpenWork(c: RecorderCtx): void {
   if (c.turn) closeTurn(c);
   for (const tools of c.pending.values()) {
     for (const tool of tools) {
-      const linked = linkToolResult(c, { tool, link: bridgeLink(c, { tool, link: null, isError: undefined }) });
+      const linked = linkToolResult(c, { tool, link: bridgeLink({ calls: c.bridgeCalls, tool, link: null, isError: undefined }) });
       emitTool(c, { tool: linked, result: { content: null, isError: false, endedAt: null, abandoned: true } });
     }
   }

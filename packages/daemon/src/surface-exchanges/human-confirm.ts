@@ -92,20 +92,27 @@ export async function requireHumanConfirm(
   }
 }
 
-/** The buttons the rendered card really carries (its action plan), else the labels it was asked to draw.
- * @complexity O(b) in buttons. */
-function approvalCardReceipt({ spec, card, outcome }: { spec: HumanConfirmSpec; card: UIResource | undefined; outcome: HumanConfirmOutcome }): ApprovalCardReceipt {
+type CardButton = { readonly id: string; readonly label: string };
+
+/** The buttons the rendered card really carries (its action plan), else the labels it was asked to draw. */
+function cardButtons({ spec, card }: { spec: HumanConfirmSpec; card: UIResource | undefined }): readonly CardButton[] {
   const plan = card?.resource._meta?.[MCP_UI_ACTION_PLAN_META_KEY] as McpUiActionPlan | undefined;
-  const buttons = plan?.actions ?? [
-    { id: "confirm", label: spec.confirmLabel },
-    ...(spec.alternatives ?? []),
-    ...(spec.cancelLabel === undefined ? [] : [{ id: "cancel", label: spec.cancelLabel }]),
-  ];
-  const labelOf = (id: string | undefined) => buttons.find(button => button.id === id)?.label;
-  let pressed: string | undefined;
-  if (outcome.confirmed) {
-    pressed = labelOf(spec.alternatives?.find(alternative => alternative.choice === outcome.choice)?.id ?? "confirm");
-  } else if (outcome.reason === "declined") pressed = labelOf("cancel");
+  if (plan) return plan.actions;
+  const cancel = spec.cancelLabel === undefined ? [] : [{ id: "cancel", label: spec.cancelLabel }];
+  return [{ id: "confirm", label: spec.confirmLabel }, ...(spec.alternatives ?? []), ...cancel];
+}
+
+/** The id of the button that gave this answer; none when nobody answered. */
+function pressedButtonId({ spec, outcome }: { spec: HumanConfirmSpec; outcome: HumanConfirmOutcome }): string | undefined {
+  if (!outcome.confirmed) return outcome.reason === "declined" ? "cancel" : undefined;
+  return spec.alternatives?.find(alternative => alternative.choice === outcome.choice)?.id ?? "confirm";
+}
+
+/** @complexity O(b) in buttons. */
+function approvalCardReceipt({ spec, card, outcome }: { spec: HumanConfirmSpec; card: UIResource | undefined; outcome: HumanConfirmOutcome }): ApprovalCardReceipt {
+  const buttons = cardButtons({ spec, card });
+  const id = pressedButtonId({ spec, outcome });
+  const pressed = buttons.find(button => button.id === id)?.label;
   return {
     decision: outcome.confirmed ? "confirmed" : outcome.reason,
     buttons: buttons.map(button => button.label),

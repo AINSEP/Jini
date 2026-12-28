@@ -48,23 +48,32 @@ function indent(text: string): string {
   return text.replace(/^/gm, '  ');
 }
 
+/** A string is unpacked when it holds JSON, else printed as written. */
+function stringLines(text: string, depth: number): string {
+  const nested = depth < MAX_DEPTH ? nestedJson(text) : undefined;
+  return nested ? lines(nested, depth + 1) : readableString(text);
+}
+
+/** Whether a field's value goes on its own indented lines. */
+function needsBlock(item: unknown, text: string): boolean {
+  if (text.includes('\n')) return true;
+  const structured: unknown = typeof item === 'string' ? nestedJson(item) : item;
+  return structured !== null && typeof structured === 'object' && Object.keys(structured).length > 0;
+}
+
+function field(label: string, item: unknown, depth: number): string {
+  const text = lines(item, depth + 1);
+  return needsBlock(item, text) ? `${label}\n${indent(text)}` : `${label} ${text}`;
+}
+
 function lines(value: unknown, depth: number): string {
-  if (typeof value === 'string') {
-    const nested = depth < MAX_DEPTH ? nestedJson(value) : undefined;
-    return nested ? lines(nested, depth + 1) : readableString(value);
-  }
+  if (typeof value === 'string') return stringLines(value, depth);
   if (value === null || typeof value !== 'object' || depth > MAX_DEPTH) return JSON.stringify(value) ?? '';
   if (isStandIn(value)) return standInText(value);
   const list = Array.isArray(value);
   const entries = Object.entries(value);
   if (entries.length === 0) return list ? '[]' : '{}';
-  return entries.map(([key, item]) => {
-    const text = lines(item, depth + 1);
-    const structured: unknown = typeof item === 'string' ? nestedJson(item) : item;
-    const block = text.includes('\n') || (structured !== null && typeof structured === 'object' && Object.keys(structured).length > 0);
-    const label = list ? '-' : `${key}:`;
-    return block ? `${label}\n${indent(text)}` : `${label} ${text}`;
-  }).join('\n');
+  return entries.map(([key, item]) => field(list ? '-' : `${key}:`, item, depth)).join('\n');
 }
 
 /**
