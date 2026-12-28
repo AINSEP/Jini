@@ -1,5 +1,6 @@
 /** English is the message key; a host translator or this table supplies other languages. */
 const spanish: Readonly<Record<string, string>> = {
+  'Spreadsheet tools': 'Herramientas de hoja de cálculo', 'More tools': 'Más herramientas',
   'File': 'Archivo', 'Edit': 'Editar', 'Insert': 'Insertar', 'Spreadsheet menu': 'Menú de la hoja de cálculo', 'Back': 'Volver',
   'Export XLSX': 'Exportar XLSX', 'Export active tab as CSV': 'Exportar la hoja activa como CSV', 'Import': 'Importar',
   'Rename': 'Cambiar nombre', 'Duplicate': 'Duplicar', 'Move to trash': 'Mover a la papelera',

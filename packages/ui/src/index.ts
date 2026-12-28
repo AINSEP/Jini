@@ -211,3 +211,6 @@ export {
 // The one dashboard-table stylesheet (also in interactive-ui.css), for hosts and packages that
 // inject it into their own style scope, e.g. @jini-ai/chat's pane stylesheet.
 export { DATA_TABLE_STYLES, ensureDataTableStyles } from './features/interactive-ui/table-styles.js';
+
+export { ActivityTable, type ActivityTableProps, type ActivityNameResolver } from './features/activity/ActivityTable.js';
+export { createToolGapActivityReader, type ActivityReader, type ActivityEvent, type ToolGapActivityReaderOptions } from './features/activity/read.js';

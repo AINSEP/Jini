@@ -207,6 +207,18 @@ Office components ship their CSS with three levels of customization.
 2. Default styles read only `--jini-office-*` CSS custom properties for theme values, with fallbacks to the shared Jini tokens. Hosts can restyle the defaults by overriding those variables.
 3. Components expose stable class names and data attributes and work without Jini CSS. Hosts can omit the default stylesheet and style everything from scratch. Inline styles are limited to computed geometry.
 
+## Shared editor toolbar
+
+Use `ToolRow` and `IconButton` from `@jini-ai/office/editor-toolbar` and import
+`@jini-ai/office/editor-toolbar.css` for the default theme. Pass translated
+`label` and `moreLabel` props. List controls in `items` with stable keys, and use
+`separator: true` between groups. Put actions that must stay visible in `trailing`.
+Mark popup content with `data-toolbar-popup` so it keeps its own keyboard behavior.
+
+Tab enters the tool row once. Use Left, Right, Home and End to move between
+tools. For a native text input or select, hold Alt with those keys to move
+between tools while preserving the control's editing keys.
+
 ## Documents
 
 Use the @jini-ai/office/docs entry point to convert Markdown to HTML, convert HTML
