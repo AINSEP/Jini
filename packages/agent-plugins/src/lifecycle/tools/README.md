@@ -107,6 +107,7 @@ The host passes `capabilities: ({ pluginId, workspaceId, principalId?, signal? }
 - `http.fetch({ url }, { method, headers, body, signal })` — the host's guarded HTTP client.
 - `limiter.check({ key })` — `{ allowed: true } | { allowed: false, retryAfterSeconds }`, the same shape
   as `@jini-ai/http-kit`'s `RateLimiter.check`.
+- `http.upload({ url, fileRef, resume? }, { headers?, signal?, onProgress? })` transfers an immutable host-issued file reference to a tus 1.0 server. Available to write tools when the executable host supplies scoped `uploadFiles.open`. The host opens an approved file snapshot and implements offset reads and close. The client uses one MiB chunks, checks each acknowledged offset, and reports the first and subsequent checkpoints through `onProgress`. Retain the checkpoint privately to resume with the same file reference and creation URL. Resume reads the server's offset first. Cancel leaves the remote session available for resume. Endpoints and sessions must stay on the same declared HTTPS origin.
 - `artifacts.write({ name, mediaType, content })` — returns `{ artifactRef }`. Optional: absent (not a throwing stub) when the host has no artifact store, so a tool checks `capabilities.artifacts` before relying on it.
 - `state.get({ key })` — the plugin's own settings, read-only (`null` when unset). The host backs it with
   the SAME store the plugin's admin-surface `state` writes, keyed by the same plugin and workspace, so a

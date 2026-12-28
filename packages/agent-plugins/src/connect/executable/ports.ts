@@ -71,6 +71,7 @@ export interface AgentPluginExecutableRuntimeHost {
   readonly http: HttpClientPort;
   readonly limiter: AgentPluginRateLimiter;
   readonly artifacts?: AgentPluginArtifactWriter;
+  readonly uploadFiles?: import("./http-upload.js").AgentPluginUploadFiles;
   readonly state: AgentPluginStateReaderFor;
   readonly apiOrigins: AgentPluginApiOriginsFor;
   /**

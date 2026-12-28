@@ -8,7 +8,7 @@ export { defineAgentPluginToolContribution, type AgentPluginToolModule, type Loa
 export {
   WITHHELD_OUTPUT_MESSAGE, createIssuedTokenMemories, type IssuedTokenMemories,
   type AgentPluginToolCapabilities, type AgentPluginToolCapabilitiesPort, type AgentPluginToolCapabilityScope,
-  type AgentPluginHttpOptions, type AgentPluginLimitResult, type AgentPluginStateReader, type AgentPluginStateValue,
+  type AgentPluginHttpUpload, type AgentPluginUploadCheckpoint, type AgentPluginHttpOptions, type AgentPluginLimitResult, type AgentPluginStateReader, type AgentPluginStateValue,
 } from './capabilities.js';
 export {
   createAgentPluginToolProjection, type AgentPluginToolDisclosure, type AgentPluginToolProjectionPorts,
