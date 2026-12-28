@@ -77,7 +77,8 @@ implementation; types come from `@jini-ai/core` contracts. Boundaries: [DR-005](
 
 Model-facing plugin text takes the host's product copy (`PluginHostCopy` from
 `./runtime/plugin-host-copy`: `productName`, `sitePluginFormat`, `localInstallEnv`,
-`pluginListToolName` — the host's plugin list tool). The host binds
+`pluginListToolName` — the host's plugin list tool, and optionally `pluginSetEnabledToolName` — the tool
+that turns a plugin on, named after an install that leaves it off). The host binds
 it once, in its own composition module, and passes the results to its tool bindings:
 
 - `./runtime/agent-tools` — `createPluginAgentToolCatalog({ copy })` (plus `PluginFamily`,
@@ -88,6 +89,17 @@ it once, in its own composition module, and passes the results to its tool bindi
 - `./runtime/plugin-tool-messages` — `createPluginToolMessages({ copy })` /
   `createPluginInstallMessages({ copy })` return the `messages` objects the `./host/tools`
   registrations take, with the same call shapes as before.
+### Approval cards for contributed tools
+
+A destructive or `spends-money` contributed tool always asks a person once. With no wrapper the
+executor asks (`requiresConfirmation`). A host that shows its own cards passes the wrapper instead:
+`attachPluginContributionTools(ports, { applyApproval: ({ registration, effect }) => … })`; it runs on
+every rebuild. `registerEnabled` passes its `applyApprovalPolicy` for you, with the family from
+`executableAccess.approvalFamilies[effect]`, else `approvalFamily`. A wrapper that shows a card must
+remove `requiresConfirmation`, as core's `applyApprovalPolicy` does when `asks` accepts the declared
+class (`delete` for destructive tools, usually `publish` for paying ones). A host that wraps
+`buildPluginContributionToolRegistrations` itself can keep doing so, or move to the option and stop.
+
 - `./runtime/capability-card` — `createCapabilityCard({ pluginsAdminHref, pluginListToolName })`; the host says where its
   Plugins admin screen lives and which tool lists plugins.
 
