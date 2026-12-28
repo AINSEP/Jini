@@ -86,11 +86,24 @@ describe('advanced chat settings', () => {
     expect(screen.getByRole('tabpanel', { name: 'Display' })).toBeVisible();
   });
 
+  it('hides Approval cards when the host connects no store, including while the tab is open', async () => {
+    const base = { open: true, onClose: vi.fn(), displaySections: [],
+      permissions: { enabled: true, canEdit: true, capabilities: [], onChange: vi.fn() } };
+    const { rerender } = render(<ChatSettingsDialog {...base} />);
+    expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['Display', 'Agent permissions']);
+    rerender(<ChatSettingsDialog {...base} approvalCards={{ values: {}, onChange: vi.fn() }} />);
+    await userEvent.setup().click(screen.getByRole('tab', { name: 'Approval cards' }));
+    rerender(<ChatSettingsDialog {...base} />);
+    expect(screen.queryByRole('tab', { name: 'Approval cards' })).toBeNull();
+    expect(screen.queryByRole('switch', { name: 'Delete' })).toBeNull();
+    expect(screen.getByRole('tabpanel', { name: 'Display' })).toBeVisible();
+  });
+
   it('shows Approval cards defaults and sends one user-scoped change per switch', async () => {
     const user = userEvent.setup(), onChange = vi.fn();
     const base = { open: true, onClose: vi.fn(), displaySections: [],
       permissions: { enabled: true, canEdit: true, capabilities: [], onChange: vi.fn() } };
-    const { rerender } = render(<ChatSettingsDialog {...base} />);
+    const { rerender } = render(<ChatSettingsDialog {...base} approvalCards={{ values: {}, onChange }} />);
     await user.click(screen.getByRole('tab', { name: 'Approval cards' }));
     const rows = [
       ['deletion', 'Delete', true],
@@ -102,9 +115,8 @@ describe('advanced chat settings', () => {
     ] as const;
     for (const [, label, defaultValue] of rows) {
       const control = screen.getByRole('switch', { name: label, checked: defaultValue });
-      expect(control).toBeDisabled();
+      expect(control).toBeEnabled();
     }
-    rerender(<ChatSettingsDialog {...base} approvalCards={{ values: {}, onChange }} />);
     for (const [key, label, defaultValue] of rows) {
       await user.click(screen.getByRole('switch', { name: label, checked: defaultValue }));
       expect(onChange).toHaveBeenLastCalledWith({ key, value: !defaultValue });
@@ -340,8 +352,6 @@ describe('host extras in the Display tab', () => {
     expect(screen.queryByRole('group', { name: 'Chat history' })).toBeNull();
     screen.getByRole('tab', { name: 'Display' }).focus();
     await user.keyboard('{End}');
-    expect(screen.getByRole('tab', { name: 'Approval cards' })).toHaveAttribute('aria-selected', 'true');
-    await user.keyboard('{ArrowLeft}');
     expect(screen.getByRole('tab', { name: 'Agent behavior' }).getAttribute('aria-selected')).toBe('true');
     const panel = screen.getByRole('tabpanel');
     const group = within(panel).getByRole('group', { name: 'Chat history' });
