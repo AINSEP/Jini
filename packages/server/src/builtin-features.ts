@@ -224,6 +224,29 @@ function configuredFeature(options: unknown, feature: JiniFeature): JiniFeature 
   return defineJiniFeature({ ...feature, defaultOn: options !== undefined });
 }
 
+function codeModeFeature(options: CodeModeOptions | undefined): JiniFeature {
+  return configuredFeature(options, {
+    id: 'codeMode', provides: ['tool:delegated'], requires: ['delegatedToolCalls'],
+    compose: () => ({
+      pack: definePack({ name: 'assistant.code', deps: [], services: () => ({}) }, {
+        tools: () => [createCodeModeRegistration(requireOptions(options, 'codeMode', 'featureOptions.codeMode'))],
+      }),
+    }),
+  });
+}
+
+function routinesFeature(options: BuiltInFeatureOptions['routines']): JiniFeature {
+  return configuredFeature(options, {
+    id: 'routines', provides: ['routines:schedule'],
+    compose: (context) => {
+      const deps = requireOptions(options, 'routines', 'featureOptions.routines');
+      return { pack: httpRoutePack({ name: 'jini.routines', context,
+        routes: (context) => routineRoutes({ deps, host: context.routeHost }),
+      }) };
+    },
+  });
+}
+
 /**
  * Builds the full built-in feature catalog with `options` closed over.
  *
@@ -574,15 +597,7 @@ export function createBuiltInFeatures(options: BuiltInFeatureOptions = {}): read
       }),
     }),
   });
-  const routinesFeature = configuredFeature(options.routines, {
-    id: 'routines', provides: ['routines:schedule'],
-    compose: (context) => {
-      const deps = requireOptions(options.routines, 'routines', 'featureOptions.routines');
-      return { pack: httpRoutePack({ name: 'jini.routines', context,
-        routes: (context) => routineRoutes({ deps, host: context.routeHost }),
-      }) };
-    },
-  });
+
 
   return [
     healthFeature,
@@ -595,19 +610,12 @@ export function createBuiltInFeatures(options: BuiltInFeatureOptions = {}): read
     daemonDbFeature,
     toolCatalogFeature,
     delegatedToolCallsFeature,
-    configuredFeature(options.codeMode, {
-      id: 'codeMode', provides: ['tool:delegated'], requires: ['delegatedToolCalls'],
-      compose: () => ({
-        pack: definePack({ name: 'assistant.code', deps: [], services: () => ({}) }, {
-          tools: () => [createCodeModeRegistration(requireOptions(options.codeMode, 'codeMode', 'featureOptions.codeMode'))],
-        }),
-      }),
-    }),
+    codeModeFeature(options.codeMode),
     connectorsFeature,
     researchFeature,
     remoteRunEventsFeature,
     memoryFeature,
-    routinesFeature,
+    routinesFeature(options.routines),
     mediaFeature,
     frontendSessionsFeature,
     daemonStatusFeature,
