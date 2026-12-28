@@ -192,9 +192,15 @@
       ]
     },
     "optionalPeerEntries": {
-      "oxlint": ["./generated-app-checks/oxlint"],
-      "undici": ["./deploy/node"],
-      "electron": ["./local-dev"],
+      "oxlint": [
+        "./generated-app-checks/oxlint"
+      ],
+      "undici": [
+        "./deploy/node"
+      ],
+      "electron": [
+        "./local-dev"
+      ],
       "react": [
         "./backup/site/react/ShowMoreImports",
         "./deploy/react",
@@ -223,270 +229,20 @@
   "type": "module",
   "sideEffects": false,
   "exports": {
-    "./jini-first": {
-      "types": "./dist/jini-first/index.d.ts",
-      "import": "./dist/jini-first/index.js",
-      "default": "./dist/jini-first/index.js"
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
     },
-    "./deploy/site/publish-tool-schema": {
-      "types": "./dist/deploy/site/publish-tool-schema.d.ts",
-      "import": "./dist/deploy/site/publish-tool-schema.js",
-      "default": "./dist/deploy/site/publish-tool-schema.js"
+    "./*": {
+      "types": "./dist/*/index.d.ts",
+      "import": "./dist/*/index.js",
+      "default": "./dist/*/index.js"
     },
-    "./deploy/site/publish-credentials/store-validation": {
-      "types": "./dist/deploy/site/publish-credentials/store-validation.d.ts",
-      "import": "./dist/deploy/site/publish-credentials/store-validation.js",
-      "default": "./dist/deploy/site/publish-credentials/store-validation.js"
-    },
-    "./source-control/site/store.validation": {
-      "types": "./dist/source-control/site/store.validation.d.ts",
-      "import": "./dist/source-control/site/store.validation.js",
-      "default": "./dist/source-control/site/store.validation.js"
-    },
-    "./source-control/site/agent-tools": {
-      "types": "./dist/source-control/site/agent-tools.d.ts",
-      "import": "./dist/source-control/site/agent-tools.js",
-      "default": "./dist/source-control/site/agent-tools.js"
-    },
-    "./source-control/site/bundled-provider-registry": {
-      "types": "./dist/source-control/site/bundled-provider-registry.d.ts",
-      "import": "./dist/source-control/site/bundled-provider-registry.js",
-      "default": "./dist/source-control/site/bundled-provider-registry.js"
-    },
-    "./static-export/site/route-manifest": {
-      "types": "./dist/static-export/site/route-manifest.d.ts",
-      "import": "./dist/static-export/site/route-manifest.js",
-      "default": "./dist/static-export/site/route-manifest.js"
-    },
-    "./backup/site/import-index/backfill": {
-      "types": "./dist/backup/site/import-index/backfill.d.ts",
-      "import": "./dist/backup/site/import-index/backfill.js",
-      "default": "./dist/backup/site/import-index/backfill.js"
-    },
-    "./backup/site/import-index/mode": {
-      "types": "./dist/backup/site/import-index/mode.d.ts",
-      "import": "./dist/backup/site/import-index/mode.js",
-      "default": "./dist/backup/site/import-index/mode.js"
-    },
-    "./backup/site/react/ShowMoreImports": {
-      "types": "./dist/backup/site/react/ShowMoreImports.d.ts",
-      "import": "./dist/backup/site/react/ShowMoreImports.js",
-      "default": "./dist/backup/site/react/ShowMoreImports.js"
-    },
-    "./backup/site/import-index/sweep": {
-      "types": "./dist/backup/site/import-index/sweep.d.ts",
-      "import": "./dist/backup/site/import-index/sweep.js",
-      "default": "./dist/backup/site/import-index/sweep.js"
-    },
-    "./backup/site/import-index/admission": {
-      "types": "./dist/backup/site/import-index/admission.d.ts",
-      "import": "./dist/backup/site/import-index/admission.js",
-      "default": "./dist/backup/site/import-index/admission.js"
-    },
-    "./backup/site/import-index/paging": {
-      "types": "./dist/backup/site/import-index/paging.d.ts",
-      "import": "./dist/backup/site/import-index/paging.js",
-      "default": "./dist/backup/site/import-index/paging.js"
-    },
-    "./backup/site/import-index/store": {
-      "types": "./dist/backup/site/import-index/store.d.ts",
-      "import": "./dist/backup/site/import-index/store.js",
-      "default": "./dist/backup/site/import-index/store.js"
-    },
-    "./backup/site/import-index/rows": {
-      "types": "./dist/backup/site/import-index/rows.d.ts",
-      "import": "./dist/backup/site/import-index/rows.js",
-      "default": "./dist/backup/site/import-index/rows.js"
-    },
-    "./backup/site/import-index/open": {
-      "types": "./dist/backup/site/import-index/open.d.ts",
-      "import": "./dist/backup/site/import-index/open.js",
-      "default": "./dist/backup/site/import-index/open.js"
-    },
-    "./backup/site/import-index/payload-namespace": {
-      "types": "./dist/backup/site/import-index/payload-namespace.d.ts",
-      "import": "./dist/backup/site/import-index/payload-namespace.js",
-      "default": "./dist/backup/site/import-index/payload-namespace.js"
-    },
-    "./backup/site/import-index/errors": {
-      "types": "./dist/backup/site/import-index/errors.d.ts",
-      "import": "./dist/backup/site/import-index/errors.js",
-      "default": "./dist/backup/site/import-index/errors.js"
-    },
-    "./source-control": {
-      "types": "./dist/source-control/entry.d.ts",
-      "import": "./dist/source-control/entry.js",
-      "default": "./dist/source-control/entry.js"
-    },
-    "./static-export": {
-      "types": "./dist/static-export/entry.d.ts",
-      "import": "./dist/static-export/entry.js",
-      "default": "./dist/static-export/entry.js"
-    },
-    "./static-export/node": {
-      "types": "./dist/static-export/node-adapters.d.ts",
-      "import": "./dist/static-export/node-adapters.js",
-      "default": "./dist/static-export/node-adapters.js"
-    },
-    "./packaging/electron": {
-      "types": "./dist/packaging/electron/entry.d.ts",
-      "import": "./dist/packaging/electron/entry.js",
-      "default": "./dist/packaging/electron/entry.js"
-    },
-    "./packaging/electron/typescript": {
-      "types": "./dist/packaging/electron/typescript.d.ts",
-      "import": "./dist/packaging/electron/typescript.js",
-      "default": "./dist/packaging/electron/typescript.js"
-    },
-    "./deploy": {
-      "types": "./dist/deploy/index.d.ts",
-      "import": "./dist/deploy/index.js",
-      "default": "./dist/deploy/index.js"
-    },
-    "./deploy/react": {
-      "types": "./dist/deploy/react/index.d.ts",
-      "import": "./dist/deploy/react/index.js",
-      "default": "./dist/deploy/react/index.js"
-    },
-    "./deploy/admin-http/site-update-status": {
-      "types": "./dist/deploy/admin-http/site-update-status.d.ts",
-      "import": "./dist/deploy/admin-http/site-update-status.js",
-      "default": "./dist/deploy/admin-http/site-update-status.js"
-    },
-    "./deploy/react/site-update-notice": {
-      "types": "./dist/deploy/react/SiteUpdateNotice.d.ts",
-      "import": "./dist/deploy/react/SiteUpdateNotice.js",
-      "default": "./dist/deploy/react/SiteUpdateNotice.js"
-    },
-    "./checks/published-types": {
-      "types": "./dist/checks/published-types/index.d.ts",
-      "import": "./dist/checks/published-types/index.js",
-      "default": "./dist/checks/published-types/index.js"
-    },
-    "./checks/package-lock": {
-      "types": "./dist/checks/package-lock.d.ts",
-      "import": "./dist/checks/package-lock.js",
-      "default": "./dist/checks/package-lock.js"
-    },
-    "./checks/coverage": {
-      "types": "./dist/checks/coverage/index.d.ts",
-      "import": "./dist/checks/coverage/index.js",
-      "default": "./dist/checks/coverage/index.js"
-    },
-    "./checks/node": {
-      "types": "./dist/checks/node.d.ts",
-      "import": "./dist/checks/node.js",
-      "default": "./dist/checks/node.js"
-    },
-    "./checks/memory-soak": {
-      "types": "./dist/checks/memory-soak.d.ts",
-      "import": "./dist/checks/memory-soak.js",
-      "default": "./dist/checks/memory-soak.js"
-    },
-    "./checks/env-access": {
-      "types": "./dist/checks/env-access.d.ts",
-      "import": "./dist/checks/env-access.js",
-      "default": "./dist/checks/env-access.js"
-    },
-    "./local-dev": {
-      "types": "./dist/local-dev/index.d.ts",
-      "import": "./dist/local-dev/index.js",
-      "default": "./dist/local-dev/index.js"
-    },
-    "./local-dev/dev-proxy-upstream": {
-      "types": "./dist/local-dev/dev-proxy-upstream.d.ts",
-      "import": "./dist/local-dev/dev-proxy-upstream.js",
-      "default": "./dist/local-dev/dev-proxy-upstream.js"
-    },
-    "./deploy/node": {
-      "types": "./dist/deploy/node.d.ts",
-      "import": "./dist/deploy/node.js",
-      "default": "./dist/deploy/node.js"
-    },
-    "./static-export/failure-summary": {
-      "types": "./dist/core/export-failure-summary.d.ts",
-      "import": "./dist/core/export-failure-summary.js",
-      "default": "./dist/core/export-failure-summary.js"
-    },
-    "./dns": {
-      "types": "./dist/dns/index.d.ts",
-      "import": "./dist/dns/index.js",
-      "default": "./dist/dns/index.js"
-    },
-    "./dns/node": {
-      "types": "./dist/dns/node/index.d.ts",
-      "import": "./dist/dns/node/index.js",
-      "default": "./dist/dns/node/index.js"
-    },
-    "./source-control/site/commit-schema": {
-      "types": "./dist/source-control/site/commit-schema.d.ts",
-      "import": "./dist/source-control/site/commit-schema.js",
-      "default": "./dist/source-control/site/commit-schema.js"
-    },
-    "./source-control/site/credential-form": {
-      "types": "./dist/source-control/site/credential-form.d.ts",
-      "import": "./dist/source-control/site/credential-form.js",
-      "default": "./dist/source-control/site/credential-form.js"
-    },
-    "./dns/site/mail-requirements": {
-      "types": "./dist/dns/site/mail-requirements.d.ts",
-      "import": "./dist/dns/site/mail-requirements.js",
-      "default": "./dist/dns/site/mail-requirements.js"
-    },
-    "./dns/site/binding.repo": {
-      "types": "./dist/dns/site/binding.repo.d.ts",
-      "import": "./dist/dns/site/binding.repo.js",
-      "default": "./dist/dns/site/binding.repo.js"
-    },
-    "./dns/site/dns-changes": {
-      "types": "./dist/dns/site/dns-changes.d.ts",
-      "import": "./dist/dns/site/dns-changes.js",
-      "default": "./dist/dns/site/dns-changes.js"
-    },
-    "./dns/site/mail-dns-status": {
-      "types": "./dist/dns/site/mail-dns-status.d.ts",
-      "import": "./dist/dns/site/mail-dns-status.js",
-      "default": "./dist/dns/site/mail-dns-status.js"
-    },
-    "./dns/site/mail-dns-tools": {
-      "types": "./dist/dns/site/mail-dns-tools.d.ts",
-      "import": "./dist/dns/site/mail-dns-tools.js",
-      "default": "./dist/dns/site/mail-dns-tools.js"
-    },
-    "./dns/site/tool-deps": {
-      "types": "./dist/dns/site/tool-deps.d.ts",
-      "import": "./dist/dns/site/tool-deps.js",
-      "default": "./dist/dns/site/tool-deps.js"
-    },
-    "./dns/site/tools": {
-      "types": "./dist/dns/site/tools.d.ts",
-      "import": "./dist/dns/site/tools.js",
-      "default": "./dist/dns/site/tools.js"
-    },
-    "./dns/site/dns-tools": {
-      "types": "./dist/dns/site/dns-tools.d.ts",
-      "import": "./dist/dns/site/dns-tools.js",
-      "default": "./dist/dns/site/dns-tools.js"
-    },
-    "./deploy/site/publish-credentials/types": {
-      "types": "./dist/deploy/site/publish-credentials/types.d.ts",
-      "import": "./dist/deploy/site/publish-credentials/types.js",
-      "default": "./dist/deploy/site/publish-credentials/types.js"
-    },
-    "./deploy/site/publish-credentials/account-label-heal-scheduler": {
-      "types": "./dist/deploy/site/publish-credentials/account-label-heal-scheduler.d.ts",
-      "import": "./dist/deploy/site/publish-credentials/account-label-heal-scheduler.js",
-      "default": "./dist/deploy/site/publish-credentials/account-label-heal-scheduler.js"
-    },
-    "./backup/site/share-export-failure": {
-      "types": "./dist/backup/site/share-export-failure.d.ts",
-      "import": "./dist/backup/site/share-export-failure.js",
-      "default": "./dist/backup/site/share-export-failure.js"
-    },
-    "./backup/upload": {
-      "types": "./dist/backup/upload.node.d.ts",
-      "import": "./dist/backup/upload.node.js",
-      "default": "./dist/backup/upload.node.js"
+    "./agent-jobs": {
+      "types": "./dist/agent-jobs/entry.d.ts",
+      "import": "./dist/agent-jobs/entry.js",
+      "default": "./dist/agent-jobs/entry.js"
     },
     "./backup/plan-store": {
       "types": "./dist/backup/plan-store.node.d.ts",
@@ -498,340 +254,96 @@
       "import": "./dist/backup/push-jobs.js",
       "default": "./dist/backup/push-jobs.js"
     },
-    "./static-export/site/ports": {
-      "types": "./dist/static-export/site/ports.d.ts",
-      "import": "./dist/static-export/site/ports.js",
-      "default": "./dist/static-export/site/ports.js"
+    "./backup/site/*": {
+      "types": "./dist/backup/site/*.d.ts",
+      "import": "./dist/backup/site/*.js",
+      "default": "./dist/backup/site/*.js"
     },
-    "./static-export/site/public-origin-policy": {
-      "types": "./dist/static-export/site/public-origin-policy.d.ts",
-      "import": "./dist/static-export/site/public-origin-policy.js",
-      "default": "./dist/static-export/site/public-origin-policy.js"
+    "./backup/site/__tests__/*": null,
+    "./backup/site/backup-service": {
+      "types": "./dist/backup/site/backup-service.d.ts",
+      "import": "./dist/backup/site/backup-service.js"
     },
-    "./checks/quality-gates": {
-      "types": "./dist/checks/quality-gates.d.ts",
-      "import": "./dist/checks/quality-gates.js",
-      "default": "./dist/checks/quality-gates.js"
+    "./backup/site/backup-service.credentials": null,
+    "./backup/site/backup-service.plan": null,
+    "./backup/site/backup-service.push": null,
+    "./backup/site/backup-service.shared": null,
+    "./backup/site/import-index/__tests__/*": null,
+    "./backup/site/import-index/migrations/*": null,
+    "./backup/site/import-index/schema": null,
+    "./backup/site/react/ShowMoreImports.test": null,
+    "./backup/site/repository-media": null,
+    "./backup/site/share-database/*": null,
+    "./backup/site/share-database/projection": {
+      "types": "./dist/backup/site/share-database/projection.d.ts",
+      "import": "./dist/backup/site/share-database/projection.js"
+    },
+    "./backup/site/site-copy-id": null,
+    "./backup/site/source-diagnostics": null,
+    "./backup/site/source-limits": null,
+    "./backup/site/tool-registrations": {
+      "types": "./dist/backup/site/tool-registrations.d.ts",
+      "import": "./dist/backup/site/tool-registrations.js"
+    },
+    "./backup/upload": {
+      "types": "./dist/backup/upload.node.d.ts",
+      "import": "./dist/backup/upload.node.js",
+      "default": "./dist/backup/upload.node.js"
     },
     "./checks/complexity-debt": {
       "types": "./dist/checks/complexity-debt.d.ts",
       "import": "./dist/checks/complexity-debt.js",
       "default": "./dist/checks/complexity-debt.js"
     },
+    "./checks/env-access": {
+      "types": "./dist/checks/env-access.d.ts",
+      "import": "./dist/checks/env-access.js",
+      "default": "./dist/checks/env-access.js"
+    },
     "./checks/live-verify-checks": {
       "types": "./dist/checks/live-verify-checks.d.ts",
       "import": "./dist/checks/live-verify-checks.js",
       "default": "./dist/checks/live-verify-checks.js"
     },
-    "./packaging/electron/move-to-applications": {
-      "types": "./dist/packaging/electron/move-to-applications.d.ts",
-      "import": "./dist/packaging/electron/move-to-applications.js",
-      "default": "./dist/packaging/electron/move-to-applications.js"
+    "./checks/memory-soak": {
+      "types": "./dist/checks/memory-soak.d.ts",
+      "import": "./dist/checks/memory-soak.js",
+      "default": "./dist/checks/memory-soak.js"
     },
-    "./deploy/site/agent-tools": {
-      "types": "./dist/deploy/site/agent-tools.d.ts",
-      "import": "./dist/deploy/site/agent-tools.js",
-      "default": "./dist/deploy/site/agent-tools.js"
+    "./checks/node": {
+      "types": "./dist/checks/node.d.ts",
+      "import": "./dist/checks/node.js",
+      "default": "./dist/checks/node.js"
     },
-    "./deploy/site/deploy-targets/types": {
-      "types": "./dist/deploy/site/deploy-targets/types.d.ts",
-      "import": "./dist/deploy/site/deploy-targets/types.js",
-      "default": "./dist/deploy/site/deploy-targets/types.js"
+    "./checks/package-lock": {
+      "types": "./dist/checks/package-lock.d.ts",
+      "import": "./dist/checks/package-lock.js",
+      "default": "./dist/checks/package-lock.js"
     },
-    "./deploy/site/dockerfile": {
-      "types": "./dist/deploy/site/dockerfile.d.ts",
-      "import": "./dist/deploy/site/dockerfile.js",
-      "default": "./dist/deploy/site/dockerfile.js"
+    "./checks/quality-gates": {
+      "types": "./dist/checks/quality-gates.d.ts",
+      "import": "./dist/checks/quality-gates.js",
+      "default": "./dist/checks/quality-gates.js"
     },
-    "./deploy/site/export-run": {
-      "types": "./dist/deploy/site/export-run.d.ts",
-      "import": "./dist/deploy/site/export-run.js",
-      "default": "./dist/deploy/site/export-run.js"
+    "./deploy/admin-http/site-update-status": {
+      "types": "./dist/deploy/admin-http/site-update-status.d.ts",
+      "import": "./dist/deploy/admin-http/site-update-status.js",
+      "default": "./dist/deploy/admin-http/site-update-status.js"
     },
-    "./deploy/site/publish-credentials/execution-mode": {
-      "types": "./dist/deploy/site/publish-credentials/execution-mode.d.ts",
-      "import": "./dist/deploy/site/publish-credentials/execution-mode.js",
-      "default": "./dist/deploy/site/publish-credentials/execution-mode.js"
-    },
-    "./deploy/site/static-publish/domain-publish-rows": {
-      "types": "./dist/deploy/site/static-publish/domain-publish-rows.d.ts",
-      "import": "./dist/deploy/site/static-publish/domain-publish-rows.js",
-      "default": "./dist/deploy/site/static-publish/domain-publish-rows.js"
-    },
-    "./deploy/site/static-publish/types": {
-      "types": "./dist/deploy/site/static-publish/types.d.ts",
-      "import": "./dist/deploy/site/static-publish/types.js",
-      "default": "./dist/deploy/site/static-publish/types.js"
-    },
-    "./source-control/site/saved-key-bindings": {
-      "types": "./dist/source-control/site/saved-key-bindings.d.ts",
-      "import": "./dist/source-control/site/saved-key-bindings.js",
-      "default": "./dist/source-control/site/saved-key-bindings.js"
-    },
-    "./source-control/site/commit-target": {
-      "types": "./dist/source-control/site/commit-target.d.ts",
-      "import": "./dist/source-control/site/commit-target.js",
-      "default": "./dist/source-control/site/commit-target.js"
-    },
-    "./source-control/site/provider-kit": {
-      "types": "./dist/source-control/site/provider-kit.d.ts",
-      "import": "./dist/source-control/site/provider-kit.js",
-      "default": "./dist/source-control/site/provider-kit.js"
-    },
-    "./source-control/site/provider-module": {
-      "types": "./dist/source-control/site/provider-module.d.ts",
-      "import": "./dist/source-control/site/provider-module.js",
-      "default": "./dist/source-control/site/provider-module.js"
-    },
-    "./source-control/site/static-site-packager-port": {
-      "types": "./dist/source-control/site/static-site-packager-port.d.ts",
-      "import": "./dist/source-control/site/static-site-packager-port.js",
-      "default": "./dist/source-control/site/static-site-packager-port.js"
-    },
-    "./backup/site/saved-keys-port": {
-      "types": "./dist/backup/site/saved-keys-port.d.ts",
-      "import": "./dist/backup/site/saved-keys-port.js",
-      "default": "./dist/backup/site/saved-keys-port.js"
-    },
-    "./backup/site/saved-keys": {
-      "types": "./dist/backup/site/saved-keys.d.ts",
-      "import": "./dist/backup/site/saved-keys.js",
-      "default": "./dist/backup/site/saved-keys.js"
-    },
-    "./backup/site/static-download-html": {
-      "types": "./dist/backup/site/static-download-html.d.ts",
-      "import": "./dist/backup/site/static-download-html.js",
-      "default": "./dist/backup/site/static-download-html.js"
-    },
-    "./backup/site/credential-warnings": {
-      "types": "./dist/backup/site/credential-warnings.d.ts",
-      "import": "./dist/backup/site/credential-warnings.js",
-      "default": "./dist/backup/site/credential-warnings.js"
-    },
-    "./backup/site/share-refusal": {
-      "types": "./dist/backup/site/share-refusal.d.ts",
-      "import": "./dist/backup/site/share-refusal.js",
-      "default": "./dist/backup/site/share-refusal.js"
-    },
-    "./backup/site/share-backend": {
-      "types": "./dist/backup/site/share-backend.d.ts",
-      "import": "./dist/backup/site/share-backend.js",
-      "default": "./dist/backup/site/share-backend.js"
-    },
-    "./backup/site/share-file-policy": {
-      "types": "./dist/backup/site/share-file-policy.d.ts",
-      "import": "./dist/backup/site/share-file-policy.js",
-      "default": "./dist/backup/site/share-file-policy.js"
-    },
-    "./backup/site/import-verifier": {
-      "types": "./dist/backup/site/import-verifier.d.ts",
-      "import": "./dist/backup/site/import-verifier.js",
-      "default": "./dist/backup/site/import-verifier.js"
-    },
-    "./backup/site/import-database": {
-      "types": "./dist/backup/site/import-database.d.ts",
-      "import": "./dist/backup/site/import-database.js",
-      "default": "./dist/backup/site/import-database.js"
-    },
-    "./backup/site/share-service": {
-      "types": "./dist/backup/site/share-service.d.ts",
-      "import": "./dist/backup/site/share-service.js",
-      "default": "./dist/backup/site/share-service.js"
-    },
-    "./backup/site/archive-media": {
-      "types": "./dist/backup/site/archive-media.d.ts",
-      "import": "./dist/backup/site/archive-media.js",
-      "default": "./dist/backup/site/archive-media.js"
-    },
-    "./backup/site/static-export-selection": {
-      "types": "./dist/backup/site/static-export-selection.d.ts",
-      "import": "./dist/backup/site/static-export-selection.js",
-      "default": "./dist/backup/site/static-export-selection.js"
-    },
-    "./backup/site/import-verifier-projection": {
-      "types": "./dist/backup/site/import-verifier-projection.d.ts",
-      "import": "./dist/backup/site/import-verifier-projection.js",
-      "default": "./dist/backup/site/import-verifier-projection.js"
-    },
-    "./backup/site/import-plugin-state": {
-      "types": "./dist/backup/site/import-plugin-state.d.ts",
-      "import": "./dist/backup/site/import-plugin-state.js",
-      "default": "./dist/backup/site/import-plugin-state.js"
-    },
-    "./backup/site/import-restore-placement": {
-      "types": "./dist/backup/site/import-restore-placement.d.ts",
-      "import": "./dist/backup/site/import-restore-placement.js",
-      "default": "./dist/backup/site/import-restore-placement.js"
-    },
-    "./backup/site/import-restore": {
-      "types": "./dist/backup/site/import-restore.d.ts",
-      "import": "./dist/backup/site/import-restore.js",
-      "default": "./dist/backup/site/import-restore.js"
-    },
-    "./backup/site/share-preparation-steps": {
-      "types": "./dist/backup/site/share-preparation-steps.d.ts",
-      "import": "./dist/backup/site/share-preparation-steps.js",
-      "default": "./dist/backup/site/share-preparation-steps.js"
-    },
-    "./backup/site/share-preparation": {
-      "types": "./dist/backup/site/share-preparation.d.ts",
-      "import": "./dist/backup/site/share-preparation.js",
-      "default": "./dist/backup/site/share-preparation.js"
-    },
-    "./backup/site/archive-manifest": {
-      "types": "./dist/backup/site/archive-manifest.d.ts",
-      "import": "./dist/backup/site/archive-manifest.js",
-      "default": "./dist/backup/site/archive-manifest.js"
-    },
-    "./backup/site/sources": {
-      "types": "./dist/backup/site/sources.d.ts",
-      "import": "./dist/backup/site/sources.js",
-      "default": "./dist/backup/site/sources.js"
-    },
-    "./backup/site/archive-extensions": {
-      "types": "./dist/backup/site/archive-extensions.d.ts",
-      "import": "./dist/backup/site/archive-extensions.js",
-      "default": "./dist/backup/site/archive-extensions.js"
-    },
-    "./backup/site/static-download-landing": {
-      "types": "./dist/backup/site/static-download-landing.d.ts",
-      "import": "./dist/backup/site/static-download-landing.js",
-      "default": "./dist/backup/site/static-download-landing.js"
-    },
-    "./backup/site/static-copy": {
-      "types": "./dist/backup/site/static-copy.d.ts",
-      "import": "./dist/backup/site/static-copy.js",
-      "default": "./dist/backup/site/static-copy.js"
-    },
-    "./backup/site/static-download-layout": {
-      "types": "./dist/backup/site/static-download-layout.d.ts",
-      "import": "./dist/backup/site/static-download-layout.js",
-      "default": "./dist/backup/site/static-download-layout.js"
-    },
-    "./backup/site/static-site-packager": {
-      "types": "./dist/backup/site/static-site-packager.d.ts",
-      "import": "./dist/backup/site/static-site-packager.js",
-      "default": "./dist/backup/site/static-site-packager.js"
-    },
-    "./backup/site/package-file-inventory": {
-      "types": "./dist/backup/site/package-file-inventory.d.ts",
-      "import": "./dist/backup/site/package-file-inventory.js",
-      "default": "./dist/backup/site/package-file-inventory.js"
-    },
-    "./backup/site/bundled-export-file-policy": {
-      "types": "./dist/backup/site/bundled-export-file-policy.d.ts",
-      "import": "./dist/backup/site/bundled-export-file-policy.js",
-      "default": "./dist/backup/site/bundled-export-file-policy.js"
-    },
-    "./backup/site/import-verifier-inventory": {
-      "types": "./dist/backup/site/import-verifier-inventory.d.ts",
-      "import": "./dist/backup/site/import-verifier-inventory.js",
-      "default": "./dist/backup/site/import-verifier-inventory.js"
-    },
-    "./backup/site/import-keep-off": {
-      "types": "./dist/backup/site/import-keep-off.d.ts",
-      "import": "./dist/backup/site/import-keep-off.js",
-      "default": "./dist/backup/site/import-keep-off.js"
-    },
-    "./backup/site/share-zip": {
-      "types": "./dist/backup/site/share-zip.d.ts",
-      "import": "./dist/backup/site/share-zip.js",
-      "default": "./dist/backup/site/share-zip.js"
-    },
-    "./backup/site/share-hosting": {
-      "types": "./dist/backup/site/share-hosting.d.ts",
-      "import": "./dist/backup/site/share-hosting.js",
-      "default": "./dist/backup/site/share-hosting.js"
-    },
-    "./backup/site/import-registry": {
-      "types": "./dist/backup/site/import-registry.d.ts",
-      "import": "./dist/backup/site/import-registry.js",
-      "default": "./dist/backup/site/import-registry.js"
-    },
-    "./backup/site/share-registry": {
-      "types": "./dist/backup/site/share-registry.d.ts",
-      "import": "./dist/backup/site/share-registry.js",
-      "default": "./dist/backup/site/share-registry.js"
-    },
-    "./backup/site/share-expiry": {
-      "types": "./dist/backup/site/share-expiry.d.ts",
-      "import": "./dist/backup/site/share-expiry.js",
-      "default": "./dist/backup/site/share-expiry.js"
-    },
-    "./backup/site/owned-temp-root": {
-      "types": "./dist/backup/site/owned-temp-root.d.ts",
-      "import": "./dist/backup/site/owned-temp-root.js",
-      "default": "./dist/backup/site/owned-temp-root.js"
-    },
-    "./backup/site/import-backend": {
-      "types": "./dist/backup/site/import-backend.d.ts",
-      "import": "./dist/backup/site/import-backend.js",
-      "default": "./dist/backup/site/import-backend.js"
-    },
-    "./backup/site/import-backend-steps": {
-      "types": "./dist/backup/site/import-backend-steps.d.ts",
-      "import": "./dist/backup/site/import-backend-steps.js",
-      "default": "./dist/backup/site/import-backend-steps.js"
-    },
-    "./deploy/site/deploy-config": {
-      "types": "./dist/deploy/site/deploy-config.d.ts",
-      "import": "./dist/deploy/site/deploy-config.js",
-      "default": "./dist/deploy/site/deploy-config.js"
-    },
-    "./deploy/site/deploy-config-registry": {
-      "types": "./dist/deploy/site/deploy-config-registry.d.ts",
-      "import": "./dist/deploy/site/deploy-config-registry.js",
-      "default": "./dist/deploy/site/deploy-config-registry.js"
-    },
-    "./static-export/site/export-preflight": {
-      "types": "./dist/static-export/site/export-preflight.d.ts",
-      "import": "./dist/static-export/site/export-preflight.js",
-      "default": "./dist/static-export/site/export-preflight.js"
-    },
-    "./static-export/site/theme-preview-manifest": {
-      "types": "./dist/static-export/site/theme-preview-manifest.d.ts",
-      "import": "./dist/static-export/site/theme-preview-manifest.js",
-      "default": "./dist/static-export/site/theme-preview-manifest.js"
-    },
-    "./source-control/react": {
-      "types": "./dist/source-control/react/SourceControl.d.ts",
-      "import": "./dist/source-control/react/SourceControl.js",
-      "default": "./dist/source-control/react/SourceControl.js"
-    },
-    "./react/site-share-expiry": {
-      "types": "./dist/react/site-share-expiry/ShareExpiryControls.d.ts",
-      "import": "./dist/react/site-share-expiry/ShareExpiryControls.js",
-      "default": "./dist/react/site-share-expiry/ShareExpiryControls.js"
-    },
-    "./deploy/site/deploy-targets/host-kit": {
-      "types": "./dist/deploy/site/deploy-targets/host-kit.d.ts",
-      "import": "./dist/deploy/site/deploy-targets/host-kit.js",
-      "default": "./dist/deploy/site/deploy-targets/host-kit.js"
-    },
-    "./deploy/site/publish-candidate": {
-      "types": "./dist/deploy/site/publish-candidate.d.ts",
-      "import": "./dist/deploy/site/publish-candidate.js",
-      "default": "./dist/deploy/site/publish-candidate.js"
-    },
-    "./static-export/site/static-security-headers": {
-      "types": "./dist/static-export/site/static-security-headers.d.ts",
-      "import": "./dist/static-export/site/static-security-headers.js",
-      "default": "./dist/static-export/site/static-security-headers.js"
-    },
-    "./static-export/site/media-original-urls": {
-      "types": "./dist/static-export/site/media-original-urls.d.ts",
-      "import": "./dist/static-export/site/media-original-urls.js",
-      "default": "./dist/static-export/site/media-original-urls.js"
-    },
-    "./backup/site/push-content": {
-      "types": "./dist/backup/site/push-content.d.ts",
-      "import": "./dist/backup/site/push-content.js",
-      "default": "./dist/backup/site/push-content.js"
+    "./deploy/node": {
+      "types": "./dist/deploy/node.d.ts",
+      "import": "./dist/deploy/node.js",
+      "default": "./dist/deploy/node.js"
     },
     "./deploy/react/Deployment": {
       "types": "./dist/deploy/react/Deployment.d.ts",
       "import": "./dist/deploy/react/Deployment.js",
       "default": "./dist/deploy/react/Deployment.js"
+    },
+    "./deploy/react/DockerfileTab": {
+      "types": "./dist/deploy/react/DockerfileTab.d.ts",
+      "import": "./dist/deploy/react/DockerfileTab.js",
+      "default": "./dist/deploy/react/DockerfileTab.js"
     },
     "./deploy/react/OverviewTab": {
       "types": "./dist/deploy/react/OverviewTab.d.ts",
@@ -848,209 +360,65 @@
       "import": "./dist/deploy/react/deployment-visuals.js",
       "default": "./dist/deploy/react/deployment-visuals.js"
     },
-    "./deploy/react/rules": {
-      "types": "./dist/deploy/react/rules.d.ts",
-      "import": "./dist/deploy/react/rules.js",
-      "default": "./dist/deploy/react/rules.js"
-    },
-    "./deploy/react/DockerfileTab": {
-      "types": "./dist/deploy/react/DockerfileTab.d.ts",
-      "import": "./dist/deploy/react/DockerfileTab.js",
-      "default": "./dist/deploy/react/DockerfileTab.js"
+    "./deploy/react/download-dockerfile": {
+      "types": "./dist/deploy/react/download-dockerfile.d.ts",
+      "import": "./dist/deploy/react/download-dockerfile.js",
+      "default": "./dist/deploy/react/download-dockerfile.js"
     },
     "./deploy/react/hooks/use-dockerfile-source.hooks": {
       "types": "./dist/deploy/react/hooks/use-dockerfile-source.hooks.d.ts",
       "import": "./dist/deploy/react/hooks/use-dockerfile-source.hooks.js",
       "default": "./dist/deploy/react/hooks/use-dockerfile-source.hooks.js"
     },
-    "./source-control/react/rules": {
-      "types": "./dist/source-control/react/rules.d.ts",
-      "import": "./dist/source-control/react/rules.js",
-      "default": "./dist/source-control/react/rules.js"
-    },
-    "./source-control/react/source-control-visuals": {
-      "types": "./dist/source-control/react/source-control-visuals.d.ts",
-      "import": "./dist/source-control/react/source-control-visuals.js",
-      "default": "./dist/source-control/react/source-control-visuals.js"
-    },
-    "./source-control/react/ProvidersTab": {
-      "types": "./dist/source-control/react/ProvidersTab.d.ts",
-      "import": "./dist/source-control/react/ProvidersTab.js",
-      "default": "./dist/source-control/react/ProvidersTab.js"
-    },
-    "./source-control/react/hooks/use-source-control-credentials.hooks": {
-      "types": "./dist/source-control/react/hooks/use-source-control-credentials.hooks.d.ts",
-      "import": "./dist/source-control/react/hooks/use-source-control-credentials.hooks.js",
-      "default": "./dist/source-control/react/hooks/use-source-control-credentials.hooks.js"
-    },
-    "./deploy/site/static-publish/admin-publish-read": {
-      "types": "./dist/deploy/site/static-publish/admin-publish-read.d.ts",
-      "import": "./dist/deploy/site/static-publish/admin-publish-read.js",
-      "default": "./dist/deploy/site/static-publish/admin-publish-read.js"
-    },
-    "./deploy/react/download-dockerfile": {
-      "types": "./dist/deploy/react/download-dockerfile.d.ts",
-      "import": "./dist/deploy/react/download-dockerfile.js",
-      "default": "./dist/deploy/react/download-dockerfile.js"
+    "./deploy/react/hooks/use-publish-credentials.hooks": {
+      "types": "./dist/deploy/react/hooks/use-publish-credentials.hooks.d.ts",
+      "import": "./dist/deploy/react/hooks/use-publish-credentials.hooks.js",
+      "default": "./dist/deploy/react/hooks/use-publish-credentials.hooks.js"
     },
     "./deploy/react/hooks/use-static-export.hooks": {
       "types": "./dist/deploy/react/hooks/use-static-export.hooks.d.ts",
       "import": "./dist/deploy/react/hooks/use-static-export.hooks.js",
       "default": "./dist/deploy/react/hooks/use-static-export.hooks.js"
     },
-    "./deploy/site/deploy-ops/secret-confirm": {
-      "types": "./dist/deploy/site/deploy-ops/secret-confirm.d.ts",
-      "import": "./dist/deploy/site/deploy-ops/secret-confirm.js",
-      "default": "./dist/deploy/site/deploy-ops/secret-confirm.js"
-    },
-    "./deploy/site/deploy-ops/run-ops": {
-      "types": "./dist/deploy/site/deploy-ops/run-ops.d.ts",
-      "import": "./dist/deploy/site/deploy-ops/run-ops.js",
-      "default": "./dist/deploy/site/deploy-ops/run-ops.js"
-    },
-    "./deploy/site/publish-credentials/compatibility-port": {
-      "types": "./dist/deploy/site/publish-credentials/compatibility-port.d.ts",
-      "import": "./dist/deploy/site/publish-credentials/compatibility-port.js",
-      "default": "./dist/deploy/site/publish-credentials/compatibility-port.js"
-    },
-    "./deploy/site/deploy-targets/registry": {
-      "types": "./dist/deploy/site/deploy-targets/registry.d.ts",
-      "import": "./dist/deploy/site/deploy-targets/registry.js",
-      "default": "./dist/deploy/site/deploy-targets/registry.js"
-    },
-    "./deploy/site/deploy-ops/registry": {
-      "types": "./dist/deploy/site/deploy-ops/registry.d.ts",
-      "import": "./dist/deploy/site/deploy-ops/registry.js",
-      "default": "./dist/deploy/site/deploy-ops/registry.js"
-    },
-    "./deploy/site/deploy-ops/agent-tools": {
-      "types": "./dist/deploy/site/deploy-ops/agent-tools.d.ts",
-      "import": "./dist/deploy/site/deploy-ops/agent-tools.js",
-      "default": "./dist/deploy/site/deploy-ops/agent-tools.js"
-    },
-    "./deploy/site/publish-credentials/store": {
-      "types": "./dist/deploy/site/publish-credentials/store.d.ts",
-      "import": "./dist/deploy/site/publish-credentials/store.js",
-      "default": "./dist/deploy/site/publish-credentials/store.js"
-    },
-    "./deploy/site/publish-credentials/store-resolution": {
-      "types": "./dist/deploy/site/publish-credentials/store-resolution.d.ts",
-      "import": "./dist/deploy/site/publish-credentials/store-resolution.js",
-      "default": "./dist/deploy/site/publish-credentials/store-resolution.js"
-    },
-    "./deploy/site/static-publish/credentials": {
-      "types": "./dist/deploy/site/static-publish/credentials.d.ts",
-      "import": "./dist/deploy/site/static-publish/credentials.js",
-      "default": "./dist/deploy/site/static-publish/credentials.js"
-    },
-    "./deploy/site/static-publish/verify": {
-      "types": "./dist/deploy/site/static-publish/verify.d.ts",
-      "import": "./dist/deploy/site/static-publish/verify.js",
-      "default": "./dist/deploy/site/static-publish/verify.js"
-    },
-    "./deploy/site/static-publish/publish-history": {
-      "types": "./dist/deploy/site/static-publish/publish-history.d.ts",
-      "import": "./dist/deploy/site/static-publish/publish-history.js",
-      "default": "./dist/deploy/site/static-publish/publish-history.js"
-    },
-    "./deploy/site/static-publish/adapter": {
-      "types": "./dist/deploy/site/static-publish/adapter.d.ts",
-      "import": "./dist/deploy/site/static-publish/adapter.js",
-      "default": "./dist/deploy/site/static-publish/adapter.js"
-    },
-    "./deploy/site/static-publish/inspection": {
-      "types": "./dist/deploy/site/static-publish/inspection.d.ts",
-      "import": "./dist/deploy/site/static-publish/inspection.js",
-      "default": "./dist/deploy/site/static-publish/inspection.js"
-    },
-    "./deploy/site/static-publish/publish-run": {
-      "types": "./dist/deploy/site/static-publish/publish-run.d.ts",
-      "import": "./dist/deploy/site/static-publish/publish-run.js",
-      "default": "./dist/deploy/site/static-publish/publish-run.js"
-    },
-    "./deploy/site/static-publish/domain-publish-tool": {
-      "types": "./dist/deploy/site/static-publish/domain-publish-tool.d.ts",
-      "import": "./dist/deploy/site/static-publish/domain-publish-tool.js",
-      "default": "./dist/deploy/site/static-publish/domain-publish-tool.js"
-    },
-    "./deploy/site/publish-tool-deps": {
-      "types": "./dist/deploy/site/publish-tool-deps.d.ts",
-      "import": "./dist/deploy/site/publish-tool-deps.js",
-      "default": "./dist/deploy/site/publish-tool-deps.js"
-    },
-    "./deploy/site/publish-agent-tools": {
-      "types": "./dist/deploy/site/publish-agent-tools.d.ts",
-      "import": "./dist/deploy/site/publish-agent-tools.js",
-      "default": "./dist/deploy/site/publish-agent-tools.js"
-    },
-    "./deploy/site/tool-registrations": {
-      "types": "./dist/deploy/site/tool-registrations.d.ts",
-      "import": "./dist/deploy/site/tool-registrations.js",
-      "default": "./dist/deploy/site/tool-registrations.js"
-    },
-    "./backup/site/share-retention": {
-      "types": "./dist/backup/site/share-retention.d.ts",
-      "import": "./dist/backup/site/share-retention.js",
-      "default": "./dist/backup/site/share-retention.js"
-    },
-    "./static-export/site/site-exporter": {
-      "types": "./dist/static-export/site/site-exporter.d.ts",
-      "import": "./dist/static-export/site/site-exporter.js"
-    },
-    "./source-control/site/store": {
-      "types": "./dist/source-control/site/store.d.ts",
-      "import": "./dist/source-control/site/store.js"
-    },
-    "./source-control/site/credential-setup": {
-      "types": "./dist/source-control/site/credential-setup.d.ts",
-      "import": "./dist/source-control/site/credential-setup.js"
-    },
-    "./source-control/site/tool-registrations": {
-      "types": "./dist/source-control/site/tool-registrations.d.ts",
-      "import": "./dist/source-control/site/tool-registrations.js"
-    },
-    "./backup/site/share-database/projection": {
-      "types": "./dist/backup/site/share-database/projection.d.ts",
-      "import": "./dist/backup/site/share-database/projection.js"
-    },
-    "./backup/site/service-bindings": {
-      "types": "./dist/backup/site/service-bindings.d.ts",
-      "import": "./dist/backup/site/service-bindings.js",
-      "default": "./dist/backup/site/service-bindings.js"
-    },
-    "./backup/site/backup-service": {
-      "types": "./dist/backup/site/backup-service.d.ts",
-      "import": "./dist/backup/site/backup-service.js"
-    },
-    "./backup/site/tool-registrations": {
-      "types": "./dist/backup/site/tool-registrations.d.ts",
-      "import": "./dist/backup/site/tool-registrations.js"
-    },
-    "./deploy/react/hooks/use-publish-credentials.hooks": {
-      "types": "./dist/deploy/react/hooks/use-publish-credentials.hooks.d.ts",
-      "import": "./dist/deploy/react/hooks/use-publish-credentials.hooks.js",
-      "default": "./dist/deploy/react/hooks/use-publish-credentials.hooks.js"
-    },
     "./deploy/react/hooks/use-static-publish.hooks": {
       "types": "./dist/deploy/react/hooks/use-static-publish.hooks.d.ts",
       "import": "./dist/deploy/react/hooks/use-static-publish.hooks.js",
       "default": "./dist/deploy/react/hooks/use-static-publish.hooks.js"
     },
-    "./agent-jobs": {
-      "types": "./dist/agent-jobs/entry.d.ts",
-      "import": "./dist/agent-jobs/entry.js",
-      "default": "./dist/agent-jobs/entry.js"
+    "./deploy/react/rules": {
+      "types": "./dist/deploy/react/rules.d.ts",
+      "import": "./dist/deploy/react/rules.js",
+      "default": "./dist/deploy/react/rules.js"
     },
-    ".": {
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.js",
-      "default": "./dist/index.js"
+    "./deploy/react/site-update-notice": {
+      "types": "./dist/deploy/react/SiteUpdateNotice.d.ts",
+      "import": "./dist/deploy/react/SiteUpdateNotice.js",
+      "default": "./dist/deploy/react/SiteUpdateNotice.js"
     },
-    "./source-control/site/credential-bindings": {
-      "types": "./dist/source-control/site/credential-bindings.d.ts",
-      "import": "./dist/source-control/site/credential-bindings.js",
-      "default": "./dist/source-control/site/credential-bindings.js"
+    "./deploy/site/*": {
+      "types": "./dist/deploy/site/*.d.ts",
+      "import": "./dist/deploy/site/*.js",
+      "default": "./dist/deploy/site/*.js"
     },
+    "./deploy/site/__tests__/*": null,
+    "./deploy/site/deploy-ops/__tests__/*": null,
+    "./deploy/site/deploy-targets/__tests__/*": null,
+    "./deploy/site/publish-credentials/__tests__/*": null,
+    "./deploy/site/publish-credentials/store-owner": null,
+    "./deploy/site/publish-tool-capabilities": null,
+    "./deploy/site/publish-tool-credential": null,
+    "./deploy/site/publish-tool-execution": null,
+    "./deploy/site/static-publish/__tests__/*": null,
+    "./deploy/site/static-publish/adapter-export": null,
+    "./deploy/site/static-publish/adapter-plan": null,
+    "./deploy/site/static-publish/forms-warning": null,
+    "./dns/site/*": {
+      "types": "./dist/dns/site/*.d.ts",
+      "import": "./dist/dns/site/*.js",
+      "default": "./dist/dns/site/*.js"
+    },
+    "./dns/site/__tests__/*": null,
+    "./dns/site/tool-permission": null,
     "./generated-app-checks": {
       "types": "./dist/generated-app-checks/index.d.ts",
       "node": "./dist/generated-app-checks/index.js"
@@ -1064,10 +432,90 @@
       "import": "./dist/host-checks/ast.js",
       "default": "./dist/host-checks/ast.js"
     },
-    "./host-checks": {
-      "types": "./dist/host-checks/index.d.ts",
-      "import": "./dist/host-checks/index.js",
-      "default": "./dist/host-checks/index.js"
+    "./local-dev/dev-proxy-upstream": {
+      "types": "./dist/local-dev/dev-proxy-upstream.d.ts",
+      "import": "./dist/local-dev/dev-proxy-upstream.js",
+      "default": "./dist/local-dev/dev-proxy-upstream.js"
+    },
+    "./packaging/electron": {
+      "types": "./dist/packaging/electron/entry.d.ts",
+      "import": "./dist/packaging/electron/entry.js",
+      "default": "./dist/packaging/electron/entry.js"
+    },
+    "./packaging/electron/move-to-applications": {
+      "types": "./dist/packaging/electron/move-to-applications.d.ts",
+      "import": "./dist/packaging/electron/move-to-applications.js",
+      "default": "./dist/packaging/electron/move-to-applications.js"
+    },
+    "./packaging/electron/typescript": {
+      "types": "./dist/packaging/electron/typescript.d.ts",
+      "import": "./dist/packaging/electron/typescript.js",
+      "default": "./dist/packaging/electron/typescript.js"
+    },
+    "./react/site-share-expiry": {
+      "types": "./dist/react/site-share-expiry/ShareExpiryControls.d.ts",
+      "import": "./dist/react/site-share-expiry/ShareExpiryControls.js",
+      "default": "./dist/react/site-share-expiry/ShareExpiryControls.js"
+    },
+    "./source-control": {
+      "types": "./dist/source-control/entry.d.ts",
+      "import": "./dist/source-control/entry.js",
+      "default": "./dist/source-control/entry.js"
+    },
+    "./source-control/react": {
+      "types": "./dist/source-control/react/SourceControl.d.ts",
+      "import": "./dist/source-control/react/SourceControl.js",
+      "default": "./dist/source-control/react/SourceControl.js"
+    },
+    "./source-control/react/*": {
+      "types": "./dist/source-control/react/*.d.ts",
+      "import": "./dist/source-control/react/*.js",
+      "default": "./dist/source-control/react/*.js"
+    },
+    "./source-control/react/SourceControl": null,
+    "./source-control/react/__tests__/*": null,
+    "./source-control/site/*": {
+      "types": "./dist/source-control/site/*.d.ts",
+      "import": "./dist/source-control/site/*.js",
+      "default": "./dist/source-control/site/*.js"
+    },
+    "./source-control/site/__tests__/*": null,
+    "./source-control/site/credential-setup": {
+      "types": "./dist/source-control/site/credential-setup.d.ts",
+      "import": "./dist/source-control/site/credential-setup.js"
+    },
+    "./source-control/site/store": {
+      "types": "./dist/source-control/site/store.d.ts",
+      "import": "./dist/source-control/site/store.js"
+    },
+    "./source-control/site/tool-registrations": {
+      "types": "./dist/source-control/site/tool-registrations.d.ts",
+      "import": "./dist/source-control/site/tool-registrations.js"
+    },
+    "./static-export": {
+      "types": "./dist/static-export/entry.d.ts",
+      "import": "./dist/static-export/entry.js",
+      "default": "./dist/static-export/entry.js"
+    },
+    "./static-export/failure-summary": {
+      "types": "./dist/core/export-failure-summary.d.ts",
+      "import": "./dist/core/export-failure-summary.js",
+      "default": "./dist/core/export-failure-summary.js"
+    },
+    "./static-export/node": {
+      "types": "./dist/static-export/node-adapters.d.ts",
+      "import": "./dist/static-export/node-adapters.js",
+      "default": "./dist/static-export/node-adapters.js"
+    },
+    "./static-export/site/*": {
+      "types": "./dist/static-export/site/*.d.ts",
+      "import": "./dist/static-export/site/*.js",
+      "default": "./dist/static-export/site/*.js"
+    },
+    "./static-export/site/__tests__/*": null,
+    "./static-export/site/site-exporter": {
+      "types": "./dist/static-export/site/site-exporter.d.ts",
+      "import": "./dist/static-export/site/site-exporter.js"
     }
   },
   "typesVersions": {
@@ -1186,7 +634,9 @@
     "react": "^18.3.0 || ^19.0.0"
   },
   "peerDependenciesMeta": {
-    "oxlint": { "optional": true },
+    "oxlint": {
+      "optional": true
+    },
     "undici": {
       "optional": true
     },

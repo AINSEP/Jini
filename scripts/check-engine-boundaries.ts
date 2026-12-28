@@ -40,6 +40,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
+import { expandManifest } from './lib/exports-map.mjs';
 import { sourcePackages } from './lib/package-sources.js';
 import { extractImports, listSourceFiles, REPO_ROOT, stripComments } from './lib/walk-imports.js';
 
@@ -379,7 +380,7 @@ function loadPackageRecord({ root, packagesDir, directory, violations }: { root:
   try {
     const parsed: unknown = JSON.parse(readFileSync(manifestPath, 'utf8'));
     if (!isRecord(parsed)) throw new Error('root value is not an object');
-    manifest = parsed;
+    manifest = expandManifest(parsed, join(packagesDir, directory));
   } catch (error) {
     violations.push({
       rule: 'R8-package-metadata',
