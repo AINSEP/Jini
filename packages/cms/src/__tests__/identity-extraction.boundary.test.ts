@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "vitest";
+import { expandManifest } from "../../../../scripts/lib/exports-map.mjs";
 
 function sources(directory: string): string[] {
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
@@ -15,7 +16,7 @@ function sources(directory: string): string[] {
 // Pins the completed identity migration while forms now use the folded CMS boundary.
 // PARITY: moving this guard preserves the retired identity entries and source-directory checks.
 test("CMS removes identity entry points while preserving the media import subpath", () => {
-  const manifest = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as {
+  const manifest = expandManifest(JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")), new URL("../../package.json", import.meta.url)) as {
     exports: Record<string, unknown>; jini: { entries: Record<string, string> };
     dependencies: Record<string, string>; devDependencies: Record<string, string>;
     peerDependencies: Record<string, string>;

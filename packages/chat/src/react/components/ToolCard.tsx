@@ -507,7 +507,7 @@ function ToolCallDetail({ input, result, runStreaming, runSucceeded, children, u
   return (
     <div className="jini-op-card-detail">
       {detail.inputText !== null ? <pre className="jini-op-command jini-op-input">{detail.inputText}</pre> : null}
-      {detail.outputText !== null ? <ToolOutput text={detail.outputText} failed={result?.isError === true} tabular={result?.outcome !== 'unknown'} t={t} /> : null}
+      {detail.outputText !== null ? <ToolOutput text={detail.outputText} data={result?.content} failed={result?.isError === true} tabular={result?.outcome !== 'unknown'} t={t} /> : null}
       {detail.noteKey !== null ? <p className="jini-op-detail-note">{t(detail.noteKey)}</p> : null}
       {children}
     </div>
@@ -638,11 +638,12 @@ function ToolResultImageFigure({ block }: { block: ToolResultImage }) {
 }
 
 /** A call's output. A failed one says so in words and in colour, not only on the head's badge. */
-function ToolOutput({ text, failed, tabular = false, t }: { text: string; failed: boolean; tabular?: boolean; t: ReturnType<typeof useT> }) {
+function ToolOutput({ text, data, failed, tabular = false, t }: { text: string; data?: string | undefined; failed: boolean; tabular?: boolean; t: ReturnType<typeof useT> }) {
   // An uncertain outcome may carry diagnostics instead of a confirmed result.
   if (!failed) return tabular
     ? <>
-      <ToolResultFiles text={text} label={t('Download files')} />
+      {/* The readable text is not always JSON, so file links read the redacted result itself. */}
+      <ToolResultFiles text={data === undefined ? text : redactUserText({ text: data }).text} label={t('Download files')} />
       <ToolResultTable text={text} downloadLabel={t('Download CSV')} partialDownloadLabel={t('Download returned rows as CSV')}
         previewLabel={t('First 50 rows')} detailsLabel={t('Result details')} />
     </>

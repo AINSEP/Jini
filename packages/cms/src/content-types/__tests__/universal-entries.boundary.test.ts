@@ -4,6 +4,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { expect, test } from "vitest";
+import { expandManifest } from "../../../../../scripts/lib/exports-map.mjs";
 
 const packageRoot = fileURLToPath(new URL("../../../", import.meta.url));
 const packagesRoot = dirname(packageRoot);
@@ -84,7 +85,7 @@ function sourcePath(path: string): string {
 
 // Resolve workspace export maps to source, never stale dist output or node_modules symlinks.
 function exportedSource(root: string, subpath: string): string {
-  const manifest: Manifest = JSON.parse(readFileSync(resolve(root, "package.json"), "utf8"));
+  const manifest: Manifest = expandManifest(JSON.parse(readFileSync(resolve(root, "package.json"), "utf8")), root);
   const entry = manifest.exports[subpath];
   if (!entry) throw new Error(`Missing export ${subpath} in ${root}`);
   const target = typeof entry === "string" ? entry : entry.import;
@@ -113,7 +114,7 @@ function resolveRuntimeImport(from: string, specifier: string): string {
   throw new Error(`Unresolved universal-entry dependency: ${from} -> ${specifier}`);
 }
 
-const manifest: Manifest = JSON.parse(readFileSync(resolve(packageRoot, "package.json"), "utf8"));
+const manifest: Manifest = expandManifest(JSON.parse(readFileSync(resolve(packageRoot, "package.json"), "utf8")), packageRoot);
 const universalEntries = Object.entries(manifest.jini.entries).filter(([, runtime]) => runtime === "universal");
 
 // REGRESSION: the folded domains once used http-kit's verified-origin and rate-limit types, so the
