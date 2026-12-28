@@ -231,18 +231,15 @@ it.each([
   ['image/gif', [...new TextEncoder().encode('GIF89a')]],
   ['image/webp', [...new TextEncoder().encode('RIFF\0\0\0\0WEBPVP8 ')]],
   ['image/avif', [0, 0, 0, 0x1c, ...new TextEncoder().encode('ftypavif')]],
-])('serves the stored bytes of a %s original unchanged', async (contentType, signature) => {
+])('answers 404 for a stored %s original, which is public only as a processed copy', async (_contentType, signature) => {
   const f = mediaFixture();
-  const bytes = Uint8Array.from(signature);
-  await f.storeOriginal(bytes);
-  f.parseRangeHeader.mockReturnValueOnce({ kind: 'none' });
+  await f.storeOriginal(Uint8Array.from(signature));
   const { res } = responseFixture();
   await mediaOriginalVideoRoute({ deps: f.deps, facts: f.facts, res });
-  expect(f.writeMediaOriginalReply).toHaveBeenCalledExactlyOnceWith({ status: 200, headers: [
-    ['X-Content-Type-Options', 'nosniff'], ['Content-Security-Policy', "default-src 'none'; sandbox"],
-    ['Cross-Origin-Resource-Policy', 'same-origin'], ['Cache-Control', 'private, no-store'], ['Content-Type', contentType],
-    ['Accept-Ranges', 'bytes'],
-  ], body: bytes });
+  expect(res.status).toHaveBeenCalledExactlyOnceWith(404);
+  expect(res.set).toHaveBeenCalledWith('Cache-Control', 'private, no-store');
+  expect(res.json).toHaveBeenCalledExactlyOnceWith({ error: 'video rendition not found' });
+  expect(f.writeMediaOriginalReply).not.toHaveBeenCalled();
 });
 
 it('routes trashed originals through the host writer without loading the source', async () => {
