@@ -494,9 +494,25 @@ accept it by saving the tool's JSON report and running:
 node scripts/findings-ratchet.mjs <audit|knip|depcruise|sonar|gitleaks> <report.json> --update
 ```
 
+A new dependency advisory can appear without any code change, so it fails the Nightly run
+and is only reported by Release candidate (`--report-only`). An audit that did not
+complete fails both, and the other scans fail in both.
+
 Semgrep compares against the base commit (`--baseline-commit`), because its registry rule
 packs change over time. These rules replace the "report-only" wording for CI elsewhere in
 this file; the local `quality:*` commands behave as before.
+
+## What pull requests run
+
+A ready pull request tests every package it touches and every package that depends on one,
+plus suites that read other packages' sources (`scripts/ci-affected.mjs`). A changed package
+whose `test:coverage` is its `test` command with `--coverage`, and which is not listed in
+`scripts/coverage-below-threshold.json`, runs that one suite once.
+
+`packed-install` installs every published tarball. On a pull request it first moves the
+runner's checkout to the next patch version (`scripts/release-prep.ts --trial`), because a
+peer range can install today and be unsatisfiable once the version moves. A checkout already
+on an unpublished version is used as it is. The Metro smoke job runs on main and by hand.
 
 ## Property tests and replay
 
