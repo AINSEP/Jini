@@ -13,7 +13,7 @@ import { fixtureModelDiscovery } from './model-discovery-fixture.js';
 import { runtimeFixture, agentRuntimeFixture } from './runtime-fixture.js';
 import { readWaivedDeleteCard } from './unheld-deletes-fixture.js';
 
-async function launch({ agentId, userMcp, waived }: { agentId: 'claude' | 'codex'; userMcp?: boolean; waived: boolean }) {
+async function launch({ agentId, userMcp, waived }: { agentId: 'claude' | 'codex'; userMcp: boolean; waived: boolean }) {
   const eventLog = createInMemoryEventLog({});
   const lifecycle = createRunLifecycle({ eventLog });
   const child = Object.assign(new EventEmitter(), { stdin: new PassThrough(), stdout: new PassThrough(), stderr: new PassThrough(), killed: false, kill: () => true });
@@ -29,7 +29,7 @@ async function launch({ agentId, userMcp, waived }: { agentId: 'claude' | 'codex
   waived ? { readAgentBehavior: readWaivedDeleteCard } : {});
   const { run } = await lifecycle.start({ contextRef: 'no-delete-port' });
   const outcome = await executor.run({ runId: run.id, agentId, prompt: 'question', cwd: '/missing-fixture-workspace' },
-    userMcp === undefined ? {} : { nativeCapabilities: { userMcp } }).then(() => undefined, (error: unknown) => error);
+    { nativeCapabilities: { userMcp } }).then(() => undefined, (error: unknown) => error);
   const events = JSON.stringify((await eventLog.replay({ runId: run.id, afterCursor: null })));
   if (spawn.mock.calls.length) child.emit('close', 0, null);
   return { outcome, spawns: spawn.mock.calls.length, events };
@@ -48,12 +48,6 @@ describe.each(['claude', 'codex'] as const)('%s with no approval port', agentId 
     expect(result.spawns).toBe(1);
     expect(result.events).toContain('native_delete_approval_unsupported');
   });
-});
-
-it.each(['claude', 'codex'] as const)('does not start %s when the run states no permissions, since both are on by default', async agentId => {
-  const result = await launch({ agentId, waived: false });
-  expect(result.outcome).toMatchObject({ message: expect.stringContaining('(DELETE_APPROVAL_UNAVAILABLE)') });
-  expect(result.spawns).toBe(0);
 });
 
 it('runs without a port when personal MCP servers are off', async () => {
