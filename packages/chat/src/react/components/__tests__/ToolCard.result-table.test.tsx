@@ -49,6 +49,13 @@ describe('tool result table', () => {
     }
   });
 
+  it('renders query envelopes and labels a paginated download', () => {
+    const view = expandResult(JSON.stringify({ rows: [{ Count: 7 }], truncated: true, nextOffset: 1 }));
+    expect(within(view.getByRole('table')).getByRole('cell').textContent).toBe('7');
+    expect(view.getByRole('button', { name: 'Download returned rows as CSV' })).toBeTruthy();
+    expect(view.getByText('Result details')).toBeTruthy();
+  });
+
   it('links explicit host file references and ignores other targets', () => {
     const view = expandResult(JSON.stringify({ files: [
       { name: 'Report.pdf', url: '/downloads/report.pdf' },

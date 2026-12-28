@@ -8,7 +8,7 @@ function isFileReference(value: unknown): value is FileReference {
   // Limit downloads to host-served references. A tool must not turn a local path or an
   // arbitrary external URL into a download target.
   return typeof name === 'string' && name.trim().length > 0
-    && typeof url === 'string' && /^\/(?!\/)[^\\\s\u0000-\u001f\u007f]+$/u.test(url);
+    && typeof url === 'string' && /^\/(?!\/)[^\\\u0000-\u0020\u007f]+$/u.test(url);
 }
 
 export function ToolResultFiles({ text, label }: { text: string; label: string }) {

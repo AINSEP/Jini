@@ -12,11 +12,21 @@ function isRow(value: unknown): value is Row {
   return Object.values(value).every(isCell);
 }
 
-function readRows(text: string): Row[] | undefined {
-  // Keep ordinary prose and non-tabular JSON in the existing text renderer.
-  if (!text.trimStart().startsWith('[')) return undefined;
-  const value: unknown = orFallbackSync({ work: () => JSON.parse(text), fallback: null, step: 'Read tool result rows' });
+function rowArray(value: unknown): Row[] | undefined {
   return Array.isArray(value) && value.length > 0 && value.every(isRow) ? value : undefined;
+}
+
+function readRows(text: string): { rows: Row[]; wrapped: boolean; partial: boolean } | undefined {
+  // Both bare records and paginated query results can carry rows.
+  if (!/^[{\[]/u.test(text.trimStart())) return undefined;
+  const value: unknown = orFallbackSync({ work: () => JSON.parse(text), fallback: null, step: 'Read tool result rows' });
+  if (Array.isArray(value)) {
+    const rows = rowArray(value);
+    return rows && { rows, wrapped: false, partial: false };
+  }
+  const envelope = value as { rows?: unknown; truncated?: unknown; nextOffset?: unknown } | null;
+  const rows = rowArray(envelope?.rows);
+  return rows && { rows, wrapped: true, partial: envelope?.truncated === true || typeof envelope?.nextOffset === 'number' };
 }
 
 function cellText(value: Cell | undefined): string {
@@ -43,16 +53,19 @@ function downloadRows(columns: string[], rows: Row[]): void {
 }
 
 /** Receives the same redacted text as the expanded tool output. */
-export function ToolResultTable({ text, downloadLabel, previewLabel }: { text: string; downloadLabel: string; previewLabel: string }) {
-  const rows = readRows(text);
-  if (!rows) return <pre className="op-output">{text}</pre>;
+export function ToolResultTable({ text, downloadLabel, partialDownloadLabel, previewLabel, detailsLabel }: {
+  text: string; downloadLabel: string; partialDownloadLabel: string; previewLabel: string; detailsLabel: string;
+}) {
+  const result = readRows(text);
+  if (!result) return <pre className="op-output">{text}</pre>;
+  const { rows, wrapped, partial } = result;
   const columns = [...new Set(rows.flatMap((row) => Object.keys(row)))];
-  // Preserve the original output when there are no cells or the table is too wide to read.
-  if (columns.length === 0 || columns.length > 30) return <pre className="op-output">{text}</pre>;
+  // Preserve the original output when there are no cells to render.
+  if (columns.length === 0) return <pre className="op-output">{text}</pre>;
   return (
     <div className="op-output">
       <div style={{ overflowX: 'auto' }}>
-        <table>
+        <table className="jini-ui-data-table">
           {rows.length > 50 ? <caption>{previewLabel}</caption> : null}
           <thead><tr>{columns.map((column) => <th key={column} scope="col">{column}</th>)}</tr></thead>
           <tbody>
@@ -62,7 +75,9 @@ export function ToolResultTable({ text, downloadLabel, previewLabel }: { text: s
           </tbody>
         </table>
       </div>
-      <button type="button" onClick={() => downloadRows(columns, rows)}>{downloadLabel}</button>
+      <button type="button" onClick={() => downloadRows(columns, rows)}>{partial ? partialDownloadLabel : downloadLabel}</button>
+      {/* Wrapped results can include counts, cursors, and other details beyond the rows. */}
+      {wrapped ? <details><summary>{detailsLabel}</summary><pre>{text}</pre></details> : null}
     </div>
   );
 }

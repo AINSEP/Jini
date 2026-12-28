@@ -641,7 +641,8 @@ function ToolOutput({ text, failed, tabular = false, t }: { text: string; failed
   if (!failed) return tabular
     ? <>
       <ToolResultFiles text={text} label={t('Download files')} />
-      <ToolResultTable text={text} downloadLabel={t('Download CSV')} previewLabel={t('First 50 rows')} />
+      <ToolResultTable text={text} downloadLabel={t('Download CSV')} partialDownloadLabel={t('Download returned rows as CSV')}
+        previewLabel={t('First 50 rows')} detailsLabel={t('Result details')} />
     </>
     : <pre className="op-output">{text}</pre>;
   return (
