@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { SiteUpdateApproval, SiteUpdatePlan, SiteUpdateReadinessOptions } from '../contracts.js';
 import { createFakeSiteUpdate, type FakeSiteUpdateOptions } from '../fake-site-update.js';
 import { finishPreparedSiteUpdate, prepareSiteUpdate, runSiteUpdate, type PreparedSiteUpdate } from '../run-site-update.js';
@@ -13,7 +13,10 @@ function setup(options: FakeSiteUpdateOptions = {}) {
 describe('runSiteUpdate — never auto-update', () => {
   it('refuses without an approval and calls no port at all', async () => {
     const fake = setup();
-    const result = await runSiteUpdate({ ports: fake.ports, plan, approval: undefined });
+    const check = vi.fn(async () => ({ status: 'passed' as const }));
+    const ports = { ...fake.ports, preflight: { check } };
+    const result = await runSiteUpdate({ ports, plan, approval: undefined });
+    expect(check).not.toHaveBeenCalled();
     expect(result.outcome).toBe('refused');
     expect(result.steps).toEqual([{ step: 'approval', status: 'refused', detail: 'The owner has not approved this update, so nothing was changed.' }]);
     expect(fake.calls).toEqual([]);
