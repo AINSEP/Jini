@@ -5,7 +5,7 @@ import { ErrorNotice } from "../../react/kit.js";
 import { skillFailure } from "./skill-failure.js";
 
 /** `locale` is the caller's admin locale (the dock and the Skills page each resolve one); English when omitted. */
-export function SkillInstallConfirmation({ install, locale = "en", hooks, failureHost, classNames: cx }: { install: SkillInstallView; locale?: string; hooks: SkillInstallConfirmationHooks; failureHost: SkillFailureHost; classNames: SkillDialogClassNames }, _optional = {}) {
+export function SkillInstallConfirmation({ install, locale = "en", hooks, failureHost, classNames: cx }: { install: SkillInstallView; locale?: string; hooks: SkillInstallConfirmationHooks; failureHost: SkillFailureHost; classNames: SkillDialogClassNames }) {
   const confirmation = hooks.useSkillInstallConfirmation(install);
   const tr = (key: string): string => translateForSkillInstallConfirmation({ locale, key });
   const describeFailure = (message: string) => skillFailure({ ...failureHost, error: install.cause ?? new Error(message), message, t: tr, time: install.failedAt });
