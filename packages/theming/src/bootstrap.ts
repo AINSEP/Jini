@@ -19,14 +19,16 @@ const script = `function (key, nonce) {
   try {
     var saved = JSON.parse(localStorage.getItem(key));
     if (!saved || saved.version !== 1) return;
-    var root = document.documentElement, attributes = saved.attributes, backdrop = saved.backdrop;
+    var root = document.documentElement, attributes = saved.attributes;
+    var pictures = [['--canvas-image', saved.backdrop], ['--preblurred-wallpaper-image', saved.preblurred]];
     var own = nonce || (document.currentScript && document.currentScript.nonce);
     saved.layers.forEach(function (layer) {
       var sheet = document.createElement('style'), css = layer[1];
-      if (layer[0] === 'imported' && backdrop) {
-        css += '\\\\n:root { --canvas-image: url(' + JSON.stringify(backdrop.light) + '); }'
-          + '\\\\n:root[data-color-scheme="dark"] { --canvas-image: url(' + JSON.stringify(backdrop.dark) + '); }';
-      }
+      pictures.forEach(function (entry) {
+        if (layer[0] !== 'imported' || !entry[1]) return;
+        css += '\\n:root { ' + entry[0] + ': url(' + JSON.stringify(entry[1].light) + '); }'
+          + '\\n:root[data-color-scheme="dark"] { ' + entry[0] + ': url(' + JSON.stringify(entry[1].dark) + '); }';
+      });
       sheet.setAttribute('data-jini-theme-layer', layer[0]);
       if (own) sheet.nonce = own;
       sheet.textContent = css;

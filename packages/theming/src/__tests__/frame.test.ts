@@ -77,6 +77,15 @@ it('returns to the theme a removed one was layered on, not to the default', asyn
   expect((await service.remove({ id: theme })).theme).toBe('mono');
 });
 
+it('offers clearer panels without changing the default Glass', () => {
+  const clear = createGlassTheme({ panels: 'clear' });
+  expect(checkThemePackage({ manifest: clear.manifest, css: clear.css, files: {} }).ok).toBe(true);
+  expect(effectiveTokens([clear.css], 'dark').get('--shell-opacity')).toBe('65%');
+  expect(effectiveTokens([clear.css], 'light').get('--ok')).toBe('#0f4720');
+  expect(effectiveTokens([clear.css], 'dark').get('--ok')).toBe('#d3f5ce');
+  expect(effectiveTokens([glassTheme.css], 'dark').get('--shell-opacity')).toBe('70%');
+});
+
 it('gives the pill navigation readable ink when the owner picks an accent', () => {
   const composed = composeThemeCss([glassTheme.css], { font: 'theme', accent: '#102030' });
   expect(effectiveTokens([composed], 'light').get('--nav-pill-ink')).toBe('#ffffff');

@@ -4,7 +4,8 @@ import type { ThemeBackdrop } from '../images.js';
 import { asRecord } from '../manifest.js';
 
 /** Pictures and font faces as they were painted; `source` names the imported theme they belong to. */
-export type PaintedAssets = { source: string; fontCss: string; backdrop: ThemeBackdrop | undefined };
+export type PaintedAssets = { source: string; fontCss: string; backdrop: ThemeBackdrop | undefined;
+  preblurred?: ThemeBackdrop | undefined };
 
 export type Painted = {
   attributes: Record<string, string>;
@@ -20,14 +21,14 @@ export type FirstPaintOption = boolean | {
 const defaultMaxChars = 1_500_000;
 
 function serialize({ attributes, layers, assets }: Painted, lean: boolean): string {
-  const { source, fontCss, backdrop } = assets;
+  const { source, fontCss, backdrop, preblurred } = assets;
   // Without its picture the page must not claim to have one.
-  const { 'data-backdrop': _backdrop, ...withoutBackdrop } = attributes;
+  const { 'data-backdrop': _backdrop, 'data-preblurred-wallpaper': _preblurred, ...withoutBackdrop } = attributes;
   return JSON.stringify({
     version: 1,
     attributes: lean ? withoutBackdrop : attributes,
     layers: [['fonts', lean ? '' : fontCss], ...layers],
-    ...(!lean && { source, ...(backdrop && { backdrop }) }),
+    ...(!lean && { source, ...(backdrop && { backdrop }), ...(preblurred && { preblurred }) }),
   });
 }
 

@@ -12,6 +12,7 @@ import { activeTheme, createRenderer, type BrowserThemeOptions } from './render.
 
 export type { BrowserThemeFont } from './assets.js';
 export type { FirstPaintOption } from './first-paint.js';
+export type { ThemeWallpaper } from './render.js';
 
 export type AppearanceBrowserPort = BrowserAssetPort & {
   get(): Promise<AppearanceState>;

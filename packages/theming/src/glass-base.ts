@@ -7,7 +7,7 @@ const css = `:root {
   --weight-display: 600; --weight-strong: 600; --weight-heading: 600; --weight-body: 500; --tracking-display: -0.015em;
   --text-2xs: .6875rem; --text-xs: .75rem; --text-sm: .8125rem; --text-base: .875rem; --text-md: .95rem;
   --text-lg: 1.1rem; --text-xl: 1.4rem; --text-display: 1.9rem;
-  --highlight: #e8741a; --highlight-ink: #1e0f02;
+  --highlight: #e8741a; --highlight-ink: #ffffff;
   --canvas-from: #eaded0; --canvas-to: #b7c3cd; --canvas-glow: color-mix(in srgb, var(--highlight) 34%, #fff3e0);
   --bg: #ece5dc; --surface: rgb(255 255 255 / .42); --surface-2: rgb(74 52 34 / .07); --surface-3: rgb(74 52 34 / .12);
   --fg: #1f1712; --fg-2: #33281f; --muted: #3d3128; --faint: #45392f;
@@ -31,16 +31,18 @@ const css = `:root {
   --space-5: 1.25rem; --space-6: 1.75rem; --space-7: 2.25rem; --space-8: 2.75rem;
 }
 :root[data-color-scheme="dark"] {
-  --highlight: #e8741a; --highlight-ink: #1e0f02;
+  --highlight: #e8741a; --highlight-ink: #ffffff;
   --canvas-from: #3d2e27; --canvas-to: #17151b; --canvas-glow: color-mix(in srgb, var(--highlight) 46%, #2b2523);
   --bg: #2b2523; --surface: rgb(255 255 255 / .06); --surface-2: rgb(255 255 255 / .04); --surface-3: rgb(255 255 255 / .09);
-  --fg: #ffffff; --fg-2: #f8f4f1; --muted: #f2ede9; --faint: #efe9e4;
+  --fg: #ffffff; --fg-2: #f8f4f1; --muted: #f0eae5; --faint: #efe9e4;
   --border: rgb(255 255 255 / .09); --border-strong: rgb(255 255 255 / .42);
   --accent-text: #ffffff; --accent-dim: rgb(255 255 255 / .1);
   --primary-dim: color-mix(in srgb, var(--highlight) 34%, transparent);
   --focus-ring: #ffffff; --selected-text: #ffffff; --selected-text-on-tint: #ffffff;
   --nav-bg: rgb(255 255 255 / .07); --nav-active-bg: rgb(255 255 255 / .13); --nav-active-fg: #ffffff;
-  --ok: #d3f5ce; --ok-bg: rgb(195 240 189 / .14); --danger: #ffdfd9; --danger-bg: rgb(255 208 199 / .14); --warning: #ffecc0;
+  /* --muted stays near white on the glass, so the composer is a darker well where a dimmer placeholder reads. */
+  --composer-fill: rgb(0 0 0 / .38); --placeholder: #ada59f;
+  --ok: #d3f5ce; --ok-bg: rgb(195 240 189 / .14); --danger: #ffdfd9; --danger-bg: rgb(255 208 199 / .14); --warning: #ffe9b8;
   --overlay: rgb(12 8 6 / .5);
   --chat-user-bubble: color-mix(in srgb, var(--highlight) 34%, transparent); --chat-user-bubble-ink: #ffffff;
   --shell-tint: #3a3330; --shell-opacity: 70%; --shell-saturate: 1.45; --shell-brightness: .6;

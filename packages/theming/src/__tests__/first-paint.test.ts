@@ -112,3 +112,37 @@ describe('first paint', () => {
     expect(appearanceFirstPaintScript({ cacheKey: '</script><script>' })).not.toContain('</script>');
   });
 });
+
+describe('host wallpapers', () => {
+  const picture = { light: '/day.webp', dark: '/night.webp' };
+  const preblurred = { light: '/day-soft.webp', dark: '/night-soft.webp' };
+  const wallpapers = { plain: { picture, preblurred } };
+
+  it('paints the host\'s pictures and their pre-blurred copies, on first paint too', async () => {
+    const first = page();
+    const runtime = await run(first.browser, { firstPaint: true, wallpapers }, 'plain');
+    expect(first.root.dataset).toMatchObject({ backdrop: '', preblurredWallpaper: '' });
+    const next = page(entries(first.browser));
+    next.paint();
+    const painted = next.sheets().map(sheet => sheet.textContent).join('');
+    expect(painted).toContain('\n:root { --canvas-image: url("/day.webp"); }');
+    expect(painted).not.toContain('\\n');
+    expect(painted).toContain('--preblurred-wallpaper-image: url("/night-soft.webp")');
+    expect(next.root.hasAttribute('data-preblurred-wallpaper')).toBe(true);
+    await runtime.set({ theme: 'pictured' });
+    expect(first.root.hasAttribute('data-preblurred-wallpaper')).toBe(false);
+  });
+
+  it('drops the copies under an imported layer, which keeps the picture', async () => {
+    const server = createAppearance(memoryStore(), { themes });
+    await server.importTheme({ name: 'Layer', css: ':root { --bg: #020202; }' });
+    const { browser, root } = page();
+    const runtime = startAppearance({
+      window: browser, themes, fallback, cacheKey, port: { get: () => server.get(), set: server.set }, wallpapers,
+    });
+    cleanups.push(runtime.dispose);
+    await runtime.ready;
+    expect(root.hasAttribute('data-backdrop')).toBe(true);
+    expect(root.hasAttribute('data-preblurred-wallpaper')).toBe(false);
+  });
+});

@@ -3,13 +3,24 @@ import { validateThemeCss } from '../css.js';
 import { appearanceBridgeCss, appearanceScope, type FallbackTheme } from '../theme-bridge.js';
 import { composeLook, setLookAttributes } from '../look.js';
 import type { Scheme } from '../manifest.js';
+import type { ThemeBackdrop } from '../images.js';
 import { composeThemeLayer, type LookOptions } from '../package.js';
 import { assetSource, bundledAssets } from './assets.js';
 import type { Painted } from './first-paint.js';
 
 const scoped = (rules: readonly string[]) => rules.map(rule => rule.replace(/^:root/, ':root' + appearanceScope)).join('\n');
 
+/** Pictures a host serves itself, as addresses the page can load, for one built-in theme. */
+export type ThemeWallpaper = {
+  /** Used in place of the theme's bundled pictures. */
+  picture?: ThemeBackdrop;
+  /** Pre-blurred copies, used while the theme itself is active. See `ThemeLookInput.preblurred`. */
+  preblurred?: ThemeBackdrop;
+};
+
 export type BrowserThemeOptions = LookOptions & {
+  /** Keyed by built-in theme ID. */
+  wallpapers?: Readonly<Record<string, ThemeWallpaper>>;
   /** Pass the same ordered registry as the server. The first theme is the default. */
   themes: readonly [BuiltInTheme, ...BuiltInTheme[]];
   fallback: FallbackTheme;
@@ -69,11 +80,11 @@ export function createRenderer(document: Document, options: BrowserThemeOptions)
     const { base, custom } = activeTheme(state, options);
     const assets = readBundledAssets(base);
     const layers = composeLayers(base, custom?.css, state, options);
-    const currentAssets = pickAssets(custom, assets, remote);
+    const { preblurred, ...currentAssets } = paintedPictures(custom, assets, remote, options.wallpapers?.[base.id]);
     const frame = composeLook({
       sheets: [base.css, layers.frameTokens],
       layout: custom?.layout ?? base.manifest.layout,
-      backdrop: currentAssets.backdrop,
+      backdrop: currentAssets.backdrop, preblurred,
     }, options);
 
     root.dataset.jiniTheme = custom?.id ?? base.id;
@@ -83,18 +94,32 @@ export function createRenderer(document: Document, options: BrowserThemeOptions)
     writeSheet(fonts, [allowImports ? layers.imports : '', currentAssets.fontCss].join('\n'));
     writeSheet(baseSheet, layers.base);
     writeSheet(imported, layers.imported + '\n' + frame.tokensCss + frame.pictureCss);
-    return {
-      attributes: {
-        'data-jini-theme': custom?.id ?? base.id, 'data-color-mode': state.mode,
-        ...Object.fromEntries(Object.entries(frame.attributes).flatMap(([name, value]) => value === null ? [] : [[name, value]])),
-      },
+    return paintedLook({ base, custom }, state, frame.attributes, {
       layers: [['fallback', fallback.textContent ?? ''], ['base', layers.base], ['imported', layers.imported + '\n' + frame.tokensCss]],
-      assets: { source: assetSource(custom), fontCss: currentAssets.fontCss, backdrop: currentAssets.backdrop },
-    };
+      assets: { source: assetSource(custom), fontCss: currentAssets.fontCss, backdrop: currentAssets.backdrop, preblurred },
+    });
+  };
+}
+
+function paintedLook({ base, custom }: ReturnType<typeof activeTheme>, state: AppearanceState,
+  frame: Record<string, string | null>, { layers, assets }: Pick<Painted, 'layers' | 'assets'>): Painted {
+  return {
+    attributes: { 'data-jini-theme': custom?.id ?? base.id, 'data-color-mode': state.mode, ...presentAttributes(frame) },
+    layers, assets,
   };
 }
 
 type ThemeAssets = ReturnType<typeof bundledAssets>;
+
+const presentAttributes = (attributes: Record<string, string | null>): Record<string, string> =>
+  Object.fromEntries(Object.entries(attributes).flatMap(([name, value]) => value === null ? [] : [[name, value]]));
+
+function paintedPictures(custom: ImportedTheme | undefined, bundled: ThemeAssets, remote: ThemeAssets,
+  { picture, preblurred }: ThemeWallpaper = {}) {
+  const assets = pickAssets(custom, { ...bundled, backdrop: picture ?? bundled.backdrop }, remote);
+  // A layer on top may change the picture or its filters, which the copies were made from.
+  return { ...assets, preblurred: !custom && assets.backdrop ? preblurred : undefined };
+}
 
 function pickAssets(custom: ImportedTheme | undefined, bundled: ThemeAssets, remote: ThemeAssets): ThemeAssets {
   return {
