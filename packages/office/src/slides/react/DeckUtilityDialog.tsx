@@ -1,4 +1,4 @@
-import { emoji, symbols } from '../../chrome/characters.js';
+import { emoji, symbols } from '../../core/chrome/characters.js';
 import { slideContent, type SlideContent } from '../../slides.js';
 import { SlideModal } from './SlideModal.js';
 import type { DocumentsUi, Translate } from './ports.js';

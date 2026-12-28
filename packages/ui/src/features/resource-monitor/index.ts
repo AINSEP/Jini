@@ -15,3 +15,4 @@ export {
   type ResourceTableLabels,
   type ResourceTableProps,
 } from './ResourceTable.js';
+export { ResourceMonitorDialog, type ResourceMonitorDialogProps } from './ResourceMonitorDialog.js';

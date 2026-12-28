@@ -3,6 +3,10 @@
 A process resource table (memory and CPU per process, grouped by owner), exported from
 `@jini-ai/ui/resource-monitor`.
 
+Mount `ResourceMonitorDialog` to show the table in a labelled modal. Pass
+`open` and `onClose` alongside the table props, and import
+`@jini-ai/ui/resource-monitor.css` for both dialog and table styles.
+
 ## Wiring
 
 - **Needs injected:**

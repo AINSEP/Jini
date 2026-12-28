@@ -5,8 +5,8 @@ import { MenuAction, ToolButton, ToolMenu } from './tool-primitives.js';
 import type { EditorIcon } from './toolbar.js';
 import { defaultPage, pageMargins, pageSizes, type PageSetup } from './word-extensions.js';
 
-import { emoji, symbols } from '../../chrome/characters.js';
-export { emoji, symbols } from '../../chrome/characters.js';
+import { emoji, symbols } from '../../core/chrome/characters.js';
+export { emoji, symbols } from '../../core/chrome/characters.js';
 
 export function CharacterMenu({ editor, Glyph }: { editor: Editor; Glyph: EditorIcon }) {
   const t = useContext(EditorCopy);
