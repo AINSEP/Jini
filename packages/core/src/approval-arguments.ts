@@ -48,3 +48,23 @@ export function approvalArgumentKind({ path }: { path: string }, _options = {}):
   if (/^(emails?|title)$/.test(words.at(-1) ?? '')) return 'header';
   return undefined;
 }
+
+/** An argument name as words: `recipientUrl` reads "Recipient URL". @complexity O(k) name length. */
+export function humanizeArgumentName({ name }: { name: string }, _options = {}): string {
+  const words = name.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/([A-Z])([A-Z][a-z])/g, '$1 $2').replace(/[_-]+/g, ' ').toLowerCase();
+  const acronyms = words.replace(/\b(url|css|html|json|api|id)\b/g, word => word.toUpperCase());
+  return acronyms.charAt(0).toUpperCase() + acronyms.slice(1);
+}
+
+/** The approval card label for one argument: the schema title, else its dotted path as words.
+ * A title that loses what the name says (a recipient or message text) keeps the name beside it,
+ * because the card decides from the label what to leave open.
+ * @complexity O(k) in path and title length. */
+export function approvalArgumentLabel({ path }: { path: string }, { title }: { title?: string | undefined } = {}): string {
+  // A key that is not an identifier (an address, a file name) is data: show it exactly.
+  const readable = path.split('.').every(part => /^[\w-]+$/.test(part))
+    ? humanizeArgumentName({ name: path.replace(/\./g, ' ') }) : path;
+  if (!title) return readable;
+  const kind = approvalArgumentKind({ path });
+  return kind && approvalArgumentKind({ path: title }) !== kind ? `${title} (${readable})` : title;
+}

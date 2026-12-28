@@ -1,6 +1,7 @@
 import type { SurfaceDetail } from '@jini-ai/core/contracts/cards';
 export type { SurfaceDetail } from '@jini-ai/core/contracts/cards';
 /** Shared value presentation for confirmation, form and outcome details. Never interprets HTML. */
+import { humanizeArgumentName } from '@jini-ai/core';
 import { escapeHtml } from '@jini-ai/core/text';
 import { isStylesheet } from './is-stylesheet.js';
 
@@ -16,10 +17,7 @@ export const DETAIL_DISCLOSURE_SCRIPT = `document.addEventListener("toggle", fun
 
 /** Humanized English fallback; caller labels remain verbatim. @complexity O(k) key length. */
 export function surfaceDetailLabel({ key, path, labels }: { key: string; path: string; labels: ValueContext['labels'] }, _options = {}): string {
-  if (Object.hasOwn(labels, path)) return labels[path]!;
-  const words = key.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/([A-Z])([A-Z][a-z])/g, '$1 $2').replace(/[_-]+/g, ' ').toLowerCase();
-  const acronyms = words.replace(/\b(url|css|html|json|api|id)\b/g, word => word.toUpperCase());
-  return acronyms.charAt(0).toUpperCase() + acronyms.slice(1);
+  return Object.hasOwn(labels, path) ? labels[path]! : humanizeArgumentName({ name: key });
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

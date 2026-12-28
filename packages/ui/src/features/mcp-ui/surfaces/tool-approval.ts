@@ -60,8 +60,11 @@ export function toolApprovalPresentation(
 function withAssistantCopy(spec: HumanConfirmSpec, decorated: HumanConfirmSpec, hasHostContext: boolean): HumanConfirmSpec {
   // The assistant copy adds an Input row between Technical name and Action. With host context,
   // use the open rows already prepared above so that this extra copy cannot expose deferred code.
-  if (decorated === spec || !hasHostContext) return decorated;
-  return { ...decorated, details: decorated.details.filter((_, index) => index !== 1) };
+  if (decorated === spec) return decorated;
+  if (hasHostContext) return { ...decorated, details: decorated.details.filter((_, index) => index !== 1) };
+  // That Input row needs the schema titles too.
+  const labels = spec.detailDisclosure?.details[0]?.labels ?? {};
+  return { ...decorated, details: decorated.details.map((row, index) => index === 1 ? { ...row, labels } : row) };
 }
 
 /** Shared operator-language presentation for policy approvals and domain-owned tool plans.

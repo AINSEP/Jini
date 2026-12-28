@@ -1,8 +1,8 @@
 /** Which tool arguments an approval card shows without a click. Nobody should approve text they have not seen. */
 import type { SurfaceDetail } from '@jini-ai/core/contracts/cards';
 import { approvalText } from '@jini-ai/core/contracts/site/approval-i18n';
-import { approvalArgumentKind } from '@jini-ai/core';
-import { codeKind, isHtml, surfaceDetailLabel } from './structured-details.js';
+import { approvalArgumentKind, approvalArgumentLabel } from '@jini-ai/core';
+import { codeKind, isHtml } from './structured-details.js';
 
 const MAX_ROWS = 12;
 const ENTITIES: Readonly<Record<string, string>> = { '&nbsp;': ' ', '&amp;': '&', '&quot;': '"', '&#39;': "'" };
@@ -89,9 +89,14 @@ function bodyRows(row: SurfaceDetail, path: string): SurfaceDetail[] {
   return readable ? [{ label: row.label, value: readable }, row] : [row];
 }
 
+/** Schema title first, else the path as words. A raw argument name is never the label. */
+function fieldLabel({ path, labels }: { path: string; labels: Labels }, _options = {}): string {
+  return Object.hasOwn(labels, path) ? labels[path]! : approvalArgumentLabel({ path });
+}
+
 function fieldRows({ field, labels, locale }: { field: Field; labels: Labels; locale: string }, _options = {}): SurfaceDetail[] {
   const { path, value } = field;
-  const label = path ? surfaceDetailLabel({ key: path, path, labels }) : approvalText({ locale, key: 'Input' });
+  const label = path ? fieldLabel({ path, labels }) : approvalText({ locale, key: 'Input' });
   return bodyRows({ label, value }, path);
 }
 
@@ -125,7 +130,8 @@ function afterHostRows(
   const needed = new Set(missing.filter(field => approvalArgumentKind({ path: field.path })
     || field.parts.some(text => isLongText({ text }))));
   const names = detailsAreComplete ? []
-    : missing.filter(field => !needed.has(field)).map(field => field.path || approvalText({ locale, key: 'Input' }));
+    : missing.filter(field => !needed.has(field))
+    .map(field => field.path ? fieldLabel({ path: field.path, labels }) : approvalText({ locale, key: 'Input' }));
   return [
     ...details.flatMap(detail => bodyRows(detail, bodyValues.has(detail.value) ? 'body' : detail.label)),
     ...[...needed].flatMap(field => fieldRows({ field, labels, locale })),
@@ -191,7 +197,7 @@ export function confirmationRows({ details, input }: {
   for (const { path, value } of fields({ value: input.value })) {
     const approvalKind = approvalArgumentKind({ path });
     if (!approvalKind || typeof value !== 'string') continue;
-    const label = surfaceDetailLabel({ key: path, path, labels: input.labels });
+    const label = fieldLabel({ path, labels: input.labels });
     const match = byValue.get(JSON.stringify([label, value]));
     if (match) match.approvalKind = approvalKind;
     else rows.push({ label, value, approvalKind });

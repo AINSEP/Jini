@@ -1,4 +1,4 @@
-import { approvalArgumentKind, redactApprovalInput } from "@jini-ai/core";
+import { approvalArgumentKind, approvalArgumentLabel, readAssistantApprovalCopy, redactApprovalInput } from "@jini-ai/core";
 import type { FederationMessages } from "../messages.js";
 import type { FederatedCallConfirmationOutcome, FederatedCallConfirmationRequest } from "../ports.js";
 import type {
@@ -40,9 +40,24 @@ function messageRows(path: string, value: unknown): ArgumentRow[] | undefined {
   return children.flatMap(({ label, item, open }) => open ?? siblingRows(label, item));
 }
 
-function argumentDetails(args: Readonly<Record<string, unknown>>, messages: FederationMessages) {
+/** The title the input schema gives the argument at `path`. It comes from the connected server, so it
+ * is cleaned and bounded like any other outside title. @complexity O(depth). */
+function schemaTitle(schema: unknown, path: string): string | undefined {
+  let field = schema;
+  for (const key of path.split(".")) {
+    const properties = (field as { properties?: Record<string, unknown> } | null | undefined)?.properties;
+    field = properties && Object.hasOwn(properties, key) ? properties[key] : undefined;
+  }
+  return readAssistantApprovalCopy({ value: { title: (field as { title?: unknown } | null | undefined)?.title } })?.title;
+}
+
+function argumentDetails(
+  { args, schema, messages }: { args: Readonly<Record<string, unknown>>; schema: unknown; messages: FederationMessages },
+) {
   const shown = redactApprovalInput({ value: args, locale: "en" }) as Record<string, unknown>;
-  const rows = Object.entries(shown).flatMap(([name, value]) => messageRows(name, value) ?? [argumentDetail(name, value)]);
+  // Rows are built under their argument paths; only the finished label is for reading.
+  const rows = Object.entries(shown).flatMap(([name, value]) => messageRows(name, value) ?? [argumentDetail(name, value)])
+    .map((row) => ({ ...row, label: approvalArgumentLabel({ path: row.label }, { title: schemaTitle(schema, row.label) }) }));
   const disclosure = { label: messages.argumentsLabel, details: [{ label: messages.argumentsLabel, value: shown }] };
   return { rows, disclosure };
 }
@@ -67,7 +82,7 @@ export function buildFederatedCallConfirmSpec(
   { request, messages, errorCode }: { request: FederatedCallConfirmationRequest; messages: FederationMessages; errorCode: string },
   { offers = { offerChat: false, offerAlways: false } }: { offers?: FederatedCardOffers } = {},
 ): FederatedConfirmationSpec {
-  const { rows: argumentRows, disclosure } = argumentDetails(request.arguments, messages);
+  const { rows: argumentRows, disclosure } = argumentDetails({ args: request.arguments, schema: request.inputSchema, messages });
   const alternatives = confirmationAlternatives({ request, messages, offers });
   return {
     toolId: request.toolId, errorCode, title: messages.confirmationTitle({ request }),

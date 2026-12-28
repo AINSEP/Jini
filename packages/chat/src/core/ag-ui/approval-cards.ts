@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { Interrupt } from '@ag-ui/core';
+import { approvalArgumentLabel } from '@jini-ai/core';
 import type { FormOption, QuestionForm } from '../question-form/types.js';
 
 type Empty = Record<string, never>;
@@ -102,7 +103,7 @@ export function createApprovalChoiceForm(
   if (!field) return undefined;
   return { id: card.id, title: card.title ?? card.target, questions: [{
     // A server-defined field name is data, not a key in the form renderer's local state.
-    id: 'answer', label: field.title ?? field.field, type: 'radio',
+    id: 'answer', label: field.title ?? approvalArgumentLabel({ path: field.field }), type: 'radio',
     options: field.options.map(option => card.danger && option.value === 'allow' ? { ...option, danger: true } : option),
     required: true, recommendFirst: true, allowCustom: card.allowCustom === true,
     customInput: 'checkbox', customMaxLength: MAX_TEXT_CHARS,

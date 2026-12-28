@@ -148,7 +148,7 @@ describe('tool approval confirmation', () => {
       errorCode: 'TOOL_APPROVAL',
       title: 'Publish static site?',
       description: 'Ships the site.',
-      details: [...details, { label: 'Not shown above', value: 'target' }],
+      details: [...details, { label: 'Not shown above', value: 'Hosting project' }],
       danger: true,
       detailDisclosure: {
         label: approvalText({ locale: 'en', key: 'Details' }),
@@ -160,6 +160,15 @@ describe('tool approval confirmation', () => {
       confirmLabel: 'Publish',
       cancelLabel: 'Cancel',
     });
+  });
+
+  it('never labels a row with a raw argument name', () => {
+    const inputSchema = { properties: { postId: { type: 'string', title: 'Article' }, id: { type: 'string' } } };
+    const spec = toolApprovalConfirmation({ descriptor: { id: 'post.remove', inputSchema }, locale: 'en',
+      input: { id: 'p-1', postId: 'p-2' }, details: [{ label: 'Site', value: 'Docs' }] });
+    expect(spec.details.at(-1)).toEqual({ label: 'Not shown above', value: 'ID, Article' });
+    const open = toolApprovalConfirmation({ descriptor: { id: 'post.remove', inputSchema }, locale: 'en', input: { id: 'p-1', post: { author_id: 'a-1' } } });
+    expect(open.details).toEqual([{ label: 'ID', value: 'p-1' }, { label: 'Post author ID', value: 'a-1' }]);
   });
 
   it('defaults to no extra details, not dangerous, an empty input object, and no description without a summary', () => {

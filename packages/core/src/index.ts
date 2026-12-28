@@ -1,4 +1,4 @@
-export { approvalArgumentKind, redactApprovalInput } from './approval-arguments.js';
+export { approvalArgumentKind, approvalArgumentLabel, humanizeArgumentName, redactApprovalInput } from './approval-arguments.js';
 export * from './token.js';
 export {
   validateCommandPreview,
