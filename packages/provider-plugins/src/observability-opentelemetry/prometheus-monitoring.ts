@@ -91,7 +91,8 @@ export function createPrometheusUptimeAdapter(required: {
 }
 
 function assertUptimeHttps(url: URL): void {
-  if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) {
+  const hasUserInfo = url.username !== '' || url.password !== '';
+  if (url.protocol !== 'https:' || hasUserInfo || url.search || url.hash) {
     throw new TypeError('An uptime target must be HTTPS without user information, a query or a fragment.');
   }
 }
