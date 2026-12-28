@@ -48,6 +48,36 @@ function recordingRegistry(): {
   return { registry: { invoke } as unknown as FrontendSessionRegistry, invoke };
 }
 
+it('asks before relaying an agent or model change and honors a denial', async () => {
+  const { registry, invoke } = recordingRegistry();
+  const toolRegistry = createToolRegistry({});
+  const [registration] = createFrontendCapabilityRegistrations({
+    registry,
+    capabilities: [{ id: 'chat.select_agent', description: 'Change the next chat selection.' }],
+  });
+  toolRegistry.register(registration!);
+  const onConfirm = vi.fn(() => 'deny' as const);
+  const executor = createToolExecutor({ registry: toolRegistry }, { delegate: { onConfirm } });
+  const { principal, run } = executionContext();
+  const input = { agentId: 'example', model: 'next' };
+  const result = await executor.execute({ principal, run, toolId: 'chat.select_agent', input });
+  expect(result.status).toBe('confirmation-denied');
+  expect(onConfirm).toHaveBeenCalledWith(expect.objectContaining({ input }));
+  expect(invoke).not.toHaveBeenCalled();
+});
+
+it('lets a host turn off the selection default while preserving an explicit capability gate', () => {
+  const { registry } = recordingRegistry();
+  const capability = { id: 'chat.select_agent', description: 'Change the next chat selection.' };
+  const options = { requireAgentSelectionConfirmation: false };
+  const [direct] = createFrontendCapabilityRegistrations({ registry, capabilities: [capability] }, options);
+  const [protectedTool] = createFrontendCapabilityRegistrations({
+    registry, capabilities: [{ ...capability, requiresConfirmation: true }],
+  }, options);
+  expect(direct?.descriptor.requiresConfirmation).toBe(false);
+  expect(protectedTool?.descriptor.requiresConfirmation).toBe(true);
+});
+
 it('runs page batch steps in order through the normal approval gate and stops after a denial', async () => {
   const { registry, invoke } = recordingRegistry();
   invoke.mockResolvedValueOnce({ elements: [] }).mockResolvedValueOnce({ clicked: 'open' });
