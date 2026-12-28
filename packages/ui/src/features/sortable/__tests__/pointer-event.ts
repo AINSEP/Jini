@@ -1,6 +1,6 @@
 import { vi } from 'vitest';
 
-/** Older DOM test environments lack PointerEvent; this keeps the fields the sensor reads. */
+// Older DOM test environments lack PointerEvent; retain the fields the sensor reads.
 export function stubPointerEvent(): void {
   if (typeof PointerEvent !== 'undefined') return;
   vi.stubGlobal('PointerEvent', class extends MouseEvent {
