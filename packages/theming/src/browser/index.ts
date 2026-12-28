@@ -22,6 +22,12 @@ export type AppearanceBrowserOptions = BrowserThemeOptions & {
   cacheKey: string;
   port: AppearanceBrowserPort;
   window?: Window;
+  /**
+   * False paints the cached look without following it, for a preview window: no server read at
+   * startup, no invalidation or other-tab listeners. Imported fonts and pictures still load through
+   * the port, and explicit set, update and refresh calls still work. Defaults to true.
+   */
+  live?: boolean;
   /** Cache, background refresh and asset failures preserve the currently painted look. */
   onError?(error: unknown): void;
 };
@@ -146,11 +152,12 @@ export function startAppearance(options: AppearanceBrowserOptions): BrowserAppea
   };
 
   paint(start);
-  const stop = followBrowser(browser, media, { repaint, onStorage, onSystem });
-  const unsubscribe = options.port.subscribe?.(() => { void background(refresh()); });
+  const live = options.live ?? true;
+  const stop = followBrowser(browser, media, { repaint, onSystem, ...(live && { onStorage }) });
+  const unsubscribe = live ? options.port.subscribe?.(() => { void background(refresh()); }) : undefined;
 
   return {
-    ready: background(refresh()), getSnapshot: () => snapshot, refresh,
+    ready: live ? background(refresh()) : Promise.resolve(), getSnapshot: () => snapshot, refresh,
     set: patch => update(() => options.port.set(patch)),
     update: action => update(action),
     subscribe(listener) {
@@ -169,16 +176,16 @@ export function startAppearance(options: AppearanceBrowserOptions): BrowserAppea
 
 function followBrowser(browser: Window, media: MediaQueryList | undefined, { repaint, onStorage, onSystem }: {
   repaint: () => void;
-  onStorage: (event: StorageEvent) => void;
+  onStorage?: (event: StorageEvent) => void;
   onSystem: () => void;
 }): () => void {
   // Remote font imports can hold up window.load. Add them only after initial document loading.
   browser.addEventListener('load', repaint, { once: true });
-  browser.addEventListener('storage', onStorage);
+  if (onStorage) browser.addEventListener('storage', onStorage);
   media?.addEventListener('change', onSystem);
   return () => {
     browser.removeEventListener('load', repaint);
-    browser.removeEventListener('storage', onStorage);
+    if (onStorage) browser.removeEventListener('storage', onStorage);
     media?.removeEventListener('change', onSystem);
   };
 }
