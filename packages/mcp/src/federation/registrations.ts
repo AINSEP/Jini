@@ -478,7 +478,7 @@ function freshApprovalRequired(risk: ReturnType<typeof classifyToolCallApproval>
  *   nothing is sent.
  * @complexity O(n) in the call arguments plus the wait for the human.
  */
-async function askBeforeCall({ ctx, deps, config, tool, args, call, effect, browser, priorUnknownApproval }: {
+async function askBeforeCall({ ctx, deps, config, tool, args, call, effect, browser, priorUnknownApproval, attachmentNames }: {
   ctx: ToolExecutionContext & ToolExecutionOptions;
   deps: FederationDeps;
   config: FederatedMcpConnectionConfig;
