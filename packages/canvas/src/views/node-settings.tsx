@@ -54,7 +54,7 @@ export function CanvasNodeSettings({ usePropsEditHook = usePropsEdit, ...props }
     <label>{t('Component label')} <input name="label" value={label ?? node.label ?? ''}
       onChange={event => setLabel(event.currentTarget.value)} /></label>
     {described ? <SchemaForm schema={described.schema} hidden={described.hidden} value={value} onChange={change}
-      bindings={bindings} translate={t} schemaFor={schemaFor && (input => schemaFor({ ...input, node }))}
+      bindings={bindings} translate={t} allEdits schemaFor={schemaFor && (input => schemaFor({ ...input, node }))}
       validate={next => canvasPropsProblems({ catalog, document, node, props: next })} />
       : <p role="alert">{t('This component is not in the catalog (unknown-component).')}</p>}
     {unparsed && <p role="alert">{t('Fix the JSON that does not parse before applying.')}</p>}

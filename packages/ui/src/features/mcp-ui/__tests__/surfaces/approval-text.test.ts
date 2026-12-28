@@ -62,7 +62,7 @@ describe('message text on approval cards', () => {
   it('shows the message of a generic approval above the closed technical details', () => {
     const value = 'Hi Sam,\nplease pay today.';
     const spec = toolApprovalConfirmation({ descriptor: { id: 'email.send' }, input: { to: 'sam@example.com', message: { bodyText: value } }, locale: 'en' });
-    expect(spec.details).toEqual([{ label: 'To', value: 'sam@example.com' }, { label: 'Message.body text', value }]);
+    expect(spec.details).toEqual([{ label: 'To', value: 'sam@example.com' }, { label: 'Message › Body text', value }]);
     const html = renderConfirmationDocument({ title: spec.title, details: spec.details, detailDisclosure: spec.detailDisclosure!, confirm: { label: 'Send', toolName: 't', params: {} } });
     expect(visibleText(parse(html))).toContain(value);
   });

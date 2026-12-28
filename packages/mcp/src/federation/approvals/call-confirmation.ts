@@ -1,4 +1,4 @@
-import { approvalArgumentKind, redactApprovalInput } from "@jini-ai/core";
+import { approvalArgumentKind, approvalPathLabel, redactApprovalInput } from "@jini-ai/core";
 import type { FederationMessages } from "../messages.js";
 import type { FederatedCallConfirmationOutcome, FederatedCallConfirmationRequest } from "../ports.js";
 import type {
@@ -19,30 +19,34 @@ function argumentDetail(name: string, value: unknown): FederatedConfirmationSpec
 
 type ArgumentRow = FederatedConfirmationSpec["details"][number];
 
-function siblingRows(path: string, value: unknown): ArgumentRow[] {
+type ArgumentPath = readonly (string | number)[];
+
+function children(path: ArgumentPath, value: object) {
+  return Object.entries(value).map(([key, item]) => ({ path: [...path, Array.isArray(value) ? Number(key) : key], item }));
+}
+
+function siblingRows(path: ArgumentPath, value: unknown): ArgumentRow[] {
   // Structured code rows are collapsed by the card renderer. Open each sibling's values.
-  if (value === null || typeof value !== "object") return [{ label: path, value: String(value) }];
-  const children = Object.entries(value);
-  if (!children.length) return [argumentDetail(path, value)];
-  return children.flatMap(([key, item]) => siblingRows(path + "." + key, item));
+  if (value === null || typeof value !== "object") return [{ label: approvalPathLabel({ segments: path }), value: String(value) }];
+  const entries = children(path, value);
+  if (!entries.length) return [argumentDetail(approvalPathLabel({ segments: path }), value)];
+  return entries.flatMap(child => siblingRows(child.path, child.item));
 }
 
 // Expand groups containing routing or message fields and keep their other arguments visible.
-function messageRows(path: string, value: unknown): ArgumentRow[] | undefined {
+function messageRows(path: ArgumentPath, value: unknown): ArgumentRow[] | undefined {
   if (value === null || typeof value !== "object") {
-    return approvalArgumentKind({ path }) ? [{ label: path, value: String(value) }] : undefined;
+    return approvalArgumentKind({ path: path.join(".") }) ? [{ label: approvalPathLabel({ segments: path }), value: String(value) }] : undefined;
   }
-  const children = Object.entries(value).map(([key, item]) => {
-    const label = path + "." + key;
-    return { label, item, open: messageRows(label, item) };
-  });
-  if (!children.some(({ open }) => open)) return undefined;
-  return children.flatMap(({ label, item, open }) => open ?? siblingRows(label, item));
+  const entries = children(path, value).map(child => ({ ...child, open: messageRows(child.path, child.item) }));
+  if (!entries.some(({ open }) => open)) return undefined;
+  return entries.flatMap(child => child.open ?? siblingRows(child.path, child.item));
 }
 
 function argumentDetails(args: Readonly<Record<string, unknown>>, messages: FederationMessages) {
   const shown = redactApprovalInput({ value: args, locale: "en" }) as Record<string, unknown>;
-  const rows = Object.entries(shown).flatMap(([name, value]) => messageRows(name, value) ?? [argumentDetail(name, value)]);
+  const rows = Object.entries(shown).flatMap(([name, value]) =>
+    messageRows([name], value) ?? [argumentDetail(approvalPathLabel({ segments: [name] }), value)]);
   const disclosure = { label: messages.argumentsLabel, details: [{ label: messages.argumentsLabel, value: shown }] };
   return { rows, disclosure };
 }

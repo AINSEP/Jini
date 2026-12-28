@@ -2,8 +2,8 @@ import { promisify } from 'node:util';
 import { inflate } from 'node:zlib';
 import { malformed } from './errors.js';
 import { assertIccProfile } from './icc.js';
+import { MAX_PIXELS } from './limits.js';
 
-const MAX_PIXELS = 32_000_000;
 const MAX_PROFILE_BYTES = 32 * 1024 * 1024;
 const CHANNELS: Readonly<Record<number, number>> = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 };
 const DEPTHS: Readonly<Record<number, readonly number[]>> = {

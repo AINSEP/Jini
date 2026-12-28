@@ -74,15 +74,19 @@ function parse(text: string): { ok: true; value: unknown } | { ok: false } {
 }
 
 /** The fallback for one property the form cannot draw. Commits on blur so typing never swaps the control. */
-export function JsonControl(props: ControlProps): ReactNode {
-  const { field, id, translate } = props;
+export function JsonControl(props: ControlProps & {
+  /** Narrows which parsed values may be committed, and says what to enter instead. */
+  readonly accepts?: { readonly test: (value: unknown) => boolean; readonly message: string };
+}): ReactNode {
+  const { field, id, translate, accepts } = props;
   const [typed, setTyped] = useState<string>();
   const [unparsed, setUnparsed] = useState(false);
   const commit = (): void => {
     if (typed === undefined) return;
     const result = parse(typed);
-    setUnparsed(!result.ok);
-    if (!result.ok) return;
+    const usable = result.ok && (accepts?.test(result.value) ?? true);
+    setUnparsed(!usable);
+    if (!result.ok || !usable) return;
     setTyped(undefined);
     field.onChange(result.value, { path: field.path });
   };
@@ -92,6 +96,6 @@ export function JsonControl(props: ControlProps): ReactNode {
       aria-describedby={[props.describedBy, unparsed ? errorId : undefined].filter(Boolean).join(' ') || undefined}
       value={typed ?? (field.value === undefined ? '' : JSON.stringify(field.value, null, 2))}
       onChange={event => setTyped(event.currentTarget.value)} onBlur={commit} />
-    {unparsed && <span id={errorId} role="alert">{translate('Enter valid JSON.')}</span>}
+    {unparsed && <span id={errorId} role="alert">{translate(accepts?.message ?? 'Enter valid JSON.')}</span>}
   </>;
 }
