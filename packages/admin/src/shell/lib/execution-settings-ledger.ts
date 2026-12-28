@@ -176,8 +176,12 @@ export function buildLocalCliConfigFromLedger({ byKey }: { byKey: Map<string, un
   const agentId = asString({ value: byKey.get(KEYS.localCliAgentId), fallback: "" }).trim();
   const merge = (mapKey: string, scalarKey: string) =>
     mergeSelectedPick({ stored: byKey.get(mapKey), hasMap: byKey.has(mapKey), agentId, scalar: byKey.get(scalarKey) });
+  // Each agent's pick survives a reload: the per-agent map row holds them all, and the selected
+  // agent's scalar row is laid over it (see mergeSelectedPick). A host that has not registered the
+  // map keys stores only the scalar, so there only the selected agent's pick is restored.
   const models = merge(KEYS.localCliModelByAgentId, KEYS.localCliModel);
-  // The reasoning-effort pick mirrors the model pick exactly.
+  // Reasoning effort has its own map and scalar rows and follows the same merge rule. A scalar with
+  // no selected agent is ignored, so it cannot attach to whichever agent is picked next.
   const reasoning = merge(KEYS.localCliReasoningByAgentId, KEYS.localCliReasoning);
   return {
     // `""` is the ledger's "nothing picked yet" (a non-null default is

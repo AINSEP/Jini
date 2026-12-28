@@ -16,6 +16,38 @@ type LocalCliPickerState = {
   localCliRef: React.MutableRefObject<ExecutionConfig["localCli"]>;
 };
 
+type AgentPick = { model: string | undefined; reasoning: string | undefined };
+
+function rememberedPick(
+  { localCli, agentId }: { localCli: ExecutionConfig["localCli"]; agentId: string },
+  _options: Record<string, never> = {},
+): AgentPick {
+  return { model: localCli.modelByAgentId?.[agentId], reasoning: localCli.reasoningByAgentId?.[agentId] };
+}
+
+/** Whether a switch carries no choice of its own: a bare id, or just the CLI's catalog defaults. */
+function namesOnlyAgent(
+  { incoming, agents, resolveChatPaneSelection }:
+    Pick<Parameters<typeof isSelectionNormalizationEcho>[0], "incoming" | "agents" | "resolveChatPaneSelection">,
+  _options: Record<string, never> = {},
+): boolean {
+  if (!incoming.model && !incoming.reasoning) return true;
+  if (!agents?.length) return false;
+  // Compared raw: resolving `incoming` too would turn an unlisted explicit model into the default.
+  const defaults = resolveChatPaneSelection({ agents, requested: { agentId: incoming.agentId } });
+  return incoming.model === defaults?.model && incoming.reasoning === defaults?.reasoning;
+}
+
+function restoreSelection(
+  { incoming, remembered }: { incoming: ChatPaneAgentSelection; remembered: AgentPick },
+  _options: Record<string, never> = {},
+): ChatPaneAgentSelection {
+  const model = remembered.model ?? incoming.model;
+  // The default effort belongs to the default model, so it does not travel with a remembered one.
+  const reasoning = remembered.reasoning ?? (remembered.model ? undefined : incoming.reasoning);
+  return { agentId: incoming.agentId, ...(model ? { model } : {}), ...(reasoning ? { reasoning } : {}) };
+}
+
 /** Clicking another CLI's row reports that CLI's DEFAULT model and effort (or the bare id while its
  *  catalog is pending). Saving that would overwrite the pick remembered for it, so a switch that
  *  names nothing but the CLI takes the remembered one. A switch naming its own values keeps them. */
@@ -23,19 +55,11 @@ function withRememberedPick({ current, incoming, localCli, agents, resolveChatPa
   Parameters<typeof isSelectionNormalizationEcho>[0] & { localCli: ExecutionConfig["localCli"] },
   _options: Record<string, never> = {},
 ): ChatPaneAgentSelection {
-  const { agentId } = incoming;
-  if (agentId === current.agentId) return incoming;
-  const model = localCli.modelByAgentId?.[agentId];
-  const reasoning = localCli.reasoningByAgentId?.[agentId];
-  if (!model && !reasoning) return incoming;
-  // Compared raw: resolving `incoming` too would turn an unlisted explicit model into the default.
-  const defaults = agents?.length ? resolveChatPaneSelection({ agents, requested: { agentId } }) : undefined;
-  const namesOnlyAgent = (!incoming.model && !incoming.reasoning)
-    || (incoming.model === defaults?.model && incoming.reasoning === defaults?.reasoning);
-  if (!namesOnlyAgent) return incoming;
-  // The default effort belongs to the default model, so it does not travel with a remembered one.
-  const restored = { model: model ?? incoming.model, reasoning: reasoning ?? (model ? undefined : incoming.reasoning) };
-  return { agentId, ...(restored.model ? { model: restored.model } : {}), ...(restored.reasoning ? { reasoning: restored.reasoning } : {}) };
+  if (incoming.agentId === current.agentId) return incoming;
+  const remembered = rememberedPick({ localCli, agentId: incoming.agentId });
+  if (!remembered.model && !remembered.reasoning) return incoming;
+  if (!namesOnlyAgent({ incoming, agents, resolveChatPaneSelection })) return incoming;
+  return restoreSelection({ incoming, remembered });
 }
 
 /** Serialize ledger writes so a rollback never restores a pick that failed to save. */
