@@ -680,6 +680,7 @@
       "./screens/email/EmailOverviewTab": "browser",
       "./screens/email/EmailSenderTab": "browser",
       "./screens/email/EmailActivityTab": "browser",
+      "./screens/email/EmailAutomationsTab": "browser",
       "./screens/email/EmailTemplatesTab": "browser",
       "./screens/trash/trash-i18n/create-trash-dictionary": "universal",
       "./screens/providers/AlwaysAllowPanel": "browser",
@@ -4584,6 +4585,11 @@
       "types": "./dist/screens/email/EmailActivityTab.d.ts",
       "import": "./dist/screens/email/EmailActivityTab.js",
       "default": "./dist/screens/email/EmailActivityTab.js"
+    },
+    "./screens/email/EmailAutomationsTab": {
+      "types": "./dist/screens/email/EmailAutomationsTab.d.ts",
+      "import": "./dist/screens/email/EmailAutomationsTab.js",
+      "default": "./dist/screens/email/EmailAutomationsTab.js"
     },
     "./screens/email/EmailTemplatesTab": {
       "types": "./dist/screens/email/EmailTemplatesTab.d.ts",

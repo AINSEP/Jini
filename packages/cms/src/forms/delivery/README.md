@@ -57,3 +57,10 @@ reports failures to `onError`, and lets shutdown wait for live pulls. There are 
 - **A new credential kind** (for example OAuth) is a new host credential resolver behind the same
   `connectionRef`; jobs never store credentials.
 - **Deleting a submission locally** does not remove copies already delivered to a destination.
+
+An email binding uses the same plan and child outbox. Bind a service principal and the shared
+sender renderer through `createFormEmailPreparation`, then pass its result as `prepareEmail`.
+Bind the matching `email` delivery subscriber before opening the `form-email` notification
+readiness gate. Each child job keeps the rendered message, From address, template version,
+and idempotency key across attempts. Purging a submission clears its message and addresses
+through the existing delivery purge transaction.

@@ -2,6 +2,7 @@ import { createProviderRegistry, type ProviderRegistry } from "@jini-ai/core/pro
 import {
   EmailSenderError,
   type EmailSender,
+  type EmailAutomationSummary,
   type EmailSenderContext,
   type EmailSourceSummary,
 } from "@jini-ai/core/contracts/mail";
@@ -31,4 +32,24 @@ export async function listEmailSources(
     sources.push(...listed);
   }
   return sources;
+}
+
+/** Describe the authorized list for the admin overview, projecting only configuration and readiness. */
+export async function listEmailAutomations(
+  required: EmailSenderContext & { readonly registry: EmailSenderRegistry },
+  _optional: Record<string, never> = {},
+): Promise<readonly EmailAutomationSummary[]> {
+  const { registry, workspaceId, principalId } = required;
+  const sources = await listEmailSources(required);
+  const rows: EmailAutomationSummary[] = [];
+  for (const { senderId, sourceId } of sources) {
+    const sender = registry.get({ id: senderId });
+    // Registries can remove a sender while the overview awaits authorization or reads.
+    if (!sender) continue;
+    const row = await sender.provider.describeSource({ workspaceId, principalId, sourceId });
+    if (row.senderId !== senderId || row.sourceId !== sourceId) throw new EmailSenderError({ code: "ownership" });
+    rows.push({ senderId, sourceId, eventName: row.eventName, label: row.label,
+      configured: row.binding !== null, enabled: row.binding?.enabled === true, readiness: row.readiness });
+  }
+  return rows;
 }

@@ -26,12 +26,13 @@ import type {
  * `EmailProviderTab.tsx`).
  */
 
-const TAB_IDS = ['overview', 'provider', 'sender', 'templates', 'activity'] as const satisfies readonly EmailTabId[];
+const TAB_IDS = ['overview', 'provider', 'sender', 'templates', 'automations', 'activity'] as const satisfies readonly EmailTabId[];
 const TAB_LABELS: Record<EmailTabId, string> = {
   overview: 'Overview',
   provider: 'Provider',
   sender: 'Sender & DNS',
   templates: 'Templates',
+  automations: 'Automations',
   activity: 'Activity',
 };
 
@@ -167,6 +168,8 @@ function ActiveTab<T extends EmailTypes>(props: { activeId: EmailTabId; partProp
   if (activeId === 'provider') return <ProviderTab {...partProps} status={controller} rules={props.rules} />;
   if (activeId === 'sender') return <SenderTab {...partProps} label={tabLabel('sender')} status={controller} />;
   if (activeId === 'templates') return <TemplatesTab {...partProps} />;
+  const { Automations } = partProps.parts;
+  if (activeId === 'automations' && Automations) return <Automations locale={locale} />;
   if (activeId === 'activity') return <ActivityTab {...partProps} label={tabLabel('activity')} />;
   return (
     <OverviewTab {...partProps} label={tabLabel('overview')} status={(
@@ -186,8 +189,10 @@ export function Email<T extends EmailTypes>(props: EmailProps<T>): ReactElement 
   const { locale } = controller;
   const { kit, copy } = props;
   const themeBoundary = props.useAdminThemeBoundaryHook({}, {});
-  const activeId = resolveActiveTabId({ tabId: props.tabId, validIds: TAB_IDS, defaultId: 'overview' });
-  const tabs = TAB_IDS.map((id) => ({
+  // A host without the authorized automation source registry has no automation tab.
+  const tabIds = props.parts.Automations ? TAB_IDS : TAB_IDS.filter(id => id !== 'automations');
+  const activeId = resolveActiveTabId({ tabId: props.tabId, validIds: tabIds, defaultId: 'overview' });
+  const tabs = tabIds.map((id) => ({
     id, label: copy.t({ locale, key: TAB_LABELS[id] }), handle: `email-tab-${id}`, handleLabel: `Switch to the ${TAB_LABELS[id]} tab of Email`,
   }));
   const partProps: PartProps<T> = {
@@ -195,7 +200,7 @@ export function Email<T extends EmailTypes>(props: EmailProps<T>): ReactElement 
     onPart: (next) => props.navigate({ tabId: activeId, part: next }),
   };
   const onTab = (next: string) => {
-    const tabId = TAB_IDS.find((id) => id === next);
+    const tabId = tabIds.find((id) => id === next);
     if (tabId !== undefined) props.navigate({ tabId, part: null });
   };
   return (

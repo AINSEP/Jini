@@ -11,20 +11,21 @@ const formId = "form";
 const submittedAt = "2026-10-20T12:00:00.000Z";
 const submission = { id: submissionId, submittedAt, answers: { value: "Original" } };
 const submitted = { workspaceId, submissionId, formId };
+const message = { from: { email: "site@example.test" }, to: { email: "reader@example.test" }, replyTo: { email: "owner@example.test" },
+  subject: "Thanks", text: "Original", html: "<p>Original</p>" };
 const frozen: FrozenFormEmailJob = {
   binding: { bindingId: "receipt", adapterId: "email" },
   templateId: "thanks", templateVersion: "v1", submissionRef: { formId, submissionId },
   idempotencyKey: '["form-email","submission","receipt"]',
-  message: { from: { email: "site@example.test" }, to: { email: "reader@example.test" }, replyTo: { email: "owner@example.test" },
-    subject: "Thanks", text: "Original", html: "<p>Original</p>" },
+  message,
 };
 
 test("freezes one message alongside destination jobs and does not prepare again across retries", async () => {
   const prepare = vi.fn(async () => ({
     bindingId: frozen.binding.bindingId, templateId: frozen.templateId, templateVersion: frozen.templateVersion,
-    ...frozen.message!,
+    ...message,
   }));
-  const from = vi.fn(async () => frozen.message!.from);
+  const from = vi.fn(async () => message.from);
   const prepareEmail = createFormEmailPreparation({ principalId: "service", prepare, from });
   let saved: FormDeliveryPlan | undefined;
   let serial = 0;
