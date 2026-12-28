@@ -128,8 +128,26 @@ function processExitSpan(event: Extract<RunProtocolEvent, { kind: 'end' }>): Fin
   };
 }
 
+/** Links a policy or receipt to the tool invocation without retaining its inputs or card text. */
+function approvalSpan(event: Extract<RunProtocolEvent, { kind: 'approval-wait' }>): FinishedOperation | undefined {
+  const { id, evidence } = event.payload;
+  if (!evidence) return undefined;
+  return {
+    kind: 'approval', name: `approval.${evidence.phase}`, traceId: event.runId,
+    startedAt: event.ts, durationMs: 0, outcome: evidence.outcome, failed: false,
+    attributes: {
+      'approval.id': id,
+      'tool.id': evidence.toolId,
+      'tool.execution_id': evidence.executionId,
+      ...(evidence.toolUseId === undefined ? {} : { 'tool.use_id': evidence.toolUseId }),
+      ...('respondedBy' in evidence && evidence.respondedBy !== undefined ? { 'approval.responded_by': evidence.respondedBy } : {}),
+    },
+  };
+}
+
 function lifecycleSpan(event: RunProtocolEvent): FinishedOperation | undefined {
   if (event.kind === 'end') return processExitSpan(event);
+  if (event.kind === 'approval-wait') return approvalSpan(event);
   // The committed Stop event proves receipt, while the end event records the actual outcome.
   if (event.kind === 'stop-requested') return {
     kind: 'run', name: 'run.stop-requested', traceId: event.runId, startedAt: event.ts,

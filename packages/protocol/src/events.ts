@@ -299,10 +299,23 @@ export interface RunStartupTimingPayload {
   readonly count?: number;
 }
 
+/** Observed policies and card receipts contain routing coordinates and fixed decisions only. */
+export type RunApprovalEvidence = {
+  readonly toolId: string;
+  readonly executionId: string;
+  readonly toolUseId?: string;
+} & (
+  | { readonly phase: 'policy'; readonly outcome: 'required' | 'scheduled' }
+  | { readonly phase: 'card'; readonly outcome: 'emitted' }
+  | { readonly phase: 'decision'; readonly outcome: 'approved' | 'declined'; readonly respondedBy?: 'agent' | 'human' }
+  | { readonly phase: 'decision'; readonly outcome: 'expired' | 'abandoned' }
+);
+
 /** A run-bound approval wait transition. Carries correlation only and grants no authority. */
 export interface RunApprovalWaitPayload {
   readonly id: string;
   readonly pending: boolean;
+  readonly evidence?: RunApprovalEvidence;
 }
 
 export type RunProtocolEvent =
