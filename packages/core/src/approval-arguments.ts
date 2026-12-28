@@ -65,3 +65,14 @@ export function approvalArgumentKind({ path }: { path: string }, _options = {}):
   if (/^(emails?|title)$/.test(words.at(-1) ?? '')) return 'header';
   return undefined;
 }
+
+/** The approval card label for one argument: the schema title, else its path as words.
+ * A title that loses what the name says (a recipient or message text) keeps the name beside it,
+ * because the card decides from the label what to leave open.
+ * @complexity O(k) in path and title length. */
+export function approvalArgumentLabel({ segments }: { segments: readonly (string | number)[] }, { title }: { title?: string | undefined } = {}): string {
+  const readable = approvalPathLabel({ segments });
+  if (!title) return readable;
+  const kind = approvalArgumentKind({ path: segments.join('.') });
+  return kind && approvalArgumentKind({ path: title }) !== kind ? `${title} (${readable})` : title;
+}

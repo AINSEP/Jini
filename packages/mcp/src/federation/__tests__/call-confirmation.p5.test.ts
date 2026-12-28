@@ -260,3 +260,11 @@ test("a fresh approval ignores a matching saved grant and offers no reuse", asyn
   assert.equal(h.specs[1]!.alternatives, undefined);
   assert.equal(h.notifications.length, 1);
 });
+
+test("argument rows take the schema title, else a readable name, never the raw one", () => {
+  const spec = buildFederatedCallConfirmSpec({ errorCode: "E", messages: defaultFederationMessages, request: { ...request,
+    arguments: { id: "p-1", post_id: "p-2", to: "a@example.org", meta: {} },
+    inputSchema: { type: "object", properties: { post_id: { title: "Article\u202e" }, to: { title: "Send copies" } } } } });
+  assert.deepEqual(spec.details.slice(2).map(({ label, value }) => [label, value]),
+    [["ID", "p-1"], ["Article", "p-2"], ["Send copies (To)", "a@example.org"], ["Meta", "{}"]]);
+});
