@@ -26,6 +26,9 @@ export async function openNativeProgramProvider(
   const lifetime = new AbortController();
   const active = new Set<Promise<string>>();
   const launch = options.launch ?? runProgram;
+  // Keep launches bound to the same command and environment as the compatibility probe.
+  const { command, cwd, maxStderr } = options;
+  const env = options.env === undefined ? undefined : Object.freeze({ ...options.env });
 
   async function execute(request: ManagedRequest, caller: AbortSignal): Promise<string> {
     const combined = AbortSignal.any([caller, lifetime.signal]);
@@ -33,9 +36,7 @@ export async function openNativeProgramProvider(
     const run = launch({
       // A nonzero exit is a crash unless the caller recognizes an expected refusal.
       refuses: () => false,
-      ...request, command: options.command, signal: combined, maxStderr: options.maxStderr,
-      ...(options.env === undefined ? {} : { env: options.env }),
-      ...(options.cwd === undefined ? {} : { cwd: options.cwd }),
+      ...request, command, signal: combined, maxStderr, env, cwd,
     });
     active.add(run);
     try {

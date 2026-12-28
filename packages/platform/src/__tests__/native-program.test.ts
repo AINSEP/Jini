@@ -22,6 +22,21 @@ test('checks compatibility through the injected execution port', async () => {
   expect(launch).toHaveBeenCalledWith(expect.objectContaining({ command: process.execPath, maxStdout: 32, maxStderr: 2 }));
 });
 
+test('keeps subsequent launches bound to the checked configuration', async () => {
+  const launch = vi.fn().mockResolvedValue('1.2.3');
+  const environment = { FIXTURE: 'original' };
+  const configuration = { ...options, launch, env: environment };
+  const provider = await openNativeProgramProvider(configuration, signal);
+  configuration.command = 'replacement';
+  configuration.maxStderr = 256;
+  environment.FIXTURE = 'replacement';
+  await provider.run(request, signal);
+  expect(launch).toHaveBeenLastCalledWith(expect.objectContaining({
+    command: process.execPath, maxStderr: 2, env: { FIXTURE: 'original' },
+  }));
+  await provider.dispose();
+});
+
 test('applies the byte cap to streamed diagnostics and reports unexpected exits', async () => {
   const provider = await openNativeProgramProvider(options, signal);
   const stderrOutput = vi.fn();

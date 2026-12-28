@@ -16,9 +16,9 @@ export interface ProgramRequest {
   messages: { timeout: string; overflow: string; refused: string };
   refuses?(stderr: string): boolean;
   /** Child environment. PATH defaults to an empty string and is never inherited. */
-  env?: Readonly<Record<string, string>>;
+  env?: Readonly<Record<string, string>> | undefined;
   output?(chunk: string): void;
-  cwd?: string;
+  cwd?: string | undefined;
   input?(stdin: ProgramInput): void;
   started?(pid: number): void;
 }
