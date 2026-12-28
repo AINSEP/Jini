@@ -8,7 +8,7 @@ import type { IdGenerator } from '@jini-ai/core/primitives';
 import {
   compareSiteVersions, SiteUpdateError,
   type MigrationReadinessPort, type SiteBackupPort, type SiteUpdateApproval, type SiteUpdateOutcome,
-  type SiteUpdatePlan, type SiteUpdatePort, type SiteUpdateStep, type SiteUpdateStepLog, type SiteUpdateStepStatus,
+  type SiteUpdatePlan, type SiteUpdatePort, type SiteUpdatePreflightPort, type SiteUpdateStep, type SiteUpdateStepLog, type SiteUpdateStepStatus,
 } from './contracts.js';
 
 /** Everything `runSiteUpdate` calls. `ids` mints the `ERR-` id of every failure the owner sees. */
@@ -16,6 +16,7 @@ export interface SiteUpdatePorts {
   site: SiteUpdatePort;
   backup: SiteBackupPort;
   readiness: MigrationReadinessPort;
+  preflight?: SiteUpdatePreflightPort;
   ids: IdGenerator;
   reporter?: Pick<ErrorReporter, 'record'>;
 }
@@ -134,6 +135,31 @@ function stepIncident(
 
 function mintStepId(ids: IdGenerator): string {
   try { return ids.newId(); } catch { return UNAVAILABLE_ERROR_ID; }
+}
+
+async function preflightStep(ctx: RunContext<Pick<SiteUpdatePorts, 'preflight' | 'ids' | 'reporter'>>): Promise<SiteUpdateRunResult | null> {
+  const preflight = ctx.ports.preflight;
+  // Existing adapters can continue using their migration readiness check alone.
+  if (!preflight) return null;
+  const stopped = stopIfAborted(ctx, 'preflight', 'preflight');
+  if (stopped) return stopped;
+
+  try {
+    const result = await preflight.check({ plan: { ...ctx.plan } }, { signal: ctx.signal });
+    // Only an explicit pass allows the updater to start taking a checkpoint.
+    if (result.status === 'passed') {
+      log(ctx, 'preflight', 'done', 'Update preflight passed.');
+      return null;
+    }
+    const summary = sentence(result.reason) || 'Update preflight could not confirm readiness.';
+    log(ctx, 'preflight', 'blocked', summary);
+    return finish(ctx, { outcome: 'blocked', summary });
+  } catch (failure) {
+    const errorId = stepIncident({ ports: ctx.ports, failure, step: 'Check update preflight' });
+    const summary = `${errorId}: Update preflight could not run.`;
+    log(ctx, 'preflight', 'failed', summary);
+    return finish(ctx, { outcome: 'failed', summary, errorId });
+  }
 }
 
 async function backupStep(ctx: RunContext<Pick<SiteUpdatePorts, 'backup' | 'ids' | 'reporter'>>): Promise<{ backupId: string } | SiteUpdateRunResult> {
@@ -260,7 +286,7 @@ function applyFailedStep(ctx: RunContext<FinishSiteUpdatePorts>, backupId: strin
 }
 
 /**
- * The first half of an update: owner approval, backup, and the readiness gate. Never applies, verifies
+ * The first half of an update: owner approval, optional preflight, backup, and the readiness gate. Never applies, verifies
  * or rolls back, so a host can persist the result and replace the site (restarting this process).
  *
  * @param required.ports - Backup, readiness and error-id ports.
@@ -268,17 +294,19 @@ function applyFailedStep(ctx: RunContext<FinishSiteUpdatePorts>, backupId: strin
  * @param required.approval - The owner's token for exactly `plan.toVersion`; missing means stopped with no port called.
  * @returns `prepared` with the plan, backup id and step log, or `stopped` with the same result `runSiteUpdate` returns.
  * @throws Only what the `ids` port itself throws.
- * @complexity At most two sequential port calls.
+ * @complexity At most three sequential port calls.
  */
 export async function prepareSiteUpdate(
-  required: { ports: Pick<SiteUpdatePorts, 'backup' | 'readiness' | 'ids' | 'reporter'>; plan: SiteUpdatePlan; approval: SiteUpdateApproval | undefined },
+  required: { ports: Pick<SiteUpdatePorts, 'backup' | 'readiness' | 'preflight' | 'ids' | 'reporter'>; plan: SiteUpdatePlan; approval: SiteUpdateApproval | undefined },
   _optional: Pick<RunSiteUpdateOptions, 'signal'> = {},
 ): Promise<SiteUpdatePreparation> {
-  const ctx: RunContext<Pick<SiteUpdatePorts, 'backup' | 'readiness' | 'ids' | 'reporter'>> = {
+  const ctx: RunContext<Pick<SiteUpdatePorts, 'backup' | 'readiness' | 'preflight' | 'ids' | 'reporter'>> = {
     ports: required.ports, plan: required.plan, signal: _optional.signal, rollbackSignal: undefined, steps: [],
   };
   const refused = checkApproval(ctx, required.approval);
   if (refused) return { status: 'stopped', result: refused };
+  const preflight = await preflightStep(ctx);
+  if (preflight) return { status: 'stopped', result: preflight };
   const backup = await backupStep(ctx);
   if ('outcome' in backup) return { status: 'stopped', result: backup };
   const blocked = await readinessStep(ctx, backup.backupId);
@@ -318,7 +346,7 @@ export async function finishPreparedSiteUpdate(
 /**
  * Updates a live site to `plan.toVersion`, only with the owner's explicit approval for that version.
  *
- * Order: approval -> backup -> migration readiness gate -> apply -> live check -> (rollback to
+ * Order: approval -> optional preflight -> backup -> migration readiness gate -> apply -> live check -> (rollback to
  * `plan.fromVersion` on a failed apply or check). The abort signal is checked before the backup and
  * before the deploy, and passed to every port call except the rollback, which gets `rollbackSignal`.
  *
@@ -327,7 +355,7 @@ export async function finishPreparedSiteUpdate(
  * @param required.approval - The owner's token for exactly `plan.toVersion`; missing means refused with no port called.
  * @returns The outcome, a plain-words summary, the step log, and on success what changed. Never throws for port failures.
  * @throws Only what the `ids` port itself throws: with no way to mint an id, no failure could be reported.
- * @complexity At most five sequential port calls.
+ * @complexity At most six sequential port calls.
  */
 export async function runSiteUpdate(
   required: { ports: SiteUpdatePorts; plan: SiteUpdatePlan; approval: SiteUpdateApproval | undefined },

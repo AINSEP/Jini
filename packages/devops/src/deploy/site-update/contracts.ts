@@ -37,6 +37,13 @@ export interface ReleaseFeedPort {
   latestRelease(required: Record<string, never>, optional?: SiteUpdateCallOptions): Promise<SiteRelease | null>;
 }
 
+/** Read-only host checks for an approved plan, before taking a backup or applying the release. */
+export interface SiteUpdatePreflightPort {
+  check(required: { readonly plan: Readonly<SiteUpdatePlan> }, optional?: SiteUpdateCallOptions): Promise<
+    { status: 'passed' } | { status: 'blocked' | 'unavailable'; reason: string }
+  >;
+}
+
 /** Makes a restorable backup of the running site before anything changes. */
 export interface SiteBackupPort {
   createBackup(required: { fromVersion: string }, optional?: SiteUpdateCallOptions): Promise<{ backupId: string }>;
@@ -75,7 +82,7 @@ export interface SiteDataRestorePort {
   restore(required: { backupId: string }, optional?: SiteUpdateCallOptions): Promise<void>;
 }
 
-export type SiteUpdateStep = 'approval' | 'backup' | 'readiness' | 'apply' | 'verify' | 'rollback';
+export type SiteUpdateStep = 'approval' | 'preflight' | 'backup' | 'readiness' | 'apply' | 'verify' | 'rollback';
 export type SiteUpdateStepStatus = 'done' | 'refused' | 'blocked' | 'failed' | 'skipped';
 export type SiteUpdateOutcome = 'updated' | 'refused' | 'blocked' | 'aborted' | 'failed' | 'rolled-back' | 'rollback-failed';
 
