@@ -1,4 +1,4 @@
-import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
+import { defineJsonRoute, ok, routeReply, type RouteReply } from "@jini-ai/core/contracts/server";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 import { restorePostDocumentRevision, type UpdatePostDeps } from "../../../posts/post-update.js";
 
@@ -119,7 +119,7 @@ function readRestoreVersion(body: unknown): number {
 }
 
 /** A restore is authorized, recorded, and invalidated the same way as the regular post save. */
-export const postDocumentRestoreRoute = defineJsonRoute<PostDocumentRestoreInput, object, PostDocumentRestoreRouteDeps, ContentWriteRoutePrincipal>({
+export const postDocumentRestoreRoute = defineJsonRoute<PostDocumentRestoreInput, RouteReply<object>, PostDocumentRestoreRouteDeps, ContentWriteRoutePrincipal>({
   method: "post",
   path: "/api/admin/v1/workspaces/:workspaceId/posts/:postId/revisions/:revisionId/restore",
   parse: raw => ok({ value: {
@@ -143,9 +143,11 @@ export const postDocumentRestoreRoute = defineJsonRoute<PostDocumentRestoreInput
         } }),
       });
       await deps.drainOutbox();
-      return ok({ value: deps.toAdminPostResponse({ post: result.post }) });
+      return ok({ value: routeReply({
+        status: 200, body: deps.toAdminPostResponse({ post: result.post }), headers: { "Cache-Control": "private, no-store" },
+      }) });
     } catch (err) {
       return rejectContentWriteError({ err, rungs: postUpdateRungs({ errors: deps.postErrors }) }, { rejectPluginHookFailure: deps.rejectPluginHookFailure });
     }
   },
-}, { responseHeaders: { "Cache-Control": "private, no-store" } });
+}, { requireSameOrigin: true });

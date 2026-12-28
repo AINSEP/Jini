@@ -1,6 +1,6 @@
-import { ClientFacingError, defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
+import { ClientFacingError, defineJsonRoute, ok, routeReply, type RouteReply } from "@jini-ai/core/contracts/server";
 import { rejectClientFacing } from "../../../core/client-facing-refusal.js";
-import { PostNotFoundError } from "../../../posts/post.js";
+import { PostNotFoundError } from "@jini-ai/cms/posts/post";
 import { listPostDocumentRevisions } from "../../../posts/post-update.js";
 
 import type { OutwardErrorMessage } from "../../http/outward-error-message.js";
@@ -52,7 +52,7 @@ type PostDocumentHistoryOutput = { revisions: Awaited<ReturnType<typeof listPost
 
 /** History is an editorial surface and uses the stable post ID for both authorization checks. */
 export const postDocumentHistoryRoute = defineJsonRoute<
-  { postId: string }, PostDocumentHistoryOutput, PostDocumentHistoryRouteDeps, PostRoutePrincipal
+  { postId: string }, RouteReply<PostDocumentHistoryOutput>, PostDocumentHistoryRouteDeps, PostRoutePrincipal
 >({
   method: "get",
   path: "/api/admin/v1/workspaces/:workspaceId/posts/:postId/revisions",
@@ -64,7 +64,7 @@ export const postDocumentHistoryRoute = defineJsonRoute<
     await authorize({ permission: "content.write", entityType: "post" }, { entityId: input.postId });
     try {
       const revisions = await listPostDocumentRevisions({ repo: deps.repo, workspaceId: deps.workspaceId, id: input.postId });
-      return ok({ value: { revisions } });
+      return ok({ value: routeReply({ status: 200, body: { revisions }, headers: { "Cache-Control": "private, no-store" } }) });
     } catch (error) {
       // A missing or unavailable document has the same response as other post reads.
       if (!(error instanceof PostNotFoundError)) throw error;
@@ -73,4 +73,4 @@ export const postDocumentHistoryRoute = defineJsonRoute<
       }) }, { includeCode: false });
     }
   },
-}, { responseHeaders: { "Cache-Control": "private, no-store" } });
+});
