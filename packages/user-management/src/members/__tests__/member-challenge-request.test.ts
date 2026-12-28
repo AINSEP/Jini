@@ -7,7 +7,7 @@ import { membersWriteService } from "../write-service.js";
 import type { MembersMailTransport, MembersWriteServiceDeps } from "../ports.js";
 import { MemberSignInUnavailableError } from "../types.js";
 import {
-  InMemoryMagicLinkTokenRepo, InMemoryMemberRepo, InMemoryMemberSessionRepo, InMemoryMemberSubscriptionRepo, InMemoryMemberTierRepo,
+  createInMemoryCredentialLifecycle, InMemoryMagicLinkTokenRepo, InMemoryMemberRepo, InMemoryMemberSessionRepo, InMemoryMemberSubscriptionRepo, InMemoryMemberTierRepo,
 } from "../repo.memory.js";
 
 type Sent = { message: OutboundEmail; options: MailerSendOptions };
@@ -86,6 +86,24 @@ describe("member challenge request over the injected mail transport", () => {
     expect(message.html).toMatch(/^<p>https:\/\/site\.example\/signin#magic=[^&]+&redirect=%2Fmembers<\/p>$/);
     expect(options).toMatchObject({ workspaceId: "ws", purpose: "transactional", lane: "interactive", sourceContext: { module: "members" } });
     expect(options.idempotencyKey).toMatch(/^members:signin:[0-9a-f]+$/);
+  });
+
+  it("creates and signs in a new member when the emailed invitation is redeemed", async () => {
+    const h = harness();
+    const deps = { ...h.deps, credentialLifecycle: createInMemoryCredentialLifecycle() };
+    const email = "invitee@example.test";
+    const workspaceId = "ws";
+    await expect(membersWriteService.requestSignInLink({ deps, input: { workspaceId, email } }))
+      .resolves.toMatchObject({ delivered: true });
+    expect(await deps.members.findByEmail({ workspaceId, email })).toBeNull();
+    const url = new URL(h.sent[0]!.message.text!.split(" ")[0]!);
+    expect(url.pathname).toBe("/signin");
+    const token = new URLSearchParams(url.hash.slice(1)).get("magic")!;
+    expect(token).toMatch(/^[a-zA-Z0-9_-]+$/);
+    const signedIn = await membersWriteService.completeSignIn({ deps, input: { workspaceId, token } });
+    expect(signedIn).toMatchObject({ isNewMember: true, member: { email, status: "active" } });
+    expect(signedIn.session.memberId).toBe(signedIn.member.id);
+    await expect(membersWriteService.completeSignIn({ deps, input: { workspaceId, token } })).rejects.toThrow();
   });
 
   it("keeps the unverified-origin refusal and carries the origin error as its cause", async () => {
