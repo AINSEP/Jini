@@ -1,3 +1,25 @@
+## 0.7.62
+
+- `chat.select_agent` runs without a confirmation card by default. Hosts that want one set `requireAgentSelectionConfirmation: true`; a capability that declares `requiresConfirmation` itself is still gated. The frontend session header names are exported as `FRONTEND_SESSION_HEADERS`.
+
+- Approval card rows name arguments in words ("Reply to", "Draft › Body text") instead of raw keys. `approvalFieldLabel` and `approvalPathLabel` are exported from `@jini-ai/core`. A tool's schema titles still take precedence.
+
+- Approval cards label arguments with the schema title or a readable name, never the raw argument name. Core adds `approvalArgumentLabel`.
+
+- Faster module loading: the large `exports` maps now use wildcard patterns. The same subpaths resolve to the same files, and private modules stay unimportable. Tools that enumerate `exports` keys directly will now see patterns.
+
+- Add `ExportWarning` and an optional `warnings` list to the export run snapshot and the admin publish outcome.
+
+- Server log buffers take `redact`, `decode` and `maxMessageLength` and can be subscribed to; log files take `redact`; `readLogFileEntries` and `readStructuredLogRecord` are added. New: `createJsonConsoleLogger`, `createLocalIncidentReporter`, `createForwardingIncidentReporter`, `asyncRoute`, `addNullable`, `allowedOriginsFor`, `toAgentPluginToolId`, `confirmationChoiceInterrupt`, `createConfirmationDelivery`, `parseWhyCommentsDiff` and the lost-comment helpers. `extractPostPlainText` takes `maxChars` and `spacing`; `planMessageFork` takes `limits` and `buildForkSeed` a `sourceHref`. Defaults are unchanged.
+
+- Ask for a spending card on paid media generation named `create_*`, `make_*`, `text_to_*` or `image_to_*`, as `generate_*` already does.
+
+- Ask for a deletion card on "Move to Trash" and "Move to Bin". Export `TRASH_BIN_NAMES`, which computer use now shares.
+
+- Tool call approval now asks for more calls that delete or pay: emptying a bin, `rm`, unlinking files, and deletions or payments that an executor names under further keys or inside JSON text. These further places add no card for posting, access or other changes.
+
+- Start-up timing now splits the provider wait into `stream.cli-startup` (spawn to first CLI output) and `stream.model-wait` (first output to first response).
+
 ## 0.7.59
 
 - Tool search reads "isn't", "isn’t" and "isnt" as the same word, so catalogs no longer need both spellings.

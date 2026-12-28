@@ -1,3 +1,11 @@
+## 0.7.62
+
+- Add `@jini-ai/platform/fs/guarded-reader/windows`. Windows has no no-follow open flag, so descriptor reads were always refused there. Pass `createWindowsGuardedReaderFilesystem` as the reader's filesystem to enable them.
+
+- Add an opt-in process tree CPU watcher to the process entry point. Hosts can use it to report progress during silent runs and stop it when the engine exits.
+
+- Stopping a launched agent, or losing its host, now also ends the processes its tools started in their own process groups, such as test runners and their workers.
+
 ## 0.7.58
 
 - `windowsSystemTool` is exported from the package root, so hosts can resolve a Windows system tool under `System32`.

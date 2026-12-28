@@ -1,5 +1,9 @@
 # @jini-ai/computer-use
 
+## 0.7.62
+
+- Ask for a deletion card on "Move to Trash" and "Move to Bin". Export `TRASH_BIN_NAMES`, which computer use now shares.
+
 ## 0.7.58
 
 - Allow hosts to supply custom tool descriptions through an optional table passed to computerMcpTools(). The built-in tool names, input schemas and read-only hints still apply.

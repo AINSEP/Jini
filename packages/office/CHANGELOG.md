@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.7.62
+
+- `doc.replace_section` accepts `removeTables: true` to delete the tables the new Markdown leaves out. Without it, omitted tables are still kept.
+
+- Fix three PDF behaviours:
+
+  - The owner's own and unassigned "Date signed" boxes can be filled again on a draft with another signer. Only a box assigned or labelled to a different signer is refused. Without a saved signature, the draft's selected signer is the owner.
+  - `pdf.find_text` can reach every blank: `lineOffset` now counts across all searched pages, and `nextLineOffset` is returned whenever blanks remain.
+  - Repeating Finish with the same revision returns the signed draft instead of reporting that the draft changed.
+
+- Sticky text typed without pressing the tick is saved when the editor unmounts or the page is left. Discarded and conflicting drafts stay unsaved.
+
 ## 0.7.59
 
 - Add a shared file tab row, host-backed file import actions, and assistant tools for reading and opening tabs in a connected workspace view.
