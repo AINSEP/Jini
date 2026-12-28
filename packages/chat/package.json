@@ -82,6 +82,17 @@
       }
     },
     "optionalPeerEntries": {
+      "kysely": [
+        "./store/sqlite",
+        "./store/pglite",
+        "./store/postgres",
+        "./store/runtime",
+        "./store/attempt-base-retention"
+      ],
+      "@jini-ai/db": [
+        "./store/sqlite",
+        "./store/runtime"
+      ],
       "@jini-ai/ui": [
         "./react/chat-pane",
         "./react/conversation-chat-pane",
@@ -115,6 +126,8 @@
       ]
     },
     "optionalPeers": {
+      "kysely": "opt-in: SQL chat storage; import @jini-ai/chat/store/sqlite, import @jini-ai/chat/store/pglite, import @jini-ai/chat/store/postgres, import @jini-ai/chat/store/runtime, import @jini-ai/chat/store/attempt-base-retention — Install kysely to enable SQL chat storage.",
+      "@jini-ai/db": "opt-in: SQL chat storage; import @jini-ai/chat/store/sqlite, import @jini-ai/chat/store/runtime — Install @jini-ai/db to enable SQL chat storage.",
       "@jini-ai/ui": "opt-in: ui integrations; import @jini-ai/chat/react/chat-pane, import @jini-ai/chat/react/conversation-chat-pane, import @jini-ai/chat/react/components/RoutedA2uiSurfaceCard, import @jini-ai/chat/react/embed, import @jini-ai/chat/react — UI integrations could not load @jini-ai/ui. Install @jini-ai/ui to enable this feature, or check its installed version and native binaries.",
       "better-sqlite3": "opt-in: sqlite storage — SQLite storage could not load better-sqlite3. Install better-sqlite3 to enable this feature, or check its installed version and native binaries.",
       "@electric-sql/pglite": "opt-in: embedded postgresql storage — Embedded PostgreSQL storage could not load @electric-sql/pglite. Install @electric-sql/pglite to enable this feature, or check its installed version and native binaries.",
@@ -391,15 +404,15 @@
   "dependencies": {
     "@ag-ui/core": "1.0.4",
     "@jini-ai/core": "workspace:^",
-    "@jini-ai/db": "workspace:^",
     "@jini-ai/observability": "workspace:^",
     "@jini-ai/protocol": "workspace:^",
-    "kysely": "^0.29.6",
     "papaparse": "5.7.1",
     "zod": "^4.6.6",
     "@jini-ai/agent-runtime": "workspace:^"
   },
   "peerDependencies": {
+    "kysely": "^0.29.6",
+    "@jini-ai/db": "workspace:^",
     "react": "^18.3.0 || ^19.0.0",
     "react-dom": "^18.3.0 || ^19.0.0",
     "better-sqlite3": "^13.0.0",
@@ -568,6 +581,12 @@
     }
   },
   "peerDependenciesMeta": {
+    "kysely": {
+      "optional": true
+    },
+    "@jini-ai/db": {
+      "optional": true
+    },
     "@jini-ai/ui": {
       "optional": true
     },

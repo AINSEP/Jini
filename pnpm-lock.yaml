@@ -827,18 +827,12 @@ importers:
       '@jini-ai/core':
         specifier: workspace:^
         version: link:../core
-      '@jini-ai/db':
-        specifier: workspace:^
-        version: link:../db
       '@jini-ai/observability':
         specifier: workspace:^
         version: link:../observability
       '@jini-ai/protocol':
         specifier: workspace:^
         version: link:../protocol
-      kysely:
-        specifier: ^0.29.6
-        version: 0.29.6
       papaparse:
         specifier: 5.7.1
         version: 5.7.1
@@ -852,6 +846,9 @@ importers:
       '@jini-ai/agentic':
         specifier: workspace:^
         version: link:../agentic
+      '@jini-ai/db':
+        specifier: workspace:*
+        version: link:../db
       '@jini-ai/ui':
         specifier: workspace:^
         version: link:../ui
@@ -912,6 +909,9 @@ importers:
       jsdom:
         specifier: '>=26 <30'
         version: 26.1.0
+      kysely:
+        specifier: 0.29.6
+        version: 0.29.6
       pg:
         specifier: 8.23.0
         version: 8.23.0
