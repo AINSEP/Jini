@@ -44,8 +44,9 @@ const readers = {
   gitleaks(report) {
     expect(Array.isArray(report));
     return report.map(leak => ({
-      key: `${leak.RuleID} ${leak.File} ${createHash('sha256').update(leak.Secret).digest('hex').slice(0, 16)}`,
-      where: `commit ${leak.Commit} line ${leak.StartLine}`,
+      // The committed key names no location, so the public baseline is not a map to the matches.
+      key: `${leak.RuleID} ${createHash('sha256').update(`${leak.File}\0${leak.Secret}`).digest('hex').slice(0, 16)}`,
+      where: `${leak.File}:${leak.StartLine} commit ${leak.Commit}`,
     }));
   },
 };
