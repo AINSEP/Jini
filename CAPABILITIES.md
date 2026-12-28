@@ -1388,6 +1388,8 @@ Bind `createCustomViews` to a `CustomViewStore` for revision-checked writes. Ass
 | `@jini-ai/theming` | Register a validated built-in theme from its manifest, token stylesheet, and optional bundled assets. | `defineBuiltInTheme` |
 | `@jini-ai/theming/browser` | Paint the cached appearance before app mount and reconcile theme changes with the server. | `startAppearance` |
 | `@jini-ai/theming/bootstrap` | Build the head script that paints the saved theme before the app's modules load. | `appearanceFirstPaintScript` |
+| `@jini-ai/theming` | Starter manifest.json and commented theme.css from an existing theme. | `templatePackage` |
+| `@jini-ai/theming/browser` | Zip, download and read theme packages. | `zipTheme`, `downloadTheme`, `readThemeUpload` |
 | `@jini-ai/theming/themes` | Opt-in Glide, Mono and Classic built-in themes. | `glideTheme`, `monoTheme`, `classicTheme` |
 
 | Prefix | Subpaths |

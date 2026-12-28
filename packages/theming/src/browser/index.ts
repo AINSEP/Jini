@@ -11,6 +11,7 @@ import { createFirstPaintCache, readPaintedAssets, type FirstPaintOption, type P
 import { activeTheme, createRenderer, type BrowserThemeOptions } from './render.js';
 
 export type { BrowserThemeFont } from './assets.js';
+export { downloadTheme, readThemeUpload, zipTheme } from '../files.js';
 export type { FirstPaintOption } from './first-paint.js';
 export type { ThemeWallpaper } from './render.js';
 

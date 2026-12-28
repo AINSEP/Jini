@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { createGlassBaseTheme } from '../glass-base.js';
+import type { ThemeToken } from '../contract.js';
 import type { ExportedTheme } from '../package.js';
+import { templatePackage } from '../template.js';
 import type { ResolvedAppearanceCopy } from './copy.js';
-import { downloadTheme, downloadThemeFile } from './files.js';
+import { downloadTheme, downloadThemeFile } from '../files.js';
 import type { AppearanceClient } from './index.js';
 
 type Draft = { source: ExportedTheme; name: string; css: string };
@@ -18,12 +20,16 @@ function saveCopy(client: AppearanceClient, { source, name, css }: Draft): Promi
   return client.importTheme({ package: { ...source, css, manifest: { ...copy, name: name.trim() } } });
 }
 
-function downloadTemplate(): void {
+function downloadTemplate(tokenContract: readonly ThemeToken[] | undefined): void {
   const { css, manifest } = createGlassBaseTheme();
-  downloadTheme({ css, manifest: { ...manifest, name: 'Theme template' }, fonts: {} });
+  const name = 'Theme template';
+  // A host with its own contract gets every one of its tokens explained.
+  const template = tokenContract ? templatePackage([css], { name, tokenContract }) : { css, manifest: { ...manifest, name } };
+  downloadTheme({ ...template, fonts: {} });
 }
 
-export function ThemeFileTools({ client, copy, busy, run }: {
+export function ThemeFileTools({ client, copy, busy, run, tokenContract }: {
+  tokenContract: readonly ThemeToken[] | undefined;
   client: AppearanceClient; copy: ResolvedAppearanceCopy; busy: boolean;
   run: (work: () => Promise<void>, refusal: string) => Promise<void>;
 }) {
@@ -36,7 +42,7 @@ export function ThemeFileTools({ client, copy, busy, run }: {
       const { css } = await client.exportActive();
       downloadThemeFile(new Blob([css], { type: 'text/css' }), 'theme.css');
     }, copy.notExported)}>{copy.exportCss}</button>
-    <button type="button" disabled={busy} onClick={() => void run(async () => downloadTemplate(), copy.notExported)}>{copy.downloadTemplate}</button>
+    <button type="button" disabled={busy} onClick={() => void run(async () => downloadTemplate(tokenContract), copy.notExported)}>{copy.downloadTemplate}</button>
     {draft && <form onSubmit={event => {
       event.preventDefault();
       void run(async () => { await saveCopy(client, draft); setDraft(undefined); }, copy.notImported);
