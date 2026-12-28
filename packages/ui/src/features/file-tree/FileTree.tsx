@@ -1,5 +1,5 @@
 import { RemixIcon } from '../../react/components/RemixIcon.js';
-import type { FileIconKind } from './rules.js';
+import { fileGlyphs } from './file-glyphs.js';
 import type { FileTreeController, FileTreeInput, FileTreeOptions, useFileTree } from './use-file-tree.hooks.js';
 
 export interface FileTreeItem {
@@ -15,12 +15,6 @@ export interface FileTreeProps extends FileTreeInput, FileTreeOptions {
   readonly rowAttributes?: (required: { rows: readonly FileTreeItem[] }) => readonly Readonly<Record<`data-${string}`, string | undefined>>[];
 }
 
-const glyphs: Readonly<Record<FileIconKind, string>> = {
-  json: 'braces-line', markdown: 'markdown-line', javascript: 'javascript-line', typescript: 'code-s-slash-line',
-  config: 'settings-3-line', html: 'html5-line', css: 'css3-line', image: 'image-line', shell: 'terminal-box-line',
-  text: 'file-text-line', file: 'file-line',
-};
-
 function RowIcon({ row }: { row: FileTreeController['rows'][number] }) {
   if (row.icon === 'folder') return <>
     <RemixIcon name={row.expanded ? 'arrow-down-s-line' : 'arrow-right-s-line'} size={16} className="jini-ui-file-tree__toggle" />
@@ -28,7 +22,7 @@ function RowIcon({ row }: { row: FileTreeController['rows'][number] }) {
   </>;
   return <>
     <span className="jini-ui-file-tree__toggle" aria-hidden />
-    <RemixIcon name={glyphs[row.icon]} className={`jini-ui-file-tree__icon is-${row.icon}`} />
+    <RemixIcon name={fileGlyphs[row.icon]} className={`jini-ui-file-tree__icon is-${row.icon}`} />
   </>;
 }
 

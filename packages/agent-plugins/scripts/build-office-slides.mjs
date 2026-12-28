@@ -13,6 +13,7 @@ const result = await build({
   },
   entryPoints: {
     slides: fileURLToPath(new URL('mount.tsx', dir)),
+    'sheet-chrome': fileURLToPath(new URL('spreadsheets/react/index.tsx', officeSource)),
     react: fileURLToPath(import.meta.resolve('react-dom/client')),
   },
   outdir: fileURLToPath(dir),
@@ -37,16 +38,16 @@ const result = await build({
     },
   }],
 });
-// Multiple entry points give React its own chunk. Publish only chunks reachable from the page.
+// Multiple entry points give React its own chunk. Publish only chunks reachable from the two editor mounts.
 const outputs = new Map(Object.entries(result.metafile.outputs));
-const page = [...outputs.keys()].find(path => basename(path) === 'slides.bundle.mjs');
+const pages = [...outputs.keys()].filter(path => ['slides.bundle.mjs', 'sheet-chrome.bundle.mjs'].includes(basename(path)));
 const reachable = new Set();
 function visit(path) {
   if (reachable.has(path)) return;
   reachable.add(path);
   for (const dependency of outputs.get(path).imports) visit(dependency.path);
 }
-visit(page);
+pages.forEach(visit);
 const assets = result.outputFiles.filter(file =>
   [...reachable].some(path => resolve(path) === file.path));
 // A rebuild may assign new content hashes. Keep stale generated modules out of the published plugin.
@@ -55,7 +56,7 @@ for (const entry of await readdir(dir)) {
   await unlink(new URL(entry, dir));
 }
 for (const asset of assets) {
-  if (asset.contents.byteLength > 256 * 1024) throw new Error(`Slides plugin asset exceeds the fragment runtime limit: ${asset.path}`);
+  if (asset.contents.byteLength > 256 * 1024) throw new Error(`Office plugin asset exceeds the fragment runtime limit: ${asset.path}`);
   await writeFile(asset.path, asset.contents);
 }
 const modules = assets.map(({ path }) => basename(path));

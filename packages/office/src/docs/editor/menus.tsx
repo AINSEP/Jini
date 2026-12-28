@@ -1,7 +1,7 @@
 import type { RefObject } from 'react';
 import type { Editor } from '@tiptap/react';
-import type { ChromeItem } from '../../chrome/menu.js';
-import type { ChromeMenuSpec } from '../../chrome/rows.js';
+import type { ChromeItem } from '../../core/chrome/menu.js';
+import type { ChromeMenuSpec } from '../../core/chrome/rows.js';
 import type { EditorTranslate } from './presentation-types.js';
 import { CommentForm, FootnoteForm, MathForm, MediaForm } from './insert-forms.js';
 import { FindFields } from './find-replace.js';

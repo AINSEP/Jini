@@ -90,7 +90,7 @@ export function useWordEditor({ html, label, imageSource, allowLocalLink, onChan
       attributes: { class: 'jini-office-docs-surface', role: 'textbox', 'aria-label': label, 'aria-multiline': 'true' },
       handleKeyDown: (view, event) => {
         if (!event.altKey || event.key !== 'F10') return false;
-        view.dom.closest('.jini-office-docs-word-processor')?.querySelector<HTMLElement>('.jini-office-chrome-toolbar button:not(:disabled)')?.focus();
+        view.dom.closest('.jini-office-docs-word-processor')?.querySelector<HTMLElement>('.jini-office-chrome-toolbar [tabindex="0"]')?.focus();
         return true;
       },
     },

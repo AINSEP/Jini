@@ -880,6 +880,7 @@
     "!**/__tests__/**",
     "!**/screen.json",
     "office/ui/office-built.html",
+    "office/slides/sheet-chrome.bundle.mjs",
     "office/slides/styles.css"
   ],
   "publishConfig": {

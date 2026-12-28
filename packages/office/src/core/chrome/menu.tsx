@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
-import { menuShift, visibleBox, watchVisibleBox } from '../core/menu-fit.js';
+import { menuShift, visibleBox, watchVisibleBox } from '../menu-fit.js';
 
 export type ChromeItem =
   | { separator: true; key: string }
