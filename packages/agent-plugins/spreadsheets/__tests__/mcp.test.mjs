@@ -13,13 +13,12 @@ import pluginMcp from '../mcp.json' with { type: 'json' };
 import { createToolSearchIndex } from '../../../core/dist/tool-search-ranker.js';
 import { pluginAttachmentMetadata } from '../../../mcp/dist/federation/chat-attachments.js';
 
-async function connect(t, { sqlite = false, xls = false } = {}) {
+async function connect(t, { sqlite = false, xls = false, duckdb = false } = {}) {
   const root = await mkdtemp(join(tmpdir(), 'spreadsheets-mcp-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   await cp(new URL('../runtime/', import.meta.url), join(root, 'runtime'), { recursive: true });
-  // Only the SQL scenario provisions the native peer outside the installed plugin payload.
-  // The BIFF scenario provisions its JavaScript peer beside the copied plugin.
-  for (const [enabled, peer] of [[sqlite, 'better-sqlite3'], [xls, '@e965/xlsx']]) {
+  // Each opt-in scenario provisions its peer beside the copied plugin.
+  for (const [enabled, peer] of [[sqlite, 'better-sqlite3'], [xls, '@e965/xlsx'], [duckdb, '@duckdb/node-api']]) {
     if (!enabled) continue;
     const scope = join(root, 'node_modules', ...peer.split('/').slice(0, -1));
     await mkdir(scope, { recursive: true });
@@ -32,6 +31,7 @@ async function connect(t, { sqlite = false, xls = false } = {}) {
     command: config.command,
     args: config.args.map(arg => arg.replace('${PLUGIN_ROOT}', root)),
     cwd: root,
+    ...(duckdb ? { env: { SPREADSHEET_SQL_ENGINE: 'duckdb' } } : {}),
   }));
   return client;
 }
@@ -324,4 +324,15 @@ test('loads one million data rows and returns the final page at a large offset',
   assert.equal((await load(client, 'million.csv', csv, 'million')).rowCount, count);
   const page = await call(client, 'spreadsheet_query', { table: 'million', steps: [], offset: count - 2 });
   assert.deepEqual(page, { table: 'million', columns: ['value'], rowCount: count, truncated: false, rows: [{ value: 1 }, { value: 2 }] });
+});
+
+test('selects the optional SQL engine in the installed connector', async t => {
+  const client = await connect(t, { duckdb: true });
+  const loaded = await load(client, 'amounts.csv', 'Amount\n3\n2\n', 'sales');
+  assert.equal(loaded.rowCount, 2);
+  const result = await call(client, 'spreadsheet_query', {
+    table: 'sales',
+    sql: 'SELECT SUM("Amount") AS total FROM sheet',
+  });
+  assert.deepEqual(result.rows, [{ total: 5 }]);
 });

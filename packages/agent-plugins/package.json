@@ -265,6 +265,9 @@
       ]
     },
     "optionalPeerEntries": {
+      "@duckdb/node-api": [
+        "./spreadsheets/duckdb"
+      ],
       "@e965/xlsx": [
         "./spreadsheets/analysis"
       ],
