@@ -75,9 +75,14 @@ export const savedReviewUnavailable = unavailableReview(
 );
 
 export function reviewDraft(payload) {
+  // The earlier preview rule was:
+  // Every unnamed text part is sent as message text, so all of them are shown.
+  // The send card has one body field. It verifies one plain-text part and checks any HTML alternatives.
   const parts = leafParts(payload).filter(part => !isAttachment(part));
   const plain = parts.filter(part => part?.mimeType === 'text/plain');
   if (plain.length !== 1) return unavailableReview(unreadableBody);
+  // Text the mailbox holds back cannot be shown, so it cannot be approved.
+  // A missing or unfetched body is different from a readable, zero-byte text part.
   const text = verifiedPartText(plain[0]);
   if (text === undefined || parts.some(part => !part?.mimeType || part.mimeType.startsWith('multipart/'))) {
     return unavailableReview(unreadableBody);
@@ -88,13 +93,15 @@ export function reviewDraft(payload) {
   }
 
   const body = lines(text);
+  // A partial body cannot be used as the approved send text.
   if (body.length > maxDraftBodyCharacters && Array.from(body).length > maxDraftBodyCharacters) {
     return unavailableReview('The message text is too long to show in full for approval. Review and send it in the mailbox.');
   }
 
   const fields = reviewFields.map(name => [name, displayHeader(header(payload, name))]);
   fields.push(['attachments', listAttachments(payload)]);
-  // The card must show every recipient, the complete subject and all attachment names.
+  // A confirmation must show every recipient and the complete subject.
+  // Attachments are held to the same rule.
   if (fields.some(([, value]) => excerpt(value, 480).truncated)) {
     return unavailableReview('The message headers or attachments could not be shown in full. Review and send this draft in the mailbox.');
   }

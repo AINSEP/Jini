@@ -561,7 +561,8 @@ async function askBeforeCall({ ctx, deps, config, tool, args, call, effect, brow
     connectionLabel: config.label,
     arguments: args,
     destructive: confirmation === "confirm-destructive",
-    // A remembered answer cannot authorize changed hints, another payment, or an unreadable nested action.
+    // A previous answer cannot authorize another payment or an unreadable nested action.
+    // A change from the reviewed capability hints also requires a fresh answer.
     ...(changedHints || freshApprovalRequired(risk, approvalInput.browser !== undefined) ? { requiresFreshApproval: true } : {}),
     declaredAnnotations: tool.declaredAnnotations,
     origin: config.origin,
