@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { expandManifest } from '../lib/exports-map.mjs';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
@@ -50,7 +51,8 @@ describe('fetch-query optional adapter isolation', () => {
   }, 120_000);
 
   it('publishes a universal fetch entry with both runtime and declaration targets required by the packed-exports guard', () => {
-    const manifest = JSON.parse(readFileSync(new URL('../../packages/core/package.json', import.meta.url), 'utf8'));
+    const manifestUrl = new URL('../../packages/core/package.json', import.meta.url);
+    const manifest = expandManifest(JSON.parse(readFileSync(manifestUrl, 'utf8')), manifestUrl);
     expect(manifest.jini.entries['./fetch']).toBe('universal');
     expect(manifest.exports['./fetch']).toEqual({
       types: './dist/fetch/index.d.ts', import: './dist/fetch/index.js', default: './dist/fetch/index.js',

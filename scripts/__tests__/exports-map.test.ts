@@ -26,10 +26,10 @@ function tree(files: Record<string, string>): string {
 afterEach(() => { for (const root of temporary.splice(0)) rmSync(root, { recursive: true, force: true }); });
 
 const modules = new Set([
-  'a/one', 'a/two', 'a/three', 'a/secret', 'a/__tests__/one.test', 'b/index', 'b/helper', 'c/index', 'd/index', 'index',
+  'a/one', 'a/two', 'a/three', 'a/four', 'a/five', 'a/secret', 'a/__tests__/one.test', 'b/index', 'b/helper', 'c/index', 'd/index', 'index',
 ]);
 const list = {
-  ...listOf('a/one', 'a/two', 'a/three'),
+  ...listOf('a/one', 'a/two', 'a/three', 'a/four', 'a/five'),
   './b': entry('b/index'), './c': entry('c/index'), './d': entry('d/index'),
   '.': entry('index'), './style.css': './src/style.css',
 };
@@ -49,8 +49,8 @@ describe('compact exports maps', () => {
 
   it('reports a module that a pattern newly exposes, a lost subpath and a changed target', () => {
     const map = compressExports({ list, modules });
-    const grown = new Set([...modules, 'a/four']);
-    expect(exportListProblems({ map, list, modules: grown })).toEqual(['"./a/four" is importable but not listed']);
+    const grown = new Set([...modules, 'a/new']);
+    expect(exportListProblems({ map, list, modules: grown })).toEqual(['"./a/new" is importable but not listed']);
     expect(exportListProblems({ map: { ...map, './a/one': null }, list, modules })).toEqual(['listed subpath "./a/one" no longer resolves']);
     expect(exportListProblems({ map: { ...map, './a/one': entry('a/two') }, list, modules }))
       .toEqual(['"./a/one" resolves to different targets than listed']);

@@ -1,9 +1,8 @@
+import { expandManifest } from '../../../../../scripts/lib/exports-map.mjs';
 import { existsSync, readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { expandManifest } from '../../../../../scripts/lib/exports-map.mjs';
 
 const root = new URL('../../../', import.meta.url);
-// The published map uses wildcard patterns; write it out subpath by subpath to read one entry.
 const manifest = expandManifest(JSON.parse(readFileSync(new URL('package.json', root), 'utf8')), new URL('package.json', root));
 
 it.each([

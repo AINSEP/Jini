@@ -1,10 +1,10 @@
+import { expandManifest } from "../../../../../scripts/lib/exports-map.mjs";
 import { existsSync, readFileSync } from "node:fs";
 import { builtinModules, createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { expect, test } from "vitest";
-import { expandManifest } from "../../../../../scripts/lib/exports-map.mjs";
 
 const packageRoot = fileURLToPath(new URL("../../../", import.meta.url));
 const packagesRoot = dirname(packageRoot);

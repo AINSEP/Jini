@@ -1,7 +1,7 @@
+import { expandManifest } from '../../../../scripts/lib/exports-map.mjs';
 import { readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect, it } from 'vitest';
-import { expandManifest } from '../../../../scripts/lib/exports-map.mjs';
 import * as webhookTools from '../webhooks/tools/index.js';
 import * as webhookSql from '../webhooks/sql/index.js';
 import { getWebhooksAgentToolCatalog } from '../webhooks/tools/agent-tools.js';

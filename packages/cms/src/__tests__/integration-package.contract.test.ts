@@ -1,10 +1,10 @@
+import { expandManifest } from "../../../../scripts/lib/exports-map.mjs";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { SqlFormDeliveryRepo, SqlFormPullLeaseRepo, SqlFormSubmissionReceiptRepo } from '../forms/sql/index.js';
 import { bindPublishContentTools } from '../publish/content/tool-bindings.js';
 import { bindSiteInspectionTools } from '../site-inspection/tool-bindings.js';
-import { expandManifest } from "../../../../scripts/lib/exports-map.mjs";
 
 const packageRoot = new URL('../../', import.meta.url);
 const manifest = expandManifest(JSON.parse(readFileSync(new URL('package.json', packageRoot), 'utf8')), new URL('package.json', packageRoot)) as {

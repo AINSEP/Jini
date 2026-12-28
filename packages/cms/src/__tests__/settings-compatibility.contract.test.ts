@@ -1,3 +1,4 @@
+import { expandManifest } from "../../../../scripts/lib/exports-map.mjs";
 import { expect, it } from "vitest";
 import * as settings from "@jini-ai/core/settings";
 import { readFileSync } from "node:fs";
@@ -5,7 +6,6 @@ import { ToolPermissionDeniedError, adaptLegacyAuthorize, requireToolPermission 
 import * as legacySettings from "../settings/index.js";
 import { ForbiddenError } from "../core/commands/command.js";
 import * as legacyPermissions from "@jini-ai/core/tool-permissions";
-import { expandManifest } from "../../../../scripts/lib/exports-map.mjs";
 
 it("keeps every settings compatibility export identical to its core owner", () => {
   // Identity matters for caches, error instanceof checks and revision/write service wiring.

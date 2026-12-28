@@ -1,3 +1,4 @@
+import { expandManifest } from '../../../../scripts/lib/exports-map.mjs';
 import { readFile } from 'node:fs/promises';
 import { describe, expect, it, vi } from 'vitest';
 import * as core from '../index.js';
@@ -8,12 +9,10 @@ import * as entries from '../provider-entry.js';
 import * as kit from '../provider-entry/testkit.js';
 import * as table from '../contracts/table.js';
 import * as naming from '../naming.js';
-import { expandManifest } from '../../../../scripts/lib/exports-map.mjs';
 
 describe('integrated package entry points', () => {
   it('publishes each extraction with matching universal runtime metadata', async () => {
-    const file = new URL('../../package.json', import.meta.url);
-    const manifest = expandManifest(JSON.parse(await readFile(file, 'utf8')), file);
+    const manifest = expandManifest(JSON.parse(await readFile(new URL('../../package.json', import.meta.url), 'utf8')), new URL('../../package.json', import.meta.url));
     for (const subpath of ['gated-mutations', 'model-facing-tool-errors', 'contribution-registry', 'naming',
       'provider-entry', 'provider-entry/testkit', 'contracts/model', 'contracts/table']) {
       expect(manifest.exports[`./${subpath}`]).toEqual({

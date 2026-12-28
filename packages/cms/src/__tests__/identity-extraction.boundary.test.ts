@@ -1,8 +1,8 @@
+import { expandManifest } from "../../../../scripts/lib/exports-map.mjs";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "vitest";
-import { expandManifest } from "../../../../scripts/lib/exports-map.mjs";
 
 function sources(directory: string): string[] {
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {

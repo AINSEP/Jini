@@ -1,7 +1,7 @@
+import { expandManifest } from "../../../../scripts/lib/exports-map.mjs";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
-import { expandManifest } from "../../../../scripts/lib/exports-map.mjs";
 
 // Vitest 3 fails a synchronous test that overruns its timeout (Vitest 2 could not); this one runs a full subpath-closure audit (~21 s in base).
 it("isolates neutral settings from the kernel root and retires the Express entry", async () => {
@@ -34,8 +34,7 @@ it("isolates neutral settings from the kernel root and retires the Express entry
     expect(closure.dependencies).not.toContain("@jini-ai/cms");
   }
 
-  const file = new URL("../../package.json", import.meta.url);
-  const manifest = expandManifest(JSON.parse(readFileSync(file, "utf8")), file);
+  const manifest = expandManifest(JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")), new URL("../../package.json", import.meta.url));
   expect(Object.keys(manifest.exports).sort()).toEqual(Object.keys(manifest.jini.entries).sort());
   expect(manifest.jini.entries["./contracts/server/security-headers"]).toBe("universal");
   expect(manifest.jini.entries["./settings"]).toBe("universal");

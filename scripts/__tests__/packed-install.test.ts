@@ -1,4 +1,5 @@
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { expandManifest } from '../lib/exports-map.mjs';
 import { join, posix } from 'node:path';
 import { expect, it } from 'vitest';
 import { fixture, run } from '../testing/packed-fixture.js';
@@ -123,7 +124,8 @@ it.each([
   ['./screens/media/Media', 'media.css'],
 ])('ships the %s stylesheet beside the built entry and marks it as a side effect', (subpath, sheet) => {
   const admin = new URL('../../packages/admin/', import.meta.url);
-  const manifest = JSON.parse(readFileSync(new URL('package.json', admin), 'utf8'));
+  const manifestUrl = new URL('package.json', admin);
+  const manifest = expandManifest(JSON.parse(readFileSync(manifestUrl, 'utf8')), manifestUrl);
   const target = manifest.exports[subpath!].import as string;
   const stylesheet = `./${posix.join(posix.dirname(target), sheet!)}`;
   expect(existsSync(new URL(stylesheet, admin)), stylesheet).toBe(true);

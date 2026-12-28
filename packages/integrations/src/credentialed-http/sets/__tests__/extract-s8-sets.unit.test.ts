@@ -1,6 +1,6 @@
+import { expandManifest } from '../../../../../../scripts/lib/exports-map.mjs';
 import { readdirSync, readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { expandManifest } from '../../../../../../scripts/lib/exports-map.mjs';
 import type { VaultRepoPort } from '@jini-ai/core/contracts/vault';
 import { AesGcmSecretSealer } from '@jini-ai/platform/secrets';
 import { createVaultMetaParsers, InMemoryVaultRepo, SecretsVaultService } from '@jini-ai/platform/secrets/credential-sets';

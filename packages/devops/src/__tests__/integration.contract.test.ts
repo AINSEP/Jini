@@ -1,9 +1,9 @@
+import { expandManifest } from '../../../../scripts/lib/exports-map.mjs';
 import { readFileSync, readdirSync, mkdirSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from 'vitest';
-import { expandManifest } from '../../../../scripts/lib/exports-map.mjs';
 import * as sourceControl from '../source-control/entry.js';
 import * as staticExport from '../static-export/entry.js';
 import * as electron from '../packaging/electron/entry.js';
