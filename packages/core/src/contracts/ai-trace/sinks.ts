@@ -6,7 +6,7 @@
 import type { FailureRecord } from '../../failure-record.js';
 import { keepTextStart } from '../../redaction-cut.js';
 import { ERROR_TEXT_LIMIT } from './capture.js';
-import type { AiCapturedText, AiContentCapture, AiTraceEvent, AiTracePayloadSizes, AiTraceSink, AiTraceToolCall } from './types.js';
+import type { AiCapturedText, AiContentCapture, AiTraceEvent, AiTracePayloadSizes, AiTraceRunFinished, AiTraceSink, AiTraceToolCall } from './types.js';
 
 /** One error message as a destination without full capture gets it. */
 function narrowText({ message, label, keep }: { message: string; label: string; keep: boolean }): string {
@@ -98,6 +98,12 @@ export function createFanOutAiTraceSink({ sinks }: { sinks: readonly AiTraceSink
     record: (event) => {
       for (const sink of sinks) {
         try { sink.record(eventForCapture({ event, mode: sink.capture ?? 'metadata', keepsErrorText: sink.keepsErrorText === true })); } catch (error) { reportError({ error, onError: onSinkError }); }
+      }
+    },
+    finishInterrupted: (event) => {
+      for (const sink of sinks) {
+        const policy = { mode: sink.capture ?? 'metadata', keepsErrorText: sink.keepsErrorText === true };
+        try { sink.finishInterrupted?.(eventForCapture({ event, ...policy }) as AiTraceRunFinished); } catch (error) { reportError({ error, onError: onSinkError }); }
       }
     },
     toolStarted: (event) => {

@@ -28,7 +28,7 @@ interface Harness {
   permissionsChecked: string[];
 }
 
-function harness(options: { items?: TrashItem[]; outcome?: "restored" | "not-found"; policy?: Partial<TrashToolPolicy>; granted?: readonly string[]; listUsers?: TrashPackageToolDeps["userRepo"]["list"] } = {}): Harness {
+function harness(options: { items?: TrashItem[]; outcome?: "restored" | "not-found"; policy?: Partial<TrashToolPolicy>; granted?: readonly string[]; listUsers?: TrashPackageToolDeps["userRepo"]["list"]; list?: TrashPort["list"] } = {}): Harness {
   const granted = new Set(options.granted ?? ["read", "write"]);
   const restoreCalls: Harness["restoreCalls"] = [];
   const listCalls: unknown[] = [];
@@ -43,6 +43,8 @@ function harness(options: { items?: TrashItem[]; outcome?: "restored" | "not-fou
     },
     async list(required, listOptional = {}) {
       listCalls.push({ ...required, ...listOptional });
+      // The pagination case supplies a sequence of storage pages.
+      if (options.list) return options.list(required, listOptional);
       return { items: options.items ?? [item({ id: "row-1", entityType: "post", entityId: "post-1" })], nextCursor: "cursor-2" };
     },
     async purgeSelected() {
@@ -105,6 +107,24 @@ describe("buildTrashToolRegistrations", () => {
       listUsers: async () => { throw new Error("no visible actors to query"); } });
     expect(await call(h, "trash_list_items", {})).toEqual({ items: [], nextCursor: "cursor-2" });
     expect(h.listCalls).toEqual([{ workspaceId: WORKSPACE_ID, now: NOW, limit: 25, cursor: null }]);
+  });
+
+  it("lists visible rows beyond consecutive full hidden pages", async () => {
+    const hidden = item({ id: "hidden", entityType: "comment", entityId: "comment-1" });
+    const visible = item({ id: "visible", entityType: "post", entityId: "post-1" });
+    const pages = new Map([
+      [null, { items: [hidden], nextCursor: "one" }],
+      ["one", { items: [{ ...hidden, id: "hidden-2" }], nextCursor: "two" }],
+      ["two", { items: [visible], nextCursor: null }],
+    ]);
+    const h = harness({ list: async (_, filter) => pages.get(filter?.cursor ?? null)! });
+    expect(await call(h, "trash_list_items", { limit: 1 })).toMatchObject({
+      items: [{ trashItemId: "visible" }],
+      nextCursor: null,
+    });
+    expect(h.listCalls).toEqual([null, "one", "two"].map((cursor) => ({
+      workspaceId: WORKSPACE_ID, now: NOW, limit: 1, cursor,
+    })));
   });
 
   it("forwards the workspace, clock, limit, cursor and kind filter to the port", async () => {

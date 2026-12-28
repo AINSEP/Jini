@@ -338,8 +338,8 @@ The built-in **Approval cards** tab uses the caller's user-scoped settings. Pass
 at user scope and in `APPROVAL_CARDS_NAMESPACE` from `@jini-ai/core/settings`.
 The shared settings bootstrap registers those keys. Bind each tool surface's
 `readApprovalCards({ principalId })` to `readApprovalCardsSettings({ repo, scopeContext })`
-with that same workspace and principal. Hosts without a settings store show
-the effective defaults as read-only switches.
+with that same workspace and principal. Without `approvalCards` the tab is
+hidden.
 
 Pass `hostTabs` to `ChatSettingsDialog` to add tabs alongside Display and Agent permissions.
 Each tab has a unique `id`, a display-ready `label`, and a list of `switches`. The IDs

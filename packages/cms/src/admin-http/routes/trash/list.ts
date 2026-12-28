@@ -1,6 +1,6 @@
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 
-import { loadTrashUsernames, type TrashUserLister } from "../../../trash/presentation.js";
+import { listVisibleTrashPage, loadTrashUsernames, type TrashUserLister, type TrashVisibilityFilter } from "../../../trash/presentation.js";
 export type { TrashUserLister } from "../../../trash/presentation.js";
 
 import type { TrashItem, TrashPort } from "../../../trash/index.js";
@@ -11,7 +11,7 @@ import {
 } from "./shared.js";
 
 /** Drops the rows the principal may not act on — the host's per-kind visibility policy. */
-type TrashVisibilityFilterFn = (required: { principalId: string; items: readonly TrashItem[] }) => Promise<readonly TrashItem[]>;
+type TrashVisibilityFilterFn = TrashVisibilityFilter;
 
 /**
  * Resolves the display subtype of the visible `post` rows by entity id (`page` or `post`), read by
@@ -73,17 +73,21 @@ export const trashListRoute = defineJsonRoute<TrashListInput, AdminTrashListEnve
   method: "get",
   path: "/api/admin/v1/workspaces/:workspaceId/trash",
   parse: (raw) => ok({ value: { limit: readLimit({ raw: raw.query.limit }), entityTypes: readEntityTypes({ raw: raw.query.entityTypes }), cursor: readCursor({ raw: raw.query.cursor }) } }),
-  handle: async ({ input, deps, context }) => {
+  handle: async ({ input, deps, context }, options) => {
     const principalId = trashActorId({ context });
     await requireTrashEntry({ authorizeEntry: deps.authorizeEntry, principalId });
     const now = deps.clock.nowIso();
     // The `entityTypes` key is sent even when absent (`undefined` = no kind filter), exactly as the
     // hand-written route called the port; the cast only bridges `exactOptionalPropertyTypes`.
     const filter = { entityTypes: input.entityTypes, cursor: input.cursor } as Parameters<TrashPort["list"]>[1];
-    const page = await deps.trash.list({ workspaceId: deps.workspaceId, now, limit: input.limit }, filter);
     // Per-kind, not per-surface: a principal who can only moderate comments must not read the
     // titles of deleted posts here any more than they can through the agent tool.
-    const visible = await deps.filterVisible({ principalId, items: page.items });
+    const { items: visible, nextCursor } = await listVisibleTrashPage({
+      trash: deps.trash,
+      query: { workspaceId: deps.workspaceId, now, limit: input.limit },
+      principalId,
+      filterVisible: (args) => deps.filterVisible(args),
+    }, { filter, signal: options?.signal });
     // Skip the query on an empty page (nothing visible to this principal, or the Trash truly is
     // empty) rather than paying for a lookup with no rows to resolve.
     const usernameByPrincipalId = await loadTrashUsernames({ userRepo: deps.userRepo, workspaceId: deps.workspaceId, items: visible });
@@ -92,6 +96,6 @@ export const trashListRoute = defineJsonRoute<TrashListInput, AdminTrashListEnve
       const displayKind = item.entityType === "post" ? postKindById.get(item.entityId) : undefined;
       return { ...toAdminTrashResponse({ item, now, usernameByPrincipalId }), ...(displayKind ? { displayKind } : {}) };
     });
-    return ok({ value: { items, nextCursor: page.nextCursor, retentionDays: deps.retentionDays === "forever" ? null : deps.retentionDays } });
+    return ok({ value: { items, nextCursor, retentionDays: deps.retentionDays === "forever" ? null : deps.retentionDays } });
   },
 });

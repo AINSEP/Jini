@@ -1,7 +1,13 @@
 /**
- * @file Shared daemon HTTP attachment and frontend-hook contracts. Types only.
+ * @file Shared daemon HTTP attachment and frontend-hook contracts.
  * Domains can type run-attachment lookup without depending on the daemon.
  */
+
+/** Header names frontend session proxies must preserve on authenticated requests. */
+export const FRONTEND_SESSION_HEADERS = Object.freeze({
+  bindToken: 'x-frontend-bind-token',
+  invocationId: 'x-frontend-invocation-id',
+} as const);
 
 /**
  * A staged upload as it crosses the wire and as `claim()` returns it.

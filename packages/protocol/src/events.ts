@@ -73,6 +73,8 @@ export interface RunEndPayload {
   code: number | null;
   signal?: string | null;
   status?: 'succeeded' | 'failed' | 'canceled';
+  /** The reply failed after a tool explicitly reported a durable commit. */
+  workSaved?: true;
   /** True when a `failed` run can be recovered by resuming the underlying agent-CLI session instead of starting a new run. */
   resumable?: boolean;
   /**
@@ -151,6 +153,8 @@ export type RunAgentPayload =
    */
   | {
       type: 'tool_result'; toolUseId: string; content: string; isError?: boolean; media?: unknown;
+      /** Trusted acknowledgment of a durable write by the canonical tool bridge. */
+      workSaved?: true;
       /** A validated wrapper or command-input refusal. Omitted for unrelated failures. */
       failureStage?: ToolInputFailureStage;
       /** What a failed call's source says went wrong: a thrown error or a structured error field.
@@ -299,6 +303,24 @@ export interface RunStartupTimingPayload {
   readonly count?: number;
 }
 
+/** Observed policies and card receipts contain routing coordinates and fixed decisions only. */
+export type RunApprovalEvidence = {
+  readonly toolId: string;
+  readonly executionId: string;
+  readonly toolUseId?: string;
+} & (
+  | { readonly phase: 'policy'; readonly outcome: 'required' | 'scheduled' }
+  | { readonly phase: 'card'; readonly outcome: 'emitted' | 'handed-off' }
+  | { readonly phase: 'decision'; readonly outcome: 'approved' | 'declined'; readonly respondedBy?: 'agent' | 'human' }
+  | { readonly phase: 'decision'; readonly outcome: 'expired' | 'abandoned' }
+);
+
+/** Trace evidence is independent of transitions that open and close the approval wait. */
+export interface RunApprovalEvidencePayload {
+  readonly id: string;
+  readonly evidence: RunApprovalEvidence;
+}
+
 /** A run-bound approval wait transition. Carries correlation only and grants no authority. */
 export interface RunApprovalWaitPayload {
   readonly id: string;
@@ -308,6 +330,7 @@ export interface RunApprovalWaitPayload {
 export type RunProtocolEvent =
   | RunEvent<'startup-timing', RunStartupTimingPayload>
   | RunEvent<'approval-wait', RunApprovalWaitPayload>
+  | RunEvent<'approval-evidence', RunApprovalEvidencePayload>
   | RunEvent<'start', RunStartPayload>
   /** The host requested a stop. The subsequent end event carries the actual outcome. */
   | RunEvent<'stop-requested', Record<string, never>>

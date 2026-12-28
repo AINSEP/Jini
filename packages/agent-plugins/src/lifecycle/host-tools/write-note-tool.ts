@@ -1,7 +1,7 @@
 import { hostToolDiscovery } from './discovery-metadata.js';
 import { defineTool, arg, type ToolMetadataById } from "@jini-ai/core";
 import { DEFAULT_PLUGIN_MEMORY_LIMITS } from "../../../core/persistent-state.js";
-import { requireInputRecord, requireString, type AgentToolDefinition, type AgentToolSideEffect, type ToolHandler } from "@jini-ai/core";
+import { requireInputRecord, requireString, ToolInputError, type AgentToolDefinition, type AgentToolSideEffect, type ToolHandler } from "@jini-ai/core";
 import type { AgentPluginHostToolPorts, RequireHostToolPermission } from "./ports.js";
 
 export const WRITE_PLUGIN_NOTE = "agent_plugin_write_note";
@@ -16,7 +16,7 @@ Don't use when: Saving or reading facts the plugin learned about an account — 
 Arguments: pluginId (required non-empty installed Agent Plugin ID from search_agent_plugin_local), entryPath (required package-relative path such as "notes/project.md"), and text (required non-empty UTF-8 text, at most 16384 bytes, no NUL characters). Extra fields are rejected.
 Returns: { saved: true, ... } with the saved note details from the plugin memory store, or { saved: false, reason: "abandoned" } if the run signal was aborted before writing.
 Side effects: Writes or overwrites the note directly in the workspace's plugin memory store; notes provide context only and never grant permissions.
-Fails when: Input is not an object or pluginId/entryPath/text is missing (ToolInputError), extra fields are passed (Error: "Unexpected note field"), entryPath is not a valid relative path, text exceeds 16384 UTF-8 bytes or contains a NUL byte (Error: "Note is not valid bounded UTF-8 text"), caller lacks the host plugin enable permission, or pluginId is not installed (Error: "Agent Plugin is not installed").`,
+Fails when: Input is not an object or pluginId/entryPath/text is missing (ToolInputError), extra fields are passed (Error: "Unexpected note field"), entryPath is not a valid relative path, text exceeds 16384 UTF-8 bytes or contains a NUL byte (ToolInputError: "Note is not valid bounded UTF-8 text"), caller lacks the host plugin enable permission, or pluginId is not installed (Error: "Agent Plugin is not installed").`,
     metadata: hostToolDiscovery(WRITE_PLUGIN_NOTE, { title: "Save a project note", search: { keywords: "save note remember project preference guidance instruction plugin workspace", queries: ["Remember that this project uses metric units.", "Save my packaging preference as a project note.", "Add this instruction to the installed plugin’s project notes."] } }, optional.metadata),
   sideEffects: "mutates-durable-state", authorization: { permission: required.permission },
   inputExample: { pluginId: "example-plugin", entryPath: "notes/project.md", text: "Prefer metric units." },
@@ -46,7 +46,10 @@ export function pluginNoteHandler(
     const entryPath = requireString({ input, key: "entryPath" });
     const text = requireString({ input, key: "text" });
     lifecycle.normalizePackageEntryPath({ rawEntryPath: entryPath });
-    if (Buffer.byteLength(text, "utf8") > DEFAULT_PLUGIN_MEMORY_LIMITS.notes || text.includes("\0")) throw new Error("Note is not valid bounded UTF-8 text");
+    // The schema counts characters, so multibyte text still needs a byte check here.
+    if (Buffer.byteLength(text, "utf8") > DEFAULT_PLUGIN_MEMORY_LIMITS.notes || text.includes("\0")) {
+      throw new ToolInputError({ message: "Note is not valid bounded UTF-8 text" });
+    }
     const workspaceId = required.workspaceId;
     await required.requirePermission({ workspaceId,
       principalId: ctx.principal.id, permission: required.ports.permissions.enable }, { entityType: "agent-plugin", entityId: pluginId });
