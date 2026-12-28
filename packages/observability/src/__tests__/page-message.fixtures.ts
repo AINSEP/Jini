@@ -74,3 +74,20 @@ export const sensitiveCases = [
   'data:text/plain,two hidden words', 'file:/hidden', 'ftp://example.invalid/hidden',
   'token=\u0000hidden', 'token="hidden', 'token=\'two hidden words',
 ];
+
+// Some runtimes and clients write these two schemes without the usual slashes.
+for (const scheme of ['exp:', 'wss:', 'EXP:', 'Wss:']) {
+  const target = scheme + 'host.invalid:8081/private?q=hidden';
+  pageCases.push(
+    ['Could not open ' + target + ' today', 500, 'Could not open [REDACTED] today'],
+    ['failed (' + target + ')', 500, 'failed ([REDACTED]'],
+    ['failed "' + target + '"', 500, 'failed [REDACTED]'],
+  );
+}
+pageCases.push(
+  ['open exp:192.0.2.1:8081 failed', 500, 'open [REDACTED] failed'],
+  ['wss:opaque-path', 500, '[REDACTED]'],
+  ['cache exp: 30 days', 500, 'cache exp: 30 days'],
+  ['wss: connection closed', 500, 'wss: connection closed'],
+  ['regexp:abc myexp:def news:ghi', 500, 'regexp:abc myexp:def news:ghi'],
+);

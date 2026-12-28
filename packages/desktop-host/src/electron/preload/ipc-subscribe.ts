@@ -34,3 +34,5 @@ export function createPreloadSubscriber({ ipcRenderer }: { ipcRenderer: PreloadI
     };
   };
 }
+
+export { isTrustedSender, type SenderEvent, type SenderWindow, type TrustedSenderRequired } from './trusted-sender.js';

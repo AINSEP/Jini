@@ -134,7 +134,7 @@ export function createSseChannel<E extends SseEvent>({ res }: { readonly res: Se
   const formatEvent = options.formatEvent ?? (({ event }: { event: E }) => defaultFormatEvent({ event }));
 
   const state: SseChannelState<E> = {
-    queue: [], flowing: false, writable: true, closed: false, ending: false, closeCallbacks: [],
+    queue: [], head: 0, flowing: false, writable: true, closed: false, ending: false, closeCallbacks: [],
   };
   const { markClosed, finish, end } = createSseLifecycle({ res, state });
   const isTerminalEvent = (event: E): boolean | undefined => options.isEndEvent?.({ event });
@@ -176,7 +176,9 @@ export function createSseChannel<E extends SseEvent>({ res }: { readonly res: Se
 }
 
 interface SseChannelState<E> {
-  queue: E[];
+  queue: Array<E | undefined>;
+  /** Index of the next event to write. Earlier slots are spent and cleared until compaction. */
+  head: number;
   flowing: boolean;
   writable: boolean;
   closed: boolean;
@@ -196,6 +198,7 @@ function createSseLifecycle<E>({ res, state }: { res: ServerResponse; state: Sse
     // Before opening, a closed channel has handed off or ended the response.
     if (!state.flowing) clearTimeout(state.totalDeadline);
     state.queue.length = 0;
+    state.head = 0;
     // Copy first: a callback that itself calls `onClose` during this loop must not be invoked
     // twice or mutate the array being iterated.
     const callbacks = state.closeCallbacks.splice(0, state.closeCallbacks.length);
@@ -212,7 +215,7 @@ function createSseLifecycle<E>({ res, state }: { res: ServerResponse; state: Sse
   const end = (): void => {
     if (state.closed) return;
     state.ending = true;
-    if (state.flowing && state.queue.length > 0) return;
+    if (state.flowing && pendingCount(state) > 0) return;
     finish();
   };
 
@@ -230,13 +233,30 @@ function createSsePump<E extends SseEvent>(
   }, _optional: Record<string, never> = {}) {
   const pump = (): void => {
     if (!state.flowing || state.closed) return;
-    while (state.writable && state.queue.length > 0) {
+    while (state.writable && pendingCount(state) > 0) {
       if (!writeNextSseEvent({ res, state, formatEvent, options, finish, isTerminalEvent })) return;
     }
     if (state.ending) end();
   };
 
   return pump;
+}
+
+function pendingCount<E>(state: SseChannelState<E>): number {
+  return state.queue.length - state.head;
+}
+
+/** Takes the oldest queued event. `Array.shift` would move the whole backlog on every write. */
+function dequeue<E>(state: SseChannelState<E>): E {
+  const event = state.queue[state.head] as E;
+  state.queue[state.head] = undefined;
+  state.head += 1;
+  // Compacting only once half the array is spent keeps the copying O(1) amortized per event.
+  if (state.head * 2 >= state.queue.length) {
+    state.queue.splice(0, state.head);
+    state.head = 0;
+  }
+  return event;
 }
 
 function writeNextSseEvent<E extends SseEvent>(
@@ -247,7 +267,7 @@ function writeNextSseEvent<E extends SseEvent>(
     finish: () => void;
     isTerminalEvent: (event: E) => boolean | undefined;
   }, _optional: Record<string, never> = {}): boolean {
-  const event = state.queue.shift()!;
+  const event = dequeue(state);
   let wroteOk: boolean;
   try {
     wroteOk = res.write(formatEvent({ event }));
@@ -335,7 +355,7 @@ function createSseProducer<E>(
   _optional: Record<string, never> = {}) {
   const enqueue = ({ event }: { readonly event: E }): void => {
     if (state.closed || state.ending) return;
-    if (state.queue.length >= maxQueuedEvents) {
+    if (pendingCount(state) >= maxQueuedEvents) {
       // Slow/stalled consumer — disconnect rather than grow memory without bound.
       finish();
       return;

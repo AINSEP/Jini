@@ -19,7 +19,8 @@ current defaults. The saved order retains unknown ids unless you opt into prunin
 Wrap existing headings and rows in `SortableGroups`, `SortableGroup` and `SortableItem` from
 `@jini-ai/ui/sortable/react`. Pass the saved order and an `onOrderChange(next, { command })`
 callback. `useSortableOrder` can bind that callback to your own `load`, `save` and optional
-`subscribe` port. The React adapter uses optional peers `@dnd-kit/core@^6.3.1`,
+`subscribe` port. If `onOrderChange` returns a promise, screen readers hear the move once it
+resolves, or that the save failed if it rejects. The React adapter uses optional peers `@dnd-kit/core@^6.3.1`,
 `@dnd-kit/sortable@^10.0.0` and `@dnd-kit/utilities@^3.2.2`. For an install without React, React DOM, or Radix, install `@jini-ai/core` alone.
 `@jini-ai/ui/sortable` re-exports the same API for existing UI consumers and retains the UI package's dependencies.
 

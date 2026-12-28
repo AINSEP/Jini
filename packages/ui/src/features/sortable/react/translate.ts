@@ -16,6 +16,7 @@ export const englishTranslate: SortableTranslate = (key, vars = {}) =>
 export const SORTABLE_TRANSLATION_KEYS = [
   'Move up', 'Move down', 'Move to group', 'Reset order', '{name} options', 'More options for {name}',
   'Moved {name}.', 'Moved {name} to {group}.', 'Order reset.',
+  'Could not save the move of {name}.', 'Could not save the order reset.',
   'Picked up {name}.', '{name} is over {target}.', '{name} is no longer over a drop target.', 'Dropped {name}.', 'Stopped moving {name}.',
   'To move this, press Space, then use the arrow keys. Press Space again to drop it, or Escape to cancel. Shift+F10 opens more move options.',
   'To move this, press Space, then use the arrow keys. Press Space again to drop it, or Escape to cancel.',
