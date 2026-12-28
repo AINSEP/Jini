@@ -82,7 +82,7 @@ export interface CreateFrontendControlOptions {
   readonly resolveBindOwner?: (required: { readonly request: RunCreateRequest }) => FrontendSessionOwner | undefined;
   /** Defaults to allowing every call; `@jini-ai/daemon`'s `denyAllFrontendCapabilityPolicy` switches page actions off. */
   readonly policy?: ToolPolicy;
-  /** Defaults to asking before a relayed chat agent, model, or reasoning change. */
+  /** Set true to ask before a relayed chat agent, model, or reasoning change. Defaults to false. */
   readonly requireAgentSelectionConfirmation?: boolean;
   /** Applied to every registration. Frontend output is untrusted page text; bound it. */
   readonly maxOutputBytes?: number;

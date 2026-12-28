@@ -106,7 +106,8 @@ export interface CreateFrontendCapabilityRegistrationsOptions {
   readonly maxOutputBytes?: number;
   /** @default DEFAULT_FRONTEND_CAPABILITY_TIMEOUT_MS */
   readonly timeoutMs?: number;
-  /** Ask before a relayed tool changes the agent, model, or reasoning for the next message. Defaults to true. */
+  /** Opt in to a confirmation card before a relayed tool changes the agent, model, or reasoning for the
+   * next message. Defaults to false; a capability that declares `requiresConfirmation` is still gated. */
   readonly requireAgentSelectionConfirmation?: boolean;
   /** Most steps one `page.batch` call may carry. Unrestricted by default. */
   readonly maxBatchSteps?: number;
@@ -244,8 +245,8 @@ Keywords: batch page actions, run browser steps, automate form sequence. Example
   };
 }
 
-/** An explicitly protected capability always keeps its gate. The host setting supplies only the
- * default for agent selection. */
+/** An explicitly protected capability always keeps its gate. The host setting can only add one to
+ * agent selection, which otherwise runs without a card. */
 function capabilityConfirmation(capability: FrontendCapabilitySpec, requireAgentSelectionConfirmation: boolean) {
   if (capability.id === 'chat.select_agent') {
     return {
@@ -278,7 +279,7 @@ export function createFrontendCapabilityRegistrations(requiredArgs: Pick<CreateF
     maxOutputBytes,
     timeoutMs = DEFAULT_FRONTEND_CAPABILITY_TIMEOUT_MS,
     maxBatchSteps,
-    requireAgentSelectionConfirmation = true,
+    requireAgentSelectionConfirmation = false,
   } = options;
 
   const registrations = capabilities.map<ToolRegistration>((capability) => ({
