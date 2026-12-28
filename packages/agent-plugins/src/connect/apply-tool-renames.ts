@@ -1,3 +1,4 @@
+import { isSameEndpointUrl } from "./endpoint-url.js";
 import { type Clock as ClockPort, nowIso as clockNowIso } from "@jini-ai/core/primitives";
 import { describeErrorForLog } from "@jini-ai/core";
 import { deriveAgentPluginConnectionId } from "./federate-mcp.js";
@@ -84,7 +85,7 @@ function renameRowTools(
   _options = {},
 ): AgentPluginMcpRecord | null {
   const { row, renames, clock, pluginId, url, actor } = input;
-  if (row.provisionedByPluginId !== pluginId || row.url !== url) return null;
+  if (row.provisionedByPluginId !== pluginId || !isSameEndpointUrl({ stored: row.url, declared: url })) return null;
   const nowIso = clockNowIso({ clock });
   const allow = readToolList(row.allowedToolNames);
   const write = readToolList(row.writeAllowedToolNames);
