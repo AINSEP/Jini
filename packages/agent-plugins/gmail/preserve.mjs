@@ -98,14 +98,17 @@ function isBareHtml(html, text) {
   return bare && words(htmlText(html)) === words(text);
 }
 
+// A mixed draft may place attachment parts before the message body.
+function messageBodyChild(node, firstText) {
+  if (node.type === 'multipart/related') return node.children[0];
+  return firstText && node.children.find(part => part.start <= firstText.start && firstText.end <= part.end);
+}
+
 /** The one node the new plain text can replace, or a refusal that says why not. */
 function textNode(root, parts) {
   let node = root;
   while (node.type === 'multipart/mixed' || node.type === 'multipart/related') {
-    // A mixed draft may place attachment parts before the message body.
-    const firstText = parts[0];
-    const child = node.type === 'multipart/related' ? node.children[0]
-      : firstText && node.children.find(part => part.start <= firstText.start && firstText.end <= part.end);
+    const child = messageBodyChild(node, parts[0]);
     if (!child) break;
     node = child;
   }

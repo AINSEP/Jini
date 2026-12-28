@@ -1204,20 +1204,20 @@
     "version": "0.7.60",
     "description": "Read a connected Gmail inbox and prepare or send reviewed drafts.",
     "expectedDigests": {
-      "README.md": "sha256-93e1c210d1652174f571aae90e3aa56adcd48e9910db4a543bf691fdb61f283c",
+      "README.md": "sha256-ad633210248048f18e36effeded92e0f2ea78cbb3c6b6856048ffce4893e615a",
       "attach.mjs": "sha256-09c290e11d663d1c440d1e8a434414c321e8a361b77b50f5b9869e9cd8e2880d",
       "client.mjs": "sha256-18b5ce9cc2306b6978baf535d52d29330ea2bf5f83a949df09c28e7511972fd2",
-      "drafts.mjs": "sha256-28491e270e07993910a36012609c9e5d41d880665af7f3ed0daff17ba9fee870",
+      "drafts.mjs": "sha256-2d24e22d77676d9edcf48fdc99b9b84b6fb0eeb3fa2c9ef3197a89ff3a5133c4",
       "mailbox.mjs": "sha256-f3453c4df0312c0114757c4e34b57d01a8081c5d81c0e331cfc98b5a34b770ca",
-      "manage.mjs": "sha256-e947db60541bcf6889d1c2e315aec2da7454c0330153c2ce70f89615254d79fa",
+      "manage.mjs": "sha256-4ec9db02a133e6fccb98f2be7565dd2203e94f10b20a7d2bbdada87dcf49925c",
       "mcp.json": "sha256-199be5974cd6176a15ea95e73728e1e11573b6a69278ae588248a4e809c0ecc1",
-      "message.mjs": "sha256-f7af4d1feea993158a9f4c8912e45f85a4aa69e99efa4688f2636a5c5084cd1c",
+      "message.mjs": "sha256-deb10fd3371e7b192f84087bdb43cd85fe35802cf2d25120aa9ed3998578b6ca",
       "plugin.json": "sha256-0caff9c4f2fa371b5e2a3514c8a220f5f55d9e3fa85184161d302475e3d988c4",
-      "preserve.mjs": "sha256-fefbffe69b609db0c1d21b52e062236e66678348ca00585e0f5e3df7e29b7644",
+      "preserve.mjs": "sha256-c44d657a9e71599cda3cd49d7268710caea5723e7fa233c488053e340a8e9ea9",
       "rpc.mjs": "sha256-8f3d25f345c5e8bf35f2f60860280e104a4d5f81b769cdf2c6ed814a54349945",
-      "skills/draft-reply/SKILL.md": "sha256-78e83e079aadd33d52802d1823977c632558a8ac3225d876c51690a5538ef4a6",
+      "skills/draft-reply/SKILL.md": "sha256-1e38878639b372bbfd41bda50e26e01ba9d228aa79bfc3cad3aedec4fc709898",
       "skills/inbox-triage/SKILL.md": "sha256-cbd5d43fec92d7744dbe9ba2147a587e9486449821770acc7544f6c3042277b2",
-      "tools.mjs": "sha256-fa32817d9324d158372822be28ec849715dc291f4182a7ff089d5dd0aaea2fd4"
+      "tools.mjs": "sha256-2b81a6bc84db8d3efb01bc3d31b73d2002489c8a46c87ea34a3f250985b3536b"
     }
   },
   {
