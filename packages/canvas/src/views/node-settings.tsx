@@ -6,7 +6,7 @@ import type { CanvasCatalog, CanvasJsonObject } from './core/index.js';
 import { canvasPropsProblems, canvasPropsSchema } from './core/props-schema.js';
 import { useBindingDetails } from './binding-details-draft.js';
 import type { CanvasBindingDetailsPort, CanvasDataOptions, CanvasSchemaFor, CanvasSettingsProps } from './ports.js';
-import { acceptsBinding, dataModelOptions, getAt, mergeTouched, setAt, touch, type PropsEdit } from './props-draft.js';
+import { acceptsBinding, dataModelOptions, mergeTouched, setAt, touch, type PropsEdit } from './props-draft.js';
 
 export interface CanvasNodeSettingsProps extends CanvasSettingsProps {
   readonly catalog: CanvasCatalog;

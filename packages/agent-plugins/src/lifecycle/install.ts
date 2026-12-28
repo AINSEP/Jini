@@ -406,8 +406,8 @@ function withInstallBatch<T>({ ports, workspaceRoot, run }: {
         throw new Error('A batched install must target the workspace its batch was opened for.');
       }
       return installAgentPlugin({ ports, required }, optional, async scope => {
-        // A batch that only reuses installed digests needs no identity scan. A scan that fails
-        // assigns nothing, so the next install in the batch reads again.
+        // A seed pass that reuses every recorded digest needs no identity scan. A scan that fails
+        // assigns nothing, so the next install in the pass reads again.
         identities ??= await readInstalledIdentities({ ports, workspaceRoot });
         return admitAndPublish(Object.assign(scope, { admit }), identities);
       });

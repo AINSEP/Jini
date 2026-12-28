@@ -3852,6 +3852,14 @@
     {
       "id": "2c491ef39a9a",
       "reason": "A bare terminal registration still denies access. The replacement documents that hosts can now bind the shared user preference as well as supply a policy."
+    },
+    {
+      "id": "2a49160d1b82",
+      "reason": "Lists of lists are now drawn as nested rows. The replacement comment says a list of unknown items still stays a JSON box."
+    },
+    {
+      "id": "fd70eb3eddf3",
+      "reason": "Host manifests may now supply Zod 3 or Zod 4 schemas. Both call sites carry a replacement comment saying so."
     }
   ]
 }

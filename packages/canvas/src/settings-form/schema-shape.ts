@@ -95,16 +95,18 @@ function listKind({ schema, root }: { schema: JsonSchema; root: JsonSchema }): S
   return item === 'json' ? 'json' : 'list';
 }
 
+function objectKind(schema: JsonSchema): SchemaKind {
+  if (isRecord(schema['properties'])) return 'object';
+  // No named properties and others allowed: a free-form map.
+  return schema['additionalProperties'] === false ? 'json' : 'map';
+}
+
 function kindOf({ schema, root }: { schema: JsonSchema; root: JsonSchema }): SchemaKind {
   if (Array.isArray(schema['enum']) || 'const' in schema) return 'choice';
   if (Array.isArray(schema['type'])) return isTextOrNumber(schema['type']) ? 'mixed' : 'json';
   const type = typeof schema['type'] === 'string' ? schema['type'] : '';
   if (type === 'array') return listKind({ schema, root });
-  if (type === 'object') {
-    if (isRecord(schema['properties'])) return 'object';
-    // No named properties and others allowed: a free-form map.
-    return schema['additionalProperties'] === false ? 'json' : 'map';
-  }
+  if (type === 'object') return objectKind(schema);
   return SCALARS[type] ?? 'json';
 }
 
