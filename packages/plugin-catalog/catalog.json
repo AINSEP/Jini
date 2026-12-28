@@ -2222,10 +2222,10 @@
       "tools/pause.mjs": "sha256-2f0650047199e989dbbddc6ffdbd04c73f107c74ddf2b60947b53fc7a54c9708",
       "tools/resume.mjs": "sha256-28101bb437d323764af802e412302a023320e33ca534a156274348c6a08aa83e",
       "tools/update.mjs": "sha256-5d4a6069c6ffe69fe9ff3ec356f23dccebd28140ccece4b2e00164f3ebb756c4",
-      "ui/copy.mjs": "sha256-2754879b0b45644423dbf764ef166ab932465ad2464e5671edac83fc67043554",
+      "ui/copy.mjs": "sha256-5214c529cab01fdf5cc9b9c1e6171c9a2d36517966dceb92c9cca005578e7cba",
       "ui/scheduler.css": "sha256-f942cfc94d9014d15bf88b47ef571bee5252fb3d6eda9c97ba80825731e3f846",
       "ui/scheduler.html": "sha256-b6dbcd3f322280c67a1327cf9c69c75f5f3524523b954de7db6d809b5c824432",
-      "ui/scheduler.mjs": "sha256-4f5e3a66f2be5909b7e38134b556c70771a23698ae0e0b85074ff3e172f2eccf"
+      "ui/scheduler.mjs": "sha256-747204dc4f51bf9170ed1c864599b35994c187da1f469902aa4d0560a290a0c2"
     }
   },
   {
