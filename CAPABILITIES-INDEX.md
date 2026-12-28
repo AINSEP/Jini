@@ -3802,6 +3802,7 @@ Deprecated: every entry forwards to `@jini-ai/observability`.
 | `@jini-ai/platform/fs/durable-json` | `createNodeDurableJsonPorts`, `createDurableJsonFile`, `salvageJsonPrefix`, `DurableJsonPorts`, `DurableJsonNotices`, `DurableJsonFile`, `DurableJsonChange`, `updateDurableJsonFiles` | node | Tovu, Jenzi |
 | `@jini-ai/platform/fs/file-lock` | `isContendedLockError`, `isLockStale`, `withFileLockSync`, `readBootIdentity`, `DEFAULT_LOCK_TIMEOUT_MS`, `DEFAULT_LOCK_STALE_AFTER_MS`, `FileLockSyncFilesystem`, `FileLockAsyncFilesystem`, `FileLockOptions`, `withFileLock` | node | Tovu, OM, DIFM, Jenzi |
 | `@jini-ai/platform/fs/guarded-reader` | `createNodeGuardedReaderFilesystem`, `createGuardedFileReader`, `FsFilePathError`, `DenyRules`, `GuardedFileReader`, `GuardedReaderLimits`, `DescriptorCapabilities`, `DescriptorReadPolicy`, `AddedReaderOptions`, `GuardedReaderFilesystem`, `GuardedListingOptions`, `GuardedListingResult`, `PagedGuardedFileReader` | node | Tovu |
+| `@jini-ai/platform/fs/guarded-reader/windows` | `createWindowsGuardedReaderFilesystem` | node | — |
 | `@jini-ai/platform/http/guarded` | `createHttpClient`, `classifyAddress`, `createNodeGuardedHttpPorts`, `StreamingGuardedHttpClient`, `GuardedDownloadBody`, `EgressRefusedError`, `FetchHttpTransportAdapter`, `createStrictGuard`, `createStrictPinnedTransport`, `guardedFetch`, `GuardedFetchOptions`, `defaultPlatformMessages`, `PlatformMessages` | node | Tovu, OM, Jenzi |
 | `@jini-ai/platform/http/multipart` | `parseFormMultipart` | node | Tovu |
 | `@jini-ai/platform/http/public-image` | `fetchPublicImage`, `PublicImageError`, `PublicImage`, `PublicImageType`, `PublicImageErrorCode`, `FetchPublicImageOptions` | node | — |
@@ -3869,6 +3870,7 @@ Deprecated: every entry forwards to `@jini-ai/observability`.
 | `@jini-ai/platform/fs/durable-json` | Atomic JSON replacement, corruption/quarantine handling and coordinated updates. |
 | `@jini-ai/platform/fs/file-lock` | Sync/async cross-process locks with ownership checks and stale-owner policy. |
 | `@jini-ai/platform/fs/guarded-reader` | Bounded filesystem reads with roots, deny rules and traversal limits. |
+| `@jini-ai/platform/fs/guarded-reader/windows` | Windows filesystem adapter for the guarded reader's descriptor reads. |
 | `@jini-ai/platform/http/guarded` | Guard outbound requests, validate peers/redirects and pin vetted DNS addresses. |
 | `@jini-ai/platform/http/public-image` | Fetch a public https image by address, checked for address, size, time and type; bytes plus data URL, for document and slide editors. |
 | `@jini-ai/platform/mail` | Mail templates, purpose/lane gates, sender identity, provider resolution, domain verification, delivery policy, feedback ingestion, activity and suppression operations. |

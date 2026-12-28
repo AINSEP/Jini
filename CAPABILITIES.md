@@ -650,6 +650,7 @@ After `runProgram` rejects, read the bounded stderr from `stderr` on the origina
 | `@jini-ai/platform/fs/durable-json` | Atomic JSON replacement, corruption/quarantine handling and coordinated updates. | `createNodeDurableJsonPorts`, `createDurableJsonFile`, `salvageJsonPrefix` |
 | `@jini-ai/platform/fs` | Reserve durable directory aliases and move marker-backed directories by same-filesystem rename. | `openDirectoryAliasIndex`, `createMarkedDirectoryStore`, `AppTrashMarker` |
 | `@jini-ai/platform/fs/guarded-reader` | Bounded filesystem reads with roots, deny rules and traversal limits. | `createNodeGuardedReaderFilesystem`, `createGuardedFileReader` |
+| `@jini-ai/platform/fs/guarded-reader/windows` | Windows filesystem adapter that gives the guarded reader its descriptor reads without POSIX open flags. | `createWindowsGuardedReaderFilesystem` |
 | `@jini-ai/platform/http/guarded` | Opt-in strict HTTPS guard and pinned TLS transport for a single authorized send with bounded upload and reads. | `createStrictGuard`, `createStrictPinnedTransport` |
 | `@jini-ai/platform/object-store` | Local filesystem provider for core’s object store | `createLocalFsObjectStoreProvider`, `createLocalFsObjectStore` |
 
