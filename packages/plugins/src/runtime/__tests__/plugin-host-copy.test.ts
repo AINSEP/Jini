@@ -136,6 +136,14 @@ test("the install messages keep the OFF wording and the retry hint", () => {
   assert.equal(messages.retryInstallHint, " Call plugins_install again to install what is there now.");
 });
 
+test("an install that stays off names the host's own enable tool, and only then", () => {
+  const messages = createPluginInstallMessages({ copy: { ...copy, pluginSetEnabledToolName: "acme_toggle_plugin" } });
+  assert.equal(messages.installedNote({ name: "Pea", version: "1.2.3", enabled: false }),
+    "Installed Pea 1.2.3. It is OFF in this workspace. Call acme_toggle_plugin to turn it on.");
+  assert.equal(messages.installedNote({ name: "Pea", version: "1.2.3", enabled: true }),
+    "Installed Pea 1.2.3. It is ON in this workspace.");
+});
+
 test("the shared tool-id tables name exactly the tools the management and source catalogs declare", () => {
   assert.deepEqual(createPluginAgentToolCatalog({ copy }).map((tool) => tool.name), Object.values(pluginManagementToolIds));
   assert.deepEqual(createPluginSourceAgentToolCatalog({ copy }).map((tool) => tool.name).sort(), Object.values(pluginSourceToolIds).sort());
