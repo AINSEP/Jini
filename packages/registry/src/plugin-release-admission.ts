@@ -50,10 +50,19 @@ export function admitSignedPluginRelease({
   if (!observation || observation.name !== entry.name || observation.version !== entry.version || observation.sha256 !== sha256) {
     return { admitted: false, reason: 'release-age' };
   }
-  const ageMs = nowMs - observation.firstSeenAtMs;
-  // Reject invalid and future observations even when a host chooses a zero waiting period.
-  if (!Number.isFinite(ageMs) || !Number.isSafeInteger(policy.minimumAgeMs) || policy.minimumAgeMs < 0 || ageMs < policy.minimumAgeMs) {
+  if (!isMatureRelease({ observation, nowMs, minimumAgeMs: policy.minimumAgeMs })) {
+    // Apply the waiting period only after the evidence has been matched to the signed archive.
     return { admitted: false, reason: 'release-age' };
   }
   return { admitted: true, sha256, publisherIdentity: policy.publisherIdentity };
+}
+
+function isMatureRelease({ observation, nowMs, minimumAgeMs }: {
+  observation: PluginReleaseObservation;
+  nowMs: number;
+  minimumAgeMs: number;
+}): boolean {
+  const ageMs = nowMs - observation.firstSeenAtMs;
+  // Reject invalid and future observations even when a host chooses a zero waiting period.
+  return Number.isFinite(ageMs) && Number.isSafeInteger(minimumAgeMs) && minimumAgeMs >= 0 && ageMs >= minimumAgeMs;
 }
