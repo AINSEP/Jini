@@ -297,6 +297,7 @@ export type AdminMediaProviderMarkers = Record<string, unknown>;
  * own doc. `null` on any field means "not set", not "zero"/"empty string". */
 export interface MediaAssetRenderMeta {
   sha256?: string;
+  focalPoint?: MediaFocalPoint | null | undefined;
   width: number | null;
   height: number | null;
   cssClass: string | null;

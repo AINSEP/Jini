@@ -131,6 +131,7 @@ async function buildMediaImageIr(
       height: record.height,
       cssClass: record.cssClass,
       htmlAttributes: record.htmlAttributes,
+      ...(record.focalPoint ? { focalPoint: { ...record.focalPoint } } : {}),
     },
   };
 }

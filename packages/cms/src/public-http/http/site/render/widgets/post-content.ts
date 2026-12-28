@@ -1,4 +1,5 @@
 import type { JsonValue, JsonObject } from "@jini-ai/core/primitives";
+import { readMediaFocalPoint } from "../../../../../media/focal-point.js";
 import type { WidgetDocRendering } from "../doc/doc-render-contract.js";
 import { isObject } from "../../../../../core/value-readers.js";
 import { str } from "../../../../../core/value-readers.js";
@@ -77,7 +78,9 @@ export function readMediaTransformVersions({ value }: { value: JsonValue | undef
  *  Same "malformed entry skipped, missing field degrades to `null`" contract as before. */
 function parseMediaAssetMeta(raw: JsonValue): MediaAssetRenderMeta | null {
   if (!isObject(raw)) return null;
+  const focalPoint = readMediaFocalPoint(raw.focalPoint);
   return {
+    ...(focalPoint ? { focalPoint } : {}),
     width: typeof raw.width === "number" ? raw.width : null,
     height: typeof raw.height === "number" ? raw.height : null,
     cssClass: typeof raw.cssClass === "string" ? raw.cssClass : null,

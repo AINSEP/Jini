@@ -1,6 +1,7 @@
 import type { MarkerAttribute } from "./markers/marker.js";
 import { NO_MARKER_ATTRIBUTES, mediaAltAttrValue, mediaDimensionAttr, resolveEmbedHtmlAttributes, mergeMediaClassAttr, attributeValueHtml, mergeMediaExtraAttributes } from "./media-attributes.js";
 import { escapeHtml } from "@jini-ai/core/text/escape";
+import { readMediaFocalPoint } from "../media/focal-point.js";
 import { readCaptionTrackInput, renderCaptionTrack } from "./caption-track.js";
 
 /** Names {@link renderImageTag} renders itself at a fixed position — kept out of
@@ -15,6 +16,7 @@ export function renderImageTag(props: {
   readonly cssClass: string | null;
   readonly htmlAttributes: string | null;
   readonly markerAttributes?: readonly MarkerAttribute[];
+  readonly focalPoint?: unknown;
   /** Gallery responsive candidate uses the real resolved rendition, without inventing transforms. */
   readonly responsive?: boolean;
 }, _optional: Record<string, never> = {}): string {
@@ -26,7 +28,7 @@ export function renderImageTag(props: {
   // tag already hardcodes a `loading="lazy"` default below — the asset's own value, when present,
   // wins over the default, and a marker's own `loading` attribute (D3: author wins over asset) wins
   // over both, never a silently dropped or duplicated second `loading` attribute.
-  const allExtra = resolveEmbedHtmlAttributes({ raw: props.htmlAttributes });
+  const allExtra = imageAttributes({ raw: props.htmlAttributes, focalPoint: props.focalPoint });
   // `class` is now an allowlisted name (S1, 2026-09-23 widget-attrs plan), same as `style`/`id` — it
   // is folded into the class attribute here rather than left to `mergeMediaExtraAttributes`'s
   // generic tail (which already excludes it via `MEDIA_IMAGE_FIXED_ATTRIBUTE_NAMES`, same reason
@@ -42,6 +44,15 @@ export function renderImageTag(props: {
   // candidate avoids advertising nonexistent widths/transform routes; theme CSS sizes it fluidly.
   const srcset = props.responsive === true ? ` srcset="${escapeHtml({ text: props.src })} 1x"` : "";
   return `<img src="${escapeHtml({ text: props.src })}"${srcset} alt="${altAttr}"${widthAttr}${heightAttr}${classAttr}${extraAttrs} loading="${loadingValue}">`;
+}
+
+function imageAttributes({ raw, focalPoint }: { raw: string | null; focalPoint: unknown }): Record<string, string> {
+  const attributes = resolveEmbedHtmlAttributes({ raw });
+  const point = readMediaFocalPoint(focalPoint);
+  // The standard merge retains explicit author styles over this asset-level default.
+  if (!point) return attributes;
+  const position = `object-position:${(point.x * 100).toFixed(3)}% ${(point.y * 100).toFixed(3)}%`;
+  return { ...attributes, style: `${position};${attributes.style ?? ""}` };
 }
 
 /**
