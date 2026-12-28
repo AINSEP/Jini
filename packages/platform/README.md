@@ -364,7 +364,8 @@ using it. Supply the version probe's literal arguments, deadline, stdout byte
 budget, and an `accepts(version)` predicate. The provider binds subsequent
 invocations to the checked launch configuration and applies a stderr byte
 budget to both buffered and streamed runs. Use `output` and `stderrOutput`
-for streaming, and call `dispose()` to cancel active runs and await cleanup.
+for streaming, and read a failed run's diagnostic tail from its promise.
+Call `dispose()` to cancel active runs and await cleanup.
 
 
 Use `createConfinement` and `runConfined` from `@jini-ai/platform/sandbox` to apply OS isolation and sample memory and files under writable directories. Create job directories under the configured work root and pass their paths in the launch scope. The host controls the executable, installer, staging directories, and sandbox options. Resource watches sample usage and do not enforce hard quotas.

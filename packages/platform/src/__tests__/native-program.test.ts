@@ -48,6 +48,20 @@ test('applies the byte cap to streamed diagnostics and reports unexpected exits'
   await provider.dispose();
 });
 
+test('preserves bounded diagnostics when a streamed run is cancelled', async () => {
+  const provider = await openNativeProgramProvider(options, signal);
+  const cancellation = new AbortController();
+  const reason = new Error('run cancelled');
+  const execution = provider.run({
+    ...request,
+    args: ['-e', 'process.stderr.write("hi"); setInterval(() => {}, 1000)'],
+    stderrOutput: () => cancellation.abort(reason),
+  }, cancellation.signal);
+  await expect(execution).rejects.toBe(reason);
+  expect(execution.stderr).toBe('hi');
+  await provider.dispose();
+});
+
 test('disposal stops active executions and prevents new launches', async () => {
   const provider = await openNativeProgramProvider(options, signal);
   const active = provider.run({ ...request, args: ['-e', 'setInterval(() => {}, 1000)'] }, signal);

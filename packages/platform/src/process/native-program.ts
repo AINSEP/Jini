@@ -14,7 +14,7 @@ export interface NativeProgramProviderOptions {
 }
 
 export interface NativeProgramProvider {
-  run(request: ManagedRequest, signal: AbortSignal): Promise<string>;
+  run(request: ManagedRequest, signal: AbortSignal): ProgramRun;
   /** Abort this provider's active launches and wait for their cleanup. */
   dispose(): Promise<void>;
 }
@@ -30,19 +30,23 @@ export async function openNativeProgramProvider(
   const { command, cwd, maxStderr } = options;
   const env = options.env === undefined ? undefined : Object.freeze({ ...options.env });
 
-  async function execute(request: ManagedRequest, caller: AbortSignal): Promise<string> {
+  function execute(request: ManagedRequest, caller: AbortSignal): ProgramRun {
     const combined = AbortSignal.any([caller, lifetime.signal]);
-    combined.throwIfAborted();
-    const run = launch({
-      // A nonzero exit is a crash unless the caller recognizes an expected refusal.
-      refuses: () => false,
-      ...request, command, signal: combined, maxStderr, env, cwd,
-    });
-    active.add(run);
     try {
-      return await run;
-    } finally {
-      active.delete(run);
+      combined.throwIfAborted();
+      const run = launch({
+        // A nonzero exit is a crash unless the caller recognizes an expected refusal.
+        refuses: () => false,
+        ...request, command, signal: combined, maxStderr, env, cwd,
+      });
+      active.add(run);
+      const settled = () => { active.delete(run); };
+      // Return the original execution so diagnostics remain attached to the caller's promise.
+      void run.then(settled, settled);
+      return run;
+    } catch (error) {
+      // An injected launcher may fail before it can return an execution promise.
+      return Promise.reject(error);
     }
   }
 
