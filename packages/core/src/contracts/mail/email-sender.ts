@@ -31,6 +31,13 @@ export interface EmailSourceDescription extends EmailSourceSummary {
   readonly binding: EmailBinding | null;
   readonly readiness: EmailReadiness;
 }
+/** Admin overview data. Neither submission values nor delivery credentials belong in this view. */
+export interface EmailAutomationSummary extends EmailSourceSummary {
+  readonly configured: boolean;
+  readonly enabled: boolean;
+  readonly readiness: EmailReadiness;
+}
+
 /** Only allowlisted event values and recipients cross this boundary; no stored event row. */
 export interface ResolvedEmailEvent {
   /** Authoritative ISO event time, compared with the binding's latest activation to prevent backfill. */

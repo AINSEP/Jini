@@ -1,3 +1,4 @@
+import { observeMonitoringFailure, type MonitoringSymptomCounter } from "@jini-ai/core/contracts/observability-module";
 import { withoutUndefined } from "@jini-ai/core/records";
 import { type UUID, type JsonObject, type CreatorKind, type Clock as ClockPort, nowIso as clockNowIso } from "@jini-ai/core/primitives";
 import type { PublicPostKind, PostStatus } from "@jini-ai/cms/core";
@@ -70,6 +71,7 @@ export interface PostAuthorAccountPort {
 }
 
 export interface CreatePostDeps {
+  monitoring?: MonitoringSymptomCounter | undefined;
   reservedSegments: ReadonlySet<string>;
   /** The host's title length limit; `MAX_TITLE_LENGTH` (200) when omitted. */
   maxTitleLength?: number | undefined;
@@ -292,7 +294,10 @@ export async function createPost(
   // The record write and its revision-ledger append are one atomic unit (see
   // `PostRepoPort.transaction`'s own doc) — a revision must never be recorded for a save that
   // didn't really land, and a save must never land unaccompanied by its revision.
-  const { id: revisionId, previousId: previousRevisionId } = await persistCreatedPost({ deps, input, post, trashedHolder, now });
+  const { id: revisionId, previousId: previousRevisionId } = await observeMonitoringFailure({
+    counter: deps.monitoring, symptom: "post.save.failed",
+    work: () => persistCreatedPost({ deps, input, post, trashedHolder, now }),
+  });
   return { post, revisionId, previousRevisionId };
 }
 

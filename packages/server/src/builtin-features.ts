@@ -26,6 +26,8 @@ import { definePack, type Principal, type ToolRegistration } from '@jini-ai/core
 import type { BaseUrlGuardPort, ProviderToolTurnPort } from '@jini-ai/core/contracts/agents';
 import type { ProxyProviderRegistration } from '@jini-ai/core/contracts/agents/proxy-provider';
 import {
+  createCodeModeRegistration,
+  type CodeModeOptions,
   createDefaultRunStartHandler,
   createTerminalSessionManager,
   createTerminalToolRegistrations,
@@ -63,6 +65,7 @@ export const LOCAL_DAEMON_PRINCIPAL: Principal = { id: 'local-daemon' };
 
 /** Per-feature configuration, closed over when the catalog is built. */
 export interface BuiltInFeatureOptions {
+  readonly codeMode?: CodeModeOptions;
   readonly remoteRunEvents?: { readonly tokenConfig?: RemoteToolBridgeTokenConfig };
   readonly routines?: RoutineHttpDeps;
   readonly health?: {
@@ -205,6 +208,29 @@ function sqliteReady(connection: Parameters<typeof verifySqliteIntegrity>[0]['db
 /** A feature's dependencies supply its default selection. The activation planner checks the grants. */
 function configuredFeature(options: unknown, feature: JiniFeature): JiniFeature {
   return defineJiniFeature({ ...feature, defaultOn: options !== undefined });
+}
+
+function codeModeFeature(options: CodeModeOptions | undefined): JiniFeature {
+  return configuredFeature(options, {
+    id: 'codeMode', provides: ['tool:delegated'], requires: ['delegatedToolCalls'],
+    compose: () => ({
+      pack: definePack({ name: 'assistant.code', deps: [], services: () => ({}) }, {
+        tools: () => [createCodeModeRegistration(requireOptions(options, 'codeMode', 'featureOptions.codeMode'))],
+      }),
+    }),
+  });
+}
+
+function routinesFeature(options: BuiltInFeatureOptions['routines']): JiniFeature {
+  return configuredFeature(options, {
+    id: 'routines', provides: ['routines:schedule'],
+    compose: (context) => {
+      const deps = requireOptions(options, 'routines', 'featureOptions.routines');
+      return { pack: httpRoutePack({ name: 'jini.routines', context,
+        routes: (context) => routineRoutes({ deps, host: context.routeHost }),
+      }) };
+    },
+  });
 }
 
 /**
@@ -541,15 +567,7 @@ export function createBuiltInFeatures(options: BuiltInFeatureOptions = {}): read
       }),
     }),
   });
-  const routinesFeature = configuredFeature(options.routines, {
-    id: 'routines', provides: ['routines:schedule'],
-    compose: (context) => {
-      const deps = requireOptions(options.routines, 'routines', 'featureOptions.routines');
-      return { pack: httpRoutePack({ name: 'jini.routines', context,
-        routes: (context) => routineRoutes({ deps, host: context.routeHost }),
-      }) };
-    },
-  });
+
 
   return [
     healthFeature,
@@ -562,11 +580,12 @@ export function createBuiltInFeatures(options: BuiltInFeatureOptions = {}): read
     daemonDbFeature,
     toolCatalogFeature,
     delegatedToolCallsFeature,
+    codeModeFeature(options.codeMode),
     connectorsFeature,
     researchFeature,
     remoteRunEventsFeature,
     memoryFeature,
-    routinesFeature,
+    routinesFeature(options.routines),
     mediaFeature,
     frontendSessionsFeature,
     daemonStatusFeature,

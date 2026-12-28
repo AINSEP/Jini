@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createNoopObservabilityPort } from '@jini-ai/core/contracts/observability';
 import { expect, test, vi } from 'vitest';
 import { createPublishJobStore } from '../../../index.js';
 import { startPublishRun, getPublishRunSnapshot, getPublishJobSnapshot } from '../publish-run.js';
@@ -30,12 +31,15 @@ test.each([
 ])('a returned failure is logged with target, duration and $name', async ({ detail, arrange }) => {
   const f = publishFixture();
   arrange(f);
+  const metric = vi.fn();
+  const deps = { ...f.deps, observability: { ...createNoopObservabilityPort({}), metric } };
   const nowIso = vi.fn().mockReturnValue('2026-11-25T01:00:02.500Z').mockReturnValueOnce(startedAtIso);
   await new Promise<void>(resolve => {
-    startPublishRun({ deps: f.deps, input: f.input, clock: { nowIso }, historyStore: newHistory() }, { onSettled: () => resolve() });
+    startPublishRun({ deps, input: f.input, clock: { nowIso }, historyStore: newHistory() }, { onSettled: () => resolve() });
   });
   expect(f.warn).toHaveBeenCalledExactlyOnceWith(`[static-publish] publish to host failed after 2500ms: ${detail}`);
   expect(getPublishRunSnapshot(f.deps)).toMatchObject({ status: 'errored', result: { ok: false } });
+  expect(metric).toHaveBeenCalledExactlyOnceWith({ name: 'publish.failed', value: 1 }, { kind: 'counter' });
 });
 
 test('publishing settles a scoped job only after storing the actual remote destination', async () => {

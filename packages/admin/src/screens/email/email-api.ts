@@ -1,6 +1,6 @@
 import type { MailProviderCredentialInput } from "@jini-ai/core/contracts/site/cms-mail";
 import type { MailFeedbackSetupReport } from "@jini-ai/core/contracts/site/platform-mail";
-import type { MailCaptureClearAnswer, MailCaptureClearRequest, MailSuppressionScope } from "@jini-ai/core/contracts/mail";
+import type { EmailAutomationSummary, MailCaptureClearAnswer, MailCaptureClearRequest, MailSuppressionScope } from "@jini-ai/core/contracts/mail";
 import type {
   EmailApi, EmailTemplateDetail, EmailTemplatePreview, EmailTemplateSummary, MailActivityDetail, MailActivityFilter,
   MailActivityPage, MailDnsStatus, MailProviderConfiguration, MailProviderConfigurationReport,
@@ -107,4 +107,11 @@ export function createEmailApi({ authenticatedAdminRequest, workspaceId }: Email
     saveSender: ({ key, value }: { key: "senderEmail" | "senderName"; value: string }) =>
       send<unknown>({ method: "PUT", path: `/workspaces/${workspaceId}/settings/value` }, { body: { namespace: "core.mail", key, scope: "workspace", valueJson: value } }),
   };
+}
+
+/** Bind the automations read separately so hosts can mount the tab with its registry. */
+export function createEmailAutomationsRead({ authenticatedAdminRequest, workspaceId }: EmailApiDeps, _optional: Record<string, never> = {}) {
+  return () => authenticatedAdminRequest<{ automations: readonly EmailAutomationSummary[] }>({
+    method: "GET", path: `/workspaces/${encodeURIComponent(workspaceId)}/system/mail-automations`,
+  });
 }

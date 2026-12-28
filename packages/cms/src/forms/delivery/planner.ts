@@ -3,10 +3,25 @@
  * needs into child outbox jobs, except answers: those remain in the source row and are read on
  * each attempt. Binding and form metadata stay frozen across retries and settings edits.
  */
-import { FORM_DELIVERY_EVENT, type FormDeliveryBinding, type FormDeliveryReferenceJob, type FormDeliveryPlan,
+import type { EmailAddress } from "@jini-ai/core/contracts/mail";
+import type { DomainEvent } from "@jini-ai/core/contracts/events";
+import { FORM_DELIVERY_EVENT, FORM_EMAIL_DELIVERY_EVENT, type FormDeliveryPlanJob, type FrozenFormEmailJob, type FormDeliveryBinding, type FormDeliveryReferenceJob, type FormDeliveryPlan,
   type FormDeliveryPlanPort, type FormDeliverySnapshot } from "./types.js";
 
+export interface FormEmailPreparation {
+  readonly bindingId: string;
+  readonly templateId: string;
+  readonly templateVersion: string;
+  readonly message: NonNullable<FrozenFormEmailJob["message"]>;
+}
+
+export type PrepareFormEmail = (required: {
+  workspaceId: string; formId: string; submissionId: string; submittedAt: string;
+}) => Promise<FormEmailPreparation | null>;
+
 export interface FormDeliveryPlannerDeps {
+  /** Bind only when the same durable outbox also has the email delivery subscriber. */
+  prepareEmail?: PrepareFormEmail;
   plans: FormDeliveryPlanPort;
   bindings(required: { workspaceId: string }): Promise<readonly FormDeliveryBinding[]>;
   /** Null when the submission or its form no longer exists. */
@@ -41,6 +56,31 @@ function selects(binding: FormDeliveryBinding, formId: string): boolean {
   return binding.enabled && (binding.formIds === undefined || binding.formIds.includes(formId));
 }
 
+function copyEmailAddress({ email, name }: EmailAddress): EmailAddress {
+  // Carry only the provider-neutral address fields into the persisted payload.
+  return name === undefined ? { email } : { email, name };
+}
+
+function freezeEmailMessage({ to, from, replyTo, subject, html, text }: FormEmailPreparation["message"]): FormEmailPreparation["message"] {
+  return { to: copyEmailAddress(to), from: copyEmailAddress(from), subject, html, text,
+    ...(replyTo === undefined ? {} : { replyTo: copyEmailAddress(replyTo) }) };
+}
+
+/** Freeze a prepared email in the same transaction as its plan and its destination siblings. */
+async function emailJob({ deps, workspaceId, submissionId, formId, submittedAt, occurredAt }: {
+  deps: FormDeliveryPlannerDeps; workspaceId: string; submissionId: string; formId: string; submittedAt: string; occurredAt: string;
+}): Promise<DomainEvent<FrozenFormEmailJob> | null> {
+  const prepared = await deps.prepareEmail?.({ workspaceId, submissionId, formId, submittedAt });
+  // An empty preparation marks the submission planned without backfilling disabled bindings.
+  if (!prepared) return null;
+  const { bindingId, templateId, templateVersion, message } = prepared;
+  return { id: deps.newId(), name: FORM_EMAIL_DELIVERY_EVENT, workspaceId, aggregateId: submissionId, occurredAt,
+    payload: { binding: { bindingId, adapterId: "email" }, submissionRef: { submissionId, formId },
+      idempotencyKey: `forms:email:${JSON.stringify([submissionId, bindingId])}`, templateId, templateVersion,
+      message: freezeEmailMessage(message),
+    } };
+}
+
 /**
  * Returns the submission's delivery plan, building and storing it on first call only. An empty
  * selection still records a plan, so bindings added later never backfill old submissions.
@@ -56,16 +96,20 @@ export function planFormDeliveries(
   const { deps, workspaceId, submissionId, formId } = required;
   const build = async (): Promise<FormDeliveryPlan> => {
     const selected = (await deps.bindings({ workspaceId })).filter(binding => selects(binding, formId));
-    if (selected.length === 0) return { workspaceId, submissionId, formId, jobs: [] };
+    // Keep empty plans stable even if a later configuration enables delivery.
+    if (selected.length === 0 && !deps.prepareEmail) return { workspaceId, submissionId, formId, jobs: [] };
     const source = await deps.snapshot({ workspaceId, submissionId, formId });
     if (!source) return sourceGone({ workspaceId, submissionId, formId, optional });
     // Select only form metadata; whole host rows must never widen the persisted payload.
     const form = { slug: source.form.slug, fields: source.form.fields };
     const occurredAt = deps.nowIso();
-    const jobs = selected.map(binding => ({
+    const jobs: DomainEvent<FormDeliveryPlanJob>[] = selected.map(binding => ({
       id: deps.newId(), name: FORM_DELIVERY_EVENT, workspaceId, aggregateId: submissionId, occurredAt,
       payload: { binding, form, submissionRef: { submissionId, formId }, idempotencyKey: JSON.stringify([submissionId, binding.bindingId]) } satisfies FormDeliveryReferenceJob,
     }));
+    const email = await emailJob({ deps, workspaceId, submissionId, formId, occurredAt, submittedAt: source.submission.submittedAt });
+    // A source with no enabled email binding still keeps its existing destination jobs.
+    if (email) jobs.push(email);
     return { workspaceId, submissionId, formId, jobs };
   };
   return deps.plans.once({ workspaceId, submissionId, build });

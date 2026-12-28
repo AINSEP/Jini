@@ -6,7 +6,8 @@
  */
 import { defineExecutablePluginContribution, type LoadedPluginContribution, type PluginContributionDefinition } from '../contribution-loader.js';
 import type { AgentPluginToolCapabilities } from './capabilities.js';
-import { parseAgentPluginToolsFile, type AgentPluginToolDescriptor } from './manifest.js';
+import { isSandboxedToolPath, parseAgentPluginToolsFile, type AgentPluginToolDescriptor } from './manifest.js';
+import { loadSandboxedReadTool } from './sandboxed-tool.js';
 
 /** What a tool module's default export must be. `input` has already passed the declared schema. */
 export interface AgentPluginToolModule {
@@ -44,7 +45,12 @@ export function defineAgentPluginToolContribution(
     parse: parseAgentPluginToolsFile, modulePath: ({ descriptor }) => descriptor.module, validate: validateToolModule,
     refusal: ({ plugin, descriptor, reason }) => `agent tool '${descriptor.name}' from '${plugin.pluginId}' was not loaded: ${reason}`,
   });
-  return { ...definition, fallback: { filename: 'plugin.json', parse: parseInlineTools } };
+  return {
+    ...definition,
+    fallback: { filename: 'plugin.json', parse: parseInlineTools },
+    // Sandboxed code enters as bounded text and never through the host module importer.
+    load: args => isSandboxedToolPath(args.descriptor.module) ? loadSandboxedReadTool(args) : definition.load(args),
+  };
 }
 
 function parseInlineTools({ raw }: { readonly raw: string }): ReturnType<typeof parseAgentPluginToolsFile> {

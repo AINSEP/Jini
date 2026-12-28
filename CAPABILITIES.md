@@ -859,7 +859,7 @@ After `runProgram` rejects, read the bounded stderr from `stderr` on the origina
 |`screens/dashboard`|`Dashboard` `dashboard-i18n` `dashboard-view.types` `dashboard.css` `hooks/dashboard-port.hooks` `hooks/fake-dashboard-port` `hooks/use-dashboard.hooks` `rules`|
 |`screens/database`|`Database` `Database.hooks` `api/database-api` `database-i18n` `rules`|
 |`screens/database/hooks`|`migrate-forward-section-port.hooks` `schema-state-section-port.hooks` `timeline-section-port.hooks` `use-migrate-forward-section.hooks` `use-schema-state-section.hooks` `use-timeline-section.hooks`|
-|`screens/email`|`Email.hooks` `EmailActivityTab` `EmailOverviewTab` `EmailParts` `EmailProviderTab.hooks` `EmailSegments` `EmailSenderTab` `EmailTemplateEditor` `EmailTemplateEditor.hooks` `EmailTemplatesTab` `api/mail-status-api`|
+|`screens/email`|`Email.hooks` `EmailActivityTab` `EmailAutomationsTab` `EmailOverviewTab` `EmailParts` `EmailProviderTab.hooks` `EmailSegments` `EmailSenderTab` `EmailTemplateEditor` `EmailTemplateEditor.hooks` `EmailTemplatesTab` `api/mail-status-api`|
 |`screens/email`|`api/mail-status-api.types` `email-api` `email-api.types` `email-i18n` `email.css`|
 |`screens/email/hooks`|`email-load.hooks` `use-email-activity.hooks` `use-email-overview.hooks` `use-email-provider.hooks` `use-email-sender.hooks` `use-email-template-editor.hooks` `use-email-template-view.hooks`|
 |`screens/email/hooks`|`use-email-templates.hooks` `use-email.hooks`|
@@ -1332,6 +1332,7 @@ Bind `createCustomViews` to a `CustomViewStore` for revision-checked writes. Ass
 | Entry point | What it does | Key exports |
 |---|---|---|
 | `@jini-ai/sandbox/node-worker` | Bounded per-call worker execution with entry paths, codecs, clocks and resource budgets; shared capacity that refuses or queues. | `runInWorkerSandbox`, `renderInWorkerSandbox`, `createNodeWorkerFactory`, `createWorkerCapacity`, `createQueuedWorkerCapacity` |
+| `@jini-ai/sandbox/tool-script` | Execute bounded JavaScript tool scripts through a JSON message broker. | `runToolScript`, `ToolScriptError` |
 
 | Prefix | Subpaths |
 |---|---|

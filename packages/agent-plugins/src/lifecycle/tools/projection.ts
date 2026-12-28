@@ -21,6 +21,7 @@ import { openCapabilitySession, openCredentialScan, REVOKED_MESSAGE, runInCapabi
   type IssuedTokenMemories, type IssuedTokenMemory } from './capabilities.js';
 import type { LoadedAgentPluginTool } from './definition.js';
 import type { AgentPluginToolEffect } from './manifest.js';
+import { sameToolImplementation } from './sandboxed-tool.js';
 
 /** What one call receives from the plugin tool contract. Structural: the host owns that contract. */
 export interface AgentPluginToolInvocation {
@@ -175,7 +176,7 @@ function callConnections(checked: Readonly<Record<string, unknown>>): readonly s
 function sameTools(previous: ProjectedPlugin | undefined, next: readonly AdmittedTool[], additional: readonly AgentPluginAdditionalTool[]): previous is ProjectedPlugin {
   if (!previous || previous.tools.length !== next.length || previous.additional.length !== additional.length
     || !previous.additional.every((tool, index) => tool === additional[index])) return false;
-  return previous.tools.every((tool, index) => tool.loaded.module === next[index]!.loaded.module
+  return previous.tools.every((tool, index) => sameToolImplementation(tool.loaded.module, next[index]!.loaded.module)
     && projectedDeclaration(tool) === projectedDeclaration(next[index]!));
 }
 

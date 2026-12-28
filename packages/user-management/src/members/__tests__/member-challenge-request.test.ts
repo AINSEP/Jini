@@ -30,7 +30,7 @@ function harness(overrides: { delivering?: boolean; transport?: MembersMailTrans
     },
     renderEmailForSend: ({ html, values }) => {
       renderCalls.push({ html, values });
-      return { subject: "Your sign-in link", html: `<p>${values.link}</p>`, text: `${values.link} ${values.code}` };
+      return { subject: "Your sign-in link", html: `<p>${(values.sign_in_link ?? values.reset_link)}</p>`, text: `${(values.sign_in_link ?? values.reset_link)} ${values.code}` };
     },
   };
   const deps: MembersWriteServiceDeps = {

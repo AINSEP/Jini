@@ -170,3 +170,4 @@ export * from './run-tool-consent.js';
 export * from './legacy-data-migration.js';
 
 export * from './delegated-result-correlation.js';
+export { createCodeModeRegistration, type CodeModeOptions } from './code-mode.js';

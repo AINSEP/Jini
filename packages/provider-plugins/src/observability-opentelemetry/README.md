@@ -50,3 +50,9 @@ observability. Missing permission denies export while preserving local admission
 boolean using `observabilityExportAllowed` from `@jini-ai/observability`; runtime
 eligibility remains separate from configuration and consent. Rebuild this standalone artifact
 when its provider implementation changes; installed bundles do not read workspace sources.
+
+Hosts may explicitly send selected, redacted log records with the exporter's
+`exportLogs` method. The Prometheus adapters translate host-owned alert rules and
+uptime checks into alert-rule and Blackbox Exporter scrape data. The host applies
+those definitions, resolves the counter name used by its collector, and admits
+public HTTPS uptime targets before adding them to the prober.

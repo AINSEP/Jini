@@ -266,7 +266,7 @@ it("reports only the newest processed feedback for the selected provider and wor
 
 it.each([
   ["members:signin:1", "sign_in"], ["newsletter:confirm-email:1", "newsletter_confirmation"],
-  ["newsletter:1", "newsletter"], ["forms:notify:1", "form_notification"], ["mail:test:1", "test"],
+  ["newsletter:1", "newsletter"], ["forms:notify:1", "form_notification"], ["forms:email:1", "form_notification"], ["mail:test:1", "test"],
   ["before:members:signin:1", "unknown"],
 ])("classifies activity key %s as %s", (idempotencyKey, expected) => {
   expect(mailActivityUse({ idempotencyKey })).toBe(expected);

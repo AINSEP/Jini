@@ -174,3 +174,13 @@ re-syncing for another plugin never interrupts its calls.
 A second provider needs no change here: it ships its own contribution file and modules, uses its own
 `connectionRef` values, and receives the same capability ports. Provider-specific endpoints, scopes
 and parsing stay in the plugin.
+
+## Sandboxed read tools
+
+Use a `.tool.js` file in a read tool's `module` field. Write a JavaScript generator body that reads
+its validated arguments from `input` and returns a JSON value. The only brokered call is
+`yield ['state.get', { key }]`, which reads state for the calling plugin and workspace. The host
+creates a fresh WebAssembly runtime for each call. It bounds guest compute, memory and messages.
+The existing package activation and digest checks apply before the host reads the script.
+
+Existing bundled `.mjs` modules still use the host's trusted module loader.
