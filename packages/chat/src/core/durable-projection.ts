@@ -93,6 +93,11 @@ function savedFailureRecord(events: ChatMessage['events']) {
   return evidence?.kind === 'status' ? fromThrown({ error: evidence.failure }) : null;
 }
 
+function savedWorkFailureNotice(events: ChatMessage['events']): string | undefined {
+  const notice = lastTerminalNotice(events);
+  return notice?.kind === 'status' && notice.code === 'run_terminal_work_saved' ? notice.label : undefined;
+}
+
 function savedFailureReason(events: ChatMessage['events']): string | null {
   const failure = savedFailureRecord(events);
   return failure ? (visibleFailureLine({ failure }) ?? null) : null;
@@ -140,10 +145,11 @@ export function terminalFailureParts({ message }: { message: ChatMessage }, _opt
     const exit = message.runStatus === 'failed' ? savedProcessExit(lastTerminalNotice(message.events)) : null;
     return exit ? { reason: null, code: '', details: exit.details } : null;
   }
-  const reason = visibleFailureLine({ failure });
+  const saved = savedWorkFailureNotice(message.events);
+  const reason = saved ?? visibleFailureLine({ failure });
   return {
     reason: reason && !message.content.includes(reason) ? reason : null,
-    code: /^(?:AGENT_EXIT_|AGENT_SIGNAL_|RUN_INTERRUPTED$)/.test(failure.code) ? '' : failure.code,
+    code: saved || /^(?:AGENT_EXIT_|AGENT_SIGNAL_|RUN_INTERRUPTED$)/.test(failure.code) ? '' : failure.code,
     details: failureReason({ failure }),
   };
 }
@@ -191,7 +197,7 @@ export function savedWorkBeforeTerminal({ message }: { message: ChatMessage }, _
 }
 
 function failedRunNotice(events: ChatMessage['events']): string {
-  const reason = savedFailureReason(events);
+  const reason = savedWorkFailureNotice(events) ?? savedFailureReason(events);
   if (reason) return reason;
   const notice = lastTerminalNotice(events);
   return notice?.kind === 'status' ? legacyFailureText(notice) : 'This turn failed.';

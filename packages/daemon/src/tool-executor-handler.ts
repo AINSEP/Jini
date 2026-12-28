@@ -152,6 +152,16 @@ export function createExecutionNestedInvoker(
   return nestedInvoker;
 }
 
+/** Only a registered durable writer can attach proof, and model output cannot set the flag. */
+function durableChangeReporter(descriptor: ToolDescriptor) {
+  let committed = false;
+  const writes = descriptor.sideEffects === 'mutates-durable-state' || descriptor.sideEffects === 'deletes-durable-state';
+  return {
+    context: writes ? { noteDurableChange: () => { committed = true; } } : {},
+    attach: (result: ToolExecutionResult): ToolExecutionResult => committed ? { ...result, workSaved: true } : result,
+  };
+}
+
 export function createExecutionRunHandler({ wantsGuidance, prepareGuidanceSafely, terminal, approvalRefusal, approvalStateChange, appendEvent, nestedInvoker, settleOutput, failureResult }: { wantsGuidance: ReturnType<typeof createExecutionWantsGuidance>; prepareGuidanceSafely: ReturnType<typeof createExecutionPrepareGuidanceSafely>; terminal: ReturnType<typeof createExecutionTerminal>; approvalRefusal: ReturnType<typeof createExecutionApprovalRefusal>; approvalStateChange: ReturnType<typeof createExecutionApprovalStateChange>; appendEvent: ReturnType<typeof createExecutionAppendEvent>; nestedInvoker: ReturnType<typeof createExecutionNestedInvoker>; settleOutput: ReturnType<typeof createExecutionSettleOutput>; failureResult: ReturnType<typeof createExecutionFailureResult> }) {
   /**
    * Prepares guidance, arms the timeout and runs the handler. Runs synchronously up to the handler
@@ -186,13 +196,14 @@ export function createExecutionRunHandler({ wantsGuidance, prepareGuidanceSafely
     let settled = false;
     let abandon!: () => void;
     const abandoned = new Promise<void>(resolve => { abandon = () => resolve(); });
+    const change = durableChangeReporter(descriptor);
     appendEvent(executionId, 'started');
     try {
       // `emitSurface` is spread in only when the transport supplied one, so a handler can test
       // `options.emitSurface` and get a truthful answer about whether a surface it emits would actually
       // reach anybody. An always-present no-op would read as "yes" and let a handler park forever.
       const work = handler({
-        executionId, ...(call.assistantApproval && { assistantApproval: call.assistantApproval }), ...(operationId === undefined ? {} : { operationId }),
+        ...change.context, executionId, ...(call.assistantApproval && { assistantApproval: call.assistantApproval }), ...(operationId === undefined ? {} : { operationId }),
         principal,
         run,
         input,
@@ -213,10 +224,10 @@ export function createExecutionRunHandler({ wantsGuidance, prepareGuidanceSafely
       });
       const rawOutput = await Promise.race([work, abandoned]);
       if (timeout.approvalTimedOut()) return terminal({ executionId, status: 'timed-out', approvalTimedOut: true });
-      return settleOutput({ executionId, rawOutput, descriptor, timedOut: timeout.timedOut(), aborted: controller.signal.aborted }, { guidance, normalizationNotes });
+      return change.attach(settleOutput({ executionId, rawOutput, descriptor, timedOut: timeout.timedOut(), aborted: controller.signal.aborted }, { guidance, normalizationNotes }));
     } catch (err) {
       if (timeout.approvalTimedOut()) return terminal({ executionId, status: 'timed-out', approvalTimedOut: true });
-      return failureResult({ executionId, err, timedOut: timeout.timedOut(), aborted: controller.signal.aborted, abortReason: controller.signal.reason }, { normalizationNotes, guidance });
+      return change.attach(failureResult({ executionId, err, timedOut: timeout.timedOut(), aborted: controller.signal.aborted, abortReason: controller.signal.reason }, { normalizationNotes, guidance }));
     } finally {
       settled = true;
       timeout.stop();

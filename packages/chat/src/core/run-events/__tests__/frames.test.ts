@@ -72,6 +72,15 @@ describe('terminal readers', () => {
     expect(readTerminalOutcome({ raw: end({ status: 'canceled', code: '1', signal: 2, resumable: 'yes' }) }))
       .toEqual({ status: 'canceled', code: 'none', signal: 'none', resumable: 'no' });
   });
+  it('reports saved changes and a failed reply as distinct outcomes', () => {
+    const raw = end({ status: 'failed', code: 9, workSaved: true, failure: { code: 'AGENT_EXIT_9' } });
+    expect(terminalOutcomeNotice({ raw, notices })).toMatchObject({
+      kind: 'status', code: 'run_terminal_work_saved', label: 'Changes were saved, but the reply could not finish.',
+      failure: { code: 'AGENT_EXIT_9' },
+    });
+    expect(terminalFailureError({ raw })?.message).toBe('Changes were saved, but the reply could not finish.');
+  });
+
   it('terminalOutcomeNotice uses the canceled label', () => {
     expect(terminalOutcomeNotice({ raw: end({ status: 'canceled', code: 0 }), notices }))
       .toEqual({ kind: 'status', label: 'Run canceled', detail: 'exit code 0, signal none, resumable no' });

@@ -73,6 +73,8 @@ export interface RunEndPayload {
   code: number | null;
   signal?: string | null;
   status?: 'succeeded' | 'failed' | 'canceled';
+  /** The reply failed after a tool explicitly reported a durable commit. */
+  workSaved?: true;
   /** True when a `failed` run can be recovered by resuming the underlying agent-CLI session instead of starting a new run. */
   resumable?: boolean;
   /**
@@ -151,6 +153,8 @@ export type RunAgentPayload =
    */
   | {
       type: 'tool_result'; toolUseId: string; content: string; isError?: boolean; media?: unknown;
+      /** Trusted acknowledgment of a durable write by the canonical tool bridge. */
+      workSaved?: true;
       /** A validated wrapper or command-input refusal. Omitted for unrelated failures. */
       failureStage?: ToolInputFailureStage;
       /** What a failed call's source says went wrong: a thrown error or a structured error field.

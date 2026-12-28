@@ -124,6 +124,7 @@ function processExitSpan(event: Extract<RunProtocolEvent, { kind: 'end' }>): Fin
     attributes: {
       ...(code !== null && Number.isSafeInteger(code) ? { 'process.exit_code': code } : {}),
       ...(signal === null ? {} : { 'process.exit_signal': signal }),
+      ...(event.payload.workSaved ? { 'run.work_saved': 1 } : {}),
     },
   };
 }
