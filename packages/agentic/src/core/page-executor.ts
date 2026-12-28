@@ -31,6 +31,7 @@ import {
 import { PAGE_CAPABILITIES } from './page-capabilities.js';
 import { executePageInteraction, requireHandle } from './page-interactions.js';
 import { executeTargetInteraction } from './page-target-interactions.js';
+import { queryPageElements } from './page-query.js';
 import { capturePageImage } from './page-screenshot.js';
 import type { PageNavigationInput, PageNavigationResult, PageScreenshotPorts, PageSelectionAcknowledgement } from '@jini-ai/core/contracts/site/agentic-dom';
 import type { PageDriver, PageInteractionMethod, PageSummary } from './page-driver.js';
@@ -279,6 +280,7 @@ type PageExecutionOptions = PageScreenshotPorts & { signal?: AbortSignal };
 export async function executePageCapability({ driver, capabilityId, input }: { driver: PageDriver; capabilityId: string; input: Record<string, unknown> }, options: PageExecutionOptions = {}
 ): Promise<unknown> {
   const capability = validatePageCapability({ capabilityId, input });
+  if (capability.driverMethod === 'queryElements') return queryPageElements({ driver, input }, options);
   if (capability.driverMethod === 'captureScreenshot') return capturePageImage({ driver, input }, options);
   if (capability.driverMethod) return executeOptionalPageCapability({ driver, capabilityId, method: capability.driverMethod, input }, options);
   if (options.signal) driver = cancellablePageDriver({ driver, signal: options.signal });

@@ -129,6 +129,7 @@ export const shippedToolIds: readonly string[] = [
   'page.hover',
   'page.navigate',
   'page.press_key',
+  'page.query',
   'page.read_text',
   'page.screenshot',
   'page.scroll',

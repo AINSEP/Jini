@@ -549,7 +549,7 @@ function publishedElements(
 function createDomReadOperations(
   { root, pages, pageOf, report }: DomPageDriverRequired & { pageOf: (element: Element) => string | undefined; report: Pick<Logger, 'warn'> | undefined },
   { findAll, find, controlOf, publicationFilter }: ReturnType<typeof createDomElementResolver>,
-): Pick<PageDriver, 'findElements' | 'listPages' | 'describeField' | 'describeState' | 'waitFor'> {
+): Pick<PageDriver, 'findElements' | 'listPages' | 'describeField' | 'describeState' | 'waitFor' | 'queryElements'> {
   const nodes = (): Element[] => publishedElements({ root, findAll, publicationFilter });
   const elements = (): AgentElementDescriptor[] => nodes()
     .map((element) => describe(element, pageOf(element), publicationFilter ? publishedText({ element }) : undefined))
@@ -567,6 +567,18 @@ function createDomReadOperations(
         if (query === undefined) return true;
         return element.handle.toLowerCase().includes(query)
           || element.label.toLowerCase().includes(query);
+      });
+    },
+
+    async queryElements(query) {
+      // Use the same publication scope as discovery. Public text excludes form values
+      // and private descendants, even on the trusted renderer.
+      return nodes().flatMap(element => {
+        const text = publishedText({ element });
+        const descriptor = describe(element, pageOf(element), text);
+        const matches = 'selector' in query ? element.matches(query.selector)
+          : [text, descriptor.label].some(value => value.toLowerCase().includes(query.text));
+        return matches ? [descriptor] : [];
       });
     },
 
