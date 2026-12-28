@@ -93,6 +93,11 @@ function savedFailureRecord(events: ChatMessage['events']) {
   return evidence?.kind === 'status' ? fromThrown({ error: evidence.failure }) : null;
 }
 
+function savedWorkFailureNotice(events: ChatMessage['events']): string | undefined {
+  const notice = lastTerminalNotice(events);
+  return notice?.kind === 'status' && notice.code === 'run_terminal_work_saved' ? notice.label : undefined;
+}
+
 function savedFailureReason(events: ChatMessage['events']): string | null {
   const failure = savedFailureRecord(events);
   return failure ? (visibleFailureLine({ failure }) ?? null) : null;
@@ -132,6 +137,11 @@ function visibleFailureLine({ failure }: { failure: SavedFailure }): string | un
   return line && line.length > VISIBLE_REASON_LIMIT ? `${line.slice(0, VISIBLE_REASON_LIMIT)}…` : line;
 }
 
+/** Known terminal outcomes already have actionable copy; keep their codes in the diagnostics. */
+function visibleFailureCode(failure: SavedFailure, saved: string | undefined): string {
+  return saved || /^(?:AGENT_EXIT_|AGENT_SIGNAL_|RUN_INTERRUPTED$)/.test(failure.code) ? '' : failure.code;
+}
+
 /** A recorded failure split for display. `reason` is null when there is no message of its own or the
  * reply already says it; `details` is the whole diagnostic, for copying. */
 export function terminalFailureParts({ message }: { message: ChatMessage }, _optional = {}): { reason: string | null; code: string; details: string } | null {
@@ -140,10 +150,11 @@ export function terminalFailureParts({ message }: { message: ChatMessage }, _opt
     const exit = message.runStatus === 'failed' ? savedProcessExit(lastTerminalNotice(message.events)) : null;
     return exit ? { reason: null, code: '', details: exit.details } : null;
   }
-  const reason = visibleFailureLine({ failure });
+  const saved = savedWorkFailureNotice(message.events);
+  const reason = saved ?? visibleFailureLine({ failure });
   return {
     reason: reason && !message.content.includes(reason) ? reason : null,
-    code: /^(?:AGENT_EXIT_|AGENT_SIGNAL_|RUN_INTERRUPTED$)/.test(failure.code) ? '' : failure.code,
+    code: visibleFailureCode(failure, saved),
     details: failureReason({ failure }),
   };
 }
@@ -191,7 +202,7 @@ export function savedWorkBeforeTerminal({ message }: { message: ChatMessage }, _
 }
 
 function failedRunNotice(events: ChatMessage['events']): string {
-  const reason = savedFailureReason(events);
+  const reason = savedWorkFailureNotice(events) ?? savedFailureReason(events);
   if (reason) return reason;
   const notice = lastTerminalNotice(events);
   return notice?.kind === 'status' ? legacyFailureText(notice) : 'This turn failed.';

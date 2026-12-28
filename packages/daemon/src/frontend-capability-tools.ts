@@ -29,6 +29,7 @@ import { frontendCallIds } from './frontend-call-ids.js';
  */
 import { ToolInputError, type ToolExecutionOptions, type ToolHandler, type ToolPolicy, type ToolRegistration } from '@jini-ai/core';
 import { isNonArrayRecord } from '@jini-ai/core/records';
+import { toolMetadata } from '@jini-ai/core/tool-metadata/frontend-control';
 import { requireInputRecord } from '@jini-ai/core/registration-kit';
 import type { JsonValue } from '@jini-ai/protocol';
 import { nestedToolFailureEvidence } from './tool-executor-handler.js';
@@ -105,6 +106,9 @@ export interface CreateFrontendCapabilityRegistrationsOptions {
   readonly maxOutputBytes?: number;
   /** @default DEFAULT_FRONTEND_CAPABILITY_TIMEOUT_MS */
   readonly timeoutMs?: number;
+  /** Opt in to a confirmation card before a relayed tool changes the agent, model, or reasoning for the
+   * next message. Defaults to false; a capability that declares `requiresConfirmation` is still gated. */
+  readonly requireAgentSelectionConfirmation?: boolean;
   /** Most steps one `page.batch` call may carry. Unrestricted by default. */
   readonly maxBatchSteps?: number;
 }
@@ -241,6 +245,18 @@ Keywords: batch page actions, run browser steps, automate form sequence. Example
   };
 }
 
+/** An explicitly protected capability always keeps its gate. The host setting can only add one to
+ * agent selection, which otherwise runs without a card. */
+function capabilityConfirmation(capability: FrontendCapabilitySpec, requireAgentSelectionConfirmation: boolean) {
+  if (capability.id === 'chat.select_agent') {
+    return {
+      requiresConfirmation: capability.requiresConfirmation === true || requireAgentSelectionConfirmation,
+      metadata: toolMetadata['chat.select_agent'],
+    };
+  }
+  return capability.requiresConfirmation === undefined ? {} : { requiresConfirmation: capability.requiresConfirmation };
+}
+
 /**
  * Builds one `ToolRegistration` per capability, each routing through `registry.invoke` on the
  * calling run's bound surface. Adds one server-side batch coordinator when page tools are present.
@@ -253,7 +269,7 @@ Keywords: batch page actions, run browser steps, automate form sequence. Example
  *
  * @complexity O(n) in `capabilities`; each handler is O(1) plus the round trip to the surface.
  */
-export function createFrontendCapabilityRegistrations(requiredArgs: Pick<CreateFrontendCapabilityRegistrationsOptions, "registry" | "capabilities">, optionalArgs: Pick<CreateFrontendCapabilityRegistrationsOptions, "policy" | "timeoutMs" | "maxOutputBytes" | "maxBatchSteps"> = {}
+export function createFrontendCapabilityRegistrations(requiredArgs: Pick<CreateFrontendCapabilityRegistrationsOptions, "registry" | "capabilities">, optionalArgs: Pick<CreateFrontendCapabilityRegistrationsOptions, "policy" | "timeoutMs" | "maxOutputBytes" | "maxBatchSteps" | "requireAgentSelectionConfirmation"> = {}
 ): readonly ToolRegistration[] {
   const options: CreateFrontendCapabilityRegistrationsOptions = { ...requiredArgs, ...optionalArgs };
   const {
@@ -263,6 +279,7 @@ export function createFrontendCapabilityRegistrations(requiredArgs: Pick<CreateF
     maxOutputBytes,
     timeoutMs = DEFAULT_FRONTEND_CAPABILITY_TIMEOUT_MS,
     maxBatchSteps,
+    requireAgentSelectionConfirmation = false,
   } = options;
 
   const registrations = capabilities.map<ToolRegistration>((capability) => ({
@@ -270,9 +287,7 @@ export function createFrontendCapabilityRegistrations(requiredArgs: Pick<CreateF
       id: capability.id,
       description: capability.description,
       timeoutMs,
-      ...(capability.requiresConfirmation !== undefined
-        ? { requiresConfirmation: capability.requiresConfirmation }
-        : {}),
+      ...capabilityConfirmation(capability, requireAgentSelectionConfirmation),
       // Absent rather than `undefined`: a descriptor that *has* an `inputSchema` key holding
       // `undefined` is indistinguishable from one describing a schemaless tool once serialized,
       // and a catalog would render "takes no arguments" for a capability that takes several.

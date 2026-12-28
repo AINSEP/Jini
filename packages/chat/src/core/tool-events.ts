@@ -138,12 +138,35 @@ export function foldDelegatedWrapperCalls({ events }: { events: AgentEvent[] | u
       folded.add(event.id);
     });
   }
+  claimForUnanswered({ events, claimed, folded, failedResults });
   if (folded.size === 0) return events;
 
   return events.filter((event) => !(
     (event.kind === 'tool_use' && folded.has(event.id)) ||
     (event.kind === 'tool_result' && folded.has(event.toolUseId))
   ));
+}
+
+/**
+ * Folds the wrappers of an interrupted turn. A run that stopped between the bridge's result and the
+ * CLI's own leaves a wrapper with no outcome, so outcome parity never paired it with a FAILED row and
+ * a reopened chat showed the one failure twice. Runs after the strict passes, so a wrapper that did
+ * answer always claims its row first. Buffered receipts stay strict: they can match anywhere.
+ * @complexity O(n·w·s), as the strict passes.
+ */
+function claimForUnanswered({ events, claimed, folded, failedResults }: {
+  events: AgentEvent[]; claimed: Set<number>; folded: Set<string>; failedResults: ReadonlySet<string>;
+}, _options: Record<string, never> = {}): void {
+  const answered = new Set(events.flatMap(event => event.kind === 'tool_result' ? [event.toolUseId] : []));
+  events.forEach((event, i) => {
+    if (event.kind !== 'tool_use' || folded.has(event.id) || answered.has(event.id)) return;
+    const call = wrapperCall({ event });
+    if (call === undefined || call.buffered) return;
+    const match = findCanonicalRow({ events, wrapper: event, wrapperIndex: i, call, claimed, failedResults }, { anyOutcome: true });
+    if (match === -1) return;
+    claimed.add(match);
+    folded.add(event.id);
+  });
 }
 
 /**
@@ -163,12 +186,13 @@ export function foldDelegatedWrapperCalls({ events }: { events: AgentEvent[] | u
 function findCanonicalRow({ events, wrapper, wrapperIndex, call, claimed, failedResults }: {
   events: AgentEvent[]; wrapper: ToolUseEvent; wrapperIndex: number; call: WrapperCall; claimed: ReadonlySet<number>;
   failedResults: ReadonlySet<string>;
-}, { byName = false }: { byName?: boolean } = {}): number {
+}, { byName = false, anyOutcome = false }: { byName?: boolean; anyOutcome?: boolean } = {}): number {
   const [start, end, closed] = canonicalSearchWindow({ events, wrapper, wrapperIndex, call });
   const match = matchRule({ call, byName, closed });
   if (match === undefined) return -1;
   const inputKey = match.compareInput ? canonicalJson({ value: { input: call.input } }) : undefined;
-  const wrapperFailed = failedResults.has(wrapper.id);
+  // An unanswered wrapper has no outcome for a row to agree with.
+  const wrapperFailed = anyOutcome ? undefined : failedResults.has(wrapper.id);
   for (let j = start; j < end; j += 1) {
     const other = events[j]!;
     if (!claimed.has(j) && isCandidateRow({ other, call, wrapperFailed, failedResults, inputKey })) return j;
@@ -186,13 +210,13 @@ function matchRule({ call, byName, closed }: { call: WrapperCall; byName: boolea
 /** Whether `other` is an unclaimed row's possible canonical twin: a same-name `tool_use` with the same
  * outcome and, when `inputKey` is given, structurally equal input. Pure; O(s) input serialization. */
 function isCandidateRow({ other, call, wrapperFailed, failedResults, inputKey }: {
-  other: AgentEvent; call: WrapperCall; wrapperFailed: boolean; failedResults: ReadonlySet<string>; inputKey: string | undefined;
+  other: AgentEvent; call: WrapperCall; wrapperFailed: boolean | undefined; failedResults: ReadonlySet<string>; inputKey: string | undefined;
 }, _options: Record<string, never> = {}): boolean {
   if (other.kind !== 'tool_use' || other.name !== call.name) return false;
   // Adapter-proposed bare/native matches must be bridge rows, never independent CLI executions.
   if (call.bridgeOnly && other.toolOrigin !== 'bridge') return false;
   // Outcome parity keeps successes from consuming failed rows and duplicating later refusals.
-  if (wrapperFailed !== failedResults.has(other.id)) return false;
+  if (wrapperFailed !== undefined && wrapperFailed !== failedResults.has(other.id)) return false;
   return inputKey === undefined || canonicalJson({ value: { input: other.input } }) === inputKey;
 }
 

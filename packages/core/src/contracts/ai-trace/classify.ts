@@ -6,6 +6,7 @@
  * `execution` — the safe default, since that bucket means "look at the tool".
  */
 import type { AiToolErrorClass, AiToolInputFailureStage } from './types.js';
+import { DELEGATED_GATEWAY } from './delegated-link.js';
 
 const CLASS_PATTERNS: ReadonlyArray<readonly [AiToolErrorClass, RegExp]> = [
   ['denied', /\b(permission denied|denied|not allowed|not permitted|forbidden|unauthori[sz]ed|requires approval|user rejected|rejected by user)\b/i],
@@ -23,7 +24,6 @@ export function classifyToolError({ content }: { content: string }): AiToolError
   return 'execution';
 }
 
-const DELEGATED_GATEWAY = /^(?:mcp__[\w-]+__)?execute_(?:readonly_)?delegated_tool$/u;
 const FAILURE_MARKER = /(?:^|\n)(?:\[tool error\] )?\[jini:(invalid_envelope|invalid_command_arguments)\](?=\s|$)/u;
 
 function asFailureStage(value: unknown): AiToolInputFailureStage | undefined {
