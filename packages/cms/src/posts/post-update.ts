@@ -368,7 +368,7 @@ export async function restorePostDocumentRevision({ deps, input }: {
 
 /** Read the rich-text portion of history without exposing internal snapshot metadata. */
 export async function listPostDocumentRevisions({ repo, workspaceId, id }: {
-  repo: PostRepoPort;
+  repo: Pick<PostRepoPort, "findById" | "listRevisions">;
   workspaceId: UUID;
   id: UUID;
 }) {
