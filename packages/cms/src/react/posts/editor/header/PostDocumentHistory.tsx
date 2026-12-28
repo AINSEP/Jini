@@ -1,6 +1,9 @@
+import { createConsoleLogger } from "@jini-ai/core/primitives";
 import { useId, useState } from "react";
 import type { Translate } from "@jini-ai/core/text";
 import { extractPostPlainText } from "../../../../posts/search.js";
+
+const logger = createConsoleLogger({ prefix: "[post-history]" });
 
 export interface PostDocumentSnapshot {
   title: string;
@@ -37,7 +40,8 @@ export function PostDocumentHistory({ current, revisions, onRestore, confirmRest
     try {
       await onRestore({ revisionId: selected.id, expectedVersion: current.version });
       setSelectedId("");
-    } catch {
+    } catch (error) {
+      logger.warn({ message: "Could not restore the selected revision." }, { error });
       setError(true);
     } finally {
       setSaving(false);

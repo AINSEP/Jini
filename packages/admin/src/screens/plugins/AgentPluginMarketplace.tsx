@@ -1,6 +1,9 @@
+import { createConsoleLogger } from "@jini-ai/core/primitives";
 import { useEffect, useRef, useState } from "react";
 import type { AgentPluginInstallPort } from "../integrations/agent-plugin-ports.js";
 import type { AgentPluginsController } from "./AgentPlugins.js";
+
+const logger = createConsoleLogger({ prefix: "[plugin-marketplace]" });
 
 export interface MarketplaceListing {
   readonly publisherIdentity: string;
@@ -60,7 +63,8 @@ function useMarketplaceInstall({ port, installer, onInstalled }: MarketplaceProp
       const result = await installMarketplaceListing({ listing, port, installer });
       if (result.agentPlugin) onInstalled(result.agentPlugin);
       setFeedback("installed");
-    } catch {
+    } catch (error) {
+      logger.warn({ message: "Could not install the marketplace plugin." }, { error });
       setFeedback("error");
     } finally {
       pending.current = false;
