@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { canvasRootId, canvasParent, type CanvasDocument, type CanvasEdit } from './core/index.js';
 import { canvasChildSlot } from './core/child-slots.js';
-import { NodeControls, Palette, ParentControl, selectionOrder } from './editor-controls.js';
+import { CanvasNodeControls, Palette, CanvasParentControl, selectionOrder } from './editor-controls.js';
 import { CanvasNodeSettings } from './node-settings.js';
 import type { CanvasEditorPorts, CanvasPaletteItem, CanvasSettingsProps } from './ports.js';
 import { useCanvasPage } from './use-canvas-page.js';
@@ -70,8 +70,9 @@ function EditorBody(props: EditorProps): ReactNode {
         {ordered.map(({ node: item, depth }) =>
           <option key={item.id} value={item.id}>{'— '.repeat(depth)}{item.label ?? item.id} ({item.component})</option>)}
       </select></label>
-      <ParentControl document={document} node={node} apply={apply} catalog={ports.catalog} t={t} />
-      <NodeControls document={document} node={node} apply={apply} select={select} settings={() => setSettings(true)} t={t} />
+      <CanvasParentControl document={document} node={node} apply={apply} catalog={ports.catalog} translate={t} />
+      <CanvasNodeControls document={document} node={node} apply={apply} onSelect={select}
+        onSettings={() => setSettings(true)} translate={t} />
       {settings && <Settings key={node.id} ports={ports} settings={{ document, node, apply, close }} />}
     </fieldset>
     <SaveControls {...props} />
