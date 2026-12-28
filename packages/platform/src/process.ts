@@ -14,7 +14,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { windowsPowerShell } from "./windows-system-tools.js";
 
 import type { CommandInvocationRequest } from "@jini-ai/core/contracts/runtime/command";
-import type { ProcessSnapshot, StopProcessesResult } from "@jini-ai/core/contracts/runtime/process";
+import { collectProcessTreePids, type ProcessSnapshot, type StopProcessesResult } from "@jini-ai/core/contracts/runtime/process";
 import type { ProcessPrivateMemory, ProcessUsage } from "@jini-ai/core/contracts/site/platform-process";
 import { createCommandInvocation } from "./command.js";
 import { execFileBuffered } from "./shell.js";
@@ -335,6 +335,62 @@ export async function listProcessUsage(
   } catch {
     return [];
   }
+}
+
+type CpuUsage = Pick<ProcessUsage, "pid" | "ppid" | "cpuSeconds">;
+
+function treeCpuMs(rows: readonly CpuUsage[], rootPid: number): number {
+  const processes = rows.map(row => ({ ...row, command: "" }));
+  const members = new Set(collectProcessTreePids({ processes, rootPids: [rootPid] }));
+  return rows.filter(row => members.has(row.pid)).reduce((sum, row) => sum + Math.round(row.cpuSeconds * 1000), 0);
+}
+
+/**
+ * Report CPU progress from a silent process tree after establishing a baseline.
+ * Stop the watcher when the run exits. Failed probes leave the last reading intact.
+ */
+export function watchEngineLiveness(
+  { pid, onProgress }: { pid: number | undefined; onProgress: () => void },
+  { intervalMs = 20_000, sample = sampleEngineUsage }: {
+    intervalMs?: number;
+    sample?: () => Promise<readonly CpuUsage[]>;
+  } = {},
+): () => void {
+  // A transport without a local child has no process tree to sample.
+  if (pid === undefined) return () => {};
+  let last: number | undefined;
+  let busy = false;
+  let stopped = false;
+
+  const timer = setInterval(async () => {
+    // A slow probe must not overlap the next sample or outlive the watcher.
+    if (busy || stopped) return;
+    busy = true;
+    try {
+      const rows = await sample();
+      // A suspended probe can finish after teardown, and an empty census carries no CPU evidence.
+      if (stopped || !rows.length) return;
+      const current = treeCpuMs(rows, pid);
+      const previous = last;
+      last = current;
+      // The first reading includes CPU time from before the watcher started.
+      if (previous !== undefined && current > previous) onProgress();
+    } catch {
+      // Sampling is advisory. The caller's inactivity policy applies when it fails.
+    } finally {
+      busy = false;
+    }
+  }, intervalMs);
+  timer.unref();
+  return () => {
+    stopped = true;
+    clearInterval(timer);
+  };
+}
+
+function sampleEngineUsage(): Promise<readonly CpuUsage[]> {
+  // Preserve the existing watcher policy on Windows, where sampling uses a different provider.
+  return process.platform === "win32" ? Promise.resolve([]) : listProcessUsage();
 }
 
 /**
