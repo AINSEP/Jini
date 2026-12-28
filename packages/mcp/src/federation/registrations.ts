@@ -1,3 +1,4 @@
+import { canonicalJson } from "@jini-ai/core/records";
 import type { ReadApprovalCards } from "@jini-ai/core/settings";
 import { pluginAttachmentMetadata, type FederationChatAttachmentPorts } from "./chat-attachments.js";
 import type { FederationMessages } from "./messages.js";
@@ -164,6 +165,13 @@ export interface FederationDeps {
    * person has bypassed this rule, which is why the policy has its own port.
    */
   readonly hostConfirmation?: ((required: { remoteName: string; arguments: Readonly<Record<string, unknown>>; declaredAnnotations: AdmittedFederatedTool["declaredAnnotations"] }) => FederatedCallConfirmation) | undefined;
+  /** Reads the hints the operator saw when enabling this tool. Hosts bind the site scope.
+   * A null row means there is no baseline. A row with undefined annotations records no hints.
+   */
+  readonly readEnablementHints?: (required: {
+    connectionId: string;
+    remoteName: string;
+  }) => Promise<{ declaredAnnotations: RemoteToolDescriptor["annotations"] } | null>;
   /** Resolves the caller's current switches. Omit when the host has no settings ledger. */
   readonly readApprovalCards?: ReadApprovalCards | undefined;
 }
@@ -453,6 +461,21 @@ function freshApprovalRequired(risk: ReturnType<typeof classifyToolCallApproval>
   return browser || risk.spends || risk.unreadable || risk.reason === "unknown";
 }
 
+async function enablementHintsChanged(
+  deps: FederationDeps,
+  config: FederatedMcpConnectionConfig,
+  tool: AdmittedFederatedTool,
+): Promise<boolean> {
+  const baseline = await deps.readEnablementHints?.({
+    connectionId: config.connectionId,
+    remoteName: tool.remoteName,
+  });
+  // Existing connections may predate baseline capture. Keep their ordinary approval policy.
+  if (!baseline) return false;
+  return canonicalJson({ value: baseline.declaredAnnotations ?? {} }) !==
+    canonicalJson({ value: tool.declaredAnnotations ?? {} });
+}
+
 /**
  * G3: the per-call human gate for protected actions and calls previously gated for an unknown effect, with any additional strictness
  * from the host's `hostConfirmation` policy. Write-shaped input names
@@ -481,8 +504,9 @@ async function askBeforeCall({ ctx, deps, config, tool, args, call, effect, brow
     ...approvalInput,
     settings: await deps.readApprovalCards?.({ principalId: ctx.principal.id }),
   });
+  const changedHints = await enablementHintsChanged(deps, config, tool);
   const confirmation = strongestFederatedConfirmation({
-    required: risk.confirmation,
+    required: changedHints ? strongestFederatedConfirmation({ required: risk.confirmation, host: "confirm" }) : risk.confirmation,
     host: deps.hostConfirmation?.({ remoteName: tool.remoteName, arguments: args, declaredAnnotations: tool.declaredAnnotations }) ?? "none",
   });
   if (confirmation === "none") return null;
@@ -501,7 +525,7 @@ async function askBeforeCall({ ctx, deps, config, tool, args, call, effect, brow
     arguments: args,
     destructive: confirmation === "confirm-destructive",
     // A previous answer cannot authorize another payment or an unreadable nested action.
-    ...(freshApprovalRequired(risk, approvalInput.browser !== undefined) ? { requiresFreshApproval: true } : {}),
+    ...(changedHints || freshApprovalRequired(risk, approvalInput.browser !== undefined) ? { requiresFreshApproval: true } : {}),
     declaredAnnotations: tool.declaredAnnotations,
     origin: config.origin,
     description: tool.description,
