@@ -1,8 +1,6 @@
+import { tryRecordFailureReference, type ErrorReporter } from '../../errors/reporter.js';
 import { observed, orFallbackSync } from '../../errors/idioms.js';
 import type { ObservabilityPort } from '../observability.js';
-import { createConsoleLogger } from '../../primitives/logger.js';
-
-const logger = createConsoleLogger({ prefix: '[jini:monitoring]' });
 
 /** Fixed symptoms recorded at the operation that owns the outcome. */
 export type MonitoringSymptom =
@@ -77,10 +75,9 @@ export function createMonitoringSymptomCounter({ observability }: {
 export function recordMonitoringSymptom({ counter, symptom }: {
   readonly counter: MonitoringSymptomCounter | undefined;
   readonly symptom: MonitoringSymptom;
-}, _optional: Record<string, never> = {}): void {
-  orFallbackSync({ work: () => counter?.increment({ symptom }), fallback: undefined, step: 'Record monitoring symptom' }, {
-    observe: ({ error, step }) => logger.warn({ message: `${step} failed.` }, { error }),
-  });
+}, { reporter }: { readonly reporter?: Pick<ErrorReporter, 'record'> | undefined } = {}): void {
+  orFallbackSync({ work: () => counter?.increment({ symptom }), fallback: undefined, step: 'Record monitoring symptom' },
+    { observe: ({ error, step }) => { tryRecordFailureReference({ error, step, operation: 'monitoring.counter' }, { reporter }); } });
 }
 
 /** Count a rejected persistence operation and propagate the original error unchanged. */

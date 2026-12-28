@@ -77,6 +77,17 @@ test("never sends a purged form email and stops retry when acceptance is uncerta
     .rejects.toMatchObject({ message: "outcome-unknown", retryable: false, outcome: "unknown" });
 });
 
+test("reports a thrown adapter privately and stores only an uncertain outcome", async () => {
+  const fault = new Error("provider included a private recipient address");
+  const send = vi.fn<MailerPort["send"]>().mockRejectedValue(fault);
+  const record = vi.fn(() => ({ errorId: "ERR-0000-0000-0000-0001" }));
+  const deps = { mailer: { send }, readSubmission: async () => submission, reporter: { record } };
+  const failure = await deliverFrozenFormEmail({ deps, workspaceId, job: frozen }).catch((error: unknown) => error);
+  expect(failure).toMatchObject({ message: "outcome-unknown", retryable: false, outcome: "unknown" });
+  expect(failure).not.toHaveProperty("cause");
+  expect(record).toHaveBeenCalledExactlyOnceWith({ error: fault, operation: "forms.email", step: "Send frozen form email" });
+});
+
 test("a queued form email cannot use the production notification lane before readiness", async () => {
   const send = vi.fn<MailerPort["send"]>().mockResolvedValue({ ok: true, providerMessageId: "accepted", acceptedAt: submittedAt });
   const inner: MailerPort = {

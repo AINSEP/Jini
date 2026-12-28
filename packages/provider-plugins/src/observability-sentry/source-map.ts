@@ -1,8 +1,5 @@
-import { observed } from '@jini-ai/core/errors/idioms';
-import { createConsoleLogger } from '@jini-ai/core/primitives';
+import { afterSettled } from '@jini-ai/core/errors/idioms';
 import type { MonitoringSourceMap, MonitoringSourceMapAdapter } from '@jini-ai/core/contracts/observability-module';
-
-const logger = createConsoleLogger({ prefix: '[jini:sentry]' });
 
 const WEB_PATH_SEGMENTS: ReadonlySet<string> = new Set(['.', '..']);
 
@@ -56,10 +53,11 @@ export function createSentrySourceMapAdapter(required: SentrySourceMapOptions, _
         });
       } catch (error) {
         // Provider or transport errors may quote credentials, filenames or file content.
-        logger.warn({ message: 'A source map upload could not reach its provider.' }, { error });
-        throw new Error('The source map upload could not be sent.');
+        const cause = error instanceof DOMException && error.name === 'TimeoutError' ? 'TIMEOUT' : 'UPLOAD_UNAVAILABLE';
+        throw new Error('The source map upload could not be sent.', { cause });
       }
-      if (response.body) observed({ promise: response.body.cancel() });
+      // Headers settle the request. Stream cleanup cannot change the upload outcome.
+      if (response.body) await afterSettled({ promise: response.body.cancel() });
       if (!response.ok) throw new Error(`The source map upload returned status ${response.status}.`);
     },
   };

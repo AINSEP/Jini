@@ -47,8 +47,9 @@ function jsonMessage(value: unknown): string {
   try {
     text = JSON.stringify(value ?? null);
   } catch (error) {
-    // Tool output may be a host-only representation with no JSON equivalent.
-    throw new ToolScriptError('A tool returned a value that the script cannot read.', { cause: error });
+    // Preserve a diagnostic category without retaining a host value or an exception from its serializer.
+    const cause = error instanceof TypeError ? 'UNSERIALIZABLE_TOOL_OUTPUT' : 'TOOL_OUTPUT_SERIALIZER_FAILED';
+    throw new ToolScriptError('A tool returned a value that the script cannot read.', { cause });
   }
   // JSON.stringify may return undefined for an unsupported top-level value.
   if (text === undefined) throw new ToolScriptError('A tool returned a value that the script cannot read.');
