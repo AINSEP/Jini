@@ -11,16 +11,19 @@ import { DEFAULT_MAX_UPLOAD_BYTES, probeVideoCodec } from './media-service.js';
 import { resolveUploadCap } from './upload-cap.js';
 import { safeMediaProvenance } from './provenance.js';
 import { sniffContentType } from './content-type-sniffer.js';
+import { parseMediaFocalPoint } from './focal-point.js';
 
 /** Editorial fields that may travel with a replacement; identity and creation stay local. */
 export type MediaReplacementMetadata = Pick<MediaRecord,
-  'title' | 'slug' | 'alt' | 'caption' | 'credit' | 'width' | 'height' | 'cssClass' | 'htmlAttributes' | 'status'>;
+  'title' | 'slug' | 'alt' | 'caption' | 'credit' | 'focalPoint' | 'width' | 'height' | 'cssClass' | 'htmlAttributes' | 'status'>;
 
 /** Copy only replacement editorial fields; even structurally typed records cannot replace identity.
  * @returns A fresh metadata object. @complexity O(1), fixed field count; no effects. */
 export function mediaReplacementMetadata({ media }: { media: MediaReplacementMetadata }, _options = {}): MediaReplacementMetadata {
   const { title, slug, alt, caption, credit, width, height, cssClass, htmlAttributes, status } = media;
-  return { title, slug, alt, caption, credit, width, height, cssClass, htmlAttributes, status };
+  const focalPoint = parseMediaFocalPoint(media.focalPoint);
+  return { title, slug, alt, caption, credit, width, height, cssClass, htmlAttributes, status,
+    ...(focalPoint === undefined ? {} : { focalPoint }) };
 }
 
 /** Compare-and-set source switch, also used to compensate a failed command record. */
@@ -40,10 +43,15 @@ export type MediaFileReplacementInput = {
  * @returns A fresh record. @complexity O(1), fixed metadata fields; no effects. */
 export function mediaFileReplacementRecord({ media, input }: { media: MediaRecord; input: Pick<MediaFileReplacementInput,
   'metadata' | 'restore' | 'sha256' | 'contentType' | 'provenance' | 'videoCodec' | 'ifVersion' | 'updatedAt'> }, _options = {}): MediaRecord {
-  const metadata = input.metadata ? mediaReplacementMetadata({ media: input.metadata }) : {};
-  return { ...media, ...metadata, source: input.restore?.source ?? { sha256: input.sha256,
+  const metadata = input.metadata ? mediaReplacementMetadata({ media: input.metadata }) : undefined;
+  const replaced: MediaRecord = { ...media, ...metadata, source: input.restore?.source ?? { sha256: input.sha256,
     contentType: input.contentType, provenance: input.provenance, ...(input.videoCodec ? { videoCodec: input.videoCodec } : {}) },
     version: input.restore?.version ?? input.ifVersion + 1, updatedAt: input.restore?.updatedAt ?? input.updatedAt };
+  // An incoming metadata snapshot replaces the previous editorial state, including an omitted point.
+  if (metadata && metadata.focalPoint === undefined) delete replaced.focalPoint;
+  // A point on the old image has no effect on a replacement video or document.
+  if (!input.restore && !input.contentType?.startsWith("image/")) delete replaced.focalPoint;
+  return replaced;
 }
 
 /** Atomic source switch supplied by the host's versioned persistence adapter. */
