@@ -1,6 +1,6 @@
 import { defineJsonRoute, ok, routeReply, type RouteReply } from "@jini-ai/core/contracts/server";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
-import { restorePostDocumentRevision, type UpdatePostDeps } from "../../../posts/post-update.js";
+import type { restorePostDocumentRevision } from "../../../posts/post-update.js";
 
 import {
   DUPLICATE_RUNG, FORBIDDEN_RUNG, contentWriteActorId, idempotencyKeyOf, messageRung, pathParam, rejectContentWriteError, resolveEntryId, runContentCommand,
@@ -98,8 +98,8 @@ export const postUpdateRoute = defineJsonRoute<{ postId: string; body: unknown; 
   },
 });
 
-interface PostDocumentRestoreRouteDeps extends Omit<PostUpdateRouteDeps, "findPostId" | "updateEntry"> {
-  revisionUpdates: UpdatePostDeps;
+export interface PostDocumentRestoreRouteDeps extends Omit<PostUpdateRouteDeps, "findPostId" | "updateEntry"> {
+  restoreDocumentRevision(input: Parameters<typeof restorePostDocumentRevision>[0]["input"]): ReturnType<typeof restorePostDocumentRevision>;
 }
 
 interface PostDocumentRestoreInput {
@@ -137,10 +137,10 @@ export const postDocumentRestoreRoute = defineJsonRoute<PostDocumentRestoreInput
       const result = await executePostMutation({
         deps, postId: input.postId, actorId, idempotencyKey: input.idempotencyKey,
         summary: `Restore document revision for post ${input.postId}`,
-        execute: () => restorePostDocumentRevision({ deps: deps.revisionUpdates, input: {
+        execute: () => deps.restoreDocumentRevision({
           workspaceId: deps.workspaceId, id: input.postId, revisionId: input.revisionId,
           expectedVersion: readRestoreVersion(input.body), actorId, actor: { id: actorId, kind: "user" },
-        } }),
+        }),
       });
       await deps.drainOutbox();
       return ok({ value: routeReply({
