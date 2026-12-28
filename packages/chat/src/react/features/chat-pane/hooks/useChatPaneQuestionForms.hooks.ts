@@ -17,7 +17,7 @@ function queuedAnswers({ form, queued }: { form: ParsedQuestionForm; queued: Use
  */
 export function useChatPaneQuestionForms(
   { pane, disabled }: { pane: UseChatPaneResult; disabled: boolean },
-  { report = createConsoleLogger({ prefix: '' }) }: { report?: Pick<Logger, 'error'> | undefined } = {},
+  { report }: { report?: Pick<Logger, 'error'> | undefined } = {},
 ): Pick<MessageListProps, 'activeQuestionFormMessageId' | 'questionFormSubmittedAnswersByMessageId' | 'onQuestionFormSubmit'> {
   const { forms, activeForm } = useQuestionForms({ messages: pane.conversation.messages });
   const { queuedMessages } = pane;
@@ -29,14 +29,15 @@ export function useChatPaneQuestionForms(
     ]);
   }, [forms, activeForm, queuedMessages]);
   // Stable so a composer keystroke does not re-render the memoized transcript.
-  const sendRef = useRef(pane.sendAsNewMessage);
-  sendRef.current = pane.sendAsNewMessage;
+  const latest = useRef({ send: pane.sendAsNewMessage, report });
+  latest.current = { send: pane.sendAsNewMessage, report };
   const onQuestionFormSubmit = useCallback((_messageId: string, text: string) => {
     // A refused send leaves the form open to submit again.
-    void sendRef.current(text).catch((error: unknown) => {
-      report.error({ message: '[@jini-ai/chat] ChatPane question form answer was not sent:' }, { error });
+    const { send, report: logger = createConsoleLogger({ prefix: '' }) } = latest.current;
+    void send(text).catch((error: unknown) => {
+      logger.error({ message: '[@jini-ai/chat] ChatPane question form answer was not sent:' }, { error });
     });
-  }, [report]);
+  }, []);
   return {
     activeQuestionFormMessageId: activeForm?.messageId ?? null,
     questionFormSubmittedAnswersByMessageId,
