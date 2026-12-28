@@ -69,3 +69,7 @@ test("the legacy boot hook never changes activation based on maturity", async ()
   assert.deepEqual(writes, []);
   assert.equal(SOON_LOCK_ACTOR, "system:soon-lock");
 });
+
+test("a host with no Soon list needs to pass none", () => {
+  assert.equal(readHostPluginMaturity({ manifest: {}, pluginId: "posthog" }), undefined);
+});

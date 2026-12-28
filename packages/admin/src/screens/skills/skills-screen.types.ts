@@ -55,6 +55,8 @@ export interface SkillsScreenController {
   readonly onFilesChange: (event: ChangeEvent<HTMLInputElement>) => void;
   readonly filesInput: RefObject<HTMLInputElement | null>; readonly folderInput: RefObject<HTMLInputElement | null>;
   readonly failure: UserFacingError | null; readonly error: string | null;
+  /** Reads the installed list again; offered when that read failed. */
+  readonly reload?: () => unknown;
   readonly removing: InstalledSkill | null; readonly inspecting: InstalledSkill | null; readonly onCloseFiles: () => void;
   readonly onCancelRemove: () => void; readonly onConfirmRemove: () => unknown;
   readonly confirmation: SkillConfirmationView; readonly install: SkillInstallView;
