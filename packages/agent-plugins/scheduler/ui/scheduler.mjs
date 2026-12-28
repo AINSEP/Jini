@@ -10,6 +10,11 @@ const markup = (h) => `  <header><h2>${h('Scheduler')}</h2><button type="button"
     <h3 data-editor-title></h3>
     <label>${h('Name')} <input name="name" required></label>
     <label>${h('Job')} <select name="job" required></select></label>
+    <details data-flow hidden>
+      <summary>${h('Build an ordered flow')}</summary>
+      <label>${h('Steps, one per line')} <textarea data-steps></textarea></label>
+      <button type="button" data-apply-flow>${h('Use these steps as job input')}</button>
+    </details>
     <label>${h('Job input')} <textarea name="input" required></textarea></label>
     <label>${h('Repeat')} <select name="kind">
       <option value="once">${h('Once')}</option><option value="hourly">${h('Hourly')}</option>
@@ -169,6 +174,38 @@ function textElement(doc, tag, text) {
 }
 
 /** The host supplies the same framework-free rules used by its React picker. */
+function flowJobInput(steps, previous) {
+  const instructions = steps.split(/\r?\n/).map(step => step.trim()).filter(Boolean);
+  // An empty draft should leave the existing input intact.
+  if (!instructions.length) throw new Error('Enter at least one step.');
+  const numbered = instructions.map((step, index) => `${index + 1}. ${step}`);
+  // A newly selected agent job can still contain the reminder editor's default input.
+  const settings = typeof previous?.prompt === 'string' ? previous : {};
+  return {
+    notifyWhen: 'always',
+    ...settings,
+    prompt: ['Complete these steps in order. If a step fails or requires approval, stop and report where you stopped.', '', ...numbered].join('\n'),
+  };
+}
+
+function mountFlowBuilder(form, apply, signal) {
+  const panel = form.querySelector('[data-flow]');
+  const steps = panel.querySelector('[data-steps]');
+  const sync = () => { panel.hidden = form.elements.job.value !== 'agent-run'; };
+  form.elements.job.addEventListener('change', sync, { signal });
+  panel.querySelector('[data-apply-flow]').addEventListener('click', () => apply(() => {
+    const input = form.elements.input;
+    const previous = input.value.trim() ? JSON.parse(input.value) : null;
+    input.value = JSON.stringify(flowJobInput(steps.value, previous), null, 2);
+    form.elements.input.focus();
+  }), { signal });
+  return () => {
+    steps.value = '';
+    panel.open = false;
+    sync();
+  };
+}
+
 export function mountScheduler({ root, invoke, rules }, { showRunLimits = true, locale, translate } = {}) {
   const language = locale ?? (root.closest('[lang]')?.lang || undefined);
   const t = schedulerTranslator({ locale: language, translate });
@@ -201,10 +238,12 @@ export function mountScheduler({ root, invoke, rules }, { showRunLimits = true, 
     element.addEventListener('click', () => void perform(action), { signal: abort.signal });
     return element;
   }
+  const resetFlow = mountFlowBuilder(form, perform, abort.signal);
   function edit(row) {
     editing = row;
     initialize(form, row, context, rules);
     preserveLegacyJob(form, row, t);
+    resetFlow();
     find('[data-editor-title]').textContent = t(row ? 'Edit schedule' : 'New schedule');
     form.hidden = false;
     form.elements.name.focus();
