@@ -173,7 +173,6 @@ function textElement(doc, tag, text) {
   return element;
 }
 
-/** The host supplies the same framework-free rules used by its React picker. */
 function flowJobInput(steps, previous) {
   const instructions = steps.split(/\r?\n/).map(step => step.trim()).filter(Boolean);
   // An empty draft should leave the existing input intact.
@@ -206,6 +205,7 @@ function mountFlowBuilder(form, apply, signal) {
   };
 }
 
+/** The host supplies the same framework-free rules used by its React picker. */
 export function mountScheduler({ root, invoke, rules }, { showRunLimits = true, locale, translate } = {}) {
   const language = locale ?? (root.closest('[lang]')?.lang || undefined);
   const t = schedulerTranslator({ locale: language, translate });

@@ -48,9 +48,10 @@ test('a host translate function covers visible, empty and aria text', async () =
 });
 
 test('the flow builder keeps ordered steps and existing agent job settings', async () => {
-  const { window, root, page } = await mount();
+  const { window, root, calls, page } = await mount();
   root.querySelector('[data-new]').click();
-  const { job, input } = root.querySelector('form').elements;
+  const form = root.querySelector('form');
+  const { job, input } = form.elements;
   job.value = 'agent-run';
   job.dispatchEvent(new window.Event('change'));
   assert.equal(root.querySelector('[data-flow]').hidden, false);
@@ -64,5 +65,14 @@ test('the flow builder keeps ordered steps and existing agent job settings', asy
   assert.match(flow.prompt, /1\. Read the report\n2\. Summarize changes$/);
   assert.equal(flow.notifyWhen, 'judged');
   assert.equal(flow.model, 'selected');
+  form.elements.name.value = 'Review report';
+  form.elements.kind.value = 'hourly';
+  form.dispatchEvent(new window.Event('input', { bubbles: true }));
+  form.elements.minute.value = '5';
+  form.dispatchEvent(new window.Event('submit', { cancelable: true }));
+  await new Promise(resolve => setImmediate(resolve));
+  const [, saved] = calls.find(([name]) => name === 'scheduler_create');
+  assert.equal(saved.name, 'Review report');
+  assert.deepEqual(saved.job, { kind: 'agent-run', input: flow });
   page.dispose();
 });
