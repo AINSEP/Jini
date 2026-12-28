@@ -181,7 +181,11 @@ export function openSqliteFileKernel<DB>(
   // A second connection to a file another may be writing: wait out a transient lock rather than
   // throwing SQLITE_BUSY at once.
   client.pragma("busy_timeout = 5000");
-  if (!readOnly) client.pragma("foreign_keys = ON");
+  if (!readOnly) {
+    client.pragma("foreign_keys = ON");
+    // better-sqlite3 runs a WAL file at NORMAL, where the last commits can be lost on power loss.
+    client.pragma("synchronous = FULL");
+  }
   const kernel = sqliteKernel<DB>({ source: client }, optional);
   const owned: SqliteKernel<DB> = {
     ...kernel,

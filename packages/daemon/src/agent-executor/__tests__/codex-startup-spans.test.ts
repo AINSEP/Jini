@@ -79,8 +79,9 @@ it('emits ordered monotonic startup spans without model, path, bearer or output 
     'run.start:point', 'model.discovery:start', 'model.discovery:end', 'home.config-validate:start',
     'home.config-validate:end', 'home.create:start', 'home.create:end', 'home.config-write:start',
     'home.config-write:end', 'home.state-links:start', 'home.state-links:end',
-    'process.spawn:start', 'process.spawn:end', 'stream.provider-wait:start', 'stream.first-stdout:point', 'stream.thread-started:point',
-    'stream.first-tool:point', 'stream.provider-wait:end', 'stream.first-text:point', 'stream.turn-completed:point', 'run.complete:point',
+    'process.spawn:start', 'process.spawn:end', 'stream.provider-wait:start',
+    'stream.cli-startup:start', 'stream.first-stdout:point', 'stream.cli-startup:end', 'stream.model-wait:start', 'stream.thread-started:point',
+    'stream.first-tool:point', 'stream.model-wait:end', 'stream.provider-wait:end', 'stream.first-text:point', 'stream.turn-completed:point', 'run.complete:point',
   ];
   expect(spans).toEqual(order.map((entry, i) => {
     const [name, phase] = entry.split(':');
@@ -99,8 +100,9 @@ it('reports missing terminal evidence separately from a normal process exit', as
   child.stdout.write(JSON.stringify({ type: 'item.completed', item: { type: 'agent_message', id: 'msg', text: 'partial reply' } }) + '\n');
   child.emit('close', 0, null);
   expect((await lifecycle.waitForTerminal({ runId: run.id })).state).toBe('succeeded');
-  expect(marks.slice(-5)).toEqual([
-    'stream.first-stdout:point', 'stream.first-text:point', 'stream.provider-wait:end',
+  expect(marks.slice(-8)).toEqual([
+    'stream.first-stdout:point', 'stream.cli-startup:end', 'stream.model-wait:start', 'stream.first-text:point',
+    'stream.model-wait:end', 'stream.provider-wait:end',
     'stream.terminal-missing:point', 'run.complete:point',
   ]);
 });
