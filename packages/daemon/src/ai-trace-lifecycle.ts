@@ -31,7 +31,8 @@ export interface AiTracingOptions extends Pick<AiTraceRecorderOptions, 'capture'
   /** Host session/chat id for a run's opaque `contextRef`. Default: the contextRef itself; a
    * JSON object ref instead gives its `conversationId`, else nothing (such a ref can carry the user's message). */
   readonly sessionOf?: (args: { contextRef: string }) => string | null;
-  /** Reads the active request trace and records committed run lifecycle spans. */
+  /** Reads the active request trace when a run starts.
+   * Also records committed run lifecycle spans when that port is available. */
   readonly observability?: Pick<ObservabilityPort, 'activeTraceIds' | 'recordFinished'> | undefined;
 }
 
