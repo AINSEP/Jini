@@ -174,7 +174,7 @@ function FailedChoiceCard({ result, useTHook = useT }: { result: ToolResultEvent
   return (
     <ExpandableCard className="jini-op-generic jini-op-choice-failed" call={safeCall} head={
       <>
-        <ResultBadge result={safeResult} runStreaming={false} runSucceeded={false} />
+        <ResultBadge result={safeResult} runStreaming={false} />
         <span className="jini-op-sr-prefix">{`${t('Tool call')} · `}</span>
         <span className="op-title">{sentence}</span>
       </>
@@ -264,7 +264,7 @@ function renderToolCardBody(args: ToolCardBodyArgs, diagnostics: ReactNode): Rea
  * target ({@link toolRowTarget}). One place, so a tool id the family table doesn't know (`content_post_update`,
  * `mcp__acme__theme_list_files`) still reads as a label and never as its raw name and JSON args.
  */
-function ToolRowHead({ name, input, result, runStreaming, runSucceeded, useTHook = useT }: CardProps & { name: string } & { useTHook?: typeof useT }) {
+function ToolRowHead({ name, input, result, runStreaming, useTHook = useT }: CardProps & { name: string } & { useTHook?: typeof useT }) {
   const t = useTHook();
   // Streaming deltas recreate result envelopes; parse only when the target's inputs change.
   // A failed event's payload describes the error even when it contains human-looking names.
@@ -282,7 +282,7 @@ function ToolRowHead({ name, input, result, runStreaming, runSucceeded, useTHook
   // not repeat it: trees that read a child's title before its text announced "Tool call · Tool call ·".
   return (
     <>
-      <ResultBadge result={result} runStreaming={runStreaming} runSucceeded={runSucceeded} />
+      <ResultBadge result={result} runStreaming={runStreaming} />
       <span className="jini-op-sr-prefix">{prefix}</span>
       <span className={`op-title${isRunning ? RUNNING_TITLE_CLASS : ''}`} title={toolName}>{toolName}</span>
       {summary ? <span className="jini-op-meta jini-op-target" title={summary}>{summary}</span> : null}
@@ -328,7 +328,7 @@ function FamilyCard({ call, className, title, meta, shimmer = false, after, deta
   return (
     <ExpandableCard className={className} call={call} after={after} head={
       <>
-        <ResultBadge result={call.result} runStreaming={call.runStreaming} runSucceeded={call.runSucceeded} />
+        <ResultBadge result={call.result} runStreaming={call.runStreaming} />
         <span className={`op-title${isRunning ? RUNNING_TITLE_CLASS : ''}`}>{title}</span>
         {meta}
       </>
@@ -544,7 +544,7 @@ function UnsettledBadge({ interrupted, useTHook = useT }: { interrupted: boolean
   );
 }
 
-function ResultBadge({ result, runStreaming, runSucceeded, useTHook = useT }: { result?: ToolResultEvent | undefined; runStreaming: boolean; runSucceeded: boolean } & { useTHook?: typeof useT }) {
+function ResultBadge({ result, runStreaming, useTHook = useT }: { result?: ToolResultEvent | undefined; runStreaming: boolean } & { useTHook?: typeof useT }) {
   const t = useTHook();
   if (!result && runStreaming)
     return (
@@ -552,8 +552,8 @@ function ResultBadge({ result, runStreaming, runSucceeded, useTHook = useT }: { 
         <Icon name="spinner" size={14} />
       </span>
     );
-  // A successful run does not establish a result for each individual call.
-  if (!result || result.outcome === 'unknown') return <UnsettledBadge interrupted={!result && !runSucceeded} useTHook={useTHook} />;
+  // Even in a successful run, a call with no result did not finish.
+  if (!result || result.outcome === 'unknown') return <UnsettledBadge interrupted={!result} useTHook={useTHook} />;
   // A refusal is the person's choice: it wins over success and over a batch's error flag.
   if (isDeclinedResultContent({ content: result.content })) return (
     <span className="jini-op-status jini-op-status-declined" title={t('Cancelled')}>

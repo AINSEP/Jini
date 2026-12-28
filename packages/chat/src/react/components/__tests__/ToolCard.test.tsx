@@ -419,7 +419,7 @@ describe('ToolCard', () => {
   it('prefers a registered custom renderer over the built-in family card', () => {
     registerToolRenderer({ name: 'Bash', renderer: (props) => <div data-testid="custom">{props.name}:{props.status}</div> });
     render(<ToolCard use={{ kind: 'tool_use', id: 't4', name: 'Bash', input: { command: 'x' } }} runSucceeded />);
-    expect(screen.getByTestId('custom')).toHaveTextContent('Bash:complete');
+    expect(screen.getByTestId('custom')).toHaveTextContent('Bash:error');
   });
 
   it('renders TodoWrite input as a TodoCard', () => {
@@ -757,10 +757,16 @@ describe('ToolCard', () => {
       expect(screen.getByTitle('Interrupted')).toBeInTheDocument();
     });
 
-    it('shows an unknown outcome for an unpaired call even when the run succeeded', () => {
+    it('shows an unpaired call as not finished once the run has ended, even when it succeeded', () => {
       render(<ToolCard use={{ kind: 'tool_use', id: 'unpaired', name: 'CustomTool', input: {} }} runSucceeded />);
-      expect(screen.getByTitle('Outcome unknown')).toHaveClass('jini-op-status-unknown');
+      expect(screen.getByTitle('Interrupted')).toHaveClass('op-status-error');
       expect(screen.queryByTitle('Done')).toBeNull();
+    });
+
+    it('shows an unpaired call as still running while the run is active', () => {
+      render(<ToolCard use={{ kind: 'tool_use', id: 'live', name: 'CustomTool', input: {} }} runStreaming />);
+      expect(screen.getByTitle('Running')).toBeInTheDocument();
+      expect(screen.queryByTitle('Interrupted')).toBeNull();
     });
 
     it('shows a declined call as cancelled, not done', () => {
