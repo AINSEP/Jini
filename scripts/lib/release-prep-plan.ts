@@ -42,6 +42,11 @@ export function assertNextVersion({ current, next }: { current: string; next: st
   if (!semver.gt(next, current)) throw new Error(`Version ${next} must be greater than the current release version ${current}.`);
 }
 
+/** @returns The next patch to try an install at, or nothing when `current` is itself still unreleased. */
+export function trialVersion({ current, published }: { current: string; published: boolean }): string | undefined {
+  return published ? semver.inc(current, 'patch')! : undefined;
+}
+
 /** Public packages that move together; public packages on any other version are only listed. */
 export function selectLockstep({ manifests, current }: { manifests: readonly Manifest[]; current: string }): {
   lockstep: Manifest[]; others: { name: string; version: string }[];
