@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createToolRegistry } from '@jini-ai/core';
+import { createRecordingAiTraceSink } from '@jini-ai/core/contracts/ai-trace';
+import { withAiTracing } from '../ai-trace-lifecycle.js';
 import type { RunAgentPayload, RunProtocolEvent } from '@jini-ai/protocol';
 import { createDelegatedToolBridge } from '../delegated-tool-bridge.js';
 import { serializeDelegatedToolOutput } from '../tool-result-media.js';
@@ -72,6 +74,64 @@ describe('DelegatedToolBridge', () => {
         isError: true,
       },
     ]);
+  });
+
+  it.each([
+    ['confirm', 'approved', 'completed', 1],
+    ['deny', 'declined', 'confirmation-denied', 0],
+  ] as const)('traces a host approval handoff and the %s decision against the canonical tool call', async (choice, outcome, status, writes) => {
+    const registry = createToolRegistry({});
+    const handler = vi.fn(async () => 'saved');
+    registry.register({
+      descriptor: { id: 'save_draft', inputSchema: NO_INPUT_SCHEMA, requiresConfirmation: true },
+      handler,
+      policy: { authorize: () => 'allow' },
+    });
+    const recordFinished = vi.fn();
+    const lifecycle = withAiTracing({
+      lifecycle: createRunLifecycle({ eventLog: createInMemoryEventLog({}) }), sink: createRecordingAiTraceSink(),
+    }, { observability: { recordFinished } });
+    const toolExecutor = createToolExecutor({ registry }, { delegate: { onConfirm: async () => choice } });
+    const bridge = createDelegatedToolBridge({ lifecycle, toolExecutor });
+    const { run } = await lifecycle.start({ contextRef: 'delegated-approval' });
+    const result = await bridge.execute({ runId: run.id, toolUseId: 'save-call', toolId: 'save_draft', principal: { id: 'owner' }, input: {} });
+    await lifecycle.finish({ runId: run.id, status: 'succeeded', code: 0, signal: null, resumable: false });
+
+    expect(result.status).toBe(status);
+    expect(handler).toHaveBeenCalledTimes(writes);
+    const spans = recordFinished.mock.calls.map(([span]) => span).filter(span => span.kind === 'approval');
+    expect(spans).toMatchObject([
+      { name: 'approval.policy', outcome: 'required' },
+      { name: 'approval.card', outcome: 'handed-off' },
+      { name: 'approval.decision', outcome },
+    ]);
+    for (const span of spans) {
+      expect(span).toMatchObject({ traceId: run.id, attributes: {
+        'tool.id': 'save_draft', 'tool.execution_id': result.executionId, 'tool.use_id': 'save-call',
+      } });
+      expect(span.attributes).not.toHaveProperty('approval.responded_by');
+    }
+  });
+
+  it.each([true, false])('reports saved work on a failed reply only after a tool records a commit (%s)', async committed => {
+    const registry = createToolRegistry({});
+    registry.register({
+      descriptor: { id: 'save_draft', sideEffects: 'mutates-durable-state' },
+      handler: async ctx => {
+        if (committed) ctx.noteDurableChange?.();
+        return { saved: committed };
+      },
+      policy: { authorize: () => 'allow' },
+    });
+    const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
+    const bridge = createDelegatedToolBridge({ lifecycle, toolExecutor: createToolExecutor({ registry }) });
+    const { run } = await lifecycle.start({ contextRef: 'save' });
+    await bridge.execute({ runId: run.id, toolUseId: 'save', toolId: 'save_draft', principal: { id: 'member' }, input: {} });
+    await lifecycle.finish({ runId: run.id, status: 'failed', code: 1, signal: null, resumable: false });
+
+    const end = (await collectEvents(lifecycle, run.id)).find(event => event.kind === 'end');
+    expect(end?.payload).toMatchObject({ status: 'failed', code: 1 });
+    expect(end?.kind === 'end' ? end.payload.workSaved : undefined).toBe(committed ? true : undefined);
   });
 
   it('passes unattended run scope to each call and refuses only actions that need a person', async () => {

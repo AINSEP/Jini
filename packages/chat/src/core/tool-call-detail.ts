@@ -6,6 +6,7 @@
  */
 import { orFallbackSync } from '@jini-ai/core/errors/idioms';
 import { formatToolOutputForDisplay } from './tool-output.js';
+import { readablePayload } from './tool-readable.js';
 import { redactUserText, type RedactUserText } from './user-text-redaction.js';
 
 /** The note keys a row shows instead of (or beside) a result. English text doubles as the i18n key, as everywhere else in this package. */
@@ -44,6 +45,8 @@ export interface ToolCallDetailOptions {
 }
 
 const DEFAULT_MAX_CHARS = 10_000;
+/** `projectEcho`'s stand-in for a result the bridge row already shows. */
+const DELEGATED_ECHO = /^Result shown by delegated call \S+\.$/;
 
 /**
  * Builds the readable detail for one tool call.
@@ -58,7 +61,9 @@ export function describeToolCallDetail(
   { input, result }: { readonly input: unknown; readonly result?: { readonly content: string; readonly isError?: boolean; readonly outcome?: 'unknown' } | undefined },
   { runStreaming = false, runSucceeded = false, maxChars = DEFAULT_MAX_CHARS, redact = redactUserText, resultPresentation = 'display' }: ToolCallDetailOptions = {},
 ): ToolCallDetail {
-  const inputText = showSafely({ text: serializeInput(input), redact, maxChars });
+  const serialized = serializeInput(input);
+  const shown = serialized === null || resultPresentation !== 'display' ? serialized : readablePayload({ json: serialized, redact }) ?? serialized;
+  const inputText = showSafely({ text: shown, redact, maxChars });
   const { text, noteKey } = selectOutputOrNote({ result, runStreaming, runSucceeded, resultPresentation, redact });
   return { inputText, outputText: showSafely({ text, redact, maxChars }), noteKey };
 }
@@ -97,7 +102,14 @@ function resultText(
   _optional: Record<string, never> = {},
 ): string {
   const plainWords = resultPresentation === 'display' && result.isError === true ? plainWordsFor(result.content, redact) : undefined;
-  return plainWords ?? formatToolOutputForDisplay({ text: result.content });
+  if (plainWords !== undefined) return plainWords;
+  if (resultPresentation === 'display') {
+    // The CLI's shortened echo names an internal call id that means nothing to a person.
+    if (DELEGATED_ECHO.test(result.content)) return 'This result is shown with the step that ran it.';
+    const readable = readablePayload({ json: result.content, redact });
+    if (readable !== undefined) return readable;
+  }
+  return formatToolOutputForDisplay({ text: result.content });
 }
 
 function plainWordsFor(content: string, redact: RedactUserText): string | undefined {
