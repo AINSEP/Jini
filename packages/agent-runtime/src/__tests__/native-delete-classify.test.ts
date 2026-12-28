@@ -10,7 +10,7 @@ const ordinary = [
   'git log', 'git log --oneline -20', 'cd x && ls', 'grep "x" file', 'node s.js', 'npm run build', 'mkdir a',
   'ffmpeg -i a b', 'ls', 'pwd', 'whoami', 'cat a', 'git status', 'npm test',
   'git diff', 'git commit -m "remove rm"', 'git push origin main', 'git checkout -b topic', 'git checkout -- a',
-  'git restore a', 'git reset --hard', 'npm install', 'pnpm install', 'npm uninstall left-pad', 'node',
+  'npm install', 'pnpm install', 'npm uninstall left-pad', 'node',
   'python script.py', 'python3 -c "print(1)"', 'node -e "console.log(1)"', 'perl -e "print 1"', 'ruby -e "puts 1"',
   'curl -sS https://example.test -o out', 'tar -czf a.tgz dir', 'sed -i s/a/b/ file', 'tee a', 'cp a b',
   'mv a b', 'mkdir -p a/b', 'chmod +x a', 'cat a | grep b | sort -u > c', 'echo x > a', 'echo x >| a', 'echo x >> a',
@@ -38,6 +38,7 @@ const deletes = [
   'find . -name "*.o" -exec rm {} \\;', 'find . -execdir rm -f {} +', 'find . -ok rmdir {} \\;',
   'find . -exec sh -c \'rm "$1"\' _ {} \\;', 'rsync -a --delete a/ b/', 'rsync --delete-after a b', 'rsync --del a b',
   'rimraf dist', 'npx rimraf dist', 'pnpm exec rimraf dist', 'trash a', 'gio trash a',
+  'git reset --hard', 'git restore a',
   // PowerShell and cmd
   'Remove-Item a', 'remove-item -Recurse -Force a', 'ri a', 'del a', 'erase a', 'rd /s /q a', 'DEL a',
   'powershell -Command "Remove-Item a"', 'pwsh -c "del a"', 'cmd /c del a', 'cmd.exe /c "rd /s /q a"',
