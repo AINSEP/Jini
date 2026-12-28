@@ -262,7 +262,7 @@ async function assertServerManifest(pluginId: string, spec: ServerSpec, packed: 
   const { artifact, installedPackage, packedPaths } = packed;
   const packageManifest = await assertPackedAlone({ pluginId, installedPackage, packedPaths });
   const manifest = JSON.parse(await readFile(path.join(artifact, 'jini.plugin.json'), 'utf8')) as PluginManifest;
-  expect(manifest).toMatchObject({ id: pluginId, tier: 'tier-3', engine: 1, sdkRange: '^0.1.0 || ^1.0.0', capabilities: ['providers.register'],
+  expect(manifest).toMatchObject({ id: pluginId, tier: 'tier-3', engine: 1, sdkRange: '^0.1.0 || ^0.2.0 || ^1.0.0', capabilities: ['providers.register'],
     contributes: { providers: spec.providers ?? [{ contract: spec.contract, id: spec.id, contractVersion: 1 }] }, hooks: [], fields: [] });
   expect(manifest.version).toBe(packageManifest.version);
   expect(manifest.integrity['server/index.mjs']).toMatch(/^sha256-[a-f0-9]{64}$/);
@@ -323,7 +323,7 @@ async function assertPackedPostHogPort(port: ReturnType<typeof createPostHogProv
   expect(browserAdapter.body).toBe(await readFile(path.join(artifact, 'server', ADAPTER_FILE), 'utf8'));
 }
 
-const SERVER_SDK_ABIS = [['jini', '0.1.0'], ['com.example.host', '1.0.0']] as const;
+const SERVER_SDK_ABIS = [['jini', '0.1.0'], ['jini', '0.2.0'], ['com.example.host', '1.0.0']] as const;
 
 async function assertServerSdkAbi(required: {
   pluginId: string; artifact: string; manifest: PluginManifest; spec: ServerSpec; abi: typeof SERVER_SDK_ABIS[number];
@@ -423,7 +423,7 @@ it.each(BROWSER_IDS)('%s: packs, installs, loads and admits identical browser-on
   const { artifact, installedPackage, packedPaths } = artifacts.get(pluginId)!;
   const packageManifest = await assertPackedAlone({ pluginId, installedPackage, packedPaths });
   const manifest = JSON.parse(await readFile(path.join(artifact, 'jini.plugin.json'), 'utf8')) as PluginManifest;
-  expect(manifest).toMatchObject({ id: pluginId, tier: 'tier-3', engine: 1, sdkRange: '^0.1.0 || ^1.0.0', capabilities: [], hooks: [], fields: [] });
+  expect(manifest).toMatchObject({ id: pluginId, tier: 'tier-3', engine: 1, sdkRange: '^0.1.0 || ^0.2.0 || ^1.0.0', capabilities: [], hooks: [], fields: [] });
   expect(manifest.contributes?.providers).toBeUndefined();
   const { kind = 'chart', ...browser } = spec.browser;
   expect(manifest.browserProviders).toEqual([{ kind, contractVersion: 1, ...browser }]);
@@ -450,7 +450,7 @@ it.each(BROWSER_IDS)('%s: packs, installs, loads and admits identical browser-on
     plugin.definition.setup({providers: {register() { throw new Error('browser provider registered a server provider'); }}});
   `], { cwd: root, env: { ...process.env, NODE_PATH: '' } });
   expect(standalone.stderr).toBe('');
-  for (const [namespace, runtimeSdkVersion] of [['jini', '0.1.0'], ['com.example.host', '1.0.0']] as const) {
+  for (const [namespace, runtimeSdkVersion] of [['jini', '0.1.0'], ['jini', '0.2.0'], ['com.example.host', '1.0.0']] as const) {
     const { registry, installedRoot } = await installAndLoad({ pluginId, artifact, manifest, namespace, runtimeSdkVersion }, { reviewedBrowserProvider: true });
     expect(registry.list({}).flatMap(row => row.providers ?? [])).toEqual([]);
     // Host admission of the retained bytes, with an approval pinning the packaged declaration and full integrity map.
