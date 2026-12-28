@@ -39,6 +39,18 @@ export type MediaFileReplacementInput = {
   contentType?: never; provenance?: never; videoCodec?: never;
 });
 
+function retainReplacementFocalPoint(
+  record: MediaRecord,
+  metadata: MediaReplacementMetadata | undefined,
+  input: Pick<MediaFileReplacementInput, "contentType" | "restore">,
+): MediaRecord {
+  // An incoming metadata snapshot replaces the previous editorial state, including an omitted point.
+  if (metadata && metadata.focalPoint === undefined) delete record.focalPoint;
+  // A point on the old image has no effect on a replacement video or document.
+  if (!input.restore && !input.contentType?.startsWith("image/")) delete record.focalPoint;
+  return record;
+}
+
 /** Build a replacement or compensation row without copying caller identity fields.
  * @returns A fresh record. @complexity O(1), fixed metadata fields; no effects. */
 export function mediaFileReplacementRecord({ media, input }: { media: MediaRecord; input: Pick<MediaFileReplacementInput,
@@ -47,11 +59,7 @@ export function mediaFileReplacementRecord({ media, input }: { media: MediaRecor
   const replaced: MediaRecord = { ...media, ...metadata, source: input.restore?.source ?? { sha256: input.sha256,
     contentType: input.contentType, provenance: input.provenance, ...(input.videoCodec ? { videoCodec: input.videoCodec } : {}) },
     version: input.restore?.version ?? input.ifVersion + 1, updatedAt: input.restore?.updatedAt ?? input.updatedAt };
-  // An incoming metadata snapshot replaces the previous editorial state, including an omitted point.
-  if (metadata && metadata.focalPoint === undefined) delete replaced.focalPoint;
-  // A point on the old image has no effect on a replacement video or document.
-  if (!input.restore && !input.contentType?.startsWith("image/")) delete replaced.focalPoint;
-  return replaced;
+  return retainReplacementFocalPoint(replaced, metadata, input);
 }
 
 /** Atomic source switch supplied by the host's versioned persistence adapter. */
