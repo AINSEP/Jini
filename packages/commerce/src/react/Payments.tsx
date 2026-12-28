@@ -4,11 +4,16 @@ import type { CommerceStatus } from "../catalog/contracts.js";
 import type { ProviderSummary } from "../payments/contract/payments-port.js";
 import { usePayments } from "./Payments.hooks.js";
 
+// The original overview rationale applies when a host supplies no status.
+
 /**
  * @file Provider-neutral Payments overview for the Commerce admin area.
  *
- * Hosts can supply the operational status they already read from Commerce. The overview
- * represents checkout readiness independently of provider discovery and configuration.
+ * Open SaaS makes the payment journey understandable by putting provider setup, pricing,
+ * checkout, subscription management, and revenue reporting next to one another. The host does not
+ * yet expose an approved Commerce admin read model or money-movement operation, so this first
+ * slice ports that information architecture only. Every state is intentionally static and honest:
+ * adapters stay outside the feature, no readiness is inferred, and no metric is fabricated.
  */
 
 export interface PaymentsClasses {
