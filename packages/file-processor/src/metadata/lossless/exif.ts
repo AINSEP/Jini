@@ -48,34 +48,54 @@ export function scrubExif(bytes: Buffer, scrub: Scrub): Buffer | undefined {
 
 const ORIENTATION = 274;
 
+interface TiffHeader {
+  readonly little: boolean;
+  readonly short: (at: number) => number;
+  readonly long: (at: number) => number;
+}
+
+/** Byte order and readers for a block with a sound TIFF header, or nothing. */
+function tiffHeader(tiff: Buffer): TiffHeader | undefined {
+  const order = tiff.toString('latin1', 0, 2);
+  if (tiff.length < 8 || (order !== 'II' && order !== 'MM')) return undefined;
+  const little = order === 'II';
+  const short = (at: number) => little ? tiff.readUInt16LE(at) : tiff.readUInt16BE(at);
+  const long = (at: number) => little ? tiff.readUInt32LE(at) : tiff.readUInt32BE(at);
+  return short(2) === 42 ? { little, short, long } : undefined;
+}
+
+/** Where the first directory holds a usable orientation value. */
+function orientationEntry(tiff: Buffer, { short, long }: TiffHeader): number | undefined {
+  const directory = long(4);
+  if (directory < 8 || directory + 2 > tiff.length) return undefined;
+  const end = Math.min(tiff.length, directory + 2 + 12 * short(directory));
+  for (let entry = directory + 2; entry + 12 <= end; entry += 12) {
+    if (short(entry) === ORIENTATION && short(entry + 2) === 3 && long(entry + 4) === 1) return entry;
+  }
+  return undefined;
+}
+
 /** Orientation from the first directory of a block too damaged to scrub field by field.
  * Builds a new block, so nothing else from the damaged one is carried over.
  */
 function salvageOrientation(data: Buffer): Buffer | undefined {
   const prefix = isExif(data) ? EXIF_PREFIX : data.subarray(0, 0);
   const tiff = data.subarray(prefix.length);
-  const order = tiff.toString('latin1', 0, 2);
-  if (tiff.length < 8 || (order !== 'II' && order !== 'MM')) return undefined;
-  const little = order === 'II';
-  const short = (at: number) => little ? tiff.readUInt16LE(at) : tiff.readUInt16BE(at);
-  const long = (at: number) => little ? tiff.readUInt32LE(at) : tiff.readUInt32BE(at);
-  const directory = long(4);
-  if (short(2) !== 42 || directory < 8 || directory + 2 > tiff.length) return undefined;
-  for (let index = 0, entry = directory + 2; index < short(directory) && entry + 12 <= tiff.length; index++, entry += 12) {
-    if (short(entry) !== ORIENTATION || short(entry + 2) !== 3 || long(entry + 4) !== 1) continue;
-    const value = short(entry + 8);
-    if (value < 1 || value > 8) return undefined;
-    const clean = Buffer.alloc(26);
-    tiff.copy(clean, 0, 0, 4);
-    const putShort = (number: number, at: number) => little ? clean.writeUInt16LE(number, at) : clean.writeUInt16BE(number, at);
-    const putLong = (number: number, at: number) => little ? clean.writeUInt32LE(number, at) : clean.writeUInt32BE(number, at);
-    putLong(8, 4);
-    putShort(1, 8);
-    tiff.copy(clean, 10, entry, entry + 8);
-    putShort(value, 18);
-    return Buffer.concat([prefix, clean]);
-  }
-  return undefined;
+  const header = tiffHeader(tiff);
+  const entry = header && orientationEntry(tiff, header);
+  if (entry === undefined) return undefined;
+  const value = header!.short(entry + 8);
+  if (value < 1 || value > 8) return undefined;
+  // Header, a count of one, the entry and no next directory.
+  const clean = Buffer.alloc(26);
+  tiff.copy(clean, 0, 0, 4);
+  tiff.copy(clean, 10, entry, entry + 8);
+  const putShort = (number: number, at: number) => header!.little ? clean.writeUInt16LE(number, at) : clean.writeUInt16BE(number, at);
+  const putLong = (number: number, at: number) => header!.little ? clean.writeUInt32LE(number, at) : clean.writeUInt32BE(number, at);
+  putLong(8, 4);
+  putShort(1, 8);
+  putShort(value, 18);
+  return Buffer.concat([prefix, clean]);
 }
 
 /** The EXIF blocks met so far in one file. */
