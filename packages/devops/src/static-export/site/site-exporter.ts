@@ -4,11 +4,11 @@ import { rm } from "node:fs/promises";
 import { resolveConfiguredOrigin, type OriginRegistryPort } from "@jini-ai/core/contracts/server/verified-origin";
 import type { SiteCookieConsentDeps } from "@jini-ai/core/contracts/headless/site-cookie-consent";
 import type { ObservabilityPort } from "@jini-ai/core/contracts/observability";
-import { formatIncidentCopy, runTracedOperation, tryRecordFailureReference, type ErrorReporter } from "@jini-ai/core/errors/reporter";
+import { formatIncidentCopy, recordFailureCopy, runTracedOperation, tryRecordFailureReference, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { orFallback } from "@jini-ai/core/errors/idioms";
 import type { SecurityHeaderSet } from "@jini-ai/core/contracts/server/security-headers";
 import { exportSite as runExport } from "../entry.js";
-import type { ExportReport as BaseExportReport, ExportSiteArgs, RouteManifest } from "../contracts.js";
+import type { ExportReport as BaseExportReport, ExportSiteArgs, ExportWarning, RouteManifest } from "../contracts.js";
 import { createNodeAppFactory, createNodeArtifactWriter, createNodeAssetSource } from "../node-adapters.js";
 import { createExportPreflight, type ExportPreflightCopy } from "./export-preflight.js";
 import { withSecurityMeta } from "./static-security-headers.js";
@@ -45,6 +45,17 @@ export interface ExportSiteRouteDeps {
   readonly listingJsonNextPath: (required: { path: string; body: string }) => string | undefined;
   readonly themePreviewExportSize: (required: { report: BaseExportReport; themeCount: number }) => { themeCount: number; htmlSizeMultiplier: number; sizeMultiplier: number; additionalPages: number };
   readonly reportInfo: (message: string) => void;
+  /**
+   * The host's post-export checks, such as naming routes that will not work on a static host.
+   * `message` is host-cataloged copy. Warnings never block; a throw here is recorded and ignored.
+   */
+  readonly exportWarnings?: (required: ExportWarningsInput) => readonly ExportWarning[] | Promise<readonly ExportWarning[]>;
+}
+
+/** What a host can inspect to decide its warnings: the finished export and the manifest it came from. */
+export interface ExportWarningsInput {
+  readonly report: BaseExportReport;
+  readonly manifest: RouteManifest;
 }
 
 export interface ExportSiteOptions {
@@ -153,7 +164,18 @@ async function packageHostSite({ routeDeps, outputDir, clean, basePath, includeT
     describeError: ({ error }) => describeExportError({ routeDeps, error }),
     discoverRoutes: ({ path, html }) => discoverExportRoutes({ routeDeps, path, html }),
   }, { ...(clean !== undefined ? { clean } : {}), ...(outputBasePath !== undefined ? { basePath: outputBasePath } : {}) });
-  return finishExportReport({ report, outputDir, publicOrigin, publicUrl, basePath, themeCount, consentWarning: preflight.joinWarnings({ existing: consentWarning }), themePreviewExportSize: routeDeps.themePreviewExportSize, reportInfo: routeDeps.reportInfo });
+  const warnings = await hostWarnings({ routeDeps, report, manifest });
+  return finishExportReport({ report: warnings.length === 0 ? report : { ...report, warnings: [...(report.warnings ?? []), ...warnings] }, outputDir, publicOrigin, publicUrl, basePath, themeCount, consentWarning: preflight.joinWarnings({ existing: consentWarning }), themePreviewExportSize: routeDeps.themePreviewExportSize, reportInfo: routeDeps.reportInfo });
+}
+
+/** A warning check must never cost the owner a finished export, so its failure is only recorded. */
+async function hostWarnings({ routeDeps, report, manifest }: { routeDeps: ExportSiteRouteDeps } & ExportWarningsInput): Promise<readonly ExportWarning[]> {
+  try {
+    return await routeDeps.exportWarnings?.({ report, manifest }) ?? [];
+  } catch (error) {
+    routeDeps.reportInfo(recordFailureCopy({ error, operation: "site.export", step: "Check export warnings", message: "[export] Could not check the export for warnings." }, { reporter: routeDeps.reporter }));
+    return [];
+  }
 }
 
 // Export reports can leave the host. Keep the cause in the incident record, not in the report.

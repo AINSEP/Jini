@@ -1,4 +1,4 @@
-import type { ExportRunSnapshot } from "./export-run.js";
+import type { ExportRunSnapshot, ExportWarning } from "./export-run.js";
 
 /** One place this site was published or deployed to before, as `GET .../system/publish/destinations`
  *  lists it (`static-publish/publish-history.ts`'s `PublishDestination`), newest first. Labels and
@@ -135,6 +135,7 @@ type AdminAcceptedPublishFields = {
   basePath?: string;
   consentWarning?: string;
   formsWarning?: { message: string };
+  warnings?: readonly ExportWarning[];
 };
 
 export type AdminStaticPublishOutcome = { readonly notes?: readonly string[] } & (
