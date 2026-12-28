@@ -1,3 +1,4 @@
+import { createConsoleLogger, type Logger } from '@jini-ai/core/primitives/logger';
 import { useCallback, useMemo, useRef } from 'react';
 import type { MessageListProps } from '../../../components/MessageList.js';
 import { parseSubmittedAnswers, useQuestionForms, type ParsedQuestionForm } from '../../../hooks/useQuestionForms.js';
@@ -16,6 +17,7 @@ function queuedAnswers({ form, queued }: { form: ParsedQuestionForm; queued: Use
  */
 export function useChatPaneQuestionForms(
   { pane, disabled }: { pane: UseChatPaneResult; disabled: boolean },
+  { report = createConsoleLogger({ prefix: '' }) }: { report?: Pick<Logger, 'error'> | undefined } = {},
 ): Pick<MessageListProps, 'activeQuestionFormMessageId' | 'questionFormSubmittedAnswersByMessageId' | 'onQuestionFormSubmit'> {
   const { forms, activeForm } = useQuestionForms({ messages: pane.conversation.messages });
   const { queuedMessages } = pane;
@@ -30,9 +32,11 @@ export function useChatPaneQuestionForms(
   const sendRef = useRef(pane.sendAsNewMessage);
   sendRef.current = pane.sendAsNewMessage;
   const onQuestionFormSubmit = useCallback((_messageId: string, text: string) => {
-    // A refused send leaves the form open; the pane already shows why.
-    void sendRef.current(text).catch(() => undefined);
-  }, []);
+    // A refused send leaves the form open to submit again.
+    void sendRef.current(text).catch((error: unknown) => {
+      report.error({ message: '[@jini-ai/chat] ChatPane question form answer was not sent:' }, { error });
+    });
+  }, [report]);
   return {
     activeQuestionFormMessageId: activeForm?.messageId ?? null,
     questionFormSubmittedAnswersByMessageId,

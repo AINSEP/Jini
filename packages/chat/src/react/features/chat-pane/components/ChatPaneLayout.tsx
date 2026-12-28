@@ -122,6 +122,8 @@ interface ChatPaneTranscriptProps {
   showUsageLine: boolean;
   showThinking: boolean;
   t: (key: string) => string;
+  report: ChatPaneProps['report'];
+  useChatPaneQuestionFormsHook?: typeof useChatPaneQuestionForms;
 }
 
 function ChatPaneTranscript({
@@ -139,9 +141,11 @@ function ChatPaneTranscript({
   showUsageLine,
   showThinking,
   t,
+  report,
+  useChatPaneQuestionFormsHook = useChatPaneQuestionForms,
 }: ChatPaneTranscriptProps): ReactNode {
   const actions = disabled ? renderMessageActions : recoveryActions({ pane, renderMessageActions, t });
-  const questionForms = useChatPaneQuestionForms({ pane, disabled });
+  const questionForms = useChatPaneQuestionFormsHook({ pane, disabled }, { report });
   if (pane.conversation.messages.length === 0 && pendingPrompts.length === 0 && emptyState) {
     return (
       <div className="jini-message-list jini-message-list--empty">
@@ -210,7 +214,7 @@ export function ChatPaneLayout({ p, pane, surface, runtimeView, base, unavailabl
           emptyState={p.emptyState} embed={surface.embed}
           suggestions={p.suggestions} onSelectSuggestion={selectSuggestion} pendingPrompts={pendingPrompts}
           projectFileNameSet={projectFileNameSet} toolCallDisplay={p.toolCallDisplay}
-          showUsageLine={p.showUsageLine} showThinking={p.showThinking} renderMessageActions={p.renderMessageActions} onForkFromMessage={p.onForkFromMessage} onRetryToolCall={p.onRetryToolCall} t={t} />
+          showUsageLine={p.showUsageLine} showThinking={p.showThinking} renderMessageActions={p.renderMessageActions} onForkFromMessage={p.onForkFromMessage} onRetryToolCall={p.onRetryToolCall} t={t} report={p.report} />
         <ChatPaneControls p={p} pane={pane} surface={surface} runtimeView={runtimeView} base={base}
           unavailable={unavailable} fileDrop={fileDrop} inventory={inventory} t={t} slots={slots}
           composerPlaceholder={composerPlaceholder} selectSuggestion={selectSuggestion} controlsRef={controlsRef} />
