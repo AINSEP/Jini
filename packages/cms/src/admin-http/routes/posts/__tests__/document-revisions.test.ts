@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 import { expect, it, vi } from "vitest";
 import { createPost } from "../../../../posts/post-create.js";
-import { updatePost } from "../../../../posts/post-update.js";
+import { listPostDocumentRevisions, restorePostDocumentRevision, updatePost } from "../../../../posts/post-update.js";
 import { postClock, postRepo, recordingPostOutbox } from "../../../../posts/__tests__/post-coverage.fixture.js";
 import { postDocumentHistoryRoute } from "../get-by-id.js";
 import { postDocumentRestoreRoute } from "../update.js";
@@ -17,22 +17,20 @@ function services() {
 }
 
 it("checks read and edit permission before revealing any history", async () => {
-  const findById = vi.fn(async () => null);
-  const listRevisions = vi.fn(async () => []);
+  const listDocumentRevisions = vi.fn(async () => []);
   const authorize = vi.fn()
     .mockResolvedValueOnce(undefined)
     .mockRejectedValueOnce(new Error("History requires edit permission"));
 
   await expect(postDocumentHistoryRoute.handle({
     input: { postId: "post" }, context: PRINCIPAL, authorize,
-    deps: { workspaceId: WORKSPACE_ID, repo: { findById, listRevisions } },
+    deps: { workspaceId: WORKSPACE_ID, listDocumentRevisions },
   })).rejects.toThrow("History requires edit permission");
   expect(authorize.mock.calls).toEqual([
     [{ permission: "content.read", entityType: "post" }, { entityId: "post" }],
     [{ permission: "content.write", entityType: "post" }, { entityId: "post" }],
   ]);
-  expect(findById).not.toHaveBeenCalled();
-  expect(listRevisions).not.toHaveBeenCalled();
+  expect(listDocumentRevisions).not.toHaveBeenCalled();
 });
 
 it("reads private history and restores through the command gateway", async () => {
@@ -45,7 +43,9 @@ it("reads private history and restores through the command gateway", async () =>
     workspaceId, id, title: "Current", slug: post.slug, bodyJson: post.bodyJson, status: "draft", expectedVersion: post.version,
   } });
   const history = await postDocumentHistoryRoute.handle({
-    input: { postId: id }, context: PRINCIPAL, deps: { workspaceId, repo }, authorize: async () => {},
+    input: { postId: id }, context: PRINCIPAL,
+    deps: { workspaceId, listDocumentRevisions: input => listPostDocumentRevisions({ repo, ...input }) },
+    authorize: async () => {},
   });
   expect(history).toMatchObject({ ok: true, value: {
     headers: { "Cache-Control": "private, no-store" },
@@ -54,7 +54,9 @@ it("reads private history and restores through the command gateway", async () =>
 
   const gateway = gatewayFixture();
   const deps = {
-    ...gateway.base, revisionUpdates, postErrors, rejectPluginHookFailure: () => {},
+    ...gateway.base, postErrors, rejectPluginHookFailure: () => {},
+    restoreDocumentRevision: (input: Parameters<typeof restorePostDocumentRevision>[0]["input"]) =>
+      restorePostDocumentRevision({ deps: revisionUpdates, input }),
     findEntry: (input: { workspaceId: string; id: string }) => repo.findById(input),
     updateInverse: () => null, restoreEntry: async () => {},
   };
