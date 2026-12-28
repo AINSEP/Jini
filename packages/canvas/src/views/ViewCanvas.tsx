@@ -108,7 +108,5 @@ export function ViewCanvas(props: ViewCanvasProps): ReactNode {
   const content = ports.render(renderProps({ interpreter: surface.interpreter, props, interactive }));
   // React 18 does not serialize the boolean inert attribute. Setting it on the mounted element
   // left SSR interactive, so emit a string on 18 and a boolean on 19.
-  const className = 'jini-canvas-view';
-  return interactive ? <div className={className}>{content}</div>
-    : createElement('div', { className, inert: reactVersion.startsWith('18.') ? '' : true }, content);
+  return interactive ? <div>{content}</div> : createElement('div', { inert: reactVersion.startsWith('18.') ? '' : true }, content);
 }

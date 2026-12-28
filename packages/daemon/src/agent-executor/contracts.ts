@@ -665,7 +665,9 @@ export interface CreateAgentExecutorOptions extends ClaudeExecutorOptions {
    * this but its live session does not start, the run is refused (`DELETE_APPROVAL_UNAVAILABLE`).
    * Only if `readAgentBehavior` reports the user's `allowDeleteWithoutApproval` switch as on does it
    * go one-shot with no delete card, under the CLI's usual permissions, and say so with a
-   * `native_delete_approval_unsupported` status.
+   * `native_delete_approval_unsupported` status. A host that passes neither this port nor
+   * `personalToolApproval` is refused the same way when a run states full CLI access with the
+   * person's own MCP servers on (`nativeCapabilities.userMcp: true`).
    */
   readonly nativeDeleteApproval?: import('@jini-ai/core/contracts/agents/live-chat-session').DeleteApprovalPort;
   /** Keep each chat's agent up between turns ("Always on") and relay the local peer mailbox. */

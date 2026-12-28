@@ -37,4 +37,3 @@
   outline: 2px solid var(--jini-accent, currentColor); outline-offset: 2px;
 }
 :is(.jini-canvas-editor > fieldset, .jini-canvas-settings) button:disabled, .jini-canvas-editor > button:disabled { opacity: .45; }
-.jini-canvas-view { min-width: 0; }

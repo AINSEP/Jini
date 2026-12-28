@@ -54,12 +54,30 @@ const RESPONSE_POINTS: ReadonlySet<string> = new Set(['stream.first-tool', 'stre
 // An async spawn error can reject launch and subsequently close the child.
 const ONE_SHOT_POINTS: ReadonlySet<string> = new Set([...RESPONSE_POINTS, 'stream.first-stdout', 'run.complete']);
 
+/** The two halves of the provider wait: the CLI starting up (spawn to first output), then the model
+ * (first output to first response). `provider-wait` still covers both. */
+function splitProviderWait({ emit }: { emit: StartupTrace }, _optional: Record<string, never> = {}) {
+  let open: 'stream.cli-startup' | 'stream.model-wait' | undefined;
+  const move = (next: typeof open): void => {
+    if (open) emit({ name: open, phase: 'end' });
+    open = next;
+    if (next) emit({ name: next, phase: 'start' });
+  };
+  return {
+    spawned: () => move('stream.cli-startup'),
+    firstOutput: () => { if (open === 'stream.cli-startup') move('stream.model-wait'); },
+    stop: () => move(undefined),
+  };
+}
+
 function onceComplete({ emit }: { emit: StartupTrace }, _optional: Record<string, never> = {}): StartupTrace {
   const seen = new Set<string>();
+  const halves = splitProviderWait({ emit });
   let waiting = false;
   const stopWait = () => {
     if (!waiting) return;
     waiting = false;
+    halves.stop();
     emit({ name: 'stream.provider-wait', phase: 'end' });
   };
   const markCompletion = () => {
@@ -72,13 +90,17 @@ function onceComplete({ emit }: { emit: StartupTrace }, _optional: Record<string
   return mark => {
     // The expected marker is internal metadata. Emit only when the child closes without its terminal event.
     if (mark.name === 'stream.terminal-expected') { seen.add(mark.name); return; }
-    if (mark.name === 'stream.provider-wait' && mark.phase === 'start') waiting = true;
     if (ONE_SHOT_POINTS.has(mark.name)) {
       if (seen.has(mark.name)) return;
       seen.add(mark.name);
     }
     if (mark.name === 'run.complete') markCompletion();
     emit(mark);
+    if (mark.name === 'stream.provider-wait' && mark.phase === 'start') {
+      waiting = true;
+      halves.spawned();
+    }
+    if (mark.name === 'stream.first-stdout') halves.firstOutput();
     if (RESPONSE_POINTS.has(mark.name)) stopWait();
   };
 }

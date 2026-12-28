@@ -377,6 +377,9 @@ export function openAppTrace(
 export type AppFailureRecordOptions = Pick<TraceSettingsOptions, 'exactSecrets' | 'homeDir' | 'appRoot' | 'onFailure'>
   & HostDriverOptions;
 
+/** Failure records exist to explain recent problems, so they age out sooner than an app trace. */
+const FAILURE_RECORD_RETENTION = { maxAgeMs: 30 * 24 * 60 * 60 * 1_000, maxBytes: 250 * 1_048_576 };
+
 /** Set up local error reporting without saving performance spans, prompts or successful runs.
  * A separate file keeps full tracing opt-in and avoids reading old full traces as failure records. */
 export function openAppFailureRecord(
@@ -388,7 +391,7 @@ export function openAppFailureRecord(
   const trace = openDefaultLocalTrace(required, {
     ...options, path, capture: 'metadata', errorText: 'redacted',
     homeDir: options.homeDir ?? homedir(),
-    retention: APP_TRACE_RETENTION,
+    retention: FAILURE_RECORD_RETENTION,
   });
   const noop = createNoopObservabilityPort({});
   const isEnabled = () => {
