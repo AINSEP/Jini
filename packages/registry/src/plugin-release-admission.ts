@@ -46,22 +46,24 @@ export function admitSignedPluginRelease({
   });
   if (!verification.verified) return { admitted: false, reason: 'publisher' };
 
-  // An observation for any other name, version, or digest cannot establish this release's age.
-  if (!observation || observation.name !== entry.name || observation.version !== entry.version || observation.sha256 !== sha256) {
-    return { admitted: false, reason: 'release-age' };
-  }
-  if (!isMatureRelease({ observation, nowMs, minimumAgeMs: policy.minimumAgeMs })) {
-    // Apply the waiting period only after the evidence has been matched to the signed archive.
+  // A sufficiently old observation only counts if it belongs to the signed archive.
+  if (!isMatureRelease({ entry, sha256, observation, nowMs, minimumAgeMs: policy.minimumAgeMs })) {
     return { admitted: false, reason: 'release-age' };
   }
   return { admitted: true, sha256, publisherIdentity: policy.publisherIdentity };
 }
 
-function isMatureRelease({ observation, nowMs, minimumAgeMs }: {
-  observation: PluginReleaseObservation;
+function isMatureRelease({ entry, sha256, observation, nowMs, minimumAgeMs }: {
+  entry: RegistryEntry;
+  sha256: string;
+  observation: PluginReleaseObservation | undefined;
   nowMs: number;
   minimumAgeMs: number;
 }): boolean {
+  // Require the stored record for this exact version and checksum before checking the clock.
+  if (!observation || observation.name !== entry.name || observation.version !== entry.version || observation.sha256 !== sha256) {
+    return false;
+  }
   const ageMs = nowMs - observation.firstSeenAtMs;
   // Reject invalid and future observations even when a host chooses a zero waiting period.
   return Number.isFinite(ageMs) && Number.isSafeInteger(minimumAgeMs) && minimumAgeMs >= 0 && ageMs >= minimumAgeMs;
