@@ -1050,6 +1050,8 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/agent-plugins/shadcn-ui/*` | files under this path | universal | — |
 | `@jini-ai/agent-plugins/shopify` | asset | universal | — |
 | `@jini-ai/agent-plugins/shopify/*` | files under this path | universal | — |
+| `@jini-ai/agent-plugins/meta-description` | asset | universal | — |
+| `@jini-ai/agent-plugins/meta-description/*` | files under this path | universal | — |
 | `@jini-ai/agent-plugins/site-compliance` | asset | universal | — |
 | `@jini-ai/agent-plugins/site-compliance/*` | files under this path | universal | — |
 | `@jini-ai/agent-plugins/site-import` | asset | universal | — |

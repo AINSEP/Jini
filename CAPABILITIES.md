@@ -1634,6 +1634,7 @@ Entry points load manifests. Append a file path for bundled content. “Soon” 
 | `jini/sentry` | Report site errors | `@jini-ai/agent-plugins/sentry` |
 | `jini/shadcn-ui` | Build React interfaces with shadcn/ui and Tailwind | `@jini-ai/agent-plugins/shadcn-ui` |
 | `jini/shopify` | Display products with Shopify checkout (soon) | `@jini-ai/agent-plugins/shopify` |
+| `jini/meta-description` | Draft factual page meta descriptions | `@jini-ai/agent-plugins/meta-description` |
 | `jini/site-compliance` | Flag privacy, cookie and accessibility risks (soon) | `@jini-ai/agent-plugins/site-compliance` |
 | `jini/site-import` | Stage a website as drafts for preview | `@jini-ai/agent-plugins/site-import` |
 | `jini/slide-design` | Plan and design slide decks | `@jini-ai/agent-plugins/slide-design` |
