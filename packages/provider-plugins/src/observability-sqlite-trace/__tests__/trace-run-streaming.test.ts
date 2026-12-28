@@ -33,8 +33,13 @@ async function buildHistory(path: string, count: number) {
   `, params: [count] });
 }
 
+// Left to adapt, V8 resizes its young generation from allocation speed, so peak RSS followed GC timing
+// more than what the reader retains: an unchanged reader measured anywhere from 0 to 96 MiB above the
+// baseline. A fixed size holds the spread to a few MiB.
+const fixedYoungGeneration = ['--min-semi-space-size=8', '--max-semi-space-size=8'];
+
 async function inspectHistory(path: string) {
-  const child = spawn(process.execPath, ['--import', 'tsx', '--import', `data:text/javascript,${reportPeak}`,
+  const child = spawn(process.execPath, [...fixedYoungGeneration, '--import', 'tsx', '--import', `data:text/javascript,${reportPeak}`,
     cli, path, '--trace', 'trace', '--json'], { stdio: ['ignore', 'pipe', 'pipe'] });
   const closed = once(child, 'close');
   let stderr = '';

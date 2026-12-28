@@ -69,8 +69,8 @@ Fails when: CONSENT_NO_CONFIRMATION_CHANNEL if approval cannot be requested. Too
 Use when: You want to make the saved policy effective for visitors, including an explicit decision to turn the banner off.
 Don't use when: You still need to edit the config. Use consent_update_settings.
 Arguments: Pass draftId and expectedPublishedId from consent_get_settings. Use null for expectedPublishedId if there is no published revision.
-Returns: published:true and revisionId on success, or published:false with cancellation details if confirmation does not complete.
-Side effects: After human confirmation, switches the public policy to the saved revision. An enabled new revision asks for consent under that revision.
+Returns: published:true and revisionId on success, or published:false with cancellation details if confirmation does not complete. Once this call returns, report its result. The card is no longer waiting for an answer.
+Side effects: The approval card uses the Publish policy button. After human confirmation, switches the public policy to the saved revision. An enabled new revision asks for consent under that revision.
 Fails when: CONSENT_NO_CONFIRMATION_CHANNEL if approval cannot be requested. ToolInputError for invalid input, a mismatched draft at preparation, or blocking policy problems. ForbiddenError without the required settings permission. SiteConsentConflict if a revision changed.`, sideEffects: 'mutates-durable-state', authorization: { permission: 'settings.workspace.write' }, inputSchema: { type: 'object', required: ['draftId', 'expectedPublishedId'], properties: { draftId: { type: 'string' }, expectedPublishedId: TOKEN }, additionalProperties: false },
     inputExample: { draftId: 'consent-draft-3', expectedPublishedId: 'consent-policy-2' } },
 ];

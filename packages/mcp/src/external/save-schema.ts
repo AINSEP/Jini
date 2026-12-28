@@ -3,7 +3,7 @@ import type { ExternalMcpSaveInput } from "./save-form.js";
 
 type SaveSchemaFields = Record<Exclude<keyof ExternalMcpSaveInput, "env" | "accessToken" | "oauthClientSecret">, object>;
 
-const EXTERNAL_MCP_TRANSPORTS = ["stdio", "streamable_http"] as const;
+const EXTERNAL_MCP_TRANSPORTS = ["stdio", "streamable_http", "sse"] as const;
 const EXTERNAL_MCP_AUTH_MODES = ["none", "static_env", "oauth"] as const;
 const EXTERNAL_MCP_OAUTH_GRANTS = ["authorization_code", "device_code"] as const;
 
@@ -16,11 +16,11 @@ const SAVE_CONNECTION_PROPERTIES = {
     type: "string",
     enum: [...EXTERNAL_MCP_TRANSPORTS],
     description:
-      "Required for connection setup; omit for access-only changes to an existing source. 'stdio' launches a local command as a child process (e.g. an npx-installed MCP server) — for a hosted/remote service reachable over the network, this is almost always 'streamable_http' instead.",
+      "Required for connection setup; omit for access-only changes to an existing source. 'stdio' launches a local command as a child process (e.g. an npx-installed MCP server) — for a hosted/remote service reachable over the network, this is almost always 'streamable_http' instead. Use 'sse' only for a server that offers the legacy SSE transport.",
   },
   command: { type: "string", description: "Required when transport is 'stdio'. e.g. 'npx'." },
   args: { type: "string", description: "Space-separated command-line arguments. Only meaningful for 'stdio'." },
-  url: { type: "string", description: "Required when transport is 'streamable_http'. The server's absolute https:// URL." },
+  url: { type: "string", description: "Required when transport is 'streamable_http' or 'sse'. The server's absolute https:// URL." },
   allowedToolNames: {
     type: "string",
     description:

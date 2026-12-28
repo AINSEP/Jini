@@ -127,6 +127,9 @@ export async function createPostToolPost({ routeDeps, ctx }: { routeDeps: PostTo
       },
     });
 
+    // The write transaction has committed even if the later event delivery fails.
+    ctx.noteDurableChange?.();
+
     // Mirrors content_post_update's identical inline processOutbox call below — an agent
     // creating directly as `status: "published"` (the tool's own documented usage) now
     // enqueues `entry.published` (`createPost`'s `deps.outbox` doc); drained here so SEO's

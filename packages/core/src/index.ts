@@ -72,6 +72,7 @@ export type {
   AuthorizationDecision,
   RunRef,
   SurfaceEmission,
+  ApprovalCardReceipt,
   SurfaceEmitter,
   ToolAuthorizationContext,
   ToolDescriptor,
