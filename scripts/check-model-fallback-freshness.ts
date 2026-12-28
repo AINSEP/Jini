@@ -68,7 +68,7 @@
  * ## Why it imports the real def instead of scanning its text
  *
  * The array that renders is the thing that must be checked, not a regex's guess at it. The def is
- * loaded at runtime through tsx's loader with a specifier built at runtime, so `tsc` never follows
+ * loaded at runtime through tsx's loader with a specifier built at runtime, so `tsrs` never follows
  * it into `scripts/tsconfig.json`. A shape that no longer matches is reported as a violation rather
  * than silently yielding an empty list — the failure mode a text scan would have had.
  */
@@ -192,7 +192,7 @@ function violation(target: GuardedDef, reason: string): Violation {
 async function loadDef(target: GuardedDef): Promise<LoadedDef | Violation> {
   let mod: Record<string, unknown>;
   try {
-    // Runtime-built specifier: tsx resolves it, and `tsc` cannot follow a non-literal import, so
+    // Runtime-built specifier: tsx resolves it, and `tsrs` cannot follow a non-literal import, so
     // this package's source never enters scripts/tsconfig.json's program.
     mod = (await import(pathToFileURL(target.modulePath).href)) as Record<string, unknown>;
   } catch (err) {

@@ -4,7 +4,7 @@
  * while every other test in this package still passed. Almost everything here is types (which
  * this test cannot see — a runtime `Object.keys` check is blind to a type-only export), so this
  * only guards the one runtime export, `SandboxOperationError`. The type surface is guarded by
- * `tsc`, not by this file.
+ * `tsrs`, not by this file.
  */
 import { describe, expect, it } from 'vitest';
 

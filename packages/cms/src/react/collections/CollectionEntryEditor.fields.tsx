@@ -72,7 +72,7 @@ function JsonFieldControl({ inputId, value, onChange, agentHandleProps, fieldNam
 
 /** One control per `ContentTypeFieldDef.kind` (design-spec.md §1.5). A `Record` keyed by the
  * closed `kind` union rather than a switch/ternary chain — same exhaustiveness guarantee (add a
- * kind to the union and `tsc` rejects this object until a control is added for it), but as a flat
+ * kind to the union and `tsrs` rejects this object until a control is added for it), but as a flat
  * lookup instead of nested conditionals.
  *
  * `relation` deliberately reuses the text input because it stores

@@ -6,7 +6,7 @@ import type { ExecutionCardAgent, ExecutionPort } from "../contracts/execution.j
  * @file Pins the execution-card contracts this package owns (moved from `@jini-ai/ui`'s
  * `features/execution/{types,ports}.ts`). The card's detected-CLI shape is `ExecutionCardAgent` — NOT
  * `DetectedAgent`, which already names a differently shaped agent-runtime/agent-definition type — and
- * `ExecutionPort` is the transport a host implements; drift in either fails `tsc` here.
+ * `ExecutionPort` is the transport a host implements; drift in either fails `tsrs` here.
  */
 test("ExecutionCardAgent keeps the id/label/installed core and optional card fields", () => {
   expectTypeOf<ExecutionCardAgent["id"]>().toEqualTypeOf<string>();

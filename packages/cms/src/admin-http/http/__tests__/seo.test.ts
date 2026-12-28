@@ -28,7 +28,7 @@ describe("seo wire DTOs", () => {
   });
 
   it("keeps Core's restated settings shapes identical to the SEO types they mirror", () => {
-    // Core cannot import CMS, so it restates these shapes; a drift on either side fails `tsc` here.
+    // Core cannot import CMS, so it restates these shapes; a drift on either side fails `tsrs` here.
     const parity: [Same<SeoSettings, AdminSeoSettingsDto>, Same<RobotsRule, AdminSeoRobotsRuleDto>, Same<RobotsDirective, AdminSeoSettingsDto["defaultRobots"]>] = [true, true, true];
     expect(parity).toEqual([true, true, true]);
   });

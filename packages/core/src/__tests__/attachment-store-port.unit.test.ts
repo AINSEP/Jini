@@ -7,7 +7,7 @@ import type { AttachmentClaim, AttachmentStore, PendingAttachmentSummary, Stored
  * @file Pins the run-attachment lookup port this package owns (`AttachmentStore` / `AttachmentClaim`,
  * moved from `@jini-ai/daemon/http`). A domain package types its lookup as a `Pick` of the port and
  * satisfies it from a hand-written fake, so the shape of `resolveForRun` and the assignability of that
- * `Pick` are the contract: a drift fails `tsc`, and the runtime assertion proves the fake is callable.
+ * `Pick` are the contract: a drift fails `tsrs`, and the runtime assertion proves the fake is callable.
  */
 type ChatAttachmentLookup = Pick<AttachmentStore, "resolveForRun">;
 

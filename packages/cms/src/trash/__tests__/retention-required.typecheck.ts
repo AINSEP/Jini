@@ -1,8 +1,8 @@
 /**
  * Type-level proof that the engine has NO trash retention default (owner decision G7-4): the
- * window is one host-owned value, injected into every call. Not a runtime test — `tsc --noEmit`
+ * window is one host-owned value, injected into every call. Not a runtime test — `tsrs --noEmit`
  * (`pnpm typecheck`) is the runner: if a default ever comes back (the parameter or the field turns
- * optional again), an `@ts-expect-error` below stops erroring and `tsc` fails on the unused
+ * optional again), an `@ts-expect-error` below stops erroring and `tsrs` fails on the unused
  * directive. Mirrors `packages/server/src/create-local-node-daemon.typecheck.ts`'s own pattern.
  */
 import { computePurgeAfter, createTrashService, type TrashServiceDeps } from "../write-service.js";

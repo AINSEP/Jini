@@ -242,7 +242,7 @@ describe('plugin package installation isolation', () => {
       }, { providerSourceExists, agentPluginPackages })).toThrow('unexpected packed file dist/future-plugin/x.js');
     });
 
-    // K06: `model-proxy-<vendor>` folders are provider LIBRARY modules (tsc-emitted dist subpaths), never plugins.
+    // K06: `model-proxy-<vendor>` folders are provider LIBRARY modules (tsrs-emitted dist subpaths), never plugins.
     describe('model-proxy library modules', () => {
       const withProxy = ({ id }: { id: string }) => id === 'model-proxy-openai' || providerSourceExists({ id });
       const packWithProxy = (paths: string[]) => () => assertPluginPackageIsolation({ manifest: distribution,

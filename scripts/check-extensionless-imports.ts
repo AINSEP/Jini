@@ -52,7 +52,7 @@
  * remotion-template/**`.** This is a vendored Remotion project template (it has its own
  * `package.json`, `tsconfig.json`, `remotion.config.ts`) — skill asset content that gets scaffolded
  * out and built independently by Remotion's own (webpack-based) tooling, never by this monorepo's
- * own `tsc`. `packages/agent-runtime/tsconfig.json` already excludes it
+ * own `tsrs`. `packages/agent-runtime/tsconfig.json` already excludes it
  * (`"exclude": ["src/craft/**", "src/skills/**"]`) for exactly this reason: it isn't part of what
  * `@jini-ai/agent-runtime` compiles or ships. Its extensionless imports are real, but they're not
  * this check's problem — Remotion's own bundler resolves them the same way Vite does for `ui`, so
@@ -111,7 +111,7 @@ function readTsconfigExcludes(packageDir: string): string[] {
       return (parsed as { exclude: unknown[] }).exclude.filter((e): e is string => typeof e === 'string');
     }
   } catch {
-    // Malformed tsconfig is a different check's problem (or would fail `tsc` outright) — this
+    // Malformed tsconfig is a different check's problem (or would fail `tsrs` outright) — this
     // check fails open (scans everything) rather than silencing itself over a parse error.
   }
   return [];

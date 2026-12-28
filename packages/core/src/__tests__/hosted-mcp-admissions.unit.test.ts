@@ -6,7 +6,7 @@ import type { AdminExternalMcpAdmissionsSnapshot, AdminFederatedAdmissionEntry, 
 /**
  * @file Pins the external-MCP admission wire shape this package owns (moved from the host admin).
  * The six refusal reasons are the closed vocabulary an operator-facing drift banner switches over,
- * so adding or dropping one must fail `tsc` here, and a refused entry must carry exactly that union.
+ * so adding or dropping one must fail `tsrs` here, and a refused entry must carry exactly that union.
  */
 type ExpectedReasons =
   | "not-in-operator-allowlist"

@@ -12,7 +12,7 @@ import type {
 
 /**
  * @file Table-driven proof that every adapter satisfies `ObservabilityPort`'s CONTRACT (not just
- * its TypeScript shape — `tsc` already guarantees that at compile time). Every case below is run
+ * its TypeScript shape — `tsrs` already guarantees that at compile time). Every case below is run
  * against every adapter from the same table; a case a real caller (`observability-middleware.ts`)
  * actually exercises, expressed once and checked identically against every implementation.
  */

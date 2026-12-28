@@ -315,7 +315,7 @@ describe("buildExternalMcpFieldSpecs — exhaustive coverage of the PUT route's 
   /**
    * Every top-level field the PUT route accepts, keyed as `Record<keyof AdminExternalMcpServerInput,
    * true>` rather than a plain string array: adding a field to that type without adding it here is a
-   * `tsc` error, not a maybe-caught runtime gap. This is what makes the enumeration exhaustive rather
+   * `tsrs` error, not a maybe-caught runtime gap. This is what makes the enumeration exhaustive rather
    * than a snapshot of today's fields.
    */
   const TOP_LEVEL_FIELDS: Record<keyof AdminExternalMcpServerInput, true> = {

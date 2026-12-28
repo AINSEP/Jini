@@ -4,7 +4,7 @@ import type { KeyringPort } from "../index.js";
 /**
  * The keyring has one owner: `@jini-ai/core/contracts/vault`. A host's vault keyring must plug into
  * every integrations seam (and back) without an adapter, so the two names must be the same type.
- * This is a type-level test: `tsc -p packages/integrations/tsconfig.json` fails if they split again.
+ * This is a type-level test: `tsrs -p packages/integrations/tsconfig.json` fails if they split again.
  */
 describe("KeyringPort has a single owner", () => {
   it("integrations' KeyringPort is the vault contract's KeyringPort, assignable both ways", () => {

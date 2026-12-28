@@ -298,7 +298,7 @@ test('duplicate policy ids and a bad interval are refused at creation', () => {
 test('type test: kind "content" does not compile', () => {
   const recorder: Recorder = { events: [] };
   const base = policy('x', recorder);
-  // @ts-expect-error -- owner content is never an automatic retention kind; `tsc` pins this line.
+  // @ts-expect-error -- owner content is never an automatic retention kind; `tsrs` pins this line.
   const content: RetentionPolicy = { ...base, kind: 'content' };
   // @ts-expect-error -- chats are content now; the v1 "history" kind must not come back.
   const history: RetentionPolicy = { ...base, kind: 'history' };

@@ -16,7 +16,7 @@ import type {
  * `recovery.ts` declared it as three loose methods on the grounds that the shared interface could
  * not express it. It can. This assertion is what stops that regressing quietly.
  *
- * Compile-time only — `expectTypeOf` emits no runtime work, so a break here surfaces through `tsc`
+ * Compile-time only — `expectTypeOf` emits no runtime work, so a break here surfaces through `tsrs`
  * (the `typecheck` script), not through `vitest run` alone.
  */
 describe('AdminRecoveryPort.restore', () => {

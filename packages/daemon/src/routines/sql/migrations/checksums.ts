@@ -4,7 +4,7 @@
  * `../__tests__/routines-migration-pin.test.ts` re-derives each from its `NNNN_name.ts` source
  * (comments removed, whitespace collapsed, sha256), so an edit to a shipped step goes red instead of
  * silently differing between databases. Pinned rather than computed at runtime: tsx runs the `.ts`
- * and production runs tsc output, which would hash differently. Never change a shipped pin.
+ * and production runs tsrs output, which would hash differently. Never change a shipped pin.
  */
 export const JINI_ROUTINES_MIGRATION_CHECKSUMS: Readonly<Record<string, string>> = {
   '0005_jini_routine_reported_matches': '6204762ec8f38bff482d8a15db97feae931dda40483fa3b79fe8807337367971',

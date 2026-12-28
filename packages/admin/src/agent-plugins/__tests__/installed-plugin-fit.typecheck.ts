@@ -3,7 +3,7 @@ import type { AgentPluginActivationInput, AgentPluginSummary } from '../models.j
 
 /**
  * @file Compile-time proof that admin's restated plugin types still fit the plugin lifecycle's. Admin no longer imports
- * the lifecycle package in its sources; this test-only file is where a drift on either side fails `tsc`.
+ * the lifecycle package in its sources; this test-only file is where a drift on either side fails `tsrs`.
  */
 type Assert<T extends true> = T;
 type Fits<Installed, Restated> = [Installed] extends [Restated] ? true : false;

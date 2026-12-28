@@ -29,7 +29,7 @@ it('imports headless and React UI exports without Recharts or the private artifa
       await writeFile(join(installed, 'package.json'), JSON.stringify(manifest));
       await cp(join(packageRoot, 'dist'), join(installed, 'dist'), { recursive: true, filter: (path) => !path.includes('__tests__') && !path.includes('test-support') && !path.includes('.test.') });
     }
-    // Incremental tsc can leave removed files behind; a publishable extraction must be clean.
+    // Incremental tsrs can leave removed files behind; a publishable extraction must be clean.
     await expect(access(join(installed, 'dist/features/interactive-ui/providers/recharts'))).rejects.toMatchObject({ code: 'ENOENT' });
     const packed = JSON.parse(await readFile(join(installed, 'package.json'), 'utf8'));
     for (const section of ['dependencies', 'peerDependencies']) {

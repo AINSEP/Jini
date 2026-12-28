@@ -1,9 +1,9 @@
 /**
  * Type-level proof for the compile-time half of createDaemon()'s gate
  * (extraction-plan.md §2.2: "Exclude<RequiredTokenIds<packs>, BoundTokenIds<bindings>>
- * must be never"). Not a runtime test — `tsc --noEmit` is the test runner here:
+ * must be never"). Not a runtime test — `tsrs --noEmit` is the test runner here:
  * if the `@ts-expect-error` line below ever stops erroring (e.g. the gate
- * regresses to accepting an under-bound daemon), `tsc` fails on an unused
+ * regresses to accepting an under-bound daemon), `tsrs` fails on an unused
  * `@ts-expect-error` directive, which fails `pnpm typecheck`.
  */
 import { bindings } from './bindings.js';

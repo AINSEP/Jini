@@ -13,7 +13,7 @@
  *   3. A ported module reads `process.env`. A library must never resolve host configuration; the
  *      host passes it in. (This is what made `SeedIdentityInput.ownerPassword` required.)
  *
- * Exit 1 on any violation. Intended to run alongside `tsc --noEmit` and `vitest run`.
+ * Exit 1 on any violation. Intended to run alongside `tsrs --noEmit` and `vitest run`.
  *
  * Structure: the three checks are pure functions over `{ rel, src }` records; filesystem access,
  * console output and the process exit are ports wired to Node defaults only at `main`, the

@@ -88,7 +88,7 @@ export type PeerTransportCredential = ResolvedDestinationCredential;
 export type PeerPublishTrigger = "admin_ui" | "agent_tool";
 
 /** The one history call a peer publish makes (executePeerImport). Composition passes the deployments
- *  history store, and `tsc` checks it against this shape where it is assigned.
+ *  history store, and `tsrs` checks it against this shape where it is assigned.
  *
  *  `K` is the host's row kind ({@link PeerTransportHost.history}). It defaults to `never` so a host
  *  store whose `recordSuccess` accepts its own closed kind union stays assignable where the kind is

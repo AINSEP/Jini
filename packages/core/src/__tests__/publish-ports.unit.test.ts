@@ -8,7 +8,7 @@ import type {
  * @file Pins the keyed-bag contract a publish engine is generic over (`PublishPorts`). The bag is a
  * pure mapped type, so the contract is its compile-time behaviour: one required key per `entityType`,
  * each carrying exactly that type's slice. Every assertion below is a type assertion — a drift fails
- * `tsc`/vitest typecheck, not a runtime branch.
+ * `tsrs`/vitest typecheck, not a runtime branch.
  */
 type PostSlice = { readonly repo: { readonly find: () => string }; readonly remove?: () => void };
 type MediaSlice = { readonly blobStore: { readonly put: () => void } };
