@@ -10,6 +10,7 @@ Use when a task changes deployments or infrastructure, investigates a live incid
 ## Route the work
 
 - Delivery: rollouts, infrastructure and signals — `devops-delivery`, `infrastructure-as-code`, `observability-implementation`, `role-devops`
+- Support triage and administrative escalation — follow [the support handoff workflow](references/support-handoff.md).
 - Recovery: respond, restore and recover services — `incident-response`, `backup-strategy`, `disaster-recovery-planning`
 
 Prove recovery through restore or rollback exercises and make telemetry useful to the person responding to the next incident.

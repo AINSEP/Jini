@@ -1891,9 +1891,10 @@
       "skills/observability-implementation/references/observability-principles.md": "sha256-580bb7ffbc034d75fc0a68feeb7c7c4964f975fae6690387568dcddb919f1ff6",
       "skills/observability-implementation/references/service-runbook-minimums.md": "sha256-4c7f15fb274037e20620cd97e1824f7a2781b78c1c3d751c4dca030bb26e5a13",
       "skills/observability-implementation/references/sre-golden-signals.md": "sha256-f2120d2c53e4dfc0287aade57167b6fa4b836c3ecb09983c03ac1de9956bd0d1",
-      "skills/operations/SKILL.md": "sha256-5b6f1d16d40f60c2eb408f38a0fd6db9aff18677e93dc9ebf4b2db6da3bbba6e",
+      "skills/operations/SKILL.md": "sha256-e4d8489b82a4419ae16276b29c50739c87189137b4289ebd23366919baf18382",
+      "skills/operations/references/support-handoff.md": "sha256-710cb0fef724c74961ba06f74690f09feedfd0aa183e81ed9fff3e72f1d158a8",
       "skills/role-devops/SKILL.md": "sha256-ef5a6a0162c3f61a1e0c8104d3e00100ecf06b5eb7021e784f2a7307c957e1c8",
-      "sources.json": "sha256-ea131dde17c9457a7f72cb39e2e45bce35f01e6aa941a30cdabdfefbe65fea73"
+      "sources.json": "sha256-939304cf2e3980a8227fe7fde97586055995fe5397656e08e604c2b0a1b60d7e"
     }
   },
   {
@@ -2005,8 +2006,10 @@
       "skills/react/SKILL.md": "sha256-18649e555862bf9fa0dafcfe0e3bd2eba90570b81b96dd45d71b81c5c1f12a31",
       "skills/role-web-design/SKILL.md": "sha256-f50e8ecf95c56421f72ea51aef12660e552a4f36302813fdc311e3aa2c30a59e",
       "skills/seo-geo/.claude-plugin/plugin.json": "sha256-ea32b12d6775f115c9abbfbf18747439fe5aa49a7ad5bb1fe958291b37880d64",
-      "skills/seo-geo/SKILL.md": "sha256-acd971f97968ca28986481c442797c0fe6d40f0710510cb9d8ed977edeab9e23",
+      "skills/seo-geo/SKILL.md": "sha256-341504d3fb9491b1e1e144fd6eb72113ff7c3030b49efd3071e6617d17a74e8a",
       "skills/seo-geo/examples/opc-skills-case-study.md": "sha256-ed3139fb6e57b4a8f9699532ea95534376a1095c9b2d57605402853082b9336e",
+      "skills/seo-geo/references/answer-content-model.md": "sha256-1d06e2cf84915b4c1a4911abd941ee631f1d0d3c824a977eddde26027f929579",
+      "skills/seo-geo/references/answer-content-model.schema.json": "sha256-eabba5e867b476248f48da4766ca2f9795fbc74a48627c39e2acd36659ee2910",
       "skills/seo-geo/references/geo-research.md": "sha256-76f781cd26f929b87d943775db223523a444ef4c66e8ee143c4d9ccdb8850457",
       "skills/seo-geo/references/google-docs-summary.md": "sha256-214544d0b4891c1f3613727b73da23be2361d83214190b7455a058dd0c784638",
       "skills/seo-geo/references/platform-algorithms.md": "sha256-ad2f55b54e74be411f207f2662626beea0f8770c9e92fd3f1c5d14fee3faacb6",
@@ -2108,7 +2111,7 @@
       "skills/vercel-react-best-practices/rules/server-serialization.md": "sha256-f4c7d68b29c82381baad059c4a7f09e868e71ec9c3115a26ad3ae7d24c0dfe1f",
       "skills/web-performance/SKILL.md": "sha256-dbf7cc16ac2bfb1c47a56843543709b2e9e73a77a222c1c950f6f9d25779098d",
       "skills/web-performance/references/web-performance-targets.md": "sha256-5fe5bce162ab3c03e1f216d4cbc4e66bc4f2fa70a2d2ae9de24ae99a3ab99a35",
-      "sources.json": "sha256-15e2f9ad19ea80666085b1cac7e517f807e277c2bf7eac9acddb90a78877a1fb"
+      "sources.json": "sha256-383c7203418d8b05b4bdca97ab6ffef906fbeff663ed6ec189c25e611b477a4d"
     }
   },
   {
@@ -2223,10 +2226,10 @@
       "tools/pause.mjs": "sha256-2f0650047199e989dbbddc6ffdbd04c73f107c74ddf2b60947b53fc7a54c9708",
       "tools/resume.mjs": "sha256-28101bb437d323764af802e412302a023320e33ca534a156274348c6a08aa83e",
       "tools/update.mjs": "sha256-5d4a6069c6ffe69fe9ff3ec356f23dccebd28140ccece4b2e00164f3ebb756c4",
-      "ui/copy.mjs": "sha256-2754879b0b45644423dbf764ef166ab932465ad2464e5671edac83fc67043554",
+      "ui/copy.mjs": "sha256-5214c529cab01fdf5cc9b9c1e6171c9a2d36517966dceb92c9cca005578e7cba",
       "ui/scheduler.css": "sha256-f942cfc94d9014d15bf88b47ef571bee5252fb3d6eda9c97ba80825731e3f846",
       "ui/scheduler.html": "sha256-b6dbcd3f322280c67a1327cf9c69c75f5f3524523b954de7db6d809b5c824432",
-      "ui/scheduler.mjs": "sha256-4f5e3a66f2be5909b7e38134b556c70771a23698ae0e0b85074ff3e172f2eccf"
+      "ui/scheduler.mjs": "sha256-3c031d7049b13e99df6df7a66662b1eb116ef05708c058b68e810de36f8fba11"
     }
   },
   {
