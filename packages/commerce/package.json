@@ -144,7 +144,7 @@
     "registry": "https://registry.npmjs.org"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsrs -p tsconfig.json",
     "typecheck": "tsrs -p tsconfig.json --noEmit",
     "test": "node ../../scripts/run-checks.mjs \"node --import tsx --test src/catalog/__tests__/unit/*.unit.test.ts ::: vitest run ::: vitest run -c vitest.kernel.config.ts --maxWorkers=2 --minWorkers=1\"",
     "test:react": "vitest run",

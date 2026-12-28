@@ -299,7 +299,7 @@ function importAlone(specifier: string, probe: string, cwd = fixtureDir): { stat
 }
 
 beforeAll(() => {
-  execFileSync("npx", ["tsc", "-p", "tsconfig.build.json"], { cwd: packageRoot, stdio: "pipe" });
+  execFileSync("npx", ["tsrs", "-p", "tsconfig.build.json"], { cwd: packageRoot, stdio: "pipe" });
 
   fixtureDir = mkdtempSync(join(tmpdir(), "jini-db-nodriver-"));
   const installedAt = join(fixtureDir, "node_modules", "@jini-ai", "db");

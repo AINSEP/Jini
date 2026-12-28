@@ -209,7 +209,7 @@
     "registry": "https://registry.npmjs.org"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json && chmod +x dist/bin/serve.js",
+    "build": "tsrs -p tsconfig.json && chmod +x dist/bin/serve.js",
     "typecheck": "tsrs -p tsconfig.json --noEmit",
     "test": "node ../../scripts/run-checks.mjs \"vitest run ::: npm run test:zod-peer\"",
     "test:zod-peer": "npm ci --prefix fixtures/zod-325-install --no-audit --no-fund && vitest run --config vitest.zod-peer.config.ts",

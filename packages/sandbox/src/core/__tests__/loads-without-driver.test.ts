@@ -54,7 +54,7 @@ function runInFixture(source: string): { status: number; stdout: string; stderr:
 }
 
 beforeAll(() => {
-  execFileSync('npx', ['tsc', '-p', 'tsconfig.json'], { cwd: packageRoot, stdio: 'pipe' });
+  execFileSync('npx', ['tsrs', '-p', 'tsconfig.json'], { cwd: packageRoot, stdio: 'pipe' });
 
   fixtureDir = mkdtempSync(join(tmpdir(), 'jini-sandbox-nodriver-'));
   const installedAt = join(fixtureDir, 'node_modules', '@jini-ai', 'sandbox');

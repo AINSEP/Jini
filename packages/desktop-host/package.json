@@ -253,7 +253,7 @@
     "registry": "https://registry.npmjs.org"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsrs -p tsconfig.json",
     "typecheck": "node ../../scripts/run-checks.mjs \"tsrs -p tsconfig.json --noEmit ::: tsrs -p fixtures/node-consumer/tsconfig.json\"",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage"

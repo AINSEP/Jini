@@ -54,7 +54,7 @@
     "registry": "https://registry.npmjs.org"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json && chmod +x dist/main.js dist/check-app-map.js",
+    "build": "tsrs -p tsconfig.json && chmod +x dist/main.js dist/check-app-map.js",
     "typecheck": "tsrs -p tsconfig.json --noEmit",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage"

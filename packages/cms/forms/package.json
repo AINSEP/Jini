@@ -37,7 +37,7 @@
     "!dist/**/*.map"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsrs -p tsconfig.json",
     "typecheck": "tsrs -p tsconfig.json --noEmit",
     "test": "vitest run"
   },

@@ -592,7 +592,7 @@
   },
   "scripts": {
     "prepack": "node --import tsx ../../scripts/generate-capabilities.ts",
-    "build": "tsc -p tsconfig.json",
+    "build": "tsrs -p tsconfig.json",
     "typecheck": "tsrs -p tsconfig.json --noEmit",
     "test": "vitest run",
     "test:node": "node --test test/package-lock-cli.test.mjs test/ci-workflow-node.mjs",

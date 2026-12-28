@@ -146,7 +146,7 @@
     "registry": "https://registry.npmjs.org"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json && tsc -p tsconfig.dom.json && tsc -p tsconfig.react.json",
+    "build": "tsrs -p tsconfig.json && tsrs -p tsconfig.dom.json && tsrs -p tsconfig.react.json",
     "typecheck": "node ../../scripts/run-checks.mjs \"tsrs -p tsconfig.json --noEmit ::: tsrs -p tsconfig.dom.json --noEmit ::: tsrs -p tsconfig.react.json --noEmit\"",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage"
