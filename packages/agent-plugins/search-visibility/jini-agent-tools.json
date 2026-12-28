@@ -4,7 +4,7 @@
     {
       "name": "validate_entity_graph",
       "purpose": "Check the entities and relationships that describe a site.",
-      "description": "Validate a version 1 site entity graph and return the graph with valid references and canonical HTTP(S) URLs. Takes graph. No external requests.",
+      "description": "Validate the entities and directed relationships that describe a site.\nUse when: You have a version 1 entity graph for a brand, product, documentation, or feature.\nDon't use when: You need to check answer anchors or authority evidence in a knowledge sitemap.\nArguments: graph: version, entities with IDs and canonical URLs, and relationships with from, kind, and to.\nReturns: The graph with normalized canonical URLs and verified relationship references.\nSide effects: None. The tool reads only the supplied input.\nFails when: An entity ID or relationship is duplicated, a reference is missing, or a URL is invalid.",
       "effect": "read",
       "module": "entity-graph.mjs",
       "inputSchema": {
@@ -107,12 +107,23 @@
           "graph"
         ],
         "additionalProperties": false
+      },
+      "metadata": {
+        "title": "Validate site entity graph",
+        "search": {
+          "keywords": "entity graph generative engine optimization brand product documentation feature relationships canonical validation",
+          "queries": [
+            "Validate this GEO entity graph.",
+            "Check relationships between brands and products in this entity graph.",
+            "Verify documentation and feature IDs in my site entity graph."
+          ]
+        }
       }
     },
     {
       "name": "validate_knowledge_sitemap",
       "purpose": "Check a knowledge sitemap before sharing it.",
-      "description": "Validate a version 1 knowledge sitemap with a site entity graph, canonical answer anchors, authority claims with evidence URLs, and optional crawler variants. Takes sitemap. No external requests.",
+      "description": "Validate the knowledge sitemap that describes a site for search and answer engines.\nUse when: You have a structured sitemap with answer anchors, source evidence, and optional crawler variants.\nDon't use when: You need to compare the URL paths of two traditional sitemap snapshots.\nArguments: sitemap: version, graph, answers with section URLs, authorityClaims with source URLs, and optional crawlerVariants.\nReturns: The normalized knowledge sitemap with validated entity references and links.\nSide effects: None. The tool reads only the supplied input.\nFails when: The graph is invalid, an answer lacks a section anchor, an ID is missing or repeated, or a URL is invalid.",
       "effect": "read",
       "module": "knowledge-sitemap.mjs",
       "inputSchema": {
@@ -326,12 +337,23 @@
           "sitemap"
         ],
         "additionalProperties": false
+      },
+      "metadata": {
+        "title": "Validate knowledge sitemap",
+        "search": {
+          "keywords": "knowledge sitemap answers anchors authority claims citations evidence crawler variants structured search",
+          "queries": [
+            "Validate a knowledge sitemap with answer anchors.",
+            "Check the authority evidence and source URLs in this knowledge sitemap.",
+            "Verify crawler variants and citation anchors in my knowledge sitemap."
+          ]
+        }
       }
     },
     {
       "name": "compare_sitemap_topology",
       "purpose": "Flag substantial URL path overlap between two domain sitemap snapshots.",
-      "description": "Compare parsed sitemap URL lists from different domains. Ignores query strings, fragments, root paths, trailing slashes, and duplicate paths. Defaults to at least 10 shared paths and 80 percent reference coverage. A match is a review signal. Provide referenceUrls, comparisonUrls, and optional thresholds. No external requests.",
+      "description": "Measure overlap between URL paths in two site sitemap snapshots.\nUse when: You want to flag a domain whose URL structure overlaps with your reference site.\nDon't use when: You need to prove copying, compare text, or fetch sitemap XML.\nArguments: referenceUrls and comparisonUrls: parsed sitemap URL lists. Optional minSharedPaths (10) and minReferenceCoverage (0.8).\nReturns: Hostname and path counts, up to 100 shared paths, coverage for each hostname, and a review signal.\nSide effects: None. The tool reads only the supplied input.\nFails when: A URL is invalid, a snapshot mixes hostnames, or the two hostnames are identical.",
       "effect": "read",
       "module": "sitemap-topology.mjs",
       "inputSchema": {
@@ -370,12 +392,23 @@
             "maximum": 1
           }
         }
+      },
+      "metadata": {
+        "title": "Compare sitemap topology",
+        "search": {
+          "keywords": "sitemap topology compare domain mirror URL structure path overlap competitor snapshot review",
+          "queries": [
+            "Compare the URL structure of these two sitemap snapshots.",
+            "Check whether another domain mirrors my sitemap paths.",
+            "Measure sitemap topology overlap between these hostnames."
+          ]
+        }
       }
     },
     {
       "name": "report_ai_citations",
       "purpose": "Report which site pages answer engines cite and flag citation changes.",
-      "description": "Summarize observed citation URLs from answer engines, grouped by page and engine. Supply siteUrl, a dated current snapshot, and optionally an older baseline. Include a completed query with an empty sources array if no sources were cited. Report gains and losses only for queries observed on the same engine in both snapshots. No external requests.",
+      "description": "Summarize citations observed in answer engines and report gains and losses.\nUse when: You have a dated snapshot of engine, query, and source URL observations.\nDon't use when: You need to collect live observations or report changes for queries observed in only one snapshot.\nArguments: siteUrl, current snapshot, and optional older baseline. Give a completed query an empty source list if nothing was cited.\nReturns: Page counts by engine, comparable query count, and gained and lost citations for matched engine and query pairs.\nSide effects: None. The tool reads only the supplied input.\nFails when: A URL is invalid, an engine and query pair repeats, or the baseline is not earlier than the current snapshot.",
       "effect": "read",
       "module": "ai-citations.mjs",
       "inputSchema": {
@@ -490,6 +523,17 @@
           "current"
         ],
         "additionalProperties": false
+      },
+      "metadata": {
+        "title": "Report AI page citations",
+        "search": {
+          "keywords": "AI citations answer engines overview monitoring cited pages gains losses dashboard query baseline",
+          "queries": [
+            "Which of my pages did these AI answer engines cite?",
+            "Track citation gains and losses between these answer engine snapshots.",
+            "Summarize citations by page in my AI overview observations."
+          ]
+        }
       }
     }
   ]
