@@ -274,7 +274,7 @@ export function createAgentsLoader({ loader, clock }: { loader: CachedLoader<Cha
  * bypass the provider's connectivity gate: the browser's internet flag says nothing about the local daemon.
  *
  * `@jini-ai/chat/react`'s `useChatPaneRuntimeInventory` polls `daemonOnline` on a bare
- * `window.setInterval` every 5s while the tab is visible (0.3.11+ pauses it while hidden), and its
+ * `window.setInterval` while the tab is visible (once a minute by default, every 5s while offline), and its
  * own de-dup (`useLatestOperation`) only ignores a STALE RESULT — it never
  * aborts the underlying fetch. Under connection-pool exhaustion, a `fetch` that queues forever
  * previously meant a brand new permanently-stuck request was added on every single tick, an

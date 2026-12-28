@@ -739,3 +739,66 @@ describe('catalog readiness after a daemon restart', () => {
     unmount();
   });
 });
+
+describe('how often the inventory is read', () => {
+  const codex: ChatPaneAgent = { id: 'codex', name: 'Codex' };
+  const claude: ChatPaneAgent = { id: 'claude', name: 'Claude' };
+
+  it('does not poll health every five seconds by default', async () => {
+    vi.useFakeTimers();
+    const access = runtimeAccess({ listAgents: vi.fn(async () => [codex]) });
+    renderHook(() => useChatPaneRuntimeInventory({ access }));
+    await act(async () => {});
+
+    await act(() => vi.advanceTimersByTimeAsync(59_000));
+    expect(access.daemonOnline).toHaveBeenCalledTimes(1);
+    await act(() => vi.advanceTimersByTimeAsync(1_000));
+    expect(access.daemonOnline).toHaveBeenCalledTimes(2);
+  });
+
+  it('checks every five seconds while the daemon is offline', async () => {
+    vi.useFakeTimers();
+    const access = runtimeAccess({
+      listAgents: vi.fn(async () => [codex]),
+      daemonOnline: vi.fn(async () => false),
+    });
+    renderHook(() => useChatPaneRuntimeInventory({ access }));
+    await act(async () => {});
+
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+    expect(access.daemonOnline).toHaveBeenCalledTimes(3);
+  });
+
+  it('shows a newly installed agent when the window regains focus', async () => {
+    vi.useFakeTimers();
+    const listAgents = vi.fn<ChatPaneRuntimeAccess['listAgents']>().mockResolvedValueOnce([codex]).mockResolvedValue([codex, claude]);
+    const access = runtimeAccess({ listAgents });
+    const { result } = renderHook(() => useChatPaneRuntimeInventory({ access }));
+    await act(async () => {});
+
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'));
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+
+    expect(result.current.agents).toEqual([codex, claude]);
+    expect(listAgents).toHaveBeenCalledTimes(2);
+    expect(listAgents).toHaveBeenLastCalledWith({ fresh: true });
+  });
+
+  it('shows a newly installed agent within five minutes without focus or a reload', async () => {
+    vi.useFakeTimers();
+    const listAgents = vi.fn<ChatPaneRuntimeAccess['listAgents']>().mockResolvedValueOnce([codex]).mockResolvedValue([codex, claude]);
+    const access = runtimeAccess({ listAgents });
+    const { result } = renderHook(() => useChatPaneRuntimeInventory({ access }));
+    await act(async () => {});
+
+    await act(() => vi.advanceTimersByTimeAsync(4 * 60_000));
+    expect(listAgents).toHaveBeenCalledTimes(1);
+    await act(() => vi.advanceTimersByTimeAsync(60_000));
+
+    expect(listAgents).toHaveBeenCalledTimes(2);
+    expect(result.current.agents).toEqual([codex, claude]);
+  });
+});

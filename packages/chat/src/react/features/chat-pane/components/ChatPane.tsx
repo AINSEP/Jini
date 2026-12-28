@@ -78,7 +78,7 @@ const EMPTY_SUGGESTIONS: readonly string[] = [];
 
 const CHAT_PANE_DEFAULTS: Required<Pick<ChatPaneProps, ChatPaneDefaultedProp>> = {
   agents: EMPTY_AGENTS,
-  runtimeStatusPollMs: 5_000,
+  runtimeStatusPollMs: 60_000,
   variant: 'workspace',
   scanningAgents: false,
   daemonOnline: true,
