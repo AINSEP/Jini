@@ -204,6 +204,7 @@ export function usePaneControllers({ options, guard, activeUploadCount, attachme
   }), [options.subscribeToSurfaces, conversation.setMessages]);
   const composer = useComposer(definedProps({ source: {
     initialDraft: options.initialDraft,
+    draftStorage: options.draftStorage,
     keepDraftOnInitialRestore: options.hydrateInitialMessages,
     openingDraft: options.openingDraft,
     openingUploadCount: options.openingDraft ? activeUploadCount : 0,

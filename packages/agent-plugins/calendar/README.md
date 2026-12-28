@@ -208,3 +208,15 @@ scoped, single-use credential grant that also supplies
 `jini/calendar`, the selected archive revision, `remote-calendar`, and the
 approved tool. The server accepts no credentials or approval flags in tool
 arguments. An update also requires the current ETag from a list result.
+
+Hosts using the OAuth proxy protocol can start `calendar-oauth-proxy` through
+the same stdio caller. `proxy_list` returns the schemas for
+`calendar.listEvents`, `calendar.freeBusy`, `calendar.proposeEvent`,
+`calendar.createEvent` and `calendar.updateEvent` under `value`.
+`proxy_call` accepts the action name in `tool` and its inputs in `args`.
+The host injects the connected access token into `credential` at dispatch.
+Missing, malformed or rejected credentials return `signInRequired` for remote
+operations. The host launches a single-use process for an approved write,
+sets `JINI_CALENDAR_APPROVED_TOOL` to the exact dotted action name, and calls
+it with the reviewed arguments. The proxy entry is reserved for the connected
+host's OAuth flow.
