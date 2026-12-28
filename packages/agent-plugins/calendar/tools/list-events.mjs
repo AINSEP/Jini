@@ -1,4 +1,5 @@
 import { dayStartMs, requestedRange, todayRange } from '../lib/range.mjs';
+import { listHostEvents } from '../lib/host-sources.mjs';
 import { expandOccurrences } from '../lib/recurrence.mjs';
 import { calendarTool, check, keys } from '../lib/validate.mjs';
 
@@ -10,15 +11,18 @@ function search(input, zone, nowMs) {
   return { range, limit, query: query.toLowerCase() };
 }
 
-export default calendarTool(async ({ store, input, signal, zone, nowMs = Date.now }) => {
+function matches(event, query) {
+  return [event.title, event.location, event.notes, event.label].some(value => value?.toLowerCase().includes(query));
+}
+
+export default calendarTool(async ({ store, eventSources, input, signal, zone, nowMs = Date.now }) => {
   const { range, limit, query } = search(input, zone, nowMs);
   const events = [];
   const skipped = [];
   const onSkipped = ({ id }) => skipped.push(id);
   for (const event of await store.listByRange({ ...range, signal, onSkipped })) {
     for (const row of expandOccurrences({ event, range, signal })) {
-      const matches = [row.title, row.location, row.notes].some(value => value?.toLowerCase().includes(query));
-      if (matches) events.push(row);
+      if (matches(row, query)) events.push(row);
     }
   }
   // Floating dates begin in the bound workspace zone. Resolve each local day only once per list.
@@ -28,6 +32,11 @@ export default calendarTool(async ({ store, input, signal, zone, nowMs = Date.no
     if (!days.has(row.start)) days.set(row.start, dayStartMs(Date.parse(row.start), zone));
     return days.get(row.start);
   }
-  events.sort((a, b) => startMs(a) - startMs(b));
-  return { events: events.slice(0, limit), ...(skipped.length ? { skipped } : {}) };
+  const hosted = await listHostEvents({ eventSources, range, signal });
+  const sorted = events.concat(hosted.events.filter(row => matches(row, query)));
+  sorted.sort((a, b) => startMs(a) - startMs(b));
+  return {
+    events: sorted.slice(0, limit), ...(skipped.length ? { skipped } : {}),
+    ...(hosted.unavailableSources.length ? { unavailableSources: hosted.unavailableSources } : {}),
+  };
 });

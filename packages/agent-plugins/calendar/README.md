@@ -69,7 +69,13 @@ publishes no changes: refresh an open page afterwards.
    `{defineProviderContribution,store,onOmitted}` with the lifecycle owner and
    an optional safe diagnostic callback. Load that definition through the
    lifecycle and pass the result to `contributeProviders` for the workspace's
-   calendar.event-source registry. The registry key is `workspace_calendar` because registry keys exclude hyphens. The source keeps id `workspace-calendar` and exposes only id and list.
+   calendar.event-source registry. The registry key is `workspace_calendar` because registry keys exclude hyphens. The source keeps id `workspace-calendar` and exposes id, list and get.
+   Pass active external providers as `eventSources` on the same context given
+   to `withWorkspace`. Use the workspace's registry entries and any host-owned
+   sources with the same `CalendarEventSourceV1` shape. List and get show these
+   as read-only with labels and same-site page links. For a list-only provider,
+   pass the original list range when looking up an event outside today. The
+   calendar page uses the list tool's results alongside its existing host options.
 3. The host owns the route, navigation and any host-specific extension key.
    Mount the entry `ui/calendar.html`. Its `data-assets` lists the required assets.
    Obtain the active, bundled verdict with

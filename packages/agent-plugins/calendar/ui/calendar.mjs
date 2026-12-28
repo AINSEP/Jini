@@ -275,11 +275,12 @@ async function listEvents(invoke, range, budget = { calls: 32 }) {
 function joinHalves(early, late) {
   const error = early.error ?? late.error;
   if (error) return { error };
-  const key = ({ id, originalStart }) => JSON.stringify([id, originalStart]);
+  const key = ({ id, originalStart, sourceId }) => JSON.stringify([id, originalStart, sourceId]);
   const seen = new Set(early.events.map(key));
   return {
     events: [...early.events, ...late.events.filter((event) => !seen.has(key(event)))],
     truncated: early.truncated || late.truncated,
+    unavailableSources: [...new Set([...(early.unavailableSources ?? []), ...(late.unavailableSources ?? [])])],
   };
 }
 
@@ -317,6 +318,21 @@ function reasonOf(failure) {
   return `${message}${code ? ` (${code})` : ''}`;
 }
 
+function applyListedEvents(state, result, hosted) {
+  const rows = result.events ?? [];
+  const sources = new Map((state.sources ?? []).map(source => [source.id, source]));
+  const external = rows.filter(event => event.readOnly).map(event => {
+    // Prefix the selection key so two providers can publish the same event ID.
+    const id = JSON.stringify([event.sourceId, event.id]);
+    if (!sources.has(event.sourceId)) sources.set(event.sourceId, { id: event.sourceId, name: event.sourceLabel });
+    return { ...event, id, note: event.label, details: event.notes, source: event.sourceId, movable: false };
+  });
+  if (sources.size) state.sources = [...sources.values()];
+  state.events = rows.filter(event => !event.readOnly);
+  state.hostEvents = [...hosted.events, ...external];
+  state.truncated = result.truncated ?? false;
+}
+
 function requests({ root, listeners, state, invoke, host, render, draw, notify, text }) {
   let revision = 0;
   let saving = false;
@@ -340,10 +356,7 @@ function requests({ root, listeners, state, invoke, host, render, draw, notify, 
     // Navigation can overtake an earlier response, even if the bridge cannot cancel it.
     if (request !== revision) return;
     state.pending = false;
-    state.hostEvents = hosted.events;
-    Object.assign(state, result.error
-      ? { events: [], truncated: false }
-      : { events: result.events, truncated: result.truncated });
+    applyListedEvents(state, result, hosted);
     if (waitForDraw) {
       if (!await draw(() => request === revision) || request !== revision) return;
     } else {
@@ -351,6 +364,7 @@ function requests({ root, listeners, state, invoke, host, render, draw, notify, 
     }
     // The calendar's own events still show, and the host's reason stays readable.
     if (hosted.failure) say(text.hostFailure(reasonOf(hosted.failure)));
+    if (result.unavailableSources?.length) say(text.hostFailure(result.unavailableSources.join(', ')));
     if (result.error) notify(result.error);
     return !hosted.failure && !result.error;
   }
@@ -421,7 +435,7 @@ function requests({ root, listeners, state, invoke, host, render, draw, notify, 
       if (!removed()) return loaded;
     }
     const { events, error } = await listEvents(invoke, state.range);
-    if (!error) state.events = events;
+    if (!error) state.events = events.filter(event => !event.readOnly);
     return !error;
   }
 
