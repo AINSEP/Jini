@@ -63,7 +63,8 @@ function cardResource({ exchangeId, spec, expiresAtMs }: { exchangeId: string; s
     uri: `ui://jini/approval/${exchangeId}`,
     title: spec.title,
     description: spec.description,
-    details: spec.details,
+    // Shown open, not folded as code: nobody should approve deleting something they have not seen.
+    details: spec.details.map(({ label, value }) => ({ label, value })),
     ...(spec.detailDisclosure === undefined ? {} : { detailDisclosure: spec.detailDisclosure }),
     warning: spec.warning,
     danger: spec.danger,

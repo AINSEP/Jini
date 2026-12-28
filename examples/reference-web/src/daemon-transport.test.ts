@@ -146,6 +146,12 @@ describe('encodeRunContext', () => {
 });
 
 describe('toAgentEvent', () => {
+  it('hands an approval card to the renderer as its bare resource', () => {
+    const resource = { type: 'resource', resource: { uri: 'ui://jini/approval/1', mimeType: 'text/html;profile=mcp-app', text: '<p/>' } };
+    expect(toAgentEvent({ kind: 'agent', payload: { type: 'mcp-ui', resource } }, {} as RunHandlers))
+      .toEqual({ kind: 'ext', name: 'mcp-ui', data: resource });
+  });
+
   it('does not render raw agent stdout as assistant text', () => {
     const claudeJsonl = JSON.stringify({
       type: 'assistant',
