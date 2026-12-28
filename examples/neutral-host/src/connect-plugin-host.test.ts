@@ -68,15 +68,23 @@ it('moved plugin host provisions with the real bodies, warns, then grants with t
   expect(JSON.stringify(steps)).not.toMatch(/tovu|Tovu|plugins_set_enabled|system:/);
 });
 
-it('declined access is attributed to the host actor, and skip reasons are the host copy', async () => {
+it('attributes declined access to the host actor and plans the SSE server with its declared transport', async () => {
   const steps: Step[] = [];
   const { host, applied } = acmeHost(steps);
   const capability = host.getHostCapability({ capability: 'agent-plugin-lifecycle' })!;
   const accessKey = JSON.stringify([{ connectionId: 'c1', grant: { enabled: true, allow: [], write: [] }, expected: { writeGrantsUpdatedByPrincipalId: null }, current: { enabled: false, allow: [], write: [] } }]);
   await capability.recordDeclinedAccess({ accessKey });
   expect(applied).toMatchObject([{ workspaceId: 'acme-ws', serverId: 'c1', principalId: 'acme:declined' }]);
-  const plan = planAgentPluginMcpFederation({ servers: { old: { type: 'sse', url: 'https://old.acme.test' } as never },
+  const plan = planAgentPluginMcpFederation({ servers: { old: { type: 'sse', url: 'https://old.acme.test' } },
     classifyTrust: () => 'auto-admit', messages: { sseTransportUnsupported: () => 'acme: sse unsupported', headersUnsupported: () => 'acme: headers unsupported' },
   });
-  expect(plan.skipped).toEqual([{ serverKey: 'old', reason: 'acme: sse unsupported' }]);
+  expect(plan.toUpsert).toStrictEqual([{
+    connectionId: 'old',
+    serverKey: 'old',
+    url: 'https://old.acme.test',
+    transport: 'sse',
+    authMode: 'none',
+    acceptsAccessToken: false,
+  }]);
+  expect(plan.skipped).toEqual([]);
 });
