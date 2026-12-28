@@ -26,6 +26,8 @@ export interface DispatchOptional {
   /** Cancel the call once it raises its first card or confirmation. */
   readonly cancelOnPrompt?: boolean;
   readonly signal?: AbortSignal;
+  /** Called for each card as it is raised, while the call is still waiting on it. */
+  readonly onCard?: (emission: SurfaceEmission) => void;
 }
 
 export interface TestDispatcher {
@@ -65,7 +67,7 @@ export function createTestDispatcher(required: { readonly counters: CostCounters
       const signal = options.signal === undefined ? cancel.signal : AbortSignal.any([cancel.signal, options.signal]);
       const state: CallState = { decision: options.decision ?? 'confirm', prompted, confirmations: 0 };
       const cards: SurfaceEmission[] = [];
-      const emitSurface = async (emission: SurfaceEmission) => { cards.push(emission); prompted(); };
+      const emitSurface = async (emission: SurfaceEmission) => { cards.push(emission); options.onCard?.(emission); prompted(); };
       current = state;
       required.counters.add({ name: 'toolCalls' });
       try {
