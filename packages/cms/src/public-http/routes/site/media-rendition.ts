@@ -189,7 +189,8 @@ function sendRenditionFailure({ deps, res, err }: { deps: Parameters<typeof medi
  * apart. The one behavioral difference from the admin route: no `requireAdminSession`/`media.read`
  * gate, since this URL is meant to sit in a `<video src>` on a public page.
  *
- * Video/audio and sanitized SVG share this original-byte path. Raster images still use
+ * Video/audio, pictures and sanitized SVG share this original-byte path: a raster picture is served
+ * byte for byte as stored, embedded metadata included, while the resized copies stay on
  * {@link registerMediaRenditionRoute}'s re-encode. SVG is sanitized before serving even for
  * legacy blobs; unknown bytes and HTML stay 404. Range handling and the member gate keep
  * their existing owners.
@@ -230,9 +231,8 @@ export async function mediaOriginalVideoRoute({ deps, facts, res }: Parameters<t
 
       const sourceBytes = await deps.blobStore.get({ storageKey: blob.storageKey });
       const sniffed = sniffContentType({ bytes: sourceBytes });
-      if (sniffed !== "image/svg+xml" && sniffed !== "text/vtt" && !sniffed.startsWith("video/") && !sniffed.startsWith("audio/")) {
-        // Neither recognized video/audio, SVG, nor WebVTT captions (G7-9) — or an unrecognized/corrupt asset.
-        // everything else's public URL is `registerMediaRenditionRoute`'s transform-backed one.
+      if (!sniffed.startsWith("image/") && sniffed !== "text/vtt" && !sniffed.startsWith("video/") && !sniffed.startsWith("audio/")) {
+        // Neither a recognized picture, video/audio, nor WebVTT captions (G7-9) — or an unrecognized/corrupt asset.
         // `private, no-store` for the same reason the rendition route's not-found branch uses it
         // (2026-09-05): it must be byte-identical to this route's own gate-denied 404 just above,
         // or the header alone tells an anonymous caller which of the two they hit.
