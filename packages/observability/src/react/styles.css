@@ -57,15 +57,34 @@
   flex: none;
   padding: 0.625rem 0.75rem;
   border: 0;
-  border-block-end: 2px solid transparent;
+  border-block-end: 3px solid transparent;
   background: none;
   white-space: nowrap;
 }
 .jini-obs .jini-obs-tabs > button { color: var(--jini-observability-muted); }
-.jini-obs .jini-obs-tabs > button[aria-selected='true'] {
-  border-block-end-color: var(--jini-primary, currentColor);
-  color: var(--jini-text, inherit);
+.jini-obs .jini-obs-tabs > button[aria-selected='true'] { color: var(--jini-text, inherit); }
+/* A host theme often styles every tab list and button, which would put the main row on a bar of its
+ * own and curl the underline up at its ends. The weight is held so that no text moves. */
+.jini-obs .jini-obs-bar-row > .jini-obs-tabs {
+  margin: 0;
+  padding-block: 0;
+  padding-inline: 0 1.5rem;
+  gap: 0;
+  border: 0;
+  border-radius: 0;
+  background: var(--jini-observability-back);
+  box-shadow: none;
 }
+.jini-obs .jini-obs-bar-row > .jini-obs-tabs > button {
+  margin: 0;
+  border: 0;
+  border-block-end: 3px solid transparent;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  font-weight: inherit;
+}
+.jini-obs .jini-obs-bar-row > .jini-obs-tabs > button[aria-selected='true'] { border-block-end-color: var(--jini-primary, currentColor); }
 .jini-obs-tabs--second { gap: 0.25rem; padding-block: 0.5rem; }
 .jini-obs-tabs--second > button { padding: 0.25rem 0.625rem; border-block-end: 0; border-radius: var(--jini-observability-radius); }
 .jini-obs .jini-obs-tabs--second > button[aria-selected='true'] { background: var(--jini-surface, color-mix(in srgb, currentColor 8%, transparent)); }
