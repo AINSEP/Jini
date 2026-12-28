@@ -1,6 +1,6 @@
 import { useInvalidate } from '../../../react/kit.js';
 import { MEDIA_QUERY_KEYS, useMediaLibraryQuery } from './MediaQuery.hooks.js';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useCallback } from 'react';
 import type { RefObject } from 'react';
 import type { TabViewProps } from '@jini-ai/core/contracts/admin-module';
 import { useMediaController } from './MediaPorts.hooks.js';
@@ -13,6 +13,7 @@ import type { MediaAsset, MediaContentTabId } from '../../models.js';
 import type { LibraryState } from '../../controllers/library.controller.js';
 import type { MediaApiPort } from '../../ports.js';
 import { omitKeys } from '@jini-ai/core/records';
+import { useContentRefreshSubscription } from '../../../shell/hooks/use-content-refresh-subscription.hooks.js';
 type LibraryController = ReturnType<typeof createLibraryController>;
 type Announce = (required: { message: string; focus: { id: string; index: number } }) => void;
 const EMPTY_LABELS: Readonly<Record<MediaContentTabId, keyof MediaMessages>> = { images: 'emptyImages', videos: 'emptyVideos', all: 'empty' };
@@ -131,10 +132,13 @@ function useLibraryController({ filter }: { filter: MediaContentTabId }, _option
     },
   );
   const { controller, snapshot } = shared ?? local;
-  useEffect(() => !shared ? mediaEvents?.subscribe({ onRefresh: () => {
+  const refresh = useCallback(() => {
     if (mediaApi.folders) void controller?.load();
     else invalidate({ key: MEDIA_QUERY_KEYS.root });
-  } }) : undefined, [mediaApi, mediaEvents, controller, shared, invalidate]);
+  }, [mediaApi, controller, invalidate]);
+  useEffect(() => !shared ? mediaEvents?.subscribe({ onRefresh: refresh }) : undefined, [mediaEvents, shared, refresh]);
+  // A shared controller is refreshed by the page that owns it.
+  useContentRefreshSubscription({ resource: "media", onRefresh: useCallback(() => { if (!shared) refresh(); }, [shared, refresh]) });
   useEffect(() => { if (!shared) settleFromCache({ controller: local.controller, query: cached.query }); }, [shared, local.controller, cached.query.data, cached.query.error]);
   useEffect(() => {
     // A shared page controller survives tab unmounts. Re-entering after an error must

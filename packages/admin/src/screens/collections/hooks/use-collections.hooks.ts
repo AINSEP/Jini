@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useState, useCallback } from "react";
 
 import type { AdminContentType, ContentTypeLifecycleOp } from "../api/collections-api.types.js";
-import { useFetchMutation, useFetchQuery } from "../../../react/kit.js";
+import { useFetchMutation, useFetchQuery, useInvalidate } from "../../../react/kit.js";
 import { collectionEmbedSnippet, isUserCollection, KEYS, type LifecycleConfirmOp } from "../rules.js";
 import type { CollectionsHostKit } from "../collections-host-kit.js";
 import type { CollectionsPort } from "./collections-port.hooks.js";
+import { useContentRefreshSubscription } from "../../../shell/hooks/use-content-refresh-subscription.hooks.js";
 
 /**
  * @file Everything the Collections LIST screen (content-type registry + the three dialogs' open/
@@ -94,6 +95,9 @@ export function useCollections(
   _optional: Record<string, never> = {},
 ): CollectionsController {
   const list = useFetchQuery({ key: KEYS.list, fetch: () => port.listContentTypes() });
+  const invalidate = useInvalidate();
+  const refresh = useCallback(() => invalidate({ key: KEYS.list }), [invalidate]);
+  useContentRefreshSubscription({ resource: "collections", onRefresh: refresh });
   // System types (`widget`/`widget_area`/`menu`) back platform mechanics, not a collection an
   // operator manages here — never shown on this screen.
   const types = list.data?.items ? list.data.items.filter((ct) => isUserCollection({ key: ct.key })) : null;

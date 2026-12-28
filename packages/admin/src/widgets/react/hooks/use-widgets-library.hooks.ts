@@ -27,13 +27,14 @@ export interface WidgetsLibraryController {
   /** Reads it again. */
   reload?: (() => unknown) | undefined;
 }
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useCallback } from 'react';
 import { useWidgetsController } from './WidgetsPorts.hooks.js';
 import { createWidgetsLibraryController, type WidgetsLibraryState } from '../../controllers/library.controller.js';
 import type { AdminWidgetsPort, WidgetsEventsPort } from '../../ports.js';
 import { widgetsEnglish } from '../../messages.en.js';
 import { WIDGETS_LIBRARY_RESOURCE } from '../../rules.js';
 import { useWidgetsPorts, useWidgetsOptions } from './WidgetsPorts.hooks.js';
+import { useContentRefreshSubscription } from "../../../shell/hooks/use-content-refresh-subscription.hooks.js";
 export function useWidgetsLibrary({ api }: { api: AdminWidgetsPort }, { t = widgetsEnglish, events, useQuery = useWidgetsListQuery }: { useQuery?: typeof useWidgetsListQuery; t?: Translate | undefined; events?: WidgetsEventsPort | undefined } = {}): WidgetsLibraryController {
   const cached = useQuery({ api });
   const invalidate = useInvalidate();
@@ -41,6 +42,8 @@ export function useWidgetsLibrary({ api }: { api: AdminWidgetsPort }, { t = widg
   const { controller, snapshot } = useWidgetsController({ create: () => createWidgetsLibraryController({ api: cached.api }, { t: key => latestT.current(key) }), dependencies: [cached.api] }, { start: ({ controller }) => { void controller.load(); } });
   useEffect(() => { if (!controller) return undefined;
     return events?.subscribe({ resource: WIDGETS_LIBRARY_RESOURCE, onRefresh: () => invalidate({ key: WIDGET_QUERY_KEYS.library }) }); }, [controller, events, invalidate]);
+  const refresh = useCallback(() => invalidate({ key: WIDGET_QUERY_KEYS.library }), [invalidate]);
+  useContentRefreshSubscription({ resource: WIDGETS_LIBRARY_RESOURCE, onRefresh: refresh });
   const reload = () => { void controller?.load(); void cached.query.refetch(); };
   return { reload, ...mergeLibraryState({ snapshot, data: cached.query.data, queryError: cached.query.error }),
     setCreateType: type => controller?.setCreateType({ type }), requestTrash: widget => controller?.requestTrash({ widget }),

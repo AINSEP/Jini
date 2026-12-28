@@ -7,7 +7,8 @@ import { createFormsDraftStore } from "../../controllers/draft-store.js";
 import { useCallback, useEffect, useRef } from "react";
 import type { AdminFormSubmission } from "../../models.js";
 import { useFetchQuery, useInvalidate, useSettlementGeneration } from "../../../react/kit.js";
-import { KEYS } from "../../rules.js";
+import { FORMS_LIST_RESOURCE, KEYS } from "../../rules.js";
+import { useContentRefreshSubscription } from "../../../shell/hooks/use-content-refresh-subscription.hooks.js";
 
 interface FormSubmissionsState {
   morePages: AdminFormSubmission[];
@@ -165,9 +166,15 @@ export function useFormSubmissions(props: { formId: string; port: AdminFormsPort
       void loadMore(cursor);
       return;
     }
+    refresh();
+  }
+
+  // A submission added or removed elsewhere (the assistant, another screen) re-reads the list.
+  const refresh = useCallback(() => {
     resetMorePages();
     invalidate({ key: KEYS.submissionsList(props.formId) });
-  }
+  }, [resetMorePages, invalidate, props.formId]);
+  useContentRefreshSubscription({ resource: FORMS_LIST_RESOURCE, onRefresh: refresh });
 
   const submissions = firstPage.data ? [...firstPage.data.data, ...morePages] : null;
   const error = moreError ?? (firstPage.error ? describeLoadError({ e: firstPage.error, fallback: "failed to load submissions" }) : null);

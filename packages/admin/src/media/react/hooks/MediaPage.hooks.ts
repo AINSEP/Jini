@@ -1,7 +1,7 @@
 import { useInvalidate } from '../../../react/kit.js';
 import { MEDIA_QUERY_KEYS, useMediaLibraryQuery, useMediaProvidersQuery } from './MediaQuery.hooks.js';
 import type { ReactNode } from 'react';
-import { createElement, createContext, useContext, useEffect, useState } from 'react';
+import { createElement, createContext, useContext, useEffect, useState, useCallback } from 'react';
 import type { ComponentType } from 'react';
 import type { AdminTabViewProps } from '../../../core/react/bind-react.js';
 import type { ModulePageProps } from '@jini-ai/core/contracts/admin-module';
@@ -11,6 +11,7 @@ import { useMediaPorts } from './MediaPorts.hooks.js';
 import type { LibraryState } from '../../controllers/library.controller.js';
 import { AllIcon, ImageIcon, VideoIcon, CloudIcon } from '../components/MediaIcons.js';
 import { resolveActiveTab } from '../../rules.js';
+import { useContentRefreshSubscription } from '../../../shell/hooks/use-content-refresh-subscription.hooks.js';
 /** The shell passes this page its tabs as renderable components. */
 type TabbedPageProps = ModulePageProps<ComponentType<AdminTabViewProps>>;
 export const MediaLibraryContext = createContext<{ controller: ReturnType<typeof createLibraryController> | null; snapshot: LibraryState | null } | null>(null);
@@ -41,10 +42,12 @@ export function useMediaPage(props: MediaPageProps, _optional: Record<string, ne
   const tabId = props.requestedTab ?? localTab;
   const library = useMediaController({ create: () => createLibraryController({ api: cached.api }, { query: { filter: requestedFilter({ tabId }) } }), dependencies: [cached.api] },
     { start: ({ controller }) => { if (props.description.visible) void controller.load(); } });
-  useEffect(() => props.description.visible ? mediaEvents?.subscribe({ onRefresh: () => {
+  const refresh = useCallback(() => {
     if (mediaApi.folders) void library.controller?.load();
     else invalidate({ key: MEDIA_QUERY_KEYS.root });
-  } }) : undefined, [props.description.visible, mediaApi, mediaEvents, library.controller, invalidate]);
+  }, [mediaApi, library.controller, invalidate]);
+  useEffect(() => props.description.visible ? mediaEvents?.subscribe({ onRefresh: refresh }) : undefined, [props.description.visible, mediaEvents, refresh]);
+  useContentRefreshSubscription({ resource: "media", onRefresh: useCallback(() => { if (props.description.visible) refresh(); }, [props.description.visible, refresh]) });
   useEffect(() => { settleFromCache({ controller: library.controller, query: cached.query }); }, [library.controller, cached.query.data, cached.query.error]);
   /* An unavailable read is not evidence of a zero catalogue. */
   const providerCount = providers.query.data?.length ?? null;

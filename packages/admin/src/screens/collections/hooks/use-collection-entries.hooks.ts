@@ -1,8 +1,10 @@
 import type { AdminContentType, AdminEntry } from "../api/collections-api.types.js";
-import { useFetchQuery } from "../../../react/kit.js";
+import { useFetchQuery, useInvalidate } from "../../../react/kit.js";
 import { KEYS } from "../rules.js";
 import type { CollectionsHostKit } from "../collections-host-kit.js";
 import type { CollectionEntriesPort } from "./collection-entries-port.hooks.js";
+import { useContentRefreshSubscription } from "../../../shell/hooks/use-content-refresh-subscription.hooks.js";
+import { useCallback } from "react";
 
 /**
  * @file Everything the collections entries LIST does, so `CollectionEntries.tsx` is only markup.
@@ -73,6 +75,9 @@ export function useCollectionEntries(
 
   const contentType: AdminContentType | null | undefined = list.data?.contentType;
   const entries: AdminEntry[] | null = list.data?.entries ?? null;
+  const invalidate = useInvalidate();
+  const refresh = useCallback(() => invalidate({ key: KEYS.entries({ contentTypeKey: contentTypeKey }) }), [invalidate, contentTypeKey]);
+  useContentRefreshSubscription({ resource: "collections", onRefresh: refresh });
   const error = list.error ? kit.describeApiError({ e: list.error, fallback: kit.translate({ locale: locale, key: "failed to load entries" }) }) : null;
 
   return { contentType, entries, error, t, reload: list.refetch };

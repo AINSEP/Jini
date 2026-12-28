@@ -1,6 +1,7 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useState, useRef } from "react";
 import type { FetchQueryAdapter } from "@jini-ai/core/fetch";
 import type { ThemePagesFileEntry, ThemePagesPort, ThemePageSlugCollision } from "./theme-pages-port.hooks.js";
+import { useContentRefreshSubscription } from "../../shell/hooks/use-content-refresh-subscription.hooks.js";
 
 /**
  * @file The "Theme Pages" tab's data — the active theme's own bundled `pages/*.html`, one row per
@@ -169,6 +170,10 @@ export function useThemePages(
    */
   const query = useFetchQuery({ key, fetch: fetchPages }, { enabled: activeThemeId !== null, staleTime: 0 });
   const loader = useCachedLoader({ key, fetch: fetchPages }, { staleTime: 0 });
+  const refetch = useRef(() => {});
+  refetch.current = () => { void presentation.refetch(); void query.refetch(); };
+  const refresh = useCallback(() => refetch.current(), []);
+  useContentRefreshSubscription({ resource: "themes", onRefresh: refresh });
   const [actionError, setError] = useState<string | null>(null);
   const publish = useFetchMutation({ run: ({ input }: { input: { themeId: string; pageId: string; published: boolean } }) => port.setPagePublished({ themeId: input.themeId, page: input.pageId, published: input.published }) }, { invalidates: [["themes"]] });
   const [savingPageId, setSavingPageId] = useState<string | null>(null);
