@@ -141,8 +141,16 @@ export function AgentPluginListPanel({ hooks, deps, kit, controller, uninstallNo
   );
 }
 
+// The original empty-state rationale applies when the host supplies no catalog.
+
 /**
- * Marketplace fallback for hosts without a configured catalog.
+ * The Marketplace tab: a designed empty state, not a mocked store.
+ *
+ * There are no listings to show because nothing in the host can fetch, list, or install a remote
+ * package — `installAgentPluginFromUrl` exists as a function with zero production callers, and no
+ * route or tool reaches it. So this panel shows the one real thing it can honestly offer: where the
+ * package format is specified. Anything resembling a browsable catalog here would be a lie the
+ * operator would try to click.
  */
 export function MarketplacePanel({ t, deps }: { t: Translate; deps: AgentPluginsProps["deps"] }) {
   return (
