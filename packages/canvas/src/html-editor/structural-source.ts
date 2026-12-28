@@ -1,76 +1,119 @@
-import type { Component, Editor } from '../adapters/grapesjs/types.js';
-import type { ElementOuterRange, HtmlEditorSourceRangePort, SourceElement } from './source-splice.js';
+import type { Component, CssRule, Editor } from '../adapters/grapesjs/types.js';
+import type { HtmlEditorSourceRangePort, StructuralSourceNode } from './source-splice.js';
 
-type Section = { readonly range: ElementOuterRange; readonly modelHtml: string };
+type Group = { readonly gaps: string[]; readonly trailing: string };
+type ModelShell = { readonly opening: string; readonly closing: string };
+type Snapshot = {
+  readonly source: StructuralSourceNode;
+  readonly markup: string;
+  readonly inner?: { readonly group: Group; readonly shell: ModelShell; readonly start: number; readonly end: number };
+};
 
-const cssOptions = { avoidProtected: true, keepUnusedStyles: true };
+const whitespace = /^[\t\n\f\r ]*$/u;
 
-function sourceTag(component: Component): string {
+function composedCss(editor: Editor): string {
+  const rules = editor.getCss({ json: true, avoidProtected: true, keepUnusedStyles: true }) as unknown as CssRule[];
+  return rules.map(rule => rule.toCSS()).join('');
+}
+
+function modelTag(component: Component): string {
   return String(component.get?.('sourceTagName') ?? component.tagName).toLowerCase();
 }
 
-function topLevelElements(editor: Editor): Component[] {
-  return (editor.getWrapper()?.components().models ?? []).filter(
-    component => !component.is('textnode') && !component.is('comment'),
-  );
+function modelMatches(component: Component, source: StructuralSourceNode): boolean {
+  if (source.kind === 'element') return source.tagName === modelTag(component);
+  return component.is(source.kind === 'text' ? 'textnode' : 'comment');
 }
 
-function sectionRange(element: SourceElement, component: Component): ElementOuterRange | undefined {
-  // A source range is reusable only when the parser and editor agree on the component.
-  if (!element.sourceSupported || element.tagName !== sourceTag(component)) return undefined;
-  return element.outerRange ?? undefined;
+function modelChildren(parent: Component): Component[] {
+  return parent.components().models.filter(child => !child.is('textnode') || !whitespace.test(child.toHTML()));
 }
 
-function captureSections(html: string, components: Component[], ranges: HtmlEditorSourceRangePort): Map<Component, Section> | undefined {
-  const elements = ranges.indexSourceElements({ html });
-  // A one-to-one source mapping is required before any original slices can be reused.
-  if (!components.length || elements.length !== components.length) return undefined;
-  const sections = new Map<Component, Section>();
-  let end = 0;
-  for (const [index, component] of components.entries()) {
-    const range = sectionRange(elements[index]!, component);
-    // Repaired nodes have no reliable authored extent.
-    if (!range) return undefined;
-    // Overlapping ranges or non-whitespace gaps cannot be reassigned to section slots.
-    if (range.outerStart < end || html.slice(end, range.outerStart).trim()) return undefined;
-    if (typeof component.toHTML !== 'function') return undefined;
-    sections.set(component, { range, modelHtml: component.toHTML() });
-    end = range.outerEnd;
-  }
-  // Trailing text and comments need their own source ranges before they can be moved safely.
-  if (html.slice(end).trim()) return undefined;
-  return sections;
+function sourceChildren(html: string, nodes: readonly StructuralSourceNode[]): StructuralSourceNode[] {
+  return nodes.filter(node => node.kind !== 'text' || !whitespace.test(html.slice(node.outerStart, node.outerEnd)));
 }
 
-function renderSection(html: string, sections: Map<Component, Section>, component: Component): string {
-  const current = component.toHTML();
-  const original = sections.get(component);
-  // A changed or inserted section needs model output. Unchanged sections retain their exact bytes.
-  if (!original || original.modelHtml !== current) return current;
-  return html.slice(original.range.outerStart, original.range.outerEnd);
+function modelShell(component: Component, markup: string): ModelShell | undefined {
+  const closing = `</${component.tagName}>`;
+  const inner = component.getInnerHTML();
+  // Non-standard exporters can replace an entire node. Descendants of those nodes cannot be replayed separately.
+  if (!markup.endsWith(inner + closing)) return undefined;
+  return { opening: markup.slice(0, markup.length - inner.length - closing.length), closing };
 }
 
-/** Preserves unchanged top-level elements when the component tree is reordered or shortened. */
+function captureSnapshot(
+  component: Component, source: StructuralSourceNode, html: string, snapshots: Map<Component, Snapshot>,
+): void {
+  const markup = component.toHTML();
+  const content = source.kind === 'element' ? source.content : undefined;
+  const shell = content && modelShell(component, markup);
+  // Opaque source atoms and nodes with no model-aligned interior are still reusable as whole sections.
+  const group = content && shell && captureGroup({ html, ...content, parent: component, snapshots });
+  const inner = content && shell && group ? { start: content.start, end: content.end, shell, group } : undefined;
+  snapshots.set(component, { source, markup, ...(inner && { inner }) });
+}
+
+function captureGroup({ html, children, start, end, parent, snapshots }: {
+  html: string; children: readonly StructuralSourceNode[]; start: number; end: number;
+  parent: Component; snapshots: Map<Component, Snapshot>;
+}): Group | undefined {
+  const nodes = sourceChildren(html, children);
+  const models = modelChildren(parent);
+  // A one-to-one positional match establishes identity before the editor tree can move any nodes.
+  if (nodes.length !== models.length || nodes.some((node, index) => !modelMatches(models[index]!, node))) return undefined;
+  let offset = start;
+  const gaps = nodes.map(node => {
+    const gap = html.slice(offset, node.outerStart);
+    offset = node.outerEnd;
+    return gap;
+  });
+  const trailing = html.slice(offset, end);
+  // Parsing can discard source tokens, for example an ignored closing tag. Those bytes cannot move safely.
+  if (![...gaps, trailing].every(gap => whitespace.test(gap))) return undefined;
+  nodes.forEach((node, index) => captureSnapshot(models[index]!, node, html, snapshots));
+  return { gaps, trailing };
+}
+
+function renderNode(html: string, snapshots: Map<Component, Snapshot>, component: Component): string {
+  const markup = component.toHTML();
+  const previous = snapshots.get(component);
+  // A node created in the editor has no original source range.
+  if (!previous) return markup;
+  const { source, inner } = previous;
+  if (markup === previous.markup) return html.slice(source.outerStart, source.outerEnd);
+
+  const shell = inner && modelShell(component, markup);
+  // Use model output for text edits and opaque or remodeled nodes.
+  if (!inner || !shell) return markup;
+  const opening = shell.opening === inner.shell.opening ? html.slice(source.outerStart, inner.start) : shell.opening;
+  const closing = shell.closing === inner.shell.closing ? html.slice(inner.end, source.outerEnd) : shell.closing;
+  return opening + renderGroup(html, snapshots, component, inner.group) + closing;
+}
+
+function renderGroup(html: string, snapshots: Map<Component, Snapshot>, parent: Component, group: Group): string {
+  // Retain editor-owned text when rich-text editing replaced the original child collection.
+  const models = modelChildren(parent);
+  if (!parent.components().models.length && parent.getInnerHTML()) return parent.getInnerHTML();
+  const { gaps, trailing } = group;
+  const output = models.map((model, index) => (gaps[index] ?? '') + renderNode(html, snapshots, model));
+  return output.join('') + gaps.slice(output.length).join('') + trailing;
+}
+
+/** Preserves authored bytes when source-aligned model nodes move, are added, or are removed. */
 export function captureStructuralSource(
   { editor, html, sourceRanges }: { editor: Editor; html: string; sourceRanges: HtmlEditorSourceRangePort },
 ): (() => string | undefined) | undefined {
-  const sections = captureSections(html, topLevelElements(editor), sourceRanges);
-  if (!sections) return undefined;
-  const originalCss = editor.getCss(cssOptions);
-  const originalGaps: string[] = [];
-  let end = 0;
-  for (const { range } of sections.values()) {
-    originalGaps.push(html.slice(end, range.outerStart));
-    end = range.outerEnd;
-  }
+  const parent = editor.getWrapper();
+  const children = sourceRanges.indexStructuralSource?.({ html });
+  // Custom adapters can omit structural ranges and use the editor's regular export.
+  if (!parent || !children || !parent.components().models.every(model => typeof model.toHTML === 'function')) return undefined;
+  const snapshots = new Map<Component, Snapshot>();
+  const group = captureGroup({ html, children, start: 0, end: html.length, parent, snapshots });
+  if (!group) return undefined;
+  const originalCss = composedCss(editor);
   return () => {
     // Use the composed export if the stylesheet changed during the same editing session.
-    if (editor.getCss(cssOptions) !== originalCss) return undefined;
-    const models = editor.getWrapper()!.components().models;
-    // A top-level text insertion must go through the regular export so it is never lost.
-    if (models.some(model => model.is('comment') || (model.is('textnode') && model.toHTML().trim()))) return undefined;
-    const output = topLevelElements(editor).map((component, index) =>
-      (originalGaps[index] ?? '') + renderSection(html, sections, component));
-    return output.join('') + originalGaps.slice(output.length).join('') + html.slice(end);
+    if (composedCss(editor) !== originalCss) return undefined;
+    return renderGroup(html, snapshots, parent, group);
   };
 }
