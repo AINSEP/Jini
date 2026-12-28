@@ -847,6 +847,7 @@
    "stopProcesses": "function:ad01b19702",
    "stopSpawnedChild": "function:b040e60bc4",
    "waitForProcessExit": "function:2fc69c98e9",
+   "watchEngineLiveness": "function:cbe3265fa3",
    "watchParentAndExit": "function:aa8c234bee",
    "watchParentDeath": "function:a83eb50dda"
   }
