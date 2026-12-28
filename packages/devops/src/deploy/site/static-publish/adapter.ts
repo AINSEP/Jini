@@ -393,7 +393,7 @@ async function publishStaticSiteSteps({ deps, input, plan }: { deps: StaticPubli
   // The failure text was scrubbed before its incident reference was appended. A second pass could erase it.
   if (outcome.ok === false) return outcome;
   await saveReceiverKey({ deps, outcome, save: forms.save });
-  const reported = publishFormsWarning({ outcome: publishConsentWarning({ outcome, warning: exportResult.report.consentWarning }), files, forms });
+  const reported = publishFormsWarning({ outcome: publishExportWarnings({ outcome, report: exportResult.report }), files, forms });
   return finishPublishOutcome({ outcome: reported, credential: credentialResult.credential, target: plan.target });
 }
 
@@ -412,9 +412,10 @@ async function readPluginExportHosts({ deps }: { deps: StaticPublishDeps }, _opt
   });
 }
 
-/** Keep a successful publication's export warning in the result without changing its status. */
-function publishConsentWarning({ outcome, warning }: { outcome: StaticPublishOutcome; warning: string | undefined }): StaticPublishOutcome {
-  return outcome.ok !== false && warning ? { ...outcome, consentWarning: warning } : outcome;
+/** Keep a successful publication's export warnings in the result without changing its status. */
+function publishExportWarnings({ outcome, report: { consentWarning, warnings } }: { outcome: StaticPublishOutcome; report: ExportReport }): StaticPublishOutcome {
+  if (outcome.ok === false) return outcome;
+  return { ...outcome, ...(consentWarning ? { consentWarning } : {}), ...(warnings?.length ? { warnings } : {}) };
 }
 
 /** Warn, never block, when the published pages have forms that nothing will receive. */

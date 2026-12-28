@@ -190,6 +190,7 @@ export function mapPublishOutcomeToToolResult(
   const state = !outcome.ok ? "failure" : outcome.ok === "partial" ? "partial" : "success";
   const messages = !outcome.ok ? [outcome.message] : [
     outcome.ok === "partial" ? outcome.message : `Published live at ${outcome.url}.`, outcome.consentWarning, outcome.formsWarning?.message,
+    ...(outcome.warnings ?? []).map(warning => warning.message),
   ];
   const message = messages.concat(outcome.notes ?? []).filter(Boolean).join(" ");
   return {
@@ -220,6 +221,7 @@ function publishOutcomeFields(outcome: StaticPublishOutcome) {
     ...(outcome.basePath !== undefined ? { basePath: outcome.basePath } : {}),
     ...(outcome.consentWarning ? { consentWarning: outcome.consentWarning } : {}),
     ...(outcome.formsWarning ? { formsWarning: outcome.formsWarning } : {}),
+    ...(outcome.warnings?.length ? { warnings: outcome.warnings } : {}),
     ...(outcome.ok === "partial" ? { reachable: false, message: outcome.message } : { reachable: true }),
   };
 }
