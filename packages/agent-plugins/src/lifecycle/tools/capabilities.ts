@@ -295,6 +295,9 @@ export function guardSharedCapabilities(
   };
 }
 
+type UploadOptions = NonNullable<Parameters<AgentPluginHttpUpload>[1]>;
+type UploadProgress = Parameters<NonNullable<UploadOptions['onProgress']>>[0];
+
 function guardUpload({ gate, upload }: { gate: AgentPluginCapabilityGate; upload: AgentPluginHttpUpload | undefined }) {
   if (!upload) return {};
   return { upload: gate.guard((input: Parameters<AgentPluginHttpUpload>[0], options?: Parameters<AgentPluginHttpUpload>[1]) => {
@@ -302,7 +305,7 @@ function guardUpload({ gate, upload }: { gate: AgentPluginCapabilityGate; upload
     const scoped = {
       ...options, signal, verifyActive: gate.assertActive,
       // Also guard host-supplied implementations that report progress between chunks.
-      onProgress: gate.guard(async progress => options?.onProgress?.(progress)),
+      onProgress: gate.guard(async (progress: UploadProgress) => options?.onProgress?.(progress)),
     };
     return upload(input, scoped);
   }) } satisfies { upload: AgentPluginHttpUpload };
