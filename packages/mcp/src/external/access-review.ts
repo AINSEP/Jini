@@ -3,7 +3,7 @@ import { requireInputRecord, requireString, redactSecrets, ToolInputError, type 
 import { adaptLegacyAuthorize } from '@jini-ai/core';
 import type { ChatDeleteSurfaceDeps } from '@jini-ai/core/contracts/site/daemon-surface-exchanges';
 import type { ExternalMcpAccessSnapshot, ExternalMcpServerRecord, SaveExternalMcpServerInput } from '@jini-ai/core/contracts/hosted-mcp';
-import { firstUnlistedWriteIndex } from '../core/tool-grants.js';
+import { carriedWriteGrants, firstUnlistedWriteIndex } from '../core/tool-grants.js';
 import { EXTERNAL_MCP_MANAGE_PERMISSION } from './agent-tools.js';
 import { EXTERNAL_MCP_SAVE_TOOL_ID } from './save-form.js';
 import { optionalStringField } from './save-input.js';
@@ -52,6 +52,8 @@ function addedGrantNames(proposed: readonly string[], previous: readonly string[
   // On enablement all grants become active. For an active connection only additions need discovery.
   // A previously approved "*" selects the whole surface, so no literal "*" tool needs verification.
   if (enabling) return proposed.filter(name => name !== "*" || !previous.includes(name));
+  // "*" already covers every name, so narrowing it to a list adds nothing to discover.
+  if (previous.includes("*")) return [];
   const existing = new Set(previous);
   return proposed.filter(name => !existing.has(name));
 }
@@ -111,14 +113,16 @@ export function requireKnownMcpSave({ routeDeps, record, input }: {
     }
     return;
   }
-  const { target, previous, refusal } = mcpSaveBasis({ routeDeps, record, input });
+  const { target, previous, refusal } = mcpSaveBasis({ routeDeps, record, input, access });
   requireKnownMcpAccess({ routeDeps, record: target, previous, access }, refusal === undefined ? {} : { refusal });
 }
 
 /** The identity and prior grants a save's proposed access is checked against: the saved row when the
- * target is unchanged, or the edited target with no carried-over grants when the person changed it.
+ * target is unchanged, or the edited target with no carried-over named grants when the person changed
+ * it. "*" names no tool of the old target, so there is nothing to carry over or to verify for it.
  * @complexity O(b) in bounded command/argument bytes plus one strict grant parse; no I/O. */
-function mcpSaveBasis({ routeDeps, record, input }: { routeDeps: ExternalMcpToolDeps; record: ExternalMcpServerRecord; input: SaveExternalMcpServerInput }, _optional = {}): {
+function mcpSaveBasis({ routeDeps, record, input, access }: { routeDeps: ExternalMcpToolDeps; record: ExternalMcpServerRecord; input: SaveExternalMcpServerInput;
+  access: { allowedToolNames: readonly string[]; writeAllowedToolNames: readonly string[] } }, _optional = {}): {
   target: ExternalMcpServerRecord; refusal?: string;
   previous: { enabled: boolean; allowedToolNames: readonly string[]; writeAllowedToolNames: readonly string[] };
 } {
@@ -126,7 +130,8 @@ function mcpSaveBasis({ routeDeps, record, input }: { routeDeps: ExternalMcpTool
   if (!mcpSaveTargetChanged({ record, candidate })) return { target: record, previous: { enabled: record.enabled, ...routeDeps.readExternalMcpToolGrants(record, { strict: true }) } };
   // Fixed copy per transport: the person edited this field, and its submitted value can hold a
   // credential (a capability URL, a token argument), so the refusal names the field, never the value.
-  return { target: candidate, previous: { enabled: false, allowedToolNames: [], writeAllowedToolNames: [] },
+  const wholeSurface = (names: readonly string[]) => names.filter(name => name === "*");
+  return { target: candidate, previous: { enabled: false, allowedToolNames: wholeSurface(access.allowedToolNames), writeAllowedToolNames: wholeSurface(access.writeAllowedToolNames) },
     refusal: candidate.transport === 'stdio' ? CHANGED_COMMAND_REFUSAL : CHANGED_ADDRESS_REFUSAL };
 }
 
@@ -167,7 +172,7 @@ export async function currentMcpSaveRecord({ routeDeps, id, expected }: {
  * @complexity O(b) in bounded command/argument bytes; no I/O. */
 function mcpSaveTarget({ routeDeps, record, input }: { routeDeps: ExternalMcpToolDeps; record: ExternalMcpServerRecord; input: SaveExternalMcpServerInput }): ExternalMcpServerRecord {
   return { ...record, transport: input.transport,
-    url: input.transport === 'streamable_http' ? input.url?.trim() ?? null : null,
+    url: input.transport === 'stdio' ? null : input.url?.trim() ?? null,
     command: input.transport === 'stdio' ? input.command.trim() : null,
     args: JSON.stringify(routeDeps.parseArgs({ raw: input.args })), authMode: input.authMode ?? record.authMode };
 }
@@ -183,16 +188,16 @@ export function externalMcpAccessHandler({ routeDeps, surfaces }: { routeDeps: E
       const id = requireString({ input, key: 'id' }).trim().toLowerCase();
       await authorizeMcpAccess({ routeDeps, principalId: ctx.principal.id }, { id });
       const record = await routeDeps.externalMcpServerRepo.findByServerId({ workspaceId: routeDeps.workspaceId, serverId: id });
-      if (!record) throw new ToolInputError({ message: `There is no connection with the id '${id}' yet, so there is no access to change. To create it, send 'id' and 'transport', with 'command' for 'stdio' or 'url' for 'streamable_http'. Nothing was changed.` });
+      if (!record) throw new ToolInputError({ message: `There is no connection with the id '${id}' yet, so there is no access to change. To create it, send 'id' and 'transport', with 'command' for 'stdio' or 'url' for 'streamable_http' or 'sse'. Nothing was changed.` });
       const transport = optionalStringField({ input, key: 'transport' });
       if (transport !== undefined && transport !== record.transport) throw new ToolInputError({ message: `The '${id}' connection uses a different transport. Request its current configuration before changing access. Nothing was changed.` });
       if (input.enabled !== undefined && typeof input.enabled !== 'boolean') throw new ToolInputError({ message: "'enabled' must be true or false. Nothing was changed." });
       const previous = { enabled: record.enabled, ...routeDeps.readExternalMcpToolGrants(record, { strict: true }) };
       const allowed = optionalStringField({ input, key: 'allowedToolNames' });
       const write = optionalStringField({ input, key: 'writeAllowedToolNames' });
-      const access = { enabled: input.enabled as boolean | undefined ?? record.enabled,
-        allowedToolNames: allowed === undefined ? previous.allowedToolNames : routeDeps.parseAllowedToolNames({ raw: allowed }),
-        writeAllowedToolNames: write === undefined ? previous.writeAllowedToolNames : routeDeps.parseWriteAllowedToolNames({ raw: write }) };
+      const allowedToolNames = allowed === undefined ? previous.allowedToolNames : routeDeps.parseAllowedToolNames({ raw: allowed });
+      const access = { enabled: input.enabled as boolean | undefined ?? record.enabled, allowedToolNames,
+        writeAllowedToolNames: write === undefined ? carriedWriteGrants({ allowed: allowedToolNames, saved: previous.writeAllowedToolNames }) : routeDeps.parseWriteAllowedToolNames({ raw: write }) };
       if (firstUnlistedWriteIndex(access) !== -1) throw new ToolInputError({ message: 'Every tool allowed to write must also appear in allowedToolNames. Nothing was changed.' });
       requireKnownMcpAccess({ routeDeps, record, previous, access });
       return { id, ...externalMcpAccessSubject({ record, id }), expected: routeDeps.externalMcpAccessSnapshot({ record }), previous, access };

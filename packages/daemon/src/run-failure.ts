@@ -136,7 +136,7 @@ function withExitCode(exit: FailureRecord, reported: FailureRecord | undefined):
   return merged.code === 'AGENT_EXECUTION_FAILED' && exit.code.startsWith('AGENT_EXIT_') ? { ...merged, code: exit.code } : merged;
 }
 
-export function terminalEvidence(record: RunRecord, input: FinishRunInput): Pick<RunEndPayload, 'failure' | 'reason'> {
+export function terminalEvidence(record: RunRecord, input: FinishRunInput): Pick<RunEndPayload, 'failure' | 'reason' | 'workSaved'> {
   if (input.status !== 'failed') return {};
   const secrets = secretsOf(record);
   // Only the runtime's own signal names: any other text stays out of the failure record.
@@ -147,7 +147,7 @@ export function terminalEvidence(record: RunRecord, input: FinishRunInput): Pick
   const reported = input.failure === undefined ? record.lastFailure
     : fromThrown({ error: { ...record.lastFailure, ...input.failure } }, { runId: input.runId, exactSecrets: secrets ?? [] });
   const failure = scrubbed(withExitCode(exit, reported), secrets);
-  return { failure, reason: failureReason({ failure }) };
+  return { failure, reason: failureReason({ failure }), ...(record.workSaved ? { workSaved: true } : {}) };
 }
 
 /** Both a live finish and boot recovery read the same committed terminal payload. */
