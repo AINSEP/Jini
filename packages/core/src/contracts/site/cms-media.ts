@@ -43,6 +43,12 @@ export type MediaProvenance =
    * 2026-11-13 carry neither and still parse. */
   | { kind: 'generated'; path?: string | undefined; model?: string | undefined; provider?: string | undefined };
 
+/** A point within an image in normalized coordinates, measured from the top left. */
+export interface MediaFocalPoint {
+  readonly x: number;
+  readonly y: number;
+}
+
 export interface MediaRecord {
   /** Absent only in legacy callers/serialized records; persistent adapters default to media. */
   kind?: MediaKind | undefined;
@@ -90,6 +96,8 @@ export interface MediaRecord {
    * or coerce to `0`. Always present (never `undefined`) so every existing `MediaRecord` construction
    * site is forced to make an explicit choice; `uploadMedia` defaults all three to `null`.
    */
+  /** An omitted or cleared point uses centered display positioning. */
+  focalPoint?: MediaFocalPoint | null | undefined;
   width: number | null;
   height: number | null;
   cssClass: string | null;
@@ -220,6 +228,7 @@ export interface AdminMediaDto {
   createdAt: string;
   updatedAt: string;
   version: number;
+  focalPoint?: MediaFocalPoint | null;
   width: number | null;
   height: number | null;
   cssClass: string | null;
