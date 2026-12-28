@@ -36,12 +36,6 @@ export interface AdminMembersPort {
   /** No `enableMember` counterpart — see the file header. */
   disableMember(requiredArgs: { id: string }): Promise<AdminMember>;
   /**
-   * Sends a passwordless sign-in link to an existing member or an invited address.
-   * The admin response reports delivery. The public sign-in route uses a generic
-   * acknowledgement to avoid disclosing membership. `redirectPath` can override
-   * the host's default landing page after the link is redeemed.
-   *
-   * Legacy host adapters may use this acknowledgement contract:
    * Sends a passwordless sign-in link to the given address. Always resolves `{ delivered: true }`
    * regardless of whether the address belongs to a real member — an enumeration-safe response, not
    * a bug. `redirectPath` is where the link lands the member after it is followed; a host that
@@ -50,5 +44,5 @@ export interface AdminMembersPort {
   requestMemberMagicLink(
     input: { email: string },
     options?: { redirectPath?: string },
-  ): Promise<{ delivered: boolean }>;
+  ): Promise<{ delivered: true }>;
 }
