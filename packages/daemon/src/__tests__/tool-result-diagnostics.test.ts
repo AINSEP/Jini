@@ -36,3 +36,9 @@ describe('tool result diagnostic projection', () => {
     expect(projector.feed({ chunk: 'more\nokay\n' })).toBe('[jini] agent output line of 14 characters exceeded the 8-character diagnostic line limit; its text is not kept in the run log\nokay\n');
   });
 });
+
+it('exports the whole-character slicers from the package entry', async () => {
+  const entry = await import('../index.js');
+  expect(entry.sliceWholeChars('a😀', 2)).toBe('a');
+  expect(entry.sliceWholeTail('😀a', 2)).toBe('a');
+});
