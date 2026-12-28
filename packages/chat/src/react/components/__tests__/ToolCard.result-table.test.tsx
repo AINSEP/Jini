@@ -55,6 +55,13 @@ describe('tool result table', () => {
     expect(view.getByText('Result details')).toBeTruthy();
   });
 
+  it('preserves the position of values under repeated worksheet column labels', () => {
+    const view = expandResult(JSON.stringify({ columns: ['Value', 'Value'], rows: [[true, 0], [null, 'second']], truncated: false }));
+    const table = within(view.getByRole('table'));
+    expect(table.getAllByRole('columnheader').map((column) => column.textContent)).toEqual(['Value', 'Value']);
+    expect(table.getAllByRole('cell').map((cell) => cell.textContent)).toEqual(['true', '0', '', 'second']);
+  });
+
   it('links explicit host file references and ignores other targets', () => {
     const view = expandResult(JSON.stringify({ files: [
       { name: 'Report.pdf', url: '/downloads/report.pdf' },
