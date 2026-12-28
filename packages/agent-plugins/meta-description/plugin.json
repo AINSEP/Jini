@@ -1,0 +1,16 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "meta-description",
+  "version": "0.1.0",
+  "description": "Drafts factual page meta descriptions in complete sentences for search and AI extraction.",
+  "license": "Apache-2.0",
+  "extensions": {
+    "jini": {
+      "id": "jini/meta-description",
+      "displayName": "Meta Description",
+      "summary": "Draft a factual meta description from page content.",
+      "provides": ["meta-description-guidance"]
+    }
+  },
+  "keywords": ["seo", "metadata", "meta description", "search"]
+}
