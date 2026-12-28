@@ -6,6 +6,8 @@ export interface TabItem {
   readonly id: string;
   readonly label: string;
   readonly description?: string;
+  /** How many rows are behind the tab. */
+  readonly count?: string | undefined;
 }
 
 function destination(key: string, index: number, count: number): number | undefined {
@@ -60,6 +62,7 @@ export function TabRow({ items, selected, label, idPrefix, panelId, onSelect, se
           }}
         >
           {item.label}
+          {item.count === undefined ? null : <> <span className="jini-obs-count">{item.count}</span></>}
         </button>
       ))}
     </div>

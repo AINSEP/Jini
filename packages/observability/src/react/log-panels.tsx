@@ -4,7 +4,7 @@ import { useState } from 'react';
 import type { ObservabilityToolGap } from '@jini-ai/core/contracts/observability-module';
 import type { ServerLogLevel } from '@jini-ai/core/contracts/site/platform-server-logs';
 import { logLineKey, serverLogColumns, toolGapColumns } from './columns-lists.js';
-import { NOTHING_MATCHES, Search } from './filters.js';
+import { NOTHING_MATCHES, Search, useWorthFiltering } from './filters.js';
 import { RowList, columnContext, type Context } from './row-list.js';
 import { useRead, type ReadHooked } from './use-read.js';
 
@@ -35,14 +35,17 @@ export function ServerLogs(context: Context & ReadHooked) {
     return { rows: entries, truncated, ...(capturing ? {} : { recording: false }) };
   }, context.scope, JSON.stringify([level, contains]));
   const narrowed = level !== '' || contains !== '';
+  const worth = useWorthFiltering(state, narrowed);
   return (
     <>
-      <div className="jini-obs-filters">
-        <select aria-label={translate('Level')} value={level} onChange={event => setLevel(event.target.value)}>
-          {LEVELS.map(([value, label]) => <option key={value} value={value}>{translate(label)}</option>)}
-        </select>
-        <Search label={translate('Search messages')} search={setContains} />
-      </div>
+      {worth ? (
+        <div className="jini-obs-filters">
+          <select aria-label={translate('Level')} value={level} onChange={event => setLevel(event.target.value)}>
+            {LEVELS.map(([value, label]) => <option key={value} value={value}>{translate(label)}</option>)}
+          </select>
+          <Search label={translate('Search messages')} search={setContains} />
+        </div>
+      ) : null}
       <RowList state={state} context={context} specs={serverLogColumns(columnContext(context))} rowKey={logLineKey}
         text={{ caption: 'Server logs', empty: narrowed ? NOTHING_MATCHES : 'No server logs in this time range.' }} />
     </>

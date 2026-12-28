@@ -53,7 +53,7 @@ export function LogsToggle({ context, row }: { context: Context; row: ErrorOccur
   if (context.data.readServerLogs === undefined) return null;
   return (
     <div className="jini-obs-toggle">
-      <button type="button" className="jini-obs-button" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <button type="button" className="jini-obs-link" aria-expanded={open} onClick={() => setOpen(!open)}>
         {context.slots.translate(open ? 'Hide logs' : 'Show logs')}
       </button>
       {open ? <ErrorLogs context={context} row={row} /> : null}

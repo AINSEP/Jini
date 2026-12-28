@@ -77,7 +77,7 @@ function ReportPreview({ href, channel, translate }: {
       <a className="jini-obs-button" href={href} target={email ? undefined : '_blank'} rel="noreferrer">
         {translate(email ? 'Open email draft' : 'Open issue draft')}
       </a>
-      <button type="button" className="jini-obs-button" onClick={() => showPreview(undefined)}>{translate('Cancel')}</button>
+      <button type="button" className="jini-obs-link" onClick={() => showPreview(undefined)}>{translate('Cancel')}</button>
     </section>
   );
 }

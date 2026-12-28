@@ -115,7 +115,7 @@ export function StepsToggle({ context, traceId }: { context: Context; traceId: s
   if (context.data.readTraceSpans === undefined || traceId === null) return null;
   return (
     <div className="jini-obs-toggle">
-      <button type="button" className="jini-obs-button" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <button type="button" className="jini-obs-link" aria-expanded={open} onClick={() => setOpen(!open)}>
         {context.slots.translate(open ? 'Hide steps' : 'Show steps')}
       </button>
       {open ? <TraceSteps context={context} traceId={traceId} /> : null}

@@ -1,6 +1,6 @@
 /** @file Picking one version of the app. The versions are the ones that ran in the time asked about,
  * so a reader that keeps no launch records offers no filter. */
-import { useState } from 'react';
+import { createContext, useState } from 'react';
 import type { ObservabilityPageData, ObservabilityScope } from '@jini-ai/core/contracts/observability-module';
 import { Failure } from './row-list.js';
 import { useRead } from './use-read.js';
@@ -16,6 +16,9 @@ export function useVersions({ data, since, asked }: { data: ObservabilityPageDat
 }
 
 type Versions = ReturnType<typeof useVersions>;
+
+/** The recorded versions the page already read, for panels that name a version. */
+export const VersionsContext = createContext<readonly string[]>([]);
 
 /** Offered only when there is something to choose between. */
 export function VersionSelect({ versions, translate }: { versions: Versions; translate: (key: string) => string }) {

@@ -1,8 +1,10 @@
-import { useState } from 'react';
+import { useContext, useState } from 'react';
 import type { ReleaseKind, VersionComparison, VersionComparisonQuery, VersionSnapshot } from '@jini-ai/core/contracts/observability-module';
+import { ErrorTitleContext, errorName } from './error-title.js';
 import { failureOf, formatTime } from './model.js';
 import { Failure, type Context } from './row-list.js';
 import { useRead } from './use-read.js';
+import { VersionsContext } from './version-filter.js';
 
 function Counts({ label, snapshot, context }: { label: string; snapshot: VersionSnapshot; context: Context }) {
   const { translate } = context.slots;
@@ -23,15 +25,19 @@ function ErrorCounts({ result, translate }: { result: VersionComparison; transla
   const before = new Map(result.baseline.errors.map(error => [error.groupId, error]));
   const after = new Map(result.candidate.errors.map(error => [error.groupId, error]));
   const groups = new Map([...before, ...after]);
+  const errorTitle = useContext(ErrorTitleContext);
+  const cut = translate('The range has too many records to count this group.');
+  const count = (errors: typeof before, id: string, truncated: boolean) =>
+    errors.get(id)?.count ?? (truncated ? <span title={cut} aria-label={cut}>{'\u2014'}</span> : 0);
   return (
     <details>
       <summary>{translate('Error group counts')}</summary>
       <table>
         <thead><tr><th>{translate('Error group')}</th><th>{translate('Baseline')}</th><th>{translate('Candidate')}</th></tr></thead>
         <tbody>{[...groups].map(([id, error]) =>
-          <tr key={id}><th scope="row">{error.type} {error.code} · {id}</th>
-            <td>{before.get(id)?.count ?? (result.baseline.truncated ? '—' : 0)}</td>
-            <td>{after.get(id)?.count ?? (result.candidate.truncated ? '—' : 0)}</td></tr>)}</tbody>
+          <tr key={id}><th scope="row" title={error.type}>{errorName(error.type, errorTitle)} {error.code} · {id}</th>
+            <td>{count(before, id, result.baseline.truncated)}</td>
+            <td>{count(after, id, result.candidate.truncated)}</td></tr>)}</tbody>
       </table>
     </details>
   );
@@ -39,6 +45,7 @@ function ErrorCounts({ result, translate }: { result: VersionComparison; transla
 
 function Changes({ result, translate }: { result: VersionComparison; translate: Context['slots']['translate'] }) {
   const { baseline, candidate, minCount, slowdowns, newErrors } = result;
+  const errorTitle = useContext(ErrorTitleContext);
   if (baseline.truncated || candidate.truncated) {
     // A partial read may miss a baseline error group or skew the duration distribution.
     return <p role="status">{translate('The range has too many records to assess regressions. Try a smaller range.')}</p>;
@@ -54,7 +61,7 @@ function Changes({ result, translate }: { result: VersionComparison; translate: 
       {slowdowns.length === 0 ? <p>{translate('No slowdowns met the thresholds.')}</p> : null}
       <h3>{translate('New error groups')}</h3>
       <ul>{newErrors.map(error =>
-        <li key={error.groupId}>{error.type} {error.code} · {error.groupId} · {error.count}</li>)}</ul>
+        <li key={error.groupId} title={error.type}>{errorName(error.type, errorTitle)} {error.code} · {error.groupId} · {error.count}</li>)}</ul>
       {newErrors.length === 0 ? <p>{translate('No new error groups met the thresholds.')}</p> : null}
     </>
   );
@@ -74,7 +81,7 @@ function Result({ context, selection, useReadHook = useRead }: {
   const result = state.value;
   const label = result.baselineSavedAt === null ? 'Baseline' : 'Saved baseline';
   return (
-    <div>
+    <div className="jini-obs-compare">
       <Counts label={translate(label) + ' · ' + selection.baseline} snapshot={result.baseline} context={context} />
       <Counts label={translate('Candidate') + ' · ' + selection.candidate} snapshot={result.candidate} context={context} />
       <Changes result={result} translate={translate} />
@@ -82,6 +89,33 @@ function Result({ context, selection, useReadHook = useRead }: {
     </div>
   );
 }
+
+/** A list of the recorded versions where there are some, with a way to type one that is not listed,
+ * such as a saved baseline older than the time range. */
+function ReleaseField({ label, value, onChange, versions, translate }: {
+  label: string; value: string; onChange: (value: string) => void; versions: readonly string[];
+  translate: Context['slots']['translate'];
+}) {
+  const [typing, setTyping] = useState(false);
+  const listed = versions.length > 0 && !typing;
+  return (
+    <label>{translate(label)}
+      {listed ? (
+        <select value={value} required onChange={event => {
+          if (event.target.value !== OTHER) return onChange(event.target.value);
+          setTyping(true);
+          onChange('');
+        }}>
+          <option value="">{translate('Choose a version')}</option>
+          {versions.map(version => <option key={version} value={version}>{version}</option>)}
+          <option value={OTHER}>{translate('Another version\u2026')}</option>
+        </select>
+      ) : <input value={value} maxLength={128} onChange={event => onChange(event.target.value)} required />}
+    </label>
+  );
+}
+/** Not a version anyone can record: it holds a space at each end, and versions are trimmed. */
+const OTHER = ' other ';
 
 function SaveBaseline({ context, releaseKind, baseline, onSaved }: {
   context: Context; releaseKind: ReleaseKind; baseline: string; onSaved: () => void;
@@ -116,6 +150,9 @@ export function CompareVersions(context: Context) {
   const [candidate, setCandidate] = useState('');
   const [minCount, setMinCount] = useState(20);
   const [asked, setAsked] = useState<{ selection: ReleaseSelection; revision: number }>();
+  const recorded = useContext(VersionsContext);
+  // Launch records hold versions, not commits.
+  const versions = releaseKind === 'version' ? recorded : [];
   return (
     <>
       <form className="jini-obs-filters" onSubmit={event => {
@@ -129,11 +166,11 @@ export function CompareVersions(context: Context) {
             <option value="commit">{translate('Commit')}</option>
           </select>
         </label>
-        <label>{translate('Baseline')} <input value={baseline} maxLength={128} onChange={event => setBaseline(event.target.value)} required /></label>
-        <label>{translate('Candidate')} <input value={candidate} maxLength={128} onChange={event => setCandidate(event.target.value)} required /></label>
+        <ReleaseField key={`baseline-${releaseKind}`} label="Baseline" value={baseline} onChange={setBaseline} versions={versions} translate={translate} />
+        <ReleaseField key={`candidate-${releaseKind}`} label="Candidate" value={candidate} onChange={setCandidate} versions={versions} translate={translate} />
         <label>{translate('Minimum samples')} <input type="number" min={1} step={1} value={minCount || ''} required
           onChange={event => setMinCount(Number(event.target.value))} /></label>
-        <button className="jini-obs-button" type="submit">{translate('Compare')}</button>
+        <button className="jini-obs-button jini-obs-button--primary" type="submit">{translate('Compare')}</button>
       </form>
       {data.saveVersionBaseline === undefined ? null :
         <SaveBaseline key={JSON.stringify([releaseKind, baseline])} context={context} releaseKind={releaseKind} baseline={baseline.trim()}

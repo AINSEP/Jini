@@ -80,7 +80,7 @@ function SettingsForm({ value, translate, saving }: Pick<WarningSettingsControl,
       </label>
       {state.failure === undefined ? null : <Failure failure={state.failure} retry={() => submit()} translate={translate} />}
       {state.saved === true ? <p role="status" className="jini-obs-status">{translate('Warning limits were saved.')}</p> : null}
-      <button type="submit" className="jini-obs-button" disabled={state.busy}>{translate('Save')}</button>
+      <button type="submit" className="jini-obs-button jini-obs-button--primary" disabled={state.busy}>{translate('Save')}</button>
     </form>
   );
 }

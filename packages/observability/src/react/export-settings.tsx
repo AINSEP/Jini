@@ -165,7 +165,7 @@ function SettingsForm({ value, translate, saving }: Pick<ExportSettingsControl, 
       <p className="jini-obs-note">{translate('Prompts and replies are never sent from here. A service such as Langfuse is set up separately, and it sends prompts and replies when capture is full.')}</p>
       {state.failure === undefined ? null : <Failure failure={state.failure} retry={() => submit()} translate={translate} />}
       {state.saved === true ? <p role="status" className="jini-obs-status">{translate('Export settings were saved.')}</p> : null}
-      <button type="submit" className="jini-obs-button" disabled={state.busy || (draft.enabled && draft.kinds.length === 0)}>
+      <button type="submit" className="jini-obs-button jini-obs-button--primary" disabled={state.busy || (draft.enabled && draft.kinds.length === 0)}>
         {translate('Save')}
       </button>
     </form>
