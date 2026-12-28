@@ -9,7 +9,7 @@
  * Hosts that pass no sink never call this, so tracing off costs nothing.
  *
  * What it cannot see: the user prompt (the kernel only holds an opaque `contextRef`) — hosts that
- * want prompt capture call `noteRunInput` with the text they sent. Resumed runs keep their
+ * want to supply a different input can call `noteRunInput` before the CLI launch. Resumed runs keep their
  * original trace closed; a resume is not re-traced in this prototype.
  */
 import { constants } from 'node:os';
@@ -37,7 +37,7 @@ export interface AiTracingOptions extends Pick<AiTraceRecorderOptions, 'capture'
 
 export interface TracedRunLifecycle extends RunLifecycle {
   /** Records the prompt text for a run's trace (subject to the capture mode). No-op for unknown runs. */
-  noteRunInput(args: { runId: string; input: string }): void;
+  noteRunInput(args: { runId: string; input: string }, options?: { fallback?: true }): void;
   /** Host teardown: releases every open trace WITHOUT finishing it (no terminal outcome is invented)
    * and cancels background terminal waits, so a retained lifecycle keeps no recorder or waiter. Never throws. */
   dispose(): void;
@@ -55,7 +55,7 @@ function defaultSessionOf({ contextRef }: { contextRef: string }): string | null
 }
 
 interface TerminalTrace { failure?: import('@jini-ai/core/redaction').FailureRecord | undefined; runId: string; outcome: AiRunOutcome; fallbackErrorCode?: string | null }
-interface TraceEntry { recorder: AiTraceRecorder; unsubscribe?: () => void }
+interface TraceEntry { recorder: AiTraceRecorder; unsubscribe?: () => void; inputRecorded?: true }
 
 /** Only tracing effects are contained; the underlying lifecycle's errors still propagate. */
 function containTraceFailure({ action, onSinkError }: { action: () => void; onSinkError: AiTracingOptions['onSinkError'] }): void {
@@ -266,8 +266,14 @@ export function withAiTracing({ lifecycle, sink }: { lifecycle: RunLifecycle; si
     },
     // start() has already opened the trace by the time a host knows the run id, so the prompt
     // rides the first model turn (where backends show a generation's input) rather than run_started.
-    noteRunInput({ runId, input }) {
-      safely({ action: () => recorders.get(runId)?.recorder.noteInput({ input }) });
+    noteRunInput({ runId, input }, { fallback } = {}) {
+      const entry = recorders.get(runId);
+      // An explicit input supplied by the host takes precedence over the launch fallback.
+      if (!entry || (fallback && entry.inputRecorded)) return;
+      safely({ action: () => {
+        entry.recorder.noteInput({ input });
+        entry.inputRecorded = true;
+      } });
     },
     dispose() {
       teardown.abort();
