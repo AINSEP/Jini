@@ -52,7 +52,7 @@ function humanize(value: string): string {
 /** `agent_plugin_<pluginId>` — see this file's header, "Tool id scheme", for why `agent_plugin_` (an
  *  installed Agent Plugin, the packaging paradigm) is the correct prefix and not `skill_` (one thing
  *  a plugin bundles, not what this tool id names). */
-function toAgentPluginToolId(pluginId: string): string {
+export function toAgentPluginToolId({ pluginId }: { pluginId: string }, _optional: Record<string, never> = {}): string {
   return `agent_plugin_${pluginId.replace(/-/g, "_")}`;
 }
 
@@ -242,7 +242,7 @@ function buildToolSource(plugin: AgentPluginToolIdentity, skills: readonly Agent
   const { pluginId, archiveDigest } = plugin;
   const { defaultSkillName, defaultSkillReason } = resolveDefaultSkill(skills, pluginId);
   return {
-    id: toAgentPluginToolId(pluginId),
+    id: toAgentPluginToolId({ pluginId }),
     pluginId,
     archiveDigest,
     maturity: plugin.maturity,

@@ -145,15 +145,20 @@ function isNode(value: unknown): value is Record<string, unknown> {
  * into one bogus token.
  *
  * @param required.bodyJson - A post's `bodyJson`. Any shape is tolerated: a non-document value yields "".
- * @returns The concatenated text, collapsed to single spaces and truncated at
- * {@link MAX_INDEXED_BODY_CHARS}.
+ * @param optional.maxChars - Cap on the result. Defaults to {@link MAX_INDEXED_BODY_CHARS}.
+ * @param optional.spacing - `block` (default) separates containers only and collapses whitespace.
+ * `node` puts a space between every text node and keeps the text's own whitespace.
+ * @returns The concatenated text, truncated at `maxChars`.
  * @complexity O(n) in the node count, O(d) stack in the nesting depth (bounded by
  * {@link MAX_BODY_DEPTH}).
  * @overallScore 100
  */
-export function extractPostPlainText({ bodyJson }: { bodyJson: unknown }, _optional: Record<string, never> = {}): string {
+export function extractPostPlainText(
+  { bodyJson }: { bodyJson: unknown },
+  { maxChars = MAX_INDEXED_BODY_CHARS, spacing = "block" }: { maxChars?: number; spacing?: "block" | "node" } = {},
+): string {
   const parts: string[] = [];
-  let budget = MAX_INDEXED_BODY_CHARS;
+  let budget = maxChars;
 
   const visit = ({ node, depth }: { node: unknown; depth: number }, _optional: Record<string, never> = {}): void => {
     if (budget <= 0 || depth > MAX_BODY_DEPTH || !isNode(node)) return;
@@ -169,14 +174,15 @@ export function extractPostPlainText({ bodyJson }: { bodyJson: unknown }, _optio
       for (const child of node.content) visit({ node: child, depth: depth + 1 });
       // One separator per container, not per child: a paragraph's own text runs are adjacent by
       // construction (`"bold" + " word"`), so separating them would insert spaces mid-sentence.
-      parts.push(" ");
+      if (spacing === "block") parts.push(" ");
     }
   };
 
   visit({ node: bodyJson, depth: 0 });
   // The budget above bounds the TEXT collected; the block separators are added on top of it, so the
   // final slice is what makes the documented cap exact rather than approximate.
-  return parts.join("").replace(/\s+/g, " ").trim().slice(0, MAX_INDEXED_BODY_CHARS);
+  if (spacing === "node") return parts.join(" ").trim().slice(0, maxChars);
+  return parts.join("").replace(/\s+/g, " ").trim().slice(0, maxChars);
 }
 
 /** Select stored prose without changing each consumer's whitespace or length policy. */

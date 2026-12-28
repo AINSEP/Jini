@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { compareWhyComments, findLostBlocks, parseWhyCommentsDebt, type RemovedFile } from './why-comments.js'
+import { compareWhyComments, findLostBlocks, parseWhyCommentsDebt, parseWhyCommentsDiff, type RemovedFile } from './why-comments.js'
 
 const comment = 'Keep this handle alive while the writer is active'
 const files: RemovedFile[] = [{ oldPath: 'src/main.ts', oldSource: '// ' + comment, ranges: [[1, 1]] }]
@@ -59,3 +59,13 @@ describe('why-comments ratchet fixtures', () => {
     expect(() => parseWhyCommentsDebt(json)).toThrow(TypeError)
   })
 })
+
+it('parses a zero-context diff into the inputs of findLostBlocks', () => {
+  const diffText = [
+    'diff --git a/src/a.ts b/src/a.ts', '--- a/src/a.ts', '+++ b/src/a.ts', '@@ -3,2 +3 @@', '-old', '-old', '+++ kept as content',
+    'diff --git a/src/new.ts b/src/new.ts', '--- /dev/null', '+++ b/src/new.ts', '@@ -0,0 +1 @@', '+added',
+  ].join('\n');
+  expect(parseWhyCommentsDiff({ diffText })).toEqual({
+    files: [{ oldPath: 'src/a.ts', ranges: [[3, 4]] }], addedTexts: ['++ kept as content', 'added'],
+  });
+});

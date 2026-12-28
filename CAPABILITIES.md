@@ -1798,6 +1798,10 @@ Deprecated: every entry forwards to [`@jini-ai/observability`](CAPABILITIES-INDE
 | Open both SQLite trace contracts with one provider setup | `@jini-ai/provider-plugins/observability-sqlite-trace/load` | Pass `loadProviders: loadPackagedProviderPlugins` to `openSqliteTrace`. |
 | Configure the shell session cookie name | `@jini-ai/http-kit/local-access` | Set the shellCookieName option on `LocalAccessPolicy` and `createLocalAccessSecretStore` |
 | Lock a local listener down for a desktop host: loopback peers only, no Origin on internal callbacks, sign-in route exemptions | `@jini-ai/http-kit/local-access` | `decideLocalAccess`, `LocalAccessRouteRule`, `hasLocalAccessShellCookie` |
+| Forward a rejected async Express route to the error middleware | `@jini-ai/http-kit` | `asyncRoute` |
+| Print JSON-line server logs and keep local incident records | `@jini-ai/observability` | `createJsonConsoleLogger`, `createLocalIncidentReporter`, `createForwardingIncidentReporter` |
+| Keep a subscribable server log buffer with host masking and structured-line decoding, and read log files back as entries | `@jini-ai/observability/log-file` | `createLogBuffer`, `readStructuredLogRecord`, `readLogFileEntries` |
+| Replace a compatibility confirmation card with an AG-UI interrupt | `@jini-ai/chat/server/ag-ui` | `confirmationChoiceInterrupt`, `createConfirmationDelivery` |
 | Supply a host process runner for sandbox-wrapped launches | `@jini-ai/platform/sandbox` | Pass the runner option through `createConfinement` overrides |
 | Bound command history in units of the host persistence format | `@jini-ai/core` | Call `createCommandHistoryRecorder` with the measureSize and byteLimit options together |
 | Identify malformed cue markup in plain caption files | `@jini-ai/file-processor/captions` | Catch `CaptionMarkupError` with code INVALID_CUE_MARKUP |
