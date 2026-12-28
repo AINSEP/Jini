@@ -61,3 +61,29 @@ it('refuses a cross-origin session URL before sending credentials or reading byt
   expect(read).not.toHaveBeenCalled();
   expect(close).toHaveBeenCalledOnce();
 });
+
+it('reads an approved on-disk range by offset and rejects a changed file', async () => {
+  const { mkdtemp, open, rm, writeFile } = await import('node:fs/promises');
+  const { join } = await import('node:path');
+  const { tmpdir } = await import('node:os');
+  const { createNodePluginUploadFiles } = await import('../executable/upload-files.js');
+  const dir = await mkdtemp(join(tmpdir(), 'plugin-upload-'));
+  const path = join(dir, 'snapshot');
+  try {
+    await writeFile(path, Uint8Array.of(5, 6, 7, 8));
+    const signal = new AbortController().signal;
+    const openApprovedFile = vi.fn(async () => open(path, 'r'));
+    const files = createNodePluginUploadFiles({ openApprovedFile });
+    const file = await files.open({ fileRef, pluginId: 'p', workspaceId: 'w', signal });
+    try {
+      expect(openApprovedFile).toHaveBeenCalledExactlyOnceWith({ fileRef, pluginId: 'p', workspaceId: 'w', signal });
+      await expect(file.read({ offset: 1, length: 2, signal })).resolves.toEqual(Buffer.from([6, 7]));
+      await writeFile(path, Uint8Array.of(1, 2, 3, 4, 5));
+      await expect(file.read({ offset: 1, length: 2, signal })).rejects.toThrow('changed during upload');
+    } finally {
+      await file.close();
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
