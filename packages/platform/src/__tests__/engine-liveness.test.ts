@@ -39,15 +39,16 @@ describe("watchEngineLiveness", () => {
   });
 
   it("skips overlapping samples and ignores a late result after stopping", async () => {
-    const pending = Promise.withResolvers<readonly typeof root[]>();
-    const sample = vi.fn().mockResolvedValueOnce([root]).mockReturnValue(pending.promise);
+    let finish!: (rows: readonly typeof root[]) => void;
+    const pending = new Promise<readonly typeof root[]>(resolve => { finish = resolve; });
+    const sample = vi.fn().mockResolvedValueOnce([root]).mockReturnValue(pending);
     const onProgress = vi.fn();
     const stop = watchEngineLiveness({ pid: root.pid, onProgress }, { sample, intervalMs: 10 });
     await vi.advanceTimersByTimeAsync(30);
     expect(sample).toHaveBeenCalledTimes(2);
     stop();
     stop();
-    pending.resolve([{ ...root, cpuSeconds: 5 }]);
+    finish([{ ...root, cpuSeconds: 5 }]);
     await vi.advanceTimersByTimeAsync(30);
     expect(sample).toHaveBeenCalledTimes(2);
     expect(onProgress).not.toHaveBeenCalled();
