@@ -8,12 +8,13 @@ import type {
 import { isFoldableText, VERY_LARGE_LENGTH } from "./argument-code.js";
 import { approvalContext, cardOffers, isRemembered, rememberApproval } from "./remembered-approval.js";
 
-function argumentDetail(name: string, value: unknown): FederatedConfirmationSpec["details"][number] {
+// The label is for reading; `name` keeps the raw argument path, which decides whether text is code.
+function argumentDetail(name: string, value: unknown, label: string): FederatedConfirmationSpec["details"][number] {
   if (typeof value === "string") {
-    return isFoldableText({ name, value }) ? { label: name, value, format: "code" } : { label: name, value };
+    return isFoldableText({ name, value }) ? { label, value, format: "code" } : { label, value };
   }
-  if (value === null || typeof value === "number" || typeof value === "boolean") return { label: name, value: String(value) };
-  return { label: name, value: JSON.stringify(value, null, 2) ?? String(value), format: "code" };
+  if (value === null || typeof value === "number" || typeof value === "boolean") return { label, value: String(value) };
+  return { label, value: JSON.stringify(value, null, 2) ?? String(value), format: "code" };
 }
 
 type ArgumentRow = FederatedConfirmationSpec["details"][number];
@@ -26,12 +27,15 @@ function children(path: ArgumentPath, value: object) {
 
 type PathLabel = (path: ArgumentPath) => string;
 
+function pathDetail(path: ArgumentPath, value: unknown, label: PathLabel): ArgumentRow {
+  return argumentDetail(path.join("."), value, label(path));
+}
+
 function siblingRows(path: ArgumentPath, value: unknown, label: PathLabel): ArgumentRow[] {
   // Structured code rows are collapsed by the card renderer. Open each sibling's values.
-  if (typeof value === "string") return [argumentDetail(label(path), value)];
-  if (value === null || typeof value !== "object") return [{ label: label(path), value: String(value) }];
+  if (value === null || typeof value !== "object") return [pathDetail(path, value, label)];
   const entries = children(path, value);
-  if (!entries.length) return [argumentDetail(label(path), value)];
+  if (!entries.length) return [pathDetail(path, value, label)];
   return entries.flatMap(child => siblingRows(child.path, child.item, label));
 }
 
@@ -43,7 +47,7 @@ function holdsText(value: unknown): boolean {
 // A structured value folds as one JSON block, which would hide any prose inside it.
 function valueRows(path: ArgumentPath, value: unknown, label: PathLabel): ArgumentRow[] {
   const open = typeof value !== "string" && holdsText(value) && JSON.stringify(value).length <= VERY_LARGE_LENGTH;
-  return open ? siblingRows(path, value, label) : [argumentDetail(label(path), value)];
+  return open ? siblingRows(path, value, label) : [pathDetail(path, value, label)];
 }
 
 // Expand groups containing routing or message fields and keep their other arguments visible.
