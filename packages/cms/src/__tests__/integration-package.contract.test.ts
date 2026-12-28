@@ -1,3 +1,4 @@
+import { expandManifest } from "../../../../scripts/lib/exports-map.mjs";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
@@ -6,7 +7,7 @@ import { bindPublishContentTools } from '../publish/content/tool-bindings.js';
 import { bindSiteInspectionTools } from '../site-inspection/tool-bindings.js';
 
 const packageRoot = new URL('../../', import.meta.url);
-const manifest = JSON.parse(readFileSync(new URL('package.json', packageRoot), 'utf8')) as {
+const manifest = expandManifest(JSON.parse(readFileSync(new URL('package.json', packageRoot), 'utf8')), new URL('package.json', packageRoot)) as {
   exports: Record<string, { types: string; import: string; default: string }>;
   jini: { entries: Record<string, string>; isolation: { domains: Record<string, string[]> } };
   dependencies: Record<string, string>;

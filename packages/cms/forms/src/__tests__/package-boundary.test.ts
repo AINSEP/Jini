@@ -1,3 +1,4 @@
+import { expandManifest } from "../../../../../scripts/lib/exports-map.mjs";
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import {
@@ -13,8 +14,8 @@ import {
 } from "../index.js";
 
 test("forms keeps its published root independent of the CMS forms entry", () => {
-  const own = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8"));
-  const cms = JSON.parse(readFileSync(new URL("../../../package.json", import.meta.url), "utf8"));
+  const own = expandManifest(JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")), new URL("../../package.json", import.meta.url));
+  const cms = expandManifest(JSON.parse(readFileSync(new URL("../../../package.json", import.meta.url), "utf8")), new URL("../../../package.json", import.meta.url));
   const changelog = readFileSync(new URL("../../CHANGELOG.md", import.meta.url), "utf8");
   expect(own.name).toBe("@jini-ai/cms-forms");
   // The version is read, not pinned: every release bump must ship with its own CHANGELOG heading,

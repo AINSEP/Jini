@@ -1,3 +1,4 @@
+import { expandManifest } from "../../../../scripts/lib/exports-map.mjs";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
@@ -33,7 +34,7 @@ it("isolates neutral settings from the kernel root and retires the Express entry
     expect(closure.dependencies).not.toContain("@jini-ai/cms");
   }
 
-  const manifest = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8"));
+  const manifest = expandManifest(JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")), new URL("../../package.json", import.meta.url));
   expect(Object.keys(manifest.exports).sort()).toEqual(Object.keys(manifest.jini.entries).sort());
   expect(manifest.jini.entries["./contracts/server/security-headers"]).toBe("universal");
   expect(manifest.jini.entries["./settings"]).toBe("universal");
