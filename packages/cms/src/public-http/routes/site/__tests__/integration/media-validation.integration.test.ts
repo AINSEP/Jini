@@ -234,11 +234,10 @@ it.each([
 ])('answers 404 for a stored %s original, which is public only as a processed copy', async (_contentType, signature) => {
   const f = mediaFixture();
   await f.storeOriginal(Uint8Array.from(signature));
-  const { res } = responseFixture();
+  const { result, res } = responseFixture();
   await mediaOriginalVideoRoute({ deps: f.deps, facts: f.facts, res });
-  expect(res.status).toHaveBeenCalledExactlyOnceWith(404);
-  expect(res.set).toHaveBeenCalledWith('Cache-Control', 'private, no-store');
-  expect(res.json).toHaveBeenCalledExactlyOnceWith({ error: 'video rendition not found' });
+  expect(result).toEqual({ status: 404, headers: { 'Cache-Control': 'private, no-store' },
+    body: { error: 'video rendition not found' }, ended: false });
   expect(f.writeMediaOriginalReply).not.toHaveBeenCalled();
 });
 
