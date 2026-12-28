@@ -13,7 +13,8 @@ export function redactPageMessage({ text, limit }: { text: string; limit: number
   // Backslash escapes consume the next character, including a line break.
   // Without a closing quote the entire remaining input belongs to the value.
   const quoted = /(?<open>["'\x60])(?:\\[\s\S]|(?!\k<open>)[^\\])*(?:\k<open>|\\?$)/.source;
-  const location = /(?:(?<![\w+.-])[\w+.-]+:\/\/|(?:data|blob|file|mailto):|[a-z]:[\\/]|\\\\|\/)/.source;
+  // exp: and wss: must touch their target, so prose like "exp: 30 days" stays readable.
+  const location = /(?:(?<![\w+.-])[\w+.-]+:\/\/|(?:data|blob|file|mailto):|(?:exp|wss):(?=[^\s"'\x60])|[a-z]:[\\/]|\\\\|\/)/.source;
   const label = /(?<![\w.-])(?:[\w.-]*?(?:password|passwd|pwd|secret|token|credentials?|key|signature|passphrase|auth)|sig|session_?id)/.source;
   // JS whitespace already covers tab through carriage return.
   const gap = /[\s\x00-\x08\x0e-\x1f\x7f-\x9f]/.source;
