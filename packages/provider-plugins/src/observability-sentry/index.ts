@@ -47,3 +47,5 @@ export default {
     },
   },
 };
+
+export { createSentrySourceMapAdapter } from './source-map.js';

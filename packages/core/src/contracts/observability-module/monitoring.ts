@@ -92,3 +92,16 @@ export async function observeMonitoringFailure<T>({ counter, symptom, work }: {
     throw error;
   }
 }
+
+/** A log selected by the host's export policy and redacted before crossing the adapter boundary. */
+export interface MonitoringLogRecord {
+  readonly at: number;
+  readonly level: 'debug' | 'info' | 'warn' | 'error';
+  readonly message: string;
+  /** A fixed subsystem name, so an individual user or request never becomes a series. */
+  readonly subsystem: string;
+}
+
+export interface MonitoringLogExporter {
+  exportLogs(required: { readonly records: readonly MonitoringLogRecord[] }): Promise<void>;
+}
