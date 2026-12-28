@@ -1,4 +1,4 @@
-import type { DuckDBConnection, DuckDBResult } from '@duckdb/node-api';
+import type { DuckDBConnection, DuckDBResult, DuckDBValueConverter } from '@duckdb/node-api';
 import type { SheetResult, SheetTable, SheetValue } from './ports.js';
 import { defaultLimits, fail, type Result } from './types.js';
 
@@ -38,7 +38,11 @@ function rowBytes(value: unknown, preview: boolean) {
   return Buffer.byteLength(preview ? JSON.stringify(json) : json);
 }
 
-async function page(result: DuckDBResult, { limit, offset }: DuckDbInput): Promise<Result<SheetResult>> {
+async function page(
+  result: DuckDBResult,
+  { limit, offset }: DuckDbInput,
+  convert: DuckDBValueConverter<unknown>,
+): Promise<Result<SheetResult>> {
   const columns = result.deduplicatedColumnNames();
   const rows: SheetResult['rows'] = [];
   const preview = limit <= 100;
@@ -46,13 +50,12 @@ async function page(result: DuckDBResult, { limit, offset }: DuckDbInput): Promi
   // A wide schema can exceed the preview budget even when the page has no rows.
   if (remaining < 0) return fail({ code: 'output_too_large', message: 'The SQL result columns exceed the response limit.' });
   let skip = offset;
-  for await (const chunk of result.yieldRowsJs()) {
-    for (const cells of chunk) {
-      // Skip the requested prefix before creating response records.
-      if (skip > 0) {
-        skip--;
-        continue;
-      }
+  for await (const chunk of result) {
+    // Skip whole native chunks before converting their cells to JavaScript.
+    const start = Math.min(skip, chunk.rowCount);
+    skip -= start;
+    for (let index = start; index < chunk.rowCount; index++) {
+      const cells = chunk.convertRowValues(index, convert);
       const row = Object.fromEntries(columns.map((name, index) => [name, sheetValue(cells[index])]));
       remaining -= rowBytes(row, preview) + 1;
       // Read one extra row to decide whether a continuation is needed.
@@ -81,7 +84,7 @@ async function run(input: DuckDbInput): Promise<Result<SheetResult>> {
   try {
     const connection = await instance.connect();
     try {
-      return await querySheet(connection, input, api.StatementType.SELECT);
+      return await querySheet(connection, input, api);
     } finally {
       connection.closeSync();
     }
@@ -90,15 +93,15 @@ async function run(input: DuckDbInput): Promise<Result<SheetResult>> {
   }
 }
 
-async function querySheet(connection: DuckDBConnection, input: DuckDbInput, selectType: number) {
+async function querySheet(connection: DuckDBConnection, input: DuckDbInput, api: typeof import('@duckdb/node-api')) {
   await loadSheet(connection, input.table);
   const statements = await connection.extractStatements(input.query);
   // Inspect the parsed statement instead of trusting a leading keyword.
   if (statements.count !== 1) throw new Error('Expected one statement');
   const statement = await statements.prepare(0);
   // A valid parsed statement may still modify database state.
-  if (statement.statementType !== selectType) throw new Error('Expected a select statement');
-  return page(await statement.stream(), input);
+  if (statement.statementType !== api.StatementType.SELECT) throw new Error('Expected a select statement');
+  return page(await statement.stream(), input, api.JSDuckDBValueConverter);
 }
 
 process.once('message', (message: DuckDbInput) => {

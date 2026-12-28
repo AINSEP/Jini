@@ -25,6 +25,15 @@ test('runs and pages a read-only query on the optional engine', async () => {
   });
 });
 
+test('advances a page offset across native result chunks', async () => {
+  const query = 'SELECT i FROM range(10000) AS numbers(i) ORDER BY i';
+  const result = await createDuckDbAnalysis().query({ ...input, query, offset: 9998, limit: 2 });
+  assert.deepEqual(result, {
+    ok: true,
+    value: { columns: ['i'], rows: [{ i: 9998 }, { i: 9999 }], truncated: false },
+  });
+});
+
 test('rejects multiple statements and a statement that changes the sheet', async () => {
   const engine = createDuckDbAnalysis();
   for (const query of ['SELECT * FROM sheet; SELECT 1', 'INSERT INTO sheet VALUES (4)']) {
