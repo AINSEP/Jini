@@ -932,7 +932,7 @@ describe('click', () => {
     vi.useFakeTimers();
     try {
       await makeDriver().click({ handle: 'save-button' });
-      expect(button.style.outline).toBe('3px solid rgb(225, 29, 72)');
+      expect(button.style.outline).toBe('3px solid #e11d48');
       await vi.advanceTimersByTimeAsync(1200);
       expect(button.style.outline).toBe('1px solid black');
     } finally {
