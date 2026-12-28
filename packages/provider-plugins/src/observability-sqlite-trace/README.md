@@ -187,7 +187,7 @@ last recording provider marks that launch as stopped.
 `openAppFailureRecord({ appName, dataDir })` is the errors-only default for hosts running on the
 user's machine. It saves reported errors and failed assistant runs in a separate SQLite file under
 the application's private data directory. The store masks credential shapes and accepts
-`exactSecrets` for known values without recognizable shapes. It drops records after 60 days or
+`exactSecrets` for known values without recognizable shapes. It drops records after 30 days or
 when the 250 MiB limit is reached, whichever comes first.
 
 Call it once with a user-local `dataDir`. Supply either the optional SQLite dependency or the

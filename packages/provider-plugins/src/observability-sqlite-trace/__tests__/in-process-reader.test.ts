@@ -100,17 +100,17 @@ it('records masked failures by default and honors the persisted preference witho
   }
 });
 
-it('expires rows more than 60 days old even when recording is off', async () => {
+it('expires rows more than 30 days old even when recording is off', async () => {
   const dataDir = mkdtempSync(join(tmpdir(), 'failure-retention-'));
   const host = { appName: 'fixture', dataDir };
   const now = Date.now();
   const day = 24 * 60 * 60 * 1_000;
-  const clock = vi.spyOn(Date, 'now').mockReturnValue(now - 61 * day);
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(now - 31 * day);
   const trace = openAppFailureRecord(host);
   try {
     trace.port.reportError({ error: new Error('old'), context: { operation: 'old' } });
     expect((await trace.timings.readErrorGroups({ since: 0 })).rows).toHaveLength(1);
-    clock.mockReturnValue(now - 59 * day);
+    clock.mockReturnValue(now - 29 * day);
     trace.port.reportError({ error: new Error('recent'), context: { operation: 'recent' } });
     expect((await trace.timings.readErrorGroups({ since: 0 })).rows).toMatchObject([{ count: 2, message: 'recent' }]);
     trace.settings.set({ enabled: false });
