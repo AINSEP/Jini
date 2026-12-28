@@ -94,3 +94,21 @@ it('bridge-claims: an invocation for a capability this surface did not claim is 
   expect(click).not.toHaveBeenCalled();
   expect(onInvocation).not.toHaveBeenCalled();
 });
+
+it('bridge-cancel: cancelling a page action that never settles frees the queue for the next one', async () => {
+  const click = vi.fn((...args: unknown[]) => (args[0] as { handle: string }).handle === 'stuck'
+    ? new Promise<void>(() => {}) : Promise.resolve());
+  const { bridge, frame, bodies, send } = pageBridge({ click });
+  frame({ type: 'attached', sessionId: 's', bindToken: 't' });
+  await bridge.ready;
+  frame({ type: 'invocation', invocationId: 'hung', capabilityId: 'page.click', input: { handle: 'stuck' } });
+  await vi.waitFor(() => expect(click).toHaveBeenCalledTimes(1));
+  frame({ type: 'invocation', invocationId: 'next', capabilityId: 'page.click', input: { handle: 'save' } });
+  await new Promise(resolve => setTimeout(resolve, 0));
+  expect(click).toHaveBeenCalledTimes(1);
+  frame({ type: 'cancelled', invocationId: 'hung' });
+  await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+  expect(click).toHaveBeenCalledTimes(2);
+  expect(bodies[0]).toMatchObject({ ok: true });
+  bridge.close();
+});

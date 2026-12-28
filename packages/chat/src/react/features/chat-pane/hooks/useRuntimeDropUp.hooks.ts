@@ -174,7 +174,8 @@ export function useRuntimeDropUp({ width }: { width: number }): UseRuntimeDropUp
     if (closeOnOwnEscape(event)) return;
     const inFooter = (event.target as Element).closest(FOOTER) !== null;
     if (event.key === 'Tab') {
-      if (!tabIntoFooter({ event, inFooter })) setOpen(false);
+      // Focusing the trigger without preventing the key lets the browser tab on from there.
+      if (!tabIntoFooter({ event, inFooter })) closeToTrigger();
       return;
     }
     // The host's own control keeps its arrow, Home and End keys.
@@ -190,7 +191,7 @@ export function useRuntimeDropUp({ width }: { width: number }): UseRuntimeDropUp
     if (next === null) return;
     event.preventDefault();
     items[next]?.focus();
-  }, [closeOnOwnEscape]);
+  }, [closeOnOwnEscape, closeToTrigger]);
 
   const choose = useCallback((apply: () => void) => {
     apply();

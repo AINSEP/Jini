@@ -167,7 +167,7 @@ const STAGED_DIRNAME_PREFIX = ".uninstalling-";
  * @throws {AgentPluginActivationsUnreadableError} The activation record could not be read at all, so
  * whether it says "bundled" cannot be established — see `activation.ts`'s
  * `createActivationModule(ports).isAgentPluginRecordedAsBundled`.
- * @complexity O(d) in this workspace's installed-digest count (one `createResolveAgentPluginRefsModule(ports).listInstalledPlugins` walk).
+ * @complexity O(d) in this workspace's installed-digest count (one listing of this plugin's own folder).
  */
 async function previewAgentPluginUninstall({ ports, required }: {
   ports: AgentPluginLifecyclePorts;
@@ -190,7 +190,7 @@ async function previewAgentPluginUninstall({ ports, required }: {
  * @throws {AgentPluginChangedSincePreviewError} `optional.confirmedPreview` was given and the installed digests differ from it.
  * @throws Whatever the filesystem raised, after every staged tree has been put back — or, if a tree
  * could not be put back, an error naming the staged paths an operator must recover by hand.
- * @complexity O(d) in this workspace's installed-digest count (one `createResolveAgentPluginRefsModule(ports).listInstalledPlugins` walk) plus
+ * @complexity O(d) in this workspace's installed-digest count (one listing of this plugin's own folder) plus
  * O(f) in the total file count under the matching digest(s) being removed.
  */
 async function uninstallAgentPlugin({ ports, required }: {
@@ -279,7 +279,7 @@ async function deletePersistentMemory(ports: AgentPluginLifecyclePorts, required
   const { workspaceRoot, pluginId } = required;
   const pluginRoot = required.layout.forWorkspace({ workspaceId: required.workspaceId }).pluginRootDir({ pluginId });
   await createPackagePathsModule(ports).assertContainedOnDisk(workspaceRoot, path.relative(workspaceRoot, pluginRoot));
-  if ((await createResolveAgentPluginRefsModule(ports).listInstalledPlugins(workspaceRoot)).some(plugin => plugin.pluginId === pluginId)) throw new Error('Plugin was reinstalled during uninstall; persistent memory was kept');
+  if ((await createResolveAgentPluginRefsModule(ports).listInstalledPlugins(workspaceRoot, { pluginId })).length > 0) throw new Error('Plugin was reinstalled during uninstall; persistent memory was kept');
   await ports.filesystem.rm(pluginRoot, { recursive: true, force: true });
 }
 
@@ -390,7 +390,7 @@ async function resolveUninstallTargets({ ports, required }: {
 
   const workspaceLayout = layout.forWorkspace({ workspaceId });
 
-  const installed = await createResolveAgentPluginRefsModule(ports).listInstalledPlugins(workspaceLayout.root);
+  const installed = await createResolveAgentPluginRefsModule(ports).listInstalledPlugins(workspaceLayout.root, { pluginId });
   const matches = installed.filter((plugin) => plugin.pluginId === pluginId);
   if (matches.length === 0) {
     throw new AgentPluginNotFoundError({ message: `Agent Plugin '${pluginId}' is not installed in this workspace — nothing to uninstall` });

@@ -169,3 +169,24 @@ describe('media components render from their injected hooks', () => {
     expect(save).toHaveBeenCalledOnce();
   });
 });
+
+describe('MediaPage tabs', () => {
+  it('moves between tabs with the arrow, Home and End keys', () => {
+    const press = { library: vi.fn(), providers: vi.fn() };
+    const tab = (id: 'library' | 'providers', selected: boolean) => ({ id, label: id, handle: id, selected, icon: null, count: null, onPress: press[id] });
+    const hook = fake<typeof import('../hooks/MediaPage.hooks.js').useMediaPage>({
+      denied: false, tabs: [tab('library', true), tab('providers', false)], ActiveTab: null, activeId: 'library', headerActions: null,
+    } as never);
+    render(<MediaPage {...({ description: { label: 'Media' } } as unknown as Parameters<typeof MediaPage>[0])} useMediaPageHook={hook} />);
+    const library = screen.getByRole('tab', { name: 'library' });
+    const providers = screen.getByRole('tab', { name: 'providers' });
+    fireEvent.keyDown(library, { key: 'ArrowRight' });
+    expect(document.activeElement).toBe(providers);
+    expect(press.providers).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(providers, { key: 'Home' });
+    expect(document.activeElement).toBe(library);
+    expect(press.library).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(library, { key: 'ArrowLeft' });
+    expect(document.activeElement).toBe(providers);
+  });
+});

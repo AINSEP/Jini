@@ -37,6 +37,8 @@ import { isToolIncidentId, ReportedToolError, stampToolIncident, toolIncidentMes
  * a long time.
  */
 import { isNonArrayRecord } from '@jini-ai/core/records';
+import { createConsoleLogger } from '@jini-ai/core/primitives';
+import { describeErrorForLog } from '@jini-ai/core/model-facing-tool-errors';
 import { randomUUID } from 'node:crypto';
 import * as http from 'node:http';
 import * as https from 'node:https';
@@ -242,7 +244,7 @@ function openRequest(
 
 /**
  * Reads the NDJSON stream. Surfaces are forwarded strictly in order and the terminal line settles
- * only after every earlier surface was delivered. A surface the local emitter rejects is dropped: the
+ * only after every earlier surface was delivered. A surface the local emitter rejects is logged and dropped: the
  * far handler cannot observe that rejection, and failing the call over a display-only message
  * would turn a committed call into an unknown one.
  */
@@ -258,7 +260,10 @@ function readToolStream(
     const line = parseToolExecutionLine({ text }, { authenticatedPeer: true });
     if (line === null) { terminal = true; fail('malformed response line'); return; }
     if (line.type === 'surface') {
-      surfaces = surfaces.then(() => emitSurface?.(line.emission)).catch(() => undefined);
+      surfaces = surfaces.then(() => emitSurface?.(line.emission)).catch((error: unknown) => {
+        // Still dropped, but never silently: the far handler may be waiting on this card.
+        createConsoleLogger({ prefix: '' }).warn({ message: `[@jini-ai/daemon] could not deliver a remote tool surface: ${describeErrorForLog({ err: error })}` });
+      });
       return;
     }
     terminal = true;
