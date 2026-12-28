@@ -505,7 +505,6 @@ jobs:
   secrets-report:
     if: (github.event_name != 'workflow_dispatch') && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
     runs-on: ubuntu-latest
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
         with:
@@ -534,9 +533,10 @@ jobs:
           chmod 0755 "$install_dir/gitleaks"
           echo "$install_dir" >> "$GITHUB_PATH"
 
-      - name: Gitleaks event scan (report-only)
+      # Both scans fail only on secrets missing from scripts/findings-baseline/gitleaks.json. The
+      # JSON reports hold the matched text, so they stay on the runner and are never uploaded.
+      - name: Gitleaks event scan (new findings)
         if: ${{ !cancelled() && steps.gitleaks.outcome == 'success' }}
-        continue-on-error: true
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -548,15 +548,20 @@ jobs:
           else
             log_opts="$HEAD_SHA --full-history -m"
           fi
-          gitleaks git . --config .gitleaks.toml --log-opts="$log_opts" --redact --exit-code=1
+          gitleaks git . --config .gitleaks.toml --log-opts="$log_opts" --exit-code=0 \
+            --report-format=json --report-path="$RUNNER_TEMP/gitleaks-event.json"
+          node scripts/findings-ratchet.mjs gitleaks "$RUNNER_TEMP/gitleaks-event.json"
 
       # Reuse the local full-history owner; no Docker/service or licensed Action.
-      - name: Gitleaks full history (report-only)
+      - name: Gitleaks full history (new findings)
         if: ${{ !cancelled() && steps.gitleaks.outcome == 'success' }}
-        continue-on-error: true
-        run: bash scripts/quality-secrets.sh --exit-code=1
+        run: |
+          bash scripts/quality-secrets.sh --redact=0 \
+            --report-format=json --report-path="$RUNNER_TEMP/gitleaks-history.json"
+          node scripts/findings-ratchet.mjs gitleaks "$RUNNER_TEMP/gitleaks-history.json"
 
-  # Rule regressions block; application findings and scanner/network failures only report.
+  # Rule regressions and findings the change adds both block. The committed baseline is the base
+  # commit: the registry rule packs change over time, so both sides are scanned with today's rules.
   semgrep:
     if: (github.event_name != 'workflow_dispatch') && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
     runs-on: ubuntu-latest
@@ -582,16 +587,15 @@ jobs:
         if: ${{ !cancelled() }}
         run: python3 scripts/quality-semgrep.py --test
 
-      - name: Semgrep application scan (report-only; PR baseline)
+      - name: Semgrep application scan (new findings)
         if: ${{ !cancelled() }}
-        continue-on-error: true
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
         run: |
           set -eu
-          if [ -n "$BASE_SHA" ]; then
+          if [ -n "$BASE_SHA" ] && [ "$BASE_SHA" != 0000000000000000000000000000000000000000 ]; then
             git cat-file -e "$BASE_SHA^{commit}"
-            python3 scripts/quality-semgrep.py --baseline-commit "$BASE_SHA"
+            python3 scripts/quality-semgrep.py --baseline-commit "$BASE_SHA" --error
           else
             python3 scripts/quality-semgrep.py
           fi

@@ -67,10 +67,13 @@ jobs:
           install-dependencies: 'false'
           checksum: ${{ inputs.checksum }}
 
-      - name: Dependency audit (report-only)
+      # The scans below fail only on findings missing from scripts/findings-baseline/. A scanner
+      # exits non-zero on old findings, so the comparison decides; it also fails an unreadable report.
+      - name: Dependency audit (new advisories)
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: pnpm audit
-        continue-on-error: true
+        run: |
+          pnpm --silent audit --json > "$RUNNER_TEMP/audit.json" || true
+          node scripts/findings-ratchet.mjs audit "$RUNNER_TEMP/audit.json"
 
       - name: Prepare the standalone plugin catalog
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
@@ -92,26 +95,28 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm run test:scripts:node
 
-      - name: SonarJS (report-only; counts per rule)
+      - name: SonarJS (new findings)
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: pnpm quality:sonar
-        continue-on-error: true
+        run: |
+          pnpm --silent exec eslint --config development/quality/eslint.sonar.config.mjs --format json \
+            --output-file "$RUNNER_TEMP/sonar.json" --no-error-on-unmatched-pattern packages || true
+          node scripts/findings-ratchet.mjs sonar "$RUNNER_TEMP/sonar.json"
 
-      # Initial quality-tool rollout: observations only, never included in the gate below.
-      - name: knip (report-only)
+      - name: knip (new findings)
         # The scheduled/manual Nightly already reports this without spending release runner memory.
         if: ${{ !cancelled() && steps.install.outcome == 'success' && github.workflow == 'Nightly' }}
         env:
           NODE_OPTIONS: --max-old-space-size=8192
-        run: pnpm quality:knip
-        continue-on-error: true
+        run: |
+          pnpm --silent exec knip --config knip.json --no-exit-code --reporter json > "$RUNNER_TEMP/knip.json"
+          node scripts/findings-ratchet.mjs knip "$RUNNER_TEMP/knip.json"
 
-      - name: dependency-cruiser (report-only)
+      - name: dependency-cruiser (new findings)
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: pnpm quality:depcruise
-        continue-on-error: true
+        run: |
+          pnpm --silent quality:depcruise --output-type json > "$RUNNER_TEMP/depcruise.json" || true
+          node scripts/findings-ratchet.mjs depcruise "$RUNNER_TEMP/depcruise.json"
 
-      - name: fast-check properties (report-only)
+      - name: fast-check properties
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm quality:properties
-        continue-on-error: true
