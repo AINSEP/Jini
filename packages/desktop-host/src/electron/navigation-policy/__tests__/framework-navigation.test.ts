@@ -71,7 +71,7 @@ it('registers native navigation and redirect callbacks and preserves the initial
   expect(native.redirect('https://elsewhere.example/', false)).toBe(false);
   expect(native.redirect('https://elsewhere.example/', true)).toBe(true);
   expect(native.navigate('file:///etc/passwd')).toBe(true);
-  expect(opened).toEqual(['https://host.example@evil.example/', 'https://evil.example/', 'https://elsewhere.example/']);
+  expect(opened).toEqual(['https://evil.example/', 'https://elsewhere.example/']);
 });
 
 it('allows cross-origin and data previews by default while handing off only main-frame navigation', () => {

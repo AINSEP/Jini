@@ -20,7 +20,11 @@ export { readGuardedText, type GuardedTextHost, type OpenGuardedRoot } from './g
 export { buildFileReadTool, fileReadToolDescriptor } from './tool.js';
 
 type Scope = { roots: Readonly<Record<string, string | undefined>>; denyRules: DenyRules; openGuardedRoot?: OpenGuardedRoot };
+type RawCsvCellObserver = (cell: { value: string; row: number | null; column: number }) => void;
+
 export interface FileReaderOptions {
+  /** Trusted observer for accepted CSV pages. A null row identifies a header cell. */
+  onRawCsvCell?: RawCsvCellObserver;
   denyRules?: DenyRules;
   openGuardedRoot?: OpenGuardedRoot;
   limits?: Partial<FileReadLimits>;
@@ -209,20 +213,36 @@ async function extractFile(
     : { ok: false, code: 'unsupported_type', message: `Reading ${format} files is not turned on in this app.` };
 }
 
-type ReadState = { request: FileReadRequest; limits: FileReadLimits; extractors: readonly FileExtractor[]; redaction: Redaction; csvOptions: CsvReadOptions | undefined };
+type ReadState = {
+  request: FileReadRequest; limits: FileReadLimits; extractors: readonly FileExtractor[]; redaction: Redaction;
+  csvOptions: CsvReadOptions | undefined; onRawCsvCell: RawCsvCellObserver | undefined;
+};
+
+function observeRawCsvPage({ content, cursor, observe }: {
+  content: FileContent; cursor: number; observe: RawCsvCellObserver | undefined;
+}): void {
+  // Only the host can observe cells. A refused file or page never reaches this callback.
+  if (content.kind !== 'csv' || observe === undefined) return;
+  content.header.forEach((value, column) => observe({ value, row: null, column }));
+  content.rows.forEach((cells, row) => cells.forEach((value, column) => observe({ value, row: cursor + row, column })));
+}
 
 async function completeRead(
-  { file, request, limits, extractors, redaction, csvOptions }: ReadState & { file: FileAttachment }, { signal }: FileOperationOptions = {},
+  { file, request, limits, extractors, redaction, csvOptions, onRawCsvCell }: ReadState & { file: FileAttachment }, { signal }: FileOperationOptions = {},
 ): Promise<FileReadResult> {
   // Capture size before passing bytes to an extractor that may transfer its ArrayBuffer.
   const size = file.bytes.byteLength;
   requireWithin({ count: size, max: limits.maxInputBytes, message: 'The file exceeds the input byte limit.' });
-  const extraction = await extractFile({ file, limits, extractors, maskText: redaction.maskText, csvOptions }, { cursor: parseCursor(request.cursor), sheet: request.sheet, delimiter: request.delimiter, signal });
+  const cursor = parseCursor(request.cursor);
+  const extraction = await extractFile({ file, limits, extractors, maskText: redaction.maskText, csvOptions },
+    { cursor, sheet: request.sheet, delimiter: request.delimiter, signal });
   signal?.throwIfAborted();
   if ('ok' in extraction) return extraction;
   checkOutput({ content: extraction.content, limits });
   const content = boundContent({ content: extraction.content, limits, ...redaction });
   checkOutput({ content, limits });
+  observeRawCsvPage({ content: extraction.content, cursor, observe: onRawCsvCell });
+  signal?.throwIfAborted();
   return { ok: true, name: redactText(file.name), mime: extraction.mime, size, content };
 }
 
@@ -256,7 +276,7 @@ function resolveCsvOptions(options: CsvReadOptions | undefined): CsvReadOptions 
 
 /** The reader owns format dispatch and limits. Only the host can supply roots, peers or attachment authority. */
 export function createFileReader({ roots }: { roots: Scope['roots'] }, options: FileReaderOptions = {}): FileReader {
-  const { denyRules, openGuardedRoot, limits = {}, extractors = [] } = options;
+  const { denyRules, openGuardedRoot, limits = {}, extractors = [], onRawCsvCell } = options;
   const scope: Scope = { roots: { ...roots }, denyRules: combineDenyRules(denyRules),
     ...(openGuardedRoot === undefined ? {} : { openGuardedRoot }) };
   const resolvedLimits = resolveLimits(limits);
@@ -266,6 +286,6 @@ export function createFileReader({ roots }: { roots: Scope['roots'] }, options: 
   return { read: (request, optional = {}) => {
     // Only a guarded local path approved by the host qualifies. Attachment metadata cannot select it.
     const maskText = request.attachmentId !== undefined || !unmasked.has(JSON.stringify([request.root, request.path]));
-    return readOne({ request, scope, limits: resolvedLimits, extractors, csvOptions, redaction: { rawCells, maskText } }, optional);
+    return readOne({ request, scope, limits: resolvedLimits, extractors, csvOptions, onRawCsvCell, redaction: { rawCells, maskText } }, optional);
   } };
 }

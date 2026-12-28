@@ -14,6 +14,17 @@ export function mountBuiltinRoutes(
   mountRoutes({ app, routes }, reporter ? { reporter } : {});
 }
 
+/** Thrown when a feature is activated without the host-supplied options it cannot default. */
+export function requireOptions<T>(value: T | undefined, featureId: string, optionPath: string): T {
+  if (value === undefined) {
+    throw new Error(
+      `jini: feature "${featureId}" is active but "${optionPath}" was not supplied — ` +
+        `this feature has no zero-config default. Supply it, or disable "${featureId}".`,
+    );
+  }
+  return value;
+}
+
 /** Keep route creation in the HTTP phase; composition-time option checks remain at each feature. */
 export function httpRoutePack({ name, context, routes }: {
   name: string;

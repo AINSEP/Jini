@@ -772,6 +772,9 @@ importers:
       '@vitest/coverage-v8':
         specifier: ^3.2.6
         version: 3.2.7(vitest@3.2.7(@types/debug@4.1.13)(@types/node@24.13.3)(jiti@2.7.0)(jsdom@26.1.0)(lightningcss@1.33.0)(sass@1.51.0)(tsx@4.23.1)(yaml@2.9.1))
+      axe-core:
+        specifier: 4.14.1
+        version: 4.14.1
       better-sqlite3:
         specifier: 13.0.3
         version: 13.0.3
@@ -787,6 +790,9 @@ importers:
       kysely:
         specifier: ^0.29.6
         version: 0.29.6
+      paper:
+        specifier: 1.0.0-rc.2
+        version: 1.0.0-rc.2
       react:
         specifier: ^19.2.0
         version: 19.2.7
@@ -7300,6 +7306,11 @@ packages:
     resolution: {integrity: sha512-HEHNfbars9v4pgpW6SO1KSPkfoS0xVOM/9UzkJltjlsHZmJasxg8aXkuZa7SMf8vKGIBhpUsPluQSqhJFCqebw==}
     engines: {node: '>=0.4.0'}
 
+  acorn@8.15.0:
+    resolution: {integrity: sha512-NZyJarBfL7nWwIq+FDL6Zp/yHEhePMNnnJ0y3qfieCrmNvYct8uvtiV41UvlSe6apAfk0fY1FbWx+NwfmpvtTg==}
+    engines: {node: '>=0.4.0'}
+    hasBin: true
+
   acorn@8.18.0:
     resolution: {integrity: sha512-lGq+9yr1/GuAWaVYIHRjvvySG5/4VfKIvC8EWxStPdcDh/Ka7FG3twP6v4d5BkravUilhIAsG4Qj83t02LWUPQ==}
     engines: {node: '>=0.4.0'}
@@ -7422,6 +7433,10 @@ packages:
   atomic-sleep@1.0.0:
     resolution: {integrity: sha512-kNOjDqAh7px0XWNI+4QbzoiR/nTkHAWNud2uvnJquD1/x5a7EQZMJT0AczqK0Qn67oY/TTQ1LbUKajZpp3I9tQ==}
     engines: {node: '>=8.0.0'}
+
+  axe-core@4.14.1:
+    resolution: {integrity: sha512-FHfa+lmNjQZfJz1q8wKqIDwC6DExcHt/pkjNQb09a3NPjCKg2rhu5qb2S4r76ASyFNNtuFooJpZe37OgudVGtQ==}
+    engines: {node: '>=4'}
 
   backbone-undo@0.2.6:
     resolution: {integrity: sha512-AsfpNiljLXlk7TcffDUu3EAUq7CxWbyTNwARWrql5XTzN4vh6WzEEBZYaKK4kTTz+iW1tSzqUooaGRIwO83kWA==}
@@ -9915,6 +9930,18 @@ packages:
 
   papaparse@5.7.1:
     resolution: {integrity: sha512-qOR+UDWv6D3hMxnWWOk0ZpBdCkd+kw5Yh7aXOaNSQU8A+73EA2bhW7EiUix/hY0yulUi5FRvt7PpYSI2VDvY0g==}
+
+  paper@1.0.0-rc.2:
+    resolution: {integrity: sha512-UwRFTqR7Ng1GqPJl/9+Z5s6AwGZHYJ4Bc3LsdflfQaC/0aVtqNJcHUJKjbBhon+xP4EzswOmVASRJMibR94V0w==}
+    engines: {node: '>=22.22.0'}
+    peerDependencies:
+      '@napi-rs/canvas': ^1.2.1
+      happy-dom: ^21.0.4
+    peerDependenciesMeta:
+      '@napi-rs/canvas':
+        optional: true
+      happy-dom:
+        optional: true
 
   parse-json@8.3.0:
     resolution: {integrity: sha512-ybiGyvspI+fAoRQbIPRddCcSTV9/LsJbf0e/S85VLowVGzRmokfneg2kwVW/KU5rOXrPSbF1qAKPMgNTqqROQQ==}
@@ -16225,6 +16252,8 @@ snapshots:
     dependencies:
       acorn: 8.19.0
 
+  acorn@8.15.0: {}
+
   acorn@8.18.0: {}
 
   acorn@8.19.0: {}
@@ -16357,6 +16386,8 @@ snapshots:
   asynckit@0.4.0: {}
 
   atomic-sleep@1.0.0: {}
+
+  axe-core@4.14.1: {}
 
   backbone-undo@0.2.6:
     dependencies:
@@ -19308,6 +19339,10 @@ snapshots:
   pako@2.0.3: {}
 
   papaparse@5.7.1: {}
+
+  paper@1.0.0-rc.2:
+    dependencies:
+      acorn: 8.15.0
 
   parse-json@8.3.0:
     dependencies:

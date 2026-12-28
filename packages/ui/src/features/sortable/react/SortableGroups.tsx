@@ -144,6 +144,7 @@ function createDragSession() {
       missed = collision.misses({ x: point.clientX, y: point.clientY });
     };
     // The mouse sensor listens on the document; touch stays on its original target. Captured releases reach the document too.
+    // A captured pointer release also reaches the document when it ends outside the row.
     if (activatorEvent.type === 'pointerdown') target.ownerDocument.addEventListener('pointerup', check, options);
     if (activatorEvent.type === 'mousedown') target.ownerDocument.addEventListener('mouseup', check, options);
     if (activatorEvent.type === 'touchstart') target.addEventListener('touchend', (event) => {

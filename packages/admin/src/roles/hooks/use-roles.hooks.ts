@@ -97,7 +97,8 @@ export interface RolesController {
   startEditPolicy: (policy: AdminPolicy) => void;
   onSavePolicy: (required: { policyId: string }, optional?: Record<string, never>) => Promise<void>;
 
-  /** Most recently started pending role or policy write. */
+  /** In-flight row action (rename, delete, or write-permission) — one at a time for the
+   * single-row view. Most recently started pending role or policy write. */
   rowSavingId: string | null;
   isRoleSaving?: (id: string) => boolean;
   isPolicySaving?: (id: string) => boolean;
@@ -117,7 +118,8 @@ export interface RolesController {
    *  `listPolicies` does not carry permissions and only one policy's form is open at a time. */
   permissionRows: AdminPolicyPermission[];
   permissionsLoading: boolean;
-  /** Most recently started pending permission removal. */
+  /** Which permission row has its removal in flight — drives that row's own busy label, not a
+   * page-wide spinner (same reasoning as `rowSavingId`). Most recently started pending permission removal. */
   removingPermissionId: string | null;
   onRemovePermission: (required: { policyId: string; policyPermissionId: string }, optional?: Record<string, never>) => Promise<void>;
 

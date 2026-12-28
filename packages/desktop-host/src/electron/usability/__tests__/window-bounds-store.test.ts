@@ -1,3 +1,4 @@
+import { centeredWindowBounds } from "../index.js";
 import { boundsOnScreen as onScreen, readWindowBounds as read, writeWindowBounds as write, windowBoundsFilePath as filePath, resolveWindowBounds, type WindowBounds } from "../window-bounds-store.js";
 const store = {
   read: ({ key }: { key: string }): unknown => JSON.parse(fs.readFileSync(key, "utf8")),
@@ -124,4 +125,12 @@ test("resolveWindowBounds: falls back rather than trust a rectangle off every cu
     resolveWindowBounds({ stored, displays: [PRIMARY], fallback: { width: 1360, height: 900 } }),
     { width: 1360, height: 900 },
   );
+});
+
+test("centers on an offset work area and fits an oversized window", () => {
+  const workArea = { x: -1440, y: 24, width: 1440, height: 875 };
+  assert.deepEqual(centeredWindowBounds({ workArea, bounds: { width: 800, height: 600 } }), {
+    x: -1120, y: 161, width: 800, height: 600,
+  });
+  assert.deepEqual(centeredWindowBounds({ workArea, bounds: { width: 1600, height: 1000 } }), workArea);
 });

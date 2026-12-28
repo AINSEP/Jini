@@ -12,8 +12,7 @@ export interface LocalSpeechVoice {
 }
 
 export interface SpeakOptions {
-  /** A {@link LocalSpeechVoice.id}. Omitted: the default local voice. That default matches the
-   *  browser language when a local voice does. */
+  /** A {@link LocalSpeechVoice.id}. Omitted: a local voice matching the browser language when available. */
   voiceId?: string | undefined;
   rate?: number | undefined;
   /** Aborting stops playback and rejects with the signal's reason. */
@@ -65,6 +64,8 @@ function defaultVoice(voices: SpeechSynthesisVoice[]): SpeechSynthesisVoice | un
   return voices.find(voice => voice.default) ?? voices[0];
 }
 
+/** A {@link LocalSpeechVoice.id}. Omitted: the default local voice. That default matches the
+ * browser language when a local voice does. */
 function chosenVoice(voiceId: string | undefined): SpeechSynthesisVoice {
   const voices = localVoices();
   const voice = voiceId === undefined

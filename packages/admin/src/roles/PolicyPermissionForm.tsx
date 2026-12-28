@@ -40,9 +40,9 @@ function PolicyPermissionList({ policyId, permission, t }: PolicyPermissionListP
               type="button"
               disabled={removing}
               aria-label={rowActionName({
-                action: t({ key: "Remove permission" }),
-                rowLabel: row.resourceType ? `${row.permission} (${row.resourceType})` : row.permission,
-              })}
+                  action: t({ key: "Remove permission" }),
+                  rowLabel: row.resourceType ? `${row.permission} (${row.resourceType})` : row.permission,
+                })}
               onClick={() => permission.requestRemove({ policyId, row })}
               {...agentHandle({ handle: removeHandles[index]! }, { role: "button", label: `Remove the "${row.permission}" permission from this policy` })}
             >

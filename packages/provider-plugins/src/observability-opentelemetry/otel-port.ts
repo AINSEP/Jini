@@ -327,7 +327,8 @@ function trackAgentRun({ ctx, runId, agentName, traceparent }: { ctx: OtelCtx; r
 export function createOtelObservabilityPort({ config, exporterFactory, tracerProviderFactory }: OtelAdapterDependencies, { scope, helpers, metric, aiFields = {}, includeExceptionText = true }: OtelAdapterOptions): ObservabilityPort {
  const exporter = exporterFactory.create({ endpoint: config.endpoint });
  const provider = tracerProviderFactory.create({ serviceName: config.serviceName, exporter });
- const ctx: OtelCtx = { tracer: provider.getTracer({ name: config.tracerName }), scope, helpers, metric, aiFields, includeExceptionText, reportedSpans: new WeakSet<TraceSpanPort>() };
+ // The default applies to an omitted option. An explicit value must be Boolean true to export text.
+ const ctx: OtelCtx = { tracer: provider.getTracer({ name: config.tracerName }), scope, helpers, metric, aiFields, includeExceptionText: includeExceptionText === true, reportedSpans: new WeakSet<TraceSpanPort>() };
  return {
   supportsMetric: false,
   activeTraceIds: (_required = {}, _optional = {}) => scope?.active()?.ids?.(),

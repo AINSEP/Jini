@@ -103,7 +103,8 @@ function submitOverrideEdits({ nodes, disabled, sourceEdits }: { nodes: Element[
   });
 }
 
-/** Disable backend forms in static output that has no receiver and report the removed actions.
+/** Download-only form policy. Publish retains receiver-enabled actions. Report only removed actions.
+ * Static output disables backend forms when it has no receiver.
  * Theme data attributes remain: themes and the form scripts may use them for styling/validation.
  * Retained sign-in links are reported separately for the download's server-dependency notes, and
  * disabled unless `keepSignInLinks`: a publish that promises only to turn off forms leaves them.

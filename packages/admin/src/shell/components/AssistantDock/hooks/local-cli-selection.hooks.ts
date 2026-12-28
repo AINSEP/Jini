@@ -25,6 +25,7 @@ function queueLocalCliWrite({ write, state, savedSelection, setExecutionConfig }
   const { pendingWrite, persistRef, touchedRef, setLocalCliSelection, localCliSelectionRef } = state;
   function finish(saved: boolean, previous: ExecutionConfig) {
     const committed = saved ? write.next.localCli : previous.localCli;
+    // An older save's completion cannot unlock a newer, unsaved pick.
     if (pendingWrite.current === pending) {
       pendingWrite.current = null;
       touchedRef.current = false;
@@ -86,7 +87,9 @@ export interface UseLocalCliSelection {
    *  `<ChatPane selection={...}>` (see {@link AssistantDock}'s JSX). */
   localCliSelection: ChatPaneAgentSelection;
   handleLocalCliSelectionChange: (selection: ChatPaneAgentSelection) => void;
-  /** Selection at dispatch time, including a pending local pick. */
+  /** Selection at dispatch time, including a pending local pick.
+   * The previous picker read the saved selection at dispatch time, preserving a pending/failed local pick.
+   * A pending choice stays visible during the write. A failure now restores the last saved choice. */
   readLocalCliSelectionForSend?: (config: ExecutionConfig) => ChatPaneAgentSelection;
 }
 
@@ -161,7 +164,9 @@ export function useLocalCliSelection(
    * `touchedRef` stops a ledger GET from silently overwriting a selection the operator already
    * picked with their own hand: the load and a fast pick have no ordering guarantee. Previously
    * `hydratedRef` also blocked every later ledger read. Refreshes must now synchronize saved picks,
-   * so only a pending save stays protected. The latest save settling unlocks external sync.
+   * so only a pending save stays protected. A successful save unlocks external sync, as before.
+   * The latest failed save also unlocks sync after restoring the last committed pick.
+   * The promise identity now provides the guard that previously used `pickGeneration`.
    */
   const touchedRef = useRef(false);
   const pendingWrite = useRef<Promise<ExecutionConfig["localCli"]> | null>(null);

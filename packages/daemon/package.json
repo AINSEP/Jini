@@ -35,6 +35,7 @@
       "./scheduler": "universal",
       "./tool-audit": "universal",
       "./surface-exchanges": "universal",
+      "./surface-exchanges/sqlite": "node",
       "./surface-exchanges/window-binding": "node",
       "./session-coordination": "universal",
       "./run-start-decisions": "universal",
@@ -212,6 +213,11 @@
       "types": "./dist/tool-audit.d.ts",
       "import": "./dist/tool-audit.js",
       "default": "./dist/tool-audit.js"
+    },
+    "./surface-exchanges/sqlite": {
+      "types": "./dist/surface-exchanges/sqlite.d.ts",
+      "import": "./dist/surface-exchanges/sqlite.js",
+      "default": "./dist/surface-exchanges/sqlite.js"
     },
     "./surface-exchanges/window-binding": {
       "types": "./dist/surface-exchanges/window-binding.d.ts",

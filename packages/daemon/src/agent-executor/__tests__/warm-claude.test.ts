@@ -56,7 +56,7 @@ function processFixture({ args, env, pid, serverErrors = {}, rejects }: { args: 
     setImmediate(() => child.emit('close', 1, null));
   });
   return { child, send, replay, hook, answer, result, frames, args, refuse: () => { refuseReplacement = true; }, name: args[args.indexOf('--name') + 1],
-    configDir: env.CLAUDE_CONFIG_DIR, temp: env.TMPDIR!, scratch: env.CLAUDE_CODE_TMPDIR!, 
+    configDir: env.CLAUDE_CONFIG_DIR, temp: env.TMPDIR!, scratch: env.CLAUDE_CODE_TMPDIR!,
     // Only platforms with private scratch have an owner-turn marker.
     marker: join(env.CLAUDE_CODE_TMPDIR ?? '', 'owner-turn') };
 }
