@@ -216,10 +216,21 @@ export type SurfaceEmitter = ((emission: SurfaceEmission) => Promise<void>) & {
   };
 };
 
+/** What the person saw and answered on an approval card. The labels are the card's own, so the
+ * assistant never names a button that was not there. No inputs or card text. */
+export interface ApprovalCardReceipt {
+  readonly decision: 'confirmed' | 'declined' | 'expired' | 'abandoned';
+  readonly buttons: readonly string[];
+  /** The label of the button the person pressed; absent when nobody answered. */
+  readonly pressed?: string;
+}
+
 /** What a `ToolHandler` receives — everything it needs and nothing it could use to bypass the gate (no registry access, no other tools' state). */
 export interface ToolExecutionContext {
   /** Called by a durable writer after its transaction commits. No inputs or receipts leave the tool. */
   readonly noteDurableChange?: () => void;
+  /** Called when an approval card this call showed is closed; the executor adds it to the result. */
+  readonly noteApprovalCard?: (receipt: ApprovalCardReceipt) => void;
   /** Optional human-facing text for this invocation only. */
   readonly assistantApproval?: AssistantApprovalCopy;
   /** The id `ToolExecutor` assigned this call — for the handler's own logging/correlation; carries no authority (the gate already ran before the handler is invoked). */
