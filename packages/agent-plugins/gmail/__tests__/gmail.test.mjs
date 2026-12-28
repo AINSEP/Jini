@@ -149,7 +149,7 @@ test('submits the exact reviewed MIME when the draft has not changed', async () 
   const raw = 'fixture-mime';
   const service = harness([reviewed, { ...draft, message: { ...draft.message, raw } },
     { id: 'sent1', threadId: 't1' }], { approve: true });
-  const result = await service.call('mail.send_draft', { ...version, ...review });
+  const result = await service.call('mail.send_draft', { ...version, ...review, body: '' });
   assert.deepEqual(result.structuredContent, { sent: true, messageId: 'sent1', threadId: 't1' });
   assert.deepEqual(service.seen.slice(0, 2).map(({ url }) => url.searchParams.get('format')), ['full', 'raw']);
   assert.equal(service.seen[2].url.pathname, '/gmail/v1/users/me/drafts/send');
@@ -167,7 +167,7 @@ test('refuses changed review recipients before loading raw contents', async () =
 test('does not retry or expose an uncertain send error', async () => {
   const service = harness([reviewed, { ...draft, message: { ...draft.message, raw: 'fixture-mime' } },
     new Error('sensitive request details')], { approve: true });
-  const result = await service.call('mail.send_draft', { ...version, ...review });
+  const result = await service.call('mail.send_draft', { ...version, ...review, body: '' });
   assert.deepEqual(result, { isError: true, content: [{ type: 'text', text: 'Check Sent and Drafts before retrying.' }] });
   assert.equal(service.seen.length, 3);
 });
@@ -200,11 +200,11 @@ const listing = '"report.pdf" (application/pdf, 2048 bytes)';
 test('the send review lists attachments and a different list is refused before sending', async () => {
   const service = harness([attached, attached, { ...draft, message: { ...draft.message, raw: 'fixture-mime' } },
     { id: 'sent1', threadId: 't1' }], { approve: true });
-  const refused = await service.call('mail.send_draft', { ...version, ...review });
+  const refused = await service.call('mail.send_draft', { ...version, ...review, body: '' });
   assert.equal(refused.content[0].text,
     `The attachments differ from the approved review. The draft now has: ${listing}. Review the draft again.`);
   assert.equal(service.seen.length, 1);
-  const sent = await service.call('mail.send_draft', { ...version, ...review, attachments: listing });
+  const sent = await service.call('mail.send_draft', { ...version, ...review, body: '', attachments: listing });
   assert.equal(sent.structuredContent.sent, true);
 });
 
@@ -214,7 +214,7 @@ test('refuses to send an attachment-only draft even when the attachment list mat
   const service = harness([attachmentOnly, attachmentOnly], { approve: true });
   const saved = await service.call('mail.read_draft', { draftId: version.draftId });
   assert.equal(saved.structuredContent.sendReview, null);
-  const result = await service.call('mail.send_draft', { ...version, ...review, attachments: listing });
+  const result = await service.call('mail.send_draft', { ...version, ...review, body: '', attachments: listing });
   assert.equal(result.content[0].text, 'The draft has no complete, readable text body. Review and send it in the mailbox.');
   assert.deepEqual(service.seen.map(({ method }) => method), ['GET', 'GET']);
 });
@@ -223,7 +223,7 @@ test('refuses text that the mailbox holds separately even with an empty inline v
   const payload = { ...reviewed.message.payload, body: { size: 4, data: '', attachmentId: 'text1' } };
   const unfetched = { ...reviewed, message: { ...reviewed.message, payload } };
   const service = harness([unfetched], { approve: true });
-  const result = await service.call('mail.send_draft', { ...version, ...review });
+  const result = await service.call('mail.send_draft', { ...version, ...review, body: '' });
   assert.equal(result.content[0].text, 'The draft has no complete, readable text body. Review and send it in the mailbox.');
   assert.deepEqual(service.seen.map(({ method }) => method), ['GET']);
 });
@@ -464,4 +464,13 @@ test('a draft whose saved MIME has no closing delimiter is not written', async (
   const { result, wire } = await updateSaved(broken, { body: 'Changed' });
   assert.equal(result.content[0].text, 'The mailbox did not return the draft attachments.');
   assert.equal(wire, undefined);
+});
+
+test('requires the complete body argument even when the reviewed body is empty', async () => {
+  const service = harness([reviewed], { approve: true });
+  const tool = service.tools.find(tool => tool.name === 'mail.send_draft');
+  assert.ok(tool.inputSchema.required.includes('body'));
+  const result = await service.call('mail.send_draft', { ...version, ...review });
+  assert.match(result.content[0].text, /^The message text differs from the approved review/);
+  assert.deepEqual(service.seen.map(({ method }) => method), ['GET']);
 });

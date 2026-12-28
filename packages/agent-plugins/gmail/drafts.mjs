@@ -187,7 +187,7 @@ function checkReviewedContent(review, input) {
   if ((input.attachments ?? '') !== review.attachments) {
     throw new MailError(`The attachments differ from the approved review. The draft now has: ${review.attachments || 'none'}. Review the draft again.`);
   }
-  if (lines(input.body ?? '') !== review.body) {
+  if (input.body !== review.body) {
     throw new MailError(`The message text differs from the approved review. The draft now reads: ${JSON.stringify(review.body)}. Review the draft again.`);
   }
   if ((input.htmlVersion ?? '') !== review.htmlVersion) {
