@@ -107,6 +107,12 @@ function secondItems(panels: Tabs[number]['panels'], counts: ReturnType<typeof u
   });
 }
 
+/** A split tab shows one panel at a time; any other stacks them all. */
+function onScreen(tab: Tabs[number] | undefined, panel: Tabs[number]['panels'][number] | undefined) {
+  if (tab === undefined || panel === undefined) return [];
+  return tab.split === true ? [panel] : tab.panels;
+}
+
 /** The tab and second-row panel on screen. A tab with a second row, opened without naming a panel,
  * opens on the first that has rows. */
 function useOpenPanel({ tabs, address, context }: { tabs: Tabs; address: string | undefined; context: CountContext }) {
@@ -119,8 +125,7 @@ function useOpenPanel({ tabs, address, context }: { tabs: Tabs; address: string 
   const first = useFirstWithRows({ tabId, panels, named: settled, counts });
   const panel = panels.find(entry => entry.id === first) ?? asked;
   // Waiting for the counts, rather than showing one panel and then moving to another.
-  const shown = panel === undefined ? [] : tab?.split === true ? [panel] : tab?.panels ?? [];
-  return { tab, panel, shown, split, counts, waiting: pending && !named };
+  return { tab, panel, shown: onScreen(tab, panel), split, counts, waiting: pending && !named };
 }
 
 export function ObservabilityPageInner(props: ObservabilityPageProps & {
