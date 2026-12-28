@@ -68,15 +68,25 @@ it('moved plugin host provisions with the real bodies, warns, then grants with t
   expect(JSON.stringify(steps)).not.toMatch(/tovu|Tovu|plugins_set_enabled|system:/);
 });
 
-it('declined access is attributed to the host actor, and skip reasons are the host copy', async () => {
+it('attributes declined access and reports the host policy refusal', async () => {
   const steps: Step[] = [];
   const { host, applied } = acmeHost(steps);
   const capability = host.getHostCapability({ capability: 'agent-plugin-lifecycle' })!;
   const accessKey = JSON.stringify([{ connectionId: 'c1', grant: { enabled: true, allow: [], write: [] }, expected: { writeGrantsUpdatedByPrincipalId: null }, current: { enabled: false, allow: [], write: [] } }]);
   await capability.recordDeclinedAccess({ accessKey });
   expect(applied).toMatchObject([{ workspaceId: 'acme-ws', serverId: 'c1', principalId: 'acme:declined' }]);
-  const plan = planAgentPluginMcpFederation({ servers: { old: { type: 'sse', url: 'https://old.acme.test' } as never },
-    classifyTrust: () => 'auto-admit', messages: { sseTransportUnsupported: () => 'acme: sse unsupported', headersUnsupported: () => 'acme: headers unsupported' },
+  const url = 'https://events.example.test/mcp';
+  const servers = { events: { type: 'sse', url } } as const;
+  const messages = { sseTransportUnsupported: () => 'SSE is unavailable.', headersUnsupported: () => 'Headers are unavailable.' };
+  const refused = planAgentPluginMcpFederation({ servers, messages, classifyTrust: () => 'requires-confirmation' });
+  expect(refused).toEqual({
+    toUpsert: [],
+    skipped: [{ serverKey: 'events', reason: 'host policy requires separate confirmation for this MCP server' }],
   });
-  expect(plan.skipped).toEqual([{ serverKey: 'old', reason: 'acme: sse unsupported' }]);
+
+  const admitted = planAgentPluginMcpFederation({ servers, messages, classifyTrust: () => 'auto-admit' });
+  expect(admitted).toEqual({
+    toUpsert: [{ serverKey: 'events', connectionId: 'events', url, transport: 'sse', authMode: 'none', acceptsAccessToken: false }],
+    skipped: [],
+  });
 });
