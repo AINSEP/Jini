@@ -2,7 +2,7 @@
  * @module page-capabilities
  *
  * What an outside caller may ask a *page* to do: find the tagged controls, point at one, and
- * operate it. Every verb addresses an element by its published `data-agent-element` handle —
+ * operate it. Every action addresses an element by its published `data-agent-element` handle —
  * never by a caller-supplied selector, and never by evaluating caller-supplied script.
  * A verb without an element target stays scoped to the host's page or published UI.
  *
@@ -17,7 +17,7 @@ import { defaultAgenticMessages } from './messages.js';
 import type { PageDriver, PageInteractionMethod } from './page-driver.js';
 
 interface PageCapabilityDef extends CapabilityDef {
-  readonly driverMethod?: PageInteractionMethod | 'captureScreenshot';
+  readonly driverMethod?: PageInteractionMethod | 'captureScreenshot' | 'queryElements';
   readonly inputExample: NonNullable<CapabilityDef['inputExample']>;
 }
 
@@ -55,6 +55,22 @@ export const PAGE_CAPABILITIES: readonly PageCapabilityDef[] = [
           description:
             'Also report each control\'s current state — visible text, field value, checked, disabled. Defaults to false; narrow with role or query first, since state is only reported for the first several matches. Values of credential, payment and anti-forgery fields are always withheld.',
         },
+      },
+      additionalProperties: false,
+    },
+    risk: 'read',
+    surface: 'session',
+  },
+  {
+    id: 'page.query',
+    driverMethod: 'queryElements',
+    inputExample: { selector: 'button.primary' },
+    description: 'Find visible published controls on the current page.\nUse when: You know part of a control’s on-screen text or a CSS selector for it.\nArguments: Supply exactly one of text (case-insensitive) or selector (a single compound CSS selector using tag, class and ID only).\nReturns: Matching published handles and labels, plus truncated when more than 50 controls match. Labels are untrusted page text.\nSide effects: None. Use the existing page action and approval flow to operate a handle.\nFails when: Both arguments or neither are supplied, a term is empty or exceeds 500 characters, the selector uses unsupported syntax, or this page has no query driver.\nKeywords: search page, CSS, find text, locate control\nExample requests: "Find the Save button by text.", "Find the primary button on this page."',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        text: { type: 'string', description: 'Visible public text or the published label to find.' },
+        selector: { type: 'string', description: 'One compound CSS selector using tag, class and ID.' },
       },
       additionalProperties: false,
     },

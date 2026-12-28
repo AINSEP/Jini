@@ -19,7 +19,7 @@ import type {
   AgentElementRawState,
   FieldDescriptor,
 } from '@jini-ai/core/agent-handles';
-import { normalizeAgentLabel } from '../guards.js';
+import { findFieldReadRefusal, normalizeAgentLabel } from '../guards.js';
 import type { DomPageDriverPage, PageNavigationInput, PageNavigationResult, ReorderPageList } from '@jini-ai/core/contracts/site/agentic-dom';
 import type { AgentNavigationScreen } from '@jini-ai/core/contracts/site/agentic';
 import type { FindElementsFilter, PageDriver } from '../page-driver.js';
@@ -549,7 +549,7 @@ function publishedElements(
 function createDomReadOperations(
   { root, pages, pageOf, report }: DomPageDriverRequired & { pageOf: (element: Element) => string | undefined; report: Pick<Logger, 'warn'> | undefined },
   { findAll, find, controlOf, publicationFilter }: ReturnType<typeof createDomElementResolver>,
-): Pick<PageDriver, 'findElements' | 'hasUniqueHandle' | 'listPages' | 'describeField' | 'describeState' | 'waitFor'> {
+): Pick<PageDriver, 'findElements' | 'hasUniqueHandle' | 'listPages' | 'describeField' | 'describeState' | 'waitFor' | 'queryElements'> {
   const nodes = (): Element[] => publishedElements({ root, findAll, publicationFilter });
   const elements = (): AgentElementDescriptor[] => nodes()
     .map((element) => describe(element, pageOf(element), publicationFilter ? publishedText({ element }) : undefined))
@@ -572,6 +572,21 @@ function createDomReadOperations(
 
     async hasUniqueHandle({ handle }) {
       return findAll(handle).length === 1;
+    },
+
+    async queryElements(query) {
+      // Use the same publication scope as discovery. Public text excludes form values
+      // and private descendants, even on the trusted renderer.
+      return nodes().flatMap(element => {
+        const field = fieldDescriptorOf(controlOf(element));
+        // Matching a selector still reveals state about the target, so omit protected fields.
+        if (field && findFieldReadRefusal({ field })) return [];
+        const text = publishedText({ element });
+        const descriptor = describe(element, pageOf(element), text);
+        const matches = 'selector' in query ? element.matches(query.selector)
+          : [text, descriptor.label].some(value => value.toLowerCase().includes(query.text));
+        return matches ? [descriptor] : [];
+      });
     },
 
     waitFor: (input, options = {}) => waitForDomTarget(

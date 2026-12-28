@@ -3,7 +3,7 @@
   "tools": [
     {
       "name": "calendar_list_events",
-      "description": "Find calendar events and recurring dates in a time window.\nUse when: You want an agenda or need to search event titles, locations, and notes.\nDon't use when: You already have an event ID and need its full details. Use Get calendar event details.\nArguments: Today is the default. A custom window includes its start and excludes its end and uses timestamps with offsets.\nReturns: Matching events and individual repetitions, in start-time order. A skipped list names any saved events that could not be read and were left out.\nSide effects: Reads the workspace calendar.\nFails when: The window is invalid or longer than 50 days (INVALID_RANGE), or the time zone is unknown (INVALID_TIME_ZONE).",
+      "description": "Find calendar events and recurring dates in a time window.\nUse when: You want an agenda or need to search event titles, locations, and notes.\nDon't use when: You already have an event ID and need its full details. Use Get calendar event details.\nArguments: Today is the default. A custom window includes its start and excludes its end and uses timestamps with offsets.\nReturns: Matching events and individual repetitions, in start-time order. Host events include a source ID, label and optional page link. An unavailableSources list names sources that could not be read. A skipped list names any saved events that could not be read and were left out.\nSide effects: Reads the workspace calendar and its host sources.\nFails when: The window is invalid or longer than 50 days (INVALID_RANGE), or the time zone is unknown (INVALID_TIME_ZONE).",
       "effect": "read",
       "module": "tools/list-events.mjs",
       "inputSchema": {
@@ -31,7 +31,10 @@
                 "description": "An IANA time zone such as America/Chicago or a fixed UTC offset such as +02:00."
               }
             },
-            "required": ["start", "end"],
+            "required": [
+              "start",
+              "end"
+            ],
             "additionalProperties": false,
             "description": "The time window to search, with an optional time zone for all-day dates."
           },
@@ -67,7 +70,7 @@
     },
     {
       "name": "calendar_get_event",
-      "description": "Open one calendar event, a repeating series, or one date in that series.\nUse when: You need details of a specific event or the latest version before making a change.\nDon't use when: You only have a date or search term. Use List calendar events.\nArguments: Copy the event ID and, for one repetition, its original start from the calendar listing.\nReturns: The event and its version marker (etag), which you can use to edit or delete it.\nSide effects: Reads the selected event.\nFails when: The event or repetition is missing (NOT_FOUND).",
+      "description": "Open one calendar event, a repeating series, or one date in that series.\nUse when: You need details of a specific event or the latest version before making a change.\nDon't use when: You only have a date or search term. Use List calendar events.\nArguments: Copy the event ID and, for one repetition, its original start from the calendar listing. For a read-only event, also pass its sourceId and the original list range when it is outside today.\nReturns: A workspace event includes its version marker (etag). A host event includes its label and optional page link.\nSide effects: Reads the selected event.\nFails when: The event or repetition is missing (NOT_FOUND).",
       "effect": "read",
       "module": "tools/get-event.mjs",
       "inputSchema": {
@@ -76,7 +79,7 @@
           "eventId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128,
+            "maxLength": 256,
             "description": "Event ID from the calendar listing."
           },
           "occurrenceStart": {
@@ -84,9 +87,46 @@
             "minLength": 1,
             "maxLength": 128,
             "description": "Original start time of the repetition, even if it was moved."
+          },
+          "sourceId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "Source ID for a read-only event, as returned by the list tool."
+          },
+          "range": {
+            "type": "object",
+            "properties": {
+              "start": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "description": "The event start or the inclusive beginning of the search window."
+              },
+              "end": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "description": "The event end or the exclusive end of the search window."
+              },
+              "timeZone": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "description": "An IANA time zone such as America/Chicago or a fixed UTC offset such as +02:00."
+              }
+            },
+            "required": [
+              "start",
+              "end"
+            ],
+            "additionalProperties": false,
+            "description": "For a list-only host source, the time window that contained the event. Defaults to today."
           }
         },
-        "required": ["eventId"],
+        "required": [
+          "eventId"
+        ],
         "additionalProperties": false,
         "examples": [
           {

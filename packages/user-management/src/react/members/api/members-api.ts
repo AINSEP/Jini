@@ -21,7 +21,7 @@ export function createMembersApi({ request, workspaceId }: MembersApiDeps, _opti
         method: "POST",
       } }),
     requestMemberMagicLink: ({ email }: { email: string }, options: { redirectPath?: string } = {}) =>
-      request<{ delivered: true }>({ path: `/workspaces/${workspaceId}/members/request-magic-link` }, { init: {
+      request<{ delivered: boolean }>({ path: `/workspaces/${workspaceId}/members/request-magic-link` }, { init: {
         method: "POST",
         body: JSON.stringify({ email, redirectPath: options.redirectPath }),
       } }),

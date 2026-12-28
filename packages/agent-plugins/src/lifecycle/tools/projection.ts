@@ -269,7 +269,7 @@ function contractTool({ required, tool, generationOf }: {
       // Defense in depth: the registry rechecks enablement, but a retained handler must not run either.
       if (!isLive()) throw new Error(REVOKED_MESSAGE);
       const checked = validatedInput(tool, input);
-      const host = required.capabilities({ pluginId, workspaceId: auth.workspaceId,
+      const host = required.capabilities({ pluginId, workspaceId: auth.workspaceId, effect: descriptor.effect,
         ...(auth.principalId === undefined ? {} : { principalId: auth.principalId }), ...(signal === undefined ? {} : { signal }) });
       const session = openCapabilitySession({ capabilities: host, isLive, issued, connections: callConnections(checked) }, signal === undefined ? {} : { signal });
       return runInCapabilitySession({ session, run: async () => session.release({

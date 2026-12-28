@@ -204,3 +204,4 @@ export * from './plugin-stdio.js';
 export * from './plugin-stdio-server.js';
 export * from './service-contribution.js';
 export * from './channel-services.js';
+export { bindChannelTasks, type ChannelTaskPorts } from './channel-tasks.js';
