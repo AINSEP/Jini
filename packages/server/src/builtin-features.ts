@@ -50,7 +50,7 @@ import { defineJiniFeature, type FeatureBuildContext, type JiniFeature } from '.
 import type { DetectedAgent } from '@jini-ai/agent-runtime';
 import { createAgentScan, projectDetectedAgent } from './builtin-agent-summary.js';
 import { codeModeFeatures } from './builtin-code-mode.js';
-import { configuredFeature, requireOptions } from './feature-options.js';
+import { configuredFeature } from './feature-options.js';
 export { projectDetectedAgent };
 
 export { resolveDelegatedToolPrincipal } from './builtin-feature-routes.js';
