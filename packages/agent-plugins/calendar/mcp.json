@@ -5,6 +5,11 @@
       "type": "stdio",
       "command": "node",
       "args": ["./rpc.mjs"]
+    },
+    "calendar-oauth-proxy": {
+      "type": "stdio",
+      "command": "node",
+      "args": ["./oauth-proxy.mjs"]
     }
   }
 }

@@ -194,6 +194,7 @@ export type {
   UseComposerOptions,
   UseComposerResult,
 } from './hooks/useComposer.js';
+export type { ComposerDraftSnapshot, TrustedComposerDraftStorage } from './hooks/composer-draft-storage.js';
 export {
   useToolTimeline,
 } from './hooks/useToolTimeline.js';

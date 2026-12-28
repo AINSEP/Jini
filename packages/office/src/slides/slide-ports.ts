@@ -24,6 +24,7 @@ export type SlideCapture = {
   close(): Promise<void>;
 };
 export type OpenSlideCapture = (input: { scale: number; signal?: AbortSignal | undefined }) => Promise<SlideCapture>;
+export type PrintSlidePdf = (required: { html: string }, options?: { signal?: AbortSignal | undefined }) => Promise<Uint8Array>;
 export type PdfMerger = (input: { title: string; pages: AsyncIterable<Uint8Array> }) => Promise<Uint8Array>;
 /** Slides with no text at all count in neither number. */
 export type PptxSummary = { editableSlides: number; pictureSlides: number };

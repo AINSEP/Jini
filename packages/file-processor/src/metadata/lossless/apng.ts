@@ -128,7 +128,8 @@ function pngFormat(png: Buffer): Format {
   return { bits: CHANNELS[color]! * depth, interlaced: png[28] === 1 };
 }
 
-/** Check complete compressed streams. The decoder reads only an animated PNG's first picture, so the frames are checked here. */
+/** The decoder reads only an animated PNG's first picture, so the frames are checked here.
+ * Validate the complete compressed streams and the retained colour profile. */
 export async function assertPngImageData(png: Buffer): Promise<void> {
   const animation = readAnimation(png);
   if (animation.profile) assertIccProfile(await inflateComplete(animation.profile, MAX_PROFILE_BYTES));

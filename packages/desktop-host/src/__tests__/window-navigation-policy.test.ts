@@ -58,10 +58,10 @@ function installOnFake(
       return prevented;
     },
 
-    frameNavigate(url: string): boolean {
+    frameNavigate(url: string, isMainFrame = false): boolean {
       assert.ok(frameListener, "expected a will-frame-navigate listener to be registered");
       let prevented = false;
-      frameListener({ url, isMainFrame: false, preventDefault: () => (prevented = true) });
+      frameListener({ url, isMainFrame, preventDefault: () => (prevented = true) });
       return prevented;
     },
 
@@ -106,7 +106,7 @@ test("a denied http(s) popup is handed to the OS browser, exactly as requested",
   const fake = installOnFake();
   assert.deepEqual(fake.windowOpen("https://example.com/view?x=1"), { action: "deny" });
   assert.deepEqual(fake.windowOpen("http://127.0.0.1:4567@evil.example/admin"), { action: "deny" });
-  assert.deepEqual(fake.opened, ["https://example.com/view?x=1", "http://127.0.0.1:4567@evil.example/admin"]);
+  assert.deepEqual(fake.opened, ["https://example.com/view?x=1"]);
 });
 
 
@@ -134,7 +134,7 @@ test("in-window navigation to another origin is prevented and handed to the OS b
   assert.equal(fake.navigate("http://127.0.0.1:4567@evil.example/admin"), true);
   assert.equal(fake.navigate("http://127.0.0.1:4568/admin"), true);
   assert.equal(fake.navigate("https://example.com/"), true);
-  assert.deepEqual(fake.opened, ["http://127.0.0.1:4567@evil.example/admin", "http://127.0.0.1:4568/admin", "https://example.com/"]);
+  assert.deepEqual(fake.opened, ["http://127.0.0.1:4568/admin", "https://example.com/"]);
 });
 
 
@@ -164,7 +164,7 @@ test("a main-frame server redirect to another origin is prevented and handed to 
   assert.equal(fake.redirect("https://partner.example/landing", true), true);
   assert.equal(fake.redirect("http://127.0.0.1:4567@evil.example/admin", true), true);
   assert.equal(fake.redirect("smb://evil.example/share", true), true);
-  assert.deepEqual(fake.opened, ["https://partner.example/landing", "http://127.0.0.1:4567@evil.example/admin"]);
+  assert.deepEqual(fake.opened, ["https://partner.example/landing"]);
 });
 
 
@@ -217,7 +217,10 @@ test("isExternalBrowserUrl admits only parseable http and https URLs", () => {
 
 
 
-function installGuestPopupOnFake(isSupervisedGuestUrl: (url: string) => boolean) {
+function installGuestPopupOnFake(
+  isSupervisedGuestUrl: (url: string) => boolean,
+  allowExternalUrl?: (input: { url: string }) => boolean,
+) {
   let openHandler: ((details: { url: string }) => WindowOpenResponse) | undefined;
   const opened: string[] = [];
   const contents: Pick<NavigableContents, "setWindowOpenHandler"> = {
@@ -225,7 +228,8 @@ function installGuestPopupOnFake(isSupervisedGuestUrl: (url: string) => boolean)
       openHandler = handler;
     },
   };
-  installGuestWindowOpenPolicy({ contents, ...{ isSupervisedGuestUrl: ({ url }) => isSupervisedGuestUrl(url), openExternal: ({ url }) => opened.push(url) } });
+  installGuestWindowOpenPolicy({ contents, isSupervisedGuestUrl: ({ url }) => isSupervisedGuestUrl(url),
+    ...(allowExternalUrl ? { allowExternalUrl } : {}), openExternal: ({ url }) => opened.push(url) });
   return {
     opened,
     windowOpen(url: string): WindowOpenResponse {
@@ -434,4 +438,44 @@ test("without the sign-in option a same-origin sign-in link still opens in-app",
   assert.deepEqual(fake.windowOpen("http://127.0.0.1:4567/sign-in"), { action: "allow" });
   assert.equal(fake.navigate("http://127.0.0.1:4567/sign-in"), false);
   assert.deepEqual(fake.opened, []);
+});
+
+
+test("strict navigation denies popups and checks embedded navigation and redirects", () => {
+  const fake = installOnFake((contents, openExternal) => installAppWindowNavigationPolicy({
+    contents, appOrigin: APP_ORIGIN, popupPolicy: "deny", externalNavigation: "deny",
+    openExternal: ({ url }) => openExternal(url),
+  }));
+  assert.deepEqual(fake.windowOpen(APP_ORIGIN), { action: "deny" });
+  assert.deepEqual(fake.windowOpen("https://example.com/"), { action: "deny" });
+  assert.equal(fake.frameNavigate("https://example.com/", false), true);
+  assert.equal(fake.redirect("https://example.com/", false), true);
+  assert.equal(fake.frameNavigate("about:srcdoc", false), false);
+  assert.equal(fake.redirect(APP_ORIGIN, false), false);
+  assert.equal(fake.frameNavigate("https://example.com/", true), false);
+  assert.equal(fake.navigate("https://example.com/"), true);
+  assert.deepEqual(fake.opened, []);
+});
+
+test("refuses credentials in popups, embedded navigation and browser handoff", () => {
+  const fake = installOnFake();
+  const target = new URL(APP_ORIGIN);
+  target.username = "preview";
+  target.password = "example";
+  const url = target.href;
+  assert.deepEqual(fake.windowOpen(url), { action: "deny" });
+  assert.equal(fake.navigate(url), true);
+  assert.equal(fake.frameNavigate(url, false), true);
+  assert.equal(fake.redirect(url, false), true);
+  assert.deepEqual(fake.opened, []);
+});
+
+test("guest popups hand off only credential-free browser URLs accepted by the host filter", () => {
+  const fake = installGuestPopupOnFake(() => true, ({ url }) => new URL(url).hostname === "example.com");
+  const credentialed = new URL("https://example.com/");
+  credentialed.username = "preview";
+  for (const url of ["https://example.com/", "https://other.example/", credentialed.href, "about:blank"]) {
+    assert.deepEqual(fake.windowOpen(url), { action: "deny" });
+  }
+  assert.deepEqual(fake.opened, ["https://example.com/"]);
 });

@@ -121,4 +121,3 @@ function WordCount({ editor, useEditorStateHook = useEditorState }: { editor: Ed
   const t = useContext(EditorCopy);
   return <span>{t(words === 1 ? '{count} word' : '{count} words', { count: words })} · {t(characters === 1 ? '{count} character' : '{count} characters', { count: characters })}</span>;
 }
-

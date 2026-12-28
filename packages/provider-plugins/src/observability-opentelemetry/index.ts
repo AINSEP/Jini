@@ -136,7 +136,8 @@ export function createOpenTelemetryProvider(required: Readonly<Record<string, un
   const options: OtelAdapterOptions = { exportEnabled: optional.exportEnabled === true, endpoint, metricReaders, ...(headers ? { headers } : {}), ...(spanProcessors ? { spanProcessors } : {}), resourceAttributes,
     signal: optional.signal as AbortSignal | undefined,
     reportTelemetry: optional.reportTelemetry as OtelAdapterOptions['reportTelemetry'], info: optional.info as OtelAdapterOptions['info'],
-    aiFields: optional.aiFields as OtelAdapterOptions['aiFields'], includeExceptionText: optional.includeExceptionText !== false };
+    aiFields: optional.aiFields as OtelAdapterOptions['aiFields'],
+    includeExceptionText: optional.includeExceptionText as OtelAdapterOptions['includeExceptionText'] };
   const { port, dispose } = startOpenTelemetryAdapter({ config, context, scope }, options);
   return { port, dispose: (_required: Record<string, never>, _optional: Record<string, never> = {}) => dispose() };
 }

@@ -61,24 +61,28 @@ const SELECT = `SELECT lesson_key AS key, tool_name AS toolName, problem, correc
   times_seen AS timesSeen, times_shown AS timesShown, times_helped AS timesHelped, last_seen_at AS lastSeenAt
   FROM mem_tool_lessons`;
 
+const LESSONS_SCHEMA = `
+CREATE TABLE mem_tool_lessons (
+  lesson_key INTEGER PRIMARY KEY,
+  tool_name TEXT NOT NULL,
+  shape_hash TEXT NOT NULL,
+  problem TEXT NOT NULL,
+  correct_call TEXT NOT NULL,
+  times_seen INTEGER NOT NULL,
+  times_shown INTEGER NOT NULL DEFAULT 0,
+  times_helped INTEGER NOT NULL DEFAULT 0,
+  last_seen_at INTEGER NOT NULL,
+  missing_since INTEGER,
+  UNIQUE(tool_name, shape_hash, problem)
+) STRICT;
+CREATE INDEX mem_tool_lessons_seen ON mem_tool_lessons(last_seen_at);
+`;
+
 export function createMemoryLessons(db: MemorySqliteDb, { now = Date.now } = {}) {
   runMemoryMigrations(db, [{
     id: 4,
     run(connection) {
-      connection.exec(`CREATE TABLE mem_tool_lessons (
-        lesson_key INTEGER PRIMARY KEY,
-        tool_name TEXT NOT NULL,
-        shape_hash TEXT NOT NULL,
-        problem TEXT NOT NULL,
-        correct_call TEXT NOT NULL,
-        times_seen INTEGER NOT NULL,
-        times_shown INTEGER NOT NULL DEFAULT 0,
-        times_helped INTEGER NOT NULL DEFAULT 0,
-        last_seen_at INTEGER NOT NULL,
-        missing_since INTEGER,
-        UNIQUE(tool_name, shape_hash, problem)
-      ) STRICT;
-      CREATE INDEX mem_tool_lessons_seen ON mem_tool_lessons(last_seen_at);`);
+      connection.exec(LESSONS_SCHEMA);
     },
   }]);
   const pending = new Map<string, Pending>();

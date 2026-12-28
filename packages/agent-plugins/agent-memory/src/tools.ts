@@ -41,10 +41,17 @@ const catalog = [
   {
     name: 'notes_search',
     purpose: 'Find facts, procedures, and summaries of past chats.',
-    metadata: { title: 'Search memory', search: {
-      keywords: 'search memory recall find saved note procedure remember lookup keywords',
-      queries: ['search my saved memory', 'do you remember where I keep that', 'find a saved procedure for this task'],
-    } },
+    metadata: {
+      title: 'Search saved memory',
+      search: {
+        keywords: 'search find recall lookup facts notes procedures history memories tags',
+        queries: [
+          'Search my saved memory for notes about the delivery schedule.',
+          'Find the procedure I saved for checking an invoice.',
+          'Look for past chat summaries in memory about the budget.',
+        ],
+      },
+    },
     description: `Search private memory and host sources by plain keywords.
 Use when: Recalling a note or finding a procedure before a task. Omit query for a field-only lookup.
 Don't use when: You already have the record type and ID. Read that record directly.
@@ -58,10 +65,17 @@ Fails when: Query or paging arguments are invalid.`,
   {
     name: 'notes_read',
     purpose: 'Read the full text of a saved note or procedure.',
-    metadata: { title: 'Read a memory record', search: {
-      keywords: 'read open saved memory record note procedure chat summary details',
-      queries: ['read that memory record', 'open the saved note', 'show the full saved chat summary'],
-    } },
+    metadata: {
+      title: 'Read a saved memory record',
+      search: {
+        keywords: 'read open display record full text note procedure summary',
+        queries: [
+          'Open the full text of saved note n42.',
+          'Read the memory procedure with ID p17.',
+          'Show the saved chat summary for memory record c12.',
+        ],
+      },
+    },
     description: `Read one active memory record or saved chat summary.
 Use when: A search hit appears relevant and you need its full content.
 Don't use when: The record type or ID is unknown. Search for it first.
@@ -75,10 +89,17 @@ Fails when: The reference is invalid or the record is missing or deleted.`,
   {
     name: 'notes_save',
     purpose: 'Add a memory record or update its supplied fields.',
-    metadata: { title: 'Save to memory', search: {
-      keywords: 'save remember store note procedure preference fact edit memory record',
-      queries: ['remember this for next time', 'save a note about my preference', 'save this as a reusable procedure'],
-    } },
+    metadata: {
+      title: 'Save or update a memory record',
+      search: {
+        keywords: 'save create write remember note preference facts record update procedure',
+        queries: [
+          'Save a note in memory that my deliveries arrive on Fridays.',
+          'Remember this repeatable procedure for reviewing invoices.',
+          'Update the saved memory note with the corrected office hours.',
+        ],
+      },
+    },
     description: `Save a note or reusable procedure.
 Use when: Recording a preference, location, note or verified way to do a task, or correcting a saved record.
 Don't use when: Content includes secrets. Memory stores no secrets.
@@ -91,10 +112,17 @@ Fails when: Fields are invalid, content includes recognizable credentials, or th
   {
     name: 'notes_delete',
     purpose: 'Move a memory record to trash.',
-    metadata: { title: 'Delete a memory record', search: {
-      keywords: 'delete remove forget trash memory note procedure record soft',
-      queries: ['forget that note', 'delete the saved procedure', 'remove this memory record'],
-    } },
+    metadata: {
+      title: 'Move a memory record to trash',
+      search: {
+        keywords: 'trash delete remove discard archive saved record note procedure reversible',
+        queries: [
+          'Move saved memory note n42 to the trash.',
+          'Delete the saved procedure with ID p17 from active memory.',
+          'Trash the obsolete memory note without permanently clearing it.',
+        ],
+      },
+    },
     description: `Soft-delete a note or procedure.
 Use when: A saved record should be removed from active memory.
 Don't use when: The record can be corrected with an edit.
@@ -107,10 +135,17 @@ Fails when: The reference is invalid or the record is missing or already deleted
   {
     name: 'notes_restore',
     purpose: 'Restore a note or procedure from trash.',
-    metadata: { title: 'Restore a memory record', search: {
-      keywords: 'restore undelete recover bring back trashed memory note procedure record',
-      queries: ['restore the deleted note', 'undo forgetting that memory', 'recover a trashed procedure'],
-    } },
+    metadata: {
+      title: 'Restore a memory record from trash',
+      search: {
+        keywords: 'restore recover undelete undo trash record note procedure active memory',
+        queries: [
+          'Recover saved memory note n42 from the trash.',
+          'Restore the deleted memory procedure p17.',
+          'Undo the deletion of a note in memory so it shows up again.',
+        ],
+      },
+    },
     description: `Restore a soft-deleted memory record.
 Use when: A previously deleted record should return to active memory.
 Don't use when: The record is already active.

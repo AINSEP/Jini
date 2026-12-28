@@ -3,7 +3,7 @@ import { defineTool, buildDomainRegistrations, indexCatalogById, optionalNumber,
 import { createConsoleLogger } from "@jini-ai/core/primitives";
 import { describeAgentPluginCompatibility, agentPluginDependentWarnings } from "../compatibility.js";
 import { projectAgentPluginSearchPage } from "../search-projection.js";
-import type { AgentPluginSearchCandidate } from "../search.js";
+import type { AgentPluginSearchCandidate, AgentPluginSearchSkill } from "../search.js";
 import type { CheckAgentPluginEnablement } from "../resolve-agent-plugin-refs.js";
 import type { AgentPluginActivations } from "../activation.js";
 import { readInstalledAgentPluginIdentity, type PluginMaturity } from "./identity.js";
@@ -274,6 +274,9 @@ type AgentPluginSearchHostDeps = {
 };
 type SearchCatalogOptions = {
   list?: (required: { workspaceId: string }) => Promise<readonly SearchCandidate[]>;
+  /** Optional summaries the host made visible to this principal, indexed by installed plugin id. */
+  extraSkills?: (required: { workspaceId: string; principalId: string; pluginScope?: string | undefined },
+    options: { signal: AbortSignal }) => Promise<ReadonlyMap<string, readonly AgentPluginSearchSkill[]>>;
   isEnabled?: CheckAgentPluginEnablement<{ workspaceId: string; pluginScope?: string | undefined }>;
   /** Plugins switched off for the calling run's scope are listed with `enabled: false`. */
   scopeFor?: AgentPluginScopeResolver | undefined;
@@ -327,6 +330,19 @@ async function readSearchCatalog(
   }));
 }
 
+async function includeExtraSkills({ candidates, workspaceId, ctx, scope, extraSkills }: {
+  candidates: readonly SearchCandidate[]; workspaceId: string; ctx: Parameters<ToolHandler>[0];
+  scope: SearchScope; extraSkills: SearchCatalogOptions['extraSkills'];
+}): Promise<readonly SearchCandidate[]> {
+  if (!extraSkills) return candidates;
+  const extra = await extraSkills({ workspaceId, principalId: ctx.principal.id, pluginScope: scope.pluginScope }, { signal: ctx.signal });
+  // Only enrich enabled, installed entries. A summary source cannot create or activate a plugin.
+  return candidates.map(candidate => {
+    const skills = candidate.enabled ? extra.get(candidate.pluginId) : undefined;
+    return skills?.length ? { ...candidate, skills: [...candidate.skills, ...skills] } : candidate;
+  });
+}
+
 function hasWorkspaceStore(ports: AgentPluginSearchHostDeps['ports']): ports is AgentPluginHostToolPorts {
   return 'layout' in ports && 'activations' in ports;
 }
@@ -358,7 +374,8 @@ export function buildAgentPluginSearchRegistrations(routeDeps: AgentPluginSearch
       await routeDeps.requirePermission({ workspaceId: routeDeps.workspaceId, principalId: ctx.principal.id, permission: routeDeps.ports.permissions.use }, { entityType: "workspace", entityId: routeDeps.workspaceId });
       const scope = await readSearchScope(routeDeps, { context: ctx, scopeFor: options.scopeFor });
       const candidates = await readSearchCatalog(routeDeps, { ...options, scope });
-      const ranked = selectAgentPluginSearchCandidates({ query, candidates, lifecycle: routeDeps.ports.lifecycle });
+      const enriched = await includeExtraSkills({ candidates, workspaceId: routeDeps.workspaceId, ctx, scope, extraSkills: options.extraSkills });
+      const ranked = selectAgentPluginSearchCandidates({ query, candidates: enriched, lifecycle: routeDeps.ports.lifecycle });
       return projectAgentPluginSearchPage({ candidates: ranked, offset, limit, totalInstalled: candidates.length });
     },
   };

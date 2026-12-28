@@ -1,6 +1,7 @@
+import { observed } from '@jini-ai/core/errors/idioms';
 import type { BrowserWindow as Window } from 'electron';
 import { slideSize } from '../slides.js';
-import type { OpenSlideCapture } from './slide-ports.js';
+import type { OpenSlideCapture, PrintSlidePdf } from './slide-ports.js';
 
 import { defaultStepTimeoutMs, stepLimit } from './capture-timeout.js';
 import { bindSlideScreenshot, slideReady } from './screenshot-port.js';
@@ -91,3 +92,31 @@ export const createElectronSlideCapture = (BrowserWindow: typeof Window, { timeo
     })),
   };
 };
+
+/** Bind an isolated one-page native printer for the desktop main process capture transport. */
+export function createElectronSlidePdfCapture(
+  { BrowserWindow }: { BrowserWindow: typeof Window },
+  options: Parameters<typeof createElectronSlideCapture>[1] = {},
+): PrintSlidePdf {
+  const open = createElectronSlideCapture(BrowserWindow, options);
+  return async ({ html }, { signal } = {}) => {
+    const page = await open({ scale: 1, signal });
+    let closing: Promise<void> | undefined;
+    const close = () => closing ??= page.close();
+    // Start closing on cancellation. The final await still reports any native cleanup failure.
+    const abort = () => { observed({ promise: close() }); };
+    signal?.addEventListener('abort', abort, { once: true });
+    try {
+      // Opening the capture and registering the close listener are separated by an await.
+      signal?.throwIfAborted();
+      await page.load(html);
+      signal?.throwIfAborted();
+      const pdf = await page.print();
+      signal?.throwIfAborted();
+      return pdf;
+    } finally {
+      signal?.removeEventListener('abort', abort);
+      await close();
+    }
+  };
+}

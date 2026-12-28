@@ -8,13 +8,13 @@
       "effect": "read",
       "module": "tools/notes_search.mjs",
       "metadata": {
-        "title": "Search memory",
+        "title": "Search saved memory",
         "search": {
-          "keywords": "search memory recall find saved note procedure remember lookup keywords",
+          "keywords": "search find recall lookup facts notes procedures history memories tags",
           "queries": [
-            "search my saved memory",
-            "do you remember where I keep that",
-            "find a saved procedure for this task"
+            "Search my saved memory for notes about the delivery schedule.",
+            "Find the procedure I saved for checking an invoice.",
+            "Look for past chat summaries in memory about the budget."
           ]
         }
       },
@@ -104,13 +104,13 @@
       "effect": "read",
       "module": "tools/notes_read.mjs",
       "metadata": {
-        "title": "Read a memory record",
+        "title": "Read a saved memory record",
         "search": {
-          "keywords": "read open saved memory record note procedure chat summary details",
+          "keywords": "read open display record full text note procedure summary",
           "queries": [
-            "read that memory record",
-            "open the saved note",
-            "show the full saved chat summary"
+            "Open the full text of saved note n42.",
+            "Read the memory procedure with ID p17.",
+            "Show the saved chat summary for memory record c12."
           ]
         }
       },
@@ -143,13 +143,13 @@
       "effect": "write",
       "module": "tools/notes_save.mjs",
       "metadata": {
-        "title": "Save to memory",
+        "title": "Save or update a memory record",
         "search": {
-          "keywords": "save remember store note procedure preference fact edit memory record",
+          "keywords": "save create write remember note preference facts record update procedure",
           "queries": [
-            "remember this for next time",
-            "save a note about my preference",
-            "save this as a reusable procedure"
+            "Save a note in memory that my deliveries arrive on Fridays.",
+            "Remember this repeatable procedure for reviewing invoices.",
+            "Update the saved memory note with the corrected office hours."
           ]
         }
       },
@@ -294,13 +294,13 @@
       "effect": "write",
       "module": "tools/notes_delete.mjs",
       "metadata": {
-        "title": "Delete a memory record",
+        "title": "Move a memory record to trash",
         "search": {
-          "keywords": "delete remove forget trash memory note procedure record soft",
+          "keywords": "trash delete remove discard archive saved record note procedure reversible",
           "queries": [
-            "forget that note",
-            "delete the saved procedure",
-            "remove this memory record"
+            "Move saved memory note n42 to the trash.",
+            "Delete the saved procedure with ID p17 from active memory.",
+            "Trash the obsolete memory note without permanently clearing it."
           ]
         }
       },
@@ -332,13 +332,13 @@
       "effect": "write",
       "module": "tools/notes_restore.mjs",
       "metadata": {
-        "title": "Restore a memory record",
+        "title": "Restore a memory record from trash",
         "search": {
-          "keywords": "restore undelete recover bring back trashed memory note procedure record",
+          "keywords": "restore recover undelete undo trash record note procedure active memory",
           "queries": [
-            "restore the deleted note",
-            "undo forgetting that memory",
-            "recover a trashed procedure"
+            "Recover saved memory note n42 from the trash.",
+            "Restore the deleted memory procedure p17.",
+            "Undo the deletion of a note in memory so it shows up again."
           ]
         }
       },
@@ -372,11 +372,11 @@
       "metadata": {
         "title": "Read memory settings",
         "search": {
-          "keywords": "memory settings status recall cleanup retention sharing limits read view",
+          "keywords": "read settings check current retention limits recall sharing cleanup preferences",
           "queries": [
-            "show my memory settings",
-            "is memory recall turned on",
-            "how long is deleted memory kept"
+            "Show the current retention limits in memory settings.",
+            "Check whether automatic recall is enabled in memory.",
+            "What are the current cleanup and sharing settings for saved memory?"
           ]
         }
       },
@@ -393,13 +393,13 @@
       "effect": "write",
       "module": "tools/memory_update_preferences.mjs",
       "metadata": {
-        "title": "Change memory preferences",
+        "title": "Change memory recall preferences",
         "search": {
-          "keywords": "change memory recall preferences enable disable size budget profile items",
+          "keywords": "recall preferences enable disable profile bytes items change block limits",
           "queries": [
-            "turn on memory recall",
-            "stop recalling memory in messages",
-            "make the recalled memory block smaller"
+            "Turn off automatic memory recall for future messages.",
+            "Increase the number of recall items included with each message.",
+            "Change the memory profile block size preference to two kilobytes."
           ]
         }
       },
@@ -423,13 +423,13 @@
       "effect": "write",
       "module": "tools/memory_update_protection.mjs",
       "metadata": {
-        "title": "Change memory protection",
+        "title": "Request a protected memory setting change",
         "search": {
-          "keywords": "change memory retention pruning row caps deletion limits external sharing approval",
+          "keywords": "retention pruning sharing protected settings owner approval deletion limits storage",
           "queries": [
-            "keep trashed memory for longer",
-            "share general lessons externally",
-            "raise the saved memory row cap"
+            "Ask me to approve a change to the memory trash retention days.",
+            "Request owner approval to raise the memory pruning limit.",
+            "Change external sharing of saved procedures after owner approval."
           ]
         }
       },
@@ -453,13 +453,13 @@
       "effect": "destructive",
       "module": "tools/memory_purge_data.mjs",
       "metadata": {
-        "title": "Clear all memory",
+        "title": "Request permanent deletion of saved memory",
         "search": {
-          "keywords": "purge wipe erase clear all memory data permanently destroy everything",
+          "keywords": "purge erase wipe clear permanently delete all memory owner approval",
           "queries": [
-            "erase all my saved memory",
-            "wipe everything you remember about me",
-            "permanently purge memory data"
+            "Permanently erase all saved plugin memory after I approve.",
+            "Ask me to confirm a full purge of every saved memory record.",
+            "Wipe all saved memory data and preferences while keeping host chat transcripts."
           ]
         }
       },

@@ -108,6 +108,7 @@ function markExtended(bytes: Buffer, start: number, size: number, metadata: Webp
 
 // This chunk has one fixed layout; anything longer would carry extra bytes through.
 function markAnimation(size: number, metadata: WebpMetadata): void {
+  // This chunk has one fixed layout; anything longer would carry extra bytes through.
   if (metadata.animated || size !== ANIMATION_HEADER) malformed();
   metadata.animated = true;
 }
