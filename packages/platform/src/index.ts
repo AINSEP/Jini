@@ -27,3 +27,5 @@ export { mergeProxyAwareEnv, parseMacosScutilProxyOutput, parseWindowsInternetSe
 export type { ProcessUsage } from "@jini-ai/core/contracts/site/platform-process";
 export { execCommandViaLoginShell, execFileBuffered, execFileBufferedBytes } from "./shell.js";
 export * as mail from "./mail/index.js";
+
+export { createSmsDelivery, type SmsDeliveryDependencies, type SmsDeliveryResult, type SmsMessage, type SmsTransportResult } from './sms.js';
