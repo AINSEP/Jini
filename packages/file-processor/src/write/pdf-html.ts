@@ -83,31 +83,21 @@ function prepareImages(document: Document, fit: [number, number]): void {
   }
 }
 
-type HtmlConverter = { JSDOM: typeof JSDOM; htmlToPdfmake: typeof htmlToPdfmake };
+type HtmlConverter = { window: JSDOM['window']; htmlToPdfmake: typeof htmlToPdfmake };
 
-function toPdfContent(html: string, fonts: TFontDictionary, fit: [number, number], { JSDOM, htmlToPdfmake }: HtmlConverter): Content {
-  const { window } = new JSDOM();
-  try {
-    const { document } = window;
-    // Only bundled font names can reach the layout engine. preparePagedHtml has already written one in every style.
-    document.body.innerHTML = html;
-    showBoxes(document, fonts);
-    prepareImages(document, fit);
-    return htmlToPdfmake(document.body.innerHTML, { window: { DOMParser: window.DOMParser } }) as Content;
-  } finally {
-    window.close();
-  }
+function toPdfContent(html: string, fonts: TFontDictionary, fit: [number, number], { window, htmlToPdfmake }: HtmlConverter): Content {
+  const { document } = window;
+  // Only bundled font names can reach the layout engine. preparePagedHtml has already written one in every style.
+  document.body.innerHTML = html;
+  showBoxes(document, fonts);
+  prepareImages(document, fit);
+  return htmlToPdfmake(document.body.innerHTML, { window: { DOMParser: window.DOMParser } }) as Content;
 }
 
-function regionText(html: string, JSDOM: HtmlConverter['JSDOM']): string {
-  const { window } = new JSDOM();
-  try {
-    window.document.body.innerHTML = html;
-    for (const line of window.document.querySelectorAll('br')) line.replaceWith('\n');
-    return window.document.body.textContent ?? '';
-  } finally {
-    window.close();
-  }
+function regionText(html: string, document: Document): string {
+  document.body.innerHTML = html;
+  for (const line of document.querySelectorAll('br')) line.replaceWith('\n');
+  return document.body.textContent ?? '';
 }
 
 function regionContent(text: string, [left, , right]: Margins): Content {
@@ -172,7 +162,7 @@ function definition(
   const width = landscape ? page.height : page.width;
   const height = landscape ? page.width : page.height;
   const regions = fitRegions(
-    { header: regionText(page.header, converter.JSDOM), footer: regionText(page.footer, converter.JSDOM), margins: page.margins, height },
+    { header: regionText(page.header, converter.window.document), footer: regionText(page.footer, converter.window.document), margins: page.margins, height },
     text => measureRegion(printer, { content: regionContent(text, page.margins), width }),
   );
   const [left, top, right, bottom] = regions.margins;
@@ -182,6 +172,14 @@ function definition(
     pageSize: { width: page.width, height: page.height }, pageOrientation: page.orientation, pageMargins: regions.margins,
     header: regionContent(regions.header, regions.margins), footer: regionContent(regions.footer, regions.margins),
   };
+}
+
+function prepareLayout(input: Parameters<typeof definition>[0]): TDocumentDefinitions {
+  try {
+    return definition(input);
+  } finally {
+    input.converter.window.close();
+  }
 }
 
 async function encodeHtmlPdf(
@@ -198,8 +196,11 @@ async function encodeHtmlPdf(
   if (boxFont) fonts[boxFontName] = { normal: boxFont, bold: boxFont, italics: boxFont, bolditalics: boxFont };
   signal?.throwIfAborted();
   const printer = new Printer(fonts);
+  // Each region replaces the body in one document-scoped window. No DOM is needed after layout.
+  const { window } = new JSDOM();
+  const layout = prepareLayout({ page, title: document.title, fonts, converter: { window, htmlToPdfmake }, printer });
   // Ask the renderer for one extra page to detect overflow without silently truncating the document.
-  const layout = { ...definition({ page, title: document.title, fonts, converter: { JSDOM, htmlToPdfmake }, printer }), maxPagesNumber: budget.maxPages + 1 };
+  layout.maxPagesNumber = budget.maxPages + 1;
   const pdf = printer.createPdfKitDocument(layout, { bufferPages: true });
   const stop = () => pdf.destroy(new FileProcessingError({ code: 'denied', message: 'PDF writing was cancelled.' }));
   signal?.addEventListener('abort', stop, { once: true });
