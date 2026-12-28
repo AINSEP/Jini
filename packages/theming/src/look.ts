@@ -75,7 +75,13 @@ const shellTokensCss = `:root {
  * Turn a theme into root attributes and the rules that `@jini-ai/theming/shell.css` reads.
  * A theme with no frame tokens, pictures or layout gets no attributes, so it looks as it always did.
  */
-export function themeLook({ sheets, layout = {}, backdrop }: ThemeLookInput, options: ThemeCssOptions = {}): ThemeLook {
+export function themeLook(input: ThemeLookInput, options: ThemeCssOptions = {}): ThemeLook {
+  const { attributes, tokensCss, pictureCss } = composeLook(input, options);
+  return { attributes, css: tokensCss + pictureCss };
+}
+
+/** The look with its pictures' rules apart, for a caller that stores the pictures by themselves. */
+export function composeLook({ sheets, layout = {}, backdrop }: ThemeLookInput, options: ThemeCssOptions) {
   const framed = !!backdrop || Object.keys(layout).length > 0 || setsFrameTokens(sheets, options);
   return {
     attributes: {
@@ -84,7 +90,8 @@ export function themeLook({ sheets, layout = {}, backdrop }: ThemeLookInput, opt
       'data-nav': layout.navigation ?? null,
       'data-topbar': layout.topbar ?? null,
     },
-    css: framed ? shellTokensCss + canvasCss(backdrop) : '',
+    tokensCss: framed ? shellTokensCss : '',
+    pictureCss: framed ? canvasCss(backdrop) : '',
   };
 }
 

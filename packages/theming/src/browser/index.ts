@@ -2,13 +2,16 @@ import { afterSettled } from '@jini-ai/core/errors/idioms';
 import type { AppearancePatch, AppearanceState, ImportedTheme } from '../appearance.js';
 import { validateThemeCss } from '../css.js';
 import type { ThemeBackdrop } from '../images.js';
+import type { LookOptions } from '../package.js';
 import type { Scheme } from '../manifest.js';
 import { readTokenOverrides } from '../token-overrides.js';
 import { assetSource, fontFaceCss, safeBackdrop, type BrowserAssetPort } from './assets.js';
 import { readAppearanceCache, writeAppearanceCache } from './cache.js';
+import { createFirstPaintCache, readPaintedAssets, type FirstPaintOption, type PaintedAssets } from './first-paint.js';
 import { activeTheme, createRenderer, type BrowserThemeOptions } from './render.js';
 
 export type { BrowserThemeFont } from './assets.js';
+export type { FirstPaintOption } from './first-paint.js';
 
 export type AppearanceBrowserPort = BrowserAssetPort & {
   get(): Promise<AppearanceState>;
@@ -28,6 +31,11 @@ export type AppearanceBrowserOptions = BrowserThemeOptions & {
    * the port, and explicit set, update and refresh calls still work. Defaults to true.
    */
   live?: boolean;
+  /**
+   * Save each painted look for `appearanceFirstPaintScript` from `@jini-ai/theming/bootstrap`, which
+   * paints it before the app's modules load. Off by default.
+   */
+  firstPaint?: FirstPaintOption;
   /** Cache, background refresh and asset failures preserve the currently painted look. */
   onError?(error: unknown): void;
 };
@@ -48,7 +56,13 @@ export type BrowserAppearance = {
 
 type ActiveAssets = { fontCss: string; backdrop: ThemeBackdrop | undefined };
 
-function createAssetLoader(options: AppearanceBrowserOptions, repaint: () => void) {
+/** Keep what the first-paint script showed for this theme until the port answers. */
+function startingAssets(source: string, painted: PaintedAssets | undefined, options: LookOptions): ActiveAssets {
+  if (!source || painted?.source !== source) return { fontCss: '', backdrop: undefined };
+  return { fontCss: painted.fontCss, backdrop: safeBackdrop(painted.backdrop, options) };
+}
+
+function createAssetLoader(options: AppearanceBrowserOptions, repaint: () => void, painted: PaintedAssets | undefined) {
   let assets: ActiveAssets = { fontCss: '', backdrop: undefined };
   let key: string | undefined;
   let revision = 0;
@@ -72,7 +86,8 @@ function createAssetLoader(options: AppearanceBrowserOptions, repaint: () => voi
     if (next === key) return;
     key = next;
     revision++;
-    assets = { fontCss: '', backdrop: undefined };
+    assets = startingAssets(next, painted, options);
+    painted = undefined;
     const { port } = options;
     if (theme?.fonts?.length && port.fonts) {
       load(() => port.fonts!({ id: theme.id }), ({ fonts }) => ({ fontCss: fontFaceCss(fonts, options) }));
@@ -105,6 +120,13 @@ function checkRegistry(options: AppearanceBrowserOptions) {
   }
 }
 
+function followFirstPaint(browser: Window, { cacheKey, firstPaint = false }: AppearanceBrowserOptions,
+  live: boolean, report: (error: unknown) => void) {
+  // A preview window follows the saved look; only the live app writes it.
+  const save = firstPaint && live ? createFirstPaintCache(browser, cacheKey, firstPaint, report) : () => {};
+  return { save, painted: firstPaint ? readPaintedAssets(browser, cacheKey, report) : undefined };
+}
+
 /** Paint immediately, then follow authorized server settings, other tabs and system mode. */
 export function startAppearance(options: AppearanceBrowserOptions): BrowserAppearance {
   checkRegistry(options);
@@ -118,8 +140,10 @@ export function startAppearance(options: AppearanceBrowserOptions): BrowserAppea
   let snapshot = { state: start, scheme: schemeFor(start, media) };
   let disposed = false;
   let serial = Promise.resolve();
-  const repaint = () => render(snapshot.state, snapshot.scheme, assets.get(), document.readyState === 'complete');
-  const assets = createAssetLoader(options, repaint);
+  const live = options.live ?? true;
+  const firstPaint = followFirstPaint(browser, options, live, report);
+  const repaint = () => firstPaint.save(render(snapshot.state, snapshot.scheme, assets.get(), document.readyState === 'complete'));
+  const assets = createAssetLoader(options, repaint, firstPaint.painted);
 
   function paint(state: AppearanceState) {
     snapshot = { state, scheme: schemeFor(state, media) };
@@ -152,7 +176,6 @@ export function startAppearance(options: AppearanceBrowserOptions): BrowserAppea
   };
 
   paint(start);
-  const live = options.live ?? true;
   const stop = followBrowser(browser, media, { repaint, onSystem, ...(live && { onStorage }) });
   const unsubscribe = live ? options.port.subscribe?.(() => { void background(refresh()); }) : undefined;
 

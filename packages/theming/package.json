@@ -24,7 +24,8 @@
       "./react.css": "browser",
       "./glass": "universal",
       "./shell.css": "browser",
-      "./browser": "browser"
+      "./browser": "browser",
+      "./bootstrap": "universal"
     },
     "optionalPeerEntries": {
       "react": [
@@ -67,6 +68,11 @@
       "types": "./dist/browser/index.d.ts",
       "import": "./dist/browser/index.js",
       "default": "./dist/browser/index.js"
+    },
+    "./bootstrap": {
+      "types": "./dist/bootstrap.d.ts",
+      "import": "./dist/bootstrap.js",
+      "default": "./dist/bootstrap.js"
     }
   },
   "files": [

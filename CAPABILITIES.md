@@ -1387,10 +1387,11 @@ Bind `createCustomViews` to a `CustomViewStore` for revision-checked writes. Ass
 | `@jini-ai/theming` | Validate font declarations, paths, and WOFF2 envelopes with an aggregate font byte budget. | `isThemeFont`, `isThemeFontPath`, `isWoff2`, `maxPackageTotalFontBytes` |
 | `@jini-ai/theming` | Register a validated built-in theme from its manifest, token stylesheet, and optional bundled assets. | `defineBuiltInTheme` |
 | `@jini-ai/theming/browser` | Paint the cached appearance before app mount and reconcile theme changes with the server. | `startAppearance` |
+| `@jini-ai/theming/bootstrap` | Build the head script that paints the saved theme before the app's modules load. | `appearanceFirstPaintScript` |
 
 | Prefix | Subpaths |
 |---|---|
-|`.`|`browser` `fallback` `glass` `react` `react.css` `server` `shell.css`|
+|`.`|`bootstrap` `browser` `fallback` `glass` `react` `react.css` `server` `shell.css`|
 
 ## capability · `@jini-ai/rn-app-modules`
 

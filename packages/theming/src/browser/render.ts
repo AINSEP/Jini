@@ -1,10 +1,11 @@
 import { defaultAppearance, type AppearanceState, type BuiltInTheme, type ImportedTheme } from '../appearance.js';
 import { validateThemeCss } from '../css.js';
 import { appearanceBridgeCss, appearanceScope, type FallbackTheme } from '../theme-bridge.js';
-import { themeLook, setLookAttributes } from '../look.js';
+import { composeLook, setLookAttributes } from '../look.js';
 import type { Scheme } from '../manifest.js';
 import { composeThemeLayer, type LookOptions } from '../package.js';
-import { bundledAssets } from './assets.js';
+import { assetSource, bundledAssets } from './assets.js';
+import type { Painted } from './first-paint.js';
 
 const scoped = (rules: readonly string[]) => rules.map(rule => rule.replace(/^:root/, ':root' + appearanceScope)).join('\n');
 
@@ -64,12 +65,12 @@ export function createRenderer(document: Document, options: BrowserThemeOptions)
     return assets;
   }
 
-  return (state: AppearanceState, scheme: Scheme, remote: ReturnType<typeof bundledAssets>, allowImports: boolean) => {
+  return (state: AppearanceState, scheme: Scheme, remote: ReturnType<typeof bundledAssets>, allowImports: boolean): Painted => {
     const { base, custom } = activeTheme(state, options);
     const assets = readBundledAssets(base);
     const layers = composeLayers(base, custom?.css, state, options);
     const currentAssets = pickAssets(custom, assets, remote);
-    const frame = themeLook({
+    const frame = composeLook({
       sheets: [base.css, layers.frameTokens],
       layout: custom?.layout ?? base.manifest.layout,
       backdrop: currentAssets.backdrop,
@@ -81,7 +82,15 @@ export function createRenderer(document: Document, options: BrowserThemeOptions)
     setLookAttributes(root, frame.attributes);
     writeSheet(fonts, [allowImports ? layers.imports : '', currentAssets.fontCss].join('\n'));
     writeSheet(baseSheet, layers.base);
-    writeSheet(imported, layers.imported + '\n' + frame.css);
+    writeSheet(imported, layers.imported + '\n' + frame.tokensCss + frame.pictureCss);
+    return {
+      attributes: {
+        'data-jini-theme': custom?.id ?? base.id, 'data-color-mode': state.mode,
+        ...Object.fromEntries(Object.entries(frame.attributes).flatMap(([name, value]) => value === null ? [] : [[name, value]])),
+      },
+      layers: [['fallback', fallback.textContent ?? ''], ['base', layers.base], ['imported', layers.imported + '\n' + frame.tokensCss]],
+      assets: { source: assetSource(custom), fontCss: currentAssets.fontCss, backdrop: currentAssets.backdrop },
+    };
   };
 }
 
