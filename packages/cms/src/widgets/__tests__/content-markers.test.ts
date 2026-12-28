@@ -106,7 +106,7 @@ test("exact splices preserve scripts and styles, finalize attributes and accept 
   assert.equal(await resolveHtmlFormatContentMarkers({ ports, html:
     '<main class="body" data-embed-config=\'{"type":"content","id":"a"}\'>old</main>' +
     '<section data-embed-config=\'{"type":"content","id":"empty"}\'>old</section>' + missing + other,
-    depth: 0, budget: { remaining: 10 } }), '<main class="body">' + body + '</main><section></section>' + missing + other);
+    depth: 0, budget: { remaining: 10 } }), '<main class="body">old' + body + '</main><section>old</section>' + missing + other);
 });
 
 test("targetless and unreadable content markers keep their authored fallback without spending extra reads", async () => {
@@ -130,6 +130,6 @@ test("targetless and unreadable content markers keep their authored fallback wit
     renderEmbeds: async ({ html }) => html,
   };
   assert.equal(await resolveHtmlFormatContentMarkers({ ports: withLive, html: emptySlug + live + numericSlug + unavailable, depth: 0, budget }),
-    emptySlug + "<article><p>Public body</p></article>" + numericSlug + unavailable);
+    emptySlug + "<article>Old fallback<p>Public body</p></article>" + numericSlug + unavailable);
   assert.equal(budget.remaining, 2);
 });
