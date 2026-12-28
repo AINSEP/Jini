@@ -27,20 +27,22 @@ function matchesChallenge(verifier: string, challenge: string): boolean {
   }
 }
 
+function matchesClient(params: URLSearchParams, client: TestClient): boolean {
+  return params.get('client_id') === client.clientId && params.get('redirect_uri') === client.redirectUri;
+}
+
 function readGrant(query: URLSearchParams, client: TestClient): Grant {
   const challenge = query.get('code_challenge');
   // Require a registered public client and callback before issuing a fixture code.
-  if (query.get('client_id') !== client.clientId || query.get('redirect_uri') !== client.redirectUri ||
-      query.get('response_type') !== 'code' || query.get('code_challenge_method') !== 'S256' || !challenge) {
+  const requestsCode = query.get('response_type') === 'code' && query.get('code_challenge_method') === 'S256';
+  if (!matchesClient(query, client) || !requestsCode || !challenge) {
     throw new Error('Invalid test authorization request');
   }
   return { challenge, scope: query.get('scope') };
 }
 
 function isBoundGrant(body: URLSearchParams, client: TestClient, grant: Grant): boolean {
-  return body.get('client_id') === client.clientId &&
-    body.get('redirect_uri') === client.redirectUri &&
-    matchesChallenge(body.get('code_verifier') ?? '', grant.challenge);
+  return matchesClient(body, client) && matchesChallenge(body.get('code_verifier') ?? '', grant.challenge);
 }
 
 /** In-memory public-client OAuth fixture. Each instance simulates one authorization server
@@ -58,7 +60,8 @@ export function createTestAuthorizationServer(client: TestClient, _optional: Rec
       throw new Error('Unexpected test authorization endpoint');
     }
     const grant = readGrant(request.searchParams, client);
-    const code = 'test-code-' + ++sequence;
+    sequence += 1;
+    const code = 'test-code-' + sequence;
     grants.set(code, grant);
     const callback = new URL(client.redirectUri);
     callback.searchParams.set('code', code);
