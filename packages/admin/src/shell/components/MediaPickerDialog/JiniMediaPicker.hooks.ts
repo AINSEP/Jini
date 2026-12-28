@@ -18,7 +18,8 @@ export interface JiniMediaPickerArgs<TMedia extends JiniMediaPickerRow> {
   picker: MediaPickerPort | null;
   /** The host's own authenticated media list, re-read so the CMS row (with its readable slug) comes back. */
   port: { listMedia(): Promise<{ media: TMedia[] }> };
-  /** The host's redaction policy (and versions) for the copyable error evidence. */
+  /** The host's redaction policy for the copyable error evidence. */
+  // It may also carry the host's app and Jini versions.
   errorRedaction: UserFacingErrorOptions;
   /** Clock stamped when a failure is caught; the system clock by default. */
   now?: (() => Date) | undefined;

@@ -78,6 +78,13 @@ function useSkillsReload({ list, setError, subscribeChanged }: { subscribeChange
   return { mounted, reload };
 }
 
+/** The refused write's cause with its catch time. A thrown primitive cannot carry one, so it is wrapped to keep it. */
+function stampedCause({ error, now }: { error: unknown; now: () => Date }, _optional = {}): object {
+  const cause = typeof error === "object" && error !== null ? error : new Error(String(error), { cause: error });
+  stampFailureTime({ error: cause, now });
+  return cause;
+}
+
 /** Enable/disable and remove writes, with the busy flag, the pending-removal row and its confirmation dialog. */
 function useSkillChanges({ port, list, mounted, errors, t, useFetchMutation, useSkillConfirmationHook, describeFailure, now }: { now: () => Date; useFetchMutation: FetchQueryAdapter["useFetchMutation"]; useSkillConfirmationHook: Parameters<typeof useSkills>[0]["useSkillConfirmationHook"]; describeFailure: Parameters<typeof useSkills>[0]["describeFailure"]; t: Translate; port: SkillsPort; list: SkillsList; mounted: { current: boolean }; errors: { setError: (error: string | null) => void; setActionCause: (cause: unknown) => void } }) {
   const { loader } = list;
@@ -112,9 +119,7 @@ function useSkillChanges({ port, list, mounted, errors, t, useFetchMutation, use
       }
     } catch (e) {
       if (mounted.current) {
-        // A thrown primitive cannot carry a time, so it is wrapped to keep one.
-        const cause = typeof e === "object" && e !== null ? e : new Error(String(e), { cause: e });
-        stampFailureTime({ error: cause, now });
+        const cause = stampedCause({ error: e, now });
         setActionCause(cause);
         setError(describeFailure({ error: e, message: "Could not change skill.", t }).message);
       }

@@ -42,13 +42,18 @@ export function useAgentFailureSurface({ transport, runtimeAccess, initialMessag
   return { transport: projectedTransport, runtimeAccess: access, initialMessages: messages, actions };
 }
 
+/** The saved time only: a card re-reading history never stamps one. */
+function savedTimeField({ value }: { value: unknown }, _options: Record<string, never> = {}): { time?: string } {
+  const time = savedFailureTime({ value });
+  return time === undefined ? {} : { time };
+}
+
 function failureData({ value }: { value: unknown }, _options: Record<string, never> = {}): AgentFailure | null {
   if (!value || typeof value !== "object") return null;
   const data = value as Partial<AgentFailure>;
   if (typeof data.reason !== "string" || typeof data.details !== "string") return null;
   const agent = typeof data.agentId === "string" ? { agentId: data.agentId } : {};
-  const saved = savedFailureTime({ value: data.time });
-  const time = saved === undefined ? {} : { time: saved };
+  const time = savedTimeField({ value: data.time });
   if (data.reason === GENERIC_AGENT_FAILURE) return { reason: data.reason, details: redactAgentFailure({ text: data.details }, {}), ...agent, ...time };
   // The renderer is also a boundary: persisted extension data need not have used our transport.
   const failure = extractAgentFailure({ events: [{ kind: "raw", line: data.details || data.reason }], ...agent }, {});
