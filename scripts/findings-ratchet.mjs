@@ -20,6 +20,9 @@ function expect(condition) {
   if (!condition) throw new Error('The report does not have the expected shape; the scan did not complete.');
 }
 
+/** Built plugin payloads sit in a folder named for the release, which would make every release's findings new. */
+const unversioned = path => path.replace(/(\/plugins\/[^/]+\/)\d+\.\d+\.\d+[^/]*\//, '$1*/');
+
 const readers = {
   audit(report) {
     expect(report?.advisories);
@@ -41,7 +44,7 @@ const readers = {
   sonar(report) {
     expect(Array.isArray(report) && report.length);
     return report.flatMap(({ filePath, messages }) => messages
-      .map(message => ({ key: `${message.ruleId ?? '(parser)'} ${relative(root, filePath)}` })));
+      .map(message => ({ key: `${message.ruleId ?? '(parser)'} ${unversioned(relative(root, filePath))}` })));
   },
   gitleaks(report) {
     expect(Array.isArray(report));

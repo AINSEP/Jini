@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { expect, it, vi } from 'vitest';
 import { compare, findings, main } from '../findings-ratchet.mjs';
 
@@ -36,6 +37,15 @@ it('reports a new finding without failing on request, but never an unfinished sc
     error.mockRestore();
     rmSync(directory, { recursive: true, force: true });
   }
+});
+
+it('keeps a finding in a built plugin payload the same across releases', () => {
+  const root = fileURLToPath(new URL('../..', import.meta.url));
+  const keys = (version: string) => [...findings({ tool: 'sonar', report: [
+    { filePath: join(root, `packages/p/plugins/one/${version}/server/index.mjs`), messages: [{ ruleId: null }] },
+  ] }).keys()];
+  expect(keys('0.7.62')).toEqual(keys('0.8.0-next.1'));
+  expect(keys('0.7.62')).toEqual(['(parser) packages/p/plugins/one/*/server/index.mjs']);
 });
 
 it('rejects a report that shows no completed scan', () => {
