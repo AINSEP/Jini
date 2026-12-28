@@ -1,4 +1,8 @@
-import { expect, test } from 'vitest';
+import assert from 'node:assert/strict';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
 import { createDuckDbAnalysis } from '../../dist/spreadsheets/duckdb.mjs';
 
 const table = {
@@ -11,20 +15,32 @@ const input = { table, limit: 1, signal: new AbortController().signal };
 test('runs and pages a read-only query on the optional engine', async () => {
   const engine = createDuckDbAnalysis();
   const query = 'SELECT "Amount" FROM sheet ORDER BY "Amount"';
-  await expect(engine.query({ ...input, query, offset: 1 })).resolves.toEqual({
+  assert.deepEqual(await engine.query({ ...input, query, offset: 1 }), {
     ok: true,
     value: { columns: ['Amount'], rows: [{ Amount: 2 }], truncated: true, nextOffset: 2 },
   });
-  await expect(engine.query({ ...input, query, offset: 2 })).resolves.toEqual({
+  assert.deepEqual(await engine.query({ ...input, query, offset: 2 }), {
     ok: true,
     value: { columns: ['Amount'], rows: [{ Amount: 3 }], truncated: false },
   });
-}, 12_000);
+});
 
 test('rejects multiple statements and a statement that changes the sheet', async () => {
   const engine = createDuckDbAnalysis();
-  await expect(engine.query({ ...input, query: 'SELECT * FROM sheet; SELECT 1' }))
-    .resolves.toMatchObject({ ok: false, code: 'bad_sql' });
-  await expect(engine.query({ ...input, query: 'INSERT INTO sheet VALUES (4)' }))
-    .resolves.toMatchObject({ ok: false, code: 'bad_sql' });
-}, 12_000);
+  for (const query of ['SELECT * FROM sheet; SELECT 1', 'INSERT INTO sheet VALUES (4)']) {
+    const result = await engine.query({ ...input, query });
+    assert.equal(result.ok, false);
+    assert.equal(result.code, 'bad_sql');
+  }
+});
+
+test('refuses SQL reads outside the worksheet', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'worksheet-data-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const file = join(dir, 'sample.csv');
+  await writeFile(file, 'name\nSample\n');
+  const query = "SELECT * FROM read_csv('" + file.replaceAll("'", "''") + "')";
+  const result = await createDuckDbAnalysis().query({ ...input, query });
+  assert.equal(result.ok, false);
+  assert.equal(result.code, 'bad_sql');
+});
