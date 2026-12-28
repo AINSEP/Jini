@@ -22,6 +22,7 @@ import { captureText, ERROR_TEXT_LIMIT, stringifyForCapture, type CaptureTextOpt
 import { mediaSummary } from './recorder-media.js';
 export { traceImageBytes } from './recorder-media.js';
 import { classifyToolError, readToolInputFailureStage } from './classify.js';
+import { claimBridgeCall, inputKey, type BridgeCall } from './delegated-link.js';
 import { addNullable, normalizeAiUsage } from './usage.js';
 import { reportError } from './sinks.js';
 import type { AiCapturedText, AiContentCapture, AiCostSource, AiRunOutcome, AiTokenUsage, AiToolErrorClass, AiTraceEvent, AiTraceRunStarted, AiTraceSink, AiTraceTotals } from './types.js';
@@ -59,6 +60,7 @@ interface PendingTool {
   readonly input: unknown;
   readonly startedAt: number;
   readonly turnId: string;
+  readonly order: number;
 }
 
 export interface AiTraceRecorderOptions {
@@ -110,6 +112,9 @@ interface RecorderCtx {
   pending: Map<string, PendingTool[]>;
   seenTools: Set<string>;
   attributedBridges: Set<string>;
+  /** Bridge executions, for linking the CLI call that asked for each. */
+  bridgeCalls: BridgeCall[];
+  callOrder: number;
   /** Recorded bridge calls by id, with whether each failed, so the CLI's own report of one is not counted again. */
   // A wrapper can identify the bridge execution before the bridge result arrives.
   bridged: Map<string, boolean>;
@@ -407,7 +412,8 @@ function onToolUse(c: RecorderCtx, event: AgentEvent): void {
   // HTTP adapters report usage while streaming and emit tool_use only after the stream ends,
   // so usage leaves this request open until its delayed calls have been attributed.
   const tools = c.pending.get(id) ?? [];
-  const tool = { id: scopedId, name: str(event.name) ?? 'unknown', input: event.input, startedAt: c.now(), turnId, ...toolLinks(c, event, id) };
+  const tool = { id: scopedId, name: str(event.name) ?? 'unknown', input: event.input, startedAt: c.now(), turnId, order: c.callOrder++, ...toolLinks(c, event, id) };
+  if (tool.bridgeToolUseId) c.bridgeCalls.push({ id: tool.bridgeToolUseId, name: tool.name, inputKey: inputKey({ input: tool.input }), order: tool.order, claimed: false });
   ensureTurn(c).toolKeys.add(turnToolKey(tool));
   tools.push(tool);
   c.pending.set(id, tools);
@@ -427,12 +433,28 @@ function linkToolResult(c: RecorderCtx, { tool, link }: { tool: PendingTool; lin
 function onToolResult(c: RecorderCtx, event: AgentEvent): void {
   const id = str(event.toolUseId) ?? 'unknown';
   const tools = c.pending.get(id);
-  const tool = tools?.shift() ?? { id: `${ensureTurn(c).id}:tool:${id}`, name: 'unknown', input: null, startedAt: c.now(), turnId: ensureTurn(c).id };
+  const tool = tools?.shift() ?? { id: `${ensureTurn(c).id}:tool:${id}`, name: 'unknown', input: null, startedAt: c.now(), turnId: ensureTurn(c).id, order: c.callOrder++ };
   if (!tools?.length) c.pending.delete(id);
   // Some CLI streams name the bridge call only on the result.
   const link = safeCode(c, { code: str(event.delegatedToolUseId) });
-  const linked = linkToolResult(c, { tool, link });
+  const linked = linkToolResult(c, { tool, link: bridgeLink(c, { tool, link, isError: event.isError === true }) });
   emitTool(c, { tool: linked, result: { content: typeof event.content === 'string' ? event.content : null, errorMessage: str(event.errorMessage), isError: event.isError === true, endedAt: c.now(), failureStage: event.failureStage, media: event.media, childThreads: event.childThreads } });
+}
+
+/** Records a bridge call's outcome, or finds which bridge call a CLI call stands for. */
+function bridgeLink(c: RecorderCtx, { tool, link, isError }: { tool: PendingTool; link: string | null; isError: boolean | undefined }): string | null {
+  if (tool.bridgeToolUseId) {
+    const own = c.bridgeCalls.find(call => call.id === tool.bridgeToolUseId);
+    if (own && isError !== undefined) own.isError = isError;
+    return link;
+  }
+  const marked = tool.delegatedToolUseId ?? link;
+  if (marked !== null) {
+    const call = c.bridgeCalls.find(entry => entry.id === marked);
+    if (call) call.claimed = true;
+    return link;
+  }
+  return claimBridgeCall({ calls: c.bridgeCalls, name: tool.name, input: tool.input, order: tool.order, isError }) ?? null;
 }
 
 // CLI streams (OpenCode step_finish, pi-rpc turn_end, ...) report per-step usage with no request
@@ -503,7 +525,10 @@ function observeEvent(c: RecorderCtx, event: AgentEvent): void {
 function flushOpenWork(c: RecorderCtx): void {
   if (c.turn) closeTurn(c);
   for (const tools of c.pending.values()) {
-    for (const tool of tools) emitTool(c, { tool, result: { content: null, isError: false, endedAt: null, abandoned: true } });
+    for (const tool of tools) {
+      const linked = linkToolResult(c, { tool, link: bridgeLink(c, { tool, link: null, isError: undefined }) });
+      emitTool(c, { tool: linked, result: { content: null, isError: false, endedAt: null, abandoned: true } });
+    }
   }
   c.pending.clear();
 }
@@ -607,6 +632,8 @@ function createRecorderCtx(
     pending: new Map<string, PendingTool[]>(),
     seenTools: new Set<string>(),
     attributedBridges: new Set<string>(),
+    bridgeCalls: [],
+    callOrder: 0,
     bridged: new Map<string, boolean>(),
     totals: { turns: 0, toolCalls: 0, toolErrors: 0, inputTokens: null, outputTokens: null, costUsd: null },
     model: options.model ?? null,
