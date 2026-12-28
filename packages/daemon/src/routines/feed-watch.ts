@@ -13,7 +13,7 @@ export interface FeedWatchDependencies {
 function publicWebUrl(value: unknown): URL | undefined {
   const url = typeof value === 'string' ? URL.parse(value) : null;
   // Only ordinary web URLs belong in feed inputs and alert links.
-  if (!url || !['http:', 'https:'].includes(url.protocol) || url.username || url.password) return undefined;
+  if (!url || url.href.length > 2048 || !['http:', 'https:'].includes(url.protocol) || url.username || url.password) return undefined;
   return url;
 }
 
@@ -47,7 +47,7 @@ function scopedMatches(url: string, items: readonly RoutineMatch[]): RoutineMatc
     const key = createHash('sha256').update(JSON.stringify([url, item.key])).digest('hex');
     if (matches.has(key)) continue;
     const link = publicWebUrl(item.url)?.href;
-    matches.set(key, { key, title: item.title.slice(0, 500), ...(link ? { url: link.slice(0, 2048) } : {}) });
+    matches.set(key, { key, title: item.title.slice(0, 500), ...(link ? { url: link } : {}) });
     // Routines persist at most 200 candidate matches per run.
     if (matches.size === 200) break;
   }
