@@ -94,6 +94,24 @@
       "rewrites": 10,
       "source_path": "agents/devops/skills.md",
       "stripped_blocks": 20
+    },
+    "staff-backend-changes": {
+      "files": {
+        "SKILL.md": "47f208a8266371cd22e69dfd2333345a9a3f34dfd389fa0e0e10c8bf6e39fca8"
+      },
+      "origin": "host",
+      "rewrites": 0,
+      "source_path": "operations/staff-backend-changes",
+      "stripped_blocks": 0
+    },
+    "staff-operations": {
+      "files": {
+        "SKILL.md": "7dffda68dd24d25be3663e4a6c4526c91371d3579e99095c19b1cd035c31809c"
+      },
+      "origin": "host",
+      "rewrites": 0,
+      "source_path": "operations/staff-operations",
+      "stripped_blocks": 0
     }
   },
   "upstreams": []
