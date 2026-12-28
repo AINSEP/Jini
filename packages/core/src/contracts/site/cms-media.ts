@@ -87,6 +87,8 @@ export interface MediaRecord {
   createdAt: ISODateTime;
   updatedAt: ISODateTime;
   version: number;
+  /** Omit or clear the point to use the theme’s normal image position. */
+  focalPoint?: MediaFocalPoint | null | undefined;
   /**
    * Quick-and-dirty public-render sizing fields (owner-directed skip-the-ADR fix — "should we have
    * more lines on the upload/edit media page for css tags and height and width?"). An operator-set
@@ -96,8 +98,6 @@ export interface MediaRecord {
    * or coerce to `0`. Always present (never `undefined`) so every existing `MediaRecord` construction
    * site is forced to make an explicit choice; `uploadMedia` defaults all three to `null`.
    */
-  /** An omitted or cleared point uses centered display positioning. */
-  focalPoint?: MediaFocalPoint | null | undefined;
   width: number | null;
   height: number | null;
   cssClass: string | null;

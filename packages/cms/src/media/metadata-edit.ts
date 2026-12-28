@@ -155,8 +155,11 @@ function matchesMetadata({ current, edited }: { current: MediaRecord; edited: Me
   const keys = ["title", "slug", "alt", "caption", "credit", "description", "width", "height", "cssClass", "htmlAttributes"] as const;
   return keys.every(key => current[key] === edited[key])
     && matchesCaptions(current.captions, edited.captions)
-    && current.focalPoint?.x === edited.focalPoint?.x
-    && current.focalPoint?.y === edited.focalPoint?.y;
+    && matchesFocalPoints(current.focalPoint, edited.focalPoint);
+}
+
+function matchesFocalPoints(current: MediaRecord["focalPoint"], edited: MediaRecord["focalPoint"]): boolean {
+  return current?.x === edited?.x && current?.y === edited?.y;
 }
 
 function matchesCaptions(current: MediaRecord["captions"], edited: MediaRecord["captions"]): boolean {

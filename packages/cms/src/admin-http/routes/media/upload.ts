@@ -53,6 +53,17 @@ function parseUploadKind({ raw }: { raw: unknown }, _optional: Record<string, ne
   return kind;
 }
 
+function parseUploadMetadata(body: Record<string, unknown>): Pick<UploadRequestFields, "alt" | "caption" | "credit" | "focalPoint"> {
+  const focalPoint = parseMediaFocalPoint(body.focalPoint);
+  return {
+    alt: parseOptionalStringField({ raw: body.alt, field: "alt" }),
+    caption: parseOptionalStringField({ raw: body.caption, field: "caption" }),
+    credit: parseOptionalStringField({ raw: body.credit, field: "credit" }),
+    // Omit the point when the client did not choose one.
+    ...(focalPoint ? { focalPoint } : {}),
+  };
+}
+
 /** The three required upload fields plus the three optional metadata fields, parsed off an untyped
  *  body in one place, or `null` if a required field is missing or the wrong shape. `dataBase64` must
  *  be a non-empty string — an absent or non-string value is rejected here rather than reaching
@@ -70,14 +81,7 @@ function parseUploadRequestFields({ rawBody }: { rawBody: unknown }, _optional: 
   const dataBase64 = body.dataBase64;
   if (!filename || (kind === "media" && !contentType)) return null;
   if (typeof dataBase64 !== "string" || !dataBase64) return null;
-  const focalPoint = parseMediaFocalPoint(body.focalPoint);
-  return {
-    kind, filename, contentType, dataBase64,
-    ...(focalPoint ? { focalPoint } : {}),
-    alt: parseOptionalStringField({ raw: body.alt, field: "alt" }),
-    caption: parseOptionalStringField({ raw: body.caption, field: "caption" }),
-    credit: parseOptionalStringField({ raw: body.credit, field: "credit" }),
-  };
+  return { kind, filename, contentType, dataBase64, ...parseUploadMetadata(body) };
 }
 
 /** The parsed body, or the thrown validation failure held until `handle` (the first thing it does), where the host's
