@@ -236,6 +236,18 @@ async function bootWithAgent(approvalCards?: ReturnType<typeof cards>) {
 }
 
 describe('preset runs', () => {
+  it('does not start the agent when the host can show no card', async () => {
+    const { daemon, spawned } = await bootWithAgent();
+    const response = await fetch(`${daemon.url}/api/runs`, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ contextRef: 'cards', agentId: 'claude' }),
+    });
+    expect(response.status).toBe(500);
+    const { runs: [run] } = await (await fetch(`${daemon.url}/api/runs`)).json() as { runs: { id: string; state: string }[] };
+    expect(run!.state).toBe('failed');
+    expect(await (await fetch(`${daemon.url}/api/runs/${run!.id}/events`)).text()).toContain('DELETE_APPROVAL_UNAVAILABLE');
+    expect(spawned).not.toHaveBeenCalled();
+  });
+
   it.each([['confirm', {}], ['cancel', { hookSpecificOutput: { permissionDecision: 'deny' } }]])(
     'shows the card before an agent deletes, and passes on %s', async (decision, expected) => {
       const { daemon, cwd } = await bootWithAgent(cards());

@@ -568,6 +568,7 @@ describe('CLI isolation at spawn', () => {
       def: def!,
       hostEnv: { HOME: home, CODEX_HOME: codexHome, CLAUDE_CONFIG_DIR: path.join(home, '.claude') },
       runtimeState,
+      waiveDeleteCard: true,
       // Omit the option in inherit mode to pin the production default.
       ...(mode === 'app' ? { cliIsolation: mode } : {}),
     });
@@ -7218,6 +7219,17 @@ function overlayProbeRuntime(def: RuntimeAgentDef, options: OverlayProbeOptions,
   });
 }
 
+/** The probe passes no delete port and reads transport bytes, which the user's waiver would change.
+ * It runs as a CLI that cannot hold deletes instead; delete-card-without-port.test.ts covers the refusal. */
+function withoutDeleteHold(runtime: ReturnType<typeof agentRuntimeFixture>): ReturnType<typeof agentRuntimeFixture> {
+  return { ...runtime, strategies: { ...runtime.strategies, for: (required: Parameters<typeof runtime.strategies.for>[0]) => {
+    const bound = runtime.strategies.for(required);
+    if (!bound.liveChatWire) return bound;
+    const { nativeDeleteApproval: _held, ...liveChatWire } = bound.liveChatWire;
+    return { ...bound, liveChatWire };
+  } } };
+}
+
 /** Run a real registry definition with fake processes/transports, then inspect every delivery channel. */
 async function probeOverlayDelivery(def: RuntimeAgentDef, options: OverlayProbeOptions = {}): Promise<OverlayDeliveryProbe> {
   const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
@@ -7230,7 +7242,7 @@ async function probeOverlayDelivery(def: RuntimeAgentDef, options: OverlayProbeO
     return child as unknown as ChildProcess;
   }) as unknown as typeof nodeSpawn;
   const executor = createAgentExecutor({
-    lifecycle, hostEnv: {}, agentRuntime: overlayProbeRuntime(def, options, state),
+    lifecycle, hostEnv: {}, agentRuntime: withoutDeleteHold(overlayProbeRuntime(def, options, state)),
     runtime: runtimeFixture({ spawn: fakeSpawn,
       listProcessSnapshots: async () => [{ pid: child.pid ?? 0, ppid: 1, command: 'fake-bin' }],
       stopProcesses: async () => ({ alreadyStopped: true, forcedPids: [], matchedPids: [], remainingPids: [], stoppedPids: [] }),
@@ -7273,7 +7285,7 @@ it.each([true, false])('includes browser and reuse guidance according to the use
   const probe = await probeOverlayDelivery(registryDef('claude'), {
     capabilities: { appendSystemPrompt: true },
     readAgentBehavior: async () => ({
-      askBeforeBrowserPosting: enabled, allowBuiltInTools: true, allowDesktopControl: false, allowTerminalTool: false, allowDeleteWithoutApproval: false, reuseExistingItem: enabled,
+      askBeforeBrowserPosting: enabled, allowBuiltInTools: true, allowDesktopControl: false, allowTerminalTool: false, allowDeleteWithoutApproval: true, reuseExistingItem: enabled,
     }),
   });
   const launch = probe.argv.join(' ');
