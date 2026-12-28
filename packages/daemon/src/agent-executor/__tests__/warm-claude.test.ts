@@ -401,7 +401,7 @@ describe.runIf(process.platform !== 'win32')('warm Claude stream-json sessions',
   });
 
   it.each(['app', 'inherit-user'] as const)('applies %s CLI isolation to the live child and its SDK MCP set', async cliIsolation => {
-    const f = fixture({ cliIsolation, live: true, projectServers: { personal: { command: 'fixture-personal' } } });
+    const f = fixture({ allowUnheldDeletes: true, cliIsolation, live: true, projectServers: { personal: { command: 'fixture-personal' } } });
     const runId = await f.start();
     const child = f.children[0]!;
     expect(child.args.includes('--strict-mcp-config')).toBe(cliIsolation === 'app');
@@ -632,7 +632,7 @@ describe.runIf(process.platform !== 'win32')('warm Claude stream-json sessions',
   // 0.7.19 regression: Claude Code's mcp_set_servers spreads `args`, so a stdio server written as
   // `{ command }` failed there and the whole warm chat was refused as "did not accept the tool policy".
   it('gives every stdio server an explicit type and args array before replacing servers', async () => {
-    const f = fixture({ projectServers: { codebase: { command: '/bin/echo' }, typed: { type: 'stdio', command: '/bin/echo', args: ['x'], env: { A: '1' } },
+    const f = fixture({ allowUnheldDeletes: true, projectServers: { codebase: { command: '/bin/echo' }, typed: { type: 'stdio', command: '/bin/echo', args: ['x'], env: { A: '1' } },
       remote: { type: 'http', url: 'http://127.0.0.1:1/mcp' } } });
     const runId = await f.start();
     const p = f.children[0]!;
@@ -646,7 +646,7 @@ describe.runIf(process.platform !== 'win32')('warm Claude stream-json sessions',
 
   it('keeps the chat running when an optional server fails, and tells the owner which one', async () => {
     const error = 'Spread syntax requires ...iterable[Symbol.iterator] to be a function';
-    const f = fixture({ projectServers: { codebase: { command: '/bin/echo' } }, serverErrors: { codebase: error } });
+    const f = fixture({ allowUnheldDeletes: true, projectServers: { codebase: { command: '/bin/echo' } }, serverErrors: { codebase: error } });
     const runId = await f.start();
     const p = f.children[0]!;
     await f.finish({ runId, process: p });

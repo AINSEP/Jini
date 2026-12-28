@@ -5,7 +5,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { createCommandInvocation } from "../command.js";
 import { readProcessEnvironment } from "../windows-system-tools.js";
 import { register, stopLaunchedChild, type StopOptions } from "./registry.js";
-import { killWindowsTree, type TreeStopOptions } from "./tree.js";
+import { killWindowsTree, listDescendantPids, signalPids, type TreeStopOptions } from "./tree.js";
 
 export interface ChildSpec {
   command: string;
@@ -113,12 +113,26 @@ function signalGroup(pid: number, signal: NodeJS.Signals | 0, options: LaunchOpt
   }
 }
 
+function stillRunning(pid: number): boolean {
+  try { return process.kill(pid, 0); }
+  catch (error) { return (error as NodeJS.ErrnoException).code !== "ESRCH"; }
+}
+
 /** Stop the entire group even if its leader exits before the grace period ends. */
 function manageGroup(child: ChildProcess, pid: number, options: LaunchOptions, native: boolean): () => void {
   const windows = (options.platform ?? process.platform) === "win32";
+  // Descendants that left the group. Remembered because they reparent once the leader exits.
+  const escaped = new Set<number>();
+  const signalTree = (signal: NodeJS.Signals): boolean => {
+    // Only a real child has a real tree. An injected test port's pid may belong to someone else.
+    if (native) for (const found of listDescendantPids({ pid })) escaped.add(found);
+    const delivered = signalGroup(pid, signal, options);
+    signalPids({ pids: escaped, signal });
+    return delivered;
+  };
   const force = () => {
     if (windows) killWindowsTree(pid, options.execFileSync);
-    else signalGroup(pid, "SIGKILL", options);
+    else signalTree("SIGKILL");
   };
   const disarm = native && options.wrapper === "sibling" ? startSibling(pid, force, options) : undefined;
   let stopping: Promise<void> | undefined;
@@ -126,12 +140,12 @@ function manageGroup(child: ChildProcess, pid: number, options: LaunchOptions, n
   function stop({ graceMs = 2000 }: StopOptions = {}): Promise<void> {
     return stopping ??= new Promise<void>((resolve, reject) => {
       if (windows) { force(); resolve(); return; }
-      if (!signalGroup(pid, "SIGTERM", options)) { resolve(); return; }
+      if (!signalTree("SIGTERM") && !escaped.size) { resolve(); return; }
       const timer = setTimeout(() => {
         try { force(); resolve(); } catch (error) { reject(error); }
       }, graceMs);
       finish = () => {
-        if (signalGroup(pid, 0, options)) return;
+        if (signalGroup(pid, 0, options) || [...escaped].some(stillRunning)) return;
         clearTimeout(timer);
         resolve();
       };

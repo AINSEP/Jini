@@ -335,6 +335,12 @@
    "createNodeGuardedReaderFilesystem": "function:812c428807"
   }
  },
+ "./fs/guarded-reader/windows": {
+  "types": "./dist/fs/guarded-reader-windows.d.ts",
+  "symbols": {
+   "createWindowsGuardedReaderFilesystem": "function:ee94d2da1d"
+  }
+ },
  "./http/guarded": {
   "types": "./dist/http/guarded/index.d.ts",
   "symbols": {

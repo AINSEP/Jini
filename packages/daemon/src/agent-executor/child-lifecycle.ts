@@ -207,7 +207,10 @@ export function wireChildLifecycle(ctx: WireChildLifecycleContext): StdinCloseHa
       stdoutDiagnostics, unsubscribeCancel, output, lostSession, startedAt, code, signal });
   };
   if (ctx.warm) {
-    ctx.warm.attach({ stdout: stdout.onData, stderr,
+    const { startupTrace } = ctx;
+    ctx.warm.attach({ stderr,
+      // Marks the end of CLI start-up; the trace keeps only the first mark.
+      stdout: chunk => { startupTrace?.({ name: 'stream.first-stdout', phase: 'point' }); stdout.onData(chunk); },
       finish, fail: message => enqueueEmit(() => lifecycle.emit({ runId, input: { event: 'error', data: lostSession.tag({ message }) } })) });
   } else {
     attachChildStdout({ ctx, onData: stdout.onData });

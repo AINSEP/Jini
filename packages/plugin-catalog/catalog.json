@@ -1717,7 +1717,7 @@
     "version": "0.7.61",
     "description": "SQLite trace",
     "expectedDigests": {
-      "README.md": "sha256-ec144fbd490fdf3111ac75a9f7ea1afab206d99016d84474d579d8c5f7fdafb0",
+      "README.md": "sha256-cb09e928235134304193a9baf7d4dfc519acf7adb23e16ea5a9cd59481e7b279",
       "licenses/_jini-ai_core/LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
       "licenses/_jini-ai_core/package-license.json": "sha256-ea16af5456ce2552cdc8575d6f9f9b79e76bf30ecf62bf33c995e064f189ef5e",
       "licenses/_jini-ai_provider-plugins/LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",

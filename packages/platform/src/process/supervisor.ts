@@ -8,7 +8,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createConsoleLogger } from "@jini-ai/core/primitives";
 import { readProcessEnvironment } from "../windows-system-tools.js";
-import { killWindowsTree } from "./tree.js";
+import { killWindowsTree, listDescendantPids, signalPids } from "./tree.js";
 
 const [mode, target, ...args] = process.argv.slice(2);
 const windows = process.platform === "win32";
@@ -18,7 +18,11 @@ function parentGone(): void {
   if (group > 1) {
     try {
       if (windows) killWindowsTree(group);
-      else process.kill(-group, "SIGKILL");
+      else {
+        // List descendants while the leader still parents them, then kill the group, which may include us.
+        signalPids({ pids: listDescendantPids({ pid: group }), signal: "SIGKILL" });
+        process.kill(-group, "SIGKILL");
+      }
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
     }
