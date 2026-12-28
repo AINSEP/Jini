@@ -8,6 +8,8 @@ import type { MediaProps } from "./Media.js";
 
 interface MediaPreviewProps {
   item: AdminMedia;
+  /** The name this asset's buttons use when a list shows several with the same title. */
+  buttonName?: string;
   onExpand?: () => void;
   /** This card's own expand-button handle, or `undefined` when this instance has no expand button
    *  at all (the lightbox's own reuse of this component omits it, same as it omits `onExpand`).
@@ -76,7 +78,7 @@ export function MediaPreview(props: MediaPreviewProps & Pick<MediaProps, "kit">,
     <button
       type="button"
       className="media-card-edit"
-      aria-label={t('Edit "{title}"').replace("{title}", () => props.item.title)}
+      aria-label={t('Edit "{title}"').replace("{title}", () => props.buttonName ?? props.item.title)}
       onClick={props.edit.onEdit}
       {...agentHandle({ handle: props.edit.agentHandle }, { role: "button", label: "Open the edit form for this asset as a modal" })}
     >
@@ -103,7 +105,7 @@ export function MediaPreview(props: MediaPreviewProps & Pick<MediaProps, "kit">,
   return (
     <MediaCardStage kit={kit}
       preview={preview}
-      title={props.item.title}
+      title={props.buttonName ?? props.item.title}
       onExpand={props.onExpand}
       agentExpandHandle={props.agentExpandHandle}
       editButton={editButton}

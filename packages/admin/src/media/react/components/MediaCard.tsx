@@ -59,7 +59,7 @@ export function MediaCard({ useMediaCardHook = useMediaCard, folderDrag, ...prop
         {vm.menuItems.length > 0 && <Menu label={vm.menuLabel} attrs={vm.menuAttrs} items={vm.menuItems} disabled={vm.busy} />}
       </div>
       <MediaDetails byteSize={vm.byteSize} metadataSeparator={vm.metadataSeparator} uploadDate={vm.uploadDate} item={vm.item} />
-      {vm.onChoose && <Button attrs={{ 'data-jini-part': 'media.choose', 'data-agent-element': `media-choose-${vm.item.id}` }} onPress={vm.onChoose}>Choose</Button>}
+      {vm.onChoose && <Button attrs={{ 'data-jini-part': 'media.choose', 'aria-label': vm.chooseLabel, 'data-agent-element': `media-choose-${vm.item.id}` }} onPress={vm.onChoose}>Choose</Button>}
     </div>
   </article>;
 }

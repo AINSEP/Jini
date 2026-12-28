@@ -7,6 +7,7 @@ import type { MediaProps } from "./Media.js";
 import type { useMediaSelection } from "./hooks/use-media-selection.hooks.js";
 import type { MediaController } from "./hooks/use-media.hooks.js";
 import { MediaCard } from "./MediaCards.js";
+import { distinctRowNames } from "../../core/distinct-row-names.js";
 
 /**
  * The grid-or-empty-state half of the "all"/"images"/"videos" tabs — split out of `Media` for the
@@ -19,6 +20,7 @@ export function MediaGridOrEmpty({ useMediaCardDetailsHook, useMediaPreviewHook,
   const { isPhone, openDetails } = useMediaCardDetailsHook({ onToggleEdit });
   if (visibleMedia.length === 0) return <MediaEmptyState tab={activeTab} t={t} />;
 
+  const rowNames = distinctRowNames({ rows: visibleMedia, id: item => item.id, name: item => item.title });
   return (
     <div className="media-grid" data-size={gridSize}>
       {visibleMedia.map((item, index) => (
@@ -27,6 +29,7 @@ export function MediaGridOrEmpty({ useMediaCardDetailsHook, useMediaPreviewHook,
           useMediaCardMetadataHook={useMediaCardMetadataHook}
           key={item.id}
           item={item}
+          rowName={rowNames.get(item.id)!}
           {...(selection && item.status === "active" ? { selection: { checked: selection.selected.has(item.id), pending: selection.pending, toggle: () => selection.toggle(item) } } : {})}
           showTrashCountdown={activeTab === "trash"}
           handle={mediaExpandHandles[index]}

@@ -10,6 +10,7 @@ import type { FormEditorFieldsBodyProps } from '../components/FormEditorFieldsBo
 import type { AdminFormDefinition, AdminFormField } from '../../models.js';
 import { useFormsOptions, useFormsPorts, FormsPortsContext } from './FormsPorts.hooks.js';
 import { useContext } from 'react';
+import { distinctRowNames } from "../../../core/distinct-row-names.js";
 /** Publication actions keep their original DOM at the host slot. */
 export function useFormsListView({ forms, t, formatFormDates, toggleStatus, setPendingDelete }: {
   forms: AdminFormDefinition[] | null; t: (key: string) => string;
@@ -20,13 +21,14 @@ export function useFormsListView({ forms, t, formatFormDates, toggleStatus, setP
   const ports = useContext(FormsPortsContext);
   const { headerActions, adminBase } = useFormsOptions();
   const rowHandles = buildAgentListHandles({ prefix: 'forms-row', ids: (forms ?? []).map(form => form.id) });
+  const rowNames = distinctRowNames({ rows: forms ?? [], id: form => form.id, name: form => form.name });
   const onEdit = (form: AdminFormDefinition) => {
     if (!ports?.formsNavigation) throw new Error('Missing forms navigation port');
     ports.formsNavigation.navigate({ base: adminBase, routePath: `/forms/${form.slug}` });
   };
   return {
     rows: (forms ?? []).map((form, index) => ({ ...form, rowHandle: rowHandles[index]!, dates: formatFormDates(form),
-      menuLabel: t('Actions for form "{name}"').replace('{name}', () => form.name),
+      menuLabel: t('Actions for form "{name}"').replace('{name}', () => rowNames.get(form.id)!),
       menuItems: formRowMenuItems({ form, handlers: { onEdit, onToggleStatus: form => { void toggleStatus(form); }, onDelete: setPendingDelete }, t }),
     })),
     cancelDelete: () => setPendingDelete(null), headerActions,

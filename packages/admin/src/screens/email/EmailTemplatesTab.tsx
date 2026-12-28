@@ -7,6 +7,7 @@ import { adminHref, navigate } from "../../shell/lib/router.js";
 import { t } from "./email-i18n.js";
 import { Loaded, Section, when } from "./EmailParts.js";
 import { templateEditorPath, type EmailTemplatesController } from "./hooks/use-email-templates.hooks.js";
+import { distinctRowNames } from "../../core/distinct-row-names.js";
 
 /**
  * @file The Templates tab — a list like Pages (same `DataTable` + `RowMenu` + `ConfirmDialog`):
@@ -81,7 +82,9 @@ function renderEmailTemplatesTable(
 ) {
   return (
     <Loaded view={controller.view} locale={locale} retry={controller.reload}>
-      {({ templates }) => (
+      {({ templates }) => {
+        const rowNames = distinctRowNames({ rows: templates, id: template => template.id, name: template => template.name });
+        return (
         <DataTable
           rows={templates}
           rowKey={(template) => template.id}
@@ -108,7 +111,7 @@ function renderEmailTemplatesTable(
               header: t({ locale, key: "More" }),
               cell: (template) => (
                 <RowMenu
-                  triggerLabel={t({ locale, key: "Actions for \"{name}\"" }).replace("{name}", () => template.name)}
+                  triggerLabel={t({ locale, key: "Actions for \"{name}\"" }).replace("{name}", () => rowNames.get(template.id)!)}
                   agentHandle={`email-template-${agentHandleSegment({ value: template.id })}-menu`}
                   items={[
                     { key: "edit", label: t({ locale, key: "Edit" }), onSelect: () => navigate({ routePath: templateEditorPath({ id: template.id }) }) },
@@ -120,7 +123,8 @@ function renderEmailTemplatesTable(
             },
           ]}
         />
-      )}
+      );
+      }}
     </Loaded>
   );
 }

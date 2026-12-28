@@ -6,6 +6,7 @@ import { termDepth } from "./rules.js";
 import type { TaxonomyController } from "./hooks/use-taxonomy.hooks.js";
 import type { NewTermFormController } from "./hooks/use-new-term-form.hooks.js";
 import type { TaxonomyScreenHooks, TaxonomyScreenParts, Translate } from "./taxonomy-screen-parts.js";
+import { distinctRowNames } from "../../core/distinct-row-names.js";
 
 /**
  * @file The Categories & Tags screen's taxonomy list (`Taxonomy.tsx` mounts it): one card per
@@ -22,6 +23,8 @@ interface NewTermFormProps {
    *  `namespaceList` (via `buildAgentListHandles`) and passed down; a `Set`-based uniqueness
    *  search only works when it runs once over the whole list, not once per `NewTermForm` instance. */
   agentBase: string;
+  /** The taxonomy's name, numbered when another group shares it; names this group's trigger. */
+  rowName: string;
   /** Translator closure — see `Taxonomy()`'s own `t`. */
   t: Translate;
   useNewTermFormHook: TaxonomyScreenHooks["useNewTermFormHook"];
@@ -40,6 +43,7 @@ function NewTermForm(props: NewTermFormProps): JSX.Element {
       <button
         type="button"
         className="jini-btn-ghost jini-taxonomy-add-term-trigger"
+        aria-label={`${t("+ Add term")}: ${props.rowName}`}
         onClick={() => form.setOpen(true)}
         {...agentHandle({ handle: `${base}-open` }, {
           role: "button",
@@ -138,6 +142,12 @@ interface TaxonomyListContext {
   parts: TaxonomyScreenParts;
 }
 
+/** The list context plus the distinct names its rows' buttons use, by taxonomy and term id. */
+type NamedListContext = TaxonomyListContext & {
+  taxonomyNames: ReadonlyMap<string, string>;
+  termNames: ReadonlyMap<string, string>;
+};
+
 /** Build the shared list markup and allocate collision-free handles across every group and term.
  * This plain render helper has no hook access; handle allocation is linear in the rendered list.
  */
@@ -151,6 +161,11 @@ export function namespaceList({ taxonomies, ...context }: TaxonomyListContext & 
   const termHandles = buildAgentListHandles({ prefix: "taxonomy-term", ids: taxonomies.flatMap((group) => group.terms.map((term) => term.id)) }
   );
   let termHandleIndex = 0;
+  const named: NamedListContext = {
+    ...context,
+    taxonomyNames: distinctRowNames({ rows: taxonomies, id: group => group.taxonomy.id, name: group => group.taxonomy.name }),
+    termNames: distinctRowNames({ rows: taxonomies.flatMap(group => group.terms), id: term => term.id, name: term => term.name }),
+  };
 
   return (
     <div className="jini-settings-namespace-list">
@@ -166,7 +181,7 @@ export function namespaceList({ taxonomies, ...context }: TaxonomyListContext & 
             menuHandle={taxonomyMenuHandles[groupIndex]!}
             newTermFormBase={newTermFormBases[groupIndex]!}
             termHandles={groupTermHandles}
-            context={context}
+            context={named}
           />
         );
       })}
@@ -180,7 +195,7 @@ function TaxonomyGroup({ group, menuHandle, newTermFormBase, termHandles, contex
   menuHandle: string;
   newTermFormBase: string;
   termHandles: string[];
-  context: TaxonomyListContext;
+  context: NamedListContext;
 }): JSX.Element {
   const { deleteState, t } = context;
   const byId = new Map(group.terms.map((term) => [term.id, term]));
@@ -207,7 +222,7 @@ function TaxonomyGroup({ group, menuHandle, newTermFormBase, termHandles, contex
           {deleteState.deleteTermBlocked.state.message}
         </p>
       ) : null}
-      <NewTermForm taxonomy={group} onCreated={context.load} agentBase={newTermFormBase} t={t} useNewTermFormHook={context.parts.useNewTermFormHook} />
+      <NewTermForm taxonomy={group} rowName={context.taxonomyNames.get(group.taxonomy.id)!} onCreated={context.load} agentBase={newTermFormBase} t={t} useNewTermFormHook={context.parts.useNewTermFormHook} />
     </section>
   );
 }
@@ -216,17 +231,18 @@ function TaxonomyGroup({ group, menuHandle, newTermFormBase, termHandles, contex
 function TaxonomyGroupHeader({ group, menuHandle, context }: {
   group: AdminTaxonomyWithTerms;
   menuHandle: string;
-  context: TaxonomyListContext;
+  context: NamedListContext;
 }): JSX.Element {
   const { deleteState, menuPortalContainer, t } = context;
+  const rowName = context.taxonomyNames.get(group.taxonomy.id)!;
   return (
     <div className="jini-taxonomy-namespace-group-header">
       <h2>{group.taxonomy.name}</h2>
       <div className="jini-page-actions">
-      <button type="button" className="jini-btn-secondary" onClick={() => deleteState.copyHtmlEmbed({ taxonomy: group.taxonomy })}>{t("Copy HTML embed")}</button>
+      <button type="button" className="jini-btn-secondary" aria-label={`${t("Copy HTML embed")}: ${rowName}`} onClick={() => deleteState.copyHtmlEmbed({ taxonomy: group.taxonomy })}>{t("Copy HTML embed")}</button>
       <TaxonomyRowMenu useTaxonomyRowMenuHook={context.parts.useTaxonomyRowMenuHook}
         portalContainer={menuPortalContainer}
-        triggerLabel={t('Actions for taxonomy "{name}"').replace("{name}", () => group.taxonomy.name)}
+        triggerLabel={t('Actions for taxonomy "{name}"').replace("{name}", () => rowName)}
         agentHandle={menuHandle}
         items={[
           {
@@ -270,12 +286,13 @@ function TaxonomyTermRow({ group, term, byId, termHandle, context }: {
   term: AdminTerm;
   byId: Map<string, AdminTerm>;
   termHandle: string;
-  context: TaxonomyListContext;
+  context: NamedListContext;
 }): JSX.Element {
   const { selectedTermId, setSelectedTermId, deleteState, menuPortalContainer, t, parts } = context;
   const { StatusLabel } = parts;
   const { depth, parentName } = termRowPlacement({ group, term, byId });
   const isSelected = selectedTermId === term.id;
+  const rowName = context.termNames.get(term.id)!;
   return (
     <li
       // Each row supports Enter/Space; aria-current exposes selection without a composite widget.
@@ -283,7 +300,7 @@ function TaxonomyTermRow({ group, term, byId, termHandle, context }: {
       className={`jini-settings-row${isSelected ? " is-selected" : ""}`}
       style={depth > 0 ? { marginLeft: `${depth * 1.1}rem` } : undefined}
       // Exclude the adjacent status text from the row's accessible name.
-      aria-label={parentName ? `${term.name}, subcategory of ${parentName}` : term.name}
+      aria-label={parentName ? `${rowName}, subcategory of ${parentName}` : rowName}
       onClick={() => setSelectedTermId(term.id)}
       onKeyDown={(e) => selectOnActivationKey({ event: e, select: () => setSelectedTermId(term.id) })}
       tabIndex={0}
@@ -305,7 +322,7 @@ function TaxonomyTermRow({ group, term, byId, termHandle, context }: {
       <span onClick={(e) => e.stopPropagation()}>
         <TaxonomyRowMenu useTaxonomyRowMenuHook={parts.useTaxonomyRowMenuHook}
           portalContainer={menuPortalContainer}
-          triggerLabel={t('Actions for term "{name}"').replace("{name}", () => term.name)}
+          triggerLabel={t('Actions for term "{name}"').replace("{name}", () => rowName)}
           agentHandle={`${termHandle}-menu`}
           items={[
             {

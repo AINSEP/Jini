@@ -138,13 +138,13 @@ it("validates new taxonomies and associates a new term with the parent selected 
 
   const formats = group("Formats");
   expect(formats.getByText("No terms yet.")).toBeVisible();
-  await user.click(formats.getByRole("button", { name: "+ Add term" }));
+  await user.click(formats.getByRole("button", { name: "+ Add term: Formats" }));
   expect(formats.queryByRole("combobox", { name: "Parent term" })).toBeNull();
   await user.click(formats.getByRole("button", { name: "Cancel" }));
   expect(formats.queryByRole("textbox")).toBeNull();
 
   const topics = group("Topics");
-  await user.click(topics.getByRole("button", { name: "+ Add term" }));
+  await user.click(topics.getByRole("button", { name: "+ Add term: Topics" }));
   await user.click(topics.getByRole("button", { name: "Add term" }));
   expect(await topics.findByRole("alert")).toHaveTextContent("Name is required.");
   await user.type(topics.getByRole("textbox", { name: "New term in Topics" }), "  Sparrows  ");
@@ -163,7 +163,7 @@ it("keeps row menus independent of selection and scopes a blocked Trash response
   render(<Taxonomy {...h.props} />);
   await screen.findByRole("heading", { name: "Topics" });
   const topics = group("Topics");
-  await user.click(topics.getByRole("button", { name: "Copy HTML embed" }));
+  await user.click(topics.getByRole("button", { name: "Copy HTML embed: Topics" }));
   expect(h.writeText.mock.calls).toEqual([[`<div data-embed-config='{"type":"taxonomy","id":"Topics","mode":"html"}'></div>`]]);
   expect(await screen.findByText("Copied!")).toHaveAttribute("role", "status");
   const nature = topics.getByRole("button", { name: "Nature" });

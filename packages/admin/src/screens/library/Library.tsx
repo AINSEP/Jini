@@ -21,6 +21,7 @@ import {
 
 import { formatTimestamp } from '@jini-ai/core/text';
 import { VIEWER_TIME_ZONE } from "../../shell/lib/viewer-time-zone.js";
+import { distinctRowNames } from "../../core/distinct-row-names.js";
 /**
  * @file The Library screen (`/admin/library`) — markup only; state lives in
  * `hooks/use-library.hooks.ts`. Private documents for this site that the assistant can read
@@ -224,6 +225,7 @@ export function DocumentsTab({ controller }: { controller: LibraryController }) 
   const { t, documents, listError, userNames, trashingId, reload } = controller;
   if (listError) return <LoadFailure message={t("Couldn't load documents.")} detail={listError} onRetry={reload} t={t} className="jini-notice jini-notice-error" />;
   if (!documents) return <div className="jini-notice">{t("Loading documents…")}</div>;
+  const rowNames = distinctRowNames({ rows: documents, id: item => item.id, name: item => documentName(item) });
   return (
     <section className="jini-library-documents" aria-label={t("Documents")}>
       <DataTable
@@ -243,6 +245,7 @@ export function DocumentsTab({ controller }: { controller: LibraryController }) 
                 <button
                   type="button"
                   className="jini-link-button jini-library-name-button"
+                  aria-label={rowNames.get(item.id)}
                   onClick={() => controller.openPreview(item)}
                   {...agentHandle({ handle: `library-doc-${index + 1}-preview` }, { role: "button", label: "Preview this document" })}
                 >
@@ -266,7 +269,7 @@ export function DocumentsTab({ controller }: { controller: LibraryController }) 
                 <span className="jini-muted-cell">{t("Moving…")}</span>
               ) : (
                 <RowMenu
-                  triggerLabel={t('Actions for "{title}"').replace("{title}", () => documentName(item))}
+                  triggerLabel={t('Actions for "{title}"').replace("{title}", () => rowNames.get(item.id)!)}
                   agentHandle={`library-doc-${index + 1}-menu`}
                   items={documentMenuItems({ item, controller })}
                 />

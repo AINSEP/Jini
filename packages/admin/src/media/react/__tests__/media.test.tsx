@@ -136,9 +136,9 @@ describe('media React slice', () => {
     );
     fireEvent.click(screen.getByRole('button', { name: 'Pick image' }));
     await screen.findByRole('dialog', { name: 'Choose media' });
-    await screen.findByRole('button', { name: 'Choose' });
+    await screen.findByRole('button', { name: 'Choose "photo.png"' });
     expect(screen.queryByRole('heading', { name: 'clip.webm' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Choose' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Choose "photo.png"' }));
     await waitFor(() =>
       expect(selected).toHaveBeenCalledWith(expect.objectContaining({ title: 'photo.png' })),
     );
