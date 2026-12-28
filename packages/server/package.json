@@ -118,7 +118,7 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.tests.json && tsc -p tsconfig.json",
-    "typecheck": "node ../../scripts/run-checks.mjs \"tsc -p tsconfig.tests.json ::: tsc -p tsconfig.json --noEmit\"",
+    "typecheck": "node ../../scripts/run-checks.mjs \"tsrs -p tsconfig.tests.json ::: tsrs -p tsconfig.json --noEmit\"",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage"
   },

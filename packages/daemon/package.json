@@ -298,7 +298,7 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "typecheck": "tsrs -p tsconfig.json --noEmit",
     "test": "vitest run",
     "test:live:claude-bash": "vitest run --config vitest.claude-bash.live.config.ts",
     "test:coverage": "vitest run --coverage",

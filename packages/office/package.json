@@ -639,7 +639,7 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json && cat styles/chrome.css src/slides/styles.css > dist/slides/styles.css",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "typecheck": "tsrs -p tsconfig.json --noEmit",
     "test": "vitest run",
     "test:pdf": "corepack pnpm run build && node --test fixtures/pdf/pdf.test.mjs"
   },

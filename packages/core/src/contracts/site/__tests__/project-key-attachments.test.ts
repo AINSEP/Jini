@@ -11,7 +11,7 @@ test("ProjectKeyTransaction preserves the caller's generic result", () => {
 test("attach takes the immutable site id, key id and display name", () => {
   expectTypeOf<Parameters<KeyAttachments["attach"]>>().toEqualTypeOf<[
     required: { siteId: string; keyId: string; siteName: string },
-    optional?: Record<string, never>,
+    optional?: Record<string, never> | undefined,
   ]>();
 });
 

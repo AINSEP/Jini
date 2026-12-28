@@ -9,7 +9,7 @@
     "smoke": "node scripts/smoke.ts",
     "gaps": "node scripts/check-gaps.ts",
     "test": "node --test 'src/**/*.test.ts'",
-    "typecheck": "tsc -p tsconfig.json --noEmit"
+    "typecheck": "tsrs -p tsconfig.json --noEmit"
   },
   "dependencies": {
     "@jini-ai/cms": "workspace:*",

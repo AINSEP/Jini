@@ -91,7 +91,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.json && cp src/react/appearance.css dist/react/appearance.css && cp src/shell.css dist/shell.css",
     "test": "vitest run",
-    "typecheck": "tsc -p tsconfig.json --noEmit"
+    "typecheck": "tsrs -p tsconfig.json --noEmit"
   },
   "dependencies": {
     "@jini-ai/core": "workspace:^",
