@@ -24,6 +24,21 @@ describe('SMS delivery', () => {
     expect(send).not.toHaveBeenCalled();
   });
 
+  it('leaves transport untouched when suppression lookup fails or is cancelled', async () => {
+    const { deliver, isSuppressed, send } = setup();
+    const reason = new Error('lookup unavailable');
+    isSuppressed.mockRejectedValueOnce(reason);
+    await expect(deliver(message, signal)).rejects.toBe(reason);
+
+    const controller = new AbortController();
+    isSuppressed.mockImplementationOnce(async () => {
+      controller.abort(reason);
+      return false;
+    });
+    await expect(deliver(message, controller.signal)).rejects.toBe(reason);
+    expect(send).not.toHaveBeenCalled();
+  });
+
   it('classifies a transport exception as ambiguous acceptance', async () => {
     const { deliver, send } = setup();
     send.mockRejectedValueOnce(new Error('disconnected'));

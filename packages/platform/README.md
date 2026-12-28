@@ -342,6 +342,16 @@ have been removed.
   decodable 8-bit truecolor PNG `Buffer` of one solid color (dependency-free, `node:zlib` only). Hosts use it for
   deterministic typed-image fixtures; it validates dimensions and channels and throws with the exact field named.
 
+### SMS delivery
+
+Use `createSmsDelivery({ isSuppressed, send })` with the host's suppression
+store and the provider plugin's `send` adapter. Pass the trusted workspace
+identifier, recipient in international format, message text, and the caller's
+stable idempotency key. The policy checks suppression against the same number
+it passes to the plugin. The plugin maps provider responses and uses the
+idempotency key when its transport supports one. Treat `unknown` as an ambiguous
+acceptance that needs reconciliation before a retry.
+
 ### Confined native programs
 
 Use `runProgram` from `@jini-ai/platform/process` to run an absolute executable with literal arguments and an empty PATH. It bounds stdout and runtime, retains the last 8 KiB of stderr on failure after launch, and signals the whole process group on POSIX.
