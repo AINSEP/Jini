@@ -1,0 +1,15 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "search-visibility",
+  "version": "0.1.0",
+  "description": "Validate site knowledge and analyze search visibility evidence.",
+  "license": "Apache-2.0",
+  "extensions": {
+    "jini": {
+      "displayName": "Search Visibility",
+      "provides": [
+        "search-visibility"
+      ]
+    }
+  }
+}

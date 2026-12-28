@@ -1,0 +1,113 @@
+{
+  "schemaVersion": 1,
+  "tools": [
+    {
+      "name": "validate_entity_graph",
+      "purpose": "Check the entities and relationships that describe a site.",
+      "description": "Validate a version 1 site entity graph and return the graph with valid references and canonical HTTP(S) URLs. Takes graph. No external requests.",
+      "effect": "read",
+      "module": "entity-graph.mjs",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "graph": {
+            "type": "object",
+            "properties": {
+              "version": {
+                "const": 1
+              },
+              "entities": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "kind": {
+                      "enum": [
+                        "brand",
+                        "product",
+                        "documentation",
+                        "feature"
+                      ]
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 240
+                    },
+                    "description": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 4000
+                    },
+                    "canonicalUrl": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 2048
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "kind",
+                    "name",
+                    "canonicalUrl"
+                  ],
+                  "additionalProperties": false
+                },
+                "maxItems": 1000,
+                "minItems": 1
+              },
+              "relationships": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "from": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "kind": {
+                      "enum": [
+                        "owns",
+                        "documents",
+                        "includes",
+                        "relates_to"
+                      ]
+                    },
+                    "to": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    }
+                  },
+                  "required": [
+                    "from",
+                    "kind",
+                    "to"
+                  ],
+                  "additionalProperties": false
+                },
+                "maxItems": 4000
+              }
+            },
+            "required": [
+              "version",
+              "entities",
+              "relationships"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "graph"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ]
+}
