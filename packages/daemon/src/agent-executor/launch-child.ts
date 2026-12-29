@@ -10,6 +10,7 @@ import type { ProcessSpawnPort } from '../ports/process.js';
 import type { CreateAgentExecutorOptions, FailBeforeSpawn, McpBridgeDelivery, SpawnAgentChildProcessResult } from './contracts.js';
 import type { ExecutorScope, NoOptions, StagedLaunch } from './launch.js';
 import { armHandoffWatcher } from './handoff.js';
+import { prepareNativeDeleteProcess } from './native-delete-process.js';
 import { dispatchPrompt, wireRunInput } from './launch-dispatch.js';
 import { privateBridgeConfigPath } from './launch-mcp.js';
 import { measureChildSpawn } from './startup-timing.js';
@@ -147,8 +148,8 @@ export async function handoffLaunch({ scope, staged }: { scope: ExecutorScope; s
   // Kept a synchronous call (no `await`) on purpose — see `spawnAgentChildProcess`'s own doc for
   // the microtask-timing race this avoids. The error branch's own cleanup/failBeforeSpawn calls are
   // async, which is fine: no child exists yet on that path, so nothing is racing a listener.
-  const spawn = (command: CommandInvocation) => measureChildSpawn({ trace: scope.startupTrace,
-    spawn: () => spawnAgentChildProcess({ input: { cwd: input.cwd, childEnv, invocation: command }, deps: { spawn: scope.runtime.spawn, processSupervisor: scope.options.processSupervisor } }),
+  const spawn = (command: CommandInvocation, env = childEnv) => measureChildSpawn({ trace: scope.startupTrace,
+    spawn: () => spawnAgentChildProcess({ input: { cwd: input.cwd, childEnv: env, invocation: command }, deps: { spawn: scope.runtime.spawn, processSupervisor: scope.options.processSupervisor } }),
   });
   // A live session can take ownership of the staged home during acquire.
   const scratchSession = staged.prepared.resources.preparedRunHome?.sessionPersistence === 'scratch';
@@ -161,11 +162,11 @@ export async function handoffLaunch({ scope, staged }: { scope: ExecutorScope; s
   let warm;
   if (scope.warm) {
     try {
-      warm = await acquireLiveTurn({ scope, staged, spawn: live => {
+      warm = await acquireLiveTurn({ scope, staged, spawn: (live, env = childEnv) => {
         // A live launch carries the CLI's own arguments, which its session reads. A Windows shim
         // is wrapped only here, at spawn.
         const result = spawn(live.windowsVerbatimArguments ? live
-          : scope.createCommandInvocation({ command: live.command, args: live.args, env: childEnv }));
+          : scope.createCommandInvocation({ command: live.command, args: live.args, env }), env);
         if (result.kind === 'error') throw result.error;
         return { child: result.child, ready: waitForSpawnOrError(result.child) };
       } });
@@ -181,7 +182,7 @@ export async function handoffLaunch({ scope, staged }: { scope: ExecutorScope; s
     await stopUndispatchedTurn({ scope, turn: warm?.turn });
     return failWarmLaunch({ scope, staged, error });
   }
-  return dispatchChild({ scope, staged, warm, spawn, scratchSession });
+  return dispatchWithNativeDeleteProcess({ scope, staged, warm, spawn, scratchSession });
 }
 
 async function stopUndispatchedTurn({ scope, turn }: { scope: ExecutorScope; turn: LiveTurn | undefined }) {
@@ -288,6 +289,18 @@ function dispatchStagedPrompt({ scope, staged, child, turn, stdinHandle }: {
   return dispatchPrompt({ live: turn?.rpc, scope, streamFormat: turn?.rpc?.format ?? streamFormat, input,
     def: withLivePromptInput(def, turn), child, modelCatalog, cleanupStagedFiles, releaseStagedResources,
     mcpBridge, overlayDelivery, imageDelivery, stdinHandle, liveTurn: turn, personalServers: staged.personalServers });
+}
+
+/** A standalone hook stages before spawning, while dispatch still owns the synchronous spawn boundary. */
+async function dispatchWithNativeDeleteProcess({ spawn, ...launch }: Omit<Parameters<typeof dispatchChild>[0], 'spawn'> & {
+  spawn: (command: CommandInvocation, env?: NodeJS.ProcessEnv) => SpawnAgentChildProcessResult;
+}) {
+  const standalone = launch.warm ? undefined : await prepareNativeDeleteProcess(launch);
+  return dispatchChild({ ...launch, spawn: command => {
+    const result = spawn(command, standalone?.env);
+    standalone?.watch(result);
+    return result;
+  } });
 }
 
 async function dispatchChild({ scope, staged, warm, spawn, scratchSession }: {

@@ -14,9 +14,9 @@ export function watchLaunch(spawn: Spawn) {
   let stderr = '';
   let release = () => {};
   return {
-    spawn: ((invocation) => {
+    spawn: ((invocation, env) => {
       stderr = '';
-      const spawned = spawn(invocation);
+      const spawned = spawn(invocation, env);
       const keep = (chunk: Buffer | string) => { if (stderr.length < STDERR_LIMIT) stderr += String(chunk); };
       spawned.child.stderr?.on('data', keep);
       release = () => { spawned.child.stderr?.off('data', keep); };

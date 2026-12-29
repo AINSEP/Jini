@@ -7,7 +7,7 @@ import { defaultReadMcpJsonFile, JINI_MCP_SERVER_KEY } from '../../mcp-json-file
 import { LiveChatLaunchError } from '../errors.js';
 import { chatPeerIdentity } from '../identity.js';
 import { policyDigest } from '../policy-digest.js';
-import type { Frame, LiveChatAdapter, LiveLaunch, LiveSessionPorts, LiveWirePorts } from '../session.js';
+import type { Frame, LiveChatAdapter, LiveChatWire, LiveLaunch, LiveSessionPorts, LiveWirePorts } from '../session.js';
 
 type StreamLaunchInput = Parameters<LiveChatAdapter['launch']>[0] & { refuse: (cause: string) => void };
 
@@ -53,6 +53,10 @@ function runHomeLiveLaunch({ scope, staged, chat, refuse }: StreamLaunchInput): 
     invocation: { ...invocation, args: warm.args }, servers: {}, createSession: liveChatWire.createSession, setOwner: warm.setOwner };
 }
 
+function liveDeletePolicy(scope: ExecutorScope, wire: LiveChatWire) {
+  return Boolean(wire.nativeDeleteApproval && scope.options.nativeDeleteApproval);
+}
+
 /** Compare the actual command and policy, replacing only daemon-owned ephemeral paths.
  * Credentials stay out of both the registry and argv. */
 async function streamLiveLaunch({ scope, staged, chat, refuse }: StreamLaunchInput): Promise<LiveLaunch | undefined> {
@@ -74,7 +78,8 @@ async function streamLiveLaunch({ scope, staged, chat, refuse }: StreamLaunchInp
   // Bind the isolation mode even when a partial adapter has identical argv in both modes.
   const config = JSON.stringify([input.cliIsolation, cli.command, warm.comparable, childEnv, input.cwd, input.nativeCapabilities,
     input.model, input.reasoning, input.extraAllowedDirs, input.readOnlyExtraDirs, input.permissionMode,
-    input.filesystemAccess, input.subagentStartContext, overlay.systemPromptOverlay, Boolean(bridge), personal]);
+    input.filesystemAccess, input.subagentStartContext, overlay.systemPromptOverlay, Boolean(bridge), personal,
+    liveDeletePolicy(scope, wire)]);
   const paths = [input.filesystemTempDir, input.filesystemRuntimeTempBase, path];
   return { key, name, config: policyDigest({ config, paths }), invocation: { command: cli.command, args: warm.args }, servers, setOwner: warm.setOwner, createSession: wire.createSession };
 }

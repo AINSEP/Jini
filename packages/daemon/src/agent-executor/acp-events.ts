@@ -72,6 +72,7 @@ function acpRepairOptions({ ctx, state }: { ctx: WireAcpLifecycleContext; state:
     ...(ctx.shouldWarnUnsupportedModel ? { shouldWarnUnsupportedModel: ctx.shouldWarnUnsupportedModel } : {}),
     ...(ctx.shouldWarnMcpServer ? { shouldWarnMcpServer: ctx.shouldWarnMcpServer } : {}),
     ...(ctx.effort ? { effort: ctx.effort } : {}),
+    ...(ctx.live?.onPromptReady ? { onPromptReady: ctx.live.onPromptReady } : {}),
     beforeRelease: () => recordDescendants({ ctx, state }) };
 }
 
