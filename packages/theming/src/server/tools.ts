@@ -155,7 +155,13 @@ function removeThemeTool(appearance: AppearanceService): ToolDefinition {
   };
 }
 
-/** Ready for registry.register. The executor asks before the removal handler runs. */
+/**
+ * The original registration boundary:
+ * Ready for registry.register. Set and import write only install-local appearance state
+ * under the same host policy. Removing a theme is an owner action, not a tool.
+ *
+ * The removal tool keeps that decision with the owner through the executor's delete approval.
+ */
 export function createAppearanceToolRegistrations({ appearance, policy }: {
   appearance: AppearanceService; policy: ToolPolicy;
 }): ToolRegistration[] {
