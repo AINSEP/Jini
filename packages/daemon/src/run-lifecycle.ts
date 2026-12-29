@@ -169,12 +169,18 @@ export interface RunLifecycle {
   onCancelRequested(args: { readonly runId: string; readonly listener: (request: RunCancelRequest) => void }): Unsubscribe;
   /** Appends a driver-observed event and fans it out to live subscribers. Throws if `runId` is unknown or already terminal. */
   emit(args: { readonly runId: string; readonly input: DriverEmittableInput }): Promise<RunProtocolEvent>;
-  /**
-   * Resolves once every emit already called for `runId` has been logged or refused. The wait is bounded
-   * by the media put timeout or its default when no store is configured.
+  /* Original contract before ordinary asynchronous appends shared the queue.
+   *
+   * Resolves once every emit already called for `runId` has been logged or refused. Only a lifecycle
+   * that prepares event data before logging it (the tool-result media offload) can have emits
+   * waiting; it bounds the wait by its put timeout, and every other lifecycle resolves at once.
    * A driver that decides from the logged events what is still missing (which tool calls never got
    * a result) calls it first, so a result still saving its screenshot is not counted as missing.
    * Optional so that other `RunLifecycle` implementations and wrappers stay valid.
+   */
+  /**
+   * Waits for accepted events up to the media put timeout or its default. Drivers call this
+   * before checking for missing results so an in-flight append is counted once it commits.
    */
   settleEmits?(args: { readonly runId: string }): Promise<void>;
   /**
@@ -306,8 +312,10 @@ function createStopRecorder({ queue, appendEvent, reportInternalError }: {
   };
 }
 
-/** The emit-time media offload and its per-run queue, when the host configured a store; the queue alone
- * for exact stderr holds and ordinary async writes, which also need ordered commits before end. */
+/* Original queue selection before ordinary writes could race the terminal event.
+ * The emit-time media offload and its per-run queue, when the host configured a store; the queue alone
+ * for exact stderr holds, which depend on the order of committed appends; nothing otherwise. */
+/** Every run needs ordered commits before end. Only media preparation needs a store. */
 function emitPreparation({ input, reportInternalError }: { readonly input: CreateRunLifecycleInput; readonly reportInternalError: (context: RunLifecycleInternalErrorContext) => void }): { prepared: PreparedEmitDeps } {
   const options = input.toolResultMedia;
   // Stop-request recording also needs the queue so an immediate driver exit still writes end last.
