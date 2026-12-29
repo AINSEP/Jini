@@ -17,6 +17,7 @@ function fixture(run: (root: string, put: (file: string, text: string) => void) 
 }
 
 describe('review lg: shared Node adapters', () => {
+  // Parses declarations with the TypeScript compiler: 1.4 s alone, 3 to 5 s with coverage on.
   it('HW5 sees installed public declarations, aliases, barrels and wildcard entries, never private or checkout exports', () => {
     fixture((root, put) => {
       const dir = 'node_modules/@jini-ai/fixture/';
@@ -30,7 +31,7 @@ describe('review lg: shared Node adapters', () => {
       put('packages/fixture/src/index.ts', 'export function unpublished() {}');
       expect([...installedPublicFunctions({ root, compiler: ts })].sort()).toEqual(['publicAlias', 'publicArrow', 'publicTool']);
     });
-  });
+  }, 30_000);
 
   // Parses declarations with the TypeScript compiler: 0.9 s alone, 5.2 s with coverage on.
   it('HW5 fails closed on missing inventory, empty public exports and malformed declarations', () => {
