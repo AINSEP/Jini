@@ -79,9 +79,19 @@ function runSql(context: ReadContext, where: string, active: boolean): string {
     FROM runs r ${timing.join} WHERE ${where} ORDER BY ${RUN_SAMPLE_ORDER} LIMIT ?`;
 }
 
+// These runtime counters report uncached prompt tokens and the two cache counters separately.
+// Other providers report inclusive input. Keep the vendor counters on disk for existing consumers.
+const SEPARATE_CACHE_INPUT = new Set(['anthropic', 'claude', 'codebuddy', 'opencode', 'opencode-acp', 'pi']);
+
+function totalInput(row: SqliteTraceRow): number | null {
+  const input = numberOf(row.input_tokens);
+  if (input === null || !SEPARATE_CACHE_INPUT.has(String(row.agent_id))) return input;
+  return input + (numberOf(row.cache_read_tokens) ?? 0) + (numberOf(row.cache_write_tokens) ?? 0);
+}
+
 function usageOf(row: SqliteTraceRow): AiTokenUsage | null {
   const usage = {
-    inputTokens: numberOf(row.input_tokens), outputTokens: numberOf(row.output_tokens),
+    inputTokens: totalInput(row), outputTokens: numberOf(row.output_tokens),
     cacheReadTokens: numberOf(row.cache_read_tokens), cacheWriteTokens: numberOf(row.cache_write_tokens),
     reasoningTokens: numberOf(row.reasoning_tokens),
   };
