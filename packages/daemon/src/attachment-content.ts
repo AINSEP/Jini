@@ -1,4 +1,5 @@
 import { Buffer } from 'node:buffer';
+import { decodeAvif } from './adapters/avif-sharp.js';
 
 export interface MessageAttachmentImage {
   readonly mimeType: string;
@@ -17,17 +18,6 @@ export interface MessageAttachmentReader {
 /** MIME types a runtime with image access receives as native image input; any other type is a file. */
 const AVIF_MIME_TYPE = 'image/avif';
 const NATIVE_IMAGE_MIME_TYPES: ReadonlySet<string> = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
-
-/** Bounds the decoder and output. A 1536px square RGBA image fits the 10 MiB image budget. */
-async function decodeAvif({ bytes }: { bytes: Uint8Array }): Promise<Uint8Array> {
-  const { default: sharp } = await import('sharp');
-  return sharp(bytes, { limitInputPixels: 32_000_000 })
-    .timeout({ seconds: 5 })
-    .autoOrient()
-    .resize({ width: 1536, height: 1536, fit: 'inside', withoutEnlargement: true })
-    .png()
-    .toBuffer();
-}
 
 export function isNativeMessageImage({ mimeType }: { mimeType: string }, _optional = {}): boolean {
   // AVIF is admitted for a full read because it is normalized to PNG before delivery.
