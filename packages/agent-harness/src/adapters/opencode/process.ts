@@ -1,6 +1,5 @@
-import { spawn, type ChildProcess } from 'node:child_process';
+import type { ChildProcessByStdio } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { once } from 'node:events';
 import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -8,7 +7,9 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
+import type { Readable, Writable } from 'node:stream';
 import { createOpencodeClient } from '@opencode-ai/sdk/v2';
+import { launchChild } from '@jini-ai/platform/process';
 import { scrubValue } from '../../stream-redaction.js';
 
 function unpackedPath(path: string) {
@@ -72,30 +73,7 @@ export function bundledOpenCode() {
   throw new Error('No executable OpenCode platform package is available for this host. Set openCodeBinaryPath to the unpacked executable.');
 }
 
-function sendSignal(child: ChildProcess, signal: NodeJS.Signals) {
-  if (!child.pid) return;
-  try {
-    if (process.platform === 'win32') child.kill(signal);
-    else process.kill(-child.pid, signal);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error;
-  }
-}
-
-async function stopProcess(child: ChildProcess) {
-  if (child.exitCode !== null || child.signalCode !== null || !child.pid) return;
-  const stopped = once(child, 'exit', { signal: AbortSignal.timeout(3_000) });
-  sendSignal(child, 'SIGTERM');
-  try { await stopped; }
-  catch (error) {
-    if (!(error instanceof Error) || error.name !== 'AbortError') throw error;
-    const killed = once(child, 'exit', { signal: AbortSignal.timeout(3_000) });
-    sendSignal(child, 'SIGKILL');
-    await killed;
-  }
-}
-
-function readiness(child: ReturnType<typeof spawn>, diagnostics: () => string) {
+function readiness(child: ChildProcessByStdio<Writable, Readable, Readable>, diagnostics: () => string) {
   return new Promise<string>((resolve, reject) => {
     if (!child.stdout) return reject(new Error('OpenCode did not provide a readiness stream.'));
     const lines = createInterface({ input: child.stdout });
@@ -134,8 +112,9 @@ export async function startOpenCode(options: OpenCodeProcessOptions) {
   const env = Object.fromEntries(Object.entries(options.env).filter(
     ([name, value]) => !name.startsWith('OPENCODE_') && !name.includes(options.apiKey) && !value?.includes(options.apiKey),
   ));
-  const child = spawn(binary, ['serve', '--hostname', '127.0.0.1', '--port', '0'], {
-    cwd: options.cwd, stdio: ['pipe', 'pipe', 'pipe'], detached: process.platform !== 'win32', windowsHide: true,
+  const launched = launchChild({
+    command: binary, args: ['serve', '--hostname', '127.0.0.1', '--port', '0'],
+    cwd: options.cwd, stdio: ['pipe', 'pipe', 'pipe'],
     env: {
       ...env,
       XDG_CONFIG_HOME: join(options.home, 'config'), XDG_DATA_HOME: join(options.home, 'data'),
@@ -145,12 +124,14 @@ export async function startOpenCode(options: OpenCodeProcessOptions) {
       OPENCODE_DISABLE_AUTOUPDATE: 'true', OPENCODE_DISABLE_DEFAULT_PLUGINS: 'true', OPENCODE_DISABLE_MODELS_FETCH: 'true',
       OPENCODE_DISABLE_PROJECT_CONFIG: 'true',
     },
-  });
+  }, { wrapper: 'sibling' });
+  const child = launched.child as ChildProcessByStdio<Writable, Readable, Readable>;
+  const stop = async () => {
+    await launched.stop({ graceMs: 3_000 });
+    await launched.exited;
+  };
   let stderr = '';
   child.stderr.on('data', chunk => { stderr = (stderr + String(chunk)).slice(-4096); });
-  const killOnExit = () => sendSignal(child, 'SIGKILL');
-  process.once('exit', killOnExit);
-  child.once('exit', () => process.off('exit', killOnExit));
   try {
     const baseUrl = await readiness(child, () => scrubValue(stderr, options.apiKey));
     const client = createOpencodeClient({
@@ -158,10 +139,9 @@ export async function startOpenCode(options: OpenCodeProcessOptions) {
       headers: { Authorization: `Basic ${Buffer.from(`opencode:${secret}`).toString('base64')}` },
     });
     child.stdout.resume();
-    return { client, stop: () => stopProcess(child), alive: () => child.exitCode === null && child.signalCode === null };
+    return { client, stop, alive: () => child.exitCode === null && child.signalCode === null };
   } catch (error) {
-    process.off('exit', killOnExit);
-    await stopProcess(child);
+    await stop();
     throw error;
   }
 }
