@@ -13,8 +13,10 @@ import type { ToolResultEvent, ToolUseEvent } from './events.js';
 import type { ToolResultMediaBlock } from "@jini-ai/core/contracts/site/chat-core";
 
 
-/** The tool-call lifecycle used by renderers, based on the AG-UI / CopilotKit / LangGraph
- * render props with an unknown state for unconfirmed calls. */
+/**
+ * The four-state tool-call lifecycle agreed across AG-UI / CopilotKit / LangGraph render props.
+ * Chat renderers also receive an unknown state when a successful run leaves a call unconfirmed.
+ */
 export type ToolStatus = 'inProgress' | 'executing' | 'complete' | 'error' | 'unknown';
 
 /** The render-prop payload a tool-call UI needs, independent of any framework. */
