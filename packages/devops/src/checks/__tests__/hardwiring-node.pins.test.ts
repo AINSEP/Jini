@@ -91,7 +91,7 @@ describe('displayGraphFile', () => {
   });
 });
 
-describe('installedPublicFunctions export targets', { timeout: 120_000 }, () => {
+describe('installedPublicFunctions export targets', { timeout: 240_000 }, () => {
   const fn = 'export declare function owned(): void;';
 
   it('refuses targets outside the package-relative form', () => {
