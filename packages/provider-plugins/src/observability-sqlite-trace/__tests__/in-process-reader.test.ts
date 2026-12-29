@@ -112,7 +112,11 @@ it('expires rows more than 30 days old even when recording is off', async () => 
     expect((await trace.timings.readErrorGroups({ since: 0 })).rows).toHaveLength(1);
     clock.mockReturnValue(now - 29 * day);
     trace.port.reportError({ error: new Error('recent'), context: { operation: 'recent' } });
-    expect((await trace.timings.readErrorGroups({ since: 0 })).rows).toMatchObject([{ count: 2, message: 'recent' }]);
+    // Separate messages are separate groups even when both throws share a source location.
+    const groups = (await trace.timings.readErrorGroups({ since: 0 })).rows;
+    expect(groups.map(({ count, message }) => ({ count, message }))).toEqual([
+      { count: 1, message: 'recent' }, { count: 1, message: 'old' },
+    ]);
     trace.settings.set({ enabled: false });
     await trace.dispose();
     clock.mockRestore();
