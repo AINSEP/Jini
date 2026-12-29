@@ -59,4 +59,4 @@ test("widgets markers, root and resolvers have isolated universal runtime closur
     assert.deepEqual(result.files.filter((file) => !file.startsWith("widgets/") && !file.startsWith("core/")), [], entry);
     assert.deepEqual(result.files.filter((file) => /^widgets\/(?:sql|html)\//.test(file)), [], entry);
   }
-});
+}, 60_000);

@@ -6,9 +6,9 @@
 import type { ChildProcess } from 'node:child_process';
 import type { ExecutorScope, StagedLaunch } from '../launch.js';
 import { duringApprovalWait, personalToolBinding } from './personal-tools.js';
-import type { LiveBinding, LiveLaunch } from './session.js';
+import type { LiveBinding, LiveLaunch, LiveSession } from './session.js';
 
-export type Spawn = (invocation: StagedLaunch['invocation']) => { child: ChildProcess; ready: Promise<void> };
+export type Spawn = (invocation: StagedLaunch['invocation'], env?: NodeJS.ProcessEnv) => { child: ChildProcess; ready: Promise<void> };
 
 /** Resolves when the cancel listener fires. The listener is removed by `unsubscribe`. */
 export function cancellation(scope: ExecutorScope, runId: string) {
@@ -50,4 +50,9 @@ export function sessionBinding({ scope, input, launch, staged }: {
   return { input, launch, staged: { closeToolConnection: endpoint?.cleanup, ...(personalTools ? { personalTools } : {}),
     ...(nativeDeleteApproval ? { nativeDeleteApproval } : {}),
     ...(home ? { home: { path: home.path, retain } } : {}) } };
+}
+
+/** Apply a live session's own environment only to the child it starts. */
+export async function liveEnvironment(session: LiveSession, staged: StagedLaunch, binding: LiveBinding) {
+  return session.prepareEnvironment?.({ env: staged.childEnv, staged: binding.staged });
 }

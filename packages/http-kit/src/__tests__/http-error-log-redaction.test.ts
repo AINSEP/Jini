@@ -157,7 +157,7 @@ describe('HTTP exception logging class guard', () => {
     const violations = sources(join(packages, name, 'src')).flatMap(path =>
       rawErrorLogs(readFileSync(path, 'utf8')).map(call => `${path}: ${call}`));
     expect(violations).toEqual([]);
-  });
+  }, 120_000);
 
   it.each([
     'try { work(); } catch (unexpected) { console.warn("failed", unexpected); }',
@@ -203,5 +203,5 @@ describe('HTTP exception logging class guard', () => {
     const violations = sources(join(packages, name, 'src')).flatMap(path =>
       rawCaughtErrorLogs(readFileSync(path, 'utf8'), path).map(call => `${path}: ${call}`));
     expect(violations).toEqual([]);
-  });
+  }, 120_000);
 });

@@ -234,6 +234,21 @@ for (const dialect of embeddedDialects()) describe(`SqlSearchIndexStore [${diale
     assert.equal(await store.indexState.get({ target: TARGET, key: key("p/1") }), null);
     assert.equal(await store.indexState.getWatermark({ target: TARGET, collection: "post" }), null);
   });
+
+  test.skipIf(dialect.name !== "pglite")("keeps a timed-out case from writing into its successor", async () => {
+    const before = make();
+    const write = Promise.withResolvers<void>();
+    const started = before.kernel.run(async (db) => {
+      await write.promise;
+      await sql`INSERT INTO ${sql.table(TABLES.watermarks)} (site_id, provider_id, generation, collection, cursor, done)
+        VALUES (${TARGET.siteId}, ${TARGET.providerId}, ${TARGET.generation}, ${"post"}, ${"old"}, ${0})`.execute(db);
+    });
+    const after = make();
+    write.resolve();
+    await started;
+    assert.equal(await after.indexState.getWatermark({ target: TARGET, collection: "post" }), null);
+    await assert.rejects(before.indexState.put({ row: row() }), /database fixture has been replaced/);
+  });
 });
 
 test("put reports a write that the driver counted as no row (missing affected-row count) as not written", async () => {

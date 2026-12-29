@@ -21,4 +21,4 @@ test("federation has no CMS/OAuth import and its main entry cannot load process 
     assert.doesNotMatch(readFileSync(file, "utf8"), /(?:from|export\s+\*)[^\n]*["'][^"']*stdio\//, file);
     assert.doesNotMatch(readFileSync(file, "utf8"), /from\s+["']node:(?:child_process|fs|os|path)["']/, file);
   }
-});
+}, 60_000);

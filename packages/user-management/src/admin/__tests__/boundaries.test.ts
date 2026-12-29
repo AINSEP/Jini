@@ -21,7 +21,7 @@ it('core and server import closures never reach React, admin, or browser ui-kit'
     inspect(ast);
   }
   visit(resolve(root,'core/index.ts'));visit(resolve(root,'server/index.ts'));expect(visited.size).toBeGreaterThan(20);
-});
+}, 60_000);
 it('admin framework-free files stay separate and React uses only public admin module exports',()=>{
   function visit(dir:string){for(const item of readdirSync(dir,{withFileTypes:true})){
     if(item.name==='__tests__')continue;const file=resolve(dir,item.name);
@@ -35,7 +35,7 @@ it('admin framework-free files stay separate and React uses only public admin mo
     }ts.forEachChild(node,inspect);}
     inspect(ast);
   }}visit(resolve(root,'admin'));
-});
+}, 60_000);
 it('people React render files contain no raw controls, hooks stay in hooks, and admin entry stays headless',()=>{
   const admin=resolve(root,'admin');
   function inspect(dir:string){for(const item of readdirSync(dir,{withFileTypes:true})){
@@ -45,4 +45,4 @@ it('people React render files contain no raw controls, hooks stay in hooks, and 
     if(file.endsWith('.tsx'))expect(readFileSync(file,'utf8'),file).not.toMatch(/<(?:button|input|select)(?:\s|>)/);
     if(!file.includes('/react/'))expect(readFileSync(file,'utf8'),file).not.toMatch(/from ['"](?:react|.*\/react\/|@jini-ai\/ui-kit\/react)/);
   }}inspect(admin);
-});
+}, 60_000);

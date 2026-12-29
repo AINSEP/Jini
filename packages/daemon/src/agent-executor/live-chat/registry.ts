@@ -4,7 +4,7 @@ import type { RunAgentPayload } from '@jini-ai/protocol';
 import type { AgentExecutorRunInput } from '../contracts.js';
 import type { ExecutorScope, StagedLaunch } from '../launch.js';
 import { streamSessionAdapter } from './adapters/stream-session.js';
-import { cancellation, sessionBinding, type Spawn } from './binding.js';
+import { cancellation, sessionBinding, liveEnvironment, type Spawn } from './binding.js';
 import { launchFailureCause, watchLaunch } from './delete-card-cause.js';
 import { legacyLiveChatBusyMessage, LiveChatLaunchError, toWarmChatError } from './errors.js';
 import { effectiveLaunchSelection } from './effective-selection.js';
@@ -229,10 +229,11 @@ async function tryReuse({ previous, input, launch, staged }: LiveBinding & { pre
   await previous.stop();
 }
 
-async function startReserved(state: RegistryState, { entry, spawn, input, launch, staged }: LiveBinding & { entry: LiveSession; spawn: Spawn }) {
+async function startReserved(state: RegistryState, { entry, spawn, input, launch, staged, stagedLaunch }: LiveBinding & { entry: LiveSession; spawn: Spawn; stagedLaunch: StagedLaunch }) {
   try {
+    const env = await liveEnvironment(entry, stagedLaunch, { input, launch, staged });
     if (state.disposed || state.entries.get(launch.key) !== entry) throw new LiveChatLaunchError('The chat was closed. Reopen it to reconnect.', 'LIVE_CHAT_CLOSED');
-    const { child, ready } = spawn(launch.invocation);
+    const { child, ready } = spawn(launch.invocation, env);
     entry.start({ child, runId: input.runId, release: state.live.hold() });
     await ready;
     return await entry.bind({ input, launch, staged });
@@ -300,7 +301,7 @@ async function startLive(state: RegistryState, { scope, staged, spawn, chat, ada
   let bound: BoundLiveTurn | undefined;
   const watch = watchLaunch(spawn);
   try {
-    bound = await startReserved(state, { entry, spawn: watch.spawn, ...sessionBinding({ scope, input, launch, staged }) });
+    bound = await startReserved(state, { entry, spawn: watch.spawn, stagedLaunch: staged, ...sessionBinding({ scope, input, launch, staged }) });
     watch.release();
   } catch (cause) {
     // A CLI that rejects a flag exits during the handshake, which otherwise reads as a refused hook.

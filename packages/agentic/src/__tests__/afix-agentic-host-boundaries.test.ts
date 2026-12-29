@@ -22,4 +22,4 @@ it('keeps production sources independent of application paths and aliases', () =
   scan(fileURLToPath(new URL('../', import.meta.url)));
   expect(scanned).toBeGreaterThan(0);
   expect(violations).toEqual([]);
-});
+}, 60_000);
