@@ -102,7 +102,7 @@ function functionLabel(node: TS.SignatureDeclaration): string {
   const name = node.name ?? enclosingName(owner, node)
   if (name) return name.getText()
   if (ts.canHaveModifiers(owner) && ts.getModifiers(owner)?.some(modifier => modifier.kind === ts.SyntaxKind.DefaultKeyword)) return 'default'
-  const call = ts.isCallExpression(owner) ? owner.expression.getText() : TS.SyntaxKind[owner.kind]
+  const call = ts.isCallExpression(owner) ? owner.expression.getText() : ts.SyntaxKind[owner.kind]
   const body = (node as TS.FunctionLikeDeclaration).body
   return `${call}:${fingerprint(node.getText().slice(0, body ? body.getStart() - node.getStart() : 0))}`
 }
