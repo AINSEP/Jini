@@ -167,6 +167,11 @@ ${preview ? `  document.addEventListener('pointerdown', function(event){
  * are registered first and can stop those events.
  */
 export function buildHistoryScript(): string {
+  return historyStoreScript() + historyWriteScript() + historyTraversalScript();
+}
+
+/** Captured natives, the in-memory entries and the fragment mirror. */
+function historyStoreScript(): string {
   return `<script data-jini-history-shim>(function(){
   var history = window.history;
   // A re-written document reuses the window: drop the previous document's overrides.
@@ -205,7 +210,12 @@ export function buildHistoryScript(): string {
     window.scrollTo({ left: x, top: y, behavior: 'instant' });
   }
 
-  function write(replace, state, url, securityError){
+`;
+}
+
+/** `pushState`/`replaceState`: native until it refuses, in memory afterwards. */
+function historyWriteScript(): string {
+  return `  function write(replace, state, url, securityError){
     var hash;
     if (url == null || String(url) === '') hash = entries ? entries[index].hash : location.hash;
     else {
@@ -235,7 +245,12 @@ export function buildHistoryScript(): string {
     };
   }
 
-  function traverse(delta){
+`;
+}
+
+/** Traversal, the replaced History methods and the listeners that swallow or record events. */
+function historyTraversalScript(): string {
+  return `  function traverse(delta){
     setTimeout(function(){
       var next = index + delta;
       if (next < 0 || next >= entries.length) return;
