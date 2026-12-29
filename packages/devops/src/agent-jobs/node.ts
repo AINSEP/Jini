@@ -10,7 +10,11 @@ export function createNodeAgentCliRunner({ env }: { env: NodeJS.ProcessEnv }, _o
   const environment = { ...env };
   return { async run(request) {
     const child = spawn(request.executable, [...request.args], { cwd: request.cwd, env: environment, shell: false, stdio: ['pipe', 'pipe', 'pipe'] });
-    const exited = new Promise<number | null>((resolve, reject) => { child.once('error', reject); child.once('close', resolve); });
+    const closed = new Promise<number | null>(resolve => child.once('close', resolve));
+    const exited = new Promise<number | null>((resolve, reject) => {
+      child.once('error', reject);
+      void closed.then(resolve);
+    });
     const input = new Promise<void>((resolve, reject) => {
       child.stdin.once('error', reject);
       child.stdin.end(request.stdin, () => resolve());
@@ -20,8 +24,13 @@ export function createNodeAgentCliRunner({ env }: { env: NodeJS.ProcessEnv }, _o
       const [exitCode] = await Promise.all(pending);
       return { exitCode };
     } catch (error) {
-      child.kill();
-      await Promise.allSettled(pending);
+      // A failed output sink leaves no consumer for the child. Terminate even if it
+      // ignores SIGTERM, and close our pipe ends even if a descendant inherited them.
+      child.kill('SIGKILL');
+      child.stdin.destroy();
+      child.stdout.destroy();
+      child.stderr.destroy();
+      await Promise.allSettled([...pending, closed]);
       throw error;
     }
   } };
