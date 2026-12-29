@@ -566,17 +566,27 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        id: checkout
         with:
           persist-credentials: false
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        id: pnpm
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        id: node
+        if: ${{ !cancelled() && steps.pnpm.outcome == 'success' }}
         with:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter '@jini-ai/integration-tests...' -r --if-present run build
+        id: install
+        if: ${{ !cancelled() && steps.node.outcome == 'success' }}
+      - run: pnpm --filter '@jini-ai/integration-tests...' -r --no-bail --if-present run build
+        id: fixture_build
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
       # The Ubuntu runner supplies Chrome. The fixture binds to an ephemeral loopback port.
       - run: pnpm --filter @jini-ai/integration-tests run test
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.fixture_build.outcome == 'success' }}
 
   # One build for the full run; the jobs below restore it.
   build:

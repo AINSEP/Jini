@@ -2,8 +2,8 @@
 import { loadavg } from 'node:os';
 import process from 'node:process';
 import { performance } from 'node:perf_hooks';
-import type {
-  ObservabilityProcessRole, ObservabilitySignalSink, ResourceSampleSignal,
+import {
+  createCpuShareReader, type ObservabilityProcessRole, type ObservabilitySignalSink, type ResourceSampleSignal,
 } from '@jini-ai/core/contracts/observability-module';
 import { createStallWatchdog } from '../stall-watchdog.js';
 import { createAgentProcessSampler, type ReadAgentProcesses } from './agent-process-sampling.js';
@@ -81,23 +81,7 @@ interface WatchContext {
   readonly safely: (work: () => void) => void;
 }
 
-/** Processor use is what was spent since the previous reading, as a share of one core.
- *
- * `null` when no time has passed. Each reader keeps its own previous reading. */
-export function createCpuShareReader({ host }: { host: Pick<ProcessWatchHost, 'cpuUsage' | 'monotonicNow'> }): () => number | null {
-  const spent = () => {
-    const { user, system } = host.cpuUsage();
-    return { micros: user + system, at: host.monotonicNow() };
-  };
-  let previous = spent();
-  return () => {
-    const current = spent();
-    const elapsed = current.at - previous.at;
-    const cpuCores = elapsed > 0 ? (current.micros - previous.micros) / 1_000 / elapsed : null;
-    previous = current;
-    return cpuCores;
-  };
-}
+export { createCpuShareReader };
 
 function createSampleReader({ role, host }: WatchContext): () => ResourceSampleSignal {
   const cpuShare = createCpuShareReader({ host });

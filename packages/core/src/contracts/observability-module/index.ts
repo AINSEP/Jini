@@ -4,6 +4,7 @@
  * (`../observability.js`) and `AiTraceSink` (`../ai-trace/index.js`) stays; this folder only adds. */
 export type * from './signals.js';
 export { LOCAL_NATIVE_DESKTOP_CRASH_ROLE } from './signals.js';
+export { createCpuShareReader } from './cpu-share.js';
 export type * from './fatal.js';
 export type * from './rows.js';
 export type * from './store.js';
