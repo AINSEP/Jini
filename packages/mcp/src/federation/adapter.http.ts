@@ -101,6 +101,23 @@ function forwardAbort(controller: AbortController, callerSignal: AbortSignal | u
   return onCallerAbort;
 }
 
+/** Keep the request deadline even when a supplied port ignores its signal.
+ * @complexity O(1) state per active operation.
+ */
+async function withinRequest<T>(signal: AbortSignal, start: () => Promise<T>): Promise<T> {
+  signal.throwIfAborted();
+  let onAbort!: () => void;
+  const aborted = new Promise<never>((_, reject) => {
+    onAbort = () => reject(signal.reason);
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
+  try {
+    return await Promise.race([aborted, start()]);
+  } finally {
+    signal.removeEventListener("abort", onAbort);
+  }
+}
+
 const REQUEST_ABORTED = "Stopped waiting for the server: the request was aborted";
 const REQUEST_ABORTED_CODE = "MCP_HTTP_REQUEST_ABORTED";
 
@@ -263,8 +280,8 @@ class McpHttpSession implements McpSessionPort {
   /**
    * Applies the per-request ceiling.
    *
-   * The timeout is enforced with an `AbortSignal` this method owns rather than by racing a promise:
-   * a race leaves the underlying request running after the loser settles, and an abandoned request
+   * The timeout is enforced with an `AbortSignal` this method owns alongside a bounded wait:
+   * a race alone leaves the underlying request running after the loser settles, and an abandoned request
    * against a hosted server still holds a socket and still delivers its body. Aborting cancels the
    * work as well as the wait.
    */
@@ -277,13 +294,15 @@ class McpHttpSession implements McpSessionPort {
     let response: McpHttpResponse;
     let secrets = headerSecrets({ headers: this.deps.spec.headers });
     try {
-      const authenticated = await this.authenticatedHeaders(headers, controller.signal);
+      const authenticated = await withinRequest(controller.signal, () => this.authenticatedHeaders(headers, controller.signal));
       // Keep proof with its response, never in a growing session history: parallel calls may
       // rotate tokens and complete out of order. Only configured credentials and the actual
       // Authorization header are secrets; protocol headers must remain readable.
       const authorization = Object.fromEntries(Object.entries(authenticated).filter(([name]) => name.toLowerCase() === "authorization"));
       secrets = [...secrets, ...headerSecrets({ headers: authorization })];
-      response = await this.deps.exchange.send({ url: this.deps.spec.url, method: "POST", headers: authenticated }, { body, signal: controller.signal });
+      response = await withinRequest(controller.signal, () => this.deps.exchange.send(
+        { url: this.deps.spec.url, method: "POST", headers: authenticated }, { body, signal: controller.signal },
+      ));
       if (response.status === 401) await this.notifyAuthenticationChallenge({ response, signal: controller.signal });
     } catch (error) {
       const failure = buildPostFailureMessage({

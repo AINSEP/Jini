@@ -206,7 +206,7 @@ async function emitPrepared({ runId, record, input, appendEvent, prepared }: {
   const { queue, prepareData } = prepared;
   const refused = () => queue.isSealed(record) || isTerminalRunState({ state: record.status.state });
   if (refused()) throw terminalRunError({ runId, event: input.event });
-  const preparedData = await prepareData?.({ runId, event: input.event, data: input.data });
+  const preparedData = prepareData && await prepareData({ runId, event: input.event, data: input.data });
   if (refused()) {
     await preparedData?.discard();
     throw terminalRunError({ runId, event: input.event });
@@ -216,16 +216,12 @@ async function emitPrepared({ runId, record, input, appendEvent, prepared }: {
   return queue.appending(record, () => appendEvent({ runId, record, event: input.event, data: preparedData ? preparedData.data : input.data }));
 }
 
-export function createRunEmitMethod({ requireRun, appendEvent, prepared }: { requireRun: ReturnType<typeof createRunLookup>; appendEvent: ReturnType<typeof createRunEventWriter>; prepared?: PreparedEmitDeps }): RunLifecycle["emit"] {
+export function createRunEmitMethod({ requireRun, appendEvent, prepared }: { requireRun: ReturnType<typeof createRunLookup>; appendEvent: ReturnType<typeof createRunEventWriter>; prepared: PreparedEmitDeps }): RunLifecycle["emit"] {
   return async function emit({ runId, input }: { readonly runId: string; readonly input: DriverEmittableInput }): Promise<RunProtocolEvent> {
     const record = requireRun(runId);
     await record.startPromise;
     // An emit called after finish() is refused at once, queued or not: drivers must stop emitting then.
     assertEmittable({ runId, record, event: input.event });
-    if (prepared === undefined) {
-      noteEmitActivity({ record, event: input.event, data: input.data });
-      return appendEvent({ runId, record, event: input.event, data: input.data });
-    }
     return prepared.queue.enqueue(record, () => emitPrepared({ runId, record, input, appendEvent, prepared }));
   };
 }
@@ -241,11 +237,19 @@ export function createRunStreamMethod({ runs, eventLog }: { runs: Map<string, Ru
     // Subscribe before awaiting the durable replay. Any event appended while the replay query is
     // in flight is buffered, then delivered after the replay entries, so a reconnect cannot lose
     // the narrow replay→subscribe interval or observe the live event ahead of older history.
+    // Serialized appends leave at most one committed write awaiting notification. Its cursor
+    // can already be the replay tail (or the reconnect cursor when replay is empty).
+    let lastCursor = options.afterCursor;
+    const deliver = (event: RunProtocolEvent) => {
+      lastCursor = event.opaqueCursor;
+      onEvent(event);
+    };
     let replaying = true;
     const bufferedLiveEvents: RunProtocolEvent[] = [];
     const subscriber = (event: RunProtocolEvent) => {
+      if (event.opaqueCursor === lastCursor) return;
       if (replaying) bufferedLiveEvents.push(event);
-      else onEvent(event);
+      else deliver(event);
     };
     record.subscribers.add(subscriber);
     try {
@@ -254,8 +258,9 @@ export function createRunStreamMethod({ runs, eventLog }: { runs: Map<string, Ru
         record.subscribers.delete(subscriber);
         return replay;
       }
-      const deliveredEventIds = deliverReplayedEvents({ runId: runId, entries: replay.entries, onEvent: onEvent });
-      deliverUndeliveredEvents({ events: bufferedLiveEvents, deliveredEventIds: deliveredEventIds, onEvent: onEvent });
+      const deliveredEventIds = deliverReplayedEvents({ runId: runId, entries: replay.entries, onEvent: deliver });
+      deliverUndeliveredEvents({ events: bufferedLiveEvents, deliveredEventIds, onEvent: deliver });
+      bufferedLiveEvents.length = 0;
       replaying = false;
 
       const terminal = isTerminalRunState({ state: record.status.state });

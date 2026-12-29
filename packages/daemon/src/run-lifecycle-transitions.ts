@@ -1,3 +1,4 @@
+import { finishInsideEmit } from './run-emit-queue.js';
 import { createRunTiming } from './run-timing.js';
 import { reasonEvidence, terminalEvidence } from './run-failure.js';
 import { isTerminalRunState } from '@jini-ai/protocol';
@@ -55,6 +56,16 @@ function resolveTerminalWaiters(record: RunRecord): void {
   }
 }
 
+function notifyCancellation(record: RunRecord, request: RunCancelRequest): void {
+  // Every driver needs its stop signal. Preserve the first failure for the caller after fan-out.
+  const failures: unknown[] = [];
+  for (const listener of [...record.cancelListeners]) {
+    try { listener(request); }
+    catch (error) { failures.push(error); }
+  }
+  if (failures.length) throw failures[0];
+}
+
 export function createRunCancelMethod({ requireRun, recordStop }: { requireRun: ReturnType<typeof createRunLookup>; recordStop?: ((record: RunRecord, runId: string) => void) | undefined }): RunLifecycle["cancel"] {
   return async function cancel(request: RunCancelRequest): Promise<RunStatus> {
     const record = requireRun(request.runId);
@@ -68,9 +79,7 @@ export function createRunCancelMethod({ requireRun, recordStop }: { requireRun: 
     if (record.lastCancelRequest === undefined) recordStop?.(record, request.runId);
     record.lastCancelRequest = request;
     record.status.updatedAt = Date.now();
-    for (const listener of record.cancelListeners) {
-      listener(request);
-    }
+    notifyCancellation(record, request);
     return toPublicStatus(record);
   };
 }
@@ -165,6 +174,7 @@ export function createRunFinishMethod({ requireRun, eventLog, trackTerminalRun, 
   return async function finish(requiredArgs: Pick<FinishRunInput, "runId" | "status" | "code" | "signal" | "resumable">, optionalArgs: Pick<FinishRunInput, "sessionRef" | "reason" | "failure"> = {}): Promise<RunStatus> {
     const finishInput: FinishRunInput = { ...requiredArgs, ...optionalArgs };
     const record = requireRun(finishInput.runId);
+    if (finishInsideEmit(record, () => finish(requiredArgs, optionalArgs))) return toPublicStatus(record);
     await record.startPromise;
     if (record.finishPromise) {
       return record.finishPromise;
@@ -187,6 +197,9 @@ export function createRunFinishMethod({ requireRun, eventLog, trackTerminalRun, 
 export function createRunResumeMethod({ requireRun, untrackTerminalRun, slowRunThresholdMs, handleSlowRunNotice, recordRunTiming }: { requireRun: ReturnType<typeof createRunLookup>; untrackTerminalRun: ReturnType<typeof createTerminalRunUntracker>; slowRunThresholdMs: number | undefined; handleSlowRunNotice: ReturnType<typeof createSlowRunNoticeHandler>; recordRunTiming: boolean | undefined }): RunLifecycle["resume"] {
   return async function resume({ runId }: { readonly runId: string }): Promise<ResumeRunResult> {
     const record = requireRun(runId);
+    // An end subscriber can request a retry while finish is still notifying waiters.
+    // Let that attempt publish its outcome and release the emit queue before resuming.
+    if (record.resumable && record.finishPromise) await record.finishPromise;
     const eligible = isTerminalRunState({ state: record.status.state }) && record.resumable;
     if (!eligible) {
       return { run: toPublicStatus(record), resumed: false };
@@ -208,6 +221,7 @@ export function createRunResumeMethod({ requireRun, untrackTerminalRun, slowRunT
     // still eligible for. Suspensions left open when the run ended can never be resumed (resume is a
     // no-op on a terminal run), so they are dropped here or they would keep the notice dark forever.
     record.slowRunSuspensions = 0;
+    record.rearmWatchdog?.();
     armSlowRunWatchdogIfConfigured({ record: record, timeoutMs: slowRunThresholdMs, onTimeout: () => {
       void handleSlowRunNotice(runId);
     } });
