@@ -1,16 +1,20 @@
-import { ESLint } from 'eslint'
-import tsParser from '@typescript-eslint/parser'
-import sonarjs from 'eslint-plugin-sonarjs'
-import ts from 'typescript'
+import type { ESLint } from 'eslint'
+import type TS from 'typescript'
 import { complexityScore, type Limits, type Violation } from './complexity.js'
+import { loadEslint, loadSonarjs, loadTypeScript, loadTypeScriptEslintParser } from '../checker-libraries.js'
+
+const ts = loadTypeScript('Host checks')
+const eslint = loadEslint('Host checks')
+const tsParser = loadTypeScriptEslintParser('Host checks')
+const sonarjs = loadSonarjs('Host checks')
 
 type Range = { start: number; end: number; name: string }
 
-function namedParent(node: ts.Node): node is ts.VariableDeclaration | ts.PropertyAssignment | ts.PropertyDeclaration {
+function namedParent(node: TS.Node): node is TS.VariableDeclaration | TS.PropertyAssignment | TS.PropertyDeclaration {
   return ts.isVariableDeclaration(node) || ts.isPropertyAssignment(node) || ts.isPropertyDeclaration(node)
 }
 
-function functionLabel(node: ts.FunctionLikeDeclaration, source: ts.SourceFile): string {
+function functionLabel(node: TS.FunctionLikeDeclaration, source: TS.SourceFile): string {
   if (ts.isConstructorDeclaration(node)) return 'constructor'
   if (node.name) return node.name.getText(source)
   const parent = node.parent
@@ -20,18 +24,18 @@ function functionLabel(node: ts.FunctionLikeDeclaration, source: ts.SourceFile):
   return '<anonymous>'
 }
 
-function containerLabel(node: ts.Node, source: ts.SourceFile): string | undefined {
+function containerLabel(node: TS.Node, source: TS.SourceFile): string | undefined {
   if (ts.isClassDeclaration(node) || ts.isClassExpression(node)) return node.name?.getText(source)
   if (ts.isVariableDeclaration(node) || ts.isPropertyAssignment(node)) {
     if (node.initializer && ts.isObjectLiteralExpression(node.initializer)) return node.name.getText(source)
   }
 }
 
-function addRange(ranges: Range[], node: ts.Node, source: ts.SourceFile, name: string, start = node): void {
+function addRange(ranges: Range[], node: TS.Node, source: TS.SourceFile, name: string, start = node): void {
   ranges.push({ start: start.getStart(source), end: node.end, name })
 }
 
-function functionStart(node: ts.FunctionLikeDeclaration): ts.Node {
+function functionStart(node: TS.FunctionLikeDeclaration): TS.Node {
   const expression = ts.isArrowFunction(node) || ts.isFunctionExpression(node)
   // ESLint can report a function expression at its owning declaration.
   return expression && namedParent(node.parent) ? node.parent : node
@@ -44,11 +48,11 @@ function qualify(base: string, counts: Map<string, number>): string {
 }
 
 /** Index function ranges and their lexical names once per file, in O(nodes) time and space. */
-export function functionRanges(source: ts.SourceFile): Range[] {
+export function functionRanges(source: TS.SourceFile): Range[] {
   const ranges: Range[] = []
   const counts = new Map<string, number>()
 
-  function visitScope(node: ts.Node, parents: string[]): string[] {
+  function visitScope(node: TS.Node, parents: string[]): string[] {
     if (ts.isFunctionLike(node) && 'body' in node && node.body) {
       const name = qualify([...parents, functionLabel(node, source)].join('.'), counts)
       addRange(ranges, node, source, name, functionStart(node))
@@ -66,7 +70,7 @@ export function functionRanges(source: ts.SourceFile): Range[] {
     return label === undefined ? parents : [...parents, label]
   }
 
-  function visit(node: ts.Node, parents: string[]): void {
+  function visit(node: TS.Node, parents: string[]): void {
     const scope = visitScope(node, parents)
     ts.forEachChild(node, child => visit(child, scope))
   }
@@ -75,7 +79,7 @@ export function functionRanges(source: ts.SourceFile): Range[] {
   return ranges
 }
 
-function toViolation(message: ESLint.LintResult['messages'][number], source: ts.SourceFile, ranges: Range[]): Violation {
+function toViolation(message: ESLint.LintResult['messages'][number], source: TS.SourceFile, ranges: Range[]): Violation {
   const { rule, value } = complexityScore(message.ruleId, message.message)
   const position = source.getPositionOfLineAndCharacter(message.line - 1, message.column - 1)
   const match = ranges.filter(range => range.start <= position && position < range.end)
@@ -85,7 +89,7 @@ function toViolation(message: ESLint.LintResult['messages'][number], source: ts.
 }
 
 export function createComplexityAnalyzer(root: string, limits: Limits) {
-  const lint = new ESLint({
+  const lint = new eslint.ESLint({
     cwd: root,
     ignore: false,
     overrideConfigFile: true,

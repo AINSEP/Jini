@@ -1,6 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join, posix } from 'node:path';
-import ts from 'typescript';
+import type TS from 'typescript';
+import { loadTypeScript } from '../checker-libraries.js';
+
+const ts = loadTypeScript('Generated-app checks');
 
 export const projectRoot = '/source/';
 const libraryRoot = '/stdlib/';
@@ -21,12 +24,12 @@ function libraries(browser: boolean): Map<string, string> {
 
 export function createSourceProgram(sources: ReadonlyMap<string, string>, browser: boolean) {
   const files = new Map([...sources, ...libraries(browser)]);
-  const options: ts.CompilerOptions = {
+  const options: TS.CompilerOptions = {
     allowJs: true, checkJs: true, noLib: true, noResolve: true, noEmit: true, strictNullChecks: true,
     allowImportingTsExtensions: true, jsx: ts.JsxEmit.Preserve, skipLibCheck: true,
     types: [], module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022, moduleResolution: ts.ModuleResolutionKind.Bundler,
   };
-  const host: ts.CompilerHost = {
+  const host: TS.CompilerHost = {
     fileExists: path => files.has(path),
     readFile: path => files.get(path),
     getCurrentDirectory: () => projectRoot,
@@ -49,7 +52,7 @@ export function createSourceProgram(sources: ReadonlyMap<string, string>, browse
   return ts.createProgram([...files.keys()], options, host);
 }
 
-function resolveLocal(name: string, from: string, options: ts.CompilerOptions, files: ReadonlyMap<string, string>) {
+function resolveLocal(name: string, from: string, options: TS.CompilerOptions, files: ReadonlyMap<string, string>) {
   // Avoid loading external packages or resolving paths outside the selected source set.
   if (!/^\.{1,2}\//u.test(name) || !posix.resolve(posix.dirname(from), name).startsWith(projectRoot)) return undefined;
   return ts.resolveModuleName(name, from, options, {
@@ -59,7 +62,7 @@ function resolveLocal(name: string, from: string, options: ts.CompilerOptions, f
 
 const unavailable = Object.freeze([2304, 2503, 2552, 2580, 2584, 2591, 2607, 2732, 2874, 2875, 7026]);
 
-export function actionableDiagnostic(issue: ts.Diagnostic): issue is ts.DiagnosticWithLocation {
+export function actionableDiagnostic(issue: TS.Diagnostic): issue is TS.DiagnosticWithLocation {
   if (!issue.file || issue.start === undefined || issue.category !== ts.DiagnosticCategory.Error || unavailable.includes(issue.code)) return false;
   // Missing external packages and asset loaders are expected in a source-only type check.
   if (issue.code !== 2307) return true;

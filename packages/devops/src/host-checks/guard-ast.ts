@@ -1,25 +1,28 @@
 import { createHash } from 'node:crypto'
-import ts from 'typescript'
+import type TS from 'typescript'
+import { loadTypeScript } from '../checker-libraries.js'
+
+const ts = loadTypeScript('Host checks')
 
 export function fingerprint(text: string): string {
   return createHash('sha256').update(text.trim().replace(/\s+/gu, ' ')).digest('hex').slice(0, 20)
 }
 
-export function parseGuardSource(file: string, text: string): ts.SourceFile {
+export function parseGuardSource(file: string, text: string): TS.SourceFile {
   return ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)
 }
 
-export function locate(sf: ts.SourceFile, node: ts.Node) {
+export function locate(sf: TS.SourceFile, node: TS.Node) {
   const { line, character } = sf.getLineAndCharacterOfPosition(node.getStart(sf))
   return { line: line + 1, column: character + 1 }
 }
 
-export function calleeName(expression: ts.Expression): string | undefined {
+export function calleeName(expression: TS.Expression): string | undefined {
   if (ts.isIdentifier(expression)) return expression.text
   return ts.isPropertyAccessExpression(expression) ? expression.name.text : undefined
 }
 
-export function walk(node: ts.Node, visit: (node: ts.Node) => void): void {
+export function walk(node: TS.Node, visit: (node: TS.Node) => void): void {
   visit(node)
   ts.forEachChild(node, child => walk(child, visit))
 }
