@@ -842,21 +842,28 @@
  "./contracts/charts": {
   "types": "./dist/contracts/charts.d.ts",
   "symbols": {
+   "ChartColumn": "interface:996babc67c",
+   "ChartColumnMeaning": "type:0c759026b4",
    "ChartInstance": "interface:2e38ca5e2b",
-   "ChartKind": "type:9d5a5a45d3",
+   "ChartKind": "type:748d56b937",
    "ChartModel": "interface:dedb208e44",
    "ChartMountInput": "interface:463e90892b",
    "ChartMountOptions": "type:8b7fbdd424",
    "ChartProvider": "interface:01fd0a10fe",
    "ChartProviderEntry": "interface:215c22d0ac",
    "ChartRenderInput": "interface:98006ca3af",
-   "ChartSpec": "interface:d990f42859",
+   "ChartSpec": "interface:b211a75e2e",
    "ChartTheme": "interface:619b0d6546",
    "ChartThemeApplier": "type:be02af0934",
    "ChartUpdate": "interface:3fdef012ff",
    "ChartValue": "type:b0d0bcadd7",
+   "chartColumnValue": "function:099083727d",
+   "chartKindProblem": "function:1afe70f7d6",
    "chartMethods": "variable:5b5b52fc75",
-   "chartPort": "variable:79c4d2a4e3"
+   "chartPlotSpec": "function:4abc5f41f1",
+   "chartPort": "variable:a4804ed294",
+   "chartValueAxisKey": "function:fcd408cb50",
+   "formatChartColumn": "function:5f4bfd88f4"
   }
  },
  "./contracts/content-types": {
