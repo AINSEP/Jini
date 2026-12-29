@@ -1,4 +1,21 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import type { RunRecord } from './run-lifecycle-registry.js';
+
+interface EmitScope {
+  record?: RunRecord;
+  completion?: Promise<unknown>;
+}
+
+const currentEmit = new AsyncLocalStorage<EmitScope>();
+
+/** An append cannot await the drain that waits for that append. The enclosing emit
+ * takes responsibility for waiting for completion and propagating any write failure. */
+export function finishInsideEmit(record: RunRecord, finish: () => Promise<unknown>): boolean {
+  const scope = currentEmit.getStore();
+  if (scope?.record !== record) return false;
+  scope.completion ??= currentEmit.exit(finish);
+  return true;
+}
 
 /**
  * One queue per run for emits whose data is prepared before it is logged (the tool-result media
@@ -50,13 +67,17 @@ export function createRunEmitQueue({ settleBoundMs }: { readonly settleBoundMs: 
     enqueue(record, task) {
       // Begin an idle queue immediately so an approval request cannot overtake its wait event.
       const tail = tails.get(record);
-      const next = tail ? tail.then(task, task) : task();
+      const scope: EmitScope = { record };
+      const run = () => currentEmit.run(scope, task);
+      const next = tail ? tail.then(run, run) : run();
       tails.set(record, next);
-      const release = () => {
+      // The queue tracks only the write. Its caller also waits for any nested finish.
+      return next.finally(async () => {
+        delete scope.record;
         if (tails.get(record) === next) tails.delete(record);
-      };
-      void next.then(release, release);
-      return next;
+        await scope.completion;
+        delete scope.completion;
+      });
     },
     settle,
     async seal(record) {

@@ -1,3 +1,4 @@
+import { finishInsideEmit } from './run-emit-queue.js';
 import { createRunTiming } from './run-timing.js';
 import { reasonEvidence, terminalEvidence } from './run-failure.js';
 import { isTerminalRunState } from '@jini-ai/protocol';
@@ -173,6 +174,7 @@ export function createRunFinishMethod({ requireRun, eventLog, trackTerminalRun, 
   return async function finish(requiredArgs: Pick<FinishRunInput, "runId" | "status" | "code" | "signal" | "resumable">, optionalArgs: Pick<FinishRunInput, "sessionRef" | "reason" | "failure"> = {}): Promise<RunStatus> {
     const finishInput: FinishRunInput = { ...requiredArgs, ...optionalArgs };
     const record = requireRun(finishInput.runId);
+    if (finishInsideEmit(record, () => finish(requiredArgs, optionalArgs))) return toPublicStatus(record);
     await record.startPromise;
     if (record.finishPromise) {
       return record.finishPromise;

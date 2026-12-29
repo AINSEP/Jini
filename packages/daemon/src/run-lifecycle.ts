@@ -187,6 +187,8 @@ export interface RunLifecycle {
    * Idempotent terminal transition; a second call while already terminal is a no-op that returns the existing status unchanged.
    * With the tool-result media offload on, it first waits (at most the put timeout) for emits called
    * before it, so their results are logged ahead of 'end'; one still saving after that is refused.
+   * A call from inside the same run's queued write returns the current status to let that write
+   * finish. The enclosing emit then waits for the terminal outcome, including any append failure.
    */
   finish(requiredArgs: Pick<FinishRunInput, "runId" | "status" | "code" | "signal" | "resumable">, optionalArgs?: Pick<FinishRunInput, "sessionRef" | "reason" | "failure">): Promise<RunStatus>;
   resume(args: { readonly runId: string }): Promise<ResumeRunResult>;

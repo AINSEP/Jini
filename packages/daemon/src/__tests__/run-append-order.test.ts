@@ -83,3 +83,25 @@ it('keeps the completed outcome for waiters when an end subscriber immediately r
   expect(await lifecycle.get({ runId })).toMatchObject({ state: 'running' });
   await lifecycle.finish({ runId, status: 'succeeded', code: 0, signal: null, resumable: false });
 });
+
+it('drains an append that requests completion of its own run without waiting on itself', async () => {
+  const log = createInMemoryEventLog({});
+  const eventLog: EventLog = {
+    ...log,
+    async append(input) {
+      if (input.event === 'agent') {
+        await Promise.resolve();
+        await lifecycle.finish({ runId: input.runId, status: 'succeeded', code: 0, signal: null, resumable: false });
+      }
+      return log.append(input);
+    },
+  };
+  const lifecycle = createRunLifecycle({ eventLog });
+  const { run: { id: runId } } = await lifecycle.start({ contextRef: 'nested' });
+  const writing = lifecycle.emit({ runId, input: { event: 'agent', data: { type: 'text_delta', delta: 'last' } } });
+  await new Promise<void>(resolve => setImmediate(resolve));
+  expect(await lifecycle.get({ runId })).toMatchObject({ state: 'succeeded' });
+  await writing;
+  const replay = await log.replay({ runId, afterCursor: null });
+  expect(replay.kind === 'ok' && replay.entries.map(entry => entry.event)).toEqual(['start', 'agent', 'end']);
+});
