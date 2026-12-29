@@ -168,6 +168,11 @@ function writeSummary(rows: ReadonlyArray<readonly [string, string]>): void {
   const file = process.env.GITHUB_STEP_SUMMARY;
   if (!file) return;
   const lines = ['## npm publish', '', '| Package | Result |', '| --- | --- |', ...rows.map(([pkg, result]) => `| \`${pkg}\` | ${result} |`)];
+  lines.push(
+    '',
+    'Package versions in this table are from the release workspace. Skipped packages keep their registry versions.',
+    'Upgrade each `@jini-ai/*` package to its own npm `latest` version and keep one resolved copy of each package in your lockfile.',
+  );
   appendFileSync(file, `${lines.join('\n')}\n`);
 }
 
