@@ -1,6 +1,6 @@
 import { defaultFederationMessages } from "../messages.js";
 import assert from "node:assert/strict";
-import { test } from "vitest";
+import { onTestFinished, test, vi } from "vitest";
 import { connectMcpHttpSession, createFetchMcpHttpExchange } from "../adapter.http.js";
 import { McpAuthFailedError, McpProtocolError } from "../mcp-protocol.js";
 import { ScriptedMcpHttpExchange } from "../testing/adapter.memory.js";
@@ -67,3 +67,32 @@ test("fetch adapter exposes WWW-Authenticate while refusing redirects", async ()
   // PARITY
   assert.equal(requestOptions.signal, signal);
 });
+
+for (const stage of ["lookup", "exchange"]) {
+  test(`tool deadline bounds a pending ${stage} even when it ignores cancellation`, async () => {
+    vi.useFakeTimers();
+    onTestFinished(() => { vi.useRealTimers(); });
+    const exchange = new ScriptedMcpHttpExchange({ respond: ({ request }) => replies(request) });
+    let finish!: () => void;
+    const pending = new Promise<undefined>(resolve => { finish = () => resolve(undefined); });
+    let calling = false;
+    const session = await connectMcpHttpSession({
+      messages: defaultFederationMessages, spec, clientInfo, requestTimeoutMs: 1000,
+      bearerToken: () => calling && stage === "lookup" ? pending : undefined,
+      exchange: { async send(request, options) {
+        if (calling && stage === "exchange") await pending;
+        return exchange.send(request, options);
+      } },
+    });
+    onTestFinished(() => session.close({}));
+    calling = true;
+    const outcome = session.callTool({ name: "inspect", arguments: {} }).catch(error => error.message);
+    await vi.advanceTimersByTimeAsync(1000);
+    const atDeadline = await Promise.race([outcome, "pending"]);
+    finish();
+    await vi.advanceTimersByTimeAsync(0);
+    assert.match(atDeadline, /timed out after 1000ms/);
+    if (stage === "lookup") assert.equal(exchange.sent.length, 2);
+    assert.equal(vi.getTimerCount(), 0);
+  });
+}
