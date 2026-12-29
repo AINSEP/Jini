@@ -4,8 +4,8 @@ import { join } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { DeleteApprovalDecision, DeleteApprovalPort, LiveBinding } from '@jini-ai/core/contracts/agents/live-chat-session';
 import { createOpenCodeDeleteHook } from '../opencode/delete-hook.js';
-import nativeDeletePlugin, { OPENCODE_DELETE_CREDENTIAL, OPENCODE_DELETE_ENDPOINT } from '../opencode/delete-plugin.js';
-import { OPENCODE_CONFIG_ENV } from '../opencode/constants.js';
+import nativeDeletePlugin, * as nativeDeletePluginModule from '../opencode/delete-plugin.js';
+import { OPENCODE_CONFIG_ENV, OPENCODE_DELETE_CREDENTIAL, OPENCODE_DELETE_ENDPOINT } from '../opencode/constants.js';
 
 const cleanup: Array<() => Promise<void>> = [];
 afterEach(async () => {
@@ -33,6 +33,10 @@ async function launch(requestApproval: DeleteApprovalPort['requestApproval']) {
   return { directory, env, hook, permission, before: (tool: string, args: Record<string, unknown>) =>
     plugin['tool.execute.before']({ tool, callID: 'native-call' }, { args }) };
 }
+
+it('exports the single function OpenCode expects from a local plugin', () => {
+  expect(Object.keys(nativeDeletePluginModule)).toEqual(['default']);
+});
 
 it('keeps existing permissions and never phones home for ordinary commands or patches', async () => {
   const requestApproval = vi.fn<DeleteApprovalPort['requestApproval']>();

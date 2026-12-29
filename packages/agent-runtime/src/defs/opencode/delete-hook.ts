@@ -7,8 +7,7 @@ import type { LiveBinding } from '@jini-ai/core/contracts/agents/live-chat-sessi
 import { deleteTurn, type NativeDeleteTurn } from '../../native-delete-turn.js';
 import { parseSettingsJson } from '../../model-discovery-config-types.js';
 import type { NativeOperation } from '../../native-delete-policy.js';
-import { OPENCODE_CONFIG_ENV } from './constants.js';
-import { OPENCODE_DELETE_CREDENTIAL, OPENCODE_DELETE_ENDPOINT } from './delete-plugin.js';
+import { OPENCODE_CONFIG_ENV, OPENCODE_DELETE_CREDENTIAL, OPENCODE_DELETE_ENDPOINT } from './constants.js';
 
 function configuredEnvironment(env: NodeJS.ProcessEnv, endpoint: string, credential: string): NodeJS.ProcessEnv {
   const raw = env[OPENCODE_CONFIG_ENV];

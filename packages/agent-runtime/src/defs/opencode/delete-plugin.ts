@@ -1,8 +1,7 @@
 import { resolve } from 'node:path';
 import { classifyDeleteShell, type NativeOperation } from '../../native-delete-policy.js';
 
-export const OPENCODE_DELETE_ENDPOINT = 'JINI_OPENCODE_DELETE_ENDPOINT';
-export const OPENCODE_DELETE_CREDENTIAL = 'JINI_OPENCODE_DELETE_CREDENTIAL';
+import { OPENCODE_DELETE_CREDENTIAL, OPENCODE_DELETE_ENDPOINT } from './constants.js';
 
 function shellDelete(command: unknown, directory: string, workdir: unknown): NativeOperation | undefined {
   if (typeof command !== 'string' || classifyDeleteShell(command).mode === 'pass') return;
