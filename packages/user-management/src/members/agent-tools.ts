@@ -207,14 +207,14 @@ Keywords: enable member, unblock visitor, restore member access. Example request
   {
     name: "members_request_magic_link",
     inputExample: { email: "reader@example.test" },
-    purpose: "Send or resend a passwordless sign-in link and code to a member's email.",
-    description: `Requests or resends a passwordless sign-in link and six-digit code for a member's email address.
+    purpose: "Send or resend a passwordless sign-in link and code to a member's email after human confirmation.",
+    description: `Requests or resends a passwordless sign-in link and six-digit code for a member's email address, after a browser confirmation card showing that address.
 Use when: Helping a member sign in by sending a fresh passwordless login email, matching the admin UI's resend sign-in link action.
 Don't use when: Creating a pending member record without sending mail (use members_create), or checking whether site email delivery is configured (use system_get_mail_status).
 Arguments: Pass email (required member email address) and optional redirectPath (local relative path starting with "/"; unsafe or non-local paths are ignored).
-Returns: {delivered, mailDeliveryAvailable: true}; delivered:true means the mail provider accepted the message (not inbox delivery), and delivered:false means no provider accepted it (disabled/trashed member, test capture, or provider failure).
-Side effects: For eligible addresses, saves a single-use hashed challenge token and code and sends transactional email; does not create a member record or session in this call. A new address may receive a sign-in challenge.
-Fails when: Caller lacks member.manage (MEMBERS_FORBIDDEN), email is blank or malformed (MEMBERS_VALIDATION_FAILED), per-email rate limit is exceeded (MEMBERS_RATE_LIMITED), or site email or canonical site origin is not configured (MEMBERS_SIGN_IN_UNAVAILABLE).
+Returns: {delivered, mailDeliveryAvailable: true}; delivered:true means the mail provider accepted the message (not inbox delivery), and delivered:false means no provider accepted it (disabled/trashed member, test capture, or provider failure). Returns {delivered:false, cancelled, reason?, note} if the card is declined, expires or the run ends.
+Side effects: Opens a human confirmation card and changes nothing if declined or cancelled. On confirmation, for eligible addresses, saves a single-use hashed challenge token and code and sends transactional email; does not create a member record or session in this call. A new address may receive a sign-in challenge.
+Fails when: Caller lacks member.manage (MEMBERS_FORBIDDEN), email is blank or malformed (MEMBERS_VALIDATION_FAILED), per-email rate limit is exceeded (MEMBERS_RATE_LIMITED), site email or canonical site origin is not configured (MEMBERS_SIGN_IN_UNAVAILABLE), or approval is unavailable.
 Keywords: resend login link, magic link email, passwordless sign in. Example requests: "Send a fresh sign-in link to this member's email." "A subscriber can't log in, can you resend their magic link?"`,
     sideEffects: DURABLE_MUTATION,
     authorization: { permission: MEMBER_MANAGE_PERMISSION },

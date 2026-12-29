@@ -72,6 +72,8 @@ const NON_FINANCIAL_TARGETS: Readonly<Record<string, ReadonlySet<string>>> = {
   transfer: words("asset assets file files ownership"),
 };
 const MONEY_TARGETS = words("money funds cash");
+/** Verbs that pay only when money follows them: `wire_component` and `send_message` cost nothing. */
+const MONEY_VERBS = words("send wire");
 const SEND = words("tweet retweet send deliver reply forward broadcast invite share submit");
 const OUTBOUND_VERBS_OR_OBJECTS = words("comment message email dm");
 const OUTBOUND_OBJECT_QUALIFIERS = words("address addresses field template templates preview body subject text id history status settings log");
@@ -120,13 +122,13 @@ function nameParts(name: string): string[] {
     .filter(Boolean);
 }
 
-function sendsMoneyAt(parts: readonly string[], index: number): boolean {
-  return parts[index] === "send" && MONEY_TARGETS.has(parts[index + 1]!) && !NON_ACTION_NOUN_PREFIX.has(parts[index - 1]!);
+function movesMoneyAt(parts: readonly string[], index: number): boolean {
+  return MONEY_VERBS.has(parts[index]!) && MONEY_TARGETS.has(parts[index + 1]!) && !NON_ACTION_NOUN_PREFIX.has(parts[index - 1]!);
 }
 
 function spendsAt(parts: readonly string[], index: number): boolean {
-  // Sending money is a payment; sending a message only uses the delivery rule.
-  if (sendsMoneyAt(parts, index)) return true;
+  // Sending or wiring money is a payment; sending a message only uses the delivery rule.
+  if (movesMoneyAt(parts, index)) return true;
   // An order can also be the object of a lookup or edit.
   const preceding = parts[index - 1]!;
   // Browser summaries may use a determiner in "place an order".
@@ -271,7 +273,7 @@ function outwardAt(parts: readonly string[], index: number): boolean {
   if (OUTBOUND_VERBS_OR_OBJECTS.has(part)) {
     return !ORDINARY_WRITE.has(preceding) && !OUTBOUND_OBJECT_QUALIFIERS.has(parts[index + 1]!);
   }
-  return (SEND.has(part) && !sendsMoneyAt(parts, index)) || postsAt(parts, index);
+  return (SEND.has(part) && !movesMoneyAt(parts, index)) || postsAt(parts, index);
 }
 
 function isOutboundItemLookup(parts: readonly string[], args: unknown): boolean {
