@@ -89,7 +89,7 @@ export async function redactValueInTurns(
   }
 }
 
-/** Every distinct string and field name, with a separate pass for identifier values. */
+/** Every distinct string and field name in parsed data. Identifier values are kept apart for their own pass. */
 function collectTexts(value: JsonValue, texts: { ordinary: Set<string>; ids: Set<string> | undefined }, key = ''): void {
   if (typeof value === 'string') {
     (isIdField(key) ? texts.ids ?? texts.ordinary : texts.ordinary).add(value);

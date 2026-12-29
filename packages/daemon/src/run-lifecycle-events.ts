@@ -113,7 +113,10 @@ export function createRunEventWriter({ eventLog }: { eventLog: EventLog }) {
   };
 }
 
-/** An error is masked with the run's exact secrets before it is logged; tool results retain their display text with payment cards masked. */
+/**
+ * An error is masked with the run's exact secrets before it is logged; other data is logged as given.
+ * The one exception: a tool result's text is logged with its payment cards masked.
+ */
 function loggedData({ runId, record, event, data }: { runId: string; record: RunRecord; event: string; data: unknown }): unknown {
   if (event === 'agent') return recordedAgentPayload(record, data as RunAgentPayload);
   if (event !== 'error') return data;
