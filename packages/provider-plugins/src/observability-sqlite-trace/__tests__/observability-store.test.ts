@@ -142,6 +142,20 @@ describe('observability records', () => {
     expect(failures).toEqual([]);
   });
 
+  it('shows recent machine load for a trace whose host does not record launches', async () => {
+    const { store, reader } = open();
+    store.recordResourceSample({ ts: 1_000, role: 'daemon', pid: 1, rss: 100, machineLoad1: 1.25 });
+    store.signals.record({ kind: 'page_paint', at: 2_000, page: '/reports', firstContentMs: 20, largestContentMs: null });
+    expect((await reader.readPagePaints({ since: 0 })).rows).toMatchObject([{ page: '/reports', machineLoad1: 1.25 }]);
+  });
+
+  it('keeps processor usage reported by the run sampler', async () => {
+    const { store, reader } = open();
+    store.recordResourceSample({ ts: 1_000, role: 'daemon', pid: 1, rss: 100, cpuCores: 0.5 });
+    expect((await reader.readResourceSamples({ since: 0 })).rows).toMatchObject([{ pid: 1, cpuCores: 0.5 }]);
+    expect((await reader.readResourceSeries({ since: 0, bucketMs: 1_000 })).rows).toMatchObject([{ cpuSamples: 1, cpuCoresAverage: 0.5 }]);
+  });
+
   it('reads back each signal and clears every table', async () => {
     const { store, reader } = open();
     for (const signal of signals) store.signals.record(signal);

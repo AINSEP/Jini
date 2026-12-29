@@ -6,10 +6,13 @@ import type {
   ObservabilityProcessRole, ObservabilitySignalSink, ResourceSampleSignal,
 } from '@jini-ai/core/contracts/observability-module';
 import { createStallWatchdog } from '../stall-watchdog.js';
+import { createAgentProcessSampler, type ReadAgentProcesses } from './agent-process-sampling.js';
 
 export interface ProcessSamplingOptions {
   /** @default 30_000 */
   readonly intervalMs?: number | undefined;
+  /** Live agents known to the host, with cumulative processor time and RSS per process. */
+  readonly agentProcesses?: ReadAgentProcesses | undefined;
 }
 
 export interface FreezeWatchOptions {
@@ -105,10 +108,17 @@ function createSampleReader({ role, host }: WatchContext): () => ResourceSampleS
   };
 }
 
-function startSampling(context: WatchContext, options: ProcessSamplingOptions): () => void {
+function startSampling(context: WatchContext, options: ProcessSamplingOptions, sampleCurrent: boolean): () => void {
+  if (!sampleCurrent && options.agentProcesses === undefined) return () => {};
   const intervalMs = milliseconds({ value: options.intervalMs ?? 30_000, name: 'sampling.intervalMs' });
-  const read = createSampleReader(context);
-  return context.host.every({ intervalMs, work: () => { context.safely(() => { context.signals.record(read()); }); } });
+  const read = sampleCurrent ? createSampleReader(context) : undefined;
+  const agents = options.agentProcesses === undefined ? undefined
+    : createAgentProcessSampler({ ...context, read: options.agentProcesses });
+  const cancel = context.host.every({ intervalMs, work: () => {
+    if (read !== undefined) context.safely(() => { context.signals.record(read()); });
+    agents?.sample();
+  } });
+  return () => { cancel(); agents?.stop(); };
 }
 
 function startFreezeWatch(context: WatchContext, options: FreezeWatchOptions) {
@@ -133,6 +143,7 @@ export function createProcessWatch(
   optional: {
     readonly sampling?: ProcessSamplingOptions | false | undefined;
     readonly freezes?: FreezeWatchOptions | false | undefined;
+    readonly sampleCurrent?: boolean | undefined;
     readonly host?: Partial<ProcessWatchHost> | undefined;
     readonly onFailure?: ((failure: { error: Error }) => void) | undefined;
   } = {},
@@ -142,11 +153,12 @@ export function createProcessWatch(
   if (signals === undefined) return off;
   const safely = (work: () => void) => {
     try { work(); } catch (cause) {
-      optional.onFailure?.({ error: new Error('OBSERVABILITY_PROCESS_WATCH_FAILED: a memory, processor or freeze reading was lost', { cause }) });
+      try { optional.onFailure?.({ error: new Error('OBSERVABILITY_PROCESS_WATCH_FAILED: a memory, processor or freeze reading was lost', { cause }) }); }
+      catch { /* A failing diagnostics listener cannot stop sampling. */ }
     }
   };
   const context: WatchContext = { signals, role, host: nodeHost(optional.host ?? {}), safely };
-  const stopSampling = optional.sampling === false ? undefined : startSampling(context, optional.sampling ?? {});
+  const stopSampling = optional.sampling === false ? undefined : startSampling(context, optional.sampling ?? {}, optional.sampleCurrent !== false);
   const freezes = optional.freezes === false ? undefined : startFreezeWatch(context, optional.freezes ?? {});
   return {
     measure: freezes?.measure ?? off.measure,
