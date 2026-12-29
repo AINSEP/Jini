@@ -20,11 +20,11 @@ interface NewsletterResendConfirmationRouteDeps extends NewsletterRouteBaseDeps 
  * resend-confirmation`. `admin.newsletter.subscriber.manage`-gated. `issueConfirmationToken`
  * already invalidates the subscription's prior unconsumed token before minting a new one ("newest
  * wins", behavior.spec.md §2.1) — exactly `RESEND_CONFIRMATION`'s contract.
- * Response is the constant `{ delivered: true }` shape regardless of whether the underlying
- * Members contact resolves (OQ-01 anti-enumeration posture) — the one exception is a genuinely
- * unknown subscription id, which 404s (this route operates on an admin-known primary key, not a
- * caller-supplied email, so that 404 does not itself leak subscriber existence the way an
- * email-keyed public route's 404 would).
+ * `delivered` reports whether this call really sent a message: `false` when the subscription is not
+ * pending, the subscriber directory has no contact for it (no token is issued), or the mail provider
+ * refused the message. No anti-enumeration constant applies here: the caller already holds
+ * `admin.newsletter.subscriber.manage` and names a subscription by its primary key, so an unknown id
+ * is simply a 404. The public, email-keyed routes keep their own constant answers.
  */
 export const newsletterResendConfirmationRoute = defineJsonRoute<{ id: string }, { delivered: boolean }, NewsletterResendConfirmationRouteDeps, NewsletterRoutePrincipal>({
   method: "post",
@@ -37,7 +37,7 @@ export const newsletterResendConfirmationRoute = defineJsonRoute<{ id: string },
     // Only a pending subscription is waiting for this mail; never re-ask a confirmed or unsubscribed one.
     if (subscription.status !== "pending") return ok({ value: { delivered: false } });
     const contact = await deps.newsletterSubscriberDirectory.getContact({ workspaceId: deps.workspaceId, subscriberId: subscription.subscriberId });
-    if (!contact) return ok({ value: { delivered: true } });
+    if (!contact) return ok({ value: { delivered: false } });
     const issued = await deps.issueConfirmationToken({ workspaceId: deps.workspaceId, subscriptionId: subscription.id, recipientEmail: contact.email });
     return ok({ value: { delivered: (issued as { delivered?: boolean } | undefined)?.delivered !== false } });
   } }),

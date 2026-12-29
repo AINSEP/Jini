@@ -290,6 +290,7 @@ test('reads a bare UID cursor once, returns the full checkpoint and says it was 
   assert.equal(resumed.checkpoint, '43:19');
   assert.match(resumed.notice, /could not be checked for a mailbox reset/);
   assert.equal(Object.hasOwn(await read(resumed.checkpoint), 'notice'), false);
+  assert.deepEqual(await read(2), resumed);
   const rebuilt = await read('500');
   assert.deepEqual(rebuilt.updates.map(update => update.cursor), ['43:2', '43:4']);
   assert.match(rebuilt.notice, /reading started again/);
@@ -298,9 +299,12 @@ test('reads a bare UID cursor once, returns the full checkpoint and says it was 
 test('accepts only the full or bare UID cursor forms', async () => {
   const tools = createEmailTools({ env: { EMAIL_INBOX_CREDENTIAL: credential }, drivers: {} });
   const receive = tools.find(item => item.name === 'channel_receive');
-  const pattern = new RegExp(receive.inputSchema.properties.cursor.pattern);
+  const [numeric, text] = receive.inputSchema.properties.cursor.anyOf;
+  assert.deepEqual(numeric, { type: 'integer', minimum: 0, maximum: 9_999_999_999 });
+  assert.equal(validCursor(7), true);
+  const pattern = new RegExp(text.pattern);
   for (const cursor of ['7', '43:7']) assert.match(cursor, pattern);
-  for (const cursor of ['', ':7', '43:', '43:7:1', '-1', '7.5', 'abc', '12345678901']) {
+  for (const cursor of ['', ':7', '43:', '43:7:1', '-1', '7.5', 'abc', '12345678901', -1, 7.5, 10_000_000_000]) {
     assert.equal(validCursor(cursor), false);
     await assert.rejects(receive.handler({ args: { cursor }, ctx: { signal } }), /Invalid inbox checkpoint\. Pass a checkpoint/);
   }
