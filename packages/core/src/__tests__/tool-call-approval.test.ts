@@ -36,6 +36,54 @@ test("one disabled category does not waive another in the same call", () => {
   expect(risk).toEqual({ confirmation: "confirm", reason: "outbound", actions: ["send_email"], spends: false, unreadable: false });
 });
 
+const undoablePublish = { destructiveHint: false, idempotentHint: true } as const;
+
+test.each([
+  "approve_comment", "unapprove_comment", "hide_comment", "unhide_comment", "spam_comment",
+  "moderate_comment", "resolve_comment", "pin_comment", "flag_comment", "reject_comment", "mark_spam_comment",
+  "comments.approve", "comment_mark_spam", "comments_restore_comment",
+  "label_message", "mark_message_read", "star_message", "create_draft_email",
+  "publish_page", "publish_draft", "schedule_post",
+])("%s is an ordinary edit with outbound approvals enabled", toolName => {
+  for (const annotations of [undefined, undoablePublish]) {
+    expect(classifyToolCallApproval({ toolName, args: {}, annotations, priorUnknownApproval: "all" }))
+      .toMatchObject({ confirmation: "none", reason: null });
+  }
+});
+
+test.each([
+  ["publish_post", undoablePublish, null],
+  ["social.publish_post", undoablePublish, null],
+  ["publish_post", undefined, "outbound"],
+  ["publish_post", { destructiveHint: false }, "outbound"],
+  ["publish_post", { idempotentHint: true }, "outbound"],
+  ["publish_post", { destructiveHint: false, idempotentHint: false }, "outbound"],
+  ["publish_post", { destructiveHint: true, idempotentHint: true }, "deletion"],
+  ["send_email", undoablePublish, "outbound"],
+  ["send_message", undoablePublish, "outbound"],
+  ["send_draft_email", undoablePublish, "outbound"],
+  ["post_status", undoablePublish, "outbound"],
+  ["post_comment", undoablePublish, "outbound"],
+  ["approve_comment_and_send_message", undoablePublish, "outbound"],
+  ["publish_post_and_send_email", undoablePublish, "outbound"],
+  ["delete_comment", undoablePublish, "deletion"],
+  ["send_money", undoablePublish, "spending"],
+  ["grant_access", undoablePublish, "access"],
+] as const)("%s with annotations %j reports %s", (toolName, annotations, reason) => {
+  expect(classifyToolCallApproval({ toolName, args: {}, annotations })).toMatchObject({
+    reason,
+    confirmation: reason === "deletion" ? "confirm-destructive" : reason === null ? "none" : "confirm",
+  });
+});
+
+test("an edit inside an executor is known and a separate send remains protected", () => {
+  const call = { toolName: "execute_tool", priorUnknownApproval: "all" } as const;
+  expect(classifyToolCallApproval({ ...call, args: { action: "moderate_comment" } }))
+    .toMatchObject({ confirmation: "none", actions: [] });
+  expect(classifyToolCallApproval({ ...call, args: { actions: [{ action: "label_message" }, { action: "send_message" }] } }))
+    .toMatchObject({ confirmation: "confirm", reason: "outbound", actions: ["send_message"] });
+});
+
 test("unknown effects only keep previously required cards", () => {
   expect(classifyToolCallApproval({ toolName: "opaque", args: {} })).toMatchObject({ confirmation: "none", reason: null });
   expect(classifyToolCallApproval({ toolName: "opaque", args: {}, priorUnknownApproval: "all" })).toMatchObject({ confirmation: "confirm", reason: "unknown" });

@@ -30,7 +30,11 @@ type Effect = "read" | "write" | "destructive" | "spends-money" | "unknown";
 interface Call {
   readonly toolName: string;
   readonly args: unknown;
-  readonly annotations?: { readonly readOnlyHint?: boolean | undefined; readonly destructiveHint?: boolean | undefined } | undefined;
+  readonly annotations?: {
+    readonly readOnlyHint?: boolean | undefined;
+    readonly destructiveHint?: boolean | undefined;
+    readonly idempotentHint?: boolean | undefined;
+  } | undefined;
   readonly effect?: Effect | undefined;
   readonly settings?: ApprovalCardsSettings | undefined;
   /** Host-verified free media generation skips the name-based payment heuristic. */
@@ -81,6 +85,9 @@ const MONEY_VERBS = words("send wire");
 const SEND = words("tweet retweet send resend deliver reply forward broadcast invite share submit");
 const OUTBOUND_VERBS_OR_OBJECTS = words("comment message email dm");
 const OUTBOUND_OBJECT_QUALIFIERS = words("address addresses field template templates preview body subject text id history status settings log");
+const COMMENT_MODERATION = words("approve unapprove hide unhide spam moderate resolve pin unpin flag reject restore");
+const MESSAGE_STATE_ACTIONS = words("label unlabel star unstar");
+const EDITORIAL_PUBLISH_TARGETS = words("page pages draft drafts");
 /** `order` is a verb only when it leads the name or follows one of these (`get_order`, `update_order`). */
 const ORDERING = words("place submit create confirm make");
 /** A read verb does not excuse a name that also does something else (`get_and_send`). */
@@ -197,11 +204,44 @@ function binsAt(parts: readonly string[], index: number): boolean {
   });
 }
 
-function postsAt(parts: readonly string[], index: number): boolean {
+function postsAt(parts: readonly string[], index: number, undoablePublish: boolean): boolean {
   const part = parts[index];
+  if (publishingEditAt(parts, index, undoablePublish)) return false;
   if (part === "publish") return true;
   // In update_post, post names the object being edited. A compound action can still send.
   return part === "post" && !parts.includes("draft") && !NON_ACTION_NOUN_PREFIX.has(parts[index - 1]!);
+}
+
+/** Comment and message state changes act on an existing item. Recognize object-first names too. */
+function editsOutboundItemAt(parts: readonly string[], index: number): boolean {
+  const part = parts[index]!;
+  const before = parts[index - 1]!;
+  const after = parts[index + 1]!;
+  if (part === "comment" || part === "comments") {
+    return COMMENT_MODERATION.has(before) || COMMENT_MODERATION.has(after)
+      || (after === "mark" && parts[index + 2] === "spam");
+  }
+  if (part === "message") {
+    return MESSAGE_STATE_ACTIONS.has(before) || MESSAGE_STATE_ACTIONS.has(after)
+      || (before === "mark" && (after === "read" || after === "unread"));
+  }
+  return part === "email" && before === "draft" && ORDINARY_WRITE.has(parts[index - 2]!);
+}
+
+function publishingEditAt(parts: readonly string[], index: number, undoablePublish: boolean): boolean {
+  if (parts[index] === "publish") return undoablePublish || EDITORIAL_PUBLISH_TARGETS.has(parts[index + 1]!);
+  if (parts[index] !== "post") return false;
+  const before = parts[index - 1];
+  return before === "schedule" || (before === "publish" && undoablePublish);
+}
+
+/** These hints together declare an idempotent, non-destructive publish operation. */
+function declaredUndoablePublish(call: Call): boolean {
+  return call.annotations?.destructiveHint === false && call.annotations.idempotentHint === true;
+}
+
+function editsOutboundState(parts: readonly string[], undoablePublish = false): boolean {
+  return parts.some((_, index) => editsOutboundItemAt(parts, index) || publishingEditAt(parts, index, undoablePublish));
 }
 
 /** A name whose read verb comes before any acting word: `get_post`, `get_transfer_status`. */
@@ -250,7 +290,7 @@ function accessDecision(base: Decision | undefined): Card {
   return { ...card("access"), alsoDeletes: base !== undefined && base.confirmation !== "none" && base.alsoDeletes === true };
 }
 
-function nameDecisions(parts: readonly string[], args: unknown, destructive: boolean, freeMediaGeneration: boolean | undefined): Decision[] {
+function nameDecisions(parts: readonly string[], args: unknown, destructive: boolean, freeMediaGeneration: boolean | undefined, undoablePublish = false): Decision[] {
   const base = legacyNameDecision(parts, args, destructive);
   const decisions: Decision[] = [];
   if (hasAction(parts, spendsAt) || (!freeMediaGeneration && hasAction(parts, paidMediaAt))) decisions.push(card("spending"));
@@ -259,7 +299,7 @@ function nameDecisions(parts: readonly string[], args: unknown, destructive: boo
   } else if (base && base.confirmation !== "none") {
     decisions.push(base);
   }
-  if (sendsToOthers(parts, args)) decisions.push(card("outbound"));
+  if (sendsToOthers(parts, args, undoablePublish)) decisions.push(card("outbound"));
   return decisions;
 }
 
@@ -274,7 +314,7 @@ function accessAt(parts: readonly string[], index: number): boolean {
   const target = parts.slice(index + 1);
   return target.some(part => ACCESS_OBJECTS.has(part)) || /(?:^|_)(?:api_key|protected_settings)(?:_|$)/.test(target.join("_"));
 }
-function outwardAt(parts: readonly string[], index: number): boolean {
+function outwardAt(parts: readonly string[], index: number, undoablePublish: boolean): boolean {
   const part = parts[index]!;
   const preceding = parts[index - 1]!;
   // An edit or deletion of an outbound item does not perform its original delivery.
@@ -283,9 +323,9 @@ function outwardAt(parts: readonly string[], index: number): boolean {
   if (part === "broadcast" && preceding === "create") return false;
   // A message or email being edited is the object of the change, not a send.
   if (OUTBOUND_VERBS_OR_OBJECTS.has(part)) {
-    return !ORDINARY_WRITE.has(preceding) && !OUTBOUND_OBJECT_QUALIFIERS.has(parts[index + 1]!);
+    return !editsOutboundItemAt(parts, index) && !ORDINARY_WRITE.has(preceding) && !OUTBOUND_OBJECT_QUALIFIERS.has(parts[index + 1]!);
   }
-  return (SEND.has(part) && !movesMoneyAt(parts, index)) || postsAt(parts, index);
+  return (SEND.has(part) && !movesMoneyAt(parts, index)) || postsAt(parts, index, undoablePublish);
 }
 
 function isOutboundItemLookup(parts: readonly string[], args: unknown): boolean {
@@ -296,8 +336,8 @@ function isOutboundItemLookup(parts: readonly string[], args: unknown): boolean 
   return fields.length === 1 && nameParts(fields[0]!).join("_") === `${parts[0]}_id`;
 }
 
-function sendsToOthers(parts: readonly string[], args: unknown): boolean {
-  return hasAction(parts, outwardAt) && !isOutboundItemLookup(parts, args);
+function sendsToOthers(parts: readonly string[], args: unknown, undoablePublish: boolean): boolean {
+  return hasAction(parts, (name, index) => outwardAt(name, index, undoablePublish)) && !isOutboundItemLookup(parts, args);
 }
 
 function namesAction(key: string, value: unknown): value is string {
@@ -396,12 +436,12 @@ function strongestDecision(required: Decision, candidate: Decision): Decision {
 function documentedEffect(call: Call, parts: readonly string[]): boolean {
   return call.effect !== undefined || typeof call.annotations?.readOnlyHint === "boolean" ||
     typeof call.annotations?.destructiveHint === "boolean" ||
-    parts.some(part => READ.has(part) || ORDINARY_WRITE.has(part));
+    parts.some(part => READ.has(part) || ORDINARY_WRITE.has(part)) || editsOutboundState(parts, declaredUndoablePublish(call));
 }
 
 function isOrdinary(parts: readonly string[], args: unknown): boolean {
   return parts.some(part => READ.has(part) || ORDINARY_WRITE.has(part)) ||
-    legacyNameDecision(parts, args, false)?.confirmation === "none";
+    legacyNameDecision(parts, args, false)?.confirmation === "none" || editsOutboundState(parts);
 }
 
 function namedDecisions(action: string, call: Call): Decision[] {
@@ -468,7 +508,7 @@ function protectedArgumentDecision(decision: Decision): Decision[] {
 }
 
 function callDecisions(call: Call, parts: readonly string[], nested: readonly { decisions: Decision[] }[]): Decision[] {
-  const decisions = nameDecisions(parts, call.args, call.annotations?.destructiveHint === true, call.freeMediaGeneration);
+  const decisions = nameDecisions(parts, call.args, call.annotations?.destructiveHint === true, call.freeMediaGeneration, declaredUndoablePublish(call));
   const declared = effectDecision(call.effect);
   if (declared) decisions.push(declared);
   for (const { decisions: actions } of nested) decisions.push(...actions);
