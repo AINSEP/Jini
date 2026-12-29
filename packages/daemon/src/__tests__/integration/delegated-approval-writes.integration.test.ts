@@ -55,24 +55,24 @@ describe('s1: approval pending across concurrent delegated calls', () => {
       const answer = deferred<string>();
       let progress: ToolExecutionOptions['onApprovalStateChange'];
       registry.register({ descriptor: { id: 'publish' }, policy: { authorize: () => 'allow' },
-        handler: async (_ctx, options) => {
+        handler: async ({ input }, options) => {
+          if (input === 'save') return 'saved';
           progress = options?.onApprovalStateChange;
           progress?.({ pending: true });
           return answer.promise;
         } });
-      registry.register({ descriptor: { id: 'write' }, policy: { authorize: () => 'allow' }, handler: async () => 'saved' });
       const executor = createToolExecutor({ registry });
       const args = { run: { id: 'run' }, principal: { id: 'owner' }, input: {} };
       const pending = executor.execute({ ...args, toolId: 'publish' }, { signal: transport.signal });
       await vi.advanceTimersByTimeAsync(0);
-      expect((await executor.execute({ ...args, toolId: 'write' })).status).toBe('failed');
+      expect((await executor.execute({ ...args, toolId: 'publish', input: 'save' })).status).toBe('failed');
       if (ending === 'timeout') await vi.advanceTimersByTimeAsync(APPROVAL_WAIT_TIMEOUT_MS);
       else transport.abort();
       const result = await pending;
       expect(result.status).toBe(ending === 'timeout' ? 'timed-out' : 'cancelled');
       if (ending === 'timeout') expect(result.error).toContain('nobody approved it within 30 minutes');
       progress?.({ pending: true });
-      expect((await executor.execute({ ...args, toolId: 'write' })).output).toBe('saved');
+      expect((await executor.execute({ ...args, toolId: 'publish', input: 'save' })).output).toBe('saved');
       answer.resolve('too late');
     } finally { vi.useRealTimers(); }
   });
@@ -106,17 +106,18 @@ describe('s1: approval pending across concurrent delegated calls', () => {
     expect(publish).not.toHaveBeenCalled();
   });
 
-  it('refuses another write while the Confirm card is open, permits reads and other runs, then permits writes after confirm', async () => {
+  it('refuses another call to the waiting tool while allowing unrelated writes and reads', async () => {
     const h = await setup();
     const pending = h.call('deployment_execute_static_publish', 'publish');
     await h.shown.promise;
     try {
-      const refused = await h.call('credential_save', 'parallel-write');
+      const refused = await h.call('deployment_execute_static_publish', 'parallel-publish');
       expect(refused.status).toBe('failed');
       expect(refused.errorKind).toBe('validation');
       expect(JSON.parse(refused.error!)).toMatchObject({ status: 'awaiting_approval', started: false, pendingToolId: 'deployment_execute_static_publish' });
       expect(h.publish).not.toHaveBeenCalled();
       expect(h.write).not.toHaveBeenCalled();
+      expect((await h.call('credential_save', 'independent-write')).status).toBe('completed');
       expect((await h.call('check_messages', 'read')).output).toEqual({ messages: [] });
       const other = await h.lifecycle.start({ contextRef: 'another-conversation' });
       expect((await h.call('credential_save', 'other-run', other.run.id)).status).toBe('completed');
@@ -126,7 +127,7 @@ describe('s1: approval pending across concurrent delegated calls', () => {
     }
     expect(h.publish).toHaveBeenCalledTimes(1);
     expect((await h.call('credential_save', 'after-confirm')).status).toBe('completed');
-    expect(h.write).toHaveBeenCalledTimes(2);
+    expect(h.write).toHaveBeenCalledTimes(3);
   });
 
   it.each(['deny', 'abort', 'transport-failure'] as const)('releases the write block after %s without publishing', async (ending) => {
@@ -135,7 +136,7 @@ describe('s1: approval pending across concurrent delegated calls', () => {
     const pending = h.call('deployment_execute_static_publish', 'publish', h.run.id, controller.signal);
     await h.shown.promise;
     try {
-      expect((await h.call('credential_save', 'parallel-write')).status).toBe('failed');
+      expect((await h.call('deployment_execute_static_publish', 'parallel-publish')).status).toBe('failed');
       expect(h.write).not.toHaveBeenCalled();
     } finally {
       if (ending === 'abort') controller.abort();
@@ -148,7 +149,7 @@ describe('s1: approval pending across concurrent delegated calls', () => {
     expect(h.write).toHaveBeenCalledTimes(1);
   });
 
-  it('also blocks writes for the executor native confirmation gate', async () => {
+  it('also blocks duplicate calls for the executor native confirmation gate', async () => {
     const registry = createToolRegistry({});
     const asked = deferred<string>();
     const publish = vi.fn(async () => ({ started: true }));
@@ -160,11 +161,13 @@ describe('s1: approval pending across concurrent delegated calls', () => {
     const pending = executor.execute({ ...args, toolId: 'publish' });
     const executionId = await asked.promise;
     try {
-      const refused = await executor.execute({ ...args, toolId: 'write' });
+      const refused = await executor.execute({ ...args, toolId: 'publish' });
       expect(refused.status).toBe('failed');
       expect(JSON.parse(refused.error!)).toMatchObject({ status: 'awaiting_approval', started: false, pendingToolId: 'publish' });
       expect(publish).not.toHaveBeenCalled();
       expect(write).not.toHaveBeenCalled();
+      expect((await executor.execute({ ...args, toolId: 'write' })).status).toBe('completed');
+      expect(write).toHaveBeenCalledTimes(1);
     } finally {
       executor.resumeConfirmation({ executionId, decision: 'confirm' });
       await pending;
@@ -180,18 +183,23 @@ describe('s1: approval pending across concurrent delegated calls', () => {
     const asked = deferred<void>();
     const answer = deferred<ApprovalAnswer>();
     const write = vi.fn(async () => 'saved');
-    registry.register({ descriptor: { id: 'write', metadata: { guidanceCapabilities: ['writer'] } }, policy: { authorize: () => 'allow' }, handler: write });
     registry.register({
-      descriptor: { id: 'publish' }, policy: { authorize: () => 'allow' },
+      descriptor: { id: 'publish', metadata: { guidanceCapabilities: ['writer'] } }, policy: { authorize: () => 'allow' },
       handler: createApprovalHandler({
-        prepare: async () => ({}), describe: () => ({ ask: true, description: 'Publish' }),
+        prepare: async ({ input }) => ({ input }),
+        describe: ({ prepared }) => prepared.input === 'write' ? { ask: false } : { ask: true, description: 'Publish' },
         askHuman: async () => { asked.resolve(); return answer.promise; },
-        run: async () => ({ started: true }), notConfirmed: () => ({ started: false }),
+        run: async ({ prepared }) => prepared.input === 'write' ? write() : { started: true },
+        notConfirmed: () => ({ started: false }),
       }),
     });
-    const executor = createToolExecutor({ registry }, { prepareGuidance: async () => { preparing.resolve(); return guidance.promise; } });
+    const prepareGuidance = vi.fn(async () => '').mockImplementationOnce(async () => {
+      preparing.resolve();
+      return guidance.promise;
+    });
+    const executor = createToolExecutor({ registry }, { prepareGuidance });
     const args = { run: { id: 'run' }, principal: { id: 'owner' }, input: {} };
-    const delayedWrite = executor.execute({ ...args, toolId: 'write' });
+    const delayedWrite = executor.execute({ ...args, toolId: 'publish', input: 'write' });
     await preparing.promise;
     const pending = executor.execute({ ...args, toolId: 'publish' });
     await asked.promise;

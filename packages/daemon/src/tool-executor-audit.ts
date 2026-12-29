@@ -1,5 +1,6 @@
 import type { ToolExecutionPhase, CreateToolExecutorOptions, ToolExecutionAuditRecord, ToolExecutionAuditEvent, ConfirmationDecision } from './tool-executor-types.js';
 import type { Principal, RunRef } from '@jini-ai/core';
+import type { ExecutionApprovalWaits } from './tool-executor-approval.js';
 import { randomUUID } from 'node:crypto';
 
 
@@ -24,7 +25,7 @@ export function createExecutionState(options: CreateToolExecutorOptions) {
   const finishedAudits = new Set<string>();
   const pendingConfirmations = new Map<string, (decision: ConfirmationDecision) => void>();
   // Owned by the executor, not a bridge: concurrent HTTP/MCP calls create separate bridges.
-  const approvalWaits = new Map<string, Map<string, string>>();
+  const approvalWaits: ExecutionApprovalWaits = new Map();
   /**
    * An aborted signal marks a pending confirmation `cancel()` just resolved (as opposed to a genuine human `deny`),
    * so `execute()`'s confirmation branch can report `cancelled` rather than `confirmation-denied`

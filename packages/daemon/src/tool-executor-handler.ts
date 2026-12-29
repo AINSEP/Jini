@@ -229,7 +229,7 @@ export function createExecutionRunHandler({ wantsGuidance, prepareGuidanceSafely
     if (controller.signal.aborted) {
       return terminal({ executionId, status: 'cancelled' });
     }
-    // Guidance may await I/O after admission; another call can open a confirmation in that gap.
+    // Guidance may await I/O after admission; another call to this tool can open a confirmation in that gap.
     const refusal = approvalRefusal({ executionId, run, descriptor });
     if (refusal) return refusal;
     const timeout = startTimeout(controller, descriptor.timeoutMs);
@@ -242,7 +242,7 @@ export function createExecutionRunHandler({ wantsGuidance, prepareGuidanceSafely
     // returns normally; nothing here can throw a *second* exception past
     // the catch). Repeating one call avoided leaving an uncoverable branch
     // behind instead of writing a contrived test or suppressing it.
-    // The approval listener and pending write block now share the timer's lifetime.
+    // The approval listener and pending tool write block now share the timer's lifetime.
     // Release all three on every exit, including a throw during settlement.
 
     // A prompt can outlive its transport. Only interrupt a parked approval, never detach a running write.

@@ -8,36 +8,42 @@ import { recordRunApprovalEvidence, recordRunApprovalTiming } from './run-approv
 
 export const APPROVAL_TIMEOUT_MESSAGE = `The approval expired. The action was not done because nobody approved it within ${APPROVAL_WAIT_TIMEOUT_MS / 60_000} minutes. Ask again and approve it in the chat, or do it in the admin.`;
 
+/** Run → tool → pending execution ids. Independent tools keep their own approval and execution state. */
+export type ExecutionApprovalWaits = Map<string, Map<string, Set<string>>>;
+
 export function createExecutionApprovalStateChange({ approvalWaits, onApprovalWait }: {
-  approvalWaits: Map<string, Map<string, string>>;
+  approvalWaits: ExecutionApprovalWaits;
   onApprovalWait?: ((args: { runId: string; id: string; pending: boolean }) => void) | undefined;
 }) {
   function observeWait(args: { runId: string; id: string; pending: boolean }): void {
     try { onApprovalWait?.(args); } catch { /* Timing never decides an approval. */ }
   }
-  /** Records only actual human waits; terminal decisions and aborts release the run's write block.
+  /** Records only actual human waits; terminal decisions and aborts release the tool's write block.
    * @complexity O(1) time/space per pending execution; empty run entries are removed. */
   function approvalStateChange(
     { run, executionId, toolId, pending }: { run: RunRef; executionId: string; toolId: string; pending: boolean },
     _optional = {},
   ): void {
     observeWait({ runId: run.id, id: executionId, pending });
+    const waits = approvalWaits.get(run.id);
+    const executions = waits?.get(toolId);
     if (pending) {
-      const waits = approvalWaits.get(run.id) ?? new Map<string, string>();
-      const alreadyWaiting = waits.has(executionId);
-      waits.set(executionId, toolId);
-      approvalWaits.set(run.id, waits);
-      if (!alreadyWaiting) recordRunApprovalTiming(run, { id: executionId, pending });
+      const toolWaits = waits ?? new Map<string, Set<string>>();
+      const ids = executions ?? new Set<string>();
+      if (!ids.has(executionId)) recordRunApprovalTiming(run, { id: executionId, pending });
+      ids.add(executionId);
+      toolWaits.set(toolId, ids);
+      approvalWaits.set(run.id, toolWaits);
       return;
     }
-    const waits = approvalWaits.get(run.id);
-    if (waits?.delete(executionId)) recordRunApprovalTiming(run, { id: executionId, pending });
+    if (executions?.delete(executionId)) recordRunApprovalTiming(run, { id: executionId, pending });
+    if (executions?.size === 0) waits?.delete(toolId);
     if (waits?.size === 0) approvalWaits.delete(run.id);
   }
   return approvalStateChange;
 }
 
-export function createExecutionApprovalRefusal({ approvalWaits, appendEvent }: { approvalWaits: Map<string, Map<string, string>>; appendEvent: ReturnType<typeof createExecutionAppendEvent> }) {
+export function createExecutionApprovalRefusal({ approvalWaits, appendEvent }: { approvalWaits: ExecutionApprovalWaits; appendEvent: ReturnType<typeof createExecutionAppendEvent> }) {
   /** Refuses writes using the registered read-only contract, never a model's claim.
    * The validation result reaches every delegated transport as an actionable error, without
    * resolving or approving the original call. @complexity O(1) time/space. */
@@ -45,11 +51,12 @@ export function createExecutionApprovalRefusal({ approvalWaits, appendEvent }: {
     { executionId, run, descriptor }: { executionId: string; run: RunRef; descriptor: ToolDescriptor },
     _optional = {},
   ): ToolExecutionResult | undefined {
-    const pendingToolId = approvalWaits.get(run.id)?.values().next().value;
-    if (pendingToolId === undefined || isReadOnlyTool({ descriptor })) return undefined;
+    const pending = approvalWaits.get(run.id)?.get(descriptor.id);
+    if (!pending?.size || isReadOnlyTool({ descriptor })) return undefined;
+    const pendingToolId = descriptor.id;
     const error = JSON.stringify({
       status: 'awaiting_approval', started: false, toolId: descriptor.id, pendingToolId,
-      message: 'Another action is waiting for human confirmation and has not started. This write was refused. Reads may continue. Never say an action has started until its tool result explicitly says it started.',
+      message: 'A call to this tool is waiting for human confirmation and has not started. This call was refused. Other tools may continue. Never say an action has started until its tool result explicitly says it started.',
     });
     appendEvent(executionId, 'failed', error);
     return { executionId, status: 'failed', errorKind: 'validation', error };
@@ -147,7 +154,7 @@ export function createExecutionConfirmGate({ approvalStateChange, delegate, pend
           if (decision !== undefined) Promise.resolve(decision).then(resolve, reject);
           else if (!signal.aborted) pendingConfirmations.set(executionId, resolve);
         };
-        // Reserve the approval wait before looking up names. A second write must
+        // Reserve the approval wait before looking up names. A second write to this tool must
         // not slip through while the card is being prepared.
         if (!description || !request.presentation) return show(request);
         void describeToolApprovalAsync({
