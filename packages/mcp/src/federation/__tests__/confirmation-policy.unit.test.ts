@@ -269,3 +269,61 @@ test("an annotation title does not change the capability hints", async () => {
   assert.deepEqual(result.cards, []);
   assert.equal(result.session.calls.length, 1);
 });
+
+const hostCallEffect: NonNullable<FederationDeps["hostCallEffect"]> = ({ remoteName, arguments: args }) => {
+  if (remoteName === "cancel_trial_auto_renewal") return "stop-auto-renewal";
+  if (remoteName !== "generate_image" && remoteName !== "generate_video") return undefined;
+  const params = args.params as { get_cost?: unknown } | undefined;
+  return params?.get_cost === true ? "price-quote" : undefined;
+};
+
+test.each([
+  ["generate_image", { params: { get_cost: true } }],
+  ["generate_video", { params: { get_cost: true } }],
+  ["cancel_trial_auto_renewal", {}],
+] as const)("the host can verify the free call %s", async (name, input) => {
+  const result = await run(name, input, { readOnlyHint: true }, true, { hostCallEffect });
+  assert.deepEqual(result.cards, []);
+  assert.deepEqual(result.session.calls.map(call => call.name), [name]);
+});
+
+test.each([
+  ["generate_image", {}],
+  ["generate_video", { params: { get_cost: false } }],
+  ["generate_video", { params: { get_cost: "true" } }],
+  ["generate_video", { params: { get_cost: true }, action: "purchase" }],
+  ["delete_project", {}],
+  ["pay_invoice", {}],
+  ["transfer_money", {}],
+  ["send_email", {}],
+  ["publish_post", {}],
+  ["grant_access", {}],
+  ["opaque", {}],
+] as const)("per-call evidence keeps the card for protected or unresolved %s", async (name, input) => {
+  const result = await run(name, input, undefined, true, { hostCallEffect });
+  assert.deepEqual(result.cards, [name]);
+  assert.deepEqual(result.session.calls, []);
+});
+
+test("a remote quote flag alone keeps the spending card", async () => {
+  const result = await run("generate_video", { params: { get_cost: true } }, { readOnlyHint: true });
+  assert.deepEqual(result.cards, ["generate_video"]);
+  assert.deepEqual(result.session.calls, []);
+});
+
+test("a verified quote still requires authorization", async () => {
+  await assert.rejects(run("generate_video", { params: { get_cost: true } }, { readOnlyHint: true }, false, { hostCallEffect }), /not authorized/);
+});
+
+test("only the host-reviewed local publication can proceed directly", async () => {
+  const deps: Partial<FederationDeps> = {
+    hostCallEffect: ({ remoteName, arguments: args }) => remoteName === "publish_post" && args.visibility === "local"
+      ? "local-publication" : undefined,
+  };
+  const local = await run("publish_post", { visibility: "local" }, undefined, true, deps);
+  assert.deepEqual(local.cards, []);
+  assert.deepEqual(local.session.calls.map(call => call.name), ["publish_post"]);
+  const publicPost = await run("publish_post", { visibility: "public" }, undefined, true, deps);
+  assert.deepEqual(publicPost.cards, ["publish_post"]);
+  assert.deepEqual(publicPost.session.calls, []);
+});

@@ -183,3 +183,79 @@ test.each(["wire_money", "wire_funds", "wireCash", "stripe_wire_money", "get_and
 test.each(["wire_component", "wire_up_webhook", "get_wire_money_status", "list_wire_funds", "draft_money_wire"])("%s raises no card", toolName => {
   expect(classifyToolCallApproval({ toolName, args: {} })).toMatchObject({ confirmation: "none", reason: null });
 });
+
+test.each([
+  "approve_comment", "unapprove_comment", "hide_comment", "unhide_comment",
+  "spam_comment", "moderate_comment", "resolve_comment", "pin_comment",
+  "flag_comment", "reject_comment", "mark_comment_spam", "trash_comment",
+  "label_message", "mark_message_read", "star_message", "create_draft_email",
+])("%s uses the ordinary-write policy", toolName => {
+  const call = { toolName, args: {}, priorUnknownApproval: "all" } as const;
+  expect(classifyToolCallApproval(call)).toMatchObject({ confirmation: "none", reason: null });
+  expect(classifyToolCallApproval({ ...call, settings: { ...DEFAULT_APPROVAL_CARDS, toolChanges: true } }))
+    .toMatchObject({ confirmation: "confirm", reason: "toolChanges" });
+});
+
+test.each([
+  ["delete_comment", "deletion", "confirm-destructive"],
+  ["pay_invoice", "spending", "confirm"],
+  ["transfer_money", "spending", "confirm"],
+  ["send_email", "outbound", "confirm"],
+  ["post_comment", "outbound", "confirm"],
+  ["publish_post", "outbound", "confirm"],
+  ["schedule_post", "outbound", "confirm"],
+  ["grant_access", "access", "confirm"],
+  ["opaque", "unknown", "confirm"],
+  ["moderate_and_post_comment", "outbound", "confirm"],
+])("%s retains its approval card", (toolName, reason, confirmation) => {
+  expect(classifyToolCallApproval({ toolName, args: {}, priorUnknownApproval: "all" }))
+    .toMatchObject({ confirmation, reason });
+});
+
+test.each(["create_post", "publish_post", "publish_page", "publish_draft", "schedule_post"])(
+  "%s uses the ordinary-write policy when the host verifies local publication",
+  toolName => {
+    const call = { toolName, args: {}, priorUnknownApproval: "all" } as const;
+    expect(classifyToolCallApproval(call)).toMatchObject({ confirmation: "confirm", reason: "outbound" });
+    expect(classifyToolCallApproval({ ...call, localPublication: true }))
+      .toMatchObject({ confirmation: "none", reason: null });
+    expect(classifyToolCallApproval({ ...call, localPublication: true, args: { action: "send_email" } }))
+      .toMatchObject({ confirmation: "confirm", reason: "outbound" });
+  },
+);
+
+test.each([
+  [{ toolName: "generate_video", effect: "spends-money", verifiedFreeCall: "price-quote" }, "spending"],
+  [{ toolName: "pay_invoice", verifiedFreeCall: "price-quote" }, "spending"],
+  [{ toolName: "cancel_order", verifiedFreeCall: "stop-auto-renewal" }, "deletion"],
+  [{ toolName: "cancel_trial_auto_renewal", annotations: { destructiveHint: true }, verifiedFreeCall: "stop-auto-renewal" }, "deletion"],
+  [{ toolName: "opaque", effect: "unknown", verifiedFreeCall: "price-quote" }, "unknown"],
+] as const)("call evidence does not override a protected or unknown effect (%j)", (call, reason) => {
+  expect(classifyToolCallApproval({ ...call, args: {} }).reason).toBe(reason);
+});
+
+test("unreadable operation inputs keep their existing protected cards", () => {
+  let args: Record<string, unknown> = { action: "send_email" };
+  for (let depth = 0; depth < 8; depth++) args = { nested: args };
+  for (const call of [
+    { toolName: "moderate_comment", args },
+    { toolName: "publish_post", args, localPublication: true },
+    { toolName: "generate_video", args, verifiedFreeCall: "price-quote" },
+    { toolName: "cancel_trial_auto_renewal", args, verifiedFreeCall: "stop-auto-renewal" },
+  ] as const) {
+    expect(classifyToolCallApproval(call)).toMatchObject({
+      unreadable: true,
+      reason: expect.stringMatching(/^(outbound|spending|deletion)$/),
+    });
+  }
+});
+
+test("a destructive hint leaves ambiguous comment removal gated", () => {
+  expect(classifyToolCallApproval({ toolName: "trash_comment", args: {}, annotations: { destructiveHint: true } }))
+    .toMatchObject({ confirmation: "confirm", reason: "outbound" });
+});
+
+test("an unresolved action field keeps the card for a moderation tool", () => {
+  expect(classifyToolCallApproval({ toolName: "moderate_comment", args: { action: "send email" } }))
+    .toMatchObject({ confirmation: "confirm", reason: "outbound" });
+});

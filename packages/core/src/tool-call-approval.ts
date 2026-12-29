@@ -36,6 +36,10 @@ interface Call {
   readonly settings?: ApprovalCardsSettings | undefined;
   /** Host-verified free media generation skips the name-based payment heuristic. */
   readonly freeMediaGeneration?: boolean | undefined;
+  /** The host verified this publication only changes local state and cannot deliver to others. */
+  readonly localPublication?: boolean | undefined;
+  /** The host verified the specific input requests only a quote or stops future renewal. */
+  readonly verifiedFreeCall?: "price-quote" | "stop-auto-renewal" | undefined;
   /** Keep an unknown-effect card only when this call path previously required one. */
   readonly priorUnknownApproval?: "all" | "executor-depth" | undefined;
   /** Browser adapters may supply a summary or a previously observed label for the action target. */
@@ -81,6 +85,10 @@ const MONEY_TARGETS = words("money funds cash");
 const MONEY_VERBS = words("send wire");
 const SEND = words("tweet retweet send resend deliver reply forward broadcast invite share submit");
 const OUTBOUND_VERBS_OR_OBJECTS = words("comment message email dm");
+const ORDINARY_OUTBOUND_WRITES = words(
+  "approve_comment unapprove_comment hide_comment unhide_comment spam_comment moderate_comment resolve_comment pin_comment flag_comment reject_comment mark_comment_spam trash_comment label_message mark_message_read star_message create_draft_email",
+);
+const PUBLICATION_NAMES = words("create_post publish_post publish_page publish_draft schedule_post");
 const OUTBOUND_OBJECT_QUALIFIERS = words("address addresses field template templates preview body subject text id history status settings log");
 /** `order` is a verb only when it leads the name or follows one of these (`get_order`, `update_order`). */
 const ORDERING = words("place submit create confirm make");
@@ -251,13 +259,13 @@ function accessDecision(base: Decision | undefined): Card {
   return { ...card("access"), alsoDeletes: base !== undefined && base.confirmation !== "none" && base.alsoDeletes === true };
 }
 
-function nameDecisions(parts: readonly string[], args: unknown, destructive: boolean, freeMediaGeneration: boolean | undefined): Decision[] {
+function nameDecisions(parts: readonly string[], args: unknown, destructive: boolean, freeMediaGeneration: boolean | undefined, localPublication?: boolean): Decision[] {
   const base = legacyNameDecision(parts, args, destructive);
   const decisions: Decision[] = [];
   if (hasAction(parts, spendsAt) || (!freeMediaGeneration && hasAction(parts, paidMediaAt))) decisions.push(card("spending"));
   const action = hasAction(parts, accessAt) ? accessDecision(base) : base;
   if (action && action.confirmation !== "none") decisions.push(action);
-  if (sendsToOthers(parts, args)) decisions.push(card("outbound"));
+  if (sendsToOthers(parts, args, { destructive, localPublication })) decisions.push(card("outbound"));
   return decisions;
 }
 
@@ -294,7 +302,24 @@ function isOutboundItemLookup(parts: readonly string[], args: unknown): boolean 
   return fields.length === 1 && nameParts(fields[0]!).join("_") === `${parts[0]}_id`;
 }
 
-function sendsToOthers(parts: readonly string[], args: unknown): boolean {
+/** An incomplete scan cannot establish that a named write has no separate operation. */
+function hasNoSeparateOperation(args: unknown): boolean {
+  const { hasOperation, unreadable } = inspectArguments(args, false);
+  return !hasOperation && !unreadable;
+}
+
+function ordinaryOutboundWrite(parts: readonly string[], args: unknown): boolean {
+  return ORDINARY_OUTBOUND_WRITES.has(parts.join("_")) && hasNoSeparateOperation(args);
+}
+
+function sendsToOthers(parts: readonly string[], args: unknown, evidence: {
+  destructive: boolean;
+  localPublication: boolean | undefined;
+}): boolean {
+  // Only exact mutations of existing items qualify. A compound command or action argument can deliver.
+  // A destructive hint conflicts with the ordinary-write interpretation.
+  if (!evidence.destructive && ordinaryOutboundWrite(parts, args)) return false;
+  if (!evidence.destructive && evidence.localPublication && PUBLICATION_NAMES.has(parts.join("_")) && hasNoSeparateOperation(args)) return false;
   return hasAction(parts, outwardAt) && !isOutboundItemLookup(parts, args);
 }
 
@@ -318,13 +343,18 @@ type NamedAction = { readonly name: string; readonly further: boolean };
 
 /** The action names a generic executor's arguments carry, nested batches included. `further` marks
  * a name found under a further key or inside JSON text. `unreadable` is set when the input itself
- * goes past the depth cap, where an action could hide.
+ * goes past the depth cap, where an action could hide. Keep track of operation fields even when
+ * their values cannot be interpreted.
  * @complexity O(n) in the argument tree's size, depth-capped. */
-function inspectArguments(args: unknown, executor: boolean): { named: NamedAction[]; unreadable: boolean } {
+function inspectArguments(args: unknown, executor: boolean): { named: NamedAction[]; hasOperation: boolean; unreadable: boolean } {
   const named: NamedAction[] = [];
   let unreadable = false;
+  let hasOperation = false;
   const visit = (key: string, child: unknown, depth: number, inJson: boolean): void => {
-    if (!executor) return walk(child, depth, inJson);
+    if (!executor) {
+      hasOperation ||= ARGUMENT_ACTION_KEYS.has(key);
+      return walk(child, depth, inJson);
+    }
     if (namesAction(key, child)) {
       named.push({ name: child, further: inJson || FURTHER_ACTION_KEYS.has(key) });
       return;
@@ -339,7 +369,7 @@ function inspectArguments(args: unknown, executor: boolean): { named: NamedActio
     for (const [key, child] of Object.entries(value)) visit(key, child, depth + 1, inJson);
   };
   walk(args, 0, false);
-  return { named, unreadable };
+  return { named, hasOperation, unreadable };
 }
 
 /** Whether the string under `key` says what a non-executor's call does. */
@@ -411,7 +441,7 @@ function documentedEffect(call: Call, parts: readonly string[]): boolean {
 }
 
 function isOrdinary(parts: readonly string[], args: unknown): boolean {
-  return parts.some(part => READ.has(part) || ORDINARY_WRITE.has(part)) ||
+  return parts.some(part => READ.has(part) || ORDINARY_WRITE.has(part)) || ordinaryOutboundWrite(parts, args) ||
     legacyNameDecision(parts, args, false)?.confirmation === "none";
 }
 
@@ -440,6 +470,7 @@ function isReadCall(call: Call, parts: readonly string[], allowHint = true): boo
 function fallbackDecision(call: Call, parts: readonly string[]): Decision {
   if (call.browser) return call.effect === "read" ? direct : card("browserActions");
   // A reviewed read or a normal read verb does not count as an ordinary write.
+  if (ordinaryOutboundWrite(parts, call.args) || (call.localPublication && PUBLICATION_NAMES.has(parts.join("_")))) return card("toolChanges");
   if (isReadCall(call, parts)) return direct;
   if (documentedEffect(call, parts) || isOrdinary(parts, call.args)) return card("toolChanges");
   return unknownDecision(call);
@@ -476,8 +507,17 @@ function protectedArgumentDecision(decision: Decision): Decision[] {
   return deletes ? [removal] : [];
 }
 
+function topLevelNameDecisions(call: Call, parts: readonly string[]): Decision[] {
+  const verified = call.verifiedFreeCall && hasNoSeparateOperation(call.args) ? call.verifiedFreeCall : undefined;
+  // Ending future renewal changes a setting. Other cancellations still use the deletion rule.
+  const name = verified === "stop-auto-renewal" && /^cancel_(?:trial_)?auto_renewal$/.test(parts.join("_"))
+    ? ["update", "auto", "renewal"] : parts;
+  return nameDecisions(name, call.args, call.annotations?.destructiveHint === true,
+    call.freeMediaGeneration || verified === "price-quote", call.localPublication);
+}
+
 function callDecisions(call: Call, parts: readonly string[], nested: readonly { decisions: Decision[] }[]): Decision[] {
-  const decisions = nameDecisions(parts, call.args, call.annotations?.destructiveHint === true, call.freeMediaGeneration);
+  const decisions = topLevelNameDecisions(call, parts);
   const declared = effectDecision(call.effect);
   if (declared) decisions.push(declared);
   for (const { decisions: actions } of nested) decisions.push(...actions);
