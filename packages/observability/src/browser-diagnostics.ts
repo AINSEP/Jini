@@ -10,6 +10,7 @@
 import { getEffective, type SettingsRepoPort } from '@jini-ai/core/settings';
 import { orFallback, orFallbackSync } from '@jini-ai/core/errors/idioms';
 import type { ObservabilityPort } from '@jini-ai/core/contracts/observability';
+import { RESIZE_NOTICES } from './resize-notice.js';
 
 /** The settings key (namespace + key) whose explicit `true` turns diagnostics on. */
 export interface BrowserDiagnosticsConsentSetting { namespace: string; key: string }
@@ -53,7 +54,10 @@ async function admitBrowserMetric({ entry: [key, value], observability }: { entr
   return false;
 }
 
+/** Served to the page as text, so it cannot import: the notice wordings are written into it, and the
+ * test for an error object repeats `isResizeNotice`. */
 const browserDiagnosticsSource = String.raw`function({ target, report }, options = {}) {
+  const resizeNotices = ${JSON.stringify(RESIZE_NOTICES)};
   const controller = new target.AbortController();
   let observer, navigationSent = false;
   if (target.PerformanceObserver) {
@@ -69,7 +73,10 @@ const browserDiagnosticsSource = String.raw`function({ target, report }, options
     });
     observer.observe({ type: 'navigation', buffered: true });
   }
-  const error = () => report({ body: { errorKind: 1 }, signal: controller.signal });
+  const error = event => {
+    if (event.error == null && resizeNotices.includes(event.message)) return;
+    report({ body: { errorKind: 1 }, signal: controller.signal });
+  };
   const rejection = () => report({ body: { errorKind: 2 }, signal: controller.signal });
   target.addEventListener('error', error);
   target.addEventListener('unhandledrejection', rejection);

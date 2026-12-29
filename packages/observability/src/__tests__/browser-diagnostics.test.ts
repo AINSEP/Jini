@@ -111,3 +111,19 @@ describe('browser diagnostics enablement and intake', () => {
     expect(siteBrowserDiagnosticsBridge.src).toBe('/_jini/browser-analytics/site/diagnostics.js');
   });
 });
+
+it("the site script skips the browser's resize loop notice and still counts a thrown error", () => {
+  const bridge = new Function(siteBrowserDiagnosticsModule.replace('export default', 'return'))();
+  const sent: string[] = [];
+  const target = Object.assign(new EventTarget(), { AbortController,
+    fetch: (_url: string, input: { body: string }) => { sent.push(input.body); return Promise.resolve(); } });
+  const api = { get: () => ({ analyticsLevel: 'full' }), subscribe: () => () => {} };
+  const unmount = bridge.mount({ api, doc: { defaultView: target } });
+  const emit = (fields: { error: unknown; message: string }) => target.dispatchEvent(Object.assign(new Event('error'), fields));
+  emit({ error: null, message: 'ResizeObserver loop completed with undelivered notifications.' });
+  emit({ error: null, message: 'ResizeObserver loop limit exceeded' });
+  expect(sent).toEqual([]);
+  emit({ error: new Error('ResizeObserver loop limit exceeded'), message: 'ResizeObserver loop limit exceeded' });
+  expect(sent).toEqual(['{"errorKind":1}']);
+  unmount();
+});

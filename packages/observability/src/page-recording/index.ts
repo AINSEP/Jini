@@ -7,6 +7,7 @@ import { exportSafeRoute } from '@jini-ai/core/redaction';
 import type { BrowserActivity } from '../browser-activity.js';
 import { recordPageClicks } from './dead-clicks.js';
 import { localError } from '../local-error.js';
+import { isResizeNotice } from '../resize-notice.js';
 import { createPagePaintRecorder, type PageEnvironment, type PageEvent } from './paint.js';
 import { createPageTimings, type CreatePageTimingsOptions, type PageTimings } from './timings.js';
 
@@ -47,7 +48,10 @@ export function recordWindowErrors({ observability, environment }: { observabili
       } });
     } });
   };
-  const onError = ({ error, message }: PageEvent): void => report({ error: error ?? message, operation: 'window.error' });
+  const onError = ({ error, message }: PageEvent): void => {
+    if (isResizeNotice({ error, message })) return;
+    report({ error: error ?? message, operation: 'window.error' });
+  };
   const onRejection = ({ reason }: PageEvent): void => report({ error: reason, operation: 'window.unhandled_rejection' });
   environment.addEventListener?.('error', onError);
   environment.addEventListener?.('unhandledrejection', onRejection);

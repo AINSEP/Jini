@@ -103,3 +103,15 @@ test('events missing stack or text both report the fixed error copy', () => {
   ]);
   expect(reports).toHaveLength(2);
 });
+
+test("the browser's resize loop notice is left alone, and a thrown error with its words still reports", () => {
+  const { reporter, reports } = recording();
+  const { target, sent } = install({ reporter });
+  const skipped = dispatchError({ target, error: null, message: 'ResizeObserver loop limit exceeded' });
+  dispatchError({ target, error: undefined, message: 'ResizeObserver loop completed with undelivered notifications.' });
+  expect(skipped.defaultPrevented).toBe(false);
+  expect(sent).toEqual([]);
+  expect(reports).toHaveLength(0);
+  dispatchError({ target, error: new Error('ResizeObserver loop limit exceeded'), message: 'ResizeObserver loop limit exceeded' });
+  expect(sent).toEqual([{ message: `${ERROR_COPY} (error ${FIRST_ID})`, stack: '' }]);
+});
