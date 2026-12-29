@@ -224,13 +224,14 @@ function openLocalTrace(
     const settings = readSqliteTraceConfiguration({ settings: {
       path: path ?? join(dataDir, 'traces', `${encodeURIComponent(appName)}.sqlite`),
       app: appName, scenario, commit, capture, recordDbQueries, errorText,
-      repeatedQueryThreshold: options.repeatedQueryThreshold,
+      repeatedQueryThreshold: options.repeatedQueryThreshold, synchronous: options.synchronous,
       ...(retention === false ? {} : { ...defaultTraceRetention, ...retention }),
     } });
     const store = createSqliteTraceStore({
       path: settings.path,
       capture: settings.capture,
       recordAiCost: options.recordAiCost,
+      ...(settings.synchronous === undefined ? {} : { synchronous: settings.synchronous }),
       ...errorOptions(options, settings),
       tags: { app: settings.app, scenario: settings.scenario, commit: settings.commit },
       ...(retention === false ? {} : { retention: settings.retention ?? defaultTraceRetention }),

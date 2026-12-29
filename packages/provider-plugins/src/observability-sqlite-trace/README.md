@@ -120,6 +120,10 @@ const observability = await providerHost.initialize({ contract: 'observability',
 The port supports async implementations and `?` positional binding. Each initialized
 provider owns and closes its connection. Both connections can use the same trace file.
 
+For a host-supplied SQLite durability policy, pass `synchronous` as `'off'`, `'normal'`,
+`'full'`, or `'extra'` in the local trace options or the packaged provider settings.
+The bundled driver defaults to `'normal'`. The setting applies only to the trace connection.
+
 ### One-call local store: `openDefaultLocalTrace`
 
 `openDefaultLocalTrace({ appName, dataDir }, options)` from
