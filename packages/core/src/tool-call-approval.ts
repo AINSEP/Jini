@@ -372,11 +372,7 @@ function argumentActions(args: unknown): string[] {
 function argumentDecisions(call: Call, parts: readonly string[]): Decision[] {
   if (call.annotations?.readOnlyHint === true || isReadCall(call, parts)) return [];
   return argumentActions(call.args).flatMap(action =>
-    nameDecisions(nameParts(action), {}, false, call.freeMediaGeneration).flatMap(decision => {
-      if (decision.reason === "spending") return [decision];
-      // A delete of a role or permission is reported as `access` by name; here it is just a delete.
-      return decision.confirmation === "confirm-destructive" ? [removal] : [];
-    }));
+    nameDecisions(nameParts(action), {}, false, call.freeMediaGeneration).flatMap(protectedArgumentDecision));
 }
 
 function effectDecision(effect: Effect | undefined): Decision | undefined {
@@ -457,12 +453,15 @@ function activeDecision(decisions: readonly Decision[], settings: ApprovalCardsS
 function nestedActionDecisions(named: readonly NamedAction[], call: Call) {
   return named.map(({ name, further }) => {
     const decisions = namedDecisions(name, call);
-    return { action: name, decisions: further ? decisions.filter(deletesOrSpends) : decisions };
+    return { action: name, decisions: further ? decisions.flatMap(protectedArgumentDecision) : decisions };
   });
 }
 
-function deletesOrSpends({ reason }: Decision): boolean {
-  return reason === "deletion" || reason === "spending";
+function protectedArgumentDecision(decision: Decision): Decision[] {
+  if (decision.reason === "spending") return [decision];
+  // A delete of a role or permission is reported as `access` by name; here it is just a delete.
+  const deletes = decision.confirmation !== "none" && (decision.confirmation === "confirm-destructive" || decision.alsoDeletes);
+  return deletes ? [removal] : [];
 }
 
 function callDecisions(call: Call, parts: readonly string[], nested: readonly { decisions: Decision[] }[]): Decision[] {
