@@ -414,7 +414,8 @@
     "@jini-ai/protocol": "workspace:^",
     "papaparse": "5.7.1",
     "zod": "^4.6.6",
-    "@jini-ai/agent-runtime": "workspace:^"
+    "@jini-ai/agent-runtime": "workspace:^",
+    "@noble/hashes": "2.4.0"
   },
   "peerDependencies": {
     "kysely": "^0.29.6",

@@ -114,7 +114,8 @@
     "test:coverage": "vitest run --maxWorkers=2 --minWorkers=1 --coverage"
   },
   "dependencies": {
-    "@jini-ai/core": "workspace:^"
+    "@jini-ai/core": "workspace:^",
+    "@noble/hashes": "2.4.0"
   },
   "peerDependencies": {
     "kysely": "^0.29.6"

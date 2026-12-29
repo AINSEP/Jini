@@ -854,6 +854,9 @@ importers:
       '@jini-ai/protocol':
         specifier: workspace:^
         version: link:../protocol
+      '@noble/hashes':
+        specifier: 2.4.0
+        version: 2.4.0
       papaparse:
         specifier: 5.7.1
         version: 5.7.1
@@ -2493,6 +2496,9 @@ importers:
       '@jini-ai/core':
         specifier: workspace:^
         version: link:../core
+      '@noble/hashes':
+        specifier: 2.4.0
+        version: 2.4.0
     devDependencies:
       '@electric-sql/pglite':
         specifier: 0.5.8
