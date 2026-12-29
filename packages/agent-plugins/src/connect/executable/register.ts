@@ -75,7 +75,9 @@ function createExecutableRegistrationAdapter<Registry extends AgentPluginExecuta
     const toolId = registration.descriptor.id;
     // The contract asks the executor to confirm; the host's executor has no transport for that and would
     // park forever, so the approval owner's card below confirms instead when the shared rule asks.
-    const { requiresConfirmation: _parked, spendApprovalConfirms: _unused, timeoutMs, ...built } = registration.descriptor;
+    const { timeoutMs, ...built } = registration.descriptor;
+    delete built.requiresConfirmation;
+    delete built.spendApprovalConfirms;
     // The contract re-declares approval for its own gate. This host's card keeps the metadata it supplied.
     const descriptor = { ...built, metadata: { ...built.metadata, approval: required.readApproval } };
     const writes = owner.effect !== 'read';
