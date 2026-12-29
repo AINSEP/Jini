@@ -170,6 +170,8 @@ check('AI / Runs, Models, Tokens and Tools', async () => {
     usage, turns: 1, toolCalls: 1, toolErrors: 1 }]);
   const totals = await live.reader.readAiTotals!(RANGE);
   expect(totals.rows).toMatchObject([{ model: 'fixture-model', runs: 1, usage }]);
+  const tools = await live.reader.readTimings!({ ...RANGE, kinds: ['tool_call'] });
+  expect(tools.rows.map(({ name, count, failed }) => [name, count, failed])).toEqual([['inspect_status', 1, 1]]);
   const steps = await live.reader.readTraceSpans!({ traceId: AI_TRACE });
   expect(steps.spans.map(({ kind, name, failed }) => [kind, name, failed])).toEqual([
     ['turn', 'fixture-model', false], ['tool_call', 'inspect_status', true],
@@ -239,10 +241,19 @@ check('Start-up', async () => {
 });
 
 check('Resources / Process samples', async () => {
-  const samples = await live.reader.readResourceSamples!({ ...RANGE, appVersion: '2.0.0', roles: ['site-server'] });
+  const query = { ...RANGE, until: Date.now(), appVersion: '2.0.0', roles: ['site-server'] } as const;
+  const samples = await live.reader.readResourceSamples!({ ...query, limit: 10_000 });
   expect(samples.rows.length).toBeGreaterThan(0);
   expect(samples.rows.every(({ role, rss }) => role === 'site-server' && (rss ?? 0) > 0)).toBe(true);
+  const series = await live.reader.readResourceSeries!({ ...query, bucketMs: 5_000 });
+  expect(series.truncated).toBe(false);
+  expect(series.rows.reduce((sum, row) => sum + row.samples, 0)).toBe(samples.rows.length);
+  const growth = await live.reader.readProcessMemory!(query);
+  expect(growth.rows.map(({ role, pid, samples: count }) => [role, pid, count])).toEqual([
+    ['site-server', samples.rows[0]!.pid, samples.rows.length],
+  ]);
   expect(await live.reader.readFreezes!(RANGE)).toEqual({ rows: [], truncated: false });
+  expect(await live.reader.readWarnings!(RANGE)).toEqual({ rows: [], truncated: false });
 });
 
 check('Export / Status', async () => {
