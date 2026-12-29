@@ -20,7 +20,7 @@ async function harness(overrides: Partial<AttachmentsHttpDeps> = {}) {
   const store = await createDiskAttachmentStore({ uploadDirectory: root }, {});
   cleanups.push(async () => { await store.dispose(); await rm(root, { recursive: true, force: true }); });
   const send = serveRoutes({ routes: attachmentUploadRoutes({ deps: { store, requireSameOrigin: false, ...overrides }, host: fakeDaemonRouteHost() }) });
-  const upload = (name: string, body: Uint8Array) => send(new Request(
+  const upload = (name: string, body: Uint8Array<ArrayBuffer>) => send(new Request(
     `http://127.0.0.1${ATTACHMENTS_ROUTE_PATH}?batch=${randomUUID()}&name=${encodeURIComponent(name)}`,
     { method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body },
   ));
