@@ -814,6 +814,49 @@
           "queries": ["Hide the workspace event source on my calendar.", "Show the jobs source on my calendar.", "Change the display visibility of a calendar source."]
         }
       }
+    },
+    {
+      "name": "calendar_get_kind_visibility",
+      "description": "Read calendar item kind display preferences.\nUse when: You need names, colours, or visibility for categories of calendar items.\nDon't use when: You need the visibility of a calendar feed. Use Get calendar source visibility.\nArguments: None.\nReturns: Item kind IDs, names, colours and visibility.\nSide effects: Reads saved display preferences.\nFails when: The workspace host does not supply item kind preferences (KIND_PREFERENCES_UNAVAILABLE).",
+      "effect": "read",
+      "module": "tools/get-kind-visibility.mjs",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "examples": [{}]
+      },
+      "purpose": "Read which item kinds are visible on the calendar.",
+      "metadata": {
+        "title": "Get calendar item kind visibility",
+        "search": {
+          "keywords": "calendar filter item kind category visibility hidden preferences",
+          "queries": ["Which calendar item kinds are hidden?", "List the calendar categories and their colours.", "Show my calendar category preferences."]
+        }
+      }
+    },
+    {
+      "name": "calendar_set_kind_visibility",
+      "description": "Show or hide one kind of calendar item.\nUse when: The user asks to show or hide a category of calendar items.\nDon't use when: You want to edit items or hide an entire feed. Use Set calendar source visibility for a feed.\nArguments: Use a kindId from Get calendar item kind visibility and set visible to true or false.\nReturns: Saved item kind display preferences after the change.\nSide effects: Saves one display preference through the host.\nFails when: The kind does not exist (NOT_FOUND) or the workspace host has no item kind preferences (KIND_PREFERENCES_UNAVAILABLE).",
+      "effect": "write",
+      "module": "tools/set-kind-visibility.mjs",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "kindId": { "type": "string", "minLength": 1 },
+          "visible": { "type": "boolean" }
+        },
+        "required": ["kindId", "visible"],
+        "additionalProperties": false,
+        "examples": [{ "kindId": "meetings", "visible": false }]
+      },
+      "purpose": "Save whether one item kind appears on the calendar.",
+      "metadata": {
+        "title": "Set calendar item kind visibility",
+        "search": {
+          "keywords": "calendar filter item kind category show hide display preferences",
+          "queries": ["Hide meetings on my calendar.", "Show my focus time events on the calendar.", "Change which calendar item categories are visible."]
+        }
+      }
     }
   ]
 }

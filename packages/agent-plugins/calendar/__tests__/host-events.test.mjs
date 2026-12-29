@@ -7,7 +7,7 @@ import { renderCalendarFragment } from '../ui/fragment.mjs';
 
 const start = '2026-12-20T10:00:00Z';
 const range = { start: '2026-12-20T00:00:00Z', end: '2026-12-21T00:00:00Z', timeZone: 'UTC' };
-const row = { id: 'one', title: 'Announcement', start, allDay: false, label: 'Draft', href: '/records/one', etag: 'private' };
+const row = { id: 'one', title: 'Announcement', start, allDay: false, kindId: 'broadcast', label: 'Draft', href: '/records/one', etag: 'private' };
 
 test('list and get project host events without picking up writable fields or failing with another source', async () => {
   const valid = { id: 'posts', label: 'Posts', async list() { return [row, { ...row, start: 'broken' }]; } };
@@ -24,6 +24,7 @@ test('list and get project host events without picking up writable fields or fai
   const [event] = result.events;
   assert.equal(event.readOnly, true);
   assert.equal(event.sourceId, 'posts');
+  assert.equal(event.kindId, 'broadcast');
   assert.equal(event.label, 'Draft');
   assert.equal(event.href, '/records/one');
   assert.equal(Object.hasOwn(event, 'etag'), false);
