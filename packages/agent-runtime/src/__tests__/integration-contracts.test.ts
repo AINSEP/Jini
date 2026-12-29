@@ -86,7 +86,7 @@ describe('integrated runtime contracts', () => {
     // Consumers need Undici declarations to typecheck the provider transport options.
     expect(manifest.dependencies).toEqual({
       '@jini-ai/core': 'workspace:^', '@jini-ai/oauth': 'workspace:^', '@jini-ai/protocol': 'workspace:^',
-      '@jini-ai/integrations': 'workspace:^', '@jini-ai/platform': 'workspace:^', 'smol-toml': '1.9.1',
+      '@jini-ai/integrations': 'workspace:^', '@jini-ai/platform': 'workspace:^', 'smol-toml': '1.9.1', unbash: '6.0.6',
       'undici-types': '^7.18.2',
     });
     // 5e48b4f removed the last peer (@github/copilot-sdk), so no peer maps exist — oauth included.

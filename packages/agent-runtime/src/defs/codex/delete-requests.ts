@@ -25,9 +25,10 @@ function patchChanges(value: unknown) {
 }
 
 function permitsOrdinaryWork(policy: unknown) {
-  // These policies allow the ordinary sandboxed attempt without prompting.
-  // Untrusted and unknown policies cannot establish that permission.
-  return policy === 'never' || policy === 'on-request' || policy === 'on-failure'
+  // These policies allow the ordinary sandboxed attempt without prompting. When nobody set one,
+  // Codex only asks because this session turned asking on for delete cards, so ordinary work runs.
+  // An explicit `untrusted` or unrecognised policy cannot establish that permission.
+  return policy == null || policy === 'never' || policy === 'on-request' || policy === 'on-failure'
     || (typeof policy === 'object' && policy !== null && 'granular' in policy && !!policy.granular);
 }
 
