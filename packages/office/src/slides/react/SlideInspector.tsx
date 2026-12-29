@@ -1,7 +1,7 @@
 import type { DocumentsUi } from './ports.js';
 import { useState } from 'react';
 import type { WorkbookPickerPorts } from './ports.js';
-import { blankSlide, chartType, maxSlideHtml, slideLayout, type ChartSource, type SlideContent } from '../../slides.js';
+import { chartType, maxSlideHtml, slideLayout, type ChartSource, type SlideContent, type SlideLayout } from '../../slides.js';
 import { AssetPicker } from './AssetPicker.js';
 import { SlideCodeField } from './SlideCodeField.js';
 import { layoutLabels } from './slide-design.js';
@@ -105,16 +105,14 @@ function LayoutFields({ ui, content, bridge, update }: { content: SlideContent; 
   }
 }
 
-export function SlideInspector({ ui, content, bridge, update, disabled }: {
-  content: SlideContent; bridge: PickerBridge; update: Update; disabled: boolean;
+export function SlideInspector({ ui, content, bridge, update, changeLayout, disabled }: {
+  content: SlideContent; bridge: PickerBridge; update: Update; changeLayout: (layout: SlideLayout) => void; disabled: boolean;
 } & { ui: DocumentsUi }) {
   const { useT } = ui;
   const t = useT();
   return <fieldset className="jini-office-slide-inspector" disabled={disabled}>
     <legend>{t('Slide details')}</legend>
-    <label>{t('Layout')}<select value={content.layout} onChange={(event) => {
-      update(blankSlide(slideLayout.parse(event.currentTarget.value), content.title, content.notes));
-    }}>{slideLayout.options.map((layout) => <option key={layout} value={layout}>{t(layoutLabels[layout])}</option>)}</select></label>
+    <label>{t('Layout')}<select value={content.layout} onChange={(event) => changeLayout(slideLayout.parse(event.currentTarget.value))}>{slideLayout.options.map((layout) => <option key={layout} value={layout}>{t(layoutLabels[layout])}</option>)}</select></label>
     <label>{t('Slide title')}<input value={content.title} maxLength={120} onChange={(event) => update({ ...content, title: event.currentTarget.value })} /></label>
     <LayoutFields ui={ui} content={content} bridge={bridge} update={update} />
     <label>{t('Speaker notes')}<textarea value={content.notes} maxLength={6000} rows={5} onChange={(event) => update({ ...content, notes: event.currentTarget.value })} /></label>

@@ -24,11 +24,13 @@ type Run = (work: () => Promise<unknown>) => Promise<void>;
 /** Reads live state, so a callback kept from an earlier render obeys the same rules as a fresh button. */
 function actionAllowed({ deck, bridge, state, action, dirty }: Snapshot, id: DeckActionId) {
   if (id === 'fullscreen') return true;
-  if (dirty || action.pending || action.locked()) return false;
+  if (action.pending || action.locked()) return false;
+  // Unsaved edits can always be undone; everything else waits for them to be saved or discarded.
+  if (id === 'undo') return dirty || deck.canUndo;
+  if (dirty) return false;
   if (id === 'moveUp') return state.index > 0;
   if (id === 'moveDown') return state.index < deck.slides.length - 1;
   if (id === 'removeSlide') return deck.slides.length > 1;
-  if (id === 'undo') return deck.canUndo;
   return id !== 'deleteDeck' || Boolean(bridge.deleteDeck);
 }
 
@@ -116,7 +118,14 @@ function createActions(latest: Latest, run: Run, rename: () => void): DeckEditor
   return {
     addSlide: slides('addSlide'), moveUp: slides('moveUp'), moveDown: slides('moveDown'),
     duplicateSlide: slides('duplicateSlide'), removeSlide: slides('removeSlide'),
-    undo: guarded('undo', ({ write, deck }) => write({ type: 'undo', id: deck.id, revision: deck.revision })),
+    // An unsaved slide takes back its own edits and writes nothing; a saved one undoes the deck's last change.
+    undo: async () => {
+      const now = latest.current;
+      if (!actionAllowed(now, 'undo')) return;
+      if (!now.dirty) return run(() => now.write({ type: 'undo', id: now.deck.id, revision: now.deck.revision }));
+      now.state.undo();
+      now.action.clear();
+    },
     exportPptx: exporting('exportPptx'), exportPdf: exporting('exportPdf'), exportPng: exporting('exportPng'),
     present: guarded('present', (now) => presentDeck(now, now.state.slide.id, 'presenter')),
     deleteDeck: guarded('deleteDeck', ({ deck, bridge, onRequestDelete }) =>
@@ -126,8 +135,15 @@ function createActions(latest: Latest, run: Run, rename: () => void): DeckEditor
   };
 }
 
-function createDraftControls(latest: Latest, run: Run): Pick<DeckEditorApi, 'selectSlide' | 'moveSlideTo' | 'editSlide' | 'saveSlide' | 'discardDraft' | 'setTheme'> {
+function createDraftControls(latest: Latest, run: Run): Pick<DeckEditorApi, 'selectSlide' | 'moveSlideTo' | 'editSlide' | 'changeLayout' | 'saveSlide' | 'discardDraft' | 'setTheme'> {
   const busy = () => latest.current.action.pending || latest.current.action.locked();
+  const editSlide: DeckEditorApi['editSlide'] = (content) => {
+    const { state } = latest.current;
+    if (busy()) return;
+    // Block other actions before the draft renders; an unchanged value may never re-render.
+    if (JSON.stringify(content) !== JSON.stringify(state.slide.content)) latest.current.dirty = true;
+    state.edit(content);
+  };
   return {
     moveSlideTo: async (slideId, position) => {
       const { deck, state, write, dirty } = latest.current;
@@ -139,13 +155,8 @@ function createDraftControls(latest: Latest, run: Run): Pick<DeckEditorApi, 'sel
       });
     },
     selectSlide: (slideId) => { if (!busy() && !latest.current.dirty) latest.current.state.select(slideId); },
-    editSlide: (content) => {
-      const { state } = latest.current;
-      if (busy()) return;
-      // Block other actions before the draft renders; an unchanged value may never re-render.
-      if (JSON.stringify(content) !== JSON.stringify(state.slide.content)) latest.current.dirty = true;
-      state.edit(content);
-    },
+    editSlide,
+    changeLayout: (layout) => editSlide(latest.current.state.inLayout(layout)),
     saveSlide: async () => {
       if (!busy()) await run(() => saveDraft(latest));
     },
