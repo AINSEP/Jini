@@ -33,7 +33,7 @@
  */
 
 import type { JsonValue } from './primitives/json.js';
-import { CATEGORY, looksLikeKeySecret, type SecretRedactionOptions } from './redaction-patterns.js';
+import { CATEGORY, RECORD_ID_FIELD, looksLikeKeySecret, type SecretRedactionOptions } from './redaction-patterns.js';
 import { isOrdinaryValue, isPlainTokenName, secretFieldLabel } from './redaction-label-names.js';
 import { collectCardSpans, collectSpans, firstPiiCategory } from './redaction-collectors.js';
 import { mergeSpans } from './redaction-spans.js';
@@ -148,11 +148,21 @@ function maskText(input: string, options: WalkOptions): string {
 
 /** Masks parsed data; `labeled` is true under a field whose name marks its whole value secret. */
 export function redactJsonValue(input: JsonValue, options: WalkOptions, labeled: boolean, key = ''): JsonValue {
-  if (typeof input === 'string') return labeled && input !== '' ? LABELED_MASK : maskText(input, options);
+  if (typeof input === 'string') return redactJsonString(input, options, labeled, key);
   if (typeof input === 'number') return labeled ? LABELED_MASK : redactNumber(input, key, options);
   if (Array.isArray(input)) return input.map(value => redactJsonValue(value, options, labeled, key));
   if (input === null || typeof input !== 'object') return input;
   return redactJsonObject(input, options, labeled);
+}
+
+function redactJsonString(input: string, options: WalkOptions, labeled: boolean, key: string): string {
+  if (labeled && input !== '') return LABELED_MASK;
+  // JSON transports use decimal strings for identifiers outside the safe integer range.
+  // Keep credential redaction active even when a field's digits are an identifier.
+  if (options.redactPii === 'cards-only' && RECORD_ID_FIELD.test(key) && /^\d{13,19}$/.test(input)) {
+    return redactSecrets({ input }, { ...options, redactPii: false });
+  }
+  return maskText(input, options);
 }
 
 function redactJsonObject(input: Record<string, JsonValue>, options: WalkOptions, labeled: boolean): JsonValue {
