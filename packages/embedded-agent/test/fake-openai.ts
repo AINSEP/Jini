@@ -11,7 +11,8 @@ export interface ModelRequest {
   };
 }
 
-type Answer = { text: string } | { commands: string[] } | { error: string };
+type Call = { name: string; arguments: Record<string, unknown> };
+type Answer = { text: string | string[] } | { commands: string[] } | { calls: Call[] } | { error: string };
 
 export async function fakeOpenAI(answer: (step: number) => Answer, report: (request: ModelRequest) => void) {
   let step = 0;
@@ -35,15 +36,16 @@ export async function fakeOpenAI(answer: (step: number) => Answer, report: (requ
         })}\n\n`);
       };
       write({ role: 'assistant' }, null);
-      if ('commands' in reply) {
-        write({ tool_calls: reply.commands.map((command, index) => ({
-          index, id: `call_${index}`, type: 'function',
-          function: { name: 'bash', arguments: JSON.stringify({ command }) },
-        })) }, null);
+      if ('text' in reply) {
+        for (const content of [reply.text].flat()) write({ content }, null);
       } else {
-        write({ content: reply.text }, null);
+        const calls = 'calls' in reply ? reply.calls : reply.commands.map(command => ({ name: 'bash', arguments: { command } }));
+        write({ tool_calls: calls.map((call, index) => ({
+          index, id: `call_${index}`, type: 'function',
+          function: { name: call.name, arguments: JSON.stringify(call.arguments) },
+        })) }, null);
       }
-      write({}, 'commands' in reply ? 'tool_calls' : 'stop', { prompt_tokens: 7, completion_tokens: 3, total_tokens: 10 });
+      write({}, 'text' in reply ? 'stop' : 'tool_calls', { prompt_tokens: 7, completion_tokens: 3, total_tokens: 10 });
       response.end('data: [DONE]\n\n');
     });
   });

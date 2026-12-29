@@ -5,25 +5,29 @@ import { join, resolve } from 'node:path';
 import { createAgentSession, getAgentDir, SessionManager, type AgentSession } from '@earendil-works/pi-coding-agent';
 import { mapPiRpcEvent, NativeDeleteTurn } from '@jini-ai/agent-runtime';
 import type { EmbeddedAgent, EmbeddedAgentEvent, EmbeddedAgentOptions, EmbeddedResult, EmbeddedTurn } from './contracts.js';
-import { redactValue } from '@jini-ai/core/redaction';
 import { createProviderRuntime, selectProvider } from './provider.js';
 import { loadResources } from './resources.js';
 import { shellTools, unattendedDelete } from './shell.js';
+import { scrubValue } from './stream-redaction.js';
 
 export type * from './contracts.js';
 
 function turnEvents(turn: EmbeddedTurn, key: string) {
   const ctx = { runStartedAt: Date.now(), sentFirstToken: { value: false } };
   let failed = false;
+  let extensionFailed = false;
   function send(event: EmbeddedAgentEvent) {
     failed ||= event.payload.type === 'error';
-    const payload = redactValue({ value: event.payload }, { policy: 'exact-only', exactSecrets: [key] });
-    turn.onEvent?.({ event: event.event, payload: payload as EmbeddedAgentEvent['payload'] });
+    turn.onEvent?.({ event: event.event, payload: scrubValue(event.payload, key) });
   }
   return {
     send,
-    failed: () => failed,
-    map(event: object) { mapPiRpcEvent({ raw: { ...event }, send, ctx }); },
+    failed: () => failed || extensionFailed,
+    map<T extends { type: string }>(raw: T) {
+      if (raw.type === 'turn_start') failed = false;
+      extensionFailed ||= raw.type === 'extension_error';
+      mapPiRpcEvent({ raw: { ...raw }, send, ctx });
+    },
   };
 }
 

@@ -1,0 +1,91 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { EmbeddedAgentBinding, EmbeddedTurn } from '@jini-ai/core/contracts/agents';
+import type { AiTraceEvent } from '@jini-ai/core/contracts/ai-trace';
+import type { DeleteApprovalPort } from '@jini-ai/core/contracts/agents/live-chat-session';
+import { createEmbeddedByokTurn, type EmbeddedByokRequest } from '../embedded-byok.js';
+
+const apiKey = 'fake-key-for-embedded-daemon-tests';
+
+function request() {
+  return {
+    byok: { protocol: 'openai-compatible', model: 'test-model', apiKey, baseUrl: 'http://localhost:9000/v1' },
+    messages: [
+      { role: 'assistant', content: 'Previous answer' },
+      { role: 'user', content: 'Current prompt' },
+    ],
+    cwd: process.cwd(), runId: 'byok-test', send: vi.fn(),
+  } satisfies EmbeddedByokRequest;
+}
+
+describe('embedded BYOK turns', () => {
+  it('passes host and wire options to Pi by default and records sanitized traces and events', async () => {
+    const traces: AiTraceEvent[] = [];
+    const run = vi.fn(async (turn: EmbeddedTurn) => {
+      turn.onEvent?.({ event: 'agent', payload: { type: 'tool_use', id: 'tool-1', name: 'write', input: { content: apiKey } } });
+      turn.onEvent?.({ event: 'agent', payload: { type: 'tool_result', toolUseId: 'tool-1', content: apiKey } });
+      turn.onEvent?.({ event: 'agent', payload: { type: 'usage', usage: { input_tokens: 5, output_tokens: 2, total_tokens: 7 } } });
+      return { reason: 'done' as const };
+    });
+    const createAgent = vi.fn(() => ({ run }));
+    const handle = createEmbeddedByokTurn({ createAgent, traceSink: { capture: 'full', record: event => traces.push(event) } });
+    const input = request();
+    await handle(input);
+    expect(createAgent).toHaveBeenCalledWith({
+      model: 'test-model', apiKey, provider: 'openai-compatible', engine: 'pi', baseUrl: input.byok.baseUrl, cwd: input.cwd,
+    });
+    expect(run).toHaveBeenCalledWith(expect.objectContaining({
+      prompt: 'Current prompt', history: [{ role: 'assistant', content: 'Previous answer' }], runId: input.runId,
+    }));
+    expect(input.send).toHaveBeenLastCalledWith('end', { reason: 'stop' });
+    expect(traces.some(event => event.kind === 'tool_call')).toBe(true);
+    expect(traces.at(-1)).toMatchObject({ kind: 'run_finished', outcome: 'succeeded' });
+    expect(JSON.stringify(traces)).not.toContain(apiKey);
+    expect(JSON.stringify(input.send.mock.calls)).not.toContain(apiKey);
+  });
+
+  it('uses an interactive card ahead of the saved waiver and refuses to pass either to unattended runs', async () => {
+    const requestApproval = vi.fn(async () => ({ approved: false, reason: 'declined' }));
+    const nativeDeleteApproval: DeleteApprovalPort = { requestApproval };
+    const readAgentBehavior = vi.fn(async () => ({ allowDeleteWithoutApproval: true }));
+    const createAgent = vi.fn((_: EmbeddedAgentBinding) => ({ run: async () => ({ reason: 'done' as const }) }));
+    const handle = createEmbeddedByokTurn({ createAgent, nativeDeleteApproval, readAgentBehavior });
+    const input = request();
+    await handle(input);
+    await handle({ ...input, approvals: 'unattended' });
+    const bound = createAgent.mock.calls[0]?.[0].deleteApproval;
+    expect(bound).toBeDefined();
+    const proposal = { mode: 'raw-command', command: 'rm file', cwd: input.cwd, reason: 'delete' } as const;
+    const context = { workspaceRoot: input.cwd, signal: new AbortController().signal, turnId: input.runId };
+    await expect(bound?.requestApproval(proposal, context)).resolves.toEqual({ approved: false, reason: 'declined' });
+    expect(requestApproval).toHaveBeenCalledWith(proposal, context);
+    expect(createAgent.mock.calls[1]?.[0].deleteApproval).toBeUndefined();
+    expect(readAgentBehavior).not.toHaveBeenCalled();
+  });
+
+  it('honors the existing missing-card setting on interactive requests', async () => {
+    const createAgent = vi.fn((_: EmbeddedAgentBinding) => ({ run: async () => ({ reason: 'done' as const }) }));
+    const handle = createEmbeddedByokTurn({
+      createAgent, readAgentBehavior: async () => ({ allowDeleteWithoutApproval: true }),
+    });
+    const input = request();
+    await handle(input);
+    const proposal = { mode: 'targets', targets: [] } as const;
+    const context = { workspaceRoot: input.cwd, signal: new AbortController().signal, turnId: input.runId };
+    await expect(createAgent.mock.calls[0]?.[0].deleteApproval?.requestApproval(proposal, context)).resolves.toEqual({ approved: true });
+  });
+
+  it('forwards OpenCode selection and finalizes a sanitized engine error', async () => {
+    const traces: AiTraceEvent[] = [];
+    const createAgent = vi.fn(() => { throw new Error(`Unavailable engine ${apiKey}`); });
+    const input = request();
+    await createEmbeddedByokTurn({
+      createAgent, engine: 'opencode', traceSink: { keepsErrorText: true, record: event => traces.push(event) },
+    })(input);
+    expect(createAgent).toHaveBeenCalledWith(expect.objectContaining({ engine: 'opencode' }));
+    expect(input.send).toHaveBeenCalledWith('agent', { type: 'error', message: expect.stringContaining('Unavailable engine') });
+    expect(input.send).toHaveBeenLastCalledWith('end', { reason: 'error' });
+    expect(traces.at(-1)).toMatchObject({ kind: 'run_finished', outcome: 'failed' });
+    expect(JSON.stringify(traces)).not.toContain(apiKey);
+    expect(JSON.stringify(input.send.mock.calls)).not.toContain(apiKey);
+  });
+});

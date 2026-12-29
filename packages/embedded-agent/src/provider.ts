@@ -1,7 +1,11 @@
-import { InMemoryCredentialStore, type Model } from '@earendil-works/pi-ai';
+import { InMemoryCredentialStore, lazyStream, normalizeContext, type Model } from '@earendil-works/pi-ai';
+import {
+  anthropicMessagesApi, googleGenerativeAIApi, openAICompletionsApi, openAIResponsesApi,
+} from '@earendil-works/pi-ai/compat';
 import { ModelRuntime } from '@earendil-works/pi-coding-agent';
 import { createStreamingRedactor } from '@jini-ai/core/redaction';
 import type { EmbeddedAgentOptions } from './contracts.js';
+import { scrubProviderEvents } from './stream-redaction.js';
 
 const providers = {
   openai: { api: 'openai-responses', baseUrl: 'https://api.openai.com/v1', header: 'authorization' },
@@ -11,6 +15,13 @@ const providers = {
   'openai-compatible': { api: 'openai-completions', baseUrl: '', header: 'authorization' },
 } as const;
 
+const apis = {
+  'openai-responses': openAIResponsesApi,
+  'openai-completions': openAICompletionsApi,
+  'anthropic-messages': anthropicMessagesApi,
+  'google-generative-ai': googleGenerativeAIApi,
+};
+
 const placeholder = 'embedded-provider-credential';
 
 export function redact(text: string, key: string): string {
@@ -19,7 +30,9 @@ export function redact(text: string, key: string): string {
 
 function scrubStream(body: ReadableStream<Uint8Array>, key: string) {
   const escaped = JSON.stringify(key).slice(1, -1);
-  const scrubber = createStreamingRedactor({ policy: 'exact-only', exactSecrets: [key, escaped] });
+  const scrubber = createStreamingRedactor({
+    policy: 'exact-only', exactSecrets: [key, escaped], maxHold: Math.max(key.length, escaped.length) + 2,
+  });
   const decoder = new TextDecoder();
   const encoder = new TextEncoder();
   return body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
@@ -51,7 +64,8 @@ function providerFetch(endpoint: URL, header: string, key: string): typeof fetch
     if (target.origin !== endpoint.origin) throw new Error('Provider request did not match the configured endpoint.');
     const headers = new Headers(request.headers);
     for (const name of ['authorization', 'x-api-key', 'x-goog-api-key']) headers.delete(name);
-    headers.set(header, header === 'authorization' ? `Bearer ${key}` : key);
+    try { headers.set(header, header === 'authorization' ? `Bearer ${key}` : key); }
+    catch { throw new Error('The API key is not a valid HTTP credential.'); }
     // The real credential is added after Pi and its extensions have prepared the HTTP request.
     // The response is scrubbed before provider SDK diagnostics or Pi callbacks can inspect it.
     const response = await fetch(request, { headers, redirect: 'error' });
@@ -69,7 +83,7 @@ export function selectProvider(options: EmbeddedAgentOptions) {
   if (!endpoint || !['https:', 'http:'].includes(endpoint.protocol) || endpoint.username || endpoint.password) {
     throw new Error('The provider requires an HTTP or HTTPS base URL.');
   }
-  const api = options.provider === 'openai' && options.baseUrl ? 'openai-completions' : spec.api;
+  const api = options.provider === 'openai' && baseUrl !== spec.baseUrl ? 'openai-completions' : spec.api;
   return { api, baseUrl, fetch: providerFetch(endpoint, spec.header, options.apiKey) };
 }
 
@@ -84,10 +98,16 @@ export async function createProviderRuntime(options: EmbeddedAgentOptions, selec
     contextWindow: known?.contextWindow ?? 128_000, maxTokens: known?.maxTokens ?? 16_384,
   };
   await runtime.setRuntimeApiKey(provider, placeholder);
-  const streamSimple = runtime.streamSimple.bind(runtime);
-  // Even when an extension changes the selected model or ambient auth, each turn uses host options.
-  runtime.streamSimple = (_model, context, request) => streamSimple(model, context, {
-    ...request, fetch: selected.fetch, apiKey: placeholder, transport: 'sse',
-  });
+  const api = apis[selected.api]();
+  // Some Pi providers are hard-wired to a particular API. Select the protocol explicitly
+  // and keep the session's extensions from replacing the configured model or provider URL.
+  runtime.streamSimple = (_model, context, request) => lazyStream(model, async () => {
+    const { transformHeaders, ...rest } = request ?? {};
+    const headers = await transformHeaders?.(rest.headers ?? {}) ?? rest.headers;
+    const stream = api.streamSimple(model, normalizeContext(context), {
+      ...rest, ...(headers ? { headers } : {}), fetch: selected.fetch, apiKey: placeholder, transport: 'sse',
+    });
+    return scrubProviderEvents(stream, options.apiKey);
+  }, undefined, request?.signal);
   return { runtime, model };
 }

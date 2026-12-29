@@ -1,0 +1,86 @@
+import type { EmbeddedAgentFactory, EmbeddedEngine, EmbeddedProvider, EmbeddedTurn } from '@jini-ai/core/contracts/agents';
+import type { DeleteApprovalPort } from '@jini-ai/core/contracts/agents/live-chat-session';
+import { createAiTraceRecorder, type AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
+import { redactSecrets, redactValue } from '@jini-ai/core/redaction';
+import type { AgentBehaviorSettings } from '@jini-ai/core/settings';
+import { deleteApprovalBinding } from '../agent-executor/live-chat/binding.js';
+import type { RunLifecycle } from '../run-lifecycle.js';
+
+export interface EmbeddedByokOptions {
+  createAgent: EmbeddedAgentFactory;
+  engine?: EmbeddedEngine;
+  loadUserConfig?: boolean;
+  readAgentBehavior?: (input: { runId: string }) => Promise<Pick<AgentBehaviorSettings, 'allowDeleteWithoutApproval'>>;
+  nativeDeleteApproval?: DeleteApprovalPort;
+  traceSink?: AiTraceSink;
+}
+
+/** The authorized host supplies workspace and card-channel context for each request. */
+export interface EmbeddedByokRequest {
+  byok: {
+    protocol: EmbeddedProvider;
+    apiKey: string;
+    model: string;
+    baseUrl?: string;
+  };
+  messages: NonNullable<EmbeddedTurn['history']>;
+  runId: string;
+  cwd: string;
+  signal?: AbortSignal;
+  approvals?: 'unattended' | DeleteApprovalPort;
+  /** Supply when this turn is already registered with a daemon run lifecycle. */
+  lifecycle?: RunLifecycle;
+  /** Write the same event name and data as the chat's existing BYOK SSE stream. */
+  send(event: string, payload: Record<string, unknown>): void;
+}
+
+async function approvalPort(options: EmbeddedByokOptions, request: EmbeddedByokRequest): Promise<DeleteApprovalPort | undefined> {
+  if (request.approvals === 'unattended') return undefined;
+  const port = request.approvals ?? options.nativeDeleteApproval;
+  if (port) return deleteApprovalBinding(port, request.lifecycle, request.runId);
+  const behavior = await options.readAgentBehavior?.({ runId: request.runId });
+  if (behavior?.allowDeleteWithoutApproval) return { requestApproval: async () => ({ approved: true }) };
+  return undefined;
+}
+
+/** Compose into the host's existing Use API handler after auth, credential and workspace resolution. */
+export function createEmbeddedByokTurn(options: EmbeddedByokOptions) {
+  const engine = options.engine ?? 'pi';
+  return async (request: EmbeddedByokRequest) => {
+    const { model, apiKey, baseUrl, protocol } = request.byok;
+    const masking = { policy: 'exact-only' as const, exactSecrets: [apiKey] };
+    const trace = options.traceSink && createAiTraceRecorder({
+      sink: options.traceSink, runId: request.runId, agentId: engine,
+    }, { provider: protocol, model: redactSecrets({ input: model }, masking), exactSecrets: [apiKey] });
+    const prompt = request.messages.at(-1);
+    const report = (event: string, payload: Record<string, unknown>) => {
+      const safe = redactValue({ value: payload }, masking) as Record<string, unknown>;
+      if (event === 'agent') trace?.observe(safe);
+      request.send(event, safe);
+    };
+    trace?.start({ input: prompt?.content ? redactSecrets({ input: prompt.content }, masking) : null });
+    let reason: 'stop' | 'error' | 'cancelled' = 'error';
+    try {
+      if (prompt?.role !== 'user' || !prompt.content.trim()) throw new Error('A user message is required.');
+      const deleteApproval = await approvalPort(options, request);
+      const agent = options.createAgent({
+        provider: protocol, model, apiKey, engine, cwd: request.cwd,
+        ...(baseUrl ? { baseUrl } : {}),
+        ...(options.loadUserConfig === undefined ? {} : { loadUserConfig: options.loadUserConfig }),
+        ...(deleteApproval ? { deleteApproval } : {}),
+      });
+      const result = await agent.run({
+        prompt: prompt.content, history: request.messages.slice(0, -1), runId: request.runId,
+        ...(request.signal ? { signal: request.signal } : {}),
+        onEvent: ({ event, payload }) => report(event, payload),
+      });
+      reason = result.reason === 'done' ? 'stop' : result.reason;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Embedded agent turn failed.';
+      report('agent', { type: 'error', message });
+    } finally {
+      trace?.finish({ outcome: reason === 'stop' ? 'succeeded' : reason === 'cancelled' ? 'cancelled' : 'failed' });
+    }
+    report('end', { reason });
+  };
+}

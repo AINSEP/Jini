@@ -37,6 +37,19 @@ Recognized shell deletes are refused without a port. The detector has the same l
 as the live agents' command inspection, including deletes hidden in an external script
 or delegated to an opaque tool.
 
+## Chat BYOK
+
+Bind `createEmbeddedByokTurn({ createAgent: createEmbeddedAgent })` from
+`@jini-ai/daemon/http` to the host's existing Use API request handler. Pass the
+validated request's messages and provider credentials, the authorized workspace,
+the request's abort signal, and its SSE writer. The host selects the engine when
+it creates the handler. The default is Pi.
+
+Reuse the host's native delete card port and `readAgentBehavior` to apply the
+existing missing-card setting for interactive turns. Pass `approvals: 'unattended'`
+for unattended work. A `traceSink` records status, tools, usage and errors through
+the daemon's AI trace recorder.
+
 ## OpenCode
 
 The official Node SDK for OpenCode 1.19.6 is an HTTP client. Its server helper launches

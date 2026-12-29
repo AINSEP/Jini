@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       packages:
-        description: 'Short package names, comma-separated (e.g. connectors,file-processor).'
+        description: 'Short package names, comma-separated (e.g. embedded-agent).'
         required: true
 
 permissions:

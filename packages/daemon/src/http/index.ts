@@ -409,3 +409,5 @@ export type { RunCancellationService } from './cancel-owned-runs.js';
 export { cancelRunsOwnedBy } from './cancel-owned-runs.js';
 export { createRoutineToolRegistrations, type RoutineToolBinding } from './routine-tools.js';
 export * from './host-tool-session-routes.js';
+
+export { createEmbeddedByokTurn, type EmbeddedByokOptions, type EmbeddedByokRequest } from './embedded-byok.js';

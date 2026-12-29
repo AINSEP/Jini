@@ -19,14 +19,18 @@ export function cancellation(scope: ExecutorScope, runId: string) {
   return { signal, unsubscribe, cancelled: () => cancelled };
 }
 
-function deleteApprovalBinding(scope: ExecutorScope, runId: string) {
-  const port = scope.options.nativeDeleteApproval;
+export function deleteApprovalBinding(
+  port: ExecutorScope['options']['nativeDeleteApproval'],
+  lifecycle: ExecutorScope['lifecycle'] | undefined,
+  runId: string,
+) {
   if (!port) return;
   const { validatePath } = port;
   return {
     ...(validatePath ? { validatePath: validatePath.bind(port) } : {}),
-    requestApproval: (...[proposal, context]: Parameters<typeof port.requestApproval>) =>
-      duringApprovalWait(scope, runId, context.signal, () => port.requestApproval(proposal, context)),
+    requestApproval: (...[proposal, context]: Parameters<typeof port.requestApproval>) => lifecycle
+      ? duringApprovalWait({ lifecycle }, runId, context.signal, () => port.requestApproval(proposal, context))
+      : port.requestApproval(proposal, context),
   };
 }
 
@@ -41,7 +45,7 @@ export function sessionBinding({ scope, input, launch, staged }: {
     resources.preparedRunHome = null;
     return home!.cleanup;
   };
-  const nativeDeleteApproval = deleteApprovalBinding(scope, input.runId);
+  const nativeDeleteApproval = deleteApprovalBinding(scope.options.nativeDeleteApproval, scope.lifecycle, input.runId);
   const personalTools = personalToolBinding({ scope, input });
   return { input, launch, staged: { closeToolConnection: endpoint?.cleanup, ...(personalTools ? { personalTools } : {}),
     ...(nativeDeleteApproval ? { nativeDeleteApproval } : {}),
