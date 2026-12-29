@@ -113,3 +113,18 @@ it('does not retain a toast or ticket if the scheduler runs immediately', () => 
   service.dispose({});
   expect(cancel).not.toHaveBeenCalled();
 });
+
+it('releases listeners even if a dispose notification throws', () => {
+  const service = createToastService({});
+  const failure = new Error('Listener failed');
+  const listener = vi.fn(() => { throw failure; });
+  service.subscribe({ listener });
+
+  expect(() => service.dispose({})).toThrow(failure);
+  const lateListener = vi.fn();
+  service.subscribe({ listener: lateListener });
+  service.dispose({});
+
+  expect(listener).toHaveBeenCalledTimes(1);
+  expect(lateListener).not.toHaveBeenCalled();
+});

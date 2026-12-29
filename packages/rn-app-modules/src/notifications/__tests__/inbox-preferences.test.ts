@@ -307,3 +307,11 @@ describe('unread-only presentation', () => {
       .toEqual([second.itemId]);
   });
 });
+
+it.each([null, undefined])('rejects a missing preference value (%s) before consuming a revision', async value => {
+  const { client } = createSyntheticNotificationsFixture();
+
+  await expect(client.setPreferences({ value: value as never, expectedRevision: 0 }))
+    .rejects.toMatchObject({ name: 'NotificationInputError', code: 'NOTIFICATION_INPUT_INVALID' });
+  expect(await client.getPreferences()).toEqual({ revision: 0, inbox: { unreadOnly: false } });
+});
