@@ -58,6 +58,7 @@
   "files": [
     "dist",
     "src/react/native/styles.css",
+    "src/react/native/button-box.css",
     "src/react/native/dialog.css",
     "README.md",
     "CHANGELOG.md",

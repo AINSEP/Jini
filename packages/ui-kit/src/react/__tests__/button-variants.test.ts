@@ -38,6 +38,18 @@ it('pairs each native Button variant with distinct rules in the published styles
   }
 });
 
+it('gives a kit button a default box that any host or screen rule can override', () => {
+  // Matched as text: jsdom cannot parse cascade layers. Lowest layer plus `:where` makes this a default.
+  expect(readFileSync('src/react/native/styles.css', 'utf8')).toContain("@import './button-box.css';");
+  const css = readFileSync('src/react/native/button-box.css', 'utf8');
+  const box = /@layer host-base\.jini-kit \{\s*:where\(\.jini-btn\) \{([^}]*)\}/.exec(css)?.[1] ?? '';
+
+  expect(box).toContain('padding: var(--jini-space-2, .5rem) var(--jini-space-3, .75rem);');
+  expect(box).toContain('border-radius: var(--jini-radius-sm, 6px);');
+  // A display value from an author stylesheet would beat the browser's [hidden] rule.
+  expect(box).not.toContain('display');
+});
+
 it('gives an IconButton the ghost look unless a variant is named', () => {
   render(h('div', null,
     h(IconButton, { label: 'Inspect' }),
