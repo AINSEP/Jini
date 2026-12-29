@@ -76,6 +76,24 @@ describe('one trace', () => {
     expect(readExamples).toHaveBeenCalledWith(expect.objectContaining({ kind: 'http.request', name: 'GET /account' }));
   });
 
+  it('expands only the chosen slow example and reads only its trace', async () => {
+    const readTimings = answer([{ kind: 'http.request', name: 'GET /account', count: 2, failed: 0,
+      p50Ms: 15, p90Ms: 40, p95Ms: 40, p99Ms: 40, totalMs: 55, maxMs: 40, lastSeenAt: 6 }]);
+    const readExamples = async () => [
+      { at: 5, durationMs: 40, outcome: null, failed: false, attributes: {}, traceId: 'slower' },
+      { at: 6, durationMs: 15, outcome: null, failed: false, attributes: {}, traceId: 'faster' },
+    ];
+    const readTraceSpans = vi.fn(spans);
+    render(<ObservabilityPage data={{ readTimings, readExamples, readTraceSpans }} activeTab="server" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'GET /account' }));
+    const [slower, faster] = await screen.findAllByRole('button', { name: 'Show steps' });
+    fireEvent.click(slower!);
+    await screen.findByText('load account');
+    expect(slower?.getAttribute('aria-expanded')).toBe('true');
+    expect(faster?.getAttribute('aria-expanded')).toBe('false');
+    expect(readTraceSpans.mock.calls).toEqual([[{ traceId: 'slower', limit: 500 }]]);
+  });
+
   it('opens from an AI run, with what is not known said so', async () => {
     const usage = { inputTokens: null, outputTokens: null, cacheReadTokens: null, cacheWriteTokens: null, reasoningTokens: null };
     const run = {

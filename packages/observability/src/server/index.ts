@@ -38,12 +38,13 @@ export type { ObservabilityWarningOptions } from './runaway.js';
 export { InvalidRunawaySetting } from '../runaway/settings.js';
 export { createStartupStepRecorder, type StartupStepRecorderOptions, type StartupStepRecorderRequired } from './startup-steps.js';
 
-export interface ObservabilityServerDependencies {
-  readonly appName: string;
-  readonly dataDir: string;
-  /** For the local trace file, `openDefaultLocalTrace`. */
-  readonly openStore: ObservabilityStoreOpener;
-}
+/** Omit `dataDir` when the opener can find the host's shared local directory itself. */
+export type ObservabilityServerDependencies = { readonly appName: string } & (
+  | { readonly dataDir: string; readonly openStore: ObservabilityStoreOpener }
+  | { readonly dataDir?: undefined; readonly openStore: (
+    required: { readonly appName: string }, options?: ObservabilityStoreOptions,
+  ) => ObservabilityStore | undefined }
+);
 
 export interface ObservabilityServerOptions {
   /** Passed to the opener. `capture` left out is `'metadata'`: no prompts or results are saved.
@@ -216,13 +217,22 @@ function recorderOver(
     ...seenBy(runaway, seenBy(sending, storedBy(store, failed))),
     record: signal => {
       runaway?.signal(signal);
-      try { store?.signals?.record(signal); } catch (error) { failed(error); }
+      try {
+        store?.signals?.record(signal);
+        if (signal.kind === 'page_paint') recordProductPageView(store?.productAnalytics, failed);
+      } catch (error) { failed(error); }
     },
     countLost,
     measure: input => watch.measure(input),
     // Hosts capture named events through the local store independently of export.
     ...(store?.productAnalytics === undefined ? {} : { productAnalytics: store.productAnalytics }),
   };
+}
+
+/** Count a completed view once, using only a fixed label. The store's local writer ignores identity. */
+function recordProductPageView(analytics: ProductAnalyticsPort | undefined, failed: (error: unknown) => void): void {
+  if (analytics === undefined) return;
+  void Promise.resolve(analytics.capture({ name: 'page_view', userId: 'anonymous' })).catch(failed);
 }
 
 /** What the app itself saves decides what an export may carry. A store that does not say what it
@@ -266,6 +276,7 @@ function exportAccess(sending: ServerExport | undefined, isClosing: () => boolea
 function storeOptions(options: ObservabilityServerOptions, sending: ServerExport | undefined): ObservabilityStoreOptions {
   const base = {
     ...options.store, capture: options.store?.capture ?? 'metadata',
+    localProductAnalytics: options.store?.localProductAnalytics ?? true,
     // Asked for by name, so an opener cannot drop messages just because prompts are not saved.
     errorText: options.store?.errorText ?? 'redacted',
     // Kept on the launch record: the next start under this role reports one that never stopped.
@@ -390,13 +401,16 @@ export function createObservabilityServer(
   required: ObservabilityServerDependencies,
   optional: ObservabilityServerOptions = {},
 ): ObservabilityServer {
-  const { appName, dataDir, openStore } = required;
+  const { appName, dataDir } = required;
   let store: ObservabilityStore | undefined;
   let watch: ProcessWatch | undefined;
   let warnings: ServerWarnings | undefined;
   const sending = exportFor(optional, () => savesErrorText(store, optional.store));
   try {
-    store = openStore({ appName, dataDir }, storeOptions(optional, sending));
+    const options = storeOptions(optional, sending);
+    store = dataDir === undefined
+      ? required.openStore({ appName }, options)
+      : required.openStore({ appName, dataDir }, options);
     if (store !== undefined) requireErrorText(store, optional.store?.errorText);
     warnings = warningsFor(optional, store);
     watch = watchFor(store, warnings?.runaway, optional);

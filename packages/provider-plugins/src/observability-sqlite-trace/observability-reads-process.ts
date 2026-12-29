@@ -262,10 +262,20 @@ function paintsNewestFirst(context: ReadContext, query: ObservabilityQuery, limi
     FROM page_paints p WHERE ${condition.sql} ORDER BY p.at DESC LIMIT ?`, [...condition.params, limit + 1]).map(paintRow);
 }
 
+/** Timing spans from older recorders can describe a load or a transition without a saved view. */
+function pageTimingHistory(context: ReadContext, query: ObservabilityQuery): { pageTimingHistoryOnly?: true } {
+  const where = all([within('s.started_at', query, context), ofVersion('s.launch_id', query, context)]);
+  const paints = context.tables.has('page_paints') ? `AND NOT EXISTS (SELECT 1 FROM page_paints p
+    WHERE p.app = s.app AND p.scenario = s.scenario AND p."commit" = s."commit"
+      AND p.launch_id IS ${context.hasLaunches ? 's.launch_id' : 'NULL'})` : '';
+  const rows = context.query(`SELECT 1 FROM spans s WHERE ${where.sql} AND s.kind IN ('page', 'view') ${paints} LIMIT 1`, where.params);
+  return rows.length === 0 ? {} : { pageTimingHistoryOnly: true };
+}
+
 export function readPagePaints(context: ReadContext, query: ObservabilityQuery): ObservabilityRows<PagePaintRow> {
   const limit = limitOf(query, 500, 5_000);
-  if (!context.tables.has('page_paints')) return none();
-  return page(paintsNewestFirst(context, query, limit), limit);
+  const result = context.tables.has('page_paints') ? page(paintsNewestFirst(context, query, limit), limit) : none<PagePaintRow>();
+  return { ...result, ...pageTimingHistory(context, query) };
 }
 
 function figureOf(values: readonly (number | null | undefined)[]): PagePaintFigure {
@@ -289,7 +299,8 @@ function pageTotals(paints: readonly PagePaintRow[]): PagePaintTotalsRow {
 
 export function readPagePaintTotals(context: ReadContext, query: ObservabilityQuery): ObservabilityRows<PagePaintTotalsRow> {
   const limit = limitOf(query, 100, 1_000);
-  if (!context.tables.has('page_paints')) return none();
+  const history = pageTimingHistory(context, query);
+  if (!context.tables.has('page_paints')) return { ...none(), ...history };
   const where = [within('at', query, context), ofVersion('launch_id', query, context)];
   const paints = newest(context, { table: 'page_paints', time: 'at', where, limit: context.scanLimit }).map(paintRow);
   const pages = new Map<string, PagePaintRow[]>();
@@ -299,5 +310,5 @@ export function readPagePaintTotals(context: ReadContext, query: ObservabilityQu
     pages.set(paint.page, own);
   }
   const result = page([...pages.values()].map(pageTotals).sort((left, right) => right.views - left.views), limit);
-  return { rows: result.rows, truncated: result.truncated || paints.length > context.scanLimit };
+  return { rows: result.rows, truncated: result.truncated || paints.length > context.scanLimit, ...history };
 }

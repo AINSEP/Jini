@@ -14,8 +14,13 @@
     "typecheck": "tsrs -p tsconfig.json --noEmit"
   },
   "devDependencies": {
+    "@jini-ai/core": "workspace:*",
     "@jini-ai/http-kit": "workspace:*",
+    "@jini-ai/observability": "workspace:*",
     "@jini-ai/protocol": "workspace:*",
+    "@jini-ai/provider-plugins": "workspace:*",
+    "esbuild": "^0.28.1",
+    "playwright": "1.65.2",
     "typescript": "^5.6.0",
     "vitest": "^3.2.6"
   }

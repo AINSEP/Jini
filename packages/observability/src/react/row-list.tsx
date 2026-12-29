@@ -48,13 +48,15 @@ export interface ListText {
   readonly caption: string;
   /** When nothing happened in the time range. */
   readonly empty: string;
+  readonly recording?: { readonly on: string; readonly off: string };
 }
 
 /** One quiet line under a table: whether it was recorded, and whether all of it is here. */
-function statusOf({ recording, truncated }: { recording?: boolean | undefined; truncated: boolean }, translate: (key: string) => string): string {
+function statusOf({ recording, truncated, pageTimingHistoryOnly }: Omit<ObservabilityRows<unknown>, 'rows'>, translate: (key: string) => string, labels?: ListText['recording']): string {
   const notes = [
-    ...(recording === undefined ? [] : [translate(recording ? 'Recording is on.' : 'Recording is off.')]),
+    ...(recording === undefined ? [] : [translate(recording ? labels?.on ?? 'Recording is on.' : labels?.off ?? 'Recording is off.')]),
     ...(truncated ? [translate('There are more rows than are shown here.')] : []),
+    ...(pageTimingHistoryOnly ? [translate('Some page timing history has no recorded views and is excluded from the view count.')] : []),
   ];
   return notes.join(' ');
 }
@@ -85,7 +87,7 @@ export function RowList<Row>({ state, specs, rowKey, text, context, onOpenRow }:
   if (error !== undefined) return <Failure failure={error} retry={retry} translate={translate} />;
   if (value === undefined) return <p role="status" className="jini-obs-empty">{translate('Loading')}</p>;
   const view = tableView({ rows: value.rows, specs: withCoverage(value.rows, specs, translate), translate, truncated: value.truncated }, { sort, rowKey });
-  const status = statusOf(value, translate);
+  const status = statusOf(value, translate, text.recording);
   return (
     <div aria-busy={loading}>
       <Table
@@ -98,7 +100,7 @@ export function RowList<Row>({ state, specs, rowKey, text, context, onOpenRow }:
           if (row !== undefined) onOpenRow(row);
         } })}
         mark={view.mark}
-        emptyText={translate(value.recording === false ? 'Nothing was recorded, because recording is off.' : text.empty)}
+        emptyText={translate(value.recording === false ? text.recording?.off ?? 'Nothing was recorded, because recording is off.' : text.empty)}
         {...(context.locale === undefined ? {} : { locale: context.locale })}
         {...(sort === undefined ? {} : { sort })}
         onSort={column => setSort(current => nextSort(current, column, specs))}

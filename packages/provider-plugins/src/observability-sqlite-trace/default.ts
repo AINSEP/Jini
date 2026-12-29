@@ -159,7 +159,7 @@ function loadDriver(
 
 /** Open the optional driver and compose both local trace ports over one store. */
 export function openDefaultLocalTrace(
-  required: { appName: string; dataDir: string },
+  required: { appName: string; dataDir?: string },
   options: DefaultSqliteTraceOptions = {},
 ) {
   const { appVersion, windowsRoot, processRole: role } = options;
@@ -200,7 +200,7 @@ function localTraceTimings({ settings, options, driver, store }: {
 }
 
 function openLocalTrace(
-  { appName, dataDir }: { appName: string; dataDir: string },
+  { appName, dataDir }: { appName: string; dataDir?: string },
   options: DefaultSqliteTraceOptions,
   launch?: Pick<LaunchOptions, 'appVersion' | 'windowsRoot' | 'role'>,
 ) {
@@ -222,7 +222,8 @@ function openLocalTrace(
   try {
     // Validate overrides before retention can delete rows in an existing trace file.
     const settings = readSqliteTraceConfiguration({ settings: {
-      path: path ?? join(dataDir, 'traces', `${encodeURIComponent(appName)}.sqlite`),
+      // Desktop and standalone servers use the same per-user root when the host omits its own.
+      path: path ?? join(dataDir ?? join(homedir(), '.jini', 'observability'), 'traces', `${encodeURIComponent(appName)}.sqlite`),
       app: appName, scenario, commit, capture, recordDbQueries, errorText,
       repeatedQueryThreshold: options.repeatedQueryThreshold,
       ...(retention === false ? {} : { ...defaultTraceRetention, ...retention }),
@@ -361,7 +362,7 @@ function appTraceRetention(retention: AppTraceOptions['retention']) {
  * file or driver warns once and the app carries on.
  */
 export function openAppTrace(
-  required: { appName: string; dataDir: string; development: boolean },
+  required: { appName: string; dataDir?: string; development: boolean },
   { enabled = required.development, appVersion, windowsRoot, processRole: role, ...options }: AppTraceOptions = {},
 ): AppTrace {
   if (!enabled) return appTraceOf(undefined);
