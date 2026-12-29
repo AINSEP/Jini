@@ -17,13 +17,13 @@ function needsConfirmation({ descriptor, requireConfirmation }: {
 }
 
 /** Binds the person's "delete without asking" setting to one admitted call. A failed read asks. */
-function bindDeleteSetting({ port, call }: {
+export function bindDeleteSetting({ port, call }: {
   port: NonNullable<CreateToolExecutorOptions['deletesWithoutAsking']>;
   call: Pick<AdmittedCall, 'principal' | 'run' | 'descriptor'>;
 }): NonNullable<AdmittedCall['deletesWithoutAsking']> {
   const { principal, run, descriptor } = call;
   return async ({ cardDeletes }) => {
-    if (run.unattended || !(cardDeletes || isDeleteApproval({ approval: descriptor.metadata?.approval }))) return false;
+    if (!(cardDeletes || isDeleteApproval({ approval: descriptor.metadata?.approval }))) return false;
     try {
       return await port({ principal, run }) === true;
     } catch {
@@ -257,17 +257,28 @@ export function needsAttendedApproval(descriptor: AdmittedCall['descriptor']): b
   return action === 'delete' || action === 'publish';
 }
 
+/** Whether the person's delete setting can stand in for someone watching: deleting is all this tool
+ * asks about. A possible payment still needs a person. */
+export async function deleteNeedsNobody({ descriptor, deletesWithoutAsking }: Pick<AdmittedCall, 'descriptor' | 'deletesWithoutAsking'>): Promise<boolean> {
+  if (descriptor.sideEffects === 'spends-money' || descriptor.scheduledSpendApproval) return false;
+  return await deletesWithoutAsking?.({}) ?? false;
+}
+
 function dispatchAdmitted(args: Parameters<typeof dispatchAuthorized>[0], options: Parameters<typeof dispatchAuthorized>[1]): Promise<ToolExecutionResult> {
   const { call, commandInvocation } = args;
+  // Preserve the synchronous entry of the ordinary tool path.
+  const dispatch = () => needsSpendApproval(args.call) ? dispatchSpending(args, options) : dispatchAuthorized(args, options);
   // An unattended run must refuse before reserving spend or staging a confirmation.
-  if (call.run.unattended && (needsAttendedApproval(call.descriptor) || options.requireConfirmation || commandInvocation?.handles(call.toolId))) {
+  const asked = options.requireConfirmation || commandInvocation?.handles(call.toolId);
+  if (!call.run.unattended || !(asked || needsAttendedApproval(call.descriptor))) return dispatch();
+  const refuse = () => {
     args.cleanupCancellation();
     return Promise.resolve(args.failureResult({ executionId: call.executionId,
       err: new ToolInputError({ message: 'Nobody is watching this run. Use this tool from a chat where someone can approve the action.' }),
       timedOut: false, aborted: call.controller.signal.aborted }));
-  }
-  // Preserve the synchronous entry of the ordinary tool path.
-  return needsSpendApproval(args.call) ? dispatchSpending(args, options) : dispatchAuthorized(args, options);
+  };
+  // A confirmation the host added to this one call, or a command, asks about more than a delete.
+  return asked ? refuse() : deleteNeedsNobody(call).then(allowed => allowed ? dispatch() : refuse());
 }
 
 function prepareAdmittedInput({ admitted, executionId, appendEvent, validateCommandInput, requireConfirmation, hasAssistantApproval }: {

@@ -148,7 +148,8 @@ export interface ToolOutputValidation {
 
 export interface CreateToolExecutorOptions {
   /** The person's "delete without asking" setting. Omit, or fail the read, and delete cards are shown.
-   * Never consulted for an unattended run. */
+   * It holds for unattended runs too: a tool whose only question is a delete then runs with nobody
+   * watching. Paying, sending, access changes and cards only a person may answer still refuse. */
   readonly deletesWithoutAsking?: (required: { principal: Principal; run: RunRef }) => boolean | Promise<boolean>;
   /** Observe actual confirmation waits without changing the gate's decision. */
   readonly onApprovalWait?: (args: { runId: string; id: string; pending: boolean }) => void;

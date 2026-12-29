@@ -34,8 +34,18 @@ export interface AgentHarnessByokRequest {
   send(event: string, payload: Record<string, unknown>): void;
 }
 
+const APPROVE_DELETES: DeleteApprovalPort = { requestApproval: async () => ({ approved: true }) };
+
+/** Nobody can answer a card, so only "delete without asking" lets an unattended turn delete. */
+async function unattendedPort(options: AgentHarnessByokOptions, request: AgentHarnessByokRequest) {
+  // A failed read keeps the refusal.
+  const behavior = await Promise.resolve(options.readAgentBehavior?.({ runId: request.runId })).catch(() => undefined);
+  if (!behavior?.allowDeleteWithoutAsking) return undefined;
+  return runDeletePort(options.nativeDeleteApproval ?? APPROVE_DELETES, { agentBehavior: behavior });
+}
+
 async function approvalPort(options: AgentHarnessByokOptions, request: AgentHarnessByokRequest): Promise<DeleteApprovalPort | undefined> {
-  if (request.approvals === 'unattended') return undefined;
+  if (request.approvals === 'unattended') return unattendedPort(options, request);
   const port = request.approvals ?? options.nativeDeleteApproval;
   const readBehavior = async () => options.readAgentBehavior?.({ runId: request.runId });
   if (port) {
@@ -45,7 +55,7 @@ async function approvalPort(options: AgentHarnessByokOptions, request: AgentHarn
   }
   const behavior = await readBehavior();
   if (behavior?.allowDeleteWithoutApproval || behavior?.allowDeleteWithoutAsking) {
-    return { requestApproval: async () => ({ approved: true }) };
+    return APPROVE_DELETES;
   }
   return undefined;
 }

@@ -45,6 +45,8 @@ export async function prepareNativeDeleteProcess({ scope, staged }: { scope: Exe
   } catch (error) {
     await hook.close();
     scope.logger.warn({ message: `${missingHook} ${describeErrorForLog({ err: error })}` });
+    // The same runs that may go on after a hook fails to load may start when it fails to install.
+    if (waivesDeleteCard(input) || cannotDeleteNatively(input)) return;
     throw new LiveChatLaunchError('The agent could not install its native delete approval hook. Check the agent CLI and try again.', 'DELETE_APPROVAL_UNAVAILABLE');
   }
 }

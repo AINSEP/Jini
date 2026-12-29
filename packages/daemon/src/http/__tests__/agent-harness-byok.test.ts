@@ -58,15 +58,15 @@ describe('agent harness BYOK turns', () => {
     const context = { workspaceRoot: input.cwd, signal: new AbortController().signal, turnId: input.runId };
     await expect(bound?.requestApproval(proposal, context)).resolves.toEqual({ approved: false, reason: 'declined' });
     expect(requestApproval).toHaveBeenCalledWith(proposal, context);
+    // The saved waiver for a missing card gives an unattended turn nothing.
     expect(createAgent.mock.calls[1]?.[0].deleteApproval).toBeUndefined();
-    // Read once, for the interactive turn only.
-    expect(readAgentBehavior).toHaveBeenCalledTimes(1);
+    expect(readAgentBehavior).toHaveBeenCalledTimes(2);
   });
 
   it.each([
-    ['approves without the card while delete without asking is on', async () => ({ allowDeleteWithoutApproval: false, allowDeleteWithoutAsking: true }), { approved: true }, 0],
-    ['keeps the card when the setting can not be read', async () => { throw new Error('store down'); }, { approved: false }, 1],
-  ] as const)('%s', async (_name, readAgentBehavior, answer, asked) => {
+    ['approves without the card while delete without asking is on', async () => ({ allowDeleteWithoutApproval: false, allowDeleteWithoutAsking: true }), { approved: true }, 0, { approved: true }],
+    ['keeps the card when the setting can not be read', async () => { throw new Error('store down'); }, { approved: false }, 1, undefined],
+  ] as const)('%s', async (_name, readAgentBehavior, answer, asked, unattendedAnswer) => {
     const requestApproval = vi.fn(async () => ({ approved: false }));
     const createAgent = vi.fn<AgentHarnessFactory>(() => ({ run: async () => ({ reason: 'done' }) }));
     const handle = createAgentHarnessByokTurn({ createAgent, nativeDeleteApproval: { requestApproval }, readAgentBehavior });
@@ -75,8 +75,19 @@ describe('agent harness BYOK turns', () => {
     await handle({ ...input, approvals: 'unattended' });
     const context = { workspaceRoot: input.cwd, signal: new AbortController().signal, turnId: input.runId };
     await expect(createAgent.mock.calls[0]?.[0].deleteApproval?.requestApproval({ mode: 'targets', targets: [] }, context)).resolves.toEqual(answer);
+    const unattended = createAgent.mock.calls[1]?.[0].deleteApproval;
+    await expect(Promise.resolve(unattended?.requestApproval({ mode: 'targets', targets: [] }, context))).resolves.toEqual(unattendedAnswer);
     expect(requestApproval).toHaveBeenCalledTimes(asked);
-    expect(createAgent.mock.calls[1]?.[0].deleteApproval).toBeUndefined();
+  });
+
+  it('lets an unattended turn delete with no host port only while delete without asking is on', async () => {
+    const createAgent = vi.fn<AgentHarnessFactory>(() => ({ run: async () => ({ reason: 'done' }) }));
+    const handle = createAgentHarnessByokTurn({ createAgent, readAgentBehavior: async () => ({ allowDeleteWithoutAsking: true }) });
+    const input = request();
+    await handle({ ...input, approvals: 'unattended' });
+    const context = { workspaceRoot: input.cwd, signal: new AbortController().signal, turnId: input.runId };
+    await expect(createAgent.mock.calls[0]?.[0].deleteApproval?.requestApproval({ mode: 'targets', targets: [] }, context))
+      .resolves.toEqual({ approved: true });
   });
 
   it('honors the existing missing-card setting on interactive requests', async () => {

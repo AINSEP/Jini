@@ -61,8 +61,9 @@ export interface PersonalToolApprovalPort {
   approve(call: PersonalToolCall, context: PersonalToolContext): Promise<PersonalToolDecision>;
   /** Supplies completed replies to a gate that uses connection-bound evidence. */
   observeResult?(call: Pick<PersonalToolCall, 'connection' | 'serverName' | 'toolName' | 'input'>, result: PersonalToolResult): void;
-  /** Classify one call and refuse any action needing a human without opening a card. */
-  approveUnattended?(call: PersonalToolCall): Promise<PersonalToolDecision>;
+  /** Classify one call and refuse any action needing a human without opening a card. `deletesWithoutAsking`
+   * is the person's setting: a delete then needs nobody, while paying and sending still do. */
+  approveUnattended?(call: PersonalToolCall, optional?: { deletesWithoutAsking?: true }): Promise<PersonalToolDecision>;
 }
 
 /** What one owner turn hands a live CLI session. */

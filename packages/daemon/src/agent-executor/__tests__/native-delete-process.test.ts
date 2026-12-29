@@ -46,6 +46,15 @@ it('reports an unavailable hook and refuses the standalone launch when staging f
   expect(hook.begin).not.toHaveBeenCalled();
 });
 
+it.each(['allowDeleteWithoutAsking', 'allowDeleteWithoutApproval'])('starts without the hook when staging fails while %s is on', async setting => {
+  const { hook, scope, staged, warn } = fixture();
+  hook.prepare.mockRejectedValue(new Error('fixture hook failed'));
+  Object.assign(staged.prepared.admitted.input, { agentBehavior: { [setting]: true } });
+  await expect(prepareNativeDeleteProcess({ scope, staged })).resolves.toBeUndefined();
+  expect(hook.close).toHaveBeenCalledOnce();
+  expect(warn).toHaveBeenCalledWith({ message: expect.stringContaining('NATIVE_DELETE_HOOK_UNAVAILABLE') });
+});
+
 function unready(input: Record<string, unknown> = {}) {
   const run = fixture();
   run.hook.isReady.mockReturnValue(false);

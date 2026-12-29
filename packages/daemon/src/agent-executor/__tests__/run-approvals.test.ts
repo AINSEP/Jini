@@ -75,4 +75,31 @@ describe('per-run approvals', () => {
       .resolves.toEqual({ approved: false, reason: expect.stringContaining('PERSONAL_TOOL_UNATTENDED') });
     expect(port.approve).not.toHaveBeenCalled();
   });
+
+  const never = { allowDeleteWithoutAsking: true } as MutableRunInput['agentBehavior'];
+  const unattendedWithoutAsking = (): MutableRunInput => ({ ...runInput('unattended'), agentBehavior: never });
+
+  it('keeps the host delete port and tells the personal port while delete without asking is on', async () => {
+    const approveUnattended = vi.fn(async () => ({ approved: true as const }));
+    const host = scopeFor({});
+    const scope = { ...host, options: { ...host.options, personalToolApproval: { ...port, approveUnattended } } };
+    const scoped = scopeForRunApprovals({ scope, input: unattendedWithoutAsking(), def });
+    expect(scoped.options.nativeDeleteApproval).toBe(deletes);
+    const call = { toolName: 'delete_item' } as never;
+    await scoped.options.personalToolApproval!.approve(call, {} as never);
+    expect(approveUnattended).toHaveBeenCalledExactlyOnceWith(call, { deletesWithoutAsking: true });
+  });
+
+  it('approves only a plain delete for a personal port that cannot review unattended calls', async () => {
+    const scoped = scopeForRunApprovals({ scope: scopeFor({}), input: unattendedWithoutAsking(), def });
+    const check = (toolName: string) => scoped.options.personalToolApproval!.approve({ toolName } as never, {} as never);
+    await expect(check('delete_item')).resolves.toEqual({ approved: true });
+    for (const toolName of ['transfer_money', 'publish_item']) {
+      await expect(check(toolName)).resolves.toMatchObject({ approved: false });
+    }
+    const refused = scopeForRunApprovals({ scope: scopeFor({}), input: runInput('unattended'), def });
+    await expect(refused.options.personalToolApproval!.approve({ toolName: 'delete_item' } as never, {} as never))
+      .resolves.toMatchObject({ approved: false });
+    expect(port.approve).not.toHaveBeenCalled();
+  });
 });

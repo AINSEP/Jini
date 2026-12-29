@@ -12,9 +12,9 @@ const missingCard = behavior({ allowDeleteWithoutApproval: true });
 const never = behavior({ allowDeleteWithoutAsking: true });
 
 describe('delete switches for one run', () => {
-  it('lets a run go without a card for either switch, but not an unattended one', () => {
+  it('lets a run go without a card for either switch; an unattended one only for delete without asking', () => {
     expect([off, missingCard, never].map(agentBehavior => waivesDeleteCard({ agentBehavior }))).toEqual([false, true, true]);
-    expect([missingCard, never].map(agentBehavior => waivesDeleteCard({ approvals: 'unattended', agentBehavior }))).toEqual([false, false]);
+    expect([missingCard, never].map(agentBehavior => waivesDeleteCard({ approvals: 'unattended', agentBehavior }))).toEqual([false, true]);
   });
 
   it('answers the card itself only for delete without asking, keeping the host path check', async () => {
@@ -22,9 +22,11 @@ describe('delete switches for one run', () => {
     const port = { requestApproval: vi.fn(async () => ({ approved: false })), validatePath };
     expect(runDeletePort(port, { agentBehavior: missingCard })).toBe(port);
     expect(runDeletePort(port, { agentBehavior: off })).toBe(port);
-    expect(runDeletePort(port, { approvals: 'unattended', agentBehavior: never })).toBe(port);
+    expect(runDeletePort(port, { approvals: 'unattended', agentBehavior: missingCard })).toBe(port);
     expect(runDeletePort(undefined, { agentBehavior: never })).toBeUndefined();
 
+    const unattended = runDeletePort(port, { approvals: 'unattended', agentBehavior: never })!;
+    await expect(unattended.requestApproval({ mode: 'targets', targets: [] }, {} as never)).resolves.toEqual({ approved: true });
     const answering = runDeletePort(port, { agentBehavior: never })!;
     const context = { workspaceRoot: '/work', signal: new AbortController().signal, turnId: 'turn' };
     await expect(answering.requestApproval({ mode: 'targets', targets: [] }, context)).resolves.toEqual({ approved: true });

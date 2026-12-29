@@ -55,18 +55,34 @@ describe('the executor confirmation gate', () => {
     expect(handler).not.toHaveBeenCalled();
   });
 
-  it('refuses an unattended delete without reading the setting', async () => {
-    const port = vi.fn(() => true);
-    const { executor, handler } = gated(DELETE, port);
-    const result = await executor.execute({ principal, run: { id: 'run-1', unattended: true }, toolId: 't', input: {} });
+  const unattended: RunRef = { id: 'run-1', unattended: true };
+
+  it('runs an unattended delete while the setting is on', async () => {
+    const { executor, handler, onConfirm } = gated(DELETE, () => true);
+    const result = await executor.execute({ principal, run: unattended, toolId: 't', input: {} });
+    expect(result.status).toBe('completed');
+    expect(handler).toHaveBeenCalledTimes(1);
+    expect(onConfirm).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['the setting is off', DELETE, () => false, {}],
+    ['the setting can not be read', DELETE, async () => { throw new Error('store down'); }, {}],
+    ['no setting is wired', DELETE, undefined, {}],
+    ['the action publishes', { class: 'publish', confirmation: 'direct' } as Approval, () => true, {}],
+    ['the delete is also something more', { class: 'delete', confirmation: 'plan', asksAlways: true } as Approval, () => true, {}],
+    ['the host adds a confirmation to this one call', DELETE, () => true, { requireConfirmation: true }],
+  ])('refuses an unattended delete when %s', async (_name, approval, port, options) => {
+    const { executor, handler, onConfirm } = gated(approval, port);
+    const result = await executor.execute({ principal, run: unattended, toolId: 't', input: {} }, options);
     expect(result.status).toBe('failed');
     expect(handler).not.toHaveBeenCalled();
-    expect(port).not.toHaveBeenCalled();
+    expect(onConfirm).not.toHaveBeenCalled();
   });
 });
 
 /** A tool that raises its own card, as app tools do. Returns the card's outcome. */
-async function askFromHandler({ approval, spec, setting }: { approval: Approval; spec: Partial<HumanConfirmSpec>; setting: boolean }) {
+async function askFromHandler({ approval, spec, setting, unattended }: { approval: Approval; spec: Partial<HumanConfirmSpec>; setting: boolean; unattended?: true }) {
   const store = createSurfaceExchangeStore({ scheduler: { schedule: () => () => {} }, clock: { nowMs: () => 0 }, idGenerator: { newId: () => 'exchange' }, defaultChannel: 'mcp-ui' });
   const emitSurface = vi.fn(async () => {
     store.deliver({ exchangeId: 'exchange', principalId: 'person', params: { decision: 'cancel' } }, { toolId: 't' });
@@ -78,7 +94,7 @@ async function askFromHandler({ approval, spec, setting }: { approval: Approval;
       render: () => ({ type: 'resource', resource: { uri: 'ui://confirm', mimeType: 'text/html', text: '' } }) }, options),
   });
   const executor = createToolExecutor({ registry }, { deletesWithoutAsking: () => setting });
-  const result = await executor.execute({ principal, run, toolId: 't', input: {} }, { emitSurface });
+  const result = await executor.execute({ principal, run: { ...run, ...(unattended && { unattended }) }, toolId: 't', input: {} }, { emitSurface });
   return { output: result.output, cards: emitSurface.mock.calls.length };
 }
 
@@ -91,6 +107,19 @@ describe('app tools\' own delete cards', () => {
   ])('answers the card of %s while the setting is on', async (_name, approval, spec) => {
     expect(await askFromHandler({ approval, spec, setting: true })).toEqual({ output: { confirmed: true }, cards: 0 });
     expect((await askFromHandler({ approval, spec, setting: false })).cards).toBe(1);
+  });
+
+  it.each([
+    ['a delete tool', DELETE, {}],
+    ['a card that says it deletes', { class: 'edit', confirmation: 'direct' } as Approval, { deletes: true as const }],
+  ])('answers the unattended card of %s only while the setting is on', async (_name, approval, spec) => {
+    expect(await askFromHandler({ approval, spec, setting: true, unattended: true })).toEqual({ output: { confirmed: true }, cards: 0 });
+    expect(await askFromHandler({ approval, spec, setting: false, unattended: true })).toEqual({ output: undefined, cards: 0 });
+  });
+
+  it('refuses an unattended card that must be answered by a person, with the setting on', async () => {
+    const asked = await askFromHandler({ approval: DELETE, spec: { humanOnly: true }, setting: true, unattended: true });
+    expect(asked).toEqual({ output: undefined, cards: 0 });
   });
 
   it.each([

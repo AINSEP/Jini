@@ -36,9 +36,9 @@ export function deleteApprovalBinding(
 
 type DeleteSettings = Pick<MutableRunInput, 'approvals' | 'agentBehavior'>;
 
-/** The person turned delete cards off. An unattended run keeps refusing. */
-function deletesWithoutAsking({ approvals, agentBehavior }: DeleteSettings) {
-  return approvals !== 'unattended' && agentBehavior?.allowDeleteWithoutAsking === true;
+/** The person turned "delete without asking" on. It holds for unattended runs too: nobody has to be there. */
+export function deletesWithoutAsking({ agentBehavior }: Pick<DeleteSettings, 'agentBehavior'>) {
+  return agentBehavior?.allowDeleteWithoutAsking === true;
 }
 
 /** The delete port for one run: it answers yes itself while "delete without asking" is on.
@@ -54,10 +54,11 @@ export function cannotDeleteNatively({ nativeCapabilities }: Pick<MutableRunInpu
   return nativeCapabilities?.fileWrite === false && nativeCapabilities?.shell === false;
 }
 
-/** An unattended run never uses either setting that lets an interactive user go without a card. */
+/** Whether this run may go without a delete card. The setting for a card that cannot be shown is for
+ * someone at the chat, so an unattended run does not use it. */
 export function waivesDeleteCard(input: DeleteSettings) {
-  return input.approvals !== 'unattended'
-    && (input.agentBehavior?.allowDeleteWithoutApproval === true || deletesWithoutAsking(input));
+  return deletesWithoutAsking(input)
+    || (input.approvals !== 'unattended' && input.agentBehavior?.allowDeleteWithoutApproval === true);
 }
 
 export function sessionBinding({ scope, input, launch, staged }: {

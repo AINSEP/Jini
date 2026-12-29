@@ -62,3 +62,14 @@ it('masks credentials in every free-text row of a command delete card', async ()
   expect(spec.details).toHaveLength(3);
   expect(JSON.stringify(spec.details)).not.toContain('fixture-secret-value');
 });
+  it('approves an unattended delete only when told deletes need no card, and still refuses the rest', async () => {
+    const { personalToolApproval } = setup(true);
+    const call = { callId: '1', serverName: 'tools', input: {} };
+    const check = (toolName: string) => personalToolApproval.approveUnattended!({ ...call, toolName }, { deletesWithoutAsking: true });
+    await expect(check('delete_item')).resolves.toEqual({ approved: true });
+    for (const toolName of ['publish_item', 'transfer_money']) {
+      await expect(check(toolName)).resolves.toMatchObject({ approved: false });
+    }
+    await expect(personalToolApproval.approveUnattended!({ ...call, toolName: 'delete_item' })).resolves.toMatchObject({ approved: false });
+  });
+
