@@ -19,19 +19,14 @@ const AVIF_MIME_TYPE = 'image/avif';
 const NATIVE_IMAGE_MIME_TYPES: ReadonlySet<string> = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
 
 /** Bounds the decoder and output. A 1536px square RGBA image fits the 10 MiB image budget. */
-async function decodeAvif({ bytes }: { bytes: Uint8Array }): Promise<Uint8Array | undefined> {
-  try {
-    const { default: sharp } = await import('sharp');
-    return await sharp(bytes, { limitInputPixels: 32_000_000 })
-      .timeout({ seconds: 5 })
-      .autoOrient()
-      .resize({ width: 1536, height: 1536, fit: 'inside', withoutEnlargement: true })
-      .png()
-      .toBuffer();
-  } catch {
-    // The diagnostic stays with the attachment. Decoder errors can contain private input details.
-    return undefined;
-  }
+async function decodeAvif({ bytes }: { bytes: Uint8Array }): Promise<Uint8Array> {
+  const { default: sharp } = await import('sharp');
+  return sharp(bytes, { limitInputPixels: 32_000_000 })
+    .timeout({ seconds: 5 })
+    .autoOrient()
+    .resize({ width: 1536, height: 1536, fit: 'inside', withoutEnlargement: true })
+    .png()
+    .toBuffer();
 }
 
 export function isNativeMessageImage({ mimeType }: { mimeType: string }, _optional = {}): boolean {
@@ -58,9 +53,15 @@ async function prepareAvif({ source, fileAccess, imageAccess }: { source: Messag
   if (!imageAccess) return { notice: fileNotice({ source, fileAccess }) };
   // A path to the source still contains AVIF, so retain it only as a regular file-access fallback.
   const notice = fileAccess && source.path ? fileNotice({ source, fileAccess }) : undefined;
-  const png = await decodeAvif({ bytes: source.bytes });
-  if (png === undefined) return { notice: notice ?? `${source.name}: the image attachment could not be decoded.` };
-  return { image: { mimeType: 'image/png', data: Buffer.from(png).toString('base64') }, notice };
+  try {
+    const png = await decodeAvif({ bytes: source.bytes });
+    return { image: { mimeType: 'image/png', data: Buffer.from(png).toString('base64') }, notice };
+  } catch (error) {
+    // The diagnostic stays with the attachment. Decoder errors can contain private input details.
+    const unavailable = error instanceof Error && 'code' in error && error.code === 'ERR_MODULE_NOT_FOUND';
+    const detail = unavailable ? 'the AVIF decoder is unavailable.' : 'the image attachment could not be decoded.';
+    return { notice: notice ?? `${source.name}: ${detail}` };
+  }
 }
 
 async function prepareAttachment({ source, fileAccess, imageAccess }: { source: MessageAttachmentSource; fileAccess: boolean; imageAccess: boolean }): Promise<PreparedAttachment> {
