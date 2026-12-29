@@ -215,29 +215,6 @@ Picture addresses are written into a `<style>` element, so a content security po
 them (`data:` for the ones `service.backdrop` returns). The panels turn solid, and the picture is dropped, when the
 reader asks for reduced transparency or more contrast, or the browser cannot blur behind a panel.
 
-### Frame your own shell
-
-The frame matches Jini's class names. A host with its own shell markup tags its elements instead,
-and each gets the rules of Jini's class for that part, at the same specificity:
-
-| Hook | Matches | What a framed theme gives it |
-| --- | --- | --- |
-| `data-jini-frame="layout"` | `.jini-admin-layout` | The gaps between panels and the padding around them |
-| `data-jini-frame="nav"` | `.cms-nav` | An outlined, frosted panel; nearly solid at 900px and narrower |
-| `data-jini-frame="main"` | `.jini-admin-main-col` | An outlined, frosted panel around the top bar and page |
-| `data-jini-frame="topbar"` | `.jini-admin-topbar` | No background of its own; its own pill with a separate top bar |
-| `data-jini-frame="page"` | `.jini-admin-content` | Its own outline with a separate top bar |
-| `data-jini-frame="chat-dock"` | `.admin-chat-dock` | An outlined, frosted panel; nearly solid at 640px and narrower |
-| `data-jini-frame="card"` | `.dash-panel`, `.jini-site-card` and the other Jini cards | The theme's `--card-sheen` only; surface and border stay yours |
-
-- Make `layout` a row holding `nav`, `main` and `chat-dock`, and `main` a flex column holding
-  `topbar`, then `page`. A separate top bar needs `main` inside `layout`.
-- Frosted panels are painted behind `main` and `chat-dock`, so an element wrapping them must not
-  have a background of its own.
-- The collapsed pill navigation has no hook, because it restyles the items inside Jini's sidebar.
-  A tagged `nav` stays a full panel.
-- When the dock is shown as the page itself, leave its hook off, or add the class `is-page`.
-
 ## Wire a host
 
 ```ts
@@ -348,4 +325,27 @@ export async function fileStore(directory: string): Promise<AppearanceStore> {
 
 Enable `themeFileTools` on `Appearance` for a CSS editor, theme duplication, and downloads of the active CSS and a starter package. The editor saves to a new theme through the existing import action. To add host controls to the same tab, pass `extraThemeFiles`.
 
+### Frame your own shell
+
 On a framed shell, place `data-shell-topbar-title` on a top-bar title, `data-shell-page-pill` on a horizontal group of controls, and `data-shell-sticky-bar` on a bar that should stay at the top of its scroll container. Use `data-shell-surface="float"` for floating surfaces and `data-shell-surface="card"` for card surfaces.
+
+The frame itself matches Jini's class names. A host with its own shell markup tags its elements
+with `data-shell-region`, and each gets the rules of Jini's class for that part, at the same
+specificity:
+
+| Hook | Matches | What a framed theme gives it |
+| --- | --- | --- |
+| `data-shell-region="layout"` | `.jini-admin-layout` | The gaps between panels and the padding around them |
+| `data-shell-region="nav"` | `.cms-nav` | An outlined, frosted panel; nearly solid at 900px and narrower |
+| `data-shell-region="main"` | `.jini-admin-main-col` | An outlined, frosted panel around the top bar and page |
+| `data-shell-region="topbar"` | `.jini-admin-topbar` | No background of its own; its own pill with a separate top bar |
+| `data-shell-region="page"` | `.jini-admin-content` | Its own outline with a separate top bar |
+| `data-shell-region="chat-dock"` | `.admin-chat-dock` | An outlined, frosted panel; nearly solid at 640px and narrower |
+
+- Make `layout` a row holding `nav`, `main` and `chat-dock`, and `main` a flex column holding
+  `topbar`, then `page`. A separate top bar needs `main` inside `layout`.
+- Frosted panels are painted behind `main` and `chat-dock`, so an element wrapping them must not
+  have a background of its own.
+- The collapsed pill navigation has no hook, because it restyles the items inside Jini's sidebar.
+  A tagged `nav` stays a full panel.
+- When the dock is shown as the page itself, leave its hook off, or add the class `is-page`.
