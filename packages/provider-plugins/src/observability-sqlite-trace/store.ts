@@ -235,12 +235,12 @@ function admitIdentifiers(report: FailureReporter, countLost: () => void) {
   };
 }
 
-/** No sampler unless the host asks for one; its failures go to the store's reporter unless it has its own. */
 function currentProcessCpu({ pid }: ResourceSamplerOptions): (() => number | null) | undefined {
   if (pid !== undefined && pid !== process.pid) return undefined;
   return createCpuShareReader({ host: { cpuUsage: () => process.cpuUsage(), monotonicNow: () => performance.now() } });
 }
 
+/** No sampler unless the host asks for one; its failures go to the store's reporter unless it has its own. */
 function openSampler(sampling: ResourceSamplerOptions | undefined, { record, onFailure }: {
   record: Parameters<typeof createResourceSampler>[0]['record']; onFailure: FailureReporter | undefined;
 }): ResourceSampler | undefined {

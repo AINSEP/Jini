@@ -240,8 +240,8 @@ function paintRow(row: SqliteTraceRow): PagePaintRow {
 
 function recentMachineLoadSql(context: ReadContext): string {
   const tables = [['process_samples', 'at'], ['resource_samples', 'ts']] as const;
-  // A launch id scopes the reading to the same process lifetime. A non-launch store can still
-  // match an unassigned page with an unassigned sample from the same recording scope.
+  // Launch id scopes the comparison to the same machine and process lifetime.
+  // A non-launch store can match an unassigned page with an unassigned sample from the same recording scope.
   const reads = tables.filter(([table]) => sampleHasColumn(context, table, 'machine_load_1')).map(([table, time]) => `
     SELECT s.machine_load_1, s.${time} AS sampled_at FROM ${table} s
     WHERE ${machineLoadScope(context, table)} AND s.app = p.app AND s.scenario = p.scenario
