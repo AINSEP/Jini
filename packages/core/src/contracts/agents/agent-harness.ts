@@ -1,6 +1,7 @@
 import type { DeleteApprovalPort } from './delete-approval.js';
 
 export type AgentHarnessEngine = 'pi' | 'opencode';
+export const defaultAgentHarnessEngine: AgentHarnessEngine = 'opencode';
 export type AgentHarnessProvider = 'openai' | 'anthropic' | 'google' | 'openrouter' | 'openai-compatible';
 
 export interface AgentHarnessCredentials {

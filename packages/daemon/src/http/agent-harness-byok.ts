@@ -1,4 +1,4 @@
-import type { AgentHarness, AgentHarnessFactory, AgentHarnessEngine, AgentHarnessProvider, AgentHarnessTurn } from '@jini-ai/core/contracts/agents';
+import { defaultAgentHarnessEngine, type AgentHarness, type AgentHarnessFactory, type AgentHarnessEngine, type AgentHarnessProvider, type AgentHarnessTurn } from '@jini-ai/core/contracts/agents';
 import type { DeleteApprovalPort } from '@jini-ai/core/contracts/agents/live-chat-session';
 import { createAiTraceRecorder, type AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
 import { redactSecrets, redactValue } from '@jini-ai/core/redaction';
@@ -89,7 +89,7 @@ function bindTurn(request: AgentHarnessByokRequest, prompt: ByokPrompt | undefin
 
 /** Compose into the host's existing Use API handler after auth, credential and workspace resolution. */
 export function createAgentHarnessByokTurn(options: AgentHarnessByokOptions) {
-  const engine = options.engine ?? 'opencode';
+  const engine = options.engine ?? defaultAgentHarnessEngine;
   return async (request: AgentHarnessByokRequest) => {
     const prompt = request.messages.at(-1);
     const { report, finish } = observeTurn(options, engine, request, prompt);
