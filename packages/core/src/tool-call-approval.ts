@@ -332,14 +332,20 @@ function inspectArguments(args: unknown, executor: boolean): { named: NamedActio
   return { named, unreadable };
 }
 
+/** Whether the string under `key` says what a non-executor's call does. */
+function namesArgumentAction(key: string, value: string): boolean {
+  if (!ARGUMENT_ACTION_KEYS.has(key) || !ACTION_VALUE.test(value)) return false;
+  // As a `method`, only DELETE says what the call does.
+  return !METHOD_KEYS.has(key) || /^delete$/i.test(value);
+}
+
 /** Action-like argument values of a call, batches included.
  * @complexity O(n) in the argument tree's size, depth-capped. */
 function argumentActions(args: unknown): string[] {
   const found: string[] = [];
   const walk = (value: unknown, key: string, depth: number): void => {
     if (typeof value === "string") {
-      // As a `method`, only DELETE says what the call does.
-      if (ARGUMENT_ACTION_KEYS.has(key) && ACTION_VALUE.test(value) && (!METHOD_KEYS.has(key) || /^delete$/i.test(value))) found.push(value);
+      if (namesArgumentAction(key, value)) found.push(value);
     } else if (value !== null && typeof value === "object" && depth <= MAX_DEPTH) {
       // A list's entries keep the list's key: `{ actions: ["delete"] }`.
       for (const [childKey, child] of Object.entries(value)) walk(child, Array.isArray(value) ? key : childKey, depth + 1);
