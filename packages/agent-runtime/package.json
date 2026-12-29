@@ -36,7 +36,10 @@
       "./eval/fake-model/messages": "node",
       "./eval/fake-model/generate-content": "node",
       "./eval/fake-mcp": "node",
-      "./eval/fake-mcp-cli": "node"
+      "./eval/fake-mcp-cli": "node",
+      "./testing": "node",
+      "./testing/claude": "node",
+      "./testing/codex": "node"
     },
     "isolation": {
       "forbidden": {
@@ -149,6 +152,18 @@
       "import": "./dist/providers/sse-decode.js",
       "default": "./dist/providers/sse-decode.js"
     },
+    "./testing": {
+      "types": "./dist/testing/index.d.ts",
+      "node": "./dist/testing/index.js"
+    },
+    "./testing/claude": {
+      "types": "./dist/bin/live-fixture-claude.d.ts",
+      "node": "./dist/bin/live-fixture-claude.js"
+    },
+    "./testing/codex": {
+      "types": "./dist/bin/live-fixture-codex.d.ts",
+      "node": "./dist/bin/live-fixture-codex.js"
+    },
     "./eval": {
       "types": "./dist/eval/index.d.ts",
       "node": "./dist/eval/index.js"
@@ -255,7 +270,7 @@
     "registry": "https://registry.npmjs.org"
   },
   "scripts": {
-    "build": "tsrs -p tsconfig.json",
+    "build": "tsrs -p tsconfig.json && node -e \"for (const engine of ['claude', 'codex']) require('node:fs').chmodSync('dist/bin/live-fixture-' + engine + '.js', 0o755)\"",
     "typecheck": "tsrs -p tsconfig.json --noEmit",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage"
