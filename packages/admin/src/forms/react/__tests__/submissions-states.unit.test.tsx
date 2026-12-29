@@ -11,7 +11,7 @@ import type { AdminFormDefinition, AdminFormSubmission } from "../../models.js";
 import type { FormsEventsPort } from "../../ports.js";
 import { FormSubmissionDetail } from "../components/FormSubmissionDetail.js";
 import { useFormSubmissionDetail, type FormSubmissionDetailController } from "../hooks/use-form-submission-detail.hooks.js";
-import { useFormSubmissions } from "../hooks/use-form-submissions.hooks.js";
+import { useFormSubmissions, useWiredFormSubmissions } from "../hooks/use-form-submissions.hooks.js";
 import { useFormsList, useWiredFormsList } from "../hooks/use-forms-list.hooks.js";
 import { FormsPortsContext } from "../hooks/FormsPorts.hooks.js";
 import { fakeFormsCatalog } from '../../__tests__/fakes/forms-catalog.js';
@@ -139,6 +139,34 @@ describe("useFormSubmissionDetail", () => {
 });
 
 describe("useFormSubmissions", () => {
+  it("refreshes submissions after external trash and unsubscribes on unmount", async () => {
+    const api = createMemoryFormsApi({}, { forms: [storedForm("f1")], submissions: [storedSubmission("s1")] });
+    const listeners = new Set<() => void>();
+    const events: FormsEventsPort = {
+      subscribe({ onRefresh }) {
+        listeners.add(onRefresh);
+        return () => { listeners.delete(onRefresh); };
+      },
+    };
+    const hostWrapper = ({ children }: { children: ReactNode }) => (
+      <FetchQueryProvider>
+        <FormsPortsContext.Provider value={{ formsApi: api, formsCatalog: fakeFormsCatalog(), formsTrash: api.trash, formsEvents: events }}>
+          {children}
+        </FormsPortsContext.Provider>
+      </FetchQueryProvider>
+    );
+    const { result, unmount } = renderHook(() => useWiredFormSubmissions({ formId: "f1" }), { wrapper: hostWrapper });
+    await waitFor(() => expect(result.current.submissions?.map(row => row.id)).toEqual(["s1"]));
+
+    await api.trash.trash({ type: "form_submission", id: "s1" });
+    act(() => { for (const notify of listeners) notify(); });
+    await waitFor(() => expect(result.current.submissions).toEqual([]));
+
+    expect(listeners.size).toBe(1);
+    unmount();
+    expect(listeners.size).toBe(0);
+  });
+
   it("reports a failed first page", async () => {
     const api = createMemoryFormsApi({}, { forms: [storedForm("f1")] });
     api.listFormSubmissions = async () => { throw new AdminApiError({ message: "submissions offline", status: 503 }); };

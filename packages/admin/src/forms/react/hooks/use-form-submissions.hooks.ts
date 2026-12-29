@@ -1,5 +1,6 @@
 import { describeLoadError } from '../../../core/load-error.js';
 import type { AdminFormsPort } from "../../../core/ports/forms.js";
+import type { FormsEventsPort } from "../../ports.js";
 import { submissionView } from "../../models.js";
 import { useFormsPorts } from "./FormsPorts.hooks.js";
 import { useFormsController } from "./FormsPorts.hooks.js";
@@ -79,7 +80,7 @@ export interface FormSubmissionsController {
   loadingMore: boolean;
 }
 
-export function useFormSubmissions(props: { formId: string; port: AdminFormsPort }, _optional = {}): FormSubmissionsController {
+export function useFormSubmissions(props: { formId: string; port: AdminFormsPort; events?: FormsEventsPort | undefined }, _optional = {}): FormSubmissionsController {
   const { port } = props;
   const invalidate = useInvalidate();
   const firstPage = useFetchQuery({
@@ -112,6 +113,12 @@ export function useFormSubmissions(props: { formId: string; port: AdminFormsPort
     setMorePages([]);
     setMoreError(null);
   }, [pageSettlement, stateController]);
+
+  const refresh = useCallback(() => {
+    resetMorePages();
+    invalidate({ key: KEYS.submissionsList(props.formId) });
+  }, [resetMorePages, invalidate, props.formId]);
+  useEffect(() => props.events?.subscribe({ onRefresh: refresh }), [props.events, refresh]);
 
   // One effect, not two: the identity reset below fixes the audit's data-loss finding at this
   // file — `selectedId` used to survive a `formId` change untouched, so a delete could fire
@@ -165,8 +172,7 @@ export function useFormSubmissions(props: { formId: string; port: AdminFormsPort
       void loadMore(cursor);
       return;
     }
-    resetMorePages();
-    invalidate({ key: KEYS.submissionsList(props.formId) });
+    refresh();
   }
 
   const submissions = firstPage.data ? [...firstPage.data.data, ...morePages] : null;
@@ -186,6 +192,6 @@ export function useFormSubmissions(props: { formId: string; port: AdminFormsPort
 type FormSubmissionsStateValue<K extends keyof FormSubmissionsState> = FormSubmissionsState[K] | ((current: FormSubmissionsState[K]) => FormSubmissionsState[K]);
 
 export function useWiredFormSubmissions(props: { formId: string }, _optional = {}): FormSubmissionsController {
-  const { formsApi } = useFormsPorts();
-  return useFormSubmissions({ ...props, port: formsApi });
+  const { formsApi, formsEvents } = useFormsPorts();
+  return useFormSubmissions({ ...props, port: formsApi, events: formsEvents });
 }
