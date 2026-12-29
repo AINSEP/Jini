@@ -37,26 +37,29 @@ describe('preview-modal-shell entry', () => {
     expect(files).toContain('packages/ui/src/renderers/preview-modal-shell/react/components/PreviewModalShell.tsx');
     expect(files.filter(file => /renderers\/(?:index\.|.*[Mm]arkdown|.*ArtifactView|.*annotation-canvas)/.test(file))).toEqual([]);
     expect(files.filter(file => /features\/i18n\/(?:context\.|dictionaries\/|index\.)/.test(file))).toEqual([]);
-  });
+  }, 60_000);
 });
 
 describe('native kit assembly cycles', () => {
   it.each(['packages/ui-kit/src/react/KitProvider.tsx', 'packages/ui-kit/src/react/native/index.ts', 'packages/ui-kit/src/react/context.ts'])('%s has no runtime dependency cycle', entry => {
     expect(sourceClosure(entry).cycles).toEqual([]);
-  });
+  }, 60_000);
   it('native views and context-only lookup never load the facade or default assembly', () => {
     for (const entry of ['packages/ui-kit/src/react/native/Dialog.tsx', 'packages/ui-kit/src/react/native/Dialog.hooks.ts', 'packages/ui-kit/src/react/context.ts']) {
       expect(sourceClosure(entry).files.filter(file => /\/(?:facade|Kit\.hooks|kit)\.ts$/.test(file))).toEqual([]);
     }
-  });
+  }, 60_000);
 });
 
 describe('universal translation owner and SEO entries', () => {
   // auditSubpathIsolation builds the import closure of every package entry in the repository:
   // ~13s idle and 35s under a parallel workspace run, past Vitest's 5s default.
   it('keeps SEO and its HTTP adapter free of React and preserves the existing interpolation owner', () => {
-    const audit = auditSubpathIsolation({ repoRoot });
-    for (const [owner, subpath] of [['@jini-ai/core', './text'], ['@jini-ai/admin', './seo'], ['@jini-ai/admin', './seo/adapters/http']]) {
+    const subjects = [['@jini-ai/core', './text'], ['@jini-ai/admin', './seo'], ['@jini-ai/admin', './seo/adapters/http']] as const;
+    const audit = auditSubpathIsolation({ repoRoot }, {
+      includeEntry: entry => subjects.some(([owner, subpath]) => entry.package === owner && entry.subpath === subpath),
+    });
+    for (const [owner, subpath] of subjects) {
       const entry = audit.closures.find(closure => closure.package === owner && closure.subpath === subpath);
       expect(entry).toBeDefined();
       expect(entry!.dependencies.filter(name => /^(?:react|react-dom)$/.test(name))).toEqual([]);

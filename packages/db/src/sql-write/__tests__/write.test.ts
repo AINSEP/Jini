@@ -6,7 +6,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { DatabaseSync } from "node:sqlite";
 import { createApprovalProposalStore } from "@jini-ai/core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createSqliteWriteCommands, type SqliteChangeCard, type SqliteWriteOptions, type SqliteWriteReceipt } from "../index.js";
+import { createDatabaseQuiescence, createSqliteWriteCommands, type SqliteChangeCard, type SqliteWriteOptions, type SqliteWriteReceipt } from "../index.js";
 import { createSqliteWriteTools } from "../../tools/sql-write.js";
 
 let directory: string;
@@ -299,6 +299,45 @@ describe("approved SQLite edits", () => {
       expect(snapshot.prepare("SELECT name FROM items WHERE id = 1").get()?.name).toBe("updated");
     } finally {
       snapshot.close();
+    }
+  });
+
+  it("restores through the shared quiescence helper with two live connections", async () => {
+    let reader = new DatabaseSync(filePath, { readOnly: true });
+    const previousWriter = writer;
+    const previousReader = reader;
+    const lifecycle = createDatabaseQuiescence({ connections: [
+      { close: () => writer.close(), reopen: () => { writer = new DatabaseSync(filePath); } },
+      { close: () => reader.close(), reopen: () => { reader = new DatabaseSync(filePath, { readOnly: true }); } },
+    ] });
+    try {
+      const mount = commands({ withDatabaseQuiesced: lifecycle.withDatabaseQuiesced });
+      const changed = await approvedWrite("UPDATE items SET name = 'updated' WHERE id = 1", mount);
+      let finishReading!: () => void;
+      const inFlight = new Promise<void>(resolve => { finishReading = resolve; });
+      const reading = lifecycle.runWithDatabase(async () => {
+        await inFlight;
+        return reader.prepare("SELECT name FROM items WHERE id = 1").get()?.name;
+      });
+      try {
+        const restore = mount.restore(changed.snapshotId);
+        const card = await cardFor(restore);
+        await approval.respond({ approvalId: card.approvalId, approved: true }, { source: "human" });
+        expect(previousWriter.isOpen).toBe(true);
+        expect(previousReader.isOpen).toBe(true);
+        finishReading();
+        await expect(reading).resolves.toBe('updated');
+        await expect(restore).resolves.toMatchObject({ restored: changed.snapshotId });
+      } finally {
+        finishReading();
+        await reading;
+      }
+      expect(previousWriter.isOpen).toBe(false);
+      expect(previousReader.isOpen).toBe(false);
+      await expect(lifecycle.runWithDatabase(() => field())).resolves.toBe('first');
+      await expect(lifecycle.runWithDatabase(() => reader.prepare("SELECT name FROM items WHERE id = 1").get()?.name)).resolves.toBe('first');
+    } finally {
+      if (reader.isOpen) reader.close();
     }
   });
 

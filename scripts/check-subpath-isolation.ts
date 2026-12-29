@@ -287,7 +287,10 @@ function moduleEffects(source: ts.SourceFile): string[] {
  */
 export function auditSubpathIsolation(
   required: { repoRoot: string } = { repoRoot: REPO_ROOT },
-  { packageName: selectedPackage }: { readonly packageName?: string } = {},
+  { packageName: selectedPackage, includeEntry }: {
+    readonly packageName?: string;
+    readonly includeEntry?: (entry: Pick<SubpathClosure, 'package' | 'subpath'>) => boolean;
+  } = {},
 ): SubpathIsolationAudit {
   const root = required.repoRoot;
   const packages = loadPackages(root);
@@ -467,7 +470,10 @@ export function auditSubpathIsolation(
     if (selectedPackage !== undefined && pkg.manifest.name !== selectedPackage) continue;
     checkOptionalPeers(pkg);
     if (!pkg.entries.length) continue;
-    for (const entry of pkg.entries) auditEntry(pkg, entry);
+    for (const entry of pkg.entries) {
+      // Keep every package in the resolver even when the caller only needs a few root closures.
+      if (includeEntry?.({ package: pkg.manifest.name, subpath: entry.subpath }) !== false) auditEntry(pkg, entry);
+    }
     if (pkg.manifest.sideEffects !== false) add(pkg, '(all)', 'c', join(pkg.directory, 'package.json'),
       Array.isArray(pkg.manifest.sideEffects) ? `sideEffects is an asset allowlist (${pkg.manifest.sideEffects.join(', ')}); retain CSS effects, JS must stay isolated`
         : 'missing sideEffects: false; inspect module initialization before marking JS side-effect free');

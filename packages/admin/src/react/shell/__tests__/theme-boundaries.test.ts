@@ -32,4 +32,4 @@ it('keeps admin product-neutral and reads component colors from the variable con
     }
     if (/\.(?:tsx|css)$/.test(file)) expect(source, file).not.toMatch(/#[\da-f]{3,8}\b|(?:rgba?|hsla?|oklch)\(/i);
   }
-});
+}, 60_000);

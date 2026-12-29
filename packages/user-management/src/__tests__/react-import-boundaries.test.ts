@@ -19,7 +19,7 @@ test('React screens have no direct transport, host module or Node dependency', (
   for (const filename of sources(path.join(root, 'react'))) {
     expect(readFileSync(filename, 'utf8'), filename).not.toMatch(/\bfetch\s*\(|\bXMLHttpRequest\b|from\s+['"](?:node:|@\/)|from\s+['"][^'"]*\/server/);
   }
-});
+}, 60_000);
 
 test('universal and server entries never reach the optional React entry', () => {
   for (const directory of ['core', 'server']) {
@@ -27,4 +27,4 @@ test('universal and server entries never reach the optional React entry', () => 
       expect(readFileSync(filename, 'utf8'), filename).not.toMatch(/from\s+['"](?:react(?:-dom)?|@jini-ai\/(?:ui|admin))|from\s+['"][^'"]*\/react\//);
     }
   }
-});
+}, 60_000);
