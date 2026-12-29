@@ -10,9 +10,9 @@ function movieBox(view: DataView, start: number, limit: number): Span | undefine
   return { start, payload, end };
 }
 
-const MOVIE_METADATA = new Set([0x75647461, 0x6d657461, 0x584d505f, 0xa978797a, 0x6c6f6369]); // udta, meta, XMP_, ©xyz, loci
-const MOVIE_CHILDREN = new Map([[0x6d6f6f76, 0], [0x7472616b, 1], [0x6d646961, 2]]); // moov, trak, mdia
-const XMP_UUID = [0xbe7acfcb, 0x97a942e8, 0x9c719994, 0x91e3afac];
+const MOVIE_METADATA: ReadonlySet<number> = new Set([0x75647461, 0x6d657461, 0x584d505f, 0xa978797a, 0x6c6f6369]); // udta, meta, XMP_, ©xyz, loci
+const MOVIE_CHILDREN: ReadonlyMap<number, number> = new Map([[0x6d6f6f76, 0], [0x7472616b, 1], [0x6d646961, 2]]); // moov, trak, mdia
+const XMP_UUID = [0xbe7acfcb, 0x97a942e8, 0x9c719994, 0x91e3afac] as const;
 
 function isMovieMetadata(view: DataView, box: Span, type: number): boolean {
   if (MOVIE_METADATA.has(type)) return true;
@@ -62,7 +62,7 @@ const SEGMENT = 0x18538067;
 const CLUSTER = 0x1f43b675;
 const TAGS = 0x1254c367;
 const CRC_32 = 0xbf;
-const SEGMENT_CHILDREN = new Set([0x114d9b74, 0x1549a966, 0x1654ae6b, CLUSTER, 0x1c53bb6b, 0x1941a469, 0x1043a770, TAGS]);
+const SEGMENT_CHILDREN: ReadonlySet<number> = new Set([0x114d9b74, 0x1549a966, 0x1654ae6b, CLUSTER, 0x1c53bb6b, 0x1941a469, 0x1043a770, TAGS]);
 
 /** An unknown-length streaming cluster ends at its next segment-level sibling. */
 function streamingClusterEnd(bytes: Uint8Array, cluster: Element): number {
