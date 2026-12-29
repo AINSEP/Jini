@@ -309,8 +309,9 @@ async function reportUnaskedPersonalTools({ scope, staged, turn }: { scope: Exec
   await scope.lifecycle.emit({ runId, input: { event: 'agent', data: unaskedPersonalToolsStatus({ agentName: def.name, servers: staged.personalServers }) } });
 }
 
-function dispatchStagedPrompt({ scope, staged, child, turn, stdinHandle }: {
+function dispatchStagedPrompt({ scope, staged, child, turn, stdinHandle, nativeDeleteReady }: {
   scope: ExecutorScope; staged: StagedLaunch; child: ChildProcess; turn: LiveTurn | undefined;
+  nativeDeleteReady?: (() => boolean) | undefined;
   stdinHandle: ReturnType<typeof wireSpawnedInput>;
 }) {
   const { admitted: { streamFormat, input, def, modelCatalog, imageDelivery, overlay: { overlayDelivery } },
@@ -383,6 +384,6 @@ async function dispatchChild({ scope, staged, warm, spawn, scratchSession, nativ
   armHandoffWatcher({ runtimeLockHold: lock.hold, handoffInput: { logFilePath: resources.preparedLogFile?.path, model: selectedModel, processExited: lock.processExited }, release: releaseRuntimeLock }
   );
 
-  await dispatchStagedPrompt({ scope, staged, child, turn: liveTurn, stdinHandle });
+  await dispatchStagedPrompt({ scope, staged, child, turn: liveTurn, stdinHandle, nativeDeleteReady });
   scope.warm?.settlePrompt({ runId, delivered: true });
 }
