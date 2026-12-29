@@ -73,7 +73,9 @@ it('shows the current CSS value for the selected mode before saving an override'
   fireEvent.change(value, { target: { value: '#456' } });
   view.rerender(<Appearance {...props} resolvedScheme="dark" />);
   expect(value.value).toBe('#000');
+  const save = screen.getByRole<HTMLButtonElement>('button', { name: 'Save token' });
+  expect(save.disabled).toBe(false);
   fireEvent.change(value, { target: { value: '#123' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Save token' }));
+  fireEvent.click(save);
   await waitFor(() => expect(host.set).toHaveBeenCalledWith({ themeId: state.theme, mode: 'dark', tokens: { '--bg': '#123' } }));
 });

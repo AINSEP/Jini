@@ -16,7 +16,7 @@ function tokenSelection({ state, mode, name, tokens, client }: {
   const overrides = layer?.[mode];
   const saved = overrides?.[name];
   const currentTokens = client.getTokenEditor?.(mode).tokens ?? [];
-  const current = saved ?? currentTokens.find(token => token.name === name)?.value ?? '';
+  const current = currentTokens.find(token => token.name === name)?.value ?? saved ?? '';
   const names = new Set([
     ...tokens.map(token => token.name),
     ...currentTokens.map(token => token.name),
@@ -66,7 +66,7 @@ export function TokenControls({ state, scheme, copy, set, tokens, client }: {
     }} /></label>
     <datalist id={list}>{[...names].map(name => <option value={name} key={name} />)}</datalist>
     <label>{copy.tokenValue} <input value={value} onChange={event => editValue(event.currentTarget.value)} /></label>
-    <button type="button" disabled={!name || !value.trim() || value === current} onClick={() => submit(value)}>{copy.saveToken}</button>
+    <button type="button" disabled={!name || !value.trim() || value === saved} onClick={() => submit(value)}>{copy.saveToken}</button>
     <button type="button" disabled={saved === undefined} onClick={() => submit(null)}>{copy.resetToken}</button>
     <button type="button" disabled={!layer} onClick={() => {
       set({ themeId, tokens: null });
