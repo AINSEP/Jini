@@ -143,7 +143,12 @@ export function suggestedFailureAgent(
   return hint?.suggestedAgentId ? agents.find(agent => agent.id === hint.suggestedAgentId && agent.available === true) : undefined;
 }
 
-const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})$/;
+const ISO_DATE = String.raw`\d{4}-\d{2}-\d{2}`;
+/** Hours and minutes, with optional seconds and fraction. */
+const ISO_CLOCK = String.raw`\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?`;
+/** A zone is required: a time without one names no single moment. */
+const ISO_ZONE = String.raw`(?:Z|[+-]\d{2}:?\d{2})`;
+const ISO_TIME = new RegExp(`^${ISO_DATE}T${ISO_CLOCK}${ISO_ZONE}$`);
 
 /** A saved time, or `undefined` when old or malformed history holds no usable one. */
 export function savedFailureTime({ value }: { value: unknown }, _optional = {}): string | undefined {
@@ -239,8 +244,7 @@ function wrapFailureHandlers(
   let events: AgentEvent[] = [];
   let failed = false;
   let errorEvent: Extract<AgentEvent, { kind: "status" }> | undefined;
-  const onCheckpoint = handlers.onCheckpoint;
-  const onTerminal = handlers.onTerminal;
+  const { onCheckpoint, onTerminal } = handlers;
   const sink: RunHandlers = {
     ...handlers,
     ...(onTerminal ? { onTerminal(event) { endedAt = event.endedAt; onTerminal(event); } } : {}),
