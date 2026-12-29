@@ -239,7 +239,8 @@ export async function mediaOriginalVideoRoute({ deps, facts, res }: Parameters<t
         return;
       }
 
-      // Process even legacy blobs before applying byte ranges. A range can target the tags alone.
+      // Reuse ingest sanitization for legacy blobs before applying byte ranges.
+      // Strip video metadata at the same point: a range can target the tags alone.
       const bytes = await publicOriginalBytes({ deps, sniffed, sourceBytes });
       deps.writeMediaOriginalReply(decideMediaOriginalReply({ deps: { parseRangeHeader: deps.parseRangeHeader }, bytes, rangeHeader: facts.range(), type: inlineOriginalType({ sniffed }) }));
     } catch {
