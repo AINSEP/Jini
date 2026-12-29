@@ -38,16 +38,21 @@ export type { ObservabilityWarningOptions } from './runaway.js';
 export { InvalidRunawaySetting } from '../runaway/settings.js';
 export { createStartupStepRecorder, type StartupStepRecorderOptions, type StartupStepRecorderRequired } from './startup-steps.js';
 
-/**
- * For the local trace file, `openDefaultLocalTrace`.
- * Omit `dataDir` when the opener can find the host's shared local directory itself.
- */
-export type ObservabilityServerDependencies = { readonly appName: string } & (
-  | { readonly dataDir: string; readonly openStore: ObservabilityStoreOpener }
-  | { readonly dataDir?: undefined; readonly openStore: (
+export interface ObservabilityServerDependencies {
+  readonly appName: string;
+  readonly dataDir: string;
+  /** For the local trace file, `openDefaultLocalTrace`. */
+  readonly openStore: ObservabilityStoreOpener;
+}
+
+/** Omit `dataDir` when the opener can find the host's shared local directory itself. */
+interface ObservabilityServerSharedDirectory {
+  readonly appName: string;
+  readonly dataDir?: undefined;
+  readonly openStore: (
     required: { readonly appName: string }, options?: ObservabilityStoreOptions,
-  ) => ObservabilityStore | undefined }
-);
+  ) => ObservabilityStore | undefined;
+}
 
 export interface ObservabilityServerOptions {
   /** Passed to the opener. `capture` left out is `'metadata'`: no prompts or results are saved.
@@ -402,7 +407,7 @@ function releaseStartup(close: () => unknown): void {
  * @throws {InvalidRunawaySetting} A warning setting is outside its range.
  */
 export function createObservabilityServer(
-  required: ObservabilityServerDependencies,
+  required: ObservabilityServerDependencies | ObservabilityServerSharedDirectory,
   optional: ObservabilityServerOptions = {},
 ): ObservabilityServer {
   const { appName, dataDir } = required;
