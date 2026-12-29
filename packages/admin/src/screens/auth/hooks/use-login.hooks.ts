@@ -1,6 +1,6 @@
 import { readAdminErrorBody } from "../../../core/transport/error-body.js";
 import { useState } from "react";
-import { formatUserFacingError, type UserFacingError } from "@jini-ai/core";
+import { formatUserFacingError, type UserFacingError, type UserFacingErrorOptions } from "@jini-ai/core";
 
 import type { AdminUser } from "@jini-ai/core/contracts/site/user-management-react";
 import type { LoginPort } from "./login-port.hooks.js";
@@ -32,6 +32,10 @@ export interface LoginDependencies {
   port: LoginPort;
   errors: LoginApiErrorPort;
   useJiniLogin: UseBaseLoginHook;
+  /** The host's "Copy details" versions and redaction policy, as the other admin screens receive theirs. */
+  redactionOptions?: UserFacingErrorOptions | undefined;
+  /** Clock stamped when a failure is caught; the system clock by default. */
+  now?: (() => Date) | undefined;
 }
 
 export interface LoginController extends BaseLoginController {
@@ -41,14 +45,18 @@ export interface LoginController extends BaseLoginController {
 /** Keep safe server refusals, correlate unexpected failures without copying a submitted proof.
  * @complexity O(diagnostic length), no effects or retained credentials.
  */
-function loginFailure({ err, secrets, errors }: { err: unknown; secrets: string[]; errors: LoginApiErrorPort }, _optional = {}): UserFacingError | null {
+function loginFailure(
+  { err, secrets, errors, time }: { err: unknown; secrets: string[]; errors: LoginApiErrorPort; time: string },
+  { redactionOptions = {} }: { redactionOptions?: UserFacingErrorOptions | undefined } = {},
+): UserFacingError | null {
   if (errors.isApiError(err) && [400, 401, 429].includes(err.status)) return null;
   const errorId = errors.isApiError(err) ? readAdminErrorBody(err.body).errorId : undefined;
   // Anonymous copy never contains a transport exception or backend diagnosis, even redacted.
   return formatUserFacingError({ message: "Sign-in could not finish.",
     action: "Try signing in again. If it still fails, copy details and report this problem.",
     step: "auth-login", cause: "The sign-in request did not finish. Its error ID identifies the server report." },
-  { ...(errorId === undefined ? {} : { errorId }), exactSecrets: secrets.filter(Boolean) });
+  { ...redactionOptions, time, ...(errorId === undefined ? {} : { errorId }),
+    exactSecrets: [...(redactionOptions.exactSecrets ?? []), ...secrets.filter(Boolean)] });
 }
 
 /**
@@ -57,13 +65,13 @@ function loginFailure({ err, secrets, errors }: { err: unknown; secrets: string[
  * @returns The login screen's full controller — see {@link LoginController}.
  * @complexity Time/space: O(1) — one credential round trip per submit, no iteration.
  */
-export function useLogin({ onLogin }: LoginHookProps, { port, errors, useJiniLogin }: LoginDependencies): LoginController {
+export function useLogin({ onLogin }: LoginHookProps, { port, errors, useJiniLogin, redactionOptions, now = () => new Date() }: LoginDependencies): LoginController {
   const [failure, setFailure] = useState<UserFacingError | null>(null);
   async function observed<T>({ execute, secrets }: { execute: () => Promise<T>; secrets: string[] }, _optional = {}): Promise<T> {
     setFailure(null);
     try { return await execute(); }
     catch (err) {
-      setFailure(loginFailure({ err, secrets, errors }));
+      setFailure(loginFailure({ err, secrets, errors, time: now().toISOString() }, { redactionOptions }));
       throw err instanceof Error ? err : new Error("Sign-in could not finish. Try signing in again.");
     }
   }

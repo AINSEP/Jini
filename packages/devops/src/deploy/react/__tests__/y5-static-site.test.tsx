@@ -62,7 +62,7 @@ test("export reports progress and cancels its timer when unmounted", async () =>
   expect(vi.getTimerCount()).toBe(0);
 });
 
-function publishBinding(port: Parameters<typeof bindStaticPublish>[0]["deps"]["port"], overrides: Partial<Parameters<typeof bindStaticPublish>[0]["hooks"]> = {}) {
+function publishBinding(port: Parameters<typeof bindStaticPublish>[0]["deps"]["port"], overrides: Partial<Parameters<typeof bindStaticPublish>[0]["hooks"]> = {}, now?: () => Date) {
   const targets = [{ id: "first", label: "First", configFields: [] }, { id: "second", label: "Second", configFields: [] }];
   return bindStaticPublish({ hooks: {
     useLocaleHook: () => "en",
@@ -73,7 +73,7 @@ function publishBinding(port: Parameters<typeof bindStaticPublish>[0]["deps"]["p
     describeApiError: ({ e }) => String(e),
     publishLoadErrorMessage: ({ error }) => error, publishPollErrorMessage: ({ error }) => error,
     publishPreviewErrorMessage: ({ error }) => error, publishTriggerErrorMessage: ({ error }) => error,
-    errorRedactionOptions: {}, setTimeout, clearTimeout,
+    errorRedactionOptions: { appVersion: "Host 1.2.3", time: "1999-01-01T00:00:00.000Z" }, setTimeout, clearTimeout, now,
   } });
 }
 
@@ -262,7 +262,7 @@ test("publish replays a saved destination before targets load and retains a stru
       data: (key[1] === "publish" ? { status: "idle", target: null, startedAtIso: null, finishedAtIso: null } : undefined) as T | undefined,
       error: new Error(key[1] === "publish" ? "status offline" : "catalog offline"), status: "success" as const, isFetching: false, refetch: () => {},
     }),
-  });
+  }, () => new Date("2026-03-04T05:06:07.000Z"));
   const { result } = renderHook(() => usePublish({}));
   expect(result.current.target).toBe("");
   expect(result.current.run?.status).toBe("idle");
@@ -275,7 +275,7 @@ test("publish replays a saved destination before targets load and retains a stru
   expect(triggerPublish).toHaveBeenCalledExactlyOnceWith(destination);
   expect(result.current.publishError).toBe("Error: queue refused");
   expect(result.current.publishFailure).toMatchObject({
-    message: "Error: queue refused", step: "static.publish.start",
+    message: "Error: queue refused", step: "static.publish.start", time: "2026-03-04T05:06:07.000Z", appVersion: "Host 1.2.3",
     action: "Check publish status before starting another publish. Copy details and report this problem.",
   });
   expect(result.current.publishing).toBe(false);

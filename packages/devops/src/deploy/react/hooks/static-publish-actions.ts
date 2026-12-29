@@ -45,7 +45,7 @@ export async function publish({ options, form, state, port, locale, t, deps }: {
       setRun(started);
     } catch (err) {
       const failure = formatUserFacingError({ message: publishTriggerErrorMessage({ locale, error: describeApiError({ e: err, fallback: UNKNOWN_ERROR }) }),
-        action: t("Check publish status before starting another publish. Copy details and report this problem."), step: "static.publish.start", cause: err }, errorRedactionOptions);
+        action: t("Check publish status before starting another publish. Copy details and report this problem."), step: "static.publish.start", cause: err }, { ...errorRedactionOptions, time: (deps.now?.() ?? new Date()).toISOString() });
       setPublishFailure(failure);
     } finally {
       publishingRef.current = false;

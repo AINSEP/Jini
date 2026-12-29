@@ -1,5 +1,5 @@
 import type { FetchQueryAdapter } from '@jini-ai/core/fetch';
-import { formatUserFacingError, type SecretRedactionOptions, type UserFacingError } from '@jini-ai/core';
+import { formatUserFacingError, type UserFacingError, type UserFacingErrorOptions } from '@jini-ai/core';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { MediaPickerPort } from '../../../contracts/media-picker.js';
 
@@ -19,7 +19,10 @@ export interface JiniMediaPickerArgs<TMedia extends JiniMediaPickerRow> {
   /** The host's own authenticated media list, re-read so the CMS row (with its readable slug) comes back. */
   port: { listMedia(): Promise<{ media: TMedia[] }> };
   /** The host's redaction policy for the copyable error evidence. */
-  errorRedaction: SecretRedactionOptions;
+  // It may also carry the host's app and Jini versions.
+  errorRedaction: UserFacingErrorOptions;
+  /** Clock stamped when a failure is caught; the system clock by default. */
+  now?: (() => Date) | undefined;
   /** Reads the host's incident id from a failed request, when its transport carries one. */
   errorIdOf: (cause: unknown) => string | undefined;
   /** The host kit's cached-loader hook; required, Jini ships no default. */
@@ -53,6 +56,7 @@ export function useJiniMediaPicker<TMedia extends JiniMediaPickerRow>(args: Jini
       setError(formatUserFacingError({ message: 'The media could not be chosen.',
         action: 'Cancel and choose the media again.', step: 'Choose media', cause }, {
         ...callbacks.current.errorRedaction,
+        time: (callbacks.current.now?.() ?? new Date()).toISOString(),
         ...(errorId === undefined ? {} : { errorId }),
       }));
     });

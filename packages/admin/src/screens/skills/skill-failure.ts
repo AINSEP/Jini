@@ -14,9 +14,11 @@ type SkillFailureApiError = abstract new (...args: never[]) => Error & { readonl
  * @example skillFailure({ error, message: "Could not load skills.", t });
  */
 export function skillFailure(
-  { error, message, t, ApiError, describeApiError, redactionOptions }: {
+  { error, message, t, time, ApiError, describeApiError, redactionOptions }: {
     error: unknown; message: string; t: Translate; ApiError: SkillFailureApiError;
     describeApiError: (required: { e: unknown; fallback: string }) => string; redactionOptions: UserFacingErrorOptions;
+    /** ISO time the error was caught. This runs while rendering, so it never reads a clock itself. */
+    time?: string | undefined;
   },
   _options = {},
 ): UserFacingError {
@@ -26,5 +28,6 @@ export function skillFailure(
   return formatUserFacingError({ message: t(key),
     action: t("Reload skills before trying the change again."), step: "skills", cause: error },
   { ...redactionOptions,
+    ...(time === undefined ? {} : { time }),
     ...(errorId === undefined ? {} : { errorId }) });
 }

@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { act, cleanup, renderHook, screen, within } from "@testing-library/react";
 import { createRef, useState, type ReactNode } from "react";
 import { afterEach, expect, it, vi } from "vitest";
+import { fakeAdminKit } from "../../../react/testing-kit.js";
 import { renderWithAdminKit } from "../../../react/__tests__/render-with-admin-kit.js";
 import { SkillInstallConfirmation } from "../SkillInstallConfirmation.js";
 import { SkillRemoveConfirmDialog } from "../SkillRemoveConfirmDialog.js";
@@ -355,4 +356,13 @@ it("offers to read the list again when loading it failed", async () => {
   renderWithAdminKit(h.ui);
   await user.click(screen.getByRole("button", { name: "Try again" }));
   expect(reload).toHaveBeenCalledTimes(1);
+});
+
+it("the confirmation's copied details carry the time the install failure was caught", () => {
+  const install: SkillInstallView = { pending: null, busy: false, error: "Could not read skill.", cause: new Error("unreadable"),
+    failedAt: "2026-03-04T05:06:07.000Z", cancel: () => {}, confirm: () => {} };
+  const hooks = { useSkillInstallConfirmation };
+  const view = renderWithAdminKit(<SkillInstallConfirmation install={install} hooks={hooks} failureHost={failureHost} classNames={CLASS_NAMES} />,
+    { kit: fakeAdminKit({ components: { ErrorNotice: ({ failure }) => <pre>{failure.copyText}</pre> } }) });
+  expect(view.container.textContent).toContain("Time: 2026-03-04T05:06:07.000Z");
 });

@@ -5,6 +5,7 @@ import type { InstalledSkill } from "@jini-ai/core/contracts/site/installed-skil
 import type { createSkillsApi } from "./api.js";
 import type { useSkillInstall } from "./use-skill-install.hooks.js";
 import { type Translate } from '@jini-ai/core/text';
+import { failureTimeField, stampFailureTime, systemClock } from "./failure-time.js";
 
 function getSkillsAvailability(
   { skills, error, githubUrl, busy, installBusy }: {
@@ -28,19 +29,24 @@ function getSkillsAvailability(
 /** Writes take presentation precedence over a read error without losing their original cause. */
 function skillsFailureState({ actionError, actionCause, queryError, t, describeFailure }: { describeFailure: Parameters<typeof useSkills>[0]["describeFailure"]; actionError: string | null; actionCause: unknown; queryError: Error | null; t: Translate }) {
   const message = actionError ?? (queryError ? "Could not load skills." : null);
-  const failure = message ? describeFailure({ error: actionError ? actionCause : queryError, message, t }) : null;
+  const cause = actionError ? actionCause : queryError;
+  const failure = message ? describeFailure({ error: cause, message, t, ...failureTimeField({ error: cause }) }) : null;
   return { error: failure?.message ?? null, failure };
 }
 
 type SkillsPort = Pick<ReturnType<typeof createSkillsApi>, "listSkills" | "enableSkill" | "removeSkill">;
 
 /** The cached skills list: the query that renders it and the loader that force-refreshes it. */
-function useSkillsList({ port, t, queryHooks, describeFailure }: { port: SkillsPort; t: Translate; queryHooks: Pick<FetchQueryAdapter, "useFetchQuery" | "useInvalidate" | "useCachedLoader">; describeFailure: Parameters<typeof useSkills>[0]["describeFailure"] }) {
+function useSkillsList({ port, t, queryHooks, describeFailure, now }: { now: () => Date; port: SkillsPort; t: Translate; queryHooks: Pick<FetchQueryAdapter, "useFetchQuery" | "useInvalidate" | "useCachedLoader">; describeFailure: Parameters<typeof useSkills>[0]["describeFailure"] }) {
   const { useFetchQuery, useInvalidate, useCachedLoader } = queryHooks;
   const queryFetch = useCallback(async () => {
     try { return await port.listSkills(); }
-    catch (error) { if (error instanceof Error) throw error; throw new Error(describeFailure({ error, message: "Could not load skills.", t }).message, { cause: error }); }
-  }, [port, t, describeFailure]);
+    catch (error) {
+      const thrown = error instanceof Error ? error : new Error(describeFailure({ error, message: "Could not load skills.", t }).message, { cause: error });
+      stampFailureTime({ error: thrown, now });
+      throw thrown;
+    }
+  }, [port, t, describeFailure, now]);
   const key = useMemo(() => ["skills", "list"] as const, []);
   const query = useFetchQuery({ key, fetch: queryFetch }, { staleTime: 0 });
   const skills = query.data ?? null;
@@ -72,8 +78,15 @@ function useSkillsReload({ list, setError, subscribeChanged }: { subscribeChange
   return { mounted, reload };
 }
 
+/** The refused write's cause with its catch time. A thrown primitive cannot carry one, so it is wrapped to keep it. */
+function stampedCause({ error, now }: { error: unknown; now: () => Date }, _optional = {}): object {
+  const cause = typeof error === "object" && error !== null ? error : new Error(String(error), { cause: error });
+  stampFailureTime({ error: cause, now });
+  return cause;
+}
+
 /** Enable/disable and remove writes, with the busy flag, the pending-removal row and its confirmation dialog. */
-function useSkillChanges({ port, list, mounted, errors, t, useFetchMutation, useSkillConfirmationHook, describeFailure }: { useFetchMutation: FetchQueryAdapter["useFetchMutation"]; useSkillConfirmationHook: Parameters<typeof useSkills>[0]["useSkillConfirmationHook"]; describeFailure: Parameters<typeof useSkills>[0]["describeFailure"]; t: Translate; port: SkillsPort; list: SkillsList; mounted: { current: boolean }; errors: { setError: (error: string | null) => void; setActionCause: (cause: unknown) => void } }) {
+function useSkillChanges({ port, list, mounted, errors, t, useFetchMutation, useSkillConfirmationHook, describeFailure, now }: { now: () => Date; useFetchMutation: FetchQueryAdapter["useFetchMutation"]; useSkillConfirmationHook: Parameters<typeof useSkills>[0]["useSkillConfirmationHook"]; describeFailure: Parameters<typeof useSkills>[0]["describeFailure"]; t: Translate; port: SkillsPort; list: SkillsList; mounted: { current: boolean }; errors: { setError: (error: string | null) => void; setActionCause: (cause: unknown) => void } }) {
   const { loader } = list;
   const { setError, setActionCause } = errors;
   // The skills API publishes SKILLS_CHANGED_EVENT after accepted writes; that notification
@@ -106,7 +119,8 @@ function useSkillChanges({ port, list, mounted, errors, t, useFetchMutation, use
       }
     } catch (e) {
       if (mounted.current) {
-        setActionCause(e);
+        const cause = stampedCause({ error: e, now });
+        setActionCause(cause);
         setError(describeFailure({ error: e, message: "Could not change skill.", t }).message);
       }
     } finally {
@@ -152,10 +166,10 @@ export function useSkills({ port, t, queryHooks, subscribeChanged, useSkillInsta
   useSkillInstallHook(required: Record<string, never>, optional: { onInstalled: () => void | Promise<void> }): ReturnType<typeof useSkillInstall>;
   useSkillConfirmationHook(required: { active: boolean; onCancel: () => void }): { dialogRef: RefObject<HTMLDivElement | null>; onDialogClick(event: MouseEvent<HTMLDivElement>): void };
   useSkillsTabsHook(): { activeTabId: "skills" | "add"; onTabChange(tabId: string): void; onShowSkills(): void; onShowAdd(): void };
-  describeFailure(required: { error: unknown; message: string; t: Translate }, optional?: Record<string, never>): UserFacingError;
-}, _optional: Record<string, never> = {}) {
+  describeFailure(required: { error: unknown; message: string; t: Translate; time?: string | undefined }, optional?: Record<string, never>): UserFacingError;
+}, { now = systemClock }: { now?: () => Date } = {}) {
   const tabs = useSkillsTabsHook();
-  const list = useSkillsList({ port, t, queryHooks, describeFailure });
+  const list = useSkillsList({ port, t, queryHooks, describeFailure, now });
   const { query, skills, loader } = list;
   const [actionError, setError] = useState<string | null>(null);
   const [actionCause, setActionCause] = useState<unknown>(null);
@@ -166,7 +180,7 @@ export function useSkills({ port, t, queryHooks, subscribeChanged, useSkillInsta
   const filesInput = useRef<HTMLInputElement>(null);
   const folderInput = useRef<HTMLInputElement>(null);
   const { mounted, reload } = useSkillsReload({ list, setError, subscribeChanged });
-  const changes = useSkillChanges({ port, list, mounted, t, useFetchMutation: queryHooks.useFetchMutation, useSkillConfirmationHook, describeFailure, errors: { setError, setActionCause } });
+  const changes = useSkillChanges({ port, list, mounted, t, useFetchMutation: queryHooks.useFetchMutation, useSkillConfirmationHook, describeFailure, now, errors: { setError, setActionCause } });
   const { removing, setRemoving, busy, confirmation, onCancelRemove, onConfirmRemove, toggleEnabled } = changes;
   const onInstalled = useCallback(async () => {
     await loader.load().catch(() => {}); // The query exposes refresh failures separately from accepted writes.

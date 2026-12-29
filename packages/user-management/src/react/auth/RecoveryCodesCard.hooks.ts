@@ -6,7 +6,7 @@ import type { OwnerRecoveryPort } from './owner-recovery-api.js';
 /** The host's redacting formatter. `secrets` carries the exact submitted values, because a driver may
  * echo them without a label; the host's redactor scrubs them from the message and the details. */
 export type OwnerRecoveryFailureFormatter = (
-  required: { error: unknown; message: string; action: string; step: string; t: Translate; secrets?: string[] },
+  required: { error: unknown; message: string; action: string; step: string; t: Translate; secrets?: string[]; time?: string | undefined },
   optional?: Record<string, never>,
 ) => UserFacingError;
 

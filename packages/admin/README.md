@@ -214,8 +214,9 @@ passes; none of these modules imports a host module or ships a default hook.
   filesystem root. When no native path is available, a browser drop can stage the directory name as
   a label. The stock confirmation says the folder was referenced and no filesystem access was granted.
 - `shell/components/MediaPickerDialog/JiniMediaPicker.hooks`: `useJiniMediaPicker(args)` takes the
-  host's mounted `picker` (or `null`), its media `port`, its `errorRedaction` policy and an
-  `errorIdOf(cause)` reader; it uses the kit's `useCachedLoader`.
+  host's mounted `picker` (or `null`), its media `port`, its `errorRedaction` policy (which may carry
+  `appVersion` and `jiniVersion`) and an `errorIdOf(cause)` reader; it uses the kit's `useCachedLoader`.
+  Failures are stamped when caught; `now?` overrides the clock.
 - `shell/components/WidgetConfigFields/HtmlAttributeRows.hooks` takes the host's attribute parser,
   serializer and allowlist check (`htmlAttributesToRows`, `rowsToHtmlAttributes`,
   `isDroppedAttributeRow`). `PlacementContentFields` requires the host's media content editor as
@@ -482,6 +483,10 @@ inputs; Jini never names one.
   `shell/components/AdminByokKeyPanel.hooks` binds it per locale.
 - `shell/components/AssistantDock/agent-failure` wraps a `ChatTransport` (kit type mirror) so a run's
   failure surfaces as an `agent_failure` ext event with redacted details.
+  The event's `time` is stamped once, when the failure is recorded (the run's saved `endedAt` when
+  there is one), and survives reload. Saved events without a usable time show none.
+- `screens/auth/hooks/use-login.hooks`: `useLogin` dependencies take optional `redactionOptions`
+  (`UserFacingErrorOptions`, for `appVersion`, `jiniVersion` and redaction) and `now`.
 - `MessageOverflowModal`, `SelectedAgentPluginTray` and `SlowRunNoticeCard` take the host's chat
   translator hook as a required `useTHook` prop; `MessageOverflowModal` also takes its required
   `useModal` (the host passes `useMessageOverflowModal`). `SelectedAgentPluginTray` renders the kit
