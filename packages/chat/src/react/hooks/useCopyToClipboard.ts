@@ -27,6 +27,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 /** How long the `copied` flag stays true after a successful copy before it reverts on its own. */
 const COPIED_RESET_MS = 1500;
 
+// Message buttons share the clipboard. Only the latest attempt may retry a rejected write.
+let latestCopy: symbol | undefined;
+
 /**
  * Synchronous fallback copy path for non-secure contexts: a hidden textarea
  * gets the text, is selected, and `execCommand('copy')` is invoked against
@@ -40,6 +43,7 @@ const COPIED_RESET_MS = 1500;
  */
 function copyViaExecCommand(text: string): boolean {
   if (typeof document === 'undefined') return false;
+  const trigger = document.activeElement;
   const textarea = document.createElement('textarea');
   textarea.value = text;
   // Off-screen but still focusable/selectable: a `display:none` element can't hold a selection.
@@ -57,6 +61,7 @@ function copyViaExecCommand(text: string): boolean {
     ok = false;
   }
   document.body.removeChild(textarea);
+  if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus({ preventScroll: true });
   return ok;
 }
 
@@ -75,13 +80,21 @@ export interface UseCopyToClipboardResult {
  */
 export function useCopyToClipboard(): UseCopyToClipboardResult {
   const [copied, setCopied] = useState(false);
+  const attempt = useRef<symbol | undefined>(undefined);
   const resetTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   // Clears any pending reset on unmount so a copy just before navigating away never calls
   // setState on an unmounted component.
-  useEffect(() => () => clearTimeout(resetTimer.current), []);
+  useEffect(() => () => {
+    attempt.current = undefined;
+    clearTimeout(resetTimer.current);
+  }, []);
 
   const copy = useCallback(async (text: string): Promise<boolean> => {
+    const token = Symbol();
+    latestCopy = token;
+    attempt.current = token;
+    const current = () => latestCopy === token && attempt.current === token;
     let ok = false;
     if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
       try {
@@ -89,12 +102,12 @@ export function useCopyToClipboard(): UseCopyToClipboardResult {
         ok = true;
       } catch {
         // Denied permission, or a non-secure context where the API exists but rejects every call.
-        ok = copyViaExecCommand(text);
+        ok = current() && copyViaExecCommand(text);
       }
     } else {
       ok = copyViaExecCommand(text);
     }
-    if (ok) {
+    if (ok && current()) {
       setCopied(true);
       clearTimeout(resetTimer.current);
       resetTimer.current = setTimeout(() => setCopied(false), COPIED_RESET_MS);
