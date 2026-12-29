@@ -195,6 +195,9 @@ export function createRunFinishMethod({ requireRun, eventLog, trackTerminalRun, 
 export function createRunResumeMethod({ requireRun, untrackTerminalRun, slowRunThresholdMs, handleSlowRunNotice, recordRunTiming }: { requireRun: ReturnType<typeof createRunLookup>; untrackTerminalRun: ReturnType<typeof createTerminalRunUntracker>; slowRunThresholdMs: number | undefined; handleSlowRunNotice: ReturnType<typeof createSlowRunNoticeHandler>; recordRunTiming: boolean | undefined }): RunLifecycle["resume"] {
   return async function resume({ runId }: { readonly runId: string }): Promise<ResumeRunResult> {
     const record = requireRun(runId);
+    // An end subscriber can request a retry while finish is still notifying waiters.
+    // Let that attempt publish its outcome and release the emit queue before resuming.
+    if (record.resumable && record.finishPromise) await record.finishPromise;
     const eligible = isTerminalRunState({ state: record.status.state }) && record.resumable;
     if (!eligible) {
       return { run: toPublicStatus(record), resumed: false };

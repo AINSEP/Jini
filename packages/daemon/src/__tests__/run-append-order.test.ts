@@ -67,3 +67,19 @@ it('honors a reconnect cursor while its notification is buffered during replay',
   await Promise.all([subscription, writing]);
   expect(events).toEqual([]);
 });
+
+it('keeps the completed outcome for waiters when an end subscriber immediately resumes', async () => {
+  const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
+  const { run: { id: runId } } = await lifecycle.start({ contextRef: 'retry' });
+  const waiting = lifecycle.waitForTerminal({ runId });
+  let retry: ReturnType<typeof lifecycle.resume> | undefined;
+  await lifecycle.stream({ runId, onEvent: event => {
+    if (event.kind === 'end' && !retry) retry = lifecycle.resume({ runId });
+  } });
+  const finished = await lifecycle.finish({ runId, status: 'failed', code: 1, signal: null, resumable: true });
+  expect.soft(finished).toMatchObject({ state: 'failed', endedAt: expect.any(Number) });
+  expect.soft(await waiting).toMatchObject({ state: 'failed', endedAt: expect.any(Number) });
+  expect(await retry).toMatchObject({ resumed: true, run: { state: 'running' } });
+  expect(await lifecycle.get({ runId })).toMatchObject({ state: 'running' });
+  await lifecycle.finish({ runId, status: 'succeeded', code: 0, signal: null, resumable: false });
+});
