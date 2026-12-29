@@ -19,13 +19,13 @@ describe('payment-card redaction', () => {
       '6011111111111117', '30569309025904', '3530111333300000'];
     expect(redactSecrets({ input: cards.join(', ') }, options)).toBe(cards.map(() => mask).join(', '));
     const ordinary = ['4111111111111112', '9111111111111110', '2220000000000000',
-      `a-${visa}-e`, `0x${visa}`, `${visa}9999`, `${visa}@example.com`].join(', ');
+      `a-${visa}-e`, `0x${visa}`, `${visa}9999`, `${visa}@example.com`, `${visa}+billing@example.com`].join(', ');
     expect(redactSecrets({ input: ordinary }, options)).toBe(ordinary);
   });
 
   it('uses field names for identifiers and numeric values in both structured and serialized results', async () => {
     const value = {
-      id: visa, recordId: visa, external_id: visa, numericId: Number(visa), count: Number(visa),
+      id: visa, recordId: visa, externalID: visa, external_id: visa, numericId: Number(visa), count: Number(visa),
       ids: [Number(visa)], cardNumber: Number(visa), debit_card: 12345, payment: visa, uuid,
     };
     const expected = { ...value, cardNumber: mask, payment: mask };

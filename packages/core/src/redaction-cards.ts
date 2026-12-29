@@ -41,12 +41,12 @@ export function isCardField(key: string): boolean {
 }
 
 export function isIdField(key: string): boolean {
-  return /^id$|_id$/i.test(key) || key.endsWith('Id');
+  return /^id$|_id$/i.test(key) || key.endsWith('Id') || key.endsWith('ID');
 }
 
 // Take only a whole numeric run. Hyphens and dots can join identifiers, while a period
 // at the end of a sentence can follow a card.
-const STANDALONE_CARD = /(?<![\p{L}\p{N}_@+-]|[\p{L}\p{N}_]\.|\d )\d(?:[ -]?\d){12,18}(?![\p{L}\p{N}_@-]|\.[\p{L}\p{N}_]| \d)/gu;
+const STANDALONE_CARD = /(?<![\p{L}\p{N}_@+-]|[\p{L}\p{N}_]\.|\d )\d(?:[ -]?\d){12,18}(?![\p{L}\p{N}_@+-]|\.[\p{L}\p{N}_]| \d)/gu;
 
 function appendTextSpans(spans: Span[], text: string, offset: number): void {
   for (const match of text.matchAll(STANDALONE_CARD)) {
