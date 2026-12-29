@@ -5,6 +5,7 @@ import { refuse } from './storage.js';
 
 const empty = { type: 'object', additionalProperties: false } as const;
 const string = { type: 'string' } as const;
+const removeInput = { ...empty, required: ['id'], properties: { id: { ...string, minLength: 1 } } } as const;
 const settings = { ...empty, properties: { theme: string, mode: { enum: ['light', 'dark', 'system'] },
   font: string, rememberThemeOverrides: { type: 'boolean' }, resetThemeOverrides: { type: 'boolean' }, accent: { type: ['string', 'null'] } } } as const;
 const tokenPatch = { ...empty, required: ['themeId', 'tokens'], properties: {
@@ -25,7 +26,7 @@ function appearanceInput(input: unknown): Record<string, unknown> {
 }
 
 function definitions(appearance: AppearanceService): ToolDefinition[] {
-  return [...appearanceSettingsTools(appearance), ...themeTransferTools(appearance)];
+  return [...appearanceSettingsTools(appearance), ...themeTransferTools(appearance), removeThemeTool(appearance)];
 }
 
 function appearanceSettingsTools(appearance: AppearanceService): ToolDefinition[] {
@@ -36,7 +37,7 @@ function appearanceSettingsTools(appearance: AppearanceService): ToolDefinition[
       description:
         'Read appearance settings and list available themes.\n' +
         'Use when: You need the active theme, color mode, font or accent color, or saved token overrides, or the list of built-in and imported theme IDs before changing or exporting appearance.\n' +
-        'Don\'t use when: You want to change theme, mode, font or accent — use appearance.set instead. To export the active theme\'s CSS and fonts, use appearance.export; to add a new theme, use appearance.import.\n' +
+        'Don\'t use when: You want to change theme, mode, font or accent — use appearance.set instead. To export the active theme\'s CSS and fonts, use appearance.export; to add a theme, use appearance.import; to remove an imported theme, use appearance.remove.\n' +
         'Arguments: None. Pass {} or omit input.\n' +
         'Returns: AppearanceState ({ theme, mode, font, accent, imported, themes, tokenOverrides }), where themes lists each built-in and imported theme card (id, name, builtIn, optional description and preview).\n' +
         'Side effects: None — read-only; reads stored appearance settings without modifying files.\n' +
@@ -118,8 +119,43 @@ function themeTransferTools(appearance: AppearanceService): ToolDefinition[] {
   ];
 }
 
-/** Ready for registry.register. Set and import write only install-local appearance state
- * under the same host policy. Removing a theme is an owner action, not a tool. */
+function removeThemeTool(appearance: AppearanceService): ToolDefinition {
+  return {
+    descriptor: {
+      id: 'appearance.remove',
+      purpose: 'Delete one imported theme after the user approves the removal.',
+      description:
+        'Remove one imported theme and its saved assets.\n' +
+        'Use when: The user wants to delete an imported theme from their appearance settings.\n' +
+        'Don\'t use when: The user only wants to switch to another theme. Use appearance.set instead. Built-in themes cannot be removed.\n' +
+        'Arguments: Pass id, an imported theme ID returned by appearance.get.\n' +
+        'Returns: Updated AppearanceState. When the active theme is removed, its built-in base becomes active.\n' +
+        'Side effects: After approval, deletes the imported theme, its saved overrides, and any font or backdrop files it owns.\n' +
+        'Fails when: The ID is invalid, the imported theme is missing, approval is declined, or storage cannot commit the removal.',
+      metadata: {
+        title: 'Remove imported theme',
+        summary: 'This deletes the imported theme and the custom fonts and backdrops it owns.',
+        actionVerb: 'Remove',
+        approval: { class: 'delete', confirmation: 'policy' },
+        search: {
+          keywords: 'remove delete imported custom theme appearance',
+          queries: ['Delete an imported theme.', 'Remove a custom theme I no longer use.'],
+        },
+        prerequisiteRead: 'appearance.get',
+      },
+      readOnly: false, sideEffects: 'deletes-durable-state', requiresConfirmation: true, inputSchema: removeInput,
+    },
+    handler: ctx => {
+      const { id, ...extra } = appearanceInput(ctx.input);
+      if (typeof id !== 'string' || !id.trim() || Object.keys(extra).length) {
+        return refuse('Pass only the ID of an imported theme listed by appearance.get.');
+      }
+      return appearance.remove({ id }, { signal: ctx.signal });
+    },
+  };
+}
+
+/** Ready for registry.register. The executor asks before the removal handler runs. */
 export function createAppearanceToolRegistrations({ appearance, policy }: {
   appearance: AppearanceService; policy: ToolPolicy;
 }): ToolRegistration[] {

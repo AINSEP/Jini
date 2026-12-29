@@ -2,6 +2,7 @@ import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it, vi } from 'vitest';
+import { applyApprovalPolicy } from '@jini-ai/core';
 import { createAppearance, createAppearanceFileStore, createAppearanceToolRegistrations } from '../server/index.js';
 import { effectiveTokens } from '../package.js';
 import { css, fontBytes, memoryStore, themeOptions, uploadWithFont } from './fixtures.js';
@@ -110,11 +111,11 @@ it('keeps both imports with the same name when their generated ids collide', asy
   expect(second.imported.map(record => record.id)).toEqual([first.theme, first.theme + '-2']);
 });
 
-it('registers and executes the four appearance tools through their core handler contract', async () => {
+it('registers the appearance tools and executes the read, set, export and import handlers through their core handler contract', async () => {
   const appearance = createAppearance(memoryStore(), themeOptions);
   const policy = { authorize: vi.fn(() => 'allow' as const) };
   const registrations = createAppearanceToolRegistrations({ appearance, policy });
-  expect(registrations.map(tool => tool.descriptor.id)).toEqual(['appearance.get', 'appearance.set', 'appearance.export', 'appearance.import']);
+  expect(registrations.map(tool => tool.descriptor.id)).toEqual(['appearance.get', 'appearance.set', 'appearance.export', 'appearance.import', 'appearance.remove']);
   const invoke = (id: string, input: unknown = {}) => {
     const tool = registrations.find(tool => tool.descriptor.id === id)!;
     expect(tool.policy).toBe(policy);
@@ -176,7 +177,7 @@ it('does not leave candidate font files behind when the settings write fails', a
   expect((await appearance.get()).imported).toEqual([]);
 });
 
-it('classifies agent import and set as the same local durable write, with no remove tool', () => {
+it('classifies import and set as local writes and only removal as an approved delete', () => {
   const policy = { authorize: () => 'allow' as const };
   const appearance = createAppearance(memoryStore(), themeOptions);
   const tools = new Map(createAppearanceToolRegistrations({ appearance, policy }).map(tool => [tool.descriptor.id, tool]));
@@ -185,7 +186,69 @@ it('classifies agent import and set as the same local durable write, with no rem
     expect(tools.get(id)?.descriptor.requiresConfirmation).not.toBe(true);
     expect(tools.get(id)?.policy).toBe(policy);
   }
-  expect(tools.has('appearance.remove')).toBe(false);
+  expect([...tools.values()].filter(tool => tool.descriptor.requiresConfirmation).map(tool => tool.descriptor.id))
+    .toEqual(['appearance.remove']);
+  expect(tools.get('appearance.remove')?.descriptor).toMatchObject({
+    readOnly: false, sideEffects: 'deletes-durable-state', requiresConfirmation: true,
+    metadata: { approval: { class: 'delete', confirmation: 'policy' } },
+  });
+});
+
+it('keeps an imported theme and its files until its delete is approved', async () => {
+  const store = memoryStore();
+  const appearance = createAppearance(store, themeOptions);
+  const { theme: id } = await appearance.importTheme({ package: uploadWithFont() });
+  const registration = createAppearanceToolRegistrations({ appearance, policy: { authorize: () => 'allow' } })
+    .find(tool => tool.descriptor.id === 'appearance.remove')!;
+  const input = { id };
+  const ctx = {
+    input, run: { id: 'theme-removal' }, principal: { id: 'owner' }, signal: AbortSignal.timeout(1000),
+  } as Parameters<typeof registration.handler>[0];
+  const askHuman = vi.fn()
+    .mockResolvedValueOnce({ confirmed: false, reason: 'declined' })
+    .mockResolvedValueOnce({ confirmed: true });
+  const tool = applyApprovalPolicy({
+    registration,
+    classify: () => 'delete',
+    asks: ({ class: action }) => action === 'delete',
+    describe: async ({ ctx, class: action }) => ({ input: ctx.input, action }),
+    askHuman,
+    notConfirmed: ({ reason }) => ({ status: reason }),
+  }, { precondition: 'stateless' });
+
+  expect(tool.descriptor.requiresConfirmation).toBeUndefined();
+  store.operations.length = 0;
+  await expect(tool.handler(ctx, {})).resolves.toEqual({ status: 'declined' });
+  expect(store.operations).toEqual([]);
+  expect((await appearance.get()).theme).toBe(id);
+  await expect(tool.handler(ctx, {})).resolves.toMatchObject({ theme: 'glide', imported: [] });
+  expect(askHuman.mock.calls.map(([request]) => request.description)).toEqual([
+    { input, action: 'delete' }, { input, action: 'delete' },
+  ]);
+  expect(store.operations).toEqual([expect.stringMatching(/^remove .*\.woff2$/), 'write appearance.json']);
+});
+
+it('refuses built-in and malformed removal targets without changing the appearance', async () => {
+  const store = memoryStore();
+  const appearance = createAppearance(store, themeOptions);
+  const tool = createAppearanceToolRegistrations({ appearance, policy: { authorize: () => 'allow' } })
+    .find(registration => registration.descriptor.id === 'appearance.remove')!;
+  const invoke = (input: unknown) => tool.handler({
+    input, signal: AbortSignal.timeout(1000),
+  } as Parameters<typeof tool.handler>[0], {});
+  await expect(invoke({ id: 'glide' })).rejects.toMatchObject({ code: 'theme-not-found' });
+  await expect(invoke({ id: 'custom-example', force: true })).rejects.toMatchObject({ code: 'package-invalid' });
+  await expect(invoke({})).rejects.toMatchObject({ code: 'package-invalid' });
+  expect(store.operations).toEqual([]);
+});
+
+it('applies one saved accent in both schemes and keeps it when the display mode changes', async () => {
+  const appearance = createAppearance(memoryStore(), themeOptions);
+  await appearance.set({ mode: 'light', accent: '#315CA8' });
+  expect((await appearance.set({ mode: 'dark' })).accent).toBe('#315ca8');
+  const { css: exportedCss } = await appearance.exportActive();
+  expect(effectiveTokens([exportedCss], 'light').get('--highlight')).toBe('#315ca8');
+  expect(effectiveTokens([exportedCss], 'dark').get('--highlight')).toBe('#315ca8');
 });
 
 it('restores the selected theme’s font bytes when saving its removal fails', async () => {
