@@ -9,7 +9,7 @@ import { describeErrorForLog } from '@jini-ai/core';
 import { resolveLiveChatCapability, type RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 import type { AgentExecutorRunInput } from '../contracts.js';
 import type { ExecutorScope, StagedLaunch } from '../launch.js';
-import { cancellation, sessionBinding, type Spawn } from './binding.js';
+import { cancellation, liveEnvironment, sessionBinding, type Spawn } from './binding.js';
 import { launchFailureCause, watchLaunch } from './delete-card-cause.js';
 import type { LiveChatIdentity } from './identity.js';
 import type { ResolvedLiveChats } from './options.js';
@@ -42,10 +42,12 @@ type SingleTurn = { live: ResolvedLiveChats; adapter: LiveChatAdapter; chat: Liv
 
 async function bindTurn(session: LiveSession, launch: LiveLaunch, { live, scope, staged, spawn }: SingleTurn) {
   const { input } = staged.prepared.admitted;
-  const { child, ready } = spawn(launch.invocation);
+  const binding = sessionBinding({ scope, input, launch, staged });
+  const env = await liveEnvironment(session, staged, binding);
+  const { child, ready } = spawn(launch.invocation, env);
   session.start({ child, runId: input.runId, release: live.hold() });
   await ready;
-  return session.bind(sessionBinding({ scope, input, launch, staged }));
+  return session.bind(binding);
 }
 
 /** A cancel or a failed turn stops the session itself; a finished one is stopped here. */
