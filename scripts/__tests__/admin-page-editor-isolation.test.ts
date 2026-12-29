@@ -28,4 +28,4 @@ it('keeps browser-runtime page editor presets isolated to pages', async () => {
     expect(audit.findings.filter(finding => finding.package === '@jini-ai/admin'
       && finding.subpath === subpath)).toEqual([]);
   }
-}, 120_000);
+}, 60_000);

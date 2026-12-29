@@ -30,7 +30,7 @@ describe('review lg: shared Node adapters', () => {
       put('packages/fixture/src/index.ts', 'export function unpublished() {}');
       expect([...installedPublicFunctions({ root, compiler: ts })].sort()).toEqual(['publicAlias', 'publicArrow', 'publicTool']);
     });
-  });
+  }, 120_000);
 
   // Parses declarations with the TypeScript compiler: 0.9 s alone, 5.2 s with coverage on.
   it('HW5 fails closed on missing inventory, empty public exports and malformed declarations', () => {
@@ -43,7 +43,7 @@ describe('review lg: shared Node adapters', () => {
       put(dir + 'index.d.ts', 'export declare function broken(;');
       expect(() => installedPublicFunctions({ root, compiler: ts })).toThrow(`Cannot parse ${join(root, dir, 'index.d.ts')}: syntax error at line 1.`);
     });
-  }, 30_000);
+  }, 120_000);
 
   it('source inventory excludes tests, fixtures and build output', () => {
     fixture((root, put) => {

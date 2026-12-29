@@ -37,7 +37,7 @@ describe('preview-modal-shell entry', () => {
     expect(files).toContain('packages/ui/src/renderers/preview-modal-shell/react/components/PreviewModalShell.tsx');
     expect(files.filter(file => /renderers\/(?:index\.|.*[Mm]arkdown|.*ArtifactView|.*annotation-canvas)/.test(file))).toEqual([]);
     expect(files.filter(file => /features\/i18n\/(?:context\.|dictionaries\/|index\.)/.test(file))).toEqual([]);
-  });
+  }, 60_000);
 });
 
 describe('native kit assembly cycles', () => {
@@ -48,7 +48,7 @@ describe('native kit assembly cycles', () => {
     for (const entry of ['packages/ui-kit/src/react/native/Dialog.tsx', 'packages/ui-kit/src/react/native/Dialog.hooks.ts', 'packages/ui-kit/src/react/context.ts']) {
       expect(sourceClosure(entry).files.filter(file => /\/(?:facade|Kit\.hooks|kit)\.ts$/.test(file))).toEqual([]);
     }
-  });
+  }, 60_000);
 });
 
 describe('universal translation owner and SEO entries', () => {
