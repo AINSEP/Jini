@@ -556,3 +556,7 @@ export { ProgramFailure, ProgramRefusal, runProgram, type ProgramInput, type Pro
 export { openNativeProgramProvider, type NativeProgramProvider, type NativeProgramProviderOptions } from './process/native-program.js';
 
 export { readProcessEnvironment } from './windows-system-tools.js';
+export {
+  createHelperProcessSupervisor, type HelperChild, type HelperProcessLoss, type HelperProcessState,
+  type HelperProcessSupervisor, type HelperProcessSupervisorOptions, type HelperProcessSupervisorPorts,
+} from './process/helper-supervisor.js';
