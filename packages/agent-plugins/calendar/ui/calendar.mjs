@@ -1,5 +1,5 @@
 import {
-  bindActions, controller, decorate, editTarget, isForm, pageState, runPageCommand, views,
+  bindActions, controller, decorate, editTarget, isForm, pageState, runPageCommand, sourceEventKey, views,
 } from './actions.mjs';
 import { calendarText, refusal } from './copy.mjs';
 import { bindDrag } from './drag.mjs';
@@ -331,7 +331,7 @@ function applyListedEvents(state, result, hosted) {
   const sources = new Map((state.sources ?? []).map(source => [source.id, source]));
   const external = rows.filter(event => event.readOnly).map(event => {
     // Prefix the selection key so two providers can publish the same event ID.
-    const id = JSON.stringify([event.sourceId, event.id]);
+    const id = sourceEventKey(event.sourceId, event.id);
     if (!sources.has(event.sourceId)) sources.set(event.sourceId, { id: event.sourceId, name: event.sourceLabel });
     return { ...event, id, note: event.label, details: event.notes, source: event.sourceId, movable: false };
   });

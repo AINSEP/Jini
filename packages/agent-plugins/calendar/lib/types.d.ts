@@ -254,13 +254,13 @@ export type CalendarPageCommand =
   | { action: 'go_to_date'; date: string }
   | { action: 'previous' | 'next' | 'today' }
   | { action: 'select_event'; eventId: string; originalStart?: string }
-  | { action: 'select_host_item'; hostId: string }
+  | { action: 'select_host_item'; hostId: string; sourceId?: string }
   | { action: 'set_source_visible'; sourceId: string; visible: boolean };
 
 /** Relay a command to the authorized mounted page. Resolve true only after its drawing. */
 export type CalendarPageCommandPort = (options: {
   command: CalendarPageCommand;
-  signal?: AbortSignal;
+  signal?: AbortSignal | undefined;
 }) => Promise<boolean>;
 
 /** Returned by `mountCalendar`. Requests resolve to true once drawn, or false if not taken. */

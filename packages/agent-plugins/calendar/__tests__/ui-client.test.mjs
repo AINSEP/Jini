@@ -155,9 +155,14 @@ test('a host can drive the page, follow it and mark its controls', async (t) => 
 
 test('assistant page commands settle after the requested drawing through the host bridge', async t => {
   const { default: tool } = await import('../tools/control-page.mjs');
+  const events = [
+    item,
+    { ...item, id: 'task', title: 'Event from a source', sourceId: 'external', sourceLabel: 'External', readOnly: true },
+  ];
+  let delayEvents = false;
   let resolveEvents;
-  const { app, action, find } = await mount(t, () => resolveEvents
-    ? new Promise(resolve => { resolveEvents = resolve; }) : { events: [item] }, 'UTC', {
+  const { app, action, find } = await mount(t, () => delayEvents
+    ? new Promise(resolve => { resolveEvents = resolve; }) : { events }, 'UTC', {
     sources: [],
     hostEvents: () => [{ id: 'task', title: 'Host task', start: item.start, details: 'From the host' }],
   });
@@ -165,13 +170,13 @@ test('assistant page commands settle after the requested drawing through the hos
   const call = input => tool.withWorkspace(port).invoke({ input });
   const command = async (action, args) => assert.deepEqual(await call({ action, ...args }), { drawn: true });
 
-  resolveEvents = () => {};
+  delayEvents = true;
   let drawn = false;
   const change = call({ action: 'set_view', view: 'day' }).then(result => { drawn = true; return result; });
   await setImmediate();
   assert.equal(drawn, false);
-  resolveEvents({ events: [item] });
-  resolveEvents = undefined;
+  resolveEvents({ events });
+  delayEvents = false;
   assert.deepEqual(await change, { drawn: true });
   assert.equal(app.state().view, 'day');
   assert.equal(app.state().range.start, '2026-03-03T00:00:00.000Z');
@@ -188,6 +193,8 @@ test('assistant page commands settle after the requested drawing through the hos
   assert.equal(find('aside h3').textContent, item.title);
   await command('select_host_item', { hostId: 'task' });
   assert.equal(find('aside h3').textContent, 'Host task');
+  await command('select_host_item', { hostId: 'task', sourceId: 'external' });
+  assert.equal(find('aside h3').textContent, 'Event from a source');
   await command('set_source_visible', { sourceId: 'workspace', visible: false });
   assert.equal(action('select'), null);
   await command('set_source_visible', { sourceId: 'workspace', visible: true });

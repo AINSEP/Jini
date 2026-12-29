@@ -134,6 +134,9 @@ function applySelection(state, selection) {
 
 const isDate = (date) => /^\d{4}-\d{2}-\d{2}$/.test(date) && !Number.isNaN(Date.parse(date));
 
+/** @param {string} sourceId @param {string} eventId */
+export const sourceEventKey = (sourceId, eventId) => JSON.stringify([sourceId, eventId]);
+
 /** @param {Pick<import('../lib/types.js').CalendarPageController, 'setView' | 'goTo' | 'previous' | 'next' | 'today' | 'select' | 'setSourceVisible'>} controls
  * @param {import('../lib/types.js').CalendarPageCommand} command */
 export function runPageCommand(controls, command) {
@@ -145,9 +148,12 @@ export function runPageCommand(controls, command) {
     case 'today': return controls.today();
     case 'select_event': {
       const { eventId, originalStart } = command;
-      return controls.select({ eventId, originalStart });
+      return controls.select({ eventId, ...(originalStart === undefined ? {} : { originalStart }) });
     }
-    case 'select_host_item': return controls.select({ hostId: command.hostId });
+    case 'select_host_item': {
+      const { hostId, sourceId } = command;
+      return controls.select({ hostId: sourceId ? sourceEventKey(sourceId, hostId) : hostId });
+    }
     case 'set_source_visible': return controls.setSourceVisible(command.sourceId, command.visible);
     default: return false;
   }

@@ -774,7 +774,7 @@
     },
     {
       "name": "calendar_control_page",
-      "description": "Navigate, select an item or show or hide a source on an open calendar page.\nUse when: The user asks to change the calendar they are looking at. For event data, use the calendar event tools.\nArguments: set_view takes view, go_to_date takes a YYYY-MM-DD date, previous/next/today take no other fields, select_event takes eventId and optional originalStart for a recurring date, select_host_item takes hostId, and set_source_visible takes sourceId and visible. To select an item outside the shown range, go to its date first.\nReturns: drawn: true once the page draws the change.\nSide effects: Changes the open calendar display.\nFails when: The host has no page bridge (CALENDAR_PAGE_UNAVAILABLE) or the requested result was not drawn (PAGE_COMMAND_NOT_DRAWN).",
+      "description": "Navigate, select an item or show or hide a source on an open calendar page.\nUse when: The user asks to change the calendar they are looking at. For event data, use the calendar event tools.\nArguments: set_view takes view, go_to_date takes a YYYY-MM-DD date, previous/next/today take no other fields, select_event takes eventId and optional originalStart for a recurring date, select_host_item takes hostId and the sourceId for a read-only event from the calendar listing, and set_source_visible takes sourceId and visible. To select an item outside the shown range, go to its date first.\nReturns: drawn: true once the page draws the change.\nSide effects: Changes the open calendar display.\nFails when: The host has no page bridge (CALENDAR_PAGE_UNAVAILABLE) or the requested result was not drawn (PAGE_COMMAND_NOT_DRAWN).",
       "effect": "write",
       "module": "tools/control-page.mjs",
       "inputSchema": {
@@ -796,7 +796,7 @@
           { "properties": { "action": { "const": "go_to_date" } }, "required": ["date"], "propertyNames": { "enum": ["action", "date"] } },
           { "properties": { "action": { "enum": ["previous", "next", "today"] } }, "propertyNames": { "const": "action" } },
           { "properties": { "action": { "const": "select_event" } }, "required": ["eventId"], "propertyNames": { "enum": ["action", "eventId", "originalStart"] } },
-          { "properties": { "action": { "const": "select_host_item" } }, "required": ["hostId"], "propertyNames": { "enum": ["action", "hostId"] } },
+          { "properties": { "action": { "const": "select_host_item" } }, "required": ["hostId"], "propertyNames": { "enum": ["action", "hostId", "sourceId"] } },
           { "properties": { "action": { "const": "set_source_visible" } }, "required": ["sourceId", "visible"], "propertyNames": { "enum": ["action", "sourceId", "visible"] } }
         ],
         "examples": [{ "action": "set_view", "view": "week" }]

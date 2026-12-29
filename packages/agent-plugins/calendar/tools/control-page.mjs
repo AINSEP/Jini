@@ -22,8 +22,8 @@ const commands = {
     },
   },
   select_host_item: {
-    fields: ['hostId'],
-    validate: ({ hostId }) => check(isId(hostId)),
+    fields: ['hostId', 'sourceId'],
+    validate: ({ hostId, sourceId }) => check(isId(hostId) && (sourceId === undefined || isId(sourceId))),
   },
   set_source_visible: {
     fields: ['sourceId', 'visible'],
