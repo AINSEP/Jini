@@ -74,7 +74,9 @@ test("an ordinary write stays a change even when its remote hint says read-only"
 });
 
 test.each([
+  ["delete", "deletion", "confirm-destructive"],
   ["delete_record", "deletion", "confirm-destructive"],
+  ["purchase", "spending", "confirm"],
   ["place_order", "spending", "confirm"],
 ])("a read-only hint does not override the %s action argument", (action, reason, confirmation) => {
   expect(classifyToolCallApproval({
