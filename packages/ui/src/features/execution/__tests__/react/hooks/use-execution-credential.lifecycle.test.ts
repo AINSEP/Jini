@@ -152,6 +152,30 @@ describe('useExecutionCredential saveSettings', () => {
     expect(result.current.saveState).toEqual({ status: 'idle' });
   });
 
+  it('explicitly clears a stored token limit when the settings field is blank', async () => {
+    const effects = makeEffects(createRefreshBus());
+    let stored = { ...storedView, maxTokens: 2048 as number | null };
+    const patches: ExecutionCredentialPatch[] = [];
+    const port: ExecutionCredentialPort<typeof stored> = {
+      loadAdminExecutionCredential: async () => stored,
+      saveAdminExecutionCredential: async ({ patch }) => {
+        patches.push(patch);
+        if (patch.clearMaxTokens === true) stored = { ...stored, maxTokens: null };
+        return stored;
+      },
+    };
+    const render = () => useExecutionCredential({ byok: baseByok, onByokChange: () => {}, port, effects }, {});
+    const mounted = renderHook(render);
+    await act(async () => {});
+    expect(mounted.result.current.stored?.maxTokens).toBe(2048);
+    await act(async () => { await mounted.result.current.saveSettings(); });
+    expect(patches).toEqual([{ protocol: 'openai', providerId: null, baseUrl: 'https://example.test', model: 'model-a', clearMaxTokens: true }]);
+    mounted.unmount();
+    const reloaded = renderHook(render);
+    await act(async () => {});
+    expect(reloaded.result.current.stored?.maxTokens).toBeNull();
+  });
+
   it('reports a failed settings save on its own status line only', async () => {
     const bus = createRefreshBus();
     const stableEffects = makeEffects(bus);
