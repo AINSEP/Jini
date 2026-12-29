@@ -221,11 +221,12 @@ function editsOutboundItemAt(parts: readonly string[], index: number): boolean {
     return COMMENT_MODERATION.has(before) || COMMENT_MODERATION.has(after)
       || (after === "mark" && parts[index + 2] === "spam");
   }
-  if (part === "message") {
+  if (part === "message" || part === "email" || part === "dm") {
     return MESSAGE_STATE_ACTIONS.has(before) || MESSAGE_STATE_ACTIONS.has(after)
-      || (before === "mark" && (after === "read" || after === "unread"));
+      || (before === "mark" && (after === "read" || after === "unread"))
+      || (before === "draft" && ORDINARY_WRITE.has(parts[index - 2]!));
   }
-  return part === "email" && before === "draft" && ORDINARY_WRITE.has(parts[index - 2]!);
+  return false;
 }
 
 function publishingEditAt(parts: readonly string[], index: number, undoablePublish: boolean): boolean {

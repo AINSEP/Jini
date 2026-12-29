@@ -42,7 +42,7 @@ test.each([
   "approve_comment", "unapprove_comment", "hide_comment", "unhide_comment", "spam_comment",
   "moderate_comment", "resolve_comment", "pin_comment", "flag_comment", "reject_comment", "mark_spam_comment",
   "comments.approve", "comment_mark_spam", "comments_restore_comment",
-  "label_message", "mark_message_read", "star_message", "create_draft_email",
+  "label_message", "label_email", "mark_message_read", "star_message", "create_draft_email", "create_draft_message",
   "publish_page", "publish_draft", "schedule_post",
 ])("%s is an ordinary edit with outbound approvals enabled", toolName => {
   for (const annotations of [undefined, undoablePublish]) {
@@ -62,6 +62,7 @@ test.each([
   ["send_email", undoablePublish, "outbound"],
   ["send_message", undoablePublish, "outbound"],
   ["send_draft_email", undoablePublish, "outbound"],
+  ["send_draft_message", undoablePublish, "outbound"],
   ["post_status", undoablePublish, "outbound"],
   ["post_comment", undoablePublish, "outbound"],
   ["approve_comment_and_send_message", undoablePublish, "outbound"],
