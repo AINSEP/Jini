@@ -133,6 +133,16 @@ test('detects a check skipped through a prerequisite with implicit success', () 
   assert.deepEqual(fixture([lint, install + '\n        if: ' + expression(runAfterFailure), dependent]), []);
 });
 
+test('allows checks to depend on explicitly marked setup', () => {
+  const setup = '      - id: bootstrap\n        run: bash scripts/bootstrap.sh';
+  const dependent = step('pnpm test', "!cancelled() && steps.bootstrap.outcome == 'success'");
+  assert.equal(fixture([setup, dependent])[0].rule, 'check-skipped');
+  assert.equal(fixture([setup + ' # ci-guard-setup:', dependent])[0].rule, 'check-skipped');
+  assert.deepEqual(fixture([setup + ' # ci-guard-setup: installs dependencies', dependent]), []);
+  const release = step('npm publish # ci-guard-setup: annotated release', 'always()');
+  assert.equal(fixture([lint, release])[0].rule, 'release-after-failure');
+});
+
 test('recognizes when an explicit release prerequisite is skipped after failure', () => {
   const install = '      - id: install\n        run: pnpm install';
   const deploy = step('pnpm deploy', "always() && steps.install.outcome == 'success'");
