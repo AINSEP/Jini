@@ -1,4 +1,5 @@
-/** @file One row of tabs that wraps onto more lines when narrow, moved through with the arrow keys. */
+/** @file One row of tabs, moved through with the arrow keys. A row that does not fit wraps onto more
+ * lines instead of scrolling sideways, so that no tab is cut off or hidden. */
 
 export interface TabItem {
   readonly id: string;

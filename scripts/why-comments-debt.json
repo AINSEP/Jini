@@ -3916,6 +3916,18 @@
     {
       "id": "4de797c6a0b2",
       "reason": "The HTML exclusion it described was a regression and is removed; the range sentence still stands beside the same line."
+    },
+    {
+      "id": "57ea0bb7ef4c",
+      "reason": "Obsolete: tab rows wrap instead of scrolling sideways, so the selected tab is never out of view. The new file comment states why they wrap."
+    },
+    {
+      "id": "38534f6430f1",
+      "reason": "Obsolete: the code that scrolled the selected tab into view is removed, because tab rows wrap and nothing scrolls."
+    },
+    {
+      "id": "b2a185cfa785",
+      "reason": "Obsolete: the scroll-position test it belonged to is removed with the scrolling. The new tests check that tab rows wrap."
     }
   ]
 }
