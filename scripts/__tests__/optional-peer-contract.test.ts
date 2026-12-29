@@ -150,7 +150,7 @@ it.each([
   ['ui', 'clsx'], ['ui', 'parse5'], ['ui', 'tailwind-merge'],
   // UI owns its Radix primitives so hosts can install adapters that use different Radix versions.
   ['ui', '@radix-ui/react-checkbox'], ['ui', '@radix-ui/react-label'], ['ui', '@radix-ui/react-radio-group'],
-  ['ui', '@radix-ui/react-select'], ['ui', '@radix-ui/react-slot'],
+  ['ui', '@radix-ui/react-select'],
   ['vibecoding', 'parse5'],
 ])('installs %s → %s without optional peer admission', async (directory, dependency) => {
   const { readFileSync } = await import('node:fs');

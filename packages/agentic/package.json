@@ -171,7 +171,6 @@
     }
   },
   "dependencies": {
-    "zod": "^4.6.6",
     "@jini-ai/protocol": "workspace:^"
   }
 }

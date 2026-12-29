@@ -685,9 +685,6 @@ importers:
       '@jini-ai/protocol':
         specifier: workspace:^
         version: link:../protocol
-      zod:
-        specifier: ^4.6.6
-        version: 4.6.7
     devDependencies:
       '@jini-ai/core':
         specifier: workspace:^
@@ -710,6 +707,9 @@ importers:
       react-dom:
         specifier: ^19.2.0
         version: 19.2.7(react@19.2.7)
+      zod:
+        specifier: ^4.6.6
+        version: 4.6.7
 
   packages/analytics:
     dependencies:
@@ -2542,9 +2542,6 @@ importers:
       '@jini-ai/http-kit':
         specifier: workspace:^
         version: link:../http-kit
-      '@jini-ai/node-adapters':
-        specifier: workspace:^
-        version: link:../node-adapters
       '@jini-ai/observability':
         specifier: workspace:^
         version: link:../observability
@@ -2573,6 +2570,9 @@ importers:
       '@jini-ai/mcp':
         specifier: workspace:^
         version: link:../mcp
+      '@jini-ai/node-adapters':
+        specifier: workspace:^
+        version: link:../node-adapters
       '@jini-ai/provider-plugins':
         specifier: workspace:^
         version: link:../provider-plugins
@@ -2671,9 +2671,6 @@ importers:
       '@radix-ui/react-select':
         specifier: ^2.1.6
         version: 2.3.7(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
-      '@radix-ui/react-slot':
-        specifier: ^1.0.1
-        version: 1.3.3(@types/react@19.2.17)(react@19.2.7)
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1
