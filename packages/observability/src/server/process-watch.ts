@@ -82,6 +82,8 @@ interface WatchContext {
   readonly safely: (work: () => void) => void;
 }
 
+export { createCpuShareReader };
+
 function createSampleReader({ role, host }: WatchContext): () => ResourceSampleSignal {
   const cpuShare = createCpuShareReader({ host });
   return () => {

@@ -132,7 +132,7 @@ It returns `undefined` when the store cannot be opened.
 
 | Option | Meaning |
 |---|---|
-| `path` | Trace file; default `<dataDir>/traces/<appName>.sqlite` |
+| `path` | Trace file. Defaults to `<dataDir>/traces/<appName>.sqlite`, with `~/.jini/observability` as the data directory when omitted. |
 | `scenario`, `commit` | Tags on every record; default `default` and `unknown` |
 | `retention` | `{ maxAgeMs, maxBytes }`, or `false` to keep every record |
 | `onFailure` | Receives `{ error }` for every storage failure; the console warns once |

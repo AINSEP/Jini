@@ -144,6 +144,20 @@ describe('observability records', () => {
     expect(failures).toEqual([]);
   });
 
+  it('keeps version-one page spans and identifies the unavailable view history', async () => {
+    using legacy = openTestTraceDatabase(path);
+    await legacy.db.exec({ sql: V1_SCHEMA });
+    await legacy.db.exec({ sql: `INSERT INTO spans (app, scenario, "commit", span_id, kind, name, started_at, ended_at, outcome)
+      VALUES ('test', 'unit', 'abc', 'page-1', 'page', 'page.load', 500, 525, 'ok')` });
+    const { reader } = open(undefined, true);
+    expect((await reader.readTimings({ since: 0, kinds: ['page'] })).rows).toMatchObject([
+      { name: 'page.load', count: 1, p95Ms: 25 },
+    ]);
+    expect(await reader.readPagePaintTotals({ since: 0 })).toEqual({ rows: [], truncated: false, pageTimingHistoryOnly: true });
+    expect(await reader.readPagePaints({ since: 501 })).toEqual({ rows: [], truncated: false });
+    expect(failures).toEqual([]);
+  });
+
   it('shows recent machine load for a trace whose host does not record launches', async () => {
     const { store, reader } = open();
     store.recordResourceSample({ ts: 1_000, role: 'daemon', pid: 1, rss: 100, machineLoad1: 1.25 });

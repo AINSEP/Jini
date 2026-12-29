@@ -91,6 +91,8 @@ export interface ObservabilityRows<Row> {
   readonly truncated: boolean;
   /** `false` when recording is off: the empty rows mean nothing was measured. */
   readonly recording?: boolean;
+  /** This range contains page timing samples from launches that recorded no page views. */
+  readonly pageTimingHistoryOnly?: true;
 }
 
 /** Reads one kind of row. */

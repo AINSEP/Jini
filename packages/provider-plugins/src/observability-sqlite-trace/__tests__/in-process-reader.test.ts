@@ -1,10 +1,15 @@
 import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it, vi } from 'vitest';
 import { openAppFailureRecord, openAppTrace } from '../default.js';
 
 const opened = vi.hoisted(() => [] as { path: string; readonly: boolean }[]);
+
+vi.mock('node:os', async importOriginal => {
+  const os = await importOriginal<typeof import('node:os')>();
+  return { ...os, homedir: vi.fn(os.homedir) };
+});
 
 vi.mock('node:module', async importOriginal => {
   const module = await importOriginal<typeof import('node:module')>();
@@ -51,6 +56,29 @@ it('reads a trace that is off as empty', async () => {
   expect(await timings.readTimings({})).toEqual({ rows: [], truncated: false, recording: false });
   expect(await timings.readSlowest({})).toEqual([]);
   expect(await timings.readLaunches!({})).toEqual({ launches: [], truncated: false, recording: false });
+});
+
+it('finds browser-serving history from desktop mode with no explicit data directory', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'trace-home-'));
+  vi.mocked(homedir).mockReturnValue(home);
+  const host = { appName: 'fixture', development: true };
+  const browser = openAppTrace(host, { processRole: 'site-server' });
+  try {
+    browser.port.trackOperation({ name: 'browser-work' }).end({ outcome: 'completed', failed: false });
+    await browser.dispose();
+    const desktop = openAppTrace(host, { processRole: 'main' });
+    try {
+      const { rows } = await desktop.timings.readTimings({ since: 0 });
+      expect(rows.map(({ name, count }) => [name, count])).toEqual([['browser-work', 1]]);
+      expect(opened).toContainEqual({ path: join(home, '.jini', 'observability', 'traces', 'fixture.sqlite'), readonly: true });
+    } finally {
+      await desktop.dispose();
+    }
+  } finally {
+    await browser.dispose();
+    vi.mocked(homedir).mockReset();
+    rmSync(home, { recursive: true, force: true });
+  }
 });
 
 it('records masked failures by default and honors the persisted preference without a restart', async () => {
@@ -113,9 +141,10 @@ it('expires rows more than 30 days old even when recording is off', async () => 
     clock.mockReturnValue(now - 29 * day);
     trace.port.reportError({ error: new Error('recent'), context: { operation: 'recent' } });
     // The two diagnostics are separate groups before the older one expires.
-    expect((await trace.timings.readErrorGroups({ since: 0 })).rows).toMatchObject([
-      { count: 1, message: 'recent' },
-      { count: 1, message: 'old' },
+    // Separate messages are separate groups even when both throws share a source location.
+    const groups = (await trace.timings.readErrorGroups({ since: 0 })).rows;
+    expect(groups.map(({ count, message }) => ({ count, message }))).toEqual([
+      { count: 1, message: 'recent' }, { count: 1, message: 'old' },
     ]);
     trace.settings.set({ enabled: false });
     await trace.dispose();
