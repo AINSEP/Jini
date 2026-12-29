@@ -69,17 +69,15 @@ it.each([['off', 0], ['normal', 1], ['full', 2], ['extra', 3]] as const)(
   async (synchronous, mode) => {
     const db = traceLoader.openSqliteTraceDatabase({ path: ':memory:' });
     const provider = createSqliteObservabilityProvider({ path: ':memory:', synchronous }, { open: () => db });
-    const query = vi.spyOn(db, 'query');
-    provider.port.metric?.({ name: 'store.measurement', value: 1 });
-    // Query in the host adapter at the start of the first trace data write, before disposal closes it.
+    const close = db.close;
     let observed: unknown;
-    const run = db.run;
-    db.run = (statement) => {
-      if (statement.sql.startsWith('INSERT') && observed === undefined) observed = db.query({ sql: 'PRAGMA synchronous' });
-      return run(statement);
+    // Read the actual writer connection after the queued incident has been persisted.
+    db.close = (input) => {
+      observed = db.query({ sql: 'PRAGMA synchronous' });
+      return close(input);
     };
+    provider.port.reportError({ error: new Error('Trace test incident'), context: { operation: 'example' } });
     await provider.dispose({});
-    expect(query).toHaveBeenCalledWith({ sql: 'PRAGMA synchronous' });
     expect(observed).toEqual([{ synchronous: mode }]);
   },
 );
