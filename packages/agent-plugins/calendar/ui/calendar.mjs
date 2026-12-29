@@ -1,5 +1,5 @@
 import {
-  bindActions, controller, decorate, editTarget, isForm, pageState, views,
+  bindActions, controller, decorate, editTarget, isForm, pageState, runPageCommand, sourceEventKey, views,
 } from './actions.mjs';
 import { calendarText, refusal } from './copy.mjs';
 import { bindDrag } from './drag.mjs';
@@ -22,7 +22,10 @@ export function mountCalendar(
     onChange,
     attributes,
     sources,
-    hiddenSources = [],
+    hiddenSources,
+    kinds,
+    hiddenKinds,
+    classifyWorkspaceEvent,
     ...host
   } = {},
 ) {
@@ -32,7 +35,9 @@ export function mountCalendar(
   const today = root.dataset.today || wall(Date.now()).slice(0, 10);
   const text = calendarText(locale, messages);
   root.setAttribute('aria-label', text.calendar);
-  const state = { timeZone, locale, weekStart, viewLabels, translateView, messages, today, ...startingPlace({ root, today, date, view }), selected: root.dataset.selected, events: [], hostEvents: [], sources, hiddenSources,
+  const state = { timeZone, locale, weekStart, viewLabels, translateView, messages, today,
+    ...initialPageState({ root, today, date, view, hiddenSources, hiddenKinds }),
+    selected: root.dataset.selected, events: [], hostEvents: [], sources, kinds, classifyWorkspaceEvent,
     canOpenHost: Boolean(host.openHostEvent), canMoveHost: Boolean(host.moveHostEvent) };
   const listeners = new root.ownerDocument.defaultView.AbortController();
   // What the open panel shows: a drawing that changes one of these opens, changes or closes it.
@@ -148,19 +153,28 @@ export function mountCalendar(
   keepTime({ document: root.ownerDocument, signal: listeners.signal, tick });
   watchSize({ root, signal: listeners.signal, resized });
   const controls = controller(context);
-  const ready = transport.refresh(true);
+  const firstDraw = transport.refresh(true);
+  // The starting selection can only be made once its event is loaded.
+  const ready = selection ? firstDraw.then(() => controls.select(selection)) : firstDraw;
   return {
     ...controls,
-    // The starting selection can only be made once its event is loaded.
-    ready: selection ? ready.then(() => controls.select(selection)) : ready,
+    ready,
     refresh: async () => (await transport.refresh(true)) ?? false,
     destroy: transport.destroy,
+    /** @type {import('../lib/types.js').CalendarPageCommandPort} */
+    async executePageCommand({ command, signal }) {
+      signal?.throwIfAborted();
+      await ready;
+      signal?.throwIfAborted();
+      return runPageCommand(controls, command);
+    },
   };
 }
 
-function startingPlace({ root, today, date, view }) {
+function initialPageState({ root, today, date, view,
+  hiddenSources = /** @type {string[]} */ ([]), hiddenKinds = /** @type {string[]} */ ([]) }) {
   const shown = view ?? root.dataset.view;
-  return { date: date ?? today, view: views.includes(shown) ? shown : 'month' };
+  return { date: date ?? today, view: views.includes(shown) ? shown : 'month', hiddenSources, hiddenKinds };
 }
 
 // Tells the host when the view, date, range or selection differs from what it was last told. The
@@ -323,7 +337,7 @@ function applyListedEvents(state, result, hosted) {
   const sources = new Map((state.sources ?? []).map(source => [source.id, source]));
   const external = rows.filter(event => event.readOnly).map(event => {
     // Prefix the selection key so two providers can publish the same event ID.
-    const id = JSON.stringify([event.sourceId, event.id]);
+    const id = sourceEventKey(event.sourceId, event.id);
     if (!sources.has(event.sourceId)) sources.set(event.sourceId, { id: event.sourceId, name: event.sourceLabel });
     return { ...event, id, note: event.label, details: event.notes, source: event.sourceId, movable: false };
   });

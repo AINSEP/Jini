@@ -3904,6 +3904,18 @@
     {
       "id": "4af10d229941",
       "reason": "Rewritten in place on jsonBodyPolicy: exemptions now cover routes as well as exact paths, which the replacement comment states."
+    },
+    {
+      "id": "aa1c8efe4f4d",
+      "reason": "Obsolete: it promised `{ delivered: true }` whether or not a contact resolves, which reported sends that never happened. The new comment states what `delivered` means and why no anti-enumeration constant applies."
+    },
+    {
+      "id": "0bcb9ba9c1a6",
+      "reason": "Obsolete: the function it described was split. The env path is documented on loadEnvObjectStore and the setting path on followSiteSetting."
+    },
+    {
+      "id": "4de797c6a0b2",
+      "reason": "The HTML exclusion it described was a regression and is removed; the range sentence still stands beside the same line."
     }
   ]
 }

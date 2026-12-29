@@ -13,4 +13,4 @@ export const formsModule = defineAdminModule({
       submissions: { label: 'Submissions', agentReachable: true },
     } },
   },
-});
+} as const);

@@ -11,9 +11,9 @@ declare const osPorts: KernelOsPorts;
  * Type-level proof that `createLocalNodeDaemon` preserves `createDaemon`'s compile-time
  * "missing binding" gate through its own `CreateLocalNodeDaemonConfig` wrapper — see that
  * function's own doc and `ADS-memory/reports/jini-port/extraction-plan.md` §1 ("the single biggest
- * correction"). Not a runtime test — `tsc --noEmit` is the test runner here: if the
+ * correction"). Not a runtime test — `tsrs --noEmit` is the test runner here: if the
  * `@ts-expect-error` line below ever stops erroring (e.g. the gate regresses to silently
- * accepting an under-bound daemon), `tsc` fails on an unused `@ts-expect-error` directive, which
+ * accepting an under-bound daemon), `tsrs` fails on an unused `@ts-expect-error` directive, which
  * fails `pnpm typecheck`. Mirrors `packages/core/src/compose.typecheck.ts`'s own pattern.
  */
 import { definePack, token } from '@jini-ai/core';

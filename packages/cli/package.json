@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/cli",
-  "version": "0.7.62",
+  "version": "0.7.64",
   "description": "CLI transport shell for driving a Jini daemon over HTTP: flag parsing, daemon-URL resolution, local daemon discovery, and a pluggable command registry.",
   "license": "Apache-2.0",
   "repository": {
@@ -54,8 +54,8 @@
     "registry": "https://registry.npmjs.org"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json && chmod +x dist/main.js dist/check-app-map.js",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "build": "tsrs -p tsconfig.json && chmod +x dist/main.js dist/check-app-map.js",
+    "typecheck": "tsrs -p tsconfig.json --noEmit",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage"
   },

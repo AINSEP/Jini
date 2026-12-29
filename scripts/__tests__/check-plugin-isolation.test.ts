@@ -243,6 +243,7 @@ describe('plugin package installation isolation', () => {
     });
 
     // K06: `model-proxy-<vendor>` folders are provider LIBRARY modules (tsc-emitted dist subpaths), never plugins.
+    // (The emitting compiler is now tsrs.)
     describe('model-proxy library modules', () => {
       const withProxy = ({ id }: { id: string }) => id === 'model-proxy-openai' || providerSourceExists({ id });
       const packWithProxy = (paths: string[]) => () => assertPluginPackageIsolation({ manifest: distribution,

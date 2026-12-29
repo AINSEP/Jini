@@ -24,7 +24,7 @@ export function TokenControls({ state, scheme, copy, set, tokens }: {
     editValue(undefined);
   }
 
-  return <fieldset>
+  return <fieldset className="jini-appearance-controls">
     <legend>{copy.tokenOverrides}</legend>
     <label>{copy.tokenMode} <select value={mode} onChange={event => {
       chooseMode(event.currentTarget.value as Scheme);

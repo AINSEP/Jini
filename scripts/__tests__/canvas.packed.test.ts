@@ -101,9 +101,8 @@ function expectDomFreeTypes(dir: string): void {
 }
 
 function expectHeadlessTypecheck(dir: string, workspaceRoot: string, file = 'consumer.ts'): void {
-  const tsc = run(workspaceRoot, "process.stdout.write(import.meta.resolve('typescript/bin/tsc'));");
-  expect(tsc.status, tsc.stderr).toBe(0);
-  const result = spawnSync(process.execPath, [fileURLToPath(tsc.stdout), '--noEmit', '--strict',
+  const compiler = join(workspaceRoot, 'node_modules/tsrs/bin/tsrs');
+  const result = spawnSync(process.execPath, [compiler, '--noEmit', '--strict',
     '--lib', 'ES2023', '--types', 'node', '--module', 'NodeNext', file], { cwd: dir, encoding: 'utf8' });
   expect(result.status, result.stderr || result.stdout).toBe(0);
 }
@@ -452,8 +451,8 @@ describe('installed Canvas browser fixture', () => {
         };
         void host;
       `);
-      const tsc = fileURLToPath(new URL('../../node_modules/typescript/bin/tsc', import.meta.url));
-      const result = spawnSync(process.execPath, [tsc, '--noEmit', '--strict', '--skipLibCheck',
+      const compiler = fileURLToPath(new URL('../../node_modules/tsrs/bin/tsrs', import.meta.url));
+      const result = spawnSync(process.execPath, [compiler, '--noEmit', '--strict', '--skipLibCheck',
         '--exactOptionalPropertyTypes', '--lib', 'ES2023,DOM', '--module', 'NodeNext', 'drawing.mts'],
       { cwd: directory, encoding: 'utf8' });
       expect(result.status, result.stderr || result.stdout).toBe(0);

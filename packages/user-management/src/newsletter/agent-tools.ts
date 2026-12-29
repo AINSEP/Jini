@@ -382,14 +382,14 @@ Keywords: unsubscribe member, remove subscriber, opt out. Examples: "Unsubscribe
   {
     name: "newsletter_resend_confirmation",
     inputExample: { subscriptionId: "example-subscription" },
-    purpose: "Resend a double-opt-in confirmation email for a pending subscription.",
-    description: `Resend a double-opt-in confirmation email for a pending subscription, invalidating any prior confirmation links.
+    purpose: "Resend a double-opt-in confirmation email for a pending subscription after human confirmation.",
+    description: `Resend a double-opt-in confirmation email for a pending subscription after a browser confirmation card, invalidating any prior confirmation links.
 Use when: A pending subscriber never received or lost their opt-in confirmation email and needs a fresh link.
 Don't use when: The person is not yet on the list — use newsletter_create_subscription instead; or you need to look up subscriptionId first — use newsletter_list_subscriptions instead.
 Arguments: Required subscriptionId; obtain it from newsletter_list_subscriptions or newsletter_create_subscription.
-Returns: { delivered: true, mailDeliveryAvailable: true } as a privacy-preserving acknowledgement when mail is enabled (does not reveal whether the subscription exists or is pending), { delivered: false, mailDeliveryAvailable: false, note } when mail delivery is disabled, or { confirmed: false, reason: "abandoned", delivered: false, mailDeliveryAvailable: true } if aborted.
-Side effects: When mail is configured and the subscription is pending with a resolvable contact, invalidates prior tokens, writes a new confirmation token, and sends one confirmation email; sends no marketing content.
-Fails when: The caller lacks admin.newsletter.subscriber.manage (NEWSLETTER_FORBIDDEN), or subscriptionId is missing or invalid (ToolInputError).
+Returns: { delivered: true, mailDeliveryAvailable: true } as a privacy-preserving acknowledgement when mail is enabled (does not reveal whether the subscription exists or is pending), { delivered: false, mailDeliveryAvailable: false, note } when mail delivery is disabled, or { delivered: false, cancelled, reason?, note } if the card is declined, expires or the run ends.
+Side effects: Opens a human confirmation card and changes nothing if declined or cancelled. On confirmation, when mail is configured and the subscription is pending with a resolvable contact, invalidates prior tokens, writes a new confirmation token, and sends one confirmation email; sends no marketing content.
+Fails when: The caller lacks admin.newsletter.subscriber.manage (NEWSLETTER_FORBIDDEN), subscriptionId is missing or invalid (ToolInputError), or approval is unavailable.
 Keywords: resend confirmation, opt-in email, verification link. Examples: "Resend the confirmation email for this pending subscriber." / "Send a fresh double opt-in link to someone who lost theirs."`,
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: "admin.newsletter.subscriber.manage" },

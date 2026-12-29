@@ -6,7 +6,7 @@
   "scripts": {
     "start": "tsx src/server.ts",
     "test": "vitest run",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "typecheck": "tsrs -p tsconfig.json --noEmit",
     "test:coverage": "vitest run --coverage"
   },
   "devDependencies": {

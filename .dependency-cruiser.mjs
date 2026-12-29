@@ -21,6 +21,9 @@ const implicitEntries = [
   // Included by ui/tsconfig.json: ambient matcher augmentation, no importer needed.
   'packages/ui/src/vitest-env.d.ts',
   'packages/ui/src/vitest-jest-dom.d.ts',
+  // Included by the respective tsconfig files for ambient CSS module declarations.
+  'packages/admin/src/styles.d.ts',
+  'packages/canvas/src/styles.d.ts',
   // node-worker-native.test.ts passes these URLs to the native worker/bootstrap.
   'packages/sandbox/src/__tests__/fixtures/register-worker.cjs',
   'packages/sandbox/src/__tests__/fixtures/exit-worker.cjs',

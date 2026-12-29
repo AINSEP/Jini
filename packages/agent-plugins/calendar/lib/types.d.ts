@@ -133,6 +133,8 @@ export interface CalendarEventSourceV1 {
 export type CalendarSourceEvent = {
   id: string;
   title: string;
+  /** An optional item kind, separate from the provider's source ID. */
+  kindId?: string;
   start: string;
   end?: string;
   label?: string;
@@ -184,10 +186,16 @@ export interface CalendarDisplayOptions {
   onChange?: (state: CalendarPageState) => void;
   /** Extra attributes for a control or card. Asked for each of them at every draw. */
   attributes?: (part: CalendarPagePart) => Record<string, string> | undefined;
-  /** Kinds of event a person can show or hide. "workspace" names the calendar's own events. */
+  /** Feeds a person can show or hide. "workspace" names the calendar's own events. */
   sources?: CalendarSource[];
   /** Ids of the sources that start hidden; `onChange` reports the current ones to save. */
   hiddenSources?: string[];
+  /** Item kinds managed by the host independently of source visibility. */
+  kinds?: CalendarItemKind[];
+  /** Ids of the item kinds that start hidden; `onChange` reports the current ones to save. */
+  hiddenKinds?: string[];
+  /** Assigns a kind ID to an occurrence on the workspace calendar. Unclassified items stay visible. */
+  classifyWorkspaceEvent?: (event: CalendarOccurrence) => string | undefined;
   /** Read-only events the host owns, for the visible range. Asked again on every navigation and refresh. */
   hostEvents?: (range: CalendarBounds) => CalendarHostEvent[] | Promise<CalendarHostEvent[]>;
   /** How long to wait for hostEvents before drawing without them. Defaults to 10000. */
@@ -204,6 +212,8 @@ export interface CalendarDisplayOptions {
 export interface CalendarHostEvent {
   id: string;
   title: string;
+  /** The id of this item's entry in `kinds`, independent of its source. */
+  kindId?: string;
   /** An ISO instant with an offset, or a civil date (YYYY-MM-DD) when allDay. */
   start: string;
   /** Exclusive end. Left out, the event stays on its start day. */
@@ -220,7 +230,7 @@ export interface CalendarHostEvent {
   /** The id of this item's entry in `sources`. */
   source?: string;
 }
-export type CalendarSelection = { eventId: string; originalStart?: string } | { hostId: string };
+export type CalendarSelection = { eventId: string; originalStart?: string | undefined } | { hostId: string };
 export interface CalendarSource {
   id: string;
   name: string;
@@ -233,8 +243,21 @@ export interface CalendarSourcePreferences {
   /** Atomically save one source and return current preferences. Return undefined for an unknown source. */
   setVisible(options: { sourceId: string; visible: boolean; signal?: AbortSignal }): Promise<CalendarSourceVisibility[] | undefined>;
 }
+export interface CalendarItemKind {
+  id: string;
+  name: string;
+  /** A CSS colour the host can display with the kind. */
+  color: string;
+}
+export type CalendarKindVisibility = CalendarItemKind & { visible: boolean };
+export interface CalendarKindPreferences {
+  get(options: { signal?: AbortSignal }): Promise<CalendarKindVisibility[]>;
+  /** Atomically save one kind and return current preferences. Return undefined for an unknown kind. */
+  setVisible(options: { kindId: string; visible: boolean; signal?: AbortSignal }): Promise<CalendarKindVisibility[] | undefined>;
+}
 export interface CalendarPageState {
   hiddenSources: string[];
+  hiddenKinds: string[];
   view: CalendarView;
   date: string;
   range: CalendarBounds;
@@ -249,8 +272,23 @@ export interface CalendarPagePart {
   id?: string;
   selected: boolean;
 }
+export type CalendarPageCommand =
+  | { action: 'set_view'; view: CalendarView }
+  | { action: 'go_to_date'; date: string }
+  | { action: 'previous' | 'next' | 'today' }
+  | { action: 'select_event'; eventId: string; originalStart?: string }
+  | { action: 'select_host_item'; hostId: string; sourceId?: string }
+  | { action: 'set_source_visible'; sourceId: string; visible: boolean };
+
+/** Relay a command to the authorized mounted page. Resolve true only after its drawing. */
+export type CalendarPageCommandPort = (options: {
+  command: CalendarPageCommand;
+  signal?: AbortSignal | undefined;
+}) => Promise<boolean>;
+
 /** Returned by `mountCalendar`. Requests resolve to true once drawn, or false if not taken. */
 export interface CalendarPageController {
+  executePageCommand: CalendarPageCommandPort;
   ready: Promise<unknown>;
   refresh(): Promise<unknown>;
   destroy(): void;
@@ -261,6 +299,7 @@ export interface CalendarPageController {
   next(): Promise<boolean>;
   today(): Promise<boolean>;
   setSourceVisible(id: string, visible: boolean): Promise<boolean>;
+  setKindVisible(id: string, visible: boolean): Promise<boolean>;
   /** Selects a shown event, or clears the selection when called with nothing. */
   select(selection?: CalendarSelection): Promise<boolean>;
 }

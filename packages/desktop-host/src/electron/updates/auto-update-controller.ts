@@ -1,5 +1,6 @@
 import type { Clock } from '@jini-ai/core/primitives';
 import { describeErrorForLog } from '@jini-ai/core';
+import { orFallbackSync } from '@jini-ai/core/errors/idioms';
 import type { InstancePresencePort } from './instance-presence.js';
 import { decideFinalQuit, decideRestartClick, electUpdaterOwner, shouldCheckNow, FIRST_CHECK_DELAY_MS, UPDATER_TICK_MS, UPDATE_CHECK_INTERVAL_MS, PRESENCE_STALE_MS } from './update-policy.js';
 
@@ -77,6 +78,8 @@ export interface AutoUpdateControllerOptions {
   timers?: UpdateTimersPort;
   timing?: Partial<UpdateTiming>;
   messages?: UpdateMessages;
+  /** Receives the original failure and returns safe, redacted log copy. */
+  describeErrorForLog?: (args: { error: unknown }) => string;
 }
 
 /** Default update copy is replaceable as a whole by the host. */
@@ -171,9 +174,25 @@ interface UpdateCtx {
   readonly timers: UpdateTimersPort;
   readonly timing: Readonly<UpdateTiming>;
   readonly messages: UpdateMessages;
+  readonly describeErrorForLog: NonNullable<AutoUpdateControllerOptions['describeErrorForLog']>;
   readonly startedAt: number;
   readonly handles: UpdateTimer[];
   readonly state: UpdateState;
+}
+
+function resolveUpdateErrorDescriber(
+  describeForHost: AutoUpdateControllerOptions['describeErrorForLog'],
+  { log }: Pick<AutoUpdateControllerDeps, 'log'>,
+): UpdateCtx['describeErrorForLog'] {
+  // The host's describer failing must not hide the update failure; report it, then describe by class.
+  const observe = ({ error, step }: { error: unknown; step: string }) =>
+    log({ message: `${step} failed: ${describeErrorForLog({ err: error })}` });
+  return ({ error }) => {
+    const description = describeForHost && orFallbackSync({
+      work: () => describeForHost({ error }), fallback: undefined, step: 'Describe automatic update failure',
+    }, { observe });
+    return description ?? describeErrorForLog({ err: error });
+  };
 }
 
 function logError({ ctx, build, error }: {
@@ -181,7 +200,8 @@ function logError({ ctx, build, error }: {
   build: (required: { message: string }) => string;
   error: unknown;
 }): void {
-  ctx.deps.log({ message: build({ message: describeErrorForLog({ err: error }) }) });
+  const { describeErrorForLog } = ctx;
+  ctx.deps.log({ message: build({ message: describeErrorForLog({ error }) }) });
 }
 
 /** Request a restart only before staging; a second quit could interrupt Squirrel's handoff.
@@ -324,6 +344,7 @@ export function createAutoUpdateController(deps: AutoUpdateControllerDeps, optio
     timers: options.timers ?? deps.timers ?? createNodeUpdateTimers(),
     timing: { ...defaultUpdateTiming, ...deps.timing, ...options.timing },
     messages: options.messages ?? deps.messages ?? defaultUpdateMessages,
+    describeErrorForLog: resolveUpdateErrorDescriber(options.describeErrorForLog, deps),
     startedAt: now(),
     handles: [],
     state: { started: false, stopped: false, lastCheckAt: null, checking: false, readyVersion: null, promptedVersion: null, restartRequested: false, installStarted: false },

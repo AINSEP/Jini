@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/cookie-consent",
-  "version": "0.7.62",
+  "version": "0.7.64",
   "description": "Standalone, vendor-free cookie consent: a consent-state contract any banner can drive, a ~3 KB browser client, a pure-string banner renderer with owner CSS, web-standard receipts and open plugin slots.",
   "license": "Apache-2.0",
   "repository": {
@@ -258,8 +258,8 @@
     "registry": "https://registry.npmjs.org"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json && node scripts/build-client.mjs",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "build": "tsrs -p tsconfig.json && node scripts/build-client.mjs",
+    "typecheck": "tsrs -p tsconfig.json --noEmit",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage"
   },

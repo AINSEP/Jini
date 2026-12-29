@@ -19,7 +19,9 @@ function writeLayer(stored: Stored, themeId: string, mode: Scheme, patch: Record
   const previous = Object.hasOwn(stored.tokenOverrides, themeId) ? stored.tokenOverrides[themeId] : undefined;
   const tokens = new Map(Object.entries(previous?.[mode] ?? {}));
   for (const [name, value] of Object.entries(patch)) setToken(tokens, name, value);
-  const layer = { ...previous, [mode]: Object.fromEntries(tokens) };
+  const layer = { ...previous };
+  if (tokens.size) layer[mode] = Object.fromEntries(tokens);
+  else delete layer[mode];
   // Drop the empty record so a reset reveals the original theme values.
   if (!hasTokens(layer)) {
     delete stored.tokenOverrides[themeId];
@@ -30,16 +32,27 @@ function writeLayer(stored: Stored, themeId: string, mode: Scheme, patch: Record
 }
 
 export function applyTokenPatch(stored: Stored, input: Record<string, unknown>, context: StoreContext): void {
-  const { themeId, mode, tokens } = input;
+  const { themeId, mode, tokens, reset } = input;
   // Keep appearance settings and token patches independent so callers cannot mix up their mode fields.
-  if (Object.keys(input).some(key => !['themeId', 'mode', 'tokens'].includes(key))) return refuse('Send token changes separately.');
+  if (Object.keys(input).some(key => !['themeId', 'mode', 'tokens', 'reset'].includes(key))) return refuse('Send token changes separately.');
   if (!themeExists(themeId, stored.imported, context)) return refuse('Choose an available theme.', 'theme-not-found');
-  if (tokens === null && mode === undefined) {
+  if (tokens === null && mode === undefined && reset === undefined) {
     delete stored.tokenOverrides[themeId];
     return;
   }
   if (mode !== 'light' && mode !== 'dark') return refuse('Choose light or dark for the token layer.', 'mode-invalid');
+  applyModePatch(stored, themeId, mode, input, context.options);
+}
+
+function applyModePatch(stored: Stored, id: string, mode: Scheme, input: Record<string, unknown>, options: ThemeCssOptions): void {
+  const { tokens, reset } = input;
+  // A full reset clears both layers. The supplied mode identifies the editor's context.
+  if (reset === true && !('tokens' in input)) {
+    delete stored.tokenOverrides[id];
+    return;
+  }
+  if (reset !== undefined) return refuse('Reset the theme or provide token changes in one request.');
   const patch = asRecord(tokens);
   if (!patch) return refuse('Provide an object of CSS token changes.');
-  writeLayer(stored, themeId, mode, patch, context.options);
+  writeLayer(stored, id, mode, patch, options);
 }

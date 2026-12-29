@@ -7,7 +7,7 @@ const schemes = ['light', 'dark'] as const;
 
 function readMode(input: unknown): Record<string, string> {
   return Object.fromEntries(Object.entries(asRecord(input) ?? {}).flatMap(([name, value]) =>
-    typeof value === 'string' && validThemeToken(name, value) ? [[name, value]] : []));
+    typeof value === 'string' && validThemeToken(name, value) ? [[name, value.trim()]] : []));
 }
 
 export function fitsTokenOverrides(layer: ThemeTokenOverrides, options: ThemeCssOptions): boolean {
@@ -19,10 +19,19 @@ export function readTokenOverrides(input: unknown, exists: (id: string) => boole
   return Object.fromEntries(Object.entries(asRecord(input) ?? {}).flatMap(([id, value]) => {
     // Files may predate token overrides or may have been edited outside the service.
     if (!exists(id)) return [];
-    const layer = asRecord(value);
-    const clean = Object.fromEntries(schemes.map(mode => [mode, readMode(layer?.[mode])]));
-    return hasTokens(clean) && fitsTokenOverrides(clean, options) ? [[id, clean]] : [];
+    const clean = readThemeTokenLayer(value, options);
+    return clean ? [[id, clean]] : [];
   }));
+}
+
+export function readThemeTokenLayer(input: unknown, options: ThemeCssOptions): ThemeTokenOverrides | undefined {
+  const layer = asRecord(input);
+  if (!layer) return undefined;
+  const clean = Object.fromEntries(schemes.flatMap(mode => {
+    const tokens = readMode(layer[mode]);
+    return Object.keys(tokens).length ? [[mode, tokens]] : [];
+  }));
+  return fitsTokenOverrides(clean, options) && hasTokens(clean) ? clean : undefined;
 }
 
 export function hasTokens(layer: ThemeTokenOverrides): boolean {

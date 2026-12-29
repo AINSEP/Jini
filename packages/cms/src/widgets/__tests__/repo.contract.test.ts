@@ -1,11 +1,13 @@
 import { createWidgetsTables } from "./support/widgets-tables.fixture.js";
 import assert from "node:assert/strict";
 import test from "./support/test-runner.js";
+import { beforeAll } from "vitest";
 
 import { eachDialect } from "../../core/__tests__/support/dialect-matrix.js";
 import { InMemoryWidgetRegionBindingRepo } from "../repo.memory.js";
 import { widgetRegionBindingRepoFor } from "../sql/index.js";
 import type { WidgetRegionBindingRepoPort } from "../ports.js";
+import { PGLITE_BOOT_TIMEOUT_MS } from "../../core/__tests__/support/pglite-boot-timeout.js";
 
 /**
  * @file Shared contract-test suite for `WidgetRegionBindingRepoPort`, run against both
@@ -97,6 +99,7 @@ function runSuite(adapterName: string, makeRepo: () => WidgetRegionBindingRepoPo
 
 runSuite("InMemoryWidgetRegionBindingRepo", () => new InMemoryWidgetRegionBindingRepo());
 for (const each of eachDialect({ tables: ["widget_region_bindings"], make: (kernel) => widgetRegionBindingRepoFor({ kernel, tables: { regionBindings: "widget_region_bindings" } }), createTables: createWidgetsTables })) {
+  beforeAll(each.boot, PGLITE_BOOT_TIMEOUT_MS);
   runSuite(`SqlWidgetRegionBindingRepo ${each.name}`, each.make);
   test(`[${each.name}] a failed region-index replacement rolls back the delete and preserves both workspaces`, async () => {
     const repo = each.make();

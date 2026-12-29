@@ -10,3 +10,9 @@ We have a quick list of common questions to get you started engaging with this p
 The release plan and publish step compare each package with npm's stable `latest` tag.
 When removing an export, name the exact old import (for example, `@jini-ai/ui/sketch-editor`)
 in backticks in a changeset for the package that owned it, and give the replacement if there is one.
+
+Use the publish job summary to write each release note. List the packages that
+published and their new versions, then list the unchanged packages and why they
+were skipped. If you include an unchanged version, use its npm `latest` version.
+Recommend upgrading each `@jini-ai/*` dependency to its own npm `latest` and
+keeping one resolved copy of each package in the lockfile.

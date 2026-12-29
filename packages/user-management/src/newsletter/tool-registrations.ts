@@ -28,6 +28,7 @@ import { newsletterAgentToolCatalog } from "@jini-ai/user-management/newsletter/
 import type { HostReadVocabulary } from "@jini-ai/core";
 
 import type { ConfirmationDeps } from "./confirmation.js";
+import type { MailDeliveryToolCollaborators } from "../mail/status/delivery-tool-registrations.js";
 import type { SubscriptionsDeps } from "./subscriptions.js";
 import { NewsletterCampaignNotEditableError, NewsletterCampaignNotFoundError, NewsletterConflictError, NewsletterDefaultListProtectedError, NewsletterForbiddenError, NewsletterListNotFoundError, NewsletterSubscriberNotFoundError, NewsletterSubscriptionNotFoundError, NewsletterValidationError } from "@jini-ai/user-management/newsletter/errors";
 import type { HookRegistry } from "@jini-ai/user-management/newsletter/hooks";
@@ -81,6 +82,8 @@ export interface NewsletterToolDeps {
   newsletterSendingEnabled?: (workspaceId: string) => Promise<boolean>;
   /** The site's system-email From resolver — see `ConfirmationDeps.senderIdentity`. */
   mailSenderIdentity?: MailSenderIdentityPort;
+  /** The host's confirmation card. Without it `newsletter_resend_confirmation` refuses rather than send unasked. */
+  approvalToolHandler?: MailDeliveryToolCollaborators["approvalToolHandler"];
 }
 
 
@@ -159,7 +162,7 @@ const NEWSLETTER_MODEL_FACING_ERRORS: readonly ModelFacingErrorRule[] = [
   },
 ];
 
-export function buildNewsletterRegistrations(deps: NewsletterToolDeps, _surfaces?: AssistantSurfaceDeps): ToolRegistration[] {
+export function buildNewsletterRegistrations(deps: NewsletterToolDeps, surfaces?: AssistantSurfaceDeps): ToolRegistration[] {
   const CATALOG_BY_ID = indexCatalogById({ catalog: resolveHostReadRefs({ value: deps.catalog }, { hostReads: deps.hostReads }) });
   const handlers: Record<string, ToolHandler> = {
     newsletter_list_campaigns: createNewsletterListCampaignsHandler(deps),
@@ -176,7 +179,7 @@ export function buildNewsletterRegistrations(deps: NewsletterToolDeps, _surfaces
     newsletter_create_subscription: createNewsletterCreateSubscriptionHandler(deps),
     newsletter_import_subscriptions: createNewsletterImportSubscriptionsHandler(deps),
     newsletter_remove_subscription: createNewsletterRemoveSubscriptionHandler(deps),
-    newsletter_resend_confirmation: createNewsletterResendConfirmationHandler(deps),
+    newsletter_resend_confirmation: createNewsletterResendConfirmationHandler(deps, surfaces),
 
   };
 
@@ -190,9 +193,12 @@ export function buildNewsletterRegistrations(deps: NewsletterToolDeps, _surfaces
     handlers: withModelFacingErrors({ handlers, rules: NEWSLETTER_MODEL_FACING_ERRORS }),
     derivedRisk: newsletterDerivedRisk,
   });
-  return registrations.map(registration => registration.descriptor.id === "newsletter_import_subscriptions"
-    ? { ...registration, descriptor: { ...registration.descriptor, requiresConfirmation: true } }
-    : registration);
+  return registrations.map(registration => {
+    const { descriptor } = registration;
+    // Both subscription paths can send confirmation mail through saveSubscription.
+    if (descriptor.id !== "newsletter_create_subscription" && descriptor.id !== "newsletter_import_subscriptions") return registration;
+    return { ...registration, descriptor: { ...descriptor, requiresConfirmation: true } };
+  });
 }
 
 /**

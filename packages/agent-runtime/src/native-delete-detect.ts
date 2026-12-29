@@ -1,11 +1,15 @@
 /**
- * Does this shell text delete files or folders?
+ * Does this shell text delete something: files, folders, cloud objects, containers, cluster
+ * resources, database data, or uncommitted work in a git tree?
  *
  * Only deletes are asked about, so everything this module does not positively recognise as a delete
  * runs with no card. It reads the text only. WHAT IT CANNOT SEE: a script file or program that
  * deletes files when run (`node clean.js`, `python x.py`, `npm run build`, `make clean`, a binary),
  * a script piped in from a file or a download, a shell alias or function defined outside the text,
- * and a command name assembled at run time from parts that never spell a delete command.
+ * and a command name assembled at run time from parts that never spell a delete command. Service
+ * clients (see `native-delete-services.ts`) are read by their own words only: SQL or a script loaded
+ * from a file, a variable used as an argument, a delete made through a web API or an SDK, and a
+ * command run inside a container, pod or remote database shell are not seen either.
  *
  * The text is parsed with `unbash`, a zero-dependency bash parser: quotes, escapes, heredocs,
  * substitutions and compound commands together are too much grammar to re-implement here safely.
@@ -13,8 +17,9 @@
  * rule below applies.
  */
 import { forEachChild, parse, type Command, type Pipeline, type Redirection, type SyntaxNode } from 'unbash';
+import { SERVICE_RULES } from './native-delete-services.js';
 
-export type FoundDelete = 'delete' | 'unreadable';
+type FoundDelete = 'delete' | 'unreadable';
 
 const MAX_DEPTH = 8;
 
@@ -106,15 +111,24 @@ function pipedTextDeletes(pipeline: Pipeline, scan: Scan) {
     if (node.type !== 'Command') return false;
     const deletes = written.length > 0 && commandDeletes(node, written, scan);
     const [name, ...args] = wordsOf(node);
-    if (name === 'echo' || name === 'printf') written.push(args.join(' ').replaceAll('\\n', '\n'));
+    if (name === 'echo' || name === 'printf') written.push(printed(name, args));
     written.push(...inputText(node.redirects));
     return deletes;
   });
 }
 
+/** The text `echo` or `printf` writes, without its flags or a bare `%s` format. */
+function printed(name: string, args: readonly string[]) {
+  const first = args.findIndex(arg => !/^-[neE]+$/.test(arg));
+  const rest = args.slice(Math.max(first, 0));
+  const text = name === 'printf' && /^(?:%s|\\n|\s)+$/.test(rest[0] ?? '') ? rest.slice(1).join('\n') : rest.join(' ');
+  return text.replaceAll('\\n', '\n');
+}
+
 function programName(word: string) {
   return word.slice(Math.max(word.lastIndexOf('/'), word.lastIndexOf('\\')) + 1)
-    .toLowerCase().replace(/\.(?:exe|cmd|bat|com)$/, '');
+    // `npx tool@3` runs `tool`.
+    .toLowerCase().replace(/(?<=.)@[\w.^~*-]+$/, '').replace(/\.(?:exe|cmd|bat|com)$/, '');
 }
 
 function runs(words: readonly string[], stdin: readonly string[], scan: Scan): boolean {
@@ -211,11 +225,24 @@ function gitDeletes({ args }: Call) {
   const [subcommand, ...rest] = args.slice(index);
   if (subcommand === 'worktree') return rest[0] === 'remove';
   if (subcommand === 'rm') return !flags(rest).some(flag => flag === '--cached' || isDryRun(flag));
+  if (subcommand === 'reset') return flags(rest).includes('--hard');
+  if (subcommand === 'restore') return restoreChangesFiles(rest);
   return subcommand === 'clean' && !flags(rest, 'e').some(isDryRun);
 }
 
+/** `git restore` writes the working tree unless it was pointed at the index alone. */
+function restoreChangesFiles(args: readonly string[]) {
+  const options = flags(args, 's');
+  // The value of `-s` may be attached, so its letters are not read as further flags.
+  const has = (long: string, letter: string) => options.some(option => option === long
+    || new RegExp(`^-(?!s)[A-Za-z]*${letter}`).test(option));
+  if (options.includes('--help')) return false;
+  return has('--worktree', 'W') || !has('--staged', 'S');
+}
+
 function isDryRun(flag: string) {
-  return flag === '--dry-run' || /^-[A-Za-z]*n[A-Za-z]*$/.test(flag);
+  // A cluster such as `-fn`. Two checks, because one pattern for both backtracks on long words.
+  return flag === '--dry-run' || (/^-[A-Za-z]+$/.test(flag) && flag.includes('n'));
 }
 
 /** Option words before `--`, leaving out the value of the short option `valueLetter`. */
@@ -223,10 +250,19 @@ function flags(args: readonly string[], valueLetter?: string) {
   const found: string[] = [];
   for (let index = 0; index < args.length && args[index] !== '--'; index++) {
     const arg = args[index]!;
-    if (valueLetter && arg === `-${valueLetter}`) index++;
-    else if (arg.startsWith('-')) found.push(arg);
+    if (valueLetter && arg === `-${valueLetter}`) {
+      index++; // The next word is this option's value, not a flag.
+      continue;
+    }
+    if (arg.startsWith('-')) found.push(arg);
   }
   return found;
+}
+
+function rsyncDeletes({ args }: Call) {
+  // The value of `-e` or `-f` can start with a dash and is not a flag of rsync itself.
+  const options = args.filter((arg, index) => arg.startsWith('-') && !['-e', '-f'].includes(args[index - 1] ?? ''));
+  return options.some(arg => /^--del(?:$|ete)/.test(arg)) && !options.some(isDryRun);
 }
 
 function findDeletes({ args, scan }: Call) {
@@ -268,11 +304,21 @@ function flockDeletes(call: Call) {
   return commandString(call, /^(?:-c|--command)$/) || wrapped({ letters: 'wE', operands: 1 }, call);
 }
 
-const BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}(?:==)?|[A-Za-z0-9+/]{3}=?)?$/;
+const BASE64 = /^([A-Za-z0-9+/]*)(={0,2})$/;
+
+/** Groups of four, where a last group of two or three may be padded to four or left short. */
+function isBase64(value: string) {
+  const match = BASE64.exec(value);
+  if (!match) return false;
+  const remainder = match[1]!.length % 4;
+  const padding = match[2]!.length;
+  // Without padding only a single leftover character is impossible; with it, the group must reach four.
+  return padding === 0 ? remainder !== 1 : remainder + padding === 4;
+}
 
 /** PowerShell refuses an encoded command that is not base64, so such a value runs nothing. */
 function decodedPowerShell(value: string) {
-  if (!BASE64.test(value)) return '';
+  if (!isBase64(value)) return '';
   const bytes = Uint8Array.from(atob(value), char => char.charCodeAt(0));
   return new TextDecoder('utf-16le').decode(bytes);
 }
@@ -299,9 +345,10 @@ function scriptBlockDeletes({ args, scan }: Call) {
 }
 
 const RULES: Readonly<Record<string, (call: Call) => boolean>> = {
+  ...SERVICE_RULES,
   git: gitDeletes,
   find: findDeletes,
-  rsync: ({ args }) => args.some(arg => /^--del(?:$|ete)/.test(arg)),
+  rsync: rsyncDeletes,
   shred: ({ args }) => flags(args).some(flag => /^--remove(?:=|$)|^-[A-Za-z]*u/.test(flag)),
   gio: ({ args }) => args[0] === 'remove' || args[0] === 'trash',
   env: envDeletes,
@@ -334,13 +381,16 @@ function shellDeletes({ args, stdin, scan }: Call) {
   let fromStdin = false;
   for (let index = 0; index < args.length; index++) {
     const arg = args[index]!;
-    if (/^[-+][oO]$/.test(arg)) index++;
-    else if (/^-[A-Za-z]+$/.test(arg)) {
+    if (/^[-+][oO]$/.test(arg)) {
+      index++; // `-o` takes the next word as its option name.
+      continue;
+    }
+    if (/^-[A-Za-z]+$/.test(arg)) {
       inline ||= arg.includes('c');
       fromStdin ||= arg.includes('s');
     }
     // With -s the operands are arguments. Otherwise a first operand without -c is a script file.
-    else if (!arg.startsWith('-') && !fromStdin) return inline && scriptDeletes(arg, scan);
+    if (!arg.startsWith('-') && !fromStdin) return inline && scriptDeletes(arg, scan);
   }
   return stdin.some(text => scriptDeletes(text, scan));
 }

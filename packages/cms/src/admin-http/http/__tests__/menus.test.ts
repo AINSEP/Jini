@@ -28,7 +28,7 @@ describe("menus wire DTOs", () => {
   });
 
   it("keeps Core's restated unions identical to the navigation types they mirror", () => {
-    // Core cannot import CMS, so it restates these shapes; a drift on either side fails `tsc` here.
+    // Core cannot import CMS, so it restates these shapes; a drift on either side fails `tsrs` here.
     const parity: [
       Same<NavTarget, AdminMenuTargetDto>, Same<NavItemAttrs, AdminMenuAttrsDto>,
       Same<NonNullable<AdminMenuDto["mode"]>, NavMenuMode>, Same<AdminMenuDto["status"], MenuStatus>,

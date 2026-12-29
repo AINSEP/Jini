@@ -22,6 +22,9 @@ for (const [name, args, hints] of [
   ["create_project", {}, {readOnlyHint: false}],
   ["modify_account_preferences", {}, {readOnlyHint: false}],
   ["generate_report", {}, undefined],
+  ["table_operation", {operation: "update"}, {readOnlyHint: false}],
+  ["get_upgrade_quote", {}, undefined],
+  ["list_resend_history", {}, undefined],
   ["get_subscription", {}, undefined],
   ["list_emails", {}, undefined],
   ["repayment_schedule", {}, undefined],
@@ -37,6 +40,13 @@ for (const [name, args, hints] of [
 
 for (const [name, args, hints] of [
   ["delete_project", {}, {destructiveHint: true}],
+  ["table_operation", {operation: "delete"}, {readOnlyHint: false}],
+  ["table_operation", {operation: "delete"}, {readOnlyHint: true}],
+  ["generate_media", {}, undefined],
+  ["subscribe", {}, undefined],
+  ["upgrade", {}, undefined],
+  ["donate", {}, undefined],
+  ["resend_confirmation", {}, undefined],
   ["generate_image", {}, undefined],
   ["execute_sql", {query: "drop table demo"}, {readOnlyHint: true}],
   ["apply_migration", {query: "delete from subscribers"}, undefined],

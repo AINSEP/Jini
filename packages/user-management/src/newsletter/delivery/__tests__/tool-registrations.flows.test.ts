@@ -3,6 +3,7 @@ import { expectDiscoverableCommands } from "../../../__tests__/command-conforman
 import type { ToolExecutionContext } from "@jini-ai/core";
 import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import type { HumanConfirmSpec } from "@jini-ai/core/contracts/site/human-confirm";
+import { approvalCard, heldAnswer } from "../../../__tests__/approval-card.js";
 import { claimBatch, completeIfDrained, freezeAudience, resumeCampaign, sendTestCampaign } from "../../send-pipeline.js";
 import { InMemoryNewsletterCampaignRepo, InMemoryNewsletterListRepo } from "../../repo.memory.js";
 import type { CampaignRecord, CampaignStatus } from "../../types.js";
@@ -97,27 +98,27 @@ it("publishes usable command examples for the installed newsletter delivery tool
 
 describe("newsletter_send_test", () => {
   it("sends only to the stored owner email and reports delivery", async () => {
-    const h = setup();
+    const h = setup({ status: "draft" });
     expect(await h.tool("newsletter_send_test").handler(ctx({ campaignId: "camp" }))).toEqual({ delivered: true, mailDeliveryAvailable: true });
     expect(vi.mocked(sendTestCampaign).mock.calls[0]?.[0].input).toEqual({ workspaceId: "w", campaignId: "camp", testAddresses: ["owner@example.test"] });
     expect(JSON.stringify(h.permissions)).toContain("admin.newsletter.campaign.send_test");
   });
 
   it("refuses any recipient input other than campaignId", async () => {
-    const h = setup();
+    const h = setup({ status: "draft" });
     await expect(h.tool("newsletter_send_test").handler(ctx({ campaignId: "camp", to: "x@example.test" }))).rejects.toThrow("copy-owner-only");
     expect(sendTestCampaign).not.toHaveBeenCalled();
   });
 
   it("returns the mail-off refusal for a non-delivering mailer", async () => {
-    const h = setup({ drivers: ["console"] });
+    const h = setup({ status: "draft", drivers: ["console"] });
     expect(await h.tool("newsletter_send_test").handler(ctx({ campaignId: "camp" }))).toEqual({ delivered: false, mailDeliveryAvailable: false, note: "copy-mail-off" });
     expect(sendTestCampaign).not.toHaveBeenCalled();
   });
 
   it("refuses when the owner has no stored email, blank or missing", async () => {
     for (const ownerEmail of ["   ", null]) {
-      const h = setup({ ownerEmail });
+      const h = setup({ status: "draft", ownerEmail });
       await expect(h.tool("newsletter_send_test").handler(ctx({ campaignId: "camp" }))).rejects.toThrow("copy-owner-email-missing");
     }
     expect(sendTestCampaign).not.toHaveBeenCalled();
@@ -126,12 +127,34 @@ describe("newsletter_send_test", () => {
   it("does not send for a cancelled run, and reports a refused test send as not accepted", async () => {
     const controller = new AbortController();
     controller.abort(new Error("run cancelled"));
-    await expect(setup().tool("newsletter_send_test").handler(ctx({ campaignId: "camp" }, controller.signal))).rejects.toThrow("run cancelled");
+    await expect(setup({ status: "draft" }).tool("newsletter_send_test").handler(ctx({ campaignId: "camp" }, controller.signal))).rejects.toThrow("run cancelled");
     expect(sendTestCampaign).not.toHaveBeenCalled();
     vi.mocked(sendTestCampaign).mockResolvedValueOnce({ results: [{ outcome: "failed" }] } as Awaited<ReturnType<typeof sendTestCampaign>>);
-    expect(await setup().tool("newsletter_send_test").handler(ctx({ campaignId: "camp" }))).toEqual({ delivered: false, mailDeliveryAvailable: true, note: "copy-test-not-accepted" });
+    expect(await setup({ status: "draft" }).tool("newsletter_send_test").handler(ctx({ campaignId: "camp" }))).toEqual({ delivered: false, mailDeliveryAvailable: true, note: "copy-test-not-accepted" });
+  });
+
+  it("sends nothing while the card is open, then sends once on approval", async () => {
+    const h = setup({ status: "draft" });
+    const person = heldAnswer();
+    const card = approvalCard({ answer: person.answer });
+    h.deps.approvalToolHandler = card.approvalToolHandler;
+    const pending = h.tool("newsletter_send_test").handler(ctx({ campaignId: "camp" }));
+    await vi.waitFor(() => expect(card.cards).toHaveLength(1));
+    expect(card.cards[0]?.title).toBe("Send a test email to owner@example.test?");
+    expect(sendTestCampaign).not.toHaveBeenCalled();
+    person.approve();
+    expect(await pending).toEqual({ delivered: true, mailDeliveryAvailable: true });
+    expect(sendTestCampaign).toHaveBeenCalledTimes(1);
+  });
+
+  it("sends nothing when the card is declined", async () => {
+    const h = setup({ status: "draft" });
+    h.deps.approvalToolHandler = approvalCard({ answer: async () => ({ confirmed: false, reason: "declined" }) }).approvalToolHandler;
+    expect(await h.tool("newsletter_send_test").handler(ctx({ campaignId: "camp" }))).toEqual({ delivered: false, cancelled: true });
+    expect(sendTestCampaign).not.toHaveBeenCalled();
   });
 });
+
 
 describe("confirmation card", () => {
   it("describes each tool with its own title and the campaign details", async () => {

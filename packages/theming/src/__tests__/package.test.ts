@@ -50,6 +50,20 @@ describe('theme CSS', () => {
     expect(validateThemeCss(new Uint8Array([0xc3, 0x28]))).toEqual({ ok: false, error: 'Theme CSS must be valid UTF-8.' });
     expect(validateThemeCss(new TextEncoder().encode(css))).toEqual({ ok: true, tokens: 11 });
   });
+
+  it('validates saved values even when composeThemeCss is called without the service', () => {
+    const composed = composeThemeCss([css], {
+      theme: 'plain', font: 'theme', accent: null, tokenOverrides: { plain: { dark: {
+        '--bg': 'url(https://example.invalid/picture.png)',
+        '--jini-internal': 'red',
+        '--r-sm': '14px',
+      } } },
+    });
+    expect(validateThemeCss(composed).ok).toBe(true);
+    expect(effectiveTokens([composed], 'dark').get('--bg')).toBe('#ffffff');
+    expect(effectiveTokens([composed], 'dark').get('--r-sm')).toBe('14px');
+    expect(effectiveTokens([composed], 'light').has('--r-sm')).toBe(false);
+  });
 });
 
 describe('design-system packages', () => {

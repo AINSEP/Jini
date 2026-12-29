@@ -2,7 +2,8 @@
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "module": "CommonJS",
-    "moduleResolution": "Node10",
+    // TypeScript 7, which tsrs ports, removed Node10 resolution; the emitted CommonJS is the same.
+    "moduleResolution": "Bundler",
     "verbatimModuleSyntax": false,
     "outDir": "dist/cjs"
   },

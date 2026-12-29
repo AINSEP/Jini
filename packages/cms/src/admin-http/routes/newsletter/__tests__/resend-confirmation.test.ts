@@ -34,9 +34,9 @@ describe("newsletterResendConfirmationRoute", () => {
     expect(issued).toEqual([{ workspaceId: WORKSPACE_ID, subscriptionId: "sub-1", recipientEmail: "reader@example.com" }]);
   });
 
-  it("answers delivered with nothing issued when the directory has no contact (anti-enumeration)", async () => {
+  it("answers delivered: false with nothing issued when the directory has no contact", async () => {
     const { issued, run } = setup({ stored: fakeSubscription(), contact: null });
-    expect(await run()).toEqual({ ok: true, value: { delivered: true } });
+    expect(await run()).toEqual({ ok: true, value: { delivered: false } });
     expect(issued).toEqual([]);
   });
 

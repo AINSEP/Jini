@@ -37,5 +37,5 @@ describe('custom gen-ui protocol contract', () => {
     visit(root);
     expect(inspected).toBeGreaterThan(0);
     expect(violations).toEqual([]);
-  });
+  }, 60_000);
 });

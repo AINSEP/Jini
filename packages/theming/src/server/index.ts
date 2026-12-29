@@ -64,7 +64,7 @@ function migrateModeAction({ mode }: Input): Change {
 
 function patchSettings(stored: Stored, input: Input, context: StoreContext): void {
   // The mode in a token patch identifies a layer and does not change the display mode.
-  if ('themeId' in input || 'tokens' in input) return applyTokenPatch(stored, input, context);
+  if ('themeId' in input || 'tokens' in input || 'reset' in input) return applyTokenPatch(stored, input, context);
   const { theme, mode } = input;
   if (theme !== undefined) stored.theme = themeExists(theme, stored.imported, context) ? theme : refuse('Unknown theme. Use appearance.get to list them.', 'theme-not-found');
   if (mode !== undefined) chooseMode(stored, mode);

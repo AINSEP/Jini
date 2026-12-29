@@ -1,6 +1,6 @@
 /**
  * @file F4.2 — `AdminApiError` must satisfy `AdminHttpError`, so a host can pass core's error class
- * as the client's error type. Checked by the compiler (`tsc` includes this file) and at runtime.
+ * as the client's error type. Checked by the compiler (`tsrs` includes this file) and at runtime.
  */
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import { AdminApiError } from '../index.js';

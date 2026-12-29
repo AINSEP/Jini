@@ -1,5 +1,5 @@
 /**
- * Two-way drift guard (a type-level check; `tsc` runs it through `pnpm typecheck`). The PostHog provider's structural copy of
+ * Two-way drift guard (a type-level check; `tsrs` runs it through `pnpm typecheck`). The PostHog provider's structural copy of
  * the consent adapter contract (`analytics-posthog/contract.ts`) must neither be narrower nor wider than cookie-consent's: each
  * member is asserted `Local extends Domain` AND `Domain extends Local`. A plugin cannot import the domain, so the proof lives
  * here, in a test file, which may. Nothing imports it at runtime. It sits beside the observability and payments halves; all

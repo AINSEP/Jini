@@ -1,5 +1,5 @@
 import { SECRET_SHAPE_PATTERNS } from './secret-shapes.js';
-import { PATTERNS, CATEGORY, CARD_CANDIDATE, API_KEY_HEADER, API_KEY_QUERY, SHORT_BEARER_RE, NON_BEARER_AUTH_RE, CUSTOM_AUTH_HEADER_RE, COOKIE_HEADER_RE, LONGER_COOKIE_HEADER_RE, PROVIDER_API_KEY_QUERY, URL_CREDENTIALS_RE, HTTP_URL_PATH_RE, URL_PATH_CREDENTIAL_RE, SIGNED_QUERY_RE, URL_SECRET_PARAM_RE, LABELED_URL_PARAM_NAME_RE, OPAQUE_TOKEN_RE, NON_SECRET_TOKEN_RE, EPOCH_TIME_RE, NO_AREA_CODE_RE, ENCODED_URL_CREDENTIALS_RE, CLOSED_STRING_RE, BARE_DELIMITER_RE, COMPLETE_HOST_RE, COMPLETE_AUTHORITY_RE, USER_AND_PORT_RE, PORT_RE, HOST_PREFIX_RE, HOST_WITH_PORT_RE, isMaskedValue, type SecretRedactionPattern, type SecretRedactionOptions } from './redaction-patterns.js';
+import { PATTERNS, CATEGORY, CARD_CANDIDATE, UUID_TOKEN, API_KEY_HEADER, API_KEY_QUERY, SHORT_BEARER_RE, NON_BEARER_AUTH_RE, CUSTOM_AUTH_HEADER_RE, COOKIE_HEADER_RE, LONGER_COOKIE_HEADER_RE, PROVIDER_API_KEY_QUERY, URL_CREDENTIALS_RE, HTTP_URL_PATH_RE, URL_PATH_CREDENTIAL_RE, SIGNED_QUERY_RE, URL_SECRET_PARAM_RE, LABELED_URL_PARAM_NAME_RE, OPAQUE_TOKEN_RE, NON_SECRET_TOKEN_RE, EPOCH_TIME_RE, NO_AREA_CODE_RE, ENCODED_URL_CREDENTIALS_RE, CLOSED_STRING_RE, BARE_DELIMITER_RE, COMPLETE_HOST_RE, COMPLETE_AUTHORITY_RE, USER_AND_PORT_RE, PORT_RE, HOST_PREFIX_RE, HOST_WITH_PORT_RE, isMaskedValue, type SecretRedactionPattern, type SecretRedactionOptions } from './redaction-patterns.js';
 import { secretNamePosition } from './redaction-label-names.js';
 import { collectMatches, trailingValue, type Span, type AddSpan, type SpanPass } from './redaction-spans.js';
 import { collectLabeledSecrets, collectEmptyQuotedAssignments } from './redaction-labels.js';
@@ -384,8 +384,10 @@ function isBinarySize({ digits }: { digits: string }): boolean {
 }
 
 function collectCardNumberMatches({ pass }: { pass: SpanPass }): void {
+  // Block UUID digits from joining a card candidate while preserving offsets and word boundaries.
+  const text = pass.text.replace(UUID_TOKEN, uuid => 'x'.repeat(uuid.length));
   collectMatches({
-    pass, regex: CARD_CANDIDATE,
+    pass: { ...pass, text }, regex: CARD_CANDIDATE,
     spanOf: (match, index) =>
       !isEpochTime({ match, index }) && isLuhnValid(match[0].replace(/\D/g, ''))
         ? { start: index, end: index + match[0].length, category: CATEGORY.creditCard } : undefined,

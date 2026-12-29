@@ -14,5 +14,7 @@ export function ProductUsage(context: Context & ReadHooked) {
     { label: 'Last seen', ...moment<ProductUsageRow>(row => row.lastSeenAt, locale) },
   ];
   return <RowList state={state} specs={specs} context={context} rowKey={row => row.name}
-    text={{ caption: 'Product events', empty: 'No product events in this time range.' }} />;
+    text={{ caption: 'Product events', empty: 'No product events in this time range.', recording: {
+      on: 'Local product usage recording is on.', off: 'Local product usage recording is off.',
+    } }} />;
 }

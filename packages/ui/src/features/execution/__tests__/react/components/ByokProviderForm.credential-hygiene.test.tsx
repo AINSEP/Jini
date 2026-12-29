@@ -174,7 +174,7 @@ describe('AgentCliEnvFields — autofill suppression is per-field', () => {
     { agentId: 'claude', envKey: 'ANTHROPIC_BASE_URL', label: 'Proxy base URL' },
   ];
   // `agentId`, not `selectedAgentId` — the latter is not a field of `LocalCliConfig` and the `as`
-  // cast that hid it failed `tsc`, which is what `build` runs. Pre-existing, fixed here rather than
+  // cast that hid it failed the type check, which is what `build` runs. Pre-existing, fixed here rather than
   // left red under an unrelated change. The value is immaterial: `AgentCliEnvFields` reads only
   // `envByAgentId`.
   const CONFIG: LocalCliConfig = { agentId: 'claude' };

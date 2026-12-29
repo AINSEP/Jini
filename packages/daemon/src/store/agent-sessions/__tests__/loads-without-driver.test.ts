@@ -1,13 +1,13 @@
 /** C2 neutral session-id import/declarations have no optional peers in an actual packed consumer. */
 import { rmSync,writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
-import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { copyPackage, fixture, packages, run } from './packed-fixture.js';
 
 let neutralDir: string;
 let hostDir: string;
+const compiler = join(packages, '../node_modules/tsrs/bin/tsrs');
 
 beforeAll(async () => {
   neutralDir = fixture({ prefix: 'c2-daemon-neutral-' });
@@ -34,7 +34,7 @@ it('neutral packed port works with no db/Kysely/drivers/React and keeps declarat
   expect(result.status).toBe(0);expect(result.stderr).toBe('');expect(JSON.parse(result.stdout)).toEqual(['one','two']);
   for(const peer of ['@jini-ai/db','kysely','better-sqlite3','pg','@electric-sql/pglite','react'])expect(run({dir,source:`await import(${JSON.stringify(peer)})`}).status).not.toBe(0);
   writeFileSync(join(dir,'consumer.ts'),`import {createInMemoryAgentSessionStore,type AgentSessionStore} from '@jini-ai/daemon/store/agent-sessions'; const store:AgentSessionStore=createInMemoryAgentSessionStore({});void store;`);
-  const req=createRequire(join(packages,'daemon/package.json'));const check=spawnSync(process.execPath,[req.resolve('typescript/bin/tsc'),'--noEmit','--strict','--module','NodeNext','--moduleResolution','NodeNext','--target','ES2022','consumer.ts'],{cwd:dir,encoding:'utf8'});
+  const check=spawnSync(process.execPath,[compiler,'--noEmit','--strict','--module','NodeNext','--moduleResolution','NodeNext','--target','ES2022','consumer.ts'],{cwd:dir,encoding:'utf8'});
   expect(check.stdout+check.stderr).toBe('');expect(check.status).toBe(0);
 },60_000);
 
@@ -46,6 +46,6 @@ import {createAgentSessionStoreForKernel} from '@jini-ai/daemon/store/agent-sess
 type HostDatabase={assistant_agent_sessions:{conversation_id:string;agent_id:string;session_id:string;updated_at:number};ai_chats:{id:string};assistant_conversation_tool_approvals:{conversation_id:string}};
 declare const kernel:KyselyKernel<HostDatabase>;
 void createAgentSessionStoreForKernel({clock:{nowMs:()=>0},kernel});`);
-  const req=createRequire(join(packages,'daemon/package.json'));const check=spawnSync(process.execPath,[req.resolve('typescript/bin/tsc'),'--noEmit','--strict','--skipLibCheck','--module','NodeNext','--moduleResolution','NodeNext','--target','ES2022','consumer.ts'],{cwd:dir,encoding:'utf8'});
+  const check=spawnSync(process.execPath,[compiler,'--noEmit','--strict','--skipLibCheck','--module','NodeNext','--moduleResolution','NodeNext','--target','ES2022','consumer.ts'],{cwd:dir,encoding:'utf8'});
   expect(check.stdout+check.stderr).toBe('');expect(check.status).toBe(0);
 },60_000);

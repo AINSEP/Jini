@@ -74,14 +74,14 @@ function stringFields<Key extends string>({ value, keys }: { value: Record<strin
  * @complexity O(1), fixed field checks; formatter bounds and redacts all displayed text.
  * @overallScore 98 — trusted server disclosure remains a boundary contract, tested with anonymous canaries.
  */
-function approvedFailure({ value, entry, redaction, format }: {
-  value: unknown; entry?: "page"; redaction: SecretRedactionOptions; format: typeof formatUserFacingError;
+function approvedFailure({ value, entry, defaults, format }: {
+  value: unknown; entry?: "page"; defaults: Parameters<typeof formatUserFacingError>[1]; format: typeof formatUserFacingError;
 }): UserFacingError | undefined {
   const candidate = record({ value });
   if (typeof candidate.message !== "string" || typeof candidate.action !== "string" || typeof candidate.step !== "string" || typeof candidate.cause !== "string") return undefined;
   const word = ({ text }: { text: string }, _options = {}) => (entry === "page" ? asPage({ text }) : text);
   return format({ message: word({ text: candidate.message }), action: word({ text: candidate.action }), step: word({ text: candidate.step }), cause: candidate.cause }, {
-    ...redaction, ...stringFields({ value: candidate, keys: ["errorId", "time", "appVersion", "jiniVersion"] }),
+    ...defaults, ...stringFields({ value: candidate, keys: ["errorId", "time", "appVersion", "jiniVersion"] }),
   });
 }
 
@@ -200,7 +200,8 @@ export function createAdminFailureReporter<Channel extends AdminFailureChannelPo
     const errorId = failureReference({ details, body, requestId: decoded.requestId });
     // Approved server explanations only for signed-in, non-auth requests.
     const authenticated = getAdminDraftIdentity() !== null && !path.startsWith("/auth/");
-    const approved = authenticated ? approvedFailure({ value: details.failure, redaction, format: formatUserFacingError, ...(entry ? { entry } : {}) }) : undefined;
+    // The server's own versions and time win; what it left out is filled from this admin at receipt.
+    const approved = authenticated ? approvedFailure({ value: details.failure, defaults: versions(), format: formatUserFacingError, ...(entry ? { entry } : {}) }) : undefined;
     const wording = requestWording({ method, path, entry });
     const { step, cause } = failureEvidence({ body, path: `${basePath}${path}`, method, status, step: wording.step, errorId, authenticated, vocabulary, describe: describeRequestFailure });
     const failure = approved ?? formatUserFacingError({ ...wording, step, cause }, { ...versions(), ...(errorId !== undefined ? { errorId } : {}) });

@@ -12,7 +12,7 @@ import { createNodeAgentPluginEffects } from '../agent-plugins.js';
 /** The platform functions a Node host injects. */
 const platform = { withFileLock, writeJsonFileAtomicAsync, readBootIdentity };
 
-// Compile-time (this file is in the package's tsc program): the binding restates the lifecycle's port
+// Compile-time (this file is in the package's tsrs program): the binding restates the lifecycle's port
 // types structurally; both directions fail the typecheck when either side drifts.
 type NativeEffectPorts = Pick<AgentPluginLifecyclePorts, 'filesystem' | 'fileLock' | 'atomicWriter' | 'clock' | 'ids' | 'process'>;
 export const effectsSatisfyLifecyclePorts = (effects: ReturnType<typeof createNodeAgentPluginEffects>): NativeEffectPorts => effects;

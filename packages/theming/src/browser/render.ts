@@ -4,7 +4,7 @@ import { appearanceBridgeCss, appearanceScope, type FallbackTheme } from '../the
 import { composeLook, setLookAttributes } from '../look.js';
 import type { Scheme } from '../manifest.js';
 import type { ThemeBackdrop } from '../images.js';
-import { composeThemeLayer, type LookOptions } from '../package.js';
+import { composeThemeLayer, effectiveTokens, resolveToken, type LookOptions } from '../package.js';
 import { assetSource, bundledAssets } from './assets.js';
 import type { Painted } from './first-paint.js';
 
@@ -80,11 +80,12 @@ export function createRenderer(document: Document, options: BrowserThemeOptions)
     const { base, custom } = activeTheme(state, options);
     const assets = readBundledAssets(base);
     const layers = composeLayers(base, custom?.css, state, options);
-    const { preblurred, ...currentAssets } = paintedPictures(custom, assets, remote, options.wallpapers?.[base.id]);
+    const wallpaper = options.wallpapers?.[base.id];
+    const { preblurred, ...currentAssets } = paintedPictures(custom, assets, remote, wallpaper);
     const frame = composeLook({
       sheets: [base.css, layers.frameTokens],
       layout: custom?.layout ?? base.manifest.layout,
-      backdrop: currentAssets.backdrop, preblurred,
+      backdrop: currentAssets.backdrop, preblurred: usablePreblurred(preblurred, base, layers.frameTokens, state, options),
     }, options);
 
     root.dataset.jiniTheme = custom?.id ?? base.id;
@@ -110,6 +111,20 @@ function paintedLook({ base, custom }: ReturnType<typeof activeTheme>, state: Ap
 }
 
 type ThemeAssets = ReturnType<typeof bundledAssets>;
+
+const panelFilters = ['--shell-blur', '--shell-saturate', '--shell-brightness'];
+
+function usablePreblurred(pictures: ThemeBackdrop | undefined, base: BuiltInTheme, layer: string, state: AppearanceState,
+  options: BrowserThemeOptions): ThemeBackdrop | undefined {
+  if (!pictures || !state.tokenOverrides?.[base.id]) return pictures;
+  // A pre-blurred copy already has the base theme's filters baked in. First paint can use either scheme.
+  const unchanged = (['light', 'dark'] as const).every(mode => {
+    const original = effectiveTokens([base.css], mode, options);
+    const current = effectiveTokens([base.css, layer], mode, options);
+    return panelFilters.every(name => resolveToken(original, name) === resolveToken(current, name));
+  });
+  return unchanged ? pictures : undefined;
+}
 
 const presentAttributes = (attributes: Record<string, string | null>): Record<string, string> =>
   Object.fromEntries(Object.entries(attributes).flatMap(([name, value]) => value === null ? [] : [[name, value]]));

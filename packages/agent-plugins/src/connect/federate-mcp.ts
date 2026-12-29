@@ -453,13 +453,14 @@ function isUneditedProvisioning(existing: AgentPluginMcpRecord): boolean {
   return !existing.enabled && isEmptyJsonList({ raw: existing.allowedToolNames }) && isEmptyJsonList({ raw: existing.writeAllowedToolNames });
 }
 
-/** A stored JSON tool list that is null, blank, `[]`, or unreadable (the store reads those as `[]`).
+/** A stored JSON tool list that is null, blank, `[]`, `[""]` (the store's "every tool switched off"),
+ * or unreadable (the store reads those as `[]`).
  *  Shared with `apply-connect-defaults.ts`. */
 export function isEmptyJsonList({ raw }: { raw: string | null }, _optional = {}): boolean {
   if (!raw) return true;
   try {
     const parsed: unknown = JSON.parse(raw);
-    return !Array.isArray(parsed) || parsed.length === 0;
+    return !Array.isArray(parsed) || parsed.every((name) => name === "");
   } catch {
     return true;
   }

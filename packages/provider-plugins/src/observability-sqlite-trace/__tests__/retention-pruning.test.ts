@@ -75,6 +75,34 @@ test('size pressure removes the oldest rows of a signal table too', async () => 
   expect(await count('errors')).toBe(1);
 });
 
+test('size pressure drops routine jobs before older crash incidents or failed jobs', async () => {
+  for (const statement of createSignalTable('job_runs')) await db.run(statement);
+  await db.run({ sql: `INSERT INTO job_runs (app, scenario, "commit", job_id, attempt, name, state, at) VALUES
+    ('test', 'pruning', 'one', 'old-failure', 1, 'build', 'failed', 55),
+    ('test', 'pruning', 'one', 'recent-success', 1, 'build', 'succeeded', 80)` });
+  await db.run({ sql: `INSERT INTO errors (app, scenario, "commit", error_id, operation, message, occurred_at)
+    VALUES ('test', 'pruning', 'one', 'crash', 'process.crash', 'Crashed', 60)` });
+  let measured = 0;
+  expect(await pruneCompletedTraces({ ...retention(), usedBytes: async () => measured++ === 0 ? 2_000_000 : 0 }))
+    .toEqual({ removed: 1, overBudget: false });
+  expect(await db.query({ sql: 'SELECT job_id FROM job_runs' })).toEqual([{ job_id: 'old-failure' }]);
+  expect(await db.query({ sql: 'SELECT error_id FROM errors' })).toEqual([{ error_id: 'crash' }]);
+
+  measured = 0;
+  expect(await pruneCompletedTraces({ ...retention(), usedBytes: async () => measured++ === 0 ? 2_000_000 : 0 }))
+    .toEqual({ removed: 1, overBudget: false });
+  expect(await count('job_runs')).toBe(0);
+  expect(await count('errors')).toBe(1);
+});
+
+test('a failed job can still expire by age', async () => {
+  for (const statement of createSignalTable('job_runs')) await db.run(statement);
+  await db.run({ sql: `INSERT INTO job_runs (app, scenario, "commit", job_id, attempt, name, state, at)
+    VALUES ('test', 'pruning', 'one', 'expired', 1, 'build', 'failed', 20)` });
+  expect(await pruneCompletedTraces(retention())).toEqual({ removed: 1, overBudget: false });
+  expect(await count('job_runs')).toBe(0);
+});
+
 test('saved warnings are held to the age limit and the size limit', async () => {
   for (const statement of createSignalTable('runaway_warnings')) await db.run(statement);
   await db.run({ sql: `INSERT INTO runaway_warnings (app, scenario, "commit", at, role, state, cause)

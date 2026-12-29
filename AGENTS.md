@@ -58,7 +58,7 @@ stays on architecture and correctness:
   network capture against the running playground. This is its main job.
 - **Mechanical code** — apply an already-decided pattern, wire a designed prop through,
   add test cases in an existing file's style, scaffold fixtures.
-- **Run and report**: `pnpm guard`, `pnpm lint:ox`, tsrs scoped to one package, and single test files; paste real output. Never tsc or builds locally: suites, builds and tsc run in cloud CI.
+- **Run and report**: `pnpm guard`, `pnpm lint:ox`, tsrs scoped to one package, and single test files; paste real output. Never tsc, whole-repo checks or builds locally: suites, builds and the whole-repo type check run in cloud CI.
 - **Chores** — start the playground services, probe health endpoints, grep logs, confirm a
   symbol at a cited line.
 
@@ -180,7 +180,9 @@ cd packages/<pkg> && pnpm exec tsrs -p tsconfig.json --noEmit   # tsrs: Rust typ
 
 ### NEVER run the regular TypeScript compiler on the Mac (owner rule, 2026-12-14)
 
-Locally, run no `tsc` in any form (`npx tsc`, `pnpm exec tsc`, `vue-tsc`), no `pnpm typecheck` / `pnpm -r typecheck`, no `pnpm -r build`, and no package `build` script (each one is `tsc -p tsconfig.json`). For type and lint checks, use **tsrs** and **oxlint**, scoped to one package. They are installed for exactly this. `tsc`, builds and package test suites run in **cloud CI**: push and read the result. A subagent's local `tsc` drove the owner's Mac to a load average of 86 on 8 cores. A user-level hook blocks these commands. Don't route around it, and put this rule in every subagent or Codex dispatch prompt. tsrs is a beta: it reports a few diagnostics tsc doesn't (TS7031 in tests, TS2304/TS2591 for Node globals), so CI's tsc stays the authority.
+This repo uses **tsrs**, not `tsc`, for type checks and builds, in CI and on a developer's machine. Locally, run no `tsc` in any form (`npx tsc`, `pnpm exec tsc`, `vue-tsc`), no `pnpm typecheck` / `pnpm -r typecheck`, no `pnpm -r build`, and no package `build` script. For type and lint checks, use **tsrs** and **oxlint**, scoped to one package. Whole-repo type checks, builds and package test suites run in **cloud CI**: push and read the result. A subagent's local `tsc` drove the owner's Mac to a load average of 86 on 8 cores. A user-level hook blocks these commands. Don't route around it, and put this rule in every subagent or Codex dispatch prompt.
+
+History of the report-only script that `pnpm typecheck` replaced. It runs tsrs (Rust TypeScript checker) over every workspace package that declares a `typecheck` script, using that package's own tsconfig.json. Runs alongside `pnpm typecheck` (tsc); replaces nothing. Why it only reported: tsrs 7.1.0-beta reports diagnostics tsc does not (e.g. TS7031 in test files, TS2304/TS2591 for node globals), so the default run is report-only. Pass --strict to fail on any diagnostic. Neither limit applies to 7.1.0-rc.4, so the checks now fail on any diagnostic.
 
 ## CI runs every check (hard rule)
 

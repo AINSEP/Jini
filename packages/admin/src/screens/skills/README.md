@@ -10,6 +10,8 @@ hooks live here too; the data hooks over the host's skills transport stay in the
 - `skill-failure.ts` — `skillFailure` takes the host's transport error class (`ApiError`, read only
   for a body `errorId`), its `describeApiError`, and its product `redactionOptions` as required
   fields. In the reference host they are bound once in `apps/admin/src/features/skills/skill-failure-host.ts`.
+  It also takes an optional `time` (when the error was caught). A host that wraps it as
+  `describeFailure` must forward that argument; `redactionOptions` carries the versions.
 - `skill-upload.ts` — returns `SkillInstallPayload` from `@jini-ai/core/contracts/site/skill-install`,
   the same type the host's install transport sends.
 - `skills-i18n.ts` (+ `skills-page-dictionary.ts`) — falls back to `ADMIN_COMMON_I18N`; nothing injected.

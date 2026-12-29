@@ -178,7 +178,14 @@ describe('ObservabilityPage', () => {
     const readErrorGroups = vi.fn(answer([group]));
     render(<ObservabilityPage data={{ readErrorGroups }} activeTab="errors/server" />);
     expect(await screen.findByText('Error: no origin')).toBeDefined();
-    expect(readErrorGroups).toHaveBeenCalledWith(expect.objectContaining({ excludeOrigins: ['page', 'window'] }));
+    expect(readErrorGroups).toHaveBeenCalledWith(expect.objectContaining({ excludeOrigins: ['page', 'window', 'browser'] }));
+  });
+
+  it('asks for errors recorded with a browser origin on the Browser tab', async () => {
+    const readErrorGroups = vi.fn(answer([]));
+    render(<ObservabilityPage data={{ readErrorGroups }} activeTab="errors/browser" />);
+    await screen.findByText('No browser errors in this time range.');
+    expect(readErrorGroups).toHaveBeenCalledWith(expect.objectContaining({ origins: ['page', 'window', 'browser'] }));
   });
 
   it('refuses an answer without the key it is read from', async () => {
@@ -362,6 +369,15 @@ describe('ObservabilityPage', () => {
     expect([...select.querySelectorAll('option')].map(option => option.textContent)).toEqual(['All versions', '2.0.0', '1.0.0']);
     fireEvent.change(select, { target: { value: '1.0.0' } });
     await waitFor(() => expect(readCrashes).toHaveBeenLastCalledWith(expect.objectContaining({ appVersion: '1.0.0' })));
+  });
+
+  it('lists retained releases from the distinct version reader without reading the launch list', async () => {
+    const readVersions = vi.fn(answer([{ appVersion: '2.0.0' }, { appVersion: '1.0.0' }]));
+    const readLaunches = vi.fn(async () => ({ launches: [], truncated: false }));
+    render(<ObservabilityPage data={{ readVersions, readLaunches, readCrashes: answer([]) }} activeTab="errors/crashes" />);
+    const select = await screen.findByRole('combobox', { name: 'Version' });
+    expect([...select.querySelectorAll('option')].map(option => option.textContent)).toEqual(['All versions', '2.0.0', '1.0.0']);
+    expect(readLaunches).not.toHaveBeenCalled();
   });
 
   it('moves columns into the opened row, lowest drop order first, until the table stops scrolling', async () => {

@@ -13,9 +13,11 @@ describe("HistoryTab", () => {
       publishHref="/fixture/publish?tab=export"
       agentHandle={agentHandle}
     />);
-    expect(html).toContain('<h2 class="deployment-empty-title">No deploys yet</h2>');
+    expect(html).toContain('<h2 class="deployment-empty-title">Publishing history</h2>');
     expect(html).not.toMatch(/<(?:table|tr|li)(?:\s|>)/);
     expect(html).toContain('data-agent-element="deployment-history-empty"');
+    expect(html).toContain('data-agent-label="Publishing history is unavailable."');
+    expect(html).toContain('<p class="deployment-empty-body">Publishing history is unavailable.</p>');
     expect(html).toContain('data-agent-element="deployment-history-publish-link"');
     expect(html).toContain('href="/fixture/publish?tab=export"');
     expect(html).toContain('<span class="deployment-empty-mark"><svg data-history-icon="fixture"></svg></span>');
@@ -28,7 +30,7 @@ it("history, success and a failed run use the bound layout roles", () => {
     const html = renderToStaticMarkup(<HistoryTab classes={classes} useAdminLocaleHook={() => 'en'} t={({ key }) => key} historyIcon="+" publishHref="/publish" agentHandle={agentHandle} />);
     for (const token of Object.values(classes)) expect(html).toContain(`class="${token}"`);
     expect(html).toContain('href="/publish"');
-    expect(html).toContain('No deploys yet');
+    expect(html).toContain('Publishing history is unavailable.');
   }
 });
 
@@ -41,6 +43,12 @@ describe("host-supplied history", () => {
     publishHref: "/publish",
     agentHandle,
   };
+
+  it("reports no deploys when the host has returned an empty history", () => {
+    const html = renderToStaticMarkup(<HistoryTab {...props} runs={[]} />);
+    expect(html).toContain('No deploys yet');
+    expect(html).not.toContain('Publishing history is unavailable.');
+  });
 
   it("shows newest first and only links runs with a URL", () => {
     const runs = [

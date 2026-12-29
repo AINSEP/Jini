@@ -120,7 +120,7 @@ function truncateTitle(title: string): string {
 
 function trimLatinTitle(input: string): string {
   // Tags are already gone, so a `#` still in front of a word belongs to a colour code.
-  const words = stripLeadingLatinFiller(input).match(/#?[\p{L}\p{N}]+(?:[._-][\p{L}\p{N}]+)*/gu) ?? [];
+  const words = stripLeadingLatinFiller(input).match(/#?[\p{L}\p{N}]+(?:[._-][\p{L}\p{N}]+)*(?:[:,](?=\s*[\p{L}\p{N}]))?/gu) ?? [];
   const title = words.join(' ');
   // Domain and filename tokens retain their original case, even at the start of a sentence.
   return words[0]?.includes('.') ? title : title.charAt(0).toUpperCase() + title.slice(1);
@@ -145,8 +145,9 @@ function trimCjkTitle(input: string): string {
 export function deriveConversationTitle({ prompt }: { prompt: string }, _optional: Record<string, never> = {}): string {
   const cleaned = cleanPrompt(prompt);
   if (!cleaned) return '';
+  // A period followed by whitespace or the end can close a sentence. Dots inside names and versions stay.
   // `split` always yields a first element, even for a string that starts with a separator.
-  const firstClause = cleaned.split(/[\n\r。！？!?]/)[0]!.trim();
+  const firstClause = cleaned.split(/[\n\r。！？!?]|\.(?=\s|$)/u, 1)[0]!.trim();
   if (!firstClause) return '';
   const title = CJK_PATTERN.test(firstClause) ? trimCjkTitle(firstClause) : trimLatinTitle(firstClause);
   // Truncated without an ellipsis: this is a working title, not prose, and a `…` would end up stored

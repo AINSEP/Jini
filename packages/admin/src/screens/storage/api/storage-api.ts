@@ -47,7 +47,7 @@ export interface StorageClient {
 
 /** The real `request` type, never a hand-written copy: `basePath` rides in `optional.options`. A narrower
  *  hand-written type once put it beside `init`, where `request` never reads it, and the cast that type needed
- *  hid that the page was calling `/api/admin/v1/report`. With the real type, tsc refuses that call. */
+ *  hid that the page was calling `/api/admin/v1/report`. With the real type, tsrs refuses that call. */
 type AdminRequest = AdminHttp<AdminHttpError, string, string>["request"];
 
 /**

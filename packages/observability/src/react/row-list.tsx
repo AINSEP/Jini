@@ -48,13 +48,15 @@ export interface ListText {
   readonly caption: string;
   /** When nothing happened in the time range. */
   readonly empty: string;
+  readonly recording?: { readonly on: string; readonly off: string };
 }
 
 /** One quiet line under a table: whether it was recorded, and whether all of it is here. */
-function statusOf({ recording, truncated }: { recording?: boolean | undefined; truncated: boolean }, translate: (key: string) => string): string {
+function statusOf({ recording, truncated, pageTimingHistoryOnly }: Omit<ObservabilityRows<unknown>, 'rows'>, translate: (key: string) => string, labels?: ListText['recording']): string {
   const notes = [
-    ...(recording === undefined ? [] : [translate(recording ? 'Recording is on.' : 'Recording is off.')]),
+    ...(recording === undefined ? [] : [translate(recording ? labels?.on ?? 'Recording is on.' : labels?.off ?? 'Recording is off.')]),
     ...(truncated ? [translate('There are more rows than are shown here.')] : []),
+    ...(pageTimingHistoryOnly ? [translate('Some page timing history has no recorded views and is excluded from the view count.')] : []),
   ];
   return notes.join(' ');
 }
@@ -68,6 +70,18 @@ function withCoverage<Row>(rows: readonly Row[], specs: readonly ColumnSpec<Row>
   if (!rows.some(isSampled)) return specs;
   return [...specs, { label: 'Coverage', underName: true,
     value: row => isSampled(row) ? translate('Based on the newest sample') : '' }];
+}
+
+/** The table's open handler, only when the host opens rows and each row has a key to find it by. */
+function openRowProps<Row>(
+  { rows, rowKeys }: { rows: readonly Row[]; rowKeys: readonly string[] | undefined },
+  { rowKey, onOpenRow }: { rowKey: ((row: Row) => string) | undefined; onOpenRow: ((row: Row) => void) | undefined },
+) {
+  if (onOpenRow === undefined || rowKey === undefined) return {};
+  return { onOpenRow: (index: number) => {
+    const row = rows.find(candidate => rowKey(candidate) === rowKeys![index]);
+    if (row !== undefined) onOpenRow(row);
+  } };
 }
 
 export function RowList<Row>({ state, specs, rowKey, text, context, onOpenRow }: {
@@ -85,7 +99,7 @@ export function RowList<Row>({ state, specs, rowKey, text, context, onOpenRow }:
   if (error !== undefined) return <Failure failure={error} retry={retry} translate={translate} />;
   if (value === undefined) return <p role="status" className="jini-obs-empty">{translate('Loading')}</p>;
   const view = tableView({ rows: value.rows, specs: withCoverage(value.rows, specs, translate), translate, truncated: value.truncated }, { sort, rowKey });
-  const status = statusOf(value, translate);
+  const status = statusOf(value, translate, text.recording);
   return (
     <div aria-busy={loading}>
       <Table
@@ -93,12 +107,9 @@ export function RowList<Row>({ state, specs, rowKey, text, context, onOpenRow }:
         data={view.data}
         columns={view.columns}
         {...(view.rowKeys === undefined ? {} : { rowKeys: view.rowKeys })}
-        {...(onOpenRow === undefined || rowKey === undefined ? {} : { onOpenRow: (index: number) => {
-          const row = value.rows.find(candidate => rowKey(candidate) === view.rowKeys![index]);
-          if (row !== undefined) onOpenRow(row);
-        } })}
+        {...openRowProps({ rows: value.rows, rowKeys: view.rowKeys }, { rowKey, onOpenRow })}
         mark={view.mark}
-        emptyText={translate(value.recording === false ? 'Nothing was recorded, because recording is off.' : text.empty)}
+        emptyText={translate(value.recording === false && text.recording === undefined ? 'Nothing was recorded, because recording is off.' : text.empty)}
         {...(context.locale === undefined ? {} : { locale: context.locale })}
         {...(sort === undefined ? {} : { sort })}
         onSort={column => setSort(current => nextSort(current, column, specs))}
