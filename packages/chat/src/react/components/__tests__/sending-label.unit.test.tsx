@@ -1,6 +1,6 @@
 import { act, fireEvent, screen } from '@testing-library/react';
 import { renderWithChatSurfaces } from '../../__tests__/fake-chat-surfaces.js';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ChatMessage } from '../../../core/index.js';
 import { ChatPane } from '../../features/chat-pane/components/ChatPane.js';
 import { I18nContext } from '../../hooks/context.js';
@@ -10,6 +10,8 @@ import { MessageRow } from '../MessageRow.js';
 
 const HOST_LABEL = 'Connecting to the assistant…';
 const assistant: ChatMessage = { id: 'assistant', role: 'assistant', content: '', runStatus: 'queued' };
+
+afterEach(() => vi.useRealTimers());
 
 // Spreading the future optional prop keeps today's suite executable: it must fail on rendered
 // behavior, rather than on a missing export or an excess-property TypeScript error.
@@ -56,6 +58,8 @@ describe.each(['row', 'list'] as const)('%s sendingLabel', kind => {
 });
 
 it('threads a changing host sendingLabel from the public ChatPane to its pending activity line', async () => {
+  // Acceptance is driven by the fixture. Keep the displayed elapsed time independent of render speed.
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-10-01T00:00:00.000Z') });
   const transport = createFakeChatTransport();
   let accept!: () => void;
   const acceptance = new Promise<void>(resolve => { accept = resolve; });

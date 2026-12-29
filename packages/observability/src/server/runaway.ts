@@ -1,10 +1,10 @@
 /** @file The runaway watch in the server part: what it counts, the freezes it is told of, its own
  * reading of the processor and memory once a minute, and of the storage sizes every 10. */
-import type {
-  ObservabilitySignal, RunawaySettings, RunawayWarningSink, StorageProbe,
+import {
+  createCpuShareReader, type ObservabilitySignal, type RunawaySettings, type RunawayWarningSink, type StorageProbe,
 } from '@jini-ai/core/contracts/observability-module';
 import { createRunawayWatch, type RunawayWatch } from '../runaway/watch.js';
-import { createCpuShareReader, type ProcessWatchHost } from './process-watch.js';
+import type { ProcessWatchHost } from './process-watch.js';
 import { createRunawayCounters, type RunawayCounters } from './runaway-counting.js';
 import { createStorageReading } from './storage-reading.js';
 

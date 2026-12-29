@@ -69,6 +69,10 @@ describe('source subpath and installation isolation', () => {
     write({ file: 'packages/sample/src/alpha/index.ts', content: "export * from '@jini-ai/bridge';" });
     const alpha = auditSubpathIsolation({ repoRoot: root }).closures.find(closure => closure.subpath === './alpha');
     expect(alpha?.files).toContain('packages/sample/src/beta/index.ts');
+    const includeEntry = (entry: { package: string; subpath: string }) => entry.package === '@jini-ai/sample' && entry.subpath === './alpha';
+    const scoped = auditSubpathIsolation({ repoRoot: root }, { includeEntry });
+    expect(scoped.closures).toEqual([alpha]);
+    expect(scoped.findings.filter(includeEntry)).toEqual(auditSubpathIsolation({ repoRoot: root }).findings.filter(includeEntry));
     expect(findings()).toContainEqual({
       rule: 'SI-domain', file: 'packages/bridge/src/index.ts',
       reason: './alpha (alpha) reaches src/beta/index.ts (beta) via @jini-ai/sample/beta',

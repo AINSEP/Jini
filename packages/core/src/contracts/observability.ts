@@ -378,6 +378,8 @@ export interface TimedTraceSpan {
  /** Null while the work is still running. */
  durationMs: number | null;
  failed: boolean;
+ /** A diagnostic explicitly recorded for a failed step. */
+ reason?: string;
  /** A request span's database work. Absent when it was not measured. */
  dbCalls?: number;
  dbTimeMs?: number;
@@ -493,6 +495,9 @@ export interface TraceClearResult {
 export const browserObservabilityBatchSize = 16;
 export const browserObservabilityBatchBytes = 64 * 1024;
 
+/** SQLite synchronous modes for the host's diagnostics store. */
+export type TraceSqliteSynchronous = 'off' | 'normal' | 'full' | 'extra';
+
 /** Host boundary for an optional local diagnostics store. */
 export interface LocalTraceOpenOptions {
  /** Opt in to local anonymous event counts. Remote analytics has its own consent. */
@@ -500,6 +505,8 @@ export interface LocalTraceOpenOptions {
  /** Opt in to provider-reported or host-estimated model costs in local trace reads. */
  recordAiCost?: boolean;
  path?: string;
+ /** SQLite commit durability. Defaults to 'normal' for the bundled driver. */
+ synchronous?: TraceSqliteSynchronous;
  /** `false` keeps every record: no age or size pruning. */
  retention?: { maxAgeMs?: number; maxBytes?: number } | false;
  /** Called for every storage failure, so a host's own failure reporter sees them. */

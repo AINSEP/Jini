@@ -31,6 +31,9 @@ afterEach(() => rmSync(root, { recursive: true, force: true }));
 describe('Q2 forwarders retired from scripts/injection-exceptions.json', () => {
   it('does not revive either retired forwarder exception or permit unreviewed exceptions', () => {
     expect(loadExceptions({ root: REPO_ROOT }).map(({ owner, target, specGlob, kind }) => ({ owner, target, specGlob, kind }))).toEqual([
+      { owner: 'agent-harness', target: 'agent-runtime', specGlob: '@jini-ai/agent-runtime', kind: 'manifest-dependencies' },
+      { owner: 'agent-harness', target: 'agent-runtime', specGlob: '@jini-ai/agent-runtime/harness-hooks', kind: 'import' },
+      { owner: 'agent-harness', target: 'platform', specGlob: '@jini-ai/platform', kind: 'manifest-dependencies' },
       { owner: 'canvas', target: 'ui', specGlob: '@jini-ai/ui', kind: 'manifest-peer' },
       { owner: 'canvas', target: 'ui', specGlob: '@jini-ai/ui/canvas-support', kind: undefined },
       { owner: 'daemon', target: 'http-kit', specGlob: '@jini-ai/http-kit', kind: 'manifest-dependencies' },

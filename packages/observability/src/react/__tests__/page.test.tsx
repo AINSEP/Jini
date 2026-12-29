@@ -178,7 +178,14 @@ describe('ObservabilityPage', () => {
     const readErrorGroups = vi.fn(answer([group]));
     render(<ObservabilityPage data={{ readErrorGroups }} activeTab="errors/server" />);
     expect(await screen.findByText('Error: no origin')).toBeDefined();
-    expect(readErrorGroups).toHaveBeenCalledWith(expect.objectContaining({ excludeOrigins: ['page', 'window'] }));
+    expect(readErrorGroups).toHaveBeenCalledWith(expect.objectContaining({ excludeOrigins: ['page', 'window', 'browser'] }));
+  });
+
+  it('asks for errors recorded with a browser origin on the Browser tab', async () => {
+    const readErrorGroups = vi.fn(answer([]));
+    render(<ObservabilityPage data={{ readErrorGroups }} activeTab="errors/browser" />);
+    await screen.findByText('No browser errors in this time range.');
+    expect(readErrorGroups).toHaveBeenCalledWith(expect.objectContaining({ origins: ['page', 'window', 'browser'] }));
   });
 
   it('refuses an answer without the key it is read from', async () => {

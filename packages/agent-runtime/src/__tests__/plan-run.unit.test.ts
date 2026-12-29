@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import { expect, it } from 'vitest';
 import { LOCAL_HOST_DEFAULT_PERMISSIONS, planRun, resolveNativeToolPolicy } from '../native-tool-policy.js';
 import { AGENT_DEFS } from '../registry.js';
@@ -50,11 +51,12 @@ it('keeps own-list and host-lock invariants across every definition and capabili
     const nativeCapabilities = Object.fromEntries(keys.map((key, index) => [key, Boolean(bits & (1 << index))]));
     const candidate = { ...policy, nativeCapabilities };
     const result = planRun({ def, policy: candidate });
-    if (result.verdict === 'RUN' && result.loadsOwn) expect(nativeCapabilities.userMcp).toBe(true);
+    const context = `${def.id} with capability mask ${bits}`;
+    if (result.verdict === 'RUN' && result.loadsOwn) assert.equal(nativeCapabilities.userMcp, true, context);
     if (result.verdict === 'ASK') {
-      expect(planRun({ def, policy: candidate, host: { locked: 'not_owner' } }).verdict).toBe('SETUP');
+      assert.equal(planRun({ def, policy: candidate, host: { locked: 'not_owner' } }).verdict, 'SETUP', context);
       if (!def.supportsNativeToolAccess) for (const key of keys) {
-        if (key !== 'userMcp' && !nativeCapabilities[key]) expect(result.keys).toContain(key);
+        if (key !== 'userMcp' && !nativeCapabilities[key]) assert.ok(result.keys.includes(key), `${context} must ask for ${key}`);
       }
     }
   }

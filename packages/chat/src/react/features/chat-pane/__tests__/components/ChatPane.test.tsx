@@ -1444,17 +1444,23 @@ describe('ChatPane accepted input recording', () => {
   }
 
   it('empties the composer on send and says "Sending…" until the run is accepted, then "Thinking…"', async () => {
-    const transport = createFakeChatTransport();
-    const start = deferStart(transport);
-    renderWithChatSurfaces(<ChatPane transport={transport} agents={agents} initialDraft="hello there" />);
-    await act(async () => { fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' }); });
-    expect(screen.getByRole('textbox')).toHaveValue('');
-    expect(screen.getByText('Sending…')).toBeInTheDocument();
-    expect(screen.queryByText(/Thinking/)).toBeNull();
-    await start.accept();
-    expect(screen.queryByText('Sending…')).toBeNull();
-    expect(screen.getByText('Thinking… 0 s')).toBeInTheDocument();
-    expect(screen.getByRole('textbox')).toHaveValue('');
+    // The fixture controls acceptance. Keep the initial elapsed label independent of render speed.
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-10-01T00:00:00.000Z') });
+    try {
+      const transport = createFakeChatTransport();
+      const start = deferStart(transport);
+      renderWithChatSurfaces(<ChatPane transport={transport} agents={agents} initialDraft="hello there" />);
+      await act(async () => { fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' }); });
+      expect(screen.getByRole('textbox')).toHaveValue('');
+      expect(screen.getByText('Sending…')).toBeInTheDocument();
+      expect(screen.queryByText(/Thinking/)).toBeNull();
+      await start.accept();
+      expect(screen.queryByText('Sending…')).toBeNull();
+      expect(screen.getByText('Thinking… 0 s')).toBeInTheDocument();
+      expect(screen.getByRole('textbox')).toHaveValue('');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('puts a refused send back into the empty composer', async () => {

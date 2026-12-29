@@ -14,9 +14,10 @@ import type { AgentPluginArchiveReaderPort } from "@jini-ai/core/contracts/site/
 const workspaceId = 'workspace-a';
 type Layout = ReturnType<typeof createAgentPluginLayout>;
 
-function archiveInput(layout: Layout, pluginId: string) {
+function archiveInput(layout: Layout, pluginId: string, extension?: { provides: string[] }) {
   const files = {
-    'plugin.json': JSON.stringify({ $schema: 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json', name: pluginId, version: '1.0.0' }),
+    'plugin.json': JSON.stringify({ $schema: 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json', name: pluginId, version: '1.0.0',
+      ...(extension && { extensions: { [ports.extensionNamespace]: extension } }) }),
     [`skills/${pluginId}/SKILL.md`]: `# ${pluginId}\nGuidance.`,
   };
   const archive = Buffer.from(JSON.stringify(files));
@@ -26,11 +27,11 @@ function archiveInput(layout: Layout, pluginId: string) {
   return { archive, archiveReader, expectedSha256: createHash('sha256').update(archive).digest('hex'), layout, workspaceId };
 }
 
-async function withCountedPlugins(pluginIds: readonly string[], run: (h: ReturnType<typeof harness>) => Promise<void>) {
+async function withCountedPlugins(pluginIds: readonly string[], run: (h: ReturnType<typeof harness>) => Promise<void>, { provider }: { provider?: string } = {}) {
   const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'plugin-reads-'));
   try {
     const h = harness(createAgentPluginLayout({ root: path.join(temp, 'plugins') }));
-    for (const pluginId of pluginIds) await h.api.installAgentPlugin(archiveInput(h.layout, pluginId));
+    for (const pluginId of pluginIds) await h.api.installAgentPlugin(archiveInput(h.layout, pluginId, pluginId === provider ? { provides: ['cap:test'] } : undefined));
     h.clear();
     await run(h);
   } finally { await forceRemove(temp); }
@@ -81,7 +82,7 @@ test('a toggle checks only the named plugin before the lock, and walks an unchan
     h.clear();
     await module.setAgentPluginEnabled(toggle('alpha', true));
     expect(h.manifests()).toEqual([]);
-  });
+  }, { provider: 'alpha' });
 });
 
 test('the installed index is shared, never keeps a failure, and follows a changed or removed package', async () => {

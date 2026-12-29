@@ -275,11 +275,16 @@ function completeCodexFileChange({ item, onEvent, state }: { item: CodexItem; on
 function completeCodexCommand(item: CodexItem, onEvent: StreamEventHandler, state: ParserState): boolean {
   emitCodexBashToolUse(item, onEvent, state);
   const content = stringifyContent({ value: item.aggregated_output ?? '' });
+  const exitCode = typeof item.exit_code === 'number' ? item.exit_code : undefined;
+  const isError = exitCode === undefined ? item.status === 'failed' : exitCode !== 0;
+  // The exit status is diagnostic evidence. The command's stdout remains captured output only.
+  const errorMessage = exitCode === undefined ? 'Codex reported a command failure' : `Command exited with status ${exitCode}`;
   onEvent({
     type: 'tool_result',
     toolUseId: item.id,
     content,
-    isError: typeof item.exit_code === 'number' ? item.exit_code !== 0 : item.status === 'failed',
+    isError,
+    ...(isError ? { errorMessage } : {}),
   });
   const connectorToolError = connectorToolSelectionErrorMessage(content);
   if (connectorToolError) emitCodexErrorOnce(connectorToolError, onEvent, state);

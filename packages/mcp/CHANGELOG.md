@@ -1,3 +1,7 @@
+## 0.7.64
+
+- A tool list with every tool switched off stays off on a host that stores it as a JSON column. It is now saved as `[""]`; rows saved as `[ ]` still read as none.
+
 ## 0.7.63
 
 - The Skills screen and the external tool server settings offer "Try again" after a failed read. The add-server form says when an ID cannot be used.

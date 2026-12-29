@@ -11,7 +11,8 @@ function csvValue(text: string): string | number {
   const value = Number(text);
   if (!Number.isFinite(value) || String(value) !== text) return text;
   if (Number.isInteger(value) && !Number.isSafeInteger(value)) return text;
-  const digits = text.replace(/e.*$/u, '').replace(/\D/gu, '').replace(/^0+/u, '');
+  const [significand = ''] = text.split('e', 1);
+  const digits = significand.replace(/\D/gu, '').replace(/^0+/u, '');
   return digits.length > 15 ? text : value;
 }
 

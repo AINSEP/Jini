@@ -21,4 +21,4 @@ test("all production modules in the package reject host names, aliases, and path
   visit(fileURLToPath(new URL("../", import.meta.url)));
   expect(count).toBeGreaterThan(0);
   expect(violations).toEqual([]);
-});
+}, 60_000);

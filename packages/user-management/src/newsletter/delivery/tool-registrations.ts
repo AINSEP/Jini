@@ -39,7 +39,7 @@ export interface NewsletterDeliveryToolDeps extends NewsletterToolDeps {
     prepare: (required: { ctx: ToolExecutionContext }, optional: ToolExecutionOptions) => Promise<TPrepared>;
     describe: (required: { ctx: ToolExecutionContext; prepared: TPrepared }) => HumanConfirmSpec | Promise<HumanConfirmSpec>;
     run: (required: { ctx: ToolExecutionContext; prepared: TPrepared; confirmer: HumanConfirmer; choice?: string }, optional: ToolExecutionOptions) => Promise<unknown>;
-  }, optional?: { ask?: (required: { prepared: TPrepared }) => boolean; declined?: (required: { reason: "declined" | "expired" | "abandoned"; prepared?: TPrepared }) => unknown }): ToolHandler;
+  }, optional?: { flag?: string; ask?: (required: { prepared: TPrepared }) => boolean; declined?: (required: { reason: "declined" | "expired" | "abandoned"; prepared?: TPrepared }) => unknown }): ToolHandler;
   ownerPrincipalId: Promise<string>;
   userRepo: Pick<UserRepoPort, "findByPrincipalId">;
 }
@@ -56,14 +56,14 @@ export const newsletterDeliveryAgentToolCatalog: AgentToolDefinition[] = [
   {
     name: "newsletter_send_test",
     inputExample: campaignExample,
-    purpose: "Send a test copy of a newsletter campaign to the site owner's stored email.",
-    description: `Sends a test copy of an existing newsletter campaign only to the site owner's stored email address, without a confirmation card.
+    purpose: "Send a test copy of a newsletter campaign to the site owner's stored email after human confirmation.",
+    description: `Sends a test copy of an existing newsletter campaign only to the site owner's stored email address, after a browser confirmation card showing that address.
 Use when: Previewing a newsletter issue in the site owner's own inbox before sending to subscribers.
 Don't use when: Launching a campaign to subscribers — use newsletter_send_campaign instead; scheduling a future send date — use newsletter_schedule_campaign instead; editing campaign text — use newsletter_update_campaign instead.
 Arguments: campaignId (required non-empty string) from newsletter_list_campaigns. Never accepts recipient email addresses or any other properties.
-Returns: { delivered: true, mailDeliveryAvailable: true } on provider acceptance (not guaranteed inbox delivery), { delivered: false, mailDeliveryAvailable: true, note } if the provider rejected the test, or { delivered: false, mailDeliveryAvailable: false, note } when mail delivery is disabled.
-Side effects: Sends one outbound test email to the site owner's stored address; does not email subscribers or change campaign status.
-Fails when: NEWSLETTER_FORBIDDEN, NEWSLETTER_CAMPAIGN_NOT_FOUND, NEWSLETTER_VALIDATION_FAILED, or ToolInputError for extra fields, missing campaignId, missing owner email, or unmet launch-gate preconditions (NewsletterLaunchGateBlockedError).
+Returns: { delivered: true, mailDeliveryAvailable: true } on provider acceptance (not guaranteed inbox delivery), { delivered: false, mailDeliveryAvailable: true, note } if the provider rejected the test, { delivered: false, mailDeliveryAvailable: false, note } when mail delivery is disabled, or { delivered: false, cancelled, reason?, note } if the card is declined, expires or the run ends.
+Side effects: Opens a human confirmation card; on confirmation, sends one outbound test email to the site owner's stored address. Sends nothing if declined or cancelled; does not email subscribers or change campaign status.
+Fails when: NEWSLETTER_FORBIDDEN, NEWSLETTER_CAMPAIGN_NOT_FOUND, NEWSLETTER_VALIDATION_FAILED, or ToolInputError for extra fields, missing campaignId, missing owner email, unmet launch-gate preconditions (NewsletterLaunchGateBlockedError), or unavailable confirmation channel.
 Keywords: test newsletter, preview email campaign, send proof to owner. Examples: "Send me a test copy of this newsletter first." "Email a preview of the draft campaign to my inbox."`,
     sideEffects: MUTATES_DURABLE_STATE, authorization: { permission: "admin.newsletter.campaign.send_test" },
     inputSchema: { type: "object", additionalProperties: false, required: ["campaignId"], properties: { campaignId: campaignIdSchema } },
@@ -231,6 +231,57 @@ function createNewsletterCampaignHandler(deps: NewsletterDeliveryToolDeps, surfa
     });
 }
 
+type PreparedTest = { refusal: NonNullable<ReturnType<typeof mailOffResult>> } | { campaignId: string; subject: string; to: string };
+
+async function requireTestSendPermission(deps: NewsletterDeliveryToolDeps, principalId: string): Promise<void> {
+  await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: deps.authorize }), workspaceId: deps.workspaceId, principalId, permission: "admin.newsletter.campaign.send_test" }, { entityType: "newsletter_campaign" });
+}
+
+/** Resolves what the card shows; nothing is sent here. */
+function createNewsletterTestPreparation(deps: NewsletterDeliveryToolDeps): Parameters<typeof deps.approvalToolHandler<PreparedTest>>[0]['prepare'] {
+  return async ({ ctx }) => {
+    const input = requireInputRecord({ input: ctx.input });
+    await requireTestSendPermission(deps, ctx.principal.id);
+    if (Object.keys(input).some((key) => key !== "campaignId")) throw new ToolInputError({ message: deps.deliveryCopy.ownerOnly });
+    const campaignId = requireString({ input: input, key: "campaignId" });
+    const mailOff = mailOffResult(deps);
+    if (mailOff) return { refusal: mailOff };
+    await deps.newsletterReady;
+    const owner = await deps.userRepo.findByPrincipalId({ workspaceId: deps.workspaceId, principalId: await deps.ownerPrincipalId });
+    if (!owner?.email?.trim()) throw new ToolInputError({ message: deps.deliveryCopy.ownerEmailMissing });
+    const campaign = await deps.newsletterCampaignRepo.findById({ workspaceId: deps.workspaceId, id: campaignId });
+    if (!campaign) throw new NewsletterCampaignNotFoundError(`campaign ${campaignId} was not found`);
+    return { campaignId, subject: campaign.subject, to: owner.email };
+  };
+}
+
+function describeNewsletterTest({ prepared }: { prepared: PreparedTest }): HumanConfirmSpec {
+  const spec = { toolId: "newsletter_send_test", errorCode: "NEWSLETTER", confirmLabel: "Send test email" };
+  if ("refusal" in prepared) return { ...spec, title: "Send a test newsletter email?", details: [] };
+  return { ...spec, title: `Send a test email to ${prepared.to}?`,
+    details: [{ label: "Subject", value: prepared.subject }, { label: "Campaign", value: prepared.campaignId }, { label: "To", value: prepared.to }] };
+}
+
+function createNewsletterTestRun(deps: NewsletterDeliveryToolDeps): Parameters<typeof deps.approvalToolHandler<PreparedTest>>[0]['run'] {
+  return async ({ ctx, prepared }) => {
+    if ("refusal" in prepared) return prepared.refusal;
+    // Authorization and mail configuration may change while the human reads the card.
+    await requireTestSendPermission(deps, ctx.principal.id);
+    const currentMailOff = mailOffResult(deps);
+    if (currentMailOff) return currentMailOff;
+    ctx.signal.throwIfAborted();
+    const { results } = await sendTestCampaign({ deps: toNewsletterSendPipelineDeps(deps), input: { workspaceId: deps.workspaceId, campaignId: prepared.campaignId, testAddresses: [prepared.to] } });
+    // Provider error text can carry an email or endpoint; the caller receives only a fixed recovery note.
+    if (results[0]?.outcome !== "sent") return { delivered: false, mailDeliveryAvailable: true, note: deps.deliveryCopy.testNotAccepted };
+    return { delivered: true, mailDeliveryAvailable: true };
+  };
+}
+
+function createNewsletterTestHandler(deps: NewsletterDeliveryToolDeps, surfaces: AssistantSurfaceDeps): ToolHandler {
+  return deps.approvalToolHandler<PreparedTest>({ surfaces, prepare: createNewsletterTestPreparation(deps), describe: describeNewsletterTest, run: createNewsletterTestRun(deps) },
+    { flag: "delivered", ask: ({ prepared }) => !("refusal" in prepared) });
+}
+
 /**
  * Builds handlers over existing services. Human consent is scoped to an unchanged campaign.
  * @param deps - Existing newsletter services and owner identity, bound at boot.
@@ -241,22 +292,7 @@ function createNewsletterCampaignHandler(deps: NewsletterDeliveryToolDeps, surfa
  */
 export function buildNewsletterDeliveryRegistrations(deps: NewsletterDeliveryToolDeps, surfaces: AssistantSurfaceDeps): ToolRegistration[] {
   const handlers: Record<string, ToolHandler> = {
-    newsletter_send_test: async (ctx) => {
-      const input = requireInputRecord({ input: ctx.input });
-      await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: deps.authorize }), workspaceId: deps.workspaceId, principalId: ctx.principal.id, permission: "admin.newsletter.campaign.send_test" }, { entityType: "newsletter_campaign" });
-      if (Object.keys(input).some((key) => key !== "campaignId")) throw new ToolInputError({ message: deps.deliveryCopy.ownerOnly });
-      const campaignId = requireString({ input: input, key: "campaignId" });
-      const mailOff = mailOffResult(deps);
-      if (mailOff) return mailOff;
-      await deps.newsletterReady;
-      const owner = await deps.userRepo.findByPrincipalId({ workspaceId: deps.workspaceId, principalId: await deps.ownerPrincipalId });
-      if (!owner?.email?.trim()) throw new ToolInputError({ message: deps.deliveryCopy.ownerEmailMissing });
-      ctx.signal.throwIfAborted();
-      const { results } = await sendTestCampaign({ deps: toNewsletterSendPipelineDeps(deps), input: { workspaceId: deps.workspaceId, campaignId, testAddresses: [owner.email] } });
-      // Provider error text can carry an email or endpoint; the caller receives only a fixed recovery note.
-      if (results[0]?.outcome !== "sent") return { delivered: false, mailDeliveryAvailable: true, note: deps.deliveryCopy.testNotAccepted };
-      return { delivered: true, mailDeliveryAvailable: true };
-    },
+    newsletter_send_test: createNewsletterTestHandler(deps, surfaces),
   };
   for (const toolId of ["newsletter_send_campaign", "newsletter_schedule_campaign", "newsletter_resume_campaign"]) {
     handlers[toolId] = createNewsletterCampaignHandler(deps, surfaces, toolId);

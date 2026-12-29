@@ -19,7 +19,7 @@
 import { forEachChild, parse, type Command, type Pipeline, type Redirection, type SyntaxNode } from 'unbash';
 import { SERVICE_RULES } from './native-delete-services.js';
 
-export type FoundDelete = 'delete' | 'unreadable';
+type FoundDelete = 'delete' | 'unreadable';
 
 const MAX_DEPTH = 8;
 

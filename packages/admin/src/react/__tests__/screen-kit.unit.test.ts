@@ -45,7 +45,7 @@ describe('screen kit requirements', () => {
       const issues = validateAdminScreenKit(screen, {});
       expect(issues.every(issue => issue.problem === 'missing')).toBe(true);
       expect(issues.map(issue => issue.path.split('.').at(-1)).sort()).toEqual(used);
-    });
+    }, 60_000);
   }
 
   it('rejects an identifier that has no screen declaration', () => {

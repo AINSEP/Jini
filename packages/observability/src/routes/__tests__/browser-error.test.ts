@@ -13,7 +13,7 @@ const id = 'ERR-1a2b-3c4d-5e6f-7a8b';
 async function sent(error: unknown, incidentId?: string) {
   const send = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 204 }));
   const browser = createBrowserObservabilityPort({ path: '/telemetry' }, { fetch: send });
-  browser.reportError({ error, context: { operation: 'save', ...(incidentId ? { incidentId } : {}) } });
+  browser.reportError({ error, context: { operation: 'save', attributes: { 'page.route': '/posts/:id' }, ...(incidentId ? { incidentId } : {}) } });
   await browser.flush();
   return JSON.parse(String(send.mock.calls[0]?.[1]?.body)) as unknown;
 }
@@ -30,6 +30,7 @@ it('rebuilds the name, code, causes and grouped errors, from another window too'
   const member = new TypeError('one of many');
   const error = Object.assign(new TypeError('save failed', { cause }), { code: 'E_SAVE', errors: [member] });
   const report = await reported(await sent(error));
+  expect(report.context).toMatchObject({ origin: 'page', attributes: { 'page.route': '/posts/:id' } });
   expect(report.error).toMatchObject({
     name: 'TypeError', code: 'E_SAVE', message: 'save failed',
     cause: { name: 'RangeError', code: 'E_RANGE', message: 'too far', stack: expect.stringContaining('too far') },

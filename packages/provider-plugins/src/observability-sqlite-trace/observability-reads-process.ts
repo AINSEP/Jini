@@ -67,13 +67,13 @@ const SAMPLE_VALUES = 'role, pid, rss, heap_used, external, array_buffers';
 
 type SampleTable = 'process_samples' | 'resource_samples';
 
-function hasMachineLoad(context: ReadContext, table: SampleTable): boolean {
+function sampleHasColumn(context: ReadContext, table: SampleTable, column: string): boolean {
   return context.tables.has(table) &&
-    context.query(`PRAGMA table_info(${table})`, []).some(field => field.name === 'machine_load_1');
+    context.query(`PRAGMA table_info(${table})`, []).some(field => field.name === column);
 }
 
-function machineLoadColumn(context: ReadContext, table: SampleTable): string {
-  return hasMachineLoad(context, table) ? 'machine_load_1' : 'NULL';
+function sampleColumn(context: ReadContext, table: SampleTable, column: 'machine_load_1' | 'cpu_cores'): string {
+  return sampleHasColumn(context, table, column) ? column : 'NULL';
 }
 
 /** The store's own memory sampler and the samples sent as signals, as one set. The sampler stores one
@@ -82,10 +82,10 @@ function samplesSql(context: ReadContext, query: ProcessQuery): Condition {
   const sampled = all(scoped(context, 'ts', query));
   const sent = all(scoped(context, 'at', query));
   const signals = context.tables.has('process_samples')
-    ? `UNION ALL SELECT at, ${SAMPLE_VALUES}, cpu_cores, ${machineLoadColumn(context, 'process_samples')} FROM process_samples WHERE ${sent.sql}` : '';
+    ? `UNION ALL SELECT at, ${SAMPLE_VALUES}, cpu_cores, ${sampleColumn(context, 'process_samples', 'machine_load_1')} FROM process_samples WHERE ${sent.sql}` : '';
   return {
     sql: `WITH samples(at, ${SAMPLE_VALUES}, cpu_cores, machine_load_1) AS (
-      SELECT DISTINCT ts, ${SAMPLE_VALUES}, NULL, ${machineLoadColumn(context, 'resource_samples')} FROM resource_samples WHERE ${sampled.sql} ${signals})`,
+      SELECT DISTINCT ts, ${SAMPLE_VALUES}, ${sampleColumn(context, 'resource_samples', 'cpu_cores')}, ${sampleColumn(context, 'resource_samples', 'machine_load_1')} FROM resource_samples WHERE ${sampled.sql} ${signals})`,
     params: [...sampled.params, ...(signals === '' ? [] : sent.params)],
   };
 }
@@ -239,15 +239,21 @@ function paintRow(row: SqliteTraceRow): PagePaintRow {
 }
 
 function recentMachineLoadSql(context: ReadContext): string {
-  if (!context.hasLaunches) return 'NULL';
   const tables = [['process_samples', 'at'], ['resource_samples', 'ts']] as const;
   // Launch id scopes the comparison to the same machine and process lifetime.
-  const reads = tables.filter(([table]) => hasMachineLoad(context, table)).map(([table, time]) => `
+  // A non-launch store can match an unassigned page with an unassigned sample from the same recording scope.
+  const reads = tables.filter(([table]) => sampleHasColumn(context, table, 'machine_load_1')).map(([table, time]) => `
     SELECT s.machine_load_1, s.${time} AS sampled_at FROM ${table} s
-    WHERE s.launch_id = p.launch_id AND s.app = p.app AND s.scenario = p.scenario
+    WHERE ${machineLoadScope(context, table)} AND s.app = p.app AND s.scenario = p.scenario
       AND s.${time} BETWEEN p.at - 60000 AND p.at AND s.machine_load_1 IS NOT NULL`);
   return reads.length === 0 ? 'NULL' :
     `(SELECT machine_load_1 FROM (${reads.join(' UNION ALL ')}) ORDER BY sampled_at DESC LIMIT 1)`;
+}
+
+function machineLoadScope(context: ReadContext, table: SampleTable): string {
+  return sampleHasColumn(context, table, 'launch_id')
+    ? 's.launch_id IS p.launch_id AND (p.launch_id IS NOT NULL OR s."commit" = p."commit")'
+    : 'p.launch_id IS NULL AND s."commit" = p."commit"';
 }
 
 function paintsNewestFirst(context: ReadContext, query: ObservabilityQuery, limit: number): PagePaintRow[] {

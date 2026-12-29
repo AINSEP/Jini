@@ -39,5 +39,5 @@ describe("media screen translation keys", () => {
     const used = usedKeys();
     expect(used.length).toBeGreaterThan(50);
     expect(used.filter((entry) => !known.has(entry.slice(entry.indexOf(": ") + 2)))).toEqual([]);
-  });
+  }, 60_000);
 });

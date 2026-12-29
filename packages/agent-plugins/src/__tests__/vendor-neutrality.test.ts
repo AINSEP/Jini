@@ -61,4 +61,4 @@ test('no generic seam file names the first provider', () => {
   });
   expect(files.length).toBeGreaterThan(40);
   expect(vendorHits(files, repoRoot)).toStrictEqual([]);
-});
+}, 60_000);

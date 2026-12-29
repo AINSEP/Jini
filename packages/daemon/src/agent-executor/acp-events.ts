@@ -14,7 +14,9 @@ import type { RunMessageRelay } from './message-relay.js';
 import type { TerminateChildTreeDeps, AgentCleanupFailureContext, ClassifyFailure,
   CreateAgentExecutorOptions, FailBeforeSpawn, McpBridgeDelivery } from './contracts.js';
 
-type LiveRpc = NonNullable<import('./live-chat/session.js').LiveTurn['rpc']>;
+import type { LiveTurn } from './live-chat/session.js';
+
+type LiveRpc = NonNullable<LiveTurn['rpc']>;
 
 interface WireAcpLifecycleContext extends TerminateChildTreeDeps {
   readonly live?: LiveRpc | undefined;
@@ -72,6 +74,7 @@ function acpRepairOptions({ ctx, state }: { ctx: WireAcpLifecycleContext; state:
     ...(ctx.shouldWarnUnsupportedModel ? { shouldWarnUnsupportedModel: ctx.shouldWarnUnsupportedModel } : {}),
     ...(ctx.shouldWarnMcpServer ? { shouldWarnMcpServer: ctx.shouldWarnMcpServer } : {}),
     ...(ctx.effort ? { effort: ctx.effort } : {}),
+    ...(ctx.live?.onPromptReady ? { onPromptReady: ctx.live.onPromptReady } : {}),
     beforeRelease: () => recordDescendants({ ctx, state }) };
 }
 

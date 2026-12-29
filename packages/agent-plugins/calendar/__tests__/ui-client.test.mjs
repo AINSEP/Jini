@@ -153,6 +153,58 @@ test('a host can drive the page, follow it and mark its controls', async (t) => 
   assert.equal(app.state().range.start, '2026-03-02T00:00:00.000Z');
 });
 
+test('assistant page commands settle after the requested drawing through the host bridge', async t => {
+  const { default: tool } = await import('../tools/control-page.mjs');
+  const events = [
+    item,
+    { ...item, id: 'task', title: 'Event from a source', sourceId: 'external', sourceLabel: 'External', readOnly: true },
+  ];
+  let delayEvents = false;
+  let resolveEvents;
+  const { app, action, find } = await mount(t, () => delayEvents
+    ? new Promise(resolve => { resolveEvents = resolve; }) : { events }, 'UTC', {
+    sources: [],
+    hostEvents: () => [{ id: 'task', title: 'Host task', start: item.start, details: 'From the host' }],
+  });
+  const port = { store: {}, controlPage: app.executePageCommand };
+  const call = input => tool.withWorkspace(port).invoke({ input });
+  const command = async (action, args) => assert.deepEqual(await call({ action, ...args }), { drawn: true });
+
+  delayEvents = true;
+  let drawn = false;
+  const change = call({ action: 'set_view', view: 'day' }).then(result => { drawn = true; return result; });
+  await setImmediate();
+  assert.equal(drawn, false);
+  resolveEvents({ events });
+  delayEvents = false;
+  assert.deepEqual(await change, { drawn: true });
+  assert.equal(app.state().view, 'day');
+  assert.equal(app.state().range.start, '2026-03-03T00:00:00.000Z');
+
+  await command('go_to_date', { date: '2026-03-04' });
+  assert.ok(find('[data-day="2026-03-04"]'));
+  await command('next');
+  assert.ok(find('[data-day="2026-03-05"]'));
+  await command('previous');
+  assert.ok(find('[data-day="2026-03-04"]'));
+  await command('today');
+  assert.ok(find('[data-day="2026-03-03"]'));
+  await command('select_event', { eventId: item.id });
+  assert.equal(find('aside h3').textContent, item.title);
+  await command('select_host_item', { hostId: 'task' });
+  assert.equal(find('aside h3').textContent, 'Host task');
+  await command('select_host_item', { hostId: 'task', sourceId: 'external' });
+  assert.equal(find('aside h3').textContent, 'Event from a source');
+  await command('set_source_visible', { sourceId: 'workspace', visible: false });
+  assert.equal(action('select'), null);
+  await command('set_source_visible', { sourceId: 'workspace', visible: true });
+  assert.ok(action('select'));
+
+  assert.deepEqual(await call({ action: 'select_host_item', hostId: 'absent' }), { error: 'PAGE_COMMAND_NOT_DRAWN' });
+  app.destroy();
+  assert.deepEqual(await call({ action: 'today' }), { error: 'PAGE_COMMAND_NOT_DRAWN' });
+});
+
 test('allows a workspace-only calendar to show and hide its own events', async t => {
   const { app, root } = await mount(t, undefined, 'UTC', { sources: [] });
   const toggle = root.querySelector('button[data-source="workspace"]');
@@ -181,6 +233,52 @@ test('sources are coloured, hidden on request and reported for saving', async (t
   assert.deepEqual(shown(), ['workspace']);
   await setImmediate();
   assert.deepEqual(changes, [['workspace'], [], ['jobs']]);
+});
+
+test('kind visibility filters host and workspace items independently of their source', async (t) => {
+  const changes = [];
+  const meeting = { ...item, id: 'meeting', title: 'Meeting' };
+  const focus = { ...item, id: 'focus', title: 'Focus', start: '2026-03-03T11:00:00Z', end: '2026-03-03T12:00:00Z' };
+  const { app, root } = await mount(t, () => ({ events: [meeting, focus] }), 'UTC', {
+    sources: [{ id: 'meetings', name: 'Imported' }],
+    kinds: [
+      { id: 'meetings', name: 'Meetings', color: 'teal' },
+      { id: 'focus', name: 'Focus time', color: 'purple' },
+    ],
+    hiddenKinds: ['meetings'],
+    classifyWorkspaceEvent: ({ id }) => id === 'meeting' ? 'meetings' : 'focus',
+    hostEvents: () => [
+      { id: 'host-meeting', title: 'Host meeting', start: '2026-03-03T13:00:00Z', source: 'meetings', kindId: 'meetings' },
+      { id: 'host-focus', title: 'Host focus', start: '2026-03-03T14:00:00Z', source: 'meetings' },
+    ],
+    onChange: (state) => changes.push(state.hiddenKinds),
+  });
+  const shown = () => [...root.querySelectorAll('.jini-calendar__event')].map((card) => card.title);
+  assert.deepEqual(shown(), ['Focus, 11:00', 'Host focus, 14:00']);
+  assert.equal(await app.select({ eventId: 'meeting' }), false);
+  assert.equal(await app.select({ hostId: 'host-meeting' }), false);
+  assert.equal(await app.setKindVisible('meetings', true), true);
+  assert.deepEqual(shown(), ['Meeting, 09:00', 'Focus, 11:00', 'Host meeting, 13:00', 'Host focus, 14:00']);
+  assert.equal(await app.select({ eventId: 'focus' }), true);
+  assert.equal(await app.setKindVisible('meetings', false), true);
+  assert.deepEqual(app.state().selection, { eventId: 'focus' });
+  assert.equal(await app.setSourceVisible('meetings', false), true);
+  assert.deepEqual(shown(), ['Focus, 11:00']);
+  assert.equal(await app.setKindVisible('meetings', true), true);
+  assert.deepEqual(shown(), ['Meeting, 09:00', 'Focus, 11:00']);
+  assert.equal(await app.select({ eventId: 'meeting' }), true);
+  assert.equal(await app.setKindVisible('meetings', false), true);
+  assert.equal(app.state().selection, undefined);
+  assert.equal(await app.setKindVisible('unknown', false), false);
+  assert.deepEqual(app.state().hiddenKinds, ['meetings']);
+  assert.deepEqual(changes.at(-1), ['meetings']);
+  assert.equal(await app.setKindVisible('focus', false), true);
+  assert.deepEqual(shown(), []);
+  assert.deepEqual(changes.at(-1), ['meetings', 'focus']);
+  const savedChangeCount = changes.length;
+  assert.equal(await app.setKindVisible('meetings', false), true);
+  assert.deepEqual(app.state().hiddenKinds, ['meetings', 'focus']);
+  assert.equal(changes.length, savedChangeCount);
 });
 
 test('drag cancellation leaves position unchanged and a drop updates by etag', async (t) => {

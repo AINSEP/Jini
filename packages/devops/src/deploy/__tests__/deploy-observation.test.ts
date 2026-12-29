@@ -138,7 +138,20 @@ it("uses active workflow choices on each deploy and keeps only bounded, normaliz
   ]);
   expect(history.mock.calls).toEqual([[{ workspaceId: 'space', entry: {
     kind: 'deploy', target: 'library', projectName: 'catalog', url: '', reachable: false, status: 'started',
-    publishedAt: '1970-01-01T00:00:00.000Z', triggeredBy: 'agent_tool',
+    publishedAt: '1970-01-01T00:00:00.000Z', triggeredBy: 'agent_tool', deploymentId: 'job-2',
+  } }]]);
+});
+
+it('records the normalized run id of a JavaScript adapter that returns a numeric id', async () => {
+  const output: unknown = { ...accepted, runId: 412 };
+  const f = wire({ deploy: async () => output as DeployOpsDeployResult });
+  const recordSuccess = vi.fn<NonNullable<DeployOpsRuntime['publishHistoryStore']>['recordSuccess']>();
+  f.deps.publishHistoryStore = { recordSuccess };
+
+  expect(await runDeploy({ deps: f.deps, input })).toEqual({ ...input, started: true, summary: 'Library accepted', runId: '412' });
+  expect(recordSuccess.mock.calls).toEqual([[{ workspaceId: 'space', entry: {
+    kind: 'deploy', target: 'library', projectName: 'catalog', url: '', reachable: false, status: 'started',
+    publishedAt: '1970-01-01T00:00:00.000Z', triggeredBy: 'agent_tool', deploymentId: '412',
   } }]]);
 });
 

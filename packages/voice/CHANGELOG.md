@@ -1,3 +1,7 @@
+## 0.7.64
+
+- A Space or Enter hold started just as the mic button becomes available is no longer cancelled right away.
+
 ## 0.7.58
 
 - Prefer a local speech playback voice that matches the browser language when no voice is selected.

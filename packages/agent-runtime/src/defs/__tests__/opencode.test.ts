@@ -3,10 +3,15 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { agentCapabilities } from '../../runtime-state.js';
 import { opencodeAgentDef } from '../opencode/index.js';
 import { DEFAULT_MODEL_OPTION } from '../shared.js';
+import { strategiesForDef } from '../../runtime-strategies.js';
 import { discoveryContext, offlineDiscoveryDeps } from './discovery-fakes.js';
 
 afterEach(() => {
   agentCapabilities.delete('opencode');
+});
+
+it('holds OpenCode native deletes on the live transport', () => {
+  expect(strategiesForDef({ def: opencodeAgentDef }).liveChatWire?.nativeDeleteApproval).toBe('live-only');
 });
 
 describe('opencodeAgentDef.buildArgs', () => {
