@@ -13,8 +13,9 @@ import { fixtureModelDiscovery } from './model-discovery-fixture.js';
 import { runtimeFixture, agentRuntimeFixture } from './runtime-fixture.js';
 import { readWaivedDeleteCard } from './unheld-deletes-fixture.js';
 
-async function launch({ agentId, userMcp, waived, chat, disableLiveTransport }: {
-  agentId: 'claude' | 'codex' | 'opencode'; userMcp?: boolean; waived: boolean; chat?: boolean; disableLiveTransport?: boolean;
+async function launch({ agentId, userMcp, waived, chat, disableLiveTransport, port }: {
+  agentId: 'claude' | 'codex' | 'opencode' | 'aider'; userMcp?: boolean; waived: boolean; chat?: boolean; disableLiveTransport?: boolean;
+  port?: boolean;
 }) {
   const eventLog = createInMemoryEventLog({});
   const lifecycle = createRunLifecycle({ eventLog });
@@ -38,8 +39,8 @@ async function launch({ agentId, userMcp, waived, chat, disableLiveTransport }: 
   {
     ...(waived ? { readAgentBehavior: readWaivedDeleteCard } : {}),
     ...(chat ? { personalToolApproval: { approve: async () => ({ approved: false, reason: 'Fixture denied' }) } } : {}),
-    ...(disableLiveTransport ? {
-      liveChats: { allow: false },
+    ...(disableLiveTransport ? { liveChats: { allow: false } } : {}),
+    ...(port || disableLiveTransport ? {
       nativeDeleteApproval: { requestApproval: async () => ({ approved: false, reason: 'Fixture denied' }) },
     } : {}),
   });
@@ -90,4 +91,35 @@ it('refuses a standalone fallback when the OpenCode chat cannot start its requir
   const result = await launch({ agentId: 'opencode', userMcp: true, waived: false, chat: true, disableLiveTransport: true });
   expect(result.outcome).toMatchObject({ message: expect.stringContaining('(DELETE_APPROVAL_UNAVAILABLE)') });
   expect(result.spawns).toBe(0);
+});
+
+describe('an agent with no way to ask before it deletes', () => {
+  it.each([
+    ['the host passes no approval port', false, 'this app passed no delete approval port'],
+    ['the host passes an approval port', true, 'this agent has no way to ask before it deletes'],
+  ])('is not started when %s', async (_name, port, cause) => {
+    const result = await launch({ agentId: 'aider', userMcp: true, waived: false, port });
+    expect(result.outcome).toMatchObject({ message: expect.stringContaining('(DELETE_APPROVAL_UNAVAILABLE)') });
+    expect(result.outcome).toMatchObject({ message: expect.stringContaining(cause) });
+    expect(result.spawns).toBe(0);
+  });
+
+  it.each([false, true])('runs when the user waived the card, and says that nothing asks (port: %s)', async port => {
+    const result = await launch({ agentId: 'aider', userMcp: true, waived: true, port });
+    expect(result.outcome).toBeUndefined();
+    expect(result.spawns).toBe(1);
+    expect(result.events).toContain('native_delete_approval_unsupported');
+  });
+
+  it('runs where no card is expected: no port and personal MCP servers off', async () => {
+    const result = await launch({ agentId: 'aider', userMcp: false, waived: false });
+    expect(result.outcome).toBeUndefined();
+    expect(result.spawns).toBe(1);
+  });
+
+  it('does not start a one-shot OpenCode run that nothing would ask for', async () => {
+    const result = await launch({ agentId: 'opencode', userMcp: true, waived: false });
+    expect(result.outcome).toMatchObject({ message: expect.stringContaining('(DELETE_APPROVAL_UNAVAILABLE)') });
+    expect(result.spawns).toBe(0);
+  });
 });

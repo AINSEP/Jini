@@ -45,3 +45,41 @@ it('reports an unavailable hook and refuses the standalone launch when staging f
   expect(warn).toHaveBeenCalledWith({ message: expect.stringContaining('NATIVE_DELETE_HOOK_UNAVAILABLE') });
   expect(hook.begin).not.toHaveBeenCalled();
 });
+
+function unready(input: Record<string, unknown> = {}) {
+  const run = fixture();
+  run.hook.isReady.mockReturnValue(false);
+  const emit = vi.fn(async (_event: unknown) => ({}));
+  Object.assign(run.scope.lifecycle, { emit });
+  Object.assign(run.staged.prepared.admitted.input, input);
+  const stdout = new EventEmitter();
+  const kill = vi.fn();
+  const child = Object.assign(new EventEmitter(), { stdout, kill }) as unknown as ChildProcess;
+  return { ...run, emit, stdout, kill, child };
+}
+
+it('stops the child and fails the run once when the hook never reported in', async () => {
+  const { scope, staged, child, stdout, kill, emit } = unready();
+  (await prepareNativeDeleteProcess({ scope, staged }))!.watch({ child, kind: 'ok' });
+  expect(kill).not.toHaveBeenCalled();
+  stdout.emit('data', 'first');
+  child.emit('exit');
+  expect(kill).toHaveBeenCalledExactlyOnceWith('SIGKILL');
+  expect(emit).toHaveBeenCalledExactlyOnceWith({ runId: 'one', input: { event: 'error', data: expect.objectContaining({
+    error: { code: 'DELETE_APPROVAL_UNAVAILABLE', message: expect.stringContaining('delete approval hook') },
+  }) } });
+});
+
+it.each([
+  ['delete without a card is allowed', { agentBehavior: { allowDeleteWithoutApproval: true } }],
+  ['delete without asking is on', { agentBehavior: { allowDeleteWithoutAsking: true } }],
+  ['the agent has neither a shell nor file writes', { nativeCapabilities: { shell: false, fileWrite: false } }],
+])('only logs a missing hook when %s', async (_name, input) => {
+  const { scope, staged, child, stdout, kill, emit, warn } = unready(input);
+  (await prepareNativeDeleteProcess({ scope, staged }))!.watch({ child, kind: 'ok' });
+  stdout.emit('data', 'first');
+  child.emit('exit');
+  expect(kill).not.toHaveBeenCalled();
+  expect(emit).not.toHaveBeenCalled();
+  expect(warn).toHaveBeenCalledExactlyOnceWith({ message: expect.stringContaining('NATIVE_DELETE_HOOK_UNAVAILABLE') });
+});

@@ -49,6 +49,11 @@ export function runDeletePort(port: ExecutorScope['options']['nativeDeleteApprov
   return { ...(validatePath ? { validatePath: validatePath.bind(port) } : {}), requestApproval: async () => ({ approved: true }) };
 }
 
+/** With both native file writes and the shell off, the agent has no way of its own to delete. */
+export function cannotDeleteNatively({ nativeCapabilities }: Pick<MutableRunInput, 'nativeCapabilities'>) {
+  return nativeCapabilities?.fileWrite === false && nativeCapabilities?.shell === false;
+}
+
 /** An unattended run never uses either setting that lets an interactive user go without a card. */
 export function waivesDeleteCard(input: DeleteSettings) {
   return input.approvals !== 'unattended'
