@@ -378,6 +378,8 @@ export interface TimedTraceSpan {
  /** Null while the work is still running. */
  durationMs: number | null;
  failed: boolean;
+ /** A diagnostic explicitly recorded for a failed step. */
+ reason?: string;
  /** A request span's database work. Absent when it was not measured. */
  dbCalls?: number;
  dbTimeMs?: number;
