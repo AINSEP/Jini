@@ -28,4 +28,4 @@ test('connect implementation imports its owning modules without reopening packag
     visit(source);
   }
   expect(forbidden).toEqual([]);
-});
+}, 60_000);

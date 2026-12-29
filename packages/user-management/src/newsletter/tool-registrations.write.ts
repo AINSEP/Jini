@@ -1,4 +1,4 @@
-import { recordFailureCopy, tryRecordFailureReference } from "@jini-ai/core/errors/reporter";
+import { recordFailureCopy } from "@jini-ai/core/errors/reporter";
 import { createConsoleLogger } from "@jini-ai/core/primitives";
 
 
@@ -305,8 +305,9 @@ async function pendingRecipient(deps: NewsletterToolDeps, subscriptionId: string
     if (!subscription || subscription.status !== "pending") return undefined;
     return (await deps.newsletterSubscriberDirectory.getContact({ workspaceId: deps.workspaceId, subscriberId: subscription.subscriberId }))?.email;
   } catch (error) {
-    // The send path repeats this lookup and records the failure.
-    tryRecordFailureReference({ error, operation: "newsletter.confirmation", step: "Prepare newsletter confirmation review" }, { reporter: deps.reporter });
+    // The card only loses its "To" line. Diagnostics stay free of addresses.
+    recordFailureCopy({ error, operation: "newsletter.confirmation", step: "Look up confirmation recipient",
+      message: "Could not look up the confirmation recipient." }, { reporter: deps.reporter });
     return undefined;
   }
 }

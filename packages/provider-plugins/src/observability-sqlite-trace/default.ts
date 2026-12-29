@@ -13,7 +13,7 @@ import type {
 } from '@jini-ai/core/contracts/observability-module';
 import { createConsoleLogger, errorMessageOf } from '@jini-ai/core/primitives';
 import { createSqliteAiTraceSink } from './ai-trace-sink.js';
-import { defaultTraceRetention, readSqliteTraceConfiguration, type SqliteTraceSettings } from './configuration.js';
+import { defaultTraceRetention, readSqliteTraceConfiguration, sqliteDurabilityOptions, type SqliteTraceSettings } from './configuration.js';
 import type { OpenSqliteTraceDatabase } from './contract.js';
 import type { TraceErrorText } from '@jini-ai/core/errors/group';
 import { fatalOf } from './fatal.js';
@@ -224,13 +224,14 @@ function openLocalTrace(
     const settings = readSqliteTraceConfiguration({ settings: {
       path: path ?? join(dataDir, 'traces', `${encodeURIComponent(appName)}.sqlite`),
       app: appName, scenario, commit, capture, recordDbQueries, errorText,
-      repeatedQueryThreshold: options.repeatedQueryThreshold,
+      repeatedQueryThreshold: options.repeatedQueryThreshold, synchronous: options.synchronous,
       ...(retention === false ? {} : { ...defaultTraceRetention, ...retention }),
     } });
     const store = createSqliteTraceStore({
       path: settings.path,
       capture: settings.capture,
       recordAiCost: options.recordAiCost,
+      ...sqliteDurabilityOptions(settings.synchronous),
       ...errorOptions(options, settings),
       tags: { app: settings.app, scenario: settings.scenario, commit: settings.commit },
       ...(retention === false ? {} : { retention: settings.retention ?? defaultTraceRetention }),
@@ -307,7 +308,7 @@ function emptyTimings(): Required<Omit<ObservabilityReader, 'readVersionComparis
   return {
     readAiRuns: none, readAiTotals: none, readErrorGroups: none, readErrorOccurrences: none, readCrashes: none, readResourceSamples: none,
     readResourceSeries: none, readProcessMemory: none, readFreezes: none, readWarnings: none, readJobs: none, readStartupSteps: none, readPagePaints: none,
-    readPagePaintTotals: none, readProductUsage: none,
+    readPagePaintTotals: none, readProductUsage: none, readVersions: none,
     readError: async () => ({ row: null, recording: false }),
     readJobTotals: async () => ({
       queued: 0, running: 0, stuck: null, oldestQueuedAt: null,

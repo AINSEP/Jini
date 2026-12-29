@@ -16,7 +16,8 @@ export const DEFAULT_APPROVAL_CARDS: ApprovalCardsSettings = Object.freeze(Objec
   APPROVAL_CARD_SWITCHES.map(({ key, defaultValue }) => [key, defaultValue]),
 ) as ApprovalCardsSettings);
 
-type Confirmation = "none" | "confirm" | "confirm-destructive";
+const DESTRUCTIVE = "confirm-destructive";
+type Confirmation = "none" | "confirm" | typeof DESTRUCTIVE;
 type Reason = ApprovalCardCategory | "unknown";
 type Card = {
   readonly confirmation: Exclude<Confirmation, "none">;
@@ -50,7 +51,7 @@ type Risk = Decision & {
 };
 
 const direct = { confirmation: "none", reason: null } as const;
-const removal = { confirmation: "confirm-destructive", reason: "deletion" } as const;
+const removal = { confirmation: DESTRUCTIVE, reason: "deletion" } as const;
 const card = (reason: Reason): Card => ({ confirmation: "confirm", reason });
 
 const words = (list: string): ReadonlySet<string> => new Set(list.split(" "));
@@ -216,7 +217,7 @@ function legacyNameDecision(parts: readonly string[], args: unknown, destructive
   const name = parts.join("_");
   // These report as `access`, and keep the delete switch's cover when they also delete.
   const access = (): Card => ({ ...card("access"),
-    alsoDeletes: storageDecision(name, parts, args, destructive)?.confirmation === "confirm-destructive" });
+    alsoDeletes: storageDecision(name, parts, args, destructive)?.confirmation === DESTRUCTIVE });
   // Protected instruction changes keep precedence over read-looking names.
   if (SYSTEM_PROMPT_ACTION.test(name)) return access();
   if (READ_ACTION.test(name.replace(ASSISTANT_PREFIX, "")) && !destructive && !parts.some(part => CONJUNCTION.has(part))) return direct;
@@ -246,7 +247,7 @@ function destroysStoredItems(parts: readonly string[]): boolean {
 function accessDecision(base: Decision | undefined): Card {
   // A revocation keeps the stronger warning and belongs to the access switch.
   // It reports as `access`, and the delete switch covers it when the access switch is off.
-  if (base?.confirmation === "confirm-destructive") return { ...base, reason: "access", alsoDeletes: true };
+  if (base?.confirmation === DESTRUCTIVE) return { ...base, reason: "access", alsoDeletes: true };
   return { ...card("access"), alsoDeletes: base !== undefined && base.confirmation !== "none" && base.alsoDeletes === true };
 }
 
@@ -254,11 +255,8 @@ function nameDecisions(parts: readonly string[], args: unknown, destructive: boo
   const base = legacyNameDecision(parts, args, destructive);
   const decisions: Decision[] = [];
   if (hasAction(parts, spendsAt) || (!freeMediaGeneration && hasAction(parts, paidMediaAt))) decisions.push(card("spending"));
-  if (hasAction(parts, accessAt)) {
-    decisions.push(accessDecision(base));
-  } else if (base && base.confirmation !== "none") {
-    decisions.push(base);
-  }
+  const action = hasAction(parts, accessAt) ? accessDecision(base) : base;
+  if (action && action.confirmation !== "none") decisions.push(action);
   if (sendsToOthers(parts, args)) decisions.push(card("outbound"));
   return decisions;
 }
@@ -358,7 +356,9 @@ function argumentActions(args: unknown): string[] {
   const walk = (value: unknown, key: string, depth: number): void => {
     if (typeof value === "string") {
       if (namesArgumentAction(key, value)) found.push(value);
-    } else if (value !== null && typeof value === "object" && depth <= MAX_DEPTH) {
+      return;
+    }
+    if (value !== null && typeof value === "object" && depth <= MAX_DEPTH) {
       // A list's entries keep the list's key: `{ actions: ["delete"] }`.
       for (const [childKey, child] of Object.entries(value)) walk(child, Array.isArray(value) ? key : childKey, depth + 1);
     }
@@ -387,7 +387,7 @@ function effectDecision(effect: Effect | undefined): Decision | undefined {
 }
 
 function strongestDecision(required: Decision, candidate: Decision): Decision {
-  if (candidate.confirmation === "confirm-destructive" || required.confirmation === "none") return candidate;
+  if (candidate.confirmation === DESTRUCTIVE || required.confirmation === "none") return candidate;
   // Report a specific action when a generic fallback also calls for the same card.
   if (required.reason === "unknown" && candidate.reason !== null) return candidate;
   return required;
@@ -444,11 +444,9 @@ function activeDecision(decisions: readonly Decision[], settings: ApprovalCardsS
     if (decision.reason === null) continue;
     const { confirmation, reason, alsoDeletes } = decision;
     // Unknown effects are outside the opt-in categories and always need a card.
-    if (reason === "unknown" || isOn(reason, settings)) {
-      answer = strongestDecision(answer, { confirmation, reason });
-    } else if (alsoDeletes && isOn("deletion", settings)) {
-      answer = strongestDecision(answer, removal);
-    }
+    const enabled = reason === "unknown" || isOn(reason, settings);
+    if (enabled) answer = strongestDecision(answer, { confirmation, reason });
+    if (!enabled && alsoDeletes && isOn("deletion", settings)) answer = strongestDecision(answer, removal);
   }
   return answer;
 }
@@ -524,7 +522,9 @@ function sqlStatements(args: unknown): string[] {
     const value = pending.pop();
     if (typeof value === "string") {
       statements.push(value);
-    } else if (value !== null && typeof value === "object" && !visited.has(value)) {
+      continue;
+    }
+    if (value !== null && typeof value === "object" && !visited.has(value)) {
       // Existing deletion checks inspect every SQL value, including deeply nested batches.
       visited.add(value);
       for (const child of nestedValues(value)) pending.push(child);

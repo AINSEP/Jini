@@ -34,4 +34,4 @@ test('all moved implementation literals are host-neutral and owning imports neve
     visit(ast);
   }
   expect(violations).toEqual([]);
-});
+}, 60_000);

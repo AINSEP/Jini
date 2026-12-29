@@ -1,3 +1,7 @@
+## 0.7.64
+
+- Decode CommonMark destination escapes before validating chat links. Derive conversation titles from the first sentence while preserving internal punctuation and dotted names.
+
 ## 0.7.63
 
 - Cancelling a page action that never finishes now frees the page queue, so later page actions such as navigation run instead of timing out.

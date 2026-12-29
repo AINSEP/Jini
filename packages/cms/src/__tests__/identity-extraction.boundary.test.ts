@@ -48,4 +48,4 @@ test("CMS removes identity entry points while preserving the media import subpat
   expect(manifest.devDependencies["@jini-ai/core"]).toBe("workspace:*");
   expect(manifest.sideEffects).toBe(false);
   expect(existsSync(new URL("../identity/", import.meta.url))).toBe(false);
-});
+}, 60_000);

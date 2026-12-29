@@ -51,6 +51,9 @@ export async function listInstalledPackageRoots(
     assertOwnedPath: createPersistentStateModule(ports).assertOwnedPath,
     assertContainedOnDisk: createPackagePathsModule(ports).assertContainedOnDisk,
   };
+  if (filter.pluginId !== undefined) {
+    return listNamedPluginRevisions({ ports, effects, workspaceRoot, localId: filter.pluginId, filter });
+  }
   let folders;
   try { folders = await effects.readdir(workspaceRoot, { withFileTypes: true }); }
   catch (error) {
@@ -59,15 +62,24 @@ export async function listInstalledPackageRoots(
   }
   const roots: InstalledPackageRoot[] = [];
   for (const folder of folders) {
-    if (!folder.isDirectory() || !isPluginFolderName(folder.name) || !isWanted(folder.name, filter)) continue;
+    if (!folder.isDirectory() || !isPluginFolderName(folder.name) || filter.include?.(folder.name) === false) continue;
     roots.push(...await listFolderRevisions({ effects, workspaceRoot, localId: folder.name, strict: filter.strict === true }));
   }
   return roots;
 }
 
-function isWanted(folderName: string, { pluginId, include }: InstalledRootsFilter): boolean {
-  if (pluginId !== undefined && folderName !== pluginId) return false;
-  return include?.(folderName) ?? true;
+async function listNamedPluginRevisions({ ports, effects, workspaceRoot, localId, filter }: {
+  ports: AgentPluginLifecyclePorts; effects: RevisionEffects; workspaceRoot: string; localId: string; filter: InstalledRootsFilter;
+}): Promise<readonly InstalledPackageRoot[]> {
+  if (!isPluginFolderName(localId) || filter.include?.(localId) === false) return [];
+  try {
+    // Match the full walk's directory-entry check without enumerating unrelated folders.
+    if (!(await ports.filesystem.lstat(path.join(workspaceRoot, localId))).isDirectory()) return [];
+  } catch (error) {
+    if (isEnoent(error)) return [];
+    throw error;
+  }
+  return listFolderRevisions({ effects, workspaceRoot, localId, strict: filter.strict === true });
 }
 
 interface RevisionEffects {

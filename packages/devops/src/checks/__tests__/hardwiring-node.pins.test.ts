@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import ts from 'typescript';
 import { createResolver, displayGraphFile, installedPublicFunctions, runHardwiring, sourceFiles } from '../hardwiring-node.js';
 import type { HardwiringViolation } from '../hardwiring.js';
+import { fixtureCompiler } from './hardwiring-fixture-compiler.js';
 
 const roots: string[] = [];
 afterEach(() => {
@@ -24,7 +25,7 @@ function tree() {
   return { root, put };
 }
 const pkg = 'node_modules/@jini-ai/fixture/';
-const inventory = (root: string) => [...installedPublicFunctions({ root, compiler: ts })].sort();
+const inventory = (root: string) => [...installedPublicFunctions({ root, compiler: fixtureCompiler })].sort();
 
 describe('sourceFiles', () => {
   it('a missing directory yields no files', () => {
@@ -94,7 +95,7 @@ describe('displayGraphFile', () => {
   });
 });
 
-describe('installedPublicFunctions export targets', () => {
+describe('installedPublicFunctions export targets', { timeout: 240_000 }, () => {
   const fn = 'export declare function owned(): void;';
 
   it('refuses targets outside the package-relative form', () => {

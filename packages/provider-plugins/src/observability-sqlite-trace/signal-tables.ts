@@ -108,22 +108,26 @@ export async function tableNames(db: SqliteTraceDatabase): Promise<ReadonlySet<s
   return new Set(rows.map(row => String(row.name)));
 }
 
-const LOAD_TABLES = ['resource_samples', 'process_samples'] as const;
+const SAMPLE_FIELDS = {
+  resource_samples: ['machine_load_1', 'cpu_cores'],
+  process_samples: ['machine_load_1'],
+} as const;
 
-async function tablesMissingMachineLoad(db: SqliteTraceDatabase): Promise<readonly string[]> {
-  const results = await Promise.all(LOAD_TABLES.map(async table => {
+async function missingSampleFields(db: SqliteTraceDatabase): Promise<readonly [string, string][]> {
+  const missing = await Promise.all(Object.entries(SAMPLE_FIELDS).map(async ([table, required]) => {
     const fields = await db.query({ sql: `PRAGMA table_info(${table})` });
-    return fields.length > 0 && !fields.some(field => field.name === 'machine_load_1');
+    return fields.length === 0 ? [] : required.filter(name => !fields.some(field => field.name === name))
+      .map((name): [string, string] => [table, name]);
   }));
-  return LOAD_TABLES.filter((_table, index) => results[index]);
+  return missing.flat();
 }
 
 /** Upgrade existing tables without creating the optional signal table ahead of a sample. */
-export async function ensureMachineLoadColumns(db: SqliteTraceDatabase): Promise<void> {
-  if ((await tablesMissingMachineLoad(db)).length === 0) return;
+export async function ensureSampleColumns(db: SqliteTraceDatabase): Promise<void> {
+  if ((await missingSampleFields(db)).length === 0) return;
   await db.transaction({ work: async () => {
-    for (const table of await tablesMissingMachineLoad(db)) {
-      await db.exec({ sql: `ALTER TABLE ${table} ADD COLUMN machine_load_1 REAL` });
+    for (const [table, column] of await missingSampleFields(db)) {
+      await db.exec({ sql: `ALTER TABLE ${table} ADD COLUMN ${column} REAL` });
     }
   } });
 }

@@ -3,6 +3,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { ObservabilitySignal } from '@jini-ai/core/contracts/observability-module';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { createAiTraceRecorder } from '@jini-ai/core/contracts/ai-trace';
+import { createSqliteAiTraceSink } from '../ai-trace-sink.js';
 import { openAppTrace } from '../default.js';
 import { createTraceObservabilityReader } from '../observability-reader.js';
 import { createSqliteTraceStore } from '../store.js';
@@ -140,6 +142,20 @@ describe('observability records', () => {
     expect((await reader.readPagePaints({ since: 0 })).rows.map(({ page, machineLoad1 }) => [page, machineLoad1]))
       .toEqual([['/after', undefined], ['/during', 3.25], ['/before', undefined]]);
     expect(failures).toEqual([]);
+  });
+
+  it('shows recent machine load for a trace whose host does not record launches', async () => {
+    const { store, reader } = open();
+    store.recordResourceSample({ ts: 1_000, role: 'daemon', pid: 1, rss: 100, machineLoad1: 1.25 });
+    store.signals.record({ kind: 'page_paint', at: 2_000, page: '/reports', firstContentMs: 20, largestContentMs: null });
+    expect((await reader.readPagePaints({ since: 0 })).rows).toMatchObject([{ page: '/reports', machineLoad1: 1.25 }]);
+  });
+
+  it('keeps processor usage reported by the run sampler', async () => {
+    const { store, reader } = open();
+    store.recordResourceSample({ ts: 1_000, role: 'daemon', pid: 1, rss: 100, cpuCores: 0.5 });
+    expect((await reader.readResourceSamples({ since: 0 })).rows).toMatchObject([{ pid: 1, cpuCores: 0.5 }]);
+    expect((await reader.readResourceSeries({ since: 0, bucketMs: 1_000 })).rows).toMatchObject([{ cpuSamples: 1, cpuCoresAverage: 0.5 }]);
   });
 
   it('reads back each signal and clears every table', async () => {
@@ -298,7 +314,7 @@ describe('observability records', () => {
 
   it('groups errors and leaves unrecorded run figures null', async () => {
     const { store, reader } = open();
-    store.recordError({ errorId: 'e1', operation: 'save', message: 'failed', occurredAt: 1_000 });
+    store.recordError({ errorId: 'e1', operation: 'save', message: 'failed again', occurredAt: 1_000 });
     store.recordError({ errorId: 'e2', operation: 'save', message: 'failed again', occurredAt: 2_000 });
     expect((await reader.readErrorGroups({ since: 0 })).rows).toMatchObject([
       { count: 2, message: 'failed again', firstSeenAt: 1_000, lastSeenAt: 2_000, origin: null, location: null },
@@ -352,7 +368,7 @@ describe('observability records', () => {
     const { store, reader } = open();
     store.recordError({ errorId: 'e1', operation: 'save', message: 'first', stack: 'Error: first', occurredAt: 1_000 });
     store.recordError({ errorId: 'e2', operation: 'load', message: 'other', occurredAt: 2_000 });
-    store.recordError({ errorId: 'e3', operation: 'save', message: 'second', occurredAt: 3_000 });
+    store.recordError({ errorId: 'e3', operation: 'save', message: 'first', occurredAt: 3_000 });
     const groups = (await reader.readErrorGroups({ since: 0 })).rows;
     const groupId = groups.find(group => group.count === 2)!.groupId;
     expect((await reader.readErrorOccurrences({ since: 0, groupId })).rows).toMatchObject([
@@ -381,6 +397,44 @@ describe('observability records', () => {
     expect((await reader.readJobs({ since: 0 })).rows).toMatchObject([{ jobId: 'j1' }]);
     expect(failures).toEqual([]);
   });
+});
+
+it('projects model turns and named tools into a trace in start order with startup stages', async () => {
+  const { store, reader } = open();
+  const traceId = 'run-steps';
+  store.recordSpan({ spanId: 'prepare', parentSpanId: null, traceId, kind: 'startup', name: 'agent.prepare', startedAt: 100 });
+  store.finishSpan({ spanId: 'prepare', endedAt: 110, outcome: 'ok', failed: false });
+  store.recordAiTrace({ event: { kind: 'model_turn', traceId, turnId: 'turn-1', index: 0, startedAt: 120, endedAt: 180,
+    model: 'test-model', input: null, output: null, reasoning: null, usage: null, costUsd: null, costSource: null,
+    ttftMs: null, stopReason: null, error: null } });
+  store.recordAiTrace({ event: { kind: 'tool_call', traceId, toolCallId: 'call-1', turnId: 'turn-1', name: 'inspect_status',
+    input: null, output: null, isError: true, errorClass: 'execution', errorText: 'Service did not respond', startedAt: 140, endedAt: 150 } });
+
+  const result = await reader.readTraceSpans({ traceId });
+  expect(result.spans).toMatchObject([
+    { kind: 'startup', name: 'agent.prepare', durationMs: 10 },
+    { kind: 'turn', name: 'test-model', durationMs: 60 },
+    { kind: 'tool_call', name: 'inspect_status', reason: 'Service did not respond', durationMs: 10, failed: true },
+  ]);
+  expect(result.spans[2]?.parentSpanId).toBe(result.spans[1]?.spanId);
+  expect(await reader.readTraceSpans({ traceId, limit: 2 })).toEqual({ spans: result.spans.slice(0, 2), truncated: true });
+});
+
+it('reports total prompt input consistently for usage that credits cache separately or inside input', async () => {
+  const { store, reader } = open();
+  for (const [agentId, inputTokens] of [['claude', 13], ['codex', 29], ['opencode', 13]] as const) {
+    store.recordAiTrace({ event: { kind: 'run_started', traceId: agentId, runId: agentId, at: 100,
+      agentId, provider: agentId, model: 'test-model', sessionId: null, input: null, tags: [] } });
+    store.recordAiTrace({ event: { kind: 'model_turn', traceId: agentId, turnId: 'turn-1', index: 0, startedAt: 120, endedAt: 180,
+      model: 'test-model', input: null, output: null, reasoning: null, costUsd: null, costSource: null,
+      usage: { inputTokens, outputTokens: 4, cacheReadTokens: 11, cacheWriteTokens: 5, reasoningTokens: null },
+      ttftMs: null, stopReason: null, error: null } });
+    store.recordAiTrace({ event: { kind: 'run_finished', traceId: agentId, at: 180, outcome: 'succeeded', error: null,
+      totals: { turns: 1, toolCalls: 0, toolErrors: 0, inputTokens, outputTokens: 4, costUsd: null } } });
+    const query = { since: 0, agentId };
+    expect((await reader.readAiRuns(query)).rows).toMatchObject([{ usage: { inputTokens: 29, cacheReadTokens: 11, cacheWriteTokens: 5 } }]);
+    expect((await reader.readAiTotals(query)).rows).toMatchObject([{ usage: { inputTokens: 29, cacheReadTokens: 11, cacheWriteTokens: 5 } }]);
+  }
 });
 
 describe('first activity and first text', () => {
@@ -569,6 +623,84 @@ it('merges legacy and current occurrences with the same public error group', asy
     .toMatchObject([{ errorId: 'current' }, { errorId: 'legacy' }]);
 });
 
+it('routes retained window errors without origin to Browser errors', async () => {
+  const { store, reader } = open();
+  store.recordError({ errorId: 'page', operation: 'window.error', message: 'Chart failed', occurredAt: 100 });
+  store.recordError({ errorId: 'window', operation: 'window.unhandled_rejection', message: 'Page action failed', occurredAt: 120 });
+  store.recordError({ errorId: 'explicit', operation: 'window.error', message: 'Server fixture failed', origin: 'server', occurredAt: 140 });
+  store.recordError({ errorId: 'server', operation: 'save', message: 'Write failed', occurredAt: 160 });
+  const origins = ['page', 'window', 'browser'];
+  expect((await reader.readErrorGroups({ since: 0, origins })).rows).toMatchObject([
+    { origin: 'window', message: 'Page action failed' }, { origin: 'window', message: 'Chart failed' },
+  ]);
+  expect((await reader.readErrorGroups({ since: 0, excludeOrigins: origins })).rows).toMatchObject([
+    { origin: null, message: 'Write failed' }, { origin: 'server', message: 'Server fixture failed' },
+  ]);
+});
+
+it('splits different messages in one operation even when past reports already shared a group', async () => {
+  const { store, reader } = open();
+  const report = (id: string, message: string, at: number) => store.recordError({
+    errorId: id, operation: 'save', message, thrown: Object.assign(new Error(message), { stack: undefined }),
+    occurredAt: at, origin: 'server',
+  });
+  report('full', 'disk full', 100);
+  report('locked', 'file locked', 200);
+  report('full-again', 'disk full', 300);
+  const groups = (await reader.readErrorGroups({ since: 0 })).rows;
+  expect(groups).toMatchObject([{ message: 'disk full', count: 2 }, { message: 'file locked', count: 1 }]);
+  expect(groups[0]?.groupId).not.toBe(groups[1]?.groupId);
+  expect((await reader.readErrorOccurrences({ since: 0, groupId: groups[0]!.groupId })).rows).toMatchObject([
+    { errorId: 'full-again' }, { errorId: 'full' },
+  ]);
+  expect((await reader.readErrorOccurrences({ since: 0, groupId: groups[1]!.groupId })).rows).toMatchObject([{ errorId: 'locked' }]);
+});
+
+it.each([false, true])('keeps one named tool incident when the trace arrives first: %s', async traceFirst => {
+  const { store, reader } = open();
+  const id = 'ERR-111A-222B-333C-444D';
+  const reason = 'Disk full';
+  const stack = `Error: ${reason}\n    at write (https://example.test/writer.js:1:2)`;
+  const recordIncident = () => store.recordError({
+    errorId: id, operation: 'tool.call', message: reason, stack, occurredAt: 100,
+    thrown: Object.assign(new Error(reason), { stack }), attributes: { 'tool.id': 'save_file' },
+  });
+  const recordTool = () => {
+    const recorder = createAiTraceRecorder({ runId: 'run', agentId: 'agent', sink: createSqliteAiTraceSink({ store }) }, { now: () => 200 });
+    recorder.start({});
+    recorder.observe({ type: 'tool_use', id: 'call', name: 'save_file' });
+    const receipt = traceFirst
+      ? `The tool could not finish. Share the error reference with support. (error ${id})`
+      : `Error ${id}: ${reason}`;
+    recorder.observe({ type: 'tool_result', toolUseId: 'call', isError: true, content: receipt });
+    recorder.finish({ outcome: 'succeeded' });
+  };
+  if (traceFirst) { recordTool(); recordIncident(); }
+  else { recordIncident(); recordTool(); }
+  const groups = (await reader.readErrorGroups({ since: 0 })).rows;
+  expect(groups).toMatchObject([{ message: 'save_file: Disk full', count: 1 }]);
+  expect((await reader.readErrorOccurrences({ since: 0, groupId: groups[0]!.groupId })).rows)
+    .toMatchObject([{ errorId: id, message: reason, stack }]);
+});
+
+it('groups repeated tool failures by reason without dropping incident references from the occurrences', async () => {
+  const { store, reader } = open();
+  const save = (id: string, tool: string, at: number) => store.recordError({
+    errorId: id, operation: 'tool.call', message: `Error ${id}: Disk full`,
+    occurredAt: at, attributes: { 'tool.id': tool },
+  });
+  save('ERR-111A-222B-333C-444D', 'save_file', 100);
+  save('ERR-555A-666B-777C-888D', 'save_file', 200);
+  save('ERR-111F-222E-333D-444C', 'copy_file', 300);
+  const groups = (await reader.readErrorGroups({ since: 0 })).rows;
+  expect(groups).toMatchObject([
+    { message: 'copy_file: Disk full', count: 1 }, { message: 'save_file: Disk full', count: 2 },
+  ]);
+  expect((await reader.readErrorOccurrences({ since: 0, groupId: groups[1]!.groupId })).rows).toMatchObject([
+    { message: 'Error ERR-555A-666B-777C-888D: Disk full' }, { message: 'Error ERR-111A-222B-333C-444D: Disk full' },
+  ]);
+});
+
 function release(commit: string) {
   const store = createSqliteTraceStore({
     open: ({ path: file }) => openTestTraceDatabase(file).db, path, tags: { ...tags, commit },
@@ -634,4 +766,22 @@ it('does not flag new errors or save a baseline when the reader cut the sample s
     baseline: { truncated: true }, candidate: { truncated: true }, slowdowns: [], newErrors: [],
   });
   await expect(baseline.saveVersionBaseline(source, query)).rejects.toThrow('complete timing data');
+});
+
+it('does not call a known family new when a saved release baseline predates message groups', async () => {
+  const baseline = release('previous');
+  const candidate = release('current');
+  recordRelease(baseline, { count: 1, duration: 20, error: 'save' });
+  recordRelease(candidate, { count: 1, duration: 20, error: 'save' });
+  await baseline.flush({});
+  await candidate.flush({});
+  const source = { path, now: () => NOW };
+  const query = { releaseKind: 'commit', baseline: 'previous', candidate: 'current', minCount: 1 } as const;
+  await baseline.saveVersionBaseline(source, query);
+  using trace = openTestTraceDatabase(path);
+  await trace.db.run({ sql: `UPDATE release_baselines SET snapshot = json_set(snapshot, '$.errors[0].groupId',
+    substr(json_extract(snapshot, '$.errors[0].groupId'), 1, 32))` });
+  expect(await createTraceObservabilityReader(source).readVersionComparison(query)).toMatchObject({
+    baselineSavedAt: NOW, newErrors: [],
+  });
 });

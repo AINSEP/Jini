@@ -16,6 +16,8 @@ export const JINI_ENTRY_ENV_NAMES: Readonly<Record<string, readonly string[]>> =
   // `main()` forwards the map to `dispatchArgv` -> `buildResolveBaseUrl` -> `resolveDaemonUrl`,
   // whose env step reads only the name it is given. Local discovery receives the map and reads no key.
   'packages/cli/src/main.ts': Object.freeze(['JINI_DAEMON_URL']),
+  'packages/agent-runtime/src/bin/live-fixture-claude.ts': Object.freeze(['JINI_LIVE_FIXTURE_SCRIPT']),
+  'packages/agent-runtime/src/bin/live-fixture-codex.ts': Object.freeze(['JINI_LIVE_FIXTURE_SCRIPT']),
   // `runMailbox()` lets a peer keep its name across restarts.
   'packages/mcp/src/bin/mailbox.ts': Object.freeze(['JINI_PEER_NAME']),
   // `serve()` reads the run, daemon and credential names; the launch tool lists through

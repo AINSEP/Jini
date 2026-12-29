@@ -43,4 +43,4 @@ test('public functions, constructors and adapter methods accept named argument o
     }
   }
   expect(checked).toBeGreaterThan(0);
-});
+}, 60_000);

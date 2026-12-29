@@ -13,7 +13,7 @@ export async function prepareNativeDeleteProcess({ scope, staged }: { scope: Exe
   const { nativeDeleteProcess } = scope.agentRuntime.strategies.for({ def });
   if (!nativeDeleteProcess) return;
   const hook = nativeDeleteProcess();
-  const nativeDeleteApproval = deleteApprovalBinding(scope, input.runId);
+  const nativeDeleteApproval = deleteApprovalBinding(scope.options.nativeDeleteApproval, scope.lifecycle, input.runId);
   try {
     const env = await hook.prepare(staged.childEnv);
     hook.begin({ input, staged: { closeToolConnection: undefined, ...(nativeDeleteApproval ? { nativeDeleteApproval } : {}) } });

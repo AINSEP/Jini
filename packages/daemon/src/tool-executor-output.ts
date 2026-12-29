@@ -48,7 +48,10 @@ export function createExecutionTerminal(
       appendEvent(executionId, status, error);
       const result: ToolExecutionResult = { executionId, status, approvalTimedOut, error };
       if (!reporter) return result;
-      const errorId = recordToolIncident({ executionId, error: new Error(error), step: 'Wait for tool approval', ownership }, { reporter });
+      const cause = new Error(error);
+      // The wait expired without a thrown exception. This stack would point to the recorder.
+      delete cause.stack;
+      const errorId = recordToolIncident({ executionId, error: cause, step: 'Wait for tool approval', ownership }, { reporter });
       return isToolIncidentId({ value: errorId }) ? stampToolIncident({ result, errorId }) : result;
     }
     // Records a terminal transition that carries no detail and returns its bare result.
@@ -60,7 +63,7 @@ export function createExecutionTerminal(
 
 type FailureReporting = CreateToolExecutorOptions['failureReporting'];
 type IncidentReporting = NonNullable<FailureReporting> & {
-  ownershipOf?: ((executionId: string) => Pick<ToolExecutionAuditRecord, 'runId' | 'operationId'> | undefined) | undefined;
+  ownershipOf?: ((executionId: string) => Pick<ToolExecutionAuditRecord, 'runId' | 'toolId' | 'operationId'> | undefined) | undefined;
 };
 type GateFailure = { executionId: string; error: 'authorization failed' | 'confirmation failed'; cause: unknown };
 

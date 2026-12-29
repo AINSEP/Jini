@@ -134,6 +134,14 @@ describe('deriveConversationTitle', () => {
     expect(deriveConversationTitle({ prompt: 'Fix the login bug! Then deploy to staging.' })).toBe('Login bug');
   });
 
+  it.each([
+    ['Fix the login bug. Then deploy to staging.', 'Login bug'],
+    ['Audit: login errors, timeouts and retries. Then deploy.', 'Audit: login errors, timeouts and retries'],
+    ['Update app.tsx to 2.1. Then run the checks.', 'app.tsx to 2.1'],
+  ])('separates sentences while retaining readable punctuation: %s', (prompt, title) => {
+    expect(deriveConversationTitle({ prompt })).toBe(title);
+  });
+
   it('does NOT treat a period as a sentence break', () => {
     // Deliberate: periods appear in filenames and versions far more often than they end a
     // prompt's first clause. Splitting on '.' would title this conversation "App" and throw
