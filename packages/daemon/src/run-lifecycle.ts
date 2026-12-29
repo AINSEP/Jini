@@ -170,9 +170,8 @@ export interface RunLifecycle {
   /** Appends a driver-observed event and fans it out to live subscribers. Throws if `runId` is unknown or already terminal. */
   emit(args: { readonly runId: string; readonly input: DriverEmittableInput }): Promise<RunProtocolEvent>;
   /**
-   * Resolves once every emit already called for `runId` has been logged or refused. Only a lifecycle
-   * that prepares event data before logging it (the tool-result media offload) can have emits
-   * waiting; it bounds the wait by its put timeout, and every other lifecycle resolves at once.
+   * Resolves once every emit already called for `runId` has been logged or refused. The wait is bounded
+   * by the media put timeout or its default when no store is configured.
    * A driver that decides from the logged events what is still missing (which tool calls never got
    * a result) calls it first, so a result still saving its screenshot is not counted as missing.
    * Optional so that other `RunLifecycle` implementations and wrappers stay valid.
@@ -308,11 +307,10 @@ function createStopRecorder({ queue, appendEvent, reportInternalError }: {
 }
 
 /** The emit-time media offload and its per-run queue, when the host configured a store; the queue alone
- * for exact stderr holds, which depend on the order of committed appends; nothing otherwise. */
-function emitPreparation({ input, reportInternalError }: { readonly input: CreateRunLifecycleInput; readonly reportInternalError: (context: RunLifecycleInternalErrorContext) => void }): { prepared?: PreparedEmitDeps } {
+ * for exact stderr holds and ordinary async writes, which also need ordered commits before end. */
+function emitPreparation({ input, reportInternalError }: { readonly input: CreateRunLifecycleInput; readonly reportInternalError: (context: RunLifecycleInternalErrorContext) => void }): { prepared: PreparedEmitDeps } {
   const options = input.toolResultMedia;
   // Stop-request recording also needs the queue so an immediate driver exit still writes end last.
-  if (options === undefined && input.readExactSecrets === undefined && !input.recordStopRequests) return {};
   // One save finishes or gives up within the put timeout, so finish() waits that long for queued emits.
   const queue = createRunEmitQueue({ settleBoundMs: options?.putTimeoutMs ?? DEFAULT_TOOL_RESULT_MEDIA_PUT_TIMEOUT_MS });
   if (options === undefined) return { prepared: { queue } };
@@ -334,11 +332,10 @@ function emitPreparation({ input, reportInternalError }: { readonly input: Creat
 }
 
 /** finish()'s wait-then-seal and the settle `RunLifecycle.settleEmits` exposes, for a lifecycle with a queue. */
-function queueHooks({ queue, requireRun }: { readonly queue: RunEmitQueue | undefined; readonly requireRun: ReturnType<typeof createRunLookup> }): {
-  readonly sealEmits?: (record: RunRecord) => Promise<() => void>;
+function queueHooks({ queue, requireRun }: { readonly queue: RunEmitQueue; readonly requireRun: ReturnType<typeof createRunLookup> }): {
+  readonly sealEmits: (record: RunRecord) => Promise<() => void>;
   readonly settleEmits: NonNullable<RunLifecycle['settleEmits']>;
 } {
-  if (queue === undefined) return { settleEmits: async () => {} };
   return {
     sealEmits: (record) => queue.seal(record),
     settleEmits: async ({ runId }) => {
@@ -404,9 +401,9 @@ export function createRunLifecycle(requiredArgs: Pick<CreateRunLifecycleInput, "
   const { recordExtras, exposed } = secretReads({ read: input.readExactSecrets, runs, reportInternalError });
   const rehydrateOne = createRunRecordRehydrator({ runs, eventLog, idempotencyIndex, trackTerminalRun, recordExtras });
   const prepared = emitPreparation({ input, reportInternalError });
-  const queue = prepared.prepared?.queue;
+  const queue = prepared.prepared.queue;
   const { sealEmits, settleEmits } = queueHooks({ queue, requireRun });
-  const recordStop = input.recordStopRequests && queue ? createStopRecorder({ queue, appendEvent, reportInternalError }) : undefined;
+  const recordStop = input.recordStopRequests ? createStopRecorder({ queue, appendEvent, reportInternalError }) : undefined;
   const lifecycle: RunLifecycle = {
     readFailureTrace,
     ...(input.recordRunTiming ? { noteApprovalWait: ({ runId, id, pending }) => runs.get(runId)?.timing?.approval({ id, pending }) } : {}),
@@ -418,7 +415,7 @@ export function createRunLifecycle(requiredArgs: Pick<CreateRunLifecycleInput, "
     cancel: createRunCancelMethod({ requireRun, recordStop }),
     onCancelRequested: createRunOnCancelRequestedMethod({ requireRun }),
     emit: createRunEmitMethod({ requireRun, appendEvent, ...prepared }),
-    finish: createRunFinishMethod({ requireRun, eventLog, trackTerminalRun, ...(sealEmits === undefined ? {} : { sealEmits }) }),
+    finish: createRunFinishMethod({ requireRun, eventLog, trackTerminalRun, sealEmits }),
     settleEmits,
     ...exposed,
     resume: createRunResumeMethod({ requireRun, untrackTerminalRun, slowRunThresholdMs, handleSlowRunNotice, recordRunTiming: input.recordRunTiming }),

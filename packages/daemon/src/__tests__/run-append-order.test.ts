@@ -1,0 +1,40 @@
+import { expect, it } from 'vitest';
+import { createInMemoryEventLog, type EventLog } from '../event-log.js';
+import { createRunLifecycle } from '../run-lifecycle.js';
+
+function gate() {
+  let release!: () => void;
+  const ready = new Promise<void>(resolve => { release = resolve; });
+  return { ready, release };
+}
+
+async function delayedWrite(committed: boolean) {
+  const log = createInMemoryEventLog({});
+  const entered = gate();
+  const resume = gate();
+  const eventLog: EventLog = {
+    ...log,
+    async append(input) {
+      if (input.event !== 'agent') return log.append(input);
+      const entry = committed ? await log.append(input) : undefined;
+      entered.release();
+      await resume.ready;
+      return entry ?? log.append(input);
+    },
+  };
+  const lifecycle = createRunLifecycle({ eventLog });
+  const { run: { id: runId } } = await lifecycle.start({ contextRef: 'stream' });
+  const writing = lifecycle.emit({ runId, input: { event: 'agent', data: { type: 'text_delta', delta: 'a' } } });
+  await entered.ready;
+  return { lifecycle, runId, writing, release: resume.release, log };
+}
+
+it('commits an accepted event before end even without media preparation', async () => {
+  const { lifecycle, runId, writing, release, log } = await delayedWrite(false);
+  const finishing = lifecycle.finish({ runId, status: 'succeeded', code: 0, signal: null, resumable: false });
+  await new Promise<void>(resolve => setImmediate(resolve));
+  release();
+  await Promise.all([writing, finishing]);
+  const replay = await log.replay({ runId, afterCursor: null });
+  expect(replay.kind === 'ok' && replay.entries.map(entry => entry.event)).toEqual(['start', 'agent', 'end']);
+});

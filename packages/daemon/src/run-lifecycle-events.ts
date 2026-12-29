@@ -216,16 +216,12 @@ async function emitPrepared({ runId, record, input, appendEvent, prepared }: {
   return queue.appending(record, () => appendEvent({ runId, record, event: input.event, data: preparedData ? preparedData.data : input.data }));
 }
 
-export function createRunEmitMethod({ requireRun, appendEvent, prepared }: { requireRun: ReturnType<typeof createRunLookup>; appendEvent: ReturnType<typeof createRunEventWriter>; prepared?: PreparedEmitDeps }): RunLifecycle["emit"] {
+export function createRunEmitMethod({ requireRun, appendEvent, prepared }: { requireRun: ReturnType<typeof createRunLookup>; appendEvent: ReturnType<typeof createRunEventWriter>; prepared: PreparedEmitDeps }): RunLifecycle["emit"] {
   return async function emit({ runId, input }: { readonly runId: string; readonly input: DriverEmittableInput }): Promise<RunProtocolEvent> {
     const record = requireRun(runId);
     await record.startPromise;
     // An emit called after finish() is refused at once, queued or not: drivers must stop emitting then.
     assertEmittable({ runId, record, event: input.event });
-    if (prepared === undefined) {
-      noteEmitActivity({ record, event: input.event, data: input.data });
-      return appendEvent({ runId, record, event: input.event, data: input.data });
-    }
     return prepared.queue.enqueue(record, () => emitPrepared({ runId, record, input, appendEvent, prepared }));
   };
 }
