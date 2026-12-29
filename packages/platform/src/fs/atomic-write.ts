@@ -4,6 +4,7 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { defaultPlatformMessages, type PlatformMessages } from "../messages.js";
 import { errorCodeOf } from "./errno.js";
+import { exponentialBackoffMs } from '@jini-ai/core/primitives';
 
 /** Synchronous seam preserves the original fail-before-rename and permission contract.
  * Descriptor ownership separates failed exclusive creates from failures after creating a temp. */
@@ -246,7 +247,7 @@ async function renameWithRetry({ filesystem, from, to }: {
     try { await filesystem.rename(from, to); return; }
     catch (error) {
       if (attempt >= 4 || !hasErrorCode(error, ['EPERM', 'EBUSY'])) throw error;
-      await new Promise<void>(resolve => setTimeout(resolve, 10 * 2 ** attempt));
+      await new Promise<void>(resolve => setTimeout(resolve, exponentialBackoffMs({ baseMs: 10, step: attempt })));
     }
   }
 }

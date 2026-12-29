@@ -8,6 +8,7 @@ import type {
 import { describeTelemetryFailure } from '../../delivery.js';
 import { maskRecordText } from './record-text.js';
 import { requireSafeTarget } from './target.js';
+import { exponentialBackoffMs } from '@jini-ai/core/primitives';
 
 const QUEUE_LIMIT = 1000;
 const BATCH_SIZE = 100;
@@ -124,7 +125,7 @@ function failedBatch(state: State, active: Active, outgoing: Outgoing, failure: 
     countLost(state, outgoing, failedDeliveryReason(failure));
     return;
   }
-  const readyAt = Date.now() + RETRY_DELAY_MS * 2 ** outgoing.retries;
+  const readyAt = Date.now() + exponentialBackoffMs({ baseMs: RETRY_DELAY_MS, step: outgoing.retries });
   outgoing.retries++;
   state.retry = { outgoing, readyAt };
 }

@@ -8,7 +8,7 @@ import { link, lstat, open, rename, rm, stat } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { bestEffort } from "@jini-ai/core/errors/idioms";
 import { errorCodeOf } from "@jini-ai/core/primitives/errors";
-import { createConsoleLogger } from "@jini-ai/core/primitives";
+import { exponentialBackoffMs, createConsoleLogger } from "@jini-ai/core/primitives";
 
 const logger = createConsoleLogger({ prefix: "media" });
 
@@ -68,7 +68,7 @@ async function renameWithRetry({ from, to }: { from: string; to: string }): Prom
     try { await rename(from, to); return; }
     catch (error) {
       if (attempt >= 4 || !hasCode(error, RENAME_BUSY)) throw error;
-      await new Promise<void>((resolve) => { setTimeout(resolve, 10 * 2 ** attempt); });
+      await new Promise<void>((resolve) => { setTimeout(resolve, exponentialBackoffMs({ baseMs: 10, step: attempt })); });
     }
   }
 }

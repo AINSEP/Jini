@@ -30,7 +30,7 @@
  */
 import type { AgentEvent, ToolResultMediaBlock } from '@jini-ai/core/contracts/site/chat-core';
 import { sanitizeUntrustedText } from '@jini-ai/core/text';
-import { sha256Hex } from './sha256.js';
+import { sha256Hex } from '@jini-ai/core/primitives';
 
 /** The chunk size of the runtime's over-long line fallback: a line of exactly this length was cut. */
 export const RAW_CHUNK_CHARS = 65_536;
@@ -164,7 +164,7 @@ export function persistedToolInput(input: unknown): unknown {
   const canonical = canonicalJson(input);
   const toolId = (input as { toolId?: unknown }).toolId;
   const standIn: TruncatedToolInput = { [TRUNCATED_INPUT_KEY]: 1, reason: 'tool input over the persisted limit',
-    ...(typeof toolId === 'string' ? { toolId } : {}), inputSha256: sha256Hex(canonical),
+    ...(typeof toolId === 'string' ? { toolId } : {}), inputSha256: sha256Hex({ text: canonical }),
     originalChars: canonical.length, originalBytes: utf8Bytes(canonical), keptChars: PERSISTED_TOOL_INPUT_CHARS,
     preview: canonical.slice(0, PERSISTED_TOOL_INPUT_CHARS) };
   return standIn;
