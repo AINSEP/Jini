@@ -36,7 +36,7 @@ import {
   type FederatedAdmissionReport,
 } from "./trust.js";
 import { classifyBrowserCompanionCall, isBrowserCompanionTool } from "./approvals/browser-companion-evidence.js";
-import { federatedBrowserReferences, type BrowserCompanionReferences } from "./approvals/browser-companion-refs.js";
+import { BrowserCompanionReferences } from "./approvals/browser-companion-refs.js";
 import { revocationReasonForToolRefusal } from "./approvals/revocation-reason.js";
 
 /**
@@ -347,12 +347,14 @@ export function buildFederatedMcpRegistrations(params: {
   config: FederatedMcpConnectionConfig;
   deps: FederationDeps;
   nativeToolIds: ReadonlySet<string>;
+  browserReferences?: BrowserCompanionReferences | undefined;
 }, { reviewedReadsOnly = false, browser = false }: { reviewedReadsOnly?: boolean; browser?: boolean } = {}): FederatedRegistrationResult {
   const { session, config, deps } = params;
   const report = admitRemoteTools({ tools: params.tools, config });
 
   assertNoNativeCollision({ federatedToolIds: report.admitted.map((tool) => tool.toolId), nativeToolIds: params.nativeToolIds, messages: deps.messages });
 
+  const browserReferences = params.browserReferences ?? new BrowserCompanionReferences();
   const registrations = report.admitted.map((tool): ToolRegistration => {
     const descriptor = federatedToolDescriptor({ tool, config });
     const call: FederatedCallTarget = {
@@ -373,7 +375,7 @@ export function buildFederatedMcpRegistrations(params: {
       // be a second evaluator of the same rule.
       policy: { authorize: () => "allow" },
       handler: federatedToolHandler({ session, config, deps, tool, call, effect, browser, priorUnknownApproval,
-        references: companionTool(config, tool.remoteName) ? federatedBrowserReferences(session, config.connectionId) : undefined }),
+        references: companionTool(config, tool.remoteName) ? browserReferences : undefined }),
     };
   });
 

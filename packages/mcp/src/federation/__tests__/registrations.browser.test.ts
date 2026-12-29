@@ -16,7 +16,7 @@ const step = (name: string, args: object) => ({ name, arguments: args });
 function browser(replies: RemoteToolResult[]) {
   const names = [
     "browser_snapshot", "browser_find", "browser_element", "browser_read_page", "browser_wait",
-    "browser_batch", "browser_click", "browser_type", "browser_press", "browser_navigate", "switch_browser",
+    "browser_batch", "browser_click", "browser_type", "browser_press", "browser_navigate", "browser_handoff", "switch_browser",
   ];
   const tools = names.map(name => ({
     name, inputSchema: { type: "object" }, annotations: { readOnlyHint: false },
@@ -27,7 +27,7 @@ function browser(replies: RemoteToolResult[]) {
     connectionId: "ainsep", label: "Browser", allowedToolNames: names, writeAllowedToolNames: names,
     connectTimeoutMs: 1000, callTimeoutMs: 1000, maxResultBytes: 4096,
   };
-  const build = () => buildFederatedMcpRegistrations({ tools, session, config, nativeToolIds: new Set(), deps: {
+  const { registrations } = buildFederatedMcpRegistrations({ tools, session, config, nativeToolIds: new Set(), deps: {
     messages, errorCode: "EXTERNAL_MCP", scope: "workspace",
     permissionGate: testPermissionGate({ authorize: async () => ({ allowed: true, reason: "matched" }), scope: "workspace" }),
     confirmCall: async ({ request }) => {
@@ -35,11 +35,10 @@ function browser(replies: RemoteToolResult[]) {
       return { confirmed: true };
     },
   } });
-  let { registrations } = build();
   const ctx: Omit<ToolExecutionContext, "input"> = {
     executionId: "exec", principal: { id: "person" }, run: { id: "run" }, signal: new AbortController().signal,
   };
-  return { cards, refresh: () => { registrations = build().registrations; }, call: (name: string, input: object) => {
+  return { cards, call: (name: string, input: object) => {
     const registration = registrations.find(entry => entry.descriptor.id === `mcp__${config.connectionId}__${name}`)!;
     return registration.handler({ ...ctx, input });
   } };
@@ -128,10 +127,10 @@ test("keeps stable refs across snapshots and clears them after navigation", asyn
   expect(cards).toEqual([["browser_click", true]]);
 });
 
-test("retains names when a live session refreshes its registrations", async () => {
-  const { call, cards, refresh } = browser([reply(snapshot("Delete item"))]);
+test("keeps target names while an active tab reports handoff status", async () => {
+  const { call, cards } = browser([reply(snapshot("Delete item")), reply({ tabId, status: "ready" })]);
   await call("browser_snapshot", { tabId });
-  refresh();
+  await call("browser_handoff", { tabId, action: "status" });
   await call("browser_click", target);
   expect(cards).toEqual([["browser_click", true]]);
 });

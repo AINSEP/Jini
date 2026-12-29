@@ -1,4 +1,4 @@
-import type { McpSessionPort, RemoteToolResult } from "../ports.js";
+import type { RemoteToolResult } from "../ports.js";
 import { browserRecord as record, browserSteps } from "./browser-companion-evidence.js";
 
 type Step = ReturnType<typeof browserSteps>[number];
@@ -10,16 +10,14 @@ const MAX_TABS = 32;
 const MAX_REFS = 4096;
 const MAX_REPLY_CHARS = 1024 * 1024;
 const TAB_INVALIDATED: ReadonlySet<unknown> = new Set(["NAVIGATION_CHANGED", "TAB_CLOSED", "NO_ACCESS"]);
-const TAB_RESET_REPLIES = new Map<string, TabReset>([
+const TAB_RESET_REPLIES: ReadonlyMap<string, TabReset> = new Map<string, TabReset>([
   ["browser_navigate", (_step, reply) => reply.dispatched === true],
   ["browser_history", (_step, reply) => reply.dispatched === true],
   ["browser_release_tab", () => true],
   ["browser_tab", ({ args }) => args.action === "close"],
-  ["browser_handoff", (_step, reply) => reply.status === "waiting_for_user" || reply.status === "ready"],
-  ["browser_emulate", ({ args }) => args.action === "set" || args.action === "reset"],
+  ["browser_handoff", (_step, reply) => reply.status === "waiting_for_user"],
   ["browser_wait", (_step, reply) => reply.conditionMet === true && reply.until === "url_changed"],
 ]);
-const sessions = new WeakMap<McpSessionPort, Map<string, BrowserCompanionReferences>>();
 
 const array = (value: unknown): readonly unknown[] => Array.isArray(value) ? value : [];
 const validTab = (tabId: unknown): tabId is number => typeof tabId === "number" && Number.isSafeInteger(tabId) && tabId > 0;
@@ -95,14 +93,6 @@ function dropExpiredRefs(targets: Map<string, Target>, { name, args }: Step, rep
   for (const [ref, target] of targets) {
     if (!target.stable) targets.delete(ref);
   }
-}
-
-/** Grant changes can rebuild handlers without replacing their live connection. */
-export function federatedBrowserReferences(session: McpSessionPort, connectionId: string): BrowserCompanionReferences {
-  const connections = sessions.get(session) ?? new Map<string, BrowserCompanionReferences>();
-  const references = connections.get(connectionId) ?? new BrowserCompanionReferences();
-  sessions.set(session, connections.set(connectionId, references));
-  return references;
 }
 
 /** A bounded cache of target names for one live browser companion connection. */

@@ -5,7 +5,8 @@ import type { ToolRegistration, ToolRegistry } from "@jini-ai/core";
 import type { ResolvedFederatedConnection } from "./config.js";
 import type { McpSessionPort } from "./ports.js";
 import { defaultFederatedMcpPresetRegistry, type FederatedMcpPresetRegistry } from "./presets.js";
-import { federateSession, type FederationDeps, type buildFederatedMcpRegistrations } from "./registrations.js";
+import { buildFederatedMcpRegistrations, federateSession, type FederationDeps } from "./registrations.js";
+import { BrowserCompanionReferences } from "./approvals/browser-companion-refs.js";
 import { registerFrozenFederationConnection } from './frozen-grants.js';
 // `registrations.ts` imports this type from `trust.ts` for its own use but does not re-export it,
 // so it has to come from the module that declares it.
@@ -225,10 +226,16 @@ function registerFederatedTools(registry: ToolRegistry, registrations: readonly 
  */
 function registerConnectedFederatedTools({ registry, session, config, deps, registrations, frozenTools, buildRegistrations }: {
   registry: ToolRegistry; session: McpSessionPort; config: ResolvedFederatedConnection['config']; deps: FederationDeps; registrations: readonly ToolRegistration[];
-  frozenTools: Parameters<typeof registerFrozenFederationConnection>[0]['tools']; buildRegistrations: typeof buildFederatedMcpRegistrations | undefined;
+  frozenTools: Parameters<typeof registerFrozenFederationConnection>[0]['tools']; buildRegistrations: typeof buildFederatedMcpRegistrations;
 }): string[] {
   if (config.origin?.kind !== 'roster' || config.allowedToolNames.length === 0) return registerFederatedTools(registry, registrations);
-  return registerFrozenFederationConnection({ registry, session, config, deps, tools: frozenTools, registrations }, buildRegistrations ? { buildRegistrations } : {});
+  return registerFrozenFederationConnection({ registry, session, config, deps, tools: frozenTools, registrations }, { buildRegistrations });
+}
+
+/** Grant changes can rebuild handlers without replacing their live connection. */
+function sessionRegistrationBuilder(build = buildFederatedMcpRegistrations): typeof buildFederatedMcpRegistrations {
+  const browserReferences = new BrowserCompanionReferences();
+  return (params, options) => build({ ...params, browserReferences }, options);
 }
 
 /** Logs one connection's full admission accounting. Refusals are reported, never silent —
@@ -299,8 +306,9 @@ async function attachOneFederatedConnection(params: {
     // every native tool AND every tool an earlier connection in this same loop already claimed.
     const nativeToolIds = new Set(registry.list({}).map((descriptor) => descriptor.id));
 
-    const { registrations, report, frozenTools } = await federateSession({ session, config, deps, nativeToolIds, ...(params.buildRegistrations ? { buildRegistrations: params.buildRegistrations } : {}) });
-    const registeredToolIds = registerConnectedFederatedTools({ registry, session, config, deps, registrations, frozenTools, buildRegistrations: params.buildRegistrations });
+    const buildRegistrations = sessionRegistrationBuilder(params.buildRegistrations);
+    const { registrations, report, frozenTools } = await federateSession({ session, config, deps, nativeToolIds, buildRegistrations });
+    const registeredToolIds = registerConnectedFederatedTools({ registry, session, config, deps, registrations, frozenTools, buildRegistrations });
 
     logger.info(
       { message: `mcp-federation: '${connectionId}' registered ${registrations.length} federated tool(s): ${registrations.map((r) => r.descriptor.id).join(", ") || "(none)"}` },
