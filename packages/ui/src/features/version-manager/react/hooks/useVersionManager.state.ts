@@ -42,8 +42,12 @@ export function useVersionContentCache<TVersion extends VersionRecord>(
   port: VersionManagerPort<TVersion>,
   fileRef: VersionManagerFileRef,
 ) {
-  const contentCacheRef = useRef<Map<string, string>>(new Map());
-  const inFlightRef = useRef<Map<string, Promise<void>>>(new Map());
+  // Version IDs are local to a file. Late completions must retain the old maps,
+  // including the pending request they remove when they settle.
+  const { contentCacheRef, inFlightRef } = useMemo(() => ({
+    contentCacheRef: { current: new Map<string, string>() },
+    inFlightRef: { current: new Map<string, Promise<void>>() },
+  }), [port, fileRef.scopeId, fileRef.name]);
 
   // Primes the content cache for one version at most once, deduping
   // concurrent callers (hover-prefetch racing the click that selects it).
@@ -64,7 +68,7 @@ export function useVersionContentCache<TVersion extends VersionRecord>(
       inFlightRef.current.set(versionId, request);
       return request;
     },
-    [port, fileRef],
+    [port, fileRef, contentCacheRef, inFlightRef],
   );
 
   return { contentCacheRef, primeVersionContent };
@@ -92,11 +96,24 @@ export function useVersionList<TVersion extends VersionRecord>({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
+  const request = useRef(0);
+  const [scope, setScope] = useState(contentCacheRef);
+  // A previous selection cannot be restored against a different file, even
+  // during the render before the new list request starts.
+  if (scope !== contentCacheRef) {
+    setScope(contentCacheRef);
+    setVersions([]);
+    setSelectedId(null);
+    setLoading(true);
+  }
+
   const loadVersions = useCallback(
     async (preferredId?: string | null) => {
       setLoading(true);
       setError(null);
+      const generation = ++request.current;
       const result = await port.listVersions(fileRef);
+      if (generation !== request.current) return;
       if (!result) {
         setError(tRef.current('Couldn’t load version history.'));
         setLoading(false);
@@ -119,6 +136,7 @@ export function useVersionList<TVersion extends VersionRecord>({
   // re-lists so it can be cache-seeded as the new `current` version's body).
   useEffect(() => {
     void loadVersions();
+    return () => { request.current += 1; };
   }, [loadVersions]);
 
   return { versions, selectedId, setSelectedId, loading, loadVersions };
@@ -155,6 +173,7 @@ export function useSelectedContent({
     };
     if (!selectedId) {
       showContent(null, null);
+      setLoadingContent(false);
       return undefined;
     }
     const cached = contentCacheRef.current.get(selectedId);
@@ -196,7 +215,7 @@ export function useSelectedContent({
     };
   }, [primeVersionContent, selectedId, contentCacheRef, preserveErrorOnNextSelectionRef, setError, tRef]);
 
-  return { selectedContent, selectedContentVersionId, loadingContent };
+  return { selectedContent: selectedId ? selectedContent : null, selectedContentVersionId, loadingContent };
 }
 
 /** Search box state + the searchable text for each version. */

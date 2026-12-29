@@ -10,10 +10,11 @@ import { useCommentsController } from './CommentsPorts.hooks.js';
 import type { AdminComment, AdminCommentsPort, AdminCommentsQueuePage, CommentModerationAction, CommentStatus } from '../../../core/ports/comments.js';
 import type { CommentQueueState } from '../../models.js';
 import { createCommentQueueController } from '../../controllers/comment-queue.controller.js';
-import { KEYS, emptyRowState, type RowActionState } from '../../rules.js';
+import { COMMENTS_QUEUE_RESOURCE, KEYS, emptyRowState, type RowActionState } from '../../rules.js';
 import type { CommentsEventsPort } from '../../ports.js';
 import { englishComments, type CommentsTranslator } from '../../messages.en.js';
 import { useCommentsPorts, useCommentsTranslation } from './CommentsPorts.hooks.js';
+import { useContentRefreshSubscription } from "../../../shell/hooks/use-content-refresh-subscription.hooks.js";
 
 const NO_GRANTS: readonly string[] = [];
 /** What renders before the controller's first snapshot; mirrors the controller's initial state. */
@@ -130,6 +131,7 @@ export function useCommentQueue(
   // Stable identity avoids resubscribing on every render. The host filters out unrelated
   // resources. Unmount removes the subscription even if another cache observer remains active.
   useEffect(() => events?.subscribe({ onRefresh: invalidateQueue }), [events, invalidateQueue]);
+  useContentRefreshSubscription({ resource: COMMENTS_QUEUE_RESOURCE, onRefresh: invalidateQueue });
   return { ...display, ...bindQueueActions({ controller }), reload: () => firstPage.refetch() };
 }
 export function useWiredCommentQueue(

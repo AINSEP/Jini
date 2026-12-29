@@ -4,7 +4,9 @@ import { scrubValue } from '../../stream-redaction.js';
 
 export function openCodeEvents(turn: AgentHarnessTurn, key: string) {
   const partTypes = new Map<string, Part['type']>();
-  const calls = new Set<string>();
+  const calls = new Map<string, string>();
+  const emittedIds = new Set<string>();
+  let nextSuffix = 1;
   const results = new Set<string>();
   const completedSteps = new Set<string>();
   let failed = false;
@@ -14,10 +16,16 @@ export function openCodeEvents(turn: AgentHarnessTurn, key: string) {
     turn.onEvent?.({ event: 'agent', payload: scrubValue(payload, key) });
   }
   function toolUpdate(part: Extract<Part, { type: 'tool' }>) {
-    const { callID, state } = part;
+    const { state } = part;
     if (state.status === 'pending') return;
-    if (!calls.has(callID)) {
-      calls.add(callID);
+    // A provider can restart its call numbering on each message. The part ID
+    // stays stable through updates, including repeated completion events.
+    let callID = calls.get(part.id);
+    if (callID === undefined) {
+      callID = part.callID;
+      while (emittedIds.has(callID)) callID = part.callID + ':' + nextSuffix++;
+      calls.set(part.id, callID);
+      emittedIds.add(callID);
       send({ type: 'tool_use', id: callID, name: part.tool, input: state.input });
     }
     if (state.status !== 'completed' && state.status !== 'error') return;

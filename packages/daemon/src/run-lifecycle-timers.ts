@@ -24,11 +24,15 @@ export function computeRetentionDelayMs({ terminalAt, retentionMs, now }: { read
  * plain `{watchdog}` shape (not `Pick<RunRecord, 'watchdog'>`) purely so this function can be
  * exported without naming the private `RunRecord` type in a public signature.
  */
-export function armWatchdogIfConfigured({ record, timeoutMs, onTimeout }: { readonly record: { watchdog: InactivityWatchdog | undefined }; readonly timeoutMs: number | undefined; readonly onTimeout: (expiry?: RunWatchdogExpiry) => void },
+export function armWatchdogIfConfigured({ record, timeoutMs, onTimeout }: { readonly record: { watchdog: InactivityWatchdog | undefined; rearmWatchdog?: () => void }; readonly timeoutMs: number | undefined; readonly onTimeout: (expiry?: RunWatchdogExpiry) => void },
   options: RunWatchdogOptions = {}
 ): void {
   if (timeoutMs === undefined && options.startupTimeoutMs === undefined && !options.idleWarning) return;
-  record.watchdog = createRunWatchdog({ timeoutMs, onTimeout }, options);
+  // Reuse the configuration on resume, with fresh startup, usage and pause state.
+  record.rearmWatchdog = () => {
+    record.watchdog = createRunWatchdog({ timeoutMs, onTimeout }, options);
+  };
+  record.rearmWatchdog();
 }
 
 /**
@@ -91,6 +95,8 @@ export function createTerminalRunEvictor({ removeFromTerminalOrder, runs, input,
     removeFromTerminalOrder(runId);
     const record = runs.get(runId);
     if (!record) return;
+    // Cap eviction must disarm the old deadline before another run can reuse this id.
+    clearTimeout(record.retentionTimer);
     record.retentionTimer = undefined;
     runs.delete(runId);
     input.delegatedResultCorrelation?.clearRun({ runId });
@@ -176,7 +182,8 @@ export function createInactivityTimeoutHandler({ reportInternalError, getLifecyc
         return;
       }
       // A deliberate inactivity kill is permanent for this attempt, not an auto-resume signal.
-      await getLifecycle().emit({ runId, input: { event: 'agent', data: { type: 'status', label: 'Stopped by inactivity watchdog', detail: 'inactivity-watchdog' } } });
+      await getLifecycle().emit({ runId, input: { event: 'agent', data: { type: 'status', label: 'Stopped by inactivity watchdog', detail: 'inactivity-watchdog' } } })
+        .catch(error => { reportInternalError({ source: 'inactivity-timeout', runId, error }); });
       // `finish()` alone only closes the record. Cancel listeners are what stop the run's processes,
       // and `cancel()` is a no-op after `finish()`, so request the stop first. A failing listener
       // must not leave the run open.

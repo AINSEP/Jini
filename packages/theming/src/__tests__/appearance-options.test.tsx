@@ -40,3 +40,42 @@ it('explains the host\'s own token contract', () => {
   expect(document.querySelector('.jini-appearance-contract')!.textContent).toContain('--brand-glow');
   expect(document.querySelector('.jini-appearance-contract')!.textContent).not.toContain('--font-ui');
 });
+
+it('follows the resolved scheme until the operator selects an override mode', () => {
+  const host = client();
+  const props = { state: { ...state, tokenOverrides: {} }, client: host, tab: 'ui' as const };
+  const view = render(<Appearance {...props} resolvedScheme="light" />);
+  const mode = screen.getByLabelText<HTMLSelectElement>('Override mode');
+  expect(mode.value).toBe('light');
+
+  view.rerender(<Appearance {...props} resolvedScheme="dark" />);
+  expect(mode.value).toBe('dark');
+
+  fireEvent.change(mode, { target: { value: 'light' } });
+  view.rerender(<Appearance {...props} resolvedScheme="light" />);
+  view.rerender(<Appearance {...props} resolvedScheme="dark" />);
+  expect(mode.value).toBe('light');
+});
+
+it('shows the current CSS value for the selected mode before saving an override', async () => {
+  const host = {
+    ...client(),
+    getTokenEditor: (mode: 'light' | 'dark') => ({
+      tokens: [{ name: '--bg', value: mode === 'dark' ? '#000' : '#fff' }],
+    }),
+  };
+  const props = { state: { ...state, tokenOverrides: {} }, client: host, tab: 'ui' as const };
+  const view = render(<Appearance {...props} resolvedScheme="light" />);
+  fireEvent.change(screen.getByLabelText('Token name'), { target: { value: '--bg' } });
+  const value = screen.getByLabelText<HTMLInputElement>('CSS value');
+  expect(value.value).toBe('#fff');
+
+  fireEvent.change(value, { target: { value: '#456' } });
+  view.rerender(<Appearance {...props} resolvedScheme="dark" />);
+  expect(value.value).toBe('#000');
+  const save = screen.getByRole<HTMLButtonElement>('button', { name: 'Save token' });
+  expect(save.disabled).toBe(false);
+  fireEvent.change(value, { target: { value: '#123' } });
+  fireEvent.click(save);
+  await waitFor(() => expect(host.set).toHaveBeenCalledWith({ themeId: state.theme, mode: 'dark', tokens: { '--bg': '#123' } }));
+});

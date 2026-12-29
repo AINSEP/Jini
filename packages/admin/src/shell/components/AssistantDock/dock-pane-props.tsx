@@ -83,7 +83,7 @@ export function chatPaneChromeProps({ dock, kit, hooks, deps, chatCleanup, behav
   const { translateAiAssistant, assistantTitleKey, toolCallOptions, replyLengthOptions } = deps;
   const { agentBridge, webMcpEnabled, locale, t, chatI18n, conversationDelete, chatDisplay, agentPlugins, runtime, agentPermissions, executionConfig, localCliSelection, chats, runContext, activeTitle, emptyState } = dock;
   const hideSubagentsIndicator = !!behaviorSettings?.multipleAgents
-    || agentPermissions.capabilities.some(item => item.key === "subagents" && item.tab === "behavior");
+    || agentPermissions.capabilities.some(item => item.key === "subagents");
   return {
         header: <DockCleanupHeader {...slots} hideSubagentsIndicator={hideSubagentsIndicator} ChatCleanupSelectionActions={ChatCleanupSelectionActions} chats={chats} activeTitle={activeTitle} mode={executionConfig.mode} agentId={localCliSelection.agentId}
             locale={locale} t={t} chatI18n={chatI18n} conversationDelete={conversationDelete} chatDisplay={chatDisplay}

@@ -20,12 +20,17 @@ export async function preparePromptFileForAgent({ def, prompt, label }: { def: R
   const safeLabel = label.replace(/[^a-zA-Z0-9_.-]/g, '-').slice(0, 80) || 'prompt';
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), `agent-runtime-${def.id}-${safeLabel}-`));
   const filePath = path.join(dir, 'prompt.md');
-  await fs.writeFile(filePath, prompt, { encoding: 'utf8', mode: 0o600 });
+  const cleanup = async () => { await fs.rm(dir, { recursive: true, force: true }); };
+  try {
+    await fs.writeFile(filePath, prompt, { encoding: 'utf8', mode: 0o600 });
+  } catch (error) {
+    try {
+      await cleanup();
+    } catch (cleanupError) {
+      throw new AggregateError([error, cleanupError], 'Prompt staging and cleanup failed.', { cause: error });
+    }
+    throw error;
+  }
 
-  return {
-    path: filePath,
-    cleanup: async () => {
-      await fs.rm(dir, { recursive: true, force: true });
-    },
-  };
+  return { path: filePath, cleanup };
 }

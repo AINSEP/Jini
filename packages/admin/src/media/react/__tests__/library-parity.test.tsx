@@ -7,6 +7,7 @@ import { createMemoryMediaApi, createMemoryMediaProviders } from '../../adapters
 import { createOverlayController } from '../../../react/overlays.js';
 import { media } from '../index.js';
 import { MediaCard } from '../components/MediaCard.js';
+import { MediaGrid } from '../components/MediaGrid.js';
 import { MediaLightbox } from '../components/MediaLightbox.js';
 import { UploadButton } from '../components/UploadButton.js';
 import { MediaPortsContext } from '../hooks/MediaPorts.hooks.js';
@@ -42,6 +43,17 @@ function tabCount({ name }: { name: string }) {
 describe('legacy library presentation guards', () => {
   // Several lazy tab mounts share this scenario; allow the same bounded startup window
   // as the existing lazy-page test on a busy shared host. All assertions remain exact.
+  it('distinguishes actions on library cards with the same title', async () => {
+    const { image, api } = await fixture();
+    const actions = [image, { ...image, id: "other" }].map(item => ({ item, onEdit: vi.fn(), onPreview: vi.fn() }));
+    render(<MediaGrid actions={actions} api={api} />);
+    for (const name of [`${image.title} (1)`, `${image.title} (2)`]) {
+      expect(screen.getByRole('button', { name: `Actions for "${name}"` })).toBeVisible();
+      expect(screen.getByRole('button', { name: `Edit "${name}"` })).toBeVisible();
+      expect(screen.getByRole('button', { name: `View "${name}" larger` })).toBeVisible();
+    }
+  });
+
   it('keeps full counts across search/type tabs, preserves sorting, and avoids filter rereads', async () => {
     const { api } = await fixture(); const list = vi.fn(api.list);
     mountPage({ api: { ...api, list } });

@@ -59,12 +59,19 @@ export function createToastService(_required: Record<string, never>, optional: {
     dismiss,
     snapshot(_required: Record<string, never>, _optional: Record<string, never> = {}) { return messages; },
     subscribe({ listener }: { listener: (required: Record<string, never>, optional?: Record<string, never>) => void }, _optional: Record<string, never> = {}) {
+      if (disposed) return () => {};
       listeners.add(listener); return () => { listeners.delete(listener); };
     },
     dispose(_required: Record<string, never>, _optional: Record<string, never> = {}) {
       disposed = true;
       for (const ticket of timers.values()) scheduler.cancel({ ticket });
-      timers.clear(); messages = Object.freeze([]); emit(); listeners.clear();
+      timers.clear();
+      messages = Object.freeze([]);
+      try {
+        emit();
+      } finally {
+        listeners.clear();
+      }
     },
   });
 }

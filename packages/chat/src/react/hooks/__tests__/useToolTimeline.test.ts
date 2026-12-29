@@ -79,6 +79,12 @@ describe('useToolTimeline', () => {
     expect(result.current.rows[1]?.status).toBe('error');
   });
 
+  it('keeps a tool outcome unknown when the run succeeds without its result', () => {
+    const { result } = renderHook(() => useToolTimeline({ events }, { runSucceeded: true }));
+    expect(result.current.rows[0]).toMatchObject({ id: 't1', status: 'complete' });
+    expect(result.current.rows[1]).toMatchObject({ id: 't2', status: 'unknown' });
+  });
+
   it('dedupes repeated tool_use events sharing an id (reconnect replay)', () => {
     const duplicated: AgentEvent[] = [
       { kind: 'tool_use', id: 't1', name: 'Bash', input: { command: 'ls' } },

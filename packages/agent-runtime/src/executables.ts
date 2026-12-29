@@ -144,10 +144,16 @@ export function userToolchainBinDirs(_required: Record<string, never> = {}, opti
   return userToolchainDirs(withDefaults(options));
 }
 
+function pathEntries(env: NodeJS.ProcessEnv, unquote: boolean): string[] {
+  const raw = env.PATH ?? (process.platform === 'win32' ? env.Path : undefined) ?? '';
+  return raw.split(delimiter)
+    .map(dir => unquote ? dir.replace(/^"(.*)"$/, '$1') : dir);
+}
+
 function resolvePathDirs(options: ResolvedOptions): string[] {
   const seen = new Set();
   const dirs = [
-    ...(options.env.PATH || '').split(delimiter),
+    ...pathEntries(options.env, process.platform === 'win32'),
     // GUI launchers (macOS .app bundles, Linux .desktop files) often start
     // with a minimal PATH. Include common user-level CLI install locations
     // so agent detection matches the user's shell-installed tools,
@@ -183,10 +189,7 @@ export function resolveOnPath({ bin }: { bin: string }, options: ExecutableResol
   if (!options.pathOnly) return searchPath({ bin }, resolved);
   // Explicit paths and parent segments must not escape the PATH-only search.
   if (!bin || /[\\/:]/.test(bin) || bin === '.' || bin === '..') return null;
-  const raw = resolved.env.PATH ?? (process.platform === 'win32' ? resolved.env.Path : undefined) ?? '';
-  const dirs = raw.split(delimiter)
-    .map(dir => dir.replace(/^"(.*)"$/, '$1'))
-    .filter(dir => path.isAbsolute(dir));
+  const dirs = pathEntries(resolved.env, true).filter(dir => path.isAbsolute(dir));
   // Treat PATH-only extensions as suffixes even if the supplied PATHEXT contains a path.
   return searchPath({ bin, dirs }, { ...resolved, env: { ...resolved.env, PATHEXT: '.exe;.cmd;.bat' } });
 }
