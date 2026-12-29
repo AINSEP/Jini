@@ -21,6 +21,7 @@ import type { RuntimeExecOptions } from './types.js';
 
 const execFileP = promisify(execFile);
 type ProbeExecPort = (input: { command: string; args: string[]; options: RuntimeExecOptions & Pick<SpawnOptions, 'detached'> & { windowsVerbatimArguments?: boolean | undefined } }, optional: Record<string, never>) => ReturnType<typeof execFileP>;
+const defaultProbeExec: ProbeExecPort = ({ command, args, options }) => execFileP(command, args, options);
 
 /** The platform and fallback `ComSpec` a command plan needs; ambient values, injectable so tests never stub globals. */
 export interface AmbientCommandShell { readonly platform: RuntimePlatform; readonly fallbackComSpec: string | undefined }
@@ -49,14 +50,15 @@ function probeInvocation(
 }
 
 // execFile's own timeout and abort stop only the direct child, leaving the helpers it started
-// running. A stoppable probe therefore leads its own process group. The group kill is armed before
-// the spawn so it runs first, while the child is unreaped and its pid is still its own.
-function armTreeKill({ options, signal }: { options: RuntimeExecOptions; signal: AbortSignal | undefined }) {
-  const ownGroup = process.platform !== 'win32' && Boolean(options.timeout || signal);
+// running. A stoppable probe leads its own process group when a custom launcher honors detached.
+// The group kill is armed before the spawn so it runs first, while the child is unreaped and its pid is still its own.
+// For Node's execFile, which drops detached, the same handlers snapshot the live process tree instead.
+function armTreeKill({ options, signal, customLauncher }: { options: RuntimeExecOptions; signal: AbortSignal | undefined; customLauncher: boolean }) {
+  const ownGroup = process.platform !== 'win32' && customLauncher && Boolean(options.timeout || signal);
   let child: ChildProcess | undefined;
   const killTree = () => killProbeTree({ child, signal: (options.killSignal ?? 'SIGKILL') as NodeJS.Signals }, { ownGroup });
-  const timer = ownGroup && options.timeout ? setTimeout(killTree, options.timeout) : undefined;
-  if (ownGroup) signal?.addEventListener('abort', killTree, { once: true });
+  const timer = options.timeout ? setTimeout(killTree, options.timeout) : undefined;
+  signal?.addEventListener('abort', killTree, { once: true });
   return {
     spawnOptions: ownGroup ? { detached: true } : {},
     watch(spawned: ChildProcess | undefined) { child = spawned; },
@@ -77,14 +79,14 @@ function armTreeKill({ options, signal }: { options: RuntimeExecOptions; signal:
 // running dev server. A probe writing a stray lockfile under the OS temp
 // dir is harmless. Actual agent runs spawn elsewhere with an explicit
 // project cwd and are unaffected.
-export function execAgentFile({ command, args }: { command: string; args: string[] }, { options = {}, execute = (input) => execFileP(input.command, input.args, input.options), commandShell = ambientCommandShell({}), direct = false }: { options?: RuntimeExecOptions; execute?: ProbeExecPort; commandShell?: AmbientCommandShell; direct?: boolean } = {}
+export function execAgentFile({ command, args }: { command: string; args: string[] }, { options = {}, execute = defaultProbeExec, commandShell = ambientCommandShell({}), direct = false }: { options?: RuntimeExecOptions; execute?: ProbeExecPort; commandShell?: AmbientCommandShell; direct?: boolean } = {}
 ) {
   const invocation = probeInvocation({ command, args }, { direct, commandShell, env: options.env });
   const signal = discoverySignal(options.signal);
   const scope = activeDiscoveryStage();
   const cwd = options.cwd ?? scope?.cwd ?? os.tmpdir();
   return scheduleProbeProcess({ work: async () => {
-    const tree = armTreeKill({ options, signal });
+    const tree = armTreeKill({ options, signal, customLauncher: execute !== defaultProbeExec });
     try {
       const pending = execute({ command: invocation.command, args: invocation.args, options: {
         killSignal: 'SIGKILL', windowsHide: true, ...options, ...(signal && { signal }), cwd,
