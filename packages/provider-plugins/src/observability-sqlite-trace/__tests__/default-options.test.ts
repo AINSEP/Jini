@@ -26,6 +26,11 @@ it('passes no retention to the store when retention is false', () => {
   expect(open({})[0]).toHaveProperty('retention');
 });
 
+it('forwards an explicit synchronous mode and preserves the opener default otherwise', () => {
+  expect(open({ synchronous: 'full' })[0].synchronous).toBe('full');
+  expect(open({})[0]).not.toHaveProperty('synchronous');
+});
+
 it('hands store failures to onFailure and contains a throwing reporter', () => {
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
   try {
