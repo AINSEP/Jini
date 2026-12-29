@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { act, render, screen, within } from "../../../__tests__/fetch-query-support.js";
+import { publishContentRefresh } from "../../../shell/lib/content-refresh-bus.js";
+import { act, render, screen, waitFor, within } from "../../../__tests__/fetch-query-support.js";
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
 
@@ -155,4 +156,16 @@ it("distinguishes template actions for the same name", async () => {
   setup([welcome, { ...footer, name: welcome.name }]).render();
   expect(await screen.findByRole("button", { name: `Actions for "${welcome.name} (1)"` })).toBeVisible();
   expect(screen.getByRole("button", { name: `Actions for "${welcome.name} (2)"` })).toBeVisible();
+});
+
+it("refreshes templates through the shell bus after a deletion elsewhere", async () => {
+  const { api, render } = setup();
+  render();
+  const name = `Actions for "${welcome.name}"`;
+  expect(await screen.findByRole("button", { name })).toBeVisible();
+
+  await api.trashTemplate({ id: welcome.id });
+  act(() => publishContentRefresh({ resources: ["email-templates"] }));
+  await waitFor(() => expect(screen.queryByRole("button", { name })).toBeNull());
+  expect(screen.getByRole("button", { name: `Actions for "${footer.name}"` })).toBeVisible();
 });
