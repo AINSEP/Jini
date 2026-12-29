@@ -7,7 +7,7 @@ const supported = '>=45.8.2';
 
 it('resolves only supported Electron releases in the workspace lockfile', () => {
   const lockfile = readFileSync(new URL('../../pnpm-lock.yaml', import.meta.url), 'utf8');
-  const versions = [...lockfile.matchAll(/^  electron@([^:\s]+):$/gm)].map(match => match[1]);
+  const versions = [...lockfile.matchAll(/^  electron@([^:\s]+):$/gm)].map(match => match[1]!);
   expect(versions.length).toBeGreaterThan(0);
   expect(versions.filter(version => !satisfies(version, supported))).toEqual([]);
 });
