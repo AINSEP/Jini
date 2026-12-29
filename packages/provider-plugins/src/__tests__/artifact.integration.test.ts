@@ -128,7 +128,7 @@ beforeAll(async () => {
 afterAll(async () => { await rm(root, { recursive: true, force: true }); });
 
 /** Source folders without a `jini.plugin.json` are host-side libraries (the `model-proxy-<vendor>` registrations a
- * host injects into the daemon's model proxy): tsc emits them to `dist/`, the host imports them in its own process,
+ * host injects into the daemon's model proxy): tsrs emits them to `dist/`, the host imports them in its own process,
  * and no plugin loader ever sees them, so they have no payload and no spec here. */
 async function providerSourceDirs(): Promise<{ plugins: string[]; hostLibraries: string[] }> {
   const dirs = (await readdir(path.join(packageRoot, 'src'), { withFileTypes: true }))

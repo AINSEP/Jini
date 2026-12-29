@@ -14,7 +14,7 @@ import type {
 /**
  * Compile fixture for the site-key wire shapes. Each `Record<Union, …>` below is exhaustive in
  * both directions: dropping a variant from the contract turns its key into an excess property,
- * and adding one leaves a required key missing — either way `tsc` goes red. The runtime
+ * and adding one leaves a required key missing — either way `tsrs` goes red. The runtime
  * assertions pin the literal spellings so a rename cannot slip through as "still compiles".
  */
 
@@ -73,7 +73,7 @@ const revealedInactive: AdminRevealedSiteKey = statusByState.missing;
 
 /** `true` only when `'hex'` is not a key of `T`; `keyof` includes optional keys, so a
  *  `hex?: string` added to any non-reveal response turns its slot below into `false` and fails
- *  `tsc`. The runtime `'hex' in …` checks cannot see an optional field the fixture never sets. */
+ *  `tsrs`. The runtime `'hex' in …` checks cannot see an optional field the fixture never sets. */
 type LacksHex<T> = 'hex' extends keyof T ? false : true;
 
 const nonRevealResponsesLackHex: [

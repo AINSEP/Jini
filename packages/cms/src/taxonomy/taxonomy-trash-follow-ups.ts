@@ -52,7 +52,7 @@ export interface TaxonomyRevisionWritePort {
  *  outbox into — matched structurally so this file imports neither. Declared as a function-typed
  *  PROPERTY, not a method: method parameters are checked bivariantly, which is how the old flat
  *  `enqueue(event)` shape kept type-checking against Jini's `enqueue({event})` while every purge
- *  follow-up threw at runtime. A property is checked contravariantly, so a shape drift fails tsc. */
+ *  follow-up threw at runtime. A property is checked contravariantly, so a shape drift fails tsrs. */
 export interface TaxonomyEventOutboxPort {
   enqueue: (required: { event: Record<string, unknown> }) => Promise<void>;
 }

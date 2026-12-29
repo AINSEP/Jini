@@ -2187,7 +2187,7 @@
     "registry": "https://registry.npmjs.org"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json && cp src/screens/email/email.css dist/screens/email/email.css && cp src/screens/media/media.css dist/screens/media/media.css",
+    "build": "tsrs -p tsconfig.json && cp src/screens/email/email.css dist/screens/email/email.css && cp src/screens/media/media.css dist/screens/media/media.css",
     "prepack": "cp src/screens/email/email.css dist/screens/email/email.css && cp src/screens/media/media.css dist/screens/media/media.css",
     "typecheck": "tsrs -p tsconfig.json --noEmit",
     "test": "vitest run",
