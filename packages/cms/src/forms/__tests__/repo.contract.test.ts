@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "vitest";
+import { beforeAll, test } from "vitest";
 
 import { deriveHtmlForm, type HtmlFormDefinitionRecord } from "../html/html-authoring.js";
 import { FormSlugConflictError } from "../index.js";
@@ -8,6 +8,7 @@ import { formDefinitionRepoFor, formSubmissionRepoFor } from "./support/repo-por
 import { eachFormsDialect } from "./support/dialect-matrix.fixture.js";
 import type { FormDefinitionRepoPort, FormSubmissionRepoPort } from "./support/repo-ports.fixture.js";
 import type { FormDefinitionRecord, FormSubmissionRecord } from "../index.js";
+import { PGLITE_BOOT_TIMEOUT_MS } from "../../core/__tests__/support/pglite-boot-timeout.js";
 
 /**
  * @file Shared contract-test suite for `FormDefinitionRepoPort`/`FormSubmissionRepoPort`
@@ -302,6 +303,7 @@ runSubmissionContractSuite("InMemoryFormSubmissionRepo", () => {
 });
 
 for (const each of eachFormsDialect()) {
+  beforeAll(each.boot, PGLITE_BOOT_TIMEOUT_MS);
   test("form markup keeps preformatted newlines across read, save and read (" + each.name + ")", async () => {
     const repo = formDefinitionRepoFor(each.make());
     const markup = '<textarea name="message">\n\nHello</textarea><pre>\n\nExample</pre><listing>\n\nListing</listing>';

@@ -12,6 +12,7 @@ import { openPgliteKernel } from "@jini-ai/db/kernel/pglite";
 import type { KyselyKernel } from "@jini-ai/db/kernel";
 import { createFormsTables, formDefinitionRepoFor, formSubmissionRepoFor } from "../sql/index.js";
 import type { FormDefinitionRecord, FormSubmissionRecord } from "../index.js";
+import { PGLITE_BOOT_TIMEOUT_MS } from "../../core/__tests__/support/pglite-boot-timeout.js";
 
 /**
  * @file `createFormsTables` on a fresh kernel: host-chosen (non-default) table names, idempotent on a
@@ -85,7 +86,7 @@ test("sqlite: the submission foreign key restricts deleting a form that has entr
   }
 });
 
-test("pglite: creates the tables, is idempotent, and the repos round-trip", async () => {
+test("pglite: creates the tables, is idempotent, and the repos round-trip", { timeout: PGLITE_BOOT_TIMEOUT_MS }, async () => {
   const kernel = openPgliteKernel({ PGlite }, {});
   try {
     await createFormsTables({ kernel, tables });
@@ -121,7 +122,7 @@ test("sqlite: index and constraint names stay within 63 bytes and distinct for l
   }
 });
 
-test("pglite: every index is created for long table names (none skipped by truncation)", async () => {
+test("pglite: every index is created for long table names (none skipped by truncation)", { timeout: PGLITE_BOOT_TIMEOUT_MS }, async () => {
   const kernel = openPgliteKernel({ PGlite }, {});
   try {
     await createFormsTables({ kernel, tables: longTables });

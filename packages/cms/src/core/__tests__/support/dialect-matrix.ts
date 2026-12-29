@@ -1,4 +1,4 @@
-import { afterAll, describe } from "vitest";
+import { afterAll, beforeAll, describe } from "vitest";
 import { createRequire } from "node:module";
 import { PGlite } from "@electric-sql/pglite";
 import type BetterSqlite3 from "better-sqlite3";
@@ -7,6 +7,7 @@ import { sqliteKernel, type SqliteKernel } from "@jini-ai/db/kernel/sqlite";
 import { openPgliteKernel, type PgKernel } from "@jini-ai/db/kernel/pglite";
 import { jsonScalarEquals, jsonSortKey, type KyselyKernel } from "@jini-ai/db/kernel";
 import type { StorageDialect } from "@jini-ai/core/contracts/storage";
+import { PGLITE_BOOT_TIMEOUT_MS } from "./pglite-boot-timeout.js";
 
 /**
  * @file The contract-test matrix: run one suite against the domain fixture on EVERY embedded dialect,
@@ -25,7 +26,8 @@ import type { StorageDialect } from "@jini-ai/core/contracts/storage";
  * } }, {});
  * ```
  *
- * Or {@link eachDialect} for suites that already loop over an adapter list.
+ * Or {@link eachDialect} for suites that already loop over an adapter list; those register
+ * `beforeAll(each.boot, PGLITE_BOOT_TIMEOUT_MS)` themselves.
  *
  * - SQLite: every `make()` opens a fresh in-memory database (the domain's DDL applied), as the
  *   existing suites do.
@@ -55,6 +57,9 @@ export interface DialectCase<R> {
   name: string;
   dialect: StorageDialect;
   make: () => R;
+  /** Settles once the dialect's shared database is up (a no-op for SQLite). Run it in a `beforeAll` so the
+   * boot is not billed to the first test's timeout. */
+  boot: () => Promise<void>;
 }
 
 const require = createRequire(new URL('../../../../package.json', import.meta.url));
@@ -149,8 +154,8 @@ export function eachDialect<R, DB = unknown>(
   _optional: Record<string, never> = {},
 ): DialectCase<R>[] {
   return [
-    { name: "sqlite", dialect: "sqlite", make: () => options.make(freshSqliteContentKernel(options)) },
-    { name: "pglite", dialect: "postgres", make: () => options.make(emptiedPgContentKernel(options)) },
+    { name: "sqlite", dialect: "sqlite", make: () => options.make(freshSqliteContentKernel(options)), boot: async () => {} },
+    { name: "pglite", dialect: "postgres", make: () => options.make(emptiedPgContentKernel(options)), boot: () => sharedPgContentKernel(options).ready },
   ];
 }
 
@@ -169,6 +174,9 @@ export function describeEachDialect<R, DB = unknown>(
   _optional: Record<string, never> = {},
 ): void {
   for (const each of eachDialect(options, {})) {
-    describe(`${title} [${each.name}]`, () => body(each.make, each.dialect));
+    describe(`${title} [${each.name}]`, () => {
+      beforeAll(each.boot, PGLITE_BOOT_TIMEOUT_MS);
+      body(each.make, each.dialect);
+    });
   }
 }

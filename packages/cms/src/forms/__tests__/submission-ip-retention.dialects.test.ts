@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "vitest";
+import { beforeAll, test } from "vitest";
 import { describeEachDialect } from "./support/dialect-matrix.fixture.js";
 import { createSubmissionIpRetentionRepo } from "./support/repo-ports.fixture.js";
 import type { ContentKernel } from "./support/dialect-matrix.fixture.js";
@@ -7,6 +7,7 @@ import { sql } from "kysely";
 import type { StorageDialect } from "@jini-ai/core/contracts/storage";
 import { eachDialect } from "../../core/__tests__/support/dialect-matrix.js";
 import { createTables } from "./support/forms-tables.fixture.js";
+import { PGLITE_BOOT_TIMEOUT_MS } from "../../core/__tests__/support/pglite-boot-timeout.js";
 
 /** Owner retention decision 2026-10-04 / DR-002: prove real SQL writes on SQLite and PGlite. */
 const NOW = Date.parse("2026-10-04T12:00:00.000Z");
@@ -86,6 +87,7 @@ async function applyNullableIpMigration(kernel: ContentKernel, dialect: StorageD
 }
 
 for (const each of eachDialect({ tables: ["form_submissions", "form_definitions"], make: (kernel: ContentKernel) => kernel, createTables: createPre0006Tables }, {})) {
+  beforeAll(each.boot, PGLITE_BOOT_TIMEOUT_MS);
   test(`[${each.name}] before migration 0006 the adapter refuses without writing, and re-probes once the migration lands`, async () => {
     const kernel = each.make();
     const repo = createSubmissionIpRetentionRepo({ kernel });

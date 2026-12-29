@@ -8,7 +8,7 @@
  * strands an index row pointing at a comment that is live again.
  */
 import assert from "node:assert/strict";
-import { test } from "vitest";
+import { beforeAll, test } from "vitest";
 import { SqlCommentRepo as InspectedSqlCommentRepo } from "../sql/repo.js";
 import { eachDialect } from "../../core/__tests__/support/dialect-matrix.js";
 import { createTables, tables, tableNames } from "./support/comments-tables.fixture.js";
@@ -18,6 +18,7 @@ import { createCommentHookRegistry } from "../hooks.js";
 import { InMemoryCommentRepo } from "../repo.memory.js";
 import { createCommentWriteService } from "../write-service.js";
 import type { CommentRecord } from "../types.js";
+import { PGLITE_BOOT_TIMEOUT_MS } from "../../core/__tests__/support/pglite-boot-timeout.js";
 
 const WORKSPACE_ID = "workspace-1";
 const NOW = "2026-07-16T01:00:00.000Z";
@@ -187,6 +188,7 @@ for (const adapter of eachDialect({
   createTables,
   make: (kernel) => ({ kernel, repo: new InspectedSqlCommentRepo({ kernel, tables }, {}) }),
 }, {})) {
+  beforeAll(adapter.boot, PGLITE_BOOT_TIMEOUT_MS);
   test(`[${adapter.name}] a failed index write rolls the moderation back rather than leaving a hidden comment with no Trash row`, async () => {
     const { kernel, repo: sqlRepo } = adapter.make();
     // The fixture rejects on any DDL failure instead of returning declareDataModule's tagged error.

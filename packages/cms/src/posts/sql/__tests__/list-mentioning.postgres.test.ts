@@ -4,6 +4,7 @@ import { sql } from "kysely";
 import { expect, test } from "vitest";
 
 import { SqlPostRepo } from "../repo.js";
+import { PGLITE_BOOT_TIMEOUT_MS } from "../../../core/__tests__/support/pglite-boot-timeout.js";
 
 async function fixture() {
   const kernel = openPgliteKernel<unknown>({ PGlite }, {});
@@ -18,7 +19,7 @@ async function fixture() {
   return { kernel, repo, insert };
 }
 
-test("listMentioning on Postgres accepts no indexed ids and matches any casing of a data attribute", async () => {
+test("listMentioning on Postgres accepts no indexed ids and matches any casing of a data attribute", { timeout: PGLITE_BOOT_TIMEOUT_MS }, async () => {
   const f = await fixture();
   try {
     await f.insert("literal", '<img src="/m/photo/original">');
@@ -30,7 +31,7 @@ test("listMentioning on Postgres accepts no indexed ids and matches any casing o
   } finally { await f.kernel.close(); }
 });
 
-test("listMentioning on Postgres reads jsonb columns, including references the stored JSON had escaped", async () => {
+test("listMentioning on Postgres reads jsonb columns, including references the stored JSON had escaped", { timeout: PGLITE_BOOT_TIMEOUT_MS }, async () => {
   const f = await fixture();
   try {
     await f.kernel.execute(sql`ALTER TABLE posts ALTER COLUMN body_json TYPE jsonb USING body_json::jsonb`);

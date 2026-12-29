@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "vitest";
+import { beforeAll, test } from "vitest";
 
 import { InMemoryRedirectRepo } from "../repo.memory.js";
 import { SqlRedirectRepo } from "../sql/repo.js";
@@ -7,6 +7,7 @@ import { eachDialect } from "../../core/__tests__/support/dialect-matrix.js";
 import { createTables } from "./support/redirects-tables.fixture.js";
 import type { RedirectRepoPort } from "../ports.js";
 import { RedirectNotFoundError, type RedirectRecord, type RedirectRevision } from "../types.js";
+import { PGLITE_BOOT_TIMEOUT_MS } from "../../core/__tests__/support/pglite-boot-timeout.js";
 
 /**
  * @file T007 — shared `RedirectRepoPort` contract-test suite, run against
@@ -273,7 +274,10 @@ for (const dialect of eachDialect({
   tables: ["redirects", "redirect_revisions"],
   createTables,
   make: (kernel) => new SqlRedirectRepo({ kernel, tables: { redirects: "redirects", revisions: "redirect_revisions" } }, {}),
-}, {})) runContractSuite(dialect.name, dialect.make);
+}, {})) {
+  beforeAll(dialect.boot, PGLITE_BOOT_TIMEOUT_MS);
+  runContractSuite(dialect.name, dialect.make);
+}
 
 test("InMemoryRedirectRepo: constructor seeding and listRevisionsForTests", async () => {
   const seedRecord = makeRecord({ id: "seed-1" });
