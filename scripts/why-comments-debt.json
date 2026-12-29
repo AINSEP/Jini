@@ -3916,6 +3916,10 @@
     {
       "id": "4de797c6a0b2",
       "reason": "The HTML exclusion it described was a regression and is removed; the range sentence still stands beside the same line."
+    },
+    {
+      "id": "5ec47a1165c8",
+      "reason": "Obsolete: a call with no result no longer renders as done in a succeeded run; it shows as failed. The new comment on runSucceeded states that."
     }
   ]
 }
