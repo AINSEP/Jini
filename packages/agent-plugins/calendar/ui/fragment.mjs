@@ -167,7 +167,7 @@ function hostEntry({ text, event, index, active, movable, place, view }) {
   </div>`;
 }
 
-function dayChips({ text, entries, hosted, current, pressed, canMove, wall, hidden, view }) {
+function dayChips({ text, entries, hosted, current, pressed, canMove, wall, hidden, hiddenKinds, view }) {
   return [
     ...entries.map((event, index) => ({
       event, source: 'workspace', html: (place) => entry({ text, event, index, active: current === event, place, view }),
@@ -177,7 +177,7 @@ function dayChips({ text, entries, hosted, current, pressed, canMove, wall, hidd
       const flags = { active: item.id === pressed, movable: Boolean(item.movable && canMove) };
       return { event, source: item.source, html: (place) => hostEntry({ text, event, index, place, view, ...flags }) };
     }),
-  ].filter(({ source }) => !hidden.has(source));
+  ].filter(({ source, event }) => !hidden.has(source) && !hiddenKinds.has(event.kindId));
 }
 
 // The calendar's own events are the "workspace" source; a host entry with that id renames or colours it.
@@ -320,12 +320,12 @@ function dayContent({ text, view, day, chips }) {
 export function renderCalendarFragment({
   today, selected, view = 'month', events = [], timeZone, date = today, locale = calendarLocale(),
   weekStart, pending, truncated, mode, scope, master, originalStart, draftDate, draft, viewLabels, translateView, hostEvents = [], messages,
-  hostSelected, canOpenHost, canMoveHost, sources, hiddenSources,
+  hostSelected, canOpenHost, canMoveHost, sources, hiddenSources, hiddenKinds, classifyWorkspaceEvent,
   days = visibleRange({ date, view, timeZone, locale, weekStart }).days,
 }) {
   const text = calendarText(locale, messages);
   const wall = wallClock({ timeZone });
-  const entries = events.map((event) => displayEvent(event, wall));
+  const entries = events.map((event) => ({ ...displayEvent(event, wall), kindId: classifyWorkspaceEvent?.(event) }));
   const selectedIndex = events.findIndex((event) =>
     event.id === selected && (!originalStart || originalStart === event.originalStart));
   const current = entries[selectedIndex];
@@ -335,7 +335,8 @@ export function renderCalendarFragment({
   const monthDay = new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric', timeZone: 'UTC' });
   const dayNumber = new Intl.NumberFormat(locale, { useGrouping: false });
   const hidden = new Set(hiddenSources);
-  const all = dayChips({ text, entries, hosted: hostEvents, current, pressed: hostSelected, canMove: canMoveHost, wall, hidden, view });
+  const all = dayChips({ text, entries, hosted: hostEvents, current, pressed: hostSelected, canMove: canMoveHost,
+    wall, hidden, hiddenKinds: new Set(hiddenKinds), view });
   const listDay = new Intl.DateTimeFormat(locale, {
     weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC',
   });

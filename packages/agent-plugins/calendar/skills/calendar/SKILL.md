@@ -34,3 +34,5 @@ without an occurrenceStart. Never substitute a series edit for a single exceptio
 The event source is read-only. See [source fields](references/event-source.md).
 
 To change what appears on the calendar, read the source names and visibility with `calendar_get_source_visibility`. Use `calendar_set_source_visibility` to show or hide one source when asked. A display preference leaves the events and source connection intact.
+
+For a category of items, read its ID and visibility with `calendar_get_kind_visibility`, then use `calendar_set_kind_visibility` if the user asks to show or hide it. A kind can include items from several sources, including the workspace calendar.

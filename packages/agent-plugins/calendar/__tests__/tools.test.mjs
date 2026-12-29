@@ -29,12 +29,12 @@ function bind(context = workspace()) {
       .invoke({ input });
 }
 
-test('the real parser, schema validator and executable loader accept all nine declarations', async (t) => {
+test('the real parser, schema validator and executable loader accept all eleven declarations', async (t) => {
   const parsed = parseAgentPluginToolsFile({ raw: JSON.stringify(declaration) });
   assert.equal(parsed.ok, true);
   assert.deepEqual(
     parsed.descriptors.map((d) => d.effect),
-    ['read', 'read', 'write', 'write', 'destructive', 'read', 'read', 'read', 'write']
+    ['read', 'read', 'write', 'write', 'destructive', 'read', 'read', 'read', 'write', 'read', 'write']
   );
   for (const { inputSchema: schema } of parsed.descriptors) {
     assert.equal(schema.examples.length, 1);
@@ -44,7 +44,7 @@ test('the real parser, schema validator and executable loader accept all nine de
   const definition = defineAgentPluginToolContribution({ filename: 'jini-agent-tools.json' });
   const { items, refusals } = await lifecycle.loadPluginContributions({ workspaceId, definition });
   assert.deepEqual(refusals, []);
-  assert.equal(items.length, 9);
+  assert.equal(items.length, 11);
   const context = workspace();
   for (const { module, descriptor } of items) {
     const input = descriptor.inputSchema.examples[0];

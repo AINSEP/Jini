@@ -99,9 +99,9 @@ export const isForm = (mode) => mode === 'new' || mode === 'edit';
 export const views = ['day', 'week', 'month', 'list'];
 
 /** @returns {import('../lib/types.js').CalendarPageState} */
-export function pageState({ view, date, range, selected, originalStart, hostSelected, hiddenSources }) {
+export function pageState({ view, date, range, selected, originalStart, hostSelected, hiddenSources, hiddenKinds }) {
   const event = selected ? { eventId: selected, ...(originalStart && { originalStart }) } : undefined;
-  return { view, date, range, selection: hostSelected ? { hostId: hostSelected } : event, hiddenSources };
+  return { view, date, range, selection: hostSelected ? { hostId: hostSelected } : event, hiddenSources, hiddenKinds };
 }
 
 function showSource({ state, id, visible }) {
@@ -113,14 +113,31 @@ function showSource({ state, id, visible }) {
   return true;
 }
 
+function selectedKind(state) {
+  if (state.hostSelected) return state.hostEvents.find(({ id }) => id === state.hostSelected)?.kindId;
+  const event = selected(state);
+  return event && state.classifyWorkspaceEvent?.(event);
+}
+
+function showKind({ state, id, visible }) {
+  if (!state.kinds?.some(kind => kind.id === id)) return false;
+  const others = state.hiddenKinds.filter(hidden => hidden !== id);
+  state.hiddenKinds = visible ? others : [...others, id];
+  // Closing an item from the hidden kind leaves other selections and open forms alone.
+  if (!visible && !isForm(state.mode) && selectedKind(state) === id) reset(state);
+  return true;
+}
+
 function selectEvent(state, { eventId, originalStart }) {
   const index = state.events.findIndex((item) =>
     item.id === eventId && (!originalStart || item.originalStart === originalStart));
-  return index >= 0 && openPanel(state, { action: 'select', index });
+  if (index < 0 || state.hiddenKinds.includes(state.classifyWorkspaceEvent?.(state.events[index]))) return false;
+  return openPanel(state, { action: 'select', index });
 }
 
 function selectHost(state, id) {
-  if (!state.hostEvents.some((item) => item.id === id)) return false;
+  const item = state.hostEvents.find(item => item.id === id);
+  if (!item || state.hiddenKinds.includes(item.kindId)) return false;
   reset(state);
   Object.assign(state, { mode: 'host', hostSelected: id });
   return true;
@@ -156,6 +173,10 @@ export function controller({ state, draw, refresh, saving, removed }) {
     async setSourceVisible(id, visible) {
       if (blocked() || !showSource({ state, id, visible })) return false;
       return draw(() => state.hiddenSources.includes(id) === !visible);
+    },
+    async setKindVisible(id, visible) {
+      if (blocked() || !showKind({ state, id, visible })) return false;
+      return draw(() => state.hiddenKinds.includes(id) === !visible);
     },
     async select(selection) {
       if (blocked() || isForm(state.mode) || !applySelection(state, selection)) return false;

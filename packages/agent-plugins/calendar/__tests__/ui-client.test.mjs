@@ -183,6 +183,42 @@ test('sources are coloured, hidden on request and reported for saving', async (t
   assert.deepEqual(changes, [['workspace'], [], ['jobs']]);
 });
 
+test('kind visibility filters host and workspace items independently of their source', async (t) => {
+  const changes = [];
+  const meeting = { ...item, id: 'meeting', title: 'Meeting' };
+  const focus = { ...item, id: 'focus', title: 'Focus', start: '2026-03-03T11:00:00Z', end: '2026-03-03T12:00:00Z' };
+  const { app, root } = await mount(t, () => ({ events: [meeting, focus] }), 'UTC', {
+    sources: [{ id: 'meetings', name: 'Imported' }],
+    kinds: [{ id: 'meetings', name: 'Meetings', color: 'teal' }],
+    hiddenKinds: ['meetings'],
+    classifyWorkspaceEvent: ({ id }) => id === 'meeting' ? 'meetings' : undefined,
+    hostEvents: () => [
+      { id: 'host-meeting', title: 'Host meeting', start: '2026-03-03T13:00:00Z', source: 'meetings', kindId: 'meetings' },
+      { id: 'host-focus', title: 'Host focus', start: '2026-03-03T14:00:00Z', source: 'meetings' },
+    ],
+    onChange: (state) => changes.push(state.hiddenKinds),
+  });
+  const shown = () => [...root.querySelectorAll('.jini-calendar__event')].map((card) => card.title);
+  assert.deepEqual(shown(), ['Focus, 11:00', 'Host focus, 14:00']);
+  assert.equal(await app.select({ eventId: 'meeting' }), false);
+  assert.equal(await app.select({ hostId: 'host-meeting' }), false);
+  assert.equal(await app.setKindVisible('meetings', true), true);
+  assert.deepEqual(shown(), ['Meeting, 09:00', 'Focus, 11:00', 'Host meeting, 13:00', 'Host focus, 14:00']);
+  assert.equal(await app.select({ eventId: 'focus' }), true);
+  assert.equal(await app.setKindVisible('meetings', false), true);
+  assert.deepEqual(app.state().selection, { eventId: 'focus' });
+  assert.equal(await app.setSourceVisible('meetings', false), true);
+  assert.deepEqual(shown(), ['Focus, 11:00']);
+  assert.equal(await app.setKindVisible('meetings', true), true);
+  assert.deepEqual(shown(), ['Meeting, 09:00', 'Focus, 11:00']);
+  assert.equal(await app.select({ eventId: 'meeting' }), true);
+  assert.equal(await app.setKindVisible('meetings', false), true);
+  assert.equal(app.state().selection, undefined);
+  assert.equal(await app.setKindVisible('unknown', false), false);
+  assert.deepEqual(app.state().hiddenKinds, ['meetings']);
+  assert.deepEqual(changes.at(-1), ['meetings']);
+});
+
 test('drag cancellation leaves position unchanged and a drop updates by etag', async (t) => {
   const { action, find, calls, fire } = await mount(t);
   const entry = action('select');

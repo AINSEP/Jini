@@ -23,6 +23,9 @@ export function mountCalendar(
     attributes,
     sources,
     hiddenSources = [],
+    kinds,
+    hiddenKinds = [],
+    classifyWorkspaceEvent,
     ...host
   } = {},
 ) {
@@ -33,6 +36,7 @@ export function mountCalendar(
   const text = calendarText(locale, messages);
   root.setAttribute('aria-label', text.calendar);
   const state = { timeZone, locale, weekStart, viewLabels, translateView, messages, today, ...startingPlace({ root, today, date, view }), selected: root.dataset.selected, events: [], hostEvents: [], sources, hiddenSources,
+    kinds, hiddenKinds, classifyWorkspaceEvent,
     canOpenHost: Boolean(host.openHostEvent), canMoveHost: Boolean(host.moveHostEvent) };
   const listeners = new root.ownerDocument.defaultView.AbortController();
   // What the open panel shows: a drawing that changes one of these opens, changes or closes it.
