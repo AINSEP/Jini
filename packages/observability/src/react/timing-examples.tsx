@@ -1,5 +1,5 @@
 /** @file A table of durations by name, and the single calls behind the row opened from it. */
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import {
   REQUEST_DB_CALLS_ATTRIBUTE, REQUEST_DB_TIME_ATTRIBUTE, requestDatabaseWork,
   type TraceTimingExample, type TraceTimingRow,
@@ -9,12 +9,12 @@ import { DetailView, Drill, UnavailableDetail } from './drill.js';
 import { FailureWhy } from './failure-why.js';
 import { columnScale, formatCell, formatTime, type ColumnSpec, type ColumnScale } from './model.js';
 import { Failure, RowList, type Context, type ListText } from './row-list.js';
-import { databaseFacts, StepsToggle } from './trace-steps.js';
+import { databaseFacts, TraceSteps } from './trace-steps.js';
 import { useRead, type ReadHooked, type ReadState } from './use-read.js';
 
 const LISTED = 20;
 
-export function TimingList({ context, state, specs, text, filters = null, list }: {
+export function TimingList({ context, state, specs, text, filters = null, list, dropRepeated }: {
   context: Context;
   state: ReadState<ObservabilityRows<TraceTimingRow>>;
   specs: readonly ColumnSpec<TraceTimingRow>[];
@@ -22,6 +22,7 @@ export function TimingList({ context, state, specs, text, filters = null, list }
   filters?: ReactNode;
   /** The address of the tab this list is, so that another block can ask for one of its rows. */
   list?: string;
+  dropRepeated?: boolean | undefined;
 }) {
   const rows = state.value?.rows;
   // A row opens onto why it failed, its single calls, or both.
@@ -33,7 +34,7 @@ export function TimingList({ context, state, specs, text, filters = null, list }
       list={open => (
         <>
           {filters}
-          <RowList state={state} context={context} specs={specs} rowKey={timingKey} text={text}
+          <RowList state={state} context={context} specs={specs} rowKey={timingKey} text={text} dropRepeated={dropRepeated}
             {...(opens ? { onOpenRow: open } : {})} />
         </>
       )}
@@ -78,41 +79,100 @@ function Examples({ context, row, useReadHook = useRead }: ReadHooked & { contex
 }
 
 function ExampleList({ examples, context }: { examples: readonly TraceTimingExample[]; context: Context }) {
-  if (examples.length === 0) return <p className="jini-obs-empty">{context.slots.translate('No single calls were kept for this time range.')}</p>;
+  const { translate } = context.slots;
+  if (examples.length === 0) return <p className="jini-obs-empty">{translate('No single calls were kept for this time range.')}</p>;
   const scale = columnScale({ unit: 'ms', values: examples.map(example => example.durationMs) });
   const slowest = [...examples].sort((left, right) => right.durationMs - left.durationMs);
-  return slowest.map((example, index) => (
-    <Example key={`${example.at}/${example.traceId}/${index}`} example={example} scale={scale} context={context} />
-  ));
+  const facts = slowest.map(example => factsOf(example, context));
+  // A column with nothing in any row is left out.
+  const shown = {
+    result: slowest.some(example => example.failed || example.outcome !== null),
+    facts: facts.some(list => list.length > 0),
+    steps: context.data.readTraceSpans !== undefined && slowest.some(example => example.traceId !== null),
+  };
+  return (
+    <>
+      <p className="jini-obs-note">{translate('Sorted by duration, slowest first.')}</p>
+      <div className="jini-obs-scroll">
+        <table className="jini-obs-table">
+          <caption>{translate('Single calls')}</caption>
+          <thead>
+            <tr>
+              <th scope="col">{translate('When')}</th>
+              <th scope="col" className="jini-obs-num">{`${translate('Took')} (${scale.suffix})`}</th>
+              {shown.result ? <th scope="col">{translate('Result')}</th> : null}
+              {shown.facts ? <th scope="col">{translate('Details')}</th> : null}
+              {shown.steps ? <th scope="col">{translate('Steps')}</th> : null}
+            </tr>
+          </thead>
+          <tbody>
+            {slowest.map((example, index) => (
+              <Example key={`${example.at}/${example.traceId}/${index}`} example={example} facts={facts[index]!} shown={shown}
+                scale={scale} context={context} />
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
 }
 
 const DATABASE_ATTRIBUTES: ReadonlySet<string> = new Set([REQUEST_DB_CALLS_ATTRIBUTE, REQUEST_DB_TIME_ATTRIBUTE]);
 
+type Facts = readonly (readonly [string, string])[];
+
 /** Stored attributes by their own names, except database work, which gets words and units. */
-function factsOf({ attributes = {} }: TraceTimingExample, context: Context): readonly (readonly [string, string])[] {
+function factsOf({ attributes = {} }: TraceTimingExample, context: Context): Facts {
   const own = Object.entries(attributes).filter(([name]) => !DATABASE_ATTRIBUTES.has(name));
   const database = databaseFacts(requestDatabaseWork(attributes), context)
     .map(([label, value]) => [context.slots.translate(label), value] as const);
   return [...database, ...own.map(([name, value]) => [name, String(value)] as const)];
 }
 
-function Example({ example, scale, context }: { example: TraceTimingExample; scale: ColumnScale; context: Context }) {
-  const { translate } = context.slots;
-  const facts = factsOf(example, context);
+function Result({ example, translate }: { example: TraceTimingExample; translate: (key: string) => string }) {
   return (
-    <div className="jini-obs-occurrence">
-      <p className="jini-obs-example">
-        <span>{formatTime({ at: example.at, locale: context.locale })}</span>
-        <span>{`${formatCell({ value: example.durationMs, scale, locale: context.locale })} ${scale.suffix}`}</span>
-        {example.failed ? <span className="jini-obs-step-failed">{translate('Failed')}</span> : null}
-        {example.outcome === null ? null : <span>{example.outcome}</span>}
-      </p>
-      {facts.length === 0 ? null : (
-        <dl>
-          {facts.map(([name, value]) => <div key={name} className="jini-obs-fact"><dt>{name}</dt><dd>{value}</dd></div>)}
-        </dl>
-      )}
-      <StepsToggle context={context} traceId={example.traceId} />
-    </div>
+    <td>
+      {example.failed ? <span className="jini-obs-step-failed">{translate('Failed')} </span> : null}
+      {example.outcome}
+    </td>
+  );
+}
+
+function FactList({ facts }: { facts: Facts }) {
+  return (
+    <td>
+      <dl className="jini-obs-inline">
+        {facts.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}
+      </dl>
+    </td>
+  );
+}
+
+/** One call as a row, and its steps in a row under it once asked for. */
+function Example({ example, facts, shown, scale, context }: {
+  example: TraceTimingExample; facts: Facts; shown: { readonly result: boolean; readonly facts: boolean; readonly steps: boolean };
+  scale: ColumnScale; context: Context;
+}) {
+  const { translate } = context.slots;
+  const [open, setOpen] = useState(false);
+  const columns = 2 + Object.values(shown).filter(Boolean).length;
+  const steps = example.traceId === null ? null : (
+    <button type="button" className="jini-obs-link" aria-expanded={open} onClick={() => setOpen(!open)}>
+      {translate(open ? 'Hide steps' : 'Show steps')}
+    </button>
+  );
+  return (
+    <>
+      <tr>
+        <td>{formatTime({ at: example.at, locale: context.locale })}</td>
+        <td className="jini-obs-num">{formatCell({ value: example.durationMs, scale, locale: context.locale })}</td>
+        {shown.result ? <Result example={example} translate={translate} /> : null}
+        {shown.facts ? <FactList facts={facts} /> : null}
+        {shown.steps ? <td>{steps}</td> : null}
+      </tr>
+      {open && example.traceId !== null ? (
+        <tr><td colSpan={columns}><TraceSteps context={context} traceId={example.traceId} /></td></tr>
+      ) : null}
+    </>
   );
 }

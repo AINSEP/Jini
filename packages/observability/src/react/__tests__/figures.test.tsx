@@ -15,7 +15,9 @@ it('shows slow figures only when that particular measure has enough samples', ()
     firstReplyP50Ms: 100, firstReplyP95Ms: 200, waitedP50Ms: 300, waitedP95Ms: 400,
     firstReplySamples: 2, waitedSamples: 20,
   };
-  expect(columns.find(column => column.label === 'First text, slow')?.value(row)).toBe('too few to tell');
+  const slow = columns.find(column => column.label === 'First text, slow');
+  expect(slow?.value(row)).toBeNull();
+  expect(slow?.muted?.(row)).toBe('At least 20 samples are needed.');
   expect(columns.find(column => column.label === 'Wait, slow')?.value(row)).toBe(400);
 });
 

@@ -3,15 +3,17 @@
 import { useId, useMemo, useState, type ReactNode } from 'react';
 import type { ObservabilityPageOptions, ObservabilityUiSlots } from '@jini-ai/core/contracts/observability-module';
 import { ClearRecorded } from './clear.js';
+import { ErrorTitleContext, type ErrorTitle } from './error-title.js';
 import { ExportSettingsContext, type ExportSettingsControl } from './export-settings.js';
 import { LocaleContext, TranslateContext, pageSlots } from './kit.js';
 import { DEFAULT_RANGES, openTarget, resolveTabs, scopeOf } from './model.js';
 import { RowRequestContext, useRowRequest } from './open-row.js';
-import { moduleTabs } from './panels.js';
+import { moduleTabs, type PageControl } from './panels.js';
 import { ReportingContext, type Reporting } from './report-actions.js';
+import { countLabel, useFirstWithRows, useTabCounts } from './tab-counts.js';
 import { TabRow } from './tabs.js';
 import { ReadAllAgain } from './use-read.js';
-import { useVersions, VersionFailure, VersionSelect } from './version-filter.js';
+import { useVersions, VersionFailure, VersionSelect, VersionsContext } from './version-filter.js';
 import { WarningSettingsContext, type WarningSettingsControl } from './warning-settings.js';
 
 export type ObservabilityPageProps = Omit<ObservabilityPageOptions<ReactNode>, 'slots'> & {
@@ -23,6 +25,11 @@ export type ObservabilityPageProps = Omit<ObservabilityPageOptions<ReactNode>, '
   readonly warningSettings?: WarningSettingsControl | undefined;
   /** Where a failure can be reported to. Without it there is only "Copy details". */
   readonly reporting?: Reporting | undefined;
+  /** A display title for an error type, used in the error tables and the heading of an opened error.
+   * Without it, or when it returns nothing, one is derived from a dotted id. What is recorded is unchanged. */
+  readonly errorTitle?: ErrorTitle | undefined;
+  /** `false` leaves out the page's own title, for a host that already shows one. */
+  readonly showTitle?: boolean | undefined;
 };
 
 /** The open address, kept here unless the host keeps it through `activeTab`. */
@@ -47,14 +54,25 @@ function useScope({ data, ranges = DEFAULT_RANGES, defaultRange = '24h' }: Obser
   return { ranges, scope, versions, setRangeId, refresh: () => setRefreshes(count => count + 1) };
 }
 
-function RangeControls({ time, translate }: { time: ReturnType<typeof useScope>; translate: (key: string) => string }) {
+const EVERY_CONTROL: readonly PageControl[] = ['range', 'version', 'refresh'];
+
+/** A control is shown when any panel on the screen answers to it. */
+function controlsOf(panels: readonly object[]): ReadonlySet<PageControl> {
+  return new Set(panels.flatMap(panel => ('controls' in panel ? panel.controls as readonly PageControl[] : EVERY_CONTROL)));
+}
+
+function RangeControls({ time, used, translate }: {
+  time: ReturnType<typeof useScope>; used: ReadonlySet<PageControl>; translate: (key: string) => string;
+}) {
   return (
     <div className="jini-obs-controls">
-      <VersionSelect versions={time.versions} translate={translate} />
-      <select aria-label={translate('Time range')} value={time.scope.rangeId} onChange={event => time.setRangeId(event.target.value)}>
-        {time.ranges.map(range => <option key={range.id} value={range.id}>{translate(range.label)}</option>)}
-      </select>
-      <button type="button" className="jini-obs-button" onClick={time.refresh}>{translate('Refresh')}</button>
+      {used.has('version') ? <VersionSelect versions={time.versions} translate={translate} /> : null}
+      {used.has('range') ? (
+        <select aria-label={translate('Time range')} value={time.scope.rangeId} onChange={event => time.setRangeId(event.target.value)}>
+          {time.ranges.map(range => <option key={range.id} value={range.id}>{translate(range.label)}</option>)}
+        </select>
+      ) : null}
+      {used.has('refresh') ? <button type="button" className="jini-obs-button" onClick={time.refresh}>{translate('Refresh')}</button> : null}
     </div>
   );
 }
@@ -69,14 +87,52 @@ function withLocale<T extends object>(context: T, locale: string | undefined) {
 }
 
 export function ObservabilityPage(props: ObservabilityPageProps) {
-  return <ObservabilityPageInner {...props} useAddressHook={useAddress} useScopeHook={useScope} useRowRequestHook={useRowRequest} />;
+  return <ObservabilityPageInner {...props} useAddressHook={useAddress} useScopeHook={useScope} useRowRequestHook={useRowRequest} useOpenPanelHook={useOpenPanel} />;
+}
+
+type Tabs = ReturnType<typeof resolveTabs<ReactNode>>;
+type CountContext = Parameters<typeof useTabCounts>[2];
+
+/** The second row of a tab: its panels, and whether there is a row at all. */
+function secondRow(tab: Tabs[number] | undefined) {
+  if (tab === undefined) return { tabId: '', split: false, panels: [] };
+  const split = tab.split === true && tab.panels.length > 1;
+  return { tabId: tab.id, split, panels: split ? tab.panels : [] };
+}
+
+function secondItems(panels: Tabs[number]['panels'], counts: ReturnType<typeof useTabCounts>['counts']) {
+  return panels.map(entry => {
+    const count = counts?.get(entry.id);
+    return { id: entry.id, label: entry.title ?? entry.id, count: count === undefined ? undefined : countLabel(count) };
+  });
+}
+
+/** A split tab shows one panel at a time; any other stacks them all. */
+function onScreen(tab: Tabs[number] | undefined, panel: Tabs[number]['panels'][number] | undefined) {
+  if (tab === undefined || panel === undefined) return [];
+  return tab.split === true ? [panel] : tab.panels;
+}
+
+/** The tab and second-row panel on screen. A tab with a second row, opened without naming a panel,
+ * opens on the first that has rows. */
+function useOpenPanel({ tabs, address, context }: { tabs: Tabs; address: string | undefined; context: CountContext }) {
+  const { tab, panel: asked } = openTarget(tabs, address);
+  const { tabId, split, panels } = secondRow(tab);
+  const { counts, pending } = useTabCounts(tabId, panels, context);
+  const named = address?.split('/')[1] === asked?.id;
+  // With no count at all, there is nothing to choose by.
+  const settled = named || !split || counts?.size === 0;
+  const first = useFirstWithRows({ tabId, panels, named: settled, counts });
+  const panel = panels.find(entry => entry.id === first) ?? asked;
+  // Waiting for the counts, rather than showing one panel and then moving to another.
+  return { tab, panel, shown: onScreen(tab, panel), split, counts, waiting: pending && !named };
 }
 
 export function ObservabilityPageInner(props: ObservabilityPageProps & {
   useAddressHook?: typeof useAddress | undefined; useScopeHook?: typeof useScope | undefined;
-  useRowRequestHook?: typeof useRowRequest | undefined;
+  useRowRequestHook?: typeof useRowRequest | undefined; useOpenPanelHook?: typeof useOpenPanel | undefined;
 }) {
-  const { useAddressHook = useAddress, useScopeHook = useScope, useRowRequestHook = useRowRequest } = props;
+  const { useAddressHook = useAddress, useScopeHook = useScope, useRowRequestHook = useRowRequest, useOpenPanelHook = useOpenPanel } = props;
   const { data, locale } = props;
   const slots = pageSlots(props.slots);
   const { translate } = slots;
@@ -87,12 +143,10 @@ export function ObservabilityPageInner(props: ObservabilityPageProps & {
   const time = useScopeHook(props);
   const ids = useId();
   const rowRequest = useRowRequestHook();
-  const { tab, panel } = openTarget(tabs, address);
-  if (tab === undefined || panel === undefined) return <p className="jini-obs jini-obs-empty">{translate('Nothing is recorded here to show.')}</p>;
   const context = withLocale({ scope: time.scope, data, slots, openTab }, locale);
+  const { tab, panel, shown, split, counts, waiting } = useOpenPanelHook({ tabs, address, context });
+  if (tab === undefined || panel === undefined) return <p className="jini-obs jini-obs-empty">{translate('Nothing is recorded here to show.')}</p>;
   const panelId = `${ids}-panel`;
-  const split = tab.split === true && tab.panels.length > 1;
-  const shown = tab.split === true ? [panel] : tab.panels;
   const settings = settingsControl(props.exportSettings, translate);
   const limits = settingsControl(props.warningSettings, translate);
   return (
@@ -103,21 +157,29 @@ export function ObservabilityPageInner(props: ObservabilityPageProps & {
       <ReadAllAgain.Provider value={time.refresh}>
       <RowRequestContext.Provider value={rowRequest}>
       <ReportingContext.Provider value={props.reporting}>
+      <ErrorTitleContext.Provider value={props.errorTitle}>
+      <VersionsContext.Provider value={time.versions.versions}>
       <div className="jini-obs">
+        <div className="jini-obs-head">
+          {props.showTitle === false ? null : <h2 className="jini-obs-title">{translate('Observability')}</h2>}
+          <RangeControls time={time} used={controlsOf(shown)} translate={translate} />
+        </div>
         <div className="jini-obs-bar-row">
           <TabRow items={tabs} selected={tab.id} label={translate('Observability')} idPrefix={`${ids}-tab`} panelId={panelId} onSelect={openTab} />
-          <RangeControls time={time} translate={translate} />
         </div>
         {split ? (
-          <TabRow second items={tab.panels.map(entry => ({ id: entry.id, label: entry.title ?? entry.id }))} selected={panel.id}
+          <TabRow second selected={panel.id} items={secondItems(tab.panels, counts)}
             label={tab.label} idPrefix={`${ids}-part`} panelId={panelId} onSelect={id => openTab(`${tab.id}/${id}`)} />
         ) : null}
         <VersionFailure versions={{ ...time.versions, retry: time.refresh }} translate={translate} />
         <div role="tabpanel" id={panelId} aria-labelledby={split ? `${ids}-part-${panel.id}` : `${ids}-tab-${tab.id}`} className="jini-obs-panel">
-          {shown.map(entry => <entry.Panel key={`${tab.id}/${entry.id}`} {...context} />)}
+          {waiting ? <p role="status" className="jini-obs-empty">{translate('Loading')}</p>
+            : shown.map(entry => <entry.Panel key={`${tab.id}/${entry.id}`} {...context} />)}
         </div>
         <ClearRecorded data={data} slots={slots} onCleared={time.refresh} />
       </div>
+      </VersionsContext.Provider>
+      </ErrorTitleContext.Provider>
       </ReportingContext.Provider>
       </RowRequestContext.Provider>
       </ReadAllAgain.Provider>
