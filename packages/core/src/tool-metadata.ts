@@ -81,3 +81,8 @@ export function projectToolMetadata<A extends ToolApprovalMetadata>(
     exchangeOnlyIds: new Set([...policyConfirmationIds, ...secretFormIds, ...entries.filter(([, metadata]) => metadata.mcpUi?.exchangeOnly === true).map(([id]) => id)]),
   };
 }
+
+/** Whether an approval class is a delete that the "delete without asking" setting may answer. */
+export function isDeleteApproval({ approval }: { approval: ToolApprovalMetadata | undefined }, _optional: Record<string, never> = {}): boolean {
+  return !approval?.asksAlways && (approval?.class === 'delete' || approval?.class === 'trash');
+}

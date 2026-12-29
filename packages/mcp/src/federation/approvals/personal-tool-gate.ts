@@ -4,7 +4,7 @@
  * approval ports federated tools use.
  */
 import { classifyToolCallApproval, type PersonalToolApprovalPort, type PersonalToolCall, type PersonalToolContext, type PersonalToolDecision } from "@jini-ai/core";
-import type { ApprovalCardsSettings, ReadApprovalCards } from "@jini-ai/core/settings";
+import { DEFAULT_APPROVAL_CARDS, type ApprovalCardsSettings, type ReadApprovalCards } from "@jini-ai/core/settings";
 import type { FederatedCallConfirmationOutcome, FederatedCallConfirmationRequest } from "../ports.js";
 import type { PersonalToolRisk } from "../personal-tool-risk.js";
 import { writeShapedInputNames } from "../trust.js";
@@ -94,8 +94,9 @@ export function createPersonalToolApprovalGate<Context extends FederatedConfirma
       connections.set(connection, servers.set(serverName, references));
       references.observe(toolName, input, result);
     },
-    async approveUnattended(call) {
-      const { risk, missingBrowserEvidence } = approvalRisk(call, referencesFor(call));
+    async approveUnattended(call, { deletesWithoutAsking } = {}) {
+      const settings = deletesWithoutAsking ? { ...DEFAULT_APPROVAL_CARDS, deletion: false } : undefined;
+      const { risk, missingBrowserEvidence } = approvalRisk(call, referencesFor(call), settings);
       // Without target evidence, a legacy browser adapter cannot classify the proposed action.
       if (missingBrowserEvidence || risk.confirmation !== "none") {
         return { approved: false, reason: "Nobody is watching this run. Use this tool from a chat where someone can approve the action." };

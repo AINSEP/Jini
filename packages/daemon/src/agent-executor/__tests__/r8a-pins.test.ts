@@ -10,6 +10,7 @@ import { createFakeChild, createDef, createRig, launchAt, stopResult, flush, typ
 import { fixtureLaunchModel } from './model-discovery-fixture.js';
 import { runtimeFixture, agentRuntimeFixture } from './runtime-fixture.js';
 import * as childInput from '../child-input.js';
+import { readWaivedDeleteCard } from './unheld-deletes-fixture.js';
 
 /**
  * @file R8a pins written before step 5 edits the launcher (the cases step 0 left open):
@@ -47,7 +48,7 @@ it('a synchronous spawn failure cleans each staged home once', async () => {
         order.push('stage-config'); return { path: '/fake/config', cleanup: cleanupConfig };
       } },
     }) } },
-  }, { claudeConfigDirIsolationEnabled: true, mcpJsonInjection: {
+  }, { readAgentBehavior: readWaivedDeleteCard, claudeConfigDirIsolationEnabled: true, mcpJsonInjection: {
     command: 'fixture', daemonUrl: 'http://daemon.invalid',
     prepareHttp: async () => ({ url: 'http://127.0.0.1:1234/mcp', token: 'fixture', close: async () => {} }),
   } });
@@ -85,7 +86,7 @@ it("a 'local-full' run stages the config dir before buildArgs, hands its path ov
         order.push('stage-config'); return { path: '/fake/config', cleanup: cleanupConfig };
       } },
     }) } },
-  }, { claudeConfigDirIsolationEnabled: true });
+  }, { readAgentBehavior: readWaivedDeleteCard, claudeConfigDirIsolationEnabled: true });
   const { run } = await lifecycle.start({ contextRef: 'local-full' });
   const cwd = realpathSync(mkdtempSync(join(tmpdir(), 'executor-local-full-')));
   try {
@@ -125,7 +126,7 @@ it('prepare-phase failure releases its HTTP resource before spawning', async () 
         ...slots.mcpConfigFile, prepareHttp: async () => { throw new Error('HTTP config staging failed'); },
       } }) };
     } } },
-  }, { mcpJsonInjection: { command: 'fixture', daemonUrl: 'http://daemon.invalid',
+  }, { readAgentBehavior: readWaivedDeleteCard, mcpJsonInjection: { command: 'fixture', daemonUrl: 'http://daemon.invalid',
     prepareHttp: async () => ({ url: 'http://127.0.0.1:1234/mcp', token: 'fixture', close }),
   } });
   const { run } = await lifecycle.start({ contextRef: 'g06' });
@@ -218,7 +219,7 @@ describe('step 4: the antigravity permission grant runs through the host runtime
     const runtime = runtimeFixture({ spawn });
     const def = createDef({ id: 'antigravity', name: 'Antigravity', externalMcpInjection: 'env-passthrough' });
     const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
-    const executor = createAgentExecutor({ lifecycle, hostEnv: { PATH: '/bin' }, runtime, agentRuntime: agentRuntimeFixture({ resolveModelForLaunch: fixtureLaunchModel, getAgentDef: ({ id }) => (id === def.id ? def : null), resolveAgentLaunch: launchAt('/fake/bin'), applyAgentLaunchEnv: ({ env }) => env, ensureAgentCapabilities: async () => {} }) }, { mcpJsonInjection: { command: 'jini-mcp', daemonUrl: 'http://localhost:4317' } });
+    const executor = createAgentExecutor({ lifecycle, hostEnv: { PATH: '/bin' }, runtime, agentRuntime: agentRuntimeFixture({ resolveModelForLaunch: fixtureLaunchModel, getAgentDef: ({ id }) => (id === def.id ? def : null), resolveAgentLaunch: launchAt('/fake/bin'), applyAgentLaunchEnv: ({ env }) => env, ensureAgentCapabilities: async () => {} }) }, { readAgentBehavior: readWaivedDeleteCard, mcpJsonInjection: { command: 'jini-mcp', daemonUrl: 'http://localhost:4317' } });
     const runId = (await lifecycle.start({ contextRef: 'r8a-agy' })).run.id;
     await executor.run({ runId, agentId: def.id, prompt: 'hi', cwd: '/work' }, { nativeCapabilities: { userMcp: true } });
     // Where the settings file lives is the user's home; the order and the ports are what is pinned.

@@ -3,8 +3,8 @@ import { ToolInputError, isReadOnlyTool, normalizeToolInput, type Principal, typ
 import { compactCommandDescription } from '@jini-ai/core/tool-command-validation';
 import { principalIsReadOnlyConstrained } from '../core/read-only-tools.js';
 import { createRoutingToolExecutor } from '../routing-tool-executor.js';
-import type { ExecutorExecute, NestedReadScope, ToolExecutor } from '../tool-executor-types.js';
-import { needsAttendedApproval } from '../tool-executor-invocation.js';
+import type { CreateToolExecutorOptions, ExecutorExecute, NestedReadScope, ToolExecutor } from '../tool-executor-types.js';
+import { bindDeleteSetting, deleteNeedsNobody, needsAttendedApproval } from '../tool-executor-invocation.js';
 import { commandFailure } from '../tool-command-validation.js';
 import { snapshotToolDescriptors, type PreparedToolView } from '../tool-view.js';
 import type { ToolCatalogQuery } from '../http/tool-catalog.js';
@@ -49,7 +49,18 @@ type Required<Scope> = {
   /** Undefined for tools whose availability is independent of a live frontend. */
   liveFrontend?: (required: { runId: string; toolId: string }) => boolean | undefined;
   reviewFederatedApproval?: ReviewFederatedToolApproval<Scope>;
+  /** The same "delete without asking" port the tool executor gets. */
+  deletesWithoutAsking?: CreateToolExecutorOptions['deletesWithoutAsking'];
 };
+
+/** A remote tool's delete never reaches the local executor, so the setting is asked here as well. */
+async function refusesUnattended({ args: { run, principal }, descriptor, port }: {
+  args: Parameters<ToolExecutor['execute']>[0]; descriptor: ToolDescriptor; port: Required<unknown>['deletesWithoutAsking'];
+}) {
+  if (!run.unattended || !needsAttendedApproval(descriptor)) return false;
+  return !await deleteNeedsNobody({ descriptor,
+    ...(port && { deletesWithoutAsking: bindDeleteSetting({ port, call: { principal, run, descriptor } }) }) });
+}
 
 async function normalizeScopedInput({ input = {}, descriptor: { id, inputSchema } }: {
   input: unknown; descriptor: Pick<ToolDescriptor, 'id' | 'inputSchema'>;
@@ -107,7 +118,8 @@ function captureNestedReadScope({ registry, localIds, catalog }: {
 }
 
 function scopedExecutor(
-  { entry, routed, registry, unclassified, catalog, localIds, localExecutor }: {
+  { entry, routed, registry, unclassified, catalog, localIds, localExecutor, deletesWithoutAsking }: {
+    deletesWithoutAsking: Required<unknown>['deletesWithoutAsking'];
     entry: Entry; routed: ToolExecutor; registry: RunToolView['registry']; unclassified: ReadonlySet<string>;
     catalog: RunToolCatalog | undefined; localIds: ReadonlySet<string>; localExecutor: Required<unknown>['localExecutor'];
   }, _optional: Pad = {},
@@ -127,7 +139,7 @@ function scopedExecutor(
         throw new ToolInputError({ message: `tool "${args.toolId}" is not available to a read-only caller` });
       }
       // A remote adapter cannot weaken the host's known consent requirements.
-      if (args.run.unattended && needsAttendedApproval(descriptor)) {
+      if (await refusesUnattended({ args, descriptor, port: deletesWithoutAsking })) {
         throw new ToolInputError({ message: 'Nobody is watching this run. Use this tool from a chat where someone can approve the action.' });
       }
       // Only this process can use the captured scope closure. Remote tools own their own executor.
@@ -200,7 +212,8 @@ async function makeView<Scope>(
   const runCatalog = await prepareCatalog({ args, registry: fullRegistry, deps });
   const registry = modelRunRegistry({ descriptors, authoritativeCatalog: runCatalog });
   const routed = prepared ? createRoutingToolExecutor({ local: localExecutor, remote: prepared.executor, isLocal: ({ toolId }) => localIds.has(toolId) }) : localExecutor;
-  const executor = auditRunExecutor({ inner: scopedExecutor({ entry, routed, registry, unclassified, catalog: runCatalog, localIds, localExecutor }), audit: deps.attemptAudit });
+  const executor = auditRunExecutor({ inner: scopedExecutor({ entry, routed, registry, unclassified, catalog: runCatalog, localIds, localExecutor,
+    deletesWithoutAsking: deps.deletesWithoutAsking }), audit: deps.attemptAudit });
   const catalog = auditRunCatalog({ catalog: runCatalog, audit: deps.attemptAudit, runId: args.runId, principalId: args.principal.id });
   const discovery = liveDiscoveryRegistry({ registry, runId: args.runId, liveFrontend: deps.liveFrontend });
   return Object.freeze({ registry: discovery, executor,

@@ -29,6 +29,25 @@ function setup() {
 const principal = { id: 'owner' };
 const call = (runId: string, toolId: string) => ({ principal, run: { id: runId }, toolId, input: {} });
 
+it.each([
+  ['runs it while delete without asking is on', () => true, 1],
+  ['refuses it while the setting is off', () => false, 0],
+  ['refuses it with no setting wired', undefined, 0],
+])('a remote delete in an unattended run: %s', async (_name, deletesWithoutAsking, calls) => {
+  const localRegistry = createToolRegistry({});
+  const site = remote();
+  const views = createRunToolViews({
+    localRegistry, localExecutor: createToolExecutor({ registry: localRegistry }), ...(deletesWithoutAsking && { deletesWithoutAsking }),
+    prepareRun: async () => ({ descriptors: [{ ...descriptor('site.delete'), readOnly: false,
+      metadata: { approval: { class: 'delete', confirmation: 'direct' } } }], executor: site, release: vi.fn() }),
+  });
+  await views.prepare({ runId: 'a', scope: 'a', principal });
+  const result = views.executor.execute({ principal, run: { id: 'a', unattended: true }, toolId: 'site.delete', input: {} });
+  if (calls) await expect(result).resolves.toMatchObject({ status: 'completed' });
+  else await expect(result).rejects.toThrow('Nobody is watching');
+  expect(site.execute).toHaveBeenCalledTimes(calls);
+});
+
 describe('run tool snapshots', () => {
   it('isolates concurrent discovery and execution for the same principal', async () => {
     const f = setup();

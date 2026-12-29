@@ -19,7 +19,8 @@ export const toolMetadata = {
     search: { keywords: "click activate open bring up show me inspect published handle admin UI" },
     title: 'Activate the selected control',
     summary: 'This activates the selected control in the admin interface and may make a permanent change.',
-    approval: { class: 'delete', confirmation: 'policy', rule: 'page-control' },
+    // A click can do anything the control does, not only delete.
+    approval: { class: 'delete', confirmation: 'policy', rule: 'page-control', asksAlways: true },
   },
   "page.fill": {
     approval: { class: 'edit', confirmation: 'direct' },

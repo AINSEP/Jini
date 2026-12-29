@@ -9,6 +9,7 @@ import { resolveRunEnv, selectAgentExecutorHostEnv } from '../launch-admission.j
 import { resolveSystemPromptOverlayDelivery } from '../launch-arguments.js';
 import { createAgentRuntimeState } from '@jini-ai/agent-runtime';
 import { runtimeFixture, agentRuntimeFixture } from './runtime-fixture.js';
+import { readWaivedDeleteCard } from './unheld-deletes-fixture.js';
 
 it('copies host-configured resolution names from the runtime port, never from scanning the env', () => {
   const selected = selectAgentExecutorHostEnv({ env: {
@@ -54,7 +55,7 @@ it('threads the host snapshot and bound capabilities through a real executor run
   };
   const hostEnv = { PATH: '/host/bin', HOME: '/host/home', UNRELATED_TOKEN: 'fixture-secret' };
   const calls: unknown[] = [];
-  const executor = createAgentExecutor({ lifecycle, hostEnv: hostEnv, runtime: runtimeFixture({ spawn: ((_command: string, args: readonly string[], options?: { env?: NodeJS.ProcessEnv }) => { calls.push({ args, env: options?.env }); throw new Error('stop after capturing spawn'); }) as unknown as typeof nodeSpawn }), agentRuntime: agentRuntimeFixture({ runtimeState: state, getAgentDef: () => def, resolveAgentLaunch: () => ({ selectedPath: '/fake/host-agent', pathResolvedPath: '/fake/host-agent', configuredOverridePath: null, launchPath: '/fake/host-agent', launchKind: 'selected', childPathPrepend: [], diagnostic: null }), applyAgentLaunchEnv: ({ env }) => env, ensureAgentCapabilities: async () => {} }, { env: hostEnv }) });
+  const executor = createAgentExecutor({ lifecycle, hostEnv: hostEnv, runtime: runtimeFixture({ spawn: ((_command: string, args: readonly string[], options?: { env?: NodeJS.ProcessEnv }) => { calls.push({ args, env: options?.env }); throw new Error('stop after capturing spawn'); }) as unknown as typeof nodeSpawn }), agentRuntime: agentRuntimeFixture({ runtimeState: state, getAgentDef: () => def, resolveAgentLaunch: () => ({ selectedPath: '/fake/host-agent', pathResolvedPath: '/fake/host-agent', configuredOverridePath: null, launchPath: '/fake/host-agent', launchKind: 'selected', childPathPrepend: [], diagnostic: null }), applyAgentLaunchEnv: ({ env }) => env, ensureAgentCapabilities: async () => {} }, { env: hostEnv }) }, { readAgentBehavior: readWaivedDeleteCard });
   hostEnv.HOME = '/changed';
   const { run } = await lifecycle.start({ contextRef: 'host-port-test' });
   await executor.run({ runId: run.id, agentId: def.id, prompt: 'question', cwd: '/work' }).catch(() => undefined);

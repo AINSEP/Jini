@@ -50,7 +50,7 @@ test('returns credential setup for a refusal, an unreadable connection, or an un
   const { reporter, reports } = recording();
   for (const message of ['Connection is disabled.', 'The saved publishing credential could not be read. (error ERR-1111-1111-1111-0001)', 'credential is not usable for host']) {
     expect(await publishStaticSite({ ...f.deps, reporter }, input)).toEqual({
-      ok: false, code: 'NO_CREDENTIALS_CONFIGURED', credentialSetup: setup, message: message === 'credential is not usable for host' ? message : `${message} If no key is saved for this site, call credential_copy_from_project FIRST to choose from Shared Keys or keys saved on other sites; the picker includes 'Enter a new key'. Call credential_save directly only if credential_copy_from_project is unavailable. Never ask the person to create a token before showing the picker.`,
+      ok: false, code: 'NO_CREDENTIALS_CONFIGURED', credentialSetup: setup, message: message === 'credential is not usable for host' ? message : `${message} If this site has no saved publishing key, choose one you have already saved or add a new one, then publish again.`,
     });
   }
   expect(f.resolve.mock.calls).toEqual(Array.from({ length: 3 }, () => [{ workspaceId: 'workspace-7', target: 'host', credentialId: 'selection' }]));
@@ -274,7 +274,7 @@ test.each([
   const { reporter, reports } = recording();
   expect(await publishStaticSite({ ...f.deps, reporter }, f.input)).toEqual({
     ok: false, code: 'NO_CREDENTIALS_CONFIGURED', credentialSetup: { setupToolId: 'credential_save', prefill: { kind: 'publish-host', target: 'host' } },
-    message: `The saved publishing credential could not be read. (error ERR-1111-1111-1111-0001) If no key is saved for this site, call credential_copy_from_project FIRST to choose from Shared Keys or keys saved on other sites; the picker includes 'Enter a new key'. Call credential_save directly only if credential_copy_from_project is unavailable. Never ask the person to create a token before showing the picker.`,
+    message: `The saved publishing credential could not be read. (error ERR-1111-1111-1111-0001) If this site has no saved publishing key, choose one you have already saved or add a new one, then publish again.`,
   });
   expect(reports).toHaveLength(1);
   expect(f.exportSiteBound).not.toHaveBeenCalled();
@@ -332,4 +332,13 @@ test('publish telemetry labels an unknown target without exporting the caller in
   expect((await publishStaticSite(deps, f.input)).ok).toBe(true);
   expect(attributes).toEqual([{ 'publish.target': 'unknown' }, { 'publish.target': f.target.descriptor.id }]);
   expect(f.loadDeployTargets).toHaveBeenCalledTimes(2);
+});
+
+test('a missing key is explained to the person without assistant instructions', async () => {
+  const f = publishFixture();
+  f.resolve.mockResolvedValueOnce({ ok: false, reason: 'No publishing key is saved.' });
+  const result = await publishStaticSite(f.deps, f.input);
+  expect(result).toMatchObject({ ok: false, code: 'NO_CREDENTIALS_CONFIGURED',
+    message: 'No publishing key is saved. If this site has no saved publishing key, choose one you have already saved or add a new one, then publish again.' });
+  expect((result as { message: string }).message).not.toMatch(/credential_|FIRST|Never ask|the person/);
 });

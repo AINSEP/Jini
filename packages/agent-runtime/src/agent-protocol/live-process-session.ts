@@ -25,8 +25,15 @@ export function createAcpLiveSession(ports: Ports): Session {
   return new LiveProcessSession(ports, 'acp-json-rpc');
 }
 
+type DeleteHook = ReturnType<typeof createOpenCodeDeleteHook>;
+
 export function createOpenCodeAcpLiveSession(ports: Ports): Session {
-  return new LiveProcessSession(ports, 'acp-json-rpc', true);
+  return new LiveProcessSession(ports, 'acp-json-rpc', () => createOpenCodeDeleteHook());
+}
+
+/** An ACP session for another CLI that takes a delete hook. */
+export function createHookedAcpLiveSession(createHook: () => DeleteHook) {
+  return (ports: Ports): Session => new LiveProcessSession(ports, 'acp-json-rpc', createHook);
 }
 
 export function createStdioLiveSession(ports: Ports): Session {
@@ -51,14 +58,14 @@ class LiveProcessSession implements Session {
   private detachStream: (() => void) | undefined;
   private waiters: Array<() => void> = [];
 
-  private deleteHook: ReturnType<typeof createOpenCodeDeleteHook> | undefined;
+  private deleteHook: DeleteHook | undefined;
 
   constructor(private readonly ports: Ports, private readonly format: Rpc['format'] | 'stream-json',
-    private readonly openCode = false) {}
+    private readonly createHook?: () => DeleteHook) {}
 
   async prepareEnvironment({ env, staged }: Parameters<NonNullable<Session['prepareEnvironment']>>[0]) {
-    if (!this.openCode || !staged.nativeDeleteApproval) return;
-    this.deleteHook = createOpenCodeDeleteHook();
+    if (!this.createHook || !staged.nativeDeleteApproval) return;
+    this.deleteHook = this.createHook();
     return this.deleteHook.prepare(env);
   }
   get chat() { return this.ports.chat; }
@@ -108,7 +115,7 @@ class LiveProcessSession implements Session {
   private rpcTurn(format: Rpc['format'], staged: LiveBinding['staged']): Turn {
     const { deleteHook } = this;
     // A reused child takes its approval requirement from the current owner turn.
-    const checksDeleteHook = this.openCode && staged.nativeDeleteApproval !== undefined;
+    const checksDeleteHook = this.createHook !== undefined && staged.nativeDeleteApproval !== undefined;
     const requiresDeleteHook = checksDeleteHook && staged.allowDeleteWithoutApproval !== true;
     const rpc: Rpc = {
       ...(deleteHook || checksDeleteHook ? { onPromptReady: () => this.verifyDeleteHook(deleteHook) } : {}),

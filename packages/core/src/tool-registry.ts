@@ -237,6 +237,9 @@ export interface ToolExecutionContext {
   readonly noteApprovalCard?: (receipt: ApprovalCardReceipt) => void;
   /** Optional human-facing text for this invocation only. */
   readonly assistantApproval?: AssistantApprovalCopy;
+  /** Whether the person's "delete without asking" setting answers this call's delete card. Set by the
+   * executor; false for anything but a delete, unless the card itself says it is one (`cardDeletes`). */
+  readonly deletesWithoutAsking?: (required: { cardDeletes?: true }) => Promise<boolean>;
   /** The id `ToolExecutor` assigned this call — for the handler's own logging/correlation; carries no authority (the gate already ran before the handler is invoked). */
   readonly executionId: string;
   /** Optional host operation identity. Correlation only, never an authorization grant. */

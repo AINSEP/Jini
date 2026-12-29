@@ -3,14 +3,14 @@ import type { DeleteApprovalPort } from '@jini-ai/core/contracts/agents/live-cha
 import { createAiTraceRecorder, type AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
 import { redactSecrets, redactValue } from '@jini-ai/core/redaction';
 import type { AgentBehaviorSettings } from '@jini-ai/core/settings';
-import { deleteApprovalBinding } from '../agent-executor/live-chat/binding.js';
+import { deleteApprovalBinding, runDeletePort } from '../agent-executor/live-chat/binding.js';
 import type { RunLifecycle } from '../run-lifecycle.js';
 
 export interface AgentHarnessByokOptions {
   createAgent: AgentHarnessFactory;
   engine?: AgentHarnessEngine;
   loadUserConfig?: boolean;
-  readAgentBehavior?: (input: { runId: string }) => Promise<Pick<AgentBehaviorSettings, 'allowDeleteWithoutApproval'>>;
+  readAgentBehavior?: (input: { runId: string }) => Promise<Pick<AgentBehaviorSettings, 'allowDeleteWithoutApproval' | 'allowDeleteWithoutAsking'>>;
   nativeDeleteApproval?: DeleteApprovalPort;
   traceSink?: AiTraceSink;
 }
@@ -34,12 +34,29 @@ export interface AgentHarnessByokRequest {
   send(event: string, payload: Record<string, unknown>): void;
 }
 
+const APPROVE_DELETES: DeleteApprovalPort = { requestApproval: async () => ({ approved: true }) };
+
+/** Nobody can answer a card, so only "delete without asking" lets an unattended turn delete. */
+async function unattendedPort(options: AgentHarnessByokOptions, request: AgentHarnessByokRequest) {
+  // A failed read keeps the refusal.
+  const behavior = await Promise.resolve(options.readAgentBehavior?.({ runId: request.runId })).catch(() => undefined);
+  if (!behavior?.allowDeleteWithoutAsking) return undefined;
+  return runDeletePort(options.nativeDeleteApproval ?? APPROVE_DELETES, { agentBehavior: behavior });
+}
+
 async function approvalPort(options: AgentHarnessByokOptions, request: AgentHarnessByokRequest): Promise<DeleteApprovalPort | undefined> {
-  if (request.approvals === 'unattended') return undefined;
+  if (request.approvals === 'unattended') return unattendedPort(options, request);
   const port = request.approvals ?? options.nativeDeleteApproval;
-  if (port) return deleteApprovalBinding(port, request.lifecycle, request.runId);
-  const behavior = await options.readAgentBehavior?.({ runId: request.runId });
-  if (behavior?.allowDeleteWithoutApproval) return { requestApproval: async () => ({ approved: true }) };
+  const readBehavior = async () => options.readAgentBehavior?.({ runId: request.runId });
+  if (port) {
+    // A failed read keeps the card.
+    const behavior = await readBehavior().catch(() => undefined);
+    return deleteApprovalBinding(runDeletePort(port, { agentBehavior: behavior }), request.lifecycle, request.runId);
+  }
+  const behavior = await readBehavior();
+  if (behavior?.allowDeleteWithoutApproval || behavior?.allowDeleteWithoutAsking) {
+    return APPROVE_DELETES;
+  }
   return undefined;
 }
 

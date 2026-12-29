@@ -32,6 +32,12 @@ export const AGENT_BEHAVIOR_SWITCHES = [
     defaultValue: false,
   },
   {
+    // Off by default. Skips the delete card itself; pay and send cards still ask.
+    key: "allowDeleteWithoutAsking",
+    label: "Let the AI delete without asking first",
+    defaultValue: false,
+  },
+  {
     key: "reuseExistingItem",
     label: "Reuse an existing item instead of making a new one",
     defaultValue: true,

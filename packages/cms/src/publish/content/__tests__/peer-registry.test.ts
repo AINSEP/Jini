@@ -246,3 +246,24 @@ it("returns a credential-store refusal without writing a peer when the vault fai
     put.mockRestore();
   }
 });
+
+it("keeps a key saved while a rename was in flight", async () => {
+  const { deps, repo } = setup();
+  const created = await createPublishContentPeer({ deps, input: INPUT });
+  const target = { workspaceId: INPUT.workspaceId, id: created.id };
+  const read = repo.findById.bind(repo);
+  const findById = vi.spyOn(repo, "findById").mockImplementationOnce(async input => {
+    const before = await read(input);
+    await updatePublishContentPeer({ deps, input: { ...target, apiKey: "rotated-api-key-9876543210" } });
+    return before;
+  });
+  try {
+    await updatePublishContentPeer({ deps, input: { ...target, label: "Renamed" } });
+  } finally {
+    findById.mockRestore();
+  }
+  const resolved = await resolvePeerCredential({ deps, input: target });
+  expect([resolved.label, resolved.apiKey]).toEqual(["Renamed", "rotated-api-key-9876543210"]);
+  expect((await getPublishContentPeerSummary({ deps, input: target }))?.masked).toBe("••••3210");
+});
+

@@ -12,6 +12,7 @@ import type { SchedulerPort } from '../../scheduler.js';
 import { RoutineService } from '../scheduler.js';
 import { RoutineActiveError } from '../routine-errors.js';
 import type { Routine, RoutineDurablePersistence, RoutineRun, RoutineRunHandlerStart, RoutineRunHandler, RoutineAgentPauseGate } from '../types.js';
+import { readWaivedDeleteCard } from '../../agent-executor/__tests__/unheld-deletes-fixture.js';
 
 const hour = 3_600_000;
 const boot = Date.UTC(2026, 10, 24, 12);
@@ -89,7 +90,7 @@ function scheduledAgy() {
     agentRuntime: agentRuntimeFixture({ resolveAgentLaunch: launchAt('/fake/bin'), applyAgentLaunchEnv: ({ env }) => env,
       ensureAgentCapabilities: async () => {}, resolveModelForLaunch: fixtureLaunchModel,
       prepareAgentLogFile: async () => null }, { env: {} }),
-  }, { mcpJsonInjection: { command: 'jini-mcp', daemonUrl, credential } });
+  }, { readAgentBehavior: readWaivedDeleteCard, mcpJsonInjection: { command: 'jini-mcp', daemonUrl, credential } });
   return { child, spawn, lifecycle, credential, executor, daemonUrl };
 }
 

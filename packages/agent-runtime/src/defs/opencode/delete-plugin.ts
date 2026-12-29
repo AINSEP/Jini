@@ -49,7 +49,7 @@ function sendDecisionRequest({ endpoint, credential, path, body }: {
   });
 }
 
-/** OpenCode awaits this hook before invoking a native tool. Ordinary calls stay inside the CLI. */
+/** OpenCode and its forks await this hook before invoking a native tool. Ordinary calls stay inside the CLI. */
 export default async function nativeDeletePlugin({ directory }: { directory: string }, {
   endpoint: endpointValue, credential,
 }: { endpoint: string; credential: string }) {
@@ -58,9 +58,18 @@ export default async function nativeDeletePlugin({ directory }: { directory: str
   if (endpoint.protocol !== 'http:' || endpoint.hostname !== '127.0.0.1') throw new Error('Delete approval unavailable');
   await sendDecisionRequest({ endpoint, credential, path: '/ready' });
   return {
-    'tool.execute.before': async ({ tool, callID }: { tool: string; callID: string }, { args }: { args: Record<string, unknown> }) => {
-      const operation = deleteOperation(tool, args, directory);
-      if (operation) await sendDecisionRequest({ endpoint, credential, path: '/delete', body: { id: callID, operation } });
+    'tool.execute.before': async ({ tool, callID }: { tool: string; callID: string },
+      output: { args: Record<string, unknown>; cancel?: boolean; cancelReason?: string }) => {
+      const operation = deleteOperation(tool, output.args, directory);
+      if (!operation) return;
+      try {
+        await sendDecisionRequest({ endpoint, credential, path: '/delete', body: { id: callID, operation } });
+      } catch (error) {
+        // OpenCode and Kilo stop on the throw. MiMo Code documents these two fields, so set both.
+        output.cancel = true;
+        output.cancelReason = error instanceof Error ? error.message : 'Delete approval unavailable';
+        throw error;
+      }
     },
   };
 }

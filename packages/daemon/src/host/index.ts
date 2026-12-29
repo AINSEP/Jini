@@ -147,6 +147,7 @@ function prepareToolServices<Scope, Signals, Message>(
         ...(tools.prepareRun ? { prepareRun: tools.prepareRun } : {}),
         ...(tools.catalogFor ? { catalogFor: tools.catalogFor } : {}),
         ...(tools.reviewFederatedApproval ? { reviewFederatedApproval: tools.reviewFederatedApproval } : {}),
+        ...(tools.executorOptions.deletesWithoutAsking ? { deletesWithoutAsking: tools.executorOptions.deletesWithoutAsking } : {}),
       });
       return state.toolViews.executor;
     },

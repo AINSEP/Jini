@@ -12,22 +12,36 @@ import { parseSettingsJson } from '../../model-discovery-config-types.js';
 import type { NativeOperation } from '../../native-delete-policy.js';
 import { OPENCODE_CONFIG_ENV } from './constants.js';
 
-function configuredEnvironment(env: NodeJS.ProcessEnv, plugin: string): NodeJS.ProcessEnv {
-  const raw = env[OPENCODE_CONFIG_ENV];
+/** Where one CLI reads inline configuration, and how it expects a plugin file to export itself. */
+type PluginHost = { name: string; configEnv: string; entry: 'function' | 'module' };
+
+const OPENCODE_HOST: PluginHost = { name: 'OpenCode', configEnv: OPENCODE_CONFIG_ENV, entry: 'function' };
+// Kilo and MiMo Code are OpenCode forks with their own variable names and a `{ id, server }` plugin module.
+const KILO_HOST: PluginHost = { name: 'Kilo', configEnv: 'KILO_CONFIG_CONTENT', entry: 'module' };
+const MIMO_HOST: PluginHost = { name: 'MiMo Code', configEnv: 'MIMOCODE_CONFIG_CONTENT', entry: 'module' };
+
+/** Adds the plugin after the person's own, so nothing they configured is replaced. */
+function configuredEnvironment(env: NodeJS.ProcessEnv, plugin: string, host: PluginHost): NodeJS.ProcessEnv {
+  const raw = env[host.configEnv];
   const config = raw ? parseSettingsJson({ raw }) : {};
-  if (!config || (config.plugin !== undefined && !Array.isArray(config.plugin))) throw new Error('The OpenCode configuration cannot load the delete approval hook');
-  return { ...env, [OPENCODE_CONFIG_ENV]: JSON.stringify({ ...config, plugin: [...(config.plugin ?? []), plugin] }) };
+  if (!config || (config.plugin !== undefined && !Array.isArray(config.plugin))) throw new Error(`The ${host.name} configuration cannot load the delete approval hook`);
+  return { ...env, [host.configEnv]: JSON.stringify({ ...config, plugin: [...(config.plugin ?? []), plugin] }) };
 }
 
-/** OpenCode gets an ordinary local plugin URL. Its private credential stays out of the displayed config. */
-async function stageDeletePlugin(endpoint: string, credential: string) {
-  const directory = await mkdtemp(join(tmpdir(), 'jini-opencode-delete-'));
+function pluginEntry(plugin: string, settings: string, host: PluginHost) {
+  const load = `context => plugin(context, ${settings})`;
+  const exported = host.entry === 'module' ? `{ id: 'jini-delete-approval', server: ${load} }` : load;
+  return `import plugin from ${JSON.stringify(plugin)};\nexport default ${exported};\n`;
+}
+
+/** The CLI gets an ordinary local plugin URL. Its private credential stays out of the displayed config. */
+async function stageDeletePlugin(endpoint: string, credential: string, host: PluginHost) {
+  const directory = await mkdtemp(join(tmpdir(), 'jini-delete-hook-'));
   const entry = join(directory, 'delete-plugin.mjs');
   try {
     const plugin = new URL('./delete-plugin.js', import.meta.url).href;
     const settings = JSON.stringify({ endpoint, credential });
-    await writeFile(entry, `import plugin from ${JSON.stringify(plugin)};\nexport default context => plugin(context, ${settings});\n`,
-      { encoding: 'utf8', mode: 0o600, flag: 'wx' });
+    await writeFile(entry, pluginEntry(plugin, settings, host), { encoding: 'utf8', mode: 0o600, flag: 'wx' });
     return { directory, url: pathToFileURL(entry).href };
   } catch (error) {
     await Promise.allSettled([rm(directory, { recursive: true, force: true })]);
@@ -80,8 +94,20 @@ async function decide(request: IncomingMessage, response: ServerResponse, turn: 
   }
 }
 
-/** Each CLI gets a private endpoint. Only its active owner turn can authorize a delete. */
 export function createOpenCodeDeleteHook() {
+  return createPluginDeleteHook(OPENCODE_HOST);
+}
+
+export function createKiloDeleteHook() {
+  return createPluginDeleteHook(KILO_HOST);
+}
+
+export function createMimoDeleteHook() {
+  return createPluginDeleteHook(MIMO_HOST);
+}
+
+/** Each CLI gets a private endpoint. Only its active owner turn can authorize a delete. */
+function createPluginDeleteHook(host: PluginHost) {
   const token = randomBytes(32).toString('hex');
   const credential = Buffer.from(`Bearer ${token}`);
   const stopped = new AbortController();
@@ -104,10 +130,10 @@ export function createOpenCodeDeleteHook() {
       await once(server, 'listening', { signal: stopped.signal });
       stopped.signal.throwIfAborted();
       const { port } = server.address() as AddressInfo;
-      staging = stageDeletePlugin(`http://127.0.0.1:${port}`, token);
+      staging = stageDeletePlugin(`http://127.0.0.1:${port}`, token, host);
       const { url } = await staging;
       stopped.signal.throwIfAborted();
-      return configuredEnvironment(env, url);
+      return configuredEnvironment(env, url, host);
     },
     begin({ input, staged }: Pick<LiveBinding, 'input' | 'staged'>) {
       active?.end();

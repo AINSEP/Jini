@@ -257,7 +257,8 @@ export function createExecutionRunHandler({ wantsGuidance, prepareGuidanceSafely
       // `options.emitSurface` and get a truthful answer about whether a surface it emits would actually
       // reach anybody. An always-present no-op would read as "yes" and let a handler park forever.
       const work = handler({
-        ...change.context, ...card.context, executionId, ...(call.assistantApproval && { assistantApproval: call.assistantApproval }), ...(operationId === undefined ? {} : { operationId }),
+        ...change.context, ...card.context, executionId, ...(call.assistantApproval && { assistantApproval: call.assistantApproval }),
+        ...(call.deletesWithoutAsking && { deletesWithoutAsking: call.deletesWithoutAsking }), ...(operationId === undefined ? {} : { operationId }),
         principal,
         run,
         input,

@@ -10,6 +10,7 @@ import { createInMemoryEventLog } from '../../event-log.js';
 import { createRunLifecycle } from '../../run-lifecycle.js';
 import { fixtureModelDiscovery } from './model-discovery-fixture.js';
 import { runtimeFixture, agentRuntimeFixture } from './runtime-fixture.js';
+import { readWaivedDeleteCard } from './unheld-deletes-fixture.js';
 
 function def(): RuntimeAgentDef {
   return { ...fixtureModelDiscovery, id: 'fixture', name: 'Fixture', bin: 'fixture', versionArgs: [], fallbackModels: [], streamFormat: 'plain', promptViaStdin: true,
@@ -26,7 +27,7 @@ it.each(['acp-json-rpc', 'pi-rpc'])('fails an empty %s result despite the transp
   const spawn = (() => { queueMicrotask(() => child.emit('spawn')); return child as unknown as ChildProcess; }) as typeof nodeSpawn;
   const acp: typeof attachAcpSession = () => ({ hasFatalError: () => false, getDurableSessionId: () => null, completedSuccessfully: () => true, abort() {} });
   const pi: typeof attachPiRpcSession = () => ({ hasFatalError: () => false, getLastSessionPath: () => null, abort() {} });
-  const executor = createAgentExecutor({ lifecycle, hostEnv: {}, runtime: runtimeFixture({ spawn: spawn }), agentRuntime: agentRuntimeFixture({ getAgentDef: () => agent, resolveAgentLaunch: () => launch, ensureAgentCapabilities: async () => {}, applyAgentLaunchEnv: ({ env }) => env, attachAcpSession: acp, attachPiRpcSession: pi }) });
+  const executor = createAgentExecutor({ lifecycle, hostEnv: {}, runtime: runtimeFixture({ spawn: spawn }), agentRuntime: agentRuntimeFixture({ getAgentDef: () => agent, resolveAgentLaunch: () => launch, ensureAgentCapabilities: async () => {}, applyAgentLaunchEnv: ({ env }) => env, attachAcpSession: acp, attachPiRpcSession: pi }) }, { readAgentBehavior: readWaivedDeleteCard });
   const { run } = await lifecycle.start({ contextRef: 'empty-rpc' });
   await executor.run({ runId: run.id, agentId: agent.id, cwd: '/workspace', prompt: 'hello' });
   child.emit('close', 0, null);
@@ -42,7 +43,7 @@ describe('starting-model launch agreement', () => {
     let registered = def();
     let lookups = 0;
     const args: string[][] = [];
-    const executor = createAgentExecutor({ lifecycle, hostEnv: {}, runtime: runtimeFixture({ spawn: ((_command: string, argv: readonly string[]) => { args.push([...argv]); throw new Error('Fixture stops before a real process'); }) as unknown as typeof nodeSpawn }), agentRuntime: agentRuntimeFixture({ getAgentDef: () => { lookups++; return registered; }, resolveAgentLaunch: () => launch, ensureAgentCapabilities: async () => {}, applyAgentLaunchEnv: ({ env }) => env }) });
+    const executor = createAgentExecutor({ lifecycle, hostEnv: {}, runtime: runtimeFixture({ spawn: ((_command: string, argv: readonly string[]) => { args.push([...argv]); throw new Error('Fixture stops before a real process'); }) as unknown as typeof nodeSpawn }), agentRuntime: agentRuntimeFixture({ getAgentDef: () => { lookups++; return registered; }, resolveAgentLaunch: () => launch, ensureAgentCapabilities: async () => {}, applyAgentLaunchEnv: ({ env }) => env }) }, { readAgentBehavior: readWaivedDeleteCard });
     const { run } = await lifecycle.start({ contextRef: 'registry-replacement' });
     const pending = executor.run({ runId: run.id, agentId: registered.id, cwd: '/workspace', prompt: 'hello' });
     // Replace the registry entry in the caller's same turn, before any launch continuation resumes.
@@ -56,7 +57,7 @@ describe('starting-model launch agreement', () => {
   it('passes the resolved default into the native model-selection flag', async () => {
     const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
     const agent = def(); const args: string[][] = [];
-    const executor = createAgentExecutor({ lifecycle, hostEnv: {}, runtime: runtimeFixture({ spawn: ((_command: string, argv: readonly string[]) => { args.push([...argv]); throw new Error('Fixture stops before a real process'); }) as unknown as typeof nodeSpawn }), agentRuntime: agentRuntimeFixture({ getAgentDef: () => agent, resolveAgentLaunch: () => launch, ensureAgentCapabilities: async () => {}, applyAgentLaunchEnv: ({ env }) => env }) });
+    const executor = createAgentExecutor({ lifecycle, hostEnv: {}, runtime: runtimeFixture({ spawn: ((_command: string, argv: readonly string[]) => { args.push([...argv]); throw new Error('Fixture stops before a real process'); }) as unknown as typeof nodeSpawn }), agentRuntime: agentRuntimeFixture({ getAgentDef: () => agent, resolveAgentLaunch: () => launch, ensureAgentCapabilities: async () => {}, applyAgentLaunchEnv: ({ env }) => env }) }, { readAgentBehavior: readWaivedDeleteCard });
     const { run } = await lifecycle.start({ contextRef: 'fixture' });
     await expect(executor.run({ runId: run.id, agentId: 'fixture', cwd: '/workspace', prompt: 'hello' })).rejects.toMatchObject({ code: 'AGENT_SPAWN_FAILED' });
     expect(args).toEqual([['--model', 'cli-pinned']]);
@@ -65,7 +66,7 @@ describe('starting-model launch agreement', () => {
     const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
     const agent = def(); let spawned = false;
     agent.resolveDefaultModel = async () => ({ status: 'unresolved', selectionId: 'adaptive', reason: 'No concrete evidence' });
-    const executor = createAgentExecutor({ lifecycle, hostEnv: {}, runtime: runtimeFixture({ spawn: (() => { spawned = true; throw new Error('Must not spawn'); }) as unknown as typeof nodeSpawn }), agentRuntime: agentRuntimeFixture({ getAgentDef: () => agent, resolveAgentLaunch: () => launch, ensureAgentCapabilities: async () => {}, applyAgentLaunchEnv: ({ env }) => env }) });
+    const executor = createAgentExecutor({ lifecycle, hostEnv: {}, runtime: runtimeFixture({ spawn: (() => { spawned = true; throw new Error('Must not spawn'); }) as unknown as typeof nodeSpawn }), agentRuntime: agentRuntimeFixture({ getAgentDef: () => agent, resolveAgentLaunch: () => launch, ensureAgentCapabilities: async () => {}, applyAgentLaunchEnv: ({ env }) => env }) }, { readAgentBehavior: readWaivedDeleteCard });
     const { run } = await lifecycle.start({ contextRef: 'fixture' });
     const starting = executor.run({ runId: run.id, agentId: 'fixture', cwd: '/workspace', prompt: 'hello' });
     await expect(starting).rejects.toBeInstanceOf(AgentExecutorError);
@@ -105,7 +106,7 @@ for (const [name, create] of [['split', createAgentExecutor], ['public', publicC
           return { hasFatalError: () => false, getLastSessionPath: () => null, abort() {} };
         };
         const executor = create({ lifecycle, hostEnv: {}, runtime: runtimeFixture({ spawn }), agentRuntime: agentRuntimeFixture({ getAgentDef: () => agent, resolveAgentLaunch: () => launch, ensureAgentCapabilities: async () => {},
-          applyAgentLaunchEnv: ({ env }) => env, attachAcpSession: acp, attachPiRpcSession: pi }) });
+          applyAgentLaunchEnv: ({ env }) => env, attachAcpSession: acp, attachPiRpcSession: pi }) }, { readAgentBehavior: readWaivedDeleteCard });
         const { run } = await lifecycle.start({ contextRef: 'aliases' });
         await executor.run({ runId: run.id, agentId: agent.id, cwd: '/workspace', prompt: 'hello' });
         if (format === 'claude-stream-json') report = model => child.stdout.emit('data', `${JSON.stringify({ type: 'system', subtype: 'init', model, tools: [] })}\n`);
@@ -129,7 +130,7 @@ it.each(['default', 'native-routing-alias'])('trusted parity leaves default or e
   const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
   const agent = def(); let selections = 0; const args: string[][] = [];
   agent.buildArgs = (_input, { options = {} } = {}) => options.model && options.model !== 'default' ? ['--model', options.model] : [];
-  const executor = createAgentExecutor({ lifecycle, hostEnv: {}, runtime: runtimeFixture({ spawn: ((_command: string, argv: readonly string[]) => { args.push([...argv]); throw new Error('fixture stops before spawn'); }) as unknown as typeof nodeSpawn }), agentRuntime: agentRuntimeFixture({ getAgentDef: () => agent, resolveAgentLaunch: () => launch, resolveModelForLaunch: async () => { selections++; throw new Error('No concrete model evidence'); }, ensureAgentCapabilities: async () => {}, applyAgentLaunchEnv: ({ env }) => env }) });
+  const executor = createAgentExecutor({ lifecycle, hostEnv: {}, runtime: runtimeFixture({ spawn: ((_command: string, argv: readonly string[]) => { args.push([...argv]); throw new Error('fixture stops before spawn'); }) as unknown as typeof nodeSpawn }), agentRuntime: agentRuntimeFixture({ getAgentDef: () => agent, resolveAgentLaunch: () => launch, resolveModelForLaunch: async () => { selections++; throw new Error('No concrete model evidence'); }, ensureAgentCapabilities: async () => {}, applyAgentLaunchEnv: ({ env }) => env }) }, { readAgentBehavior: readWaivedDeleteCard });
   const { run } = await lifecycle.start({ contextRef: 'parity' });
   await expect(executor.run({ runId: run.id, agentId: agent.id, cwd: '/workspace', prompt: 'hello' },
     { cliParity: true, nativeToolAccess: true, nativeCapabilities: { userMcp: true }, permissionMode: 'bypass', model })).rejects.toMatchObject({ code: 'AGENT_SPAWN_FAILED' });
@@ -141,7 +142,7 @@ it('checks an explicit effort before a trusted parity launch sends a prompt', as
   const agent = def(); let spawned = false;
   agent.discoverModels = async ({ context }) => ({ ...(await fixtureModelDiscovery.discoverModels({ context })),
     models: [{ id: 'cli-pinned', label: 'Pinned', identityKind: 'concrete', reasoning: [{ id: 'high', label: 'High' }] }] });
-  const executor = createAgentExecutor({ lifecycle, hostEnv: {}, runtime: runtimeFixture({ spawn: (() => { spawned = true; throw new Error('Must not spawn'); }) as unknown as typeof nodeSpawn }), agentRuntime: agentRuntimeFixture({ getAgentDef: () => agent, resolveAgentLaunch: () => launch, ensureAgentCapabilities: async () => {}, applyAgentLaunchEnv: ({ env }) => env }) });
+  const executor = createAgentExecutor({ lifecycle, hostEnv: {}, runtime: runtimeFixture({ spawn: (() => { spawned = true; throw new Error('Must not spawn'); }) as unknown as typeof nodeSpawn }), agentRuntime: agentRuntimeFixture({ getAgentDef: () => agent, resolveAgentLaunch: () => launch, ensureAgentCapabilities: async () => {}, applyAgentLaunchEnv: ({ env }) => env }) }, { readAgentBehavior: readWaivedDeleteCard });
   const { run } = await lifecycle.start({ contextRef: 'parity-effort' });
   await expect(executor.run({ runId: run.id, agentId: agent.id, cwd: '/workspace', prompt: 'hello' },
     { cliParity: true, nativeToolAccess: true, nativeCapabilities: { userMcp: true }, permissionMode: 'bypass', model: 'cli-pinned', reasoning: 'turbo' }))
@@ -157,7 +158,7 @@ it.each([undefined, 'default', 'max'])('hands buildArgs the model default level 
   agent.discoverModels = async ({ context }) => ({ ...(await fixtureModelDiscovery.discoverModels({ context })),
     models: [{ id: 'cli-pinned', label: 'Pinned', identityKind: 'concrete', reasoning: [{ id: 'low', label: 'Low' }, { id: 'high', label: 'High' }], defaultReasoning: 'high' }] });
   agent.buildArgs = (_input, { options = {} } = {}) => { efforts.push(options.reasoning); return ['--model', options.model!]; };
-  const executor = createAgentExecutor({ lifecycle, hostEnv: {}, runtime: runtimeFixture({ spawn: (() => { throw new Error('Fixture stops before a real process'); }) as unknown as typeof nodeSpawn }), agentRuntime: agentRuntimeFixture({ getAgentDef: () => agent, resolveAgentLaunch: () => launch, ensureAgentCapabilities: async () => {}, applyAgentLaunchEnv: ({ env }) => env }) });
+  const executor = createAgentExecutor({ lifecycle, hostEnv: {}, runtime: runtimeFixture({ spawn: (() => { throw new Error('Fixture stops before a real process'); }) as unknown as typeof nodeSpawn }), agentRuntime: agentRuntimeFixture({ getAgentDef: () => agent, resolveAgentLaunch: () => launch, ensureAgentCapabilities: async () => {}, applyAgentLaunchEnv: ({ env }) => env }) }, { readAgentBehavior: readWaivedDeleteCard });
   const { run } = await lifecycle.start({ contextRef: `legacy-effort-${String(reasoning)}` });
   await expect(executor.run({ runId: run.id, agentId: agent.id, cwd: '/workspace', prompt: 'hello' }, { model: 'cli-pinned', ...(reasoning === undefined ? {} : { reasoning }) }))
     .rejects.toMatchObject({ code: 'AGENT_SPAWN_FAILED' });
@@ -176,7 +177,7 @@ it.each([false, true])('W5 forwards launch-scoped discovery context and declared
       contexts.push(context);
       return { model: 'selected', catalog: await fixtureModelDiscovery.discoverModels({ context }),
         resolution: { status: 'resolved', id: 'selected', source: 'rpc', resolvedAt: '2026-10-06T00:00:00.000Z', launchFingerprint: 'fixture' } };
-    }, ensureAgentCapabilities: async () => {}, applyAgentLaunchEnv: ({ env }) => env }) });
+    }, ensureAgentCapabilities: async () => {}, applyAgentLaunchEnv: ({ env }) => env }) }, { readAgentBehavior: readWaivedDeleteCard });
   const { run } = await lifecycle.start({ contextRef: 'w5-model-context' });
   await expect(executor.run({ runId: run.id, agentId: agent.id, prompt: 'hello', cwd: '/workspace' }, {
     cliParity, permissionMode: 'bypass', model: 'default', resumeSessionId: 'prior', newSessionId: 'new',
