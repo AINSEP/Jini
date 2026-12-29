@@ -106,6 +106,8 @@ describe('MCP-only tool policy', () => {
     };
     const lifted = ['Task', 'Agent', 'SubagentHandback'];
     expect(denied(false)).toEqual(expect.arrayContaining(lifted));
+    expect(denied(false)).toContain('ReadMcpResourceDirTool');
+    expect(denied(true)).toContain('ReadMcpResourceDirTool');
     expect(new Set(denied(true))).toEqual(new Set(denied(false).filter(tool => !lifted.includes(tool))));
   });
 
@@ -118,7 +120,7 @@ describe('MCP-only tool policy', () => {
     const denied = args.slice(args.indexOf('--disallowedTools') + 1, args.indexOf('--allowedTools'));
     expect(denied).toEqual(expect.arrayContaining([
       'Read', 'Grep', 'Glob', 'Edit', 'Write', 'Bash', 'PowerShell', 'Monitor', 'REPL',
-      'ListMcpResourcesTool', 'ReadMcpResourceTool', 'WebFetch', 'WebSearch', 'Agent', 'Read(/private)',
+      'ListMcpResourcesTool', 'ReadMcpResourceTool', 'ReadMcpResourceDirTool', 'WebFetch', 'WebSearch', 'Agent', 'Read(/private)',
     ]));
     expect(args).toContain('--strict-mcp-config');
     expect(args).toContain('--disable-slash-commands');
