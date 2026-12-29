@@ -30,8 +30,9 @@ export { readRecorderHealthSignals } from './health-signals.js';
 
 export type { ObservabilitySelfTestCheck, ObservabilitySelfTestResult } from '../self-test-result.js';
 
+export { createCpuShareReader } from '@jini-ai/core/contracts/observability-module';
 export {
-  createCpuShareReader, InvalidObservabilityInterval, type FreezeWatchOptions, type ProcessSamplingOptions, type ProcessWatchHost,
+  InvalidObservabilityInterval, type FreezeWatchOptions, type ProcessSamplingOptions, type ProcessWatchHost,
 } from './process-watch.js';
 export { InvalidObservabilityExportTarget } from './export/index.js';
 export type { ObservabilityWarningOptions } from './runaway.js';
@@ -52,7 +53,8 @@ export interface ObservabilityServerOptions {
   /** Which process this is, on samples and freezes. @default 'main' */
   readonly role?: ObservabilityProcessRole | undefined;
   /** Memory and processor samples. `false` takes none. A store that says it samples by itself gets
-   * no duplicate samples of this process. An agent inventory is sampled independently. */
+   * none from here whatever this says.
+   * That protection covers the current process. A supplied agent inventory is sampled independently. */
   readonly sampling?: ProcessSamplingOptions | false | undefined;
   /** Event-loop freezes. `false` watches for none. */
   readonly freezes?: FreezeWatchOptions | false | undefined;

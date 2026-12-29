@@ -2,9 +2,10 @@
 import { loadavg } from 'node:os';
 import process from 'node:process';
 import { performance } from 'node:perf_hooks';
-import type {
-  ObservabilityProcessRole, ObservabilitySignalSink, ResourceSampleSignal,
+import {
+  createCpuShareReader, type ObservabilityProcessRole, type ObservabilitySignalSink, type ResourceSampleSignal,
 } from '@jini-ai/core/contracts/observability-module';
+import { orFallbackSync } from '@jini-ai/core/errors/idioms';
 import { createStallWatchdog } from '../stall-watchdog.js';
 import { createAgentProcessSampler, type ReadAgentProcesses } from './agent-process-sampling.js';
 
@@ -81,24 +82,6 @@ interface WatchContext {
   readonly safely: (work: () => void) => void;
 }
 
-/** Processor use is what was spent since the previous reading, as a share of one core.
- *
- * `null` when no time has passed. Each reader keeps its own previous reading. */
-export function createCpuShareReader({ host }: { host: Pick<ProcessWatchHost, 'cpuUsage' | 'monotonicNow'> }): () => number | null {
-  const spent = () => {
-    const { user, system } = host.cpuUsage();
-    return { micros: user + system, at: host.monotonicNow() };
-  };
-  let previous = spent();
-  return () => {
-    const current = spent();
-    const elapsed = current.at - previous.at;
-    const cpuCores = elapsed > 0 ? (current.micros - previous.micros) / 1_000 / elapsed : null;
-    previous = current;
-    return cpuCores;
-  };
-}
-
 function createSampleReader({ role, host }: WatchContext): () => ResourceSampleSignal {
   const cpuShare = createCpuShareReader({ host });
   return () => {
@@ -151,12 +134,15 @@ export function createProcessWatch(
   const { signals, role } = required;
   const off: ProcessWatch = { measure: ({ work }) => work(), stop: () => {} };
   if (signals === undefined) return off;
-  const safely = (work: () => void) => {
-    try { work(); } catch (cause) {
-      try { optional.onFailure?.({ error: new Error('OBSERVABILITY_PROCESS_WATCH_FAILED: a memory, processor or freeze reading was lost', { cause }) }); }
-      catch { /* A failing diagnostics listener cannot stop sampling. */ }
-    }
-  };
+  const safely = (work: () => void) => orFallbackSync(
+    { work, fallback: undefined, step: 'observability.process-watch' },
+    {
+      // A failing diagnostics listener cannot stop sampling.
+      observe: ({ error: cause }) => optional.onFailure?.({
+        error: new Error('OBSERVABILITY_PROCESS_WATCH_FAILED: a memory, processor or freeze reading was lost', { cause }),
+      }),
+    },
+  );
   const context: WatchContext = { signals, role, host: nodeHost(optional.host ?? {}), safely };
   const stopSampling = optional.sampling === false ? undefined : startSampling(context, optional.sampling ?? {}, optional.sampleCurrent !== false);
   const freezes = optional.freezes === false ? undefined : startFreezeWatch(context, optional.freezes ?? {});
