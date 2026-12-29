@@ -233,7 +233,7 @@ function requirePersonalToolApprovalBeforeLaunch(scope: ExecutorScope, { prepare
   if (scope.options.personalToolApproval || !input.cliParity || personalMcpExplicitlyOff(input)) return;
   if (def.mcpIsolation === 'no-client') return;
   // A custom adapter can declare that it loads personal MCP through the run policy as well.
-  if (!def.externalMcpInjection && !def.mcpIsolation && input.nativeCapabilities?.userMcp !== true) return;
+  if (!def.externalMcpInjection && !def.mcpHttp && !def.mcpIsolation && input.nativeCapabilities?.userMcp !== true) return;
   throw new LiveChatLaunchError(
     'This message could not run with personal CLI tool servers enabled because the host does not provide approvals for those tools. Turn off personal tool servers for this run or use a host that can show their approval cards.',
     'PERSONAL_TOOL_APPROVAL_UNAVAILABLE',
