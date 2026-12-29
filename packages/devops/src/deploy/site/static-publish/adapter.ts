@@ -209,7 +209,7 @@ async function resolvePublishCredentialForSite(
     credential = { ok: false, reason: recordFailureCopy({ error: err, operation: "site.publish", step: "Read publishing credential", message: "The saved publishing credential could not be read." }, { reporter: deps.reporter }) };
   }
   if (!credential.ok) {
-    return { ok: false, outcome: { ok: false, code: "NO_CREDENTIALS_CONFIGURED", credentialSetup: deps.issueCredentialSetup({ setupToolId: "credential_save", prefill: { kind: "publish-host", target: input.config.target } }, {}), message: `${credential.reason} If no key is saved for this site, call credential_copy_from_project FIRST to choose from Shared Keys or keys saved on other sites; the picker includes 'Enter a new key'. Call credential_save directly only if credential_copy_from_project is unavailable. Never ask the person to create a token before showing the picker.` } };
+    return { ok: false, outcome: { ok: false, code: "NO_CREDENTIALS_CONFIGURED", credentialSetup: deps.issueCredentialSetup({ setupToolId: "credential_save", prefill: { kind: "publish-host", target: input.config.target } }, {}), message: `${credential.reason} If this site has no saved publishing key, choose one you have already saved or add a new one, then publish again.` } };
   }
   return { ok: true, credential };
 }

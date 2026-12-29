@@ -608,13 +608,17 @@ async function updatePeerMetadata({ repo }: PublishContentPeerReadDeps, { record
   }
 }
 
-/** Preserve opaque envelope bytes and vault defaults when the feature edits metadata. */
+/** Preserve opaque envelope bytes and vault defaults when the feature edits metadata. An update
+ * takes the envelope from the row as it is now, never from the caller's earlier read: a key saved in
+ * between stays saved. Key changes go through the vault service, not through this function.
+ * @complexity O(metadata size). */
 function replacementPeerRecord({ record, existing, binding }: { record: PublishContentPeerRecord; existing: VaultRecord | null; binding: PublishContentPeerVaultBinding }, _options = {}): VaultRecord {
   const meta = binding.parseMeta({ meta: { ...existing?.meta, baseUrl: record.baseUrl, remoteWorkspaceId: record.remoteWorkspaceId } });
+  const sealed = existing ? existing.sealed : record.sealed;
   return { ...peerScope({ binding }), workspaceId: record.workspaceId, id: record.id, binding: null,
-    label: record.label, meta, sealed: record.sealed, updatedAt: record.updatedAt,
+    label: record.label, meta, sealed, updatedAt: record.updatedAt,
     ...peerRevisionFields({ record, existing }),
-    ...(record.sealed ? { last4: existing?.last4 ?? null, tokenLength: existing?.tokenLength ?? null } : { last4: null, tokenLength: null }) };
+    ...(sealed ? { last4: existing?.last4 ?? null, tokenLength: existing?.tokenLength ?? null } : { last4: null, tokenLength: null }) };
 }
 
 function peerRevisionFields({ record, existing }: { record: PublishContentPeerRecord; existing: VaultRecord | null }, _options = {}): Pick<VaultRecord, "isDefault" | "revision" | "createdAt"> {
