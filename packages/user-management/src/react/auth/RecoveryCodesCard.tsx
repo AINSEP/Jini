@@ -22,25 +22,27 @@ export interface RecoveryCodesCardProps {
   createDownloadHook: typeof createOwnerRecoveryKitDownload;
   useRecoveryKitHook: OwnerRecoveryKitHook;
   useDesktopOwnerResetHook: DesktopOwnerResetHook;
+  /** Clock stamped when the settings read fails; the system clock by default. */
+  now?: (() => Date) | undefined;
 }
 
 /** Existing Security page adapter. Codes live only in component memory until saved/dismissed.
  * @complexity O(1), one small status read on mount; one ten-code write per explicit rotation.
  */
-export function RecoveryCodesCard({ port, describeFailure, FailureNotice, filename, t = identityTranslate, createDownloadHook, useRecoveryKitHook, useDesktopOwnerResetHook }: RecoveryCodesCardProps) {
+export function RecoveryCodesCard({ port, describeFailure, FailureNotice, filename, t = identityTranslate, createDownloadHook, useRecoveryKitHook, useDesktopOwnerResetHook, now = () => new Date() }: RecoveryCodesCardProps) {
   const [status, setStatus] = useState<OwnerRecoveryStatus>();
-  const [loadError, setLoadError] = useState<{ cause: unknown } | null>(null);
+  const [loadError, setLoadError] = useState<{ cause: unknown; time: string } | null>(null);
   useEffect(() => {
     let active = true;
     void port.status().then(value => { if (active) setStatus(value); }).catch(error => {
-      if (active) setLoadError({ cause: error });
+      if (active) setLoadError({ cause: error, time: now().toISOString() });
     });
     return () => { active = false; };
   }, [port]);
   const error = useMemo(() => loadError ? describeFailure({ error: loadError.cause,
     message: 'Owner recovery settings could not load.',
     action: 'Reload this page after resolving the server explanation. Ask the host operator to check the identity database if it continues.',
-    step: 'owner-recovery-status', t }) : null, [loadError, t, describeFailure]);
+    step: 'owner-recovery-status', t, time: loadError.time }) : null, [loadError, t, describeFailure]);
   if (error) return <FailureNotice failure={error} t={t} />;
   if (!status) return <p>{t('Loading owner recovery…')}</p>;
   if (!status.isOwner || !status.available) return null;

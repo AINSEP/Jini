@@ -5,6 +5,7 @@ import type { UserFacingError } from "@jini-ai/core";
 import type { SkillFiles } from "./api.js";
 import type { InstalledSkill } from "@jini-ai/core/contracts/site/installed-skill";
 import { type Translate } from '@jini-ai/core/text';
+import { failureTimeField, stampFailureTime, systemClock } from "./failure-time.js";
 interface SkillFilesDependencies {
   readonly toolId: string | null;
   readonly read: (required: { toolId: string }, optional?: Record<string, never>) => Promise<SkillFiles>;
@@ -17,7 +18,7 @@ interface SkillFilesDependencies {
     status: { text: string; role: "status" | "alert" } | null;
     listNotice: string | null;
   };
-  readonly describeFailure: (required: { error: unknown; message: string; t: Translate }, optional?: Record<string, never>) => UserFacingError;
+  readonly describeFailure: (required: { error: unknown; message: string; t: Translate; time?: string | undefined }, optional?: Record<string, never>) => UserFacingError;
 }
 
 const identity: Translate = key => key;
@@ -28,13 +29,17 @@ function skillSelectedPath({ loaded, selectedPath }: { loaded: ReturnType<SkillF
 }
 
 /** Mirrors the plugin files hook's stale-read guard; defaults to the skill's instructions. */
-export function useSkillFiles({ toolId, read, t, useFetchQueryHook, packageFilesRead, packageFilesViewState, describeFailure }: SkillFilesDependencies) {
+export function useSkillFiles({ toolId, read, t, useFetchQueryHook, packageFilesRead, packageFilesViewState, describeFailure }: SkillFilesDependencies, { now = systemClock }: { now?: () => Date } = {}) {
   const [selection, setSelection] = useState<{ toolId: string | null; path: string } | null>(null);
   const queryFetch = useQueryFetchCallback(async () => {
     if (toolId === null) throw new Error("skill files have no selected skill id");
     try { return await read({ toolId }); }
-    catch (error) { if (error instanceof Error) throw error; throw new Error("Could not load skill files.", { cause: error }); }
-  }, [read, toolId]);
+    catch (error) {
+      const thrown = error instanceof Error ? error : new Error("Could not load skill files.", { cause: error });
+      stampFailureTime({ error: thrown, now });
+      throw thrown;
+    }
+  }, [read, toolId, now]);
   const query = useFetchQueryHook({ key: ["skills", "files", toolId ?? ""], fetch: queryFetch }, { enabled: toolId !== null, staleTime: 0 });
   const skillCopy: Translate = key => {
     if (key === "Loading package files…") return t("Loading skill files…");
@@ -43,7 +48,7 @@ export function useSkillFiles({ toolId, read, t, useFetchQueryHook, packageFiles
   };
   const readResult = packageFilesRead(query);
   const loaded: ReturnType<SkillFilesDependencies["packageFilesRead"]> = readResult?.error ? { ...readResult, error: t(readResult.error) } : readResult;
-  const failure = query.error ? describeFailure({ error: query.error, message: "Could not load skill files.", t }) : null;
+  const failure = query.error ? describeFailure({ error: query.error, message: "Could not load skill files.", t, ...failureTimeField({ error: query.error }) }) : null;
   const selectedPath = selection !== null && selection.toolId === toolId ? selection.path : "SKILL.md";
   const validPath = skillSelectedPath({ loaded, selectedPath });
   return {

@@ -27,6 +27,25 @@ function setup(port: LoginPort) {
 }
 
 describe("useLogin", () => {
+  it("copies the caught time and the host's versions, keeping typed and host secrets out", async () => {
+    const useBase = vi.fn<UseBaseLoginHook>(() => ({
+      username: "", password: "", error: null, busy: false,
+      setUsername: () => {}, setPassword: () => {}, submit: async () => {},
+    }));
+    const port: LoginPort = { login: async () => { throw new HttpFailure(503); } };
+    const redactionOptions = { appVersion: "Host Admin 1.2.3", jiniVersion: `0.7.3 ${credentials.password} HOSTSECRET`,
+      time: "1999-01-01T00:00:00.000Z", exactSecrets: ["HOSTSECRET"] };
+    const { result } = renderHook(() => useLogin({ onLogin: vi.fn() },
+      { port, errors, useJiniLogin: useBase, redactionOptions, now: () => new Date("2026-03-04T05:06:07.000Z") }));
+    await act(async () => { await expect(useBase.mock.calls[0]![0].port.login(credentials)).rejects.toBeInstanceOf(HttpFailure); });
+    const copy = result.current.failure!.copyText;
+    expect(copy).toContain("App version: Host Admin 1.2.3");
+    expect(copy).toContain("Jini version: 0.7.3 ");
+    expect(copy).toContain("Time: 2026-03-04T05:06:07.000Z");
+    expect(copy).not.toContain(credentials.password);
+    expect(copy).not.toContain("HOSTSECRET");
+  });
+
   it.each([
     { error: "Unavailable", code: "INTERNAL_ERROR", errorId: "ERR-123A-234B-345C-456D" },
     { error: { message: "Unavailable", code: "INTERNAL_ERROR", details: { errorId: "ERR-123A-234B-345C-456D" } } },

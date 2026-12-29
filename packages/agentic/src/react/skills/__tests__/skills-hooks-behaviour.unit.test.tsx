@@ -134,12 +134,13 @@ describe("useSkills", () => {
     const harness = skillsHarness({ skills: [uploaded], queryError: new Error("stale read") });
     const refused = new Error("forbidden");
     harness.port.enableSkill.mockRejectedValueOnce(refused);
-    const view = await mount(useSkills, harness.props);
+    const time = "2026-03-04T05:06:07.000Z";
+    const view = await mount((props: typeof harness.props) => useSkills(props, { now: () => new Date(time) }), harness.props);
     await act(async () => { view.current().rows[0]!.onToggleEnabled(); });
     expect(harness.port.enableSkill).toHaveBeenCalledWith({ toolId: "skill_notes", enabled: false });
     // The write is described once where it fails, then presented with its own cause (not the read error).
     expect(harness.describeFailure).toHaveBeenCalledWith({ error: refused, message: "Could not change skill.", t: harness.props.t });
-    expect(harness.describeFailure).toHaveBeenLastCalledWith({ error: refused, message: "described: Could not change skill.", t: harness.props.t });
+    expect(harness.describeFailure).toHaveBeenLastCalledWith({ error: refused, message: "described: Could not change skill.", t: harness.props.t, time });
     expect(view.current().failure).toEqual(failureOf({ error: refused, message: "described: Could not change skill." }));
     expect(view.current().busy).toBe(false);
   });
@@ -425,3 +426,52 @@ describe("useSkillInstall failures", () => {
   });
 });
 
+
+describe("skills failure times", () => {
+  const AT = "2026-03-04T05:06:07.000Z";
+  const clockAt = (read: () => string) => () => new Date(read());
+
+  it("describes a list read with the time it was caught, however late it renders", async () => {
+    let at = AT;
+    const harness = skillsHarness();
+    let queryError: Error | null = null;
+    harness.props.queryHooks.useFetchQuery = <T,>({ fetch }: { fetch: () => Promise<T> }) => { harness.fetches.push(fetch); return queryResult<T>(undefined, queryError); };
+    const now = clockAt(() => at);
+    const view = await mount((props: typeof harness.props) => useSkills(props, { now }), harness.props);
+    harness.port.listSkills.mockRejectedValueOnce("teapot");
+    queryError = await harness.fetches[0]!().then(() => null, (e: unknown) => e as Error);
+    at = "2027-01-01T00:00:00.000Z";
+    await view.rerender({ ...harness.props });
+    expect(harness.describeFailure).toHaveBeenLastCalledWith({ error: queryError, message: "Could not load skills.", t: harness.props.t, time: AT });
+  });
+
+  it("describes a refused change with the time it was caught, wrapping a thrown primitive to keep it", async () => {
+    let at = AT;
+    const harness = skillsHarness({ skills: [uploaded] });
+    const now = clockAt(() => at);
+    const view = await mount((props: typeof harness.props) => useSkills(props, { now }), harness.props);
+    harness.port.enableSkill.mockRejectedValueOnce("teapot");
+    await act(async () => { view.current().rows[0]!.onToggleEnabled(); });
+    at = "2027-01-01T00:00:00.000Z";
+    await view.rerender({ ...harness.props });
+    expect(harness.describeFailure).toHaveBeenLastCalledWith(expect.objectContaining({ message: "described: Could not change skill.", time: AT, error: expect.objectContaining({ cause: "teapot" }) }));
+  });
+
+  it("describes a files read with the time it was caught", async () => {
+    let queryError: Error | null = null;
+    let fetchFiles: (() => Promise<SkillFiles>) | undefined;
+    const describeFailure = vi.fn(failureOf);
+    const deps = {
+      toolId: "skill_notes", t: (key: string) => key,
+      read: async (): Promise<SkillFiles> => { throw new Error("gone"); },
+      useFetchQueryHook: (<T,>({ fetch }: { fetch: () => Promise<T> }) => { fetchFiles = fetch as () => Promise<SkillFiles>; return queryResult<T>(undefined, queryError); }) as FetchQueryAdapter["useFetchQuery"],
+      packageFilesRead: () => null,
+      packageFilesViewState: () => ({ files: [], selectedFile: null, status: null, listNotice: null }),
+      describeFailure,
+    };
+    const view = await mount((props: typeof deps) => useSkillFiles(props, { now: () => new Date(AT) }), deps);
+    queryError = await fetchFiles!().then(() => null, (e: unknown) => e as Error);
+    await view.rerender({ ...deps });
+    expect(describeFailure).toHaveBeenLastCalledWith(expect.objectContaining({ error: queryError, time: AT }));
+  });
+});

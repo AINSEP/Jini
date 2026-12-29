@@ -1,5 +1,6 @@
 import type { ResolvedDeleteTarget } from './delete-approval.js';
 import type { DeleteOutcome } from './delete-message.js';
+import { findDelete } from './native-delete-detect.js';
 
 export type NativeOperation =
   | { readonly kind: 'shell'; readonly command: string; readonly cwd: string }
@@ -17,9 +18,10 @@ export async function executeNativeWithPolicy(
   return [];
 }
 
-type ShellPlan = { mode: 'pass' } | { mode: 'raw-command' } |
-  { mode: 'targets'; paths: string[]; splitPrefix?: string; overwrite?: boolean };
-const raw = { mode: 'raw-command' } as const;
+type ShellPlan = { mode: 'pass' } | { mode: 'raw-command'; reason: string } |
+  { mode: 'targets'; paths: string[]; splitPrefix?: string; followsLinks?: boolean };
+const raw = { mode: 'raw-command', reason: 'This command deletes files. The exact files cannot be worked out before it runs.' } as const;
+const unreadable = { mode: 'raw-command', reason: 'This command names a delete command, and its text could not be read fully.' } as const;
 
 function removal(words: string[]): ShellPlan {
   const [name, ...paths] = words;
@@ -33,43 +35,25 @@ function removal(words: string[]): ShellPlan {
   return { mode: 'targets', paths, splitPrefix: prefix.join(' ') };
 }
 
-function overwriteOperands(words: string[]) {
-  const [name, ...args] = words;
-  // git pathspecs, recursive find walks, and implicit destinations require raw consent.
-  if (name === 'truncate' && args[0] === '-s' && /^\d+$/.test(args[1] ?? '')) args.splice(0, 2);
-  if (name === 'shred' && args[0] === '-u') args.shift();
-  return args;
-}
-
-function overwrite(words: string[]): ShellPlan {
-  const name = words[0]!;
-  const args = overwriteOperands(words);
-  if (args.some(arg => arg.startsWith('-'))) return raw;
-  if (name === 'mv' && args.length === 2) return { mode: 'targets', paths: args, overwrite: true };
-  if (name === 'cp' && args.length === 2) return { mode: 'targets', paths: args.slice(1), overwrite: true };
-  if (['truncate', 'shred'].includes(name!) && args.length === 1) return { mode: 'targets', paths: args, overwrite: true };
+/** Targets are listed only for one plain delete command; any other shell syntax shows the text. */
+function plainDelete(command: string): ShellPlan {
+  if (!/^[a-zA-Z0-9_./ -]+$/.test(command)) return raw;
+  const words = command.trim().split(/ +/);
+  if (['rm', 'rmdir', 'unlink'].includes(words[0]!)) return removal(words);
+  // shred writes through a link, so the card may only list it when the operand is a regular file.
+  if (words.length === 3 && words[0] === 'shred' && words[1] === '-u' && !words[2]!.startsWith('-')) {
+    return { mode: 'targets', paths: [words[2]!], followsLinks: true };
+  }
   return raw;
 }
 
-/** Intentionally tiny POSIX grammar. Any unconsumed syntax requires verbatim consent. */
+/**
+ * Only a delete is asked about: every other command passes, including ones that overwrite, move or
+ * run scripts. A script or program that deletes files when it runs is not visible here; see
+ * `native-delete-detect.ts` for what is read.
+ */
 export function classifyDeleteShell(command: string): ShellPlan {
-  // Redirection is recognized only with a literal, side-effect-free producer.
-  const redirect = /^(?:echo(?: +[a-zA-Z0-9_./-]+)*|:) *> *([a-zA-Z0-9_./-]+)$/.exec(command);
-  if (redirect) return { mode: 'targets', paths: [redirect[1]!], overwrite: true };
-  if (!/^[a-zA-Z0-9_./ -]+$/.test(command)) return raw;
-  const words = command.trim().split(/ +/);
-  const name = words[0]!;
-  if (isOrdinaryCommand(command, words, name)) return { mode: 'pass' };
-  if (['rm', 'rmdir', 'unlink'].includes(name)) return removal(words);
-  return overwrite(words);
-}
-
-function isOrdinaryCommand(command: string, words: string[], name: string) {
-  // Match complete, understood commands. Extra shell syntax still needs verbatim review.
-  if (/^(?:git +status|npm +test)$/.test(command.trim())) return true;
-  // Only display options for listing: some apparently read-only programs can invoke helpers.
-  if (name === 'ls' && words.slice(1).every(word => !word.startsWith('-') || /^-[alAhFtrS]+$/.test(word))) return true;
-  if (['pwd', 'whoami'].includes(name) && words.length === 1) return true;
-  if (name === 'cat' && words.slice(1).every(word => !word.startsWith('-'))) return true;
-  return false;
+  const found = findDelete(command);
+  if (!found) return { mode: 'pass' };
+  return found === 'unreadable' ? unreadable : plainDelete(command);
 }

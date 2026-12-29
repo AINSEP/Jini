@@ -174,3 +174,45 @@ test.each([
   expect(requestApproval).toHaveBeenCalledOnce();
   expect(requestApproval.mock.calls[0]?.[0]).toMatchObject({ mode: 'targets', targets: [{ requestedPath: expect.stringMatching(/obsolete\.txt$/) }] });
 });
+
+test.each([undefined, 'on-request', 'never'])(
+  'ordinary commands are accepted without a card and refused deletes are declined (policy %s)', async policy => {
+    const requestApproval = vi.fn<DeleteApprovalPort['requestApproval']>(async () => ({ approved: false }));
+    const { turn, feed, sent } = await openSession(process.cwd(), { requestApproval }, { ...(policy ? { policy } : {}) });
+    turn.attach({ stdout() {}, stderr() {}, fail() {}, finish: async () => {} });
+    turn.dispatch!({ prompt: 'work', imagePaths: [] });
+    const owner = { threadId: 'thread-1', turnId: 't' };
+    feed({ method: 'turn/started', params: { ...owner, turn: { id: 't' } } });
+    const commands = ["/bin/zsh -lc 'git log'", "bash -lc 'cd x && ls'", 'npm run build', 'echo "rm x"'];
+    for (const [id, command] of commands.entries()) {
+      feed({ id: 200 + id, method: 'item/commandExecution/requestApproval', params: { ...owner, command } });
+      await vi.waitFor(() => expect(sent).toContainEqual({ id: 200 + id, result: { decision: 'accept' } }));
+    }
+    expect(requestApproval).not.toHaveBeenCalled();
+    feed({ id: 300, method: 'item/commandExecution/requestApproval', params: { ...owner, command: "bash -lc 'rm a'" } });
+    await vi.waitFor(() => expect(sent).toContainEqual({ id: 300, result: { decision: 'decline' } }));
+    expect(requestApproval).toHaveBeenCalledOnce();
+    expect(requestApproval.mock.calls[0]?.[0]).toMatchObject({ mode: 'raw-command', command: "bash -lc 'rm a'" });
+  });
+
+test('service and git deletes are asked about, and their harmless forms are accepted without a card', async () => {
+  const requestApproval = vi.fn<DeleteApprovalPort['requestApproval']>(async () => ({ approved: false }));
+  const { turn, feed, sent } = await openSession(process.cwd(), { requestApproval });
+  turn.attach({ stdout() {}, stderr() {}, fail() {}, finish: async () => {} });
+  turn.dispatch!({ prompt: 'work', imagePaths: [] });
+  const owner = { threadId: 'thread-1', turnId: 't' };
+  feed({ method: 'turn/started', params: { ...owner, turn: { id: 't' } } });
+  const answer = async (id: number, command: string, decision: string) => {
+    feed({ id, method: 'item/commandExecution/requestApproval', params: { ...owner, command } });
+    await vi.waitFor(() => expect(sent).toContainEqual({ id, result: { decision } }));
+  };
+  const harmless = ['aws s3 sync . s3://b', 'docker run --rm alpine true', 'docker compose down', 'kubectl get pods',
+    'psql -c "SELECT 1"', "grep 'DROP TABLE' file", 'git restore --staged a', 'helm uninstall r --dry-run'];
+  for (const [index, command] of harmless.entries()) await answer(400 + index, command, 'accept');
+  expect(requestApproval).not.toHaveBeenCalled();
+  const deletes = ["bash -lc 'aws s3 rm s3://b/k'", 'docker volume rm v', 'kubectl delete pod p',
+    "bash -lc 'echo \"DROP TABLE t\" | psql'", 'redis-cli FLUSHDB', 'git reset --hard'];
+  for (const [index, command] of deletes.entries()) await answer(500 + index, command, 'decline');
+  expect(requestApproval.mock.calls.map(([proposal]) => proposal)).toMatchObject(
+    deletes.map(command => ({ mode: 'raw-command', command })));
+});

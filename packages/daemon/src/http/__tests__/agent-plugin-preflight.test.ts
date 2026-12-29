@@ -58,6 +58,26 @@ describe('agent plugin preflight route', () => {
     expect((await post(deps, { op: 'offer', runId: 'run-1' })).json).toEqual({ prefix: 'P', refusalPrefix: 'R', pluginIds: [], offer: null });
   });
 
+  it('passes the reason a picked plugin cannot load through both answer shapes, without leaking the offer to legacy', async () => {
+    const { prepare, deps } = makeDeps();
+    const prepared = { prefix: 'P', refusalPrefix: 'R', pluginIds: [], offer: OFFER, pinRefusal: 'The picked plugin is disabled.' };
+    prepare.mockResolvedValue(ok({ value: prepared }));
+
+    expect((await post(deps, { runId: 'run-1' })).json).toStrictEqual(
+      { prefix: 'P', refusalPrefix: 'R', pluginIds: [], pinRefusal: 'The picked plugin is disabled.' });
+    expect((await post(deps, { op: 'offer', runId: 'run-1' })).json).toStrictEqual(prepared);
+  });
+
+  it('omits the pinRefusal key entirely when the host gives no reason', async () => {
+    const { prepare, deps } = makeDeps();
+    prepare.mockResolvedValue(ok({ value: { prefix: 'P', refusalPrefix: 'R', pluginIds: [] } }));
+    // Serialized text, so a key holding null or a reordered field would show.
+    expect(JSON.stringify((await post(deps, { runId: 'run-1' })).json)).toBe('{"prefix":"P","refusalPrefix":"R","pluginIds":[]}');
+    const offered = (await post(deps, { op: 'offer', runId: 'run-1' })).json;
+    expect(offered).not.toHaveProperty('pinRefusal');
+    expect(JSON.stringify(offered)).toBe('{"prefix":"P","refusalPrefix":"R","pluginIds":[],"offer":null}');
+  });
+
   it('plugin preflight rejects callers trying to supply identity or duplicate ids', async () => {
     const { prepare, commit, deps } = makeDeps();
     const rejected = [
