@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { AgentHarnessBinding, AgentHarnessTurn } from '@jini-ai/core/contracts/agents';
+import type { AgentHarnessFactory, AgentHarnessTurn } from '@jini-ai/core/contracts/agents';
 import type { AiTraceEvent } from '@jini-ai/core/contracts/ai-trace';
 import type { DeleteApprovalPort } from '@jini-ai/core/contracts/agents/live-chat-session';
 import { createAgentHarnessByokTurn, type AgentHarnessByokRequest } from '../agent-harness-byok.js';
@@ -47,7 +47,7 @@ describe('agent harness BYOK turns', () => {
     const requestApproval = vi.fn(async () => ({ approved: false, reason: 'declined' }));
     const nativeDeleteApproval: DeleteApprovalPort = { requestApproval };
     const readAgentBehavior = vi.fn(async () => ({ allowDeleteWithoutApproval: true }));
-    const createAgent = vi.fn((_: AgentHarnessBinding) => ({ run: async () => ({ reason: 'done' as const }) }));
+    const createAgent = vi.fn<AgentHarnessFactory>(() => ({ run: async () => ({ reason: 'done' }) }));
     const handle = createAgentHarnessByokTurn({ createAgent, nativeDeleteApproval, readAgentBehavior });
     const input = request();
     await handle(input);
@@ -63,7 +63,7 @@ describe('agent harness BYOK turns', () => {
   });
 
   it('honors the existing missing-card setting on interactive requests', async () => {
-    const createAgent = vi.fn((_: AgentHarnessBinding) => ({ run: async () => ({ reason: 'done' as const }) }));
+    const createAgent = vi.fn<AgentHarnessFactory>(() => ({ run: async () => ({ reason: 'done' }) }));
     const handle = createAgentHarnessByokTurn({
       createAgent, readAgentBehavior: async () => ({ allowDeleteWithoutApproval: true }),
     });

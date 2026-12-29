@@ -45,6 +45,7 @@ async function approvalPort(options: AgentHarnessByokOptions, request: AgentHarn
 
 type ByokReason = 'stop' | 'error' | 'cancelled';
 type ByokPrompt = NonNullable<AgentHarnessTurn['history']>[number];
+const traceOutcome = { stop: 'succeeded', error: 'failed', cancelled: 'cancelled' } as const;
 
 function observeTurn(options: AgentHarnessByokOptions, engine: AgentHarnessEngine, request: AgentHarnessByokRequest,
   prompt: ByokPrompt | undefined) {
@@ -61,7 +62,7 @@ function observeTurn(options: AgentHarnessByokOptions, engine: AgentHarnessEngin
       request.send(event, safe);
     },
     finish(reason: ByokReason) {
-      trace?.finish({ outcome: reason === 'stop' ? 'succeeded' : reason === 'cancelled' ? 'cancelled' : 'failed' });
+      trace?.finish({ outcome: traceOutcome[reason] });
     },
   };
 }
@@ -77,6 +78,15 @@ async function bindAgent(options: AgentHarnessByokOptions, engine: AgentHarnessE
   });
 }
 
+function bindTurn(request: AgentHarnessByokRequest, prompt: ByokPrompt | undefined, report: AgentHarnessByokRequest['send']): AgentHarnessTurn {
+  if (prompt?.role !== 'user' || !prompt.content.trim()) throw new Error('A user message is required.');
+  return {
+    prompt: prompt.content, history: request.messages.slice(0, -1), runId: request.runId,
+    ...(request.signal ? { signal: request.signal } : {}),
+    onEvent: ({ event, payload }) => report(event, payload),
+  };
+}
+
 /** Compose into the host's existing Use API handler after auth, credential and workspace resolution. */
 export function createAgentHarnessByokTurn(options: AgentHarnessByokOptions) {
   const engine = options.engine ?? 'opencode';
@@ -86,13 +96,9 @@ export function createAgentHarnessByokTurn(options: AgentHarnessByokOptions) {
     let reason: ByokReason = 'error';
     let agent: AgentHarness | undefined;
     try {
-      if (prompt?.role !== 'user' || !prompt.content.trim()) throw new Error('A user message is required.');
+      const turn = bindTurn(request, prompt, report);
       agent = await bindAgent(options, engine, request);
-      const result = await agent.run({
-        prompt: prompt.content, history: request.messages.slice(0, -1), runId: request.runId,
-        ...(request.signal ? { signal: request.signal } : {}),
-        onEvent: ({ event, payload }) => report(event, payload),
-      });
+      const result = await agent.run(turn);
       reason = result.reason === 'done' ? 'stop' : result.reason;
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Agent harness turn failed.';

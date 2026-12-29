@@ -31,7 +31,7 @@ function providerEndpoint(base: string, provider: AgentHarnessOptions['provider'
 export function relayProvider(options: AgentHarnessOptions) {
   const spec = providers[options.provider];
   if (!spec || !options.apiKey.trim() || !options.model.trim()) throw new Error(invalidProvider);
-  const base = (options.baseUrl ?? spec.baseUrl).replace(/\/+$/u, '');
+  const base = (options.baseUrl ?? spec.baseUrl).replace(/(?<!\/)\/+$/u, '');
   const endpoint = providerEndpoint(base, options.provider);
   if (options.provider === 'openai' && base === providers.openai.baseUrl) {
     return { ...spec, endpoint, npm: '@ai-sdk/openai', path: '/responses' };

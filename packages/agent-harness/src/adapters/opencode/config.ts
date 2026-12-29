@@ -125,7 +125,7 @@ export async function prepareOpenCodeConfig(options: AgentHarnessOptions, endpoi
       [opencodeProviderId]: {
         npm: endpoint.npm, name: options.provider,
         options: { baseURL: endpoint.baseUrl, apiKey: endpoint.placeholder },
-        models: { [model]: { name: model, tool_call: true, limit: { context: 128_000, output: 16_384 } } },
+        models: { [model]: { name: model, tool_call: true } },
       },
     },
     plugin: [...plugin, pathToFileURL(plug).href],
