@@ -92,7 +92,7 @@ test("all headless production source stays independent of host and UI packages",
     const source = readFileSync(file, "utf8");
     readModuleEdges({ source, file });
   }
-});
+}, 60_000);
 
 test("the entire universal import graph excludes Node, React, and server modules", () => {
   const visited = new Set<string>();

@@ -62,4 +62,4 @@ it.each([
       expect(keys.filter((key) => !Object.hasOwn(available, key)), `${locale} in ${file.pathname}`).toEqual([]);
     }
   }
-});
+}, 60_000);

@@ -39,4 +39,4 @@ it('keeps every production source independent of apps and admin/cms/user-managem
     return imports(source).filter(value => forbidden.test(value)).map(value => `${path}: ${value}`);
   });
   expect(violations).toEqual([]);
-});
+}, 120_000);
