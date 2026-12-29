@@ -65,6 +65,7 @@ function approvalRisk(call: PersonalToolCall, references?: BrowserCompanionRefer
   const { toolName, input: args, browserAction: evidence } = call;
   const companion = isBrowserCompanionTool(call.serverName, toolName);
   const browser = companion || call.browserOrigin !== undefined || evidence !== undefined;
+  // This protocol applies the destructive hint to every write, including typing and clicks.
   const risk = companion
     ? classifyBrowserCompanionCall({ toolName, args, references, settings, actionHints: evidence?.actionHints })
     : personalToolRisk(call, browser, settings);

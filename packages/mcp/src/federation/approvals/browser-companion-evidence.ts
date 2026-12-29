@@ -55,6 +55,7 @@ function activatesTarget({ name, args }: Step): boolean {
 }
 
 function selectorLabels(args: Arguments): string[] {
+  // A ref is an opaque element ID. Named selector IDs and attributes can carry intent.
   if (typeof args.selector !== "string") return [];
   const selector = args.selector.slice(0, 1000);
   const labels = [...selector.matchAll(/\[(?:aria-label|title|data-action|id)=["']([^"'\]]+)["']\]|#([\w-]+)/gi)];
@@ -64,7 +65,7 @@ function selectorLabels(args: Arguments): string[] {
 function stepHints(step: Step, references?: TargetNames): string[] {
   const { name, args } = step;
   const hints = [name];
-  // Ordinary text entry and editing keys do not activate the control.
+  // Text being typed is content. Only a click or a submit gesture can activate its target.
   if (activatesTarget(step)) {
     const label = references?.nameFor(args.tabId, args.ref);
     if (label) hints.push(label);

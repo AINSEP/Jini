@@ -236,7 +236,11 @@ async function callFederatedTool({ session, deps, connectionId, request, signal,
   try {
     result = await session.callTool(request, { signal });
   } catch (error) {
-    // A token valid at boot can die mid-session. Use the same durable failure handling as the liveness check.
+    // A token valid at boot can die mid-session; nothing here re-probes it proactively (no
+    // periodic refresh exists), so this is where that discovery actually happens. Handed to
+    // `onAuthFailed` so the SAME durable state and terminal, non-retryable error this file's
+    // `assertConnectionUsable` doc already promises apply here too — not just to a connection
+    // already known dead at the call's start.
     if (error instanceof McpAuthFailedError && deps.onAuthFailed) await deps.onAuthFailed({ connectionId, error });
     throw error;
   }
