@@ -58,8 +58,8 @@ async function decide(request: IncomingMessage, response: ServerResponse, turn: 
     if (!call) return emptyResponse(response, 400);
     const reason = await turn.decide(call.id, call.operation, signal.signal);
     response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ approved: reason === undefined, reason }));
-  } catch {
-    if (!response.destroyed) emptyResponse(response, 400);
+  } catch (error) {
+    if (!response.destroyed) emptyResponse(response, error instanceof SyntaxError ? 400 : 500);
   }
 }
 
@@ -91,9 +91,7 @@ export function createOpenCodeDeleteHook() {
       active?.end();
       active = deleteTurn(input, staged);
     },
-    assertReady() {
-      if (!ready) throw new Error('OpenCode did not load its delete approval hook');
-    },
+    isReady: () => ready,
     end() {
       active?.end();
       active = undefined;

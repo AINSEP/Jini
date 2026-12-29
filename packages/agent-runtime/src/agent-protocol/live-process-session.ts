@@ -121,8 +121,7 @@ class LiveProcessSession implements Session {
   }
 
   private verifyDeleteHook(hook: NonNullable<LiveProcessSession['deleteHook']>) {
-    try { hook.assertReady(); }
-    catch {
+    if (!hook.isReady()) {
       this.ports.warn({ message: 'OPENCODE_DELETE_HOOK_UNAVAILABLE: OpenCode did not load its native delete approval hook.' });
     }
   }

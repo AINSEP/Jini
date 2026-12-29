@@ -1,3 +1,4 @@
+import { describeErrorForLog } from '@jini-ai/core';
 import type { SpawnAgentChildProcessResult } from './contracts.js';
 import type { ExecutorScope, StagedLaunch } from './launch.js';
 import { deleteApprovalBinding } from './live-chat/binding.js';
@@ -25,16 +26,15 @@ export async function prepareNativeDeleteProcess({ scope, staged }: { scope: Exe
         const finished = () => {
           child.off('exit', finished);
           child.off('close', finished);
-          try { hook.assertReady(); }
-          catch { scope.logger.warn({ message: missingHook }); }
+          try { if (!hook.isReady()) scope.logger.warn({ message: missingHook }); }
           finally { close(); }
         };
         child.once('exit', finished);
         child.once('close', finished);
       },
     };
-  } catch {
+  } catch (error) {
     await hook.close();
-    scope.logger.warn({ message: missingHook });
+    scope.logger.warn({ message: `${missingHook} ${describeErrorForLog({ err: error })}` });
   }
 }

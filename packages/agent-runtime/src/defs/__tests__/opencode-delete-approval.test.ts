@@ -26,11 +26,11 @@ async function launch(requestApproval: DeleteApprovalPort['requestApproval']) {
     staged: { closeToolConnection: undefined, nativeDeleteApproval: { requestApproval } },
   };
   hook.begin(binding);
-  expect(() => hook.assertReady()).toThrow('OpenCode did not load its delete approval hook');
+  expect(hook.isReady()).toBe(false);
   vi.stubEnv(OPENCODE_DELETE_ENDPOINT, env[OPENCODE_DELETE_ENDPOINT]);
   vi.stubEnv(OPENCODE_DELETE_CREDENTIAL, env[OPENCODE_DELETE_CREDENTIAL]);
   const plugin = await nativeDeletePlugin({ directory });
-  hook.assertReady();
+  expect(hook.isReady()).toBe(true);
   return { directory, env, hook, permission, before: (tool: string, args: Record<string, unknown>) =>
     plugin['tool.execute.before']({ tool, callID: 'native-call' }, { args }) };
 }

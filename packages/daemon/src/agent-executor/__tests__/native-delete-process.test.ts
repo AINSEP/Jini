@@ -6,7 +6,7 @@ import { prepareNativeDeleteProcess } from '../native-delete-process.js';
 
 function fixture() {
   const hook = { prepare: vi.fn(async env => ({ ...env, FIXTURE_HOOK: 'ready' })), begin: vi.fn(),
-    close: vi.fn(async () => {}), assertReady: vi.fn(), end: vi.fn() };
+    close: vi.fn(async () => {}), isReady: vi.fn(() => true), end: vi.fn() };
   const nativeDeleteProcess = vi.fn(() => hook);
   const unlisten = vi.fn();
   const onCancelRequested = vi.fn((_cancellation: { listener(): void }) => unlisten);
@@ -32,7 +32,7 @@ it('backs a standalone child with the owner turn and closes the hook after its p
   expect(hook.end).toHaveBeenCalledOnce();
   child.emit('exit');
   child.emit('close');
-  expect(hook.assertReady).toHaveBeenCalledOnce();
+  expect(hook.isReady).toHaveBeenCalledOnce();
   expect(unlisten).toHaveBeenCalledOnce();
   expect(hook.close).toHaveBeenCalledOnce();
 });

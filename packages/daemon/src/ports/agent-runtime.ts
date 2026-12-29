@@ -110,7 +110,7 @@ export interface AgentRuntimeStrategies {
   readonly nativeDeleteProcess?: () => {
     prepare(env: NodeJS.ProcessEnv): Promise<NodeJS.ProcessEnv>;
     begin(binding: Pick<LiveBinding, 'input' | 'staged'>): void;
-    assertReady(): void;
+    isReady(): boolean;
     end(): void;
     close(): Promise<void>;
   };
