@@ -53,3 +53,9 @@ it('tells an unexpected end from a running launch and filters timings by version
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+it('rejects comparison of the same version through the asynchronous reader contract', async () => {
+  const reader = createTraceObservabilityReader({ path: ':memory:' });
+  await expect(reader.readVersionComparison({ releaseKind: 'version', baseline: '1.0.0', candidate: '1.0.0' }))
+    .rejects.toMatchObject({ code: 'sqlite_trace_invalid_timing_query', message: 'Choose two different releases.' });
+});

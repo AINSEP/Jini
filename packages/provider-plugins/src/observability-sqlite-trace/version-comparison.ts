@@ -105,7 +105,7 @@ function newErrors(baseline: VersionSnapshot, candidate: VersionSnapshot, minCou
   return candidate.errors.filter(row => row.count >= 2 && !known.has(row.groupId));
 }
 
-export function compareVersions(source: TraceObservabilitySource, request: VersionComparisonQuery): Promise<VersionComparison> {
+export async function compareVersions(source: TraceObservabilitySource, request: VersionComparisonQuery): Promise<VersionComparison> {
   const baselineLabel = releaseLabel(request.baseline);
   const candidateLabel = releaseLabel(request.candidate);
   const minCount = request.minCount ?? DEFAULT_MIN_COUNT;
