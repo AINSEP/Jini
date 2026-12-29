@@ -28,6 +28,7 @@ import { applyPaymentEvidence, type ApplyResult } from "../accounting/apply-evid
 import { LedgerConstraintError, type LedgerTx, type PaymentsLedger } from "../ledger/repo.js";
 import type { EvidenceSource, InboxRecord, PaymentRecord } from "../ledger/row-records.js";
 import type { KernelProviderRegistry, ProviderContextPort } from "../provider-registry.js";
+import { exponentialBackoffMs } from '@jini-ai/core/primitives';
 
 export interface InboxWorkerDeps {
   readonly ledger: PaymentsLedger;
@@ -67,7 +68,7 @@ export interface InboxWorker {
 
 const DEFAULT_MAX_ATTEMPTS = 8;
 /** 30 s, doubling, capped at one hour. */
-const defaultBackoff = (attempt: number): number => Math.min(30_000 * 2 ** (attempt - 1), 3_600_000);
+const defaultBackoff = (attempt: number): number => exponentialBackoffMs({ baseMs: 30_000, step: attempt - 1 }, { maxMs: 3_600_000 });
 
 interface Quarantine {
   readonly reason: string;
