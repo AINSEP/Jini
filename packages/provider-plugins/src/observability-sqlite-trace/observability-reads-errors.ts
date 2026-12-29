@@ -18,24 +18,29 @@ import {
 
 const FACT_COLUMNS = ['group_id', 'grouped_by', 'origin', 'type', 'code', 'file', 'line', 'function_name'];
 
-function factSql({ tables }: ReadContext): { columns: string; join: string } {
-  const present = tables.has('error_facts');
+/** Earlier window recorders saved their operation but left the origin unset. */
+function errorOrigin({ tables }: ReadContext): string {
+  const inferred = "CASE WHEN e.operation IN ('window.error', 'window.unhandled_rejection') THEN 'window' END";
+  return tables.has('error_facts') ? `coalesce(f.origin, ${inferred})` : inferred;
+}
+
+function factSql(context: ReadContext): { columns: string; join: string } {
+  const present = context.tables.has('error_facts');
   return {
-    columns: FACT_COLUMNS.map(column => `${present ? `f.${column}` : 'NULL'} AS fact_${column}`).join(', '),
+    columns: FACT_COLUMNS.map(column => {
+      const stored = present ? `f.${column}` : 'NULL';
+      return `${column === 'origin' ? errorOrigin(context) : stored} AS fact_${column}`;
+    }).join(', '),
     join: present ? `LEFT JOIN error_facts f ON f.app = e.app AND f.scenario = e.scenario
       AND f."commit" = e."commit" AND f.error_id = e.error_id` : '',
   };
 }
 
-function ofOrigin({ origins }: ErrorGroupsQuery, { tables }: ReadContext): Condition | undefined {
-  if (origins === undefined) return undefined;
-  return tables.has('error_facts') ? oneOf('f.origin', origins) : { sql: '0', params: [] };
-}
-
-/** An error with no stored origin is none of the ones left out, so it stays. */
-function notOfOrigin({ excludeOrigins }: ErrorGroupsQuery, { tables }: ReadContext): Condition | undefined {
-  if (excludeOrigins === undefined || !tables.has('error_facts')) return undefined;
-  return { sql: 'f.origin IS NULL OR f.origin NOT IN (SELECT value FROM json_each(?))', params: [JSON.stringify(excludeOrigins)] };
+/** An error with no known origin is none of the ones left out, so it stays. */
+function notOfOrigin({ excludeOrigins }: ErrorGroupsQuery, context: ReadContext): Condition | undefined {
+  if (excludeOrigins === undefined) return undefined;
+  const origin = errorOrigin(context);
+  return { sql: `${origin} IS NULL OR ${origin} NOT IN (SELECT value FROM json_each(?))`, params: [JSON.stringify(excludeOrigins)] };
 }
 
 function selectErrors(context: ReadContext, where: Condition, limit: number): SqliteTraceRow[] {
@@ -57,7 +62,7 @@ function notSelfTest({ query }: ReadContext): Condition | undefined {
 
 function errorScope(context: ReadContext, query: ErrorGroupsQuery & { commit?: string }): Condition {
   return all([
-    within('e.occurred_at', query, context), ofVersion('e.launch_id', query, context), ofOrigin(query, context),
+    within('e.occurred_at', query, context), ofVersion('e.launch_id', query, context), oneOf(errorOrigin(context), query.origins),
     notOfOrigin(query, context), notSelfTest(context), equals('e."commit"', query.commit),
   ]);
 }
@@ -80,7 +85,7 @@ function storedGrouping(row: SqliteTraceRow): Grouping {
 function groupingOf(row: SqliteTraceRow): Grouping {
   if (textOf(row.fact_group_id) !== null) return storedGrouping(row);
   const group = errorGroup({ type: null, code: textOf(row.code), operation: String(row.operation), locations: [] });
-  return { ...group, origin: null };
+  return { ...group, origin: textOf(row.fact_origin) as ErrorOrigin | null };
 }
 
 const legacyKey = (context: ReadContext) =>

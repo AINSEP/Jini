@@ -571,6 +571,21 @@ it('merges legacy and current occurrences with the same public error group', asy
     .toMatchObject([{ errorId: 'current' }, { errorId: 'legacy' }]);
 });
 
+it('routes retained window errors without origin to Browser errors', async () => {
+  const { store, reader } = open();
+  store.recordError({ errorId: 'page', operation: 'window.error', message: 'Chart failed', occurredAt: 100 });
+  store.recordError({ errorId: 'window', operation: 'window.unhandled_rejection', message: 'Page action failed', occurredAt: 120 });
+  store.recordError({ errorId: 'explicit', operation: 'window.error', message: 'Server fixture failed', origin: 'server', occurredAt: 140 });
+  store.recordError({ errorId: 'server', operation: 'save', message: 'Write failed', occurredAt: 160 });
+  const origins = ['page', 'window', 'browser'];
+  expect((await reader.readErrorGroups({ since: 0, origins })).rows).toMatchObject([
+    { origin: 'window', message: 'Page action failed' }, { origin: 'window', message: 'Chart failed' },
+  ]);
+  expect((await reader.readErrorGroups({ since: 0, excludeOrigins: origins })).rows).toMatchObject([
+    { origin: null, message: 'Write failed' }, { origin: 'server', message: 'Server fixture failed' },
+  ]);
+});
+
 it('splits different messages in one operation even when past reports already shared a group', async () => {
   const { store, reader } = open();
   const report = (id: string, message: string, at: number) => store.recordError({
