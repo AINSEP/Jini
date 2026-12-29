@@ -7,6 +7,7 @@ import { safeMediaUrl, formatUploadDate, mediaRowHandles, canTrashMedia } from '
 export interface MediaCardProps {
   readonly item: MediaAsset;
   readonly handleBase?: string;
+  readonly accessibleTitle?: string;
   readonly locale?: string;
   readonly viewerTimeZone?: string;
   readonly api: MediaApiPort;
@@ -87,7 +88,7 @@ export function useMediaCard(props: MediaCardProps, _optional: Record<string, ne
     ...metadata({ item: props.item }, { locale: props.locale, viewerTimeZone: props.viewerTimeZone }),
     preview: () => props.onPreview?.(),
     ...previewFlags({ src, stage }, { onPreview: props.onPreview }),
-    ...agentAttrs({ handleBase, title: props.item.title }),
+    ...agentAttrs({ handleBase, title: props.accessibleTitle ?? props.item.title }),
     menuItems: menuItems({ props }),
     src,
     stage,
