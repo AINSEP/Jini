@@ -86,12 +86,13 @@ for (const stage of ["lookup", "exchange"]) {
     });
     onTestFinished(() => session.close({}));
     calling = true;
-    const outcome = session.callTool({ name: "inspect", arguments: {} }).catch(error => error.message);
+    // Keep the rejection itself: the error-echo scan rejects a `.catch` that returns its message.
+    const outcome = session.callTool({ name: "inspect", arguments: {} }).catch((error: unknown) => error);
     await vi.advanceTimersByTimeAsync(1000);
     const atDeadline = await Promise.race([outcome, "pending"]);
     finish();
     await vi.advanceTimersByTimeAsync(0);
-    assert.match(atDeadline, /timed out after 1000ms/);
+    assert.match(String(atDeadline), /timed out after 1000ms/);
     if (stage === "lookup") assert.equal(exchange.sent.length, 2);
     assert.equal(vi.getTimerCount(), 0);
   });
