@@ -116,6 +116,8 @@ export interface AiTraceToolCall {
   readonly output: AiCapturedText | null;
   readonly isError: boolean;
   readonly errorClass: AiToolErrorClass | null;
+  /** A host incident reference echoed in a failed tool result, when present. */
+  readonly errorId?: string;
   /** What the failed call's source said went wrong (`tool_result.errorMessage`), masked, for a
    * destination that sets `keepsErrorText`. The call's result is never here. */
   readonly errorText?: string;

@@ -25,6 +25,7 @@ import { classifyToolError, readToolInputFailureStage } from './classify.js';
 import { bridgeKey, bridgeLink, countTool, inputKey, turnToolKey, type BridgeCall } from './delegated-link.js';
 import { addNullable, normalizeAiUsage } from './usage.js';
 import { reportError } from './sinks.js';
+import { toolIncidentEcho } from './tool-incident-echo.js';
 import type { AiCapturedText, AiContentCapture, AiCostSource, AiRunOutcome, AiTokenUsage, AiToolErrorClass, AiTraceEvent, AiTraceRunStarted, AiTraceSink, AiTraceTotals } from './types.js';
 
 type Totals = { -readonly [K in keyof AiTraceTotals]: AiTraceTotals[K] };
@@ -295,9 +296,13 @@ function closeTurn(c: RecorderCtx): void {
 
 /** Only what the call's source marked as an error message. A failed call's result is still its
  * output, saved only as captured content. */
-function toolErrorText(c: RecorderCtx, { errorMessage, isError }: { errorMessage?: string | null; isError: boolean }): { errorText?: string } {
-  const errorText = isError ? keptErrorText(c, { text: errorMessage }) : null;
-  return errorText === null ? {} : { errorText };
+function toolErrorEvidence(c: RecorderCtx, { errorMessage, content, isError }: {
+  errorMessage?: string | null; content: string | null; isError: boolean;
+}): { errorId?: string; errorText?: string } {
+  if (!isError) return {};
+  const { errorId, diagnostic } = toolIncidentEcho({ errorMessage, content }, c.captureOptions);
+  const errorText = keptErrorText(c, { text: diagnostic });
+  return { ...(errorId === undefined ? {} : { errorId }), ...(errorText === null ? {} : { errorText }) };
 }
 
 // Keep the terminal marker separate from tool success and failure.
@@ -326,7 +331,7 @@ function toolCallEvent(c: RecorderCtx, { tool, result }: { tool: PendingTool; re
   return { kind: 'tool_call', traceId: c.traceId, toolCallId: tool.id, turnId: tool.turnId,
     ...abandonedEvidence(result), ...toolChildThreads(c, result.childThreads),
     ...(tool.bridgeToolUseId ? { bridgeToolUseId: tool.bridgeToolUseId } : {}),
-    ...(tool.delegatedToolUseId ? { delegatedToolUseId: tool.delegatedToolUseId } : {}), name: tool.name, input: capture({ c, text: stringifyForCapture({ value: tool.input }) }), output: capture({ c, text: result.content }), isError: result.isError, errorClass, ...toolErrorText(c, result), ...(failureStage ? { failureStage } : {}), startedAt: tool.startedAt, endedAt: result.endedAt, ...media };
+    ...(tool.delegatedToolUseId ? { delegatedToolUseId: tool.delegatedToolUseId } : {}), name: tool.name, input: capture({ c, text: stringifyForCapture({ value: tool.input }) }), output: capture({ c, text: result.content }), isError: result.isError, errorClass, ...toolErrorEvidence(c, result), ...(failureStage ? { failureStage } : {}), startedAt: tool.startedAt, endedAt: result.endedAt, ...media };
 }
 
 function emitTool(c: RecorderCtx, args: Parameters<typeof toolCallEvent>[1]): void {
