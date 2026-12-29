@@ -68,10 +68,8 @@ export function cronPreview({ expression, timezone, now, count = 3 }: {
   } catch (error) {
     // Rebuilt from the typed fields rather than read from `.message`: the preview shows the
     // parser's own copy, never a caught value's text.
-    if (error instanceof CronExpressionError) return { error: `${error.code}: ${error.detail}`, runs: [] };
-    if (error instanceof RoutineScheduleError) {
-      // log-safety-reviewed stored-error-text: The preview returns the validation message for the entered schedule.
-      return { error: error.message, runs: [] };
+    if (error instanceof CronExpressionError || error instanceof RoutineScheduleError) {
+      return { error: `${error.code}: ${error.detail}`, runs: [] };
     }
     const detail = error instanceof Error ? error.message : String(error);
     return { error: `CRON_INVALID: ${detail}`, runs: [] };
