@@ -37,7 +37,7 @@ function excerptOf({ role, content }: ChatMessage, maxChars: number): Excerpt {
 
 const speaker = ({ role, text }: Excerpt) => `${role === 'user' ? 'You' : 'Assistant'}: ${text}`;
 
-function summaryOf({ opening, excerpts, maxSummaryChars }: { opening: string; excerpts: readonly Excerpt[]; maxSummaryChars: number }): string {
+function summaryOf({ opening, excerpts, maxSummaryChars = Infinity }: { opening: string; excerpts: readonly Excerpt[]; maxSummaryChars?: number | undefined }): string {
   const intro = opening ? [`Started with: ${opening}`] : [];
   // Share the budget so a long paste cannot crowd out the chosen message.
   const perLine = Math.floor((maxSummaryChars - (intro[0]?.length ?? 0) - excerpts.length) / Math.max(1, excerpts.length));
@@ -45,7 +45,7 @@ function summaryOf({ opening, excerpts, maxSummaryChars }: { opening: string; ex
 }
 
 /** The rows up to the selected one, bounded to a tail, as redacted excerpts plus the opening request. */
-function carried(rows: readonly ChatMessage[], limits: ForkLimits) {
+function carried(rows: readonly ChatMessage[], limits: ForkLimits = {}) {
   const { maxMessages = Infinity, maxMessageChars = Infinity, maxIntentChars = Infinity } = limits;
   const tail = rows.slice(Math.max(0, rows.length - maxMessages));
   const excerpts = tail.map(row => excerptOf(row, maxMessageChars)).filter(({ text }) => text.length > 0);
@@ -69,15 +69,17 @@ export function planMessageFork(
   const end = transcript.findIndex(message => message.id === messageId);
   // A stale click must never select a prefix of the currently open, unrelated chat.
   if (end < 0) throw new ForkMessageError('The selected message is no longer available. Choose a message and try again.', 'FORK_SOURCE_MISSING');
-  const { excerpts, opening, intent } = carried(transcript.slice(0, end + 1), limits ?? {});
+  const { excerpts, opening, intent } = carried(transcript.slice(0, end + 1), limits);
   if (!excerpts.length && !intent) throw new ForkMessageError('The selected conversation has no text to carry over. Send a message first.', 'FORK_SOURCE_EMPTY');
-  const title = intent ? titleOf(`Continue: ${intent}`, limits !== undefined) : 'Continued chat';
-  const summary = summaryOf({ opening, excerpts, maxSummaryChars: limits?.maxSummaryChars ?? Infinity });
+  const title = titleOf(intent, limits !== undefined);
+  const summary = summaryOf({ opening, excerpts, maxSummaryChars: limits?.maxSummaryChars });
   return { title, summary, excerpts };
 }
 
 /** A bounded fork marks a cut title; without limits it is cut silently, by code point. */
-function titleOf(title: string, marked: boolean) {
+function titleOf(intent: string | undefined, marked: boolean) {
+  if (!intent) return 'Continued chat';
+  const title = `Continue: ${intent}`;
   if (marked) return clip(title, MAX_CONVERSATION_TITLE_LENGTH);
   return Array.from(title).slice(0, MAX_CONVERSATION_TITLE_LENGTH).join('');
 }

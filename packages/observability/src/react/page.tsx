@@ -128,6 +128,18 @@ function useOpenPanel({ tabs, address, context }: { tabs: Tabs; address: string 
   return { tab, panel, shown: onScreen(tab, panel), split, counts, waiting: pending && !named };
 }
 
+/** A split tab's own row of panels; other tabs have none. */
+function SecondRow({ split, tab, selected, counts, idPrefix, panelId, openTab }: {
+  split: boolean; tab: Tabs[number]; selected: string; counts: ReturnType<typeof useTabCounts>['counts'];
+  idPrefix: string; panelId: string; openTab: (address: string) => void;
+}) {
+  if (!split) return null;
+  return (
+    <TabRow second selected={selected} items={secondItems(tab.panels, counts)}
+      label={tab.label} idPrefix={idPrefix} panelId={panelId} onSelect={id => openTab(`${tab.id}/${id}`)} />
+  );
+}
+
 export function ObservabilityPageInner(props: ObservabilityPageProps & {
   useAddressHook?: typeof useAddress | undefined; useScopeHook?: typeof useScope | undefined;
   useRowRequestHook?: typeof useRowRequest | undefined; useOpenPanelHook?: typeof useOpenPanel | undefined;
@@ -167,10 +179,7 @@ export function ObservabilityPageInner(props: ObservabilityPageProps & {
         <div className="jini-obs-bar-row">
           <TabRow items={tabs} selected={tab.id} label={translate('Observability')} idPrefix={`${ids}-tab`} panelId={panelId} onSelect={openTab} />
         </div>
-        {split ? (
-          <TabRow second selected={panel.id} items={secondItems(tab.panels, counts)}
-            label={tab.label} idPrefix={`${ids}-part`} panelId={panelId} onSelect={id => openTab(`${tab.id}/${id}`)} />
-        ) : null}
+        <SecondRow split={split} tab={tab} selected={panel.id} counts={counts} idPrefix={`${ids}-part`} panelId={panelId} openTab={openTab} />
         <VersionFailure versions={{ ...time.versions, retry: time.refresh }} translate={translate} />
         <div role="tabpanel" id={panelId} aria-labelledby={split ? `${ids}-part-${panel.id}` : `${ids}-tab-${tab.id}`} className="jini-obs-panel">
           {waiting ? <p role="status" className="jini-obs-empty">{translate('Loading')}</p>
