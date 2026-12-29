@@ -13,6 +13,14 @@ function validateFileHeader(name: string, value: string): void {
   validateHeaderValue(name, value);
 }
 
+function validateDisposition(disposition: string | undefined): void {
+  // Guard JS callers too: the host supplies one of two dispositions, with no parameters.
+  // Omission is useful for content that browsers should render inline.
+  if (disposition !== undefined && disposition !== 'inline' && disposition !== 'attachment') {
+    throw new TypeError('Invalid file disposition');
+  }
+}
+
 function fileRange(header: string | undefined, size: number, invalidRange: 'ignore' | 'reject') {
   const parsed = parseRangeHeader({ header, totalLength: size });
   // The parser intentionally groups absent and malformed ranges. Reject only a supplied header.
@@ -187,11 +195,7 @@ async function respond(input: FileResponseInput, options: FileResponseOptions, s
 
   validateFileHeader('content-type', contentType);
   validateFileHeader('content-security-policy', contentSecurityPolicy);
-  // Guard JS callers too: the host supplies one of two dispositions, with no parameters.
-  // Omission is useful for content that browsers should render inline.
-  if (disposition !== undefined && disposition !== 'inline' && disposition !== 'attachment') {
-    throw new TypeError('Invalid file disposition');
-  }
+  validateDisposition(disposition);
   const asset = builtAssetOptions(options);
   const html = isHtmlFile(contentType, options.builtFile?.name);
   const compressed = await openCompressedAsset(request, asset, signal, { html });

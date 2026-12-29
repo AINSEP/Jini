@@ -54,6 +54,19 @@ function pickInstalled(installed: readonly InstalledAgentPlugin[], pluginId: str
   return { installed, plugin };
 }
 
+/** The whole listing (compatibility warnings need every plugin's requires/provides) with the named
+ *  plugin re-read: from a batch's one snapshot when it holds one. */
+async function withOtherPlugins({ workspaceRoot, pluginId, target, listInstalledPlugins }: {
+  readonly workspaceRoot: string; readonly pluginId: string; readonly target: ReturnType<typeof pickInstalled>;
+  readonly listInstalledPlugins: ReturnType<typeof createResolveAgentPluginRefsModule>['listInstalledPlugins'];
+}, { snapshot }: { readonly snapshot?: readonly InstalledAgentPlugin[] | undefined } = {}) {
+  const isOther = (id: string) => id !== pluginId;
+  const others = snapshot
+    ? snapshot.filter(candidate => isOther(candidate.pluginId))
+    : await listInstalledPlugins(workspaceRoot, { include: isOther });
+  return { installed: [...others, ...target.installed], plugin: target.plugin };
+}
+
 function buildModule(ports: AgentPluginLifecyclePorts) {
   const { setAgentPluginActivation, readAgentPluginActivations, resolveAgentPluginActivation, enableBundledAgentPluginUnlessOperatorDisabled, isAgentPluginDisabledByOperator } = createActivationModule(ports);
   const { listInstalledPlugins } = createResolveAgentPluginRefsModule(ports);
@@ -106,11 +119,7 @@ function buildModule(ports: AgentPluginLifecyclePorts) {
     const target = await findInstalled({ workspaceRoot, pluginId }, { pluginId });
     const relevant = input.enabled ? target.plugin.requires : target.plugin.provides;
     if (!includeDependencyWarnings || !relevant?.length) return target;
-    const isOther = (id: string) => id !== pluginId;
-    const others = snapshot
-      ? snapshot.filter(candidate => isOther(candidate.pluginId))
-      : await listInstalledPlugins(workspaceRoot, { include: isOther });
-    return { installed: [...others, ...target.installed], plugin: target.plugin };
+    return withOtherPlugins({ workspaceRoot, pluginId, target, listInstalledPlugins }, { snapshot });
   }
 
   /** Whether the record already says what a batch asks. An "off" only the seeder wrote does not: the
