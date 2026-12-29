@@ -81,7 +81,7 @@ function runSql(context: ReadContext, where: string, active: boolean): string {
 
 // These runtime counters report uncached prompt tokens and the two cache counters separately.
 // Other providers report inclusive input. Keep the vendor counters on disk for existing consumers.
-const SEPARATE_CACHE_INPUT = new Set(['anthropic', 'claude', 'codebuddy', 'opencode', 'opencode-acp', 'pi']);
+const SEPARATE_CACHE_INPUT: ReadonlySet<string> = new Set(['anthropic', 'claude', 'codebuddy', 'opencode', 'opencode-acp', 'pi']);
 
 function totalInput(row: SqliteTraceRow): number | null {
   const input = numberOf(row.input_tokens);
