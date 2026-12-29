@@ -294,8 +294,8 @@ function closeTurn(c: RecorderCtx): void {
   c.lastBoundary = endedAt;
 }
 
-/** Only the source's explicit diagnostic contributes text. An echoed tool output can carry the
- * incident reference, so the trace and recorder can join without retaining any of that output. */
+/** Only what the call's source marked as an error message. A failed call's result is still its
+ * output, saved only as captured content. */
 function toolErrorEvidence(c: RecorderCtx, { errorMessage, content, isError }: {
   errorMessage?: string | null; content: string | null; isError: boolean;
 }): { errorId?: string; errorText?: string } {
