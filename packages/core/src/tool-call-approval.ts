@@ -85,6 +85,9 @@ const ACTION_KEYS = words("tool tool_name toolName tool_slug toolSlug action nam
  * delete or payment card: they are never a reason to ask about posting, access or other changes. */
 const FURTHER_ACTION_KEYS = words("tool_id toolId action_name actionName httpMethod http_method");
 const METHOD_KEYS = words("method httpMethod http_method");
+/** Fields through which a tool that is not an executor says what it is about to do
+ * (`table_operation {operation:'delete'}`). Free-text fields such as `name` or `title` are not here. */
+const ARGUMENT_ACTION_KEYS = words("operation operations action actions op command action_name actionName method httpMethod http_method");
 /** The longest argument string read as nested JSON. */
 const MAX_JSON_CHARS = 64 * 1024;
 /** As a `method`, these say how a request travels, not what it does. `DELETE` still counts. */
@@ -138,7 +141,11 @@ function spendsAt(parts: readonly string[], index: number): boolean {
 
 function generatesMediaAt(parts: readonly string[], index: number): boolean {
   // Only media generation is a paid action by name; report generation is an ordinary call.
-  return parts[index] === "generate" && GENERATED_MEDIA.has(parts[index + 1]!) && !NON_ACTION_NOUN_PREFIX.has(parts[index - 1]!);
+  if (parts[index] !== "generate" || NON_ACTION_NOUN_PREFIX.has(parts[index - 1]!)) return false;
+  const noun = parts[index + 1]!;
+  // "media" also qualifies free things (`generate_media_sitemap`), so only a generation may follow it.
+  // It is deliberately absent from GENERATED_MEDIA: `create_media` usually files a library entry.
+  return GENERATED_MEDIA.has(noun) || (noun === "media" && isGenerationTail(noun, parts.slice(index + 2)));
 }
 
 function reports(part: string): boolean {
@@ -323,6 +330,41 @@ function inspectArguments(args: unknown, executor: boolean): { named: NamedActio
   return { named, unreadable };
 }
 
+/** Whether the string under `key` says what a non-executor's call does. */
+function namesArgumentAction(key: string, value: string): boolean {
+  if (!ARGUMENT_ACTION_KEYS.has(key) || !ACTION_VALUE.test(value)) return false;
+  // As a `method`, only DELETE says what the call does.
+  return !METHOD_KEYS.has(key) || /^delete$/i.test(value);
+}
+
+/** Action-like argument values of a call, batches included.
+ * @complexity O(n) in the argument tree's size, depth-capped. */
+function argumentActions(args: unknown): string[] {
+  const found: string[] = [];
+  const walk = (value: unknown, key: string, depth: number): void => {
+    if (typeof value === "string") {
+      if (namesArgumentAction(key, value)) found.push(value);
+    } else if (value !== null && typeof value === "object" && depth <= MAX_DEPTH) {
+      // A list's entries keep the list's key: `{ actions: ["delete"] }`.
+      for (const [childKey, child] of Object.entries(value)) walk(child, Array.isArray(value) ? key : childKey, depth + 1);
+    }
+  };
+  walk(args, "", 0);
+  return found;
+}
+
+/** The delete and payment cards a non-executor's arguments name. Never any other kind of card, and
+ * none for a read, where `action: "delete"` is a search filter. */
+function argumentDecisions(call: Call, parts: readonly string[]): Decision[] {
+  if (call.annotations?.readOnlyHint === true || isReadCall(call, parts)) return [];
+  return argumentActions(call.args).flatMap(action =>
+    nameDecisions(nameParts(action), {}, false, call.freeMediaGeneration).flatMap(decision => {
+      if (decision.reason === "spending") return [decision];
+      // A delete of a role or permission is reported as `access` by name; here it is just a delete.
+      return decision.confirmation === "confirm-destructive" ? [removal] : [];
+    }));
+}
+
 function effectDecision(effect: Effect | undefined): Decision | undefined {
   if (effect === "destructive") return removal;
   if (effect === "spends-money") return card("spending");
@@ -429,7 +471,10 @@ export function classifyToolCallApproval(call: Call): Risk {
   const nested = nestedActionDecisions(named, call);
   const decisions = callDecisions(call, parts, nested);
   // Only calls without a more specific category use the ordinary-action switches.
-  if (decisions.length === 0) decisions.push(fallbackDecision(call, parts));
+  const fallback = decisions.length === 0 ? fallbackDecision(call, parts) : undefined;
+  // Added after that choice, so a switched-off delete card does not also drop an opt-in card.
+  if (!executor) decisions.push(...argumentDecisions(call, parts));
+  if (fallback) decisions.push(fallback);
   // Deep input retains a card only for legacy blanket gates or personal executors.
   if (unreadable && priorDepthApproval(call, executor)) decisions.push(card("unknown"));
   const settings = call.settings ?? DEFAULT_APPROVAL_CARDS;
