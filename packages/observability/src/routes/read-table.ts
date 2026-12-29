@@ -20,6 +20,7 @@ const PROCESS = [...RANGE, 'roles'] as const;
 
 export const READS: readonly ReadDefinition[] = [
   { id: 'test_run', path: '/test-runs/evidence', method: 'readTestRun', keys: ['testRunId', 'limit'], required: ['testRunId'] },
+  { id: 'versions', path: '/versions', method: 'readVersions', keys: ['since', 'until', 'limit'] },
   { id: 'version_comparison', path: '/versions/comparison', method: 'readVersionComparison',
     keys: ['releaseKind', 'baseline', 'candidate', 'since', 'until', 'minCount'], required: ['releaseKind', 'baseline', 'candidate'] },
   { id: 'timings', path: '/timings', method: 'readTimings', keys: [...TIMING, 'sort', 'minCount', 'activeFailures'] },

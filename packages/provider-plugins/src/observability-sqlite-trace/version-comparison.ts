@@ -1,16 +1,27 @@
 /** Release summaries without error text or individual trace evidence. */
 import type {
-  VersionBaselineRequest, VersionComparison, VersionComparisonQuery, VersionSnapshot, VersionTiming,
+  ObservabilityQuery, ObservabilityRows, RecordedVersion, VersionBaselineRequest, VersionComparison, VersionComparisonQuery, VersionSnapshot, VersionTiming,
 } from '@jini-ai/core/contracts/observability-module';
 import type { SqliteTraceDatabase } from './contract.js';
-import { makeReadContext, type TraceObservabilitySource } from './observability-read-context.js';
+import { limitOf, makeReadContext, none, page, type ReadContext, type TraceObservabilitySource } from './observability-read-context.js';
 import { readErrorGroups } from './observability-reads-errors.js';
-import { timingReportInSnapshot, TraceTimingError, withTraceFile } from './timings.js';
+import { timingReportInSnapshot, TraceTimingError, windowOf, withTraceFile } from './timings.js';
 
 const GROUP_LIMIT = 500;
 const DEFAULT_MIN_COUNT = 20;
 const BASELINE_LIMIT = 20;
 const BASELINE_BYTES = 256 * 1024;
+
+/** The launches used by a version comparison, collapsed to one row per version without PID probes. */
+export function readVersions(context: ReadContext, query: ObservabilityQuery): ObservabilityRows<RecordedVersion> {
+  const limit = limitOf(query, 100, 500);
+  if (!context.hasLaunches) return none();
+  const [since, until] = windowOf(query, () => context.now);
+  const rows = context.query(`SELECT app_version FROM launches
+    WHERE app_version IS NOT NULL AND started_at <= ? AND coalesce(stopped_at, last_seen_at) >= ?
+    GROUP BY app_version ORDER BY max(started_at) DESC, app_version LIMIT ?`, [until, since, limit + 1]);
+  return page(rows.map(row => ({ appVersion: String(row.app_version) })), limit);
+}
 
 function invalid(message: string): never {
   throw new TraceTimingError('sqlite_trace_invalid_timing_query', message);
