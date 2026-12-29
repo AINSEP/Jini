@@ -47,6 +47,18 @@ test("the source and install catalogs name the host's local-install switch and t
   assert.equal((install!.inputSchema as { properties: { source: unknown } }).properties.source, installSourceSchema);
 });
 
+test("the install catalog describes the host's first-install activation policy and preserves default guidance", () => {
+  const [defaultInstall] = createInstallToolCatalog({ copy, installSourceSchema });
+  const activationPolicy = "First installs stay off until an operator enables the plugin in this workspace.";
+  const [hostInstall] = createInstallToolCatalog({ copy, installSourceSchema }, { activationPolicy });
+  const defaultPolicy = "A first install starts enabled in the current workspace by default and may run plugin code. The host can disable default activation.";
+  assert.ok(defaultInstall!.description.includes(`${defaultPolicy} Replacements preserve workspace activation decisions.`));
+  assert.deepEqual(hostInstall, {
+    ...defaultInstall,
+    description: defaultInstall!.description.replace(defaultPolicy, activationPolicy),
+  });
+});
+
 test("site plugin install publishes an example satisfying the shared ZIP-source contract", () => {
   const schema = createPluginInstallSourceSchema({ pathDescription: "A path approved by the host." });
   const [install] = createInstallToolCatalog({ copy, installSourceSchema: schema });
