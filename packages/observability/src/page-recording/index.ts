@@ -33,6 +33,13 @@ export interface RecordPageOptions {
   readonly performance?: CreatePageTimingsOptions['performance'];
 }
 
+/** The browser's two wordings for "resize observers could not all be told within one frame". It
+ * arrives as a window error with no error object, and nothing on the page has failed. */
+const RESIZE_NOTICES: ReadonlySet<string> = new Set([
+  'ResizeObserver loop completed with undelivered notifications.',
+  'ResizeObserver loop limit exceeded',
+]);
+
 /** Reports the uncaught errors of one window without taking them over: the browser still shows each in
  * its console. `recordPage` watches the page's own; a host calls this for each frame it loads.
  * @returns Detaches the listeners. */
@@ -47,7 +54,11 @@ export function recordWindowErrors({ observability, environment }: { observabili
       } });
     } });
   };
-  const onError = ({ error, message }: PageEvent): void => report({ error: error ?? message, operation: 'window.error' });
+  const onError = ({ error, message }: PageEvent): void => {
+    // A thrown error brings its error object, so one that uses the same words is still reported.
+    if (error == null && RESIZE_NOTICES.has(message ?? '')) return;
+    report({ error: error ?? message, operation: 'window.error' });
+  };
   const onRejection = ({ reason }: PageEvent): void => report({ error: reason, operation: 'window.unhandled_rejection' });
   environment.addEventListener?.('error', onError);
   environment.addEventListener?.('unhandledrejection', onRejection);
