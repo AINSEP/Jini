@@ -18,8 +18,8 @@
       "@earendil-works/pi-coding-agent": ["./pi"]
     },
     "optionalPeers": {
-      "@earendil-works/pi-ai": "opt-in: Pi engine — Install @earendil-works/pi-ai to use Pi.",
-      "@earendil-works/pi-coding-agent": "opt-in: Pi engine — Install @earendil-works/pi-coding-agent to use Pi."
+      "@earendil-works/pi-ai": "opt-in: import @jini-ai/agent-harness/pi — Install @earendil-works/pi-ai to use Pi.",
+      "@earendil-works/pi-coding-agent": "opt-in: import @jini-ai/agent-harness/pi — Install @earendil-works/pi-coding-agent to use Pi."
     }
   },
   "engines": {
