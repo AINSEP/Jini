@@ -99,6 +99,16 @@ async function structuredBody(content: SlideContent, assets: SlideAssets, editab
   return `<main class="px-16 py-14"><h1 class="mb-6 font-display text-4xl font-semibold tracking-tight"${field('title')}>${title}</h1>${detail}</main>`;
 }
 
+/** The slide's markup. `sources` decide the CSS and images it needs; `marked` and `chrome` are what the page shows. */
+async function slideParts({ content, style, assets, editable }: { content: SlideContent; style: ReturnType<typeof sanitizeStyle>; assets: SlideAssets; editable: boolean }) {
+  const custom = content.layout === 'html' && content.html ? content.html : undefined;
+  const body = custom === undefined ? await structuredBody(content, assets, editable) : sanitizeSlideHtml(custom);
+  const sources = content.layout === 'html' && !content.chrome ? [body] : [style.header, body, style.footer];
+  const marked = editable && custom !== undefined ? editableSlideHtml(custom) : body;
+  const chrome = editable ? { ...style, header: unstampedHtml(style.header), footer: unstampedHtml(style.footer) } : style;
+  return { sources, marked, chrome };
+}
+
 export function createSlideDocuments({ assets, compileCss }: { assets: SlideAssets; compileCss: (sources: readonly string[], style: StyleGuide) => Promise<string> }) {
   const imageCache = new Map<string, Promise<string>>();
   const image = (reference: string) => {
@@ -117,14 +127,10 @@ export function createSlideDocuments({ assets, compileCss }: { assets: SlideAsse
   return async (deck: SlideDeck, index: number, draft?: SlideContent, { editable = false }: { editable?: boolean | undefined } = {}) => {
     const content = draft ?? deck.slides[index]!.content;
     const style = sanitizeStyle(deck.style ?? defaultDeckStyle);
-    const custom = content.layout === 'html' && content.html ? content.html : undefined;
-    const body = custom === undefined ? await structuredBody(content, assets, editable) : sanitizeSlideHtml(custom);
-    const sources = content.layout === 'html' && !content.chrome ? [body] : [style.header, body, style.footer];
+    const { sources, marked, chrome } = await slideParts({ content, style, assets, editable });
     const refs = new Set(sources.flatMap((html) => [...drawnLibraryRefs(html)]));
     const [css, entries] = await Promise.all([compileCss(sources, style),
       Promise.all([...refs].map(async (ref) => [ref, await image(ref)] as const))]);
-    const marked = editable && custom !== undefined ? editableSlideHtml(custom) : body;
-    const chrome = editable ? { ...style, header: unstampedHtml(style.header), footer: unstampedHtml(style.footer) } : style;
     return slideDocument({ css, body: marked, content, style: chrome, index, total: deck.slides.length, title: deck.title, images: Object.fromEntries(entries) });
   };
 }

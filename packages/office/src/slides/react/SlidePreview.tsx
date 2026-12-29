@@ -41,6 +41,13 @@ function slideDescription(content: SlideContent, chart?: SlideAsset['chart']) {
   }
 }
 
+function SlideAssetMessages({ t, state, loading }: { t: ReturnType<DocumentsUi['useT']>; state: { error?: string | undefined } | undefined; loading: boolean }) {
+  return <>
+    {state?.error && <p className="jini-office-slide-asset-message" role="alert">{state.error}</p>}
+    {loading && <p className="jini-office-slide-asset-message" role="status">{t('Loading linked asset…')}</p>}
+  </>;
+}
+
 function StructuredSlidePreview({ ui, useSlideAssetHook = useSlideAsset, bridge, content, theme, previewOnly, typing }: {
   bridge: DecksBridge; content: SlideContent; theme: DeckTheme; previewOnly?: boolean | undefined; typing?: SlideTyping | undefined;
 } & { ui: DocumentsUi; useSlideAssetHook?: typeof useSlideAsset }) {
@@ -57,8 +64,7 @@ function StructuredSlidePreview({ ui, useSlideAssetHook = useSlideAsset, bridge,
   const drawing = <canvas ref={canvas} width={slideWidth} height={slideHeight} role="img" aria-label={slideDescription(content, asset?.chart)} />;
   return <div className="jini-office-slide-preview">
     {typing ? <CanvasTyping ui={ui} content={content} theme={theme} typing={typing}>{drawing}</CanvasTyping> : drawing}
-    {!previewOnly && state?.error && <p className="jini-office-slide-asset-message" role="alert">{state.error}</p>}
-    {!previewOnly && key && !state && <p className="jini-office-slide-asset-message" role="status">{t('Loading linked asset…')}</p>}
+    {!previewOnly && <SlideAssetMessages t={t} state={state} loading={Boolean(key) && !state} />}
   </div>;
 }
 

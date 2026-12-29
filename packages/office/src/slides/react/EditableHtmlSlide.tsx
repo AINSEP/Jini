@@ -4,7 +4,7 @@ import { slideContent, slideSize, type DecksBridge, type SlideContent, type Slid
 import { HtmlSlideFrame, preview, useSlideFrame } from './HtmlSlide.js';
 import { slideError } from './live-decks.js';
 import { bindSlideTyping, type TypingRun, type TypingTarget } from './slide-typing.js';
-import { TypingField } from './TypingField.js';
+import { OpenTypingField, TypingFrame, TypingPlaces, type Frame, type OpenRun } from './TypingViews.js';
 
 export type SlideTyping = {
   edit(content: SlideContent): void;
@@ -12,8 +12,6 @@ export type SlideTyping = {
   disabled: boolean;
 };
 
-type Frame = { html: string; content: SlideContent; load: number };
-type OpenRun = { run: TypingRun; value: string; scale: number; width: number; opening: number };
 
 /** Everything the preview draws. The revision is left out: a change to another slide must not redraw this one mid-typing. */
 const drawing = (deck: SlideDeck, index: number, content: SlideContent) =>
@@ -101,35 +99,19 @@ export function EditableHtmlSlide({ ui, useSlideFrameHook = useSlideFrame, bridg
     setOverlay(targets && { targets });
   }
 
+  function typeInField(open: OpenRun, value: string) {
+    const held = open.run.type(value);
+    setOpen({ ...open, value: held });
+    // The words moved, so the places over them are read again.
+    if (overlay) setOverlay({ ...overlay });
+  }
+
   if (readOnly) return <HtmlSlideFrame ui={ui} bridge={bridge} deck={deck} index={index} draft={content === saved ? undefined : content} />;
   const label = content.title || t('Untitled slide');
   return <span ref={box} className="jini-office-slide-html is-typing" role="group" aria-label={label}>
-    {frame && width > 0
-      ? <iframe key={`frame:${frame.load}`} sandbox="allow-same-origin" title={label} srcDoc={frame.html} onLoad={(event) => bind(event, frame)}
-        inert={Boolean(overlay)} style={{ width: slideSize.width, height: slideSize.height,
-          ...(overlay ? { transform: `scale(${width / slideSize.width})` } : { zoom: width / slideSize.width }) }} />
-      : <span className="jini-office-slide-html-status" role={error ? 'alert' : 'status'}>{error ? t(error) : t('Rendering slide…')}</span>}
+    <TypingFrame t={t} frame={frame} width={width} label={label} overlaid={Boolean(overlay)} error={error} onLoad={bind} />
     {frame && error && <span className="jini-office-slide-typing-error" role="alert">{t(error)}</span>}
-    {places.map(({ key, rect, run }) => {
-      const scale = width / slideSize.width;
-      return <button key={key} type="button" className="jini-office-slide-typing-target" aria-label={`${t('Edit')} ${t('Slide text')}`}
-        disabled={typing.disabled} onClick={() => openRun(run(), scale)}
-        style={{ left: rect.x * scale, top: rect.y * scale, width: Math.max(24, rect.width * scale), height: Math.max(16, rect.height * scale) }} />;
-    })}
-    {field && <TypingField key={`field:${field.opening}`} label={t('Slide text')} value={field.value} multiline={field.run.multiline} wraps={field.run.wraps}
-      style={{
-        left: field.run.rect.x * field.scale, top: field.run.rect.y * field.scale,
-        width: Math.max(160, field.run.rect.width * field.scale + 32),
-        // At least one line of the input's own line height, or a large heading would scroll inside it.
-        height: Math.max(28, field.run.rect.height * field.scale + 8, field.run.fontSize * field.scale * 1.23 + 8),
-        fontSize: Math.max(12, field.run.fontSize * field.scale), ...field.run.font,
-      }}
-      onChange={(value) => {
-        const held = field.run.type(value);
-        setOpen({ ...field, value: held });
-        // The words moved, so the places over them are read again.
-        if (overlay) setOverlay({ ...overlay });
-      }}
-      onClose={() => setOpen(undefined)} />}
+    <TypingPlaces t={t} places={places} scale={width / slideSize.width} disabled={typing.disabled} onOpen={openRun} />
+    <OpenTypingField t={t} field={field} onType={typeInField} onClose={() => setOpen(undefined)} />
   </span>;
 }

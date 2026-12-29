@@ -134,15 +134,9 @@ function nearest(runs: readonly Run[], x: number, y: number) {
   return runs.reduce((best, run) => distance(run) < distance(best) ? run : best);
 }
 
-/**
- * Returns nothing when the text can be typed over inside the frame. Where it cannot, returns the places for the
- * editor to lay its own input over, which needs no events from the frame.
- */
-export function bindSlideTyping(doc: Document, { content, current, zoomed, canType, commit, openRun }: SlideTypingHost) {
-  const inPlace = zoomed && reportsEvents(doc);
+/** The slide as the frame has written it so far, and where each run of marked text now sits in its HTML. */
+function createSlideWriter({ content, current, canType, commit }: Pick<SlideTypingHost, 'content' | 'current' | 'canType' | 'commit'>) {
   let written = content;
-  const fields = new Map<Element, Field>();
-  const mixed = new Map<Element, Run[]>();
   const runs: Run[] = [];
 
   const save = (next: SlideContent) => {
@@ -168,84 +162,107 @@ export function bindSlideTyping(doc: Document, { content, current, zoomed, canTy
     return true;
   }
 
-  const preformatted = (element: Element) => computed(element)?.whiteSpace?.startsWith('pre') ?? false;
-  const field = (element: HTMLElement, multiline: boolean, write: Field['write']) =>
-    fields.set(element, { element, value: readText(element), multiline, write });
+  return { runs, save, writeRun, written: () => written };
+}
 
+type SlideWriter = ReturnType<typeof createSlideWriter>;
+
+const preformatted = (element: Element) => computed(element)?.whiteSpace?.startsWith('pre') ?? false;
+
+function addField(fields: Map<Element, Field>, { element, multiline, write }: Omit<Field, 'value'>) {
+  fields.set(element, { element, value: readText(element), multiline, write });
+}
+
+/** The elements that show one structured field of the slide. */
+function collectStructuredFields(doc: Document, writer: SlideWriter, fields: Map<Element, Field>) {
   for (const element of doc.querySelectorAll<HTMLElement>(`[${fieldStampAttribute}]`)) {
     const name = element.getAttribute(fieldStampAttribute)!;
     // Anything the page changed on the way stays read-only.
-    if (element.children.length || element.textContent !== readField(written, name)) continue;
-    field(element, preformatted(element), (typed) => save(writeField(written, name, typed)));
+    if (element.children.length || element.textContent !== readField(writer.written(), name)) continue;
+    addField(fields, { element, multiline: preformatted(element), write: (typed) => writer.save(writeField(writer.written(), name, typed)) });
   }
+}
 
-  for (const element of content.layout === 'html' ? doc.querySelectorAll<HTMLElement>(`[${textStampAttribute}]`) : []) {
-    const source = content.layout === 'html' ? content.html : '';
-    const stamps = element.getAttribute(textStampAttribute)!.split(' ').map((stamp) => stamp.split(':').map(Number) as [number, number]);
-    const texts = [...element.childNodes].filter((node) => isTextNode(node) && ink.test(node.nodeValue ?? ''));
-    if (texts.length !== stamps.length || texts.some((node, index) => !holds(doc, source, stamps[index]!, node.nodeValue!))) continue;
-    const multiline = preformatted(element);
-    const own = texts.map((node, index): Run => {
-      const [start, end] = stamps[index]!;
-      return {
-        element, node, multiline, start, end, nbsp: node.nodeValue!.includes('\u00a0'),
-        source: edges(source.slice(start, end), multiline), drawn: edges(node.nodeValue!, multiline),
-      };
-    });
-    runs.push(...own);
+/** The element's runs of marked text, or nothing when the page no longer matches the source it was marked from. */
+function markedRuns(element: HTMLElement, source: string): Run[] | undefined {
+  const stamps = element.getAttribute(textStampAttribute)!.split(' ').map((stamp) => stamp.split(':').map(Number) as [number, number]);
+  const texts = [...element.childNodes].filter((node) => isTextNode(node) && ink.test(node.nodeValue ?? ''));
+  if (texts.length !== stamps.length || texts.some((node, index) => !holds(element.ownerDocument, source, stamps[index]!, node.nodeValue!))) return undefined;
+  const multiline = preformatted(element);
+  return texts.map((node, index): Run => {
+    const [start, end] = stamps[index]!;
+    return {
+      element, node, multiline, start, end, nbsp: node.nodeValue!.includes('\u00a0'),
+      source: edges(source.slice(start, end), multiline), drawn: edges(node.nodeValue!, multiline),
+    };
+  });
+}
+
+/** Marked HTML text: an element holding only its words becomes a field; the rest are returned as runs to open. */
+function collectMarkedText(doc: Document, writer: SlideWriter, fields: Map<Element, Field>) {
+  const mixed = new Map<Element, Run[]>();
+  const content = writer.written();
+  if (content.layout !== 'html') return mixed;
+  for (const element of doc.querySelectorAll<HTMLElement>(`[${textStampAttribute}]`)) {
+    const own = markedRuns(element, content.html);
+    if (!own) continue;
+    writer.runs.push(...own);
     if (element.childNodes.length === 1 && !element.closest('svg')) {
       const run = own[0]!;
-      field(element, multiline, (typed) => writeRun(run, multiline ? typed : typed.replace(leadingSpace, '').replace(trailingSpace, '')));
+      const multiline = run.multiline;
+      addField(fields, { element, multiline, write: (typed) => writer.writeRun(run, multiline ? typed : typed.replace(leadingSpace, '').replace(trailingSpace, '')) });
     }
     else mixed.set(element, own);
   }
+  return mixed;
+}
 
-  const heldWords = (run: Run) => (run.node.nodeValue ?? '').slice(run.drawn.lead.length, (run.node.nodeValue ?? '').length - run.drawn.tail.length);
+const heldWords = (run: Run) => (run.node.nodeValue ?? '').slice(run.drawn.lead.length, (run.node.nodeValue ?? '').length - run.drawn.tail.length);
 
-  function typingRun(run: Run): TypingRun {
-    let value = heldWords(run);
-    return {
-      value, multiline: run.multiline, rect: rectOf(run), fontSize: fontSizeOf(run.element), font: fontOf(run.element),
-      cover: () => coverRun(run),
-      type(next) {
-        if (writeRun(run, next)) {
-          value = next;
-          run.node.nodeValue = run.drawn.lead + next + run.drawn.tail;
-        }
-        return value;
-      },
-    };
-  }
+function typingRun(writer: SlideWriter, run: Run): TypingRun {
+  let value = heldWords(run);
+  return {
+    value, multiline: run.multiline, rect: rectOf(run), fontSize: fontSizeOf(run.element), font: fontOf(run.element),
+    cover: () => coverRun(run),
+    type(next) {
+      if (writer.writeRun(run, next)) {
+        value = next;
+        run.node.nodeValue = run.drawn.lead + next + run.drawn.tail;
+      }
+      return value;
+    },
+  };
+}
 
-  const style = doc.createElement('style');
-  style.textContent = styles;
-  doc.head.append(style);
+function wholeField(entry: Field): TypingRun {
+  return {
+    value: entry.value, multiline: entry.multiline, wraps: true, rect: plainRect(entry.element.getBoundingClientRect?.()),
+    fontSize: fontSizeOf(entry.element), font: fontOf(entry.element),
+    cover() {
+      const held = entry.element.style.visibility;
+      entry.element.style.visibility = 'hidden';
+      return () => { entry.element.style.visibility = held; };
+    },
+    type(next) {
+      if (entry.write(next)) {
+        entry.value = next;
+        entry.element.textContent = next;
+      }
+      return entry.value;
+    },
+  };
+}
 
-  if (!inPlace) {
-    const whole = (entry: Field): TypingRun => ({
-      value: entry.value, multiline: entry.multiline, wraps: true, rect: plainRect(entry.element.getBoundingClientRect?.()),
-      fontSize: fontSizeOf(entry.element), font: fontOf(entry.element),
-      cover() {
-        const held = entry.element.style.visibility;
-        entry.element.style.visibility = 'hidden';
-        return () => { entry.element.style.visibility = held; };
-      },
-      type(next) {
-        if (entry.write(next)) {
-          entry.value = next;
-          entry.element.textContent = next;
-        }
-        return entry.value;
-      },
-    });
-    // In the order the slide reads, so that tabbing through the places follows it.
-    const places = [
-      ...[...fields.values()].map((entry) => ({ element: entry.element as Element, rect: () => plainRect(entry.element.getBoundingClientRect?.()), run: () => whole(entry) })),
-      ...[...mixed.values()].flat().map((run) => ({ element: run.element, rect: () => rectOf(run), run: () => typingRun(run) })),
-    ].sort((a, b) => a.element === b.element ? 0 : a.element.compareDocumentPosition(b.element) & 4 ? -1 : 1);
-    return (): TypingTarget[] => places.map(({ rect, run }, index) => ({ key: `place:${index}`, rect: rect(), run }));
-  }
+function overlayPlaces(writer: SlideWriter, fields: Map<Element, Field>, mixed: Map<Element, Run[]>) {
+  // In the order the slide reads, so that tabbing through the places follows it.
+  const places = [
+    ...[...fields.values()].map((entry) => ({ element: entry.element as Element, rect: () => plainRect(entry.element.getBoundingClientRect?.()), run: () => wholeField(entry) })),
+    ...[...mixed.values()].flat().map((run) => ({ element: run.element, rect: () => rectOf(run), run: () => typingRun(writer, run) })),
+  ].sort((a, b) => a.element === b.element ? 0 : a.element.compareDocumentPosition(b.element) & 4 ? -1 : 1);
+  return (): TypingTarget[] => places.map(({ rect, run }, index) => ({ key: `place:${index}`, rect: rect(), run }));
+}
 
+function openToTyping(fields: Map<Element, Field>, mixed: Map<Element, Run[]>) {
   for (const { element } of fields.values()) {
     // Browsers force preserved white space on plain-text editing, which would reflow the slide.
     const whiteSpace = computed(element)?.whiteSpace;
@@ -257,12 +274,9 @@ export function bindSlideTyping(doc: Document, { content, current, zoomed, canTy
     element.setAttribute(runMarker, '');
     element.setAttribute('tabindex', '0');
   }
+}
 
-  function open(element: Element, x?: number, y?: number) {
-    const own = mixed.get(element);
-    if (own && canType()) openRun(typingRun(x === undefined ? own[0]! : nearest(own, x, y!)));
-  }
-
+function listenForText(doc: Document, fields: Map<Element, Field>, canType: SlideTypingHost['canType']) {
   doc.addEventListener('beforeinput', (event) => {
     if (fields.has(event.target as Element) && !canType()) event.preventDefault();
   });
@@ -288,6 +302,9 @@ export function bindSlideTyping(doc: Document, { content, current, zoomed, canTy
     if (entry && pasted && canType()) doc.execCommand?.('insertText', false, entry.multiline ? pasted : pasted.replace(lineBreaks, ' '));
   });
   doc.addEventListener('drop', (event) => event.preventDefault());
+}
+
+function listenForOpening(doc: Document, fields: Map<Element, Field>, mixed: Map<Element, Run[]>, open: (element: Element, x?: number, y?: number) => void) {
   doc.addEventListener('keydown', (event) => {
     const { key, isComposing, target } = event as KeyboardEvent;
     const element = target as HTMLElement;
@@ -305,6 +322,31 @@ export function bindSlideTyping(doc: Document, { content, current, zoomed, canTy
   doc.addEventListener('click', (event) => {
     const element = (event.target as Element).closest?.(`[contenteditable],[${runMarker}]`);
     if (element?.hasAttribute(runMarker)) open(element, (event as MouseEvent).clientX, (event as MouseEvent).clientY);
+  });
+}
+
+/**
+ * Returns nothing when the text can be typed over inside the frame. Where it cannot, returns the places for the
+ * editor to lay its own input over, which needs no events from the frame.
+ */
+export function bindSlideTyping(doc: Document, { content, current, zoomed, canType, commit, openRun }: SlideTypingHost) {
+  const inPlace = zoomed && reportsEvents(doc);
+  const writer = createSlideWriter({ content, current, canType, commit });
+  const fields = new Map<Element, Field>();
+  collectStructuredFields(doc, writer, fields);
+  const mixed = collectMarkedText(doc, writer, fields);
+
+  const style = doc.createElement('style');
+  style.textContent = styles;
+  doc.head.append(style);
+
+  if (!inPlace) return overlayPlaces(writer, fields, mixed);
+
+  openToTyping(fields, mixed);
+  listenForText(doc, fields, canType);
+  listenForOpening(doc, fields, mixed, (element, x, y) => {
+    const own = mixed.get(element);
+    if (own && canType()) openRun(typingRun(writer, x === undefined ? own[0]! : nearest(own, x, y!)));
   });
   return undefined;
 }

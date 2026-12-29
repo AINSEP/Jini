@@ -67,6 +67,13 @@ function rebaseSlide(draft: Draft | undefined, deck: SlideDeck) {
   return { ...draft, base, revision: deck.revision };
 }
 
+/** The draft after one more change. Typing on in the same place extends the current undo step. */
+function nextDraft({ revision, id, base, steps, place: last }: Draft, previous: SlideContent, content: SlideContent): Draft {
+  const place = changedPlace(previous, content);
+  const merged = place !== undefined && place === last;
+  return { revision, id, base, content, steps: merged ? steps : [...steps, previous], place };
+}
+
 export function useSlideDraft(deck: SlideDeck) {
   // The current slide is held by id, so moves and changes made elsewhere cannot switch it.
   const [selected, select] = useState(deck.slides[0]!.id);
@@ -84,12 +91,7 @@ export function useSlideDraft(deck: SlideDeck) {
     const previous = draft?.content ?? slide.content;
     // A space typed at the end of HTML text changes nothing yet, and must not end the step it belongs to.
     if (JSON.stringify(previous) === JSON.stringify(content)) return;
-    const place = changedPlace(previous, content);
-    const merged = draft && place !== undefined && place === draft.place;
-    setDraft({
-      revision: draft?.revision ?? deck.revision, id: draft?.id ?? slide.id, base: draft?.base ?? slide.content, content,
-      steps: merged ? draft.steps : [...draft?.steps ?? [], previous], place,
-    });
+    setDraft(nextDraft(draft ?? { revision: deck.revision, id: slide.id, base: slide.content, content: slide.content, steps: [], place: undefined }, previous, content));
   };
   const undo = () => {
     if (!draft) return;

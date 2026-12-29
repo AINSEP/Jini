@@ -21,17 +21,22 @@ type Snapshot = DeckControllerInput & {
 type Latest = { current: Snapshot };
 type Run = (work: () => Promise<unknown>) => Promise<void>;
 
-/** Reads live state, so a callback kept from an earlier render obeys the same rules as a fresh button. */
-function actionAllowed({ deck, bridge, state, action, dirty }: Snapshot, id: DeckActionId) {
-  if (id === 'fullscreen') return true;
-  if (action.pending || action.locked()) return false;
-  // Unsaved edits can always be undone; everything else waits for them to be saved or discarded.
-  if (id === 'undo') return dirty || deck.canUndo;
-  if (dirty) return false;
+/** What each change needs from the saved deck, once nothing is left unsaved. */
+function deckAllows({ deck, bridge, state }: Snapshot, id: DeckActionId) {
   if (id === 'moveUp') return state.index > 0;
   if (id === 'moveDown') return state.index < deck.slides.length - 1;
   if (id === 'removeSlide') return deck.slides.length > 1;
   return id !== 'deleteDeck' || Boolean(bridge.deleteDeck);
+}
+
+/** Reads live state, so a callback kept from an earlier render obeys the same rules as a fresh button. */
+function actionAllowed(snapshot: Snapshot, id: DeckActionId) {
+  const { deck, action, dirty } = snapshot;
+  if (id === 'fullscreen') return true;
+  if (action.pending || action.locked()) return false;
+  // Unsaved edits can always be undone; everything else waits for them to be saved or discarded.
+  if (id === 'undo') return dirty || deck.canUndo;
+  return !dirty && deckAllows(snapshot, id);
 }
 
 async function editSlides({ deck, state, write }: Snapshot, operation: 'addSlide' | 'moveUp' | 'moveDown' | 'duplicateSlide' | 'removeSlide') {
