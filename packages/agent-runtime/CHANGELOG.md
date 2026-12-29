@@ -1,3 +1,7 @@
+## 0.7.63
+
+- The delete approval card now appears only for shell commands that delete files or folders. Other commands, including ones that overwrite or move files, run without a card.
+
 ## 0.7.61
 
 - An ACP session with no `permissionMode` now allows each tool request once, as the runtime definitions already treat an omitted mode. Pass `permissionMode: 'restricted'` to reject.

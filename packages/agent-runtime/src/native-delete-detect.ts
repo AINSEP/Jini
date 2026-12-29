@@ -241,7 +241,8 @@ function restoreChangesFiles(args: readonly string[]) {
 }
 
 function isDryRun(flag: string) {
-  return flag === '--dry-run' || /^-[A-Za-z]*n[A-Za-z]*$/.test(flag);
+  // A cluster such as `-fn`. Two checks, because one pattern for both backtracks on long words.
+  return flag === '--dry-run' || (/^-[A-Za-z]+$/.test(flag) && flag.includes('n'));
 }
 
 /** Option words before `--`, leaving out the value of the short option `valueLetter`. */
@@ -249,8 +250,11 @@ function flags(args: readonly string[], valueLetter?: string) {
   const found: string[] = [];
   for (let index = 0; index < args.length && args[index] !== '--'; index++) {
     const arg = args[index]!;
-    if (valueLetter && arg === `-${valueLetter}`) index++;
-    else if (arg.startsWith('-')) found.push(arg);
+    if (valueLetter && arg === `-${valueLetter}`) {
+      index++; // The next word is this option's value, not a flag.
+      continue;
+    }
+    if (arg.startsWith('-')) found.push(arg);
   }
   return found;
 }
@@ -300,11 +304,21 @@ function flockDeletes(call: Call) {
   return commandString(call, /^(?:-c|--command)$/) || wrapped({ letters: 'wE', operands: 1 }, call);
 }
 
-const BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}(?:==)?|[A-Za-z0-9+/]{3}=?)?$/;
+const BASE64 = /^([A-Za-z0-9+/]*)(={0,2})$/;
+
+/** Groups of four, where a last group of two or three may be padded to four or left short. */
+function isBase64(value: string) {
+  const match = BASE64.exec(value);
+  if (!match) return false;
+  const remainder = match[1]!.length % 4;
+  const padding = match[2]!.length;
+  // Without padding only a single leftover character is impossible; with it, the group must reach four.
+  return padding === 0 ? remainder !== 1 : remainder + padding === 4;
+}
 
 /** PowerShell refuses an encoded command that is not base64, so such a value runs nothing. */
 function decodedPowerShell(value: string) {
-  if (!BASE64.test(value)) return '';
+  if (!isBase64(value)) return '';
   const bytes = Uint8Array.from(atob(value), char => char.charCodeAt(0));
   return new TextDecoder('utf-16le').decode(bytes);
 }
@@ -367,13 +381,16 @@ function shellDeletes({ args, stdin, scan }: Call) {
   let fromStdin = false;
   for (let index = 0; index < args.length; index++) {
     const arg = args[index]!;
-    if (/^[-+][oO]$/.test(arg)) index++;
-    else if (/^-[A-Za-z]+$/.test(arg)) {
+    if (/^[-+][oO]$/.test(arg)) {
+      index++; // `-o` takes the next word as its option name.
+      continue;
+    }
+    if (/^-[A-Za-z]+$/.test(arg)) {
       inline ||= arg.includes('c');
       fromStdin ||= arg.includes('s');
     }
     // With -s the operands are arguments. Otherwise a first operand without -c is a script file.
-    else if (!arg.startsWith('-') && !fromStdin) return inline && scriptDeletes(arg, scan);
+    if (!arg.startsWith('-') && !fromStdin) return inline && scriptDeletes(arg, scan);
   }
   return stdin.some(text => scriptDeletes(text, scan));
 }

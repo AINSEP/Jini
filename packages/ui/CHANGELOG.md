@@ -1,3 +1,11 @@
+## 0.7.63
+
+- Add optional host hooks. Without them the markup is unchanged.
+
+  - `ResourceMonitorDialog`: `total`, `notes`, `title` (also the accessible name) and `dataAttributes`.
+  - `FileTile` and `FolderTile`: `title` and `dataAttributes`; `FileTile` also takes a decorative `previewSrc`.
+  - `ToolItem.dialog`: a dialog drawn beside the toolbar, so it and its typed text survive the tool moving in or out of "More tools".
+
 ## 0.7.62
 
 - Fix approval cards staying short and hiding rows in a frame that sizes itself to the card. Cards with a details disclosure now include the rows in their scrolling pane in each size report, so the frame grows and shrinks with the card. A host height ceiling still scrolls the details and keeps the buttons visible.

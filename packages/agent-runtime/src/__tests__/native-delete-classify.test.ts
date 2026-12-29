@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DeleteApprovalPort, DeleteApprovalProposal } from '../delete-approval.js';
 import { createNativeDeleteHook } from '../native-delete-hook.js';
+import { findDelete } from '../native-delete-detect.js';
 import { classifyDeleteShell } from '../native-delete-policy.js';
 
 const ordinary = [
@@ -146,5 +147,29 @@ describe('the hook', () => {
     expect(execute).toHaveBeenCalledOnce();
     expect(cards).toHaveLength(1);
     expect(existsSync(join(root, 'a'))).toBe(true);
+  });
+});
+
+describe('findDelete on flags, shell options and encoded commands', () => {
+  const encoded = (text: string) => Buffer.from(text, 'utf16le').toString('base64');
+
+  it.each([
+    'git clean -fd', 'git clean -e node_modules -f', 'bash -o pipefail -c "rm a"', 'sh -x +o posix -c "rm a"',
+    // Encoded text whose base64 form takes two, one and no padding characters.
+    ...['rm a', 'rm ab', 'rm abc'].flatMap(text => [
+      `pwsh -enc ${encoded(text)}`, `pwsh -enc ${encoded(text).replace(/=+$/, '')}`,
+    ]),
+  ])('flags the delete in %j', command => expect(findDelete(command)).toBe('delete'));
+
+  it.each([
+    'git clean -fdn', 'git clean -nfd', 'bash -o pipefail -c "ls"', 'sh -x script.sh', `pwsh -enc ${encoded('Get-Item a')}`,
+  ])('leaves %j alone', command => expect(findDelete(command)).toBeUndefined());
+
+  it('reads a very long flag word and encoded command quickly', () => {
+    const started = performance.now();
+    expect(findDelete(`git clean -${'n'.repeat(100_000)}1`)).toBe('delete');
+    expect(findDelete(`pwsh -enc ${encoded(`${'ls; '.repeat(20_000)}rm a`)}`)).toBe('delete');
+    // Generous for a slow runner; backtracking over the flag word alone takes far longer.
+    expect(performance.now() - started).toBeLessThan(5_000);
   });
 });

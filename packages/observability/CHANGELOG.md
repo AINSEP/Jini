@@ -1,3 +1,7 @@
+## 0.7.63
+
+- The observability page's main tab row stays flat with a straight underline under a host theme that styles buttons and tab lists, its second-level tabs are a boxed segmented control, and long error titles are cut to one line with the whole text in `title`.
+
 ## 0.7.62
 
 - Chat text redaction masks long letters-only and hyphenated values again after `password:`, and after `session:`, `token:`, `key:` and `secret:` when they stand alone. Short ordinary words stay readable. Log, error and export redaction are unchanged.

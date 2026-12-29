@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.63
+
+- Add optional host hooks. Without them the markup is unchanged.
+
+  - `ResourceMonitorDialog`: `total`, `notes`, `title` (also the accessible name) and `dataAttributes`.
+  - `FileTile` and `FolderTile`: `title` and `dataAttributes`; `FileTile` also takes a decorative `previewSrc`.
+  - `ToolItem.dialog`: a dialog drawn beside the toolbar, so it and its typed text survive the tool moving in or out of "More tools".
+
 ## 0.7.62
 
 - `doc.replace_section` accepts `removeTables: true` to delete the tables the new Markdown leaves out. Without it, omitted tables are still kept.
