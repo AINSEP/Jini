@@ -312,7 +312,7 @@ function toolErrorEvidence(c: RecorderCtx, { errorMessage, content, isError }: {
   // Incident IDs have already passed the receipt pattern. All-numeric parts can otherwise look
   // like a credit card to the general code scrubber, so only the host's actual secrets apply here.
   const errorId = id !== undefined && id !== UNAVAILABLE_ERROR_ID
-    && redactSecrets({ input: id }, { exactSecrets: c.captureOptions.exactSecrets, policy: 'exact-only' }) === id ? id : undefined;
+    && redactSecrets({ input: id }, { exactSecrets: c.captureOptions.exactSecrets ?? [], policy: 'exact-only' }) === id ? id : undefined;
   const errorText = keptErrorText(c, { text: errorMessage?.replace(TOOL_RECEIPT, '') });
   return { ...(errorId === undefined ? {} : { errorId }), ...(errorText === null ? {} : { errorText }) };
 }
