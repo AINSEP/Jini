@@ -15,10 +15,23 @@ export interface MessageAttachmentReader {
 }
 
 /** MIME types a runtime with image access receives as native image input; any other type is a file. */
+const AVIF_MIME_TYPE = 'image/avif';
 const NATIVE_IMAGE_MIME_TYPES: ReadonlySet<string> = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
 
+/** Bounds the decoder and output. A 1536px square RGBA image fits the 10 MiB image budget. */
+async function decodeAvif({ bytes }: { bytes: Uint8Array }): Promise<Uint8Array> {
+  const { default: sharp } = await import('sharp');
+  return sharp(bytes, { limitInputPixels: 32_000_000 })
+    .timeout({ seconds: 5 })
+    .autoOrient()
+    .resize({ width: 1536, height: 1536, fit: 'inside', withoutEnlargement: true })
+    .png()
+    .toBuffer();
+}
+
 export function isNativeMessageImage({ mimeType }: { mimeType: string }, _optional = {}): boolean {
-  return NATIVE_IMAGE_MIME_TYPES.has(mimeType);
+  // AVIF is admitted for a full read because it is normalized to PNG before delivery.
+  return mimeType === AVIF_MIME_TYPE || NATIVE_IMAGE_MIME_TYPES.has(mimeType);
 }
 
 /** The notice for an attachment that is not delivered as a native image. */
@@ -28,6 +41,35 @@ function fileNotice({ source, fileAccess }: { source: MessageAttachmentSource; f
   return video
     ? `${source.name}: video attachments are unsupported by this runtime; the file is available at ${source.path}.`
     : `${source.name}: read the attached file at ${source.path}.`;
+}
+
+interface PreparedAttachment {
+  image?: MessageAttachmentImage;
+  imagePath?: string | undefined;
+  notice?: string | undefined;
+}
+
+async function prepareAvif({ source, fileAccess, imageAccess }: { source: MessageAttachmentSource; fileAccess: boolean; imageAccess: boolean }): Promise<PreparedAttachment> {
+  if (!imageAccess) return { notice: fileNotice({ source, fileAccess }) };
+  // A path to the source still contains AVIF, so retain it only as a regular file-access fallback.
+  const notice = fileAccess && source.path ? fileNotice({ source, fileAccess }) : undefined;
+  try {
+    const png = await decodeAvif({ bytes: source.bytes });
+    return { image: { mimeType: 'image/png', data: Buffer.from(png).toString('base64') }, notice };
+  } catch (error) {
+    // The diagnostic stays with the attachment. Decoder errors can contain private input details.
+    const unavailable = error instanceof Error && 'code' in error && error.code === 'ERR_MODULE_NOT_FOUND';
+    const detail = unavailable ? 'the AVIF decoder is unavailable.' : 'the image attachment could not be decoded.';
+    return { notice: notice ?? `${source.name}: ${detail}` };
+  }
+}
+
+async function prepareAttachment({ source, fileAccess, imageAccess }: { source: MessageAttachmentSource; fileAccess: boolean; imageAccess: boolean }): Promise<PreparedAttachment> {
+  const { mimeType, bytes, path, name } = source;
+  if (mimeType === AVIF_MIME_TYPE) return await prepareAvif({ source, fileAccess, imageAccess });
+  if (!isNativeMessageImage({ mimeType })) return { notice: fileNotice({ source, fileAccess }) };
+  if (!imageAccess) return { notice: `${name}: image attachments are unsupported by this runtime.` };
+  return { image: { mimeType, data: Buffer.from(bytes).toString('base64') }, imagePath: path };
 }
 
 /** One byte-bearing message path for CLI and API consumers. The host reader owns authorization,
@@ -42,14 +84,10 @@ export async function prepareMessageAttachments(
   const imagePaths: string[] = [];
   for (const ref of refs) {
     const source = await read({ ref }, {});
-    if (!isNativeMessageImage({ mimeType: source.mimeType })) {
-      notices.push(fileNotice({ source, fileAccess }));
-    } else if (!imageAccess) {
-      notices.push(`${source.name}: image attachments are unsupported by this runtime.`);
-    } else {
-      if (source.path) imagePaths.push(source.path);
-      images.push({ mimeType: source.mimeType, data: Buffer.from(source.bytes).toString('base64') });
-    }
+    const { image, imagePath, notice } = await prepareAttachment({ source, fileAccess, imageAccess });
+    if (image) images.push(image);
+    if (imagePath) imagePaths.push(imagePath);
+    if (notice) notices.push(notice);
   }
   return { images, imagePaths, notice: notices.length ? `\n\nAttachments to this message:\n${notices.join('\n')}` : '' };
 }
