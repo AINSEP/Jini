@@ -455,7 +455,7 @@ importers:
         version: link:../protocol
       electron:
         specifier: '*'
-        version: 43.8.7
+        version: 45.8.2
       playwright:
         specifier: '*'
         version: 1.65.2
@@ -1403,8 +1403,8 @@ importers:
         specifier: 8.73.0
         version: 8.73.0(eslint@10.15.0(jiti@2.7.0))(typescript@5.9.3)
       electron:
-        specifier: '>=43.8.1'
-        version: 43.8.7
+        specifier: '>=45.8.2'
+        version: 45.8.2
       eslint:
         specifier: 10.15.0
         version: 10.15.0(jiti@2.7.0)
@@ -2078,8 +2078,8 @@ importers:
         specifier: 2.37.3
         version: 2.37.3
       electron:
-        specifier: ^43.0.0
-        version: 43.8.7
+        specifier: ^45.8.2
+        version: 45.8.2
       exceljs:
         specifier: 4.4.0
         version: 4.4.0
@@ -2898,8 +2898,8 @@ importers:
         specifier: ^19.2.0
         version: 19.2.3(@types/react@19.2.17)
       electron:
-        specifier: ^43.8.1
-        version: 43.8.7
+        specifier: ^45.8.2
+        version: 45.8.2
       esbuild:
         specifier: ^0.28.1
         version: 0.28.1
@@ -8225,11 +8225,6 @@ packages:
 
   ee-first@1.1.1:
     resolution: {integrity: sha512-WMwm9LhRUo+WUaRN+vRuETqG89IgZphVSNkdFgeb6sS/E4OrDIN7t48CAewSHXc6C8lefD8KKfr5vY61brQlow==}
-
-  electron@43.8.7:
-    resolution: {integrity: sha512-F3Z7xEYlS62Re9Y2WCRhB8jFIkDwpUO7wjJ85l8NpPEgQ/CEyBvwtYEsNY2lioT7VOWi2vBrnMckCvXBkq+Cnw==}
-    engines: {node: '>= 22.12.0'}
-    hasBin: true
 
   electron@45.8.2:
     resolution: {integrity: sha512-m8Nk0X0bvjDBzMiFaOAW55ZuL/Bd8E76RpWfKCLDnQSNck+pVjAVybLfSAd5ju6boPpZsetOKpTs/7/RND9mTQ==}
@@ -17261,14 +17256,6 @@ snapshots:
       zrender: 6.1.0
 
   ee-first@1.1.1: {}
-
-  electron@43.8.7:
-    dependencies:
-      '@electron-internal/extract-zip': 1.0.4
-      '@electron/get': 5.0.0
-      '@types/node': 24.13.3
-    transitivePeerDependencies:
-      - supports-color
 
   electron@45.8.2:
     dependencies:
