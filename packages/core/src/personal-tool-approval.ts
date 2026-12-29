@@ -7,10 +7,12 @@
 import { APPROVAL_WAIT_TIMEOUT_MS } from './approval.js';
 import type { ToolActionCall } from './agent-tools.js';
 
-/** MCP's tool hints as the server declared them. Untrusted: they may add a card, never remove one. */
+/** MCP's tool hints as the server declared them. Untrusted: they may add a card, never remove one.
+ * Publishing declarations help identify the action before deciding whether it delivers to others. */
 export interface PersonalToolAnnotations {
   readonly readOnlyHint?: boolean | undefined;
   readonly destructiveHint?: boolean | undefined;
+  readonly idempotentHint?: boolean | undefined;
   readonly openWorldHint?: boolean | undefined;
 }
 

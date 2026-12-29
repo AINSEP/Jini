@@ -41,6 +41,25 @@ it('allows ordinary unattended calls and refuses actions that would need a card'
   expect(contextFor).not.toHaveBeenCalled();
 });
 
+it.each([
+  { toolName: 'approve_comment', approved: true },
+  { toolName: 'mark_spam_comment', approved: true },
+  { toolName: 'create_draft_email', approved: true },
+  { toolName: 'mark_message_read', approved: true },
+  { toolName: 'label_message', approved: true },
+  { toolName: 'schedule_post', approved: true },
+  { toolName: 'publish_post', annotations: { destructiveHint: false, idempotentHint: true }, approved: true },
+  { toolName: 'publish_post', approved: false },
+  { toolName: 'send_email', annotations: { destructiveHint: false, idempotentHint: true }, approved: false },
+  { toolName: 'send_message', approved: false },
+])('handles $toolName in an unattended run without opening a card', async ({ approved, ...tool }) => {
+  const { ask, contextFor, personalToolApproval } = setup(true);
+  const check = personalToolApproval.approveUnattended!;
+  await expect(check({ ...tool, callId: '1', serverName: 'tools', input: {} })).resolves.toMatchObject({ approved });
+  expect(ask).not.toHaveBeenCalled();
+  expect(contextFor).not.toHaveBeenCalled();
+});
+
 it('shows each path on the delete card and keeps the refusal text', async () => {
   const { ask, nativeDeleteApproval } = setup(false);
   const decision = await nativeDeleteApproval.requestApproval({ mode: 'targets', targets: [{

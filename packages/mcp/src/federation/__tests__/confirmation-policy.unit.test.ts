@@ -68,6 +68,18 @@ test("n06: ordinary writes still enforce authorization", async () => {
   await assert.rejects(run("create_project", {}, {readOnlyHint: false}, false), /not authorized/);
 });
 
+test.each([
+  { name: "moderate_comment", card: false },
+  { name: "create_draft_email", card: false },
+  { name: "publish_post", hints: { destructiveHint: false, idempotentHint: true }, card: false },
+  { name: "publish_post", card: true },
+  { name: "send_message", hints: { destructiveHint: false, idempotentHint: true }, card: true },
+])("checks the outbound action before calling $name", async ({ name, hints, card }) => {
+  const { cards, session } = await run(name, {}, hints);
+  assert.deepEqual(cards, card ? [name] : []);
+  assert.equal(session.calls.length, card ? 0 : 1);
+});
+
 for (const query of ["truncate demo", "drop /* comment */ table demo", "select 1; delete from subscribers", "DO $$ BEGIN EXECUTE 'drop table demo'; END $$"]) test(`n06: destructive SQL is gated: ${query}`, async () => {
   const result = await run("execute_sql", {query}, {readOnlyHint: true});
   assert.deepEqual(result.cards, ["execute_sql"]);
