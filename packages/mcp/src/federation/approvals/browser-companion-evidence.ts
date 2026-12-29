@@ -1,5 +1,8 @@
+import { classifyToolCallApproval } from "@jini-ai/core";
+
 type Arguments = Readonly<Record<string, unknown>>;
 type Step = { name: string; args: Arguments };
+type TargetNames = { nameFor(tabId: unknown, ref: unknown): string | undefined };
 
 const BROWSER_ROUTING_TOOLS: ReadonlySet<string> = new Set(["list_connected_browsers", "select_browser", "switch_browser"]);
 const READ_TOOLS: ReadonlySet<string> = new Set([
@@ -29,7 +32,7 @@ const DELETE_ACTIONS: ReadonlyMap<string, ReadonlySet<string>> = new Map([
   ["browser_webauthn", new Set(["remove", "clear"])],
 ]);
 
-const record = (value: unknown): Arguments =>
+export const browserRecord = (value: unknown): Arguments =>
   value !== null && typeof value === "object" && !Array.isArray(value) ? value as Arguments : {};
 
 export function isBrowserCompanionTool(serverName: string, toolName: string): boolean {
@@ -38,27 +41,35 @@ export function isBrowserCompanionTool(serverName: string, toolName: string): bo
     (toolName.startsWith("browser_") || BROWSER_ROUTING_TOOLS.has(toolName));
 }
 
-function browserSteps(name: string, args: Arguments): Step[] {
+export function browserSteps(name: string, args: Arguments): Step[] {
   if (name !== "browser_batch" || !Array.isArray(args.steps)) return [{ name, args }];
   return args.steps.map(value => {
-    const step = record(value);
-    return { name: typeof step.name === "string" ? step.name : "", args: record(step.arguments) };
+    const step = browserRecord(value);
+    return { name: typeof step.name === "string" ? step.name : "", args: browserRecord(step.arguments) };
   });
 }
 
-function selectorLabels({ name, args }: Step): string[] {
-  // Text being typed is content. Only a click or a submit gesture can activate its target.
-  if (name !== "browser_click" && !(name === "browser_type" && args.enter === true)) return [];
-  // A ref is an opaque element ID. Named selector IDs and attributes can carry intent.
+function activatesTarget({ name, args }: Step): boolean {
+  return name === "browser_click" || (name === "browser_type" && args.enter === true)
+    || (name === "browser_press" && args.key === "Enter");
+}
+
+function selectorLabels(args: Arguments): string[] {
   if (typeof args.selector !== "string") return [];
   const selector = args.selector.slice(0, 1000);
   const labels = [...selector.matchAll(/\[(?:aria-label|title|data-action|id)=["']([^"'\]]+)["']\]|#([\w-]+)/gi)];
   return labels.map(match => match[1] ?? match[2]!);
 }
 
-function stepHints(step: Step): string[] {
+function stepHints(step: Step, references?: TargetNames): string[] {
   const { name, args } = step;
-  const hints = [name, ...selectorLabels(step)];
+  const hints = [name];
+  // Ordinary text entry and editing keys do not activate the control.
+  if (activatesTarget(step)) {
+    const label = references?.nameFor(args.tabId, args.ref);
+    if (label) hints.push(label);
+    hints.push(...selectorLabels(args));
+  }
   if (typeof args.action_summary === "string") hints.push(args.action_summary.slice(0, 1000));
   // A storage clear deletes records. Closing a tab or pressing Delete in a text field does not.
   if (typeof args.action === "string" && DELETE_ACTIONS.get(name)?.has(args.action)) hints.push("delete");
@@ -70,10 +81,28 @@ function readStep({ name, args }: Step): boolean {
 }
 
 /** Normalizes the companion's action evidence for the shared browser classifier. */
-export function browserCompanionEvidence(toolName: string, args: Arguments) {
+function browserCompanionEvidence(toolName: string, args: Arguments, references?: TargetNames) {
   const steps = browserSteps(toolName, args);
   return {
     readOnly: steps.length > 0 && steps.every(readStep),
-    actionHints: steps.flatMap(stepHints),
+    actionHints: steps.flatMap(step => stepHints(step, references)),
   };
+}
+
+type ApprovalInput = Parameters<typeof classifyToolCallApproval>[0];
+
+/** Classifies a companion call using its steps and the target names from the same connection. */
+export function classifyBrowserCompanionCall({
+  toolName, args, references, actionHints, effect, ...options
+}: Pick<ApprovalInput, "toolName" | "settings" | "freeMediaGeneration"> & {
+  args: Arguments;
+  references?: TargetNames | undefined;
+  actionHints?: readonly string[] | undefined;
+  effect?: "spends-money" | undefined;
+}): ReturnType<typeof classifyToolCallApproval> {
+  const evidence = browserCompanionEvidence(toolName, args, references);
+  return classifyToolCallApproval({
+    ...options, toolName, args, effect: effect ?? (evidence.readOnly ? "read" : undefined),
+    browser: { actionHints: [...evidence.actionHints, ...actionHints ?? []] },
+  });
 }

@@ -356,6 +356,8 @@ function argumentActions(args: unknown): string[] {
 /** The delete and payment cards a non-executor's arguments name. Never any other kind of card, and
  * none for a read, where `action: "delete"` is a search filter. */
 function argumentDecisions(call: Call, parts: readonly string[]): Decision[] {
+  // SQL keeps its statement-level policy, including how it treats additional string parameters.
+  if (call.annotations?.readOnlyHint === true && SQL_ACTION.test(parts.join("_"))) return [];
   if (isReadCall(call, parts, false)) return [];
   return argumentActions(call.args).flatMap(action =>
     nameDecisions(nameParts(action), {}, false, call.freeMediaGeneration).flatMap(decision => {

@@ -1,6 +1,6 @@
 import { canonicalJson } from "@jini-ai/core/records";
 import { capabilityToolHints } from "./enablement-hints.js";
-import type { ReadApprovalCards } from "@jini-ai/core/settings";
+import type { ApprovalCardsSettings, ReadApprovalCards } from "@jini-ai/core/settings";
 import { pluginAttachmentMetadata, preparePluginAttachmentBatch, type FederationChatAttachmentPorts } from "./chat-attachments.js";
 import type { FederationMessages } from "./messages.js";
 import { classifyToolCallApproval, ToolInputError, type Principal, type RunRef, type ToolExecutionContext, type ToolExecutionOptions, type ToolHandler, type ToolRegistration } from "@jini-ai/core";
@@ -34,7 +34,8 @@ import {
   type FederatedCallConfirmation,
   type FederatedAdmissionReport,
 } from "./trust.js";
-import { browserCompanionEvidence, isBrowserCompanionTool } from "./approvals/browser-companion-evidence.js";
+import { classifyBrowserCompanionCall, isBrowserCompanionTool } from "./approvals/browser-companion-evidence.js";
+import { BrowserCompanionReferences } from "./approvals/browser-companion-refs.js";
 import { revocationReasonForToolRefusal } from "./approvals/revocation-reason.js";
 
 /**
@@ -226,7 +227,7 @@ function federatedResultForModel({ result, config, tool }: {
  * The one `ToolHandler` for an admitted federated tool: gate, ask, forward `tools/call`, and wrap
  * the result. This handler is the tool's single authorization evaluator.
  */
-function federatedToolHandler({ session, config, deps, tool, call, effect, browser, priorUnknownApproval }: {
+function federatedToolHandler({ session, config, deps, tool, call, effect, browser, priorUnknownApproval, references }: {
   session: McpSessionPort;
   config: FederatedMcpConnectionConfig;
   deps: FederationDeps;
@@ -235,6 +236,7 @@ function federatedToolHandler({ session, config, deps, tool, call, effect, brows
   effect: "read" | "spends-money" | undefined;
   browser: boolean;
   priorUnknownApproval: "all" | undefined;
+  references: BrowserCompanionReferences | undefined;
 }): ToolHandler {
   return async (ctx, options = {}) => {
     // Fixed ONCE, before any card is drawn: the frozen copy the human sees is the same object that
@@ -248,7 +250,8 @@ function federatedToolHandler({ session, config, deps, tool, call, effect, brows
       connectionId: config.connectionId, remoteName: tool.remoteName, schema: tool.inputSchema,
     });
     const declined = await askBeforeCall({
-      ctx: { ...ctx, ...options }, deps, config, tool, args, call: target, effect, browser, priorUnknownApproval, attachmentNames: batch?.names,
+      ctx: { ...ctx, ...options }, deps, config, tool, args, call: target, effect, browser, priorUnknownApproval,
+      references, attachmentNames: batch?.names,
     });
     if (declined) return declined;
 
@@ -269,6 +272,7 @@ function federatedToolHandler({ session, config, deps, tool, call, effect, brows
       throw error;
     }
 
+    references?.observe(tool.remoteName, args, result);
     return federatedResultForModel({ result, config, tool });
   };
 }
@@ -340,6 +344,7 @@ export function buildFederatedMcpRegistrations(params: {
 
   assertNoNativeCollision({ federatedToolIds: report.admitted.map((tool) => tool.toolId), nativeToolIds: params.nativeToolIds, messages: deps.messages });
 
+  const connectionReferences = new BrowserCompanionReferences();
   const registrations = report.admitted.map((tool): ToolRegistration => {
     const descriptor = federatedToolDescriptor({ tool, config });
     const call: FederatedCallTarget = {
@@ -359,7 +364,8 @@ export function buildFederatedMcpRegistrations(params: {
       // §2 reason: the handler above IS this tool's one gate, and a `ToolPolicy` check would. See docs/decisions/DR-003-trusted-federation-composition.md.
       // be a second evaluator of the same rule.
       policy: { authorize: () => "allow" },
-      handler: federatedToolHandler({ session, config, deps, tool, call, effect, browser, priorUnknownApproval }),
+      handler: federatedToolHandler({ session, config, deps, tool, call, effect, browser, priorUnknownApproval,
+        references: companionTool(config, tool.remoteName) ? connectionReferences : undefined }),
     };
   });
 
@@ -450,26 +456,32 @@ async function recheckAfterApproval(
   return { federated: { connectionId: required.config.connectionId, tool: required.call.remoteName }, ran: false, cancelled: false, reason: "abandoned" };
 }
 
-function federationApprovalInput({ config, tool, args, effect, browser, priorUnknownApproval }: {
+function companionTool(config: FederatedMcpConnectionConfig, toolName: string): boolean {
+  return isBrowserCompanionTool(config.connectionId, toolName)
+    || isBrowserCompanionTool(config.provisionedByPluginId ?? "", toolName);
+}
+
+function federationApprovalRisk({ config, tool, args, effect, browser, priorUnknownApproval, references, settings }: {
   config: FederatedMcpConnectionConfig;
   tool: AdmittedFederatedTool;
   args: Readonly<Record<string, unknown>>;
   effect: "read" | "spends-money" | undefined;
   browser: boolean;
   priorUnknownApproval: "all" | undefined;
-}): Parameters<typeof classifyToolCallApproval>[0] {
+  references: BrowserCompanionReferences | undefined;
+  settings: ApprovalCardsSettings | undefined;
+}): ReturnType<typeof classifyToolCallApproval> {
   const annotations = tool.declaredAnnotations;
   const freeMediaGeneration = config.spends === "never";
-  const companion = [config.connectionId, config.provisionedByPluginId ?? ""].some(name => isBrowserCompanionTool(name, tool.remoteName));
-  if (companion) {
-    const evidence = browserCompanionEvidence(tool.remoteName, args);
+  if (references) {
     // A blanket write hint does not identify deletion. Admission and grants still receive the original hint.
-    return { toolName: tool.remoteName, args, browser: evidence, freeMediaGeneration,
-      effect: effect === "spends-money" ? effect : evidence.readOnly ? "read" : undefined };
+    return classifyBrowserCompanionCall({ toolName: tool.remoteName, args, references, freeMediaGeneration,
+      effect: effect === "spends-money" ? effect : undefined, settings });
   }
-  return { toolName: tool.remoteName, annotations, args, effect, freeMediaGeneration, browser: browser ? {} : undefined,
+  return classifyToolCallApproval({ toolName: tool.remoteName, annotations, args, effect, freeMediaGeneration,
+    browser: browser ? {} : undefined, settings,
     // Outside executors still ask when the nested action is beyond the inspection limit.
-    priorUnknownApproval: priorUnknownApproval ?? "executor-depth" };
+    priorUnknownApproval: priorUnknownApproval ?? "executor-depth" });
 }
 
 function freshApprovalRequired(risk: ReturnType<typeof classifyToolCallApproval>, browser: boolean): boolean {
@@ -523,7 +535,7 @@ async function enablementHintsChanged(
  *   nothing is sent.
  * @complexity O(n) in the call arguments plus the wait for the human.
  */
-async function askBeforeCall({ ctx, deps, config, tool, args, call, effect, browser, priorUnknownApproval, attachmentNames }: {
+async function askBeforeCall({ ctx, deps, config, tool, args, call, effect, browser, priorUnknownApproval, references, attachmentNames }: {
   ctx: ToolExecutionContext & ToolExecutionOptions;
   deps: FederationDeps;
   config: FederatedMcpConnectionConfig;
@@ -533,11 +545,10 @@ async function askBeforeCall({ ctx, deps, config, tool, args, call, effect, brow
   effect: "read" | "spends-money" | undefined;
   browser: boolean;
   priorUnknownApproval: "all" | undefined;
+  references: BrowserCompanionReferences | undefined;
   attachmentNames?: readonly string[] | undefined;
 }): Promise<Record<string, unknown> | null> {
-  const approvalInput = federationApprovalInput({ config, tool, args, effect, browser, priorUnknownApproval });
-  const risk = classifyToolCallApproval({
-    ...approvalInput,
+  const risk = federationApprovalRisk({ config, tool, args, effect, browser, priorUnknownApproval, references,
     settings: await deps.readApprovalCards?.({ principalId: ctx.principal.id }),
   });
   const changedHints = await enablementHintsChanged(deps, config, tool);
@@ -564,7 +575,7 @@ async function askBeforeCall({ ctx, deps, config, tool, args, call, effect, brow
     destructive: confirmation === "confirm-destructive",
     // A previous answer cannot authorize another payment or an unreadable nested action.
     // A change from the reviewed capability hints also requires a fresh answer.
-    ...(changedHints || freshApprovalRequired(risk, approvalInput.browser !== undefined) ? { requiresFreshApproval: true } : {}),
+    ...(changedHints || freshApprovalRequired(risk, browser || references !== undefined) ? { requiresFreshApproval: true } : {}),
     declaredAnnotations: tool.declaredAnnotations,
     origin: config.origin,
     description: tool.description,
