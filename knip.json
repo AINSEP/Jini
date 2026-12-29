@@ -12,6 +12,7 @@
     ".": {
       "entry": [
         "scripts/*.{ts,mjs}",
+        "scripts/lib/vitest-verdict-reporter.mjs",
         ".dependency-cruiser.mjs",
         "development/quality/*.mjs",
         "scripts/**/*.{test,spec}.{ts,tsx,mts,cts,js,jsx}",

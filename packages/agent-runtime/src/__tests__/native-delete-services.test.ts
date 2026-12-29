@@ -96,4 +96,20 @@ describe('which service and git commands ask', () => {
   it('still reads a filter value that starts with a dash as part of rsync', () => {
     expect(classifyDeleteShell("rsync -a --delete -f '- node_modules' a/ b/").mode).toBe('raw-command');
   });
+
+  it.each([
+    'rclone purge r:p -v', 'docker compose down -qv', 'docker compose down --volumes=true',
+    'psql -c "/* cleanup */ DELETE FROM t"', 'psql -c "ALTER TABLE t ALTER COLUMN c DROP EXPRESSION"; dropdb t',
+    'mysql -e "DELETE t1, t2 FROM t1 JOIN t2 ON t1.id=t2.id"',
+  ])('retains the approval for %j', command => {
+    expect(classifyDeleteShell(command).mode).toBe('raw-command');
+  });
+
+  it.each([
+    'rclone purge r:p -vvn', 'docker compose down -qv=false', 'docker compose down --volumes=0',
+    'psql -c "SELECT 1 /* DELETE FROM t */"', 'psql -c "ALTER TABLE t ALTER COLUMN c DROP IDENTITY"',
+    'mongosh --eval "db.t.find({ q: `x.drop()` })"',
+  ])('continues to pass %j', command => {
+    expect(classifyDeleteShell(command)).toEqual({ mode: 'pass' });
+  });
 });

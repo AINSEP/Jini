@@ -1,6 +1,5 @@
 import type { ObservabilitySignalSink } from '@jini-ai/core/contracts/observability-module';
 import type { ProcessUsage } from '@jini-ai/core/contracts/site/platform-process';
-import type { ProcessWatchHost } from './process-watch.js';
 
 type AgentUsage = Pick<ProcessUsage, 'pid' | 'rssBytes' | 'cpuSeconds'>;
 export type ReadAgentProcesses = () => Promise<readonly AgentUsage[]>;
@@ -13,7 +12,7 @@ function coreShare(cpu: number, previous: number | undefined, seconds: number): 
 export function createAgentProcessSampler({ read, signals, host, safely }: {
   read: ReadAgentProcesses;
   signals: ObservabilitySignalSink;
-  host: Pick<ProcessWatchHost, 'now' | 'monotonicNow'>;
+  host: { readonly now: () => number; readonly monotonicNow: () => number };
   safely: (work: () => void) => void;
 }) {
   let stopped = false;

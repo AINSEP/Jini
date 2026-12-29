@@ -96,7 +96,7 @@ function useKeyboardHold({ buttonRef, enabled, startHold, endHold, cancelHold }:
   useEffect(() => {
     // A disabled button holds nothing, so it must leave no cleanup behind: React can run that cleanup
     // after the enabled button has already taken a key, which would cancel the new hold.
-    if (!enabled) return;
+    if (!enabled) return undefined;
     // Switching windows can lose the keyup without moving focus within the document.
     const view = buttonRef.current?.ownerDocument.defaultView;
     view?.addEventListener("blur", cancel);

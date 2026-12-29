@@ -16,7 +16,7 @@ import type { CostCounters } from './counters.ts';
 import { createStudioCipher, studioMetaParsers } from './studio-vault.ts';
 import { NEUTRAL_WORKSPACE_ID } from './host.ts';
 
-export const STUDIO_ORIGIN = 'https://studio.example.test';
+const STUDIO_ORIGIN = 'https://studio.example.test';
 export const STUDIO_CALLBACK = `${STUDIO_ORIGIN}/studio/linked/return`;
 const IDP = 'https://auth.calendly.test';
 
