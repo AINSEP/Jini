@@ -1,3 +1,4 @@
+import { formsContentEvents } from "./forms-content-events.js";
 import type { AdminFormsPort } from "../../../core/ports/forms.js";
 import { formView } from "../../models.js";
 import type { FormsTrashPort, FormsEventsPort } from "../../ports.js";
@@ -89,13 +90,13 @@ export function useFormsList(
   deps: { port: AdminFormsPort; trash: FormsTrashPort; t: (key: string) => string; events?: FormsEventsPort },
   { locale = "en" }: { locale?: string } = {},
 ): FormsListController {
-  const { port, trash, t, events } = deps;
+  const { port, trash, t, events = formsContentEvents } = deps;
   const list = useFetchQuery({ key: KEYS.list, fetch: () => port.listFormDefinitions({}).then(data => ({ data: data.map(form => formView({ form })) })) });
   const invalidate = useInvalidate();
   // Stable identity — see `use-media.hooks.ts`'s identical `invalidateList` for why an inline arrow
   // here would resubscribe the scoped formsEvents subscription on every render for no benefit.
   const invalidateList = useCallback(() => invalidate({ key: KEYS.list }), [invalidate]);
-  useEffect(() => events?.subscribe({ onRefresh: invalidateList }), [events, invalidateList]);
+  useEffect(() => events.subscribe({ onRefresh: invalidateList }), [events, invalidateList]);
   const { controller: stateController, snapshot: stateSnapshot } = useFormsController({ create: () => createFormsDraftStore({ initial: initialFormsListState({}) }), dependencies: [] });
   const state = stateSnapshot ?? initialFormsListState({});
   const { rowSavingId, pendingDelete } = state;

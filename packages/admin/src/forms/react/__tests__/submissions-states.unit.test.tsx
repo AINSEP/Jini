@@ -1,3 +1,4 @@
+import { publishContentRefresh } from "../../../shell/lib/content-refresh-bus.js";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { AdminApiError } from '@jini-ai/core/admin-runtime';
@@ -165,6 +166,27 @@ describe("useFormSubmissions", () => {
     expect(listeners.size).toBe(1);
     unmount();
     expect(listeners.size).toBe(0);
+  });
+
+  it("refreshes submissions and the forms list through the shell bus without a host events port", async () => {
+    const api = createMemoryFormsApi({}, { forms: [storedForm("f1")], submissions: [storedSubmission("s1")] });
+    const submissionsRead = vi.spyOn(api, "listFormSubmissions");
+    const { result } = renderHook(() => ({
+      submissions: useFormSubmissions({ formId: "f1", port: api }),
+      list: useFormsList({ port: api, trash: api.trash, t }),
+    }), { wrapper });
+    await waitFor(() => expect(result.current.submissions.submissions?.map(row => row.id)).toEqual(["s1"]));
+    expect(result.current.list.forms?.map(row => row.id)).toEqual(["f1"]);
+
+    await api.trash.trash({ type: "form_submission", id: "s1" });
+    await act(async () => publishContentRefresh({ resources: ["menus"] }));
+    expect(submissionsRead).toHaveBeenCalledTimes(1);
+    await act(async () => publishContentRefresh({ resources: ["forms"] }));
+    await waitFor(() => expect(result.current.submissions.submissions).toEqual([]));
+
+    await api.trash.trash({ type: "form", id: "f1" });
+    await act(async () => publishContentRefresh());
+    await waitFor(() => expect(result.current.list.forms).toEqual([]));
   });
 
   it("reports a failed first page", async () => {

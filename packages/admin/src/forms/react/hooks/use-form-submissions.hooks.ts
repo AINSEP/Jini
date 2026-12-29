@@ -1,3 +1,4 @@
+import { formsContentEvents } from "./forms-content-events.js";
 import { describeLoadError } from '../../../core/load-error.js';
 import type { AdminFormsPort } from "../../../core/ports/forms.js";
 import type { FormsEventsPort } from "../../ports.js";
@@ -81,7 +82,7 @@ export interface FormSubmissionsController {
 }
 
 export function useFormSubmissions(props: { formId: string; port: AdminFormsPort; events?: FormsEventsPort | undefined }, _optional = {}): FormSubmissionsController {
-  const { port } = props;
+  const { port, events = formsContentEvents } = props;
   const invalidate = useInvalidate();
   const firstPage = useFetchQuery({
     key: KEYS.submissionsList(props.formId),
@@ -118,7 +119,7 @@ export function useFormSubmissions(props: { formId: string; port: AdminFormsPort
     resetMorePages();
     invalidate({ key: KEYS.submissionsList(props.formId) });
   }, [resetMorePages, invalidate, props.formId]);
-  useEffect(() => props.events?.subscribe({ onRefresh: refresh }), [props.events, refresh]);
+  useEffect(() => events.subscribe({ onRefresh: refresh }), [events, refresh]);
 
   // One effect, not two: the identity reset below fixes the audit's data-loss finding at this
   // file — `selectedId` used to survive a `formId` change untouched, so a delete could fire
