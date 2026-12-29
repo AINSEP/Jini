@@ -22,6 +22,8 @@ export interface HumanConfirmSpec {
   /** Resource ids in `access` whose facts the card's own `details` already state: left out of the rows, never out of the approval. */
   readonly accessRowsStatedInDetails?: readonly string[];
   readonly danger?: boolean;
+  /** This card approves a delete, for a tool whose approval class does not already say so. */
+  readonly deletes?: true;
   /** Require a fresh visible card answered by the person. */
   readonly humanOnly?: boolean;
   readonly confirmLabel: string;

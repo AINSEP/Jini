@@ -14,6 +14,7 @@ export const AGENT_WRITE_LOCKED_CONFIRMATION_SETTINGS: readonly AgentSettingWrit
   // These switches govern their own caller's future approvals, regardless of host overrides.
   { namespace: APPROVAL_CARDS_NAMESPACE, reason: "Approval card settings require a user's confirmation" },
   { namespace: AGENT_BEHAVIOR_NAMESPACE, key: "allowDeleteWithoutApproval", reason: "Deleting without an approval card is a user permission" },
+  { namespace: AGENT_BEHAVIOR_NAMESPACE, key: "allowDeleteWithoutAsking", reason: "Deleting without asking is a user permission" },
 ];
 
 /** Owner decision 2026-10-01: these keys are writable with a HUMAN confirmation card.

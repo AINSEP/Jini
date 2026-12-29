@@ -6,7 +6,7 @@ import type { ToolInputFailureStage } from '@jini-ai/protocol';
 import type { ToolExecutionPhase, ToolExecutionStatus } from '@jini-ai/core/contracts/site/daemon-tool-audit';
 export type { ToolExecutionPhase, ToolExecutionStatus } from '@jini-ai/core/contracts/site/daemon-tool-audit';
 import type { ToolAuthorizationContext } from '@jini-ai/core';
-import type { Principal, RunRef, ToolDescriptor, AuthorizationDecision, SurfaceEmitter, ToolRegistry, ToolHandler, ToolOutputValidator, ToolOutputMismatchReporter, ToolSpendAuthorization, ToolRegistration } from '@jini-ai/core';
+import type { Principal, RunRef, ToolDescriptor, AuthorizationDecision, SurfaceEmitter, ToolRegistry, ToolHandler, ToolOutputValidator, ToolOutputMismatchReporter, ToolSpendAuthorization, ToolRegistration, ToolExecutionContext } from '@jini-ai/core';
 import type { ToolInvocationAuthorization } from '@jini-ai/core/composition';
 import type { PrepareToolGuidance } from "@jini-ai/core/contracts/site/daemon";
 
@@ -147,6 +147,9 @@ export interface ToolOutputValidation {
 }
 
 export interface CreateToolExecutorOptions {
+  /** The person's "delete without asking" setting. Omit, or fail the read, and delete cards are shown.
+   * Never consulted for an unattended run. */
+  readonly deletesWithoutAsking?: (required: { principal: Principal; run: RunRef }) => boolean | Promise<boolean>;
   /** Observe actual confirmation waits without changing the gate's decision. */
   readonly onApprovalWait?: (args: { runId: string; id: string; pending: boolean }) => void;
   /** Opt-in reversible command lifecycle. Its journal owns the transaction and replay state. */
@@ -174,6 +177,8 @@ export type AllowedInvocation = Extract<ToolInvocationAuthorization, { decision:
 
 /** Everything `runHandler` needs about one authorized (and, if required, confirmed) call. */
 export interface AdmittedCall {
+  /** The setting bound to this call: see `ToolExecutionContext.deletesWithoutAsking`. */
+  readonly deletesWithoutAsking?: ToolExecutionContext['deletesWithoutAsking'];
   readonly assistantApproval?: AssistantApprovalCopy;
   readonly executionId: string;
   readonly operationId?: string | undefined;

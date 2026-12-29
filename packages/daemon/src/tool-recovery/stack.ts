@@ -49,7 +49,7 @@
  * arguments and constructs no policy, sink, or registry of its own.
  */
 import { createToolExecutor } from '../tool-executor.js';
-import { type ToolExecutor, type ToolExecutionResult, type PrepareToolGuidance, type ToolOutputValidation } from '../tool-executor-types.js';
+import { type CreateToolExecutorOptions, type ToolExecutor, type ToolExecutionResult, type PrepareToolGuidance, type ToolOutputValidation } from '../tool-executor-types.js';
 import type { ToolRegistry } from "@jini-ai/core";
 import { isNoopObservabilityPort, type ObservabilityPort } from "@jini-ai/core/contracts/observability";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
@@ -69,6 +69,8 @@ export interface AssistantToolExecutorDeps extends Omit<ToolFailureRecoveryDeps,
   readonly prepareGuidance?: PrepareToolGuidance;
   /** Host-bound output validator and mode; omitted leaves every output unchecked. */
   readonly outputValidation?: ToolOutputValidation;
+  /** The person's "delete without asking" setting; see `CreateToolExecutorOptions`. */
+  readonly deletesWithoutAsking?: CreateToolExecutorOptions['deletesWithoutAsking'];
   readonly surfaceExchanges: SurfaceExchangeStore;
   readonly newExecutionId: () => string;
   /** Optional sink is a real supported configuration; never require a dummy observer. */
@@ -102,6 +104,7 @@ export function createAssistantToolExecutor(deps: AssistantToolExecutorDeps, _op
   const guarded = withReadOnlyToolConstraint({ inner: createToolExecutor({ registry: deps.registry }, {
     ...(deps.prepareGuidance ? { prepareGuidance: deps.prepareGuidance } : {}),
     ...(deps.outputValidation ? { outputValidation: deps.outputValidation } : {}),
+    ...(deps.deletesWithoutAsking ? { deletesWithoutAsking: deps.deletesWithoutAsking } : {}),
     settleNestedFailure: ({ result, toolId, runId }) => redactAndReportNested({ result, toolId, runId, deps, isRegisteredTool }),
   }),
     registry: deps.registry, idGenerator: { newId: deps.newExecutionId }, messages: deps.readOnlyMessages }, {});

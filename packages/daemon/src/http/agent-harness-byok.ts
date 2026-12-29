@@ -3,14 +3,14 @@ import type { DeleteApprovalPort } from '@jini-ai/core/contracts/agents/live-cha
 import { createAiTraceRecorder, type AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
 import { redactSecrets, redactValue } from '@jini-ai/core/redaction';
 import type { AgentBehaviorSettings } from '@jini-ai/core/settings';
-import { deleteApprovalBinding } from '../agent-executor/live-chat/binding.js';
+import { deleteApprovalBinding, runDeletePort } from '../agent-executor/live-chat/binding.js';
 import type { RunLifecycle } from '../run-lifecycle.js';
 
 export interface AgentHarnessByokOptions {
   createAgent: AgentHarnessFactory;
   engine?: AgentHarnessEngine;
   loadUserConfig?: boolean;
-  readAgentBehavior?: (input: { runId: string }) => Promise<Pick<AgentBehaviorSettings, 'allowDeleteWithoutApproval'>>;
+  readAgentBehavior?: (input: { runId: string }) => Promise<Pick<AgentBehaviorSettings, 'allowDeleteWithoutApproval' | 'allowDeleteWithoutAsking'>>;
   nativeDeleteApproval?: DeleteApprovalPort;
   traceSink?: AiTraceSink;
 }
@@ -37,9 +37,16 @@ export interface AgentHarnessByokRequest {
 async function approvalPort(options: AgentHarnessByokOptions, request: AgentHarnessByokRequest): Promise<DeleteApprovalPort | undefined> {
   if (request.approvals === 'unattended') return undefined;
   const port = request.approvals ?? options.nativeDeleteApproval;
-  if (port) return deleteApprovalBinding(port, request.lifecycle, request.runId);
-  const behavior = await options.readAgentBehavior?.({ runId: request.runId });
-  if (behavior?.allowDeleteWithoutApproval) return { requestApproval: async () => ({ approved: true }) };
+  const readBehavior = async () => options.readAgentBehavior?.({ runId: request.runId });
+  if (port) {
+    // A failed read keeps the card.
+    const behavior = await readBehavior().catch(() => undefined);
+    return deleteApprovalBinding(runDeletePort(port, { agentBehavior: behavior }), request.lifecycle, request.runId);
+  }
+  const behavior = await readBehavior();
+  if (behavior?.allowDeleteWithoutApproval || behavior?.allowDeleteWithoutAsking) {
+    return { requestApproval: async () => ({ approved: true }) };
+  }
   return undefined;
 }
 

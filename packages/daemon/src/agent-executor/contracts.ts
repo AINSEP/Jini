@@ -665,7 +665,9 @@ export interface CreateAgentExecutorOptions extends ClaudeExecutorOptions {
    * this but its live session does not start, the run is refused (`DELETE_APPROVAL_UNAVAILABLE`).
    * Only if `readAgentBehavior` reports the user's `allowDeleteWithoutApproval` switch as on does it
    * go one-shot with no delete card, under the CLI's usual permissions, and say so with a
-   * `native_delete_approval_unsupported` status. A host that passes neither this port nor
+   * `native_delete_approval_unsupported` status. While its `allowDeleteWithoutAsking` switch is on,
+   * an owner turn's delete requests are answered yes without reaching this port, on every agent.
+   * A host that passes neither this port nor
    * `personalToolApproval` is refused the same way when a run has full CLI access and the
    * person's own MCP servers on. Both are on unless the run turns one off.
    */

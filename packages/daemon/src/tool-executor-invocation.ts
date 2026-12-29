@@ -1,10 +1,10 @@
-import { canonicalCommandInput, CommandInvocationError, describeToolApproval, readAssistantApprovalCopy, ToolInputError, type CommandCommit, type InvocationRetirement, type ToolRegistry, type SurfaceEmitter } from '@jini-ai/core';
+import { canonicalCommandInput, CommandInvocationError, describeToolApproval, isDeleteApproval, readAssistantApprovalCopy, ToolInputError, type CommandCommit, type InvocationRetirement, type ToolRegistry, type SurfaceEmitter } from '@jini-ai/core';
 import type { createExecutionOpenAudit, createExecutionAppendEvent } from './tool-executor-audit.js';
 import type { createExecutionFailureResult, createExecutionTerminal } from './tool-executor-output.js';
 import type { createExecutionWatchTransportAbort, createExecutionConfirmGate } from './tool-executor-approval.js';
 import { type createExecutionAuthorize, type createExecutionAuthorizationFailure, type createExecutionAdmitAuthorized, assertKnownTool } from './tool-executor-authorization.js';
 import type { createExecutionRunHandler } from './tool-executor-handler.js';
-import type { AdmittedCall, AllowedInvocation, ExecutorExecute, ToolExecutionResult, ToolExecutor } from './tool-executor-types.js';
+import type { AdmittedCall, AllowedInvocation, CreateToolExecutorOptions, ExecutorExecute, ToolExecutionResult, ToolExecutor } from './tool-executor-types.js';
 import { commandApproval, commandKey, type createCommandInvocation } from './command-lifecycle.js';
 import { commandFailure } from './tool-command-validation.js';
 import { approvedWithSchedule } from './routines/action-gate.js';
@@ -14,6 +14,22 @@ function needsConfirmation({ descriptor, requireConfirmation }: {
   descriptor: AdmittedCall['descriptor']; requireConfirmation: true | undefined;
 }): boolean {
   return descriptor.requiresConfirmation === true || requireConfirmation === true;
+}
+
+/** Binds the person's "delete without asking" setting to one admitted call. A failed read asks. */
+function bindDeleteSetting({ port, call }: {
+  port: NonNullable<CreateToolExecutorOptions['deletesWithoutAsking']>;
+  call: Pick<AdmittedCall, 'principal' | 'run' | 'descriptor'>;
+}): NonNullable<AdmittedCall['deletesWithoutAsking']> {
+  const { principal, run, descriptor } = call;
+  return async ({ cardDeletes }) => {
+    if (run.unattended || !(cardDeletes || isDeleteApproval({ approval: descriptor.metadata?.approval }))) return false;
+    try {
+      return await port({ principal, run }) === true;
+    } catch {
+      return false;
+    }
+  };
 }
 
 function approvalCopyOption({ assistantApproval }: { assistantApproval?: unknown }) {
@@ -26,13 +42,19 @@ type Confirmation = { confirmGate: ReturnType<typeof createExecutionConfirmGate>
 /** Ask the person, unless they approved this exact call together with the schedule that is running it. */
 async function confirmCall({ call, confirmGate, appendEvent }: Confirmation & { call: AdmittedCall },
   request: () => Parameters<Confirmation['confirmGate']>[0]['request'],
-  { descriptionInput = call.input }: { descriptionInput?: unknown } = {},
+  { descriptionInput = call.input, mustAsk }: { descriptionInput?: unknown; mustAsk?: true | undefined } = {},
 ): Promise<ToolExecutionResult | undefined> {
   const { executionId, run, descriptor, input, controller, describeApproval } = call;
   // A cancelled call must reach the gate, which records the cancellation and starts nothing.
   if (!controller.signal.aborted && approvedWithSchedule({ executionId, run, toolId: descriptor.id, input })) {
     appendEvent(executionId, 'confirmed', 'approved with the schedule');
     return undefined;
+  }
+  // A confirmation the host added to this one call still asks.
+  if (!controller.signal.aborted && !mustAsk && call.deletesWithoutAsking && await call.deletesWithoutAsking({})) {
+    appendEvent(executionId, 'confirmed', 'deletes without asking');
+    // A cancellation during the read still goes to the gate below, which records it.
+    if (!controller.signal.aborted) return undefined;
   }
   // The trusted describer looks up normalized values before presentation redaction.
   const description = describeApproval ? { description: { describe: describeApproval, input: descriptionInput } } : {};
@@ -54,7 +76,7 @@ async function confirmAndRun(
       executionId, principal, run, tool: descriptor,
       presentation: describeToolApproval({ descriptor, input, format: call.summarizeApproval }),
       input: call.summarizeApproval || call.describeApproval || call.assistantApproval ? structuredClone(input) : input,
-    }));
+    }), { mustAsk: requireConfirmation });
     if (declined) {
       cleanupCancellation();
       return declined;
@@ -275,7 +297,7 @@ function useRegisteredSchema(commandInvocation: CommandInvocation | undefined, t
   return commandInvocation?.handles(toolId) ? true : requested;
 }
 
-export function createExecutionExecute({ commandInvocation, registry, openAudit, terminal, appendEvent, activeControllers, watchTransportAbort, authorize, authorizationFailure, admitAuthorized, confirmGate, runHandler, failureResult }: { commandInvocation: CommandInvocation | undefined; registry: ToolRegistry; openAudit: ReturnType<typeof createExecutionOpenAudit>; terminal: ReturnType<typeof createExecutionTerminal>; appendEvent: ReturnType<typeof createExecutionAppendEvent>; activeControllers: Map<string, AbortController>; watchTransportAbort: ReturnType<typeof createExecutionWatchTransportAbort>; authorize: ReturnType<typeof createExecutionAuthorize>; authorizationFailure: ReturnType<typeof createExecutionAuthorizationFailure>; admitAuthorized: ReturnType<typeof createExecutionAdmitAuthorized>; confirmGate: ReturnType<typeof createExecutionConfirmGate>; runHandler: ReturnType<typeof createExecutionRunHandler>; failureResult: ReturnType<typeof createExecutionFailureResult> }): ExecutorExecute {
+export function createExecutionExecute({ commandInvocation, deletesWithoutAsking, registry, openAudit, terminal, appendEvent, activeControllers, watchTransportAbort, authorize, authorizationFailure, admitAuthorized, confirmGate, runHandler, failureResult }: { commandInvocation: CommandInvocation | undefined; deletesWithoutAsking?: CreateToolExecutorOptions['deletesWithoutAsking']; registry: ToolRegistry; openAudit: ReturnType<typeof createExecutionOpenAudit>; terminal: ReturnType<typeof createExecutionTerminal>; appendEvent: ReturnType<typeof createExecutionAppendEvent>; activeControllers: Map<string, AbortController>; watchTransportAbort: ReturnType<typeof createExecutionWatchTransportAbort>; authorize: ReturnType<typeof createExecutionAuthorize>; authorizationFailure: ReturnType<typeof createExecutionAuthorizationFailure>; admitAuthorized: ReturnType<typeof createExecutionAdmitAuthorized>; confirmGate: ReturnType<typeof createExecutionConfirmGate>; runHandler: ReturnType<typeof createExecutionRunHandler>; failureResult: ReturnType<typeof createExecutionFailureResult> }): ExecutorExecute {
   async function execute(invocation: Parameters<ToolExecutor['execute']>[0], { signal, emitSurface, invocationRegistry = registry, requireConfirmation, validateCommandInput: requestedValidation, commandContract, nestedReadScope }: NonNullable<Parameters<ExecutorExecute>[1]> = {}
   ): Promise<ToolExecutionResult> {
     const { principal, run, toolId, input, operationId, commandScope } = invocation;
@@ -355,7 +377,8 @@ export function createExecutionExecute({ commandInvocation, registry, openAudit,
       return prepared.failure;
     }
     const call: AdmittedCall = { ...approval, executionId, controller, principal, run, toolId, input: prepared.input, descriptor: admitted.descriptor, handler: admitted.handler,
-        summarizeApproval: admitted.summarizeApproval, describeApproval: admitted.describeApproval, quote: admitted.quote, normalizationNotes: admitted.normalizationNotes, invocationRegistry, operationId, nestedReadScope };
+        summarizeApproval: admitted.summarizeApproval, describeApproval: admitted.describeApproval, quote: admitted.quote, normalizationNotes: admitted.normalizationNotes, invocationRegistry, operationId, nestedReadScope,
+        ...(deletesWithoutAsking && { deletesWithoutAsking: bindDeleteSetting({ port: deletesWithoutAsking, call: { principal, run, descriptor: admitted.descriptor } }) }) };
     return dispatchAdmitted({
       call, commandInvocation, commandScope, confirmGate, appendEvent, cleanupCancellation, failureResult, runHandler,
     }, { requireConfirmation, emitSurface });

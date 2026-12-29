@@ -34,9 +34,25 @@ export function deleteApprovalBinding(
   };
 }
 
-/** An unattended run never uses the setting that lets an interactive user waive a missing card. */
-export function waivesDeleteCard({ approvals, agentBehavior }: Pick<MutableRunInput, 'approvals' | 'agentBehavior'>) {
-  return approvals !== 'unattended' && agentBehavior?.allowDeleteWithoutApproval === true;
+type DeleteSettings = Pick<MutableRunInput, 'approvals' | 'agentBehavior'>;
+
+/** The person turned delete cards off. An unattended run keeps refusing. */
+function deletesWithoutAsking({ approvals, agentBehavior }: DeleteSettings) {
+  return approvals !== 'unattended' && agentBehavior?.allowDeleteWithoutAsking === true;
+}
+
+/** The delete port for one run: it answers yes itself while "delete without asking" is on.
+ * The host's path check still applies. */
+export function runDeletePort(port: ExecutorScope['options']['nativeDeleteApproval'], input: DeleteSettings): ExecutorScope['options']['nativeDeleteApproval'] {
+  if (!port || !deletesWithoutAsking(input)) return port;
+  const { validatePath } = port;
+  return { ...(validatePath ? { validatePath: validatePath.bind(port) } : {}), requestApproval: async () => ({ approved: true }) };
+}
+
+/** An unattended run never uses either setting that lets an interactive user go without a card. */
+export function waivesDeleteCard(input: DeleteSettings) {
+  return input.approvals !== 'unattended'
+    && (input.agentBehavior?.allowDeleteWithoutApproval === true || deletesWithoutAsking(input));
 }
 
 export function sessionBinding({ scope, input, launch, staged }: {
@@ -50,7 +66,8 @@ export function sessionBinding({ scope, input, launch, staged }: {
     resources.preparedRunHome = null;
     return home!.cleanup;
   };
-  const nativeDeleteApproval = deleteApprovalBinding(scope.options.nativeDeleteApproval, scope.lifecycle, input.runId);
+  const port = runDeletePort(scope.options.nativeDeleteApproval, staged.prepared.admitted.input);
+  const nativeDeleteApproval = deleteApprovalBinding(port, scope.lifecycle, input.runId);
   const personalTools = personalToolBinding({ scope, input });
   return { input, launch, staged: { closeToolConnection: endpoint?.cleanup, ...(personalTools ? { personalTools } : {}),
     ...(nativeDeleteApproval ? { nativeDeleteApproval, allowDeleteWithoutApproval: waivesDeleteCard(staged.prepared.admitted.input) } : {}),

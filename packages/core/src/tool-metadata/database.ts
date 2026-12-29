@@ -28,7 +28,8 @@ export const toolMetadata = {
         "Can you start the database upgrade?",
       ],
     },
-    approval: { class: 'delete', confirmation: 'plan' },
+    // Applying a migration is more than a delete.
+    approval: { class: 'delete', confirmation: 'plan', asksAlways: true },
   },
   "database_get_health": {
     search: {

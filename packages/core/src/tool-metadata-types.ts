@@ -17,6 +17,8 @@ export interface ToolApprovalMetadata {
    */
   readonly confirmation: 'direct' | 'policy' | 'plan';
   readonly input?: 'human-form';
+  /** A `'delete'` class action that is more than a delete, so "delete without asking" leaves it asking. */
+  readonly asksAlways?: true;
   /** Host-owned input classification rule, separate from the declared side effects. */
   readonly rule?: string;
 }

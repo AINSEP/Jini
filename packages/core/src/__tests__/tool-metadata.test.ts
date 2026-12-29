@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildDomainRegistrations, projectToolMetadata, toolMetadataFor, withToolMetadata, type ToolRegistration, type AgentToolDefinition, type ToolApprovalMetadata } from '../index.js';
+import { buildDomainRegistrations, isDeleteApproval, projectToolMetadata, toolMetadataFor, withToolMetadata, type ToolRegistration, type AgentToolDefinition, type ToolApprovalMetadata } from '../index.js';
 
 /** Phase 16: registration declarations generate projections without weakening independent risk. */
 describe('domain tool metadata', () => {
@@ -82,5 +82,18 @@ describe('domain tool metadata', () => {
     expect(buildDomainRegistrations({ ...spec, catalog: new Map([[entry.name, { ...entry, metadata: catalogMetadata }]]) })[0]!.descriptor.metadata).toBe(catalogMetadata);
     const { metadata: _hostMetadata, ...withoutMetadata } = spec;
     expect(buildDomainRegistrations(withoutMetadata)[0]!.descriptor.metadata).toBeUndefined();
+  });
+});
+
+describe('delete approvals', () => {
+  it.each([
+    [{ class: 'delete', confirmation: 'direct' }, true],
+    [{ class: 'trash', confirmation: 'plan' }, true],
+    [{ class: 'delete', confirmation: 'plan', asksAlways: true }, false],
+    [{ class: 'edit', confirmation: 'direct' }, false],
+    [{ class: 'replace-secret', confirmation: 'policy' }, false],
+    [undefined, false],
+  ] as const)('%j may be answered by the delete setting: %s', (approval, expected) => {
+    expect(isDeleteApproval({ approval })).toBe(expected);
   });
 });

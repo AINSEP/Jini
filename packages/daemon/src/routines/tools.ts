@@ -312,13 +312,14 @@ function readTarget(input: Input): { id: string; revision: number } | null {
 async function allowWrite({ tools, ctx, options, actor, target, card }: {
   tools: Tools; ctx: ToolExecutionContext; options: ToolExecutionOptions; actor: RoutineActor;
   target: { id: string; revision: number };
-  card: { enabled: boolean; toolId: string; title: RoutineCopyKey; flag: Flag; danger?: boolean };
+  card: { enabled: boolean; toolId: string; title: RoutineCopyKey; flag: Flag; danger?: boolean; deletes?: true };
 }): Promise<{ actor: RoutineActor } | Record<string, unknown>> {
   const { host, requireHumanConfirm, surfaces, guard } = tools;
   if (!card.enabled) return { actor };
   const shown = await readShownRow({ host, actor, ...target });
   if ("error" in shown) return { [card.flag]: false, ...shown };
-  const spec = { toolId: card.toolId, ...cardFields({ copy: host.copy, title: card.title, row: shown.row, danger: card.danger ?? false }) };
+  const spec = { toolId: card.toolId, ...cardFields({ copy: host.copy, title: card.title, row: shown.row, danger: card.danger ?? false }),
+    ...(card.deletes && { deletes: true as const }) };
   const answer = await requireHumanConfirm({ ctx, surfaces, spec }, options).catch(noChannelAnswer);
   return settle({ host, guard }, { ctx, answer, flag: card.flag });
 }
@@ -347,7 +348,7 @@ async function deleteHandler(tools: Tools, { ctx, options }: Call) {
   const target = readTarget(ctx.input as Input);
   if (!target) return { deleted: false, error: say(host, "Pass the routine id and the revision from routine_list.") };
   const allowed = await allowWrite({ tools, ctx, options, actor: checked.actor, target, card: {
-    enabled: host.confirm?.delete !== false, toolId: ROUTINE_DELETE_TOOL_ID, title: "Delete routine", flag: "deleted", danger: true,
+    enabled: host.confirm?.delete !== false, toolId: ROUTINE_DELETE_TOOL_ID, title: "Delete routine", flag: "deleted", danger: true, deletes: true,
   } });
   if (!proceed(allowed)) return allowed;
   try {

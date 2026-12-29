@@ -33,6 +33,6 @@ export function describeDeleteRequestApproval({ label, host, path, toolId, irrev
     description: irreversibleDescription,
     details: [{ label: "Credential", value: label }, { label: "Host", value: host }, { label: "Method", value: "DELETE" }, { label: "Path", value: path }],
     warning: "This is irreversible if the provider actually deletes something. Double-check the path above before confirming.",
-    danger: true, confirmLabel: "Send DELETE",
+    danger: true, deletes: true, confirmLabel: "Send DELETE",
   };
 }

@@ -31,6 +31,13 @@ function answeredBySchedule({ ctx, spec }: { ctx: ToolExecutionContext; spec: Hu
   return approvedWithSchedule({ run: ctx.run, executionId: ctx.executionId, toolId: spec.toolId, input: ctx.input });
 }
 
+/** The person's "delete without asking" setting answers delete cards only. A card that must be
+ * answered by the person, changes access, or offers a choice is still shown. */
+async function answeredByDeleteSetting({ ctx, spec }: { ctx: ToolExecutionContext; spec: HumanConfirmSpec }): Promise<boolean> {
+  if (spec.humanOnly || ctx.signal.aborted || spec.access || spec.alternatives?.length) return false;
+  return await ctx.deletesWithoutAsking?.(spec.deletes ? { cardDeletes: true } : {}) ?? false;
+}
+
 /** Carries the chosen alternative only when the card really offered it. O(alternatives). */
 function confirmedOutcome({ answer, spec }: { answer: Extract<SurfaceMessage, { status: "received" }>; spec: HumanConfirmSpec }): HumanConfirmOutcome {
   // The exchange marks agent responses explicitly and uses the signed-in person as its default.
@@ -59,6 +66,7 @@ export async function requireHumanConfirm(
   await requireDeleteGrant({ surfaces, toolId: spec.toolId, principalId: ctx.principal.id });
   await requireAccessApprover({ surfaces, principalId: ctx.principal.id, toolId: spec.toolId, access: spec.access });
   const scheduled = answeredBySchedule({ ctx, spec });
+  if (!scheduled && await answeredByDeleteSetting({ ctx, spec })) return { confirmed: true };
   recordConfirmationPolicy({ ctx, toolId: spec.toolId, scheduled });
   if (scheduled) return { confirmed: true };
   if (!emitSurface) {

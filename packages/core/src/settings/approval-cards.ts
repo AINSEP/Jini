@@ -1,5 +1,6 @@
 import { APPROVAL_CARD_SWITCHES, DEFAULT_APPROVAL_CARDS, type ApprovalCardsSettings } from "../tool-call-approval.js";
 export { APPROVAL_CARD_SWITCHES, DEFAULT_APPROVAL_CARDS, type ApprovalCardCategory, type ApprovalCardsSettings } from "../tool-call-approval.js";
+import { AGENT_BEHAVIOR_NAMESPACE } from "./agent-behavior.js";
 import type { SettingsRepoPort } from "./ports.js";
 import { getEffective } from "./settings.js";
 import type { SettingScopeContext } from "./types.js";
@@ -18,5 +19,8 @@ export async function readApprovalCardsSettings({ repo, scopeContext }: {
     const setting = await getEffective({ deps: { repo }, namespace: APPROVAL_CARDS_NAMESPACE, key, scopeContext });
     return [key, typeof setting?.value === "boolean" ? setting.value : defaultValue] as const;
   }));
-  return Object.fromEntries(entries) as ApprovalCardsSettings;
+  const cards = Object.fromEntries(entries) as ApprovalCardsSettings;
+  // "Delete without asking" also covers every card these settings govern.
+  const unasked = await getEffective({ deps: { repo }, namespace: AGENT_BEHAVIOR_NAMESPACE, key: "allowDeleteWithoutAsking", scopeContext });
+  return unasked?.value === true ? { ...cards, deletion: false } : cards;
 }
