@@ -57,7 +57,7 @@ export function commandInputPath(path: Path): string {
 }
 
 /** What each schema keyword requires, worded around the schema's own limit. */
-const RULES: ReadonlyMap<string, (limit: string) => string> = new Map([
+const RULES: ReadonlyMap<string, (limit: string) => string> = new Map<string, (limit: string) => string>([
   ['minimum', limit => `must be at least ${limit}`], ['maximum', limit => `must be at most ${limit}`],
   ['exclusiveMinimum', limit => `must be greater than ${limit}`], ['exclusiveMaximum', limit => `must be less than ${limit}`],
   ['multipleOf', limit => `must be a multiple of ${limit}`],

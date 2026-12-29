@@ -87,7 +87,7 @@ jobs:
         run: |
           status=0
           pnpm -r --no-bail --if-present run typecheck || status=$?
-          pnpm exec tsc -p scripts/tsconfig.json --noEmit || status=$?
+          pnpm exec tsrs -p scripts/tsconfig.json --noEmit || status=$?
           exit "$status"
 
       - name: script tests (Vitest)
