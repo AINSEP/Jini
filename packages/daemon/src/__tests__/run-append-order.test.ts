@@ -26,7 +26,7 @@ async function delayedWrite(committed: boolean) {
   const { run: { id: runId } } = await lifecycle.start({ contextRef: 'stream' });
   const writing = lifecycle.emit({ runId, input: { event: 'agent', data: { type: 'text_delta', delta: 'a' } } });
   await entered.ready;
-  return { lifecycle, runId, writing, release: resume.release, log };
+  return { lifecycle, runId, writing, release: resume.release, log, eventLog };
 }
 
 it('commits an accepted event before end even without media preparation', async () => {
@@ -37,4 +37,33 @@ it('commits an accepted event before end even without media preparation', async 
   await Promise.all([writing, finishing]);
   const replay = await log.replay({ runId, afterCursor: null });
   expect(replay.kind === 'ok' && replay.entries.map(entry => entry.event)).toEqual(['start', 'agent', 'end']);
+});
+
+it('delivers a replayed write only once when its acknowledgement arrives after subscription', async () => {
+  const { lifecycle, runId, writing, release } = await delayedWrite(true);
+  const events: string[] = [];
+  await lifecycle.stream({ runId, onEvent: event => events.push(event.kind) });
+  expect(events).toEqual(['start', 'agent']);
+  release();
+  await writing;
+  await lifecycle.emit({ runId, input: { event: 'agent', data: { type: 'text_delta', delta: 'b' } } });
+  await lifecycle.finish({ runId, status: 'succeeded', code: 0, signal: null, resumable: false });
+  expect(events).toEqual(['start', 'agent', 'agent', 'end']);
+});
+
+it('honors a reconnect cursor while its notification is buffered during replay', async () => {
+  const { lifecycle, runId, writing, release, log, eventLog } = await delayedWrite(true);
+  const snapshot = await log.replay({ runId, afterCursor: null });
+  if (snapshot.kind !== 'ok') throw new Error('Missing replay');
+  const afterCursor = snapshot.entries.at(-1)!.id;
+  const events: string[] = [];
+  eventLog.replay = async input => {
+    const replay = await log.replay(input);
+    release();
+    await writing;
+    return replay;
+  };
+  const subscription = lifecycle.stream({ runId, onEvent: event => events.push(event.kind) }, { afterCursor });
+  await Promise.all([subscription, writing]);
+  expect(events).toEqual([]);
 });

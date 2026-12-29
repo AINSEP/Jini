@@ -237,11 +237,19 @@ export function createRunStreamMethod({ runs, eventLog }: { runs: Map<string, Ru
     // Subscribe before awaiting the durable replay. Any event appended while the replay query is
     // in flight is buffered, then delivered after the replay entries, so a reconnect cannot lose
     // the narrow replay→subscribe interval or observe the live event ahead of older history.
+    // Serialized appends leave at most one committed write awaiting notification. Its cursor
+    // can already be the replay tail (or the reconnect cursor when replay is empty).
+    let lastCursor = options.afterCursor;
+    const deliver = (event: RunProtocolEvent) => {
+      lastCursor = event.opaqueCursor;
+      onEvent(event);
+    };
     let replaying = true;
     const bufferedLiveEvents: RunProtocolEvent[] = [];
     const subscriber = (event: RunProtocolEvent) => {
+      if (event.opaqueCursor === lastCursor) return;
       if (replaying) bufferedLiveEvents.push(event);
-      else onEvent(event);
+      else deliver(event);
     };
     record.subscribers.add(subscriber);
     try {
@@ -250,8 +258,9 @@ export function createRunStreamMethod({ runs, eventLog }: { runs: Map<string, Ru
         record.subscribers.delete(subscriber);
         return replay;
       }
-      const deliveredEventIds = deliverReplayedEvents({ runId: runId, entries: replay.entries, onEvent: onEvent });
-      deliverUndeliveredEvents({ events: bufferedLiveEvents, deliveredEventIds: deliveredEventIds, onEvent: onEvent });
+      const deliveredEventIds = deliverReplayedEvents({ runId: runId, entries: replay.entries, onEvent: deliver });
+      deliverUndeliveredEvents({ events: bufferedLiveEvents, deliveredEventIds, onEvent: deliver });
+      bufferedLiveEvents.length = 0;
       replaying = false;
 
       const terminal = isTerminalRunState({ state: record.status.state });
