@@ -63,11 +63,7 @@ function protectId({ tags, secrets }: { tags: SqliteTraceTags; secrets: readonly
     if (isTracePseudonym(value)) throw new InvalidTraceIdentifierError(field);
     if (CONVERSATION_FIELDS.has(field)) return alias(value);
     // Exact secrets must also match inside composite identifiers such as turn IDs.
-    const exactMatch = hidden.some(secret => secret.length > 0 && value.includes(secret));
-    // Canonical incident references can look like card numbers. Keep these references searchable
-    // and joinable across the error report, the trace event, and the tool's response.
-    const incident = field === 'errorId' && isIncidentId(value);
-    if (exactMatch || (!incident && mask({ text: value, secrets: hidden }) !== value)) {
+    if (hidden.some(secret => secret.length > 0 && value.includes(secret)) || mask({ text: value, secrets: hidden }) !== value) {
       return pseudonym(value);
     }
     return value;

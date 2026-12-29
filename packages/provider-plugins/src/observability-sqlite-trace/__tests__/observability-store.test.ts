@@ -591,7 +591,7 @@ it('splits different messages in one operation even when past reports already sh
 
 it.each([false, true])('keeps one named tool incident when the trace arrives first: %s', async traceFirst => {
   const { store, reader } = open();
-  const id = 'ERR-1111-2222-3333-4444';
+  const id = 'ERR-111A-222B-333C-444D';
   const reason = 'Disk full';
   const stack = `Error: ${reason}\n    at write (https://example.test/writer.js:1:2)`;
   const recordIncident = () => store.recordError({
@@ -614,6 +614,24 @@ it.each([false, true])('keeps one named tool incident when the trace arrives fir
   expect(groups).toMatchObject([{ message: 'save_file: Disk full', count: 1 }]);
   expect((await reader.readErrorOccurrences({ since: 0, groupId: groups[0]!.groupId })).rows)
     .toMatchObject([{ errorId: id, message: reason, stack }]);
+});
+
+it('groups repeated tool failures by reason without dropping incident references from the occurrences', async () => {
+  const { store, reader } = open();
+  const save = (id: string, tool: string, at: number) => store.recordError({
+    errorId: id, operation: 'tool.call', message: `Error ${id}: Disk full`,
+    occurredAt: at, attributes: { 'tool.id': tool },
+  });
+  save('ERR-111A-222B-333C-444D', 'save_file', 100);
+  save('ERR-555A-666B-777C-888D', 'save_file', 200);
+  save('ERR-111F-222E-333D-444C', 'copy_file', 300);
+  const groups = (await reader.readErrorGroups({ since: 0 })).rows;
+  expect(groups).toMatchObject([
+    { message: 'copy_file: Disk full', count: 1 }, { message: 'save_file: Disk full', count: 2 },
+  ]);
+  expect((await reader.readErrorOccurrences({ since: 0, groupId: groups[1]!.groupId })).rows).toMatchObject([
+    { message: 'Error ERR-555A-666B-777C-888D: Disk full' }, { message: 'Error ERR-111A-222B-333C-444D: Disk full' },
+  ]);
 });
 
 function release(commit: string) {

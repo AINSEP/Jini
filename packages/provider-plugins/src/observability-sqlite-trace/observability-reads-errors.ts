@@ -103,7 +103,13 @@ const TOOL_NAME = `CASE WHEN e.operation IN ('tool.call', 'tool.failure') AND js
 
 /** A JSON tuple can distinguish null and empty values without a delimiter in the message. */
 function messageKey(context: ReadContext): string {
-  return `json_array(${errorMessageSql(context.query, 'e')}, ${TOOL_NAME})`;
+  const message = errorMessageSql(context.query, 'e');
+  const receipt = "('Error ' || e.error_id || ': ')";
+  // The report retains the receipt in the original diagnostic. It is not part of the reason two
+  // occurrences share, and the group title already opens the occurrences with their own IDs.
+  const reason = `CASE WHEN e.operation = 'tool.call' AND instr(${message}, ${receipt}) = 1
+    THEN substr(${message}, length(${receipt}) + 1) ELSE ${message} END`;
+  return `json_array(${reason}, ${TOOL_NAME})`;
 }
 
 function messageGroupId(family: string, key: string): string {
