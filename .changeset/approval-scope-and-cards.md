@@ -6,4 +6,4 @@
 "@jini-ai/user-management": patch
 ---
 
-Preserve saved tool grants and scope a pending confirmation to its tool. Ask before sending subscription confirmations, managing member access, and deleting shared exports.
+Preserve saved tool grants. Ask before sending subscription confirmations, managing member access, and deleting shared exports.
