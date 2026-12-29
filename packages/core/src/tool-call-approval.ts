@@ -78,7 +78,7 @@ const NON_FINANCIAL_TARGETS: Readonly<Record<string, ReadonlySet<string>>> = {
 const MONEY_TARGETS = words("money funds cash");
 /** Verbs that pay only when money follows them: `wire_component` and `send_message` cost nothing. */
 const MONEY_VERBS = words("send wire");
-const SEND = words("tweet retweet send deliver reply forward broadcast invite share submit");
+const SEND = words("tweet retweet send resend deliver reply forward broadcast invite share submit");
 const OUTBOUND_VERBS_OR_OBJECTS = words("comment message email dm");
 const OUTBOUND_OBJECT_QUALIFIERS = words("address addresses field template templates preview body subject text id history status settings log");
 /** `order` is a verb only when it leads the name or follows one of these (`get_order`, `update_order`). */

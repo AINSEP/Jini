@@ -16,7 +16,7 @@ import { createRunLifecycle } from '../../run-lifecycle.js';
 import { createAgentExecutor } from '../../index.js';
 import { prepareSystemPromptOverlayFileIfNeeded } from '../launch-configuration.js';
 import { fixtureLaunchModel, fixtureModelDiscovery } from './model-discovery-fixture.js';
-import { runtimeFixture, agentRuntimeFixture } from './runtime-fixture.js';
+import { fixturePersonalApproval, runtimeFixture, agentRuntimeFixture } from './runtime-fixture.js';
 
 /**
  * @file The launch composition's own defaults and its staged-file cleanup, through the real
@@ -102,9 +102,9 @@ it.each([false, true])('applies OpenCode housekeeping on the child launch (isola
   const select = vi.fn(fixtureLaunchModel);
   const executor = createAgentExecutor({
     lifecycle, hostEnv: {}, runtime: runtimeFixture({ spawn: recordingSpawn(child, calls) }),
-    agentRuntime: agentRuntimeFixture({ getAgentDef: () => def, ensureAgentCapabilities: async () => {},
+    agentRuntime: agentRuntimeFixture({ oneShotPersonalTools: true, getAgentDef: () => def, ensureAgentCapabilities: async () => {},
       resolveAgentLaunch: fixedLaunch, resolveModelForLaunch: select }),
-  }, { cliIsolation: isolated ? 'app' : 'inherit-user', mcpJsonInjection: { command: 'jini-mcp', daemonUrl: 'http://daemon.invalid', credential: () => 'scoped-token' } });
+  }, { personalToolApproval: fixturePersonalApproval, cliIsolation: isolated ? 'app' : 'inherit-user', mcpJsonInjection: { command: 'jini-mcp', daemonUrl: 'http://daemon.invalid', credential: () => 'scoped-token' } });
   const { run } = await lifecycle.start({ contextRef: 'opencode-housekeeping' });
   const providers = { admitted: { name: 'Admitted provider' } };
   await executor.run({ runId: run.id, agentId: def.id, prompt: 'hi', cwd: scratch }, {

@@ -31,6 +31,7 @@ export function parseExternalMcpJsonArray({ raw }: { raw: unknown }, { strict = 
   if (raw === null) return [];
   try {
     const parsed: unknown = typeof raw === "string" ? JSON.parse(raw) : raw;
+    // Match only the old writer's values, so malformed rows never gain access.
     if (strict && (!Array.isArray(parsed) || !parsed.every(v => typeof v === "string"))) throw new Error("malformed");
     return Array.isArray(parsed) ? parsed.filter((v): v is string => typeof v === "string") : [];
   } catch {

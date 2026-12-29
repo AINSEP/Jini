@@ -188,7 +188,20 @@ const mandatory = new Set([
   ...Object.keys(protectedNative),
   'mail.send_draft', 'mail.delete_draft', 'members_request_magic_link', 'newsletter_send_test', 'newsletter_resend_confirmation',
 ]);
-const ordinary = new Set(['mail.attach_file', 'mail.create_draft', 'mail.update_draft', 'cancel_run', 'chat.cancel_run', 'scheduler_cancel']);
+const ordinary = new Set([
+  'mail.attach_file', 'mail.create_draft', 'mail.update_draft', 'cancel_run', 'chat.cancel_run', 'scheduler_cancel',
+  'notes_save', 'notes_restore', 'memory_update_preferences', 'calendar_set_source_visibility',
+  'sheets_create', 'sheets_copy', 'sheets_copy_tab', 'sheets_values_append', 'sheets_basic_filter', 'sheets_format',
+  'doc_create', 'doc_open', 'doc_rename', 'doc_duplicate', 'doc_undo', 'doc_insert', 'doc_replace_section',
+  'doc_rewrite_selection', 'doc_replace_text', 'doc_format', 'doc_page', 'doc_insert_element', 'doc_edit_table',
+  'doc_move_section', 'doc_save', 'doc_export', 'doc_import_files', 'note_update', 'note_append', 'note_create',
+  'note_rename', 'stickies_create', 'stickies_update', 'stickies_move', 'stickies_pin', 'stickies_unpin',
+  'stickies_to_todo', 'office_export', 'files_view', 'sheet_create', 'sheet_open', 'sheet_rename', 'sheet_duplicate',
+  'sheet_undo', 'sheet_set_range', 'sheet_add_rows', 'sheet_add_sheet', 'sheet_add_chart', 'sheet_update_chart',
+  'sheet_copy_range', 'sheet_fill', 'sheet_format', 'sheet_manage_sheet', 'sheet_recalc', 'sheet_insert_rows',
+  'sheet_insert_columns', 'sheet_sort_range', 'sheet_replace', 'sheet_add_rule', 'sheet_annotate', 'sheet_add_image',
+  'sheet_redo', 'scheduler_pause',
+]);
 
 function declaredMetadata(): Map<string, string> {
   const modules = import.meta.glob<{ toolMetadata?: ToolMetadataById }>('../../packages/core/src/tool-metadata/*.ts', { eager: true });
@@ -240,10 +253,12 @@ it('lists package tool declarations, probes approval ingress and reports missing
     });
   }
   const mismatches = rows.flatMap(row => {
-    const existingOrdinary = row.requiredByReviewedCase === 'direct' && (row.mailboxGuard === 'required' || row.nativeCalls.some(call => call.card === 'card'));
     const pluginRead = row.declaration.endsWith('jini-agent-tools.json')
       && manifest.tools.some(tool => tool.file === row.declaration && tool.id === row.tool && tool.effect === 'read');
-    return existingOrdinary || pluginRead ? [{ tool: row.tool, package: row.package, observation: 'Existing approval on ordinary action' }] : [];
+    const reviewedOrdinary = row.requiredByReviewedCase === 'direct' || pluginRead;
+    const present = row.nativeCalls.some(call => call.card === 'card');
+    const mode = present ? 'native card' : row.mailboxGuard === 'required' ? 'mailbox approval requirement' : undefined;
+    return reviewedOrdinary && mode ? [{ tool: row.tool, package: row.package, mode }] : [];
   });
   const pluginRoot = join(REPO_ROOT, 'packages/agent-plugins');
   const hostedCatalogs = readdirSync(pluginRoot).filter(name => existsSync(join(pluginRoot, name, 'mcp.json'))).sort();

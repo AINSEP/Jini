@@ -67,7 +67,7 @@ export function createExecutionAdmitAuthorized({ terminal, appendEvent, approval
     }
     const { normalizationNotes } = resolved;
     appendEvent(executionId, 'authorized', formatNormalizationNotes(normalizationNotes));
-    // Check after authorization awaits: an approval for this tool may have opened while its policy was pending.
+    // Check after authorization awaits: an approval may have opened while this policy was pending.
     const refusal = approvalRefusal({ executionId, run, descriptor: resolved.descriptor });
     if (refusal) return { refusal };
     return { allowed: resolved };

@@ -1,5 +1,6 @@
 /** A host that passes no approval port can show no delete card. With full CLI access and the
- * person's own MCP servers on, a delete waiver alone cannot authorize other protected actions. */
+ * person's own MCP servers on, such a run is refused unless the user waived the card. That
+ * waiver applies to the native delete check. The separate personal tool check still applies. */
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import type { ChildProcess, spawn as nodeSpawn } from 'node:child_process';
