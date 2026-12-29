@@ -1,6 +1,7 @@
 import type { ChildProcess } from 'node:child_process';
 import { StringDecoder } from 'node:string_decoder';
 import { randomUUID } from 'node:crypto';
+import { createOpenCodeDeleteHook } from '../defs/opencode/delete-hook.js';
 import type { LiveBinding, RuntimeLiveSession, RuntimeLiveSessionPorts } from '@jini-ai/core/contracts/agents/live-chat-session';
 
 const INTERRUPT_GRACE_MS = 5_000;
@@ -22,6 +23,10 @@ export function createPiLiveSession(ports: Ports): Session {
 
 export function createAcpLiveSession(ports: Ports): Session {
   return new LiveProcessSession(ports, 'acp-json-rpc');
+}
+
+export function createOpenCodeAcpLiveSession(ports: Ports): Session {
+  return new LiveProcessSession(ports, 'acp-json-rpc', true);
 }
 
 export function createStdioLiveSession(ports: Ports): Session {
@@ -46,7 +51,16 @@ class LiveProcessSession implements Session {
   private detachStream: (() => void) | undefined;
   private waiters: Array<() => void> = [];
 
-  constructor(private readonly ports: Ports, private readonly format: Rpc['format'] | 'stream-json') {}
+  private deleteHook: ReturnType<typeof createOpenCodeDeleteHook> | undefined;
+
+  constructor(private readonly ports: Ports, private readonly format: Rpc['format'] | 'stream-json',
+    private readonly openCode = false) {}
+
+  async prepareEnvironment({ env, staged }: Parameters<NonNullable<Session['prepareEnvironment']>>[0]) {
+    if (!this.openCode || !staged.nativeDeleteApproval) return;
+    this.deleteHook = createOpenCodeDeleteHook();
+    return this.deleteHook.prepare(env);
+  }
   get chat() { return this.ports.chat; }
   active() { return this.pending || this.settling !== undefined; }
   idle() { return !this.closing && !this.active(); }
@@ -78,19 +92,23 @@ class LiveProcessSession implements Session {
     child.once('close', this.closed);
   }
 
-  async bind({ input }: LiveBinding) {
+  async bind(binding: LiveBinding) {
+    const { input } = binding;
     // A process may close while the registry is awaiting spawn confirmation.
     if (this.closing) return undefined;
     this.cancelIdle?.();
     this.pending = true;
     this.runId = input.runId;
     this.ports.live.pool.touch(this);
+    this.deleteHook?.begin(binding);
     const turn = this.format === 'stream-json' ? this.streamTurn() : this.rpcTurn(this.format);
     return { child: this.child, turn };
   }
 
   private rpcTurn(format: Rpc['format']): Turn {
+    const { deleteHook } = this;
     const rpc: Rpc = {
+      ...(deleteHook ? { onPromptReady: () => this.verifyDeleteHook(deleteHook) } : {}),
       format,
       acpState: this.acpState,
       onExit: listener => { this.onExit = listener; },
@@ -102,9 +120,16 @@ class LiveProcessSession implements Session {
       stop: () => this.stop() };
   }
 
+  private verifyDeleteHook(hook: NonNullable<LiveProcessSession['deleteHook']>) {
+    if (!hook.isReady()) {
+      this.ports.warn({ message: 'OPENCODE_DELETE_HOOK_UNAVAILABLE: OpenCode did not load its native delete approval hook.' });
+    }
+  }
+
   private interrupt(interrupt: () => void) {
     // Release the chat if the agent ignores cancellation. A prompt must never overlap the cancelled turn.
     if (this.cancelInterrupt || this.closing) return;
+    this.deleteHook?.end();
     this.cancelInterrupt = this.ports.live.scheduler.schedule({
       delayMs: INTERRUPT_GRACE_MS, callback: () => { void this.stop(); },
     });
@@ -155,6 +180,7 @@ class LiveProcessSession implements Session {
   }
 
   private finish(settle: () => Promise<void>, sessionId?: string | null) {
+    this.deleteHook?.end();
     this.cancelInterrupt?.();
     this.cancelInterrupt = undefined;
     if (sessionId !== undefined) this.sessionId = sessionId;
@@ -174,6 +200,7 @@ class LiveProcessSession implements Session {
   private async dispose(exited: boolean) {
     this.cancelIdle?.();
     this.cancelInterrupt?.();
+    if (this.deleteHook) await this.deleteHook.close();
     const { child, runId } = this;
     // Shutdown can win while the registry is still reserving a slot.
     if (!child) return;

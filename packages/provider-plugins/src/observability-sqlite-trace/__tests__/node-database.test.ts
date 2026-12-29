@@ -137,6 +137,11 @@ it('builds the lookup index inline for a new file and off thread for an existing
     expect(buildIndex).not.toHaveBeenCalled();
     expect(db.query(lookup)).toEqual([expect.objectContaining({ detail: expect.stringContaining('USING INDEX spans_by_trace_id') })]);
 
+    for (const table of ['turns', 'tool_calls'] as const) {
+      const plan = db.query({ sql: `EXPLAIN QUERY PLAN SELECT * FROM ${table} WHERE trace_id = ?`, params: ['trace'] });
+      expect(plan).toEqual([expect.objectContaining({ detail: expect.stringContaining(`USING INDEX ${table}_by_trace_id`) })]);
+    }
+
     db.exec({ sql: 'DROP INDEX spans_by_trace_id' });
     db.run({ sql: `INSERT INTO spans (app, scenario, "commit", span_id, trace_id, kind, name, started_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, params: ['a', 's', 'c', 'span', 'trace', 'operation', 'sample', 1] });

@@ -33,4 +33,11 @@ without an occurrenceStart. Never substitute a series edit for a single exceptio
 
 The event source is read-only. See [source fields](references/event-source.md).
 
+Use `calendar_control_page` when the user asks to navigate the open calendar,
+choose a view, select an item or show or hide a source. Go to the item's date
+before selecting it when its date is outside the shown range. A successful
+command confirms that the page drew the change.
+
 To change what appears on the calendar, read the source names and visibility with `calendar_get_source_visibility`. Use `calendar_set_source_visibility` to show or hide one source when asked. A display preference leaves the events and source connection intact.
+
+For a category of items, read its ID and visibility with `calendar_get_kind_visibility`, then use `calendar_set_kind_visibility` if the user asks to show or hide it. A kind can include items from several sources, including the workspace calendar.

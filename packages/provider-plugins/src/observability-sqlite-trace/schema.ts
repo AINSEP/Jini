@@ -1,4 +1,4 @@
-import { ensureMachineLoadColumns } from './signal-tables.js';
+import { ensureSampleColumns } from './signal-tables.js';
 import { orFallback } from '@jini-ai/core/errors/idioms';
 import type { SqliteTraceDatabase } from './contract.js';
 import { ensureWithheldIndexes, ensureWithheldSchema } from './withheld-schema.js';
@@ -287,7 +287,7 @@ export async function migrate({ db, retentionAge }: { db: SqliteTraceDatabase; r
   await ensureErrorColumns(db);
   await ensureDiagnosticColumns(db);
   await ensureChildThreadColumn(db);
-  await ensureMachineLoadColumns(db);
+  await ensureSampleColumns(db);
   await ensureTestRunColumn(db);
   // Additive and idempotent for files already on v1 as well as fresh installs.
   // Also repairs the index on a v2 file created before the session lookup was added.
@@ -296,6 +296,9 @@ export async function migrate({ db, retentionAge }: { db: SqliteTraceDatabase; r
   for (const sql of RETENTION_INDEXES) await db.exec({ sql });
   // A drill-down has a trace id and no tags, which spans_by_trace cannot search.
   await ensureLookupIndex(db, 'spans_by_trace_id', 'spans', 'trace_id');
+  // The same drill-down projects AI turns and calls without knowing their tag partition.
+  await ensureLookupIndex(db, 'turns_by_trace_id', 'turns', 'trace_id');
+  await ensureLookupIndex(db, 'tool_calls_by_trace_id', 'tool_calls', 'trace_id');
   await ensureLookupIndex(db, 'runs_by_parent_trace', 'runs', 'app, scenario, "commit", parent_trace_id');
   // Evidence picks at most one error within the owner's time range, directly from the index.
   await ensureLookupIndex(db, 'errors_by_owned_trace', 'errors', 'app, scenario, "commit", trace_id, occurred_at');

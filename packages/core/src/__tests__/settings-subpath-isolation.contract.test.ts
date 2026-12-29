@@ -10,7 +10,7 @@ it("isolates neutral settings from the kernel root and retires the Express entry
   // keeps repository scripts outside this package's compiler root.
   const guardPath = fileURLToPath(new URL("../../../../scripts/check-subpath-isolation.ts", import.meta.url));
   const { auditSubpathIsolation } = await import(guardPath);
-  const audit = auditSubpathIsolation({ repoRoot }, {});
+  const audit = auditSubpathIsolation({ repoRoot }, { packageName: "@jini-ai/core" });
   const violations = audit.findings.filter(
     (finding: { package: string; kind: string }) => finding.package === "@jini-ai/core"
       && ["a", "b", "resolution"].includes(finding.kind),

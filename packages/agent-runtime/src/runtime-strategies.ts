@@ -1,4 +1,4 @@
-import { createAcpLiveSession, createPiLiveSession, createStdioLiveSession, reuseRpcLaunch } from './agent-protocol/live-process-session.js';
+import { createAcpLiveSession, createOpenCodeAcpLiveSession, createPiLiveSession, createStdioLiveSession, reuseRpcLaunch } from './agent-protocol/live-process-session.js';
 import { cliIsolationFor } from './cli-isolation.js';
 import { debuglog } from 'node:util';
 import { geminiToolCallReceipt } from './defs/gemini/tool-calls.js';
@@ -20,6 +20,7 @@ import { prepareClaudeHttpMcpConfig, prepareClaudePersonalMcpConfig, readClaudeP
 import { buildClaudeMcpDelivery, writeMcpJsonForRun } from './defs/claude/mcp-delivery.js';
 import { prepareClaudeSubagentStartSettings } from './defs/claude/subagent-start.js';
 import { AMR_OPENCODE_BIN_ENV } from './defs/amr/executable-env.js';
+import { createOpenCodeDeleteHook } from './defs/opencode/delete-hook.js';
 import { OPENCODE_CONFIG_ENV } from './defs/opencode/constants.js';
 import { openCodeToolCallReceipt } from './defs/opencode/tool-calls.js';
 import { MIMO_CONFIG_ENV } from './defs/mimo/constants.js';
@@ -217,7 +218,7 @@ function prepareStdioStreamLaunch({ argv, mcpPath }: Parameters<typeof warmClaud
 type LiveChatSlots = {
   liveChatLaunch: typeof warmClaudeLaunch;
   warmClaudeLaunch?: typeof warmClaudeLaunch;
-  liveChatWire: { accepts: typeof acceptsLiveChatWire; createSession: typeof createClaudeLiveSession; personalToolApproval?: 'supported'; nativeDeleteApproval?: 'supported' };
+  liveChatWire: { accepts: typeof acceptsLiveChatWire; createSession: typeof createClaudeLiveSession; personalToolApproval?: 'supported'; nativeDeleteApproval?: 'supported' | 'live-only' };
 };
 
 type LiveChatTransport = NonNullable<RuntimeAgentDef['liveChat']>['transport'];
@@ -237,6 +238,17 @@ const LIVE_CHAT_BY_TRANSPORT: ReadonlyMap<LiveChatTransport, LiveChatSlots> = ne
   }],
 ]);
 
+function supportsOpenCodeDeleteHook(id: string | undefined): boolean {
+  return id === 'opencode' || id === 'opencode-acp';
+}
+
+function acpLiveWire(def: StrategyDef, wire: LiveChatSlots['liveChatWire']): LiveChatSlots['liveChatWire'] {
+  if (supportsOpenCodeDeleteHook(def.id)) {
+    return { ...wire, createSession: createOpenCodeAcpLiveSession, nativeDeleteApproval: 'live-only' };
+  }
+  return wire;
+}
+
 function liveChatSlots({ def }: { def: StrategyDef }): Partial<LiveChatSlots> {
   // Definitions without a process transport keep the normal per-turn launch.
   if (!def.liveChat) return {};
@@ -245,7 +257,7 @@ function liveChatSlots({ def }: { def: StrategyDef }): Partial<LiveChatSlots> {
   // Some CLIs retain their existing one-shot protocol but launch a different mode for live turns.
   if (slots && acpArgs && def.liveChat.transport === 'acp') return {
     liveChatLaunch: ({ argv }) => reuseRpcLaunch({ argv: acpArgs(argv) }),
-    liveChatWire: { ...slots.liveChatWire, accepts: ({ format }) => format === (def.streamFormat ?? 'plain') },
+    liveChatWire: acpLiveWire(def, { ...slots.liveChatWire, accepts: ({ format }) => format === (def.streamFormat ?? 'plain') }),
   };
   const { streamInputFlag } = def.liveChat;
   // The one-shot form keeps its plain stdin behavior.
@@ -253,7 +265,7 @@ function liveChatSlots({ def }: { def: StrategyDef }): Partial<LiveChatSlots> {
     ...slots,
     liveChatLaunch: input => slots.liveChatLaunch({ ...input, argv: [...input.argv, streamInputFlag] }),
   };
-  return slots ?? {};
+  return slots && def.liveChat.transport === 'acp' ? { ...slots, liveChatWire: acpLiveWire(def, slots.liveChatWire) } : slots ?? {};
 }
 
 /** The claude-shaped staging slots a definition is bound to; each key is present only when bound. */
@@ -279,7 +291,9 @@ function idSlots({ def }: { def: Pick<RuntimeAgentDef, 'id'> }, _optional: Recor
   const mcpBridge = MCP_BRIDGE_BY_ID.get(def.id);
   const httpMcpEnv = HTTP_MCP_ENV_BY_ID.get(def.id);
   const personalApproval = PERSONAL_APPROVAL_BY_ID.get(def.id);
+  const nativeDeleteProcess = supportsOpenCodeDeleteHook(def.id) ? createOpenCodeDeleteHook : undefined;
   return { filesystem: FILESYSTEM_BY_ID.get(def.id) ?? SHARED_FILESYSTEM_SLOT, ...(mcpBridge ? { mcpBridge } : {}), ...(httpMcpEnv ? { httpMcpEnv } : {}),
+    ...(nativeDeleteProcess ? { nativeDeleteProcess } : {}),
     ...(personalApproval ? { personalApproval } : {}) };
 }
 
