@@ -56,7 +56,8 @@ async function nextCard(daemon: LocalNodeDaemon, runId: string, count = 1): Prom
       const { value, done } = await reader.read();
       if (done) throw new Error(`run ended with no card: ${text}`);
       text += new TextDecoder().decode(value);
-      const resources = text.split('\n').filter(line => line.startsWith('data:') && line.includes('ui://jini/approval/'));
+      // Complete lines only: a chunk can end mid-line, after the card's URI and before its tool name.
+      const resources = text.split('\n').slice(0, -1).filter(line => line.startsWith('data:') && line.includes('ui://jini/approval/'));
       if (resources.length < count) continue;
       const line = resources[count - 1]!;
       const exchangeId = /ui:\/\/jini\/approval\/([0-9a-f-]+)/.exec(line)![1]!;
