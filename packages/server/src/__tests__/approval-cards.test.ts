@@ -110,7 +110,7 @@ describe('preset approval cards', () => {
     await expect(decision).resolves.toMatchObject({ approved: false });
   });
 
-  it.each(['delete_message', 'pay_invoice', 'send_money', 'remove_role'])('shows a card for %s', async toolName => {
+  it.each(['delete_message', 'pay_invoice', 'send_money', 'remove_role', 'send_email', 'send_message', 'post_social_message', 'grant_access'])('shows a card for %s', async toolName => {
     const { daemon, runId, call } = await openRun();
     const decision = call(toolName);
     const card = await nextCard(daemon, runId);
@@ -119,7 +119,7 @@ describe('preset approval cards', () => {
     await expect(decision).resolves.toEqual({ approved: true });
   });
 
-  it.each(['send_message', 'publish_post', 'grant_access', 'update_record', 'read_inbox'])('adds no card for %s', async toolName => {
+  it.each(['update_record', 'read_inbox', 'get_price_quote', 'hide_comment', 'label_message', 'publish_post'])('adds no card for %s', async toolName => {
     const { call } = await openRun();
     await expect(call(toolName)).resolves.toEqual({ approved: true });
   });
@@ -129,6 +129,17 @@ describe('preset approval cards', () => {
     await expect(remove()).resolves.toEqual({ approved: true });
     await expect(call('delete_message')).resolves.toEqual({ approved: true });
     await expect(call('pay_invoice')).resolves.toEqual({ approved: true });
+  });
+
+  it('follows outbound and access settings while keeping deletion cards for access removal', async () => {
+    const { daemon, runId, call } = await openRun(() => ({ ...DEFAULT_APPROVAL_CARDS, outbound: false, access: false }));
+    await expect(call('send_message')).resolves.toEqual({ approved: true });
+    await expect(call('grant_access')).resolves.toEqual({ approved: true });
+    const deletion = call('remove_role');
+    const card = await nextCard(daemon, runId);
+    expect(card.toolName).toBe('mcp__mail__remove_role');
+    expect((await answer(daemon, card, { session: 'owner', decision: 'cancel' })).status).toBe(202);
+    await expect(deletion).resolves.toMatchObject({ approved: false });
   });
 
   it('applies the default settings when the host reads none', async () => {
