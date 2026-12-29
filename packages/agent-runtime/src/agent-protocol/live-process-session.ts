@@ -199,9 +199,9 @@ class LiveProcessSession implements Session {
   }
 
   private async dispose(exited: boolean) {
-    await this.deleteHook?.close();
     this.cancelIdle?.();
     this.cancelInterrupt?.();
+    if (this.deleteHook) await this.deleteHook.close();
     const { child, runId } = this;
     // Shutdown can win while the registry is still reserving a slot.
     if (!child) return;

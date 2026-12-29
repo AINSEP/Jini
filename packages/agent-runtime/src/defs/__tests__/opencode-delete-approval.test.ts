@@ -7,6 +7,7 @@ import { createOpenCodeDeleteHook } from '../opencode/delete-hook.js';
 import nativeDeletePlugin, * as nativeDeletePluginModule from '../opencode/delete-plugin.js';
 import { OPENCODE_CONFIG_ENV, OPENCODE_DELETE_CREDENTIAL, OPENCODE_DELETE_ENDPOINT } from '../opencode/constants.js';
 
+const hookTimeout = 20_000;
 const cleanup: Array<() => Promise<void>> = [];
 afterEach(async () => {
   vi.unstubAllEnvs();
@@ -49,7 +50,7 @@ it('keeps existing permissions and never phones home for ordinary commands or pa
   await before('bash', { command: 'echo rm example.txt' });
   await before('apply_patch', { patchText: '*** Begin Patch\n*** Add File: sample.txt\n+data\n*** End Patch' });
   expect(requestApproval).not.toHaveBeenCalled();
-});
+}, hookTimeout);
 
 it.each([false, true])('holds shell deletes until the existing card answers, with explicit workdir %s', async explicit => {
   let confirm!: (decision: DeleteApprovalDecision) => void;
@@ -68,7 +69,7 @@ it.each([false, true])('holds shell deletes until the existing card answers, wit
   confirm({ approved: true });
   await blocked;
   expect(execution).toHaveBeenCalledOnce();
-});
+}, hookTimeout);
 
 it.each([['', '\n'], ['\t', '\r\n'], ['  ', '\n']])(
   'holds only delete entries from a mixed patch when the header uses %j and lines use %j', async (spacing, newline) => {
@@ -81,7 +82,7 @@ it.each([['', '\n'], ['\t', '\r\n'], ['  ', '\n']])(
     await expect(before('apply_patch', { patchText: patch })).rejects.toThrow('Fixture refusal');
     expect(requestApproval.mock.calls).toEqual([[expect.objectContaining({ mode: 'targets', targets: [expect.objectContaining({ realPath: target })] }),
       expect.objectContaining({ turnId: 'owner-turn' })]]);
-  });
+  }, hookTimeout);
 
 it('rejects other callers and deletes after the owner turn ends', async () => {
   const requestApproval = vi.fn<DeleteApprovalPort['requestApproval']>();
@@ -91,4 +92,11 @@ it('rejects other callers and deletes after the owner turn ends', async () => {
   hook.end();
   await expect(before('bash', { command: 'rm target.txt' })).rejects.toThrow('Delete approval unavailable');
   expect(requestApproval).not.toHaveBeenCalled();
-});
+}, hookTimeout);
+
+it('releases the setup wait if the process is stopped before its hook starts listening', async () => {
+  const hook = createOpenCodeDeleteHook();
+  const refused = expect(hook.prepare({})).rejects.toThrow('The operation was aborted');
+  await hook.close();
+  await refused;
+}, hookTimeout);

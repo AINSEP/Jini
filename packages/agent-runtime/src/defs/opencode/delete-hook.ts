@@ -67,6 +67,7 @@ async function decide(request: IncomingMessage, response: ServerResponse, turn: 
 export function createOpenCodeDeleteHook() {
   const token = randomBytes(32).toString('hex');
   const credential = Buffer.from(`Bearer ${token}`);
+  const stopped = new AbortController();
   let active: NativeDeleteTurn | undefined;
   let ready = false;
   const server = createServer((request, response) => {
@@ -80,8 +81,9 @@ export function createOpenCodeDeleteHook() {
   });
   return {
     async prepare(env: NodeJS.ProcessEnv) {
+      stopped.signal.throwIfAborted();
       server.listen(0, '127.0.0.1');
-      await once(server, 'listening');
+      await once(server, 'listening', { signal: stopped.signal });
       const { port } = server.address() as AddressInfo;
       return configuredEnvironment(env, `http://127.0.0.1:${port}`, token);
     },
@@ -97,6 +99,7 @@ export function createOpenCodeDeleteHook() {
       active = undefined;
     },
     async close() {
+      stopped.abort();
       active?.end();
       active = undefined;
       await new Promise<void>(resolve => {

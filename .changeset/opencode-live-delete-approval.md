@@ -4,4 +4,4 @@
 "@jini-ai/daemon": patch
 ---
 
-Route native OpenCode shell and patch deletes in live chats through the existing delete approval card. Other tool calls continue under OpenCode's configured permissions.
+Route native OpenCode shell and patch deletes in ACP sessions and standalone runs through the existing delete approval card. Other tool calls continue under OpenCode's configured permissions.
