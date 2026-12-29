@@ -63,8 +63,9 @@ async function callHostTool(options: AgentHarnessOptions, cwd: string, params: T
     const text = await tool.execute(params?.arguments ?? {}, { cwd, signal });
     return { result: { content: [{ type: 'text', text }] } };
   } catch (error) {
-    return { result: { isError: true, content: [{ type: 'text',
-      text: error instanceof Error ? error.message : 'Host tool failed' }] } };
+    const aborted = signal.aborted || (error instanceof Error && error.name === 'AbortError');
+    const text = aborted ? 'The host tool was cancelled.' : 'The host tool could not complete.';
+    return { result: { isError: true, content: [{ type: 'text', text }] } };
   }
 }
 

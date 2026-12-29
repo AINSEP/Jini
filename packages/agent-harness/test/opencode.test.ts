@@ -3,10 +3,33 @@ import { access, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
+import { relayProvider, startRelay } from '../src/adapters/opencode/relay.js';
 import { createAgentHarness, type AgentHarnessEvent } from '../src/index.js';
 import { fakeOpenAI, type ModelRequest } from './fake-openai.js';
 
 const apiKey = 'fake-agent-harness-opencode-key-in-memory';
+
+test('host tool errors leave dependency details out of relay replies', async t => {
+  const options = {
+    provider: 'openai-compatible' as const, model: 'fake-model', apiKey, baseUrl: 'https://provider.example/v1',
+    tools: [{
+      name: 'lookup', description: 'Look up a document', parameters: { type: 'object' },
+      async execute() { throw new Error('The signed download URL is https://provider.example/file?signature=fixture'); },
+    }],
+  };
+  const relay = await startRelay(options, process.cwd(), relayProvider(options));
+  t.after(relay.close);
+  const { hostToolsUrl } = relay.config;
+  assert.ok(hostToolsUrl);
+  const response = await fetch(hostToolsUrl, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'lookup' } }),
+  });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {
+    jsonrpc: '2.0', id: 1, result: { isError: true, content: [{ type: 'text', text: 'The host tool could not complete.' }] },
+  });
+});
 
 async function assertTreeExcludesKey(root: string) {
   for (const entry of await readdir(root, { withFileTypes: true })) {

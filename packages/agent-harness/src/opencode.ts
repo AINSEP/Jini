@@ -9,7 +9,11 @@ import { relayProvider, startRelay } from './adapters/opencode/relay.js';
 import { runOpenCodeTurn } from './adapters/opencode/turn.js';
 import { scrubValue } from './stream-redaction.js';
 
-export type * from './contracts.js';
+export type {
+  AgentHarness, AgentHarnessBinding, AgentHarnessCredentials, AgentHarnessEngine, AgentHarnessEvent,
+  AgentHarnessFactory, AgentHarnessMcpServer, AgentHarnessOptions, AgentHarnessProvider,
+  AgentHarnessResult, AgentHarnessTool, AgentHarnessTurn,
+} from './contracts.js';
 
 async function startEngine(options: AgentHarnessOptions, cwd: string, provider: ReturnType<typeof relayProvider>, env = readProcessEnvironment()) {
   const home = await createOpenCodeHome();

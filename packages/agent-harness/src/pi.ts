@@ -11,7 +11,11 @@ import { shellTools } from './shell.js';
 import { unattendedDelete } from './shell-policy.js';
 import { scrubValue } from './stream-redaction.js';
 
-export type * from './contracts.js';
+export type {
+  AgentHarness, AgentHarnessBinding, AgentHarnessCredentials, AgentHarnessEngine, AgentHarnessEvent,
+  AgentHarnessFactory, AgentHarnessMcpServer, AgentHarnessOptions, AgentHarnessProvider,
+  AgentHarnessResult, AgentHarnessTool, AgentHarnessTurn,
+} from './contracts.js';
 
 function turnEvents(turn: AgentHarnessTurn, key: string) {
   const ctx = { runStartedAt: Date.now(), sentFirstToken: { value: false } };
