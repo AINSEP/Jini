@@ -1,10 +1,18 @@
 # Agent Harness
 
 Run a tool-using coding agent in a Node 22.19+ server or desktop main process. OpenCode
-is the default. The npm dependency includes the native server for supported platforms.
+is the default engine. Its packages are optional, so install them with the harness:
+
+```sh
+npm install @jini-ai/agent-harness @opencode-ai/sdk@1.19.6 @opencode-ai/plugin@1.19.6 opencode-ai@1.19.6
+```
+
+`opencode-ai` includes the native server for supported platforms. A host that passes its own
+`openCodeBinaryPath` does not need `opencode-ai`. A run without a needed package reports an
+error that names it.
 
 ```ts
-import { createAgentHarness } from '@jini-ai/agent-harness';
+import { createAgentHarness } from '@jini-ai/agent-harness/opencode';
 
 const agent = createAgentHarness({
   provider: 'openai',
@@ -24,7 +32,8 @@ try {
 ```
 
 For the Pi engine, install `@earendil-works/pi-coding-agent@1.12.0` and
-`@earendil-works/pi-ai@1.12.0` and load `./pi`. The root entry and `./opencode` select OpenCode.
+`@earendil-works/pi-ai@1.12.0` and load `./pi`. The root entry holds the shared types and loads
+no engine.
 A host with a persisted engine setting can resolve the implementation once:
 
 ```ts

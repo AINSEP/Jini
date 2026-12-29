@@ -319,6 +319,26 @@
       ],
       "@univerjs/sheets-crosshair-highlight": [
         "./spreadsheets/univer"
+      ],
+      "linkedom": [
+        "./docs",
+        "./docs/docx",
+        "./docs/print"
+      ],
+      "marked": [
+        "./docs",
+        "./docs/docx",
+        "./docs/print"
+      ],
+      "sanitize-html": [
+        "./docs",
+        "./docs/docx",
+        "./docs/print"
+      ],
+      "turndown": [
+        "./docs",
+        "./docs/docx",
+        "./docs/print"
       ]
     },
     "optionalPeers": {
@@ -397,7 +417,11 @@
       "@univerjs/preset-sheets-data-validation": "opt-in: import @jini-ai/office/spreadsheets/univer — Install @univerjs/preset-sheets-data-validation to use this adapter.",
       "@univerjs/preset-sheets-drawing": "opt-in: import @jini-ai/office/spreadsheets/univer — Install @univerjs/preset-sheets-drawing to use this adapter.",
       "@univerjs/preset-sheets-table": "opt-in: import @jini-ai/office/spreadsheets/univer — Install @univerjs/preset-sheets-table to use this adapter.",
-      "@univerjs/sheets-crosshair-highlight": "opt-in: import @jini-ai/office/spreadsheets/univer — Install @univerjs/sheets-crosshair-highlight to use this adapter."
+      "@univerjs/sheets-crosshair-highlight": "opt-in: import @jini-ai/office/spreadsheets/univer — Install @univerjs/sheets-crosshair-highlight to use this adapter.",
+      "linkedom": "opt-in: documents; import @jini-ai/office/docs, import @jini-ai/office/docs/docx, import @jini-ai/office/docs/print — Install linkedom to use the document entry points.",
+      "marked": "opt-in: documents; import @jini-ai/office/docs, import @jini-ai/office/docs/docx, import @jini-ai/office/docs/print — Install marked to use the document entry points.",
+      "sanitize-html": "opt-in: documents; import @jini-ai/office/docs, import @jini-ai/office/docs/docx, import @jini-ai/office/docs/print — Install sanitize-html to use the document entry points.",
+      "turndown": "opt-in: documents; import @jini-ai/office/docs, import @jini-ai/office/docs/docx, import @jini-ai/office/docs/print — Install turndown to use the document entry points."
     }
   },
   "type": "module",
@@ -644,10 +668,6 @@
     "test:pdf": "corepack pnpm run build && node --test fixtures/pdf/pdf.test.mjs"
   },
   "dependencies": {
-    "linkedom": "^0.18.15",
-    "marked": "^17.0.6",
-    "sanitize-html": "^2.18.2",
-    "turndown": "^7.2.5",
     "zod": "^4.6.6",
     "@jini-ai/core": "workspace:^"
   },
@@ -739,7 +759,11 @@
     "@univerjs/preset-sheets-data-validation": "1.6.2",
     "@univerjs/preset-sheets-drawing": "1.6.2",
     "@univerjs/preset-sheets-table": "1.6.2",
-    "@univerjs/sheets-crosshair-highlight": "1.6.2"
+    "@univerjs/sheets-crosshair-highlight": "1.6.2",
+    "linkedom": "^0.18.15",
+    "marked": "^17.0.6",
+    "sanitize-html": "^2.18.2",
+    "turndown": "^7.2.5"
   },
   "peerDependencies": {
     "@tiptap/core": "3.35.1",
@@ -817,7 +841,11 @@
     "@univerjs/preset-sheets-data-validation": "1.6.2",
     "@univerjs/preset-sheets-drawing": "1.6.2",
     "@univerjs/preset-sheets-table": "1.6.2",
-    "@univerjs/sheets-crosshair-highlight": "1.6.2"
+    "@univerjs/sheets-crosshair-highlight": "1.6.2",
+    "linkedom": "^0.18.15",
+    "marked": "^17.0.6",
+    "sanitize-html": "^2.18.2",
+    "turndown": "^7.2.5"
   },
   "peerDependenciesMeta": {
     "@tiptap/core": {
@@ -1046,6 +1074,18 @@
       "optional": true
     },
     "@univerjs/sheets-crosshair-highlight": {
+      "optional": true
+    },
+    "linkedom": {
+      "optional": true
+    },
+    "marked": {
+      "optional": true
+    },
+    "sanitize-html": {
+      "optional": true
+    },
+    "turndown": {
       "optional": true
     }
   }

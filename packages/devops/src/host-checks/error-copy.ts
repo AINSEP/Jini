@@ -1,6 +1,9 @@
-import ts from 'typescript'
+import type TS from 'typescript'
 import { calleeName, fingerprint, locate, parseGuardSource, walk } from './guard-ast.js'
 import type { GuardFinding } from './finding-ratchet.js'
+import { loadTypeScript } from '../checker-libraries.js'
+
+const ts = loadTypeScript('Host checks')
 
 export interface ErrorCopyPolicy {
   isVagueCopy?: (text: string) => boolean
@@ -30,19 +33,19 @@ export const defaultErrorCopyPolicy: Readonly<Required<ErrorCopyPolicy>> = Objec
   isTrustedCall: (expression: string) => trustedCalls.has(expression) || trustedCallPattern.test(expression),
 })
 
-function bindingNames(name?: ts.BindingName): string[] {
+function bindingNames(name?: TS.BindingName): string[] {
   if (!name) return []
   if (ts.isIdentifier(name)) return [name.text]
   return name.elements.flatMap(element => ts.isBindingElement(element) ? bindingNames(element.name) : [])
 }
 
-function declaresCaughtName(node: ts.Node, names: ReadonlySet<string>): boolean {
+function declaresCaughtName(node: TS.Node, names: ReadonlySet<string>): boolean {
   if (ts.isFunctionLike(node)) return node.parameters.some(param => bindingNames(param.name).some(name => names.has(name)))
   if (ts.isCatchClause(node)) return bindingNames(node.variableDeclaration?.name).some(name => names.has(name))
   return false
 }
 
-function isReference(node: ts.Identifier): boolean {
+function isReference(node: TS.Identifier): boolean {
   const parent = node.parent
   if (ts.isPropertyAccessExpression(parent) || ts.isPropertyAssignment(parent) || ts.isVariableDeclaration(parent)) {
     return parent.name !== node
@@ -50,14 +53,14 @@ function isReference(node: ts.Identifier): boolean {
   return true
 }
 
-function usedIn(node: ts.Node, names: ReadonlySet<string>): boolean {
+function usedIn(node: TS.Node, names: ReadonlySet<string>): boolean {
   // A nested handler can redeclare the outer error name without using the outer error at all.
   if (declaresCaughtName(node, names)) return false
   if (ts.isIdentifier(node) && names.has(node.text) && isReference(node)) return true
   return Boolean(ts.forEachChild(node, child => usedIn(child, names) || undefined))
 }
 
-function sourcedCopy(node: ts.Node, caught: ReadonlySet<string>, policy: Required<ErrorCopyPolicy>): boolean {
+function sourcedCopy(node: TS.Node, caught: ReadonlySet<string>, policy: Required<ErrorCopyPolicy>): boolean {
   if (ts.isCallExpression(node) && policy.isTrustedCall(node.expression.getText())) return true
   if (ts.isStringLiteralLike(node) || ts.isTemplateExpression(node)) return false
   if (ts.isIdentifier(node) && caught.has(node.text)) return false
@@ -67,12 +70,12 @@ function sourcedCopy(node: ts.Node, caught: ReadonlySet<string>, policy: Require
   return !ts.forEachChild(node, child => !sourcedCopy(child, caught, policy) || undefined)
 }
 
-function thrownCopy(node: ts.Node): ts.Expression | undefined {
+function thrownCopy(node: TS.Node): TS.Expression | undefined {
   if (!ts.isThrowStatement(node) || !node.expression || !ts.isNewExpression(node.expression)) return
   if (errorConstructors.has(calleeName(node.expression.expression) ?? '')) return node.expression.arguments?.[0]
 }
 
-function printedCopy(node: ts.Node, caught: ReadonlySet<string>, policy: Required<ErrorCopyPolicy>) {
+function printedCopy(node: TS.Node, caught: ReadonlySet<string>, policy: Required<ErrorCopyPolicy>) {
   if (ts.isThrowStatement(node)) return thrownCopy(node)
   if (ts.isPropertyAssignment(node) && policy.isCopyProperty(node.name.getText().replace(/^['"]|['"]$/gu, ''))) return node.initializer
   if (ts.isCallExpression(node) && policy.isCopySink(calleeName(node.expression) ?? '')) {
@@ -81,41 +84,41 @@ function printedCopy(node: ts.Node, caught: ReadonlySet<string>, policy: Require
   return undefined
 }
 
-function promiseCatch(node: ts.Node): ts.ArrowFunction | ts.FunctionExpression | undefined {
+function promiseCatch(node: TS.Node): TS.ArrowFunction | TS.FunctionExpression | undefined {
   if (!ts.isCallExpression(node) || !ts.isPropertyAccessExpression(node.expression) || node.expression.name.text !== 'catch') return
   const handler = node.arguments[0]
   if (handler && (ts.isArrowFunction(handler) || ts.isFunctionExpression(handler))) return handler
 }
 
-function enclosingName(owner: ts.Node, node: ts.Node): ts.Node | undefined {
-  const named = (owner as ts.NamedDeclaration).name
+function enclosingName(owner: TS.Node, node: TS.Node): TS.Node | undefined {
+  const named = (owner as TS.NamedDeclaration).name
   if (named) return named
   // Assignment expressions name an otherwise anonymous function by their left-hand side.
   return ts.isBinaryExpression(owner) && owner.right === node ? owner.left : undefined
 }
 
-function functionLabel(node: ts.SignatureDeclaration): string {
+function functionLabel(node: TS.SignatureDeclaration): string {
   const owner = node.parent
   const name = node.name ?? enclosingName(owner, node)
   if (name) return name.getText()
   if (ts.canHaveModifiers(owner) && ts.getModifiers(owner)?.some(modifier => modifier.kind === ts.SyntaxKind.DefaultKeyword)) return 'default'
-  const call = ts.isCallExpression(owner) ? owner.expression.getText() : ts.SyntaxKind[owner.kind]
-  const body = (node as ts.FunctionLikeDeclaration).body
+  const call = ts.isCallExpression(owner) ? owner.expression.getText() : TS.SyntaxKind[owner.kind]
+  const body = (node as TS.FunctionLikeDeclaration).body
   return `${call}:${fingerprint(node.getText().slice(0, body ? body.getStart() - node.getStart() : 0))}`
 }
 
-function symbolAt(node: ts.Node): string {
+function symbolAt(node: TS.Node): string {
   const names: string[] = []
-  for (let at: ts.Node | undefined = node; at?.parent; at = at.parent) {
+  for (let at: TS.Node | undefined = node; at?.parent; at = at.parent) {
     if (ts.isFunctionLike(at)) names.unshift(functionLabel(at))
     if ((ts.isClassLike(at) || ts.isModuleDeclaration(at)) && at.name) names.unshift(at.name.getText())
   }
   return names.join('/') || '<module>'
 }
 
-type Emit = (rule: string, node: ts.Node, message: string) => void
+type Emit = (rule: string, node: TS.Node, message: string) => void
 
-function inspectCatch(node: ts.Node, body: ts.Node, binding: ts.BindingName | undefined, emit: Emit, policy: Required<ErrorCopyPolicy>) {
+function inspectCatch(node: TS.Node, body: TS.Node, binding: TS.BindingName | undefined, emit: Emit, policy: Required<ErrorCopyPolicy>) {
   const names = new Set(bindingNames(binding))
   if (!names.size || !usedIn(body, names)) emit('catch-uses-error', node, 'Use the caught error to handle, classify or report the failure.')
   walk(body, candidate => {
