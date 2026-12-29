@@ -141,11 +141,12 @@ export function selectMediaBlobStore<H>(
 function blobStorePerOperation(required: { readonly current: () => Promise<ObjectStore> }): BlobStorePort {
   const view = async () => blobStoreFromObjectStore({ store: await required.current() });
   return {
-    resolveStagedWriter: async (input, options) => (await view()).resolveStagedWriter?.(input, options),
+    resolveStagedWriter: async (input, options) => (await view()).resolveStagedWriter!(input, options),
     put: async input => (await view()).put(input),
     putIfAbsent: async input => (await view()).putIfAbsent(input),
     get: async input => (await view()).get(input),
-    sizeOf: async input => (await view()).sizeOf?.(input) ?? null,
+    // Optional on the port only for custom adapters; blobStoreFromObjectStore always defines it.
+    sizeOf: async input => (await view()).sizeOf!(input),
     exists: async input => (await view()).exists(input),
     remove: async input => (await view()).remove(input),
   };

@@ -284,3 +284,15 @@ it("one operation stays on one provider even if the setting changes while it run
   expect(await vault.get({ key })).toEqual(payload);
   expect(await local.get({ key })).toBeNull();
 });
+
+it("offers a staged writer only while the selected provider has one, and the writer stays on that provider", async () => {
+  const { blobStore, site, local } = liveSite();
+  const written: string[] = [];
+  local.resolveStagedWriter = async () => async ({ key }) => { written.push(key); };
+  const write = await blobStore.resolveStagedWriter?.({});
+  site.setting = "example_store";
+  expect(await blobStore.resolveStagedWriter?.({})).toBeUndefined();
+  const openChunks = async function* () { yield payload; };
+  expect(await write?.({ workspaceId: "west", sha256: digest, byteLength: payload.byteLength, openChunks })).toEqual({ storageKey });
+  expect(written).toEqual([storageKey]);
+});
