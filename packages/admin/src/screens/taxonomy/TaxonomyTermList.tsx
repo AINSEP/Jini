@@ -1,3 +1,4 @@
+import { distinctRowNames } from "../../core/data-table/distinct-row-names.js";
 import type { AdminTaxonomyWithTerms, AdminTerm } from "./api/taxonomy-api.types.js";
 import type { JSX, KeyboardEvent } from "react";
 import { TaxonomyRowMenu } from "./TaxonomyRowMenu.js";
@@ -143,6 +144,8 @@ interface TaxonomyListContext {
  */
 export function namespaceList({ taxonomies, ...context }: TaxonomyListContext & { taxonomies: AdminTaxonomyWithTerms[] }): JSX.Element {
   // Allocate across the full list so IDs with identical slugs still receive distinct handles.
+  const taxonomyNameFor = distinctRowNames({ rows: taxonomies, nameOf: group => group.taxonomy.name });
+  const termNameFor = distinctRowNames({ rows: taxonomies.flatMap(group => group.terms), nameOf: term => term.name });
   const taxonomyIds = taxonomies.map((group) => group.taxonomy.id);
   const newTermFormBases = buildAgentListHandles({ prefix: "taxonomy-new-term", ids: taxonomyIds });
   const taxonomyMenuHandles = buildAgentListHandles({ prefix: "taxonomy-menu", ids: taxonomyIds });
@@ -163,6 +166,8 @@ export function namespaceList({ taxonomies, ...context }: TaxonomyListContext & 
           <TaxonomyGroup
             key={group.taxonomy.id}
             group={group}
+            taxonomyName={taxonomyNameFor(group)}
+            termNameFor={termNameFor}
             menuHandle={taxonomyMenuHandles[groupIndex]!}
             newTermFormBase={newTermFormBases[groupIndex]!}
             termHandles={groupTermHandles}
@@ -175,8 +180,10 @@ export function namespaceList({ taxonomies, ...context }: TaxonomyListContext & 
 }
 
 /** One taxonomy's card: its header, its blocked-delete notices, its term rows and its add-term form. */
-function TaxonomyGroup({ group, menuHandle, newTermFormBase, termHandles, context }: {
+function TaxonomyGroup({ group, taxonomyName, termNameFor, menuHandle, newTermFormBase, termHandles, context }: {
   group: AdminTaxonomyWithTerms;
+  taxonomyName: string;
+  termNameFor: (term: AdminTerm) => string;
   menuHandle: string;
   newTermFormBase: string;
   termHandles: string[];
@@ -186,7 +193,7 @@ function TaxonomyGroup({ group, menuHandle, newTermFormBase, termHandles, contex
   const byId = new Map(group.terms.map((term) => [term.id, term]));
   return (
     <section className="jini-settings-namespace-group jini-taxonomy-namespace-group">
-      <TaxonomyGroupHeader group={group} menuHandle={menuHandle} context={context} />
+      <TaxonomyGroupHeader group={group} taxonomyName={taxonomyName} menuHandle={menuHandle} context={context} />
       {deleteState.deleteTaxonomyBlocked?.taxonomyId === group.taxonomy.id ? (
         <p className="jini-notice jini-notice-error" role="alert">
           {t("Can't delete")} &quot;{group.taxonomy.name}&quot;: {deleteState.deleteTaxonomyBlocked.state.message}
@@ -197,7 +204,7 @@ function TaxonomyGroup({ group, menuHandle, newTermFormBase, termHandles, contex
       ) : (
         <ul className="jini-settings-row-list jini-taxonomy-term-list">
           {group.terms.map((term, index) => (
-            <TaxonomyTermRow key={term.id} group={group} term={term} byId={byId} termHandle={termHandles[index]!} context={context} />
+            <TaxonomyTermRow key={term.id} group={group} term={term} termName={termNameFor(term)} byId={byId} termHandle={termHandles[index]!} context={context} />
           ))}
         </ul>
       )}
@@ -213,8 +220,9 @@ function TaxonomyGroup({ group, menuHandle, newTermFormBase, termHandles, contex
 }
 
 /** A group's name, its "Copy HTML embed" button and its "Delete taxonomy" row menu. */
-function TaxonomyGroupHeader({ group, menuHandle, context }: {
+function TaxonomyGroupHeader({ group, taxonomyName, menuHandle, context }: {
   group: AdminTaxonomyWithTerms;
+  taxonomyName: string;
   menuHandle: string;
   context: TaxonomyListContext;
 }): JSX.Element {
@@ -226,7 +234,7 @@ function TaxonomyGroupHeader({ group, menuHandle, context }: {
       <button type="button" className="jini-btn-secondary" onClick={() => deleteState.copyHtmlEmbed({ taxonomy: group.taxonomy })}>{t("Copy HTML embed")}</button>
       <TaxonomyRowMenu useTaxonomyRowMenuHook={context.parts.useTaxonomyRowMenuHook}
         portalContainer={menuPortalContainer}
-        triggerLabel={t('Actions for taxonomy "{name}"').replace("{name}", () => group.taxonomy.name)}
+        triggerLabel={t('Actions for taxonomy "{name}"').replace("{name}", () => taxonomyName)}
         agentHandle={menuHandle}
         items={[
           {
@@ -265,9 +273,10 @@ function termRowPlacement({ group, term, byId }: { group: AdminTaxonomyWithTerms
 }
 
 /** One term's row: select on click/Enter/Space, its status pill and its "Delete term" row menu. */
-function TaxonomyTermRow({ group, term, byId, termHandle, context }: {
+function TaxonomyTermRow({ group, term, termName, byId, termHandle, context }: {
   group: AdminTaxonomyWithTerms;
   term: AdminTerm;
+  termName: string;
   byId: Map<string, AdminTerm>;
   termHandle: string;
   context: TaxonomyListContext;
@@ -283,7 +292,7 @@ function TaxonomyTermRow({ group, term, byId, termHandle, context }: {
       className={`jini-settings-row${isSelected ? " is-selected" : ""}`}
       style={depth > 0 ? { marginLeft: `${depth * 1.1}rem` } : undefined}
       // Exclude the adjacent status text from the row's accessible name.
-      aria-label={parentName ? `${term.name}, subcategory of ${parentName}` : term.name}
+      aria-label={parentName ? `${termName}, subcategory of ${parentName}` : termName}
       onClick={() => setSelectedTermId(term.id)}
       onKeyDown={(e) => selectOnActivationKey({ event: e, select: () => setSelectedTermId(term.id) })}
       tabIndex={0}
@@ -305,7 +314,7 @@ function TaxonomyTermRow({ group, term, byId, termHandle, context }: {
       <span onClick={(e) => e.stopPropagation()}>
         <TaxonomyRowMenu useTaxonomyRowMenuHook={parts.useTaxonomyRowMenuHook}
           portalContainer={menuPortalContainer}
-          triggerLabel={t('Actions for term "{name}"').replace("{name}", () => term.name)}
+          triggerLabel={t('Actions for term "{name}"').replace("{name}", () => termName)}
           agentHandle={`${termHandle}-menu`}
           items={[
             {

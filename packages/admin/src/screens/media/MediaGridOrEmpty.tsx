@@ -1,3 +1,4 @@
+import { distinctRowNames } from "../../core/data-table/distinct-row-names.js";
 import type { AdminMedia } from "@jini-ai/core/contracts/site/cms-admin-media";
 import type { MediaGridSize } from "./grid-size.js";
 import type { useMediaCardDetails } from "./hooks/use-media-card-details.hooks.js";
@@ -18,6 +19,8 @@ import { MediaCard } from "./MediaCards.js";
 export function MediaGridOrEmpty({ useMediaCardDetailsHook, useMediaPreviewHook, useMediaCardMetadataHook, activeTab, visibleMedia, mediaExpandHandles, gridSize, editingId, locale, viewerTimeZone, t, onExpand, onToggleEdit, onTrash, onRestore, rowSavingId, onRequestPurge, selection, kit, deps }: { useMediaCardDetailsHook: typeof useMediaCardDetails; useMediaPreviewHook: MediaProps["hooks"]["useMediaPreviewHook"]; useMediaCardMetadataHook: typeof useMediaCardMetadata; gridSize: MediaGridSize; activeTab: MediaContentTabId; visibleMedia: AdminMedia[]; mediaExpandHandles: string[]; editingId: string | null; locale: string; viewerTimeZone: string; t: (key: string) => string; onExpand: (index: number) => void; onToggleEdit: (item: AdminMedia) => void; onTrash: (item: AdminMedia) => void; onRestore: (item: AdminMedia) => void; rowSavingId: string | null; selection?: ReturnType<typeof useMediaSelection>; onRequestPurge: (item: AdminMedia | null) => void; } & Pick<MediaProps, "kit" | "deps">, _optional = {}) {
   const { isPhone, openDetails } = useMediaCardDetailsHook({ onToggleEdit });
   if (visibleMedia.length === 0) return <MediaEmptyState tab={activeTab} t={t} />;
+  const titleFor = distinctRowNames({ rows: visibleMedia, nameOf: item => item.title });
+  const fileNameFor = distinctRowNames({ rows: visibleMedia, nameOf: item => deps.mediaFileName({ title: item.title, contentType: item.contentType }) });
 
   return (
     <div className="media-grid" data-size={gridSize}>
@@ -27,6 +30,8 @@ export function MediaGridOrEmpty({ useMediaCardDetailsHook, useMediaPreviewHook,
           useMediaCardMetadataHook={useMediaCardMetadataHook}
           key={item.id}
           item={item}
+          accessibleTitle={titleFor(item)}
+          accessibleFileName={fileNameFor(item)}
           {...(selection && item.status === "active" ? { selection: { checked: selection.selected.has(item.id), pending: selection.pending, toggle: () => selection.toggle(item) } } : {})}
           showTrashCountdown={activeTab === "trash"}
           handle={mediaExpandHandles[index]}

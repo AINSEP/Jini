@@ -1,3 +1,4 @@
+import { distinctRowNames } from "../../core/data-table/distinct-row-names.js";
 import { LoadFailure } from "../../react/components/LoadFailure.js";
 import type { ReactNode } from "react";
 import { ConfirmDialog } from "../../react/components/ConfirmDialog/ConfirmDialog.js";
@@ -30,6 +31,7 @@ export function Menus(props: MenusProps, _optional: Record<string, never> = {}) 
 
   if (error && !menus) return <LoadFailure message={t("Could not load menus.")} detail={error} onRetry={reload} t={t} className="jini-notice jini-notice-error" />;
   if (!menus) return <div className="jini-notice">{t("Loading menus…")}</div>;
+  const nameFor = distinctRowNames({ rows: menus, nameOf: menu => menu.title });
 
   return (
     <div className="jini-page">
@@ -66,7 +68,7 @@ export function Menus(props: MenusProps, _optional: Record<string, never> = {}) 
           {
             key: "actions",
             headerLabel: t("Actions"),
-            cell: (menu) => <button onClick={() => requestTrash(menu)} aria-label={`${t("Trash")}: ${menu.title}`}>{t("Trash")}</button>,
+            cell: (menu) => <button onClick={() => requestTrash(menu)} aria-label={`${t("Trash")}: ${nameFor(menu)}`}>{t("Trash")}</button>,
           },
         ]}
       />

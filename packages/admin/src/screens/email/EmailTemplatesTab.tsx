@@ -1,3 +1,4 @@
+import { distinctRowNames } from "../../core/data-table/distinct-row-names.js";
 import { ConfirmDialog } from "../../react/components/ConfirmDialog/ConfirmDialog.js";
 import { DataTable } from "../../react/components/DataTable.js";
 import { RowMenu } from "../../react/components/RowMenu/RowMenu.js";
@@ -81,8 +82,9 @@ function renderEmailTemplatesTable(
 ) {
   return (
     <Loaded view={controller.view} locale={locale} retry={controller.reload}>
-      {({ templates }) => (
-        <DataTable
+      {({ templates }) => {
+        const nameFor = distinctRowNames({ rows: templates, nameOf: template => template.name });
+        return <DataTable
           rows={templates}
           rowKey={(template) => template.id}
           empty={<p className="jini-field-hint">{t({ locale, key: "No templates yet." })}</p>}
@@ -108,7 +110,7 @@ function renderEmailTemplatesTable(
               header: t({ locale, key: "More" }),
               cell: (template) => (
                 <RowMenu
-                  triggerLabel={t({ locale, key: "Actions for \"{name}\"" }).replace("{name}", () => template.name)}
+                  triggerLabel={t({ locale, key: "Actions for \"{name}\"" }).replace("{name}", () => nameFor(template))}
                   agentHandle={`email-template-${agentHandleSegment({ value: template.id })}-menu`}
                   items={[
                     { key: "edit", label: t({ locale, key: "Edit" }), onSelect: () => navigate({ routePath: templateEditorPath({ id: template.id }) }) },
@@ -119,8 +121,8 @@ function renderEmailTemplatesTable(
               ),
             },
           ]}
-        />
-      )}
+        />;
+      }}
     </Loaded>
   );
 }

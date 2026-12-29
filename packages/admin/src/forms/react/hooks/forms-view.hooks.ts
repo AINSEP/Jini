@@ -1,3 +1,4 @@
+import { distinctRowNames } from "../../../core/data-table/distinct-row-names.js";
 import { buildAgentListHandles } from '@jini-ai/core/agent-handles';
 import type { ChangeEvent, MutableRefObject } from 'react';
 import { fieldDisplayName, formRowMenuItems, FORM_TABS, type FormDateLine } from '../../rules.js';
@@ -19,6 +20,7 @@ export function useFormsListView({ forms, t, formatFormDates, toggleStatus, setP
 }, _optional = {}) {
   const ports = useContext(FormsPortsContext);
   const { headerActions, adminBase } = useFormsOptions();
+  const nameFor = distinctRowNames({ rows: forms ?? [], nameOf: form => form.name });
   const rowHandles = buildAgentListHandles({ prefix: 'forms-row', ids: (forms ?? []).map(form => form.id) });
   const onEdit = (form: AdminFormDefinition) => {
     if (!ports?.formsNavigation) throw new Error('Missing forms navigation port');
@@ -26,7 +28,7 @@ export function useFormsListView({ forms, t, formatFormDates, toggleStatus, setP
   };
   return {
     rows: (forms ?? []).map((form, index) => ({ ...form, rowHandle: rowHandles[index]!, dates: formatFormDates(form),
-      menuLabel: t('Actions for form "{name}"').replace('{name}', () => form.name),
+      menuLabel: t('Actions for form "{name}"').replace('{name}', () => nameFor(form)),
       menuItems: formRowMenuItems({ form, handlers: { onEdit, onToggleStatus: form => { void toggleStatus(form); }, onDelete: setPendingDelete }, t }),
     })),
     cancelDelete: () => setPendingDelete(null), headerActions,

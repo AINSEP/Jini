@@ -188,3 +188,10 @@ it("keeps the newer confirmed trash busy when an older trash finishes first", as
   await waitFor(() => expect(result.current.menus).toEqual([]));
   expect((await port.getMenu({ id: "footer-id" })).menu.status).toBe("trash");
 });
+
+
+it("distinguishes trash buttons for menus with the same title", async () => {
+  mount(portFor([footer, { ...MENU, title: footer.title }]));
+  expect(await screen.findByRole("button", { name: "Trash: Site footer (1)" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Trash: Site footer (2)" })).toBeVisible();
+});

@@ -69,7 +69,7 @@ export default function WidgetsLibrary({ useWidgetsLibraryHook = useWiredWidgets
             </div>
           </div>
         }
-        columns={widgetsLibraryColumns({ t, widgetTypes, statusLabel, rowHandleById, requestTrash })}
+        columns={widgetsLibraryColumns({ widgets, t, widgetTypes, statusLabel, rowHandleById, requestTrash })}
       />
       <ConfirmDialog
         open={pendingTrash !== null} agentHandle="widgets-trash"

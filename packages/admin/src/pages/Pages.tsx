@@ -1,3 +1,4 @@
+import { distinctRowNames } from "../core/data-table/distinct-row-names.js";
 import { createPagesTabSelect } from "./Pages.hooks.js";
 import { LoadFailure } from "../react/components/LoadFailure.js";
 import { DataTable, type DataTableColumn } from "../react/components/DataTable.js";
@@ -170,7 +171,7 @@ export function Pages<Row extends PageListRow, Theme extends PagesThemeTabContro
           setSort={setSort}
           createPage={createPage}
           creating={creating}
-          columns={pagesListColumns({ props, t, locale, rowMenuHandleById, togglePagePublish, setPendingDelete })}
+          columns={pagesListColumns({ pages, props, t, locale, rowMenuHandleById, togglePagePublish, setPendingDelete })}
         />
       ) : (
         <ThemePagesTab controller={themePages} t={t} />
@@ -249,7 +250,7 @@ function PagesMineTab<Row extends PageListRow>(
  * size budget once the host's sorting/paths/label seams became props; the cells are unchanged.
  */
 type PagesColumnsInput<Row extends PageListRow, Theme extends PagesThemeTabController> =
-  { props: PagesProps<Row, Theme>; t: Translate } & Pick<PagesController<Row>, "locale" | "rowMenuHandleById" | "togglePagePublish" | "setPendingDelete">;
+  { pages: readonly Row[]; props: PagesProps<Row, Theme>; t: Translate } & Pick<PagesController<Row>, "locale" | "rowMenuHandleById" | "togglePagePublish" | "setPendingDelete">;
 
 function pagesListColumns<Row extends PageListRow, Theme extends PagesThemeTabController>(
   input: PagesColumnsInput<Row, Theme>,
@@ -313,11 +314,12 @@ function pagesLinkColumns<Row extends PageListRow, Theme extends PagesThemeTabCo
 
 /** Status, Updated and the per-row actions menu. */
 function pagesRowStateColumns<Row extends PageListRow, Theme extends PagesThemeTabController>(
-  { props, t, locale, rowMenuHandleById, togglePagePublish, setPendingDelete }: PagesColumnsInput<Row, Theme>,
+  { pages, props, t, locale, rowMenuHandleById, togglePagePublish, setPendingDelete }: PagesColumnsInput<Row, Theme>,
   _options = {}
 ): DataTableColumn<Row>[] {
   const { ServerLabel, sorting, paths } = props;
   const { pageAdminPath } = paths;
+  const nameFor = distinctRowNames({ rows: pages, nameOf: page => page.title.trim() || t("Untitled") });
   return [
     {
       key: "status",
@@ -339,7 +341,7 @@ function pagesRowStateColumns<Row extends PageListRow, Theme extends PagesThemeT
       header: t("More"),
       cell: (page: Row) => (
         <RowMenu
-          triggerLabel={t('Actions for "{title}"').replace("{title}", () => page.title)}
+          triggerLabel={t('Actions for "{title}"').replace("{title}", () => nameFor(page))}
           agentHandle={`${rowMenuHandleById.get(page.id)}-menu`}
           items={pageRowMenuItems({
             page,

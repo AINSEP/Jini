@@ -37,6 +37,7 @@ interface MediaPreviewProps {
   /** Translator closure — see `Media()`'s own `t` for where this comes from; threaded through the
    *  lightbox too, since it remounts this same component for its enlarged view. */
   t: (key: string) => string;
+  accessibleTitle?: string;
 }
 
 /** (2026-09-30, owner ask) For the `"image"` stage the expand button now fills the whole preview
@@ -68,6 +69,7 @@ export function MediaPreview(props: MediaPreviewProps & Pick<MediaProps, "kit">,
   const { useMediaPreviewHook, t } = props;
   const preview = useMediaPreviewHook(props.item, t);
   const { stage, src, altText, handleImageError, handleVideoError } = preview;
+  const accessibleTitle = props.accessibleTitle ?? props.item.title;
 
   // Computed ahead of the stage branches (unlike `expandButton` below, which the `"unsupported"`
   // branch never needed) — editing an asset's metadata is meaningful regardless of whether its
@@ -76,7 +78,7 @@ export function MediaPreview(props: MediaPreviewProps & Pick<MediaProps, "kit">,
     <button
       type="button"
       className="media-card-edit"
-      aria-label={t('Edit "{title}"').replace("{title}", () => props.item.title)}
+      aria-label={t('Edit "{title}"').replace("{title}", () => accessibleTitle)}
       onClick={props.edit.onEdit}
       {...agentHandle({ handle: props.edit.agentHandle }, { role: "button", label: "Open the edit form for this asset as a modal" })}
     >
@@ -103,7 +105,7 @@ export function MediaPreview(props: MediaPreviewProps & Pick<MediaProps, "kit">,
   return (
     <MediaCardStage kit={kit}
       preview={preview}
-      title={props.item.title}
+      title={accessibleTitle}
       onExpand={props.onExpand}
       agentExpandHandle={props.agentExpandHandle}
       editButton={editButton}

@@ -1,3 +1,4 @@
+import { distinctRowNames } from "../core/data-table/distinct-row-names.js";
 import { DataTable, type DataTableColumn } from "../react/components/DataTable.js";
 import { RowMenu } from "../react/components/RowMenu/RowMenu.js";
 import { ListTitleLink } from "../react/components/ListTitleLink.js";
@@ -9,7 +10,7 @@ import type { AdminPost } from "./api/posts-api.types.js";
 import type { DataTableSortState } from "../core/data-table/types.js";
 
 type ColumnsInput = Pick<PostsProps, "kit" | "deps"> &
-  Pick<PostsController, "rowMenuHandleById" | "togglePostPublish" | "setPendingDelete"> & { locale: string; t: (key: string) => string };
+  Pick<PostsController, "rowMenuHandleById" | "togglePostPublish" | "setPendingDelete"> & { posts: readonly AdminPost[]; locale: string; t: (key: string) => string };
 
 function postColumns(input: ColumnsInput, _options = {}): DataTableColumn<AdminPost>[] {
   const { t, rowMenuHandleById, kit, deps } = input;
@@ -48,12 +49,13 @@ function postColumns(input: ColumnsInput, _options = {}): DataTableColumn<AdminP
   ];
 }
 
-function postActionsColumn({ t, locale, rowMenuHandleById, togglePostPublish, setPendingDelete, deps }: ColumnsInput, _options = {}): DataTableColumn<AdminPost> {
+function postActionsColumn({ posts, t, locale, rowMenuHandleById, togglePostPublish, setPendingDelete, deps }: ColumnsInput, _options = {}): DataTableColumn<AdminPost> {
+  const nameFor = distinctRowNames({ rows: posts, nameOf: post => post.title.trim() || t("Untitled") });
   return {
     key: "actions", header: t("More"),
     cell: (post) => (
       <RowMenu
-        triggerLabel={t('Actions for "{title}"').replace("{title}", () => post.title)}
+        triggerLabel={t('Actions for "{title}"').replace("{title}", () => nameFor(post))}
         agentHandle={`${rowMenuHandleById.get(post.id)}-menu`}
         items={deps.postRowMenuItems({ translate: deps.translate, post,
           handlers: {
@@ -111,7 +113,7 @@ export function PostsColumns({ posts, error, creating, createPost, rowMenuHandle
             </div>
           </div>
         }
-        columns={postColumns({ t, locale, rowMenuHandleById, togglePostPublish, setPendingDelete, kit, deps })}
+        columns={postColumns({ posts, t, locale, rowMenuHandleById, togglePostPublish, setPendingDelete, kit, deps })}
       />
   </>;
 }

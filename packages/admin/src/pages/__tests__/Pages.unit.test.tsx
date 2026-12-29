@@ -160,3 +160,9 @@ it("names the exact page in its trash confirmation and clears selection on cance
   expect(props.setPendingDelete.mock.calls).toEqual([[null]]);
   expect(props.removePage).not.toHaveBeenCalled();
 });
+
+it("distinguishes page actions for the same title", () => {
+  renderPages(() => ({ ...controller(), pages: [PAGE, { ...PAGE, id: "pg2", slug: "about-us" }] }));
+  expect(screen.getByRole("button", { name: 'Actions for "About (1)"' })).toBeVisible();
+  expect(screen.getByRole("button", { name: 'Actions for "About (2)"' })).toBeVisible();
+});

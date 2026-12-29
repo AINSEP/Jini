@@ -150,3 +150,9 @@ it("opens the editor from the row menu, renames with the dialog button, and canc
   expect(screen.getByRole("link", { name: "Welcome" })).toBeInTheDocument();
   expect(h.api.renameTemplate).toHaveBeenCalledTimes(1);
 });
+
+it("distinguishes template actions for the same name", async () => {
+  setup([welcome, { ...footer, name: welcome.name }]).render();
+  expect(await screen.findByRole("button", { name: `Actions for "${welcome.name} (1)"` })).toBeVisible();
+  expect(screen.getByRole("button", { name: `Actions for "${welcome.name} (2)"` })).toBeVisible();
+});
