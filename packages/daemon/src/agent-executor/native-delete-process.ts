@@ -21,11 +21,16 @@ export async function prepareNativeDeleteProcess({ scope, staged }: { scope: Exe
       env,
       watch(result: SpawnAgentChildProcessResult) {
         if (result.kind === 'error') return close();
-        result.child.once('close', () => {
+        const { child } = result;
+        const finished = () => {
+          child.off('exit', finished);
+          child.off('close', finished);
           try { hook.assertReady(); }
           catch { scope.logger.warn({ message: missingHook }); }
           finally { close(); }
-        });
+        };
+        child.once('exit', finished);
+        child.once('close', finished);
       },
     };
   } catch {

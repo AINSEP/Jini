@@ -47,7 +47,7 @@ function authorized(request: IncomingMessage, credential: Buffer) {
   return header.length === credential.length && timingSafeEqual(header, credential);
 }
 
-function reject(response: ServerResponse, status: number) {
+function emptyResponse(response: ServerResponse, status: number) {
   response.writeHead(status).end();
 }
 
@@ -56,11 +56,11 @@ async function decide(request: IncomingMessage, response: ServerResponse, turn: 
   response.once('close', () => signal.abort());
   try {
     const call = await readDeleteRequest(request);
-    if (!call) return reject(response, 400);
+    if (!call) return emptyResponse(response, 400);
     const reason = await turn.decide(call.id, call.operation, signal.signal);
     response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ approved: reason === undefined, reason }));
   } catch {
-    if (!response.destroyed) reject(response, 400);
+    if (!response.destroyed) emptyResponse(response, 400);
   }
 }
 
@@ -71,12 +71,12 @@ export function createOpenCodeDeleteHook() {
   let active: NativeDeleteTurn | undefined;
   let ready = false;
   const server = createServer((request, response) => {
-    if (request.method !== 'POST' || !authorized(request, credential)) return reject(response, 403);
+    if (request.method !== 'POST' || !authorized(request, credential)) return emptyResponse(response, 403);
     if (request.url === '/ready') {
       ready = true;
-      return reject(response, 204);
+      return emptyResponse(response, 204);
     }
-    if (request.url !== '/delete' || !active) return reject(response, 409);
+    if (request.url !== '/delete' || !active) return emptyResponse(response, 409);
     void decide(request, response, active);
   });
   return {

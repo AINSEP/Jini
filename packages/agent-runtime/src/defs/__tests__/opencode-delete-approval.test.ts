@@ -66,16 +66,18 @@ it.each([false, true])('holds shell deletes until the existing card answers, wit
   expect(execution).toHaveBeenCalledOnce();
 });
 
-it('holds only delete entries from a mixed patch and refuses it when the card declines', async () => {
-  const requestApproval = vi.fn<DeleteApprovalPort['requestApproval']>().mockResolvedValue({ approved: false, reason: 'Fixture refusal' });
-  const { directory, before } = await launch(requestApproval);
-  const target = join(directory, 'old.txt');
-  await writeFile(target, 'fixture');
-  const patch = '*** Begin Patch\n*** Add File: new.txt\n+*** Delete File: ignored.txt\n*** Delete File:old.txt\n*** End Patch';
-  await expect(before('apply_patch', { patchText: patch })).rejects.toThrow('Fixture refusal');
-  expect(requestApproval.mock.calls).toEqual([[expect.objectContaining({ mode: 'targets', targets: [expect.objectContaining({ realPath: target })] }),
-    expect.objectContaining({ turnId: 'owner-turn' })]]);
-});
+it.each([['', '\n'], ['\t', '\r\n'], ['  ', '\n']])(
+  'holds only delete entries from a mixed patch when the header uses %j and lines use %j', async (spacing, newline) => {
+    const requestApproval = vi.fn<DeleteApprovalPort['requestApproval']>().mockResolvedValue({ approved: false, reason: 'Fixture refusal' });
+    const { directory, before } = await launch(requestApproval);
+    const target = join(directory, 'old.txt');
+    await writeFile(target, 'fixture');
+    const patch = ['*** Begin Patch', '*** Add File: new.txt', '+*** Delete File: ignored.txt',
+      `*** Delete File:${spacing}old.txt`, '*** End Patch'].join(newline);
+    await expect(before('apply_patch', { patchText: patch })).rejects.toThrow('Fixture refusal');
+    expect(requestApproval.mock.calls).toEqual([[expect.objectContaining({ mode: 'targets', targets: [expect.objectContaining({ realPath: target })] }),
+      expect.objectContaining({ turnId: 'owner-turn' })]]);
+  });
 
 it('rejects other callers and deletes after the owner turn ends', async () => {
   const requestApproval = vi.fn<DeleteApprovalPort['requestApproval']>();

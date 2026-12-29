@@ -17,6 +17,7 @@ function patchDelete(patchText: unknown, directory: string): NativeOperation | u
   const end = lines.findIndex(line => line.trim() === '*** End Patch');
   if (start < 0 || end <= start) return;
   const paths = lines.slice(start + 1, end).flatMap(line => {
+    // OpenCode accepts the directive immediately after the colon or with surrounding whitespace.
     const path = /^\*\*\* Delete File:(.*)$/.exec(line)?.[1]?.trim();
     return path ? [resolve(directory, path)] : [];
   });
@@ -37,8 +38,8 @@ async function sendDecisionRequest({ endpoint, credential, path, body }: {
   });
   if (!result.ok) throw new Error('Delete approval unavailable');
   if (result.status === 204) return;
-  const answer: { approved: boolean; reason?: string } = await result.json();
-  if (answer.approved !== true) throw new Error(answer.reason ?? 'Delete was not approved');
+  const answer = await result.json() as { approved?: unknown; reason?: unknown } | null;
+  if (answer?.approved !== true) throw new Error(typeof answer?.reason === 'string' ? answer.reason : 'Delete was not approved');
 }
 
 /** OpenCode awaits this hook before invoking a native tool. Ordinary calls stay inside the CLI. */
