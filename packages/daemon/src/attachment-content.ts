@@ -15,10 +15,28 @@ export interface MessageAttachmentReader {
 }
 
 /** MIME types a runtime with image access receives as native image input; any other type is a file. */
+const AVIF_MIME_TYPE = 'image/avif';
 const NATIVE_IMAGE_MIME_TYPES: ReadonlySet<string> = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
 
+/** Bounds the decoder and output. A 1536px square RGBA image fits the 10 MiB image budget. */
+async function decodeAvif({ bytes }: { bytes: Uint8Array }): Promise<Uint8Array | undefined> {
+  try {
+    const { default: sharp } = await import('sharp');
+    return await sharp(bytes, { limitInputPixels: 32_000_000 })
+      .timeout({ seconds: 5 })
+      .autoOrient()
+      .resize({ width: 1536, height: 1536, fit: 'inside', withoutEnlargement: true })
+      .png()
+      .toBuffer();
+  } catch {
+    // The diagnostic stays with the attachment. Decoder errors can contain private input details.
+    return undefined;
+  }
+}
+
 export function isNativeMessageImage({ mimeType }: { mimeType: string }, _optional = {}): boolean {
-  return NATIVE_IMAGE_MIME_TYPES.has(mimeType);
+  // AVIF is admitted for a full read because it is normalized to PNG before delivery.
+  return mimeType === AVIF_MIME_TYPE || NATIVE_IMAGE_MIME_TYPES.has(mimeType);
 }
 
 /** The notice for an attachment that is not delivered as a native image. */
@@ -28,6 +46,12 @@ function fileNotice({ source, fileAccess }: { source: MessageAttachmentSource; f
   return video
     ? `${source.name}: video attachments are unsupported by this runtime; the file is available at ${source.path}.`
     : `${source.name}: read the attached file at ${source.path}.`;
+}
+
+async function prepareImage({ mimeType, bytes }: MessageAttachmentSource): Promise<MessageAttachmentImage | undefined> {
+  if (mimeType !== AVIF_MIME_TYPE) return { mimeType, data: Buffer.from(bytes).toString('base64') };
+  const png = await decodeAvif({ bytes });
+  return png === undefined ? undefined : { mimeType: 'image/png', data: Buffer.from(png).toString('base64') };
 }
 
 /** One byte-bearing message path for CLI and API consumers. The host reader owns authorization,
@@ -44,12 +68,20 @@ export async function prepareMessageAttachments(
     const source = await read({ ref }, {});
     if (!isNativeMessageImage({ mimeType: source.mimeType })) {
       notices.push(fileNotice({ source, fileAccess }));
-    } else if (!imageAccess) {
-      notices.push(`${source.name}: image attachments are unsupported by this runtime.`);
-    } else {
-      if (source.path) imagePaths.push(source.path);
-      images.push({ mimeType: source.mimeType, data: Buffer.from(source.bytes).toString('base64') });
+      continue;
     }
+    if (!imageAccess) {
+      notices.push(`${source.name}: image attachments are unsupported by this runtime.`);
+      continue;
+    }
+    const image = await prepareImage(source);
+    if (image === undefined) {
+      notices.push(`${source.name}: the image attachment could not be decoded.`);
+      continue;
+    }
+    // A path to the source still contains the original bytes and format.
+    if (source.path && source.mimeType === image.mimeType) imagePaths.push(source.path);
+    images.push(image);
   }
   return { images, imagePaths, notice: notices.length ? `\n\nAttachments to this message:\n${notices.join('\n')}` : '' };
 }
