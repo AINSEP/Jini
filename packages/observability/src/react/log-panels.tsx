@@ -4,7 +4,7 @@ import { useState } from 'react';
 import type { ObservabilityToolGap } from '@jini-ai/core/contracts/observability-module';
 import type { ServerLogLevel } from '@jini-ai/core/contracts/site/platform-server-logs';
 import { logLineKey, serverLogColumns, toolGapColumns } from './columns-lists.js';
-import { NOTHING_MATCHES, Search, useWorthFiltering } from './filters.js';
+import { NOTHING_MATCHES, Search, useWorthFiltering, type WorthFilteringHooked } from './filters.js';
 import { RowList, columnContext, type Context } from './row-list.js';
 import { useRead, type ReadHooked } from './use-read.js';
 
@@ -25,8 +25,8 @@ function logQuery({ since, until }: Context['scope'], level: string, contains: s
   };
 }
 
-export function ServerLogs(context: Context & ReadHooked) {
-  const { useReadHook = useRead } = context;
+export function ServerLogs(context: Context & ReadHooked & WorthFilteringHooked) {
+  const { useReadHook = useRead, useWorthFilteringHook = useWorthFiltering } = context;
   const { translate } = context.slots;
   const [level, setLevel] = useState('');
   const [contains, setContains] = useState('');
@@ -35,7 +35,7 @@ export function ServerLogs(context: Context & ReadHooked) {
     return { rows: entries, truncated, ...(capturing ? {} : { recording: false }) };
   }, context.scope, JSON.stringify([level, contains]));
   const narrowed = level !== '' || contains !== '';
-  const worth = useWorthFiltering(state, narrowed);
+  const worth = useWorthFilteringHook(state, narrowed);
   return (
     <>
       {worth ? (

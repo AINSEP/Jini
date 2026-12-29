@@ -4,7 +4,7 @@ import type { ObservabilityCardProps, JobTotals } from '@jini-ai/core/contracts/
 import { useState, type ReactNode } from 'react';
 import type { JobRunState } from '@jini-ai/core/contracts/observability-module';
 import { jobColumns } from './columns-system.js';
-import { Choice, NOTHING_MATCHES, useWorthFiltering } from './filters.js';
+import { Choice, NOTHING_MATCHES, useWorthFiltering, type WorthFilteringHooked } from './filters.js';
 import { JobFailures } from './job-failures.js';
 import { formatTime } from './model.js';
 import { Failure, RowList, columnContext, timeQuery, type Context } from './row-list.js';
@@ -72,14 +72,14 @@ const JOB_STATES = Object.keys({
   queued: true, running: true, succeeded: true, failed: true, canceled: true, interrupted: true,
 } satisfies Record<JobRunState, true>);
 
-export function JobRuns(context: Context & ReadHooked) {
-  const { useReadHook = useRead } = context;
+export function JobRuns(context: Context & ReadHooked & WorthFilteringHooked) {
+  const { useReadHook = useRead, useWorthFilteringHook = useWorthFiltering } = context;
   const { translate } = context.slots;
   const [picked, setPicked] = useState('');
   const state = useReadHook(() => context.data.readJobs!(
     { ...timeQuery(context.scope), ...(picked === '' ? {} : { states: [picked as JobRunState] }) },
   ), context.scope, picked);
-  const worth = useWorthFiltering(state, picked !== '');
+  const worth = useWorthFilteringHook(state, picked !== '');
   return (
     <>
       <div className="jini-obs-filters">

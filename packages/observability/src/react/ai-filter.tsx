@@ -24,16 +24,17 @@ export const aiKey = ({ agentId, model, outcome }: AiPicked) => JSON.stringify([
 
 export const narrowedAi = ({ agentId, model, outcome }: AiPicked) => agentId !== '' || model !== '' || outcome !== '';
 
-export function AiFilters({ picked, pick, state, translate, byResult = false }: {
+export function AiFilters({ picked, pick, state, translate, byResult = false, useWorthFilteringHook = useWorthFiltering }: {
   picked: AiPicked;
   pick: (picked: AiPicked) => void;
   state: ReadState<{ readonly rows: readonly { readonly agentId: string; readonly model: string | null }[] }>;
   translate: (key: string) => string;
   /** Offers the result too, for a list of single runs. */
   byResult?: boolean | undefined;
+  useWorthFilteringHook?: typeof useWorthFiltering | undefined;
 }) {
   const rows = unnarrowed(state, narrowedAi(picked));
-  const worth = useWorthFiltering(state, narrowedAi(picked));
+  const worth = useWorthFilteringHook(state, narrowedAi(picked));
   return (
     <div className="jini-obs-filters">
       <Choice label="Agent" all="All agents" picked={picked.agentId} pick={agentId => pick({ ...picked, agentId })}

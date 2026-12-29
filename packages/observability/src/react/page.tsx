@@ -87,7 +87,7 @@ function withLocale<T extends object>(context: T, locale: string | undefined) {
 }
 
 export function ObservabilityPage(props: ObservabilityPageProps) {
-  return <ObservabilityPageInner {...props} useAddressHook={useAddress} useScopeHook={useScope} useRowRequestHook={useRowRequest} />;
+  return <ObservabilityPageInner {...props} useAddressHook={useAddress} useScopeHook={useScope} useRowRequestHook={useRowRequest} useOpenPanelHook={useOpenPanel} />;
 }
 
 type Tabs = ReturnType<typeof resolveTabs<ReactNode>>;
@@ -130,9 +130,9 @@ function useOpenPanel({ tabs, address, context }: { tabs: Tabs; address: string 
 
 export function ObservabilityPageInner(props: ObservabilityPageProps & {
   useAddressHook?: typeof useAddress | undefined; useScopeHook?: typeof useScope | undefined;
-  useRowRequestHook?: typeof useRowRequest | undefined;
+  useRowRequestHook?: typeof useRowRequest | undefined; useOpenPanelHook?: typeof useOpenPanel | undefined;
 }) {
-  const { useAddressHook = useAddress, useScopeHook = useScope, useRowRequestHook = useRowRequest } = props;
+  const { useAddressHook = useAddress, useScopeHook = useScope, useRowRequestHook = useRowRequest, useOpenPanelHook = useOpenPanel } = props;
   const { data, locale } = props;
   const slots = pageSlots(props.slots);
   const { translate } = slots;
@@ -144,7 +144,7 @@ export function ObservabilityPageInner(props: ObservabilityPageProps & {
   const ids = useId();
   const rowRequest = useRowRequestHook();
   const context = withLocale({ scope: time.scope, data, slots, openTab }, locale);
-  const { tab, panel, shown, split, counts, waiting } = useOpenPanel({ tabs, address, context });
+  const { tab, panel, shown, split, counts, waiting } = useOpenPanelHook({ tabs, address, context });
   if (tab === undefined || panel === undefined) return <p className="jini-obs jini-obs-empty">{translate('Nothing is recorded here to show.')}</p>;
   const panelId = `${ids}-panel`;
   const settings = settingsControl(props.exportSettings, translate);

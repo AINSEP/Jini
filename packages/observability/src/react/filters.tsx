@@ -20,6 +20,11 @@ export function useWorthFiltering(state: ReadState<{ readonly rows: readonly unk
   return worth.current;
 }
 
+/** A panel takes the hook as a prop, so that a test can supply its own. */
+export interface WorthFilteringHooked {
+  useWorthFilteringHook?: typeof useWorthFiltering | undefined;
+}
+
 /** One choice among the values the rows hold. Offered only when there is something to choose between,
  * and then kept, so that a reload does not take it from under the keyboard. */
 export function Choice({ label, all, picked, pick, found, translate, text = value => value }: {
