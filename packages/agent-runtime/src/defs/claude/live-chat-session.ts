@@ -7,7 +7,7 @@ import { deleteTurn, type NativeDeleteTurn } from '../../native-delete-turn.js';
 import { deleteRequest, observeDeletes } from './delete-hook.js';
 import { CONTROL_TIMEOUT_MS, SETUP_TIMEOUT_MS, controlFailure, type ControlReply } from './control-reply.js';
 import { BrowserApprovals } from './browser-approval.js';
-import { personalHookCall, resolveHookCall, toolHints, type PersonalHookCall, type ToolHints } from './personal-tool-hook.js';
+import { personalHookCall, PersonalToolReplies, resolveHookCall, toolHints, type PersonalHookCall, type ToolHints } from './personal-tool-hook.js';
 import type { BoundLiveTurn as RuntimeBoundLiveTurn, Frame, LiveBinding, LiveChatLaunchError, LiveTurnSink as RuntimeLiveTurnSink, RuntimeLiveSession, RuntimeLiveSessionPorts } from '@jini-ai/core/contracts/agents/live-chat-session';
 
 type LivePlatform = { child: ChildProcess; stderr: Buffer; signal: NodeJS.Signals };
@@ -85,6 +85,7 @@ class ClaudeStreamJsonSession implements LiveSession {
   private deletes: NativeDeleteTurn | undefined;
   private browser: BrowserApprovals | undefined;
   private personal: PersonalToolBinding | undefined;
+  private readonly personalReplies = new PersonalToolReplies();
   /** Hook requests waiting on a person, by request id. */
   private readonly asking = new Map<string, AbortController>();
   private status: Promise<Frame | undefined> | undefined;
@@ -289,12 +290,15 @@ class ClaudeStreamJsonSession implements LiveSession {
     return resolved ? this.decide(resolved, binding, context, toolHints({ body })) : { approved: true as const };
   }
 
-  private decide({ toolId, ...call }: PersonalHookCall, { approval, preapproved }: PersonalToolBinding,
+  private async decide({ toolId, ...call }: PersonalHookCall, { approval, preapproved }: PersonalToolBinding,
     context: PersonalToolContext, hints: ToolHints) {
-    return askPersonalToolApproval({ port: approval, call: { ...call, ...hints.get(toolId) }, context: {
+    const scoped = { ...call, ...hints.get(toolId), ...(approval.observeResult && { connection: this.personalReplies.connection }) };
+    const answer = await askPersonalToolApproval({ port: approval, call: scoped, context: {
       ...context,
       ...(preapproved ? { preapproved: () => preapproved({ executionId: call.callId, toolId, input: call.input }) } : {}),
     } });
+    if (answer.approved) this.personalReplies.remember(scoped);
+    return answer;
   }
 
   /**
@@ -367,6 +371,7 @@ class ClaudeStreamJsonSession implements LiveSession {
   /** Let the approval ports read the calls and results the owner's turn announces. */
   private observeApprovals(frame: Frame) {
     this.browser?.observe(frame);
+    this.personalReplies.observe(frame, this.personal?.approval);
     if (this.deletes && frame.type === 'assistant') observeDeletes(frame, this.deletes);
   }
 
@@ -420,6 +425,7 @@ class ClaudeStreamJsonSession implements LiveSession {
     this.owner = false;
     for (const turn of this.asking.values()) turn.abort();
     this.asking.clear();
+    this.personalReplies.endTurn();
     this.deletes?.end();
     this.ports.clearRun({ runId: this.runId });
     return current;

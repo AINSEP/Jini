@@ -3,6 +3,7 @@ import { convert } from '@asamuzakjp/css-color';
 import { accentInk, isAccent, type AppearanceSettings, type FontChoice, type TokenOverrides } from './appearance.js';
 import { maxThemeCssBytes, normalizeSelector, splitThemeCss, stripCssComments, themeCssText, utf8Bytes, validateThemeCss, type ThemeCssOptions } from './css.js';
 import { themeTokens } from './contract.js';
+import { readThemeTokenLayer } from './token-overrides.js';
 import { backdropSchemes, imageProblem, type ThemeBackdrop, type ThemeLayout } from './images.js';
 import { fail, isWoff2, readManifest, swatchKeys,
   type PackageManifest, type PackageResult, type Preview, type Scheme, type Swatch, type ThemeFont } from './manifest.js';
@@ -22,11 +23,11 @@ export type ExportedTheme = ThemePackage & { fonts: Record<string, string>; imag
 export type LookOptions = ThemeCssOptions & { fontChoices?: readonly FontChoice[] };
 type Look = Pick<AppearanceSettings, 'font' | 'accent'> & { theme?: string; tokenOverrides?: TokenOverrides };
 
-function modeTokens(look: Look, block: keyof Blocks): [string, string][] {
+function savedLayer(look: Look, options: ThemeCssOptions) {
   const { theme, tokenOverrides } = look;
-  // Only explicit scheme selectors should apply a mode-specific tweak.
-  if (block === 'root' || theme === undefined || !tokenOverrides || !Object.hasOwn(tokenOverrides, theme)) return [];
-  return Object.entries(tokenOverrides[theme]?.[block] ?? {});
+  if (theme === undefined || !tokenOverrides || !Object.hasOwn(tokenOverrides, theme)) return undefined;
+  // Direct callers of composeThemeCss can supply appearance state outside the service.
+  return readThemeTokenLayer(tokenOverrides[theme], options);
 }
 
 /** The token blocks of a theme.css that passed validateThemeCss. */
@@ -138,8 +139,11 @@ export function composeThemeLayer(sheets: readonly string[], look: Look, options
   const { imports, overrides } = lookOverrides(look, options);
   const allImports = new Set([...sheets.flatMap(sheet => splitThemeCss(sheet, options).imports), ...imports]);
   const blocks = sheets.map(sheet => readThemeTokens(sheet, options));
+  const saved = savedLayer(look, options);
   const rules = Object.entries(blockNames).map(([selector, block]) => {
-    const effective = new Map([...mergeBlocks(blocks, block), ...overrides, ...modeTokens(look, block)]);
+    // Only explicit scheme selectors should apply a mode-specific tweak.
+    const tokens = block === 'root' ? {} : saved?.[block];
+    const effective = new Map([...mergeBlocks(blocks, block), ...overrides, ...Object.entries(tokens ?? {})]);
     return selector + ' {\n' + Array.from(effective, ([name, value]) => '  ' + name + ': ' + value + ';').join('\n') + '\n}';
   });
   return { imports: [...allImports], rules };

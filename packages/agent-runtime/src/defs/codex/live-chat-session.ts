@@ -170,6 +170,7 @@ class CodexLiveSession implements RuntimeLiveSession<Platform> {
     if (!this.owner || !params || params.threadId !== this.threadId) return;
     if (!this.matchesTurn(method, params)) return;
     this.deletes?.observe(method, params);
+    this.approvals.observe(method, params, this.personal);
     this.routeNotification(method, params);
   }
 
@@ -290,6 +291,7 @@ class CodexLiveSession implements RuntimeLiveSession<Platform> {
     await copyFile(join(home.path, 'config.toml'), target + '.next');
     await rename(target + '.next', target);
     await this.rpc('config/mcpServer/reload');
+    this.approvals.resetConnection();
   }
 
   async bind({ input, staged, launch }: LiveBinding) {

@@ -44,6 +44,12 @@ describe("a delete or payment named only in the arguments", () => {
     expect(classifyToolCallApproval({ ...call, effect: "read" }).confirmation).toBe("none");
   });
 
+  test("an audit event filter leaves an independently named operation classifiable", () => {
+    expect(classifyToolCallApproval({
+      toolName: "audit_log", annotations: { readOnlyHint: true }, args: { action: "delete", operation: "place_order" },
+    })).toMatchObject({ confirmation: "confirm", reason: "spending" });
+  });
+
   test("switching the delete card off keeps the opt-in card for other changes", () => {
     const settings = { ...DEFAULT_APPROVAL_CARDS, deletion: false, toolChanges: true };
     expect(classifyToolCallApproval({ toolName: "table_operation", args: { operation: "delete" }, effect: "write", settings }))
