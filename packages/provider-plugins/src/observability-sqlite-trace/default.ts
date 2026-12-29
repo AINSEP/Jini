@@ -13,7 +13,7 @@ import type {
 } from '@jini-ai/core/contracts/observability-module';
 import { createConsoleLogger, errorMessageOf } from '@jini-ai/core/primitives';
 import { createSqliteAiTraceSink } from './ai-trace-sink.js';
-import { defaultTraceRetention, readSqliteTraceConfiguration, type SqliteTraceSettings } from './configuration.js';
+import { defaultTraceRetention, readSqliteTraceConfiguration, sqliteDurabilityOptions, type SqliteTraceSettings } from './configuration.js';
 import type { OpenSqliteTraceDatabase } from './contract.js';
 import type { TraceErrorText } from '@jini-ai/core/errors/group';
 import { fatalOf } from './fatal.js';
@@ -231,7 +231,7 @@ function openLocalTrace(
       path: settings.path,
       capture: settings.capture,
       recordAiCost: options.recordAiCost,
-      ...(settings.synchronous === undefined ? {} : { synchronous: settings.synchronous }),
+      ...sqliteDurabilityOptions(settings.synchronous),
       ...errorOptions(options, settings),
       tags: { app: settings.app, scenario: settings.scenario, commit: settings.commit },
       ...(retention === false ? {} : { retention: settings.retention ?? defaultTraceRetention }),

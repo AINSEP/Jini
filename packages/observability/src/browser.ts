@@ -51,11 +51,13 @@ function insertEvent(queue: QueuedEvent[], item: QueuedEvent): 'inserted' | 'evi
   if (firstRoutine < 0) firstRoutine = queue.length;
   const full = queue.length >= queueCapacity;
   if (full && firstRoutine === queue.length && !item.priority) return 'dropped';
-  if (full && firstRoutine === queue.length) {
-    queue.shift();
-    firstRoutine--;
-  } else if (full) {
-    queue.splice(firstRoutine, 1);
+  if (full) {
+    if (firstRoutine === queue.length) {
+      queue.shift();
+      firstRoutine--;
+    } else {
+      queue.splice(firstRoutine, 1);
+    }
   }
   if (item.priority) queue.splice(firstRoutine, 0, item);
   else queue.push(item);

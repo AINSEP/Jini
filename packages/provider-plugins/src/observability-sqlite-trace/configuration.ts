@@ -90,6 +90,11 @@ function readRetention(settings: Readonly<Record<string, unknown>>): TraceRetent
   };
 }
 
+/** Preserve an opener's default when the host supplies no durability override. */
+export function sqliteDurabilityOptions(synchronous: TraceSqliteSynchronous | undefined) {
+  return synchronous === undefined ? {} : { synchronous };
+}
+
 function synchronousOf(value: unknown): TraceSqliteSynchronous | undefined {
   if (value === undefined || value === '') return undefined;
   if (value === 'off' || value === 'normal' || value === 'full' || value === 'extra') return value;
@@ -108,7 +113,7 @@ export function readSqliteTraceConfiguration(required: { readonly settings: Read
   return {
     path,
     ...(retention === undefined ? {} : { retention }),
-    ...(synchronous === undefined ? {} : { synchronous }),
+    ...sqliteDurabilityOptions(synchronous),
     ...(recordDbQueries === undefined ? {} : { recordDbQueries }),
     // Keep the settings shape stable for existing configurations with no override.
     ...(settings.repeatedQueryThreshold === undefined ? {} : { repeatedQueryThreshold: queryThreshold(settings.repeatedQueryThreshold) }),
