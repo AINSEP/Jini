@@ -1,5 +1,6 @@
 /** A host that passes no approval port can show no delete card. With full CLI access and the
- * person's own MCP servers on, such a run is refused unless the user waived the card. */
+ * person's own MCP servers on, such a run is refused unless the user waived the card.
+ * The personal tool channel is checked separately after a native delete waiver. */
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import type { ChildProcess, spawn as nodeSpawn } from 'node:child_process';
@@ -13,7 +14,7 @@ import { fixtureModelDiscovery } from './model-discovery-fixture.js';
 import { runtimeFixture, agentRuntimeFixture } from './runtime-fixture.js';
 import { readWaivedDeleteCard } from './unheld-deletes-fixture.js';
 
-async function launch({ agentId, userMcp, waived }: { agentId: 'claude' | 'codex'; userMcp?: boolean; waived: boolean }) {
+async function launch({ agentId, userMcp, waived }: { agentId: 'claude' | 'codex' | 'opencode'; userMcp?: boolean; waived: boolean }) {
   const eventLog = createInMemoryEventLog({});
   const lifecycle = createRunLifecycle({ eventLog });
   const child = Object.assign(new EventEmitter(), { stdin: new PassThrough(), stdout: new PassThrough(), stderr: new PassThrough(), killed: false, kill: () => true });
@@ -42,11 +43,10 @@ describe.each(['claude', 'codex'] as const)('%s with no approval port', agentId 
     expect(result.spawns).toBe(0);
   });
 
-  it('runs when the user waived the card, and says that nothing asks before a delete', async () => {
+  it('still requires personal tool approval when the owner waived native delete approval', async () => {
     const result = await launch({ agentId, userMcp: true, waived: true });
-    expect(result.outcome).toBeUndefined();
-    expect(result.spawns).toBe(1);
-    expect(result.events).toContain('native_delete_approval_unsupported');
+    expect(result.outcome).toMatchObject({ message: expect.stringContaining('(PERSONAL_TOOL_APPROVAL_UNAVAILABLE)') });
+    expect(result.spawns).toBe(0);
   });
 });
 
@@ -60,4 +60,10 @@ it('runs without a port when personal MCP servers are off', async () => {
   const result = await launch({ agentId: 'claude', userMcp: false, waived: false });
   expect(result.outcome).toBeUndefined();
   expect(result.spawns).toBe(1);
+});
+
+it.each([true, undefined])('refuses OpenCode with no personal approval handler and personal MCP set to %s', async userMcp => {
+  const result = await launch({ agentId: 'opencode', ...(userMcp === undefined ? {} : { userMcp }), waived: true });
+  expect(result.outcome).toMatchObject({ message: expect.stringContaining('(PERSONAL_TOOL_APPROVAL_UNAVAILABLE)') });
+  expect(result.spawns).toBe(0);
 });

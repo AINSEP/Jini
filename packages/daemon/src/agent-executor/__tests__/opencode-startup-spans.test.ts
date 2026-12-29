@@ -7,7 +7,7 @@ import { createAgentExecutor } from '../index.js';
 import { createInMemoryEventLog } from '../../event-log.js';
 import { createRunLifecycle } from '../../run-lifecycle.js';
 import { fixtureLaunchModel } from './model-discovery-fixture.js';
-import { agentRuntimeFixture, runtimeFixture } from './runtime-fixture.js';
+import { agentRuntimeFixture, fixturePersonalApproval, runtimeFixture } from './runtime-fixture.js';
 
 function setup() {
   let now = 0;
@@ -20,13 +20,14 @@ function setup() {
     return child as unknown as ChildProcess;
   } });
   const agentRuntime = agentRuntimeFixture({
+    oneShotPersonalTools: true,
     getAgentDef: () => getAgentDef({ id: 'opencode' }),
     resolveAgentLaunch: () => ({ selectedPath: launchPath, pathResolvedPath: launchPath, configuredOverridePath: null,
       launchPath, launchKind: 'selected', childPathPrepend: [], diagnostic: null }),
     ensureAgentCapabilities: async () => {},
     resolveModelForLaunch: async (required) => { now += 20; return fixtureLaunchModel(required); },
   });
-  const executor = createAgentExecutor({ lifecycle, runtime, agentRuntime, hostEnv: {} }, { startupNowMs: () => now });
+  const executor = createAgentExecutor({ lifecycle, runtime, agentRuntime, hostEnv: {} }, { personalToolApproval: fixturePersonalApproval, startupNowMs: () => now });
   return { lifecycle, executor, eventLog, child, advance(ms: number) { now += ms; } };
 }
 

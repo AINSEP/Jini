@@ -13,7 +13,7 @@ import { createInMemoryEventLog } from '../../event-log.js';
 import { createRunLifecycle } from '../../run-lifecycle.js';
 import { createAgentExecutor } from '../index.js';
 import { fixtureLaunchModel } from './model-discovery-fixture.js';
-import { runtimeFixture, agentRuntimeFixture } from './runtime-fixture.js';
+import { fixturePersonalApproval, runtimeFixture, agentRuntimeFixture } from './runtime-fixture.js';
 import { readWaivedDeleteCard } from './unheld-deletes-fixture.js';
 
 const claudeAgentDef = getAgentDef({ id: 'claude' })!;
@@ -40,8 +40,8 @@ describe('executor read-only extra directories', () => {
       const argsSeen: string[][] = [];
       const spawnChild = vi.fn((_command: string, args: readonly string[]) => { argsSeen.push([...args]); throw new Error('stop after policy capture'); });
       const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
-      const executor = createAgentExecutor({ lifecycle, hostEnv: { PATH: '/bin', HOME: base }, runtime: runtimeFixture({ spawn: spawnChild as unknown as typeof spawn }), agentRuntime: agentRuntimeFixture({ getAgentDef: () => def, resolveModelForLaunch: fixtureLaunchModel, resolveAgentLaunch: () => ({ selectedPath: executable, pathResolvedPath: executable, configuredOverridePath: null,
-          launchPath: executable, launchKind: 'selected', childPathPrepend: [], diagnostic: null }) as AgentLaunchResolution, applyAgentLaunchEnv: ({ env }) => env, ensureAgentCapabilities: async () => {}, assertClaudeFilesystemSupport: vi.fn(async () => scenario !== 'codex') }) }, { readAgentBehavior: readWaivedDeleteCard });
+      const executor = createAgentExecutor({ lifecycle, hostEnv: { PATH: '/bin', HOME: base }, runtime: runtimeFixture({ spawn: spawnChild as unknown as typeof spawn }), agentRuntime: agentRuntimeFixture({ oneShotPersonalTools: true, getAgentDef: () => def, resolveModelForLaunch: fixtureLaunchModel, resolveAgentLaunch: () => ({ selectedPath: executable, pathResolvedPath: executable, configuredOverridePath: null,
+          launchPath: executable, launchKind: 'selected', childPathPrepend: [], diagnostic: null }) as AgentLaunchResolution, applyAgentLaunchEnv: ({ env }) => env, ensureAgentCapabilities: async () => {}, assertClaudeFilesystemSupport: vi.fn(async () => scenario !== 'codex') }) }, { ...(scenario === 'codex' ? { personalToolApproval: fixturePersonalApproval } : {}), readAgentBehavior: readWaivedDeleteCard });
       const { run } = await lifecycle.start({ contextRef: 'read-only-test' });
       const result = executor.run({ runId: run.id, agentId: def.id, cwd: site, prompt: 'hello' }, {
         filesystemRoot: site, nativeToolAccess: true, nativeCapabilities: { userMcp: scenario === 'codex' }, permissionMode: 'bypass', cliParity: true,
