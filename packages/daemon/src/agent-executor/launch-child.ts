@@ -1,3 +1,4 @@
+import { personalMcpExplicitlyOff } from '@jini-ai/core/contracts/agents';
 import { launchChild } from '@jini-ai/platform/process';
 import type { ChildProcess, StdioOptions } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -153,6 +154,7 @@ export async function handoffLaunch({ scope, staged }: { scope: ExecutorScope; s
   const scratchSession = staged.prepared.resources.preparedRunHome?.sessionPersistence === 'scratch';
   try {
     requireDeleteCardBeforeLaunch(scope, staged);
+    requirePersonalToolApprovalBeforeLaunch(scope, staged);
   } catch (error) {
     return failWarmLaunch({ scope, staged, error });
   }
@@ -221,6 +223,20 @@ function requireDeleteCardBeforeLaunch(scope: ExecutorScope, staged: StagedLaunc
   if (!scope.options.nativeDeleteApproval && !scope.options.personalToolApproval) {
     requireDeleteCard(scope, staged, 'this app passed no delete approval port');
   }
+}
+
+/** A native delete waiver does not authorize spending or sending through personal servers.
+ * The adapter must either be able to ask the host or launch with personal MCP off. */
+function requirePersonalToolApprovalBeforeLaunch(scope: ExecutorScope, { prepared }: StagedLaunch) {
+  const { def, input } = prepared.admitted;
+  if (scope.options.personalToolApproval || !input.cliParity || personalMcpExplicitlyOff(input)) return;
+  if (def.mcpIsolation === 'no-client') return;
+  // A custom adapter can declare that it loads personal MCP through the run policy as well.
+  if (!def.externalMcpInjection && !def.mcpIsolation && input.nativeCapabilities?.userMcp !== true) return;
+  throw new LiveChatLaunchError(
+    'This message could not run with personal CLI tool servers enabled because the host does not provide approvals for those tools. Turn off personal tool servers for this run or use a host that can show their approval cards.',
+    'PERSONAL_TOOL_APPROVAL_UNAVAILABLE',
+  );
 }
 
 /** Without the card nothing stops a delete, so only the user's own setting lets such a run start. */
