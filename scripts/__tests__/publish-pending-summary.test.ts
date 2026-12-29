@@ -605,3 +605,24 @@ it('summarizes a selection stopped by peer validation before registry access', a
   expect(release.registryView).not.toHaveBeenCalled();
   expect(readFileSync(summary, 'utf8')).toContain('selected@1.0.0` | unconfirmed: release stopped');
 });
+
+it('publishes the rest when npm does not confirm a package, then fails naming only the unconfirmed ones', async () => {
+  const { base, other, consumer } = fixtureRelease({ secondDependency: true });
+  release.registryView.mockImplementation((_cmd, [, spec]) => {
+    if (spec.endsWith('@latest')) return registryVersion({ versions: ['1.0.0'] });
+    return registryVersion(spec === `${other}@1.0.1` ? '1.0.1' : undefined);
+  });
+  const uploads: string[] = [];
+  release.upload.mockImplementation((_cmd, args) => {
+    uploads.push(readFileSync(args[1], 'utf8'));
+    return fakeUpload();
+  });
+  const message = await main().then(() => '', (error: Error) => error.message);
+  // `consumer` needs the hidden `base` and is still published.
+  expect(uploads).toEqual([base, other, consumer]);
+  expect(message).toContain(`npm did not confirm ${base}@1.0.1, ${consumer}@1.0.1 after 10 minutes`);
+  expect(message).not.toContain(`${other}@1.0.1`);
+  const notes = readFileSync(summary, 'utf8');
+  expect(notes).toContain(`${other}@1.0.1\` | published`);
+  expect(notes).toContain(`${base}@1.0.1\` | not confirmed`);
+});

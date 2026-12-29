@@ -64,7 +64,7 @@ const MCP_ONLY_NATIVE_DENIES = [
   'TeamCreate', 'TeamDelete', 'SubagentHandback', 'Artifact', 'CodeHost', 'PushNotification',
   'SendFeedback', 'SendUserFile', 'ShareOnboardingGuide', 'ReportFindings', 'ListPlugins', 'ListSkills',
   'SearchPlugins', 'SearchSkills', 'SuggestPluginInstall', 'SuggestSkills', 'propose_skills',
-  'ListMcpResourcesTool', 'ReadMcpResourceTool', 'McpEvents', 'ToolSearch', 'WaitForMcpServers',
+  'ListMcpResourcesTool', 'ReadMcpResourceTool', 'ReadMcpResourceDirTool', 'McpEvents', 'ToolSearch', 'WaitForMcpServers',
 ] as const;
 
 function validMcpSelector(tool: string): boolean {

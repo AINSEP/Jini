@@ -30,7 +30,7 @@ const Models = (context: Context) => <AiTotals {...context} list="ai/models" spe
 const Tokens = (context: Context) => <AiTotals {...context} specs={tokenColumns} caption="Tokens by model" />;
 
 /** Errors thrown in the app's own pages. Every other origin, or none, is the server's side. */
-const BROWSER_ORIGINS: readonly ErrorOrigin[] = ['page', 'window'];
+const BROWSER_ORIGINS: readonly ErrorOrigin[] = ['page', 'window', 'browser'];
 
 /** Each list asks for its own side, so the row limit and "there are more rows" are about that list. */
 function Errors({ context, browser, useReadHook = useRead }: ReadHooked & { context: Context; browser: boolean }) {

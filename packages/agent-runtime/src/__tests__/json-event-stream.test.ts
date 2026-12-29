@@ -81,6 +81,7 @@ describe('createJsonEventStreamHandler (codex)', () => {
     ]);
     const toolResult = events.find((e) => e.type === 'tool_result')!;
     expect(toolResult.isError).toBe(true);
+    expect(toolResult.errorMessage).toBe('Command exited with status 1');
   });
 
   it('marks a failed command as an error tool_result via status when exit_code is not a number', () => {
@@ -92,6 +93,7 @@ describe('createJsonEventStreamHandler (codex)', () => {
     ]);
     const toolResult = events.find((e) => e.type === 'tool_result')!;
     expect(toolResult.isError).toBe(true);
+    expect(toolResult.errorMessage).toBe('Codex reported a command failure');
   });
 
   it('emits a non-fatal status for a recoverable reconnect error', () => {

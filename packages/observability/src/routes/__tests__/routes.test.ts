@@ -70,6 +70,16 @@ describe('mountObservabilityRoutes', () => {
     });
   });
 
+  it('mounts discovery of recorded versions beside the comparison route', async () => {
+    const readVersions = vi.fn(async () => ({ rows: [{ appVersion: '2.0.0' }], truncated: false }));
+    const route = mount({}, { ...reader, readVersions }).get('versions');
+    expect(route?.path).toBe('/versions');
+    expect(await call(route!, '/versions?since=0&limit=10')).toEqual({
+      status: 200, body: { rows: [{ appVersion: '2.0.0' }], truncated: false },
+    });
+    expect(readVersions).toHaveBeenCalledWith({ since: 0, limit: 10 });
+  });
+
   it('clears only for a JSON body with known fields', async () => {
     const clear = vi.fn(async () => ({ removed: 2 }));
     const route = mount({ clear }).get('clear')!;
