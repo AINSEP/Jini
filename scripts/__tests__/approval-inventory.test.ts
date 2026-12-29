@@ -1,17 +1,17 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { expect, it } from 'vitest';
-import { createToolRegistry, type ToolRegistration, type ToolMetadataById } from '@jini-ai/core';
+import { classifyToolCallApproval, createToolRegistry, type ToolRegistration, type ToolMetadataById } from '@jini-ai/core';
 import { DEFAULT_APPROVAL_CARDS, AGENT_BEHAVIOR_SWITCHES } from '@jini-ai/core/settings';
 import { agentPermissionRunOptions } from '../../packages/agent-runtime/src/agent-permissions.js';
 import { defaultPermissionMode, grantsCliParity } from '../../packages/daemon/src/agent-executor/launch-arguments.js';
 import { defaultNewToolLists } from '../../packages/mcp/src/external/save-input.js';
 import { createPersonalCliToolsSetting } from '../../packages/server/src/personal-cli-tools.js';
 import { createToolExecutor } from '../../packages/daemon/src/tool-executor.js';
-import { buildEntriesRegistrations } from '../../packages/cms/src/entries/tool-registrations.js';
-import { buildCommentsToolRegistrations } from '../../packages/cms/src/comments/tool-registrations.js';
 import { buildMembersRegistrations } from '../../packages/user-management/src/members/tool-registrations.js';
 import { membersAgentToolCatalog } from '../../packages/user-management/src/members/agent-tools.js';
+import { buildNewsletterRegistrations } from '../../packages/user-management/src/newsletter/tool-registrations.js';
+import { newsletterAgentToolCatalog } from '../../packages/user-management/src/newsletter/agent-tools.js';
 import { bindSiteBackupTools } from '../../packages/devops/src/backup/site/tool-registrations.js';
 import { createDeployPublishToolRegistration } from '../../packages/devops/src/deploy/tool.js';
 import { createMailboxTools } from '../../packages/agent-plugins/gmail/tools.mjs';
@@ -22,7 +22,7 @@ import { federateSession } from '../../packages/mcp/src/federation/registrations
 import { federatedToolId } from '../../packages/mcp/src/federation/trust.js';
 import { InMemoryMcpSession } from '../../packages/mcp/src/federation/testing/adapter.memory.js';
 import { manifestCommands, pluginServerCommands, type ToolDeclaration } from '../lib/capability-commands.js';
-import { publicPackages } from '../check-capabilities.js';
+import { workspacePackages } from '../ci-affected.mjs';
 import { TABLE_FILE, WITHOUT_ID, type Row } from '../generate-capability-table.js';
 import { REPO_ROOT } from '../lib/walk-imports.js';
 
@@ -94,16 +94,13 @@ async function probeRegistration(registration: ToolRegistration, input: Input): 
 }
 
 const protectedNative = {
-  comments_approve_comment: { commentId: 'comment', expectedVersion: 1 },
-  comments_restore_comment: { commentId: 'comment', expectedVersion: 1 },
-  comments_moderate_comment: { action: 'approve', commentId: 'comment', expectedVersion: 1 },
-  collections_entry_publish: { id: 'entry', expectedVersion: 1 },
-  collection_entry_set_visibility: { action: 'publish', id: 'entry', expectedVersion: 1 },
   'deploy.publish': { targetId: 'sample', files: [], projectName: 'sample' },
   site_share_revoke: { shareId: 'sample' },
   members_enable: { memberId: 'member' },
   members_disable: { memberId: 'member' },
   members_delete: { memberId: 'member' },
+  newsletter_create_subscription: { listId: 'list', subscriberId: 'member' },
+  newsletter_import_subscriptions: { listId: 'list', subscriberIds: ['member'] },
 } satisfies Record<string, Input>;
 
 async function protectedNativeProbes(): Promise<Map<string, Probe[]>> {
@@ -115,13 +112,7 @@ async function protectedNativeProbes(): Promise<Map<string, Probe[]>> {
   const registrations = [
     ...backup.buildSiteBackupRegistrations({ deps: {}, surfaces: {} as never }),
     ...buildMembersRegistrations({ catalog: membersAgentToolCatalog } as never),
-    ...buildEntriesRegistrations({} as never),
-    ...buildCommentsToolRegistrations({ deps: {
-      approvalHandler: () => async () => undefined,
-      authorize: async () => ({ allowed: true, reason: 'matched' }),
-      commentsReady: Promise.resolve(),
-      commentWriteService: { applyModeration: async () => ({ ok: true }) },
-    } as never, surfaces: {} as never }),
+    ...buildNewsletterRegistrations({ catalog: newsletterAgentToolCatalog } as never),
     createDeployPublishToolRegistration({ targets: [] }),
   ];
   const result = new Map<string, Probe[]>();
@@ -131,12 +122,6 @@ async function protectedNativeProbes(): Promise<Map<string, Probe[]>> {
     const observed = await probeRegistration(tool!, input);
     expect(observed, name).toMatchObject({ card: 'card', status: 'confirmation-denied' });
     result.set(name, [observed]);
-  }
-  const moderation = registrations.find(tool => tool.descriptor.id === 'comments_moderate_comment')!;
-  for (const action of ['restore', 'mark_spam']) {
-    const probe = await probeRegistration(moderation, { action, commentId: 'comment', expectedVersion: 1 });
-    expect(probe.card, action).toBe(action === 'restore' ? 'card' : 'direct');
-    result.get(moderation.descriptor.id)!.push(probe);
   }
   return result;
 }
@@ -190,6 +175,7 @@ const mandatory = new Set([
 ]);
 const ordinary = new Set([
   'mail.attach_file', 'mail.create_draft', 'mail.update_draft', 'cancel_run', 'chat.cancel_run', 'scheduler_cancel',
+  'comments_approve_comment', 'comments_restore_comment', 'comments_moderate_comment', 'collections_entry_publish',
   'notes_save', 'notes_restore', 'memory_update_preferences', 'calendar_set_source_visibility',
   'sheets_create', 'sheets_copy', 'sheets_copy_tab', 'sheets_values_append', 'sheets_basic_filter', 'sheets_format',
   'doc_create', 'doc_open', 'doc_rename', 'doc_duplicate', 'doc_undo', 'doc_insert', 'doc_replace_section',
@@ -215,8 +201,8 @@ function declaredMetadata(): Map<string, string> {
 }
 
 it('lists package tool declarations, probes approval ingress and reports missing native coverage', async () => {
-  const packages = publicPackages({ repoRoot: REPO_ROOT }).sort((a, b) => b.manifestFile.length - a.manifestFile.length);
-  const ownerOf = (tool: ToolDeclaration) => packages.find(pkg => tool.file.startsWith(`${dirname(pkg.manifestFile)}/`))?.name;
+  const packages = workspacePackages({ root: REPO_ROOT }).sort((a, b) => b.dir.length - a.dir.length);
+  const ownerOf = (tool: ToolDeclaration) => packages.find(pkg => tool.file.startsWith(`${pkg.dir}/`))?.manifest.name;
   const shipped = (JSON.parse(readFileSync(join(REPO_ROOT, TABLE_FILE), 'utf8')) as { rows: Row[] }).rows;
   const catalog = shipped.filter(row => row.type === 'command' && row.toolCall);
   const pluginSource = pluginServerCommands(REPO_ROOT);
@@ -262,7 +248,15 @@ it('lists package tool declarations, probes approval ingress and reports missing
   });
   const pluginRoot = join(REPO_ROOT, 'packages/agent-plugins');
   const hostedCatalogs = readdirSync(pluginRoot).filter(name => existsSync(join(pluginRoot, name, 'mcp.json'))).sort();
-  const report = { rows, mismatches, packages: packages.map(pkg => pkg.name).sort(),
+  const federationOrdinaryMismatches = rows.filter(row => row.requiredByReviewedCase === 'direct')
+    .flatMap(row => row.federation.filter(probe => probe.card === 'card')
+      .map(probe => ({ package: row.package, tool: row.tool, input: probe.input })));
+  const renewalCancellation = ['cancel_renewal', 'cancel_subscription_renewal'].map(toolName => {
+    const { confirmation, reason } = classifyToolCallApproval({ toolName, args: {} });
+    return { toolName, confirmation, reason };
+  });
+  const report = { rows, mismatches, federationOrdinaryMismatches, renewalCancellation,
+    packages: packages.map(pkg => pkg.manifest.name).sort(),
     hostDefinedOrProjectedDeclarations: WITHOUT_ID, unresolvedPluginDeclarations: pluginSource.unread, hostedCatalogs,
   };
   if (process.env.APPROVAL_INVENTORY_FILE) writeFileSync(process.env.APPROVAL_INVENTORY_FILE, `${JSON.stringify(report, null, 2)}\n`);

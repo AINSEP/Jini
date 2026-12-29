@@ -88,8 +88,6 @@ export interface ToolDescriptor {
   readonly outputSchema?: unknown;
   /** When true, `ToolExecutor` asks the transport's `ExecutionDelegate.onConfirm` before running, in addition to authorization. */
   readonly requiresConfirmation?: boolean;
-  /** The reviewed action variants of a tool that also handles ordinary edits. Matches normalized input. */
-  readonly confirmationFor?: { readonly inputKey: string; readonly values: readonly string[] };
   /** Milliseconds before `ToolExecutor` aborts an in-flight call and reports `'timed-out'`. Omit for no timeout. */
   readonly timeoutMs?: number;
   /** Byte/character ceiling `ToolExecutor` truncates string output to. Omit for no truncation. */

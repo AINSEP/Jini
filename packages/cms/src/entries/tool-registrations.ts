@@ -189,17 +189,6 @@ function createEntryCreationHandler(routeDeps: EntriesToolDeps): ToolHandler {
     };
 }
 
-function guardEntryPublishing(registration: ToolRegistration): ToolRegistration {
-  const { descriptor } = registration;
-  if (descriptor.id === 'collections_entry_publish') {
-    return { ...registration, descriptor: { ...descriptor, requiresConfirmation: true } };
-  }
-  if (descriptor.id === 'collection_entry_set_visibility') {
-    return { ...registration, descriptor: { ...descriptor, confirmationFor: { inputKey: 'action', values: ['publish'] } } };
-  }
-  return registration;
-}
-
 export function buildEntriesRegistrations(routeDeps: EntriesToolDeps): ToolRegistration[] {
   const handlers: Record<string, ToolHandler> = {
     collections_entry_list: async (ctx) => {
@@ -241,5 +230,5 @@ export function buildEntriesRegistrations(routeDeps: EntriesToolDeps): ToolRegis
     catalog: CATALOG_BY_ID,
     handlers,
     derivedRisk: entriesDerivedRisk,
-  }).map(guardEntryPublishing);
+  });
 }

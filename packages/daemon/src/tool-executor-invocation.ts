@@ -10,14 +10,10 @@ import { commandFailure } from './tool-command-validation.js';
 import { approvedWithSchedule } from './routines/action-gate.js';
 import { authorizeScheduledSpend, needsSpendApproval } from './tool-executor-spending.js';
 
-function needsConfirmation({ descriptor, input, requireConfirmation }: {
-  descriptor: AdmittedCall['descriptor']; input: unknown; requireConfirmation?: true | undefined;
+function needsConfirmation({ descriptor, requireConfirmation }: {
+  descriptor: AdmittedCall['descriptor']; requireConfirmation: true | undefined;
 }): boolean {
-  if (descriptor.requiresConfirmation === true || requireConfirmation === true) return true;
-  const variant = descriptor.confirmationFor;
-  if (!variant || !input || typeof input !== 'object' || !Object.hasOwn(input, variant.inputKey)) return false;
-  const value = (input as Record<string, unknown>)[variant.inputKey];
-  return typeof value === 'string' && variant.values.includes(value);
+  return descriptor.requiresConfirmation === true || requireConfirmation === true;
 }
 
 function approvalCopyOption({ assistantApproval }: { assistantApproval?: unknown }) {
@@ -53,11 +49,11 @@ async function confirmAndRun(
 ): Promise<ToolExecutionResult> {
   const { executionId, principal, run, descriptor, input } = call;
   // Do not await a confirmation step on the ungated path; the handler must start on the same tick.
-  if (needsConfirmation({ descriptor, input, requireConfirmation })) {
+  if (needsConfirmation({ descriptor, requireConfirmation })) {
     const declined = await confirmCall({ call, confirmGate, appendEvent }, () => ({
       executionId, principal, run, tool: descriptor,
       presentation: describeToolApproval({ descriptor, input, format: call.summarizeApproval }),
-      input: call.summarizeApproval || call.describeApproval || call.assistantApproval || descriptor.confirmationFor ? structuredClone(input) : input,
+      input: call.summarizeApproval || call.describeApproval || call.assistantApproval ? structuredClone(input) : input,
     }));
     if (declined) {
       cleanupCancellation();
@@ -208,7 +204,6 @@ async function dispatchPaymentFirst(args: Parameters<typeof dispatchAuthorized>[
     const descriptor = { ...call.descriptor };
     // The person already answered on the payment card, so the call must not ask a second time.
     delete descriptor.requiresConfirmation;
-    delete descriptor.confirmationFor;
     call = { ...call, descriptor, spend: { ...call.spend!, approvedByPerson: true } };
   }
   let started = false;
@@ -233,17 +228,17 @@ function dispatchSpending(args: Parameters<typeof dispatchAuthorized>[0], option
   return dispatchAuthorized({ ...args, runHandler }, options);
 }
 
-export function needsAttendedApproval(descriptor: AdmittedCall['descriptor'], input?: unknown): boolean {
+export function needsAttendedApproval(descriptor: AdmittedCall['descriptor']): boolean {
   const action = descriptor.metadata?.approval?.class;
   // Some tools mark their own confirmation directly. Others describe the action in metadata.
-  if (needsConfirmation({ descriptor, input }) || descriptor.sideEffects === 'spends-money' || descriptor.scheduledSpendApproval) return true;
+  if (descriptor.requiresConfirmation || descriptor.sideEffects === 'spends-money' || descriptor.scheduledSpendApproval) return true;
   return action === 'delete' || action === 'publish';
 }
 
 function dispatchAdmitted(args: Parameters<typeof dispatchAuthorized>[0], options: Parameters<typeof dispatchAuthorized>[1]): Promise<ToolExecutionResult> {
   const { call, commandInvocation } = args;
   // An unattended run must refuse before reserving spend or staging a confirmation.
-  if (call.run.unattended && (needsAttendedApproval(call.descriptor, call.input) || options.requireConfirmation || commandInvocation?.handles(call.toolId))) {
+  if (call.run.unattended && (needsAttendedApproval(call.descriptor) || options.requireConfirmation || commandInvocation?.handles(call.toolId))) {
     args.cleanupCancellation();
     return Promise.resolve(args.failureResult({ executionId: call.executionId,
       err: new ToolInputError({ message: 'Nobody is watching this run. Use this tool from a chat where someone can approve the action.' }),
@@ -268,8 +263,7 @@ function prepareAdmittedInput({ admitted, executionId, appendEvent, validateComm
     appendEvent(executionId, 'failed', failure.error);
     return { failure };
   }
-  if (hasAssistantApproval || descriptor.confirmationFor
-    || ((admitted.summarizeApproval || admitted.describeApproval) && needsConfirmation({ descriptor, input, requireConfirmation }))) {
+  if (hasAssistantApproval || ((admitted.summarizeApproval || admitted.describeApproval) && needsConfirmation({ descriptor, requireConfirmation }))) {
     // The rendered formatter output and the approved effect must describe the same arguments.
     return { input: structuredClone(input) };
   }

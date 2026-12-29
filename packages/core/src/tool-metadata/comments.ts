@@ -26,8 +26,6 @@ export const toolMetadata = {
   },
 
   "comments_approve_comment": {
-    title: "Approve this comment",
-    summary: "This makes the selected comment visible to visitors.",
     search: {
       keywords: "comment approve publish allow accept moderation visible pending public",
       queries: [
@@ -38,7 +36,7 @@ export const toolMetadata = {
         "I want to unhide a trashed comment by approving it.",
       ],
     },
-    approval: { class: 'publish', confirmation: 'plan' },
+    approval: { class: 'edit', confirmation: 'direct' },
   },
   "comments_get_settings": {
     search: {
@@ -80,8 +78,6 @@ export const toolMetadata = {
     approval: { class: 'edit', confirmation: 'direct' },
   },
   "comments_restore_comment": {
-    title: "Restore this comment",
-    summary: "This makes the selected comment visible to visitors.",
     search: {
       keywords: "comment undelete bring back recover unspam un-spam",
       queries: [
@@ -92,7 +88,7 @@ export const toolMetadata = {
         "I want to recover a comment from the trash.",
       ],
     },
-    approval: { class: 'publish', confirmation: 'plan' },
+    approval: { class: 'edit', confirmation: 'direct' },
   },
   "comments_trash_comment": {
     title: "Move a comment to Trash",
