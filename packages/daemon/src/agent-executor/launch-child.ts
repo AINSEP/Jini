@@ -13,6 +13,7 @@ import { prepareNativeDeleteProcess } from './native-delete-process.js';
 import { dispatchPrompt, wireRunInput } from './launch-dispatch.js';
 import { privateBridgeConfigPath } from './launch-mcp.js';
 import { measureChildSpawn } from './startup-timing.js';
+import { waivesDeleteCard } from './live-chat/binding.js';
 import { withProbeCause } from './live-chat/delete-card-cause.js';
 import { LiveChatLaunchError } from './live-chat/errors.js';
 import type { LiveTurn } from './live-chat/session.js';
@@ -228,11 +229,6 @@ type RunInput = StagedLaunch['prepared']['admitted']['input'];
 /** With both native file writes and the shell off, the agent has no way of its own to delete. */
 function cannotDeleteNatively({ nativeCapabilities }: RunInput) {
   return nativeCapabilities?.fileWrite === false && nativeCapabilities?.shell === false;
-}
-
-/** An unattended run never uses the setting that lets an interactive user waive a missing card. */
-function waivesDeleteCard({ approvals, agentBehavior }: RunInput) {
-  return approvals !== 'unattended' && agentBehavior?.allowDeleteWithoutApproval === true;
 }
 
 /** Refuses before anything starts when the host gave nothing that could ever show a delete card. */

@@ -101,14 +101,18 @@ class LiveProcessSession implements Session {
     this.runId = input.runId;
     this.ports.live.pool.touch(this);
     this.deleteHook?.begin(binding);
-    const turn = this.format === 'stream-json' ? this.streamTurn() : this.rpcTurn(this.format);
+    const turn = this.format === 'stream-json' ? this.streamTurn() : this.rpcTurn(this.format, binding.staged);
     return { child: this.child, turn };
   }
 
-  private rpcTurn(format: Rpc['format']): Turn {
+  private rpcTurn(format: Rpc['format'], staged: LiveBinding['staged']): Turn {
     const { deleteHook } = this;
+    // A reused child takes its approval requirement from the current owner turn.
+    const checksDeleteHook = this.openCode && staged.nativeDeleteApproval !== undefined;
+    const requiresDeleteHook = checksDeleteHook && staged.allowDeleteWithoutApproval !== true;
     const rpc: Rpc = {
-      ...(deleteHook ? { onPromptReady: () => this.verifyDeleteHook(deleteHook), nativeDeleteReady: deleteHook.isReady } : {}),
+      ...(deleteHook || checksDeleteHook ? { onPromptReady: () => this.verifyDeleteHook(deleteHook) } : {}),
+      ...(requiresDeleteHook ? { nativeDeleteReady: () => deleteHook?.isReady() === true } : {}),
       format,
       acpState: this.acpState,
       onExit: listener => { this.onExit = listener; },
@@ -120,9 +124,9 @@ class LiveProcessSession implements Session {
       stop: () => this.stop() };
   }
 
-  private verifyDeleteHook(hook: NonNullable<LiveProcessSession['deleteHook']>) {
-    if (!hook.isReady()) {
-      this.ports.warn({ message: 'OPENCODE_DELETE_HOOK_UNAVAILABLE: OpenCode did not load its native delete approval hook.' });
+  private verifyDeleteHook(hook: LiveProcessSession['deleteHook']) {
+    if (!hook?.isReady()) {
+      this.ports.warn({ message: 'The agent did not load its native delete approval hook. Check the agent CLI configuration before relying on delete approval.' });
     }
   }
 

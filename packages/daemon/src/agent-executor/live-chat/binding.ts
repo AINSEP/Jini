@@ -4,7 +4,7 @@
  * takes one for this turn alone.
  */
 import type { ChildProcess } from 'node:child_process';
-import type { ExecutorScope, StagedLaunch } from '../launch.js';
+import type { ExecutorScope, MutableRunInput, StagedLaunch } from '../launch.js';
 import { duringApprovalWait, personalToolBinding } from './personal-tools.js';
 import type { LiveBinding, LiveLaunch, LiveSession } from './session.js';
 
@@ -34,6 +34,11 @@ export function deleteApprovalBinding(
   };
 }
 
+/** An unattended run never uses the setting that lets an interactive user waive a missing card. */
+export function waivesDeleteCard({ approvals, agentBehavior }: Pick<MutableRunInput, 'approvals' | 'agentBehavior'>) {
+  return approvals !== 'unattended' && agentBehavior?.allowDeleteWithoutApproval === true;
+}
+
 export function sessionBinding({ scope, input, launch, staged }: {
   scope: ExecutorScope; input: LiveBinding['input']; launch: LiveLaunch; staged: StagedLaunch;
 }): LiveBinding {
@@ -48,7 +53,7 @@ export function sessionBinding({ scope, input, launch, staged }: {
   const nativeDeleteApproval = deleteApprovalBinding(scope.options.nativeDeleteApproval, scope.lifecycle, input.runId);
   const personalTools = personalToolBinding({ scope, input });
   return { input, launch, staged: { closeToolConnection: endpoint?.cleanup, ...(personalTools ? { personalTools } : {}),
-    ...(nativeDeleteApproval ? { nativeDeleteApproval } : {}),
+    ...(nativeDeleteApproval ? { nativeDeleteApproval, allowDeleteWithoutApproval: waivesDeleteCard(staged.prepared.admitted.input) } : {}),
     ...(home ? { home: { path: home.path, retain } } : {}) } };
 }
 
