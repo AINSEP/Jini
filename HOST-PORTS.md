@@ -2257,17 +2257,3 @@ For Canvas-specific guidance, see [Canvas host composition](packages/canvas/docs
 | `ResolveTranscriptionPortDeps` | deps | interface | `packages/voice/src/macos/transcription-port.ts:7` |
 | `unavailablePort` | port | function | `packages/voice/src/macos/transcription-port.ts:11` |
 | `resolveTranscriptionPort` | port | function | `packages/voice/src/macos/transcription-port.ts:18` |
-
-## Chat behavior tools
-
-Hosts can register `createChatBehaviorRegistrations(port)` from
-`@jini-ai/daemon/chat-settings` in their authenticated tool catalog. The port
-reads and saves the same settings the host supplies to the chat dialog.
-Authorize reads and writes using the supplied principal and run. A write also
-requires tool confirmation. Save only the requested key atomically and
-return the resulting settings. Omit unsupported settings on read and refuse
-writes to them.
-
-Map `stopOnClose`, `alwaysOn`, and `compactHistory` to their existing host
-preferences. Map `subagents` to the existing native capability field so the
-Full CLI access master and Agent behavior controls share the same value.
