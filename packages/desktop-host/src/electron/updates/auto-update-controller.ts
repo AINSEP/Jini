@@ -1,5 +1,5 @@
 import type { Clock } from '@jini-ai/core/primitives';
-import { describeErrorForLog as describeErrorClassForLog } from '@jini-ai/core';
+import { describeErrorForLog } from '@jini-ai/core';
 import { orFallbackSync } from '@jini-ai/core/errors/idioms';
 import type { InstancePresencePort } from './instance-presence.js';
 import { decideFinalQuit, decideRestartClick, electUpdaterOwner, shouldCheckNow, FIRST_CHECK_DELAY_MS, UPDATER_TICK_MS, UPDATE_CHECK_INTERVAL_MS, PRESENCE_STALE_MS } from './update-policy.js';
@@ -181,17 +181,17 @@ interface UpdateCtx {
 }
 
 function resolveUpdateErrorDescriber(
-  describeErrorForLog: AutoUpdateControllerOptions['describeErrorForLog'],
+  describeForHost: AutoUpdateControllerOptions['describeErrorForLog'],
   { log }: Pick<AutoUpdateControllerDeps, 'log'>,
 ): UpdateCtx['describeErrorForLog'] {
   // The host's describer failing must not hide the update failure; report it, then describe by class.
   const observe = ({ error, step }: { error: unknown; step: string }) =>
-    log({ message: `${step} failed: ${describeErrorClassForLog({ err: error })}` });
+    log({ message: `${step} failed: ${describeErrorForLog({ err: error })}` });
   return ({ error }) => {
-    const description = describeErrorForLog && orFallbackSync({
-      work: () => describeErrorForLog({ error }), fallback: undefined, step: 'Describe automatic update failure',
+    const description = describeForHost && orFallbackSync({
+      work: () => describeForHost({ error }), fallback: undefined, step: 'Describe automatic update failure',
     }, { observe });
-    return description ?? describeErrorClassForLog({ err: error });
+    return description ?? describeErrorForLog({ err: error });
   };
 }
 
