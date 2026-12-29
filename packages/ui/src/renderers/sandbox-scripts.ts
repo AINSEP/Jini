@@ -147,3 +147,139 @@ ${preview ? `  document.addEventListener('pointerdown', function(event){
   } catch (_) {}
 })();</script>`;
 }
+
+/**
+ * Script that stands in for the History API once the real one refuses a URL.
+ *
+ * A srcdoc frame without `allow-same-origin` has an opaque origin and the URL
+ * `about:srcdoc`, so `pushState`/`replaceState` with almost any URL throw
+ * SecurityError. Every call goes to the native API until the first such error;
+ * from then on entries, `state`, `length`, `back`/`forward`/`go` and `popstate`
+ * are kept in memory. Staying native after the switch is not an option: a native
+ * push would add a session entry the in-memory list does not know about.
+ *
+ * `location` cannot be overridden, so a virtual path or query is never visible.
+ * The fragment is mirrored into `location.hash` with a same-document
+ * `location.replace`, which neither reloads the frame nor adds a session entry.
+ * The events that replace fires are swallowed, because `pushState` fires none.
+ *
+ * Must run before any script of the previewed document, so that its listeners
+ * are registered first and can stop those events.
+ */
+export function buildHistoryScript(): string {
+  return `<script data-jini-history-shim>(function(){
+  var history = window.history;
+  // A re-written document reuses the window: drop the previous document's overrides.
+  ['pushState', 'replaceState', 'back', 'forward', 'go', 'state', 'length'].forEach(function(key){ delete history[key]; });
+  var nativePush = history.pushState;
+  var nativeReplace = history.replaceState;
+  var nativeGo = history.go;
+  var nativeBack = history.back;
+  var nativeForward = history.forward;
+  var entries = null;
+  var index = 0;
+  var offset = 0;
+  var current = null;
+  var swallowedPops = 0;
+  var swallowedHashChanges = [];
+
+  function copy(state){ return typeof structuredClone === 'function' ? structuredClone(state) : state; }
+
+  function startVirtual(){
+    offset = history.length - 1;
+    current = history.state;
+    entries = [{ state: copy(current), hash: location.hash }];
+    Object.defineProperty(history, 'state', { configurable: true, get: function(){ return current; } });
+    Object.defineProperty(history, 'length', { configurable: true, get: function(){ return offset + entries.length; } });
+  }
+
+  function syncHash(hash){
+    if (location.hash === hash) return;
+    var oldURL = location.href;
+    var x = window.scrollX;
+    var y = window.scrollY;
+    // Counted before the call: popstate may fire during it or after it.
+    swallowedPops += 1;
+    location.replace(oldURL.split('#')[0] + (hash || '#'));
+    swallowedHashChanges.push(oldURL + ' ' + location.href);
+    window.scrollTo({ left: x, top: y, behavior: 'instant' });
+  }
+
+  function write(replace, state, url, securityError){
+    var hash;
+    if (url === undefined || url === null || String(url) === '') hash = entries ? entries[index].hash : location.hash;
+    else {
+      // Only the fragment is observable, so any hierarchical base gives the same answer.
+      try { hash = new URL(String(url), 'http://preview.invalid/').hash; }
+      catch (_) { throw securityError; }
+    }
+    var stored = copy(state);
+    if (!entries) startVirtual();
+    if (!replace) { entries.splice(index + 1); index += 1; }
+    entries[index] = { state: stored, hash: hash };
+    current = copy(stored);
+    syncHash(hash);
+  }
+
+  function writer(replace, nativeWrite){
+    return function(state, title, url){
+      if (!entries) {
+        try { return nativeWrite.apply(history, arguments); }
+        catch (error) {
+          if (!error || error.name !== 'SecurityError') throw error;
+          write(replace, state, url, error);
+          return;
+        }
+      }
+      write(replace, state, url, new DOMException('The URL is not valid.', 'SecurityError'));
+    };
+  }
+
+  function traverse(delta){
+    setTimeout(function(){
+      var next = index + delta;
+      if (next < 0 || next >= entries.length) return;
+      var oldURL = location.href;
+      var oldHash = location.hash;
+      index = next;
+      current = copy(entries[index].state);
+      syncHash(entries[index].hash);
+      var newURL = location.href;
+      var hashChanged = location.hash !== oldHash;
+      window.dispatchEvent(new PopStateEvent('popstate', { state: current }));
+      if (hashChanged) window.dispatchEvent(new HashChangeEvent('hashchange', { oldURL: oldURL, newURL: newURL }));
+    }, 0);
+  }
+
+  function define(key, value){
+    Object.defineProperty(history, key, { configurable: true, writable: true, value: value });
+  }
+  define('pushState', writer(false, nativePush));
+  define('replaceState', writer(true, nativeReplace));
+  define('back', function(){ if (entries) traverse(-1); else nativeBack.call(history); });
+  define('forward', function(){ if (entries) traverse(1); else nativeForward.call(history); });
+  define('go', function(delta){
+    // go() and go(0) reload, which the native call still does.
+    if (entries && (delta | 0) !== 0) traverse(delta | 0);
+    else nativeGo.apply(history, arguments);
+  });
+
+  // isTrusted is false for the events traverse() dispatches, so those pass through.
+  window.addEventListener('popstate', function(event){
+    if (!entries || !event.isTrusted) return;
+    if (swallowedPops > 0) { swallowedPops -= 1; event.stopImmediatePropagation(); return; }
+    // A fragment link or \`location.hash =\` made a real entry: record it.
+    if (location.hash === entries[index].hash) return;
+    entries.splice(index + 1);
+    index += 1;
+    entries[index] = { state: null, hash: location.hash };
+    current = null;
+  }, true);
+  window.addEventListener('hashchange', function(event){
+    var at = swallowedHashChanges.indexOf(event.oldURL + ' ' + event.newURL);
+    if (!event.isTrusted || at < 0) return;
+    swallowedHashChanges.splice(at, 1);
+    event.stopImmediatePropagation();
+  }, true);
+})();</script>`;
+}
