@@ -233,7 +233,7 @@ it('refuses built-in and malformed removal targets without changing the appearan
   const appearance = createAppearance(store, themeOptions);
   const tool = createAppearanceToolRegistrations({ appearance, policy: { authorize: () => 'allow' } })
     .find(registration => registration.descriptor.id === 'appearance.remove')!;
-  const invoke = (input: unknown) => tool.handler({
+  const invoke = async (input: unknown) => tool.handler({
     input, signal: AbortSignal.timeout(1000),
   } as Parameters<typeof tool.handler>[0], {});
   await expect(invoke({ id: 'glide' })).rejects.toMatchObject({ code: 'theme-not-found' });
