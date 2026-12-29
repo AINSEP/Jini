@@ -7,7 +7,7 @@ export function DeckInspector({ children, useDeckEditorHook = useDeckEditor, use
   children?: ReactNode;
   useDeckEditorHook?: typeof useDeckEditor; useDeckInternalsHook?: typeof useDeckInternals;
 }) {
-  const { content, pending, editSlide } = useDeckEditorHook();
+  const { content, pending, editSlide, changeLayout } = useDeckEditorHook();
   const { ui, bridge, details } = useDeckInternalsHook();
   const { registerPanel } = details;
   useLayoutEffect(() => registerPanel(), [registerPanel]);
@@ -21,7 +21,7 @@ export function DeckInspector({ children, useDeckEditorHook = useDeckEditor, use
     editor?.querySelector<HTMLElement>('.jini-office-slide-menus [aria-pressed]')?.focus();
   };
   return <div className="jini-office-slide-properties" onKeyDown={onKeyDown}>
-    <SlideInspector ui={ui} content={content} bridge={bridge} update={editSlide} disabled={pending} />
+    <SlideInspector ui={ui} content={content} bridge={bridge} update={editSlide} changeLayout={changeLayout} disabled={pending} />
     {children}
   </div>;
 }

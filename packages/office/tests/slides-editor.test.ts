@@ -166,7 +166,10 @@ it('draws every default command as a named icon button without visible text', as
   // The menu row's menus are the only buttons that show their name as text.
   const menus = [...host.querySelectorAll('.jini-office-chrome-menu-row .jini-office-chrome-text')];
   expect(menus.map((menu) => menu.textContent)).toEqual(['File', 'Edit', 'View', 'Insert', 'Slide', 'Tools', 'Help']);
-  const controls = [...host.querySelectorAll('button:not(.jini-office-slide-thumbnail, .jini-office-chrome-text)')];
+  // The unseen buttons laid over the slide's words are not commands.
+  const targets = [...host.querySelectorAll('button.jini-office-slide-typing-target')];
+  expect(targets.map((target) => [target.getAttribute('aria-label'), target.textContent])).toEqual([['Edit Slide title', '']]);
+  const controls = [...host.querySelectorAll('button:not(.jini-office-slide-thumbnail, .jini-office-chrome-text, .jini-office-slide-typing-target)')];
   expect(controls.map((control) => control.getAttribute('aria-label'))).toEqual([
     'Rename', 'Slide details', 'Undo', 'Full screen', 'Present', 'Export', 'Add slide', 'Move up', 'Move down', 'Duplicate slide', 'Remove slide',
   ]);
@@ -269,10 +272,14 @@ it('refuses actions called directly while a draft is open', async () => {
   await act(async () => api.current!.editSlide(blankSlide('bullets', 'Changed')));
   expect(api.current!.canRun('removeSlide')).toBe(false);
   await act(async () => {
-    for (const action of Object.values(kept)) if (action !== kept.fullscreen) await action();
+    for (const action of Object.values(kept)) if (action !== kept.fullscreen && action !== kept.undo) await action();
   });
   expect(fake.requests).toEqual([]);
   expect(api.current!.draft).toMatchObject({ content: { title: 'Changed' }, stale: false });
+  // Undo is the one command a draft allows: it takes back the edit and writes nothing.
+  await act(async () => { await kept.undo(); });
+  expect(api.current!.draft).toBeUndefined();
+  expect(fake.requests).toEqual([]);
 });
 
 it('runs one action at a time', async () => {
@@ -1222,3 +1229,48 @@ it('prepares a printable PDF of the entire saved deck and releases it when close
     revokeObjectURL.mockRestore();
   }
 });
+
+it('keeps what each layout held, and undoes unsaved changes one place at a time', async () => {
+  const fake = fakeHost();
+  await render(editor(fake));
+  const inspector = () => host.querySelector('.jini-office-slide-inspector')!;
+  const layout = () => inspector().querySelector('select')!;
+  const bullets = () => inspector().querySelector('textarea')!;
+  const set = (element: HTMLElement, value: string, event = 'input') => act(async () => {
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(element), 'value')!.set!.call(element, value);
+    element.dispatchEvent(new window.Event(event, { bubbles: true }));
+  });
+  const choose = (value: string) => set(layout(), value, 'change');
+
+  await set(bullets(), 'One');
+  await set(bullets(), 'One\nTwo');
+  await choose('title');
+  await type(titleInput(), 'Renamed');
+  await choose('bullets');
+  // Switching back brings the layout's words, with the title as it is now.
+  expect([bullets().value, titleInput().value]).toEqual(['One\nTwo', 'Renamed']);
+
+  expect(button('Undo').disabled).toBe(false);
+  await press(button('Undo'));
+  expect([layout().value, titleInput().value]).toEqual(['title', 'Renamed']);
+  await press(button('Undo'));
+  expect([layout().value, titleInput().value]).toEqual(['title', 'One']);
+  await press(button('Undo'));
+  expect([layout().value, bullets().value]).toEqual(['bullets', 'One\nTwo']);
+  // The two edits of the same field were one step.
+  await press(button('Undo'));
+  expect([bullets().value, status()]).toEqual(['', 'Saved']);
+  expect(fake.requests).toEqual([]);
+});
+
+it('keeps one Undo step when a keystroke in the middle of it changes nothing', async () => {
+  const api: { current?: DeckEditorApi } = {};
+  await render(editor(fakeHost(), createElement(Probe, { into: api })));
+  const title = (value: string) => act(async () => { api.current!.editSlide({ ...api.current!.content, title: value }); });
+  await title('cd');
+  await title('cd');
+  await title('cd e');
+  await act(async () => { await api.current!.actions.undo(); });
+  expect(api.current!.draft).toBeUndefined();
+});
+

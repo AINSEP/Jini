@@ -1,9 +1,12 @@
-import { libraryRefs, escapeHtml, slideDocument } from '../slides.js';
+import { escapeHtml, slideDocument } from '../slides.js';
+import { drawnLibraryRefs } from './slide-html.js';
 import { defaultDeckStyle, type ChartData, type ChartType, type SlideContent, type SlideDeck } from '../slides.js';
 import { drawnChartType, pieSlices, valueScale } from './chart-layout.js';
 import type { StyleGuide } from '../slides.js';
 import type { SlideAssets } from './slide-ports.js';
 import { sanitizeSlideHtml, sanitizeStyle } from './static-html.js';
+import { editableSlideHtml, unstampedHtml } from './stamp-text.js';
+import { fieldStampAttribute, type TextField } from './typed-text.js';
 
 function chartBody({ series, points }: ChartData) {
   const min = Math.min(0, ...points.map(({ value }) => value));
@@ -78,21 +81,22 @@ async function chartDetail({ source, chartType }: Extract<SlideContent, { layout
   return chartType ? plotBody(chartType, data) : chartBody(data);
 }
 
-async function structuredBody(content: SlideContent, assets: SlideAssets) {
+async function structuredBody(content: SlideContent, assets: SlideAssets, editable = false) {
   const title = escapeHtml(content.title);
+  const field = (name: TextField) => editable ? ` ${fieldStampAttribute}="${name}"` : '';
   if (content.layout === 'title' || content.layout === 'html') {
     return `<main class="flex h-full flex-col justify-center px-16"><div class="mb-6 h-1 w-16 bg-accent"></div>` +
-      `<h1 class="font-display text-6xl font-semibold tracking-tight">${title}</h1>` +
-      (content.layout === 'title' ? `<p class="mt-4 text-2xl text-muted">${escapeHtml(content.subtitle)}</p>` : '') + '</main>';
+      `<h1 class="font-display text-6xl font-semibold tracking-tight"${field('title')}>${title}</h1>` +
+      (content.layout === 'title' ? `<p class="mt-4 text-2xl text-muted"${field('subtitle')}>${escapeHtml(content.subtitle)}</p>` : '') + '</main>';
   }
   let detail = '';
-  if (content.layout === 'bullets') detail = `<ul class="grid list-disc gap-3 pl-7 text-2xl">${content.bullets.map((item) => `<li>${escapeHtml(item)}</li>`).join('')}</ul>`;
-  if (content.layout === 'two-column') detail = `<div class="grid grid-cols-2 gap-10">${[content.left, content.right].map(({ heading, text }) =>
-    `<section class="border-t border-line pt-4"><h2 class="mb-3 text-2xl font-semibold">${escapeHtml(heading)}</h2>` +
-    `<p class="whitespace-pre-line text-lg text-muted">${escapeHtml(text)}</p></section>`).join('')}</div>`;
+  if (content.layout === 'bullets') detail = `<ul class="grid list-disc gap-3 pl-7 text-2xl">${content.bullets.map((item, index) => `<li${field(`bullets.${index}`)}>${escapeHtml(item)}</li>`).join('')}</ul>`;
+  if (content.layout === 'two-column') detail = `<div class="grid grid-cols-2 gap-10">${(['left', 'right'] as const).map((side) =>
+    `<section class="border-t border-line pt-4"><h2 class="mb-3 text-2xl font-semibold"${field(`${side}.heading`)}>${escapeHtml(content[side].heading)}</h2>` +
+    `<p class="whitespace-pre-line text-lg text-muted"${field(`${side}.text`)}>${escapeHtml(content[side].text)}</p></section>`).join('')}</div>`;
   if (content.layout === 'image' && content.image) detail = `<img class="h-[340px] w-full object-contain" src="${content.image.reference}" alt="${escapeHtml(content.image.alt)}">`;
   if (content.layout === 'chart') detail = await chartDetail(content, assets);
-  return `<main class="px-16 py-14"><h1 class="mb-6 font-display text-4xl font-semibold tracking-tight">${title}</h1>${detail}</main>`;
+  return `<main class="px-16 py-14"><h1 class="mb-6 font-display text-4xl font-semibold tracking-tight"${field('title')}>${title}</h1>${detail}</main>`;
 }
 
 export function createSlideDocuments({ assets, compileCss }: { assets: SlideAssets; compileCss: (sources: readonly string[], style: StyleGuide) => Promise<string> }) {
@@ -109,15 +113,19 @@ export function createSlideDocuments({ assets, compileCss }: { assets: SlideAsse
     }
     return pending;
   };
-  return async (deck: SlideDeck, index: number, draft?: SlideContent) => {
+  // An editable preview marks the slide's own text for the editor. Exports and thumbnails never ask for it.
+  return async (deck: SlideDeck, index: number, draft?: SlideContent, { editable = false }: { editable?: boolean | undefined } = {}) => {
     const content = draft ?? deck.slides[index]!.content;
     const style = sanitizeStyle(deck.style ?? defaultDeckStyle);
-    const body = content.layout === 'html' && content.html ? sanitizeSlideHtml(content.html) : await structuredBody(content, assets);
+    const custom = content.layout === 'html' && content.html ? content.html : undefined;
+    const body = custom === undefined ? await structuredBody(content, assets, editable) : sanitizeSlideHtml(custom);
     const sources = content.layout === 'html' && !content.chrome ? [body] : [style.header, body, style.footer];
-    const refs = new Set(sources.flatMap((html) => [...libraryRefs(html)]));
+    const refs = new Set(sources.flatMap((html) => [...drawnLibraryRefs(html)]));
     const [css, entries] = await Promise.all([compileCss(sources, style),
       Promise.all([...refs].map(async (ref) => [ref, await image(ref)] as const))]);
-    return slideDocument({ css, body, content, style, index, total: deck.slides.length, title: deck.title, images: Object.fromEntries(entries) });
+    const marked = editable && custom !== undefined ? editableSlideHtml(custom) : body;
+    const chrome = editable ? { ...style, header: unstampedHtml(style.header), footer: unstampedHtml(style.footer) } : style;
+    return slideDocument({ css, body: marked, content, style: chrome, index, total: deck.slides.length, title: deck.title, images: Object.fromEntries(entries) });
   };
 }
 

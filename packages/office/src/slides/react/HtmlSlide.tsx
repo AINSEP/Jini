@@ -5,10 +5,10 @@ import { slideError } from './live-decks.js';
 
 const previews = new WeakMap<DecksBridge, Map<string, Promise<string>>>();
 
-function preview(bridge: DecksBridge, id: string, revision: number, slideId: string, draft?: SlideContent | undefined) {
-  const request = () => bridge.request({ type: 'preview', id, revision, slideId, draft });
+export function preview(bridge: DecksBridge, id: string, revision: number, slideId: string, draft?: SlideContent | undefined, editable?: boolean) {
+  const request = () => bridge.request({ type: 'preview', id, revision, slideId, draft, ...(editable && { editable }) });
   if (draft) return request();
-  const key = `${id}:${revision}:${slideId}`;
+  const key = `${id}:${revision}:${slideId}${editable ? ':editable' : ''}`;
   const cache = previews.get(bridge) ?? new Map<string, Promise<string>>();
   previews.set(bridge, cache);
   const cached = cache.get(key);
@@ -19,7 +19,7 @@ function preview(bridge: DecksBridge, id: string, revision: number, slideId: str
   return pending;
 }
 
-function useSlideFrame(lazy: boolean) {
+export function useSlideFrame(lazy: boolean) {
   const box = useRef<HTMLSpanElement>(null);
   const [width, setWidth] = useState(0);
   const [visible, setVisible] = useState(!lazy);

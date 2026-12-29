@@ -1,9 +1,38 @@
 import { isStaleChunkError } from '@jini-ai/core/stale-chunk';
 import { useRef, useState } from 'react';
-import type { SlideContent, SlideDeck } from '../../slides.js';
+import { blankSlide, type SlideContent, type SlideDeck, type SlideLayout } from '../../slides.js';
 import { slideError } from './live-decks.js';
 
-type Draft = { revision: number; id: string; base: SlideContent; content: SlideContent };
+type Draft = {
+  revision: number; id: string; base: SlideContent; content: SlideContent;
+  /** The content before each change that Undo takes back, oldest first. */
+  steps: SlideContent[];
+  /** Where the last change was made. */
+  place: string | undefined;
+};
+
+const parts = (content: SlideContent) => new Map(Object.entries(content).flatMap(([key, value]) =>
+  value && typeof value === 'object' && !Array.isArray(value)
+    ? Object.entries(value).map(([inner, part]) => [`${key}.${inner}`, JSON.stringify(part)] as const)
+    : [[key, JSON.stringify(value)] as const]));
+
+/** In HTML, how many tags come before a change tells one run of text from another. */
+function tagsBeforeChange(before: string, after: string) {
+  let at = 0;
+  while (at < before.length && before[at] === after[at]) at += 1;
+  return before.slice(0, at).split('<').length;
+}
+
+/** What a change touched, so that typing in one place undoes together. A new layout is always its own step. */
+function changedPlace(before: SlideContent, after: SlideContent) {
+  if (before.layout !== after.layout) return undefined;
+  const was = parts(before);
+  const is = parts(after);
+  const changed = [...new Set([...was.keys(), ...is.keys()])].filter((key) => was.get(key) !== is.get(key));
+  const run = before.layout === 'html' && after.layout === 'html' && before.html !== after.html
+    ? `@${tagsBeforeChange(before.html, after.html)}` : '';
+  return `${changed.join()}${run}`;
+}
 
 export function useDeckAction() {
   const lock = useRef<Promise<unknown>>(undefined);
@@ -42,6 +71,8 @@ export function useSlideDraft(deck: SlideDeck) {
   // The current slide is held by id, so moves and changes made elsewhere cannot switch it.
   const [selected, select] = useState(deck.slides[0]!.id);
   const [local, setDraft] = useState<Draft>();
+  // What each slide held in the layouts it was switched away from, so switching back restores it.
+  const layouts = useRef(new Map<string, SlideContent>());
   const draft = rebaseSlide(local, deck);
   const index = Math.max(0, deck.slides.findIndex(({ id }) => id === (draft?.id ?? selected)));
   const slide = deck.slides[index]!;
@@ -49,8 +80,31 @@ export function useSlideDraft(deck: SlideDeck) {
   if (!draft && slide.id !== selected) select(slide.id);
   const isStale = draft !== undefined && draft.revision !== deck.revision;
   const edit = (content: SlideContent) => {
-    if (!isStale && JSON.stringify(slide.content) === JSON.stringify(content)) setDraft(undefined);
-    else setDraft({ revision: draft?.revision ?? deck.revision, id: draft?.id ?? slide.id, base: draft?.base ?? slide.content, content });
+    if (!isStale && JSON.stringify(slide.content) === JSON.stringify(content)) return setDraft(undefined);
+    const previous = draft?.content ?? slide.content;
+    // A space typed at the end of HTML text changes nothing yet, and must not end the step it belongs to.
+    if (JSON.stringify(previous) === JSON.stringify(content)) return;
+    const place = changedPlace(previous, content);
+    const merged = draft && place !== undefined && place === draft.place;
+    setDraft({
+      revision: draft?.revision ?? deck.revision, id: draft?.id ?? slide.id, base: draft?.base ?? slide.content, content,
+      steps: merged ? draft.steps : [...draft?.steps ?? [], previous], place,
+    });
   };
-  return { slide, index, select, draft, isStale, edit, discard: () => setDraft(undefined) };
+  const undo = () => {
+    if (!draft) return;
+    // The first step is the slide as saved, so going back to it leaves nothing to save.
+    if (draft.steps.length <= 1) return setDraft(undefined);
+    setDraft({ ...draft, content: draft.steps.at(-1)!, steps: draft.steps.slice(0, -1), place: undefined });
+  };
+  /** The slide in another layout: what it held there before, or blank. Its title and notes stay as they are now. */
+  const inLayout = (layout: SlideLayout) => {
+    const now = draft?.content ?? slide.content;
+    if (now.layout === layout) return now;
+    const id = draft?.id ?? slide.id;
+    layouts.current.set(`${id}:${now.layout}`, now);
+    const kept = layouts.current.get(`${id}:${layout}`);
+    return kept ? { ...kept, title: now.title, notes: now.notes } : blankSlide(layout, now.title, now.notes);
+  };
+  return { slide, index, select, draft, isStale, edit, undo, inLayout, discard: () => setDraft(undefined) };
 }
