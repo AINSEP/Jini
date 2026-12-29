@@ -52,3 +52,22 @@ it('starts a fresh configured watchdog on same-process resume', async () => {
   await vi.advanceTimersByTimeAsync(1);
   expect(await lifecycle.get({ runId })).toMatchObject({ state: 'failed' });
 });
+
+it('keeps only capped timers and never deletes a live replacement at the old deadline', async () => {
+  const eventLog = createInMemoryEventLog({}, { terminalRetentionMs: null });
+  const lifecycle = createRunLifecycle({ eventLog }, {
+    terminalRetentionMs: 1_000, maxTerminalRuns: 1, dropEventsOnEviction: true,
+  });
+  for (const runId of ['first', 'second']) {
+    await lifecycle.start({ contextRef: 'retention' }, { runId });
+    await lifecycle.finish({ runId, status: 'succeeded', code: 0, signal: null, resumable: false });
+  }
+  expect.soft(vi.getTimerCount()).toBe(1);
+  const runId = 'first';
+  await lifecycle.start({ contextRef: 'replacement' }, { runId });
+  await vi.advanceTimersByTimeAsync(1_000);
+  const status = await lifecycle.get({ runId });
+  expect.soft(status).toMatchObject({ id: runId, state: 'running' });
+  expect.soft(await lifecycle.list({}, { contextRef: 'replacement' })).toEqual([status]);
+  expect(await eventLog.replay({ runId, afterCursor: null })).toMatchObject({ kind: 'ok', entries: [{ event: 'start', data: { contextRef: 'replacement' } }] });
+});

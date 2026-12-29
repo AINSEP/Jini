@@ -95,6 +95,8 @@ export function createTerminalRunEvictor({ removeFromTerminalOrder, runs, input,
     removeFromTerminalOrder(runId);
     const record = runs.get(runId);
     if (!record) return;
+    // Cap eviction must disarm the old deadline before another run can reuse this id.
+    clearTimeout(record.retentionTimer);
     record.retentionTimer = undefined;
     runs.delete(runId);
     input.delegatedResultCorrelation?.clearRun({ runId });
