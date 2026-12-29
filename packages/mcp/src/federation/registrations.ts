@@ -14,6 +14,7 @@ import type {
   FederatedGateVerdict,
   FederatedMcpConnectionConfig,
   McpSessionPort,
+  McpToolCallRequiredArgs,
   RemoteToolResult,
   RemoteToolDescriptor,
 } from "./ports.js";
@@ -35,7 +36,7 @@ import {
   type FederatedAdmissionReport,
 } from "./trust.js";
 import { classifyBrowserCompanionCall, isBrowserCompanionTool } from "./approvals/browser-companion-evidence.js";
-import { BrowserCompanionReferences } from "./approvals/browser-companion-refs.js";
+import { federatedBrowserReferences, type BrowserCompanionReferences } from "./approvals/browser-companion-refs.js";
 import { revocationReasonForToolRefusal } from "./approvals/revocation-reason.js";
 
 /**
@@ -223,6 +224,26 @@ function federatedResultForModel({ result, config, tool }: {
   };
 }
 
+async function callFederatedTool({ session, deps, connectionId, request, signal, references }: {
+  session: McpSessionPort;
+  deps: FederationDeps;
+  connectionId: string;
+  request: McpToolCallRequiredArgs;
+  signal: AbortSignal;
+  references: BrowserCompanionReferences | undefined;
+}): Promise<RemoteToolResult> {
+  let result: RemoteToolResult;
+  try {
+    result = await session.callTool(request, { signal });
+  } catch (error) {
+    // A token valid at boot can die mid-session. Use the same durable failure handling as the liveness check.
+    if (error instanceof McpAuthFailedError && deps.onAuthFailed) await deps.onAuthFailed({ connectionId, error });
+    throw error;
+  }
+  references?.observe(request.name, request.arguments, result);
+  return result;
+}
+
 /**
  * The one `ToolHandler` for an admitted federated tool: gate, ask, forward `tools/call`, and wrap
  * the result. This handler is the tool's single authorization evaluator.
@@ -259,20 +280,8 @@ function federatedToolHandler({ session, config, deps, tool, call, effect, brows
     const metadata = batch
       ? await batch.metadata()
       : await legacyPluginMetadata({ config, ctx, deps, args });
-    let result: RemoteToolResult;
-    try {
-      result = await session.callTool({ name: tool.remoteName, arguments: args, ...(metadata ? { _meta: metadata } : {}) }, { signal: ctx.signal });
-    } catch (error) {
-      // A token valid at boot can die mid-session; nothing here re-probes it proactively (no
-      // periodic refresh exists), so this is where that discovery actually happens. Handed to
-      // `onAuthFailed` so the SAME durable state and terminal, non-retryable error this file's
-      // `assertConnectionUsable` doc already promises apply here too — not just to a connection
-      // already known dead at the call's start.
-      if (error instanceof McpAuthFailedError && deps.onAuthFailed) await deps.onAuthFailed({ connectionId: config.connectionId, error: error });
-      throw error;
-    }
-
-    references?.observe(tool.remoteName, args, result);
+    const result = await callFederatedTool({ session, deps, connectionId: config.connectionId, signal: ctx.signal, references,
+      request: { name: tool.remoteName, arguments: args, ...(metadata ? { _meta: metadata } : {}) } });
     return federatedResultForModel({ result, config, tool });
   };
 }
@@ -344,7 +353,6 @@ export function buildFederatedMcpRegistrations(params: {
 
   assertNoNativeCollision({ federatedToolIds: report.admitted.map((tool) => tool.toolId), nativeToolIds: params.nativeToolIds, messages: deps.messages });
 
-  const connectionReferences = new BrowserCompanionReferences();
   const registrations = report.admitted.map((tool): ToolRegistration => {
     const descriptor = federatedToolDescriptor({ tool, config });
     const call: FederatedCallTarget = {
@@ -365,7 +373,7 @@ export function buildFederatedMcpRegistrations(params: {
       // be a second evaluator of the same rule.
       policy: { authorize: () => "allow" },
       handler: federatedToolHandler({ session, config, deps, tool, call, effect, browser, priorUnknownApproval,
-        references: companionTool(config, tool.remoteName) ? connectionReferences : undefined }),
+        references: companionTool(config, tool.remoteName) ? federatedBrowserReferences(session, config.connectionId) : undefined }),
     };
   });
 

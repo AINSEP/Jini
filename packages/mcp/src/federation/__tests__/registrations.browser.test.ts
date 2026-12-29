@@ -4,6 +4,7 @@ import { messages, testPermissionGate } from "./fixtures.js";
 import { buildFederatedMcpRegistrations } from "../registrations.js";
 import { InMemoryMcpSession } from "../testing/adapter.memory.js";
 import type { RemoteToolResult } from "../ports.js";
+import { BrowserCompanionReferences, classifyBrowserCompanionCall } from "../approvals/index.js";
 
 const tabId = 1;
 const ref = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa:1";
@@ -26,7 +27,7 @@ function browser(replies: RemoteToolResult[]) {
     connectionId: "ainsep", label: "Browser", allowedToolNames: names, writeAllowedToolNames: names,
     connectTimeoutMs: 1000, callTimeoutMs: 1000, maxResultBytes: 4096,
   };
-  const { registrations } = buildFederatedMcpRegistrations({ tools, session, config, nativeToolIds: new Set(), deps: {
+  const build = () => buildFederatedMcpRegistrations({ tools, session, config, nativeToolIds: new Set(), deps: {
     messages, errorCode: "EXTERNAL_MCP", scope: "workspace",
     permissionGate: testPermissionGate({ authorize: async () => ({ allowed: true, reason: "matched" }), scope: "workspace" }),
     confirmCall: async ({ request }) => {
@@ -34,10 +35,11 @@ function browser(replies: RemoteToolResult[]) {
       return { confirmed: true };
     },
   } });
+  let { registrations } = build();
   const ctx: Omit<ToolExecutionContext, "input"> = {
     executionId: "exec", principal: { id: "person" }, run: { id: "run" }, signal: new AbortController().signal,
   };
-  return { cards, call: (name: string, input: object) => {
+  return { cards, refresh: () => { registrations = build().registrations; }, call: (name: string, input: object) => {
     const registration = registrations.find(entry => entry.descriptor.id === `mcp__${config.connectionId}__${name}`)!;
     return registration.handler({ ...ctx, input });
   } };
@@ -124,4 +126,41 @@ test("keeps stable refs across snapshots and clears them after navigation", asyn
   await call("browser_navigate", { tabId, url: "https://example.test" });
   await call("browser_click", target);
   expect(cards).toEqual([["browser_click", true]]);
+});
+
+test("retains names when a live session refreshes its registrations", async () => {
+  const { call, cards, refresh } = browser([reply(snapshot("Delete item"))]);
+  await call("browser_snapshot", { tabId });
+  refresh();
+  await call("browser_click", target);
+  expect(cards).toEqual([["browser_click", true]]);
+});
+
+test("applies navigation and observation receipts in batch order", async () => {
+  const { call, cards } = browser([reply({ entries: [
+    { name: "browser_find", result: { tabId, matches: [{ ref, label: "Delete item" }] } },
+    { name: "browser_navigate", result: { tabId, dispatched: true } },
+    { name: "browser_snapshot", result: snapshot("Pay now") },
+  ] })]);
+  await call("browser_batch", { steps: [
+    step("browser_find", { tabId }),
+    step("browser_navigate", { tabId, url: "https://example.test" }),
+    step("browser_snapshot", { tabId }),
+  ] });
+  await call("browser_click", target);
+  expect(cards).toEqual([["browser_click", false]]);
+});
+
+test("the shared classifier accepts bounded target names from a bridge", () => {
+  const references = new BrowserCompanionReferences();
+  const classify = (args: typeof target) => classifyBrowserCompanionCall({ toolName: "browser_click", args, references });
+  const elements = Array.from({ length: 4097 }, (_, index) => ({ ref: `element:${index}`, label: "Send message" }));
+  references.observe("browser_snapshot", { tabId }, reply({ tabId, frames: [{ elements }] }));
+  expect(classify({ tabId, ref: "element:0" }).reason).toBeNull();
+  expect(classify({ tabId, ref: "element:4096" }).reason).toBe("outbound");
+  for (let id = 2; id <= 33; id++) {
+    references.observe("browser_wait", { tabId: id }, reply({ tabId: id, ref, label: "Delete item" }));
+  }
+  expect(classify({ tabId, ref: "element:4096" }).reason).toBeNull();
+  expect(classify({ tabId: 33, ref }).reason).toBe("deletion");
 });

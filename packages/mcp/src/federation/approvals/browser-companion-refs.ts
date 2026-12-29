@@ -1,15 +1,25 @@
-import type { RemoteToolResult } from "../ports.js";
+import type { McpSessionPort, RemoteToolResult } from "../ports.js";
 import { browserRecord as record, browserSteps } from "./browser-companion-evidence.js";
 
 type Step = ReturnType<typeof browserSteps>[number];
 type Fields = ReturnType<typeof record>;
 type Target = { name: string; stable: boolean };
+type TabReset = (step: Step, reply: Fields) => boolean;
 
 const MAX_TABS = 32;
 const MAX_REFS = 4096;
 const MAX_REPLY_CHARS = 1024 * 1024;
-const NAVIGATION_TOOLS = new Set(["browser_navigate", "browser_history"]);
-const TAB_INVALIDATED = new Set(["NAVIGATION_CHANGED", "TAB_CLOSED", "NO_ACCESS"]);
+const TAB_INVALIDATED: ReadonlySet<unknown> = new Set(["NAVIGATION_CHANGED", "TAB_CLOSED", "NO_ACCESS"]);
+const TAB_RESET_REPLIES = new Map<string, TabReset>([
+  ["browser_navigate", (_step, reply) => reply.dispatched === true],
+  ["browser_history", (_step, reply) => reply.dispatched === true],
+  ["browser_release_tab", () => true],
+  ["browser_tab", ({ args }) => args.action === "close"],
+  ["browser_handoff", (_step, reply) => reply.status === "waiting_for_user" || reply.status === "ready"],
+  ["browser_emulate", ({ args }) => args.action === "set" || args.action === "reset"],
+  ["browser_wait", (_step, reply) => reply.conditionMet === true && reply.until === "url_changed"],
+]);
+const sessions = new WeakMap<McpSessionPort, Map<string, BrowserCompanionReferences>>();
 
 const array = (value: unknown): readonly unknown[] => Array.isArray(value) ? value : [];
 const validTab = (tabId: unknown): tabId is number => typeof tabId === "number" && Number.isSafeInteger(tabId) && tabId > 0;
@@ -38,16 +48,21 @@ function* treeRows(tree: unknown): Generator<Fields> {
   }
 }
 
+function* outlineRows(frames: unknown): Generator<Fields> {
+  for (const frame of array(frames)) {
+    for (const element of array(record(frame).elements)) yield record(element);
+  }
+}
+
 function* targetRows({ name, args }: Step, reply: Fields): Generator<Fields> {
   // Follow protocol fields only. Page text and application data may contain arbitrary JSON.
   switch (name) {
     case "browser_snapshot":
-      for (const frame of array(reply.frames)) {
-        for (const element of array(record(frame).elements)) yield record(element);
-      }
+      yield* outlineRows(reply.frames);
       break;
     case "browser_find":
       for (const match of array(reply.matches)) yield record(match);
+      yield record(reply.best);
       break;
     case "browser_read_page":
       yield* treeRows(reply.tree);
@@ -62,17 +77,32 @@ function* targetRows({ name, args }: Step, reply: Fields): Generator<Fields> {
       yield reply;
       break;
   }
-  for (const control of array(record(reply.changes).controls)) yield record(control);
 }
 
-function invalidatesTab({ name, args }: Step, reply: Fields): boolean {
-  if (reply.navigated === true || TAB_INVALIDATED.has(String(record(reply.errorDetails).code ?? reply.code))) return true;
-  if (NAVIGATION_TOOLS.has(name)) return reply.dispatched === true;
-  if (name === "browser_release_tab") return true;
-  if (name === "browser_tab") return args.action === "close";
-  if (name === "browser_handoff") return reply.status === "waiting_for_user" || reply.status === "ready";
-  if (name === "browser_emulate") return args.action === "set" || args.action === "reset";
-  return name === "browser_wait" && reply.conditionMet === true && reply.until === "url_changed";
+function invalidatesTab(step: Step, reply: Fields): boolean {
+  return reply.navigated === true || TAB_INVALIDATED.has(errorCode(reply))
+    || TAB_RESET_REPLIES.get(step.name)?.(step, reply) === true;
+}
+
+function errorCode(reply: Fields): unknown {
+  return record(reply.errorDetails).code ?? reply.code;
+}
+
+function dropExpiredRefs(targets: Map<string, Target>, { name, args }: Step, reply: Fields): void {
+  if (validRef(args.ref) && errorCode(reply) === "STALE_REF") targets.delete(args.ref);
+  if (name !== "browser_snapshot" || args.cursor) return;
+  // A new outline expires outline refs. Find, tree and wait refs belong to the document.
+  for (const [ref, target] of targets) {
+    if (!target.stable) targets.delete(ref);
+  }
+}
+
+/** Grant changes can rebuild handlers without replacing their live connection. */
+export function federatedBrowserReferences(session: McpSessionPort, connectionId: string): BrowserCompanionReferences {
+  const connections = sessions.get(session) ?? new Map<string, BrowserCompanionReferences>();
+  const references = connections.get(connectionId) ?? new BrowserCompanionReferences();
+  sessions.set(session, connections.set(connectionId, references));
+  return references;
 }
 
 /** A bounded cache of target names for one live browser companion connection. */
@@ -109,16 +139,11 @@ export class BrowserCompanionReferences {
 
   private observeTab(tabId: number, step: Step, reply: Fields, error: boolean): void {
     if (invalidatesTab(step, reply)) this.tabs.delete(tabId);
-    const previous = this.tabs.get(tabId);
-    if (step.name === "browser_snapshot" && !step.args.cursor && previous) {
-      // A new outline expires outline refs. Find, tree and wait refs belong to the document.
-      for (const [ref, target] of previous) {
-        if (!target.stable) previous.delete(ref);
-      }
-    }
+    const targets = this.tabs.get(tabId) ?? new Map<string, Target>();
+    dropExpiredRefs(targets, step, reply);
     if (error) return;
-    const targets = previous ?? new Map<string, Target>();
     for (const row of targetRows(step, reply)) this.remember(targets, row, step.name);
+    for (const control of array(record(reply.changes).controls)) this.remember(targets, record(control), step.name);
     if (targets.size) this.rememberTab(tabId, targets);
   }
 
@@ -138,7 +163,7 @@ export class BrowserCompanionReferences {
     if (!validRef(ref) || typeof name !== "string") return;
     const existing = targets.get(ref);
     // Inspection can refresh a name but does not change the lifetime of its ref.
-    const stable = existing?.stable === true || !["browser_snapshot", "browser_element"].includes(toolName);
+    const stable = existing?.stable === true || !["browser_snapshot", "browser_element", "browser_chat_inbox"].includes(toolName);
     targets.delete(ref);
     if (name.trim()) targets.set(ref, { name: name.slice(0, 1000), stable });
     if (targets.size > MAX_REFS) targets.delete(targets.keys().next().value!);

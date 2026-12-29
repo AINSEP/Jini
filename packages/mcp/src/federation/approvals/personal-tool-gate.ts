@@ -51,18 +51,23 @@ function requiresFreshApproval(browser: boolean, risk: ReturnType<typeof classif
   return browser || risk.spends || risk.unreadable || risk.reason === "unknown";
 }
 
-function approvalRisk(call: PersonalToolCall, references?: BrowserCompanionReferences, settings?: ApprovalCardsSettings) {
+function personalToolRisk(call: PersonalToolCall, browser: boolean, settings: ApprovalCardsSettings | undefined) {
   const { toolName, input: args, annotations, browserAction: evidence } = call;
+  return classifyToolCallApproval({
+    toolName, args, annotations, settings,
+    effect: evidence?.readOnly ? "read" : undefined,
+    browser: browser ? { actionHints: evidence?.actionHints } : undefined,
+    priorUnknownApproval: browser ? undefined : "executor-depth",
+  });
+}
+
+function approvalRisk(call: PersonalToolCall, references?: BrowserCompanionReferences, settings?: ApprovalCardsSettings) {
+  const { toolName, input: args, browserAction: evidence } = call;
   const companion = isBrowserCompanionTool(call.serverName, toolName);
   const browser = companion || call.browserOrigin !== undefined || evidence !== undefined;
   const risk = companion
     ? classifyBrowserCompanionCall({ toolName, args, references, settings, actionHints: evidence?.actionHints })
-    : classifyToolCallApproval({
-      toolName, args, annotations, settings,
-      effect: evidence?.readOnly ? "read" : undefined,
-      browser: browser ? { actionHints: evidence?.actionHints } : undefined,
-      priorUnknownApproval: browser ? undefined : "executor-depth",
-    });
+    : personalToolRisk(call, browser, settings);
   return { risk, fresh: requiresFreshApproval(browser, risk), missingBrowserEvidence: browser && !companion && evidence === undefined };
 }
 
