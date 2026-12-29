@@ -1,5 +1,6 @@
 import { rm } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import { afterSettled } from '@jini-ai/core/errors/idioms';
 import { readProcessEnvironment } from '@jini-ai/platform/process';
 import type { AgentHarness, AgentHarnessOptions, AgentHarnessResult, AgentHarnessTurn } from './contracts.js';
 import { prepareOpenCodeConfig } from './adapters/opencode/config.js';
@@ -44,7 +45,7 @@ export function createAgentHarness(input: AgentHarnessOptions): AgentHarness {
   const provider = relayProvider(options);
   const cwd = resolve(options.cwd ?? process.cwd());
   let active: Awaited<ReturnType<typeof startEngine>> | undefined;
-  let queue: Promise<unknown> = Promise.resolve();
+  let queue = Promise.resolve();
   const lifetime = new AbortController();
   async function run(turn: AgentHarnessTurn): Promise<AgentHarnessResult> {
     const signal = turn.signal ? AbortSignal.any([turn.signal, lifetime.signal]) : lifetime.signal;
@@ -66,7 +67,7 @@ export function createAgentHarness(input: AgentHarnessOptions): AgentHarness {
   return {
     run(turn) {
       const current = queue.then(() => run(turn));
-      queue = current.catch(() => undefined);
+      queue = afterSettled({ promise: current });
       return current;
     },
     async dispose() {

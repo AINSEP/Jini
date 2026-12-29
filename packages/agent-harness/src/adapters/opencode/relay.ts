@@ -132,9 +132,11 @@ export async function startRelay(options: AgentHarnessOptions, cwd: string, spec
   const server = createServer((req, res) => {
     const lifetime = new AbortController();
     res.on('close', () => lifetime.abort());
-    void handle(req, res, lifetime.signal).catch(() => {
-      if (!res.headersSent) sendJson(res, 502, { error: { message: 'Agent harness provider request failed' } });
-      else res.destroy();
+    void handle(req, res, lifetime.signal).catch(error => {
+      if (res.headersSent || lifetime.signal.aborted) { res.destroy(); return; }
+      const malformed = error instanceof SyntaxError;
+      const message = malformed ? 'OpenCode sent invalid relay data.' : 'The relay could not reach the configured provider.';
+      sendJson(res, malformed ? 400 : 502, { error: { message } });
     });
   });
   async function handle(req: IncomingMessage, res: ServerResponse, signal: AbortSignal) {

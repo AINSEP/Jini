@@ -49,7 +49,12 @@ function addHistory(manager: SessionManager, turn: AgentHarnessTurn, model: Agen
 }
 
 async function prompt(session: AgentSession, turn: AgentHarnessTurn, events: ReturnType<typeof turnEvents>) {
-  const abort = () => { void session.abort().catch(() => undefined); };
+  const abort = () => {
+    void session.abort().catch(error => {
+      const message = error instanceof Error ? error.message : 'Could not abort the Pi session.';
+      events.send({ event: 'agent', payload: { type: 'error', message } });
+    });
+  };
   turn.signal?.addEventListener('abort', abort, { once: true });
   const unsubscribe = session.subscribe(event => events.map(event));
   try {

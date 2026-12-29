@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { afterSettled } from '@jini-ai/core/errors/idioms';
 import {
   createCodemodeExtension, createMcpExtension, createToolSearchExtension, DefaultResourceLoader,
   ProjectTrustStore, SettingsManager, type McpExtensionOptions,
@@ -30,7 +31,7 @@ function mcpCredentials(path: string): Credentials {
         load: async () => states.get(key) ?? states.get(new URL(url).href),
         save: async state => { states.set(key, state); },
         async withRefreshLock(work) {
-          const current = (refreshes.get(key) ?? Promise.resolve()).catch(() => undefined).then(work);
+          const current = afterSettled({ promise: refreshes.get(key) ?? Promise.resolve() }).then(work);
           refreshes.set(key, current);
           try { return await current; }
           finally { if (refreshes.get(key) === current) refreshes.delete(key); }

@@ -87,7 +87,8 @@ async function stopProcess(child: ChildProcess) {
   const stopped = once(child, 'exit', { signal: AbortSignal.timeout(3_000) });
   sendSignal(child, 'SIGTERM');
   try { await stopped; }
-  catch {
+  catch (error) {
+    if (!(error instanceof Error) || error.name !== 'AbortError') throw error;
     const killed = once(child, 'exit', { signal: AbortSignal.timeout(3_000) });
     sendSignal(child, 'SIGKILL');
     await killed;

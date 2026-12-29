@@ -3,6 +3,7 @@ import { homedir } from 'node:os';
 import { resolve } from 'node:path';
 import type { Event, EventPermissionAsked, OpencodeClient } from '@opencode-ai/sdk/v2';
 import { classifyDeleteShell, NativeDeleteTurn } from '@jini-ai/agent-runtime/harness-hooks';
+import { orFallback } from '@jini-ai/core/errors/idioms';
 import type { AgentHarnessOptions, AgentHarnessResult, AgentHarnessTurn } from '../../contracts.js';
 import { scrubValue } from '../../stream-redaction.js';
 import { unattendedDelete } from '../../shell-policy.js';
@@ -102,6 +103,24 @@ async function consume({ client, cwd, options, turn }: OpenCodeTurn, sessionID: 
   }
 }
 
+async function closeSession({ client, options, turn }: OpenCodeTurn, sessionID: string) {
+  const observe = ({ error, step }: { error: unknown; step: string }) => {
+    const detail = error instanceof Error ? `: ${error.message}` : '';
+    const message = scrubValue(`Could not ${step}${detail}.`, options.apiKey);
+    turn.onEvent?.({ event: 'agent', payload: { type: 'error', message } });
+  };
+  if (turn.signal?.aborted) {
+    await orFallback({
+      work: () => client.session.abort({ sessionID }, { signal: AbortSignal.timeout(3_000), throwOnError: true }),
+      fallback: undefined, step: 'abort the OpenCode session',
+    }, { observe });
+  }
+  await orFallback({
+    work: () => client.session.delete({ sessionID }, { signal: AbortSignal.timeout(3_000), throwOnError: true }),
+    fallback: undefined, step: 'remove the OpenCode session',
+  }, { observe });
+}
+
 export async function runOpenCodeTurn(input: OpenCodeTurn): Promise<AgentHarnessResult> {
   const { client, turn } = input;
   const lifetime = new AbortController();
@@ -112,7 +131,6 @@ export async function runOpenCodeTurn(input: OpenCodeTurn): Promise<AgentHarness
     return await consume(input, session.id, signal);
   } finally {
     lifetime.abort();
-    if (turn.signal?.aborted) await client.session.abort({ sessionID: session.id }, { signal: AbortSignal.timeout(3_000) }).catch(() => undefined);
-    await client.session.delete({ sessionID: session.id }, { signal: AbortSignal.timeout(3_000) }).catch(() => undefined);
+    await closeSession(input, session.id);
   }
 }
