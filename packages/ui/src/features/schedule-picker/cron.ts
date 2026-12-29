@@ -1,4 +1,3 @@
-import { errorMessageOf } from '@jini-ai/core/primitives';
 import {
   CRON_SEARCH_DAYS, nextCronRunAt, parseCron, RoutineScheduleError, validateCronSearchDays, type CronRule, type RoutineScheduleErrorCode,
 } from '@jini-ai/core/routine-schedule';
@@ -69,10 +68,9 @@ export function cronPreview({ expression, timezone, now, count = 3 }: {
   } catch (error) {
     // Rebuilt from the typed fields rather than read from `.message`: the preview shows the
     // parser's own copy, never a caught value's text.
-    if (error instanceof CronExpressionError) return { error: `${error.code}: ${error.detail}`, runs: [] };
-    if (error instanceof RoutineScheduleError) {
+    if (error instanceof CronExpressionError || error instanceof RoutineScheduleError) {
       // The preview returns the validation message for the entered schedule.
-      return { error: errorMessageOf({ error }), runs: [] };
+      return { error: `${error.code}: ${error.detail}`, runs: [] };
     }
     const detail = error instanceof Error ? error.message : String(error);
     return { error: `CRON_INVALID: ${detail}`, runs: [] };

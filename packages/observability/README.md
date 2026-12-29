@@ -57,6 +57,20 @@ when it could not; the app runs on. The server's `role` option lets the "ended u
 notice tell processes apart.
 An app that exits without `close()`, including one restarted by killing it, gets a crash record.
 
+### Agent process samples
+
+To include agent processes in resource reads, supply `sampling.agentProcesses` to
+`createObservabilityServer`. The callback returns a promise of live readings with `pid`,
+`rssBytes` and cumulative `cpuSeconds`. The watcher saves each process under `cli-child` and
+computes processor use from successive readings.
+
+A Node host using the Jini kernel can wrap its `osPorts.spawn` binding to register the returned
+child PID, then remove it when the child emits `close`. When the host supplies an agent executor
+runtime, wrap that runtime's `spawn` binding. Call `listProcessUsage()` from `@jini-ai/platform`
+in `agentProcesses` and select the registered roots and any agent descendants. Descendant lookup
+covers launches that run under a supervisor. A host using a separate agent service can supply
+that service's process inventory.
+
 ### How long data is kept
 
 | How the store was opened | Kept |

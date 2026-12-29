@@ -98,10 +98,15 @@ export const isForm = (mode) => mode === 'new' || mode === 'edit';
 
 export const views = ['day', 'week', 'month', 'list'];
 
-/** @returns {import('../lib/types.js').CalendarPageState} */
-export function pageState({ view, date, range, selected, originalStart, hostSelected, hiddenSources }) {
+/**
+ * @param {Omit<import('../lib/types.js').CalendarPageState, 'selection'> & {
+ *   selected?: string, originalStart?: string, hostSelected?: string
+ * }} state
+ * @returns {import('../lib/types.js').CalendarPageState}
+ */
+export function pageState({ view, date, range, selected, originalStart, hostSelected, hiddenSources, hiddenKinds }) {
   const event = selected ? { eventId: selected, ...(originalStart && { originalStart }) } : undefined;
-  return { view, date, range, selection: hostSelected ? { hostId: hostSelected } : event, hiddenSources };
+  return { view, date, range, selection: hostSelected ? { hostId: hostSelected } : event, hiddenSources, hiddenKinds };
 }
 
 function showSource({ state, id, visible }) {
@@ -113,14 +118,41 @@ function showSource({ state, id, visible }) {
   return true;
 }
 
+/**
+ * @typedef {Pick<import('../lib/types.js').CalendarDisplayOptions, 'kinds' | 'classifyWorkspaceEvent'> & {
+ *   hiddenKinds: string[], hostSelected?: string, hostEvents: import('../lib/types.js').CalendarHostEvent[],
+ *   mode?: string
+ * }} KindState
+ */
+
+/** @param {KindState} state */
+function selectedKind(state) {
+  if (state.hostSelected) return state.hostEvents.find(({ id }) => id === state.hostSelected)?.kindId;
+  const event = selected(state);
+  return event && state.classifyWorkspaceEvent?.(event);
+}
+
+/** @param {{ state: KindState, id: string, visible: boolean }} change */
+function showKind({ state, id, visible }) {
+  if (!state.kinds?.some(kind => kind.id === id)) return false;
+  if (state.hiddenKinds.includes(id) === !visible) return true;
+  const others = state.hiddenKinds.filter(hidden => hidden !== id);
+  state.hiddenKinds = visible ? others : [...others, id];
+  // Closing an item from the hidden kind leaves other selections and open forms alone.
+  if (!visible && !isForm(state.mode) && selectedKind(state) === id) reset(state);
+  return true;
+}
+
 function selectEvent(state, { eventId, originalStart }) {
   const index = state.events.findIndex((item) =>
     item.id === eventId && (!originalStart || item.originalStart === originalStart));
-  return index >= 0 && openPanel(state, { action: 'select', index });
+  if (index < 0 || state.hiddenKinds.includes(state.classifyWorkspaceEvent?.(state.events[index]))) return false;
+  return openPanel(state, { action: 'select', index });
 }
 
 function selectHost(state, id) {
-  if (!state.hostEvents.some((item) => item.id === id)) return false;
+  const item = state.hostEvents.find(item => item.id === id);
+  if (!item || state.hiddenKinds.includes(item.kindId)) return false;
   reset(state);
   Object.assign(state, { mode: 'host', hostSelected: id });
   return true;
@@ -133,6 +165,28 @@ function applySelection(state, selection) {
 }
 
 const isDate = (date) => /^\d{4}-\d{2}-\d{2}$/.test(date) && !Number.isNaN(Date.parse(date));
+
+/** @param {string} sourceId @param {string} eventId */
+export const sourceEventKey = (sourceId, eventId) => JSON.stringify([sourceId, eventId]);
+
+/** @param {Pick<import('../lib/types.js').CalendarPageController, 'setView' | 'goTo' | 'previous' | 'next' | 'today' | 'select' | 'setSourceVisible'>} controls
+ * @param {import('../lib/types.js').CalendarPageCommand} command */
+export function runPageCommand(controls, command) {
+  switch (command.action) {
+    case 'set_view': return controls.setView(command.view);
+    case 'go_to_date': return controls.goTo(command.date);
+    case 'previous': return controls.previous();
+    case 'next': return controls.next();
+    case 'today': return controls.today();
+    case 'select_event': return controls.select({ eventId: command.eventId, originalStart: command.originalStart });
+    case 'select_host_item': {
+      const { hostId, sourceId } = command;
+      return controls.select({ hostId: sourceId ? sourceEventKey(sourceId, hostId) : hostId });
+    }
+    case 'set_source_visible': return controls.setSourceVisible(command.sourceId, command.visible);
+    default: return false;
+  }
+}
 
 // What a host or an assistant can ask of the page. Each resolves to true once the result is drawn, or
 // to false if the page could not take the request.
@@ -156,6 +210,10 @@ export function controller({ state, draw, refresh, saving, removed }) {
     async setSourceVisible(id, visible) {
       if (blocked() || !showSource({ state, id, visible })) return false;
       return draw(() => state.hiddenSources.includes(id) === !visible);
+    },
+    async setKindVisible(/** @type {string} */ id, /** @type {boolean} */ visible) {
+      if (blocked() || !showKind({ state, id, visible })) return false;
+      return draw(() => state.hiddenKinds.includes(id) === !visible);
     },
     async select(selection) {
       if (blocked() || isForm(state.mode) || !applySelection(state, selection)) return false;

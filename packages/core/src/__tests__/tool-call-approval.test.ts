@@ -156,3 +156,11 @@ test.each(["restore_from_trash", "list_trash", "open_trash", "view_bin", "trash_
 test("cancelling a media job is a deletion, not a purchase", () => {
   expect(classifyToolCallApproval({ toolName: "cancel_text_to_video", args: {} })).toMatchObject({ reason: "deletion", spends: false });
 });
+
+test.each(["wire_money", "wire_funds", "wireCash", "stripe_wire_money", "get_and_wire_funds"])("%s asks as spending", toolName => {
+  expect(classifyToolCallApproval({ toolName, args: {} })).toMatchObject({ confirmation: "confirm", reason: "spending" });
+});
+
+test.each(["wire_component", "wire_up_webhook", "get_wire_money_status", "list_wire_funds", "draft_money_wire"])("%s raises no card", toolName => {
+  expect(classifyToolCallApproval({ toolName, args: {} })).toMatchObject({ confirmation: "none", reason: null });
+});

@@ -45,15 +45,19 @@ type PreviousStep = Failure & PriorStep & { label: string };
 const setupAction = /^(?:actions\/(?:checkout|setup-[\w-]+|cache|download-artifact|upload-artifact)@|pnpm\/action-setup@|[^/@]+\/setup-[\w-]+@|\.\/\.github\/actions\/(?:restore|save)-)/i;
 const releaseAction = /(?:^|[\/-])(?:publish|deploy|release|push|tag)(?:[\/.-]|@)/i;
 
-function stepKind(step: Step, directory: string, manifests: Manifest[]): 'setup' | 'check' | 'release' {
-  if (isRelease(step.run ?? '', directory, manifests)) return 'release';
-  if (step.uses && releaseAction.test(step.uses) && !setupAction.test(step.uses)) return 'release';
+function isReleaseStep(step: Step, directory: string, manifests: Manifest[]): boolean {
+  if (isRelease(step.run ?? '', directory, manifests)) return true;
+  return !!step.uses && releaseAction.test(step.uses) && !setupAction.test(step.uses);
+}
+
+function stepKind(step: Step, directory: string, manifests: Manifest[], source: YAMLMap | undefined): 'setup' | 'check' | 'release' {
+  if (isReleaseStep(step, directory, manifests)) return 'release';
+  if (hasInlineMarker(source, /^\s*ci-guard-setup:\s*\S/m)) return 'setup';
   if (setupAction.test(step.uses ?? '') || isSetup(step.run ?? '')) return 'setup';
   return 'check';
 }
 
-function hasException(source: YAMLMap | undefined, rule: Rule): boolean {
-  const marker = new RegExp(`^\\s*ci-guard-exception ${rule}:\\s*\\S`, 'm');
+function hasInlineMarker(source: YAMLMap | undefined, marker: RegExp): boolean {
   return source?.items.some(({ key, value }) =>
     [key, value].some(node => {
       const comment = (node as { comment?: string } | null)?.comment;
@@ -62,7 +66,7 @@ function hasException(source: YAMLMap | undefined, rule: Rule): boolean {
 }
 
 function report({ source, ...location }: Scope, rule: Rule, reason: string): WorkflowFinding[] {
-  return hasException(source, rule) ? [] : [{ ...location, rule, reason }];
+  return hasInlineMarker(source, new RegExp(`^\\s*ci-guard-exception ${rule}:\\s*\\S`, 'm')) ? [] : [{ ...location, rule, reason }];
 }
 
 function stepFailures(step: Step, kind: string, prior: PreviousStep[], job: Job, scope: Scope): WorkflowFinding[] {
@@ -123,7 +127,7 @@ function inspectSteps(job: Job, defaults: Defaults | undefined, scope: Scope, ma
     const node = isSeq(nodes) ? resolved(nodes.items[index], document) : undefined;
     const location = stepScope(step, index, node, scope);
     const directory = stepDirectory(step, job, defaults);
-    const kind = stepKind(step, directory, manifests);
+    const kind = stepKind(step, directory, manifests, location.source);
     const findings = stepFailures(step, kind, previous, job, location);
     previous.push({
       label: location.step,
