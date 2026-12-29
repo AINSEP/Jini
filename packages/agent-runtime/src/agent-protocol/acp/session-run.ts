@@ -301,6 +301,10 @@ export function sendPrompt(run: AcpRun): void {
     // A readiness observer is advisory and cannot stop the turn.
     debugReadiness('Could not report native hook readiness: %s', describeErrorForLog({ err: error }));
   }
+  if (run.options.nativeDeleteReady?.() === false) {
+    const message = 'The agent could not load its native delete approval hook. Check that the agent CLI supports native delete approval and that the hook is enabled, then try again.';
+    return failWithPayload({ run, payload: { message, error: { code: 'DELETE_APPROVAL_UNAVAILABLE', message, retryable: false } } });
+  }
   const { state } = run;
   state.promptRequestId = state.nextId;
   state.expectedId = state.promptRequestId;

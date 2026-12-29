@@ -159,7 +159,7 @@ function loadDriver(
 
 /** Open the optional driver and compose both local trace ports over one store. */
 export function openDefaultLocalTrace(
-  required: { appName: string; dataDir: string },
+  required: { appName: string; dataDir?: string },
   options: DefaultSqliteTraceOptions = {},
 ) {
   const { appVersion, windowsRoot, processRole: role } = options;
@@ -199,12 +199,24 @@ function localTraceTimings({ settings, options, driver, store }: {
   };
 }
 
+/** The host's options as checked trace settings, with the file path and retention limits filled in. */
+function traceSettings({ appName, dataDir }: { appName: string; dataDir: string | undefined }, options: DefaultSqliteTraceOptions) {
+  const { path, retention, scenario, commit, capture, recordDbQueries, errorText } = options;
+  return readSqliteTraceConfiguration({ settings: {
+    // Desktop and standalone servers use the same per-user root when the host omits its own.
+    path: path ?? join(dataDir ?? join(homedir(), '.jini', 'observability'), 'traces', `${encodeURIComponent(appName)}.sqlite`),
+    app: appName, scenario, commit, capture, recordDbQueries, errorText,
+    repeatedQueryThreshold: options.repeatedQueryThreshold, synchronous: options.synchronous,
+    ...(retention === false ? {} : { ...defaultTraceRetention, ...retention }),
+  } });
+}
+
 function openLocalTrace(
-  { appName, dataDir }: { appName: string; dataDir: string },
+  { appName, dataDir }: { appName: string; dataDir?: string },
   options: DefaultSqliteTraceOptions,
   launch?: Pick<LaunchOptions, 'appVersion' | 'windowsRoot' | 'role'>,
 ) {
-  const { path, retention, scenario, commit, onFailure, capture, recordDbQueries, errorText } = options;
+  const { retention, onFailure } = options;
   // The host's reporter gets every failure; neither a throw nor a rejection from it may escape.
   const report = (error: Error) => {
     void new Promise(resolve => resolve(onFailure?.({ error }))).catch(() => {});
@@ -221,12 +233,7 @@ function openLocalTrace(
   if (driver === undefined) return;
   try {
     // Validate overrides before retention can delete rows in an existing trace file.
-    const settings = readSqliteTraceConfiguration({ settings: {
-      path: path ?? join(dataDir, 'traces', `${encodeURIComponent(appName)}.sqlite`),
-      app: appName, scenario, commit, capture, recordDbQueries, errorText,
-      repeatedQueryThreshold: options.repeatedQueryThreshold, synchronous: options.synchronous,
-      ...(retention === false ? {} : { ...defaultTraceRetention, ...retention }),
-    } });
+    const settings = traceSettings({ appName, dataDir }, options);
     const store = createSqliteTraceStore({
       path: settings.path,
       capture: settings.capture,
@@ -362,7 +369,7 @@ function appTraceRetention(retention: AppTraceOptions['retention']) {
  * file or driver warns once and the app carries on.
  */
 export function openAppTrace(
-  required: { appName: string; dataDir: string; development: boolean },
+  required: { appName: string; dataDir?: string; development: boolean },
   { enabled = required.development, appVersion, windowsRoot, processRole: role, ...options }: AppTraceOptions = {},
 ): AppTrace {
   if (!enabled) return appTraceOf(undefined);

@@ -37,10 +37,10 @@ it('backs a standalone child with the owner turn and closes the hook after its p
   expect(hook.close).toHaveBeenCalledOnce();
 });
 
-it('reports an unavailable hook and keeps the existing standalone launch when staging fails', async () => {
+it('reports an unavailable hook and refuses the standalone launch when staging fails', async () => {
   const { hook, scope, staged, warn } = fixture();
   hook.prepare.mockRejectedValue(new Error('fixture hook failed'));
-  await expect(prepareNativeDeleteProcess({ scope, staged })).resolves.toBeUndefined();
+  await expect(prepareNativeDeleteProcess({ scope, staged })).rejects.toMatchObject({ code: 'DELETE_APPROVAL_UNAVAILABLE' });
   expect(hook.close).toHaveBeenCalledOnce();
   expect(warn).toHaveBeenCalledWith({ message: expect.stringContaining('NATIVE_DELETE_HOOK_UNAVAILABLE') });
   expect(hook.begin).not.toHaveBeenCalled();

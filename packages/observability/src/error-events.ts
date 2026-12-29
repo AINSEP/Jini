@@ -6,6 +6,7 @@
  * globals are used (no DOM lib), so a `Window`, a bare `EventTarget` or a test fake all fit.
  */
 import { recordFailureCopy, type ErrorReporter } from '@jini-ai/core/errors/reporter';
+import { isResizeNotice } from './resize-notice.js';
 
 /** Anything with `addEventListener`/`removeEventListener` — a `Window` in a real shell. */
 export type GlobalErrorTarget = Pick<EventTarget, 'addEventListener' | 'removeEventListener'>;
@@ -57,6 +58,7 @@ export function installGlobalErrorReporting(
   };
   const onError = (event: Event): void => {
     const { error, message } = event as Event & ErrorEventLike;
+    if (isResizeNotice({ error, message })) return;
     send({ event, failure: error ?? message, message: 'The app encountered an unexpected error.', step: 'Handle window error' });
   };
   const onRejection = (event: Event): void => {

@@ -371,6 +371,15 @@ describe('ObservabilityPage', () => {
     await waitFor(() => expect(readCrashes).toHaveBeenLastCalledWith(expect.objectContaining({ appVersion: '1.0.0' })));
   });
 
+  it('lists retained releases from the distinct version reader without reading the launch list', async () => {
+    const readVersions = vi.fn(answer([{ appVersion: '2.0.0' }, { appVersion: '1.0.0' }]));
+    const readLaunches = vi.fn(async () => ({ launches: [], truncated: false }));
+    render(<ObservabilityPage data={{ readVersions, readLaunches, readCrashes: answer([]) }} activeTab="errors/crashes" />);
+    const select = await screen.findByRole('combobox', { name: 'Version' });
+    expect([...select.querySelectorAll('option')].map(option => option.textContent)).toEqual(['All versions', '2.0.0', '1.0.0']);
+    expect(readLaunches).not.toHaveBeenCalled();
+  });
+
   it('moves columns into the opened row, lowest drop order first, until the table stops scrolling', async () => {
     // jsdom has no layout: a table is taken to be 100 wide for each column heading it has.
     Object.defineProperties(HTMLElement.prototype, {

@@ -1,7 +1,12 @@
 import { EventEmitter } from 'node:events';
 import type { ChildProcess } from 'node:child_process';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { createConnection } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { expect, it, vi } from 'vitest';
 import { execAgentFile } from '../invocation.js';
+import { defaultModelDiscoveryDeps } from '../model-discovery-adapters.js';
 
 it('retains the process slot after abort rejection until the child closes', async () => {
   const child = Object.assign(new EventEmitter(), { pid: 123, exitCode: null, signalCode: null });
@@ -72,3 +77,43 @@ it.skipIf(process.platform === 'win32')('stops the whole process group of a prob
     signalled.mockRestore();
   }
 });
+
+function canConnect(port: number): Promise<boolean> {
+  return new Promise(resolve => {
+    const socket = createConnection({ host: '127.0.0.1', port });
+    socket.once('connect', () => { socket.destroy(); resolve(true); });
+    socket.once('error', () => resolve(false));
+  });
+}
+
+it.skipIf(process.platform === 'win32').each([false, true])('stops a real helper when a metadata probe with stdin=%s is aborted', async stdin => {
+  const folder = await mkdtemp(join(tmpdir(), 'probe-helper-'));
+  const ready = join(folder, 'helper.json');
+  const controller = new AbortController();
+  const server = `
+    const server = require('node:net').createServer();
+    server.listen(0, '127.0.0.1', () => {
+      require('node:fs').writeFileSync(process.argv[1], JSON.stringify({ pid: process.pid, port: server.address().port }));
+    });`;
+  const runner = `
+    require('node:child_process').spawn(process.execPath, ['-e', process.argv[1], process.argv[2]], { stdio: 'ignore' });
+    setInterval(() => {}, 1000);`;
+  const args = ['-e', runner, server, ready];
+  const probe = stdin
+    ? defaultModelDiscoveryDeps.process.run({ context: { executable: process.execPath, cwd: folder, env: process.env }, args, stdin: '', signal: controller.signal, timeoutMs: 15_000 })
+    : execAgentFile({ command: process.execPath, args }, { options: { signal: controller.signal, timeout: 15_000 } });
+  const outcome = probe.catch((error: unknown) => error);
+  let helper: { pid: number; port: number } | undefined;
+  try {
+    helper = await vi.waitFor(async () => JSON.parse(await readFile(ready, 'utf8')) as { pid: number; port: number }, { timeout: 10_000 });
+    expect(await canConnect(helper.port)).toBe(true);
+    controller.abort();
+    expect(await outcome).toMatchObject({ name: 'AbortError' });
+    await vi.waitFor(async () => expect(await canConnect(helper!.port)).toBe(false));
+  } finally {
+    controller.abort();
+    await outcome;
+    if (helper && await canConnect(helper.port)) process.kill(helper.pid, 'SIGKILL');
+    await rm(folder, { recursive: true, force: true });
+  }
+}, 25_000);

@@ -79,7 +79,7 @@ const NON_FINANCIAL_TARGETS: Readonly<Record<string, ReadonlySet<string>>> = {
 const MONEY_TARGETS = words("money funds cash");
 /** Verbs that pay only when money follows them: `wire_component` and `send_message` cost nothing. */
 const MONEY_VERBS = words("send wire");
-const SEND = words("tweet retweet send deliver reply forward broadcast invite share submit");
+const SEND = words("tweet retweet send resend deliver reply forward broadcast invite share submit");
 const OUTBOUND_VERBS_OR_OBJECTS = words("comment message email dm");
 const OUTBOUND_OBJECT_QUALIFIERS = words("address addresses field template templates preview body subject text id history status settings log");
 /** `order` is a verb only when it leads the name or follows one of these (`get_order`, `update_order`). */
@@ -382,13 +382,11 @@ function argumentDecisions(call: Call, parts: readonly string[]): Decision[] {
   const name = parts.join("_");
   // SQL keeps its statement-level policy, including how it treats additional string parameters.
   if (call.annotations?.readOnlyHint === true && SQL_ACTION.test(name)) return [];
+  // On the table dispatcher, operation names the action. The remote's generic hint cannot
+  // override it. An independently verified read remains a read.
   if (isReadCall(call, parts, false)) return [];
   return argumentActions(withoutAuditEventFilter(call, name)).flatMap(action =>
-    nameDecisions(nameParts(action), {}, false, call.freeMediaGeneration).flatMap(decision => {
-      if (decision.reason === "spending") return [decision];
-      // A delete of a role or permission is reported as `access` by name; here it is just a delete.
-      return decision.confirmation === DESTRUCTIVE ? [removal] : [];
-    }));
+    nameDecisions(nameParts(action), {}, false, call.freeMediaGeneration).flatMap(protectedArgumentDecision));
 }
 
 function effectDecision(effect: Effect | undefined): Decision | undefined {
@@ -467,12 +465,15 @@ function activeDecision(decisions: readonly Decision[], settings: ApprovalCardsS
 function nestedActionDecisions(named: readonly NamedAction[], call: Call) {
   return named.map(({ name, further }) => {
     const decisions = namedDecisions(name, call);
-    return { action: name, decisions: further ? decisions.filter(deletesOrSpends) : decisions };
+    return { action: name, decisions: further ? decisions.flatMap(protectedArgumentDecision) : decisions };
   });
 }
 
-function deletesOrSpends({ reason }: Decision): boolean {
-  return reason === "deletion" || reason === "spending";
+function protectedArgumentDecision(decision: Decision): Decision[] {
+  if (decision.reason === "spending") return [decision];
+  // A delete of a role or permission is reported as `access` by name; here it is just a delete.
+  const deletes = decision.confirmation !== "none" && (decision.confirmation === "confirm-destructive" || decision.alsoDeletes);
+  return deletes ? [removal] : [];
 }
 
 function callDecisions(call: Call, parts: readonly string[], nested: readonly { decisions: Decision[] }[]): Decision[] {

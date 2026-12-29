@@ -118,6 +118,7 @@ export interface AttachAcpSessionOptions {
   beforeRelease?: () => Promise<void>;
   /** Best-effort notification before starting model work. */
   onPromptReady?: () => void;
+  nativeDeleteReady?: () => boolean;
 }
 
 /** A plain JSON object — the base payload type for pi RPC messages. */

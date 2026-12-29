@@ -4,11 +4,10 @@
  */
 import { saveReleaseBaseline } from './version-comparison.js';
 import type { TraceObservabilitySource } from './observability-read-context.js';
-import type { VersionBaselineRequest } from '@jini-ai/core/contracts/observability-module';
+import { createCpuShareReader, type VersionBaselineRequest } from '@jini-ai/core/contracts/observability-module';
 import { randomBytes } from 'node:crypto';
 import { loadavg, platform } from 'node:os';
 import { performance } from 'node:perf_hooks';
-import { createCpuShareReader } from '@jini-ai/core/contracts/observability-module';
 import { orFallback, orFallbackSync } from '@jini-ai/core/errors/idioms';
 import { mintToolErrorId } from '@jini-ai/core/errors/error-id';
 import { UNAVAILABLE_ERROR_ID } from '@jini-ai/core/errors/reporter';

@@ -118,14 +118,14 @@ export const DEFAULT_MAX_UPLOAD_BYTES = 10 * 1024 * 1024; // 10 MiB
  * `content-type-sniffer.ts` already recognizes by magic bytes. Unlike the four
  * image types above, an accepted video is never re-encoded — there is no
  * `TransformFormat` for video (`transform-types.ts`'s union is image-only), so
- * a video asset's public URL bypasses the transform/rendition pipeline
- * entirely and serves the original bytes as-is (host concern; see the host's
- * `routes/site/media-rendition.ts`). This widens the SAME advisory,
+ * a video asset's public URL bypasses the image transform/rendition pipeline.
+ * The shared public route clears video container tags before applying byte ranges.
+ * This widens the SAME advisory,
  * client-declared-string check item 4 above already discloses as untrusted —
  * no new ingress hardening was added for video.
  *
  * `video/quicktime`/`video/x-m4v` (owner 2026-10-31, the ".MOV gap"): accepted and stored as-is on
- * the same original-byte path as MP4/WebM, identified by their `ftyp` major brand. Converting them
+ * the same storage path as MP4/WebM, identified by their `ftyp` major brand. Converting them
  * to a more widely playable format is a separate job, not done here.
  *
  * Audio (owner-approved mediawidget, 2026-10-10/11) follows that same original-byte

@@ -193,9 +193,12 @@ export function buildNewsletterRegistrations(deps: NewsletterToolDeps, surfaces?
     handlers: withModelFacingErrors({ handlers, rules: NEWSLETTER_MODEL_FACING_ERRORS }),
     derivedRisk: newsletterDerivedRisk,
   });
-  return registrations.map(registration => registration.descriptor.id === "newsletter_import_subscriptions"
-    ? { ...registration, descriptor: { ...registration.descriptor, requiresConfirmation: true } }
-    : registration);
+  return registrations.map(registration => {
+    const { descriptor } = registration;
+    // Both subscription paths can send confirmation mail through saveSubscription.
+    if (descriptor.id !== "newsletter_create_subscription" && descriptor.id !== "newsletter_import_subscriptions") return registration;
+    return { ...registration, descriptor: { ...descriptor, requiresConfirmation: true } };
+  });
 }
 
 /**

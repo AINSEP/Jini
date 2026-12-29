@@ -172,6 +172,7 @@ export interface CreateLocalNodeDaemonConfig<
    * Delete and payment approval cards, from `createApprovalCards` in
    * `@jini-ai/server/approval-cards`. Without it (or ports in `agentExecutor`) nothing can show a
    * card, and a run whose CLI could delete unasked is refused. Ports in `agentExecutor` win.
+   * The same adapter handles outbound actions and access changes.
    */
   approvalCards?: ApprovalCardsAdapter;
   /** Snapshotted per daemon; defaults to `process.env`. The caller's object is never mutated. */

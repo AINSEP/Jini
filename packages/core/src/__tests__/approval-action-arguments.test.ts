@@ -38,6 +38,12 @@ describe("a delete or payment named only in the arguments", () => {
     expect(classifyToolCallApproval({ ...call, args: { action: "delete" } }).confirmation).toBe("none");
   });
 
+  test("table operations honor the asserted action and a host-verified read", () => {
+    const call = { toolName: "table_operation", args: { operation: "delete" }, annotations: { readOnlyHint: true } };
+    expect(classifyToolCallApproval(call)).toMatchObject({ confirmation: "confirm-destructive", reason: "deletion" });
+    expect(classifyToolCallApproval({ ...call, effect: "read" }).confirmation).toBe("none");
+  });
+
   test("an audit event filter leaves an independently named operation classifiable", () => {
     expect(classifyToolCallApproval({
       toolName: "audit_log", annotations: { readOnlyHint: true }, args: { action: "delete", operation: "place_order" },

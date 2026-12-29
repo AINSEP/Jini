@@ -120,6 +120,8 @@ export interface AttachAcpSessionOptions {
   beforeRelease?: () => Promise<void>;
   /** Best-effort notification before starting model work. */
   onPromptReady?: () => void;
+  /** Readiness of an installed native delete approval hook. False stops this turn before the prompt. */
+  nativeDeleteReady?: () => boolean;
   // Subsegment timing markers for spawn->first-token attribution.
   // `onCliReady` fires once on the first well-formed ACP JSON-RPC message
   // (the CLI is up and speaking the protocol); `onSessionInit` fires once when
