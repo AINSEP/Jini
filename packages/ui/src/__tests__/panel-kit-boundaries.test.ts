@@ -9,8 +9,19 @@ const literalCandidate = /@jini-ai\/(?:admin|cms|user-management)|@tovu|apps\/|#
 // A marker can also use numeric or identity escapes, or span a line continuation.
 // The single-letter control escapes (b, f, n, r, t, v) cannot contribute to a marker.
 const markerEscape = /\\(?:(?![bfnrtv])[a-z]|[0-7@\/#\r\n\u2028\u2029-])/u;
+function hasForbiddenLiteral(source: string): boolean {
+  if (!literalCandidate.test(source) && !markerEscape.test(source)) return false;
+  const scanner = ts.createScanner(ts.ScriptTarget.Latest, false, ts.LanguageVariant.Standard, source);
+  // Look at every possible opening quote so JSX, comments, or regular expressions cannot
+  // hide the opening quote of a real import. The AST still distinguishes imports from text.
+  for (const quote of source.matchAll(/['"]/g)) {
+    scanner.resetTokenState(quote.index);
+    if (scanner.scan() === ts.SyntaxKind.StringLiteral && forbidden.test(scanner.getTokenValue())) return true;
+  }
+  return false;
+}
 function forbiddenImports(source: string): string[] {
-  if (!literalCandidate.test(source) && !markerEscape.test(source)) return [];
+  if (!hasForbiddenLiteral(source)) return [];
   return imports(source).filter(value => forbidden.test(value));
 }
 function imports(source: string): string[] {
@@ -38,6 +49,7 @@ function sourceFiles(root: string): string[] {
 it('detects forbidden static, dynamic, type, require and re-export imports', () => {
   const fixture = `import type { X } from '@jini-ai/admin/core'; export * from '@jini-ai/cms'; import('@jini-ai/user-management'); require('../apps/admin/api'); import Y = require('#src/api');`;
   expect(forbiddenImports(fixture)).toHaveLength(5);
+  expect(forbiddenImports(`const text = '@jini-ai/admin'; /* export * from '@jini-ai/cms' */`)).toEqual([]);
   expect(forbiddenImports(String.raw`import '\x40jini-ai\x2fadmin';`)).toEqual(['@jini-ai/admin']);
   expect(forbiddenImports(String.raw`import '\@tovu';`)).toEqual(['@tovu']);
   expect(forbiddenImports("import '@to" + "\\" + "\n" + "vu';")).toEqual(['@tovu']);
