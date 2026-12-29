@@ -5,6 +5,16 @@ import { csvBytes } from './csv-bytes.js';
 import { checkSheetSize } from './limits.js';
 import type { SheetCell, SheetEdit, SheetResult, SheetValue } from './ports.js';
 
+/** A number only when writing it back gives the same text, so a saved copy keeps every original value.
+ * Integers past the safe range and more than 15 significant digits stay text, because a grid cannot hold them. */
+function csvValue(text: string): string | number {
+  const value = Number(text);
+  if (!Number.isFinite(value) || String(value) !== text) return text;
+  if (Number.isInteger(value) && !Number.isSafeInteger(value)) return text;
+  const digits = text.replace(/e.*$/u, '').replace(/\D/gu, '').replace(/^0+/u, '');
+  return digits.length > 15 ? text : value;
+}
+
 export function readCsv({ bytes }: { bytes: Uint8Array }, detectCsvDelimiter: (text: string) => string) {
   const text = new TextDecoder(detectUnicodeEncoding({ bytes }), { fatal: true }).decode(bytes);
   const records: string[][] = parse(text, {
@@ -16,7 +26,7 @@ export function readCsv({ bytes }: { bytes: Uint8Array }, detectCsvDelimiter: (t
     columns = Math.max(columns, record.length);
     checkSheetSize({ rows: records.length, columns });
     for (const [column, value] of record.entries()) {
-      if (value !== '') cells.push({ row, column, value });
+      if (value !== '') cells.push({ row, column, value: csvValue(value) });
     }
   }
   return { name: 'Sheet1', rows: records.length, columns, cells };
