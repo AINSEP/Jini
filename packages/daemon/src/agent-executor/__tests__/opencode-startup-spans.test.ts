@@ -8,6 +8,7 @@ import { createInMemoryEventLog } from '../../event-log.js';
 import { createRunLifecycle } from '../../run-lifecycle.js';
 import { fixtureLaunchModel } from './model-discovery-fixture.js';
 import { agentRuntimeFixture, runtimeFixture } from './runtime-fixture.js';
+import { readWaivedDeleteCard } from './unheld-deletes-fixture.js';
 
 function setup() {
   let now = 0;
@@ -26,7 +27,7 @@ function setup() {
     ensureAgentCapabilities: async () => {},
     resolveModelForLaunch: async (required) => { now += 20; return fixtureLaunchModel(required); },
   });
-  const executor = createAgentExecutor({ lifecycle, runtime, agentRuntime, hostEnv: {} }, { startupNowMs: () => now });
+  const executor = createAgentExecutor({ lifecycle, runtime, agentRuntime, hostEnv: {} }, { readAgentBehavior: readWaivedDeleteCard, startupNowMs: () => now });
   return { lifecycle, executor, eventLog, child, advance(ms: number) { now += ms; } };
 }
 

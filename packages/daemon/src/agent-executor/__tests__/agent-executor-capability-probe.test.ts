@@ -7,6 +7,7 @@ import { createInMemoryEventLog } from '../../event-log.js';
 import { createRunLifecycle } from '../../run-lifecycle.js';
 import { createAgentExecutor } from '../index.js';
 import { runtimeFixture, agentRuntimeFixture } from './runtime-fixture.js';
+import { readWaivedDeleteCard } from './unheld-deletes-fixture.js';
 
 /**
  * The capability gate (`agentCapabilities`) used to be filled only by `detectAgents`, which a host's
@@ -48,7 +49,7 @@ describe('AgentExecutor — probes the def\'s --help capabilities before buildAr
         }) as AgentLaunchResolution, applyAgentLaunchEnv: ({ env }) => env, ensureAgentCapabilities: async ({ def: probed, launchPath, env }) => {
         probeCalls.push({ id: probed.id, launchPath, hasEnv: typeof env === 'object' && env !== null });
         agentCapabilities.set(probed.id, { partialMessages: true });
-      } }) });
+      } }) }, { readAgentBehavior: readWaivedDeleteCard });
     try {
       const { run } = await lifecycle.start({ contextRef: 'ctx-probe' });
       await executor.run({ runId: run.id, agentId: def.id, prompt: 'hi', cwd: '/work' }).catch(() => undefined);
