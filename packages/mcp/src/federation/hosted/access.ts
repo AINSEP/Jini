@@ -104,9 +104,14 @@ export function externalMcpAccessSnapshot({ record }: { record: ExternalMcpAcces
     provisionedByPluginId: record.provisionedByPluginId };
 }
 
-// The old store always serialized empty arrays as "[]". A distinct valid JSON encoding lets
-// deliberate clears survive the legacy default without a new column on each host's schema.
-const EXPLICIT_EMPTY_ALLOWLIST = "[ ]";
+// The old store always serialized empty arrays as "[]". A distinct value lets deliberate clears
+// survive the legacy default without a new column on each host's schema. The difference has to be in
+// the parsed value, not its spelling: a jsonb column returns "[ ]" as "[]". The empty string is no
+// tool's name, so a reader that does not know the marker still grants nothing.
+const NO_TOOL_MARKER = "";
+const EXPLICIT_EMPTY_ALLOWLIST = JSON.stringify([NO_TOOL_MARKER]);
+/** The spelling-only marker rows were saved with before. It still reads as no tools. */
+const SPELLED_EMPTY_ALLOWLIST = "[ ]";
 
 export function serializeExternalMcpGrants({ allowedToolNames, writeAllowedToolNames }: {
   allowedToolNames: readonly string[]; writeAllowedToolNames: readonly string[];
@@ -114,6 +119,17 @@ export function serializeExternalMcpGrants({ allowedToolNames, writeAllowedToolN
   return {
     allowedToolNames: allowedToolNames.length === 0 ? EXPLICIT_EMPTY_ALLOWLIST : JSON.stringify(allowedToolNames),
     writeAllowedToolNames: JSON.stringify(writeAllowedToolNames),
+  };
+}
+
+/** The columns a save that names no grants writes back, with an old "[ ]" rewritten so that it
+ * still means no tools after a JSON round trip. @complexity O(1). */
+export function carryExternalMcpGrantColumns({ allowedToolNames, writeAllowedToolNames }: {
+  allowedToolNames: string | null; writeAllowedToolNames: string | null;
+}): { allowedToolNames: string | null; writeAllowedToolNames: string | null } {
+  return {
+    allowedToolNames: allowedToolNames === SPELLED_EMPTY_ALLOWLIST ? EXPLICIT_EMPTY_ALLOWLIST : allowedToolNames,
+    writeAllowedToolNames,
   };
 }
 
@@ -137,10 +153,9 @@ export function readExternalMcpToolGrants(
   if (isLegacyEmptyList(record.allowedToolNames) && isLegacyEmptyList(record.writeAllowedToolNames)) {
     return { allowedToolNames: ["*"], writeAllowedToolNames: ["*"] };
   }
-  return {
-    allowedToolNames: parseExternalMcpJsonArray({ raw: record.allowedToolNames }, { strict: options.strict }),
-    writeAllowedToolNames: parseExternalMcpJsonArray({ raw: record.writeAllowedToolNames }, { strict: options.strict }),
-  };
+  const names = (raw: string | null) => parseExternalMcpJsonArray({ raw }, { strict: options.strict })
+    .filter(name => name !== NO_TOOL_MARKER);
+  return { allowedToolNames: names(record.allowedToolNames), writeAllowedToolNames: names(record.writeAllowedToolNames) };
 }
 
 function assertGrantListSize(bytes: number, field: string): void {

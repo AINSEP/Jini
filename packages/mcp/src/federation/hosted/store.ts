@@ -38,7 +38,7 @@
  */
 import { ExternalMcpValidationError } from "./validation-error.js";
 import { assertExternalMcpPlainInput, commitExternalMcpSave } from "./store.save.js";
-import { assertWriteAllowlistSubset, parseAllowedToolNames, parseWriteAllowedToolNames, readExternalMcpToolGrants, resolveWriteGrantAttribution, serializeExternalMcpGrants, validateExternalMcpToolNames } from "./access.js";
+import { assertWriteAllowlistSubset, carryExternalMcpGrantColumns, parseAllowedToolNames, parseWriteAllowedToolNames, readExternalMcpToolGrants, resolveWriteGrantAttribution, serializeExternalMcpGrants, validateExternalMcpToolNames } from "./access.js";
 import { ToolInputError } from "@jini-ai/core";
 import { nowIso } from "@jini-ai/core/primitives";
 import type { UUID } from "@jini-ai/core/primitives";
@@ -203,7 +203,7 @@ function resolveSavedToolGrants(input: SaveExternalMcpServerInput, existing: Ext
   // Only the store's checked create branch supplies defaults. Federation configs stay default-deny.
   const omitted = allowed === undefined && write === undefined;
   if (omitted && existing) {
-    return { columns: { allowedToolNames: existing.allowedToolNames, writeAllowedToolNames: existing.writeAllowedToolNames },
+    return { columns: carryExternalMcpGrantColumns(existing),
       writeAllowedToolNames: readExternalMcpToolGrants(existing).writeAllowedToolNames };
   }
   const defaults = existing ? readExternalMcpToolGrants(existing) : {

@@ -221,7 +221,7 @@ export async function probeToken(
 
 function joinStoredList(raw: string | null): string {
   const parsed: unknown = raw === null ? [] : JSON.parse(raw);
-  return Array.isArray(parsed) ? parsed.filter((name): name is string => typeof name === "string").join(",") : "";
+  return Array.isArray(parsed) ? parsed.filter((name): name is string => typeof name === "string" && name !== "").join(",") : "";
 }
 
 /**
