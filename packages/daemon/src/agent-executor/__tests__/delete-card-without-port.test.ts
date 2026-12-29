@@ -14,7 +14,9 @@ import { fixtureModelDiscovery } from './model-discovery-fixture.js';
 import { runtimeFixture, agentRuntimeFixture } from './runtime-fixture.js';
 import { readWaivedDeleteCard } from './unheld-deletes-fixture.js';
 
-async function launch({ agentId, userMcp, waived }: { agentId: 'claude' | 'codex' | 'opencode'; userMcp?: boolean; waived: boolean }) {
+async function launch({ agentId, userMcp, waived, chat, disableLiveTransport }: {
+  agentId: 'claude' | 'codex' | 'opencode'; userMcp?: boolean; waived: boolean; chat?: boolean; disableLiveTransport?: boolean;
+}) {
   const eventLog = createInMemoryEventLog({});
   const lifecycle = createRunLifecycle({ eventLog });
   const child = Object.assign(new EventEmitter(), { stdin: new PassThrough(), stdout: new PassThrough(), stderr: new PassThrough(), killed: false, kill: () => true });
@@ -27,10 +29,18 @@ async function launch({ agentId, userMcp, waived }: { agentId: 'claude' | 'codex
     agentRuntime: agentRuntimeFixture({ getAgentDef: () => def, resolveAgentLaunch: () => ({ selectedPath: '/fake/cli', pathResolvedPath: '/fake/cli',
       configuredOverridePath: null, launchPath: '/fake/cli', launchKind: 'selected', childPathPrepend: [], diagnostic: null }),
     applyAgentLaunchEnv: ({ env }) => env, ensureAgentCapabilities: async () => {} }, { env: {} }) },
-  waived ? { readAgentBehavior: readWaivedDeleteCard } : {});
+  {
+    ...(waived ? { readAgentBehavior: readWaivedDeleteCard } : {}),
+    ...(disableLiveTransport ? {
+      liveChats: { allow: false },
+      nativeDeleteApproval: { requestApproval: async () => ({ approved: false, reason: 'Fixture denied' }) },
+    } : {}),
+  });
   const { run } = await lifecycle.start({ contextRef: 'no-delete-port' });
   const outcome = await executor.run({ runId: run.id, agentId, prompt: 'question', cwd: '/missing-fixture-workspace' },
-    userMcp === undefined ? {} : { nativeCapabilities: { userMcp } }).then(() => undefined, (error: unknown) => error);
+    { ...(userMcp === undefined ? {} : { nativeCapabilities: { userMcp } }),
+      ...(chat ? { liveChat: { workspaceId: 'workspace', principalId: 'owner', chatId: 'chat' } } : {}) },
+  ).then(() => undefined, (error: unknown) => error);
   const events = JSON.stringify((await eventLog.replay({ runId: run.id, afterCursor: null })));
   if (spawn.mock.calls.length) child.emit('close', 0, null);
   return { outcome, spawns: spawn.mock.calls.length, events };
@@ -65,5 +75,17 @@ it('runs without a port when personal MCP servers are off', async () => {
 it.each([true, undefined])('refuses OpenCode with no personal approval handler and personal MCP set to %s', async userMcp => {
   const result = await launch({ agentId: 'opencode', ...(userMcp === undefined ? {} : { userMcp }), waived: true });
   expect(result.outcome).toMatchObject({ message: expect.stringContaining('(PERSONAL_TOOL_APPROVAL_UNAVAILABLE)') });
+  expect(result.spawns).toBe(0);
+});
+
+it('refuses an OpenCode chat without a native delete handler when personal MCP is off', async () => {
+  const result = await launch({ agentId: 'opencode', userMcp: false, waived: false, chat: true });
+  expect(result.outcome).toMatchObject({ message: expect.stringContaining('(DELETE_APPROVAL_UNAVAILABLE)') });
+  expect(result.spawns).toBe(0);
+});
+
+it('refuses a standalone fallback when the OpenCode chat cannot start its required live hook', async () => {
+  const result = await launch({ agentId: 'opencode', userMcp: false, waived: false, chat: true, disableLiveTransport: true });
+  expect(result.outcome).toMatchObject({ message: expect.stringContaining('(DELETE_APPROVAL_UNAVAILABLE)') });
   expect(result.spawns).toBe(0);
 });

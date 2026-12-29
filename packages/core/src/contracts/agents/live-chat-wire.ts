@@ -32,6 +32,8 @@ export interface LiveTurn<Platform extends LiveSessionPlatform> {
     cancel(interrupt: () => void): void;
     /** Observe native hook readiness at the final prompt boundary. */
     onPromptReady?(): void;
+    /** When supplied, the native delete hook must be ready before a prompt is sent. */
+    nativeDeleteReady?(): boolean;
   };
   readonly promptInputFormat?: 'stream-json';
   /** `supported` when this turn asks before the person's own tools act. Absent means it does not. */

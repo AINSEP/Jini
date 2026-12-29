@@ -108,7 +108,7 @@ class LiveProcessSession implements Session {
   private rpcTurn(format: Rpc['format']): Turn {
     const { deleteHook } = this;
     const rpc: Rpc = {
-      ...(deleteHook ? { onPromptReady: () => this.verifyDeleteHook(deleteHook) } : {}),
+      ...(deleteHook ? { onPromptReady: () => this.verifyDeleteHook(deleteHook), nativeDeleteReady: deleteHook.isReady } : {}),
       format,
       acpState: this.acpState,
       onExit: listener => { this.onExit = listener; },

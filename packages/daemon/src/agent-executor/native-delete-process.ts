@@ -2,6 +2,7 @@ import { describeErrorForLog } from '@jini-ai/core';
 import type { SpawnAgentChildProcessResult } from './contracts.js';
 import type { ExecutorScope, StagedLaunch } from './launch.js';
 import { deleteApprovalBinding } from './live-chat/binding.js';
+import { LiveChatLaunchError } from './live-chat/errors.js';
 
 const missingHook = 'NATIVE_DELETE_HOOK_UNAVAILABLE: The agent could not load its native delete approval hook.';
 
@@ -36,5 +37,6 @@ export async function prepareNativeDeleteProcess({ scope, staged }: { scope: Exe
   } catch (error) {
     await hook.close();
     scope.logger.warn({ message: `${missingHook} ${describeErrorForLog({ err: error })}` });
+    throw new LiveChatLaunchError('The agent could not install its native delete approval hook. Check the agent CLI and try again.', 'DELETE_APPROVAL_UNAVAILABLE');
   }
 }

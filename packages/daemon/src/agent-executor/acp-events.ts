@@ -73,6 +73,7 @@ function acpRepairOptions({ ctx, state }: { ctx: WireAcpLifecycleContext; state:
     ...(ctx.shouldWarnMcpServer ? { shouldWarnMcpServer: ctx.shouldWarnMcpServer } : {}),
     ...(ctx.effort ? { effort: ctx.effort } : {}),
     ...(ctx.live?.onPromptReady ? { onPromptReady: ctx.live.onPromptReady } : {}),
+    ...(ctx.live?.nativeDeleteReady ? { nativeDeleteReady: ctx.live.nativeDeleteReady } : {}),
     beforeRelease: () => recordDescendants({ ctx, state }) };
 }
 

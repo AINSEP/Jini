@@ -175,6 +175,7 @@ export async function handoffLaunch({ scope, staged }: { scope: ExecutorScope; s
     }
   }
   try {
+    requireLiveOnlyDeleteCard(scope, staged, Boolean(warm?.turn && scope.options.nativeDeleteApproval));
     await reportUnaskedPersonalTools({ scope, staged, turn: warm?.turn });
     await reportUnaskedDeletes({ scope, staged, turn: warm?.turn });
   } catch (error) {
@@ -221,9 +222,21 @@ function holdsDeletes(scope: ExecutorScope, { prepared }: StagedLaunch) {
 
 /** Refuses before anything starts when the host gave nothing that could ever show a delete card. */
 function requireDeleteCardBeforeLaunch(scope: ExecutorScope, staged: StagedLaunch) {
+  requireLiveOnlyDeleteCard(scope, staged, Boolean(scope.options.nativeDeleteApproval));
   if (!scope.options.nativeDeleteApproval && !scope.options.personalToolApproval) {
     requireDeleteCard(scope, staged, 'this app passed no delete approval port');
   }
+}
+
+function requireLiveOnlyDeleteCard(scope: ExecutorScope, { prepared }: StagedLaunch, available: boolean) {
+  const { input, def } = prepared.admitted;
+  if (available || (!input.liveChat && !input.warmChat) || !input.cliParity) return;
+  if (input.nativeCapabilities?.fileWrite === false && input.nativeCapabilities?.shell === false) return;
+  if (input.approvals !== 'unattended' && input.agentBehavior?.allowDeleteWithoutApproval === true) return;
+  if (scope.agentRuntime.strategies.for({ def }).liveChatWire?.nativeDeleteApproval !== 'live-only') return;
+  const cause = scope.options.nativeDeleteApproval ? 'the live session could not start' : 'this app passed no delete approval port';
+  const message = deleteCardRefusalMessage({ agentName: def.name, cause });
+  throw new LiveChatLaunchError(message, 'DELETE_APPROVAL_UNAVAILABLE');
 }
 
 /** A native delete waiver does not authorize spending or sending through personal servers.
@@ -296,7 +309,9 @@ function dispatchStagedPrompt({ scope, staged, child, turn, stdinHandle }: {
 async function dispatchWithNativeDeleteProcess({ spawn, ...launch }: Omit<Parameters<typeof dispatchChild>[0], 'spawn'> & {
   spawn: (command: CommandInvocation, env?: NodeJS.ProcessEnv) => SpawnAgentChildProcessResult;
 }) {
-  const standalone = launch.warm ? undefined : await prepareNativeDeleteProcess(launch);
+  let standalone;
+  try { standalone = launch.warm ? undefined : await prepareNativeDeleteProcess(launch); }
+  catch (error) { return failWarmLaunch({ ...launch, error }); }
   return dispatchChild({ ...launch, spawn: command => {
     const result = spawn(command, standalone?.env);
     standalone?.watch(result);
