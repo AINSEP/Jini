@@ -552,7 +552,7 @@ describe('buildSrcDoc byte-for-byte output pins', () => {
 
         function write(replace, state, url, securityError){
           var hash;
-          if (url === undefined || url === null || String(url) === '') hash = entries ? entries[index].hash : location.hash;
+          if (url == null || String(url) === '') hash = entries ? entries[index].hash : location.hash;
           else {
             // Only the fragment is observable, so any hierarchical base gives the same answer.
             try { hash = new URL(String(url), 'http://preview.invalid/').hash; }
@@ -786,7 +786,7 @@ describe('buildSrcDoc byte-for-byte output pins', () => {
 
         function write(replace, state, url, securityError){
           var hash;
-          if (url === undefined || url === null || String(url) === '') hash = entries ? entries[index].hash : location.hash;
+          if (url == null || String(url) === '') hash = entries ? entries[index].hash : location.hash;
           else {
             // Only the fragment is observable, so any hierarchical base gives the same answer.
             try { hash = new URL(String(url), 'http://preview.invalid/').hash; }
@@ -973,7 +973,7 @@ describe('buildSrcDoc byte-for-byte output pins', () => {
 
         function write(replace, state, url, securityError){
           var hash;
-          if (url === undefined || url === null || String(url) === '') hash = entries ? entries[index].hash : location.hash;
+          if (url == null || String(url) === '') hash = entries ? entries[index].hash : location.hash;
           else {
             // Only the fragment is observable, so any hierarchical base gives the same answer.
             try { hash = new URL(String(url), 'http://preview.invalid/').hash; }
@@ -1160,7 +1160,7 @@ describe('buildSrcDoc byte-for-byte output pins', () => {
 
         function write(replace, state, url, securityError){
           var hash;
-          if (url === undefined || url === null || String(url) === '') hash = entries ? entries[index].hash : location.hash;
+          if (url == null || String(url) === '') hash = entries ? entries[index].hash : location.hash;
           else {
             // Only the fragment is observable, so any hierarchical base gives the same answer.
             try { hash = new URL(String(url), 'http://preview.invalid/').hash; }
