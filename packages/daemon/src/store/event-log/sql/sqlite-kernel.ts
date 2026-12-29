@@ -2,13 +2,13 @@
 // Previously kept the synchronous factory free of an eager peer import; Kysely is declared,
 // so this adapter now imports sql statically.
 import type { StoredRunSize } from '../retention-types.js';
-import { sql } from 'kysely';
+import { CompiledQuery, sql } from 'kysely';
 import type { Clock } from '@jini-ai/core/primitives';
 import type { StorageKernel } from '@jini-ai/core/contracts/storage';
 import type { Kysely } from 'kysely';
 import type { EventLogAppendInput, EventLogAppendOptions, EventLogEntry, EventLogReplayResult } from '@jini-ai/protocol';
 import {
-  MEASURE_STORED_RUNS, SQLITE_EVENT_LOG_SCHEMA, RUN_END_EVENT, resolveMaxEntriesPerRun, assertValidReplayCursor,
+  MEASURE_STORED_RUNS, SQLITE_EVENT_LOG_SCHEMA, resolveTerminalEvents, resolveMaxEntriesPerRun, assertValidReplayCursor,
   existingAppendResult, replayResult, rowToEntry, replayLimit, type SqliteEventLogReplayOptions,
   type SqliteEventLogDatabase, type SqliteEventLogOptions, type SqliteEventLogWithReceipts,
   type SqliteEventLogAppendOptions, type SqliteEventLogAppendResult,
@@ -41,6 +41,7 @@ export async function createKernelSqliteEventLog<DB extends SqliteEventLogDataba
   // Narrow the query type to required tables; keep the same kernel and its async transaction scope.
   const run = <T>(body: (db: EventDatabase) => Promise<T>): Promise<T> =>
     kernel.run(db => body(db as unknown as EventDatabase));
+  const terminalEvents = JSON.stringify(resolveTerminalEvents(optional));
   await run(db => setupSchema({ db }, optional));
   const appendWithResult = <P>(input: EventLogAppendInput<P>, options: SqliteEventLogAppendOptions = {}): Promise<SqliteEventLogAppendResult<P>> =>
     kernel.transaction(() => run(db => appendInKernel({ db, input, clock, maxEntriesPerRun }, options)));
@@ -73,13 +74,13 @@ export async function createKernelSqliteEventLog<DB extends SqliteEventLogDataba
         .orderBy('run_id').execute()).map(row => row.run_id));
     },
     listRunIdsToRestore({ endedBefore }: { endedBefore: number }): Promise<readonly string[]> {
-      return run(db => runIdsToRestore({ db, endedBefore }));
+      return run(db => runIdsToRestore({ db, endedBefore, terminalEvents }));
     },
     async measureStoredRuns() {
-      return run(async db => (await sql.raw<StoredRunSize>(MEASURE_STORED_RUNS).execute(db)).rows);
+      return run(async db => (await db.executeQuery(CompiledQuery.raw<StoredRunSize>(MEASURE_STORED_RUNS, [terminalEvents]))).rows);
     },
     dropFinishedRun({ runId, endedBefore }) {
-      return kernel.transaction(() => run(db => dropFinishedInKernel({ db, runId, endedBefore })));
+      return kernel.transaction(() => run(db => dropFinishedInKernel({ db, runId, endedBefore, terminalEvents })));
     },
     drop({ runId }: { runId: string }): Promise<void> {
       return kernel.transaction(() => run(async db => {
@@ -92,29 +93,33 @@ export async function createKernelSqliteEventLog<DB extends SqliteEventLogDataba
 }
 
 /** Remove the child rows and counter in one transaction, including on host-managed schemas. */
-async function dropFinishedInKernel({ db, runId, endedBefore }: {
-  db: EventDatabase; runId: string; endedBefore: number;
+async function dropFinishedInKernel({ db, runId, endedBefore, terminalEvents }: {
+  db: EventDatabase; runId: string; endedBefore: number; terminalEvents: string;
 }): Promise<boolean> {
   const deleted = await db.deleteFrom('jini_event_log_entries').where('run_id', '=', runId)
     .where(eb => eb.exists(eb.selectFrom('jini_event_log_runs as r')
       .innerJoin('jini_event_log_entries as e', join => join.onRef('e.run_id', '=', 'r.run_id')
         .on('e.cursor', '=', sql<number>`r.next_cursor - 1`))
       .select('e.cursor').where('r.run_id', '=', runId)
-      .where('e.event', '=', RUN_END_EVENT).where('e.recorded_at', '<', endedBefore)))
+      .where('e.event', 'in', terminalEventValues(terminalEvents)).where('e.recorded_at', '<', endedBefore)))
     .executeTakeFirst();
   if (deleted.numDeletedRows === 0n) return false;
   await db.deleteFrom('jini_event_log_runs').where('run_id', '=', runId).execute();
   return true;
 }
 
+function terminalEventValues(events: string) {
+  return sql<string>`(SELECT value FROM json_each(${events}))`;
+}
+
 /** One primary-key lookup per run: its newest entry sits at next_cursor - 1. */
-async function runIdsToRestore({ db, endedBefore }: { db: EventDatabase; endedBefore: number }): Promise<readonly string[]> {
+async function runIdsToRestore({ db, endedBefore, terminalEvents }: { db: EventDatabase; endedBefore: number; terminalEvents: string }): Promise<readonly string[]> {
   const rows = await db.selectFrom('jini_event_log_runs as r')
     .leftJoin('jini_event_log_entries as e', join => join.onRef('e.run_id', '=', 'r.run_id')
       .on('e.cursor', '=', sql<number>`r.next_cursor - 1`))
     .select('r.run_id')
     .where(eb => eb.or([
-      eb('e.cursor', 'is', null), eb('e.event', '<>', RUN_END_EVENT), eb('e.recorded_at', '>=', endedBefore),
+      eb('e.cursor', 'is', null), eb('e.event', 'not in', terminalEventValues(terminalEvents)), eb('e.recorded_at', '>=', endedBefore),
     ]))
     .orderBy('r.run_id').execute();
   return rows.map(row => row.run_id);
