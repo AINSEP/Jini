@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { ConfirmDialog } from "../../react/components/ConfirmDialog/ConfirmDialog.js";
 import { DataTable } from "../../react/components/DataTable.js";
 import type { MenusController } from "./hooks/use-menus.hooks.js";
+import { distinctRowNames } from "../../core/distinct-row-names.js";
 
 /**
  * @file Menus admin screens: list view (this file) + tree editor, wiring the ADR-029 `navigation`
@@ -24,13 +25,14 @@ interface MenusProps {
   menuHref: (required: { slug: string }) => string;
 }
 
-export function Menus(props: MenusProps, _optional: Record<string, never> = {}) {
+export function Menus(props: MenusProps) {
   const { publishAction, newMenuHref, menuHref } = props;
   const { menus, error, pendingTrash, trashing, requestTrash, confirmTrash, cancelTrash, t, reload } = props.useMenusHook();
 
   if (error && !menus) return <LoadFailure message={t("Could not load menus.")} detail={error} onRetry={reload} t={t} className="jini-notice jini-notice-error" />;
   if (!menus) return <div className="jini-notice">{t("Loading menus…")}</div>;
 
+  const rowNames = distinctRowNames({ rows: menus ?? [], id: menu => menu.id, name: menu => menu.title });
   return (
     <div className="jini-page">
       <div className="jini-page-header">
@@ -66,7 +68,7 @@ export function Menus(props: MenusProps, _optional: Record<string, never> = {}) 
           {
             key: "actions",
             headerLabel: t("Actions"),
-            cell: (menu) => <button onClick={() => requestTrash(menu)} aria-label={`${t("Trash")}: ${menu.title}`}>{t("Trash")}</button>,
+            cell: (menu) => <button onClick={() => requestTrash(menu)} aria-label={`${t("Trash")}: ${rowNames.get(menu.id)}`}>{t("Trash")}</button>,
           },
         ]}
       />

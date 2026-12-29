@@ -7,9 +7,10 @@ import type { PostsProps } from "./Posts.js";
 import type { PostsController } from "./hooks/use-posts.hooks.js";
 import type { AdminPost } from "./api/posts-api.types.js";
 import type { DataTableSortState } from "../core/data-table/types.js";
+import { distinctRowNames } from "../core/distinct-row-names.js";
 
 type ColumnsInput = Pick<PostsProps, "kit" | "deps"> &
-  Pick<PostsController, "rowMenuHandleById" | "togglePostPublish" | "setPendingDelete"> & { locale: string; t: (key: string) => string };
+  Pick<PostsController, "rowMenuHandleById" | "togglePostPublish" | "setPendingDelete"> & { locale: string; t: (key: string) => string; posts: readonly AdminPost[] };
 
 function postColumns(input: ColumnsInput, _options = {}): DataTableColumn<AdminPost>[] {
   const { t, rowMenuHandleById, kit, deps } = input;
@@ -48,12 +49,13 @@ function postColumns(input: ColumnsInput, _options = {}): DataTableColumn<AdminP
   ];
 }
 
-function postActionsColumn({ t, locale, rowMenuHandleById, togglePostPublish, setPendingDelete, deps }: ColumnsInput, _options = {}): DataTableColumn<AdminPost> {
+function postActionsColumn({ t, locale, rowMenuHandleById, togglePostPublish, setPendingDelete, deps, posts }: ColumnsInput, _options = {}): DataTableColumn<AdminPost> {
+  const rowNames = distinctRowNames({ rows: posts, id: post => post.id, name: post => post.title });
   return {
     key: "actions", header: t("More"),
     cell: (post) => (
       <RowMenu
-        triggerLabel={t('Actions for "{title}"').replace("{title}", () => post.title)}
+        triggerLabel={t('Actions for "{title}"').replace("{title}", () => rowNames.get(post.id)!)}
         agentHandle={`${rowMenuHandleById.get(post.id)}-menu`}
         items={deps.postRowMenuItems({ translate: deps.translate, post,
           handlers: {
@@ -71,7 +73,7 @@ export function PostsColumns({ posts, error, creating, createPost, rowMenuHandle
   Pick<PostsController, "error" | "creating" | "createPost" | "rowMenuHandleById" | "togglePostPublish" | "setPendingDelete"> & {
     posts: AdminPost[]; locale: string; t: (key: string) => string;
     sort: DataTableSortState; setSort: (next: DataTableSortState) => void;
-  }, _optional = {}) {
+  }) {
   return <>
       <div className="page-header">
         <div className="page-header-text">
@@ -111,7 +113,7 @@ export function PostsColumns({ posts, error, creating, createPost, rowMenuHandle
             </div>
           </div>
         }
-        columns={postColumns({ t, locale, rowMenuHandleById, togglePostPublish, setPendingDelete, kit, deps })}
+        columns={postColumns({ t, locale, posts, rowMenuHandleById, togglePostPublish, setPendingDelete, kit, deps })}
       />
   </>;
 }

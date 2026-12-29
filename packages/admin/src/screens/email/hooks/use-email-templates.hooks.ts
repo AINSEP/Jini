@@ -2,6 +2,7 @@ import { useCallback, useMemo, useRef, useState } from "react";
 
 import type { EmailApi, EmailTemplateSummary } from "../email-api.types.js";
 import { errorMessage, useLoad, type LoadView, type EmailLoadApiError } from "./email-load.hooks.js";
+import { useContentRefreshSubscription } from "../../../shell/hooks/use-content-refresh-subscription.hooks.js";
 
 /**
  * @file Templates list state — the Pages list's shape (`features/pages/hooks/use-pages.hooks.ts`):
@@ -48,6 +49,7 @@ export function useEmailTemplates(
   const { api, ApiError, open } = required;
   const newName = optional.newName ?? "Untitled email";
   const { view, reload, setData } = useLoad({ ApiError, load: useCallback(() => api.listTemplates(), [api]) });
+  useContentRefreshSubscription({ resource: "email-templates", onRefresh: reload });
   // Keep newly loaded pages if a rename or trash request finishes after pagination.
   const currentView = useRef(view);
   currentView.current = view;

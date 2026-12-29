@@ -80,9 +80,9 @@ describe("widgets pages render from their injected hooks", () => {
     render(<WidgetRegionEditor regionKey="footer" useWidgetRegionEditorViewHook={view} useWidgetsOptionsHook={options} />);
     expect(screen.getByText("FAKE-PLACED")).toBeTruthy();
     expect(screen.getByText("FAKE-ADD-CONTROL")).toBeTruthy();
-    fireEvent.click(screen.getByLabelText("FAKE:Move down"));
+    fireEvent.click(screen.getByLabelText("FAKE:Move down: FAKE-PLACED"));
     expect(moveAt).toHaveBeenCalledWith(0, 1);
-    fireEvent.click(screen.getByLabelText("FAKE:Remove"));
+    fireEvent.click(screen.getByLabelText("FAKE:Remove: FAKE-PLACED"));
     expect(removeAt).toHaveBeenCalledWith("p1");
   });
 });

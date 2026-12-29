@@ -118,9 +118,11 @@ describe("placements list", () => {
 
   it("gives the ↑/↓/✕ buttons real accessible names, not the bare glyphs (title does not name a button that has text content)", () => {
     render(<WidgetRegionEditor regionKey="footer" useWidgetRegionEditorHook={() => baseController()} />);
-    expect(screen.getAllByRole("button", { name: "Move up" })).toHaveLength(2);
-    expect(screen.getAllByRole("button", { name: "Move down" })).toHaveLength(2);
-    expect(screen.getAllByRole("button", { name: "Remove" })).toHaveLength(2);
+    for (const row of ["Newsletter", "Recent posts"]) {
+      for (const action of ["Move up", "Move down", "Remove"]) {
+        expect(screen.getByRole("button", { name: `${action}: ${row}` })).toBeInTheDocument();
+      }
+    }
   });
 
   it("shows each placement's widget type by its display label, like the Widgets library, not the raw type key", () => {
@@ -134,12 +136,12 @@ describe("placements list", () => {
     const { container } = render(
       <WidgetRegionEditor regionKey="footer" useWidgetRegionEditorHook={() => baseController({ placements: [draft] })} />,
     );
-    const row = screen.getByRole("checkbox", { name: "Enabled" }).closest(".menu-item-row");
+    const row = screen.getByRole("checkbox", { name: "Enabled: Untitled" }).closest(".menu-item-row");
     expect(row).not.toBeNull();
     const controls = within(row as HTMLElement);
-    expect(controls.getByRole("checkbox", { name: "Enabled" })).toBeChecked();
+    expect(controls.getByRole("checkbox", { name: "Enabled: Untitled" })).toBeChecked();
     for (const name of ["Move up", "Move down", "Remove"]) {
-      expect(controls.getByRole("button", { name })).toBeInTheDocument();
+      expect(controls.getByRole("button", { name: `${name}: Untitled` })).toBeInTheDocument();
     }
     expect(row!.textContent).not.toContain("()");
     expect(container.textContent).not.toContain("()");

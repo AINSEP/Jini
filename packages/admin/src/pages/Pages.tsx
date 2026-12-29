@@ -17,6 +17,7 @@ import { resolvePagesTabFromUrl, type PagesTabId } from "./hooks/pages-tab-url.h
 
 import { type Translate, formatTimestamp } from '@jini-ai/core/text';
 import { VIEWER_TIME_ZONE } from "../shell/lib/viewer-time-zone.js";
+import { distinctRowNames } from "../core/distinct-row-names.js";
 /**
  * @file The Pages list screen — markup only.
  *
@@ -170,7 +171,7 @@ export function Pages<Row extends PageListRow, Theme extends PagesThemeTabContro
           setSort={setSort}
           createPage={createPage}
           creating={creating}
-          columns={pagesListColumns({ props, t, locale, rowMenuHandleById, togglePagePublish, setPendingDelete })}
+          columns={pagesListColumns({ props, t, locale, pages, rowMenuHandleById, togglePagePublish, setPendingDelete })}
         />
       ) : (
         <ThemePagesTab controller={themePages} t={t} />
@@ -249,7 +250,7 @@ function PagesMineTab<Row extends PageListRow>(
  * size budget once the host's sorting/paths/label seams became props; the cells are unchanged.
  */
 type PagesColumnsInput<Row extends PageListRow, Theme extends PagesThemeTabController> =
-  { props: PagesProps<Row, Theme>; t: Translate } & Pick<PagesController<Row>, "locale" | "rowMenuHandleById" | "togglePagePublish" | "setPendingDelete">;
+  { props: PagesProps<Row, Theme>; t: Translate } & Pick<PagesController<Row>, "locale" | "rowMenuHandleById" | "togglePagePublish" | "setPendingDelete"> & { pages: readonly Row[] };
 
 function pagesListColumns<Row extends PageListRow, Theme extends PagesThemeTabController>(
   input: PagesColumnsInput<Row, Theme>,
@@ -313,9 +314,10 @@ function pagesLinkColumns<Row extends PageListRow, Theme extends PagesThemeTabCo
 
 /** Status, Updated and the per-row actions menu. */
 function pagesRowStateColumns<Row extends PageListRow, Theme extends PagesThemeTabController>(
-  { props, t, locale, rowMenuHandleById, togglePagePublish, setPendingDelete }: PagesColumnsInput<Row, Theme>,
+  { props, t, locale, pages, rowMenuHandleById, togglePagePublish, setPendingDelete }: PagesColumnsInput<Row, Theme>,
   _options = {}
 ): DataTableColumn<Row>[] {
+  const rowNames = distinctRowNames({ rows: pages, id: page => page.id, name: page => page.title });
   const { ServerLabel, sorting, paths } = props;
   const { pageAdminPath } = paths;
   return [
@@ -339,7 +341,7 @@ function pagesRowStateColumns<Row extends PageListRow, Theme extends PagesThemeT
       header: t("More"),
       cell: (page: Row) => (
         <RowMenu
-          triggerLabel={t('Actions for "{title}"').replace("{title}", () => page.title)}
+          triggerLabel={t('Actions for "{title}"').replace("{title}", () => rowNames.get(page.id)!)}
           agentHandle={`${rowMenuHandleById.get(page.id)}-menu`}
           items={pageRowMenuItems({
             page,

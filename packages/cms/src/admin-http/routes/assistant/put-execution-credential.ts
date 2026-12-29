@@ -8,7 +8,7 @@ import {
 /** The 400 code for a malformed execution-credential body (this route's own and the host's validation rung). */
 export const EXECUTION_CREDENTIAL_VALIDATION_CODE = "EXECUTION_CREDENTIAL_VALIDATION_ERROR";
 
-/** The PUT fields, each optional: `undefined` means "leave alone"; `providerId: null` clears it. */
+/** The PUT fields, each optional: `undefined` means "leave alone"; `providerId: null` and `maxTokens: null` clear them. */
 interface ExecutionCredentialWriteInput {
   workspaceId: string;
   principalId: string;
@@ -17,7 +17,7 @@ interface ExecutionCredentialWriteInput {
   providerId?: string | null | undefined;
   baseUrl?: string | undefined;
   model?: string | undefined;
-  maxTokens?: number | undefined;
+  maxTokens?: number | null | undefined;
 }
 
 /** Seals and stores the caller's patch, answering the same safe view GET returns (never the key). Injected: the store is the host's. */
@@ -36,7 +36,7 @@ interface AssistantPutExecutionCredentialRouteDeps {
 const EXECUTION_CREDENTIAL_FIELD_VALIDATORS: Readonly<
   Record<string, { readonly ok: (required: { value: unknown }, optional?: Record<string, never>) => boolean; readonly message: string }>
 > = {
-  maxTokens: { ok: ({ value }) => value === undefined || typeof value === "number", message: "maxTokens must be a number" },
+  maxTokens: { ok: ({ value }) => value === undefined || value === null || typeof value === "number", message: "maxTokens must be a number or null" },
   providerId: {
     ok: ({ value }) => value === undefined || value === null || typeof value === "string",
     message: "providerId must be a string or null",
@@ -65,14 +65,15 @@ function toWriteInput({ deps, principalId, body }: { deps: { workspaceId: string
     workspaceId: deps.workspaceId, principalId,
     apiKey: body.apiKey as string | undefined, protocol: body.protocol as string | undefined,
     providerId: body.providerId as string | null | undefined, baseUrl: body.baseUrl as string | undefined,
-    model: body.model as string | undefined, maxTokens: body.maxTokens as number | undefined,
+    model: body.model as string | undefined, maxTokens: body.maxTokens as number | null | undefined,
   };
 }
 
 /**
  * PUT (partial) the calling admin's OWN BYOK execution credential. Body:
  * `{ apiKey?, protocol?, providerId?, baseUrl?, model?, maxTokens? }` — omitted `apiKey` leaves the
- * stored key untouched; an empty string is rejected (DELETE clears the key). The response NEVER
+ * stored key untouched; an empty string is rejected (DELETE clears the key). `maxTokens: null` clears a
+ * stored limit, so the injected writer must treat it differently from an omitted field. The response NEVER
  * echoes the key, only the same safe view GET returns.
  *
  * Scoped to `(workspaceId, session principal)` — an admin can only ever write their own row. Same

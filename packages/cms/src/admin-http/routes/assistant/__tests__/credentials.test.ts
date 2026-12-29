@@ -116,11 +116,17 @@ describe("execution credential routes", () => {
     expect(calls).toEqual([{ read: own }, { write: { ...own, ...body } }, { clear: own }]);
   });
 
+  it("passes `maxTokens: null` through to the writer, so a cleared limit is cleared", async () => {
+    const calls: unknown[] = [];
+    await assistantPutExecutionCredentialRoute.handle({ input: { body: { maxTokens: null } }, deps: execDeps(calls), context: PRINCIPAL });
+    expect(calls).toEqual([{ write: { ...own, maxTokens: null } }]);
+  });
+
   it("refuses each malformed field with its own message, before any write", async () => {
     const cases = [
       ["apiKey", 123, "apiKey must be a string"], ["protocol", false, "protocol must be a string"], ["baseUrl", {}, "baseUrl must be a string"],
       ["model", [], "model must be a string"], ["providerId", 123, "providerId must be a string or null"],
-      ["maxTokens", "1234", "maxTokens must be a number"], ["maxTokens", null, "maxTokens must be a number"],
+      ["maxTokens", "1234", "maxTokens must be a number or null"],
     ] as const;
     for (const [field, value, message] of cases) {
       const calls: unknown[] = [];

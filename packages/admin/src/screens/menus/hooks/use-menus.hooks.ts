@@ -6,6 +6,7 @@ import type { MenusHostKit } from "../menus-host-kit.js";
 import type { MenusPort } from "./menus-port.hooks.js";
 
 import { type Translate } from '@jini-ai/core/text';
+import { useContentRefreshSubscription } from "../../../shell/hooks/use-content-refresh-subscription.hooks.js";
 /**
  * @file Everything the Menus LIST does, so `Menus.tsx` is only markup.
  *
@@ -88,6 +89,8 @@ export function useMenus({ port, t, kit }: MenusDependencies, _optional: Record<
   const query = useFetchQuery({ key: ["menus", "list"], fetch: queryFetch }, { staleTime: 0 });
   const menus = query.data ?? null;
   const invalidate = useInvalidate();
+  const refresh = useCallback(() => invalidate({ key: ["menus"] }), [invalidate]);
+  useContentRefreshSubscription({ resource: "menus", onRefresh: refresh });
   const trash = useFetchMutation({ run: ({ input }: { input: string }) => port.trash({ id: input }) }, { invalidates: [["menus"]] });
   const [actionError, setError] = useState<string | null>(null);
   const error = actionError ?? (query.error ? loadFailureReason({ error: query.error, fallback: query.error.message }) : null);

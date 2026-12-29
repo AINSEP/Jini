@@ -23,6 +23,11 @@ export function isNativeMessageImage({ mimeType }: { mimeType: string }, _option
 
 /** The notice for an attachment that is not delivered as a native image. */
 function fileNotice({ source, fileAccess }: { source: MessageAttachmentSource; fileAccess: boolean }): string {
+  // Models cannot open AVIF, so naming the path alone would send the assistant after an unreadable file.
+  if (source.mimeType === 'image/avif') {
+    const where = fileAccess && source.path ? ` The file is at ${source.path}.` : '';
+    return `${source.name}: this AVIF picture cannot be opened. Tell the person to attach it as a JPEG or PNG.${where}`;
+  }
   const video = source.mimeType.startsWith('video/');
   if (!fileAccess || !source.path) return `${source.name}: ${video ? 'video' : 'file'} attachments are unsupported by this runtime.`;
   return video

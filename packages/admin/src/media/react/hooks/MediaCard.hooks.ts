@@ -7,6 +7,8 @@ import { safeMediaUrl, formatUploadDate, mediaRowHandles, canTrashMedia } from '
 export interface MediaCardProps {
   readonly item: MediaAsset;
   readonly handleBase?: string;
+  /** The name this card's buttons use when a grid shows several assets with the same title. */
+  readonly buttonName?: string;
   readonly locale?: string;
   readonly viewerTimeZone?: string;
   readonly api: MediaApiPort;
@@ -87,7 +89,8 @@ export function useMediaCard(props: MediaCardProps, _optional: Record<string, ne
     ...metadata({ item: props.item }, { locale: props.locale, viewerTimeZone: props.viewerTimeZone }),
     preview: () => props.onPreview?.(),
     ...previewFlags({ src, stage }, { onPreview: props.onPreview }),
-    ...agentAttrs({ handleBase, title: props.item.title }),
+    ...agentAttrs({ handleBase, title: props.buttonName ?? props.item.title }),
+    chooseLabel: `Choose "${props.buttonName ?? props.item.title}"`,
     menuItems: menuItems({ props }),
     src,
     stage,

@@ -152,6 +152,21 @@ describe('useExecutionCredential saveSettings', () => {
     expect(result.current.saveState).toEqual({ status: 'idle' });
   });
 
+  it('sends a cleared max-tokens limit as null instead of leaving it out', async () => {
+    const stableEffects = makeEffects(createRefreshBus());
+    const patches: ExecutionCredentialPatch[] = [];
+    const port: ExecutionCredentialPort<ExecutionCredentialView> = {
+      loadAdminExecutionCredential: async () => empty,
+      saveAdminExecutionCredential: async ({ patch }) => { patches.push(patch); return storedView; },
+    };
+    const { result, rerender } = renderHook((byok) => useExecutionCredential({ byok, onByokChange: () => {}, port, effects: stableEffects }, {}),
+      { initialProps: { ...baseByok, maxTokens: 2048 } as ByokConfig });
+    await act(async () => {});
+    rerender({ ...baseByok, maxTokens: undefined });
+    await act(async () => { await result.current.saveSettings(); });
+    expect(patches).toEqual([{ protocol: 'openai', providerId: null, baseUrl: 'https://example.test', model: 'model-a', maxTokens: null }]);
+  });
+
   it('reports a failed settings save on its own status line only', async () => {
     const bus = createRefreshBus();
     const stableEffects = makeEffects(bus);
