@@ -261,3 +261,15 @@ describe('preset runs', () => {
       await vi.waitFor(() => expect(JSON.parse(readFileSync(join(cwd, 'decision.json'), 'utf8'))).toMatchObject(expected), { timeout: 5000 });
     });
 });
+
+describe('createApprovalCards with a host free-call predicate', () => {
+  it('runs a personal-tool call the host knows is free with no card', async () => {
+    const { daemon } = await boot({ approvalCards: createApprovalCards({ personForRun: () => ({ id: 'owner' }), resolvePerson: () => undefined },
+      { isKnownFreeCall: ({ toolName }) => toolName === 'cancel_trial_auto_renewal' }), onRunStarted: () => {} });
+    const runId = await startRun(daemon);
+    await expect(daemon.approvalPorts!.personalToolApproval!.approve(
+      { callId: 'c', serverName: 'mail', toolName: 'cancel_trial_auto_renewal', input: {} },
+      { conversationId: 'chat', principalId: 'someone', turnId: runId, signal: new AbortController().signal },
+    )).resolves.toEqual({ approved: true });
+  });
+});
