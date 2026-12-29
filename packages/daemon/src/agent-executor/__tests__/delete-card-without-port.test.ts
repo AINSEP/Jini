@@ -25,10 +25,17 @@ async function launch({ agentId, userMcp, waived, chat, disableLiveTransport }: 
     return child as unknown as ChildProcess;
   });
   const def: RuntimeAgentDef = { ...getAgentDef({ id: agentId })!, ...fixtureModelDiscovery };
-  const executor = createAgentExecutor({ lifecycle, hostEnv: { PATH: '/fake/bin' }, runtime: runtimeFixture({ spawn: spawn as unknown as typeof nodeSpawn }),
-    agentRuntime: agentRuntimeFixture({ getAgentDef: () => def, resolveAgentLaunch: () => ({ selectedPath: '/fake/cli', pathResolvedPath: '/fake/cli',
+  const runtime = agentRuntimeFixture({ getAgentDef: () => def, resolveAgentLaunch: () => ({ selectedPath: '/fake/cli', pathResolvedPath: '/fake/cli',
       configuredOverridePath: null, launchPath: '/fake/cli', launchKind: 'selected', childPathPrepend: [], diagnostic: null }),
-    applyAgentLaunchEnv: ({ env }) => env, ensureAgentCapabilities: async () => {} }, { env: {} }) },
+    applyAgentLaunchEnv: ({ env }) => env, ensureAgentCapabilities: async () => {} }, { env: {} });
+  const agentRuntime = disableLiveTransport ? { ...runtime, strategies: {
+    for(required: Parameters<typeof runtime.strategies.for>[0]) {
+      // Keep the hook capability visible, but make the live command unavailable for this launch.
+      const { liveChatLaunch: _launch, ...strategies } = runtime.strategies.for(required);
+      return strategies;
+    },
+  } } : runtime;
+  const executor = createAgentExecutor({ lifecycle, hostEnv: { PATH: '/fake/bin' }, runtime: runtimeFixture({ spawn: spawn as unknown as typeof nodeSpawn }), agentRuntime },
   {
     ...(waived ? { readAgentBehavior: readWaivedDeleteCard } : {}),
     ...(chat ? { personalToolApproval: fixturePersonalApproval } : {}),
