@@ -30,6 +30,7 @@ export { readRecorderHealthSignals } from './health-signals.js';
 
 export type { ObservabilitySelfTestCheck, ObservabilitySelfTestResult } from '../self-test-result.js';
 
+export { createCpuShareReader } from '@jini-ai/core/contracts/observability-module';
 export {
   InvalidObservabilityInterval, type FreezeWatchOptions, type ProcessSamplingOptions, type ProcessWatchHost,
 } from './process-watch.js';
@@ -52,7 +53,8 @@ export interface ObservabilityServerOptions {
   /** Which process this is, on samples and freezes. @default 'main' */
   readonly role?: ObservabilityProcessRole | undefined;
   /** Memory and processor samples. `false` takes none. A store that says it samples by itself gets
-   * none from here whatever this says. */
+   * none from here whatever this says.
+   * That protection covers the current process. A supplied agent inventory is sampled independently. */
   readonly sampling?: ProcessSamplingOptions | false | undefined;
   /** Event-loop freezes. `false` watches for none. */
   readonly freezes?: FreezeWatchOptions | false | undefined;
@@ -329,10 +331,10 @@ function watchFor(
   store: ObservabilityStore | undefined, runaway: ServerRunaway | undefined, options: ObservabilityServerOptions,
 ): ProcessWatch {
   // Samples are only for saving: the warnings read the processor and memory themselves.
-  const unsampled = store?.samplesResources === true || store?.signals === undefined;
   return createProcessWatch(
     { signals: watchSignals(store, runaway), role: options.role ?? 'main' },
-    { sampling: unsampled ? false : options.sampling, freezes: options.freezes, host: options.host, onFailure: options.store?.onFailure },
+    { sampling: store?.signals === undefined ? false : options.sampling, sampleCurrent: store?.samplesResources !== true,
+      freezes: options.freezes, host: options.host, onFailure: options.store?.onFailure },
   );
 }
 

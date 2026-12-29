@@ -1,16 +1,29 @@
 /** Release summaries without error text or individual trace evidence. */
 import type {
-  VersionBaselineRequest, VersionComparison, VersionComparisonQuery, VersionSnapshot, VersionTiming,
+  ObservabilityQuery, ObservabilityRows, RecordedVersion, VersionBaselineRequest, VersionComparison, VersionComparisonQuery, VersionSnapshot, VersionTiming,
 } from '@jini-ai/core/contracts/observability-module';
 import type { SqliteTraceDatabase } from './contract.js';
-import { makeReadContext, type TraceObservabilitySource } from './observability-read-context.js';
+import { makeReadContext, none, page, type ReadContext, type TraceObservabilitySource } from './observability-read-context.js';
 import { readErrorGroups } from './observability-reads-errors.js';
-import { timingReportInSnapshot, TraceTimingError, withTraceFile } from './timings.js';
+import { timingReportInSnapshot, TraceTimingError, windowOf, withTraceFile } from './timings.js';
 
 const GROUP_LIMIT = 500;
 const DEFAULT_MIN_COUNT = 20;
 const BASELINE_LIMIT = 20;
 const BASELINE_BYTES = 256 * 1024;
+
+/** The launches used by a version comparison, collapsed to one row per version without PID probes. */
+export function readVersions(context: ReadContext, query: ObservabilityQuery): ObservabilityRows<RecordedVersion> {
+  const { limit } = query;
+  if (limit !== undefined && (!Number.isSafeInteger(limit) || limit < 1)) invalid('Version limit must be a positive integer.');
+  if (!context.hasLaunches) return none();
+  const [since, until] = windowOf({ ...query, since: query.since ?? 0 }, () => context.now);
+  const rows = context.query(`SELECT app_version FROM launches
+    WHERE app_version IS NOT NULL AND started_at <= ? AND coalesce(stopped_at, last_seen_at) >= ?
+    GROUP BY app_version ORDER BY max(started_at) DESC, app_version LIMIT ?`, [until, since, limit === undefined ? -1 : limit + 1])
+    .map(row => ({ appVersion: String(row.app_version) }));
+  return limit === undefined ? { rows, truncated: false } : page(rows, limit);
+}
 
 function invalid(message: string): never {
   throw new TraceTimingError('sqlite_trace_invalid_timing_query', message);
@@ -96,7 +109,7 @@ function newErrors(baseline: VersionSnapshot, candidate: VersionSnapshot, minCou
   return candidate.errors.filter(row => row.count >= 2 && !wasKnown(row.groupId));
 }
 
-export function compareVersions(source: TraceObservabilitySource, request: VersionComparisonQuery): Promise<VersionComparison> {
+export async function compareVersions(source: TraceObservabilitySource, request: VersionComparisonQuery): Promise<VersionComparison> {
   const baselineLabel = releaseLabel(request.baseline);
   const candidateLabel = releaseLabel(request.candidate);
   const minCount = request.minCount ?? DEFAULT_MIN_COUNT;
