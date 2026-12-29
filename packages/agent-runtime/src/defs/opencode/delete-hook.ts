@@ -13,7 +13,7 @@ function configuredEnvironment(env: NodeJS.ProcessEnv, endpoint: string, credent
   const raw = env[OPENCODE_CONFIG_ENV];
   const config = raw ? parseSettingsJson({ raw }) : {};
   if (!config || (config.plugin !== undefined && !Array.isArray(config.plugin))) throw new Error('The OpenCode configuration cannot load the delete approval hook');
-  const plugin = new URL('./delete-plugin.js', import.meta.url).href;
+  const plugin = new URL('../../bin/opencode/delete-plugin.js', import.meta.url).href;
   return { ...env, [OPENCODE_CONFIG_ENV]: JSON.stringify({ ...config, plugin: [...(config.plugin ?? []), plugin] }),
     [OPENCODE_DELETE_ENDPOINT]: endpoint, [OPENCODE_DELETE_CREDENTIAL]: credential };
 }

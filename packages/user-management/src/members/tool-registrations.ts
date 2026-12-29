@@ -358,7 +358,7 @@ function memberSignInHandlers(deps: MembersToolDeps, surfaces: AssistantSurfaceD
   };
 }
 
-const MEMBER_ACCESS_TOOLS = new Set(['members_delete', 'members_disable', 'members_enable']);
+const MEMBER_ACCESS_TOOLS: ReadonlySet<string> = new Set(['members_delete', 'members_disable', 'members_enable']);
 
 function guardMemberAccess(registration: ToolRegistration): ToolRegistration {
   const { descriptor } = registration;

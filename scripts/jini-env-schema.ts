@@ -16,6 +16,10 @@ export const JINI_ENTRY_ENV_NAMES: Readonly<Record<string, readonly string[]>> =
   // `main()` forwards the map to `dispatchArgv` -> `buildResolveBaseUrl` -> `resolveDaemonUrl`,
   // whose env step reads only the name it is given. Local discovery receives the map and reads no key.
   'packages/cli/src/main.ts': Object.freeze(['JINI_DAEMON_URL']),
+  // The OpenCode plugin entry receives the per-child approval connection from its launcher.
+  'packages/agent-runtime/src/bin/opencode/delete-plugin.ts': Object.freeze([
+    'JINI_OPENCODE_DELETE_ENDPOINT', 'JINI_OPENCODE_DELETE_CREDENTIAL',
+  ]),
   // `runMailbox()` lets a peer keep its name across restarts.
   'packages/mcp/src/bin/mailbox.ts': Object.freeze(['JINI_PEER_NAME']),
   // `serve()` reads the run, daemon and credential names; the launch tool lists through

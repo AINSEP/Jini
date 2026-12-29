@@ -1,4 +1,4 @@
-import { recordFailureCopy } from "@jini-ai/core/errors/reporter";
+import { recordFailureCopy, tryRecordFailureReference } from "@jini-ai/core/errors/reporter";
 import { createConsoleLogger } from "@jini-ai/core/primitives";
 
 
@@ -304,8 +304,9 @@ async function pendingRecipient(deps: NewsletterToolDeps, subscriptionId: string
     const subscription = await deps.newsletterSubscriptionRepo.findById({ workspaceId: deps.workspaceId, id: subscriptionId });
     if (!subscription || subscription.status !== "pending") return undefined;
     return (await deps.newsletterSubscriberDirectory.getContact({ workspaceId: deps.workspaceId, subscriberId: subscription.subscriberId }))?.email;
-  } catch {
+  } catch (error) {
     // The send path repeats this lookup and records the failure.
+    tryRecordFailureReference({ error, operation: "newsletter.confirmation", step: "Prepare newsletter confirmation review" }, { reporter: deps.reporter });
     return undefined;
   }
 }

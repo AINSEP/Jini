@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { DeleteApprovalDecision, DeleteApprovalPort, LiveBinding } from '@jini-ai/core/contracts/agents/live-chat-session';
 import { createOpenCodeDeleteHook } from '../opencode/delete-hook.js';
-import nativeDeletePlugin, * as nativeDeletePluginModule from '../opencode/delete-plugin.js';
+import nativeDeletePlugin, * as nativeDeletePluginModule from '../../bin/opencode/delete-plugin.js';
 import { OPENCODE_CONFIG_ENV, OPENCODE_DELETE_CREDENTIAL, OPENCODE_DELETE_ENDPOINT } from '../opencode/constants.js';
 
 const hookTimeout = 20_000;

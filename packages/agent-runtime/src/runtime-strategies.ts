@@ -238,7 +238,7 @@ const LIVE_CHAT_BY_TRANSPORT: ReadonlyMap<LiveChatTransport, LiveChatSlots> = ne
   }],
 ]);
 
-const OPENCODE_DELETE_IDS = new Set(['opencode', 'opencode-acp']);
+const OPENCODE_DELETE_IDS: ReadonlySet<string> = new Set(['opencode', 'opencode-acp']);
 
 function acpLiveWire(def: StrategyDef, wire: LiveChatSlots['liveChatWire']): LiveChatSlots['liveChatWire'] {
   if (def.id && OPENCODE_DELETE_IDS.has(def.id)) {
