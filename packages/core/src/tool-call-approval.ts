@@ -304,7 +304,8 @@ function isOutboundItemLookup(parts: readonly string[], args: unknown): boolean 
 
 /** An incomplete scan cannot establish that a named write has no separate operation. */
 function hasNoSeparateOperation(args: unknown): boolean {
-  return argumentActions(args).length === 0 && !inspectArguments(args, false).unreadable;
+  const { hasOperation, unreadable } = inspectArguments(args, false);
+  return !hasOperation && !unreadable;
 }
 
 function ordinaryOutboundWrite(parts: readonly string[], args: unknown): boolean {
@@ -342,13 +343,18 @@ type NamedAction = { readonly name: string; readonly further: boolean };
 
 /** The action names a generic executor's arguments carry, nested batches included. `further` marks
  * a name found under a further key or inside JSON text. `unreadable` is set when the input itself
- * goes past the depth cap, where an action could hide.
+ * goes past the depth cap, where an action could hide. Keep track of operation fields even when
+ * their values cannot be interpreted.
  * @complexity O(n) in the argument tree's size, depth-capped. */
-function inspectArguments(args: unknown, executor: boolean): { named: NamedAction[]; unreadable: boolean } {
+function inspectArguments(args: unknown, executor: boolean): { named: NamedAction[]; hasOperation: boolean; unreadable: boolean } {
   const named: NamedAction[] = [];
   let unreadable = false;
+  let hasOperation = false;
   const visit = (key: string, child: unknown, depth: number, inJson: boolean): void => {
-    if (!executor) return walk(child, depth, inJson);
+    if (!executor) {
+      hasOperation ||= ARGUMENT_ACTION_KEYS.has(key);
+      return walk(child, depth, inJson);
+    }
     if (namesAction(key, child)) {
       named.push({ name: child, further: inJson || FURTHER_ACTION_KEYS.has(key) });
       return;
@@ -363,7 +369,7 @@ function inspectArguments(args: unknown, executor: boolean): { named: NamedActio
     for (const [key, child] of Object.entries(value)) visit(key, child, depth + 1, inJson);
   };
   walk(args, 0, false);
-  return { named, unreadable };
+  return { named, hasOperation, unreadable };
 }
 
 /** Whether the string under `key` says what a non-executor's call does. */

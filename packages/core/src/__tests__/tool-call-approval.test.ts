@@ -254,3 +254,8 @@ test("a destructive hint leaves ambiguous comment removal gated", () => {
   expect(classifyToolCallApproval({ toolName: "trash_comment", args: {}, annotations: { destructiveHint: true } }))
     .toMatchObject({ confirmation: "confirm", reason: "outbound" });
 });
+
+test("an unresolved action field keeps the card for a moderation tool", () => {
+  expect(classifyToolCallApproval({ toolName: "moderate_comment", args: { action: "send email" } }))
+    .toMatchObject({ confirmation: "confirm", reason: "outbound" });
+});
