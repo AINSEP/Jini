@@ -133,11 +133,22 @@ if (mode === 'baseline') {
     durationMs: 27, outcome: 'ok', failed: false });
 }
 await obs.reader.readTimings({ since: 0 });
-process.once('SIGTERM', () => {
+let stopping = false;
+function shutdown(): void {
+  if (stopping) return;
+  stopping = true;
   server.close(() => {
     db.close();
-    void obs.close().then(() => { process.disconnect?.(); }, () => { process.exitCode = 1; process.disconnect?.(); });
+    void obs.close().catch(() => { process.exitCode = 1; }).finally(() => {
+      if (process.connected) process.disconnect?.();
+    });
   });
-});
+}
+process.once('SIGTERM', shutdown);
+process.once('disconnect', shutdown);
 // The parent can send SIGTERM as soon as it receives the ready message.
-process.send?.({ origin });
+if (process.connected) {
+  process.send?.({ origin }, error => { if (error) shutdown(); });
+} else {
+  shutdown();
+}

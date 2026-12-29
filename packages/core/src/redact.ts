@@ -33,7 +33,7 @@
  */
 
 import type { JsonValue } from './primitives/json.js';
-import { CATEGORY, looksLikeKeySecret, type SecretRedactionOptions } from './redaction-patterns.js';
+import { CATEGORY, RECORD_ID_FIELD, looksLikeKeySecret, type SecretRedactionOptions } from './redaction-patterns.js';
 import { isOrdinaryValue, isPlainTokenName, secretFieldLabel } from './redaction-label-names.js';
 import { collectCardSpans, collectSpans, firstPiiCategory } from './redaction-collectors.js';
 import { collectStrictCardSpans, isCardField, isCardNumber, isIdField } from './redaction-cards.js';
@@ -134,6 +134,7 @@ function redactNumber(value: number, key: string, options: SecretRedactionOption
   if (options.policy === 'exact-only') return value;
   if (options.redactCards === true && isCardField(key) && isCardNumber(String(value))) return `[REDACTED:${CATEGORY.creditCard}]`;
   if (options.redactPii === false) return value;
+  if (options.redactPii === 'cards-only') return isCardField(key) ? redactNumericCard(value) : value;
   return redactPiiNumber(value, key, options);
 }
 
@@ -145,6 +146,12 @@ function redactPiiNumber(value: number, key: string, options: SecretRedactionOpt
   const category = options.redactUnlabeledNumbers ? firstPiiCategory(String(value), options.redactCards === undefined) : undefined;
   if (category !== undefined) return `[REDACTED:${category}]`;
   return value;
+}
+
+function redactNumericCard(value: number): JsonValue {
+  const text = String(value);
+  const redacted = redactCardNumbers({ input: text });
+  return redacted === text ? value : redacted;
 }
 
 /** Options for walking a value; `masked` holds texts already masked under these same options. */
@@ -165,11 +172,21 @@ function maskString(input: string, key: string, options: WalkOptions): string {
 
 /** Masks parsed data; `labeled` is true under a field whose name marks its whole value secret. */
 export function redactJsonValue(input: JsonValue, options: WalkOptions, labeled: boolean, key = ''): JsonValue {
-  if (typeof input === 'string') return labeled && input !== '' ? LABELED_MASK : maskString(input, key, options);
+  if (typeof input === 'string') return redactJsonString(input, options, labeled, key);
   if (typeof input === 'number') return labeled ? LABELED_MASK : redactNumber(input, key, options);
   if (Array.isArray(input)) return input.map(value => redactJsonValue(value, options, labeled, key));
   if (input === null || typeof input !== 'object') return input;
   return redactJsonObject(input, options, labeled);
+}
+
+function redactJsonString(input: string, options: WalkOptions, labeled: boolean, key: string): string {
+  if (labeled && input !== '') return LABELED_MASK;
+  // JSON transports use decimal strings for identifiers outside the safe integer range.
+  // Keep credential redaction active even when a field's digits are an identifier.
+  if (options.redactPii === 'cards-only' && RECORD_ID_FIELD.test(key) && /^\d{13,19}$/.test(input)) {
+    return redactSecrets({ input }, { ...options, redactPii: false });
+  }
+  return maskString(input, key, options);
 }
 
 function redactJsonObject(input: Record<string, JsonValue>, options: WalkOptions, labeled: boolean): JsonValue {

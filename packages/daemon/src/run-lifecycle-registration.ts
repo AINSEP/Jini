@@ -63,9 +63,10 @@ function rehydratedRunRecord(
   entries: readonly EventLogEntry[],
 ): { record: RunRecord; idempotencyKey: string | undefined; terminalAt: number | undefined } {
   const startEntry = entries.find((entry) => entry.event === 'start');
-  const endEntry = [...entries].reverse().find((entry) => entry.event === 'end');
   const firstEntry = entries[0]!;
   const lastEntry = entries[entries.length - 1]!;
+  // A resumed attempt can have an earlier end followed by new output.
+  const endEntry = lastEntry.event === 'end' ? lastEntry : undefined;
   const terminal = endEntry === undefined ? null : terminalStateFromEndEntry(endEntry);
   const { contextRef, idempotencyKey } = readStartMetadata(startEntry);
   return {

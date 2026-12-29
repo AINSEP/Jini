@@ -37,10 +37,10 @@ describe("createFakeAdminExecutionCredentialPort", () => {
     expect(cleared.providerId).toBeNull();
   });
 
-  it("clears a stored max-tokens limit on explicit null and keeps it when omitted", async () => {
+  it("clears a stored max-tokens limit on an explicit clear and keeps it when omitted", async () => {
     const port = createFakeAdminExecutionCredentialPort({ stored: { ...UNSET_ADMIN_EXECUTION_CREDENTIAL, maxTokens: 2048 } });
     expect((await port.saveAdminExecutionCredential({ patch: { model: "m-2" } })).maxTokens).toBe(2048);
-    expect((await port.saveAdminExecutionCredential({ patch: { maxTokens: null } })).maxTokens).toBeNull();
+    expect((await port.saveAdminExecutionCredential({ patch: { clearMaxTokens: true } })).maxTokens).toBeNull();
   });
 
   it("lets onSave replace the merge outright or reject the save", async () => {

@@ -169,7 +169,8 @@ export interface RunLifecycle {
   onCancelRequested(args: { readonly runId: string; readonly listener: (request: RunCancelRequest) => void }): Unsubscribe;
   /** Appends a driver-observed event and fans it out to live subscribers. Throws if `runId` is unknown or already terminal. */
   emit(args: { readonly runId: string; readonly input: DriverEmittableInput }): Promise<RunProtocolEvent>;
-  /**
+  /* Original contract before ordinary asynchronous appends shared the queue.
+   *
    * Resolves once every emit already called for `runId` has been logged or refused. Only a lifecycle
    * that prepares event data before logging it (the tool-result media offload) can have emits
    * waiting; it bounds the wait by its put timeout, and every other lifecycle resolves at once.
@@ -177,11 +178,17 @@ export interface RunLifecycle {
    * a result) calls it first, so a result still saving its screenshot is not counted as missing.
    * Optional so that other `RunLifecycle` implementations and wrappers stay valid.
    */
+  /**
+   * Waits for accepted events up to the media put timeout or its default. Drivers call this
+   * before checking for missing results so an in-flight append is counted once it commits.
+   */
   settleEmits?(args: { readonly runId: string }): Promise<void>;
   /**
    * Idempotent terminal transition; a second call while already terminal is a no-op that returns the existing status unchanged.
    * With the tool-result media offload on, it first waits (at most the put timeout) for emits called
    * before it, so their results are logged ahead of 'end'; one still saving after that is refused.
+   * A call from inside the same run's queued write returns the current status to let that write
+   * finish. The enclosing emit then waits for the terminal outcome, including any append failure.
    */
   finish(requiredArgs: Pick<FinishRunInput, "runId" | "status" | "code" | "signal" | "resumable">, optionalArgs?: Pick<FinishRunInput, "sessionRef" | "reason" | "failure">): Promise<RunStatus>;
   resume(args: { readonly runId: string }): Promise<ResumeRunResult>;
@@ -307,12 +314,13 @@ function createStopRecorder({ queue, appendEvent, reportInternalError }: {
   };
 }
 
-/** The emit-time media offload and its per-run queue, when the host configured a store; the queue alone
+/* Original queue selection before ordinary writes could race the terminal event.
+ * The emit-time media offload and its per-run queue, when the host configured a store; the queue alone
  * for exact stderr holds, which depend on the order of committed appends; nothing otherwise. */
-function emitPreparation({ input, reportInternalError }: { readonly input: CreateRunLifecycleInput; readonly reportInternalError: (context: RunLifecycleInternalErrorContext) => void }): { prepared?: PreparedEmitDeps } {
+/** Every run needs ordered commits before end. Only media preparation needs a store. */
+function emitPreparation({ input, reportInternalError }: { readonly input: CreateRunLifecycleInput; readonly reportInternalError: (context: RunLifecycleInternalErrorContext) => void }): { prepared: PreparedEmitDeps } {
   const options = input.toolResultMedia;
   // Stop-request recording also needs the queue so an immediate driver exit still writes end last.
-  if (options === undefined && input.readExactSecrets === undefined && !input.recordStopRequests) return {};
   // One save finishes or gives up within the put timeout, so finish() waits that long for queued emits.
   const queue = createRunEmitQueue({ settleBoundMs: options?.putTimeoutMs ?? DEFAULT_TOOL_RESULT_MEDIA_PUT_TIMEOUT_MS });
   if (options === undefined) return { prepared: { queue } };
@@ -334,11 +342,10 @@ function emitPreparation({ input, reportInternalError }: { readonly input: Creat
 }
 
 /** finish()'s wait-then-seal and the settle `RunLifecycle.settleEmits` exposes, for a lifecycle with a queue. */
-function queueHooks({ queue, requireRun }: { readonly queue: RunEmitQueue | undefined; readonly requireRun: ReturnType<typeof createRunLookup> }): {
-  readonly sealEmits?: (record: RunRecord) => Promise<() => void>;
+function queueHooks({ queue, requireRun }: { readonly queue: RunEmitQueue; readonly requireRun: ReturnType<typeof createRunLookup> }): {
+  readonly sealEmits: (record: RunRecord) => Promise<() => void>;
   readonly settleEmits: NonNullable<RunLifecycle['settleEmits']>;
 } {
-  if (queue === undefined) return { settleEmits: async () => {} };
   return {
     sealEmits: (record) => queue.seal(record),
     settleEmits: async ({ runId }) => {
@@ -404,9 +411,9 @@ export function createRunLifecycle(requiredArgs: Pick<CreateRunLifecycleInput, "
   const { recordExtras, exposed } = secretReads({ read: input.readExactSecrets, runs, reportInternalError });
   const rehydrateOne = createRunRecordRehydrator({ runs, eventLog, idempotencyIndex, trackTerminalRun, recordExtras });
   const prepared = emitPreparation({ input, reportInternalError });
-  const queue = prepared.prepared?.queue;
+  const queue = prepared.prepared.queue;
   const { sealEmits, settleEmits } = queueHooks({ queue, requireRun });
-  const recordStop = input.recordStopRequests && queue ? createStopRecorder({ queue, appendEvent, reportInternalError }) : undefined;
+  const recordStop = input.recordStopRequests ? createStopRecorder({ queue, appendEvent, reportInternalError }) : undefined;
   const lifecycle: RunLifecycle = {
     readFailureTrace,
     ...(input.recordRunTiming ? { noteApprovalWait: ({ runId, id, pending }) => runs.get(runId)?.timing?.approval({ id, pending }) } : {}),
@@ -418,7 +425,7 @@ export function createRunLifecycle(requiredArgs: Pick<CreateRunLifecycleInput, "
     cancel: createRunCancelMethod({ requireRun, recordStop }),
     onCancelRequested: createRunOnCancelRequestedMethod({ requireRun }),
     emit: createRunEmitMethod({ requireRun, appendEvent, ...prepared }),
-    finish: createRunFinishMethod({ requireRun, eventLog, trackTerminalRun, ...(sealEmits === undefined ? {} : { sealEmits }) }),
+    finish: createRunFinishMethod({ requireRun, eventLog, trackTerminalRun, sealEmits }),
     settleEmits,
     ...exposed,
     resume: createRunResumeMethod({ requireRun, untrackTerminalRun, slowRunThresholdMs, handleSlowRunNotice, recordRunTiming: input.recordRunTiming }),

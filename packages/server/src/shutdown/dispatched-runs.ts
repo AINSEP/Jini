@@ -30,6 +30,15 @@ function cancelAlreadyRequested(lifecycle: RunLifecycle, runId: string): boolean
   return requested;
 }
 
+async function waitForExit({ lifecycle, reporting }: { lifecycle: RunLifecycle; reporting: RunLifecycle }, runId: string, signal: AbortSignal): Promise<void> {
+  try {
+    await lifecycle.waitForTerminal({ runId }, { signal });
+  } catch (error) {
+    if (!signal.aborted) throw error;
+    await reporting.finish({ runId, status: 'cancelled', code: null, signal: null, resumable: false });
+  }
+}
+
 export function createDispatchedRuns({ lifecycle }: { lifecycle: RunLifecycle }): DispatchedRuns {
   const tracked = new Map<string, AbortController>();
   const stoppedByShutdown = new Set<string>();
@@ -73,15 +82,14 @@ export function createDispatchedRuns({ lifecycle }: { lifecycle: RunLifecycle })
 
   async function stopRun(runId: string, signal: AbortSignal): Promise<void> {
     if (!(await isLive(lifecycle, runId))) return;
-    if (!cancelAlreadyRequested(lifecycle, runId)) {
-      stoppedByShutdown.add(runId);
-      await lifecycle.cancel({ runId, reason: 'daemon shutdown' });
-    }
     try {
-      await lifecycle.waitForTerminal({ runId }, { signal });
-    } catch (error) {
-      if (!signal.aborted) throw error;
-      await reporting.finish({ runId, status: 'cancelled', code: null, signal: null, resumable: false });
+      if (!cancelAlreadyRequested(lifecycle, runId)) {
+        stoppedByShutdown.add(runId);
+        await lifecycle.cancel({ runId, reason: 'daemon shutdown' });
+      }
+    } finally {
+      // A stop listener can throw after cancellation is recorded. Keep the deadline in force.
+      await waitForExit({ lifecycle, reporting }, runId, signal);
     }
   }
 

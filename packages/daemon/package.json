@@ -336,6 +336,9 @@
     "kysely": "^0.29.6",
     "zod": "^4.6.6"
   },
+  "optionalDependencies": {
+    "sharp": "^0.35.5"
+  },
   "peerDependencies": {
     "better-sqlite3": "^13.0.0",
     "@electric-sql/pglite": "0.5.8",

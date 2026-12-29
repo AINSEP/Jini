@@ -11,6 +11,26 @@ function feed(lines: unknown[]) {
 }
 
 describe('createQoderStreamHandler', () => {
+  it('preserves multibyte text across byte boundaries and an unterminated final line', () => {
+    const events: unknown[] = [];
+    const handler = createQoderStreamHandler({ onEvent: event => events.push(event) });
+    const content = 'café 🧭';
+    const input = Buffer.from(JSON.stringify({ type: 'assistant', message: { content } }));
+    for (const byte of input) handler.feed({ chunk: Buffer.of(byte) });
+    handler.flush();
+    expect(events).toEqual([{ type: 'text_delta', delta: content }]);
+  });
+
+  it('finishes incomplete bytes before a text chunk or the end of input', () => {
+    const events: unknown[] = [];
+    const handler = createQoderStreamHandler({ onEvent: event => events.push(event) });
+    handler.feed({ chunk: Buffer.of(0xc3) });
+    handler.feed({ chunk: 'tail\n' });
+    handler.feed({ chunk: Buffer.of(0xc3) });
+    handler.flush();
+    expect(events).toEqual([{ type: 'raw', line: '�tail' }, { type: 'raw', line: '�' }]);
+  });
+
   it('replays an init → assistant text → result trace', () => {
     const events = feed([
       { type: 'system', subtype: 'init', model: 'qoder-ultimate', session_id: 'qsess_1', qodercli_version: '1.2.3' },

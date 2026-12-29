@@ -152,7 +152,7 @@ describe('useExecutionCredential saveSettings', () => {
     expect(result.current.saveState).toEqual({ status: 'idle' });
   });
 
-  it('sends a cleared max-tokens limit as null instead of leaving it out', async () => {
+  it('sends a clear for a limit emptied before any stored row has one', async () => {
     const stableEffects = makeEffects(createRefreshBus());
     const patches: ExecutionCredentialPatch[] = [];
     const port: ExecutionCredentialPort<ExecutionCredentialView> = {
@@ -164,7 +164,60 @@ describe('useExecutionCredential saveSettings', () => {
     await act(async () => {});
     rerender({ ...baseByok, maxTokens: undefined });
     await act(async () => { await result.current.saveSettings(); });
-    expect(patches).toEqual([{ protocol: 'openai', providerId: null, baseUrl: 'https://example.test', model: 'model-a', maxTokens: null }]);
+    expect(patches).toEqual([{ protocol: 'openai', providerId: null, baseUrl: 'https://example.test', model: 'model-a', clearMaxTokens: true }]);
+  });
+
+  it('explicitly clears a stored token limit when the settings field is blank', async () => {
+    const effects = makeEffects(createRefreshBus());
+    let stored = { ...storedView, maxTokens: 2048 as number | null };
+    const patches: ExecutionCredentialPatch[] = [];
+    const port: ExecutionCredentialPort<typeof stored> = {
+      loadAdminExecutionCredential: async () => stored,
+      saveAdminExecutionCredential: async ({ patch }) => {
+        patches.push(patch);
+        if (patch.clearMaxTokens === true) stored = { ...stored, maxTokens: null };
+        return stored;
+      },
+    };
+    const render = () => useExecutionCredential({ byok: baseByok, onByokChange: () => {}, port, effects }, {});
+    const mounted = renderHook(render);
+    await act(async () => {});
+    expect(mounted.result.current.stored?.maxTokens).toBe(2048);
+    await act(async () => { await mounted.result.current.saveSettings(); });
+    expect(patches).toEqual([{ protocol: 'openai', providerId: null, baseUrl: 'https://example.test', model: 'model-a', clearMaxTokens: true }]);
+    mounted.unmount();
+    const reloaded = renderHook(render);
+    await act(async () => {});
+    expect(reloaded.result.current.stored?.maxTokens).toBeNull();
+  });
+
+  it('preserves a clear queued while the preceding token limit save is pending', async () => {
+    const effects = makeEffects(createRefreshBus());
+    const stored = { ...storedView, maxTokens: null };
+    const patches: ExecutionCredentialPatch[] = [];
+    let confirmSet!: (view: ExecutionCredentialView) => void;
+    const pendingSet = new Promise<ExecutionCredentialView>(resolve => { confirmSet = resolve; });
+    const port: ExecutionCredentialPort<ExecutionCredentialView> = {
+      loadAdminExecutionCredential: async () => stored,
+      saveAdminExecutionCredential: async ({ patch }) => {
+        patches.push(patch);
+        return patches.length === 1 ? pendingSet : stored;
+      },
+    };
+    const { result, rerender } = renderHook(({ byok }) => useExecutionCredential({
+      byok, onByokChange: () => {}, port, effects,
+    }, {}), { initialProps: { byok: { ...baseByok, maxTokens: 2048 } as ByokConfig } });
+    await act(async () => {});
+    let setSave!: Promise<void>;
+    act(() => { setSave = result.current.saveSettings(); });
+    rerender({ byok: { ...baseByok, maxTokens: undefined } });
+    let clearSave!: Promise<void>;
+    act(() => { clearSave = result.current.saveSettings(); });
+    await act(async () => {
+      confirmSet({ ...storedView, maxTokens: 2048 });
+      await Promise.all([setSave, clearSave]);
+    });
+    expect(patches.map(({ maxTokens, clearMaxTokens }) => [maxTokens, clearMaxTokens])).toEqual([[2048, undefined], [undefined, true]]);
   });
 
   it('reports a failed settings save on its own status line only', async () => {

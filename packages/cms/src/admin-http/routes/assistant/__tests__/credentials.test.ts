@@ -116,17 +116,28 @@ describe("execution credential routes", () => {
     expect(calls).toEqual([{ read: own }, { write: { ...own, ...body } }, { clear: own }]);
   });
 
-  it("passes `maxTokens: null` through to the writer, so a cleared limit is cleared", async () => {
+  it("forwards an explicit token limit clear for the caller's own row", async () => {
     const calls: unknown[] = [];
-    await assistantPutExecutionCredentialRoute.handle({ input: { body: { maxTokens: null } }, deps: execDeps(calls), context: PRINCIPAL });
-    expect(calls).toEqual([{ write: { ...own, maxTokens: null } }]);
+    const deps = execDeps(calls);
+    const body = { model: "m", clearMaxTokens: true };
+    expect(await assistantPutExecutionCredentialRoute.handle({ input: { body }, deps, context: PRINCIPAL })).toEqual({ ok: true, value: { data: VIEW } });
+    expect(calls).toEqual([{ write: { ...own, ...body } }]);
+  });
+
+  it("refuses a patch that both sets and clears the token limit", async () => {
+    const calls: unknown[] = [];
+    const body = { maxTokens: 2048, clearMaxTokens: true };
+    expect(await refusalOf(() => assistantPutExecutionCredentialRoute.handle({ input: { body }, deps: execDeps(calls), context: PRINCIPAL })))
+      .toEqual({ status: 400, body: { error: "maxTokens and clearMaxTokens cannot be used together", code: EXECUTION_CREDENTIAL_VALIDATION_CODE } });
+    expect(calls).toEqual([]);
   });
 
   it("refuses each malformed field with its own message, before any write", async () => {
     const cases = [
       ["apiKey", 123, "apiKey must be a string"], ["protocol", false, "protocol must be a string"], ["baseUrl", {}, "baseUrl must be a string"],
       ["model", [], "model must be a string"], ["providerId", 123, "providerId must be a string or null"],
-      ["maxTokens", "1234", "maxTokens must be a number or null"],
+      ["clearMaxTokens", "true", "clearMaxTokens must be true"],
+      ["maxTokens", "1234", "maxTokens must be a number"], ["maxTokens", null, "maxTokens must be a number"],
     ] as const;
     for (const [field, value, message] of cases) {
       const calls: unknown[] = [];

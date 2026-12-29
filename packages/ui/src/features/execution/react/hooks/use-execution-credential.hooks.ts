@@ -5,7 +5,7 @@ import { useSettlementGeneration } from "../../../panel-kit/hooks/use-settlement
 import type { SettingsSliceRefreshPort } from "../../../panel-kit/hooks/settings-slice.helpers.js";
 
 /** The metadata read by this controller. Hosts retain any additional write-only view fields. */
-export interface ExecutionCredentialView { isSet: boolean; masked: string | null; baseUrl: string | null }
+export interface ExecutionCredentialView { isSet: boolean; masked: string | null; baseUrl: string | null; maxTokens?: number | null }
 /** Explicit key and non-secret patches remain distinct; the controller never autosaves a key. */
 export type ExecutionCredentialPatch = import("@jini-ai/core/contracts/site/api-ai-assistant-api-types").AdminExecutionCredentialPatch;
 /** The host owns routes and authorization; only a write-only view may be returned. */
@@ -351,13 +351,12 @@ function settingsPatch({ byok }: { byok: UseExecutionCredentialInput['byok'] }):
     providerId: byok.providerId,
     baseUrl: byok.baseUrl,
     model: byok.model,
-    // An empty field must be sent: an omitted `maxTokens` leaves the old limit on the stored row.
-    maxTokens: byok.maxTokens ?? null,
+    ...(byok.maxTokens !== undefined ? { maxTokens: byok.maxTokens } : {}),
   };
 }
 
 function createSettingsSaver<TStored extends ExecutionCredentialView>(state: ReturnType<typeof useCredentialState<TStored>>, { byok, port, effects }: UseExecutionCredentialInput & { port: ExecutionCredentialPort<TStored>; effects: ExecutionCredentialEffects<TStored> }) {
-  const { setSettingsSaveState, writes, installWrittenView } = state;
+  const { stored, setSettingsSaveState, writes, installWrittenView } = state;
   function saveSettings(): Promise<void> {
     setSettingsSaveState({ status: "saving" });
     return writes.run({ task: async () => {
@@ -366,6 +365,10 @@ function createSettingsSaver<TStored extends ExecutionCredentialView>(state: Ret
         // field's contents are not consulted here, so there is no state of the form in which this
         // patch can grow one.
         const patch = settingsPatch({ byok });
+        // The form sets an own undefined when cleared. Keep that intent even if an earlier write
+        // is still queued or the credential has not been loaded.
+        const cleared = Object.hasOwn(byok, "maxTokens") || typeof stored?.maxTokens === "number";
+        if (byok.maxTokens === undefined && cleared) patch.clearMaxTokens = true;
         const view = await port.saveAdminExecutionCredential({ patch }, {});
         installWrittenView(view);
         setSettingsSaveState({ status: "saved" });

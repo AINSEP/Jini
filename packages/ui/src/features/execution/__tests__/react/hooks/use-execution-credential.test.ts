@@ -42,7 +42,7 @@ describe('write-only credential lifecycle', () => {
     expect(patches).toEqual([{ apiKey: 'test-draft', protocol: 'openai', providerId: null, baseUrl: 'https://example.test' }]);
     expect(cleared).toEqual([]);
     await act(async () => { await result.current.saveSettings(); });
-    expect(patches[1]).toEqual({ protocol: 'openai', providerId: null, baseUrl: 'https://example.test', model: 'newer-model', maxTokens: null });
+    expect(patches[1]).toEqual({ protocol: 'openai', providerId: null, baseUrl: 'https://example.test', model: 'newer-model' });
     expect(patches[1]).not.toHaveProperty('apiKey');
     expect(result.current.settingsSaveState).toEqual({ status: 'saved' });
   });

@@ -1,5 +1,6 @@
 import './local-assets.js';
-import '@excalidraw/excalidraw/index.css';
+// Keep this runtime stylesheet import out of emitted declarations.
+import {} from '@excalidraw/excalidraw/index.css';
 
 export * from '../../sketch-editor/index.js';
 export { defaultSketchEditorDependencies, realSketchEditorEngine } from './engine.js';

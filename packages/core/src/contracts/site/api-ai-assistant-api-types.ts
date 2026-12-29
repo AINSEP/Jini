@@ -67,8 +67,9 @@ export interface AdminExecutionCredentialPatch {
   providerId?: string | null;
   baseUrl?: string;
   model?: string;
-  /** `null` clears a stored limit; omitted leaves it alone. */
-  maxTokens?: number | null;
+  maxTokens?: number;
+  /** Clear the stored token limit. Send separately from a numeric maxTokens. */
+  clearMaxTokens?: true;
 }
 
 /** Mirrors `@jini-ai/ui`'s `ExecutionTab` `DetectedAgent` shape — see the host's detect-agents

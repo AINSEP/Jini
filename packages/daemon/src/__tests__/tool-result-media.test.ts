@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { translateToolResultEvent } from '../agent-executor/event-translation.js';
 import { extractResultMedia, projectToolResultEvent, resultContent } from '../tool-result-media.js';
 
 describe('projectToolResultEvent', () => {
@@ -16,6 +17,29 @@ describe('projectToolResultEvent', () => {
   it.each(['denied', 'confirmation-denied', 'timed-out', 'cancelled', 'failed'] as const)('preserves the existing %s status mapping', async status => {
     const result = { executionId: 'e', status };
     expect(await projectToolResultEvent({ result })).toEqual({ content: resultContent({ result }), isError: true });
+  });
+
+  it('masks card numbers in recorded output while preserving contact details and record identifiers', async () => {
+    const output = {
+      cardNumber: 4111111111111111,
+      text: '4111 1111 1111 1111, owner@example.test, +1 212 555 0123',
+      records: [{ id: 4111111111111111 }, { id: '41111111-1111-1111-1234-123456789012' }],
+    };
+    const result = { executionId: 'e', status: 'completed' as const, output };
+    const event = await projectToolResultEvent({ result });
+    expect(JSON.parse(event.content)).toEqual({
+      ...output,
+      cardNumber: '[REDACTED:credit_card]',
+      text: '[REDACTED:credit_card], owner@example.test, +1 212 555 0123',
+    });
+    expect(JSON.parse(resultContent({ result }))).toEqual(output);
+  });
+
+  it('masks card numbers in both fields of a recorded failure', async () => {
+    const result = { executionId: 'e', status: 'failed', error: 'Could not process 4111-1111-1111-1111' } as const;
+    const masked = 'Could not process [REDACTED:credit_card]';
+    expect(await projectToolResultEvent({ result })).toEqual({ content: masked, isError: true, errorMessage: masked });
+    expect(resultContent({ result })).toBe(result.error);
   });
 
   it('preserves explicit MCP errors without changing the envelope', async () => {
@@ -148,4 +172,19 @@ it('records masked payment cards and readable contact and record fields', async 
   const result = await projectToolResultEvent({ result: { executionId: 'e', status: 'completed', output } });
   const mask = '[REDACTED:credit_card]';
   expect(result.content).toBe(JSON.stringify({ ...output, formatted: mask, dashed: mask, plain: mask, cardNumber: mask }));
+});
+
+it('masks cards in translated receipt text and errors while retaining record identifiers', () => {
+  const content = '{"id":4111111111111111,"ref":"41111111-1111-1111-1234-123456789012","card":"4111 1111 1111 1111","email":"owner@example.test","phone":"+1 212 555 0123"}';
+  const errorMessage = 'Could not process 4111-1111-1111-1111';
+  expect(translateToolResultEvent({ rawEvent: { content, errorMessage, toolUseId: 'e', isError: true } })).toEqual({
+    kind: 'agent',
+    payload: {
+      type: 'tool_result',
+      toolUseId: 'e',
+      content: content.replace('4111 1111 1111 1111', '[REDACTED:credit_card]'),
+      errorMessage: 'Could not process [REDACTED:credit_card]',
+      isError: true,
+    },
+  });
 });
