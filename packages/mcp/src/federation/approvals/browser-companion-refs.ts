@@ -29,11 +29,13 @@ function replyFields(result: RemoteToolResult): Fields {
   const first = record(array(result.content)[0]);
   const text = typeof result.content === "string" ? result.content : first.text;
   if (typeof text !== "string" || text.length > MAX_REPLY_CHARS) return {};
+  let parsed: unknown;
   try {
-    return record(JSON.parse(text));
+    parsed = JSON.parse(text);
   } catch {
     return {};
   }
+  return record(parsed);
 }
 
 function* treeRows(tree: unknown): Generator<Fields> {
