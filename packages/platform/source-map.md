@@ -3,7 +3,7 @@
 ## Process supervision
 
 `src/process/launch.ts` uses the checkout-only `supervisor-source.cjs` sibling
-to resolve the optional `tsx` peer for the default TypeScript supervisor. The published JavaScript supervisor and
+to resolve `tsx`, a development dependency of this package, for the default TypeScript supervisor. The published JavaScript supervisor and
 explicit supervisor paths run directly under Node.
 
 ## Mail engine
