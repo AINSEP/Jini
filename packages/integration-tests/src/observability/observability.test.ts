@@ -265,8 +265,11 @@ check('Shared trace / Concurrent host modes', async () => {
   try {
     expect((await desktop.reader.readPagePaints!(RANGE)).rows.map(({ page }) => page)).toEqual(['/fixture']);
     expect(await desktop.request('/query')).toEqual({ queried: 2 });
-    const requestCounts = (await live.reader.readTimings!({ ...RANGE, kinds: ['http.request'] })).rows;
-    expect(requestCounts.map(({ name, count }) => [name, count])).toEqual([['GET /query', 3]]);
+    // Readers flush only their own process. Wait for the desktop writer's batch to reach SQLite.
+    await expect.poll(async () => {
+      const timings = await live.reader.readTimings!({ ...RANGE, kinds: ['http.request'] });
+      return timings.rows.map(({ name, count }) => [name, count]);
+    }, { interval: 100, timeout: 5_000 }).toEqual([['GET /query', 3]]);
   } finally {
     expect(await desktop.stop('SIGTERM')).toEqual({ code: 0, signal: null });
   }
