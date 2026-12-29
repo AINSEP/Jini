@@ -201,7 +201,9 @@ async function dispatchPaymentFirst(args: Parameters<typeof dispatchAuthorized>[
   }
   let { call } = authorized;
   if (asked) {
-    const { requiresConfirmation: _answered, ...descriptor } = call.descriptor;
+    const descriptor = { ...call.descriptor };
+    // The person already answered on the payment card, so the call must not ask a second time.
+    delete descriptor.requiresConfirmation;
     call = { ...call, descriptor, spend: { ...call.spend!, approvedByPerson: true } };
   }
   let started = false;
