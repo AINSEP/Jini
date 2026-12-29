@@ -1,21 +1,38 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { once } from 'node:events';
-import { isAbsolute } from 'node:path';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { isAbsolute, join } from 'node:path';
 import type { AddressInfo } from 'node:net';
+import { pathToFileURL } from 'node:url';
 import type { LiveBinding } from '@jini-ai/core/contracts/agents/live-chat-session';
 import { deleteTurn, type NativeDeleteTurn } from '../../native-delete-turn.js';
 import { parseSettingsJson } from '../../model-discovery-config-types.js';
 import type { NativeOperation } from '../../native-delete-policy.js';
-import { OPENCODE_CONFIG_ENV, OPENCODE_DELETE_CREDENTIAL, OPENCODE_DELETE_ENDPOINT } from './constants.js';
+import { OPENCODE_CONFIG_ENV } from './constants.js';
 
-function configuredEnvironment(env: NodeJS.ProcessEnv, endpoint: string, credential: string): NodeJS.ProcessEnv {
+function configuredEnvironment(env: NodeJS.ProcessEnv, plugin: string): NodeJS.ProcessEnv {
   const raw = env[OPENCODE_CONFIG_ENV];
   const config = raw ? parseSettingsJson({ raw }) : {};
   if (!config || (config.plugin !== undefined && !Array.isArray(config.plugin))) throw new Error('The OpenCode configuration cannot load the delete approval hook');
-  const plugin = new URL('../../bin/opencode/delete-plugin.js', import.meta.url).href;
-  return { ...env, [OPENCODE_CONFIG_ENV]: JSON.stringify({ ...config, plugin: [...(config.plugin ?? []), plugin] }),
-    [OPENCODE_DELETE_ENDPOINT]: endpoint, [OPENCODE_DELETE_CREDENTIAL]: credential };
+  return { ...env, [OPENCODE_CONFIG_ENV]: JSON.stringify({ ...config, plugin: [...(config.plugin ?? []), plugin] }) };
+}
+
+/** OpenCode gets an ordinary local plugin URL. Its private credential stays out of the displayed config. */
+async function stageDeletePlugin(endpoint: string, credential: string) {
+  const directory = await mkdtemp(join(tmpdir(), 'jini-opencode-delete-'));
+  const entry = join(directory, 'delete-plugin.mjs');
+  try {
+    const plugin = new URL('./delete-plugin.js', import.meta.url).href;
+    const settings = JSON.stringify({ endpoint, credential });
+    await writeFile(entry, `import plugin from ${JSON.stringify(plugin)};\nexport default context => plugin(context, ${settings});\n`,
+      { encoding: 'utf8', mode: 0o600, flag: 'wx' });
+    return { directory, url: pathToFileURL(entry).href };
+  } catch (error) {
+    await Promise.allSettled([rm(directory, { recursive: true, force: true })]);
+    throw error;
+  }
 }
 
 function record(value: unknown): Record<string, unknown> {
@@ -70,6 +87,7 @@ export function createOpenCodeDeleteHook() {
   const stopped = new AbortController();
   let active: NativeDeleteTurn | undefined;
   let ready = false;
+  let staging: ReturnType<typeof stageDeletePlugin> | undefined;
   const server = createServer((request, response) => {
     if (request.method !== 'POST' || !authorized(request, credential)) return emptyResponse(response, 403);
     if (request.url === '/ready') {
@@ -84,8 +102,12 @@ export function createOpenCodeDeleteHook() {
       stopped.signal.throwIfAborted();
       server.listen(0, '127.0.0.1');
       await once(server, 'listening', { signal: stopped.signal });
+      stopped.signal.throwIfAborted();
       const { port } = server.address() as AddressInfo;
-      return configuredEnvironment(env, `http://127.0.0.1:${port}`, token);
+      staging = stageDeletePlugin(`http://127.0.0.1:${port}`, token);
+      const { url } = await staging;
+      stopped.signal.throwIfAborted();
+      return configuredEnvironment(env, url);
     },
     begin({ input, staged }: Pick<LiveBinding, 'input' | 'staged'>) {
       active?.end();
@@ -100,10 +122,12 @@ export function createOpenCodeDeleteHook() {
       stopped.abort();
       active?.end();
       active = undefined;
-      await new Promise<void>(resolve => {
+      const closed = new Promise<void>(resolve => {
         server.close(() => resolve());
         server.closeAllConnections();
       });
+      // Wait for staging even if the owner stopped mid-launch. The listener closes independently.
+      await Promise.allSettled([closed, staging?.then(({ directory }) => rm(directory, { recursive: true, force: true }))]);
     },
   };
 }
