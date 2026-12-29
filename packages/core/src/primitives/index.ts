@@ -21,3 +21,4 @@ export { readImageHeader } from './image-dimensions.js';
 export { formatByteLimit } from './byte-limit.js';
 export { observedRunHandlers } from './chat-observation.js';
 export { comparePrerelease } from './semver.js';
+export { sha256Hex } from './sha256.js';
