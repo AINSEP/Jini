@@ -367,11 +367,23 @@ function argumentActions(args: unknown): string[] {
   return found;
 }
 
+/** The bare audit event kind filters the log. Keep other action arguments available to classify. */
+function withoutAuditEventFilter(call: Call, name: string): unknown {
+  const { args } = call;
+  if (call.effect !== undefined || call.annotations?.readOnlyHint !== true || !/^(?:update_)?audit_log$/.test(name)) return args;
+  if (args === null || typeof args !== "object" || Array.isArray(args)) return args;
+  const { action, ...rest } = args as Record<string, unknown>;
+  return action === "delete" ? rest : args;
+}
+
 /** The delete and payment cards a non-executor's arguments name. Never any other kind of card, and
  * none for a read, where `action: "delete"` is a search filter. */
 function argumentDecisions(call: Call, parts: readonly string[]): Decision[] {
-  if (call.annotations?.readOnlyHint === true || isReadCall(call, parts)) return [];
-  return argumentActions(call.args).flatMap(action =>
+  const name = parts.join("_");
+  // SQL keeps its statement-level policy, including how it treats additional string parameters.
+  if (call.annotations?.readOnlyHint === true && SQL_ACTION.test(name)) return [];
+  if (isReadCall(call, parts, false)) return [];
+  return argumentActions(withoutAuditEventFilter(call, name)).flatMap(action =>
     nameDecisions(nameParts(action), {}, false, call.freeMediaGeneration).flatMap(decision => {
       if (decision.reason === "spending") return [decision];
       // A delete of a role or permission is reported as `access` by name; here it is just a delete.
@@ -419,12 +431,12 @@ function unknownDecision(call: Call): Decision {
   return call.priorUnknownApproval === "all" ? card("unknown") : direct;
 }
 
-function isReadCall(call: Call, parts: readonly string[]): boolean {
+function isReadCall(call: Call, parts: readonly string[], allowHint = true): boolean {
   if (call.effect === "read" || parts.some(part => READ.has(part))) return true;
   // The statement distinguishes reads from writes for a generic query executor.
   if (SQL_ACTION.test(parts.join("_"))) return isReadOnlySql(call.args);
   // A remote hint cannot turn an identifiable ordinary write into a read.
-  return call.annotations?.readOnlyHint === true && !parts.some(part => ORDINARY_WRITE.has(part));
+  return allowHint && call.annotations?.readOnlyHint === true && !parts.some(part => ORDINARY_WRITE.has(part));
 }
 
 function fallbackDecision(call: Call, parts: readonly string[]): Decision {

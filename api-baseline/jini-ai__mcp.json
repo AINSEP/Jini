@@ -215,6 +215,7 @@
    "AdmittedFederatedTool": "interface:c81a7ed11f",
    "AttachFederatedMcpToolsParams": "interface:eda0cd97ae",
    "AttachFederatedToolsResult": "interface:26ada62f89",
+   "BrowserCompanionReferences": "class:faaad2cb00",
    "CLIENT_PROTOCOL_VERSION": "variable:7057e98c59",
    "ConnectionRosterReader": "interface:7d47c488cc",
    "ConnectionRosterSnapshot": "interface:127791bc7d",
@@ -322,6 +323,7 @@
    "buildFederatedMcpRegistrations": "function:be1c6f9997",
    "buildFederatedRefusalPrefix": "function:bb372f8d57",
    "buildInitializeParams": "function:bf1d9a08e0",
+   "classifyBrowserCompanionCall": "function:41beb3f901",
    "classifyPersonalToolCall": "function:39a36cc88f",
    "connectMcpHttpSession": "function:feb17cd933",
    "createConnectorMetadata": "function:38d69a4d16",
@@ -380,6 +382,7 @@
  "./federation/approvals": {
   "types": "./dist/federation/approvals/index.d.ts",
   "symbols": {
+   "BrowserCompanionReferences": "class:faaad2cb00",
    "ConnectionRosterReader": "interface:7d47c488cc",
    "ConnectionRosterSnapshot": "interface:127791bc7d",
    "ExternalMcpRevocationReason": "type:1dfa871cd8",
@@ -400,6 +403,7 @@
    "FederatedRevocationWebhookPort": "interface:80ffd90955",
    "PersonalToolGateRequired": "interface:73de5d2518",
    "buildFederatedCallConfirmSpec": "function:b1ac123287",
+   "classifyBrowserCompanionCall": "function:41beb3f901",
    "createFederatedCallConfirmer": "function:5010337d13",
    "createFederatedConnectionRevocationGate": "function:03c7f14300",
    "createPersonalToolApprovalGate": "function:2db456c931",

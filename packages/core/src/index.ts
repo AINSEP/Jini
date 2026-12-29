@@ -24,7 +24,7 @@ export { ApprovalChangedError, type ApprovalPrecondition, type ApprovalPrecondit
 export {
   askPersonalToolApproval, PERSONAL_TOOL_APPROVAL_TIMEOUT_MS,
   type PersonalToolAnnotations, type PersonalToolApprovalPort, type PersonalToolApprovalSupport, type PersonalToolBinding,
-  type PersonalToolCall, type PersonalToolContext, type PersonalToolDecision,
+  type PersonalToolCall, type PersonalToolContext, type PersonalToolDecision, type PersonalToolResult,
 } from './personal-tool-approval.js';
 export { commandInputIssue, commandInputRecovery, commandIssueSummary, commandRecoveryText, commandValueAt, describeCommandInput, readCommandInputRecovery,
   type CommandInputIssue, type CommandInputRecovery } from './tool-command-contract.js';

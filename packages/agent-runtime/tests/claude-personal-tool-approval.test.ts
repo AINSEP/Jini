@@ -154,6 +154,21 @@ function browserResult(feed: (frame: object) => void, id: string, ...content: ob
   feed({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content }] } });
 }
 
+test('forwards personal results with the connection used for subsequent approvals', async () => {
+  const approve = vi.fn<PersonalToolApprovalPort['approve']>(async () => ({ approved: true }));
+  const observeResult = vi.fn<NonNullable<PersonalToolApprovalPort['observeResult']>>();
+  const { hook, feed } = await openTurn({ approval: { approve, observeResult } });
+  const find = { tabId: 1, query: 'Next' };
+  const content = { type: 'text', text: '{"tabId":1,"matches":[{"ref":"element:1","label":"Next"}]}' };
+  await hook('mcp__ainsep-browser__browser_find', find);
+  browserResult(feed, 'use-1', content);
+  await hook('mcp__ainsep-browser__browser_click', { tabId: 1, ref: 'element:1' }, { toolUseId: 'use-2' });
+  expect(observeResult).toHaveBeenCalledWith(expect.objectContaining({
+    connection: approve.mock.calls[1]![0].connection, serverName: 'ainsep-browser', toolName: 'browser_find', input: find,
+  }), { content: [content], isError: false });
+  expect(approve.mock.calls[0]![0].connection).toBe(approve.mock.calls[1]![0].connection);
+});
+
 test('delegated browser calls ask independently about action summaries and observed targets', async () => {
   const preapproved = vi.fn(() => true);
   const ask = vi.fn<PersonalToolApprovalPort['approve']>(async () => ({ approved: true }));

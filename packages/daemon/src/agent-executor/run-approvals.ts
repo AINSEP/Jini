@@ -11,6 +11,7 @@ const UNATTENDED_DELETE: DeleteApprovalPort = {
 
 function unattendedPersonalPort(port?: PersonalToolApprovalPort): PersonalToolApprovalPort {
   return {
+    ...(port?.observeResult ? { observeResult: port.observeResult.bind(port) } : {}),
     async approve(call) {
       // A custom host can supply the classification separately from its interactive card.
       if (port?.approveUnattended) return port.approveUnattended(call);
