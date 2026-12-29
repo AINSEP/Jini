@@ -13,8 +13,9 @@ import type { ToolResultEvent, ToolUseEvent } from './events.js';
 import type { ToolResultMediaBlock } from "@jini-ai/core/contracts/site/chat-core";
 
 
-/** The four-state tool-call lifecycle agreed across AG-UI / CopilotKit / LangGraph render props. */
-export type ToolStatus = 'inProgress' | 'executing' | 'complete' | 'error';
+/** The tool-call lifecycle used by renderers, based on the AG-UI / CopilotKit / LangGraph
+ * render props with an unknown state for unconfirmed calls. */
+export type ToolStatus = 'inProgress' | 'executing' | 'complete' | 'error' | 'unknown';
 
 /** The render-prop payload a tool-call UI needs, independent of any framework. */
 export interface ToolRenderProps {
@@ -34,9 +35,8 @@ export interface ToolRenderProps {
  * - `error`     — the tool returned with `isError`.
  * - `complete`  — the tool returned cleanly.
  * - `executing` — no result yet and the run is still streaming.
- * - `complete`  — no result yet but the run finished successfully (some
- *   stored assistant turns are missing a trailing `tool_result` even though
- *   the run succeeded).
+ * - `unknown`   — some stored assistant turns are missing a trailing `tool_result` even though
+ *   the run succeeded. The run outcome does not confirm the individual call.
  * - `error`     — no result after a run that finished unsuccessfully.
  *
  * @param result - The matching `tool_result` event, if one has arrived.
@@ -48,7 +48,7 @@ export function deriveToolStatus({ result, runStreaming }: { result: ToolResultE
 ): ToolStatus {
   if (result) return result.isError ? 'error' : 'complete';
   if (runStreaming) return 'executing';
-  return runSucceeded ? 'complete' : 'error';
+  return runSucceeded ? 'unknown' : 'error';
 }
 
 /**
