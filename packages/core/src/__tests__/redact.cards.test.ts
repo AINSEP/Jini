@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { redactSecrets, redactValue } from '../redact.js';
+import {
+  redactCardNumbers, redactCreditCardsWithCounts, redactSecrets, redactStandaloneCardNumbers, redactValue,
+} from '../redact.js';
 import { redactSecretsInTurns, redactValueInTurns } from '../redaction-turns.js';
 
 const options = { redactPii: false, redactCards: true };
@@ -37,6 +39,47 @@ describe('payment-card redaction', () => {
       ...options, windowChars: 32, marginChars: 8, turn: async () => {},
     })).toBe(JSON.stringify(expected, null, 2));
   });
+
+  it('keeps the public card-only helpers on their Luhn-only rule', () => {
+    const input = `a-${visa} ref 9111111111111110`;
+    const redacted = `a-${mask} ref ${mask}`;
+    expect(redactCardNumbers({ input })).toBe(redacted);
+    expect(redactCreditCardsWithCounts({ input })).toEqual({ redacted, counts: { credit_card: 2 } });
+    expect(redactStandaloneCardNumbers({ input })).toBe(input);
+  });
+
+  it('masks a card followed by a space and its expiry or security code', () => {
+    const cases: [string, string][] = [
+      ['4111 1111 1111 1111 12/27', `${mask} 12/27`],
+      ['4111-1111-1111-1111 01/2027.', `${mask} 01/2027.`],
+      [`${visa} 123`, `${mask} 123`],
+      ['378282246310005 1234, then', `${mask} 1234, then`],
+      [`${visa} 12/27 123`, `${mask} 12/27 123`],
+      [`${visa} 123 12/27`, `${mask} 123 12/27`],
+      ['4111111111111111110 12/27', `${mask} 12/27`],
+      [`${visa} 123 and 5555555555554444 12/27`, `${mask} 123 and ${mask} 12/27`],
+    ];
+    for (const [input, expected] of cases) {
+      expect(redactStandaloneCardNumbers({ input })).toBe(expected);
+      expect(redactSecrets({ input }, options)).toBe(expected);
+    }
+  });
+
+  it('keeps ids and ordinary digit runs that only resemble a card with its details', () => {
+    const ordinary = ['4111111111111112 12/27', '9111111111111110 123', `a-${visa} 123`, `id_${visa} 12/27`,
+      `${visa} 12345`, `${visa} 123 456`, `${visa} 123-e`, `${visa} 13/27`, `${visa} 12/277`].join(', ');
+    expect(redactStandaloneCardNumbers({ input: ordinary })).toBe(ordinary);
+    expect(redactSecrets({ input: ordinary }, options)).toBe(ordinary);
+  });
+
+  it('masks a card in a very long JSON string without overflowing', () => {
+    const input = JSON.stringify({ blob: 'a'.repeat(13_000_000), note: `card ${visa}` });
+    for (const output of [redactStandaloneCardNumbers({ input }), redactSecrets({ input }, options)]) {
+      expect(output.length).toBe(input.length - visa.length + mask.length);
+      const tail = `","note":"card ${mask}"}`;
+      expect(output.slice(-tail.length)).toBe(tail);
+    }
+  }, 30_000);
 
   it('keeps exact-only literal', () => {
     const input = `${visa} example-secret`;

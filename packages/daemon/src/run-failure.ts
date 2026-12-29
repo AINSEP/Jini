@@ -1,6 +1,6 @@
 import { constants } from 'node:os';
 import { isNonArrayRecord as isRecord } from '@jini-ai/core/records';
-import { failureReason, fromChildExit, fromThrown, redactCardNumbers, redactSecrets, redactValue, type FailureRecord } from '@jini-ai/core/redaction';
+import { failureReason, fromChildExit, fromThrown, redactSecrets, redactStandaloneCardNumbers, redactValue, type FailureRecord } from '@jini-ai/core/redaction';
 import type { RunEndPayload, RunErrorPayload, RunProcessExitCause } from '@jini-ai/protocol';
 import type { RunRecord } from './run-lifecycle-registry.js';
 import type { FinishRunInput } from './run-lifecycle.js';
@@ -124,7 +124,7 @@ export function heldStderrPiece(record: RunRecord): StderrPiece | undefined {
 /** The caller's own `reason` for `finish()`, masked like the rest; left out when the secrets cannot be read. */
 export function reasonEvidence(record: RunRecord, reason: string | undefined): { reason?: string } {
   if (reason === undefined) return {};
-  if (record.readSecrets === undefined) return { reason: redactCardNumbers({ input: reason }) };
+  if (record.readSecrets === undefined) return { reason: redactStandaloneCardNumbers({ input: reason }) };
   const secrets = record.readSecrets();
   return secrets === undefined ? {} : { reason: safeStderr(reason, secrets) };
 }

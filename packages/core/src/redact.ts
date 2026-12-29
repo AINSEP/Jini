@@ -35,7 +35,7 @@
 import type { JsonValue } from './primitives/json.js';
 import { CATEGORY, looksLikeKeySecret, type SecretRedactionOptions } from './redaction-patterns.js';
 import { isOrdinaryValue, isPlainTokenName, secretFieldLabel } from './redaction-label-names.js';
-import { collectSpans, firstPiiCategory } from './redaction-collectors.js';
+import { collectCardSpans, collectSpans, firstPiiCategory } from './redaction-collectors.js';
 import { collectStrictCardSpans, isCardField, isCardNumber, isIdField } from './redaction-cards.js';
 import { maskedSpanText, mergeSpans } from './redaction-spans.js';
 import { EXACT_SECRET_MARKER } from './redaction-exact-secrets.js';
@@ -57,7 +57,7 @@ export function redactSecrets({ input }: { input: string }, options: SecretRedac
   return redactSecretsWithCounts({ input }, options).redacted;
 }
 
-/** Masks only standalone, network- and Luhn-checked card numbers, leaving every other secret and PII shape as written. */
+/** Masks only Luhn-valid card numbers, leaving every other secret and PII shape as written. */
 export function redactCardNumbers({ input }: { input: string }): string {
   return redactCreditCardsWithCounts({ input }).redacted;
 }
@@ -66,17 +66,29 @@ export function redactCardNumbers({ input }: { input: string }): string {
 export function redactCreditCardsWithCounts({ input }: { input: string }, _options = {}): {
   redacted: string; counts: Record<string, number>;
 } {
-  const spans = collectStrictCardSpans(input);
+  const spans = collectCardSpans({ text: input });
   let redacted = '';
   let cursor = 0;
-  for (const span of spans) {
-    redacted += input.slice(cursor, span.start) + maskedSpanText(span);
-    cursor = span.end;
+  for (const { start, end, category } of spans) {
+    redacted += `${input.slice(cursor, start)}[REDACTED:${category}]`;
+    cursor = end;
   }
   return {
     redacted: redacted + input.slice(cursor),
     counts: spans.length === 0 ? {} : { credit_card: spans.length },
   };
+}
+
+/** The strict form for recorded results: masks only standalone numbers that pass both the card network
+ * and Luhn checks, so ids and other long digit runs stay readable. */
+export function redactStandaloneCardNumbers({ input }: { input: string }): string {
+  let redacted = '';
+  let cursor = 0;
+  for (const span of collectStrictCardSpans(input)) {
+    redacted += input.slice(cursor, span.start) + maskedSpanText(span);
+    cursor = span.end;
+  }
+  return redacted + input.slice(cursor);
 }
 
 /** Scrub keys and strings in the value's JSON form, including the output of toJSON. */

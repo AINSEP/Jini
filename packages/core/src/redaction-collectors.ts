@@ -377,6 +377,13 @@ function collectCardNumberMatches({ pass }: { pass: SpanPass }): void {
   });
 }
 
+/** Card-number spans alone, for a caller that must leave everything else readable. */
+export function collectCardSpans({ text }: { text: string }): Span[] {
+  const spans: Span[] = [];
+  collectCardNumberMatches({ pass: { text, add: (start, end, category) => { spans.push({ start, end, category }); } } });
+  return spans;
+}
+
 /** Find PII in a numeric leaf without applying credential or caller-supplied rules. */
 export function firstPiiCategory(text: string, legacyCards: boolean): string | undefined {
   let category: string | undefined;

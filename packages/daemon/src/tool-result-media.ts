@@ -1,6 +1,6 @@
 import type { ToolResultMediaBlock } from "@jini-ai/core/contracts/site/chat-core";
 import { isNonArrayRecord } from "@jini-ai/core/records";
-import { batchOutcomeFor, redactCardNumbers, redactValueInTurns } from '@jini-ai/core';
+import { batchOutcomeFor, redactStandaloneCardNumbers, redactValueInTurns } from '@jini-ai/core';
 import type { ToolInputFailureStage } from '@jini-ai/protocol';
 import type { ToolExecutionResult } from "./tool-executor-types.js";
 import { APPROVAL_TIMEOUT_MESSAGE } from './tool-executor-approval.js';
@@ -157,9 +157,9 @@ export async function projectToolResultEvent({ result }: { result: ToolExecution
   const isError = isFailedResult({ result });
   const content = resultContent({ result: { ...result, output: await redactToolOutput({ output: remainder }) } });
   return {
-    content: result.status === 'completed' ? content : redactCardNumbers({ input: content }),
+    content: result.status === 'completed' ? content : redactStandaloneCardNumbers({ input: content }),
     ...(isError ? { isError: true } : {}),
-    ...(result.status !== 'completed' && result.error ? { errorMessage: redactCardNumbers({ input: result.error }) } : {}),
+    ...(result.status !== 'completed' && result.error ? { errorMessage: redactStandaloneCardNumbers({ input: result.error }) } : {}),
     ...(isError && result.failureStage ? { failureStage: result.failureStage } : {}),
     ...(media.length > 0 ? { media } : {}),
   };

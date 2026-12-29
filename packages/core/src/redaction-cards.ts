@@ -46,19 +46,39 @@ export function isIdField(key: string): boolean {
 
 // Take only a whole numeric run. Hyphens and dots can join identifiers, while a period
 // at the end of a sentence can follow a card.
-const STANDALONE_CARD = /(?<![\p{L}\p{N}_@+-]|[\p{L}\p{N}_]\.|\d )\d(?:[ -]?\d){12,18}(?![\p{L}\p{N}_@+-]|\.[\p{L}\p{N}_]| \d)/gu;
+const CARD_RUN = String.raw`(?<![\p{L}\p{N}_@+-]|[\p{L}\p{N}_]\.|\d )\d(?:[ -]?\d){12,18}`;
+const STANDALONE_CARD = new RegExp(String.raw`${CARD_RUN}(?![\p{L}\p{N}_@+-]|\.[\p{L}\p{N}_]| \d)`, 'gu');
+
+// A card is often followed by one space and its expiry (MM/YY or MM/YYYY) or security code.
+// A code followed by further digit groups is an ordinary digit run, unless an expiry comes next.
+const EXPIRY = String.raw`(?:0[1-9]|1[0-2])\/(?:20)?\d{2}(?![\p{L}\p{N}_\/])`;
+const SECURITY_CODE = String.raw`\d{3,4}(?:(?= ${EXPIRY})|(?![\p{L}\p{N}_@+\/-]|\.[\p{L}\p{N}_]| \d))`;
+// Both the longest and the shortest reading are tried: a 19-digit card before an expiry needs the
+// longest, and a 16-digit card before a code and an expiry needs the shortest.
+const CARDS_BEFORE_DETAIL = ['', '?'].map(
+  lazy => new RegExp(String.raw`${CARD_RUN}${lazy}(?= (?:${EXPIRY}|${SECURITY_CODE}))`, 'gu'),
+);
 
 function appendTextSpans(spans: Span[], text: string, offset: number): void {
-  for (const match of text.matchAll(STANDALONE_CARD)) {
-    if (isCardNumber(match[0].replace(/[ -]/g, ''))) {
-      spans.push({ start: offset + match.index, end: offset + match.index + match[0].length, category: CATEGORY.creditCard });
+  // Readings of one card share its start, so the first that passes wins, the whole run before the rest.
+  const ends = new Map<number, number>();
+  for (const pattern of [STANDALONE_CARD, ...CARDS_BEFORE_DETAIL]) {
+    for (const match of text.matchAll(pattern)) {
+      if (!ends.has(match.index) && isCardNumber(match[0].replace(/[ -]/g, ''))) ends.set(match.index, match.index + match[0].length);
     }
+  }
+  for (const [start, end] of [...ends].sort(([a], [b]) => a - b)) {
+    spans.push({ start: offset + start, end: offset + end, category: CATEGORY.creditCard });
   }
 }
 
 // Keep offsets and the original spelling when a tool provides serialized JSON rather
 // than an object. In particular, do not round unrelated numeric values by reserializing.
 const JSON_CARD_TOKEN = /"((?:[^"\\]|\\[\s\S])*)"(\s*:)?|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|[[\]{}]/g;
+
+// The token pattern above overflows the regex stack on strings of about 12 million characters,
+// so longer text gets the plain text scan.
+const MAX_JSON_TEXT = 4_000_000;
 
 function isJsonContainer(text: string): boolean {
   if (!/^\s*[[{]/.test(text)) return false;
@@ -107,14 +127,20 @@ function collectJsonCardSpans(text: string): Span[] {
   return spans;
 }
 
-export function collectStrictCardSpans(text: string): Span[] {
+/** Spans for text that is JSON, plain or escaped; undefined for any other text. */
+function jsonTextSpans(text: string): Span[] | undefined {
   if (isJsonContainer(text)) return collectJsonCardSpans(text);
-  if (JSON_ESCAPED_RE.test(text)) {
-    const { decoded, originalIndex } = unescapeJsonText({ text });
-    if (isJsonContainer(decoded)) return collectJsonCardSpans(decoded).map(span => ({
-      ...span, start: originalIndex(span.start), end: originalIndex(span.end), quote: span.quote ? '\\"' : undefined,
-    }));
-  }
+  if (!JSON_ESCAPED_RE.test(text)) return undefined;
+  const { decoded, originalIndex } = unescapeJsonText({ text });
+  if (!isJsonContainer(decoded)) return undefined;
+  return collectJsonCardSpans(decoded).map(span => ({
+    ...span, start: originalIndex(span.start), end: originalIndex(span.end), quote: span.quote ? '\\"' : undefined,
+  }));
+}
+
+export function collectStrictCardSpans(text: string): Span[] {
+  const json = text.length <= MAX_JSON_TEXT ? jsonTextSpans(text) : undefined;
+  if (json) return json;
   const spans: Span[] = [];
   appendTextSpans(spans, text, 0);
   return spans;

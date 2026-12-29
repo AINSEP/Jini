@@ -1,5 +1,5 @@
 import { runErrorPayload, safeStderrChunk, heldStderrPiece } from './run-failure.js';
-import { keepTextEnd, redactCardNumbers, redactSecrets } from '@jini-ai/core/redaction';
+import { keepTextEnd, redactSecrets, redactStandaloneCardNumbers } from '@jini-ai/core/redaction';
 import { RUN_PROTOCOL_VERSION, isTerminalRunState } from '@jini-ai/protocol';
 import type { RunAgentPayload, RunProtocolEvent } from '@jini-ai/protocol';
 import type { EventLog, EventLogEntry } from './event-log.js';
@@ -125,8 +125,8 @@ function recordedAgentPayload(record: RunRecord, data: RunAgentPayload): RunAgen
   const result = safeChildThreads(record, data);
   return {
     ...result,
-    content: redactCardNumbers({ input: result.content }),
-    ...(result.errorMessage === undefined ? {} : { errorMessage: redactCardNumbers({ input: result.errorMessage }) }),
+    content: redactStandaloneCardNumbers({ input: result.content }),
+    ...(result.errorMessage === undefined ? {} : { errorMessage: redactStandaloneCardNumbers({ input: result.errorMessage }) }),
   };
 }
 
