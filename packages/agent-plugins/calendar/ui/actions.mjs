@@ -134,6 +134,25 @@ function applySelection(state, selection) {
 
 const isDate = (date) => /^\d{4}-\d{2}-\d{2}$/.test(date) && !Number.isNaN(Date.parse(date));
 
+/** @param {Pick<import('../lib/types.js').CalendarPageController, 'setView' | 'goTo' | 'previous' | 'next' | 'today' | 'select' | 'setSourceVisible'>} controls
+ * @param {import('../lib/types.js').CalendarPageCommand} command */
+export function runPageCommand(controls, command) {
+  switch (command.action) {
+    case 'set_view': return controls.setView(command.view);
+    case 'go_to_date': return controls.goTo(command.date);
+    case 'previous': return controls.previous();
+    case 'next': return controls.next();
+    case 'today': return controls.today();
+    case 'select_event': {
+      const { eventId, originalStart } = command;
+      return controls.select({ eventId, originalStart });
+    }
+    case 'select_host_item': return controls.select({ hostId: command.hostId });
+    case 'set_source_visible': return controls.setSourceVisible(command.sourceId, command.visible);
+    default: return false;
+  }
+}
+
 // What a host or an assistant can ask of the page. Each resolves to true once the result is drawn, or
 // to false if the page could not take the request.
 export function controller({ state, draw, refresh, saving, removed }) {

@@ -1,5 +1,5 @@
 import {
-  bindActions, controller, decorate, editTarget, isForm, pageState, views,
+  bindActions, controller, decorate, editTarget, isForm, pageState, runPageCommand, views,
 } from './actions.mjs';
 import { calendarText, refusal } from './copy.mjs';
 import { bindDrag } from './drag.mjs';
@@ -148,13 +148,21 @@ export function mountCalendar(
   keepTime({ document: root.ownerDocument, signal: listeners.signal, tick });
   watchSize({ root, signal: listeners.signal, resized });
   const controls = controller(context);
-  const ready = transport.refresh(true);
+  const firstDraw = transport.refresh(true);
+  // The starting selection can only be made once its event is loaded.
+  const ready = selection ? firstDraw.then(() => controls.select(selection)) : firstDraw;
   return {
     ...controls,
-    // The starting selection can only be made once its event is loaded.
-    ready: selection ? ready.then(() => controls.select(selection)) : ready,
+    ready,
     refresh: async () => (await transport.refresh(true)) ?? false,
     destroy: transport.destroy,
+    /** @type {import('../lib/types.js').CalendarPageCommandPort} */
+    async executePageCommand({ command, signal }) {
+      signal?.throwIfAborted();
+      await ready;
+      signal?.throwIfAborted();
+      return runPageCommand(controls, command);
+    },
   };
 }
 

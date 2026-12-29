@@ -65,6 +65,15 @@ publishes no changes: refresh an open page afterwards.
    change to a mounted page with `setSourceVisible`. Unset sources are visible.
    Hosts with no preference store return `SOURCE_PREFERENCES_UNAVAILABLE` from
    these two tools.
+   To let the assistant drive an open calendar, also supply `controlPage` in
+   that context. It receives `{command, signal}` from
+   `calendar_control_page`. Route it through the host's authorized bridge to
+   the intended calendar's `executePageCommand({command, signal})` and return
+   its result. A host with the page in the same context can pass
+   `controlPage: calendar.executePageCommand` directly. The command resolves
+   true after drawing and false if the page is closed, the item is missing
+   from the displayed range or the draw is superseded. Use the existing
+   `onChange` callback to save display changes.
 2. Import `calendarSourceContribution` from `lib/event-source.mjs` and pass
    `{defineProviderContribution,store,onOmitted}` with the lifecycle owner and
    an optional safe diagnostic callback. Load that definition through the

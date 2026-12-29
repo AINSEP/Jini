@@ -773,6 +773,44 @@
       }
     },
     {
+      "name": "calendar_control_page",
+      "description": "Navigate, select an item or show or hide a source on an open calendar page.\nUse when: The user asks to change the calendar they are looking at. For event data, use the calendar event tools.\nArguments: set_view takes view, go_to_date takes a YYYY-MM-DD date, previous/next/today take no other fields, select_event takes eventId and optional originalStart for a recurring date, select_host_item takes hostId, and set_source_visible takes sourceId and visible. To select an item outside the shown range, go to its date first.\nReturns: drawn: true once the page draws the change.\nSide effects: Changes the open calendar display.\nFails when: The host has no page bridge (CALENDAR_PAGE_UNAVAILABLE) or the requested result was not drawn (PAGE_COMMAND_NOT_DRAWN).",
+      "effect": "write",
+      "module": "tools/control-page.mjs",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "action": { "type": "string", "enum": ["set_view", "go_to_date", "previous", "next", "today", "select_event", "select_host_item", "set_source_visible"] },
+          "view": { "type": "string", "enum": ["day", "week", "month", "list"] },
+          "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+          "eventId": { "type": "string", "minLength": 1 },
+          "originalStart": { "type": "string", "minLength": 1 },
+          "hostId": { "type": "string", "minLength": 1 },
+          "sourceId": { "type": "string", "minLength": 1 },
+          "visible": { "type": "boolean" }
+        },
+        "required": ["action"],
+        "additionalProperties": false,
+        "oneOf": [
+          { "properties": { "action": { "const": "set_view" } }, "required": ["view"], "propertyNames": { "enum": ["action", "view"] } },
+          { "properties": { "action": { "const": "go_to_date" } }, "required": ["date"], "propertyNames": { "enum": ["action", "date"] } },
+          { "properties": { "action": { "enum": ["previous", "next", "today"] } }, "propertyNames": { "const": "action" } },
+          { "properties": { "action": { "const": "select_event" } }, "required": ["eventId"], "propertyNames": { "enum": ["action", "eventId", "originalStart"] } },
+          { "properties": { "action": { "const": "select_host_item" } }, "required": ["hostId"], "propertyNames": { "enum": ["action", "hostId"] } },
+          { "properties": { "action": { "const": "set_source_visible" } }, "required": ["sourceId", "visible"], "propertyNames": { "enum": ["action", "sourceId", "visible"] } }
+        ],
+        "examples": [{ "action": "set_view", "view": "week" }]
+      },
+      "purpose": "Control the open calendar page and wait for the display to update.",
+      "metadata": {
+        "title": "Control calendar page",
+        "search": {
+          "keywords": "calendar page navigate next previous today date view select event show hide source",
+          "queries": ["Switch the calendar to week view.", "Take my calendar to next month.", "Select the planning event on the calendar."]
+        }
+      }
+    },
+    {
       "name": "calendar_get_source_visibility",
       "description": "Read calendar source display preferences.\nUse when: You need to know which calendar sources are visible or find the ID to show or hide.\nDon't use when: You need details of events. Use List calendar events.\nArguments: None.\nReturns: Source IDs, names, optional colours and visibility, including the workspace calendar.\nSide effects: Reads saved display preferences.\nFails when: The workspace host does not supply calendar display preferences (SOURCE_PREFERENCES_UNAVAILABLE).",
       "effect": "read",
