@@ -9,6 +9,7 @@ import type { FederatedCallConfirmationOutcome, FederatedCallConfirmationRequest
 import type { PersonalToolRisk } from "../personal-tool-risk.js";
 import { writeShapedInputNames } from "../trust.js";
 import { classifyBrowserCompanionCall, isBrowserCompanionTool } from "./browser-companion-evidence.js";
+import { BrowserCompanionReferences } from "./browser-companion-refs.js";
 import { createFederatedCallConfirmer } from "./call-confirmation.js";
 import type { FederatedCallConfirmerOptions, FederatedCallConfirmerRequired, FederatedConfirmationContext } from "./ports.js";
 
@@ -50,19 +51,18 @@ function requiresFreshApproval(browser: boolean, risk: ReturnType<typeof classif
   return browser || risk.spends || risk.unreadable || risk.reason === "unknown";
 }
 
-function approvalRisk(call: PersonalToolCall, settings?: ApprovalCardsSettings) {
+function approvalRisk(call: PersonalToolCall, references?: BrowserCompanionReferences, settings?: ApprovalCardsSettings) {
   const { toolName, input: args, annotations, browserAction: evidence } = call;
   const companion = isBrowserCompanionTool(call.serverName, toolName);
   const browser = companion || call.browserOrigin !== undefined || evidence !== undefined;
   const risk = companion
-    ? classifyBrowserCompanionCall({ toolName, args, settings, actionHints: evidence?.actionHints })
+    ? classifyBrowserCompanionCall({ toolName, args, references, settings, actionHints: evidence?.actionHints })
     : classifyToolCallApproval({
-    toolName, args, annotations,
-    settings,
-    effect: evidence?.readOnly ? "read" : undefined,
-    browser: browser ? { actionHints: evidence?.actionHints } : undefined,
-    priorUnknownApproval: browser ? undefined : "executor-depth",
-  });
+      toolName, args, annotations, settings,
+      effect: evidence?.readOnly ? "read" : undefined,
+      browser: browser ? { actionHints: evidence?.actionHints } : undefined,
+      priorUnknownApproval: browser ? undefined : "executor-depth",
+    });
   return { risk, fresh: requiresFreshApproval(browser, risk), missingBrowserEvidence: browser && !companion && evidence === undefined };
 }
 
@@ -77,9 +77,19 @@ export function createPersonalToolApprovalGate<Context extends FederatedConfirma
   const remembering = createFederatedCallConfirmer(required, options);
   const { approvals: _omitted, ...withoutMemory } = options;
   const everyTime = createFederatedCallConfirmer(required, withoutMemory);
+  const connections = new WeakMap<object, Map<string, BrowserCompanionReferences>>();
+  const referencesFor = ({ connection, serverName }: PersonalToolCall) =>
+    connection ? connections.get(connection)?.get(serverName) : undefined;
   return {
+    observeResult({ connection, serverName, toolName, input }, result) {
+      if (!connection || !isBrowserCompanionTool(serverName, toolName)) return;
+      const servers = connections.get(connection) ?? new Map<string, BrowserCompanionReferences>();
+      const references = servers.get(serverName) ?? new BrowserCompanionReferences();
+      connections.set(connection, servers.set(serverName, references));
+      references.observe(toolName, input, result);
+    },
     async approveUnattended(call) {
-      const { risk, missingBrowserEvidence } = approvalRisk(call);
+      const { risk, missingBrowserEvidence } = approvalRisk(call, referencesFor(call));
       // Without target evidence, a legacy browser adapter cannot classify the proposed action.
       if (missingBrowserEvidence || risk.confirmation !== "none") {
         return { approved: false, reason: "Nobody is watching this run. Use this tool from a chat where someone can approve the action." };
@@ -88,7 +98,7 @@ export function createPersonalToolApprovalGate<Context extends FederatedConfirma
     },
     async approve(call, context) {
       const settings = await required.readApprovalCards?.({ principalId: context.principalId });
-      const { risk, fresh } = approvalRisk(call, settings);
+      const { risk, fresh } = approvalRisk(call, referencesFor(call), settings);
       // A schedule's approval is only consulted when a card would otherwise show.
       if (risk.confirmation === "none" || (!fresh && context.preapproved?.())) return { approved: true };
       // Only the adapter knows which site and turn the person approved.

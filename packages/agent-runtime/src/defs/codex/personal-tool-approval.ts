@@ -180,11 +180,24 @@ type Turn = { conversationId: string; principalId: string; turnId: string };
 /** The approval requests of one live session. */
 export class CodexPersonalApprovals {
   private readonly asking = new Set<AbortController>();
+  private connection = {};
+
+  resetConnection() { this.connection = {}; }
 
   /** Withdraws the cards of a turn that has ended. */
   endTurn() {
     for (const turn of this.asking) turn.abort();
     this.asking.clear();
+  }
+
+  observe(method: unknown, params: Frame, binding: PersonalToolBinding | undefined) {
+    if (method !== 'item/completed' || !binding?.approval.observeResult) return;
+    const item = table(params.item);
+    if (item.type !== 'mcpToolCall' || typeof item.server !== 'string' || typeof item.tool !== 'string') return;
+    const { content, structuredContent, isError } = table(item.result);
+    binding.approval.observeResult({
+      connection: this.connection, serverName: item.server, toolName: item.tool, input: table(item.arguments),
+    }, { content, structuredContent, isError: isError === true || item.error != null });
   }
 
   /** True only for a yes that arrived while the turn was still open. */
@@ -195,7 +208,8 @@ export class CodexPersonalApprovals {
     this.asking.add(open);
     const toolId = `mcp__${call.serverName}__${call.toolName}`;
     const { preapproved } = binding;
-    const decision = await askPersonalToolApproval({ port: binding.approval, call, context: {
+    const scoped = binding.approval.observeResult ? { ...call, connection: this.connection } : call;
+    const decision = await askPersonalToolApproval({ port: binding.approval, call: scoped, context: {
       ...turn, signal: open.signal,
       ...(preapproved ? { preapproved: () => preapproved({ executionId: callId, toolId, input: call.input }) } : {}),
     } });

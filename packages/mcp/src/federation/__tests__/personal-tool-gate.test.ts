@@ -106,6 +106,21 @@ const writeHints = { readOnlyHint: false, destructiveHint: true } as const;
 const companionCall = (toolName: string, input: Record<string, unknown>): PersonalToolCall =>
   ({ ...call(toolName), serverName: "ainsep", annotations: writeHints, input });
 
+test("a personal browser connection uses the target names from its own results", async () => {
+  const { port, specs } = harness();
+  const connection = {};
+  const tabId = 1;
+  const ref = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa:1";
+  const find = { ...companionCall("browser_find", { tabId }), connection };
+  const click = { ...companionCall("browser_click", { tabId, ref }), connection };
+  port.observeResult?.(find, { structuredContent: { tabId, matches: [{ ref, label: "Delete item" }] } });
+  await port.approve({ ...click, connection: {} }, context());
+  await port.approve({ ...click, serverName: "ainsep-browser" }, context());
+  assert.equal(specs.length, 0);
+  await port.approve(click, context());
+  assert.deepEqual(specs.map(spec => spec.danger), [true]);
+});
+
 test("a mixed browser batch uses the effects of its steps", async () => {
   const { port, specs } = harness();
   const read = { name: "browser_snapshot", arguments: { tabId: 1 } };
