@@ -1,7 +1,8 @@
 /**
- * @file Errors in groups. An error stored with no facts is grouped by its code and operation. Groups
- * count every retained occurrence in the requested time range.
+ * @file Errors in groups. The saved facts identify a family, and each message and tool in that
+ * family gets its own group. Counts include every retained occurrence in the requested range.
  */
+import { createHash } from 'node:crypto';
 import type {
   ErrorGroupRow, ErrorGroupsQuery, ErrorLookup, ErrorLookupQuery, ErrorOccurrenceRow, ErrorOccurrencesQuery, ErrorOrigin,
   ObservabilityRows,
@@ -97,35 +98,54 @@ function legacyGroups(context: ReadContext, scope: Condition): [string, string][
   });
 }
 
+const TOOL_NAME = `CASE WHEN e.operation IN ('tool.call', 'tool.failure') AND json_valid(e.attributes)
+  THEN json_extract(e.attributes, '$."tool.id"') END`;
+
+/** A JSON tuple can distinguish null and empty values without a delimiter in the message. */
+function messageKey(context: ReadContext): string {
+  return `json_array(${errorMessageSql(context.query, 'e')}, ${TOOL_NAME})`;
+}
+
+function messageGroupId(family: string, key: string): string {
+  return `${family}-${createHash('sha256').update(key).digest('hex').slice(0, 32)}`;
+}
+
 function groupSummaries(context: ReadContext, where: Condition, limit: number): SqliteTraceRow[] {
   const version = context.hasLaunches ? '(SELECT app_version FROM launches l WHERE l.launch_id = e.launch_id)' : 'NULL';
   const known = context.tables.has('error_facts') ? 'f.group_id' : 'NULL';
   const legacy = JSON.stringify(Object.fromEntries(legacyGroups(context, where)));
   return context.query(`WITH legacy AS MATERIALIZED (SELECT key, value FROM json_each(?)),
     matches AS MATERIALIZED (
-      SELECT COALESCE(${known}, legacy.value) AS group_key, e.rowid AS id, e.occurred_at AS at, e.trace_id, ${version} AS version
+      SELECT COALESCE(${known}, legacy.value) AS group_key, ${messageKey(context)} AS message_key,
+        e.rowid AS id, e.occurred_at AS at, e.trace_id, ${version} AS version
       FROM errors e ${factSql(context).join}
       LEFT JOIN legacy ON ${known} IS NULL AND legacy.key = ${legacyKey(context)}
       WHERE ${where.sql}
     ), ranked AS (
-      SELECT *, row_number() OVER (PARTITION BY group_key ORDER BY at DESC, id DESC) AS rank,
-        count(*) OVER (PARTITION BY group_key) AS count, min(at) OVER (PARTITION BY group_key) AS first_at,
-        first_value(trace_id) OVER (PARTITION BY group_key ORDER BY trace_id IS NULL, at DESC, id DESC) AS last_trace
+      SELECT *, row_number() OVER (PARTITION BY group_key, message_key ORDER BY at DESC, id DESC) AS rank,
+        count(*) OVER (PARTITION BY group_key, message_key) AS count, min(at) OVER (PARTITION BY group_key, message_key) AS first_at,
+        first_value(trace_id) OVER (PARTITION BY group_key, message_key ORDER BY trace_id IS NULL, at DESC, id DESC) AS last_trace
       FROM matches
     ), recent AS MATERIALIZED (
       SELECT * FROM ranked WHERE rank = 1 ORDER BY at DESC, id DESC LIMIT ?
     ), versions AS (
-      SELECT matches.group_key, matches.version, count(*) AS count, max(matches.at) AS newest
-      FROM matches JOIN recent USING (group_key) GROUP BY matches.group_key, matches.version
+      SELECT matches.group_key, matches.message_key, matches.version, count(*) AS count, max(matches.at) AS newest
+      FROM matches JOIN recent USING (group_key, message_key) GROUP BY matches.group_key, matches.message_key, matches.version
     )
-    SELECT recent.at, recent.count, recent.first_at, recent.last_trace, CAST(recent.id AS TEXT) AS row_id, (SELECT json_group_array(json_object('appVersion', version, 'count', count)
-      ORDER BY newest DESC, version) FROM versions WHERE versions.group_key = recent.group_key) AS versions
+    SELECT recent.at, recent.count, recent.first_at, recent.last_trace, recent.message_key,
+      CAST(recent.id AS TEXT) AS row_id, (SELECT json_group_array(json_object('appVersion', version, 'count', count)
+      ORDER BY newest DESC, version) FROM versions WHERE versions.group_key = recent.group_key AND versions.message_key = recent.message_key) AS versions
     FROM recent ORDER BY at DESC, id DESC`, [legacy, ...where.params, limit]);
 }
 
 function summarizedRow(summary: SqliteTraceRow, newest: SqliteTraceRow): ErrorGroupRow {
+  const grouping = groupingOf(newest);
+  const key = String(summary.message_key);
+  const [message, tool] = JSON.parse(key) as [string | null, unknown];
   return {
-    ...groupingOf(newest), message: textOf(newest.message), count: Number(summary.count),
+    ...grouping, groupId: messageGroupId(grouping.groupId, key),
+    message: typeof tool === 'string' && message !== null ? `${tool}: ${message}` : message,
+    count: Number(summary.count),
     firstSeenAt: Number(summary.first_at), lastSeenAt: Number(summary.at), lastTraceId: textOf(summary.last_trace),
     versions: JSON.parse(String(summary.versions)) as ErrorGroupRow['versions'],
   };
@@ -184,11 +204,23 @@ export function readError(context: ReadContext, { errorId }: ErrorLookupQuery): 
   return { row: occurrence, outcome: 'found', ...steps };
 }
 
-function inGroup(context: ReadContext, scope: Condition, groupId: string): Condition {
+function inFamily(context: ReadContext, scope: Condition, groupId: string): Condition {
   const keys = legacyGroups(context, scope).filter(([, id]) => id === groupId).map(([key]) => key);
   const legacy = `${legacyKey(context)} IN (SELECT value FROM json_each(?))`;
   if (!context.tables.has('error_facts')) return { sql: legacy, params: [JSON.stringify(keys)] };
   return { sql: `f.group_id = ? OR (f.group_id IS NULL AND ${legacy})`, params: [groupId, JSON.stringify(keys)] };
+}
+
+function inGroup(context: ReadContext, scope: Condition, groupId: string): Condition {
+  const family = /^(.*)-[a-f0-9]{32}$/.exec(groupId)?.[1];
+  // A previously shared group ID still opens all its occurrences.
+  if (family === undefined) return inFamily(context, scope, groupId);
+  const familyScope = inFamily(context, scope, family);
+  const where = all([scope, familyScope]);
+  const key = messageKey(context);
+  const keys = context.query(`SELECT DISTINCT ${key} AS key FROM errors e ${factSql(context).join} WHERE ${where.sql}`, where.params)
+    .map(row => String(row.key)).filter(value => messageGroupId(family, value) === groupId);
+  return all([familyScope, { sql: `${key} IN (SELECT value FROM json_each(?))`, params: [JSON.stringify(keys)] }]);
 }
 
 export function readErrorOccurrences(context: ReadContext, query: ErrorOccurrencesQuery): ObservabilityRows<ErrorOccurrenceRow> {

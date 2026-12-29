@@ -91,7 +91,9 @@ function newErrors(baseline: VersionSnapshot, candidate: VersionSnapshot, minCou
   // An unseen group needs enough activity in both releases and more than one occurrence.
   if (Math.min(baseline.timingCount, candidate.timingCount) < minCount) return [];
   const known = new Set(baseline.errors.map(row => row.groupId));
-  return candidate.errors.filter(row => row.count >= 2 && !known.has(row.groupId));
+  // Older baselines named only the error family. They cannot tell which messages it recorded.
+  const wasKnown = (id: string) => known.has(id) || known.has(id.slice(0, 32));
+  return candidate.errors.filter(row => row.count >= 2 && !wasKnown(row.groupId));
 }
 
 export function compareVersions(source: TraceObservabilitySource, request: VersionComparisonQuery): Promise<VersionComparison> {

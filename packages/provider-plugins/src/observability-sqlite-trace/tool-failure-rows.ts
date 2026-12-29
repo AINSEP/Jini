@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { AiTraceToolCall } from '@jini-ai/core/contracts/ai-trace';
+import { isIncidentId, UNAVAILABLE_ERROR_ID } from '@jini-ai/core/errors/reporter';
+import { exportSafeModel } from '@jini-ai/core/redaction';
 import type { AiTraceRowSettings } from './ai-trace-rows.js';
 import { errorFactStatements } from './error-facts.js';
 import { errorStatement } from './observability-rows.js';
@@ -18,14 +20,22 @@ export function toolFailureStatements({ event, settings }: { event: AiTraceToolC
   const type = 'ToolFailure';
   const code = event.errorClass ?? 'execution';
   const key = JSON.stringify([event.traceId, event.toolCallId]);
-  const errorId = `tool.failure:${createHash('sha256').update(key).digest('hex')}`;
+  const hint = event.errorId;
+  const echoedId = hint !== UNAVAILABLE_ERROR_ID && isIncidentId(hint) ? hint : undefined;
+  const echoed = echoedId !== undefined;
+  const errorId = echoedId ?? `tool.failure:${createHash('sha256').update(key).digest('hex')}`;
   const occurredAt = event.endedAt ?? event.startedAt;
   const message = (settings.errorText === 'redacted' ? event.errorText : undefined) ?? `${type} [${code}]`;
-  return [
-    errorStatement({ input: { errorId, operation, code, message, traceId: event.traceId, occurredAt, level: 'error' }, settings }),
-    ...errorFactStatements({
-      errorId, synthetic: false, origin: 'ai', occurredAt, tags: settings.tags, launchId: settings.launchId,
-      facts: { type, code, operation, locations: [] },
-    }),
-  ];
+  const tool = exportSafeModel(event.name, { exactSecrets: settings.secrets });
+  const row = errorStatement({ input: {
+    errorId, operation, code, message, traceId: event.traceId, occurredAt, level: 'error',
+    synthetic: echoed, keepExisting: echoed, attributes: tool === undefined ? undefined : { 'tool.id': tool },
+  }, settings });
+  const facts = errorFactStatements({
+    errorId, synthetic: echoed, keepExisting: echoed, origin: 'ai', occurredAt, tags: settings.tags, launchId: settings.launchId,
+    facts: { type, code, operation, locations: [] },
+  });
+  // An echoed receipt can supply a placeholder, which the actual incident can replace. An echo
+  // arriving after the incident has been saved must leave both the incident and its facts alone.
+  return echoed ? [...facts, row] : [row, ...facts];
 }

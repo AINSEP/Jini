@@ -47,6 +47,12 @@ const FAILED_STATUSES: ReadonlySet<ToolExecutionStatus> = new Set(["failed", "ti
  * adapters redact again regardless. */
 export class ToolExecutionFailure extends Error {
   override readonly name = "ToolExecutionFailure";
+
+  constructor(message?: string, options?: ErrorOptions) {
+    super(message, options);
+    // A settled result carries text. A stack captured here would point to the recorder.
+    delete this.stack;
+  }
 }
 
 /** The `tool.id` label for an id nobody registered. Observation starts before the registry has looked
@@ -150,6 +156,12 @@ function settleThrownToolCall({ error, settlement }: { error: unknown; settlemen
   return new ReportedToolError({ errorId }, { cause: error });
 }
 
+function resultFailure({ result, errorId }: { result: ToolExecutionResult; errorId: string | undefined }): ToolExecutionFailure {
+  const message = result.error ?? result.status;
+  const prefix = `Error ${errorId}: `;
+  return new ToolExecutionFailure(errorId !== undefined && message.startsWith(prefix) ? message.slice(prefix.length) : message);
+}
+
 /** Records a failed or timed-out result and returns the result the caller sees. A failed result
  * already carries the id the redaction layer minted and put in the model's words, so the record is
  * written UNDER that id (trusted: it was stamped in-process by the layer below, never read from a
@@ -161,7 +173,7 @@ function reportResultFailure({ result, errorKind, settlement }: { result: ToolEx
   const { reporter, tracker, attributes } = settlement;
   const stamped = readToolErrorId({ result });
   // The text is what the layer below left: already redacted, so only redacted words are wrapped.
-  const error = new ToolExecutionFailure(result.error ?? result.status);
+  const error = resultFailure({ result, errorId: stamped });
   const recordAttributes = { ...attributes, "tool.execution_id": result.executionId, ...(errorKind ? { "tool.error_kind": errorKind } : {}) };
   const errorId = recordSafely({ reporter, required: { error, step: TOOL_STEP, operation: TOOL_CALL_OPERATION, tracker }, options: { ...(stamped ? { errorId: stamped } : {}), attributes: recordAttributes } });
   return typeof errorId === 'string' && isToolIncidentId({ value: errorId }) ? stampToolIncident({ result, errorId }) : result;
@@ -196,7 +208,7 @@ export function reportNestedFailure(required: NestedFailure, _optional = {}): vo
 export function settleReportedNestedFailure({ reporter, result, attributes }: NestedFailure, _optional = {}): ToolExecutionResult {
   if (errorKindOf(result) !== "internal" || recordedToolIncident({ result }) !== undefined) return result;
   const errorId = readToolErrorId({ result });
-  const recorded = recordSafely({ reporter, required: { error: new ToolExecutionFailure(result.error ?? result.status), step: NESTED_TOOL_STEP, operation: TOOL_CALL_OPERATION },
+  const recorded = recordSafely({ reporter, required: { error: resultFailure({ result, errorId }), step: NESTED_TOOL_STEP, operation: TOOL_CALL_OPERATION },
     options: { ...(errorId ? { errorId } : {}), attributes: { ...attributes, "tool.execution_id": result.executionId, "tool.error_kind": "internal" } } });
   return typeof recorded === 'string' && isToolIncidentId({ value: recorded }) ? stampToolIncident({ result, errorId: recorded }) : result;
 }

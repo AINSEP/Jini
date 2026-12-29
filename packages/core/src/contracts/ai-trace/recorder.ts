@@ -1,5 +1,6 @@
 import { fromThrown, type FailureRecord } from '../../failure-record.js';
 import { keepTextStart } from '../../redaction-cut.js';
+import { redactSecrets } from '../../redact.js';
 import { isIncidentId, UNAVAILABLE_ERROR_ID } from '../../errors/reporter.js';
 /**
  * @module ai-trace/recorder
@@ -293,11 +294,27 @@ function closeTurn(c: RecorderCtx): void {
   c.lastBoundary = endedAt;
 }
 
-/** Only what the call's source marked as an error message. A failed call's result is still its
- * output, saved only as captured content. */
-function toolErrorText(c: RecorderCtx, { errorMessage, isError }: { errorMessage?: string | null; isError: boolean }): { errorText?: string } {
-  const errorText = isError ? keptErrorText(c, { text: errorMessage }) : null;
-  return errorText === null ? {} : { errorText };
+/** The model-facing receipt used by the tool boundary. A quoted ID elsewhere is ordinary output. */
+const TOOL_RECEIPT = /^Error (ERR-[A-F0-9]{4}(?:-[A-F0-9]{4}){3}): /;
+const TOOL_SUPPORT_COPY = /^The tool could not finish\. Share the error reference with support\. \(error (ERR-[A-F0-9]{4}(?:-[A-F0-9]{4}){3})\)$/;
+
+function toolReceipt(text: string | null | undefined): string | undefined {
+  return text ? TOOL_RECEIPT.exec(text)?.[1] ?? TOOL_SUPPORT_COPY.exec(text)?.[1] : undefined;
+}
+
+/** Only the source's explicit diagnostic contributes text. An echoed tool output can carry the
+ * incident reference, so the trace and recorder can join without retaining any of that output. */
+function toolErrorEvidence(c: RecorderCtx, { errorMessage, content, isError }: {
+  errorMessage?: string | null; content: string | null; isError: boolean;
+}): { errorId?: string; errorText?: string } {
+  if (!isError) return {};
+  const id = toolReceipt(errorMessage) ?? toolReceipt(content);
+  // Incident IDs have already passed the receipt pattern. All-numeric parts can otherwise look
+  // like a credit card to the general code scrubber, so only the host's actual secrets apply here.
+  const errorId = id !== undefined && id !== UNAVAILABLE_ERROR_ID
+    && redactSecrets({ input: id }, { exactSecrets: c.captureOptions.exactSecrets, policy: 'exact-only' }) === id ? id : undefined;
+  const errorText = keptErrorText(c, { text: errorMessage?.replace(TOOL_RECEIPT, '') });
+  return { ...(errorId === undefined ? {} : { errorId }), ...(errorText === null ? {} : { errorText }) };
 }
 
 // Keep the terminal marker separate from tool success and failure.
@@ -326,7 +343,7 @@ function toolCallEvent(c: RecorderCtx, { tool, result }: { tool: PendingTool; re
   return { kind: 'tool_call', traceId: c.traceId, toolCallId: tool.id, turnId: tool.turnId,
     ...abandonedEvidence(result), ...toolChildThreads(c, result.childThreads),
     ...(tool.bridgeToolUseId ? { bridgeToolUseId: tool.bridgeToolUseId } : {}),
-    ...(tool.delegatedToolUseId ? { delegatedToolUseId: tool.delegatedToolUseId } : {}), name: tool.name, input: capture({ c, text: stringifyForCapture({ value: tool.input }) }), output: capture({ c, text: result.content }), isError: result.isError, errorClass, ...toolErrorText(c, result), ...(failureStage ? { failureStage } : {}), startedAt: tool.startedAt, endedAt: result.endedAt, ...media };
+    ...(tool.delegatedToolUseId ? { delegatedToolUseId: tool.delegatedToolUseId } : {}), name: tool.name, input: capture({ c, text: stringifyForCapture({ value: tool.input }) }), output: capture({ c, text: result.content }), isError: result.isError, errorClass, ...toolErrorEvidence(c, result), ...(failureStage ? { failureStage } : {}), startedAt: tool.startedAt, endedAt: result.endedAt, ...media };
 }
 
 function emitTool(c: RecorderCtx, args: Parameters<typeof toolCallEvent>[1]): void {
