@@ -166,7 +166,10 @@ it('draws every default command as a named icon button without visible text', as
   // The menu row's menus are the only buttons that show their name as text.
   const menus = [...host.querySelectorAll('.jini-office-chrome-menu-row .jini-office-chrome-text')];
   expect(menus.map((menu) => menu.textContent)).toEqual(['File', 'Edit', 'View', 'Insert', 'Slide', 'Tools', 'Help']);
-  const controls = [...host.querySelectorAll('button:not(.jini-office-slide-thumbnail, .jini-office-chrome-text)')];
+  // The unseen buttons laid over the slide's words are not commands.
+  const targets = [...host.querySelectorAll('button.jini-office-slide-typing-target')];
+  expect(targets.map((target) => [target.getAttribute('aria-label'), target.textContent])).toEqual([['Edit Slide title', '']]);
+  const controls = [...host.querySelectorAll('button:not(.jini-office-slide-thumbnail, .jini-office-chrome-text, .jini-office-slide-typing-target)')];
   expect(controls.map((control) => control.getAttribute('aria-label'))).toEqual([
     'Rename', 'Slide details', 'Undo', 'Full screen', 'Present', 'Export', 'Add slide', 'Move up', 'Move down', 'Duplicate slide', 'Remove slide',
   ]);
