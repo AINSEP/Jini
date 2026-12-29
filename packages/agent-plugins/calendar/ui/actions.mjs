@@ -98,7 +98,12 @@ export const isForm = (mode) => mode === 'new' || mode === 'edit';
 
 export const views = ['day', 'week', 'month', 'list'];
 
-/** @returns {import('../lib/types.js').CalendarPageState} */
+/**
+ * @param {Omit<import('../lib/types.js').CalendarPageState, 'selection'> & {
+ *   selected?: string, originalStart?: string, hostSelected?: string
+ * }} state
+ * @returns {import('../lib/types.js').CalendarPageState}
+ */
 export function pageState({ view, date, range, selected, originalStart, hostSelected, hiddenSources, hiddenKinds }) {
   const event = selected ? { eventId: selected, ...(originalStart && { originalStart }) } : undefined;
   return { view, date, range, selection: hostSelected ? { hostId: hostSelected } : event, hiddenSources, hiddenKinds };
@@ -113,12 +118,21 @@ function showSource({ state, id, visible }) {
   return true;
 }
 
+/**
+ * @typedef {Pick<import('../lib/types.js').CalendarDisplayOptions, 'kinds' | 'classifyWorkspaceEvent'> & {
+ *   hiddenKinds: string[], hostSelected?: string, hostEvents: import('../lib/types.js').CalendarHostEvent[],
+ *   mode?: string
+ * }} KindState
+ */
+
+/** @param {KindState} state */
 function selectedKind(state) {
   if (state.hostSelected) return state.hostEvents.find(({ id }) => id === state.hostSelected)?.kindId;
   const event = selected(state);
   return event && state.classifyWorkspaceEvent?.(event);
 }
 
+/** @param {{ state: KindState, id: string, visible: boolean }} change */
 function showKind({ state, id, visible }) {
   if (!state.kinds?.some(kind => kind.id === id)) return false;
   const others = state.hiddenKinds.filter(hidden => hidden !== id);
@@ -174,7 +188,7 @@ export function controller({ state, draw, refresh, saving, removed }) {
       if (blocked() || !showSource({ state, id, visible })) return false;
       return draw(() => state.hiddenSources.includes(id) === !visible);
     },
-    async setKindVisible(id, visible) {
+    async setKindVisible(/** @type {string} */ id, /** @type {boolean} */ visible) {
       if (blocked() || !showKind({ state, id, visible })) return false;
       return draw(() => state.hiddenKinds.includes(id) === !visible);
     },

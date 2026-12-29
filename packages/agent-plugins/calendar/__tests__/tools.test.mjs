@@ -178,7 +178,7 @@ test('each projected calendar command preserves its validated example separately
     isEnabled: async () => true,
     resolveAuth: async () => null,
   });
-  assert.equal(registrations.length, 9);
+  assert.equal(registrations.length, 11);
   const { compileCommandValidator } = createCommandValidation(
     (schema) => new Validator(schema, '2020-12', false)
   );
