@@ -286,6 +286,11 @@ export type CalendarPageCommandPort = (options: {
   signal?: AbortSignal | undefined;
 }) => Promise<boolean>;
 
+/** Read the latest drawn state of the authorized page. Return undefined when it is closed. */
+export type CalendarPageStatePort = (options: {
+  signal?: AbortSignal | undefined;
+}) => CalendarPageState | undefined | Promise<CalendarPageState | undefined>;
+
 /** Returned by `mountCalendar`. Requests resolve to true once drawn, or false if not taken. */
 export interface CalendarPageController {
   executePageCommand: CalendarPageCommandPort;
