@@ -38,6 +38,12 @@ describe("a delete or payment named only in the arguments", () => {
     expect(classifyToolCallApproval({ ...call, args: { action: "delete" } }).confirmation).toBe("none");
   });
 
+  test("table operations honor the asserted action and a host-verified read", () => {
+    const call = { toolName: "table_operation", args: { operation: "delete" }, annotations: { readOnlyHint: true } };
+    expect(classifyToolCallApproval(call)).toMatchObject({ confirmation: "confirm-destructive", reason: "deletion" });
+    expect(classifyToolCallApproval({ ...call, effect: "read" }).confirmation).toBe("none");
+  });
+
   test("switching the delete card off keeps the opt-in card for other changes", () => {
     const settings = { ...DEFAULT_APPROVAL_CARDS, deletion: false, toolChanges: true };
     expect(classifyToolCallApproval({ toolName: "table_operation", args: { operation: "delete" }, effect: "write", settings }))

@@ -27,6 +27,11 @@ export function createSiteBackupToolMetadata({ archiveLabel }: { archiveLabel: s
   site_share_create: { search: { keywords: "share export site zip portable link download drafts", queries: ["Share this site", `Export this site as a ${archiveLabel}`] }, approval: { class: 'edit', confirmation: 'direct' } },
   site_export_static: { search: { keywords: "export static site html css javascript assets zip download", queries: ["Export static site", "Download my site as HTML pages"] }, approval: { class: 'edit', confirmation: 'direct' } },
   site_share_list: { search: { keywords: "list site exports shares links archive downloads" }, approval: { class: 'read', confirmation: 'direct' } },
-  site_share_revoke: { search: { keywords: "revoke remove delete site export share link" }, approval: { class: 'edit', confirmation: 'direct' } },
+  site_share_revoke: {
+    title: "Revoke the export link and delete the ZIP",
+    summary: "This disables the download link and deletes the stored export.",
+    search: { keywords: "revoke remove delete site export share link" },
+    approval: { class: 'delete', confirmation: 'plan' },
+  },
 } as const satisfies ToolMetadataById<ToolApprovalPolicy>;
 }

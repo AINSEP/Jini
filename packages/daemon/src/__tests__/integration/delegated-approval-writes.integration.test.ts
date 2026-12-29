@@ -176,6 +176,37 @@ describe('s1: approval pending across concurrent delegated calls', () => {
     expect((await executor.execute({ ...args, toolId: 'write' })).status).toBe('completed');
   });
 
+  it('allows distinct tools to wait for separate confirmations in the same run', async () => {
+    const registry = createToolRegistry({});
+    const decisions = new Map<string, ReturnType<typeof deferred<'confirm' | 'deny'>>>();
+    const a = vi.fn(async () => 'a written');
+    const b = vi.fn(async () => 'b written');
+    for (const [id, handler] of [['a', a], ['b', b]] as const) {
+      registry.register({ descriptor: { id, requiresConfirmation: true }, policy: { authorize: () => 'allow' }, handler });
+    }
+    const executor = createToolExecutor({ registry }, { delegate: { onConfirm: ({ tool }) => {
+      const answer = deferred<'confirm' | 'deny'>();
+      decisions.set(tool.id, answer);
+      return answer.promise;
+    } } });
+    const args = { run: { id: 'run' }, principal: { id: 'owner' }, input: {} };
+    const first = executor.execute({ ...args, toolId: 'a' });
+    await vi.waitFor(() => expect(decisions.has('a')).toBe(true));
+    const second = executor.execute({ ...args, toolId: 'b' });
+    try {
+      await vi.waitFor(() => expect(decisions.has('b')).toBe(true));
+      decisions.get('b')!.resolve('confirm');
+      await expect(second).resolves.toMatchObject({ status: 'completed', output: 'b written' });
+      expect(a).not.toHaveBeenCalled();
+      expect(b).toHaveBeenCalledOnce();
+    } finally {
+      decisions.get('b')?.resolve('deny');
+      decisions.get('a')!.resolve('deny');
+      await Promise.all([first, second]);
+    }
+    await expect(first).resolves.toMatchObject({ status: 'confirmation-denied' });
+  });
+
   it('rechecks a write admitted before an approval opened while asynchronous guidance was preparing', async () => {
     const registry = createToolRegistry({});
     const guidance = deferred<string>();
@@ -186,8 +217,8 @@ describe('s1: approval pending across concurrent delegated calls', () => {
     registry.register({
       descriptor: { id: 'publish', metadata: { guidanceCapabilities: ['writer'] } }, policy: { authorize: () => 'allow' },
       handler: createApprovalHandler({
-        prepare: async ({ input }) => ({ input }),
-        describe: ({ prepared }) => prepared.input === 'write' ? { ask: false } : { ask: true, description: 'Publish' },
+        prepare: async ({ ctx }) => ({ input: ctx.input }),
+        describe: ({ prepared }) => ({ ask: prepared.input !== 'write', description: 'Publish' }),
         askHuman: async () => { asked.resolve(); return answer.promise; },
         run: async ({ prepared }) => prepared.input === 'write' ? write() : { started: true },
         notConfirmed: () => ({ started: false }),

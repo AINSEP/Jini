@@ -390,6 +390,18 @@ const commentsTrashCommentHandler = ({ deps }: CommentsHandlerArgs): ToolHandler
 
 };
 
+/** Making a comment visible to site visitors requires review, including restoration to approved. */
+function guardCommentPublishing(registration: ToolRegistration): ToolRegistration {
+  const { descriptor } = registration;
+  if (descriptor.id === 'comments_approve_comment' || descriptor.id === 'comments_restore_comment') {
+    return { ...registration, descriptor: { ...descriptor, requiresConfirmation: true } };
+  }
+  if (descriptor.id === COMMENT_MODERATION_TOOL) {
+    return { ...registration, descriptor: { ...descriptor, confirmationFor: { inputKey: 'action', values: ['approve', 'restore'] } } };
+  }
+  return registration;
+}
+
 /**
  * The package-side builder: the id -> handler table over the comments catalog. It takes no host
  * metadata (search vocabulary, approval policy) and no default surfaces; the host binding adds both.
@@ -431,5 +443,5 @@ export function buildCommentsToolRegistrations(
     // Wrapped once over the whole map, never per handler — see `withModelFacingErrors`' own doc.
     handlers: withModelFacingErrors({ handlers, rules: commentsModelFacingRules({ settingsForbiddenError: deps.settingsForbiddenError }) }),
     derivedRisk: commentsDerivedRisk,
-  });
+  }).map(guardCommentPublishing);
 }

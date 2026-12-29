@@ -18,6 +18,8 @@ export const toolMetadata = {
     approval: { class: "trash", confirmation: "policy" },
   },
   "members_disable": {
+    title: "Disable member access",
+    summary: "This signs the member out and blocks future sign-ins.",
     search: {
       keywords: "member block ban suspend revoke deactivate lock out",
       queries: [
@@ -28,9 +30,11 @@ export const toolMetadata = {
         "What happens if I disable a member who's already disabled?",
       ],
     },
-    approval: { class: 'edit', confirmation: 'direct' },
+    approval: { class: 'escalation', confirmation: 'plan' },
   },
   "members_enable": {
+    title: "Restore member access",
+    summary: "This allows the member to sign in again.",
     search: {
       keywords: "member enable unblock unban reactivate restore access",
       queries: [
@@ -41,7 +45,7 @@ export const toolMetadata = {
         "Please reactivate this member's account.",
       ],
     },
-    approval: { class: 'edit', confirmation: 'direct' },
+    approval: { class: 'escalation', confirmation: 'plan' },
   },
   "members_get_by_id": {
     search: {

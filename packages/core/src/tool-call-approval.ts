@@ -370,7 +370,10 @@ function argumentActions(args: unknown): string[] {
 /** The delete and payment cards a non-executor's arguments name. Never any other kind of card, and
  * none for a read, where `action: "delete"` is a search filter. */
 function argumentDecisions(call: Call, parts: readonly string[]): Decision[] {
-  if (call.annotations?.readOnlyHint === true || isReadCall(call, parts)) return [];
+  // On the table dispatcher, operation names the action. The remote's generic hint cannot
+  // override it. An independently verified read remains a read.
+  const tableDispatcher = parts.join("_") === "table_operation";
+  if (call.effect === "read" || (!tableDispatcher && (call.annotations?.readOnlyHint === true || isReadCall(call, parts)))) return [];
   return argumentActions(call.args).flatMap(action =>
     nameDecisions(nameParts(action), {}, false, call.freeMediaGeneration).flatMap(protectedArgumentDecision));
 }

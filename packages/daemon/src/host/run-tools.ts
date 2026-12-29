@@ -127,7 +127,7 @@ function scopedExecutor(
         throw new ToolInputError({ message: `tool "${args.toolId}" is not available to a read-only caller` });
       }
       // A remote adapter cannot weaken the host's known consent requirements.
-      if (args.run.unattended && needsAttendedApproval(descriptor)) {
+      if (args.run.unattended && needsAttendedApproval(descriptor, args.input)) {
         throw new ToolInputError({ message: 'Nobody is watching this run. Use this tool from a chat where someone can approve the action.' });
       }
       // Only this process can use the captured scope closure. Remote tools own their own executor.
