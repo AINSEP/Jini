@@ -17,7 +17,7 @@ type LiveSessionPorts = RuntimeLiveSessionPorts<LivePlatform>;
 
 type Peer = { id: string; uuid: string; sender: string; text: string };
 
-/** One control request's outcome: Claude's refusal text, if any, and its per-server errors. */
+/** One control request's outcome: a reply or a locally expired deadline. */
 type ControlReply = { ok: boolean; timeoutMs?: number; error?: string; errors: Record<string, string>; body?: Frame | undefined };
 
 /**
@@ -41,9 +41,10 @@ function serverErrors(value: unknown): Record<string, string> {
   return Object.fromEntries(Object.entries(value).map(([name, error]) => [name, typeof error === 'string' ? error : JSON.stringify(error)]));
 }
 
-/** How long an owner turn waits for an interrupted peer turn to end before the process is replaced. */
 const CONTROL_TIMEOUT_MS = 15_000;
+// Starting tool servers can take longer than a status request under load.
 const SETUP_TIMEOUT_MS = 120_000;
+/** How long an owner turn waits for an interrupted peer turn to end before the process is replaced. */
 const PEER_INTERRUPT_BARRIER_MS = 2_000;
 const IDLE_SHUTDOWN_GRACE_MS = 250;
 /** Past the approval wait, so the adapter has always answered before Claude gives up on its hook. */

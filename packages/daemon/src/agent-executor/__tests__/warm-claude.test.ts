@@ -18,9 +18,11 @@ import { shimArgv } from './shim-argv.js';
 import { fixtureLaunchModel } from './model-discovery-fixture.js';
 import { agentRuntimeFixture, runtimeFixture } from './runtime-fixture.js';
 
-function processFixture({ args, env, pid, serverErrors = {}, rejects }: { args: readonly string[]; env: NodeJS.ProcessEnv; pid: number; serverErrors?: Record<string, string>;
+type DeferToolSetup = (reply: () => void) => void;
+
+function processFixture({ args, env, pid, serverErrors = {}, rejects, deferToolSetup }: { args: readonly string[]; env: NodeJS.ProcessEnv; pid: number; serverErrors?: Record<string, string>;
   /** A flag this CLI does not know: it prints what Claude Code 2.1.358 prints and exits 1 without answering. */
-  rejects?: string | undefined }) {
+  rejects?: string | undefined; deferToolSetup?: DeferToolSetup | undefined }) {
   const stdin = new PassThrough();
   const stdout = new PassThrough();
   const child = Object.assign(new EventEmitter(), { pid, stdin, stdout, stderr: new PassThrough(), kill: vi.fn() });
@@ -34,8 +36,10 @@ function processFixture({ args, env, pid, serverErrors = {}, rejects }: { args: 
       const replacement = frame.request.subtype === 'mcp_set_servers';
       const refused = refuseReplacement && replacement;
       const errors = replacement && Object.keys(serverErrors).length ? { errors: serverErrors } : {};
-      queueMicrotask(() => send({ type: 'control_response', response: { subtype: refused ? 'error' : 'success',
-        request_id: frame.request_id, response: errors } }));
+      const reply = () => send({ type: 'control_response', response: { subtype: refused ? 'error' : 'success',
+        request_id: frame.request_id, response: errors } });
+      if (replacement && deferToolSetup) deferToolSetup(reply);
+      else queueMicrotask(reply);
     }
   });
   const replay = () => {
@@ -66,7 +70,7 @@ function chatOptions({ live, persist, inbox, ...common }: Omit<WarmClaudeOptions
   return live ? { liveChats: { ...common, ...(inbox ? { inbox } : {}), peerTurns: { record: vi.fn(async () => {}) } } } : { warmClaude: { ...common, persist } };
 }
 
-function fixture({ launcher = 'claude', approvals, allowUnheldDeletes, noScratch = false, supported = true, serverErrors = {}, projectServers, live = false, spawnError, inbox, cliIsolation, stdio = false, probe, unknownFlag }: {
+function fixture({ launcher = 'claude', approvals, allowUnheldDeletes, noScratch = false, supported = true, serverErrors = {}, projectServers, live = false, spawnError, inbox, cliIsolation, stdio = false, probe, unknownFlag, deferToolSetup }: {
   approvals?: Pick<CreateAgentExecutorOptions, 'nativeDeleteApproval' | 'personalToolApproval'>;
   /** The user's `allowDeleteWithoutApproval` switch. Absent: the host reads no behavior settings. */
   allowUnheldDeletes?: boolean | undefined; noScratch?: boolean;
@@ -75,6 +79,7 @@ function fixture({ launcher = 'claude', approvals, allowUnheldDeletes, noScratch
   probe?: Error;
   /** A flag the CLI rejects at launch. */
   unknownFlag?: string;
+  deferToolSetup?: DeferToolSetup;
   serverErrors?: Record<string, string>; projectServers?: Record<string, unknown>; live?: boolean; spawnError?: Error; inbox?: PeerInboxPort; cliIsolation?: 'app' | 'inherit-user'; stdio?: boolean;
   /** `claude.cmd` is an npm install on Windows: the host plans `cmd.exe` around it. */
   launcher?: 'claude' | 'claude.cmd';
@@ -100,7 +105,7 @@ function fixture({ launcher = 'claude', approvals, allowUnheldDeletes, noScratch
     if (shim) expect([command, options.windowsVerbatimArguments, shimArgv(spawned)[0]]).toEqual(['cmd.exe', true, executable]);
     if (failSpawn) throw failSpawn;
     if (failLiveSpawn && args.includes('--replay-user-messages')) throw failLiveSpawn;
-    const f = processFixture({ args, env: options.env!, pid: children.length + 100, serverErrors,
+    const f = processFixture({ args, env: options.env!, pid: children.length + 100, serverErrors, deferToolSetup,
       rejects: unknownFlag && args.includes(unknownFlag) ? unknownFlag : undefined });
     children.push(f);
     return f.child as unknown as ChildProcess;
@@ -558,6 +563,32 @@ describe.runIf(process.platform !== 'win32')('warm Claude stream-json sessions',
     await f.executor.closeWarmSessions!({ idleOnly: true });
     expect(f.holds.size).toBe(3);
     expect(existsSync(p.scratch)).toBe(false);
+  });
+
+  it('accepts a tool-server reply after the original 15-second deadline', async () => {
+    const replies: Array<() => void> = [];
+    const f = fixture({ live: true, deferToolSetup: reply => { replies.push(reply); } });
+    const started = f.start({ explicit: true });
+    const dispatched = expect(started).resolves.toEqual(expect.any(String));
+    await vi.waitFor(() => expect(replies).toHaveLength(1));
+    f.advance(16_000);
+    replies[0]!();
+    await dispatched;
+    await f.finish({ runId: await started, process: f.children[0]! });
+  });
+
+  it('reports an unanswered tool-server setup as a timeout', async () => {
+    const deferToolSetup = vi.fn<DeferToolSetup>();
+    const f = fixture({ live: true, deferToolSetup });
+    const failed = expect(f.start({ explicit: true })).rejects.toMatchObject({
+      code: 'AGENT_SPAWN_FAILED',
+      message: 'Claude Code timed out setting up the tool servers for this chat: no reply within 120 seconds. '
+        + 'If your machine is busy, try again when it has less work running. (LIVE_CHAT_CONTROL_TIMEOUT)',
+    });
+    await vi.waitFor(() => expect(deferToolSetup).toHaveBeenCalledOnce());
+    f.advance(120_000);
+    await failed;
+    expect(f.children[0]!.frames.some(line => JSON.parse(line).type === 'user')).toBe(false);
   });
 
   it('restarts from the stored session before dispatch if the CLI refuses fresh servers', async () => {
