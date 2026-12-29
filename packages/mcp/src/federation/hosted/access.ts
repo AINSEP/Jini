@@ -25,14 +25,18 @@ interface ExternalMcpAdmissionSource {
 type ExternalMcpAccessRecord = ExternalMcpAdmissionSource & Omit<ExternalMcpAccessSnapshot, "admissionRevision">;
 
 const MAX_GRANT_LIST_BYTES = 64 * 1024;
+// Match only the old writer's values, so malformed rows never gain access.
+function isMalformedGrantList(parsed: unknown): boolean {
+  return !Array.isArray(parsed) || !parsed.every(v => typeof v === "string");
+}
+
 /** Decode stored list columns; strict grant readers refuse malformed state. O(n) JSON bytes. */
 /** @agent-note Pure decode of a saved JSON list column. Strict mode throws `ToolInputError` (model-facing, neutral wording); non-strict fails closed to `[]`. */
 export function parseExternalMcpJsonArray({ raw }: { raw: unknown }, { strict = false }: { strict?: boolean | undefined } = {}): string[] {
   if (raw === null) return [];
   try {
     const parsed: unknown = typeof raw === "string" ? JSON.parse(raw) : raw;
-    // Match only the old writer's values, so malformed rows never gain access.
-    if (strict && (!Array.isArray(parsed) || !parsed.every(v => typeof v === "string"))) throw new Error("malformed");
+    if (strict && isMalformedGrantList(parsed)) throw new Error("malformed");
     return Array.isArray(parsed) ? parsed.filter((v): v is string => typeof v === "string") : [];
   } catch {
     if (strict) throw new ToolInputError({ message: "The plugin connection has an unreadable tool list. Save its tool list again before enabling it." });

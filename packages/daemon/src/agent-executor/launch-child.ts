@@ -173,15 +173,20 @@ export async function handoffLaunch({ scope, staged }: { scope: ExecutorScope; s
     }
   }
   try {
-    requireLiveOnlyDeleteCard(scope, staged, Boolean(warm?.turn && scope.options.nativeDeleteApproval));
-    await reportUnaskedPersonalTools({ scope, staged, turn: warm?.turn });
-    await reportUnaskedDeletes({ scope, staged, turn: warm?.turn });
+    await checkAcquiredTurn({ scope, staged, turn: warm?.turn });
   } catch (error) {
     // The turn already owns the live process, but no run input handler is attached yet.
     await stopUndispatchedTurn({ scope, turn: warm?.turn });
     return failWarmLaunch({ scope, staged, error });
   }
   return dispatchWithNativeDeleteProcess({ scope, staged, warm, spawn, scratchSession });
+}
+
+/** What is checked and said once the turn is known, before anything is dispatched to it. */
+async function checkAcquiredTurn({ scope, staged, turn }: { scope: ExecutorScope; staged: StagedLaunch; turn: LiveTurn | undefined }) {
+  requireLiveOnlyDeleteCard(scope, staged, Boolean(turn && scope.options.nativeDeleteApproval));
+  await reportUnaskedPersonalTools({ scope, staged, turn });
+  await reportUnaskedDeletes({ scope, staged, turn });
 }
 
 async function stopUndispatchedTurn({ scope, turn }: { scope: ExecutorScope; turn: LiveTurn | undefined }) {
@@ -218,6 +223,18 @@ function holdsDeletes(scope: ExecutorScope, { prepared }: StagedLaunch) {
   return !scope.options.personalToolApproval && input.cliParity === true && input.nativeCapabilities?.userMcp !== false;
 }
 
+type RunInput = StagedLaunch['prepared']['admitted']['input'];
+
+/** With both native file writes and the shell off, the agent has no way of its own to delete. */
+function cannotDeleteNatively({ nativeCapabilities }: RunInput) {
+  return nativeCapabilities?.fileWrite === false && nativeCapabilities?.shell === false;
+}
+
+/** An unattended run never uses the setting that lets an interactive user waive a missing card. */
+function waivesDeleteCard({ approvals, agentBehavior }: RunInput) {
+  return approvals !== 'unattended' && agentBehavior?.allowDeleteWithoutApproval === true;
+}
+
 /** Refuses before anything starts when the host gave nothing that could ever show a delete card. */
 function requireDeleteCardBeforeLaunch(scope: ExecutorScope, staged: StagedLaunch) {
   requireLiveOnlyDeleteCard(scope, staged, Boolean(scope.options.nativeDeleteApproval));
@@ -229,8 +246,8 @@ function requireDeleteCardBeforeLaunch(scope: ExecutorScope, staged: StagedLaunc
 function requireLiveOnlyDeleteCard(scope: ExecutorScope, { prepared }: StagedLaunch, available: boolean) {
   const { input, def } = prepared.admitted;
   if (available || (!input.liveChat && !input.warmChat) || !input.cliParity) return;
-  if (input.nativeCapabilities?.fileWrite === false && input.nativeCapabilities?.shell === false) return;
-  if (input.approvals !== 'unattended' && input.agentBehavior?.allowDeleteWithoutApproval === true) return;
+  if (cannotDeleteNatively(input)) return;
+  if (waivesDeleteCard(input)) return;
   if (scope.agentRuntime.strategies.for({ def }).liveChatWire?.nativeDeleteApproval !== 'live-only') return;
   const cause = scope.options.nativeDeleteApproval ? 'the live session could not start' : 'this app passed no delete approval port';
   const message = deleteCardRefusalMessage({ agentName: def.name, cause });
@@ -241,8 +258,7 @@ function requireLiveOnlyDeleteCard(scope: ExecutorScope, { prepared }: StagedLau
 function requireDeleteCard(scope: ExecutorScope, staged: StagedLaunch, cause = 'the agent did not open a live session') {
   if (!holdsDeletes(scope, staged)) return;
   const { input } = staged.prepared.admitted;
-  // An unattended run never uses the setting that lets an interactive user waive a missing card.
-  if (input.approvals !== 'unattended' && input.agentBehavior?.allowDeleteWithoutApproval === true) return;
+  if (waivesDeleteCard(input)) return;
   const { id: defId, name: agentName } = staged.prepared.admitted.def;
   throw new LiveChatLaunchError(deleteCardRefusalMessage({ agentName, cause: withProbeCause({ scope, defId, cause }) }), 'DELETE_APPROVAL_UNAVAILABLE');
 }

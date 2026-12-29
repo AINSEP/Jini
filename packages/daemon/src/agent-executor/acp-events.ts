@@ -68,14 +68,21 @@ interface WireAcpLifecycleContext extends TerminateChildTreeDeps {
   readonly classifyFailure: ClassifyFailure | undefined;
 }
 
+/** The live session's readiness hooks; a one-shot run has neither. */
+function acpLiveOptions(live: LiveRpc | undefined) {
+  return {
+    ...(live?.onPromptReady ? { onPromptReady: live.onPromptReady } : {}),
+    ...(live?.nativeDeleteReady ? { nativeDeleteReady: live.nativeDeleteReady } : {}),
+  };
+}
+
 function acpRepairOptions({ ctx, state }: { ctx: WireAcpLifecycleContext; state: { descendantPids: number[] } }) {
   return { ...(ctx.resumesViaAcpLoad && ctx.resumeSessionId ? { resumeSessionId: ctx.resumeSessionId } : {}),
     ...(ctx.coldStartContext !== undefined ? { coldStartContext: ctx.coldStartContext } : {}),
     ...(ctx.shouldWarnUnsupportedModel ? { shouldWarnUnsupportedModel: ctx.shouldWarnUnsupportedModel } : {}),
     ...(ctx.shouldWarnMcpServer ? { shouldWarnMcpServer: ctx.shouldWarnMcpServer } : {}),
     ...(ctx.effort ? { effort: ctx.effort } : {}),
-    ...(ctx.live?.onPromptReady ? { onPromptReady: ctx.live.onPromptReady } : {}),
-    ...(ctx.live?.nativeDeleteReady ? { nativeDeleteReady: ctx.live.nativeDeleteReady } : {}),
+    ...acpLiveOptions(ctx.live),
     beforeRelease: () => recordDescendants({ ctx, state }) };
 }
 

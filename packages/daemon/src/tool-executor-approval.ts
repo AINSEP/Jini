@@ -11,6 +11,27 @@ export const APPROVAL_TIMEOUT_MESSAGE = `The approval expired. The action was no
 /** Run → tool → pending execution ids. Independent tools keep their own approval and execution state. */
 export type ExecutionApprovalWaits = Map<string, Map<string, Set<string>>>;
 
+/** One execution's change, with the run's and the tool's current wait collections if it has any. */
+type ApprovalWaitChange = {
+  approvalWaits: ExecutionApprovalWaits; run: RunRef; executionId: string; toolId: string;
+  waits: Map<string, Set<string>> | undefined; executions: Set<string> | undefined;
+};
+
+function holdApprovalWait({ approvalWaits, run, executionId, toolId, waits, executions }: ApprovalWaitChange): void {
+  const toolWaits = waits ?? new Map<string, Set<string>>();
+  const ids = executions ?? new Set<string>();
+  if (!ids.has(executionId)) recordRunApprovalTiming(run, { id: executionId, pending: true });
+  ids.add(executionId);
+  toolWaits.set(toolId, ids);
+  approvalWaits.set(run.id, toolWaits);
+}
+
+function releaseApprovalWait({ approvalWaits, run, executionId, toolId, waits, executions }: ApprovalWaitChange): void {
+  if (executions?.delete(executionId)) recordRunApprovalTiming(run, { id: executionId, pending: false });
+  if (executions?.size === 0) waits?.delete(toolId);
+  if (waits?.size === 0) approvalWaits.delete(run.id);
+}
+
 export function createExecutionApprovalStateChange({ approvalWaits, onApprovalWait }: {
   approvalWaits: ExecutionApprovalWaits;
   onApprovalWait?: ((args: { runId: string; id: string; pending: boolean }) => void) | undefined;
@@ -27,18 +48,9 @@ export function createExecutionApprovalStateChange({ approvalWaits, onApprovalWa
     observeWait({ runId: run.id, id: executionId, pending });
     const waits = approvalWaits.get(run.id);
     const executions = waits?.get(toolId);
-    if (pending) {
-      const toolWaits = waits ?? new Map<string, Set<string>>();
-      const ids = executions ?? new Set<string>();
-      if (!ids.has(executionId)) recordRunApprovalTiming(run, { id: executionId, pending });
-      ids.add(executionId);
-      toolWaits.set(toolId, ids);
-      approvalWaits.set(run.id, toolWaits);
-      return;
-    }
-    if (executions?.delete(executionId)) recordRunApprovalTiming(run, { id: executionId, pending });
-    if (executions?.size === 0) waits?.delete(toolId);
-    if (waits?.size === 0) approvalWaits.delete(run.id);
+    const change = { approvalWaits, run, executionId, toolId, waits, executions };
+    if (pending) return holdApprovalWait(change);
+    releaseApprovalWait(change);
   }
   return approvalStateChange;
 }
