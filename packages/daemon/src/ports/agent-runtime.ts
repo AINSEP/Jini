@@ -1,3 +1,4 @@
+import type { LiveBinding } from '@jini-ai/core/contracts/agents/live-chat-session';
 import { legacyWarmLaunchSlot } from '@jini-ai/core/contracts/agents/live-chat-session';
 import type { LiveChatWire } from '../agent-executor/live-chat/session.js';
 /** @file Everything `@jini-ai/daemon` needs from an agent runtime, stated as one port. The host binds it (usually
@@ -105,6 +106,14 @@ export interface AgentRuntimeStrategies {
   [legacyWarmLaunchSlot]?: LiveChatLaunchStrategy;
   /** Opens the definition's live wire session. The daemon supplies process and persistence effects. */
   readonly liveChatWire?: LiveChatWire;
+  /** A native delete hook that can be staged into a standalone child. */
+  readonly nativeDeleteProcess?: () => {
+    prepare(env: NodeJS.ProcessEnv): Promise<NodeJS.ProcessEnv>;
+    begin(binding: Pick<LiveBinding, 'input' | 'staged'>): void;
+    assertReady(): void;
+    end(): void;
+    close(): Promise<void>;
+  };
   readonly mcpBridgeMechanism?: McpBridgeMechanism;
   readonly expectsTerminalFrame?: boolean;
   readonly reportedModelOnly?: boolean;

@@ -1,0 +1,35 @@
+import type { SpawnAgentChildProcessResult } from './contracts.js';
+import type { ExecutorScope, StagedLaunch } from './launch.js';
+import { deleteApprovalBinding } from './live-chat/binding.js';
+
+const missingHook = 'NATIVE_DELETE_HOOK_UNAVAILABLE: The agent could not load its native delete approval hook.';
+
+/** Some agents can install a pre-execution hook in their normal one-shot CLI mode. */
+export async function prepareNativeDeleteProcess({ scope, staged }: { scope: ExecutorScope; staged: StagedLaunch }) {
+  const { def, input } = staged.prepared.admitted;
+  if (!scope.options.nativeDeleteApproval) return;
+  const { nativeDeleteProcess } = scope.agentRuntime.strategies.for({ def });
+  if (!nativeDeleteProcess) return;
+  const hook = nativeDeleteProcess();
+  const nativeDeleteApproval = deleteApprovalBinding(scope, input.runId);
+  try {
+    const env = await hook.prepare(staged.childEnv);
+    hook.begin({ input, staged: { closeToolConnection: undefined, ...(nativeDeleteApproval ? { nativeDeleteApproval } : {}) } });
+    const unlisten = scope.lifecycle.onCancelRequested({ runId: input.runId, listener: () => hook.end() });
+    const close = () => { unlisten(); void hook.close(); };
+    return {
+      env,
+      watch(result: SpawnAgentChildProcessResult) {
+        if (result.kind === 'error') return close();
+        result.child.once('close', () => {
+          try { hook.assertReady(); }
+          catch { scope.logger.warn({ message: missingHook }); }
+          finally { close(); }
+        });
+      },
+    };
+  } catch {
+    await hook.close();
+    scope.logger.warn({ message: missingHook });
+  }
+}

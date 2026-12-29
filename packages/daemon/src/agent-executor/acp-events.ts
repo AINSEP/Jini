@@ -97,6 +97,7 @@ function acpSessionOptions({ ctx, state }: { ctx: WireAcpLifecycleContext; state
     // to before this field existed.
     ...(ctx.mcpServers !== undefined && ctx.mcpServers.length > 0 ? { mcpServers: [...ctx.mcpServers] } : {}),
     ...acpPermissionOptions(ctx),
+    ...(ctx.live?.onPromptReady ? { onPromptReady: ctx.live.onPromptReady } : {}),
     ...acpRepairOptions({ ctx, state }),
   };
 }

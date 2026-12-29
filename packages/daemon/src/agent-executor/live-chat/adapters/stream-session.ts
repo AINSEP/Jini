@@ -74,7 +74,8 @@ async function streamLiveLaunch({ scope, staged, chat, refuse }: StreamLaunchInp
   // Bind the isolation mode even when a partial adapter has identical argv in both modes.
   const config = JSON.stringify([input.cliIsolation, cli.command, warm.comparable, childEnv, input.cwd, input.nativeCapabilities,
     input.model, input.reasoning, input.extraAllowedDirs, input.readOnlyExtraDirs, input.permissionMode,
-    input.filesystemAccess, input.subagentStartContext, overlay.systemPromptOverlay, Boolean(bridge), personal]);
+    input.filesystemAccess, input.subagentStartContext, overlay.systemPromptOverlay, Boolean(bridge), personal,
+    Boolean(wire.nativeDeleteApproval && scope.options.nativeDeleteApproval)]);
   const paths = [input.filesystemTempDir, input.filesystemRuntimeTempBase, path];
   return { key, name, config: policyDigest({ config, paths }), invocation: { command: cli.command, args: warm.args }, servers, setOwner: warm.setOwner, createSession: wire.createSession };
 }

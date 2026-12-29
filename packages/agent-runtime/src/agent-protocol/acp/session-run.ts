@@ -292,6 +292,7 @@ function emitVisibleTextDelta(run: AcpRun, { delta }: { delta: string }): void {
 }
 
 export function sendPrompt(run: AcpRun): void {
+  try { run.options.onPromptReady?.(); } catch { /* Readiness telemetry must not stop the turn. */ }
   const { state } = run;
   state.promptRequestId = state.nextId;
   state.expectedId = state.promptRequestId;
