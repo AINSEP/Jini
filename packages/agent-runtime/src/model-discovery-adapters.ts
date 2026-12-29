@@ -303,7 +303,7 @@ function runProcess(input: Parameters<ModelDiscoveryDeps['process']['run']>[0]):
     // variable (not a literal) keeps the process-group option without a cast.
     // Node's actual spawn call omits `detached`, so this path uses live descendant cleanup.
     const options: ExecFileOptions = { cwd: input.context.cwd, env,
-      killSignal: 'SIGKILL', signal: input.signal, maxBuffer: 8 * 1024 * 1024,
+      timeout: input.timeoutMs, killSignal: 'SIGKILL', signal: input.signal, maxBuffer: 8 * 1024 * 1024,
       windowsHide: true,
       windowsVerbatimArguments: invocation.windowsVerbatimArguments,
     };
