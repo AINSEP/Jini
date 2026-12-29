@@ -60,8 +60,8 @@ describe('platform OS helper import isolation', () => {
     platform('process/tree'), // added by ba9bfd6204; spawns, as part of the spawn owner.
     platform('shell-bytes'), // added by 27aa30ce7c; spawns, re-exported by the shell spawn owner.
     platform('process/native-program'), // native program provider; spawns through process/bounded.
-    // Restart policy for a caller-owned helper, re-exported by the process entry. It imports only a type:
-    // the host's ports start, time and schedule the child.
+    // Restart policy for a caller-owned helper, re-exported by the process entry. It loads only core leaves
+    // already listed above: the host's ports start, time and schedule the child.
     platform('process/helper-supervisor'),
   ];
   const owners: Record<string, string[]> = {

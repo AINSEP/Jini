@@ -110,7 +110,9 @@ that returns a cancellation function. The supervisor starts in `stopped`.
 Call `await supervisor.restart()` to start it, replace the current child, or reset
 the retry budget after failure. `onLost` reports an unexpected exit or a failed
 start. `onRestarted` receives the child after every successful start, including
-the first one.
+the first one. A failure inside either callback, or a rejected `restart` or
+`stop`, goes to the optional `logger` port with the original error. Without that
+port it goes to the console, which names the error's class and code only.
 
 Automatic restarts default to three attempts per rolling 60-second window, with a
 250 ms delay that doubles up to 30 seconds. Configure these using `restartLimit`,

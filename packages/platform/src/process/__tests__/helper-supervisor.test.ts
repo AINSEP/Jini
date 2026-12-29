@@ -134,3 +134,37 @@ it('uses a new launch attempt when starting the helper fails', async () => {
   expect(child.stop).toHaveBeenCalledOnce();
   expect(time.timers.size).toBe(0);
 });
+
+it('reports the real error from a scheduler, an observer and a failed stop', async () => {
+  const time = clock();
+  const stuck = fakeChild();
+  const stopError = new Error('stop refused');
+  stuck.stop.mockRejectedValueOnce(stopError);
+  const children = [fakeChild(), stuck];
+  let next = 0;
+  const restartError = new Error('restart observer broke');
+  const lossError = new Error('loss observer broke');
+  const logger = { warn: vi.fn() };
+  const helper = createHelperProcessSupervisor({
+    ...time, logger, start: () => children[next++]!,
+    scheduler: { schedule: () => { throw new Error('no timer left'); } },
+    onRestarted: () => { throw restartError; },
+    onLost: async () => { throw lossError; },
+  });
+
+  await helper.restart();
+  children[0]!.exit();
+  await flush();
+  expect(helper.state).toEqual({ status: 'failed',
+    message: 'The helper process stopped and its restart could not be scheduled (no timer left). Select Restart to try again.' });
+  expect(logger.warn.mock.calls.map(([, detail]) => detail.error)).toEqual([restartError, lossError]);
+
+  await helper.restart();
+  logger.warn.mockClear();
+  await expect(helper.stop()).rejects.toThrow('The helper process could not be stopped.');
+  await flush();
+  expect(logger.warn).toHaveBeenCalledExactlyOnceWith(
+    { message: '[cleanup] helper process operation failed' },
+    { meta: { step: 'helper process operation' }, error: expect.objectContaining({ cause: stopError }) },
+  );
+});

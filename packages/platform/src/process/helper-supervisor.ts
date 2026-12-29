@@ -1,3 +1,6 @@
+import { bestEffort } from '@jini-ai/core/errors/idioms';
+import { errorMessageOf } from '@jini-ai/core/primitives/errors';
+import { createConsoleLogger, type Logger } from '@jini-ai/core/primitives/logger';
 import type { LaunchedChild } from './launch.js';
 
 /** A launched helper whose exit promise resolves once the child is gone. */
@@ -22,6 +25,8 @@ export interface HelperProcessSupervisorPorts<Child extends HelperChild> {
   };
   readonly onLost?: (loss: HelperProcessLoss) => void | Promise<void>;
   readonly onRestarted?: (child: Child) => void | Promise<void>;
+  /** Receives failures of the two callbacks above and of rejected restart and stop calls. Defaults to the console. */
+  readonly logger?: Pick<Logger, 'warn'>;
 }
 
 export interface HelperProcessSupervisorOptions {
@@ -54,9 +59,11 @@ function retryOptions(options: HelperProcessSupervisorOptions): Required<HelperP
   return { restartLimit, windowMs, initialDelayMs };
 }
 
-function notify<Value>(hook: ((value: Value) => void | Promise<void>) | undefined, value: Value): void {
+function notify<Value>({ hook, value, step, logger }: {
+  hook: ((value: Value) => void | Promise<void>) | undefined; value: Value; step: string; logger: Pick<Logger, 'warn'>;
+}): void {
   // Observers can report asynchronously. Their failures cannot interrupt child or timer cleanup.
-  try { void Promise.resolve(hook?.(value)).catch(() => {}); } catch { /* observer */ }
+  void bestEffort({ work: () => hook?.(value), step, logger });
 }
 
 class HelperSupervisor<Child extends HelperChild> implements HelperProcessSupervisor {
@@ -66,11 +73,14 @@ class HelperSupervisor<Child extends HelperChild> implements HelperProcessSuperv
   private cancelRetry: (() => void) | undefined;
   private attempts: number[] = [];
   private pending = Promise.resolve();
+  private readonly logger: Pick<Logger, 'warn'>;
 
   constructor(
     private readonly ports: HelperProcessSupervisorPorts<Child>,
     private readonly options: Required<HelperProcessSupervisorOptions>,
-  ) {}
+  ) {
+    this.logger = ports.logger ?? createConsoleLogger({ prefix: '' });
+  }
 
   get state(): HelperProcessState { return this.current; }
 
@@ -98,7 +108,8 @@ class HelperSupervisor<Child extends HelperChild> implements HelperProcessSuperv
   private enqueue(action: () => Promise<void>): Promise<void> {
     const operation = this.pending.then(action);
     // A later stop or restart can retry cleanup after an adapter failure.
-    this.pending = operation.catch(() => {});
+    // The failure is logged here because an automatic retry has no caller to receive it.
+    this.pending = bestEffort({ work: () => operation, step: 'helper process operation', logger: this.logger });
     return operation;
   }
 
@@ -131,7 +142,7 @@ class HelperSupervisor<Child extends HelperChild> implements HelperProcessSuperv
     void child.exited.then(exit => this.childExited(generation, child, exit));
     if (generation !== this.generation) return;
     this.current = { status: 'running' };
-    notify(this.ports.onRestarted, child);
+    notify({ hook: this.ports.onRestarted, value: child, step: 'helper restart observer', logger: this.logger });
   }
 
   private childExited(generation: number, child: Child, exit: Awaited<HelperChild['exited']>): void {
@@ -153,15 +164,15 @@ class HelperSupervisor<Child extends HelperChild> implements HelperProcessSuperv
       this.current = { status: 'restarting' };
       this.scheduleRetry(generation, Math.min(MAX_DELAY_MS, initialDelayMs * 2 ** this.attempts.length));
     }
-    notify(this.ports.onLost, loss);
+    notify({ hook: this.ports.onLost, value: loss, step: 'helper loss observer', logger: this.logger });
   }
 
   private scheduleRetry(generation: number, delayMs: number): void {
     try {
       this.cancelRetry = this.ports.scheduler.schedule({ delayMs, callback: () => this.retry(generation) });
-    } catch {
+    } catch (cause) {
       this.current = { status: 'failed',
-        message: 'The helper process stopped and its restart could not be scheduled. Select Restart to try again.' };
+        message: `The helper process stopped and its restart could not be scheduled (${errorMessageOf({ error: cause })}). Select Restart to try again.` };
     }
   }
 
