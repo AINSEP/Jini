@@ -100,6 +100,8 @@ export function useWorkspace({ port, locale, translate, describeError }: Workspa
     try {
       const { workspace: updated } = await update.mutate({ input: { name, slug } });
       loader.replace({ value: updated });
+      setName(draft => draft === name ? updated.name : draft);
+      setSlug(draft => draft === slug ? updated.slug : draft);
       setSaved(true);
     } catch (e) {
       setSaveError(describeError({ e, fallback: translate({ locale: locale, key: "failed to save workspace" }), locale }));
