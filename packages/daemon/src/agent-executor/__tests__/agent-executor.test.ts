@@ -400,7 +400,8 @@ interface SpawnCall {
 }
 
 interface HarnessOptions {
-  /** This host passes no delete approval port, so it states the user's own waiver for the card. */
+  /** This host passes no delete approval port, so every launch states the user's own waiver for the card
+   * unless a test turns it off. */
   readonly waiveDeleteCard?: boolean;
   reporter?: Pick<ErrorReporter, 'record'>;
   /** The host env the executor is given (it never reads the ambient process env). Default: empty. */
@@ -504,7 +505,7 @@ function createHarness(options: HarnessOptions = {}, traceSink?: ReturnType<type
         launchKind: 'selected',
         childPathPrepend: [],
         diagnostic: null,
-      }) as AgentLaunchResolution, applyAgentLaunchEnv: ({ env }) => env }) }, { ...(options.waiveDeleteCard ? { readAgentBehavior: readWaivedDeleteCard } : {}), ...(options.cliIsolation ? { cliIsolation: options.cliIsolation } : {}), ...(options.delegatedResultCorrelation ? { delegatedResultCorrelation: options.delegatedResultCorrelation } : {}), ...(options.stdoutJournalBlobs ? { stdoutJournalBlobs: options.stdoutJournalBlobs } : {}), ...(options.probeMcpBridge ? { probeMcpBridge: options.probeMcpBridge } : {}), onCleanupFailure, ...(options.reporter ? { reporter: options.reporter } : {}), ...(options.journal !== undefined ? { journal: options.journal } : {}), ...(options.continuation !== undefined ? { continuation: options.continuation } : {}), ...(options.classifyFailure !== undefined ? { classifyFailure: options.classifyFailure } : {}), ...(options.mcpJsonInjection !== undefined ? { mcpJsonInjection: options.mcpJsonInjection } : {}), ...(options.claudeConfigDirIsolation !== undefined
+      }) as AgentLaunchResolution, applyAgentLaunchEnv: ({ env }) => env }) }, { ...(options.waiveDeleteCard === false ? {} : { readAgentBehavior: readWaivedDeleteCard }), ...(options.cliIsolation ? { cliIsolation: options.cliIsolation } : {}), ...(options.delegatedResultCorrelation ? { delegatedResultCorrelation: options.delegatedResultCorrelation } : {}), ...(options.stdoutJournalBlobs ? { stdoutJournalBlobs: options.stdoutJournalBlobs } : {}), ...(options.probeMcpBridge ? { probeMcpBridge: options.probeMcpBridge } : {}), onCleanupFailure, ...(options.reporter ? { reporter: options.reporter } : {}), ...(options.journal !== undefined ? { journal: options.journal } : {}), ...(options.continuation !== undefined ? { continuation: options.continuation } : {}), ...(options.classifyFailure !== undefined ? { classifyFailure: options.classifyFailure } : {}), ...(options.mcpJsonInjection !== undefined ? { mcpJsonInjection: options.mcpJsonInjection } : {}), ...(options.claudeConfigDirIsolation !== undefined
       ? { claudeConfigDirIsolation: options.claudeConfigDirIsolation }
       : {}), ...(options.claudeConfigDirIsolationEnabled !== undefined
       ? { claudeConfigDirIsolationEnabled: options.claudeConfigDirIsolationEnabled }
@@ -1341,7 +1342,7 @@ describe('AgentExecutor — cancellation', () => {
           launchKind: 'selected',
           childPathPrepend: [],
           diagnostic: null,
-        }) as AgentLaunchResolution, applyAgentLaunchEnv: ({ env }) => env }) });
+        }) as AgentLaunchResolution, applyAgentLaunchEnv: ({ env }) => env }) }, { readAgentBehavior: readWaivedDeleteCard });
     const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
     const runPromise = executor.run({ runId: run.id, agentId: 'fake-agent', prompt: 'x', cwd: '/work' });
     await flushAsync();
@@ -1417,7 +1418,7 @@ describe('isSupportedStreamFormat', () => {
 describe('createAgentExecutor — real default collaborators', () => {
   it('constructs cleanly with only { lifecycle } — every collaborator falls back to its real @jini-ai/agent-runtime / @jini-ai/platform / node:child_process default', () => {
     const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
-    const executor = createAgentExecutor({ lifecycle, hostEnv: {}, runtime: runtimeFixture(), agentRuntime: agentRuntimeFixture() });
+    const executor = createAgentExecutor({ lifecycle, hostEnv: {}, runtime: runtimeFixture(), agentRuntime: agentRuntimeFixture() }, { readAgentBehavior: readWaivedDeleteCard });
     expect(typeof executor.run).toBe('function');
   });
 
@@ -1450,7 +1451,7 @@ describe('createAgentExecutor — real default collaborators', () => {
             launchKind: 'selected',
             childPathPrepend: [],
             diagnostic: null,
-          }) as AgentLaunchResolution, applyAgentLaunchEnv: ({ env }) => env, attachPiRpcSession: fakeAttachPiRpcSession }) });
+          }) as AgentLaunchResolution, applyAgentLaunchEnv: ({ env }) => env, attachPiRpcSession: fakeAttachPiRpcSession }) }, { readAgentBehavior: readWaivedDeleteCard });
 
       const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
       await expect(executor.run({ runId: run.id, agentId: 'fake-agent', prompt: 'x', cwd: '/work' })).rejects.toMatchObject({
@@ -1493,7 +1494,7 @@ describe('createAgentExecutor — real default collaborators', () => {
             launchKind: 'selected',
             childPathPrepend: [],
             diagnostic: null,
-          }) as AgentLaunchResolution, applyAgentLaunchEnv: ({ env }) => env }) }, { mcpJsonInjection: { command: '/usr/bin/jini-mcp', daemonUrl: 'http://127.0.0.1:4242', messageRelay: true } });
+          }) as AgentLaunchResolution, applyAgentLaunchEnv: ({ env }) => env }) }, { readAgentBehavior: readWaivedDeleteCard, mcpJsonInjection: { command: '/usr/bin/jini-mcp', daemonUrl: 'http://127.0.0.1:4242', messageRelay: true } });
 
       const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
       await executor.run({ runId: run.id, agentId: 'claude', prompt: 'hi', cwd: tmpDir });
@@ -1546,7 +1547,7 @@ describe('createAgentExecutor — real default collaborators', () => {
             launchKind: 'selected',
             childPathPrepend: [],
             diagnostic: null,
-          }) as AgentLaunchResolution, applyAgentLaunchEnv: ({ env }) => env }) }, { mcpJsonInjection: { command: '/usr/bin/jini-mcp', daemonUrl: 'http://127.0.0.1:4242' } });
+          }) as AgentLaunchResolution, applyAgentLaunchEnv: ({ env }) => env }) }, { readAgentBehavior: readWaivedDeleteCard, mcpJsonInjection: { command: '/usr/bin/jini-mcp', daemonUrl: 'http://127.0.0.1:4242' } });
 
       const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
       await executor.run({ runId: run.id, agentId: 'claude', prompt: 'hi', cwd: tmpDir });
@@ -1590,7 +1591,7 @@ describe('createAgentExecutor — real default collaborators', () => {
           launchKind: 'selected',
           childPathPrepend: [],
           diagnostic: null,
-        }) as AgentLaunchResolution, applyAgentLaunchEnv: ({ env }) => env }) }, { mcpJsonInjection: { command: '/usr/bin/jini-mcp', daemonUrl: 'http://127.0.0.1:4242' } });
+        }) as AgentLaunchResolution, applyAgentLaunchEnv: ({ env }) => env }) }, { readAgentBehavior: readWaivedDeleteCard, mcpJsonInjection: { command: '/usr/bin/jini-mcp', daemonUrl: 'http://127.0.0.1:4242' } });
 
     const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
     await executor.run({ runId: run.id, agentId: 'fake-agent', prompt: 'hi', cwd: '/tmp' });
@@ -1950,7 +1951,7 @@ function createAcpExecutor({ options, lifecycle, def, child, attachAcpSession: f
         launchKind: 'selected',
         childPathPrepend: [],
         diagnostic: null,
-      }) as AgentLaunchResolution, applyAgentLaunchEnv: ({ env }) => env, attachAcpSession: fakeAttachAcpSession }) }, { ...(options.acpPermissionHandler !== undefined ? { acpPermissionHandler: options.acpPermissionHandler as never } : {}), onCleanupFailure, ...(options.reporter ? { reporter: options.reporter } : {}), ...(options.journal !== undefined ? { journal: options.journal } : {}), ...(options.classifyFailure !== undefined ? { classifyFailure: options.classifyFailure } : {}), ...(options.mcpJsonInjection !== undefined ? { mcpJsonInjection: options.mcpJsonInjection } : {}) });
+      }) as AgentLaunchResolution, applyAgentLaunchEnv: ({ env }) => env, attachAcpSession: fakeAttachAcpSession }) }, { readAgentBehavior: readWaivedDeleteCard, ...(options.acpPermissionHandler !== undefined ? { acpPermissionHandler: options.acpPermissionHandler as never } : {}), onCleanupFailure, ...(options.reporter ? { reporter: options.reporter } : {}), ...(options.journal !== undefined ? { journal: options.journal } : {}), ...(options.classifyFailure !== undefined ? { classifyFailure: options.classifyFailure } : {}), ...(options.mcpJsonInjection !== undefined ? { mcpJsonInjection: options.mcpJsonInjection } : {}) });
 }
 
 /** Builds an `AgentExecutor` wired to an `acp-json-rpc` def and a fully fake `attachAcpSession` — no real ACP handshake, matching `createHarness`'s JSON-stream-path precedent above. */
@@ -2449,7 +2450,7 @@ function createPiRpcHarness(options: PiRpcHarnessOptions = {}): PiRpcHarness {
         launchKind: 'selected',
         childPathPrepend: [],
         diagnostic: null,
-      }) as AgentLaunchResolution, applyAgentLaunchEnv: ({ env }) => env, attachPiRpcSession: fakeAttachPiRpcSession }) }, { onCleanupFailure, ...(options.reporter ? { reporter: options.reporter } : {}), ...(options.journal !== undefined ? { journal: options.journal } : {}), ...(options.classifyFailure !== undefined ? { classifyFailure: options.classifyFailure } : {}), ...(options.prepareAgentLogFile !== undefined ? { prepareAgentLogFile: options.prepareAgentLogFile } : {}) });
+      }) as AgentLaunchResolution, applyAgentLaunchEnv: ({ env }) => env, attachPiRpcSession: fakeAttachPiRpcSession }) }, { readAgentBehavior: readWaivedDeleteCard, onCleanupFailure, ...(options.reporter ? { reporter: options.reporter } : {}), ...(options.journal !== undefined ? { journal: options.journal } : {}), ...(options.classifyFailure !== undefined ? { classifyFailure: options.classifyFailure } : {}), ...(options.prepareAgentLogFile !== undefined ? { prepareAgentLogFile: options.prepareAgentLogFile } : {}) });
 
   return { lifecycle, executor, child, attachCalls, abort, stopProcessesCalls, onCleanupFailure };
 }
@@ -7254,7 +7255,7 @@ async function probeOverlayDelivery(def: RuntimeAgentDef, options: OverlayProbeO
     liveChats: { allow: false },
     cliIsolation: options.cliIsolation ?? 'inherit-user',
     promptAugmenter: createOverlayAugmenter(options.overlay === undefined ? OVERLAY_TEXT : options.overlay),
-    ...(options.readAgentBehavior ? { readAgentBehavior: options.readAgentBehavior } : {}),
+    readAgentBehavior: options.readAgentBehavior ?? readWaivedDeleteCard,
     onCleanupFailure: vi.fn(),
   });
   const { run } = await lifecycle.start({ contextRef: `ctx-overlay-${def.id}` });
