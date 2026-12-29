@@ -11,7 +11,7 @@ import { browserObservabilityBatchBytes, browserObservabilityBatchSize } from '@
 export { browserObservabilityBatchBytes, browserObservabilityBatchSize };
 const queueCapacity = browserObservabilityBatchSize * 4;
 type Payload = { json: string; bytes: number };
-type QueuedEvent = { payload?: Payload; ready?: Promise<void> };
+type QueuedEvent = { priority: boolean; payload?: Payload; ready?: Promise<void> };
 
 /** The part of the page the port watches, so queued events leave before the page goes away. */
 export interface BrowserPage {
@@ -34,6 +34,33 @@ export type BrowserObservabilityEvent =
   | { type: 'error'; error: BrowserError; activity?: readonly BrowserActivityStep[]; context: Omit<ErrorReport['context'], 'exactSecrets'> }
   | { type: 'metric'; input: MetricInput; options: MetricOptions }
   | { type: 'page_paint'; paint: Omit<PagePaintSignal, 'kind' | 'at'> };
+
+function priorityEvent(event: BrowserObservabilityEvent): boolean {
+  switch (event.type) {
+    case 'error': return event.context.level !== 'warning';
+    case 'finished':
+    case 'operation': return event.outcome.failed;
+    case 'agent': return event.outcome.status === 'failed';
+    default: return false;
+  }
+}
+
+/** Maintain FIFO within each priority. A routine event cannot displace a failure. */
+function insertEvent(queue: QueuedEvent[], item: QueuedEvent): 'inserted' | 'evicted' | 'dropped' {
+  let firstRoutine = queue.findIndex(event => !event.priority);
+  if (firstRoutine < 0) firstRoutine = queue.length;
+  const full = queue.length >= queueCapacity;
+  if (full && firstRoutine === queue.length && !item.priority) return 'dropped';
+  if (full && firstRoutine === queue.length) {
+    queue.shift();
+    firstRoutine--;
+  } else if (full) {
+    queue.splice(firstRoutine, 1);
+  }
+  if (item.priority) queue.splice(firstRoutine, 0, item);
+  else queue.push(item);
+  return full ? 'evicted' : 'inserted';
+}
 
 /** The next batch of at most `maxBytes`, removed from the queue; undefined when nothing fits. */
 function takeBatch(queue: QueuedEvent[], maxBytes: number = browserObservabilityBatchBytes): { body: string; count: number } | undefined {
@@ -111,16 +138,15 @@ function createBrowserDelivery(path: string, send: typeof fetch, ready: (event: 
   }
   function enqueue(event: BrowserObservabilityEvent): boolean {
     const wait = ready(event);
-    const item: QueuedEvent = {};
+    const item: QueuedEvent = { priority: priorityEvent(event) };
     if (wait === undefined) {
       const payload = serialize(event);
       if (!fits(payload)) { dropped++; return false; }
       item.payload = payload;
     } else item.ready = wait.then(() => finish(item, event));
-    // Drop the oldest, not the newest event when capacity is exhausted, preserving queued events in order:
-    // the newest ones describe what is happening now.
-    if (queue.length >= queueCapacity) { queue.shift(); dropped++; }
-    queue.push(item);
+    const result = insertEvent(queue, item);
+    if (result !== 'inserted') dropped++;
+    if (result === 'dropped') return false;
     schedule();
     return true;
   }
@@ -243,8 +269,9 @@ function createOutboundScope() {
 }
 
 /** A same-origin browser port for completed telemetry. The host owns the route and its policy.
- * A full queue drops its oldest event and `droppedCount` counts the losses. Queued events are sent when
- * the page is hidden; `dispose` stops watching for that. */
+ * Crashes and failed work travel first. A full queue drops routine events first, and
+ * `droppedCount` counts the losses. Queued events are sent when the page is hidden;
+ * `dispose` stops watching for that. */
 export function createBrowserObservabilityPort(
   { path }: { path: string },
   { fetch: send = globalThis.fetch.bind(globalThis), exactSecrets = [], page = globalThis as BrowserPage, appName = globalThis.location?.origin ?? 'browser', activity }:
