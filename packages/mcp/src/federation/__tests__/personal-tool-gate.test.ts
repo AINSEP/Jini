@@ -114,7 +114,7 @@ test("a mixed browser batch uses the effects of its steps", async () => {
   } };
   const batch = { ...companionCall("browser_batch", { steps: [read, action] }), annotations: { readOnlyHint: true } };
   await port.approve({ ...batch, input: { steps: [read] } }, context());
-  assert.deepEqual(specs, []);
+  assert.equal(specs.length, 0);
   await port.approve(batch, context());
   assert.deepEqual(specs.map(spec => spec.danger), [true]);
 });
