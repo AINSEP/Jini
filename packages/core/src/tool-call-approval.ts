@@ -524,7 +524,8 @@ function priorDepthApproval(call: Call, executor: boolean): boolean {
 /**
  * Returns the card strength and reason for a call. A locally declared destructive or monetary
  * effect always needs approval. Remote hints and ordinary declarations never override a protected
- * action in the name or in an executor's arguments.
+ * action in the name or in an executor's arguments. Publishing declarations distinguish
+ * editorial actions from outbound delivery when evaluating the tool's own name.
  * @complexity O(n) in the name and argument sizes, with a bounded argument walk.
  */
 export function classifyToolCallApproval(call: Call): Risk {

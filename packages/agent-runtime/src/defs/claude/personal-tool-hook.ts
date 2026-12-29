@@ -60,11 +60,11 @@ export function resolveHookCall(
 
 function annotationsOf(value: unknown): PersonalToolAnnotations {
   const raw = record(value);
-  const hint = (name: 'readOnly' | 'destructive' | 'openWorld') => {
+  const hint = (name: 'readOnly' | 'destructive' | 'idempotent' | 'openWorld') => {
     const found = raw[`${name}Hint`] ?? raw[name];
     return typeof found === 'boolean' ? { [`${name}Hint`]: found } : {};
   };
-  return { ...hint('readOnly'), ...hint('destructive'), ...hint('openWorld') };
+  return { ...hint('readOnly'), ...hint('destructive'), ...hint('idempotent'), ...hint('openWorld') };
 }
 
 /** Tool hints by full tool id. A reply in an unexpected shape yields no hints, never an error. */
