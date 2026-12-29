@@ -27,6 +27,7 @@ import { pauseCampaign } from "@jini-ai/user-management/newsletter/send-pipeline
 import { IMPORT_BATCH_MAX, importSubscriptions, saveSubscription, unsubscribeSubscription, type UnsubscribeSubscriptionDeps } from "@jini-ai/user-management/newsletter/subscriptions";
 import type { SubscriptionRow } from "@jini-ai/user-management/newsletter/types";
 import type { NewsletterToolDeps } from "./tool-registrations.js";
+import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import { toNewsletterSendPipelineDeps } from "./tool-registrations.deps.js";
 import { toCampaignToolView, toListToolView, toSubscriptionToolView } from "./tool-registrations.read.js";
 
@@ -284,18 +285,62 @@ export function createNewsletterRemoveSubscriptionHandler(deps: NewsletterToolDe
 };
 }
 
-export function createNewsletterResendConfirmationHandler(deps: NewsletterToolDeps): ToolHandler {
-  return async (ctx) => {
-  const subscriptionId = requireString({ input: requireInputRecord({ input: ctx.input }), key: "subscriptionId" });
-  await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: deps.authorize }), workspaceId: deps.workspaceId, principalId: ctx.principal.id, permission: "admin.newsletter.subscriber.manage" }, { entityType: "newsletter_subscription" });
+type PreparedResend = { settled: object } | { subscriptionId: string; email: string | undefined };
 
-  await deps.newsletterReady;
-  const mailOff = { delivered: false, mailDeliveryAvailable: false, note: "Email sending is not configured. Configure an SMTP credential or a mail adapter in Agent Plugins to send real email." };
+/** Returns the mail-off answer for a non-delivering adapter, before any card or lookup. */
+function resendMailOff(deps: NewsletterToolDeps) {
   const driver = deps.mailer.capabilities().driver;
-  if (driver === "console" || driver === "memory") return mailOff;
-  if (ctx.signal.aborted) return { confirmed: false, reason: "abandoned", delivered: false, mailDeliveryAvailable: true };
-  const currentDriver = deps.mailer.capabilities().driver;
-  if (currentDriver === "console" || currentDriver === "memory") return mailOff;
-  return resendPendingSubscriptionConfirmation({ deps, subscriptionId, signal: ctx.signal });
-};
+  if (driver !== "console" && driver !== "memory") return null;
+  return { delivered: false, mailDeliveryAvailable: false, note: "Email sending is not configured. Configure an SMTP credential or a mail adapter in Agent Plugins to send real email." };
+}
+
+async function requireResendPermission(deps: NewsletterToolDeps, principalId: string): Promise<void> {
+  await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: deps.authorize }), workspaceId: deps.workspaceId, principalId, permission: "admin.newsletter.subscriber.manage" }, { entityType: "newsletter_subscription" });
+}
+
+/** The address shown on the card, to the person only. A failed lookup must look like any other. */
+async function pendingRecipient(deps: NewsletterToolDeps, subscriptionId: string): Promise<string | undefined> {
+  try {
+    const subscription = await deps.newsletterSubscriptionRepo.findById({ workspaceId: deps.workspaceId, id: subscriptionId });
+    if (!subscription || subscription.status !== "pending") return undefined;
+    return (await deps.newsletterSubscriberDirectory.getContact({ workspaceId: deps.workspaceId, subscriberId: subscription.subscriberId }))?.email;
+  } catch {
+    // The send path repeats this lookup and records the failure.
+    return undefined;
+  }
+}
+
+function prepareResend(deps: NewsletterToolDeps) {
+  return async ({ ctx }: { ctx: Parameters<ToolHandler>[0] }): Promise<PreparedResend> => {
+    const subscriptionId = requireString({ input: requireInputRecord({ input: ctx.input }), key: "subscriptionId" });
+    await requireResendPermission(deps, ctx.principal.id);
+    await deps.newsletterReady;
+    const mailOff = resendMailOff(deps);
+    if (mailOff) return { settled: mailOff };
+    return { subscriptionId, email: await pendingRecipient(deps, subscriptionId) };
+  };
+}
+
+/** Every id gets the same card and answers, so approval cannot reveal whether a subscription exists. */
+function describeResend({ prepared }: { prepared: PreparedResend }) {
+  const spec = { toolId: "newsletter_resend_confirmation", errorCode: "NEWSLETTER", title: "Resend this confirmation email?", confirmLabel: "Send confirmation email" };
+  if ("settled" in prepared) return { ...spec, details: [] };
+  const to = prepared.email === undefined ? [] : [{ label: "To", value: prepared.email }];
+  return { ...spec, details: [{ label: "Subscription", value: prepared.subscriptionId }, ...to] };
+}
+
+export function createNewsletterResendConfirmationHandler(deps: NewsletterToolDeps, surfaces?: AssistantSurfaceDeps): ToolHandler {
+  if (!deps.approvalToolHandler || !surfaces) {
+    return async () => {
+      throw new ToolInputError({ message: "NEWSLETTER_NO_CONFIRMATION_CHANNEL: newsletter_resend_confirmation: this host has not set up an approval card for this tool. Nothing was sent." });
+    };
+  }
+  return deps.approvalToolHandler<PreparedResend>({ surfaces, prepare: prepareResend(deps), describe: describeResend,
+    run: async ({ ctx, prepared }) => {
+      if ("settled" in prepared) return prepared.settled;
+      // Authorization and mail configuration may change while the human reads the card.
+      await requireResendPermission(deps, ctx.principal.id);
+      return resendMailOff(deps) ?? resendPendingSubscriptionConfirmation({ deps, subscriptionId: prepared.subscriptionId, signal: ctx.signal });
+    },
+  }, { flag: "delivered", ask: ({ prepared }) => !("settled" in prepared) });
 }
