@@ -104,6 +104,10 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Format single-line run and bridge diagnostics | `@jini-ai/daemon` | `formatRunLogLine` |
 | Let the owner list redacted native tool use and tool gaps through the shared audit reader. | `@jini-ai/observability/tool-audit/tool-registrations` | `buildToolGapsRegistrations`, `toolGapsAgentToolCatalog`, `toolGapsDerivedRisk` |
 | Keep saving and finalize an assistant run after the client disconnects. | `@jini-ai/chat/server/run-finalizer` | `createAssistantRunFinalizer`, `assistantRunFinalizerFor` |
+| Run a tool-using BYOK harness in a Node host | `@jini-ai/agent-harness` | `createAgentHarness` with the bundled OpenCode server |
+| Embed OpenCode in a Node host | `@jini-ai/agent-harness/opencode` | `createAgentHarness` with isolated configuration, a provider relay, and a managed server |
+| Embed Pi in a Node host | `@jini-ai/agent-harness/pi` | `createAgentHarness` with optional Pi peers and in-memory sessions |
+| Reuse live delete policy and Pi event mapping in an agent harness | `@jini-ai/agent-runtime/harness-hooks` | `NativeDeleteTurn`, `classifyDeleteShell`, `mapPiRpcEvent` |
 | Start the scripted MCP fixture as a Node subprocess. | `@jini-ai/agent-runtime/eval/fake-mcp-cli` | Resolve this entry and pass it to Node to start the stdio fixture. |
 | Run a scripted stdio MCP fixture and read its tool-call log. | `@jini-ai/agent-runtime/eval/fake-mcp` | `runFakeMcpServer`, `fakeMcpCalls` |
 | Generate or inspect GenerateContent fixture responses. | `@jini-ai/agent-runtime/eval/fake-model/generate-content` | `googleTurnSse`, `generateContentWire` |
