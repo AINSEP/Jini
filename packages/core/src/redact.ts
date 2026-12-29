@@ -115,17 +115,28 @@ const LABELED_MASK = `[REDACTED:${CATEGORY.labeledSecret}]`;
 const AUTHORIZATION_SETTINGS: ReadonlySet<string> = new Set(['permission']);
 const COOKIE_SETTINGS: ReadonlySet<string> = new Set(['name', 'maxAge', 'sameSite', 'path', 'domain', 'secure', 'httpOnly', 'expires']);
 
+const CARD_NUMBER_FIELD = /^(?:(?:credit|debit)[_-]?)?card(?:[_-]?number)?s?$/i;
+
 // A timestamp or counter can have the same digits as a phone or a Luhn-valid card.
 // By default, only a field naming that kind of PII gives a JSON number the necessary context.
 function redactNumber(value: number, key: string, options: SecretRedactionOptions): JsonValue {
   if (options.redactPii === false || options.policy === 'exact-only') return value;
+  if (options.redactPii === 'cards-only') {
+    return CARD_NUMBER_FIELD.test(key) ? redactNumericCard(value) : value;
+  }
   if (/^(?:(?:mobile|home|work|cell)[_-]?)?(?:phone|tel|telephone|mobile)(?:[_-]?number)?s?$/i.test(key)) return '[REDACTED:phone]';
-  if (/^(?:(?:credit|debit)[_-]?)?card(?:[_-]?number)?s?$/i.test(key)) return `[REDACTED:${CATEGORY.creditCard}]`;
+  if (CARD_NUMBER_FIELD.test(key)) return `[REDACTED:${CATEGORY.creditCard}]`;
   if (/^(?:ssn|social[_-]?security(?:[_-]?number)?)s?$/i.test(key)) return `[REDACTED:${CATEGORY.ssn}]`;
   // A numeric leaf has no surrounding prose to preserve, so mask the entire value on a match.
   const category = options.redactUnlabeledNumbers ? firstPiiCategory(String(value)) : undefined;
   if (category !== undefined) return `[REDACTED:${category}]`;
   return value;
+}
+
+function redactNumericCard(value: number): JsonValue {
+  const text = String(value);
+  const redacted = redactCardNumbers({ input: text });
+  return redacted === text ? value : redacted;
 }
 
 /** Options for walking a value; `masked` holds texts already masked under these same options. */

@@ -149,8 +149,8 @@ export const API_KEY_QUERY = /([?&](?:key|api_key|api-key)=)[^&#\s,;"']+/gi;
 
 /** Optional caller-owned secrets and named lexical rules, without ambient credential lookup. */
 export interface SecretRedactionOptions {
-  /** Diagnostic text can retain addresses/numbers while using the same credential rules. Default true. */
-  redactPii?: boolean;
+  /** Default true. Use cards-only for tool results that must retain contact information. */
+  redactPii?: boolean | 'cards-only';
   /** Apply text PII patterns to unlabeled JSON numbers. Default false because timestamps,
    * counters and IDs can resemble phones or Luhn-valid cards. */
   redactUnlabeledNumbers?: boolean;

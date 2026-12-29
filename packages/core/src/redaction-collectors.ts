@@ -84,7 +84,7 @@ function collectViewSpans({ text }: { text: string }, options: CollectOptions): 
   collectKeyedCredentials({ text, add, hints });
   collectLabeledSecrets({ text, add, hints, earlier: spans });
   if (options.policy === 'aggressive') collectOpaqueTokens({ text, add }, new Set(options.diagnosticToolIds));
-  if (options.redactPii !== false) collectPii({ text, add }, spans);
+  collectPiiForPolicy({ text, add }, spans, options.redactPii);
   return spans;
 }
 
@@ -349,6 +349,15 @@ function collectOpaqueTokens({ text, add }: SpanPass, trustedIds: ReadonlySet<st
   }
 }
 
+function collectPiiForPolicy(pass: SpanPass, earlier: readonly Span[], policy: SecretRedactionOptions['redactPii']): void {
+  if (policy === false) return;
+  if (policy === 'cards-only') {
+    collectCardNumberMatches({ pass, keepRecordIds: true });
+    return;
+  }
+  collectPii(pass, earlier);
+}
+
 /** Email/IPv4/phone rules, then Luhn-checked card candidates. The email rule retains alphabetic TLDs so versioned paths stay readable. An "email" whose `@` ends URL userinfo
  * (`scheme://user:pw@host`) is skipped: its local part is already the credential span, and
  * merging it would mask the host, which stays readable for debugging. */
@@ -383,15 +392,26 @@ function isBinarySize({ digits }: { digits: string }): boolean {
   return value % 1_048_576 === 0 || (value + 1) % 1_048_576 === 0;
 }
 
-function collectCardNumberMatches({ pass }: { pass: SpanPass }): void {
+function collectCardNumberMatches({ pass, keepRecordIds }: { pass: SpanPass; keepRecordIds?: boolean }): void {
   // Block UUID digits from joining a card candidate while preserving offsets and word boundaries.
   const text = pass.text.replace(UUID_TOKEN, uuid => 'x'.repeat(uuid.length));
   collectMatches({
     pass: { ...pass, text }, regex: CARD_CANDIDATE,
     spanOf: (match, index) =>
-      !isEpochTime({ match, index }) && isLuhnValid(match[0].replace(/\D/g, ''))
+      !isEpochTime({ match, index }) && !(keepRecordIds && isJsonRecordId({ match, index }))
+      && isLuhnValid(match[0].replace(/\D/g, ''))
         ? { start: index, end: index + match[0].length, category: CATEGORY.creditCard } : undefined,
   });
+}
+
+// Some runtimes serialize records before emitting a receipt. Protect explicitly named numeric
+// identifiers there too, even if the digits happen to pass Luhn.
+function isJsonRecordId({ match, index }: { match: RegExpMatchArray; index: number }): boolean {
+  if (!/^\d+$/.test(match[0])) return false;
+  const text = match.input ?? '';
+  const before = text.slice(Math.max(0, index - 128), index);
+  const after = text.slice(index + match[0].length, index + match[0].length + 128);
+  return /"(?:id|ID|[A-Za-z][\w.-]*(?:Id|ID|_id))"\s*:\s*$/.test(before) && /^\s*[,}]/.test(after);
 }
 
 /** Card-number spans alone, for a caller that must leave everything else readable. */

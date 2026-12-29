@@ -43,7 +43,7 @@ function outputOf(update: UnknownRecord): string {
   if (blocks.length > 0) return blocks.join('\n');
   const raw = update.rawOutput;
   if (raw === undefined || raw === null) return '';
-  return typeof raw === 'string' ? raw : JSON.stringify(raw);
+  return typeof raw === 'string' ? raw : JSON.stringify(redactValue({ value: raw }, { redactPii: 'cards-only' }));
 }
 
 /** Keeps the latest value of each field: ACP sends them spread across frames. */
@@ -65,7 +65,7 @@ function inputOf(call: AcpNativeToolCall): unknown {
 
 function resultContent(call: AcpNativeToolCall): string {
   // Redact before cutting, so a secret split by the cap cannot slip past the patterns.
-  return capToolEventText({ text: redactSecrets({ input: call.output }, { redactPii: false }) });
+  return capToolEventText({ text: redactSecrets({ input: call.output }, { redactPii: 'cards-only' }) });
 }
 
 function tracked({ state, update, toolCallId }: { state: AcpSessionState; update: UnknownRecord; toolCallId: string }): AcpNativeToolCall | undefined {
