@@ -7,17 +7,18 @@ import { test } from 'vitest';
 
 /** Uses the real p1 closure so a newly re-exported module cannot silently evade the purity check. */
 // Vitest 3 fails a synchronous test that overruns its timeout (Vitest 2 could not); this one runs a full source walk of ./host (~11 s in base).
+// Resolve every Plugins entry and walk the full ./host closure, including transitive imports.
 test('./host is universal and never evaluates executable source', async () => {
   const repoRoot = fileURLToPath(new URL('../../../../../', import.meta.url));
   // Indirect import keeps repository guard source out of the published package's rootDir.
   const guardUrl = pathToFileURL(join(repoRoot, 'scripts/check-subpath-isolation.ts')).href;
   const { auditSubpathIsolation } = await import(guardUrl) as {
-    auditSubpathIsolation(input: { repoRoot: string }): {
+    auditSubpathIsolation(input: { repoRoot: string }, options: { packageName: string }): {
       closures: Array<{ package: string; subpath: string; files: string[] }>;
       findings: Array<{ package: string; kind: string; reason: string }>;
     };
   };
-  const audit = auditSubpathIsolation({ repoRoot });
+  const audit = auditSubpathIsolation({ repoRoot }, { packageName: '@jini-ai/plugins' });
   const closure = audit.closures.find((entry) => entry.package === '@jini-ai/plugins' && entry.subpath === './host');
   assert.ok(closure, 'p1 must resolve the actual ./host export');
   assert.deepEqual(audit.findings.filter((finding) => finding.package === '@jini-ai/plugins'), []);
