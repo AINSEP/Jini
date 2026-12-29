@@ -133,10 +133,11 @@ if (mode === 'baseline') {
     durationMs: 27, outcome: 'ok', failed: false });
 }
 await obs.reader.readTimings({ since: 0 });
-process.send?.({ origin });
 process.once('SIGTERM', () => {
   server.close(() => {
     db.close();
     void obs.close().then(() => { process.disconnect?.(); }, () => { process.exitCode = 1; process.disconnect?.(); });
   });
 });
+// The parent can send SIGTERM as soon as it receives the ready message.
+process.send?.({ origin });
