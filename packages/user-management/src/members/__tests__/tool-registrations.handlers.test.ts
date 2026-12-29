@@ -10,6 +10,7 @@ import {
   InMemoryMemberSubscriptionRepo,
   InMemoryMemberTierRepo,
 } from "../repo.memory.js";
+import { approvalCard } from "../../__tests__/approval-card.js";
 import { buildMembersRegistrations, contributeMembersTools, membersDerivedRisk, type MembersToolDeps } from "../tool-registrations.js";
 import type { MemberRecord } from "../types.js";
 
@@ -37,6 +38,8 @@ interface Harness {
   limiterKeys: string[];
 }
 
+const approving = approvalCard();
+
 function harness(required: { rows?: MemberRecord[] } = {}, optional: { allowed?: boolean; retryAfterSeconds?: number; removeMember?: RemoveEntity } = {}): Harness {
   const members = new InMemoryMemberRepo({}, { initialRows: required.rows ?? [] });
   const sessions = new InMemoryMemberSessionRepo();
@@ -49,6 +52,7 @@ function harness(required: { rows?: MemberRecord[] } = {}, optional: { allowed?:
     catalog: membersAgentToolCatalog,
     hostReads: { readRef: () => "read member" },
     mailTransport: undefined,
+    approvalToolHandler: approving.approvalToolHandler,
     tracker: {
       capture: (input, options) => { captured.push([input, options]); },
       error: () => undefined,
@@ -82,7 +86,7 @@ function ctxFor(input: Record<string, unknown>, optional: { signal?: AbortSignal
 }
 
 function tool(h: Harness, id: string) {
-  const found = buildMembersRegistrations(h.deps).find(item => item.descriptor.id === id);
+  const found = buildMembersRegistrations(h.deps, approving.surfaces).find(item => item.descriptor.id === id);
   if (!found) throw new Error(`tool ${id} is not registered`);
   return found;
 }

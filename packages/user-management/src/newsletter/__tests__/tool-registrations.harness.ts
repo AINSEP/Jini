@@ -1,6 +1,7 @@
 import { vi } from "vitest";
 import type { ToolExecutionContext, ToolRegistration } from "@jini-ai/core";
 import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
+import { approvalCard } from "../../__tests__/approval-card.js";
 import { newsletterAgentToolCatalog } from "../agent-tools.js";
 import { createHookRegistry } from "../hooks.js";
 import { InMemoryNewsletterAudienceSnapshotRepo, InMemoryNewsletterCampaignRepo, InMemoryNewsletterConfirmationTokenRepo, InMemoryNewsletterListRepo, InMemoryNewsletterSendRepo, InMemoryNewsletterSubscriptionRepo } from "../repo.memory.js";
@@ -19,6 +20,9 @@ export const subscriptionRow = (id: string, over: Partial<SubscriptionRow> = {})
   consentRevisionIdAtSubscribe: "rev-internal", subscribedAt: now, unsubscribedAt: null, createdAt: now, updatedAt: now, ...over });
 export const sendRow = (id: string, over: Partial<SendRow> = {}): SendRow => ({ id, workspaceId: "ws-1", campaignId: "c1", audienceSnapshotId: "snap-internal", subscriberId: `person-${id}`,
   recipientEmail: `${id}@example.test`, status: "sent", attempts: 1, idempotencyKey: `idem-${id}`, providerMessageId: `pm-${id}`, lastError: null, nextAttemptAt: null, createdAt: now, updatedAt: now, ...over });
+
+/** Approves every card; tests that need another answer replace `deps.approvalToolHandler`. */
+export const approving = approvalCard();
 
 export function newsletterHarness({ campaigns = [], lists = [], subscriptions = [], sends = [], allowed = true }: { campaigns?: CampaignRecord[]; lists?: NewsletterListRow[]; subscriptions?: SubscriptionRow[]; sends?: SendRow[]; allowed?: boolean } = {}) {
   const authorize = vi.fn<AuthorizeFn>(async () => ({ allowed, reason: allowed ? "grant" : "no grant" }));
@@ -41,6 +45,7 @@ export function newsletterHarness({ campaigns = [], lists = [], subscriptions = 
     newsletterConfirmationTokenRepo: new InMemoryNewsletterConfirmationTokenRepo(),
     newsletterSubscriberDirectory: { getContact: async () => null, getContacts: async () => [] },
     newsletterHooks: createHookRegistry(), membersConsentCapability: null,
+    approvalToolHandler: approving.approvalToolHandler,
   };
   return { deps, authorize };
 }
@@ -53,5 +58,5 @@ export function toolOf({ registrations, id }: { registrations: readonly ToolRegi
 
 export const call = ({ deps, id, input }: { deps: NewsletterToolDeps; id: string; input: unknown }) => {
   const ctx: ToolExecutionContext = { executionId: "exec", principal: { id: "actor-1" }, run: { id: "run" }, signal: new AbortController().signal, input };
-  return toolOf({ registrations: buildNewsletterRegistrations(deps), id }).handler(ctx);
+  return toolOf({ registrations: buildNewsletterRegistrations(deps, approving.surfaces), id }).handler(ctx);
 };
