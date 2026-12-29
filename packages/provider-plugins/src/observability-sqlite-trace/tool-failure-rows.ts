@@ -1,6 +1,5 @@
 import { createHash } from 'node:crypto';
 import type { AiTraceToolCall } from '@jini-ai/core/contracts/ai-trace';
-import { isIncidentId, UNAVAILABLE_ERROR_ID } from '@jini-ai/core/errors/reporter';
 import { exportSafeModel } from '@jini-ai/core/redaction';
 import type { AiTraceRowSettings } from './ai-trace-rows.js';
 import { errorFactStatements } from './error-facts.js';
@@ -20,8 +19,8 @@ export function toolFailureStatements({ event, settings }: { event: AiTraceToolC
   const type = 'ToolFailure';
   const code = event.errorClass ?? 'execution';
   const key = JSON.stringify([event.traceId, event.toolCallId]);
-  const hint = event.errorId;
-  const echoedId = hint !== UNAVAILABLE_ERROR_ID && isIncidentId(hint) ? hint : undefined;
+  // Trace admission has already validated and protected the reference under the error ID rules.
+  const echoedId = event.errorId;
   const echoed = echoedId !== undefined;
   const errorId = echoedId ?? `tool.failure:${createHash('sha256').update(key).digest('hex')}`;
   const occurredAt = event.endedAt ?? event.startedAt;
