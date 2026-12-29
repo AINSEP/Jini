@@ -135,6 +135,7 @@ function selectedKind(state) {
 /** @param {{ state: KindState, id: string, visible: boolean }} change */
 function showKind({ state, id, visible }) {
   if (!state.kinds?.some(kind => kind.id === id)) return false;
+  if (state.hiddenKinds.includes(id) === !visible) return true;
   const others = state.hiddenKinds.filter(hidden => hidden !== id);
   state.hiddenKinds = visible ? others : [...others, id];
   // Closing an item from the hidden kind leaves other selections and open forms alone.

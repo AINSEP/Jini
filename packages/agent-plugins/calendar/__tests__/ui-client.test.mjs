@@ -189,9 +189,12 @@ test('kind visibility filters host and workspace items independently of their so
   const focus = { ...item, id: 'focus', title: 'Focus', start: '2026-03-03T11:00:00Z', end: '2026-03-03T12:00:00Z' };
   const { app, root } = await mount(t, () => ({ events: [meeting, focus] }), 'UTC', {
     sources: [{ id: 'meetings', name: 'Imported' }],
-    kinds: [{ id: 'meetings', name: 'Meetings', color: 'teal' }],
+    kinds: [
+      { id: 'meetings', name: 'Meetings', color: 'teal' },
+      { id: 'focus', name: 'Focus time', color: 'purple' },
+    ],
     hiddenKinds: ['meetings'],
-    classifyWorkspaceEvent: ({ id }) => id === 'meeting' ? 'meetings' : undefined,
+    classifyWorkspaceEvent: ({ id }) => id === 'meeting' ? 'meetings' : 'focus',
     hostEvents: () => [
       { id: 'host-meeting', title: 'Host meeting', start: '2026-03-03T13:00:00Z', source: 'meetings', kindId: 'meetings' },
       { id: 'host-focus', title: 'Host focus', start: '2026-03-03T14:00:00Z', source: 'meetings' },
@@ -217,6 +220,13 @@ test('kind visibility filters host and workspace items independently of their so
   assert.equal(await app.setKindVisible('unknown', false), false);
   assert.deepEqual(app.state().hiddenKinds, ['meetings']);
   assert.deepEqual(changes.at(-1), ['meetings']);
+  assert.equal(await app.setKindVisible('focus', false), true);
+  assert.deepEqual(shown(), []);
+  assert.deepEqual(changes.at(-1), ['meetings', 'focus']);
+  const savedChangeCount = changes.length;
+  assert.equal(await app.setKindVisible('meetings', false), true);
+  assert.deepEqual(app.state().hiddenKinds, ['meetings', 'focus']);
+  assert.equal(changes.length, savedChangeCount);
 });
 
 test('drag cancellation leaves position unchanged and a drop updates by etag', async (t) => {
