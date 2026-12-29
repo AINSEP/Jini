@@ -56,16 +56,18 @@ async function proposalFor(operation: NativeOperation, scope: DeleteScope): Prom
     return { mode: 'targets', targets };
   }
   const plan = classifyDeleteShell(operation.command);
+  if (plan.mode === 'pass') return;
   const { cwd } = operation;
   if (!scope.allowExternalTargets && !withinWorkspace(await realpath(scope.workspaceRoot), cwd)) {
     throw new DeleteApprovalError('INVALID_PATH', cwd, 'Outside workspace');
   }
-  if (plan.mode === 'pass') return;
-  if (plan.mode === 'raw-command') return { mode: plan.mode, command: operation.command, cwd, reason: 'Cannot bound shell effects' };
+  if (plan.mode === 'raw-command') return { mode: plan.mode, command: operation.command, cwd, reason: plan.reason };
   const targets = await shellTargets(operation, plan.paths, scope);
-  // cp/mv to a directory select an implicit child. Following an output link can escape the root.
+  // Following a link can destroy a file outside the listed path.
   const indirect = targets.find(t => t.kind === 'symlink' || t.kind === 'dir');
-  if (plan.overwrite && indirect) throw new DeleteApprovalError('INVALID_PATH', indirect.realPath, 'Indirect overwrite');
+  if (plan.followsLinks && indirect) {
+    throw new DeleteApprovalError('INVALID_PATH', indirect.realPath, 'shred needs a regular file: a link or folder hides what would be destroyed');
+  }
   return { mode: 'targets', targets };
 }
 
@@ -80,7 +82,7 @@ async function runShell(operation: Shell, targets: ResolvedDeleteTarget[], scope
       ...operation, command: plan.splitPrefix + " '" + target.realPath.replaceAll("'", "'\\''") + "'",
     }));
   }
-  // A move is one operation even though both source and destination need revisions.
+  // A command without a per-file form, such as `shred -u`, runs once after every target is checked.
   await launch(operation, targets, scope, execute);
   return targets.map(t => ({ path: t.requestedPath, status: 'deleted' as const }));
 }
@@ -95,9 +97,18 @@ function checkShellDirectory(requested: Shell, canonical: Shell, scope: DeleteSc
   };
 }
 
+function isOrdinary(operation: NativeOperation) {
+  return operation.kind === 'shell' && classifyDeleteShell(operation.command).mode === 'pass';
+}
+
 export function createNativeDeleteHook(scope: DeleteScope, { wholeCall = false }: { wholeCall?: boolean } = {}): NativeDeleteHook {
   return async (requested, execute) => {
     try {
+      // Workspace, cancel and turn checks belong to deletes. An ordinary command just runs.
+      if (isOrdinary(requested)) {
+        await execute(requested, []);
+        return [];
+      }
       const operation = await canonicalOperation(requested);
       const release = requested.kind === 'shell' && operation.kind === 'shell'
         ? checkShellDirectory(requested, operation, scope, execute) : execute;

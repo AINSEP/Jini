@@ -638,6 +638,9 @@ importers:
       smol-toml:
         specifier: 1.9.1
         version: 1.9.1
+      unbash:
+        specifier: 6.0.6
+        version: 6.0.6
       undici-types:
         specifier: ^7.18.2
         version: 7.18.2
@@ -11066,6 +11069,10 @@ packages:
     resolution: {integrity: sha512-8iAasVS4wUx0gPLjH8Xtz2PeDzTSiy8QiLGu2DT3X5GU+egFEQhpnbtkehbAwjvDcxIERmCYcysiODFmE3Ud0Q==}
     engines: {node: '>=18'}
 
+  unbash@6.0.6:
+    resolution: {integrity: sha512-1PnNuUgmJofwJNBuwpzV2EbopxyF+Y2lx25oQQ/PnVHGXLrWKUOQKrZXK7es5eg1vPjprbpu7NBDSegtfryHdw==}
+    engines: {node: '>=14'}
+
   underscore@1.13.8:
     resolution: {integrity: sha512-DXtD3ZtEQzc7M8m4cXotyHR+FAS18C64asBYY5vqZexfYryNNnDc02W4hKg3rdQuqOYas1jkseX0+nZXjTXnvQ==}
 
@@ -20623,6 +20630,8 @@ snapshots:
   uhyphen@0.2.0: {}
 
   uint8array-extras@1.6.0: {}
+
+  unbash@6.0.6: {}
 
   underscore@1.13.8: {}
 

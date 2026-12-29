@@ -273,6 +273,7 @@
     "@jini-ai/integrations": "workspace:^",
     "@jini-ai/platform": "workspace:^",
     "smol-toml": "1.9.1",
-    "undici-types": "^7.18.2"
+    "undici-types": "^7.18.2",
+    "unbash": "6.0.6"
   }
 }

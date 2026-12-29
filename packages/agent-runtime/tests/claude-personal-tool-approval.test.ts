@@ -284,3 +284,23 @@ test('a native delete tool asks about its paths, and one without readable paths 
   await hook('Read', { file_path: 'package.json' }, { requestId: 'read' });
   expect(answer('read')).toEqual({});
 });
+
+test.each(['git log', 'cd x && ls', 'npm run build', 'mkdir a', 'echo "rm x"', 'mv a b'])(
+  'an ordinary command never reaches the delete card: %s', async command => {
+    const requestApproval = vi.fn<DeleteApprovalPort['requestApproval']>(async () => ({ approved: false }));
+    const { hook, answer } = await openTurn(undefined, [], { requestApproval });
+    await hook('Bash', { command }, { requestId: 'ordinary' });
+    expect(answer('ordinary')).toEqual({});
+    expect(requestApproval).not.toHaveBeenCalled();
+  });
+
+test.each(['rm package.json', 'cd src && rm -rf .', "sh -c 'rm a'", 'git clean -fd'])(
+  'a delete asks first and is denied when refused: %s', async command => {
+    const requestApproval = vi.fn<DeleteApprovalPort['requestApproval']>(async () => ({ approved: false, reason: 'Not this one' }));
+    const { hook, answer } = await openTurn(undefined, [], { requestApproval });
+    await hook('Bash', { command }, { requestId: 'delete' });
+    await vi.waitFor(() => expect(answer('delete')).toMatchObject({
+      hookSpecificOutput: { permissionDecision: 'deny', permissionDecisionReason: expect.stringContaining('Not this one') },
+    }));
+    expect(requestApproval).toHaveBeenCalledOnce();
+  });
