@@ -65,6 +65,12 @@ publishes no changes: refresh an open page afterwards.
    change to a mounted page with `setSourceVisible`. Unset sources are visible.
    Hosts with no preference store return `SOURCE_PREFERENCES_UNAVAILABLE` from
    these two tools.
+   To let the assistant manage item kinds, bind workspace-owned
+   `kindPreferences` on the same context. The `get({signal})` method returns
+   `{id, name, color, visible}` records. The `setVisible({kindId,visible,signal})`
+   method saves one kind atomically and returns the saved records, or
+   `undefined` for an unknown kind. These methods back
+   `calendar_get_kind_visibility` and `calendar_set_kind_visibility`.
 2. Import `calendarSourceContribution` from `lib/event-source.mjs` and pass
    `{defineProviderContribution,store,onOmitted}` with the lifecycle owner and
    an optional safe diagnostic callback. Load that definition through the
@@ -107,6 +113,15 @@ publishes no changes: refresh an open page afterwards.
    `placeTimeline(root)` from `ui/timeline.mjs` to position the timed events, which
    otherwise read as a list. Positions are set through the CSSOM, so a policy that
    refuses style attributes still works.
+   To let the assistant drive the open calendar, supply `controlPage` in
+   the workspace context from step 1. It receives `{command, signal}` from
+   `calendar_control_page`. Route it through the host's authorized bridge to
+   the intended calendar's `executePageCommand({command, signal})` and return
+   its result. A host with the page in the same context can pass
+   `controlPage: calendar.executePageCommand` directly. The command resolves
+   true after drawing and false if the page is closed, the item is missing
+   from the displayed range or the draw is superseded. Use the existing
+   `onChange` callback to save display changes.
    The page is in English or Spanish, following the language of `locale`, and
    times and list dates are written that language's way. Pass `messages` to
    replace any text, by the keys in `ui/copy.mjs`; keys that take a value (such
@@ -148,10 +163,16 @@ publishes no changes: refresh an open page afterwards.
    selection; pass them back as `view`, `date` and `selection` to return to the
    same place. `attributes(part)` adds the host's own attributes to controls and
    cards.
-   `sources` (`{ id, name, color? }`) adds a button per kind to show or hide it;
+   `sources` (`{ id, name, color? }`) adds a button per source to show or hide it;
    host items name theirs in `source`, and "workspace" is the calendar's own
    events. Save `hiddenSources` from `onChange` and pass it back, or call
    `setSourceVisible(id, visible)`.
+   For a filter that spans sources, pass `kinds` with `{ id, name, color }`
+   definitions. Set `kindId` on host items and use
+   `classifyWorkspaceEvent(event)` to assign a kind to a workspace occurrence.
+   Load `hiddenKinds` from the host preferences when mounting, and save
+   changes reported in `onChange`. To apply an assistant's saved change to an
+   open calendar, call `setKindVisible(id, visible)` and await its redraw.
    Events are added by clicking a date (a whole day) or a time (half an hour),
    or by dragging over several. A card is dragged to move it, or by its handle
    to change its end, in half hours; the new times are drawn while dragging. The

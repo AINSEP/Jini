@@ -20,16 +20,18 @@ const INLINE_RE = new RegExp(String.raw`(\x60[^\x60]+\x60)|(${MD_LINK})|(\*\*[^*
 
 // Only these targets become anchors; anything else (`javascript:`, `data:`, protocol-relative
 // `//host`) stays literal text, since the text is untrusted model output.
-export const SAFE_LINK_HREF = /^(?:https?:\/\/|mailto:|\/(?!\/)|#)/iu;
+export const SAFE_LINK_HREF = /^(?:https?:\/\/|mailto:|\/(?![/\\])|#)/iu;
 // Own-or-other link handling (and the new-tab icon after an own link) lives in `MarkdownLink`: owner
 // decision 2026-11-21, reversing 2026-10-08's "every link opens a new tab". ChatPane's click guard
 // (`useChatPaneNewTabLinks`) applies the same split to links this renderer does not draw.
 
 function renderMarkdownLink(source: string, key: number): ReactNode {
   // `MD_LINK` already matched `source`, so these two groups always capture.
-  const [, label, href] = MD_LINK_PARTS.exec(source)!;
-  if (!SAFE_LINK_HREF.test(href!)) return source;
-  return <MarkdownLink key={key} href={href!}>{renderInline(label!)}</MarkdownLink>;
+  const [, label, destination] = MD_LINK_PARTS.exec(source)!;
+  // CommonMark escapes ASCII punctuation in destinations. Validate what the browser will receive.
+  const href = destination!.replace(/\\([\x21-\x2f\x3a-\x40\x5b-\x60\x7b-\x7e])/gu, '$1');
+  if (!SAFE_LINK_HREF.test(href)) return source;
+  return <MarkdownLink key={key} href={href}>{renderInline(label!)}</MarkdownLink>;
 }
 
 const BARE_LINK_PUNCTUATION = /[.,;:!?'“”‘’"]/u;

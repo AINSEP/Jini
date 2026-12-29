@@ -1,10 +1,11 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { createRecordingReporter } from "@jini-ai/core/errors/testing";
 import type { ToolExecutionContext } from "@jini-ai/core";
+import { approvalCard, heldAnswer } from "../../__tests__/approval-card.js";
 import type { SendPipelineDeps } from "../send-pipeline.js";
 import { buildNewsletterRegistrations, type NewsletterToolDeps } from "../tool-registrations.js";
 import { resendPendingSubscriptionConfirmation } from "../tool-registrations.write.js";
-import { call, campaignRow, listRow, newsletterHarness, now, subscriptionRow, toolOf } from "./tool-registrations.harness.js";
+import { approving, call, campaignRow, listRow, newsletterHarness, now, subscriptionRow, toolOf } from "./tool-registrations.harness.js";
 
 afterEach(() => { vi.restoreAllMocks(); });
 
@@ -146,7 +147,7 @@ it("newsletter_resend_confirmation reports mail-off for console/memory drivers b
   expect(send).not.toHaveBeenCalled();
 });
 
-it("newsletter_resend_confirmation re-checks the driver after the abort check", async () => {
+it("newsletter_resend_confirmation re-checks the driver after the card", async () => {
   const { deps } = wired({ subscriptions: [subscriptionRow("s1", { status: "pending" })] });
   const drivers = ["smtp", "memory"];
   deps.mailer = { ...deps.mailer, capabilities: () => ({ driver: drivers.shift() ?? "smtp", supportsIdempotencyKey: true, supportsWebhookFeedback: false, maxBatchSize: 1, supportsAttachments: false }) };
@@ -159,8 +160,8 @@ it("newsletter_resend_confirmation is abandoned when the call is already aborted
   const controller = new AbortController();
   controller.abort();
   const ctx: ToolExecutionContext = { executionId: "exec", principal: { id: "actor-1" }, run: { id: "run" }, signal: controller.signal, input: { subscriptionId: "s1" } };
-  const out = await toolOf({ registrations: buildNewsletterRegistrations(deps), id: "newsletter_resend_confirmation" }).handler(ctx);
-  expect(out).toEqual({ confirmed: false, reason: "abandoned", delivered: false, mailDeliveryAvailable: true });
+  const out = await toolOf({ registrations: buildNewsletterRegistrations(deps, approving.surfaces), id: "newsletter_resend_confirmation" }).handler(ctx);
+  expect(out).toEqual({ delivered: false, cancelled: false, reason: "abandoned" });
   expect(findById).not.toHaveBeenCalled();
   expect(send).not.toHaveBeenCalled();
 });
@@ -172,6 +173,46 @@ it("newsletter_resend_confirmation mails a pending subscriber and acknowledges e
   expect(send).toHaveBeenCalledWith(expect.objectContaining({ to: { email: "person-s1@example.test" } }), expect.anything());
   for (const subscriptionId of ["s2", "s3", "missing"]) expect(await call({ deps, id: "newsletter_resend_confirmation", input: { subscriptionId } })).toEqual(ack);
   expect(send).toHaveBeenCalledTimes(1);
+});
+
+const resend = { id: "newsletter_resend_confirmation", input: { subscriptionId: "s1" } };
+const pendingSubscription = () => wired({ subscriptions: [subscriptionRow("s1", { status: "pending" })] });
+
+it("newsletter_resend_confirmation mails nothing while the card is open, then mails once on approval", async () => {
+  const { deps, send } = pendingSubscription();
+  const person = heldAnswer();
+  const card = approvalCard({ answer: person.answer });
+  deps.approvalToolHandler = card.approvalToolHandler;
+  const pending = call({ deps, ...resend });
+  await vi.waitFor(() => expect(card.cards).toHaveLength(1));
+  expect(card.cards[0]?.details).toContainEqual({ label: "To", value: "person-s1@example.test" });
+  expect(send).not.toHaveBeenCalled();
+  person.approve();
+  expect(await pending).toEqual({ delivered: true, mailDeliveryAvailable: true });
+  expect(send).toHaveBeenCalledTimes(1);
+});
+
+it("newsletter_resend_confirmation mails nothing when the card is declined", async () => {
+  const { deps, send } = pendingSubscription();
+  deps.approvalToolHandler = approvalCard({ answer: async () => ({ confirmed: false, reason: "declined" }) }).approvalToolHandler;
+  expect(await call({ deps, ...resend })).toEqual({ delivered: false, cancelled: true });
+  expect(send).not.toHaveBeenCalled();
+});
+
+it("newsletter_resend_confirmation asks for an unknown subscription too, so the card reveals nothing", async () => {
+  const { deps } = pendingSubscription();
+  const card = approvalCard();
+  deps.approvalToolHandler = card.approvalToolHandler;
+  await call({ deps, ...resend });
+  await call({ deps, id: resend.id, input: { subscriptionId: "missing" } });
+  expect(card.cards.map(spec => spec.title)).toEqual(["Resend this confirmation email?", "Resend this confirmation email?"]);
+});
+
+it("newsletter_resend_confirmation refuses and mails nothing when the host supplies no approval port", async () => {
+  const { deps, send } = pendingSubscription();
+  delete deps.approvalToolHandler;
+  await expect(call({ deps, ...resend })).rejects.toThrow("NEWSLETTER_NO_CONFIRMATION_CHANNEL");
+  expect(send).not.toHaveBeenCalled();
 });
 
 it("an aborted resend is abandoned after the contact lookup and before mailing", async () => {

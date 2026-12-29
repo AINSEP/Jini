@@ -121,6 +121,8 @@ export interface ResourceSampleRecord extends ProcessMemoryReading {
   readonly sqliteMemoryUsed?: number | undefined;
   /** One-minute machine load average where available. */
   readonly machineLoad1?: number | undefined;
+  /** Processor time per elapsed second, measured in cores. */
+  readonly cpuCores?: number | undefined;
   /** Payload bytes the event log holds at this moment, when the host can read them. */
   readonly eventLogRetainedBytes?: number | undefined;
   readonly traceId?: string | null | undefined;

@@ -283,10 +283,14 @@ function moduleEffects(source: ts.SourceFile): string[] {
  * Caches live for one audit so edits and missing sources are checked again on the next call.
  * O(entries × reachable edges), O(source files + edges + closure output) space. No modules execute.
  * Files and bare dependencies are retained as evidence for the report and install rule.
+ * A package-specific audit still resolves imports against every workspace package.
  */
 export function auditSubpathIsolation(
   required: { repoRoot: string } = { repoRoot: REPO_ROOT },
-  { includeEntry }: { includeEntry?: (entry: Pick<SubpathClosure, 'package' | 'subpath'>) => boolean } = {},
+  { packageName: selectedPackage, includeEntry }: {
+    readonly packageName?: string;
+    readonly includeEntry?: (entry: Pick<SubpathClosure, 'package' | 'subpath'>) => boolean;
+  } = {},
 ): SubpathIsolationAudit {
   const root = required.repoRoot;
   const packages = loadPackages(root);
@@ -463,6 +467,7 @@ export function auditSubpathIsolation(
   }
 
   for (const pkg of packages) {
+    if (selectedPackage !== undefined && pkg.manifest.name !== selectedPackage) continue;
     checkOptionalPeers(pkg);
     if (!pkg.entries.length) continue;
     for (const entry of pkg.entries) {

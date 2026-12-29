@@ -17,6 +17,7 @@ function fixture(run: (root: string, put: (file: string, text: string) => void) 
 }
 
 describe('review lg: shared Node adapters', () => {
+  // Parses declarations with the TypeScript compiler: 1.4 s alone, 3 to 5 s with coverage on.
   it('HW5 sees installed public declarations, aliases, barrels and wildcard entries, never private or checkout exports', () => {
     fixture((root, put) => {
       const dir = 'node_modules/@jini-ai/fixture/';

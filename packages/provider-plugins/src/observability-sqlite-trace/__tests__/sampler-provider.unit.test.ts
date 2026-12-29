@@ -4,6 +4,24 @@ import { openTestTraceDatabase } from './trace-database.js';
 
 const settings = { path: ':memory:', app: 'test', scenario: 'sampling', commit: 'one' };
 
+it('records the processor usage from the run-aware sampler', async () => {
+  using database = openTestTraceDatabase();
+  const sampling = {
+    role: 'daemon', readMemory: () => ({ rss: 100 }), readCpuCores: () => 0.75,
+    schedule: () => () => {}, now: () => 42,
+  };
+  const trace = createSqliteTraceProvider(settings, { open: () => database.db, resourceSampling: sampling });
+  try {
+    trace.port.record({ kind: 'run_started', at: 42, traceId: 'trace', runId: 'run',
+      agentId: 'agent', provider: null, model: null, sessionId: null, input: null, tags: [] });
+    await trace.port.flush?.();
+    expect(await database.db.query({ sql: 'SELECT cpu_cores FROM resource_samples' })).toEqual([{ cpu_cores: 0.75 }]);
+  } finally {
+    await trace.dispose({});
+  }
+});
+
+
 it.each(['mintId', 'now'])('validates %s before starting any observability resources', field => {
   const open = vi.fn();
   const schedule = vi.fn(() => vi.fn());

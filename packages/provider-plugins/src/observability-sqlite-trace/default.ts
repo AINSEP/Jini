@@ -307,7 +307,7 @@ function emptyTimings(): Required<Omit<ObservabilityReader, 'readVersionComparis
   return {
     readAiRuns: none, readAiTotals: none, readErrorGroups: none, readErrorOccurrences: none, readCrashes: none, readResourceSamples: none,
     readResourceSeries: none, readProcessMemory: none, readFreezes: none, readWarnings: none, readJobs: none, readStartupSteps: none, readPagePaints: none,
-    readPagePaintTotals: none, readProductUsage: none,
+    readPagePaintTotals: none, readProductUsage: none, readVersions: none,
     readError: async () => ({ row: null, recording: false }),
     readJobTotals: async () => ({
       queued: 0, running: 0, stuck: null, oldestQueuedAt: null,
