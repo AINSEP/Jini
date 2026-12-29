@@ -52,7 +52,7 @@ export function ChatSettingsDialog({ useChatSettingsViewHook = useChatSettingsVi
   personalCliToolsFetch?: typeof globalThis.fetch;
   /** The chat's Always on setting; absent hides the switch (hosts without live chats). */
   alwaysOn?: ChatAlwaysOnPort;
-  /** Host port for "Use multiple agents" when permissions do not supply the subagents capability. */
+  /** "Use multiple agents" under Agent behavior, with an info tip; absent hides the switch (agents without subagents). */
   multipleAgents?: ChatMultipleAgentsPort;
   /** The host's history compaction setting; absent hides the switch. Its info tip carries `HISTORY_COMPACTION_INFO`. */
   historyCompaction?: ChatHistoryCompactionPort;

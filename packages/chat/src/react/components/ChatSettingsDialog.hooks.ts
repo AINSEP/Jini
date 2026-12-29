@@ -28,8 +28,8 @@ export interface ChatPermissionsPort {
   capabilities: readonly {
     key: string; label: string; description: string; enabled: boolean;
     /** The tab the row shows in; absent means Agent permissions. The "Full CLI access" switch speaks
-     * for the rows below it, so leave other moved rows out of what that switch changes.
-     * The built-in subagents capability stays under Full CLI access and is shown in Agent behavior. */
+     * for the rows below it, so leave a row moved elsewhere out of what that switch changes.
+     * The built-in subagents capability is an exception: it stays under Full CLI access in Agent behavior. */
     tab?: ChatSettingsTab;
   }[];
   onChange(input: { key?: string; enabled: boolean }): void;
