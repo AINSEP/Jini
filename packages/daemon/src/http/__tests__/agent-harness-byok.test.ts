@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { EmbeddedAgentBinding, EmbeddedTurn } from '@jini-ai/core/contracts/agents';
+import type { AgentHarnessBinding, AgentHarnessTurn } from '@jini-ai/core/contracts/agents';
 import type { AiTraceEvent } from '@jini-ai/core/contracts/ai-trace';
 import type { DeleteApprovalPort } from '@jini-ai/core/contracts/agents/live-chat-session';
-import { createEmbeddedByokTurn, type EmbeddedByokRequest } from '../embedded-byok.js';
+import { createAgentHarnessByokTurn, type AgentHarnessByokRequest } from '../agent-harness-byok.js';
 
-const apiKey = 'fake-key-for-embedded-daemon-tests';
+const apiKey = 'fake-key-for-agent-harness-daemon-tests';
 
 function request() {
   return {
@@ -14,20 +14,20 @@ function request() {
       { role: 'user', content: 'Current prompt' },
     ],
     cwd: process.cwd(), runId: 'byok-test', send: vi.fn(),
-  } satisfies EmbeddedByokRequest;
+  } satisfies AgentHarnessByokRequest;
 }
 
-describe('embedded BYOK turns', () => {
+describe('agent harness BYOK turns', () => {
   it('passes host and wire options to OpenCode by default and records sanitized traces and events', async () => {
     const traces: AiTraceEvent[] = [];
-    const run = vi.fn(async (turn: EmbeddedTurn) => {
+    const run = vi.fn(async (turn: AgentHarnessTurn) => {
       turn.onEvent?.({ event: 'agent', payload: { type: 'tool_use', id: 'tool-1', name: 'write', input: { content: apiKey } } });
       turn.onEvent?.({ event: 'agent', payload: { type: 'tool_result', toolUseId: 'tool-1', content: apiKey } });
       turn.onEvent?.({ event: 'agent', payload: { type: 'usage', usage: { input_tokens: 5, output_tokens: 2, total_tokens: 7 } } });
       return { reason: 'done' as const };
     });
     const createAgent = vi.fn(() => ({ run }));
-    const handle = createEmbeddedByokTurn({ createAgent, traceSink: { capture: 'full', record: event => traces.push(event) } });
+    const handle = createAgentHarnessByokTurn({ createAgent, traceSink: { capture: 'full', record: event => traces.push(event) } });
     const input = request();
     await handle(input);
     expect(createAgent).toHaveBeenCalledWith({
@@ -47,8 +47,8 @@ describe('embedded BYOK turns', () => {
     const requestApproval = vi.fn(async () => ({ approved: false, reason: 'declined' }));
     const nativeDeleteApproval: DeleteApprovalPort = { requestApproval };
     const readAgentBehavior = vi.fn(async () => ({ allowDeleteWithoutApproval: true }));
-    const createAgent = vi.fn((_: EmbeddedAgentBinding) => ({ run: async () => ({ reason: 'done' as const }) }));
-    const handle = createEmbeddedByokTurn({ createAgent, nativeDeleteApproval, readAgentBehavior });
+    const createAgent = vi.fn((_: AgentHarnessBinding) => ({ run: async () => ({ reason: 'done' as const }) }));
+    const handle = createAgentHarnessByokTurn({ createAgent, nativeDeleteApproval, readAgentBehavior });
     const input = request();
     await handle(input);
     await handle({ ...input, approvals: 'unattended' });
@@ -63,8 +63,8 @@ describe('embedded BYOK turns', () => {
   });
 
   it('honors the existing missing-card setting on interactive requests', async () => {
-    const createAgent = vi.fn((_: EmbeddedAgentBinding) => ({ run: async () => ({ reason: 'done' as const }) }));
-    const handle = createEmbeddedByokTurn({
+    const createAgent = vi.fn((_: AgentHarnessBinding) => ({ run: async () => ({ reason: 'done' as const }) }));
+    const handle = createAgentHarnessByokTurn({
       createAgent, readAgentBehavior: async () => ({ allowDeleteWithoutApproval: true }),
     });
     const input = request();
@@ -78,7 +78,7 @@ describe('embedded BYOK turns', () => {
     const traces: AiTraceEvent[] = [];
     const createAgent = vi.fn(() => { throw new Error(`Unavailable engine ${apiKey}`); });
     const input = request();
-    await createEmbeddedByokTurn({
+    await createAgentHarnessByokTurn({
       createAgent, engine: 'opencode', traceSink: { keepsErrorText: true, record: event => traces.push(event) },
     })(input);
     expect(createAgent).toHaveBeenCalledWith(expect.objectContaining({ engine: 'opencode' }));

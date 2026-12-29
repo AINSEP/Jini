@@ -2,8 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
 import { resolve } from 'node:path';
 import type { Event, EventPermissionAsked, OpencodeClient } from '@opencode-ai/sdk/v2';
-import { classifyDeleteShell, NativeDeleteTurn } from '@jini-ai/agent-runtime/embedded-hooks';
-import type { EmbeddedAgentOptions, EmbeddedResult, EmbeddedTurn } from '../../contracts.js';
+import { classifyDeleteShell, NativeDeleteTurn } from '@jini-ai/agent-runtime/harness-hooks';
+import type { AgentHarnessOptions, AgentHarnessResult, AgentHarnessTurn } from '../../contracts.js';
 import { scrubValue } from '../../stream-redaction.js';
 import { unattendedDelete } from '../../shell-policy.js';
 import { opencodeProviderId } from './config.js';
@@ -37,7 +37,7 @@ async function decide(permission: EventPermissionAsked['properties'], cwd: strin
   return undefined;
 }
 
-function replayPrompt(turn: EmbeddedTurn, key: string) {
+function replayPrompt(turn: AgentHarnessTurn, key: string) {
   const history = turn.history?.map(({ role, content }) => `<${role}>\n${content}\n</${role}>`).join('\n');
   const prompt = history ? `<conversation_history>\n${history}\n</conversation_history>\n\n${turn.prompt}` : turn.prompt;
   return scrubValue(prompt, key);
@@ -46,8 +46,8 @@ function replayPrompt(turn: EmbeddedTurn, key: string) {
 interface OpenCodeTurn {
   client: OpencodeClient;
   cwd: string;
-  options: EmbeddedAgentOptions;
-  turn: EmbeddedTurn;
+  options: AgentHarnessOptions;
+  turn: AgentHarnessTurn;
 }
 
 function rememberWorkdir(event: Event, workdirs: Map<string, string>) {
@@ -61,9 +61,12 @@ async function consume({ client, cwd, options, turn }: OpenCodeTurn, sessionID: 
   const deleteTurn = new NativeDeleteTurn(options.deleteApproval ?? unattendedDelete, turn.runId ?? randomUUID(), cwd);
   const workdirs = new Map<string, string>();
   const model = { providerID: opencodeProviderId, modelID: options.model };
+  let prompted = false;
   async function handle(event: Event) {
     switch (event.type) {
       case 'server.connected':
+        if (prompted) break;
+        prompted = true;
         events.send({ type: 'status', label: 'model', model: `${options.provider}/${options.model}` });
         await client.session.promptAsync({
           sessionID, model, agent: 'build', parts: [{ type: 'text', text: replayPrompt(turn, options.apiKey) }],
@@ -99,7 +102,7 @@ async function consume({ client, cwd, options, turn }: OpenCodeTurn, sessionID: 
   }
 }
 
-export async function runOpenCodeTurn(input: OpenCodeTurn): Promise<EmbeddedResult> {
+export async function runOpenCodeTurn(input: OpenCodeTurn): Promise<AgentHarnessResult> {
   const { client, turn } = input;
   const lifetime = new AbortController();
   const signal = turn.signal ? AbortSignal.any([lifetime.signal, turn.signal]) : lifetime.signal;

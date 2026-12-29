@@ -1,4 +1,4 @@
-/** Shared event and approval hooks for Node-hosted agents. */
+/** Shared event and approval hooks for the agent harness. */
 export { mapPiRpcEvent } from './agent-protocol/pi-rpc/events.js';
 export { classifyDeleteShell } from './native-delete-policy.js';
 export { NativeDeleteTurn } from './native-delete-turn.js';

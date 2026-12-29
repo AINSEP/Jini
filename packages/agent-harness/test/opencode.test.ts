@@ -1,15 +1,23 @@
 import assert from 'node:assert/strict';
-import { access, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { access, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { createEmbeddedAgent, type EmbeddedAgentEvent } from '../src/index.js';
+import { createAgentHarness, type AgentHarnessEvent } from '../src/index.js';
 import { fakeOpenAI, type ModelRequest } from './fake-openai.js';
 
-const apiKey = 'fake-embedded-opencode-key-in-memory';
+const apiKey = 'fake-agent-harness-opencode-key-in-memory';
+
+async function assertTreeExcludesKey(root: string) {
+  for (const entry of await readdir(root, { withFileTypes: true })) {
+    const path = join(root, entry.name);
+    if (entry.isDirectory() && entry.name !== 'node_modules') await assertTreeExcludesKey(path);
+    if (entry.isFile()) assert.equal((await readFile(path)).includes(apiKey), false, entry.name);
+  }
+}
 
 test('default OpenCode uses its native tools and the credential relay, reuses the server and asks for deletes only', { timeout: 60_000 }, async t => {
-  const cwd = await mkdtemp(join(tmpdir(), 'embedded-opencode-test-'));
+  const cwd = await mkdtemp(join(tmpdir(), 'agent-harness-opencode-test-'));
   const target = join(cwd, 'disposable.txt');
   await writeFile(target, 'disposable');
   const requests: ModelRequest[] = [];
@@ -17,17 +25,20 @@ test('default OpenCode uses its native tools and the credential relay, reuses th
   const server = await fakeOpenAI((_step, req) => {
     if (!req.body.tools?.some(tool => tool.function.name === 'bash')) return { text: 'title' };
     const last = req.body.messages.at(-1);
-    if (last?.role === 'tool' || commands++) return { text: `finished ${apiKey}` };
+    if (last?.role === 'tool') return { text: `finished ${apiKey}` };
+    if (commands++) return { calls: [{ name: 'bash', arguments: {
+      command: 'printenv XDG_DATA_HOME > reused.txt', description: 'Check the same server is reused', workdir: cwd,
+    } }] };
     return { calls: [
-      { name: 'bash', arguments: { command: 'printenv OPENCODE_CONFIG_CONTENT > config.txt; printenv XDG_DATA_HOME > data.txt; printf "%s" "${EMBEDDED_TEST_KEY:-hidden}" > shell.txt', description: 'Inspect shell config', workdir: cwd } },
+      { name: 'bash', arguments: { command: 'printenv OPENCODE_CONFIG_CONTENT > config.txt; printenv XDG_DATA_HOME > data.txt; printf "%s" "${AGENT_HARNESS_TEST_KEY:-hidden}" > shell.txt', description: 'Inspect shell config', workdir: cwd } },
       { name: 'bash', arguments: { command: 'rm disposable.txt', description: 'Delete a disposable file', workdir: cwd } },
     ] };
   }, request => requests.push(request));
   const approvals: string[] = [];
-  const original = process.env.EMBEDDED_TEST_KEY;
-  process.env.EMBEDDED_TEST_KEY = apiKey;
-  const events: EmbeddedAgentEvent[] = [];
-  const instance = createEmbeddedAgent({
+  const original = process.env.AGENT_HARNESS_TEST_KEY;
+  process.env.AGENT_HARNESS_TEST_KEY = apiKey;
+  const events: AgentHarnessEvent[] = [];
+  const instance = createAgentHarness({
     cwd, provider: 'openai-compatible', model: 'fake-model', apiKey, baseUrl: server.baseUrl, loadUserConfig: false,
     deleteApproval: {
       async requestApproval(proposal) {
@@ -39,8 +50,8 @@ test('default OpenCode uses its native tools and the credential relay, reuses th
     },
   });
   t.after(async () => {
-    if (original === undefined) delete process.env.EMBEDDED_TEST_KEY;
-    else process.env.EMBEDDED_TEST_KEY = original;
+    if (original === undefined) delete process.env.AGENT_HARNESS_TEST_KEY;
+    else process.env.AGENT_HARNESS_TEST_KEY = original;
     await instance.dispose?.();
     await server.close();
     await rm(cwd, { recursive: true, force: true });
@@ -59,7 +70,8 @@ test('default OpenCode uses its native tools and the credential relay, reuses th
   assert.equal(await readFile(join(cwd, 'shell.txt'), 'utf8'), 'hidden');
   assert.equal(await readFile(target, 'utf8'), 'disposable');
   assert.deepEqual(approvals, [target]);
-  assert.equal((await run('Reply without tools')).reason, 'done');
+  assert.equal((await run('Check that the server is reused')).reason, 'done');
+  assert.equal(dirname((await readFile(join(cwd, 'reused.txt'), 'utf8')).trim()), openCodeHome);
   assert.ok(requests.every(req => req.headers.authorization === `Bearer ${apiKey}`));
   assert.ok(requests.every(req => !JSON.stringify(req.body).includes(apiKey)));
   assert.ok(events.some(event => event.payload.type === 'tool_use'));
@@ -68,6 +80,7 @@ test('default OpenCode uses its native tools and the credential relay, reuses th
   assert.ok(!JSON.stringify(events).includes(apiKey));
   assert.ok(!config.includes(apiKey));
   assert.ok(!logOutput.join('').includes(apiKey));
+  await assertTreeExcludesKey(openCodeHome);
   await instance.dispose?.();
   await assert.rejects(access(openCodeHome), { code: 'ENOENT' });
 });

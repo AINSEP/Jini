@@ -4,7 +4,7 @@ import {
 } from '@earendil-works/pi-ai/compat';
 import { ModelRuntime } from '@earendil-works/pi-coding-agent';
 import { safeResponse } from './transport.js';
-import type { EmbeddedAgentOptions } from './contracts.js';
+import type { AgentHarnessOptions } from './contracts.js';
 import { scrubProviderEvents } from './stream-redaction.js';
 
 const providers = {
@@ -22,7 +22,7 @@ const apis = {
   'google-generative-ai': googleGenerativeAIApi,
 };
 
-const placeholder = 'embedded-provider-credential';
+const placeholder = 'agent-harness-provider-credential';
 
 function providerFetch(endpoint: URL, header: string, key: string, send: typeof fetch = globalThis.fetch): typeof fetch {
   return async (input, init) => {
@@ -48,7 +48,7 @@ function providerEndpoint(baseUrl: string): URL {
   return endpoint;
 }
 
-export function selectProvider(options: EmbeddedAgentOptions) {
+export function selectProvider(options: AgentHarnessOptions) {
   const spec = providers[options.provider];
   if (!spec || !options.model.trim() || !options.apiKey.trim()) {
     throw new Error('A supported provider, model, and API key are required.');
@@ -61,7 +61,7 @@ export function selectProvider(options: EmbeddedAgentOptions) {
 
 type SelectedProvider = ReturnType<typeof selectProvider>;
 
-function selectedModel(runtime: ModelRuntime, options: EmbeddedAgentOptions, selected: SelectedProvider): Model<SelectedProvider['api']> {
+function selectedModel(runtime: ModelRuntime, options: AgentHarnessOptions, selected: SelectedProvider): Model<SelectedProvider['api']> {
   const provider = options.provider === 'openai-compatible' ? 'openai' : options.provider;
   const metadata = runtime.getModel(provider, options.model) ?? {
     name: options.model, input: ['text' as const], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
@@ -88,7 +88,7 @@ function sessionStream(model: Model<SelectedProvider['api']>, selected: Selected
   }, undefined, request?.signal);
 }
 
-export async function createProviderRuntime(options: EmbeddedAgentOptions, selected: SelectedProvider) {
+export async function createProviderRuntime(options: AgentHarnessOptions, selected: SelectedProvider) {
   const runtime = await ModelRuntime.create({ credentials: new InMemoryCredentialStore(), modelsPath: null, refreshOnCreate: false });
   const model = selectedModel(runtime, options, selected);
   await runtime.setRuntimeApiKey(model.provider, placeholder);

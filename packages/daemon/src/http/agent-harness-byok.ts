@@ -1,4 +1,4 @@
-import type { EmbeddedAgent, EmbeddedAgentFactory, EmbeddedEngine, EmbeddedProvider, EmbeddedTurn } from '@jini-ai/core/contracts/agents';
+import type { AgentHarness, AgentHarnessFactory, AgentHarnessEngine, AgentHarnessProvider, AgentHarnessTurn } from '@jini-ai/core/contracts/agents';
 import type { DeleteApprovalPort } from '@jini-ai/core/contracts/agents/live-chat-session';
 import { createAiTraceRecorder, type AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
 import { redactSecrets, redactValue } from '@jini-ai/core/redaction';
@@ -6,9 +6,9 @@ import type { AgentBehaviorSettings } from '@jini-ai/core/settings';
 import { deleteApprovalBinding } from '../agent-executor/live-chat/binding.js';
 import type { RunLifecycle } from '../run-lifecycle.js';
 
-export interface EmbeddedByokOptions {
-  createAgent: EmbeddedAgentFactory;
-  engine?: EmbeddedEngine;
+export interface AgentHarnessByokOptions {
+  createAgent: AgentHarnessFactory;
+  engine?: AgentHarnessEngine;
   loadUserConfig?: boolean;
   readAgentBehavior?: (input: { runId: string }) => Promise<Pick<AgentBehaviorSettings, 'allowDeleteWithoutApproval'>>;
   nativeDeleteApproval?: DeleteApprovalPort;
@@ -16,14 +16,14 @@ export interface EmbeddedByokOptions {
 }
 
 /** The authorized host supplies workspace and card-channel context for each request. */
-export interface EmbeddedByokRequest {
+export interface AgentHarnessByokRequest {
   byok: {
-    protocol: EmbeddedProvider;
+    protocol: AgentHarnessProvider;
     apiKey: string;
     model: string;
     baseUrl?: string;
   };
-  messages: NonNullable<EmbeddedTurn['history']>;
+  messages: NonNullable<AgentHarnessTurn['history']>;
   runId: string;
   cwd: string;
   signal?: AbortSignal;
@@ -34,7 +34,7 @@ export interface EmbeddedByokRequest {
   send(event: string, payload: Record<string, unknown>): void;
 }
 
-async function approvalPort(options: EmbeddedByokOptions, request: EmbeddedByokRequest): Promise<DeleteApprovalPort | undefined> {
+async function approvalPort(options: AgentHarnessByokOptions, request: AgentHarnessByokRequest): Promise<DeleteApprovalPort | undefined> {
   if (request.approvals === 'unattended') return undefined;
   const port = request.approvals ?? options.nativeDeleteApproval;
   if (port) return deleteApprovalBinding(port, request.lifecycle, request.runId);
@@ -44,9 +44,9 @@ async function approvalPort(options: EmbeddedByokOptions, request: EmbeddedByokR
 }
 
 type ByokReason = 'stop' | 'error' | 'cancelled';
-type ByokPrompt = NonNullable<EmbeddedTurn['history']>[number];
+type ByokPrompt = NonNullable<AgentHarnessTurn['history']>[number];
 
-function observeTurn(options: EmbeddedByokOptions, engine: EmbeddedEngine, request: EmbeddedByokRequest,
+function observeTurn(options: AgentHarnessByokOptions, engine: AgentHarnessEngine, request: AgentHarnessByokRequest,
   prompt: ByokPrompt | undefined) {
   const { model, apiKey, protocol } = request.byok;
   const masking = { policy: 'exact-only' as const, exactSecrets: [apiKey] };
@@ -66,7 +66,7 @@ function observeTurn(options: EmbeddedByokOptions, engine: EmbeddedEngine, reque
   };
 }
 
-async function bindAgent(options: EmbeddedByokOptions, engine: EmbeddedEngine, request: EmbeddedByokRequest) {
+async function bindAgent(options: AgentHarnessByokOptions, engine: AgentHarnessEngine, request: AgentHarnessByokRequest) {
   const { model, apiKey, baseUrl, protocol } = request.byok;
   const deleteApproval = await approvalPort(options, request);
   return options.createAgent({
@@ -78,13 +78,13 @@ async function bindAgent(options: EmbeddedByokOptions, engine: EmbeddedEngine, r
 }
 
 /** Compose into the host's existing Use API handler after auth, credential and workspace resolution. */
-export function createEmbeddedByokTurn(options: EmbeddedByokOptions) {
+export function createAgentHarnessByokTurn(options: AgentHarnessByokOptions) {
   const engine = options.engine ?? 'opencode';
-  return async (request: EmbeddedByokRequest) => {
+  return async (request: AgentHarnessByokRequest) => {
     const prompt = request.messages.at(-1);
     const { report, finish } = observeTurn(options, engine, request, prompt);
     let reason: ByokReason = 'error';
-    let agent: EmbeddedAgent | undefined;
+    let agent: AgentHarness | undefined;
     try {
       if (prompt?.role !== 'user' || !prompt.content.trim()) throw new Error('A user message is required.');
       agent = await bindAgent(options, engine, request);
@@ -95,7 +95,7 @@ export function createEmbeddedByokTurn(options: EmbeddedByokOptions) {
       });
       reason = result.reason === 'done' ? 'stop' : result.reason;
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Embedded agent turn failed.';
+      const message = error instanceof Error ? error.message : 'Agent harness turn failed.';
       report('agent', { type: 'error', message });
     } finally {
       await agent?.dispose?.();

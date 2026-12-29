@@ -124,7 +124,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        check: [plugins, packed-install, isolation, artifacts, content, packed-plugins, embedded-agent]
+        check: [plugins, packed-install, isolation, artifacts, content, packed-plugins, agent-harness]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -163,8 +163,8 @@ jobs:
           RELEASE_ARCHIVES: ${{ runner.temp }}/archives
       - run: pnpm exec vitest run scripts/__tests__/check-plugin-isolation.test.ts scripts/__tests__/plugin-package-gates.test.ts scripts/__tests__/agent-plugin-subpaths.test.ts scripts/__tests__/retired-plugin-packages.test.ts scripts/__tests__/standalone-agent-plugin.integration.test.ts
         if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.check == 'isolation' }}
-      - run: pnpm --filter @jini-ai/embedded-agent run test
-        if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.check == 'embedded-agent' }}
+      - run: pnpm --filter @jini-ai/agent-harness run test
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.check == 'agent-harness' }}
       - run: pnpm test:plugins:artifacts
         if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.check == 'artifacts' }}
       # Plugin-folder node:test suites; no vitest config collects them (see ci.yml).

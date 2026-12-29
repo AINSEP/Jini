@@ -1,13 +1,13 @@
 {
-  "name": "@jini-ai/embedded-agent",
+  "name": "@jini-ai/agent-harness",
   "version": "0.7.63",
-  "description": "Embedded coding agents for Node hosts with request-scoped API credentials.",
+  "description": "Node coding-agent harness with request-scoped API credentials.",
   "type": "module",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
     "url": "https://github.com/AINSEP/Jini.git",
-    "directory": "packages/embedded-agent"
+    "directory": "packages/agent-harness"
   },
   "jini": {
     "domain": "agent",
@@ -18,8 +18,8 @@
       "@earendil-works/pi-coding-agent": ["./pi"]
     },
     "optionalPeers": {
-      "@earendil-works/pi-ai": "opt-in: Pi embedded engine — Install @earendil-works/pi-ai to use Pi.",
-      "@earendil-works/pi-coding-agent": "opt-in: Pi embedded engine — Install @earendil-works/pi-coding-agent to use Pi."
+      "@earendil-works/pi-ai": "opt-in: Pi engine — Install @earendil-works/pi-ai to use Pi.",
+      "@earendil-works/pi-coding-agent": "opt-in: Pi engine — Install @earendil-works/pi-coding-agent to use Pi."
     }
   },
   "engines": {
@@ -58,6 +58,7 @@
     "@jini-ai/core": "workspace:^",
     "@jini-ai/platform": "workspace:^",
     "@opencode-ai/sdk": "1.19.6",
+    "@opencode-ai/plugin": "1.19.6",
     "opencode-ai": "1.19.6",
     "jsonc-parser": "^3.3.1"
   },

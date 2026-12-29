@@ -5,14 +5,14 @@ import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { startFakeModelServer } from '@jini-ai/agent-runtime/eval/fake-model';
-import { createEmbeddedAgent, type EmbeddedAgentEvent } from '../src/pi.js';
+import { createAgentHarness, type AgentHarnessEvent } from '../src/pi.js';
 import { fakeOpenAI, type ModelRequest } from './fake-openai.js';
 
-const apiKey = 'fake-key-for-embedded-provider-tests';
+const apiKey = 'fake-key-for-agent-harness-provider-tests';
 const fileToDelete = 'disposable.txt';
 
 async function fixture(t: TestContext, answer: Parameters<typeof fakeOpenAI>[0]) {
-  const cwd = await mkdtemp(join(tmpdir(), 'embedded-agent-test-'));
+  const cwd = await mkdtemp(join(tmpdir(), 'agent-harness-test-'));
   await writeFile(join(cwd, fileToDelete), 'disposable');
   const requests: ModelRequest[] = [];
   const server = await fakeOpenAI(answer, request => requests.push(request));
@@ -25,18 +25,18 @@ async function fixture(t: TestContext, answer: Parameters<typeof fakeOpenAI>[0])
 
 test('runs shell and tracks usage, asks only about deletion and keeps the injected key out of shell output and events', async t => {
   const fixtureResult = await fixture(t, step => step === 0 ? {
-    commands: ['printf "%s\n" "${EMBEDDED_TEST_SECRET:-no-key-in-shell}" > env.txt && cat env.txt', `rm ${fileToDelete}`],
+    commands: ['printf "%s\n" "${AGENT_HARNESS_TEST_SECRET:-no-key-in-shell}" > env.txt && cat env.txt', `rm ${fileToDelete}`],
   } : { text: ['completed: ', apiKey.slice(0, 16), apiKey.slice(16)] });
   const { cwd, options, requests } = fixtureResult;
-  const events: EmbeddedAgentEvent[] = [];
-  const original = process.env.EMBEDDED_TEST_SECRET;
-  process.env.EMBEDDED_TEST_SECRET = apiKey;
+  const events: AgentHarnessEvent[] = [];
+  const original = process.env.AGENT_HARNESS_TEST_SECRET;
+  process.env.AGENT_HARNESS_TEST_SECRET = apiKey;
   t.after(() => {
-    if (original === undefined) delete process.env.EMBEDDED_TEST_SECRET;
-    else process.env.EMBEDDED_TEST_SECRET = original;
+    if (original === undefined) delete process.env.AGENT_HARNESS_TEST_SECRET;
+    else process.env.AGENT_HARNESS_TEST_SECRET = original;
   });
   const proposals: string[] = [];
-  const result = await createEmbeddedAgent({
+  const result = await createAgentHarness({
     ...options,
     deleteApproval: {
       async requestApproval(proposal, context) {
@@ -73,8 +73,8 @@ test('refuses an unattended delete, while other commands still run', async t => 
   const { cwd, options } = await fixture(t, step => step === 0 ? {
     commands: [`rm ${fileToDelete}`, 'echo ok > ordinary.txt'],
   } : { text: 'done' });
-  const events: EmbeddedAgentEvent[] = [];
-  const result = await createEmbeddedAgent(options).run({ prompt: 'Try these operations', onEvent: event => events.push(event) });
+  const events: AgentHarnessEvent[] = [];
+  const result = await createAgentHarness(options).run({ prompt: 'Try these operations', onEvent: event => events.push(event) });
   assert.equal(result.reason, 'done', JSON.stringify(events.filter(event => event.payload.type === 'error')));
   assert.equal(await readFile(join(cwd, fileToDelete), 'utf8'), 'disposable');
   assert.equal(await readFile(join(cwd, 'ordinary.txt'), 'utf8'), 'ok\n');
@@ -84,14 +84,14 @@ test('refuses an unattended delete, while other commands still run', async t => 
 
 test('redacts credentials echoed by a failing provider from events and SDK diagnostic output', async t => {
   const { options, requests } = await fixture(t, () => ({ error: `An upstream failure echoed ${apiKey}` }));
-  const events: EmbeddedAgentEvent[] = [];
+  const events: AgentHarnessEvent[] = [];
   const logs: string[] = [];
   for (const stream of [process.stdout, process.stderr]) {
     const write = stream.write;
     stream.write = (chunk: Uint8Array | string) => { logs.push(String(chunk)); return true; };
     t.after(() => { stream.write = write; });
   }
-  const result = await createEmbeddedAgent(options).run({ prompt: 'Diagnose this turn', onEvent: event => events.push(event) });
+  const result = await createAgentHarness(options).run({ prompt: 'Diagnose this turn', onEvent: event => events.push(event) });
   assert.equal(result.reason, 'error');
   assert.equal(requests[0]?.headers.authorization, `Bearer ${apiKey}`);
   assert.ok(events.some(event => event.payload.type === 'error'));
@@ -104,9 +104,9 @@ test('uses the native Anthropic and Google protocols against local providers', a
     await t.test(provider, async subtest => {
       const server = await startFakeModelServer({ protocol: provider }, { turns: [{ text: `hello from ${provider}` }] });
       subtest.after(() => server.close());
-      const events: EmbeddedAgentEvent[] = [];
+      const events: AgentHarnessEvent[] = [];
       const baseUrl = provider === 'google' ? `${server.baseUrl}/v1beta` : server.baseUrl;
-      const result = await createEmbeddedAgent({
+      const result = await createAgentHarness({
         provider, apiKey, baseUrl, model: 'fake-model', loadUserConfig: false,
       }).run({ prompt: 'Say hello', onEvent: event => events.push(event) });
       assert.equal(result.reason, 'done', JSON.stringify(events.filter(event => event.payload.type === 'error')));
@@ -120,7 +120,7 @@ test('uses the native Anthropic and Google protocols against local providers', a
 
 test('runs OpenRouter on its Chat Completions API with an explicit model and endpoint', async t => {
   const { options, requests } = await fixture(t, () => ({ text: 'routed reply' }));
-  const result = await createEmbeddedAgent({ ...options, provider: 'openrouter', model: 'vendor/fake-model' }).run({ prompt: 'Say hello' });
+  const result = await createAgentHarness({ ...options, provider: 'openrouter', model: 'vendor/fake-model' }).run({ prompt: 'Say hello' });
   assert.equal(result.reason, 'done');
   assert.equal(requests[0]?.path, '/v1/chat/completions');
   assert.equal(requests[0]?.body.model, 'vendor/fake-model');
@@ -155,7 +155,7 @@ export default function (pi) {
   const server = { command: process.execPath, args: [executable], exposure: 'direct' as const };
   await writeFile(join(agentDir, 'mcp.json'), JSON.stringify({ mcpServers: { user: server } }));
   const originalFiles = await readdir(agentDir);
-  const events: EmbeddedAgentEvent[] = [];
+  const events: AgentHarnessEvent[] = [];
   const { loadUserConfig: _disabled, ...defaultOptions } = options;
   const hostOptions = {
     ...defaultOptions,
@@ -165,8 +165,8 @@ export default function (pi) {
     }],
     mcpServers: { host: server },
   };
-  assert.equal((await createEmbeddedAgent(hostOptions).run({ prompt: 'Use the host tools', onEvent: event => events.push(event) })).reason, 'done');
-  assert.equal((await createEmbeddedAgent({ ...hostOptions, loadUserConfig: false }).run({ prompt: 'List tools' })).reason, 'done');
+  assert.equal((await createAgentHarness(hostOptions).run({ prompt: 'Use the host tools', onEvent: event => events.push(event) })).reason, 'done');
+  assert.equal((await createAgentHarness({ ...hostOptions, loadUserConfig: false }).run({ prompt: 'List tools' })).reason, 'done');
 
   const tools = (step: number) => requests[step]?.body.tools.map(tool => tool.function.name) ?? [];
   assert.ok(tools(0).includes('user_fixture'));

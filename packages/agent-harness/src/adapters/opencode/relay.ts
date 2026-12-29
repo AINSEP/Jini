@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import type { EmbeddedAgentOptions } from '../../contracts.js';
+import type { AgentHarnessOptions } from '../../contracts.js';
 import { safeResponse } from '../../transport.js';
 import { scrubValue } from '../../stream-redaction.js';
 
@@ -16,7 +16,7 @@ const providers = {
 
 const invalidProvider = 'A provider, model, API key and valid HTTP endpoint are required.';
 
-function providerEndpoint(base: string, provider: EmbeddedAgentOptions['provider']) {
+function providerEndpoint(base: string, provider: AgentHarnessOptions['provider']) {
   const endpoint = URL.parse(base);
   if (!endpoint || !['http:', 'https:'].includes(endpoint.protocol) || endpoint.username || endpoint.password) {
     throw new Error(invalidProvider);
@@ -28,7 +28,7 @@ function providerEndpoint(base: string, provider: EmbeddedAgentOptions['provider
   return endpoint;
 }
 
-export function relayProvider(options: EmbeddedAgentOptions) {
+export function relayProvider(options: AgentHarnessOptions) {
   const spec = providers[options.provider];
   if (!spec || !options.apiKey.trim() || !options.model.trim()) throw new Error(invalidProvider);
   const base = (options.baseUrl ?? spec.baseUrl).replace(/\/+$/u, '');
@@ -56,7 +56,7 @@ interface ToolRequestParams {
   protocolVersion?: string;
 }
 
-async function callHostTool(options: EmbeddedAgentOptions, cwd: string, params: ToolRequestParams | undefined, signal: AbortSignal) {
+async function callHostTool(options: AgentHarnessOptions, cwd: string, params: ToolRequestParams | undefined, signal: AbortSignal) {
   const tool = options.tools?.find(candidate => candidate.name === params?.name);
   if (!tool) return { error: { code: -32602, message: 'Unknown host tool' } };
   try {
@@ -68,7 +68,7 @@ async function callHostTool(options: EmbeddedAgentOptions, cwd: string, params: 
   }
 }
 
-async function toolReply(options: EmbeddedAgentOptions, cwd: string, input: Buffer, signal: AbortSignal) {
+async function toolReply(options: AgentHarnessOptions, cwd: string, input: Buffer, signal: AbortSignal) {
   const request = JSON.parse(input.toString()) as {
     id?: string | number; method: string; params?: ToolRequestParams;
   };
@@ -124,7 +124,7 @@ function relayTarget(spec: RelayProvider, incoming: URL, path: string) {
   return target;
 }
 
-export async function startRelay(options: EmbeddedAgentOptions, cwd: string, spec: RelayProvider, fetchProvider = globalThis.fetch) {
+export async function startRelay(options: AgentHarnessOptions, cwd: string, spec: RelayProvider, fetchProvider = globalThis.fetch) {
   const placeholder = randomUUID();
   const relayAuthorization = spec.header === 'authorization' ? `Bearer ${placeholder}` : placeholder;
   const prefix = '/' + randomUUID();
@@ -133,7 +133,7 @@ export async function startRelay(options: EmbeddedAgentOptions, cwd: string, spe
     const lifetime = new AbortController();
     res.on('close', () => lifetime.abort());
     void handle(req, res, lifetime.signal).catch(() => {
-      if (!res.headersSent) sendJson(res, 502, { error: { message: 'Embedded provider request failed' } });
+      if (!res.headersSent) sendJson(res, 502, { error: { message: 'Agent harness provider request failed' } });
       else res.destroy();
     });
   });

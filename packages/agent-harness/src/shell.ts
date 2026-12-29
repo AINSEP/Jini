@@ -3,7 +3,7 @@ import {
   createPowerShellToolDefinition, type BashOperations, type SettingsManager, type ToolDefinition,
 } from '@earendil-works/pi-coding-agent';
 import { readProcessEnvironment } from '@jini-ai/platform/process';
-import { classifyDeleteShell, NativeDeleteTurn } from '@jini-ai/agent-runtime/embedded-hooks';
+import { classifyDeleteShell, NativeDeleteTurn } from '@jini-ai/agent-runtime/harness-hooks';
 
 function guardedOperations(operations: BashOperations, deletes: NativeDeleteTurn, apiKey: string): BashOperations {
   return {

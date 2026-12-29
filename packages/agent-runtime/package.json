@@ -31,7 +31,7 @@
       "./inventory": "universal",
       "./providers/sse-decode": "universal",
       "./stream-line-limit": "universal",
-      "./embedded-hooks": "node",
+      "./harness-hooks": "node",
       "./eval": "node",
       "./eval/fake-model": "node",
       "./eval/fake-model/messages": "node",
@@ -150,9 +150,9 @@
       "import": "./dist/providers/sse-decode.js",
       "default": "./dist/providers/sse-decode.js"
     },
-    "./embedded-hooks": {
-      "types": "./dist/embedded-hooks.d.ts",
-      "node": "./dist/embedded-hooks.js"
+    "./harness-hooks": {
+      "types": "./dist/harness-hooks.d.ts",
+      "node": "./dist/harness-hooks.js"
     },
     "./eval": {
       "types": "./dist/eval/index.d.ts",

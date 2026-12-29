@@ -4,7 +4,7 @@ import {
   createCodemodeExtension, createMcpExtension, createToolSearchExtension, DefaultResourceLoader,
   ProjectTrustStore, SettingsManager, type McpExtensionOptions,
 } from '@earendil-works/pi-coding-agent';
-import type { EmbeddedAgentOptions } from './contracts.js';
+import type { AgentHarnessOptions } from './contracts.js';
 
 function read(path: string) {
   try { return readFileSync(path, 'utf8'); }
@@ -54,7 +54,7 @@ function createSettings(cwd: string, agentDir: string, enabled: boolean) {
   return manager;
 }
 
-export async function loadResources(options: EmbeddedAgentOptions, cwd: string, agentDir: string, scratch: string) {
+export async function loadResources(options: AgentHarnessOptions, cwd: string, agentDir: string, scratch: string) {
   const enabled = options.loadUserConfig !== false;
   const settings = createSettings(cwd, agentDir, enabled);
   const mcp = createMcpExtension({

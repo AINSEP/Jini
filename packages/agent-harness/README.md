@@ -1,12 +1,12 @@
-# Embedded agent
+# Agent Harness
 
 Run a tool-using coding agent in a Node 22.19+ server or desktop main process. OpenCode
 is the default. The npm dependency includes the native server for supported platforms.
 
 ```ts
-import { createEmbeddedAgent } from '@jini-ai/embedded-agent';
+import { createAgentHarness } from '@jini-ai/agent-harness';
 
-const agent = createEmbeddedAgent({
+const agent = createAgentHarness({
   provider: 'openai',
   apiKey: userApiKey,
   model: 'gpt-5.4',
@@ -29,9 +29,9 @@ A host with a persisted engine setting can resolve the implementation once:
 
 ```ts
 const engine = hostSettings.engine ?? 'opencode';
-const { createEmbeddedAgent } = engine === 'pi'
-  ? await import('@jini-ai/embedded-agent/pi')
-  : await import('@jini-ai/embedded-agent/opencode');
+const { createAgentHarness } = engine === 'pi'
+  ? await import('@jini-ai/agent-harness/pi')
+  : await import('@jini-ai/agent-harness/opencode');
 ```
 
 `provider` accepts `openai`, `anthropic`, `google`, `openrouter`, and
@@ -60,7 +60,7 @@ script or tool.
 
 ## Chat BYOK
 
-Bind `createEmbeddedByokTurn({ createAgent: createEmbeddedAgent })` from
+Bind `createAgentHarnessByokTurn({ createAgent: createAgentHarness })` from
 `@jini-ai/daemon/http` to the host's existing Use API request handler. Pass the
 validated request's messages and provider credentials, the authorized workspace,
 the request's abort signal, and its SSE writer. The host selects the engine when
@@ -74,6 +74,6 @@ the daemon's AI trace recorder.
 ## First publish
 
 Publish the updated workspace dependencies first. Run **Pack first publish** with
-`embedded-agent`, download the tarball, and have a maintainer with npm scope access run
+`agent-harness`, download the tarball, and have a maintainer with npm scope access run
 `npm publish <tarball> --access public`. Then configure the package's npm Trusted
 Publisher for `AINSEP/Jini`, workflow filename `publish.yml`.

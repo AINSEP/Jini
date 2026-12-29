@@ -1,45 +1,45 @@
 import type { DeleteApprovalPort } from './delete-approval.js';
 
-export type EmbeddedEngine = 'pi' | 'opencode';
-export type EmbeddedProvider = 'openai' | 'anthropic' | 'google' | 'openrouter' | 'openai-compatible';
+export type AgentHarnessEngine = 'pi' | 'opencode';
+export type AgentHarnessProvider = 'openai' | 'anthropic' | 'google' | 'openrouter' | 'openai-compatible';
 
-export interface EmbeddedProviderCredentials {
-  provider: EmbeddedProvider;
+export interface AgentHarnessCredentials {
+  provider: AgentHarnessProvider;
   apiKey: string;
   model: string;
   baseUrl?: string;
 }
 
-export interface EmbeddedAgentBinding extends EmbeddedProviderCredentials {
-  engine?: EmbeddedEngine;
+export interface AgentHarnessBinding extends AgentHarnessCredentials {
+  engine?: AgentHarnessEngine;
   cwd?: string;
   loadUserConfig?: boolean;
   deleteApproval?: DeleteApprovalPort;
 }
 
-export interface EmbeddedAgentEvent {
+export interface AgentHarnessEvent {
   event: string;
   payload: Record<string, unknown>;
 }
 
-export interface EmbeddedTurn {
+export interface AgentHarnessTurn {
   prompt: string;
   history?: readonly { role: 'user' | 'assistant'; content: string }[];
   runId?: string;
   signal?: AbortSignal;
-  onEvent?: (event: EmbeddedAgentEvent) => void;
+  onEvent?: (event: AgentHarnessEvent) => void;
 }
 
-export interface EmbeddedResult {
+export interface AgentHarnessResult {
   reason: 'done' | 'error' | 'cancelled';
 }
 
-export interface EmbeddedAgent {
+export interface AgentHarness {
   /** Run a turn without creating a user-level session. */
-  run(turn: EmbeddedTurn): Promise<EmbeddedResult>;
+  run(turn: AgentHarnessTurn): Promise<AgentHarnessResult>;
   /** Close a managed process and its transport when the host is done with an instance. */
   dispose?(): Promise<void>;
 }
 
 /** A Node host supplies the engine to the daemon's request-bound BYOK turn. */
-export type EmbeddedAgentFactory = (options: EmbeddedAgentBinding) => EmbeddedAgent;
+export type AgentHarnessFactory = (options: AgentHarnessBinding) => AgentHarness;

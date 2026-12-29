@@ -3,10 +3,10 @@ import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parse } from 'jsonc-parser';
-import type { EmbeddedAgentOptions, EmbeddedMcpServer } from '../../contracts.js';
+import type { AgentHarnessOptions, AgentHarnessMcpServer } from '../../contracts.js';
 import { scrubValue } from '../../stream-redaction.js';
 
-export const opencodeProviderId = 'jini-embedded';
+export const opencodeProviderId = 'jini-agent-harness';
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value);
@@ -78,7 +78,7 @@ async function userConfig(cwd: string, env: NodeJS.ProcessEnv) {
   return { ...merge(merged, isObject(inline) ? inline : {}), plugin };
 }
 
-function mcpEntry(server: EmbeddedMcpServer) {
+function mcpEntry(server: AgentHarnessMcpServer) {
   const enabled = server.enabled !== false;
   if ('command' in server) {
     return {
@@ -96,11 +96,11 @@ export interface OpenCodeEndpoint {
   hostToolsUrl?: string;
 }
 
-export async function prepareOpenCodeConfig(options: EmbeddedAgentOptions, endpoint: OpenCodeEndpoint, home: string, cwd: string, env: NodeJS.ProcessEnv) {
+export async function prepareOpenCodeConfig(options: AgentHarnessOptions, endpoint: OpenCodeEndpoint, home: string, cwd: string, env: NodeJS.ProcessEnv) {
   const fromUser = options.loadUserConfig === false ? {} : await userConfig(cwd, env);
   const model = options.model;
   const actual = `${opencodeProviderId}/${model}`;
-  const plug = join(home, 'embedded-config.mjs');
+  const plug = join(home, 'agent-harness-config.mjs');
   // OpenCode loads project config after global config. Reapply the host model to loaded agents,
   // including subagents, after the configuration layers have been processed.
   await writeFile(plug, `export default async () => {

@@ -2,24 +2,45 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp } from 'node:fs/promises';
+import { mkdir, mkdtemp, symlink, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
+import { fileURLToPath } from 'node:url';
 import { createOpencodeClient } from '@opencode-ai/sdk/v2';
 import { scrubValue } from '../../stream-redaction.js';
+
+async function seedPluginDependency(home: string) {
+  // OpenCode waits for its config directory's plugin dependency before loading local plugins.
+  // Link the matching installed SDK package so a fresh profile does not need a registry call.
+  const packageName = '@opencode-ai/plugin';
+  const version = '1.19.6';
+  const pluginEntry = fileURLToPath(import.meta.resolve('@opencode-ai/plugin'));
+  const root = dirname(dirname(pluginEntry));
+  const config = join(home, 'config', 'opencode');
+  const modules = join(config, 'node_modules');
+  const dependencies = { [packageName]: version };
+  const lock = { lockfileVersion: 3, packages: { '': { dependencies }, ['node_modules/' + packageName]: { version } } };
+  await mkdir(join(modules, '@opencode-ai'), { recursive: true });
+  await Promise.all([
+    symlink(root, join(modules, packageName), 'junction'),
+    writeFile(join(config, 'package.json'), JSON.stringify({ private: true, dependencies })),
+    writeFile(join(config, 'package-lock.json'), JSON.stringify(lock)),
+  ]);
+}
 
 export async function createOpenCodeHome() {
   const home = await mkdtemp(join(tmpdir(), 'jini-opencode-'));
   await Promise.all(['config', 'cache', 'state', 'data'].map(dir => mkdir(join(home, dir))));
+  await seedPluginDependency(home);
   return home;
 }
 
 function platformNames() {
   const os = process.platform;
   const arch = process.arch;
-  const name = `opencode-${os}-${arch}`;
+  const name = `opencode-${os === 'win32' ? 'windows' : os}-${arch}`;
   const report = process.report.getReport() as { header: { glibcVersionRuntime?: string } };
   const glibc = Boolean(report.header.glibcVersionRuntime);
   const system = os === 'linux' && !glibc ? '-musl' : '';

@@ -1,7 +1,7 @@
 import { rm } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { readProcessEnvironment } from '@jini-ai/platform/process';
-import type { EmbeddedAgent, EmbeddedAgentOptions, EmbeddedResult, EmbeddedTurn } from './contracts.js';
+import type { AgentHarness, AgentHarnessOptions, AgentHarnessResult, AgentHarnessTurn } from './contracts.js';
 import { prepareOpenCodeConfig } from './adapters/opencode/config.js';
 import { createOpenCodeHome, startOpenCode } from './adapters/opencode/process.js';
 import { relayProvider, startRelay } from './adapters/opencode/relay.js';
@@ -10,7 +10,7 @@ import { scrubValue } from './stream-redaction.js';
 
 export type * from './contracts.js';
 
-async function startEngine(options: EmbeddedAgentOptions, cwd: string, provider: ReturnType<typeof relayProvider>, env = readProcessEnvironment()) {
+async function startEngine(options: AgentHarnessOptions, cwd: string, provider: ReturnType<typeof relayProvider>, env = readProcessEnvironment()) {
   const home = await createOpenCodeHome();
   const relay = await startRelay(options, cwd, provider).catch(async error => {
     await rm(home, { recursive: true, force: true });
@@ -39,14 +39,14 @@ async function startEngine(options: EmbeddedAgentOptions, cwd: string, provider:
   }
 }
 
-export function createEmbeddedAgent(input: EmbeddedAgentOptions): EmbeddedAgent {
+export function createAgentHarness(input: AgentHarnessOptions): AgentHarness {
   const options = { ...input };
   const provider = relayProvider(options);
   const cwd = resolve(options.cwd ?? process.cwd());
   let active: Awaited<ReturnType<typeof startEngine>> | undefined;
   let queue: Promise<unknown> = Promise.resolve();
   const lifetime = new AbortController();
-  async function run(turn: EmbeddedTurn): Promise<EmbeddedResult> {
+  async function run(turn: AgentHarnessTurn): Promise<AgentHarnessResult> {
     const signal = turn.signal ? AbortSignal.any([turn.signal, lifetime.signal]) : lifetime.signal;
     if (signal.aborted) return { reason: 'cancelled' };
     try {
@@ -58,7 +58,7 @@ export function createEmbeddedAgent(input: EmbeddedAgentOptions): EmbeddedAgent 
       return await runOpenCodeTurn({ client: active.client, options, cwd, turn: { ...turn, signal } });
     } catch (error) {
       if (signal.aborted) return { reason: 'cancelled' };
-      const message = error instanceof Error ? error.message : 'Embedded OpenCode failed.';
+      const message = error instanceof Error ? error.message : 'OpenCode harness run failed.';
       turn.onEvent?.({ event: 'agent', payload: { type: 'error', message: scrubValue(message, options.apiKey) } });
       return { reason: 'error' };
     }

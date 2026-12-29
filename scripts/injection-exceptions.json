@@ -2,29 +2,29 @@
   "_comment": "Owner-approved L5 exceptions. Entries come only from owner answers (ownerQuestion + approved date); never add one to silence the gate. specGlob without * also covers subpaths. Before the Canvas Lane 1 decision the list was empty: the Q2 answer of 2026-11-15 froze the sqlite and infra compatibility forwarders, and the owner's retire order of 2026-11-22 deleted both (RT-1, RT-2), so their five edges are gone with them.",
   "exceptions": [
     {
-      "owner": "embedded-agent",
+      "owner": "agent-harness",
       "target": "agent-runtime",
       "specGlob": "@jini-ai/agent-runtime",
       "kind": "manifest-dependencies",
-      "ownerQuestion": "Reuse the live delete approval and Pi event mapping in embedded agents",
+      "ownerQuestion": "Reuse the live delete approval and Pi event mapping in the agent harness",
       "approved": "2026-12-29",
-      "note": "Installs the shared hooks for standalone Node use. Only the embedded-hooks entry may be imported."
+      "note": "Installs the shared hooks for standalone Node use. Only the harness-hooks entry may be imported."
     },
     {
-      "owner": "embedded-agent",
+      "owner": "agent-harness",
       "target": "agent-runtime",
-      "specGlob": "@jini-ai/agent-runtime/embedded-hooks",
+      "specGlob": "@jini-ai/agent-runtime/harness-hooks",
       "kind": "import",
-      "ownerQuestion": "Reuse the live delete approval and Pi event mapping in embedded agents",
+      "ownerQuestion": "Reuse the live delete approval and Pi event mapping in the agent harness",
       "approved": "2026-12-29",
       "note": "Shares delete detection, approval and event mapping independently of installed CLI sessions."
     },
     {
-      "owner": "embedded-agent",
+      "owner": "agent-harness",
       "target": "platform",
       "specGlob": "@jini-ai/platform",
       "kind": "manifest-dependencies",
-      "ownerQuestion": "Manage the OpenCode process inside the embedded package",
+      "ownerQuestion": "Manage the OpenCode process inside the agent harness",
       "approved": "2026-12-29",
       "note": "Installs the shared Node process boundary. Only the process entry may be imported."
     },

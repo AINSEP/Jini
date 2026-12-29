@@ -1,8 +1,8 @@
 import type { Event, Part } from '@opencode-ai/sdk/v2';
-import type { EmbeddedAgentEvent, EmbeddedTurn } from '../../contracts.js';
+import type { AgentHarnessEvent, AgentHarnessTurn } from '../../contracts.js';
 import { scrubValue } from '../../stream-redaction.js';
 
-export function openCodeEvents(turn: EmbeddedTurn, key: string) {
+export function openCodeEvents(turn: AgentHarnessTurn, key: string) {
   const partTypes = new Map<string, Part['type']>();
   const calls = new Set<string>();
   const results = new Set<string>();
@@ -10,7 +10,7 @@ export function openCodeEvents(turn: EmbeddedTurn, key: string) {
   let failed = false;
   let streamed = false;
   const startedAt = Date.now();
-  function send(payload: EmbeddedAgentEvent['payload']) {
+  function send(payload: AgentHarnessEvent['payload']) {
     turn.onEvent?.({ event: 'agent', payload: scrubValue(payload, key) });
   }
   function toolUpdate(part: Extract<Part, { type: 'tool' }>) {

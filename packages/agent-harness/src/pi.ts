@@ -3,8 +3,8 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createAgentSession, getAgentDir, SessionManager, type AgentSession, type ToolDefinition } from '@earendil-works/pi-coding-agent';
-import { mapPiRpcEvent, NativeDeleteTurn } from '@jini-ai/agent-runtime/embedded-hooks';
-import type { EmbeddedAgent, EmbeddedAgentEvent, EmbeddedAgentOptions, EmbeddedResult, EmbeddedTool, EmbeddedTurn } from './contracts.js';
+import { mapPiRpcEvent, NativeDeleteTurn } from '@jini-ai/agent-runtime/harness-hooks';
+import type { AgentHarness, AgentHarnessEvent, AgentHarnessOptions, AgentHarnessResult, AgentHarnessTool, AgentHarnessTurn } from './contracts.js';
 import { createProviderRuntime, selectProvider } from './provider.js';
 import { loadResources } from './resources.js';
 import { shellTools } from './shell.js';
@@ -13,11 +13,11 @@ import { scrubValue } from './stream-redaction.js';
 
 export type * from './contracts.js';
 
-function turnEvents(turn: EmbeddedTurn, key: string) {
+function turnEvents(turn: AgentHarnessTurn, key: string) {
   const ctx = { runStartedAt: Date.now(), sentFirstToken: { value: false } };
   let failed = false;
   let extensionFailed = false;
-  function send(event: EmbeddedAgentEvent) {
+  function send(event: AgentHarnessEvent) {
     failed ||= event.payload.type === 'error';
     turn.onEvent?.({ event: event.event, payload: scrubValue(event.payload, key) });
   }
@@ -32,7 +32,7 @@ function turnEvents(turn: EmbeddedTurn, key: string) {
   };
 }
 
-function addHistory(manager: SessionManager, turn: EmbeddedTurn, model: AgentSession['model']) {
+function addHistory(manager: SessionManager, turn: AgentHarnessTurn, model: AgentSession['model']) {
   if (!model) return;
   for (const { role, content } of turn.history ?? []) {
     const message = { content: [{ type: 'text' as const, text: content }], timestamp: Date.now() };
@@ -48,7 +48,7 @@ function addHistory(manager: SessionManager, turn: EmbeddedTurn, model: AgentSes
   }
 }
 
-async function prompt(session: AgentSession, turn: EmbeddedTurn, events: ReturnType<typeof turnEvents>) {
+async function prompt(session: AgentSession, turn: AgentHarnessTurn, events: ReturnType<typeof turnEvents>) {
   const abort = () => { void session.abort().catch(() => undefined); };
   turn.signal?.addEventListener('abort', abort, { once: true });
   const unsubscribe = session.subscribe(event => events.map(event));
@@ -64,7 +64,7 @@ async function prompt(session: AgentSession, turn: EmbeddedTurn, events: ReturnT
   }
 }
 
-function piTool(tool: EmbeddedTool): ToolDefinition {
+function piTool(tool: AgentHarnessTool): ToolDefinition {
   return {
     name: tool.name, label: tool.name, description: tool.description,
     parameters: tool.parameters as ToolDefinition['parameters'],
@@ -77,13 +77,13 @@ function piTool(tool: EmbeddedTool): ToolDefinition {
   };
 }
 
-function turnWorkspace(options: EmbeddedAgentOptions, turn: EmbeddedTurn) {
+function turnWorkspace(options: AgentHarnessOptions, turn: AgentHarnessTurn) {
   const cwd = resolve(options.cwd ?? process.cwd());
   const deletes = new NativeDeleteTurn(options.deleteApproval ?? unattendedDelete, turn.runId ?? randomUUID(), cwd);
   return { cwd, deletes };
 }
 
-async function openPiSession(options: EmbeddedAgentOptions, turn: EmbeddedTurn, workspace: ReturnType<typeof turnWorkspace>,
+async function openPiSession(options: AgentHarnessOptions, turn: AgentHarnessTurn, workspace: ReturnType<typeof turnWorkspace>,
   provider: Awaited<ReturnType<typeof createProviderRuntime>>, scratch: string) {
   const { cwd, deletes } = workspace;
   const { resources, settings } = await loadResources(options, cwd, getAgentDir(), scratch);
@@ -96,24 +96,24 @@ async function openPiSession(options: EmbeddedAgentOptions, turn: EmbeddedTurn, 
   });
 }
 
-function turnResult(turn: EmbeddedTurn, failed: boolean): EmbeddedResult {
+function turnResult(turn: AgentHarnessTurn, failed: boolean): AgentHarnessResult {
   if (turn.signal?.aborted) return { reason: 'cancelled' };
   return { reason: failed ? 'error' : 'done' };
 }
 
-function failedTurn(turn: EmbeddedTurn, events: ReturnType<typeof turnEvents>, error: unknown): EmbeddedResult {
+function failedTurn(turn: AgentHarnessTurn, events: ReturnType<typeof turnEvents>, error: unknown): AgentHarnessResult {
   const result = turnResult(turn, true);
   if (result.reason === 'error') {
-    events.send({ event: 'agent', payload: { type: 'error', message: error instanceof Error ? error.message : 'Embedded Pi turn failed.' } });
+    events.send({ event: 'agent', payload: { type: 'error', message: error instanceof Error ? error.message : 'Pi harness turn failed.' } });
   }
   return result;
 }
 
-async function runPi(options: EmbeddedAgentOptions, selected: ReturnType<typeof selectProvider>, turn: EmbeddedTurn): Promise<EmbeddedResult> {
+async function runPi(options: AgentHarnessOptions, selected: ReturnType<typeof selectProvider>, turn: AgentHarnessTurn): Promise<AgentHarnessResult> {
   const workspace = turnWorkspace(options, turn);
   const events = turnEvents(turn, options.apiKey);
   if (turn.signal?.aborted) return { reason: 'cancelled' };
-  const scratch = await mkdtemp(join(tmpdir(), 'jini-embedded-'));
+  const scratch = await mkdtemp(join(tmpdir(), 'jini-agent-harness-'));
   let session: AgentSession | undefined;
   let disposeRuntime: (() => Promise<void>) | undefined;
   try {
@@ -132,7 +132,7 @@ async function runPi(options: EmbeddedAgentOptions, selected: ReturnType<typeof 
   }
 }
 
-export function createEmbeddedAgent(options: EmbeddedAgentOptions): EmbeddedAgent {
+export function createAgentHarness(options: AgentHarnessOptions): AgentHarness {
   const settings = { ...options };
   const selected = selectProvider(settings);
   return { run: turn => runPi(settings, selected, turn) };
