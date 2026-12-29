@@ -3,15 +3,18 @@ import type { SqliteTraceDatabase, SqliteTraceRow, SqlValue } from './contract.j
 import { Worker } from 'node:worker_threads';
 import type { DatabaseSync } from 'node:sqlite';
 import { existsSync } from 'node:fs';
-import { TRACE_FILE_SQL, validateTraceFile, validateTraceSchemaVersion } from './schema.js';
+import { TRACE_FILE_SQL, validateTraceFile } from './schema.js';
+
+import { COMPATIBILITY_EXISTS, COMPATIBILITY_SQL, validateCompatibility, type TraceAccess } from './trace-compatibility.js';
 
 type TraceConnection = Pick<DatabaseSync, 'exec' | 'close'> & {
   prepare(sql: string): { get(): { user_version?: unknown } | undefined };
 };
 
-export function checkTraceSchema(db: { prepare(sql: string): { get(): unknown } }): void {
+export function checkTraceSchema(db: { prepare(sql: string): { get(): unknown } }, access: TraceAccess): void {
   const row = db.prepare('PRAGMA user_version').get() as { user_version?: unknown } | undefined;
-  validateTraceSchemaVersion(row?.user_version);
+  const minimums = row?.user_version && db.prepare(COMPATIBILITY_EXISTS).get() ? db.prepare(COMPATIBILITY_SQL).get() : undefined;
+  validateCompatibility(row?.user_version, minimums, access);
 }
 
 export function checkTraceFile(db: { prepare(sql: string): { get(): unknown } }): void {
@@ -29,7 +32,7 @@ export function checkPendingWal(
   const reader = openReader();
   try {
     checkTraceFile(reader);
-    if (validateSchema) checkTraceSchema(reader);
+    if (validateSchema) checkTraceSchema(reader, 'writer');
   } finally {
     reader.close();
   }
@@ -41,7 +44,7 @@ export function enableTraceWal(db: TraceConnection, { validateSchema = true }: {
     // Switching journal modes writes to the file header, so refuse unsupported schemas first.
     // Another program's database is refused even when the schema check is left to the provider.
     checkTraceFile(db);
-    if (validateSchema) checkTraceSchema(db);
+    if (validateSchema) checkTraceSchema(db, 'writer');
     db.exec('PRAGMA journal_mode = WAL');
     // No sync on each commit: it ran on the app's thread. In WAL mode a killed process still loses
     // nothing committed; only a power loss can lose the last commits.

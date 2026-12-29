@@ -1,19 +1,19 @@
 import { setImmediate } from 'node:timers/promises';
 import type { SqliteTraceDatabase, SqliteTraceRow, SqlValue } from './contract.js';
-import { FACT_TEXT, TEXT_COLUMNS, blankEvidence } from './evidence-masking.js';
+import { FACT_TEXT, blankEvidence } from './evidence-masking.js';
 import { errorGroup } from './error-group.js';
 import { SAME_TAGS } from './scope.js';
 import { tableNames } from './signal-tables.js';
-import { hasTraceLookup, noLinkedRows } from './stored-evidence.js';
-import { SWEEP_COMPLETE, WITHHELD, WITHHELD_AGE, WITHHELD_MIN_AGE } from './withheld-schema.js';
+import { evidenceTables, hasTraceLookup, noLinkedRows } from './stored-evidence.js';
+import { WITHHELD, WITHHELD_AGE, WITHHELD_MIN_AGE } from './withheld-schema.js';
 
 const SLICE_ROWS = 64;
 const MAX_SLICES = 8;
-const tables = Object.keys(TEXT_COLUMNS);
+type EvidenceTable = Awaited<ReturnType<typeof evidenceTables>>[number];
 const marks = (values: readonly unknown[]) => values.map(() => '?').join(', ');
 
 function blankAssignments(fields: readonly string[]) {
-  return fields.map(field => `${field} = CASE WHEN ${field} IS NULL THEN NULL ELSE ? END`).join(', ');
+  return fields.map(field => `"${field}" = CASE WHEN "${field}" IS NULL THEN NULL ELSE ? END`).join(', ');
 }
 
 async function blankFacts(db: SqliteTraceDatabase, rows: readonly SqliteTraceRow[], tags: readonly SqlValue[]) {
@@ -26,36 +26,36 @@ async function blankFacts(db: SqliteTraceDatabase, rows: readonly SqliteTraceRow
   });
 }
 
-async function blankWindow(db: SqliteTraceDatabase, table: string, marker: SqliteTraceRow, present: ReadonlySet<string>) {
+async function blankWindow(db: SqliteTraceDatabase, { table, fields, json }: EvidenceTable, marker: SqliteTraceRow, present: ReadonlySet<string>) {
   const tags = [String(marker.app), String(marker.scenario), String(marker.commit)];
   const after = marker.sweep_rowid as SqlValue;
   const rows = await db.query({
-    sql: `SELECT rowid${table === 'errors' ? ', error_id' : ''} FROM ${table}
+    sql: `SELECT rowid AS rowid${table === 'errors' ? ', error_id' : ''} FROM ${table}
       WHERE ${SAME_TAGS} AND trace_id = ? ${after === null ? '' : 'AND rowid > ?'} ORDER BY rowid LIMIT ?`,
     params: [...tags, String(marker.trace_id), ...(after === null ? [] : [after]), SLICE_ROWS],
   });
   if (rows.length === 0) return null;
-  const fields = TEXT_COLUMNS[table]!;
   const ids = rows.map(row => row.rowid as SqlValue);
   const preserveRunLink = table === 'errors' ? "run_failure = CASE WHEN operation = 'run.failure' THEN 1 ELSE run_failure END, " : '';
   if (table === 'errors' && present.has('error_facts')) await blankFacts(db, rows, tags);
   await db.run({ sql: `UPDATE ${table} SET ${preserveRunLink}${blankAssignments(fields)} WHERE rowid IN (${marks(ids)})`,
-    params: [...fields.map(blankEvidence), ...ids] });
+    params: [...fields.map(field => json?.has(field) ? '{}' : blankEvidence(field)), ...ids] });
   return ids.length === SLICE_ROWS ? ids.at(-1)! : null;
 }
 
-async function sweepSlice(db: SqliteTraceDatabase): Promise<boolean> {
+async function sweepSlice(db: SqliteTraceDatabase, tables: readonly EvidenceTable[]): Promise<boolean> {
   const [marker] = await db.query({
-    sql: `SELECT rowid, * FROM ${WITHHELD} WHERE owner_token IS NULL AND sweep_table < ${SWEEP_COMPLETE}
-      ORDER BY created_at, rowid LIMIT 1`,
+    sql: `SELECT rowid, * FROM ${WITHHELD} WHERE owner_token IS NULL AND sweep_table < ?
+      ORDER BY created_at, rowid LIMIT 1`, params: [tables.length],
   });
   if (!marker) return false;
   // Asked under the write lock: another process can create a table between two slices.
   const present = await tableNames(db);
   const position = Number(marker.sweep_table);
-  const table = tables[position]!;
+  const entry = tables[position]!;
+  const { table } = entry;
   if (present.has(table) && !await hasTraceLookup(db, table)) return false;
-  const next = present.has(table) ? await blankWindow(db, table, marker, present) : null;
+  const next = present.has(table) ? await blankWindow(db, entry, marker, present) : null;
   // The cursor and the rows it covers commit together, including across two writers.
   await db.run({ sql: `UPDATE ${WITHHELD} SET sweep_table = ?, sweep_rowid = ? WHERE rowid = ?`,
     params: [position + Number(next === null), next, marker.rowid as SqlValue] });
@@ -80,11 +80,11 @@ async function trimSlice(db: SqliteTraceDatabase, before: number, after: AgeCurs
   return ids.length === SLICE_ROWS ? { at: Number(rows.at(-1)!.created_at), id: ids.at(-1)! } : undefined;
 }
 
-async function hasMaintenanceWork(db: SqliteTraceDatabase, before: number): Promise<boolean> {
+async function hasMaintenanceWork(db: SqliteTraceDatabase, before: number, total: number): Promise<boolean> {
   const rows = await db.query({
-    sql: `SELECT 1 FROM ${WITHHELD} WHERE owner_token IS NULL AND sweep_table < ${SWEEP_COMPLETE}
+    sql: `SELECT 1 FROM ${WITHHELD} WHERE owner_token IS NULL AND sweep_table < ?
       UNION ALL SELECT 1 FROM ${WITHHELD} WHERE created_at < ? LIMIT 1`,
-    params: [Math.min(before, Date.now() - WITHHELD_MIN_AGE)],
+    params: [total, Math.min(before, Date.now() - WITHHELD_MIN_AGE)],
   });
   return rows.length !== 0;
 }
@@ -92,11 +92,14 @@ async function hasMaintenanceWork(db: SqliteTraceDatabase, before: number): Prom
 export function createWithheldMaintenance() {
   let after: AgeCursor | undefined;
   return async (db: SqliteTraceDatabase, { before, keepGoing }: { before: number; keepGoing: () => boolean }) => {
-    if (!(await tableNames(db)).has(WITHHELD) || !await hasMaintenanceWork(db, before)) return false;
+    const present = await tableNames(db);
+    if (!present.has(WITHHELD)) return false;
+    const tables = await evidenceTables(db, present);
+    if (!await hasMaintenanceWork(db, before, tables.length)) return false;
     // Use fixed windows, including when every selected marker is still tied to evidence.
     after = await db.transaction({ work: () => trimSlice(db, before, after) });
     for (let i = 0; i < MAX_SLICES; i++) {
-      if (!await db.transaction({ work: () => sweepSlice(db) })) return after !== undefined;
+      if (!await db.transaction({ work: () => sweepSlice(db, tables) })) return after !== undefined;
       if (!keepGoing()) break;
       await setImmediate();
     }

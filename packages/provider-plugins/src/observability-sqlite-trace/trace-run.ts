@@ -8,6 +8,7 @@ import {
   readTraceMemory, readTraceTimeline, type TraceContinuation, type TraceMemoryView, type TraceTimeline, type TraceTimelineEvent, type TraceTimelineSelector,
 } from './reader.js';
 import { TIMING_OPTIONS, TIMING_USAGE, timingReport, type TimingInvocation } from './trace-run-timings.js';
+import { checkTraceSchema } from './node-database.js';
 import { TraceTimingError } from './timings.js';
 
 const USAGE = `Usage: node trace-run.mjs <trace.sqlite> (--incident <id> | --run <id> | --trace <id>) [--memory] [--json]\n       ${TIMING_USAGE}`;
@@ -86,6 +87,7 @@ async function readFile<T>(path: string, work: (db: Pick<SqliteTraceDatabase, 'q
     // Keep all of the reader's queries on one snapshot while the app can still write.
     // A live app can hold the file briefly; wait for it, as the timing reports do, instead of failing.
     sqlite.exec('PRAGMA busy_timeout = 5000; PRAGMA temp_store = FILE; BEGIN');
+    checkTraceSchema(sqlite, 'reader');
     const db: Pick<SqliteTraceDatabase, 'query'> = {
       query: ({ sql, params = [] }) => sqlite.prepare(sql).all(...params),
     };
