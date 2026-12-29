@@ -335,7 +335,8 @@ function useAssistantChatList({ conversations, setConversations, portRef }: Pick
     const fresh = listSeqRef.current === seq;
     // Not written to state when superseded: a local insert that landed while this was in flight is
     // strictly newer than this snapshot.
-    if (fresh) setConversations(conversations);
+    // A failed read is not evidence that the conversation list is empty.
+    if (fresh && read !== null) setConversations(conversations);
     return { conversations, fresh, failed: read === null };
   }, [portRef, setConversations]);
 
@@ -514,11 +515,13 @@ function useCreateAssistantChat({ switchSeqRef, writtenRef, setInitialMessages, 
   return create;
 }
 
-function useRemoveAssistantChat({ switchSeqRef, writtenRef, setInitialMessages, setPaneKey, portRef, resetAdoption, commitActiveId, activeIdRef, paneNonceRef, refresh, select, conversationsRef }: Pick<ChatState, "switchSeqRef" | "writtenRef" | "setInitialMessages" | "setPaneKey" | "portRef" | "resetAdoption" | "commitActiveId" | "activeIdRef" | "paneNonceRef"> & { refresh: ChatList["refresh"]; select: ReturnType<typeof useAssistantChatSelection>["select"]; conversationsRef: ChatList["conversationsRef"] }) {
+function useRemoveAssistantChat({ setConversations, switchSeqRef, writtenRef, setInitialMessages, setPaneKey, portRef, resetAdoption, commitActiveId, activeIdRef, paneNonceRef, refresh, select, conversationsRef }: Pick<ChatState, "switchSeqRef" | "writtenRef" | "setInitialMessages" | "setPaneKey" | "portRef" | "resetAdoption" | "commitActiveId" | "activeIdRef" | "paneNonceRef" | "setConversations"> & { refresh: ChatList["refresh"]; select: ReturnType<typeof useAssistantChatSelection>["select"]; conversationsRef: ChatList["conversationsRef"] }) {
   const remove = useCallback(
     async (id: string) => {
       await portRef.current.deleteConversation({ id }, {});
       writtenRef.current.delete(id);
+      // The delete is confirmed even if the follow-up list read fails.
+      setConversations(current => current.filter(row => row.id !== id));
       const snapshot = await refresh();
       if (activeIdRef.current !== id) return;
       /*
@@ -536,7 +539,7 @@ function useRemoveAssistantChat({ switchSeqRef, writtenRef, setInitialMessages, 
        * is what "stale" means here. `id` is filtered out regardless, so the row just deleted can
        * never be the landing spot even from the fallback.
        */
-      const remaining = (snapshot.fresh ? snapshot.conversations : conversationsRef.current).filter(
+      const remaining = (snapshot.fresh && !snapshot.failed ? snapshot.conversations : conversationsRef.current).filter(
         (conversation) => conversation.id !== id,
       );
       // Land on the next most recent chat rather than an empty pane with no way back.
@@ -570,7 +573,7 @@ function useRemoveAssistantChat({ switchSeqRef, writtenRef, setInitialMessages, 
     },
     // `commitActiveId` added (used a few lines above, in the "nothing left to land on" branch):
     // stable `useCallback([], ...)` wrapper, see `select`'s identical note.
-    [refresh, resetAdoption, select, commitActiveId, portRef, writtenRef, activeIdRef, conversationsRef, switchSeqRef, setInitialMessages, paneNonceRef, setPaneKey],
+    [setConversations, refresh, resetAdoption, select, commitActiveId, portRef, writtenRef, activeIdRef, conversationsRef, switchSeqRef, setInitialMessages, paneNonceRef, setPaneKey],
   );
   return remove;
 }
