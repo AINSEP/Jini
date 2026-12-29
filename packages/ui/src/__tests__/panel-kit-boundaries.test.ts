@@ -5,8 +5,16 @@ import { join } from 'node:path';
 import ts from 'typescript';
 import { expect, it } from 'vitest';
 const forbidden = /(?:@jini-ai\/(?:admin|cms|user-management)(?:\/|$)|@tovu|(?:^|\/)apps\/|#src\/)/;
+const literalCandidate = /@jini-ai\/(?:admin|cms|user-management)|@tovu|apps\/|#src\//;
+// A marker can also use numeric or identity escapes, or span a line continuation.
+// The single-letter control escapes (b, f, n, r, t, v) cannot contribute to a marker.
+const markerEscape = /\\(?:(?![bfnrtv])[a-z]|[0-7@\/#\r\n\u2028\u2029-])/u;
+function forbiddenImports(source: string): string[] {
+  if (!literalCandidate.test(source) && !markerEscape.test(source)) return [];
+  return imports(source).filter(value => forbidden.test(value));
+}
 function imports(source: string): string[] {
-  const tree = ts.createSourceFile('source.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const tree = ts.createSourceFile('source.tsx', source, ts.ScriptTarget.Latest, false, ts.ScriptKind.TSX);
   const result: string[] = [];
   const visit = (node: ts.Node) => {
     if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)) result.push(node.moduleSpecifier.text);
@@ -29,14 +37,17 @@ function sourceFiles(root: string): string[] {
 }
 it('detects forbidden static, dynamic, type, require and re-export imports', () => {
   const fixture = `import type { X } from '@jini-ai/admin/core'; export * from '@jini-ai/cms'; import('@jini-ai/user-management'); require('../apps/admin/api'); import Y = require('#src/api');`;
-  expect(imports(fixture).filter(value => forbidden.test(value))).toHaveLength(5);
+  expect(forbiddenImports(fixture)).toHaveLength(5);
+  expect(forbiddenImports(String.raw`import '\x40jini-ai\x2fadmin';`)).toEqual(['@jini-ai/admin']);
+  expect(forbiddenImports(String.raw`import '\@tovu';`)).toEqual(['@tovu']);
+  expect(forbiddenImports("import '@to" + "\\" + "\n" + "vu';")).toEqual(['@tovu']);
 });
 it('keeps every production source independent of apps and admin/cms/user-management', () => {
   const files = sourceFiles(fileURLToPath(new URL('../', import.meta.url)));
   expect(files.length).toBeGreaterThan(0);
   const violations = files.flatMap(path => {
     const source = readFileSync(path, 'utf8');
-    return imports(source).filter(value => forbidden.test(value)).map(value => `${path}: ${value}`);
+    return forbiddenImports(source).map(value => `${path}: ${value}`);
   });
   expect(violations).toEqual([]);
-}, 120_000);
+});
