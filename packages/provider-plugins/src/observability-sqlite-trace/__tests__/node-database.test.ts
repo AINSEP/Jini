@@ -72,9 +72,9 @@ it.each([['off', 0], ['normal', 1], ['full', 2], ['extra', 3]] as const)(
     const close = db.close;
     let observed: unknown;
     // Read the actual writer connection after the queued incident has been persisted.
-    db.close = (input) => {
+    db.close = () => {
       observed = db.query({ sql: 'PRAGMA synchronous' });
-      return close(input);
+      close();
     };
     provider.port.reportError({ error: new Error('Trace test incident'), context: { operation: 'example' } });
     await provider.dispose({});
