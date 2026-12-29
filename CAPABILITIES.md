@@ -562,6 +562,7 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 | `@jini-ai/http-kit/local-access` | Issue expiring one-use pairing links and apply separate shell-cookie and MCP-bearer policies, duplicate-header checks and host-defined refusal statuses. | `createLocalAccessPairing`, `decideLocalAccess` |
 | `@jini-ai/http-kit/node-bridge` | Serve files with an admitted length, optional disposition, custom 416 headers and a success CSP. | `sendFileResponse` |
 | `@jini-ai/http-kit` | Set outbound SSE headers and close stalled streams at a hard deadline. | `createSseChannel` |
+| `@jini-ai/http-kit/async-route` | Forward a rejected async Express route to the error middleware without loading the rest of the toolkit. | `asyncRoute` |
 | `@jini-ai/http-kit/node-bridge` | Collect bounded raw bytes from Node requests or local streams and send a close-after-flush HTTP refusal. | `readBoundedBody`, `readBoundedBytes`, `sendBoundedBodyRefusal` |
 | `@jini-ai/http-kit/node-bridge` | Reject oversized uploads while keeping caller-owned Node streams open. | `readBoundedBytes`, `BoundedBytesOptions` |
 | `@jini-ai/http-kit/range` | Parse one HTTP byte range | `parseRangeHeader` |
