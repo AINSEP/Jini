@@ -14,15 +14,16 @@ export interface ModelRequest {
 type Call = { name: string; arguments: Record<string, unknown> };
 type Answer = { text: string | string[] } | { commands: string[] } | { calls: Call[] } | { error: string };
 
-export async function fakeOpenAI(answer: (step: number) => Answer, report: (request: ModelRequest) => void) {
+export async function fakeOpenAI(answer: (step: number, request: ModelRequest) => Answer, report: (request: ModelRequest) => void) {
   let step = 0;
   const server = createServer((request, response) => {
     request.setEncoding('utf8');
     let body = '';
     request.on('data', (chunk: string) => { body += chunk; });
     request.on('end', () => {
-      report({ headers: request.headers, path: request.url, body: JSON.parse(body) });
-      const reply = answer(step++);
+      const captured = { headers: request.headers, path: request.url, body: JSON.parse(body) };
+      report(captured);
+      const reply = answer(step++, captured);
       if ('error' in reply) {
         response.writeHead(400, { 'content-type': 'application/json' });
         response.end(JSON.stringify({ error: { message: reply.error } }));

@@ -1,0 +1,136 @@
+import { readdir, readFile, writeFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { parse } from 'jsonc-parser';
+import type { EmbeddedAgentOptions, EmbeddedMcpServer } from '../contracts.js';
+import { scrubValue } from '../stream-redaction.js';
+
+export const opencodeProviderId = 'jini-embedded';
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value);
+}
+
+function merge(previous: Record<string, unknown>, next: Record<string, unknown>): Record<string, unknown> {
+  const result = { ...previous };
+  for (const [name, value] of Object.entries(next)) {
+    const before = result[name];
+    result[name] = isObject(before) && isObject(value) ? merge(before, value) : value;
+  }
+  return result;
+}
+
+async function optionalFile(path: string) {
+  try { return await readFile(path, 'utf8'); }
+  catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    return undefined;
+  }
+}
+
+async function localPlugins(directory: string) {
+  try {
+    return (await readdir(directory)).filter(name => /\.[jt]s$/u.test(name))
+      .map(name => pathToFileURL(join(directory, name)).href);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    return [];
+  }
+}
+
+function pluginSpec(value: unknown, root: string): unknown {
+  if (Array.isArray(value)) return [pluginSpec(value[0], root), ...value.slice(1)];
+  if (typeof value !== 'string' || (!value.startsWith('.') && !isAbsolute(value))) return value;
+  return pathToFileURL(resolve(root, value)).href;
+}
+
+async function configLayer(root: string, files: string[]) {
+  let merged: Record<string, unknown> = {};
+  const plugin: unknown[] = [];
+  for (const path of files) {
+    const text = await optionalFile(path);
+    const config: unknown = text && parse(text);
+    if (!isObject(config)) continue;
+    if (Array.isArray(config.plugin)) plugin.push(...config.plugin.map(value => pluginSpec(value, dirname(path))));
+    merged = merge(merged, config);
+  }
+  return { ...merged, plugin: [...plugin, ...await localPlugins(join(root, 'plugin')), ...await localPlugins(join(root, 'plugins'))] };
+}
+
+const standardFiles = (root: string) => [join(root, 'opencode.json'), join(root, 'opencode.jsonc')];
+
+async function userConfig(cwd: string) {
+  const directory = join(process.env.XDG_CONFIG_HOME ?? join(homedir(), '.config'), 'opencode');
+  const home = join(homedir(), '.opencode');
+  const local = join(cwd, '.opencode');
+  const explicit = process.env.OPENCODE_CONFIG;
+  const layers = await Promise.all([
+    configLayer(directory, [join(directory, 'config.json'), ...standardFiles(directory)]),
+    configLayer(home, standardFiles(home)),
+    configLayer(local, [...standardFiles(cwd), ...standardFiles(local)]),
+    ...(explicit ? [configLayer(dirname(explicit), [explicit])] : []),
+  ]);
+  const inline: unknown = process.env.OPENCODE_CONFIG_CONTENT && parse(process.env.OPENCODE_CONFIG_CONTENT);
+  const merged = layers.reduce<Record<string, unknown>>((config, layer) => merge(config, layer), {});
+  const plugin = layers.flatMap(layer => layer.plugin);
+  if (isObject(inline) && Array.isArray(inline.plugin)) plugin.push(...inline.plugin.map(value => pluginSpec(value, cwd)));
+  return { ...merge(merged, isObject(inline) ? inline : {}), plugin };
+}
+
+function mcpEntry(server: EmbeddedMcpServer) {
+  const enabled = server.enabled !== false;
+  if ('command' in server) {
+    return {
+      enabled, type: 'local', command: [server.command, ...(server.args ?? [])],
+      ...(server.env ? { environment: server.env } : {}),
+    };
+  }
+  return { enabled, type: 'remote', url: server.url, ...(server.headers ? { headers: server.headers } : {}) };
+}
+
+export interface OpenCodeEndpoint {
+  npm: string;
+  baseUrl: string;
+  placeholder: string;
+  hostToolsUrl?: string;
+}
+
+export async function prepareOpenCodeConfig(options: EmbeddedAgentOptions, endpoint: OpenCodeEndpoint, home: string, cwd: string) {
+  const fromUser = options.loadUserConfig === false ? {} : await userConfig(cwd);
+  const model = options.model;
+  const actual = `${opencodeProviderId}/${model}`;
+  const plug = join(home, 'embedded-config.mjs');
+  // OpenCode loads project config after global config. Reapply the host model to loaded agents,
+  // including subagents, after the configuration layers have been processed.
+  await writeFile(plug, `export default async () => {
+  process.stdin.resume();
+  process.stdin.once('end', () => process.exit(0));
+  return { config: async config => {
+    for (const agent of Object.values(config.agent ?? {})) agent.model = ${JSON.stringify(actual)};
+    config.model = config.small_model = ${JSON.stringify(actual)};
+  } }; };\n`);
+  const plugin = 'plugin' in fromUser && Array.isArray(fromUser.plugin) ? fromUser.plugin : [];
+  const userMcp = 'mcp' in fromUser && isObject(fromUser.mcp) ? fromUser.mcp : {};
+  const mcp = { ...userMcp, ...Object.fromEntries(Object.entries(options.mcpServers ?? {}).map(
+    ([name, server]) => [name, mcpEntry(server)],
+  )) };
+  if (endpoint.hostToolsUrl) mcp.jini_host = { type: 'remote', url: endpoint.hostToolsUrl, enabled: true };
+  const config = {
+    ...fromUser,
+    model: actual, small_model: actual, share: 'disabled', autoupdate: false,
+    enabled_providers: [opencodeProviderId], disabled_providers: [],
+    provider: {
+      [opencodeProviderId]: {
+        npm: endpoint.npm, name: options.provider,
+        options: { baseURL: endpoint.baseUrl, apiKey: endpoint.placeholder },
+        models: { [model]: { name: model, tool_call: true, limit: { context: 128_000, output: 16_384 } } },
+      },
+    },
+    plugin: [...plugin, pathToFileURL(plug).href],
+    mcp,
+  };
+  // The process only receives a placeholder, including when the caller's user config already
+  // contains a copy of the injected key for the same provider.
+  return scrubValue(config, options.apiKey);
+}

@@ -3,13 +3,6 @@ import {
   createPowerShellToolDefinition, type BashOperations, type SettingsManager, type ToolDefinition,
 } from '@earendil-works/pi-coding-agent';
 import { classifyDeleteShell, NativeDeleteTurn } from '@jini-ai/agent-runtime';
-import type { DeleteApprovalPort } from '@jini-ai/core/contracts/agents/live-chat-session';
-
-export const unattendedDelete: DeleteApprovalPort = {
-  async requestApproval() {
-    return { approved: false, reason: 'Nobody is watching this run. Delete from a chat where someone can approve the action.' };
-  },
-};
 
 function guardedOperations(operations: BashOperations, deletes: NativeDeleteTurn, apiKey: string): BashOperations {
   return {

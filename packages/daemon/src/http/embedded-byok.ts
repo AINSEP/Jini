@@ -1,4 +1,4 @@
-import type { EmbeddedAgentFactory, EmbeddedEngine, EmbeddedProvider, EmbeddedTurn } from '@jini-ai/core/contracts/agents';
+import type { EmbeddedAgent, EmbeddedAgentFactory, EmbeddedEngine, EmbeddedProvider, EmbeddedTurn } from '@jini-ai/core/contracts/agents';
 import type { DeleteApprovalPort } from '@jini-ai/core/contracts/agents/live-chat-session';
 import { createAiTraceRecorder, type AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
 import { redactSecrets, redactValue } from '@jini-ai/core/redaction';
@@ -45,7 +45,7 @@ async function approvalPort(options: EmbeddedByokOptions, request: EmbeddedByokR
 
 /** Compose into the host's existing Use API handler after auth, credential and workspace resolution. */
 export function createEmbeddedByokTurn(options: EmbeddedByokOptions) {
-  const engine = options.engine ?? 'pi';
+  const engine = options.engine ?? 'opencode';
   return async (request: EmbeddedByokRequest) => {
     const { model, apiKey, baseUrl, protocol } = request.byok;
     const masking = { policy: 'exact-only' as const, exactSecrets: [apiKey] };
@@ -60,10 +60,11 @@ export function createEmbeddedByokTurn(options: EmbeddedByokOptions) {
     };
     trace?.start({ input: prompt?.content ? redactSecrets({ input: prompt.content }, masking) : null });
     let reason: 'stop' | 'error' | 'cancelled' = 'error';
+    let agent: EmbeddedAgent | undefined;
     try {
       if (prompt?.role !== 'user' || !prompt.content.trim()) throw new Error('A user message is required.');
       const deleteApproval = await approvalPort(options, request);
-      const agent = options.createAgent({
+      agent = options.createAgent({
         provider: protocol, model, apiKey, engine, cwd: request.cwd,
         ...(baseUrl ? { baseUrl } : {}),
         ...(options.loadUserConfig === undefined ? {} : { loadUserConfig: options.loadUserConfig }),
@@ -79,6 +80,7 @@ export function createEmbeddedByokTurn(options: EmbeddedByokOptions) {
       const message = error instanceof Error ? error.message : 'Embedded agent turn failed.';
       report('agent', { type: 'error', message });
     } finally {
+      await agent?.dispose?.();
       trace?.finish({ outcome: reason === 'stop' ? 'succeeded' : reason === 'cancelled' ? 'cancelled' : 'failed' });
     }
     report('end', { reason });

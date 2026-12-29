@@ -1,8 +1,79 @@
-import type { EmbeddedAgent, EmbeddedAgentOptions } from './contracts.js';
+import { rm } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import type { EmbeddedAgent, EmbeddedAgentOptions, EmbeddedResult, EmbeddedTurn } from './contracts.js';
+import { prepareOpenCodeConfig } from './opencode/config.js';
+import { createOpenCodeHome, startOpenCode } from './opencode/process.js';
+import { relayProvider, startRelay } from './opencode/relay.js';
+import { runOpenCodeTurn } from './opencode/turn.js';
+import { scrubValue } from './stream-redaction.js';
 
 export type * from './contracts.js';
 
-/** Reserved engine entry until the official SDK can meet the embedded credential contract. */
-export function createEmbeddedAgent(_options: EmbeddedAgentOptions): EmbeddedAgent {
-  throw new Error('Embedded OpenCode is unavailable. Its SDK requires a separate server and provides no in-memory provider credential transport.');
+async function startEngine(options: EmbeddedAgentOptions, cwd: string, provider: ReturnType<typeof relayProvider>) {
+  const home = await createOpenCodeHome();
+  const relay = await startRelay(options, cwd, provider).catch(async error => {
+    await rm(home, { recursive: true, force: true });
+    throw error;
+  });
+  try {
+    const config = await prepareOpenCodeConfig(options, relay.config, home, cwd);
+    const child = await startOpenCode({
+      config, cwd, home, apiKey: options.apiKey,
+      ...(options.openCodeBinaryPath ? { binary: options.openCodeBinaryPath } : {}),
+    });
+    return {
+      ...child,
+      async dispose() {
+        try { await child.stop(); }
+        finally {
+          await relay.close();
+          await rm(home, { recursive: true, force: true });
+        }
+      },
+    };
+  } catch (error) {
+    await relay.close();
+    await rm(home, { recursive: true, force: true });
+    throw error;
+  }
+}
+
+export function createEmbeddedAgent(input: EmbeddedAgentOptions): EmbeddedAgent {
+  const options = { ...input };
+  const provider = relayProvider(options);
+  const cwd = resolve(options.cwd ?? process.cwd());
+  let active: Awaited<ReturnType<typeof startEngine>> | undefined;
+  let queue: Promise<unknown> = Promise.resolve();
+  const lifetime = new AbortController();
+  async function run(turn: EmbeddedTurn): Promise<EmbeddedResult> {
+    const signal = turn.signal ? AbortSignal.any([turn.signal, lifetime.signal]) : lifetime.signal;
+    if (signal.aborted) return { reason: 'cancelled' };
+    try {
+      if (active && !active.alive()) {
+        await active.dispose();
+        active = undefined;
+      }
+      active ??= await startEngine(options, cwd, provider);
+      return await runOpenCodeTurn({ client: active.client, options, cwd, turn: { ...turn, signal } });
+    } catch (error) {
+      if (signal.aborted) return { reason: 'cancelled' };
+      const message = error instanceof Error ? error.message : 'Embedded OpenCode failed.';
+      turn.onEvent?.({ event: 'agent', payload: { type: 'error', message: scrubValue(message, options.apiKey) } });
+      return { reason: 'error' };
+    }
+  }
+  return {
+    run(turn) {
+      const current = queue.then(() => run(turn));
+      queue = current.catch(() => undefined);
+      return current;
+    },
+    async dispose() {
+      lifetime.abort();
+      await queue;
+      const server = active;
+      active = undefined;
+      await server?.dispose();
+    },
+  };
 }

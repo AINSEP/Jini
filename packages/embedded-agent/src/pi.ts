@@ -2,12 +2,13 @@ import { randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { createAgentSession, getAgentDir, SessionManager, type AgentSession } from '@earendil-works/pi-coding-agent';
+import { createAgentSession, getAgentDir, SessionManager, type AgentSession, type ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { mapPiRpcEvent, NativeDeleteTurn } from '@jini-ai/agent-runtime';
-import type { EmbeddedAgent, EmbeddedAgentEvent, EmbeddedAgentOptions, EmbeddedResult, EmbeddedTurn } from './contracts.js';
+import type { EmbeddedAgent, EmbeddedAgentEvent, EmbeddedAgentOptions, EmbeddedResult, EmbeddedTool, EmbeddedTurn } from './contracts.js';
 import { createProviderRuntime, selectProvider } from './provider.js';
 import { loadResources } from './resources.js';
-import { shellTools, unattendedDelete } from './shell.js';
+import { shellTools } from './shell.js';
+import { unattendedDelete } from './shell-policy.js';
 import { scrubValue } from './stream-redaction.js';
 
 export type * from './contracts.js';
@@ -63,6 +64,19 @@ async function prompt(session: AgentSession, turn: EmbeddedTurn, events: ReturnT
   }
 }
 
+function piTool(tool: EmbeddedTool): ToolDefinition {
+  return {
+    name: tool.name, label: tool.name, description: tool.description,
+    parameters: tool.parameters as ToolDefinition['parameters'],
+    async execute(_id, args, signal, _onUpdate, context) {
+      const text = await tool.execute(args as Record<string, unknown>, {
+        cwd: context.cwd, ...(signal ? { signal } : {}),
+      });
+      return { content: [{ type: 'text', text }], details: undefined };
+    },
+  };
+}
+
 async function runPi(options: EmbeddedAgentOptions, selected: ReturnType<typeof selectProvider>, turn: EmbeddedTurn): Promise<EmbeddedResult> {
   const cwd = resolve(options.cwd ?? process.cwd());
   const deletes = new NativeDeleteTurn(options.deleteApproval ?? unattendedDelete, turn.runId ?? randomUUID(), cwd);
@@ -79,7 +93,7 @@ async function runPi(options: EmbeddedAgentOptions, selected: ReturnType<typeof 
     addHistory(manager, turn, model);
     ({ session } = await createAgentSession({
       cwd, model, modelRuntime: runtime, sessionManager: manager, resourceLoader: resources, settingsManager: settings,
-      customTools: [...(options.tools ?? []), ...shellTools(cwd, settings, deletes, options.apiKey)],
+      customTools: [...(options.tools ?? []).map(piTool), ...shellTools(cwd, settings, deletes, options.apiKey)],
     }));
     await prompt(session, turn, events);
     return { reason: turn.signal?.aborted ? 'cancelled' : events.failed() ? 'error' : 'done' };

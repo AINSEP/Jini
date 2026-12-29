@@ -4,9 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { createReadToolDefinition } from '@earendil-works/pi-coding-agent';
 import { startFakeModelServer } from '@jini-ai/agent-runtime/eval/fake-model';
-import { createEmbeddedAgent, type EmbeddedAgentEvent } from '../src/index.js';
+import { createEmbeddedAgent, type EmbeddedAgentEvent } from '../src/pi.js';
 import { fakeOpenAI, type ModelRequest } from './fake-openai.js';
 
 const apiKey = 'fake-key-for-embedded-provider-tests';
@@ -160,7 +159,10 @@ export default function (pi) {
   const { loadUserConfig: _disabled, ...defaultOptions } = options;
   const hostOptions = {
     ...defaultOptions,
-    tools: [{ ...createReadToolDefinition(cwd), name: 'host_read' }],
+    tools: [{
+      name: 'host_read', description: 'Read a file', parameters: { type: 'object', properties: { path: { type: 'string' } } },
+      execute: (args: Record<string, unknown>) => readFile(join(cwd, String(args.path)), 'utf8'),
+    }],
     mcpServers: { host: server },
   };
   assert.equal((await createEmbeddedAgent(hostOptions).run({ prompt: 'Use the host tools', onEvent: event => events.push(event) })).reason, 'done');
@@ -177,8 +179,4 @@ export default function (pi) {
   assert.ok(events.some(event => event.payload.type === 'tool_result' && String(event.payload.content).includes('round trip')));
   assert.ok(events.some(event => event.payload.type === 'tool_result' && String(event.payload.content).includes('disposable')));
   assert.deepEqual(await readdir(agentDir), originalFiles);
-});
-
-test('reports the OpenCode SDK limitation without loading an OpenCode binary', () => {
-  assert.throws(() => createEmbeddedAgent({ engine: 'opencode', provider: 'openai', model: 'fake-model', apiKey }), /OpenCode is unavailable/u);
 });

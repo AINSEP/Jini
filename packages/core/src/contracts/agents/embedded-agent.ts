@@ -35,8 +35,10 @@ export interface EmbeddedResult {
 }
 
 export interface EmbeddedAgent {
-  /** Run a turn. All conversation state for this call stays in memory. */
+  /** Run a turn without creating a user-level session. */
   run(turn: EmbeddedTurn): Promise<EmbeddedResult>;
+  /** Close a managed process and its transport when the host is done with an instance. */
+  dispose?(): Promise<void>;
 }
 
 /** A Node host supplies the engine to the daemon's request-bound BYOK turn. */

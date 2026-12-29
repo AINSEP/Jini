@@ -18,7 +18,7 @@ function request() {
 }
 
 describe('embedded BYOK turns', () => {
-  it('passes host and wire options to Pi by default and records sanitized traces and events', async () => {
+  it('passes host and wire options to OpenCode by default and records sanitized traces and events', async () => {
     const traces: AiTraceEvent[] = [];
     const run = vi.fn(async (turn: EmbeddedTurn) => {
       turn.onEvent?.({ event: 'agent', payload: { type: 'tool_use', id: 'tool-1', name: 'write', input: { content: apiKey } } });
@@ -31,7 +31,7 @@ describe('embedded BYOK turns', () => {
     const input = request();
     await handle(input);
     expect(createAgent).toHaveBeenCalledWith({
-      model: 'test-model', apiKey, provider: 'openai-compatible', engine: 'pi', baseUrl: input.byok.baseUrl, cwd: input.cwd,
+      model: 'test-model', apiKey, provider: 'openai-compatible', engine: 'opencode', baseUrl: input.byok.baseUrl, cwd: input.cwd,
     });
     expect(run).toHaveBeenCalledWith(expect.objectContaining({
       prompt: 'Current prompt', history: [{ role: 'assistant', content: 'Previous answer' }], runId: input.runId,
