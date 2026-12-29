@@ -21,7 +21,13 @@ export type AppearanceSettings = { theme: string; mode: ColorMode; font: string;
 export type ThemeTokenOverrides = Partial<Record<Scheme, Record<string, string>>>;
 export type TokenOverrides = Record<string, ThemeTokenOverrides>;
 export type TokenOverridePatch =
-  | { themeId: string; mode: Scheme; tokens: Record<string, string | null>; reset?: never }
+  | {
+      /** Set with tokens for a token-only patch. Its mode selects a layer. */
+      themeId: string;
+      mode: Scheme;
+      tokens: Record<string, string | null>;
+      reset?: never;
+    }
   | { themeId: string; mode: Scheme; reset: true; tokens?: never }
   | { themeId: string; tokens: null; mode?: never; reset?: never };
 export type AppearancePatch = TokenOverridePatch | (Partial<AppearanceSettings> & {
