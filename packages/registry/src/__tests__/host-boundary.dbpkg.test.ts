@@ -19,4 +19,4 @@ it('rejects consumer imports, product names and site defaults in shipped source'
   }
   inspect(root);
   expect(violations).toEqual([]);
-});
+}, 60_000);

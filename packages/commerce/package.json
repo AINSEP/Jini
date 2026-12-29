@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/commerce",
-  "version": "0.7.62",
+  "version": "0.7.64",
   "description": "Opt-in catalog, checkout, payment state machines, provider services and read-only React overview.",
   "license": "Apache-2.0",
   "repository": {
@@ -144,8 +144,8 @@
     "registry": "https://registry.npmjs.org"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "build": "tsrs -p tsconfig.json",
+    "typecheck": "tsrs -p tsconfig.json --noEmit",
     "test": "node ../../scripts/run-checks.mjs \"node --import tsx --test src/catalog/__tests__/unit/*.unit.test.ts ::: vitest run ::: vitest run -c vitest.kernel.config.ts --maxWorkers=2 --minWorkers=1\"",
     "test:react": "vitest run",
     "test:coverage": "vitest run -c vitest.coverage.config.ts --maxWorkers=2 --minWorkers=1 --coverage"

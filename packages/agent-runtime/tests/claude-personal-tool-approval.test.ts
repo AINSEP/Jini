@@ -154,6 +154,21 @@ function browserResult(feed: (frame: object) => void, id: string, ...content: ob
   feed({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content }] } });
 }
 
+test('forwards personal results with the connection used for subsequent approvals', async () => {
+  const approve = vi.fn<PersonalToolApprovalPort['approve']>(async () => ({ approved: true }));
+  const observeResult = vi.fn<NonNullable<PersonalToolApprovalPort['observeResult']>>();
+  const { hook, feed } = await openTurn({ approval: { approve, observeResult } });
+  const find = { tabId: 1, query: 'Next' };
+  const content = { type: 'text', text: '{"tabId":1,"matches":[{"ref":"element:1","label":"Next"}]}' };
+  await hook('mcp__ainsep-browser__browser_find', find);
+  browserResult(feed, 'use-1', content);
+  await hook('mcp__ainsep-browser__browser_click', { tabId: 1, ref: 'element:1' }, { toolUseId: 'use-2' });
+  expect(observeResult).toHaveBeenCalledWith(expect.objectContaining({
+    connection: approve.mock.calls[1]![0].connection, serverName: 'ainsep-browser', toolName: 'browser_find', input: find,
+  }), { content: [content], isError: false });
+  expect(approve.mock.calls[0]![0].connection).toBe(approve.mock.calls[1]![0].connection);
+});
+
 test('delegated browser calls ask independently about action summaries and observed targets', async () => {
   const preapproved = vi.fn(() => true);
   const ask = vi.fn<PersonalToolApprovalPort['approve']>(async () => ({ approved: true }));
@@ -284,3 +299,46 @@ test('a native delete tool asks about its paths, and one without readable paths 
   await hook('Read', { file_path: 'package.json' }, { requestId: 'read' });
   expect(answer('read')).toEqual({});
 });
+
+test.each(['git log', 'cd x && ls', 'npm run build', 'mkdir a', 'echo "rm x"', 'mv a b'])(
+  'an ordinary command never reaches the delete card: %s', async command => {
+    const requestApproval = vi.fn<DeleteApprovalPort['requestApproval']>(async () => ({ approved: false }));
+    const { hook, answer } = await openTurn(undefined, [], { requestApproval });
+    await hook('Bash', { command }, { requestId: 'ordinary' });
+    expect(answer('ordinary')).toEqual({});
+    expect(requestApproval).not.toHaveBeenCalled();
+  });
+
+test.each(['rm package.json', 'cd src && rm -rf .', "sh -c 'rm a'", 'git clean -fd'])(
+  'a delete asks first and is denied when refused: %s', async command => {
+    const requestApproval = vi.fn<DeleteApprovalPort['requestApproval']>(async () => ({ approved: false, reason: 'Not this one' }));
+    const { hook, answer } = await openTurn(undefined, [], { requestApproval });
+    await hook('Bash', { command }, { requestId: 'delete' });
+    await vi.waitFor(() => expect(answer('delete')).toMatchObject({
+      hookSpecificOutput: { permissionDecision: 'deny', permissionDecisionReason: expect.stringContaining('Not this one') },
+    }));
+    expect(requestApproval).toHaveBeenCalledOnce();
+  });
+
+test.each(['aws s3 rm s3://b/k', 'docker compose down -v', 'kubectl delete pod p', 'psql -c "DROP TABLE t"',
+  'echo FLUSHALL | redis-cli', 'git reset --hard', 'git restore .'])(
+  'a delete outside the file system asks first and is denied when refused: %s', async command => {
+    const requestApproval = vi.fn<DeleteApprovalPort['requestApproval']>(async () => ({ approved: false, reason: 'Keep it' }));
+    const { hook, answer } = await openTurn(undefined, [], { requestApproval });
+    await hook('Bash', { command }, { requestId: 'service' });
+    await vi.waitFor(() => expect(answer('service')).toMatchObject({
+      hookSpecificOutput: { permissionDecision: 'deny', permissionDecisionReason: expect.stringContaining('Keep it') },
+    }));
+    expect(requestApproval).toHaveBeenCalledOnce();
+    expect(requestApproval.mock.calls[0]).toMatchObject([{ mode: 'raw-command', command }, { turnId: 'run-1' }]);
+  });
+
+test.each(['aws s3 sync . s3://b', 'docker run --rm alpine true', 'docker compose down', 'kubectl apply -f k.yaml',
+  'psql -c "SELECT 1"', "grep 'DROP TABLE' file", 'git restore --staged a', 'kubectl delete pod p --dry-run=client'])(
+  'a service command that deletes nothing never reaches the card: %s', async command => {
+    const requestApproval = vi.fn<DeleteApprovalPort['requestApproval']>(async () => ({ approved: false }));
+    const { hook, answer } = await openTurn(undefined, [], { requestApproval });
+    await hook('Bash', { command }, { requestId: 'service' });
+    expect(answer('service')).toEqual({});
+    expect(requestApproval).not.toHaveBeenCalled();
+  });

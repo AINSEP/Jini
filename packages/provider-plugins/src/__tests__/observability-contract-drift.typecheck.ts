@@ -1,5 +1,5 @@
 /**
- * Two-way drift guard (a type-level check; `tsc` runs it through `pnpm typecheck`). The observability providers'
+ * Two-way drift guard (a type-level check; `tsrs` runs it through `pnpm typecheck`). The observability providers'
  * structural copies (`observability-opentelemetry/contract.ts`, `observability-sentry/contract.ts`,
  * `telemetry-reporter.ts`) must neither be narrower nor wider than diagnostics': each member is asserted
  * `Local extends Domain` AND `Domain extends Local`. A plugin cannot import the domain, so the proof lives here, in a

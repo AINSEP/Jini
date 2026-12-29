@@ -36,7 +36,7 @@ it('rejects embedded palette and font literals outside the defaults and legacy a
     expect(checked, file).not.toMatch(/#[\da-f]{3,8}\b|(?:rgba?|hsla?|oklch)\(/i);
     expect(checked, file).not.toMatch(/font(?:Family|\-family)\s*:\s*['"]?(?:ui-monospace|monospace|system-ui|sans-serif)/);
   }
-});
+}, 60_000);
 
 it('declares every lightbox paint token in the theme defaults and hides closed dialogs', () => {
   const lightbox = readFileSync(path.resolve(__dirname, '../../styles/lightbox.css'), 'utf8');

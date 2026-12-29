@@ -1,5 +1,5 @@
 import { emailCredential } from './credential.mjs';
-import { readEmailInbox, validCursor, withInbox } from './inbox.mjs';
+import { maxLegacyUid, readEmailInbox, validCursor, withInbox } from './inbox.mjs';
 import { deliverEmail, verifyEmailSmtp } from './smtp.mjs';
 
 function tool(name, description, properties, required, handler, readOnlyHint = true) {
@@ -60,7 +60,7 @@ function sendMessage({ env, drivers }) {
 }
 
 export function createEmailTools({ env, drivers, now = Date.now }) {
-  const cursor = { type: 'string', pattern: '^(?:\\d{1,20}:)?\\d{1,10}$' };
+  const cursor = { anyOf: [{ type: 'integer', minimum: 0, maximum: maxLegacyUid }, { type: 'string', pattern: '^(?:\\d{1,20}:)?\\d{1,10}$' }] };
   const peer = {
     type: 'object',
     properties: { chatId: { type: 'string', maxLength: 128 }, userId: { type: 'string', maxLength: 128 } },

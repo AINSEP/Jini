@@ -1,7 +1,7 @@
 /**
  * @module @jini-ai/server/approval-cards
  *
- * Delete and payment approval cards for `createLocalNodeDaemon`: a store of pending cards, the
+ * Approval cards for `createLocalNodeDaemon`: a store of pending cards, the
  * card document, and the one route that takes an answer. Pass the result as `approvalCards`.
  *
  * An answer counts only from the signed-in person the card was raised for. The host says who that
@@ -10,7 +10,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { SURFACE_EXCHANGE_ID_PARAM, type Principal, type SurfaceExchangeStore } from '@jini-ai/core';
-import { classifyToolCallApproval, type PersonalToolApprovalPort } from '@jini-ai/core';
+import type { PersonalToolApprovalPort } from '@jini-ai/core';
 import { jsonErrorResponse, jsonResponse, readJsonBody, type ServerRoute } from '@jini-ai/core/contracts/server';
 import type { Clock } from '@jini-ai/core/primitives';
 import { isNonArrayRecord } from '@jini-ai/core/records';
@@ -29,6 +29,10 @@ export type { ApprovalCardPorts, ApprovalCardsAdapter, BoundApprovalCards } from
 export const APPROVAL_CARD_ANSWER_PATH = '/api/approval-cards/answer';
 
 const NATIVE_DELETE_TOOL_ID = 'native__delete';
+const PRESET_OUTBOUND_TOOLS: ReadonlySet<string> = new Set([
+  'send_email', 'resend_email', 'send_message', 'send_dm', 'send_sms', 'send_newsletter',
+  'post_message', 'post_comment', 'post_social_message',
+]);
 
 export interface ApprovalCardsRequired {
   /** The person a run's cards are for. */
@@ -101,16 +105,11 @@ async function askOnRun({ bound, context, spec }: { bound: Bound; context: CardC
 }
 
 /**
- * The preset raises cards for deleting, paying and sending money only, so the other categories are
+ * The preset previously raised cards for deleting, paying and sending money only, so the other categories were
  * off here. Removing someone's access is filed under `access` but is still a delete.
+ * Honor the access setting and hold explicit delivery actions. The wider outbound name matching
+ * can classify ordinary edits and publishing as sends, so its use here needs separate review.
  */
-function deleteAndPayOnly({ settings, call }: { settings: ApprovalCardsSettings; call: Parameters<PersonalToolApprovalPort['approve']>[0] }): ApprovalCardsSettings {
-  const only = { deletion: false, spending: false, outbound: false, access: false, toolChanges: false, browserActions: false };
-  const removes = classifyToolCallApproval({ toolName: call.toolName, args: call.input, annotations: call.annotations,
-    settings: { ...only, access: true } }).confirmation === 'confirm-destructive';
-  return { ...only, deletion: settings.deletion, spending: settings.spending, access: removes && settings.deletion };
-}
-
 function cardPorts({ bound, required, readApprovalCards }: { bound: Bound; required: ApprovalCardsRequired; readApprovalCards: ReadApprovalCards }) {
   const approvals = (settings: ApprovalCardsSettings) => createAgentPermissionApprovals<CardContext, SurfaceExchangeStore>({
     surfaceExchanges: bound.store,
@@ -126,7 +125,8 @@ function cardPorts({ bound, required, readApprovalCards }: { bound: Bound; requi
     personalToolApproval: {
       async approve(call, context) {
         const { person, settings } = await settingsFor({ runId: context.turnId });
-        return approvals(deleteAndPayOnly({ settings, call })).personalToolApproval.approve(call, { ...context, principalId: person.id });
+        const outbound = settings.outbound && PRESET_OUTBOUND_TOOLS.has(call.toolName.toLowerCase());
+        return approvals({ ...settings, outbound, toolChanges: false, browserActions: false }).personalToolApproval.approve(call, { ...context, principalId: person.id });
       },
     } satisfies PersonalToolApprovalPort,
     nativeDeleteApproval: {

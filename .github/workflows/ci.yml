@@ -100,10 +100,10 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: |
           failed=0
-          pnpm --filter @jini-ai/plugins exec tsc -p tsconfig.json --noEmit --lib ES2023,DOM,DOM.Iterable || failed=1
-          pnpm --filter @jini-ai/integrations exec tsc -p tsconfig.json --noEmit --lib ES2023,DOM,DOM.Iterable || failed=1
-          pnpm --filter @jini-ai/agent-runtime exec tsc -p tsconfig.json --noEmit --lib ES2023,DOM,DOM.Iterable || failed=1
-          pnpm --filter @jini-ai/daemon exec tsc -p tsconfig.json --noEmit --lib ES2023,DOM,DOM.Iterable || failed=1
+          pnpm --filter @jini-ai/plugins exec tsrs -p tsconfig.json --noEmit --lib ES2023,DOM,DOM.Iterable || failed=1
+          pnpm --filter @jini-ai/integrations exec tsrs -p tsconfig.json --noEmit --lib ES2023,DOM,DOM.Iterable || failed=1
+          pnpm --filter @jini-ai/agent-runtime exec tsrs -p tsconfig.json --noEmit --lib ES2023,DOM,DOM.Iterable || failed=1
+          pnpm --filter @jini-ai/daemon exec tsrs -p tsconfig.json --noEmit --lib ES2023,DOM,DOM.Iterable || failed=1
           exit "$failed"
 
       # Nightly and the release candidate run every workspace suite. Keep the command boundary
@@ -118,12 +118,17 @@ jobs:
             src/agent-executor/__tests__/access-approval-transport.test.ts \
             src/agent-executor/__tests__/tool-row-folding.test.ts \
             src/host/__tests__/bridge.test.ts \
+            src/http/__tests__/agent-harness-byok.test.ts \
             src/http/__tests__/characterization/tool-catalog.characterization.test.ts || failed=1
           pnpm --filter @jini-ai/server exec vitest run \
             src/__tests__/compose-jini-kernel.test.ts \
             src/__tests__/create-local-node-daemon.test.ts || failed=1
           pnpm --filter @jini-ai/registry exec vitest run src/tool-catalog/__tests__/loads-without-driver.test.ts || failed=1
           exit "$failed"
+
+      - name: Agent harness local provider tests
+        if: ${{ !cancelled() && steps.workspace_build.outcome == 'success' }}
+        run: pnpm --filter @jini-ai/agent-harness run test
 
       # The workspace build above compiles daemon and server before these tests exercise the
       # engine with legacy and host-registered handlers, independent of the scheduler plugin.
@@ -207,7 +212,7 @@ jobs:
         run: |
           status=0
           pnpm -r --no-bail --if-present run typecheck || status=$?
-          pnpm exec tsc -p scripts/tsconfig.json --noEmit || status=$?
+          pnpm exec tsrs -p scripts/tsconfig.json --noEmit || status=$?
           exit "$status"
         continue-on-error: true
 
@@ -558,7 +563,37 @@ jobs:
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
 
-  # One build per run; the jobs below restore it.
+  observability-e2e:
+    name: Observability end to end
+    # The fixture also runs on draft PRs, where the full build and package matrix are skipped.
+    if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.draft)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        id: checkout
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        id: pnpm
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        id: node
+        if: ${{ !cancelled() && steps.pnpm.outcome == 'success' }}
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+        id: install
+        if: ${{ !cancelled() && steps.node.outcome == 'success' }}
+      - run: pnpm --filter '@jini-ai/integration-tests...' -r --no-bail --if-present run build
+        id: fixture_build
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+      # The Ubuntu runner supplies Chrome. The fixture binds to an ephemeral loopback port.
+      - run: pnpm --filter @jini-ai/integration-tests run test
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.fixture_build.outcome == 'success' }}
+
+  # One build for the full run; the jobs below restore it.
   build:
     if: (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
     uses: ./.github/workflows/workspace-build.yml
@@ -633,27 +668,12 @@ jobs:
           done < <(jq -r '.[]' <<< "$PACKAGES")
           exit "$failed"
 
-      # Existing thresholds, for the packages this change edits. A package listed in the JSON file was
-      # already under its threshold when this gate arrived: it reports without failing until it passes.
+      # Existing thresholds, for the packages this change edits. A package listed in
+      # scripts/coverage-below-threshold.json was already under its threshold when this gate arrived: a
+      # missed threshold only warns there. A failed test or a file that does not load fails every package.
       - name: Coverage thresholds (changed packages)
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         env:
           CHANGED: ${{ toJSON(matrix.changed) }}
           WORKSPACE_BUILD_SHA: ${{ needs.build.outputs.checksum != '' && steps.build.outcome == 'success' && github.sha || '' }}
-        shell: bash
-        run: |
-          failed=0
-          while IFS= read -r dir; do
-            jq -e '.scripts["test:coverage"]' "$dir/package.json" > /dev/null || continue
-            echo "::group::$dir"
-            if ! pnpm --dir "$dir" run test:coverage < /dev/null; then
-              if jq -e --arg dir "$dir" '.packages | index($dir)' scripts/coverage-below-threshold.json > /dev/null; then
-                echo "::warning::$dir was already under its coverage threshold; not failing on it"
-              else
-                failed=1
-                echo "::error::Coverage failed: $dir"
-              fi
-            fi
-            echo "::endgroup::"
-          done < <(jq -r '.[]' <<< "$CHANGED")
-          exit "$failed"
+        run: node scripts/coverage-gate.mjs

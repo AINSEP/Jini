@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/agent-plugins",
-  "version": "0.7.62",
+  "version": "0.7.64",
   "description": "Support for Agent Plugins: vendor-neutral manifest types and validators, installation, activation, digests and trusted contribution loading. Every Jini agent plugin ships here as its own subpath (@jini-ai/agent-plugins/<id>); resolving one never loads another plugin's files.",
   "license": "Apache-2.0",
   "repository": {
@@ -888,9 +888,9 @@
     "registry": "https://registry.npmjs.org"
   },
   "scripts": {
-    "build:memory": "tsc -p agent-memory/tsconfig.json && node scripts/build-memory.mjs",
-    "build": "tsc -p tsconfig.json && node scripts/build-cloudflare.mjs && tsc -p spreadsheets/tsconfig.api.json && node scripts/build-spreadsheets.mjs && node scripts/build-office-pdf.mjs && node scripts/build-office-slides.mjs && pnpm run build:memory",
-    "typecheck": "node ../../scripts/run-checks.mjs \"tsc -p tsconfig.json --noEmit ::: tsc -p spreadsheets/tsconfig.json --noEmit ::: tsc -p office/pdf/tsconfig.json\"",
+    "build:memory": "tsrs -p agent-memory/tsconfig.json && node scripts/build-memory.mjs",
+    "build": "tsrs -p tsconfig.json && node scripts/build-cloudflare.mjs && tsrs -p spreadsheets/tsconfig.api.json && node scripts/build-spreadsheets.mjs && node scripts/build-office-pdf.mjs && node scripts/build-office-slides.mjs && pnpm run build:memory",
+    "typecheck": "node ../../scripts/run-checks.mjs \"tsrs -p tsconfig.json --noEmit ::: tsrs -p spreadsheets/tsconfig.json --noEmit ::: tsrs -p office/pdf/tsconfig.json\"",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage"
   },

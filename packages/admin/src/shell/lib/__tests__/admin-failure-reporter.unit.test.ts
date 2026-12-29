@@ -66,6 +66,15 @@ describe("createAdminFailureReporter", () => {
     expect(last(channel)).toMatchObject({ message: "The page failed.", action: "Reload pages." });
   });
 
+  it("fills the versions and time an approved server failure left out, keeping the ones it sent", () => {
+    const { channel, reporter } = build();
+    const failure = { message: "The post failed.", action: "Reload posts.", step: "Saving post", cause: "approved" };
+    reporter.publishAdminFailure({ body: { details: { failure } }, path: "/posts/ID", method: "PUT", status: 500, generation: 1 });
+    expect(last(channel)).toMatchObject({ time: "2026-11-23T00:00:00.000Z", appVersion: "Host Admin 1.0.0", jiniVersion: "0.7.3" });
+    reporter.publishAdminFailure({ body: { details: { failure: { ...failure, time: "2026-01-01T00:00:00.000Z", appVersion: "Server 2", jiniVersion: "9" } } }, path: "/posts/ID", method: "PUT", status: 500, generation: 1 });
+    expect(last(channel)).toMatchObject({ time: "2026-01-01T00:00:00.000Z", appVersion: "Server 2", jiniVersion: "9" });
+  });
+
   it("preserves capitalization, plurals and word boundaries when adapting approved page wording", () => {
     const { channel, reporter } = build();
     const failure = {

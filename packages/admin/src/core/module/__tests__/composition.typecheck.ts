@@ -6,6 +6,7 @@ const demo = defineAdminModule({
   pages: { library: { path: '/demo', label: 'Demo', tabs: { all: { label: 'All' } } } },
 });
 // This file is compiled by tsc; never executed by Vitest.
+// (That compiler is now tsrs.)
 // @ts-expect-error required api is missing
 createAdmin({ modules: [demo], ports: {} });
 // @ts-expect-error misspelled tab id

@@ -2,6 +2,38 @@
   "version": 1,
   "allow": [
     {
+      "id": "952b1d9d593d",
+      "reason": "Rewritten in place: an unset Codex policy now permits ordinary work, so 'unknown policies cannot' is no longer true; the new comment states what still cannot."
+    },
+    {
+      "id": "9da48bdb5dc2",
+      "reason": "Obsolete for cp and mv, which no longer ask. The remaining link check is for shred and is stated beside it."
+    },
+    {
+      "id": "5b48c6b4a8d1",
+      "reason": "Obsolete: moves no longer ask. The new comment beside the same line names the remaining unsplit case."
+    },
+    {
+      "id": "e582e809b281",
+      "reason": "Obsolete: it described asking about overwrites, moves and every unrecognised command. Only deletes ask now, stated on classifyDeleteShell."
+    },
+    {
+      "id": "e0fc691d48a4",
+      "reason": "Obsolete: it described asking about overwrites, moves and every unrecognised command. Only deletes ask now, stated on classifyDeleteShell."
+    },
+    {
+      "id": "b406b5562ac0",
+      "reason": "Obsolete: it described asking about overwrites, moves and every unrecognised command. Only deletes ask now, stated on classifyDeleteShell."
+    },
+    {
+      "id": "543fd506040c",
+      "reason": "Obsolete: it described asking about overwrites, moves and every unrecognised command. Only deletes ask now, stated on classifyDeleteShell."
+    },
+    {
+      "id": "c393a22a7734",
+      "reason": "Obsolete: it described asking about overwrites, moves and every unrecognised command. Only deletes ask now, stated on classifyDeleteShell."
+    },
+    {
       "id": "6f49ff73ab58",
       "reason": "Reversed by product decision: a run that names no permission mode now gets full access, and the executor still hands each runtime definition an explicit mode, which the replacement comment states."
     },
@@ -3872,6 +3904,18 @@
     {
       "id": "4af10d229941",
       "reason": "Rewritten in place on jsonBodyPolicy: exemptions now cover routes as well as exact paths, which the replacement comment states."
+    },
+    {
+      "id": "aa1c8efe4f4d",
+      "reason": "Obsolete: it promised `{ delivered: true }` whether or not a contact resolves, which reported sends that never happened. The new comment states what `delivered` means and why no anti-enumeration constant applies."
+    },
+    {
+      "id": "0bcb9ba9c1a6",
+      "reason": "Obsolete: the function it described was split. The env path is documented on loadEnvObjectStore and the setting path on followSiteSetting."
+    },
+    {
+      "id": "4de797c6a0b2",
+      "reason": "The HTML exclusion it described was a regression and is removed; the range sentence still stands beside the same line."
     }
   ]
 }

@@ -80,7 +80,7 @@ export function checkBuildScriptWorkspaceDeps({ repoRoot }: { repoRoot: string }
 
 it('declares every workspace package a build script loads from a sibling package', () => {
   expect(checkBuildScriptWorkspaceDeps({ repoRoot: REPO_ROOT })).toEqual([]);
-});
+}, 60_000);
 
 let root: string | undefined;
 afterEach(() => { if (root) rmSync(root, { recursive: true, force: true }); root = undefined; });

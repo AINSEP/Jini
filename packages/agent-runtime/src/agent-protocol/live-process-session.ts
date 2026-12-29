@@ -1,6 +1,7 @@
 import type { ChildProcess } from 'node:child_process';
 import { StringDecoder } from 'node:string_decoder';
 import { randomUUID } from 'node:crypto';
+import { createOpenCodeDeleteHook } from '../defs/opencode/delete-hook.js';
 import type { LiveBinding, RuntimeLiveSession, RuntimeLiveSessionPorts } from '@jini-ai/core/contracts/agents/live-chat-session';
 
 const INTERRUPT_GRACE_MS = 5_000;
@@ -22,6 +23,10 @@ export function createPiLiveSession(ports: Ports): Session {
 
 export function createAcpLiveSession(ports: Ports): Session {
   return new LiveProcessSession(ports, 'acp-json-rpc');
+}
+
+export function createOpenCodeAcpLiveSession(ports: Ports): Session {
+  return new LiveProcessSession(ports, 'acp-json-rpc', true);
 }
 
 export function createStdioLiveSession(ports: Ports): Session {
@@ -46,7 +51,16 @@ class LiveProcessSession implements Session {
   private detachStream: (() => void) | undefined;
   private waiters: Array<() => void> = [];
 
-  constructor(private readonly ports: Ports, private readonly format: Rpc['format'] | 'stream-json') {}
+  private deleteHook: ReturnType<typeof createOpenCodeDeleteHook> | undefined;
+
+  constructor(private readonly ports: Ports, private readonly format: Rpc['format'] | 'stream-json',
+    private readonly openCode = false) {}
+
+  async prepareEnvironment({ env, staged }: Parameters<NonNullable<Session['prepareEnvironment']>>[0]) {
+    if (!this.openCode || !staged.nativeDeleteApproval) return;
+    this.deleteHook = createOpenCodeDeleteHook();
+    return this.deleteHook.prepare(env);
+  }
   get chat() { return this.ports.chat; }
   active() { return this.pending || this.settling !== undefined; }
   idle() { return !this.closing && !this.active(); }
@@ -78,19 +92,27 @@ class LiveProcessSession implements Session {
     child.once('close', this.closed);
   }
 
-  async bind({ input }: LiveBinding) {
+  async bind(binding: LiveBinding) {
+    const { input } = binding;
     // A process may close while the registry is awaiting spawn confirmation.
     if (this.closing) return undefined;
     this.cancelIdle?.();
     this.pending = true;
     this.runId = input.runId;
     this.ports.live.pool.touch(this);
-    const turn = this.format === 'stream-json' ? this.streamTurn() : this.rpcTurn(this.format);
+    this.deleteHook?.begin(binding);
+    const turn = this.format === 'stream-json' ? this.streamTurn() : this.rpcTurn(this.format, binding.staged);
     return { child: this.child, turn };
   }
 
-  private rpcTurn(format: Rpc['format']): Turn {
+  private rpcTurn(format: Rpc['format'], staged: LiveBinding['staged']): Turn {
+    const { deleteHook } = this;
+    // A reused child takes its approval requirement from the current owner turn.
+    const checksDeleteHook = this.openCode && staged.nativeDeleteApproval !== undefined;
+    const requiresDeleteHook = checksDeleteHook && staged.allowDeleteWithoutApproval !== true;
     const rpc: Rpc = {
+      ...(deleteHook || checksDeleteHook ? { onPromptReady: () => this.verifyDeleteHook(deleteHook) } : {}),
+      ...(requiresDeleteHook ? { nativeDeleteReady: () => deleteHook?.isReady() === true } : {}),
       format,
       acpState: this.acpState,
       onExit: listener => { this.onExit = listener; },
@@ -102,9 +124,16 @@ class LiveProcessSession implements Session {
       stop: () => this.stop() };
   }
 
+  private verifyDeleteHook(hook: LiveProcessSession['deleteHook']) {
+    if (!hook?.isReady()) {
+      this.ports.warn({ message: 'The agent did not load its native delete approval hook. Check the agent CLI configuration before relying on delete approval.' });
+    }
+  }
+
   private interrupt(interrupt: () => void) {
     // Release the chat if the agent ignores cancellation. A prompt must never overlap the cancelled turn.
     if (this.cancelInterrupt || this.closing) return;
+    this.deleteHook?.end();
     this.cancelInterrupt = this.ports.live.scheduler.schedule({
       delayMs: INTERRUPT_GRACE_MS, callback: () => { void this.stop(); },
     });
@@ -155,6 +184,7 @@ class LiveProcessSession implements Session {
   }
 
   private finish(settle: () => Promise<void>, sessionId?: string | null) {
+    this.deleteHook?.end();
     this.cancelInterrupt?.();
     this.cancelInterrupt = undefined;
     if (sessionId !== undefined) this.sessionId = sessionId;
@@ -174,6 +204,7 @@ class LiveProcessSession implements Session {
   private async dispose(exited: boolean) {
     this.cancelIdle?.();
     this.cancelInterrupt?.();
+    if (this.deleteHook) await this.deleteHook.close();
     const { child, runId } = this;
     // Shutdown can win while the registry is still reserving a slot.
     if (!child) return;

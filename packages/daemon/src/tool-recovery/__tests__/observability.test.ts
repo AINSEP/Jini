@@ -76,6 +76,7 @@ test("an internal failure is reported with the operation's tracker as a ToolExec
   const reported = rec.reports[0]?.error;
   expect(reported).toBeInstanceOf(ToolExecutionFailure);
   expect((reported as Error).message).toBe("Error ERR-1: boom");
+  expect((reported as Error).stack).toBeUndefined();
   expect(rec.reports[0]?.context.trace).toBe(fake.traces[0]);
   expect(fake.orphanErrors).toEqual([]);
 });
@@ -102,7 +103,11 @@ test("throws keep their typed refusal or carry the recorded incident and origina
     expect(fake.operations[0]?.end).toEqual({ outcome: "threw", failed: true, attributes: { "tool.error_kind": kind } });
     expect(rec.reports.length).toBe(reported);
     expect(rec.hostRecords().length).toBe(reported);
-    if (reported) expect(rec.reports[0]?.error).toBe(error);
+    if (reported) {
+      const recorded = rec.reports[0]?.error as Error | undefined;
+      expect(recorded).toBe(error);
+      expect(recorded?.stack).toBe(error.stack);
+    }
   }
 });
 
@@ -222,6 +227,18 @@ test("owner 10-25: user.id is the pseudonymous principal id; e-mail- or secret-s
 // ---- P4-J4: the tool boundary records through the host reporter ----
 
 const TAGGED = "ERR-AAAA-BBBB-CCCC-DDDD";
+
+test("the executor's original handler incident names the registered tool", async () => {
+  const rec = recording();
+  const fault = new Error('Disk full');
+  const registry = createToolRegistry({});
+  registry.register({ descriptor: { id: CALL.toolId }, policy: { authorize: () => 'allow' }, handler: async () => { throw fault; } });
+  const inner = createToolExecutor({ registry }, { failureReporting: { reporter: rec.reporter } });
+  const result = await withToolCallObservability({ inner, reporter: rec.reporter }).execute(CALL);
+  expect(result).toMatchObject({ errorId: IDS[0], status: 'failed' });
+  expect(rec.reports).toHaveLength(1);
+  expect(rec.reports[0]).toMatchObject({ error: fault, context: { attributes: { 'tool.id': CALL.toolId } } });
+});
 
 test("an internal failure gives one report tagged with the result's id and end({ failed: true })", async () => {
   const fake = createFakePort(); const rec = recording();

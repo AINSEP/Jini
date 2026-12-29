@@ -1,4 +1,4 @@
-/** Compile-time contract checks for the agent vocabulary: a failure here is a `tsc` error, not a test run. */
+/** Compile-time contract checks for the agent vocabulary: a failure here is a `tsrs` error, not a test run. */
 import type { AgentLaunchResolution, ProviderModelsQuery, RuntimeAgentDef, RuntimeEnv } from '../index.js';
 import { RuntimeSelectionError } from '../index.js';
 

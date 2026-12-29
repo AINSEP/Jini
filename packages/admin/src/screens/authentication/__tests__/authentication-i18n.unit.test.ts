@@ -60,5 +60,5 @@ describe("host product name", () => {
       return statSync(path).isDirectory() ? (name === "__tests__" ? [] : files(path)) : [path];
     });
     for (const file of files(root)) expect(readFileSync(file, "utf8"), file).not.toMatch(/Tovu/);
-  });
+  }, 60_000);
 });

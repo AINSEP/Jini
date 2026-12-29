@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/admin",
-  "version": "0.7.62",
+  "version": "0.7.64",
   "description": "Composable admin surface for Jini-hosted products: framework-free contracts, panel registry, and route model in `/core`; React shell and panels in `/react`. Import only the layers you need.",
   "license": "Apache-2.0",
   "repository": {
@@ -2187,9 +2187,9 @@
     "registry": "https://registry.npmjs.org"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json && cp src/screens/email/email.css dist/screens/email/email.css && cp src/screens/media/media.css dist/screens/media/media.css",
+    "build": "tsrs -p tsconfig.json && cp src/screens/email/email.css dist/screens/email/email.css && cp src/screens/media/media.css dist/screens/media/media.css",
     "prepack": "cp src/screens/email/email.css dist/screens/email/email.css && cp src/screens/media/media.css dist/screens/media/media.css",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "typecheck": "tsrs -p tsconfig.json --noEmit",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage"
   },

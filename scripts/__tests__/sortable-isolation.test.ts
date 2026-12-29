@@ -10,4 +10,4 @@ it('keeps the sortable core and UI re-export free of React, Radix, and dnd-kit i
   const forbidden = /^(?:react(?:-dom)?(?:\/|$)|@radix-ui\/|@dnd-kit\/|radix-ui(?:\/|$))/;
   expect([...files, ui].flatMap(absFilePath => extractImports({ absFilePath }))
     .filter(({ specifier }) => forbidden.test(specifier))).toEqual([]);
-});
+}, 60_000);

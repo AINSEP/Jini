@@ -1,5 +1,5 @@
 /**
- * Two-way drift guard (a type-level check; `tsc` runs it through `pnpm typecheck`). The plugin's structural copy of the
+ * Two-way drift guard (a type-level check; `tsrs` runs it through `pnpm typecheck`). The plugin's structural copy of the
  * commerce provider port (`../contract.ts`) must neither be narrower nor wider than the domain's: each member is asserted
  * `Local extends Domain` AND `Domain extends Local`. A plugin cannot import the domain, so the proof lives here, in a test
  * file, which may. It is not runtime code and nothing imports it.

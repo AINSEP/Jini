@@ -51,7 +51,7 @@ it('sends one paint record for each view and reports window errors', () => {
   ]);
   const error = new Error('boom');
   page.emit('error', { error });
-  expect(reportError).toHaveBeenCalledWith({ error, context: { operation: 'window.error' } });
+  expect(reportError).toHaveBeenCalledWith({ error, context: { operation: 'window.error', origin: 'window', attributes: { 'page.route': '/posts/:id' } } });
   recording.dispose();
   expect(page.listeners.size).toBe(0);
 });
@@ -65,9 +65,10 @@ it('reports an error thrown in another window with its message and stack', () =>
 
   frame.emit('error', { error: foreign });
 
-  const { error } = reportError.mock.calls[0]![0] as { error: Error };
+  const { error, context } = reportError.mock.calls[0]![0] as { error: Error; context: unknown };
   expect(error).toBeInstanceOf(Error);
   expect(error).toMatchObject({ name: 'TypeError', message: 'frame failed', stack: foreign.stack });
+  expect(context).toEqual({ operation: 'window.error', origin: 'window' });
 
   const grouped = runInNewContext('Object.assign(new Error("all failed", { cause: "offline" }), { code: "E_ALL", errors: [new Error("one")] })') as unknown;
   frame.emit('error', { error: grouped });
@@ -75,4 +76,20 @@ it('reports an error thrown in another window with its message and stack', () =>
     .toMatchObject({ code: 'E_ALL', cause: 'offline', errors: [{ message: 'one' }] });
   detach();
   expect(frame.listeners.size).toBe(0);
+});
+
+it("ignores the browser's resize loop notice and still reports real errors", () => {
+  const page = fakePage();
+  const reportError = vi.fn();
+  recordWindowErrors({ observability: { reportError } as unknown as ObservabilityPort, environment: page.environment });
+
+  page.emit('error', { error: null, message: 'ResizeObserver loop completed with undelivered notifications.' });
+  page.emit('error', { message: 'ResizeObserver loop limit exceeded' });
+  expect(reportError).not.toHaveBeenCalled();
+
+  const thrown = new Error('ResizeObserver loop limit exceeded');
+  page.emit('error', { error: thrown, message: 'ResizeObserver loop limit exceeded' });
+  page.emit('error', { error: null, message: 'Script error.' });
+  expect(reportError).toHaveBeenCalledTimes(2);
+  expect(reportError).toHaveBeenNthCalledWith(1, { error: thrown, context: { operation: 'window.error', origin: 'window' } });
 });

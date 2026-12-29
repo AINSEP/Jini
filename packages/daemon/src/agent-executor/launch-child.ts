@@ -9,9 +9,11 @@ import type { ProcessSpawnPort } from '../ports/process.js';
 import type { CreateAgentExecutorOptions, FailBeforeSpawn, McpBridgeDelivery, SpawnAgentChildProcessResult } from './contracts.js';
 import type { ExecutorScope, NoOptions, StagedLaunch } from './launch.js';
 import { armHandoffWatcher } from './handoff.js';
+import { prepareNativeDeleteProcess } from './native-delete-process.js';
 import { dispatchPrompt, wireRunInput } from './launch-dispatch.js';
 import { privateBridgeConfigPath } from './launch-mcp.js';
 import { measureChildSpawn } from './startup-timing.js';
+import { waivesDeleteCard } from './live-chat/binding.js';
 import { withProbeCause } from './live-chat/delete-card-cause.js';
 import { LiveChatLaunchError } from './live-chat/errors.js';
 import type { LiveTurn } from './live-chat/session.js';
@@ -146,8 +148,8 @@ export async function handoffLaunch({ scope, staged }: { scope: ExecutorScope; s
   // Kept a synchronous call (no `await`) on purpose — see `spawnAgentChildProcess`'s own doc for
   // the microtask-timing race this avoids. The error branch's own cleanup/failBeforeSpawn calls are
   // async, which is fine: no child exists yet on that path, so nothing is racing a listener.
-  const spawn = (command: CommandInvocation) => measureChildSpawn({ trace: scope.startupTrace,
-    spawn: () => spawnAgentChildProcess({ input: { cwd: input.cwd, childEnv, invocation: command }, deps: { spawn: scope.runtime.spawn, processSupervisor: scope.options.processSupervisor } }),
+  const spawn = (command: CommandInvocation, env = childEnv) => measureChildSpawn({ trace: scope.startupTrace,
+    spawn: () => spawnAgentChildProcess({ input: { cwd: input.cwd, childEnv: env, invocation: command }, deps: { spawn: scope.runtime.spawn, processSupervisor: scope.options.processSupervisor } }),
   });
   // A live session can take ownership of the staged home during acquire.
   const scratchSession = staged.prepared.resources.preparedRunHome?.sessionPersistence === 'scratch';
@@ -159,11 +161,11 @@ export async function handoffLaunch({ scope, staged }: { scope: ExecutorScope; s
   let warm;
   if (scope.warm) {
     try {
-      warm = await acquireLiveTurn({ scope, staged, spawn: live => {
+      warm = await acquireLiveTurn({ scope, staged, spawn: (live, env = childEnv) => {
         // A live launch carries the CLI's own arguments, which its session reads. A Windows shim
         // is wrapped only here, at spawn.
         const result = spawn(live.windowsVerbatimArguments ? live
-          : scope.createCommandInvocation({ command: live.command, args: live.args, env: childEnv }));
+          : scope.createCommandInvocation({ command: live.command, args: live.args, env }), env);
         if (result.kind === 'error') throw result.error;
         return { child: result.child, ready: waitForSpawnOrError(result.child) };
       } });
@@ -172,14 +174,20 @@ export async function handoffLaunch({ scope, staged }: { scope: ExecutorScope; s
     }
   }
   try {
-    await reportUnaskedPersonalTools({ scope, staged, turn: warm?.turn });
-    await reportUnaskedDeletes({ scope, staged, turn: warm?.turn });
+    await checkAcquiredTurn({ scope, staged, turn: warm?.turn });
   } catch (error) {
     // The turn already owns the live process, but no run input handler is attached yet.
     await stopUndispatchedTurn({ scope, turn: warm?.turn });
     return failWarmLaunch({ scope, staged, error });
   }
-  return dispatchChild({ scope, staged, warm, spawn, scratchSession });
+  return dispatchWithNativeDeleteProcess({ scope, staged, warm, spawn, scratchSession });
+}
+
+/** What is checked and said once the turn is known, before anything is dispatched to it. */
+async function checkAcquiredTurn({ scope, staged, turn }: { scope: ExecutorScope; staged: StagedLaunch; turn: LiveTurn | undefined }) {
+  requireLiveOnlyDeleteCard(scope, staged, Boolean(turn && scope.options.nativeDeleteApproval));
+  await reportUnaskedPersonalTools({ scope, staged, turn });
+  await reportUnaskedDeletes({ scope, staged, turn });
 }
 
 async function stopUndispatchedTurn({ scope, turn }: { scope: ExecutorScope; turn: LiveTurn | undefined }) {
@@ -216,19 +224,37 @@ function holdsDeletes(scope: ExecutorScope, { prepared }: StagedLaunch) {
   return !scope.options.personalToolApproval && input.cliParity === true && input.nativeCapabilities?.userMcp !== false;
 }
 
+type RunInput = StagedLaunch['prepared']['admitted']['input'];
+
+/** With both native file writes and the shell off, the agent has no way of its own to delete. */
+function cannotDeleteNatively({ nativeCapabilities }: RunInput) {
+  return nativeCapabilities?.fileWrite === false && nativeCapabilities?.shell === false;
+}
+
 /** Refuses before anything starts when the host gave nothing that could ever show a delete card. */
 function requireDeleteCardBeforeLaunch(scope: ExecutorScope, staged: StagedLaunch) {
+  requireLiveOnlyDeleteCard(scope, staged, Boolean(scope.options.nativeDeleteApproval));
   if (!scope.options.nativeDeleteApproval && !scope.options.personalToolApproval) {
     requireDeleteCard(scope, staged, 'this app passed no delete approval port');
   }
+}
+
+function requireLiveOnlyDeleteCard(scope: ExecutorScope, { prepared }: StagedLaunch, available: boolean) {
+  const { input, def } = prepared.admitted;
+  if (available || (!input.liveChat && !input.warmChat) || !input.cliParity) return;
+  if (cannotDeleteNatively(input)) return;
+  if (waivesDeleteCard(input)) return;
+  if (scope.agentRuntime.strategies.for({ def }).liveChatWire?.nativeDeleteApproval !== 'live-only') return;
+  const cause = scope.options.nativeDeleteApproval ? 'the live session could not start' : 'this app passed no delete approval port';
+  const message = deleteCardRefusalMessage({ agentName: def.name, cause });
+  throw new LiveChatLaunchError(message, 'DELETE_APPROVAL_UNAVAILABLE');
 }
 
 /** Without the card nothing stops a delete, so only the user's own setting lets such a run start. */
 function requireDeleteCard(scope: ExecutorScope, staged: StagedLaunch, cause = 'the agent did not open a live session') {
   if (!holdsDeletes(scope, staged)) return;
   const { input } = staged.prepared.admitted;
-  // An unattended run never uses the setting that lets an interactive user waive a missing card.
-  if (input.approvals !== 'unattended' && input.agentBehavior?.allowDeleteWithoutApproval === true) return;
+  if (waivesDeleteCard(input)) return;
   const { id: defId, name: agentName } = staged.prepared.admitted.def;
   throw new LiveChatLaunchError(deleteCardRefusalMessage({ agentName, cause: withProbeCause({ scope, defId, cause }) }), 'DELETE_APPROVAL_UNAVAILABLE');
 }
@@ -272,6 +298,20 @@ function dispatchStagedPrompt({ scope, staged, child, turn, stdinHandle }: {
   return dispatchPrompt({ live: turn?.rpc, scope, streamFormat: turn?.rpc?.format ?? streamFormat, input,
     def: withLivePromptInput(def, turn), child, modelCatalog, cleanupStagedFiles, releaseStagedResources,
     mcpBridge, overlayDelivery, imageDelivery, stdinHandle, liveTurn: turn, personalServers: staged.personalServers });
+}
+
+/** A standalone hook stages before spawning, while dispatch still owns the synchronous spawn boundary. */
+async function dispatchWithNativeDeleteProcess({ spawn, ...launch }: Omit<Parameters<typeof dispatchChild>[0], 'spawn'> & {
+  spawn: (command: CommandInvocation, env?: NodeJS.ProcessEnv) => SpawnAgentChildProcessResult;
+}) {
+  let standalone;
+  try { standalone = launch.warm ? undefined : await prepareNativeDeleteProcess(launch); }
+  catch (error) { return failWarmLaunch({ ...launch, error }); }
+  return dispatchChild({ ...launch, spawn: command => {
+    const result = spawn(command, standalone?.env);
+    standalone?.watch(result);
+    return result;
+  } });
 }
 
 async function dispatchChild({ scope, staged, warm, spawn, scratchSession }: {

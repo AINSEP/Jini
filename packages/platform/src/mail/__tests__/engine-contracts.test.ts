@@ -58,7 +58,7 @@ describe("engine contract fixtures", () => {
   });
 
   test("host ports and test-mode shapes are structural contracts", () => {
-    // Type fixtures: tsc checks these shapes; the runtime assertion pins the approval's field order.
+    // Type fixtures: tsrs checks these shapes; the runtime assertion pins the approval's field order.
     const registry = createMailProviderRegistry();
     const catalog = { registry, pluginIds: [], refusals: [], credentialLabelFor: () => "Mail key", setupFor: () => ({ fields: [] }) } satisfies MailProviderCatalog;
     void ({ readFact: async ({ label }) => ({ id: "row", label, vaultRevision: 7, updatedAt: "2026-10-24T00:00:00.000Z" }), resolve: async () => ({ token: "k" }) } satisfies MailCredentialPort);

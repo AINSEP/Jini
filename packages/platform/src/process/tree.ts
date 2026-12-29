@@ -48,6 +48,25 @@ export function killWindowsTree(pid: number, run: TreeStopOptions["execFileSync"
   run(windowsSystemTool({ relativePath: ["taskkill.exe"] }), ["/pid", String(pid), "/T", "/F"], { stdio: "ignore" });
 }
 
+/** Signal a live child that shares the host's process group. Snapshot its POSIX descendants
+ * before stopping the child so they remain identifiable after the OS reparents them. */
+export function signalChildProcessTree({ pid, signal, signalChild }: {
+  pid: number; signal: NodeJS.Signals; signalChild: () => void;
+}): void {
+  if (!Number.isSafeInteger(pid) || pid <= 1 || pid === process.pid) throw new RangeError('Invalid child pid');
+  if (process.platform === 'win32') {
+    try { killWindowsTree(pid); }
+    catch (error) {
+      process.emitWarning(`Could not stop the process tree: ${String(error)}`);
+      signalChild();
+    }
+    return;
+  }
+  const descendants = listDescendantPids({ pid });
+  try { signalChild(); }
+  finally { signalPids({ pids: descendants, signal }); }
+}
+
 interface TreePorts {
   listProcessSnapshots: ProcessControlPort["listProcessSnapshots"];
   collectProcessTreePids?: typeof collectProcessTreePids;

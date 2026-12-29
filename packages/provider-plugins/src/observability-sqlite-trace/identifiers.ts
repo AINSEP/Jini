@@ -3,6 +3,7 @@ import { createHash, createHmac } from 'node:crypto';
 import type { AiTraceEvent, AiTraceRunStarted } from '@jini-ai/core/contracts/ai-trace';
 import { admitTelemetryAttributes, createTelemetryAttributeDiagnostic, isTelemetryAlias, telemetryAliasScope, type OperationAttributes } from '@jini-ai/core/contracts/observability';
 import type { ObservabilitySignal } from '@jini-ai/core/contracts/observability-module';
+import { isIncidentId, UNAVAILABLE_ERROR_ID } from '@jini-ai/core/errors/reporter';
 import type { ResourceSampleRecord, SqliteTraceTags, SpanEnd, SpanStart, TraceErrorRecord } from './contract.js';
 import { isIdentityAttribute, isTracePseudonym, mask } from './redaction.js';
 
@@ -97,7 +98,12 @@ function aiEvent(event: AiTraceEvent, protect: ProtectId): AiTraceEvent {
   switch (event.kind) {
     case 'run_started': return runStart(event, protect);
     case 'model_turn': return traceTurn(event, protect);
-    case 'tool_call': return { ...traceTurn(event, protect), toolCallId: protect('toolCallId', event.toolCallId) };
+    case 'tool_call': {
+      const { errorId, ...call } = event;
+      const receipt = isIncidentId(errorId) && errorId !== UNAVAILABLE_ERROR_ID ? protect('errorId', errorId) : undefined;
+      return { ...traceTurn(call, protect), toolCallId: protect('toolCallId', call.toolCallId),
+        ...(receipt === undefined ? {} : { errorId: receipt }) };
+    }
     case 'run_finished': return { ...event, traceId: protect('traceId', event.traceId) };
   }
 }

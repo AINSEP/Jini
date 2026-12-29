@@ -8,7 +8,7 @@ import { noopAlertPort, type PaymentsAlert } from "../alerts.js";
 
 describe("noopAlertPort", () => {
   test("fulfillment-blocked is an alert kind accepted by the host port", async () => {
-    // The package excludes tests from tsc; compile this typed fixture during Vitest so it is enforced.
+    // The package excludes tests from tsrs; compile this typed fixture during Vitest so it is enforced.
     const program = ts.createProgram([fileURLToPath(import.meta.url)], {
       target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler,
       noEmit: true, strict: true, skipLibCheck: true, esModuleInterop: true, types: ["node"],

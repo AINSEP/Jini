@@ -1,3 +1,15 @@
+## 0.7.64
+
+- The delete approval card now also appears for cloud storage, container, cluster and database deletes, for `git reset --hard`, and for `git restore` when it changes files in the working tree. Dry runs and commands that delete nothing still run without a card, including `rsync --delete` with a dry-run flag.
+
+- The MCP-only policy now also denies the native `ReadMcpResourceDirTool`, with and without subagents.
+
+- Show recorded AI model turns and named tool steps in trace details. Compare total prompt input across agent runtimes using a cache-inclusive count. Expose recorded application versions for release comparison through the observability reader and HTTP API. Read stored machine load beside page views, persist run sampler processor readings, and sample the host’s live agent inventory when supplied.
+
+## 0.7.63
+
+- The delete approval card now appears only for shell commands that delete files or folders. Other commands, including ones that overwrite or move files, run without a card.
+
 ## 0.7.61
 
 - An ACP session with no `permissionMode` now allows each tool request once, as the runtime definitions already treat an omitted mode. Pass `permissionMode: 'restricted'` to reject.

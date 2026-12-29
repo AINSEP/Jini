@@ -10,6 +10,9 @@
  * | `{ op: 'offer', runId }`                      | `{ prefix, refusalPrefix, pluginIds, offer }`  |
  * | `{ op: 'commit', runId, offerId, deliveredIds }` | `{ pluginIds }`                             |
  *
+ * The legacy and offer answers also carry `pinRefusal` when the host gave a reason why a picked plugin
+ * cannot load; otherwise the key is absent.
+ *
  * Identity never comes from the body: the host supplies authentication, the live-run lookup for the
  * authenticated principal and attempt, abort handling, and the controller calls behind the injected
  * deps. The only body-derived values ever dispatched are `runId`, `offerId`, and `deliveredIds`, so any
@@ -22,11 +25,16 @@ import type { AgentPluginGuidanceOffer } from '@jini-ai/core/contracts/site/daem
 
 export const AGENT_PLUGIN_PREFLIGHT_ROUTE_PATH = '/internal/agent-plugin-preflight';
 
-/** The legacy (pre-offer) preflight answer, unchanged on the wire. */
+/**
+ * The legacy (pre-offer) preflight answer, unchanged on the wire.
+ * The one addition is `pinRefusal`, present only when the host gives it.
+ */
 export type AgentPluginPreflightPrefix = {
   readonly prefix: string;
   readonly refusalPrefix: string;
   readonly pluginIds: readonly string[];
+  /** Why a picked plugin cannot load. */
+  readonly pinRefusal?: string;
 };
 
 /** What `prepare` resolves; in `'offer'` mode `prefix` is pinned-only and `offer` carries the optional guidance. */
@@ -88,10 +96,12 @@ async function handlePreflight({ input, deps }: { readonly input: AgentPluginPre
   }
   const prepared = await deps.prepare({ runId: input.runId, mode: input.op }, callOptions);
   if (!prepared.ok) return prepared;
-  const { prefix, refusalPrefix, pluginIds } = prepared.value;
+  const { prefix, refusalPrefix, pluginIds, pinRefusal } = prepared.value;
+  const answer = { prefix, refusalPrefix, pluginIds, ...(pinRefusal === undefined ? {} : { pinRefusal }) };
   // The legacy shape stays exactly three fields: an offer is never leaked to a pre-offer caller.
-  if (input.op === 'legacy') return ok({ value: { prefix, refusalPrefix, pluginIds } });
-  return ok({ value: { prefix, refusalPrefix, pluginIds, offer: prepared.value.offer ?? null } });
+  // The one exception to the count is `pinRefusal`, present only when the host gave a reason.
+  if (input.op === 'legacy') return ok({ value: answer });
+  return ok({ value: { ...answer, offer: prepared.value.offer ?? null } });
 }
 
 /**

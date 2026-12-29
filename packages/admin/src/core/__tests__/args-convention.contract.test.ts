@@ -55,10 +55,10 @@ describe('admin object argument contracts', () => {
   it('separates required moderation data from optional notes', () => {
     expectTypeOf<Parameters<AdminCommentsPort['moderateComment']>>().toEqualTypeOf<[
       requiredArgs: { commentId: string; action: 'approve' | 'spam' | 'trash' | 'restore'; expectedVersion: number },
-      optionalArgs?: { note?: string },
+      optionalArgs?: { note?: string } | undefined,
     ]>();
     expectTypeOf<Parameters<AdminIdentityPort['createUser']>>().toEqualTypeOf<[
-      requiredArgs: { username: string; password: string }, optionalArgs?: { email?: string },
+      requiredArgs: { username: string; password: string }, optionalArgs?: { email?: string } | undefined,
     ]>();
   });
 });

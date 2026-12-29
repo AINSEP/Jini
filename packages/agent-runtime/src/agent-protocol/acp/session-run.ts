@@ -1,6 +1,7 @@
 import type { RunProcessExitCause } from '@jini-ai/protocol';
 import { fromChildExit, fromThrown } from '@jini-ai/core/redaction';
 import { errorMessageOf } from '@jini-ai/core/primitives';
+import { describeErrorForLog } from '@jini-ai/core';
 import type { ArtifactTextSuppressor } from '@jini-ai/core/text';
 /** @module agent-protocol/acp/session-run
  * Per-session run context and lifecycle helpers for `attachAcpSession`.
@@ -11,6 +12,7 @@ import type { ArtifactTextSuppressor } from '@jini-ai/core/text';
  * runtime import cycle.
  */
 import path from 'node:path';
+import { debuglog } from 'node:util';
 import type { JsonRpcId, UnknownRecord, TimerHandle, AcpChildProcess } from './types.js';
 import {
   createToolCallTextSuppressor,
@@ -291,7 +293,18 @@ function emitVisibleTextDelta(run: AcpRun, { delta }: { delta: string }): void {
   sendAgent({ run, payload: { type: 'text_delta', delta } });
 }
 
+const debugReadiness = debuglog('jini-acp');
+
 export function sendPrompt(run: AcpRun): void {
+  try { run.options.onPromptReady?.(); }
+  catch (error) {
+    // A readiness observer is advisory and cannot stop the turn.
+    debugReadiness('Could not report native hook readiness: %s', describeErrorForLog({ err: error }));
+  }
+  if (run.options.nativeDeleteReady?.() === false) {
+    const message = 'The agent could not load its native delete approval hook. Check that the agent CLI supports native delete approval and that the hook is enabled, then try again.';
+    return failWithPayload({ run, payload: { message, error: { code: 'DELETE_APPROVAL_UNAVAILABLE', message, retryable: false } } });
+  }
   const { state } = run;
   state.promptRequestId = state.nextId;
   state.expectedId = state.promptRequestId;

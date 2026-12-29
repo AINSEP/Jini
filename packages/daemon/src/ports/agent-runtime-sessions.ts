@@ -116,6 +116,9 @@ export interface AttachAcpSessionOptions {
   shouldWarnMcpServer?: (sessionId: string, name: string, unavailable: boolean) => boolean;
   /** Awaited before stdin is closed or the child is signalled, so the caller can record the child's descendants while it is alive. A rejection is ignored. */
   beforeRelease?: () => Promise<void>;
+  /** Best-effort notification before starting model work. */
+  onPromptReady?: () => void;
+  nativeDeleteReady?: () => boolean;
 }
 
 /** A plain JSON object — the base payload type for pi RPC messages. */

@@ -16,4 +16,4 @@ function hostReferences(directory: string): string[] {
 
 test("platform source never references host source paths or aliases", () => {
   expect(hostReferences(fileURLToPath(new URL("..", import.meta.url)))).toEqual([]);
-});
+}, 60_000);

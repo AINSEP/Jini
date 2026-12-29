@@ -47,6 +47,12 @@ const FAILED_STATUSES: ReadonlySet<ToolExecutionStatus> = new Set(["failed", "ti
  * adapters redact again regardless. */
 export class ToolExecutionFailure extends Error {
   override readonly name = "ToolExecutionFailure";
+
+  constructor(message?: string, options?: ErrorOptions) {
+    super(message, options);
+    // A settled result carries text. A stack captured here would point to the recorder.
+    delete this.stack;
+  }
 }
 
 /** The `tool.id` label for an id nobody registered. Observation starts before the registry has looked

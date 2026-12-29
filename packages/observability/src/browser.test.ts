@@ -20,6 +20,46 @@ it('drops the oldest events at capacity, counts them, and drains the rest in bou
   expect(String(send.mock.calls[0]?.[1]?.body)).toContain('failure ' + browserObservabilityBatchSize + '"');
 });
 
+it('keeps crashes and failed jobs when the queue fills and delivers them before routine events', async () => {
+  const send = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 204 }));
+  const browser = createBrowserObservabilityPort({ path: '/telemetry' }, { fetch: send });
+  const capacity = browserObservabilityBatchSize * 4;
+  for (let value = 0; value < capacity; value++) browser.metric({ name: 'queue.size', value });
+  browser.reportError({ error: new Error('page crashed'), context: { operation: 'hydrate', origin: 'page' } });
+  browser.recordFinished?.({ kind: 'job', name: 'build', startedAt: 100, durationMs: 10, outcome: 'failed', failed: true });
+  browser.metric({ name: 'queue.size', value: capacity });
+
+  await browser.flush();
+
+  const delivered = send.mock.calls.flatMap(([, request]) => JSON.parse(String(request?.body)));
+  expect(browser.droppedCount()).toBe(3);
+  expect(delivered).toHaveLength(capacity);
+  expect(delivered.slice(0, 3)).toMatchObject([
+    { type: 'error', error: { message: 'page crashed' } },
+    { type: 'finished', input: { kind: 'job', name: 'build' }, outcome: { failed: true } },
+    { type: 'metric', input: { value: 3 } },
+  ]);
+  expect(delivered.at(-1)).toMatchObject({ type: 'metric', input: { value: capacity } });
+});
+
+it('discards routine telemetry when the queue holds only failures', async () => {
+  const send = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 204 }));
+  const browser = createBrowserObservabilityPort({ path: '/telemetry' }, { fetch: send });
+  const capacity = browserObservabilityBatchSize * 4;
+  for (let value = 0; value < capacity; value++) {
+    browser.trackAgentRun({ runId: 'run-' + value }).end({ status: 'failed' });
+  }
+  browser.metric({ name: 'queue.size', value: capacity });
+
+  await browser.flush();
+
+  const delivered = send.mock.calls.flatMap(([, request]) => JSON.parse(String(request?.body)));
+  expect(browser.droppedCount()).toBe(1);
+  expect(delivered).toHaveLength(capacity);
+  expect(delivered[0]).toMatchObject({ type: 'agent', input: { runId: 'run-0' } });
+  expect(delivered.at(-1)).toMatchObject({ type: 'agent', input: { runId: 'run-' + (capacity - 1) } });
+});
+
 it('sends queued events with keepalive as the page hides, and stops watching on dispose', () => {
   const send = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 204 }));
   const page = Object.assign(new EventTarget(), { document: { visibilityState: 'visible' } });

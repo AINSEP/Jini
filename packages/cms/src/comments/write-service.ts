@@ -225,7 +225,7 @@ export function createCommentWriteService(deps: CommentWriteServiceDeps, _option
     async applyModeration(required) {
       // Pulled out before the spread below: `deps.repo.applyModeration` persists this domain's OWN
       // moderation log, which has no `actorPluginId` column — spreading it in would be an excess
-      // property on a fresh object literal (a real `tsc` error, not just a lint nit). The Trash's
+      // property on a fresh object literal (a real `tsrs` error, not just a lint nit). The Trash's
       // `actor.pluginId` is a SEPARATE concern, carried only as far as `syncRemovalIndex` below.
       const { actorPluginId, actor: vouched, ...repoRequired } = required;
       const actor = checkedMutationActor({ principalId: required.actorPrincipalId, actor: vouched });

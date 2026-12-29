@@ -116,6 +116,36 @@ describe('appearance browser runtime', () => {
     expect(stop).toHaveBeenCalled();
   });
 
+  it('exposes current token values and headless override and reset actions', async () => {
+    const server = createAppearance(memoryStore(), { themes });
+    const { runtime, sheets } = setup({ get: () => server.get(), set: patch => server.set(patch) });
+    await runtime.ready;
+    await server.importTheme({ css: ':root { --r-sm: 11px; --custom-size: 2px; }', name: 'Custom' });
+    await runtime.refresh();
+    const active = runtime.getSnapshot().state.theme;
+    const row = (name: string, mode: 'light' | 'dark' = 'dark') =>
+      runtime.getTokenEditor(mode).tokens.find(token => token.name === name);
+    const editor = runtime.getTokenEditor('dark');
+    expect(editor).toMatchObject({ themeId: active, mode: 'dark' });
+    expect(row('--r-sm')).toMatchObject({ value: '11px' });
+    expect(row('--custom-size')).toMatchObject({ value: '2px' });
+    expect(row('--r-control')).toMatchObject({ value: '8px' });
+    expect(row('--bg')).toMatchObject({ value: '#ffffff' });
+    await editor.setToken('--r-sm', '16px');
+    expect(row('--r-sm')).toMatchObject({ value: '16px', override: '16px' });
+    expect(row('--r-sm', 'light')).toMatchObject({ value: '11px' });
+    expect(sheets()[3]?.textContent).toMatch(/\[data-color-scheme="dark"\]\s*\{[^}]*--r-sm: 16px;/);
+    expect(runtime.getSnapshot().scheme).toBe('light');
+    await editor.setToken('--r-sm', null);
+    expect(row('--r-sm')?.override).toBeUndefined();
+    expect(row('--r-sm')?.value).toBe('11px');
+    await runtime.getTokenEditor('light').setToken('--surface', 'rgb(255 255 255 / 0.6)');
+    await editor.setToken('--shell-opacity', '45%');
+    await editor.reset();
+    expect(row('--surface', 'light')?.value).toBe('#ffffff');
+    expect(row('--shell-opacity')?.override).toBeUndefined();
+  });
+
   it('ignores an obsolete picture while preserving the validated fallback when cache data is damaged', async () => {
     const server = createAppearance(memoryStore(), { themes });
     const old: AppearanceState = {

@@ -3,9 +3,11 @@
 import type { ObservabilityPort } from '@jini-ai/core/contracts/observability';
 import type { PagePaintSignal } from '@jini-ai/core/contracts/observability-module';
 import { settleTracker } from '@jini-ai/core/errors/idioms';
+import { exportSafeRoute } from '@jini-ai/core/redaction';
 import type { BrowserActivity } from '../browser-activity.js';
 import { recordPageClicks } from './dead-clicks.js';
 import { localError } from '../local-error.js';
+import { isResizeNotice } from '../resize-notice.js';
 import { createPagePaintRecorder, type PageEnvironment, type PageEvent } from './paint.js';
 import { createPageTimings, type CreatePageTimingsOptions, type PageTimings } from './timings.js';
 
@@ -35,11 +37,21 @@ export interface RecordPageOptions {
 /** Reports the uncaught errors of one window without taking them over: the browser still shows each in
  * its console. `recordPage` watches the page's own; a host calls this for each frame it loads.
  * @returns Detaches the listeners. */
-export function recordWindowErrors({ observability, environment }: { observability: ObservabilityPort; environment: PageEnvironment }): () => void {
+export function recordWindowErrors({ observability, environment }: { observability: ObservabilityPort; environment: PageEnvironment },
+  { currentPage }: { currentPage?: () => string } = {},
+): () => void {
   const report = ({ error, operation }: { error: unknown; operation: string }): void => {
-    settleTracker({ end: () => observability.reportError({ error: localError(error), context: { operation } }) });
+    settleTracker({ end: () => {
+      const route = exportSafeRoute(currentPage?.());
+      return observability.reportError({ error: localError(error), context: {
+        operation, origin: 'window', ...(route === undefined ? {} : { attributes: { 'page.route': route } }),
+      } });
+    } });
   };
-  const onError = ({ error, message }: PageEvent): void => report({ error: error ?? message, operation: 'window.error' });
+  const onError = ({ error, message }: PageEvent): void => {
+    if (isResizeNotice({ error, message })) return;
+    report({ error: error ?? message, operation: 'window.error' });
+  };
   const onRejection = ({ reason }: PageEvent): void => report({ error: reason, operation: 'window.unhandled_rejection' });
   environment.addEventListener?.('error', onError);
   environment.addEventListener?.('unhandledrejection', onRejection);
@@ -57,13 +69,14 @@ export function recordPage(
 ): PageRecording {
   const timings = createPageTimings({ observability, clock, performance });
   const paint = signals ? createPagePaintRecorder({ signals, page }, { environment }) : undefined;
-  const stopErrors = recordWindowErrors({ observability, environment });
+  let currentPage = page;
+  const stopErrors = recordWindowErrors({ observability, environment }, { currentPage: () => currentPage });
   const clicks = recordPageClicks({ environment, observability, activity }, { effectWindowMs: clickEffectWindowMs });
   const view = (label: string) => activity?.record({ kind: 'page', label });
   view(page);
   return {
     startView: timings.startView,
-    moved: input => { clicks.changed(); view(input.page); paint?.moved(input); },
+    moved: input => { currentPage = input.page; clicks.changed(); view(input.page); paint?.moved(input); },
     changed: clicks.changed,
     dispose: () => {
       timings.dispose();

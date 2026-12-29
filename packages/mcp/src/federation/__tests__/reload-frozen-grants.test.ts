@@ -8,6 +8,7 @@ import { InMemoryMcpSession } from '../testing/adapter.memory.js';
 import { messages } from './fixtures.js';
 import { buildFederatedMcpRegistrations } from '../registrations.js';
 import { readFrozenFederationToolNames } from '../frozen-grants.js';
+import type { FederationDeps } from '../registrations.js';
 
 it('reloads owner grants and withdraws disabled sources using current schemas and reconnects a changed endpoint', async () => {
   const registry = createToolRegistry({});
@@ -91,4 +92,33 @@ it('other registries and preset identities never inherit a roster source’s fro
   expect(readFrozenFederationToolNames({ registry, connectionId: 'archive', origin })).toEqual(['read']);
   expect(readFrozenFederationToolNames({ registry: otherRegistry, connectionId: 'archive', origin })).toBeNull();
   expect(readFrozenFederationToolNames({ registry, connectionId: 'archive', origin: { kind: 'preset' } })).toBeNull();
+});
+
+it('retains target names when a live connection refreshes its grants', async () => {
+  const registry = createToolRegistry({});
+  const toolNames = ['browser_snapshot', 'browser_click'];
+  const tools = toolNames.map(name => ({ name, inputSchema: { type: 'object' } }));
+  const ref = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa:1';
+  const tabId = 1;
+  const session = new InMemoryMcpSession({ tools }, { onCall: ({ name }) => name === 'browser_snapshot'
+    ? { structuredContent: { tabId, frames: [{ elements: [{ ref, label: 'Delete item' }] }] } } : {} });
+  const connect = async () => session;
+  const cards: boolean[] = [];
+  const deps: FederationDeps = { errorCode: 'MCP', messages, permissionGate: async () => {},
+    confirmCall: async ({ request }) => { cards.push(request.destructive); return { confirmed: true }; } };
+  let connection: ResolvedFederatedConnection = {
+    config: { ...FEDERATED_CONNECTION_DEFAULTS, connectionId: 'ainsep', label: 'Browser',
+      allowedToolNames: ['browser_snapshot'], writeAllowedToolNames: toolNames, origin: { kind: 'roster', admissionRevision: 'browser-connection' } },
+    launch: { url: 'https://browser.example.test/mcp', headers: {} },
+  };
+  await attachFederatedMcpTools({ registry, deps, connect }, { connections: [], extraConnections: [connection] });
+  const executor = createToolExecutor({ registry });
+  const context = { principal: { id: 'member' }, run: { id: 'run' } };
+  expect((await executor.execute({ ...context, toolId: 'mcp__ainsep__browser_snapshot', input: { tabId } })).status).toBe('completed');
+  const coordinator = createFederationReloadCoordinator({ initiallyAdmitted: ['ainsep'],
+    coordDeps: { registry, deps, connect, resolveConnections: async () => [connection] } });
+  connection = { ...connection, config: { ...connection.config, allowedToolNames: toolNames } };
+  await coordinator.reload({});
+  await executor.execute({ ...context, toolId: 'mcp__ainsep__browser_click', input: { tabId, ref } });
+  expect(cards).toEqual([true]);
 });

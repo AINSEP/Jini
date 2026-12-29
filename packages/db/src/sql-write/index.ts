@@ -15,6 +15,8 @@ import type { SqliteMutationOptions, SqliteRestorePreview, SqliteWritePreview, S
 const operations = createCopyCoordinator({});
 
 export type { SqliteRowSample, SqliteTableEffect, SqliteWriteEffect } from "./effects.js";
+export { createDatabaseQuiescence } from "./quiescence.js";
+export type { DatabaseConnectionLifecycle, DatabaseQuiescence } from "./quiescence.js";
 
 export type SqliteChangeCard = {
   readonly kind: "sqlite-write";

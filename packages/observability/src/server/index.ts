@@ -30,6 +30,7 @@ export { readRecorderHealthSignals } from './health-signals.js';
 
 export type { ObservabilitySelfTestCheck, ObservabilitySelfTestResult } from '../self-test-result.js';
 
+export { createCpuShareReader } from '@jini-ai/core/contracts/observability-module';
 export {
   InvalidObservabilityInterval, type FreezeWatchOptions, type ProcessSamplingOptions, type ProcessWatchHost,
 } from './process-watch.js';
@@ -45,6 +46,15 @@ export interface ObservabilityServerDependencies {
   readonly openStore: ObservabilityStoreOpener;
 }
 
+/** Omit `dataDir` when the opener can find the host's shared local directory itself. */
+interface ObservabilityServerSharedDirectory {
+  readonly appName: string;
+  readonly dataDir?: undefined;
+  readonly openStore: (
+    required: { readonly appName: string }, options?: ObservabilityStoreOptions,
+  ) => ObservabilityStore | undefined;
+}
+
 export interface ObservabilityServerOptions {
   /** Passed to the opener. `capture` left out is `'metadata'`: no prompts or results are saved.
    * `errorText` left out is `'redacted'`: errors keep their masked message and stack. */
@@ -52,7 +62,8 @@ export interface ObservabilityServerOptions {
   /** Which process this is, on samples and freezes. @default 'main' */
   readonly role?: ObservabilityProcessRole | undefined;
   /** Memory and processor samples. `false` takes none. A store that says it samples by itself gets
-   * none from here whatever this says. */
+   * none from here whatever this says.
+   * That protection covers the current process. A supplied agent inventory is sampled independently. */
   readonly sampling?: ProcessSamplingOptions | false | undefined;
   /** Event-loop freezes. `false` watches for none. */
   readonly freezes?: FreezeWatchOptions | false | undefined;
@@ -216,13 +227,22 @@ function recorderOver(
     ...seenBy(runaway, seenBy(sending, storedBy(store, failed))),
     record: signal => {
       runaway?.signal(signal);
-      try { store?.signals?.record(signal); } catch (error) { failed(error); }
+      try {
+        store?.signals?.record(signal);
+        if (signal.kind === 'page_paint') recordProductPageView(store?.productAnalytics, failed);
+      } catch (error) { failed(error); }
     },
     countLost,
     measure: input => watch.measure(input),
     // Hosts capture named events through the local store independently of export.
     ...(store?.productAnalytics === undefined ? {} : { productAnalytics: store.productAnalytics }),
   };
+}
+
+/** Count a completed view once, using only a fixed label. The store's local writer ignores identity. */
+function recordProductPageView(analytics: ProductAnalyticsPort | undefined, failed: (error: unknown) => void): void {
+  if (analytics === undefined) return;
+  void Promise.resolve(analytics.capture({ name: 'page_view', userId: 'anonymous' })).catch(failed);
 }
 
 /** What the app itself saves decides what an export may carry. A store that does not say what it
@@ -261,16 +281,22 @@ function exportAccess(sending: ServerExport | undefined, isClosing: () => boolea
   };
 }
 
-/** The app's own options, plus this process's role and the hook that offers an imported crash for
- * export. */
-function storeOptions(options: ObservabilityServerOptions, sending: ServerExport | undefined): ObservabilityStoreOptions {
-  const base = {
+/** The app's own store options, with what it left out filled in. */
+function storeDefaults(options: ObservabilityServerOptions): ObservabilityStoreOptions {
+  return {
     ...options.store, capture: options.store?.capture ?? 'metadata',
+    localProductAnalytics: options.store?.localProductAnalytics ?? true,
     // Asked for by name, so an opener cannot drop messages just because prompts are not saved.
     errorText: options.store?.errorText ?? 'redacted',
     // Kept on the launch record: the next start under this role reports one that never stopped.
     processRole: options.store?.processRole ?? options.role ?? 'main',
   };
+}
+
+/** The app's own options, plus this process's role and the hook that offers an imported crash for
+ * export. */
+function storeOptions(options: ObservabilityServerOptions, sending: ServerExport | undefined): ObservabilityStoreOptions {
+  const base = storeDefaults(options);
   if (sending === undefined) return base;
   return {
     ...base,
@@ -329,10 +355,10 @@ function watchFor(
   store: ObservabilityStore | undefined, runaway: ServerRunaway | undefined, options: ObservabilityServerOptions,
 ): ProcessWatch {
   // Samples are only for saving: the warnings read the processor and memory themselves.
-  const unsampled = store?.samplesResources === true || store?.signals === undefined;
   return createProcessWatch(
     { signals: watchSignals(store, runaway), role: options.role ?? 'main' },
-    { sampling: unsampled ? false : options.sampling, freezes: options.freezes, host: options.host, onFailure: options.store?.onFailure },
+    { sampling: store?.signals === undefined ? false : options.sampling, sampleCurrent: store?.samplesResources !== true,
+      freezes: options.freezes, host: options.host, onFailure: options.store?.onFailure },
   );
 }
 
@@ -387,16 +413,19 @@ function releaseStartup(close: () => unknown): void {
  * @throws {InvalidRunawaySetting} A warning setting is outside its range.
  */
 export function createObservabilityServer(
-  required: ObservabilityServerDependencies,
+  required: ObservabilityServerDependencies | ObservabilityServerSharedDirectory,
   optional: ObservabilityServerOptions = {},
 ): ObservabilityServer {
-  const { appName, dataDir, openStore } = required;
+  const { appName, dataDir } = required;
   let store: ObservabilityStore | undefined;
   let watch: ProcessWatch | undefined;
   let warnings: ServerWarnings | undefined;
   const sending = exportFor(optional, () => savesErrorText(store, optional.store));
   try {
-    store = openStore({ appName, dataDir }, storeOptions(optional, sending));
+    const options = storeOptions(optional, sending);
+    store = dataDir === undefined
+      ? required.openStore({ appName }, options)
+      : required.openStore({ appName, dataDir }, options);
     if (store !== undefined) requireErrorText(store, optional.store?.errorText);
     warnings = warningsFor(optional, store);
     watch = watchFor(store, warnings?.runaway, optional);

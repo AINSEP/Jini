@@ -13,6 +13,14 @@ function validateFileHeader(name: string, value: string): void {
   validateHeaderValue(name, value);
 }
 
+function validateDisposition(disposition: string | undefined): void {
+  // Guard JS callers too: the host supplies one of two dispositions, with no parameters.
+  // Omission is useful for content that browsers should render inline.
+  if (disposition !== undefined && disposition !== 'inline' && disposition !== 'attachment') {
+    throw new TypeError('Invalid file disposition');
+  }
+}
+
 function fileRange(header: string | undefined, size: number, invalidRange: 'ignore' | 'reject') {
   const parsed = parseRangeHeader({ header, totalLength: size });
   // The parser intentionally groups absent and malformed ranges. Reject only a supplied header.
@@ -126,7 +134,8 @@ function preferredAssetEncodings({ identity, quality }: ReturnType<typeof encodi
 async function openCompressedAsset(request: IncomingMessage, asset: BuiltAssetOptions | undefined, signal: AbortSignal) {
   if (!asset?.openCompressed) return undefined;
   const preferences = encodingPreferences(request.headers['accept-encoding'] ?? '');
-  // Range offsets refer to the original file.
+  // Range offsets refer to the original file. HTML is negotiated like any other file: supplying
+  // openCompressed is the host's opt-in. Only the cache policy treats HTML differently.
   if (request.headers.range === undefined) {
     for (const encoding of preferredAssetEncodings(preferences)) {
       signal.throwIfAborted();
@@ -146,8 +155,13 @@ function builtAssetOptions({ builtAsset, builtFile }: FileResponseOptions): Buil
   };
 }
 
+function isHtmlFile(contentType: string, name = ''): boolean {
+  return /\.html?$/iu.test(name)
+    || /^(?:text\/html|application\/xhtml\+xml)(?:\s*;|\s*$)/iu.test(contentType.trim());
+}
+
 function manifestHashedName(name: string, contentHash: string | undefined): boolean {
-  if (/\.html?$/iu.test(name) || !contentHash || !/^[\w-]{8,128}$/u.test(contentHash)) return false;
+  if (!contentHash || !/^[\w-]{8,128}$/u.test(contentHash)) return false;
   const boundary = name.lastIndexOf('.');
   const stem = name.slice(0, boundary);
   return boundary > 0 && (stem.endsWith(`-${contentHash}`) || stem.endsWith(`.${contentHash}`));
@@ -159,9 +173,8 @@ function varyAcceptEncoding(response: ServerResponse): string {
   return vary ? `${vary}, Accept-Encoding` : 'Accept-Encoding';
 }
 
-function assetHeaders(input: FileResponseInput, asset: BuiltAssetOptions | undefined): Record<string, string> {
+function assetHeaders(input: FileResponseInput, asset: BuiltAssetOptions | undefined, html: boolean): Record<string, string> {
   if (!asset) return {};
-  const html = /^(?:text\/html|application\/xhtml\+xml)(?:\s*;|\s*$)/iu.test(input.contentType.trim());
   const cache = asset.contentHashed && !html ? 'private, max-age=31536000, immutable' : 'no-store';
   return {
     'cache-control': cache,
@@ -181,21 +194,18 @@ async function respond(input: FileResponseInput, options: FileResponseOptions, s
 
   validateFileHeader('content-type', contentType);
   validateFileHeader('content-security-policy', contentSecurityPolicy);
-  // Guard JS callers too: the host supplies one of two dispositions, with no parameters.
-  // Omission is useful for content that browsers should render inline.
-  if (disposition !== undefined && disposition !== 'inline' && disposition !== 'attachment') {
-    throw new TypeError('Invalid file disposition');
-  }
+  validateDisposition(disposition);
   const asset = builtAssetOptions(options);
+  const html = isHtmlFile(contentType, options.builtFile?.name);
   const compressed = await openCompressedAsset(request, asset, signal);
   if (compressed === null) {
     signal.throwIfAborted();
-    response.writeHead(406, { ...assetHeaders(input, asset), 'cache-control': 'no-store', 'content-length': 0 }).end();
+    response.writeHead(406, { ...assetHeaders(input, asset, html), 'cache-control': 'no-store', 'content-length': 0 }).end();
     return;
   }
   try {
     const selected = compressed ? { ...input, file: compressed.file, admittedByteLength: undefined } : input;
-    const headers = assetHeaders(input, asset);
+    const headers = assetHeaders(input, asset, html);
     if (compressed) headers['content-encoding'] = compressed.encoding;
     await respondWithFile(selected, options, headers, signal);
   } finally {

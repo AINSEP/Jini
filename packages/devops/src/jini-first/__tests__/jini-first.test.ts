@@ -93,6 +93,15 @@ describe('dependency and transport checks', () => {
 });
 
 describe('pull request and hook inputs', () => {
+  it('keeps paths relative to the project below an empty Git marker', () => {
+    mkdirSync(join(root, '.git'));
+    const project = join(root, 'application');
+    mkdirSync(project);
+    const findings = hook({ tool_name: 'Bash', tool_input: { command: 'pnpm add papaparse' } }, project, matcher);
+    expect(findings.map(finding => [finding.path, finding.entryPoint]))
+      .toEqual([['package.json', '@jini-ai/file-processor']]);
+  });
+
   it('uses the Git merge base and reports new files and dependencies only', () => {
     git('init', '-b', 'main');
     write('package.json', '{"devDependencies":{"recharts":"1"}}');

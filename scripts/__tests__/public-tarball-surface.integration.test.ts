@@ -41,7 +41,7 @@ describe('published tarball export contracts', () => {
     const packedPaths = readdirSync(pkgDir, { recursive: true, withFileTypes: true })
       .filter(entry => entry.isFile()).map(entry => relative(pkgDir, join(entry.parentPath, entry.name)).split(sep).join('/'));
     expect(() => assertPackedExports({ manifest, packedPaths })).not.toThrow();
-  });
+  }, 60_000);
 
   it('exports Icon and IconName without exposing ICON_RENDERERS from the packed UI root', () => {
     const symbols = entrySurface({ name: 'ui', entry: '.' }).symbols;

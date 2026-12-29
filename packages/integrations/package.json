@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/integrations",
-  "version": "0.7.62",
+  "version": "0.7.64",
   "description": "Third-party vendor integrations and outbound services, each independently importable: media generation, credentialed HTTP and webhooks.",
   "license": "Apache-2.0",
   "repository": {
@@ -431,8 +431,8 @@
     "registry": "https://registry.npmjs.org"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json && tsc -p tsconfig.react.json",
-    "typecheck": "node ../../scripts/run-checks.mjs \"tsc -p tsconfig.json --noEmit ::: tsc -p tsconfig.react.json --noEmit\"",
+    "build": "tsrs -p tsconfig.json && tsrs -p tsconfig.react.json",
+    "typecheck": "node ../../scripts/run-checks.mjs \"tsrs -p tsconfig.json --noEmit ::: tsrs -p tsconfig.react.json --noEmit\"",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage"
   },

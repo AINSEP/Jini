@@ -20,6 +20,8 @@ export interface PersonalToolCall {
   readonly serverName: string;
   readonly toolName: string;
   readonly input: Readonly<Record<string, unknown>>;
+  /** Opaque identity of the live connection that carries calls and replies. */
+  readonly connection?: object;
   /** Previously set by the browser adapter when this call needs a fresh card. Null means the site is unknown.
    * The origin now accompanies ordinary browser actions too, in case the user enables their cards. */
   readonly browserOrigin?: string | null;
@@ -49,8 +51,16 @@ export type PersonalToolDecision =
   | { readonly approved: true }
   | { readonly approved: false; readonly reason: string };
 
+export interface PersonalToolResult {
+  readonly content?: unknown;
+  readonly structuredContent?: unknown;
+  readonly isError?: boolean;
+}
+
 export interface PersonalToolApprovalPort {
   approve(call: PersonalToolCall, context: PersonalToolContext): Promise<PersonalToolDecision>;
+  /** Supplies completed replies to a gate that uses connection-bound evidence. */
+  observeResult?(call: Pick<PersonalToolCall, 'connection' | 'serverName' | 'toolName' | 'input'>, result: PersonalToolResult): void;
   /** Classify one call and refuse any action needing a human without opening a card. */
   approveUnattended?(call: PersonalToolCall): Promise<PersonalToolDecision>;
 }

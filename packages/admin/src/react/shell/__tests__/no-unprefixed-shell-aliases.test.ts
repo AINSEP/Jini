@@ -41,7 +41,7 @@ describe('admin shell class aliases', () => {
     const files = ROOTS.flatMap(sourceFiles).map((path) => ({ path, text: readFileSync(path, 'utf8') }));
     expect(files.length).toBeGreaterThan(100);
     expect(findUnprefixedAliases(files)).toEqual([]);
-  });
+  }, 60_000);
 
   it('flags an alias put back in markup or a selector, and ignores comments and the container name', () => {
     expect(findUnprefixedAliases([

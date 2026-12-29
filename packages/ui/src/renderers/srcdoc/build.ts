@@ -14,7 +14,7 @@
 import { defaultTreeAdapter, parse, type DefaultTreeAdapterMap } from 'parse5';
 import { escapeHtmlAttribute } from '../html-utils.js';
 import { wrapFragmentAsDocument } from '../sandboxed-document.js';
-import { buildFocusScript, buildStorageScript } from '../sandbox-scripts.js';
+import { buildFocusScript, buildHistoryScript, buildStorageScript } from '../sandbox-scripts.js';
 import { applySrcDocBridges, type SrcDocBridge, type SrcDocBridgeContext } from './bridge.js';
 
 export interface BuildSrcDocOptions {
@@ -77,6 +77,7 @@ function buildSafetyHead(options: BuildSrcDocOptions): string {
   const csp = resolveContentSecurityPolicy(options);
   return (options.previewFocusGuard ? buildFocusScript({ format: 'srcdoc' }) : '')
     + buildStorageScript({ format: 'srcdoc' })
+    + buildHistoryScript()
     + (options.baseHref ? `<base href="${escapeHtmlAttribute({ value: options.baseHref })}">` : '')
     + (csp ? `<meta http-equiv="Content-Security-Policy" content="${escapeHtmlAttribute({ value: csp })}">` : '');
 }
@@ -299,7 +300,7 @@ export function canActivateSrcDocTransport(state: SrcDocActivationInputs): boole
  * Wrap `html` for a sandboxed iframe's `srcDoc`. If `html` is already a full
  * document (`<!doctype …>` / `<html>`), it's passed through unchanged;
  * otherwise it's wrapped in a minimal doctype shell. Always applies the
- * safety mechanics (title sanitization, sandbox shim, focus guard); runs any
+ * safety mechanics (title sanitization, storage and history stand-ins, focus guard); runs any
  * `options.bridges` afterward via {@link applySrcDocBridges}.
  */
 export function buildSrcDoc({ html }: { html: string }, options: BuildSrcDocOptions = {}): string {

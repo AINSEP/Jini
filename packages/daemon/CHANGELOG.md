@@ -1,3 +1,17 @@
+## 0.7.64
+
+- Keep the browser origin and current route pattern on recorded window errors. Recognize retained window errors whose recorder only saved the operation. Join tool failure reports to their AI trace receipts, retain the tool name, and omit recorder-generated stacks. List different recorded error messages in distinct groups.
+
+- The agent plugin preflight route now passes the host's optional `pinRefusal` (why a picked plugin cannot load) through in both the legacy and offer answers. The key is absent when the host gives none.
+
+## 0.7.63
+
+- Export `sliceWholeChars` and `sliceWholeTail`, which truncate text without splitting a surrogate pair.
+
+- Log two failures that were lost before: a remote tool surface that could not be delivered, and a tool error whose result could not be recorded.
+
+- Apply the host approval policy to plugin contribution tools: `attachPluginContributionTools` accepts `applyApproval`, `registerEnabled` passes it on, and deleting and paying tools always ask once. A scheduled paying call to such a tool shows only the payment card.
+
 ## 0.7.62
 
 - `chat.select_agent` runs without a confirmation card by default. Hosts that want one set `requireAgentSelectionConfirmation: true`; a capability that declares `requiresConfirmation` itself is still gated. The frontend session header names are exported as `FRONTEND_SESSION_HEADERS`.

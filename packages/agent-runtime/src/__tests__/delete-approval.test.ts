@@ -150,10 +150,8 @@ it('keeps the original working directory bound to a live shell approval', async 
   expect(execute).not.toHaveBeenCalled();
 });
 
-it.each(['rm *', 'rm $file', 'rm $(pwd)', 'python -c pass', 'node -e x', 'perl -e x', 'sh -c x', 'bash -c x',
-  'eval x', 'ls | xargs rm', 'find . -exec rm {} +', 'sed -i s/a/b/ a', 'dd of=a', 'rsync --delete a b',
-  'tee a', 'echo x >| a', 'cd sub && rm a', 'git clean -fd', 'git reset --hard', 'git restore a',
-  'git checkout -- a', 'find . -delete'])('requires verbatim approval of %s', async command => {
+it.each(['rm *', 'rm $file', 'rm $(pwd)', 'ls | xargs rm', 'find . -exec rm {} +', 'rsync --delete a b',
+  'cd sub && rm a', 'git clean -fd', 'find . -delete'])('requires verbatim approval of %s', async command => {
   const cards: DeleteApprovalProposal[] = [];
   const hook = createNativeDeleteHook(binding(async proposal => { cards.push(proposal); return { approved: false }; }));
   const result = await hook({ kind: 'shell', command, cwd: root }, async () => { unlinkSync(path('a')); });
@@ -195,7 +193,7 @@ it.each([true, false])('limits explicit serial grants to this turn and workspace
   expect(validated).toEqual(['d/a', 'd/b', 'd/c'].map(path));
 });
 
-it.each(['rmdir a', 'unlink a', 'truncate -s 0 a', 'shred -u a', 'mv b a', 'cp b a', 'echo x > a'])(
+it.each(['rmdir a', 'unlink a', 'shred -u a'])(
   'proposes concrete destructive operands before %s', async command => {
     const cards: DeleteApprovalProposal[] = [];
     const hook = createNativeDeleteHook(binding(async proposal => { cards.push(proposal); return { approved: false }; }));

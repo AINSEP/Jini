@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 
 import { readInitialSession } from "../../../session-bootstrap/index.js";
 import { createLocalOwnerSignIn, isLocalOwnerSignInHost } from "../local-owner-signin.js";
@@ -141,4 +141,16 @@ it("maps onLocalSignIn to the reader's onBootstrapped", async () => {
   const onLocalSignIn = () => undefined;
   await readInitialAdminSession({ hostname: "localhost", port: { async signInLocalOwner() {}, async me() { return null; } } }, { onLocalSignIn });
   expect(seen.optional).toEqual({ onBootstrapped: onLocalSignIn });
+});
+
+it('copies the caught or given time and the host versions in a recovery failure', () => {
+  const client = createOwnerRecoveryClient({ requestOnce: vi.fn(), describeApiError: ({ fallback }) => fallback,
+    redactionOptions: { appVersion: 'Host 1.2.3', jiniVersion: '0.7.3', time: '1999-01-01T00:00:00.000Z' } },
+    { now: () => new Date('2026-03-04T05:06:07.000Z') });
+  const args = { error: new Error('refused'), message: 'No', action: 'Retry', step: 'owner-recovery-redeem', t: (text: string) => text };
+  const copy = client.failure(args).copyText;
+  expect(copy).toContain('Time: 2026-03-04T05:06:07.000Z');
+  expect(copy).toContain('App version: Host 1.2.3');
+  expect(copy).toContain('Jini version: 0.7.3');
+  expect(client.failure({ ...args, time: '2026-02-01T00:00:00.000Z' }).copyText).toContain('Time: 2026-02-01T00:00:00.000Z');
 });

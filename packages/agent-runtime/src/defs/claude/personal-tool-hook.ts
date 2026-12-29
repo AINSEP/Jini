@@ -3,7 +3,7 @@
  * Reads what Claude Code's `PreToolUse` hook and `mcp_status` reply say about a call to one of the
  * person's own MCP tools.
  */
-import type { PersonalToolAnnotations } from '@jini-ai/core';
+import type { PersonalToolAnnotations, PersonalToolApprovalPort, PersonalToolCall } from '@jini-ai/core';
 import type { Frame } from '@jini-ai/core/contracts/agents/live-chat-session';
 
 export interface PersonalHookCall {
@@ -73,4 +73,28 @@ export function toolHints({ body }: { body: Frame | undefined }): ToolHints {
     const description = typeof tool.description === 'string' ? { description: tool.description } : {};
     return [`mcp__${idPart(String(server.name))}__${String(tool.name)}`, { annotations: annotationsOf(tool.annotations), ...description }] as const;
   })));
+}
+
+/** Correlates the CLI's replies with approved calls on this live connection. */
+export class PersonalToolReplies {
+  readonly connection = {};
+  private readonly pending = new Map<string, PersonalToolCall>();
+
+  remember(call: PersonalToolCall): void {
+    if (!call.connection) return;
+    this.pending.set(call.callId, call);
+    if (this.pending.size > 256) this.pending.delete(this.pending.keys().next().value!);
+  }
+
+  endTurn(): void { this.pending.clear(); }
+
+  observe(frame: Frame, approval: PersonalToolApprovalPort | undefined): void {
+    if (frame.type !== 'user' || !approval?.observeResult) return;
+    for (const block of list(record(frame.message).content)) {
+      if (block.type !== 'tool_result' || typeof block.tool_use_id !== 'string') continue;
+      const call = this.pending.get(block.tool_use_id);
+      this.pending.delete(block.tool_use_id);
+      if (call) approval.observeResult(call, { content: block.content, isError: block.is_error === true });
+    }
+  }
 }

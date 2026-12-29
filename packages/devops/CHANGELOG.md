@@ -1,3 +1,24 @@
+## 0.7.64
+
+- Let an assistant navigate an open calendar, select a visible item and show or hide a source through the host page bridge. The command reports success after the calendar draws the requested change. Include the calendar command in the shipped tool inventory.
+
+- Support host-defined calendar item kinds with names, colours, and independent visibility. The host can classify workspace items, save kind visibility, and expose those preferences to the assistant.
+
+## 0.7.63
+
+- The CI workflow check follows YAML aliases and merge keys, and names the workflow and job when it cannot read them.
+
+- The CI workflow guard treats `bash setup.sh` (and `sh setup-<name>.sh`) as setup, not as a check.
+
+- Regenerate the capability manifest for the agent-runtime shell parser dependency.
+
+- Copied error details now say when the error happened.
+
+  - An assistant answer failure records `time` on its failure event and keeps it through save and reload. Older saved failures show no time.
+  - Sign-in (`LoginDependencies`) accepts `redactionOptions` for the host's versions and redaction rules.
+  - Skills, publish, owner recovery and media picker notices are stamped when the error is caught. Hosts that wrap `describeFailure` must forward the new `time` argument.
+  - New optional `now` clock inputs let a host or test fix the time.
+
 ## 0.7.62
 
 - Faster module loading: the large `exports` maps now use wildcard patterns. The same subpaths resolve to the same files, and private modules stay unimportable. Tools that enumerate `exports` keys directly will now see patterns.

@@ -1,5 +1,6 @@
 import { EventEmitter } from 'node:events';
 import { expect, test, vi } from 'vitest';
+import type { PersonalToolApprovalPort } from '@jini-ai/core';
 import type { DeleteApprovalPort, RuntimeLiveSessionPorts } from '@jini-ai/core/contracts/agents/live-chat-session';
 import { createCodexLiveSession } from '../src/defs/codex/live-chat-session.js';
 import {
@@ -60,8 +61,8 @@ test('approves only a named tool call whose turn is still open', async () => {
 });
 
 async function openSession(cwd: string, nativeDeleteApproval?: DeleteApprovalPort, {
-  args = [], resume = false, personal = true, userAgent = 'jini/0.170.0', policy,
-}: { args?: string[]; resume?: boolean; personal?: boolean; userAgent?: string; policy?: string } = {}) {
+  args = [], resume = false, personal = true, userAgent = 'jini/0.170.0', policy, approval = { approve: async () => ({ approved: true as const }) },
+}: { args?: string[]; resume?: boolean; personal?: boolean; userAgent?: string; policy?: string; approval?: PersonalToolApprovalPort } = {}) {
   const sent: { id?: number; method: string; params?: unknown }[] = [];
   const stdout = new EventEmitter();
   const results: Record<string, unknown> = { 'turn/start': { turn: { id: 't' } }, initialize: { userAgent }, 'config/read': { config: { approval_policy: policy } } };
@@ -76,17 +77,41 @@ async function openSession(cwd: string, nativeDeleteApproval?: DeleteApprovalPor
   } };
   const child = Object.assign(new EventEmitter(), { stdin, stdout, stderr: new EventEmitter() });
   const ports = {
-    requiredServerName: 'jini', observeChild: () => () => {}, onCancelRequested: () => () => {}, adoptScratch: () => undefined,
+    requiredServerName: 'jini', chat: { principalId: 'person', chatId: 'chat' },
+    observeChild: () => () => {}, onCancelRequested: () => () => {}, adoptScratch: () => undefined,
     warn: () => {}, live: { scheduler: { schedule: () => () => {} } },
     scanControl: ({ feed }: { feed(line: string): void }) => ({ scanControlLines: (chunk: string) => chunk.split('\n').filter(Boolean).forEach(feed) }),
   } as unknown as RuntimeLiveSessionPorts<never>;
   const session = createCodexLiveSession(ports);
   session.start({ child: child as never, runId: 'run-1', release: () => {} });
   const bound = await session.bind({ input: { runId: 'run-1', cwd, ...(resume ? { resumeSessionId: 'thread-1' } : {}) }, launch: { config: 'c', servers: {}, invocation: { args } },
-    staged: { closeToolConnection: undefined, ...(nativeDeleteApproval ? { nativeDeleteApproval } : {}), ...(personal ? { personalTools: { approval: { approve: async () => ({ approved: true }) } } } : {}) } });
+    staged: { closeToolConnection: undefined, ...(nativeDeleteApproval ? { nativeDeleteApproval } : {}), ...(personal ? { personalTools: { approval } } : {}) } });
   const feed = (frame: object) => stdout.emit('data', JSON.stringify(frame) + '\n');
   return { sent, feed, turn: bound!.turn };
 }
+
+test('forwards personal results with the connection used for subsequent approvals', async () => {
+  const approve = vi.fn<PersonalToolApprovalPort['approve']>(async () => ({ approved: true }));
+  const observeResult = vi.fn<NonNullable<PersonalToolApprovalPort['observeResult']>>();
+  const { feed, turn } = await openSession(process.cwd(), undefined, { approval: { approve, observeResult } });
+  turn.attach({ stdout() {}, stderr() {}, fail() {}, finish: async () => {} });
+  turn.dispatch!({ prompt: 'inspect', imagePaths: [] });
+  const params = { threadId: 'thread-1', turnId: 't' };
+  feed({ method: 'turn/started', params: { ...params, turn: { id: 't' } } });
+  const server = 'ainsep-browser';
+  const input = { tabId: 1, query: 'Next' };
+  const result = { content: [], structuredContent: { tabId: 1, matches: [{ ref: 'element:1', label: 'Next' }] } };
+  feed({ method: 'item/completed', params: { ...params, item: {
+    id: 'find', type: 'mcpToolCall', server, tool: 'browser_find', arguments: input, result,
+  } } });
+  feed({ id: 80, method: 'mcpServer/elicitation/request', params: {
+    ...params, serverName: server, _meta: { codex_approval_kind: 'mcp_tool_call', tool_name: 'browser_click', tool_params: { tabId: 1, ref: 'element:1' } },
+  } });
+  await vi.waitFor(() => expect(approve).toHaveBeenCalledOnce());
+  expect(observeResult).toHaveBeenCalledWith(expect.objectContaining({
+    connection: approve.mock.calls[0]![0].connection, serverName: server, toolName: 'browser_find', input,
+  }), { ...result, isError: false });
+});
 
 test("reads the config for the thread's working folder, so project servers are included", async () => {
   const cwd = process.cwd();
@@ -173,4 +198,46 @@ test.each([
   }
   expect(requestApproval).toHaveBeenCalledOnce();
   expect(requestApproval.mock.calls[0]?.[0]).toMatchObject({ mode: 'targets', targets: [{ requestedPath: expect.stringMatching(/obsolete\.txt$/) }] });
+});
+
+test.each([undefined, 'on-request', 'never'])(
+  'ordinary commands are accepted without a card and refused deletes are declined (policy %s)', async policy => {
+    const requestApproval = vi.fn<DeleteApprovalPort['requestApproval']>(async () => ({ approved: false }));
+    const { turn, feed, sent } = await openSession(process.cwd(), { requestApproval }, { ...(policy ? { policy } : {}) });
+    turn.attach({ stdout() {}, stderr() {}, fail() {}, finish: async () => {} });
+    turn.dispatch!({ prompt: 'work', imagePaths: [] });
+    const owner = { threadId: 'thread-1', turnId: 't' };
+    feed({ method: 'turn/started', params: { ...owner, turn: { id: 't' } } });
+    const commands = ["/bin/zsh -lc 'git log'", "bash -lc 'cd x && ls'", 'npm run build', 'echo "rm x"'];
+    for (const [id, command] of commands.entries()) {
+      feed({ id: 200 + id, method: 'item/commandExecution/requestApproval', params: { ...owner, command } });
+      await vi.waitFor(() => expect(sent).toContainEqual({ id: 200 + id, result: { decision: 'accept' } }));
+    }
+    expect(requestApproval).not.toHaveBeenCalled();
+    feed({ id: 300, method: 'item/commandExecution/requestApproval', params: { ...owner, command: "bash -lc 'rm a'" } });
+    await vi.waitFor(() => expect(sent).toContainEqual({ id: 300, result: { decision: 'decline' } }));
+    expect(requestApproval).toHaveBeenCalledOnce();
+    expect(requestApproval.mock.calls[0]?.[0]).toMatchObject({ mode: 'raw-command', command: "bash -lc 'rm a'" });
+  });
+
+test('service and git deletes are asked about, and their harmless forms are accepted without a card', async () => {
+  const requestApproval = vi.fn<DeleteApprovalPort['requestApproval']>(async () => ({ approved: false }));
+  const { turn, feed, sent } = await openSession(process.cwd(), { requestApproval });
+  turn.attach({ stdout() {}, stderr() {}, fail() {}, finish: async () => {} });
+  turn.dispatch!({ prompt: 'work', imagePaths: [] });
+  const owner = { threadId: 'thread-1', turnId: 't' };
+  feed({ method: 'turn/started', params: { ...owner, turn: { id: 't' } } });
+  const answer = async (id: number, command: string, decision: string) => {
+    feed({ id, method: 'item/commandExecution/requestApproval', params: { ...owner, command } });
+    await vi.waitFor(() => expect(sent).toContainEqual({ id, result: { decision } }));
+  };
+  const harmless = ['aws s3 sync . s3://b', 'docker run --rm alpine true', 'docker compose down', 'kubectl get pods',
+    'psql -c "SELECT 1"', "grep 'DROP TABLE' file", 'git restore --staged a', 'helm uninstall r --dry-run'];
+  for (const [index, command] of harmless.entries()) await answer(400 + index, command, 'accept');
+  expect(requestApproval).not.toHaveBeenCalled();
+  const deletes = ["bash -lc 'aws s3 rm s3://b/k'", 'docker volume rm v', 'kubectl delete pod p',
+    "bash -lc 'echo \"DROP TABLE t\" | psql'", 'redis-cli FLUSHDB', 'git reset --hard'];
+  for (const [index, command] of deletes.entries()) await answer(500 + index, command, 'decline');
+  expect(requestApproval.mock.calls.map(([proposal]) => proposal)).toMatchObject(
+    deletes.map(command => ({ mode: 'raw-command', command })));
 });
