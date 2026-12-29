@@ -80,7 +80,10 @@ export type LiveBinding = {
     home?: { path: string; retain(): () => Promise<void> };
     /** Set when the host wants a card before the person's own tools spend, post, send or delete. */
     personalTools?: PersonalToolBinding | undefined;
-    nativeDeleteApproval?: import('./delete-approval.js').DeleteApprovalPort };
+    nativeDeleteApproval?: import('./delete-approval.js').DeleteApprovalPort;
+    /** The host resolved the owner's permission to proceed if delete approval is unavailable. */
+    allowDeleteWithoutApproval?: boolean;
+  };
 };
 
 /** Process and persistence effects delegated back to the daemon that owns them. */
