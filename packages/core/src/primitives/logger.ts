@@ -175,7 +175,7 @@ export function createJsonConsoleLogger(
         diagnostics?.({ level, message: line, ...optional });
       } catch (sinkError) {
         console.error(JSON.stringify({ level: 'error', event: 'diagnostics.sink', message: 'Diagnostics sink failed',
-          error: describeErrorForLog({ err: sinkError }) }));
+          errorCode: describeErrorParts({ err: sinkError }).code ?? null, error: describeErrorForLog({ err: sinkError }) }));
       }
     };
   return { info: write('info'), warn: write('warn'), error: write('error') };
