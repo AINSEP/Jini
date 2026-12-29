@@ -304,3 +304,26 @@ test.each(['rm package.json', 'cd src && rm -rf .', "sh -c 'rm a'", 'git clean -
     }));
     expect(requestApproval).toHaveBeenCalledOnce();
   });
+
+test.each(['aws s3 rm s3://b/k', 'docker compose down -v', 'kubectl delete pod p', 'psql -c "DROP TABLE t"',
+  'echo FLUSHALL | redis-cli', 'git reset --hard', 'git restore .'])(
+  'a delete outside the file system asks first and is denied when refused: %s', async command => {
+    const requestApproval = vi.fn<DeleteApprovalPort['requestApproval']>(async () => ({ approved: false, reason: 'Keep it' }));
+    const { hook, answer } = await openTurn(undefined, [], { requestApproval });
+    await hook('Bash', { command }, { requestId: 'service' });
+    await vi.waitFor(() => expect(answer('service')).toMatchObject({
+      hookSpecificOutput: { permissionDecision: 'deny', permissionDecisionReason: expect.stringContaining('Keep it') },
+    }));
+    expect(requestApproval).toHaveBeenCalledOnce();
+    expect(requestApproval.mock.calls[0]).toMatchObject([{ mode: 'raw-command', command }, { turnId: 'run-1' }]);
+  });
+
+test.each(['aws s3 sync . s3://b', 'docker run --rm alpine true', 'docker compose down', 'kubectl apply -f k.yaml',
+  'psql -c "SELECT 1"', "grep 'DROP TABLE' file", 'git restore --staged a', 'kubectl delete pod p --dry-run=client'])(
+  'a service command that deletes nothing never reaches the card: %s', async command => {
+    const requestApproval = vi.fn<DeleteApprovalPort['requestApproval']>(async () => ({ approved: false }));
+    const { hook, answer } = await openTurn(undefined, [], { requestApproval });
+    await hook('Bash', { command }, { requestId: 'service' });
+    expect(answer('service')).toEqual({});
+    expect(requestApproval).not.toHaveBeenCalled();
+  });
