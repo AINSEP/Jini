@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { TurnLock } from '../kernel/turn-lock.js';
+import type { TurnLock } from '../kernel/turn-lock.js';
 
 export interface DatabaseConnectionLifecycle {
   close(): void | Promise<void>;
@@ -24,7 +24,7 @@ export function createDatabaseQuiescence(
   _optional: Record<string, never> = {},
 ): DatabaseQuiescence {
   const participants = [...connections];
-  const lock = new TurnLock();
+  let turnLock: Promise<TurnLock> | undefined;
   const scope = new AsyncLocalStorage<{ kind: TurnKind; active: boolean }>();
   let unavailable: AggregateError | undefined;
 
@@ -36,6 +36,9 @@ export function createDatabaseQuiescence(
       // A nested read belongs to the outer operation, even if restore is already waiting.
       return work();
     }
+    // Load the shared lock when this coordinator takes its first turn. Importing the
+    // SQL write entry or constructing commands does not need the database kernel.
+    const lock = await (turnLock ??= import('../kernel/turn-lock.js').then(({ TurnLock }) => new TurnLock()));
     await lock.acquire(kind);
     const turn = { kind, active: true };
     try {
