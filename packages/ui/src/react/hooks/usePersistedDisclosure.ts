@@ -39,13 +39,18 @@ export function usePersistedDisclosure(
   { storageKey }: { storageKey: string },
   _optional: Record<string, never> = {},
 ): PersistedDisclosure {
-  const [open, setOpen] = useState(() => readOpen({ storageKey }));
+  const [state, setState] = useState(() => ({ storageKey, open: readOpen({ storageKey }) }));
+  // Re-read before committing the new panel so its first toggle uses its own value.
+  if (state.storageKey !== storageKey) {
+    setState({ storageKey, open: readOpen({ storageKey }) });
+  }
   const panelId = useId();
   const toggle = useCallback(() => {
-    setOpen((previous) => {
-      writeOpen({ storageKey, open: !previous });
-      return !previous;
+    setState((previous) => {
+      if (previous.storageKey !== storageKey) return previous;
+      writeOpen({ storageKey, open: !previous.open });
+      return { storageKey, open: !previous.open };
     });
   }, [storageKey]);
-  return { open, toggle, panelId };
+  return { open: state.open, toggle, panelId };
 }

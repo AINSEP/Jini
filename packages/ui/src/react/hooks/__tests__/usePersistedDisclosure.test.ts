@@ -13,6 +13,28 @@ beforeEach(() => localStorage.removeItem(RECENT_ACTIVITY_OPEN_KEY));
 afterEach(() => { vi.restoreAllMocks(); });
 
 describe("usePersistedDisclosure", () => {
+  it("reads each key on switch and toggles from its own stored value", () => {
+    const other = 'other.panel';
+    localStorage.setItem(RECENT_ACTIVITY_OPEN_KEY, "1");
+    localStorage.setItem(other, "0");
+    try {
+      const { result, rerender } = renderHook(
+        (storageKey: string) => usePersistedDisclosure({ storageKey }),
+        { initialProps: RECENT_ACTIVITY_OPEN_KEY },
+      );
+      rerender(other);
+      expect(result.current.open).toBe(false);
+      act(() => result.current.toggle());
+      expect(localStorage.getItem(other)).toBe("1");
+      act(() => result.current.toggle());
+      rerender(RECENT_ACTIVITY_OPEN_KEY);
+      expect(result.current.open).toBe(true);
+      expect(localStorage.getItem(other)).toBe("0");
+    } finally {
+      localStorage.removeItem(other);
+    }
+  });
+
   it("starts collapsed with nothing stored", () => {
     const { result } = renderHook(() => usePersistedDisclosure({ storageKey: RECENT_ACTIVITY_OPEN_KEY }));
     expect(result.current.open).toBe(false);
