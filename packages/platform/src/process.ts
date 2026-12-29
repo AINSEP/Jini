@@ -554,3 +554,5 @@ export { watchParentAndExit, watchParentDeath, type WatchParentDeathOptions } fr
 export { QUIT_SIGNALS, stopAll, stopLaunchedChild, type StopOptions } from "./process/registry.js";
 export { ProgramFailure, ProgramRefusal, runProgram, type ProgramInput, type ProgramRequest, type ProgramRun } from "./process/bounded.js";
 export { openNativeProgramProvider, type NativeProgramProvider, type NativeProgramProviderOptions } from './process/native-program.js';
+
+export { readProcessEnvironment } from './windows-system-tools.js';

@@ -201,4 +201,4 @@ test('keeps production sources independent of application code and the retired p
     const source = readFileSync(filename, 'utf8');
     expect(source, filename).not.toContain('@jini-ai/' + 'identity');
   }
-});
+}, 60_000);

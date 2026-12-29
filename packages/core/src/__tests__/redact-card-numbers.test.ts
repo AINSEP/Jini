@@ -5,3 +5,14 @@ it('masks only Luhn-valid card numbers', () => {
   expect(redactCardNumbers({ input: 'pay 4111 1111 1111 1111 ref 4111 1111 1111 1112 a@b.co' }))
     .toBe('pay [REDACTED:credit_card] ref 4111 1111 1111 1112 a@b.co');
 });
+
+const uuid = '99509236-6604-4346-bfb9-1018cd24c66b';
+
+it('preserves a whole UUID whose first groups happen to pass the card check', () => {
+  expect(redactCardNumbers({ input: `id ${uuid}` })).toBe(`id ${uuid}`);
+});
+
+it.each(['4111 1111 1111 1111', '4111-1111-1111-1111'])('masks a card next to a UUID in either order: %s', (card) => {
+  expect(redactCardNumbers({ input: `${uuid} ${card}` })).toBe(`${uuid} [REDACTED:credit_card]`);
+  expect(redactCardNumbers({ input: `${card} ${uuid}` })).toBe(`[REDACTED:credit_card] ${uuid}`);
+});

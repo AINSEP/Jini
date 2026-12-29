@@ -1,3 +1,7 @@
+## 0.7.64
+
+- The admin "resend confirmation" route answers `delivered: false` when the subscriber has no directory contact, so nothing was sent. A change to the media storage setting (or its saved connection) now applies to the next media operation without a restart. Files already stored with the previous provider are not migrated.
+
 ## 0.7.62
 
 - Faster module loading: the large `exports` maps now use wildcard patterns. The same subpaths resolve to the same files, and private modules stay unimportable. Tools that enumerate `exports` keys directly will now see patterns.

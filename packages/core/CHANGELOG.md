@@ -1,3 +1,17 @@
+## 0.7.64
+
+- A call that deletes and also changes access still asks while the Delete card is on, with the access card off.
+
+- A delete or payment named only in a tool call's arguments (`operation`, `action`, `op`, `command`, or `method: "DELETE"`) shows its approval card again, and `generate_media` shows the spending card. Reads, ordinary writes and free media generation stay card-free.
+
+- Keep the browser origin and current route pattern on recorded window errors. Recognize retained window errors whose recorder only saved the operation. Join tool failure reports to their AI trace receipts, retain the tool name, and omit recorder-generated stacks. List different recorded error messages in distinct groups.
+
+- Keep well-formed UUIDs readable during credit card redaction, including when a card number appears beside one.
+
+- `members_request_magic_link`, `newsletter_send_test` and `newsletter_resend_confirmation` are now declared as publications and show a confirmation card before anything is sent. A declined, expired or abandoned card sends nothing, and an unattended run is refused. Host action: `members_request_magic_link` and `newsletter_resend_confirmation` now need `approvalToolHandler` in their registration deps and the assistant surfaces passed to the builder. A host that does not supply them gets a `..._NO_CONFIRMATION_CHANNEL` refusal from those two tools and nothing is sent. `newsletter_send_test` uses the approval port the delivery tools already require.
+
+- Show recorded AI model turns and named tool steps in trace details. Compare total prompt input across agent runtimes using a cache-inclusive count. Expose recorded application versions for release comparison through the observability reader and HTTP API. Read stored machine load beside page views, persist run sampler processor readings, and sample the host’s live agent inventory when supplied.
+
 ## 0.7.63
 
 - Apply the host approval policy to plugin contribution tools: `attachPluginContributionTools` accepts `applyApproval`, `registerEnabled` passes it on, and deleting and paying tools always ask once. A scheduled paying call to such a tool shows only the payment card.

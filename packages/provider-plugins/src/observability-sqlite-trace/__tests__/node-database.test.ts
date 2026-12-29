@@ -44,6 +44,7 @@ it('exports the real synchronous database opener and uses it in the trace loader
       db.exec({ sql: 'CREATE TABLE sample (name TEXT)' });
       expect(db.run({ sql: 'INSERT INTO sample VALUES (?)', params: ['trace'] })).toBe(1);
       expect(db.query({ sql: 'SELECT name FROM sample' })).toEqual([{ name: 'trace' }]);
+      expect(db.query({ sql: 'PRAGMA synchronous' })).toEqual([{ synchronous: 1 }]);
       expect(db.query({ sql: 'PRAGMA wal_autocheckpoint' })).toEqual([{ wal_autocheckpoint: 4000 }]);
     } finally {
       db.close();
@@ -62,6 +63,24 @@ it('exports the real synchronous database opener and uses it in the trace loader
     await rm(root, { recursive: true, force: true });
   }
 });
+
+it.each([['off', 0], ['normal', 1], ['full', 2], ['extra', 3]] as const)(
+  'applies the host synchronous mode %s to the provider connection',
+  async (synchronous, mode) => {
+    const db = traceLoader.openSqliteTraceDatabase({ path: ':memory:' });
+    const provider = createSqliteObservabilityProvider({ path: ':memory:', synchronous }, { open: () => db });
+    const close = db.close;
+    let observed: unknown;
+    // Read the actual writer connection after the queued incident has been persisted.
+    db.close = () => {
+      observed = db.query({ sql: 'PRAGMA synchronous' });
+      close();
+    };
+    provider.port.reportError({ error: new Error('Trace test incident'), context: { operation: 'example' } });
+    await provider.dispose({});
+    expect(observed).toEqual([{ synchronous: mode }]);
+  },
+);
 
 it('preserves the caller aggregate message and both failures when rollback fails', async () => {
   const root = await mkdtemp(join(tmpdir(), 'jini-trace-rollback-'));

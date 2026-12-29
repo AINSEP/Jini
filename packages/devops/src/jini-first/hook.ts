@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, statSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { dependencyFinding, dependencyName, isTestFile, manifestFindings, sourceFinding, type Finding } from './findings.js';
 import type { CapabilityMatcher } from './index.js';
@@ -21,10 +21,17 @@ interface HookPayload {
   tool_input?: ToolInput;
 }
 
+function hasGitRoot(directory: string): boolean {
+  const marker = join(directory, '.git');
+  // A worktree also exposes a .git file, so no Git subprocess is needed.
+  if (statSync(marker, { throwIfNoEntry: false })?.isFile()) return true;
+  // An empty directory named .git does not establish a repository root.
+  return existsSync(join(marker, 'HEAD'));
+}
+
 function appRoot(cwd: string): string {
   let current = resolve(cwd);
-  // A worktree also exposes a .git file, so no Git subprocess is needed.
-  while (!existsSync(join(current, '.git'))) {
+  while (!hasGitRoot(current)) {
     const parent = resolve(current, '..');
     if (parent === current) return cwd;
     current = parent;

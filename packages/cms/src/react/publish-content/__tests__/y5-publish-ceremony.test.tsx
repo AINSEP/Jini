@@ -438,9 +438,11 @@ test("criteria report an overwrite only after its replan and bulk untick restore
   port.planPublish.mockResolvedValueOnce(base).mockReturnValueOnce(refreshed.promise);
   const onPlanned = vi.fn();
   const { result } = renderHook(() => useConfirm({ onCancel: () => {}, t: identity, criteria: { items: ["One"], overwrite: true }, onPlanned }));
-  await waitFor(() => expect(port.planPublish).toHaveBeenLastCalledWith({ peerId: "live", overwriteEntityKeys: ["post:one"] }));
+  await waitFor(() => {
+    expect(port.planPublish).toHaveBeenLastCalledWith({ peerId: "live", overwriteEntityKeys: ["post:one"] });
+    expect(result.current.primaryDisabled).toBe(true);
+  });
   expect(onPlanned).not.toHaveBeenCalled();
-  expect(result.current.primaryDisabled).toBe(true);
   const forced = { ...base, overwriteEntityKeys: ["post:one"], details: { ...base.details, rows: [{ ...blocked, outcome: "forced" as const, writes: true }, report.rows[1]!] } };
   await act(async () => refreshed.resolve(forced));
   await waitFor(() => expect(onPlanned).toHaveBeenCalledExactlyOnceWith({

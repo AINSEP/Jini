@@ -4,7 +4,7 @@
  */
 import type { ErrorOrigin, FatalCrashReporter, ObservabilitySignalSink } from '@jini-ai/core/contracts/observability-module';
 import type { PluginSdk } from '@jini-ai/core/contracts/plugin-sdk';
-import { readSqliteTraceConfiguration, SqliteTraceProviderConfigError } from './configuration.js';
+import { readSqliteTraceConfiguration, sqliteDurabilityOptions, SqliteTraceProviderConfigError } from './configuration.js';
 import { createSqliteTraceStore } from './store.js';
 import type { CrashImported } from './crash-import.js';
 import { createSqliteAiTraceSink } from './ai-trace-sink.js';
@@ -99,7 +99,7 @@ function crashImportOptions(optional: Readonly<Record<string, unknown>>) {
 
 /** Opens the plugin's own file and returns the one store both ports write through. */
 function createTraceStore(required: Readonly<Record<string, unknown>>, optional: Readonly<Record<string, unknown>> = {}) {
-  const { path, app, scenario, commit, capture, errorText, retention } = readSqliteTraceConfiguration({ settings: required });
+  const { path, app, scenario, commit, capture, errorText, retention, synchronous } = readSqliteTraceConfiguration({ settings: required });
   const open = optionalFunction<OpenSqliteTraceDatabase>({ bag: optional, name: 'open' });
   if (open === undefined) {
     throw new SqliteTraceProviderConfigError({ details: 'optional.open is missing: pass open(path) from the host driver (see README).' });
@@ -113,7 +113,7 @@ function createTraceStore(required: Readonly<Record<string, unknown>>, optional:
   const onSignalSink = optionalFunction<(signals: ObservabilitySignalSink) => void>({ bag: optional, name: 'onSignalSink' });
   const minifiedOrigins = optionalStringList({ bag: optional, name: 'minifiedOrigins' }) as readonly ErrorOrigin[] | undefined;
   const resourceSampling = optionalObject<ResourceSamplerOptions>({ bag: optional, name: 'resourceSampling' });
-  const store = createSqliteTraceStore({ open, path, tags: { app, scenario, commit }, capture, errorText, homeDir, appRoot, minifiedOrigins, ...(retention === undefined ? {} : { retention }), ...(exactSecrets === undefined ? {} : { exactSecrets }) }, {
+  const store = createSqliteTraceStore({ open, path, tags: { app, scenario, commit }, capture, errorText, homeDir, appRoot, minifiedOrigins, ...sqliteDurabilityOptions(synchronous), ...(retention === undefined ? {} : { retention }), ...(exactSecrets === undefined ? {} : { exactSecrets }) }, {
     ...failureObservabilityOptions(optional),
     ...optionalLaunch(optional),
     ...(onFailure === undefined ? {} : { onFailure }),

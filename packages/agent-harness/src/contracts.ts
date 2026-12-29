@@ -1,0 +1,26 @@
+import type { AgentHarnessBinding } from '@jini-ai/core/contracts/agents';
+
+export type {
+  AgentHarness, AgentHarnessBinding, AgentHarnessEvent, AgentHarnessFactory, AgentHarnessEngine,
+  AgentHarnessProvider, AgentHarnessCredentials, AgentHarnessResult, AgentHarnessTurn,
+} from '@jini-ai/core/contracts/agents';
+
+type McpOptions = { enabled?: boolean; exposure?: 'direct' | 'deferred' | 'codemode' | 'hidden' };
+export type AgentHarnessMcpServer = McpOptions & (
+  | { command: string; args?: string[]; env?: Record<string, string>; cwd?: string }
+  | { url: string; headers?: Record<string, string> }
+);
+
+export interface AgentHarnessTool {
+  name: string;
+  description: string;
+  parameters: Record<string, unknown>;
+  execute(input: Record<string, unknown>, context: { cwd: string; signal?: AbortSignal }): Promise<string>;
+}
+
+export interface AgentHarnessOptions extends AgentHarnessBinding {
+  tools?: readonly AgentHarnessTool[];
+  mcpServers?: Readonly<Record<string, AgentHarnessMcpServer>>;
+  /** Native OpenCode executable, unpacked when an Electron host uses ASAR. */
+  openCodeBinaryPath?: string;
+}

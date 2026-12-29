@@ -120,6 +120,10 @@ const observability = await providerHost.initialize({ contract: 'observability',
 The port supports async implementations and `?` positional binding. Each initialized
 provider owns and closes its connection. Both connections can use the same trace file.
 
+For a host-supplied SQLite durability policy, pass `synchronous` as `'off'`, `'normal'`,
+`'full'`, or `'extra'` in the local trace options or the packaged provider settings.
+The bundled driver defaults to `'normal'`. The setting applies only to the trace connection.
+
 ### One-call local store: `openDefaultLocalTrace`
 
 `openDefaultLocalTrace({ appName, dataDir }, options)` from
@@ -559,7 +563,7 @@ runs after the first committed batch and hourly while the connection is open.
 Under sustained byte pressure, it continues in bounded passes while it can remove eligible rows.
 Both limits cover the whole file, whichever app, scenario or commit wrote a row:
 it prunes expired completed work first, then the oldest eligible rows under
-pressure. The signal tables are trimmed with the rest, oldest first. A run still owns only the rows that share its tags. `pruneCompletedTraces`
+pressure. The signal tables are trimmed with the rest. Recent errors, including crashes, and failed jobs are kept while routine rows can be removed. A run still owns only the rows that share its tags. `pruneCompletedTraces`
 stays bound to the tags it is given. Retention measures live SQLite pages,
 allowing SQLite to reuse free pages; the WAL is recycled when no other
 connection is using it and is not counted. Active traces and the database's

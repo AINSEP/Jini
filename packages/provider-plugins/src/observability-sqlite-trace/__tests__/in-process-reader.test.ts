@@ -140,6 +140,7 @@ it('expires rows more than 30 days old even when recording is off', async () => 
     expect((await trace.timings.readErrorGroups({ since: 0 })).rows).toHaveLength(1);
     clock.mockReturnValue(now - 29 * day);
     trace.port.reportError({ error: new Error('recent'), context: { operation: 'recent' } });
+    // The two diagnostics are separate groups before the older one expires.
     // Separate messages are separate groups even when both throws share a source location.
     const groups = (await trace.timings.readErrorGroups({ since: 0 })).rows;
     expect(groups.map(({ count, message }) => ({ count, message }))).toEqual([

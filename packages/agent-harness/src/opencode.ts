@@ -1,0 +1,85 @@
+import { rm } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { afterSettled } from '@jini-ai/core/errors/idioms';
+import { readProcessEnvironment } from '@jini-ai/platform/process';
+import type { AgentHarness, AgentHarnessOptions, AgentHarnessResult, AgentHarnessTurn } from './contracts.js';
+import { prepareOpenCodeConfig } from './adapters/opencode/config.js';
+import { createOpenCodeHome, startOpenCode } from './adapters/opencode/process.js';
+import { relayProvider, startRelay } from './adapters/opencode/relay.js';
+import { runOpenCodeTurn } from './adapters/opencode/turn.js';
+import { scrubValue } from './stream-redaction.js';
+
+export type {
+  AgentHarness, AgentHarnessBinding, AgentHarnessCredentials, AgentHarnessEngine, AgentHarnessEvent,
+  AgentHarnessFactory, AgentHarnessMcpServer, AgentHarnessOptions, AgentHarnessProvider,
+  AgentHarnessResult, AgentHarnessTool, AgentHarnessTurn,
+} from './contracts.js';
+
+async function startEngine(options: AgentHarnessOptions, cwd: string, provider: ReturnType<typeof relayProvider>, env = readProcessEnvironment()) {
+  const home = await createOpenCodeHome();
+  const relay = await startRelay(options, cwd, provider).catch(async error => {
+    await rm(home, { recursive: true, force: true });
+    throw error;
+  });
+  try {
+    const config = await prepareOpenCodeConfig(options, relay.config, home, cwd, env);
+    const child = await startOpenCode({
+      config, cwd, home, env, apiKey: options.apiKey,
+      ...(options.openCodeBinaryPath ? { binary: options.openCodeBinaryPath } : {}),
+    });
+    return {
+      ...child,
+      async dispose() {
+        try { await child.stop(); }
+        finally {
+          await relay.close();
+          await rm(home, { recursive: true, force: true });
+        }
+      },
+    };
+  } catch (error) {
+    await relay.close();
+    await rm(home, { recursive: true, force: true });
+    throw error;
+  }
+}
+
+export function createAgentHarness(input: AgentHarnessOptions): AgentHarness {
+  const options = { ...input };
+  const provider = relayProvider(options);
+  const cwd = resolve(options.cwd ?? process.cwd());
+  let active: Awaited<ReturnType<typeof startEngine>> | undefined;
+  let queue = Promise.resolve();
+  const lifetime = new AbortController();
+  async function run(turn: AgentHarnessTurn): Promise<AgentHarnessResult> {
+    const signal = turn.signal ? AbortSignal.any([turn.signal, lifetime.signal]) : lifetime.signal;
+    if (signal.aborted) return { reason: 'cancelled' };
+    try {
+      if (active && !active.alive()) {
+        await active.dispose();
+        active = undefined;
+      }
+      active ??= await startEngine(options, cwd, provider);
+      return await runOpenCodeTurn({ client: active.client, options, cwd, turn: { ...turn, signal } });
+    } catch (error) {
+      if (signal.aborted) return { reason: 'cancelled' };
+      const message = error instanceof Error ? error.message : 'OpenCode harness run failed.';
+      turn.onEvent?.({ event: 'agent', payload: { type: 'error', message: scrubValue(message, options.apiKey) } });
+      return { reason: 'error' };
+    }
+  }
+  return {
+    run(turn) {
+      const current = queue.then(() => run(turn));
+      queue = afterSettled({ promise: current });
+      return current;
+    },
+    async dispose() {
+      lifetime.abort();
+      await queue;
+      const server = active;
+      active = undefined;
+      await server?.dispose();
+    },
+  };
+}

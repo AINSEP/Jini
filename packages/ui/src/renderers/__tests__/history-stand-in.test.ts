@@ -171,8 +171,11 @@ describe('injected history stand-in', () => {
     const { w, history, errors } = load('', { opaque: false });
     history.pushState({ n: 1 }, '', '/one?q=1');
     expect([w.location.href, history.state, history.length]).toEqual(['https://app.example/one?q=1', { n: 1 }, 2]);
+    const traversed = new Promise<void>((resolve) => {
+      w.addEventListener('popstate', () => resolve(), { once: true });
+    });
     history.back();
-    await settle();
+    await traversed;
     expect(w.location.href).toBe('https://app.example/start');
     expect(errors).toEqual([]);
   });
