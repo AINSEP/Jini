@@ -3,9 +3,6 @@ import { newsletterResendConfirmationRoute as route } from "../resend-confirmati
 import { baseDeps, fakeSubscription, PRINCIPAL, raw, recordingAuthorize, refusalOf, WORKSPACE_ID } from "./helpers.js";
 
 /** @file RESEND_CONFIRMATION: a fresh token for a known subscription's directory contact; `{ delivered: false }` when nothing was sent; unknown id is the host's 404. */
-//
-// Previous response contract, before delivery status was exposed:
-/** @file RESEND_CONFIRMATION: a fresh token for a known subscription's directory contact; always `{ delivered: true }`; unknown id is the host's 404. */
 
 function setup({ stored, contact, sent = {} }: { stored: unknown; contact: { email: string } | null; sent?: { delivered?: false } }) {
   const issued: unknown[] = [];
@@ -34,9 +31,9 @@ describe("newsletterResendConfirmationRoute", () => {
     expect(issued).toEqual([{ workspaceId: WORKSPACE_ID, subscriptionId: "sub-1", recipientEmail: "reader@example.com" }]);
   });
 
-  it("answers delivered with nothing issued when the directory has no contact (anti-enumeration)", async () => {
+  it("answers delivered: false with nothing issued when the directory has no contact", async () => {
     const { issued, run } = setup({ stored: fakeSubscription(), contact: null });
-    expect(await run()).toEqual({ ok: true, value: { delivered: true } });
+    expect(await run()).toEqual({ ok: true, value: { delivered: false } });
     expect(issued).toEqual([]);
   });
 

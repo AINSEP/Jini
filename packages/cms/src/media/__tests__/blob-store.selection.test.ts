@@ -100,7 +100,8 @@ it("site selection insists on a private bucket and binds its trimmed name and me
   fields = { ...fields, mediaBucket: "  asset-vault  " };
   await blobStore.put({ workspaceId: "west", sha256: digest, bytes: payload });
   expect(await blobStore.get({ storageKey })).toEqual(payload);
-  expect(creds.mock.calls).toEqual([[{ providerId: "example_store" }], [{ providerId: "example_store" }]]);
+  // The saved connection is read again by every operation, so a changed one applies at once.
+  expect(creds.mock.calls).toEqual([[{ providerId: "example_store" }], [{ providerId: "example_store" }], [{ providerId: "example_store" }]]);
   expect(create.mock.calls).toEqual([[{ settings: { bucket: "asset-vault", keyPrefix: "gallery/" }, credential: { fields, secret: "fixture-secret" }, host: null }]]);
 });
 
@@ -150,4 +151,136 @@ it("a site connection with a private media bucket and no public bucket binds the
   });
   await expect(blobStore.get({ storageKey })).rejects.toThrow(`blob '${storageKey}' was not found`);
   expect(create.mock.calls).toEqual([[{ settings: { bucket: "media-only", keyPrefix: undefined }, credential: { fields, secret: "fixture-secret" }, host: null }]]);
+});
+
+/** A live site: the setting and saved connections are mutable, and every provider keeps its own objects. */
+function liveSite() {
+  const site = {
+    setting: "",
+    connections: new Map<string, { fields: Record<string, string | undefined>; secret: string }>([
+      ["example_store", { fields: { bucket: "pub", mediaBucket: "vault-a" }, secret: "fixture-secret" }],
+    ]),
+  };
+  const buckets = new Map<string, ObjectStore>();
+  const bucket = (name: string) => {
+    let store = buckets.get(name);
+    if (!store) { store = memoryObjectStore(); buckets.set(name, store); }
+    return store;
+  };
+  const local = memoryObjectStore();
+  const create = vi.fn<ObjectStoreProvider<null>["create"]>(({ settings }) => providerOk({ value: bucket(settings.bucket as string) }));
+  const registry = createObjectStoreRegistry<null>({}, { seed: [{ id: "example_store", provider: { create } }, { id: "other_store", provider: { create } }] });
+  const loadSiteRegistry = vi.fn(async () => ({ registry, refusals: [] as string[] }));
+  const localFactory = vi.fn(() => local);
+  const selected = selectMediaBlobStore({
+    ...required, env: {}, local: localFactory, ports: () => ({
+      host: null, loadBundledRegistry: async () => { throw new Error("wrong registry"); }, loadSiteRegistry,
+      readSetting: async () => site.setting, resolveSharedCredential: async ({ providerId }) => site.connections.get(providerId),
+    }),
+  });
+  return { ...selected, site, bucket, local, localFactory, create, loadSiteRegistry };
+}
+
+const put = { workspaceId: "west", sha256: digest, bytes: payload };
+
+it("a setting change applies to the next operation, local to remote and back, without moving files", async () => {
+  const { blobStore, isMediaRemote, site, bucket, local, localFactory, create } = liveSite();
+  await blobStore.put(put);
+  expect(await local.get({ key: storageKey })).toEqual(payload);
+
+  site.setting = "example_store";
+  expect(await isMediaRemote()).toBe(true);
+  expect(await blobStore.exists({ storageKey })).toBe(false);
+  await expect(blobStore.get({ storageKey })).rejects.toThrow(`blob '${storageKey}' was not found`);
+  await blobStore.put({ ...put, bytes: Uint8Array.from([1]) });
+  expect(await bucket("vault-a").get({ key: storageKey })).toEqual(Uint8Array.from([1]));
+  expect(await local.get({ key: storageKey })).toEqual(payload);
+
+  site.setting = "";
+  expect(await isMediaRemote()).toBe(false);
+  expect(await blobStore.get({ storageKey })).toEqual(payload);
+  await blobStore.remove({ storageKey });
+  expect(await local.get({ key: storageKey })).toBeNull();
+
+  site.setting = "example_store";
+  expect(await blobStore.sizeOf?.({ storageKey })).toBe(1);
+  expect(create).toHaveBeenCalledTimes(1);
+  expect(localFactory).toHaveBeenCalledTimes(1);
+});
+
+it("each provider, and each changed connection of one provider, gets its own store", async () => {
+  const { blobStore, site, bucket, create } = liveSite();
+  site.setting = "example_store";
+  await blobStore.put(put);
+
+  site.connections.set("example_store", { fields: { bucket: "pub", mediaBucket: "vault-b" }, secret: "fixture-secret" });
+  expect(await blobStore.exists({ storageKey })).toBe(false);
+  await blobStore.put(put);
+  expect(await bucket("vault-b").get({ key: storageKey })).toEqual(payload);
+
+  // A rotated secret alone rebuilds too; the same fields in another order do not.
+  site.connections.set("example_store", { fields: { bucket: "pub", mediaBucket: "vault-b" }, secret: "rotated-secret" });
+  await blobStore.exists({ storageKey });
+  site.connections.set("example_store", { fields: { mediaBucket: "vault-b", bucket: "pub" }, secret: "rotated-secret" });
+  await blobStore.exists({ storageKey });
+  expect(create).toHaveBeenCalledTimes(3);
+  expect(create.mock.calls[2]?.[0].credential?.secret).toBe("rotated-secret");
+
+  site.connections.set("other_store", { fields: { mediaBucket: "vault-c" }, secret: "other-secret" });
+  site.setting = "other_store";
+  await blobStore.put(put);
+  expect(await bucket("vault-c").get({ key: storageKey })).toEqual(payload);
+  site.setting = "example_store";
+  expect(await blobStore.exists({ storageKey })).toBe(true);
+  expect(create).toHaveBeenCalledTimes(4);
+});
+
+it("concurrent first use builds one store", async () => {
+  const { blobStore, site, create, loadSiteRegistry } = liveSite();
+  site.setting = "example_store";
+  await Promise.all([blobStore.put(put), blobStore.exists({ storageKey }), blobStore.sizeOf?.({ storageKey })]);
+  expect(create).toHaveBeenCalledTimes(1);
+  expect(loadSiteRegistry).toHaveBeenCalledTimes(1);
+});
+
+it("a failed load is retried, both with the same connection and with a fixed one", async () => {
+  const { blobStore, site, create, loadSiteRegistry, bucket } = liveSite();
+  site.setting = "example_store";
+  loadSiteRegistry.mockRejectedValueOnce(new Error("registry not ready"));
+  await expect(blobStore.put(put)).rejects.toThrow("registry not ready");
+  await blobStore.put(put);
+  expect(await bucket("vault-a").get({ key: storageKey })).toEqual(payload);
+
+  create.mockImplementationOnce(() => providerRejected({ code: "invalid_request", message: "key rejected" }));
+  site.connections.set("example_store", { fields: { mediaBucket: "vault-b" }, secret: "wrong-secret" });
+  await expect(blobStore.put(put)).rejects.toThrow("refused its configuration: key rejected");
+  site.connections.set("example_store", { fields: { mediaBucket: "vault-b" }, secret: "fixed-secret" });
+  await blobStore.put(put);
+  expect(await bucket("vault-b").get({ key: storageKey })).toEqual(payload);
+});
+
+it("a connection that stops passing the bucket checks or disappears is refused, never served from the cache", async () => {
+  const { blobStore, site, local } = liveSite();
+  site.setting = "example_store";
+  await blobStore.put(put);
+  site.connections.set("example_store", { fields: { bucket: "pub", mediaBucket: "PUB" }, secret: "fixture-secret" });
+  await expect(blobStore.get({ storageKey })).rejects.toThrow("needs a 'mediaBucket' different from the connection's public 'bucket'");
+  site.connections.delete("example_store");
+  await expect(blobStore.get({ storageKey })).rejects.toThrow("has no saved connection");
+  expect(await local.get({ key: storageKey })).toBeNull();
+});
+
+it("one operation stays on one provider even if the setting changes while it runs", async () => {
+  const { blobStore, site, bucket, local } = liveSite();
+  site.setting = "example_store";
+  // A damaged (short) earlier write makes putIfAbsent take all three steps: write, size check, repair.
+  const sha256 = [...new Uint8Array(await crypto.subtle.digest("SHA-256", payload))].map(byte => byte.toString(16).padStart(2, "0")).join("");
+  const key = `ws/west/blobs/${sha256.slice(0, 2)}/${sha256}`;
+  const vault = bucket("vault-a");
+  await vault.put({ key, bytes: Uint8Array.from([7]) });
+  const head = vault.head.bind(vault);
+  vault.head = async input => { site.setting = ""; return head(input); };
+  await blobStore.putIfAbsent({ workspaceId: "west", sha256, bytes: payload });
+  expect(await vault.get({ key })).toEqual(payload);
+  expect(await local.get({ key })).toBeNull();
 });
