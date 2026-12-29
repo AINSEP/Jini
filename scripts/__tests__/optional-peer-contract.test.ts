@@ -117,6 +117,8 @@ it.each([
   ['cms', 'express'], ['commerce', 'express'], ['commerce', 'react'],
   ['admin', 'react'], ['chat', 'react'], ['user-management', 'react'], ['vibecoding', 'react'],
   ['chat', '@jini-ai/ui'], ['user-management', '@jini-ai/ui-kit'], ['cms', 'jsdom'],
+  // Only the two document-text adapter subpaths load these, and only when a file is read.
+  ['cms', 'mammoth'], ['cms', 'unpdf'],
 ])('keeps %s → %s an explicitly classified opt-in peer', async (directory, dependency) => {
   const { readFileSync } = await import('node:fs');
   const manifest = JSON.parse(readFileSync(new URL(`../../packages/${directory}/package.json`, import.meta.url), 'utf8'));
@@ -125,7 +127,7 @@ it.each([
   expect(manifest.dependencies?.[dependency]).toBeUndefined();
 });
 // smol-toml moved with the codex defs from daemon to agent-runtime (688e593bb9).
-it.each([['chat', '@ag-ui/core'], ['agent-runtime', 'smol-toml'], ['cms', 'mammoth'], ['cms', 'unpdf'],
+it.each([['chat', '@ag-ui/core'], ['agent-runtime', 'smol-toml'],
   ['agent-runtime', '@jini-ai/integrations'],
   ['agent-runtime', '@jini-ai/platform'],
   ['mcp', '@modelcontextprotocol/sdk'], ['mcp', '@cfworker/json-schema'],

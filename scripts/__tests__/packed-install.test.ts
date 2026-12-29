@@ -98,6 +98,8 @@ it.each([
   ['canvas', './html-editor', '@jini-ai/ui'],
   ['canvas', './adapters/excalidraw', '@jini-ai/ui'],
   ['canvas', './adapters/grapesjs', '@jini-ai/ui'],
+  ['cms', './media/plugins/document-text/mammoth', 'mammoth'],
+  ['cms', './media/plugins/document-text/unpdf', 'unpdf'],
   ['commerce', './repo', 'kysely'],
   ['commerce', './payments/ledger/sql', 'kysely'],
   ['file-processor', './read/pdf', 'unpdf'],
