@@ -77,7 +77,7 @@ export async function createKernelSqliteEventLog<DB extends SqliteEventLogDataba
       return run(db => runIdsToRestore({ db, endedBefore, terminalEvents }));
     },
     async measureStoredRuns() {
-      return run(async db => (await db.executeQuery(CompiledQuery.raw<StoredRunSize>(MEASURE_STORED_RUNS, [terminalEvents]))).rows);
+      return run(async db => (await db.executeQuery<StoredRunSize>(CompiledQuery.raw(MEASURE_STORED_RUNS, [terminalEvents]))).rows);
     },
     dropFinishedRun({ runId, endedBefore }) {
       return kernel.transaction(() => run(db => dropFinishedInKernel({ db, runId, endedBefore, terminalEvents })));
