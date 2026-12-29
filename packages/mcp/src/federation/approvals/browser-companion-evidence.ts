@@ -5,9 +5,24 @@ const BROWSER_ROUTING_TOOLS: ReadonlySet<string> = new Set(["list_connected_brow
 const READ_TOOLS: ReadonlySet<string> = new Set([
   "list_connected_browsers", "browser_list_tabs", "browser_chat_inbox", "browser_snapshot", "browser_extract",
   "browser_find", "browser_element", "browser_wait", "browser_verify", "browser_page_metrics",
-  "browser_list_attachments", "browser_console", "browser_network", "browser_page_text", "browser_read_page",
+  "browser_list_attachments", "browser_page_text", "browser_read_page",
 ]);
-const READ_ACTIONS: ReadonlySet<string> = new Set(["get", "list", "read", "status", "get_all", "compare", "list_popups", "record_status", "traceStatus"]);
+const READ_ACTIONS: ReadonlyMap<string, ReadonlySet<unknown>> = new Map([
+  ["browser_artifact", new Set(["list", "read", "compare"])],
+  ["browser_clipboard", new Set(["read"])],
+  ["browser_console", new Set([undefined, "read", "logpoints"])],
+  ["browser_diagnostics", new Set([undefined, "sample", "traceStatus"])],
+  ["browser_dialog", new Set(["status"])],
+  ["browser_emulate", new Set(["status"])],
+  ["browser_handoff", new Set(["status"])],
+  ["browser_network", new Set([undefined, "list", "get", "har", "routes"])],
+  ["browser_settings", new Set(["get"])],
+  ["browser_shortcuts", new Set(["list", "get", "record_status"])],
+  ["browser_storage", new Set(["list", "get", "get_all"])],
+  ["browser_tab", new Set(["list_popups"])],
+  ["browser_webauthn", new Set(["list"])],
+  ["browser_webmcp", new Set(["list"])],
+]);
 const DELETE_ACTIONS: ReadonlyMap<string, ReadonlySet<string>> = new Map([
   ["browser_storage", new Set(["delete", "clear"])],
   ["browser_shortcuts", new Set(["delete", "record_discard"])],
@@ -51,14 +66,14 @@ function stepHints(step: Step): string[] {
 }
 
 function readStep({ name, args }: Step): boolean {
-  return READ_TOOLS.has(name) || (typeof args.action === "string" && READ_ACTIONS.has(args.action));
+  return READ_TOOLS.has(name) || (args.clear !== true && READ_ACTIONS.get(name)?.has(args.action) === true);
 }
 
 /** Normalizes the companion's action evidence for the shared browser classifier. */
-export function browserCompanionEvidence(toolName: string, args: Arguments, declaredReadOnly: boolean) {
+export function browserCompanionEvidence(toolName: string, args: Arguments) {
   const steps = browserSteps(toolName, args);
   return {
-    readOnly: declaredReadOnly || (steps.length > 0 && steps.every(readStep)),
+    readOnly: steps.length > 0 && steps.every(readStep),
     actionHints: steps.flatMap(stepHints),
   };
 }

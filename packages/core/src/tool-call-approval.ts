@@ -356,7 +356,7 @@ function argumentActions(args: unknown): string[] {
 /** The delete and payment cards a non-executor's arguments name. Never any other kind of card, and
  * none for a read, where `action: "delete"` is a search filter. */
 function argumentDecisions(call: Call, parts: readonly string[]): Decision[] {
-  if (call.annotations?.readOnlyHint === true || isReadCall(call, parts)) return [];
+  if (isReadCall(call, parts, false)) return [];
   return argumentActions(call.args).flatMap(action =>
     nameDecisions(nameParts(action), {}, false, call.freeMediaGeneration).flatMap(decision => {
       if (decision.reason === "spending") return [decision];
@@ -405,12 +405,12 @@ function unknownDecision(call: Call): Decision {
   return call.priorUnknownApproval === "all" ? card("unknown") : direct;
 }
 
-function isReadCall(call: Call, parts: readonly string[]): boolean {
+function isReadCall(call: Call, parts: readonly string[], allowHint = true): boolean {
   if (call.effect === "read" || parts.some(part => READ.has(part))) return true;
   // The statement distinguishes reads from writes for a generic query executor.
   if (SQL_ACTION.test(parts.join("_"))) return isReadOnlySql(call.args);
   // A remote hint cannot turn an identifiable ordinary write into a read.
-  return call.annotations?.readOnlyHint === true && !parts.some(part => ORDINARY_WRITE.has(part));
+  return allowHint && call.annotations?.readOnlyHint === true && !parts.some(part => ORDINARY_WRITE.has(part));
 }
 
 function fallbackDecision(call: Call, parts: readonly string[]): Decision {

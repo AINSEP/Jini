@@ -53,7 +53,7 @@ function requiresFreshApproval(browser: boolean, risk: ReturnType<typeof classif
 function browserPolicy(call: PersonalToolCall) {
   const companion = isBrowserCompanionTool(call.serverName, call.toolName);
   const evidence = companion
-    ? browserCompanionEvidence(call.toolName, call.input, call.annotations?.readOnlyHint === true)
+    ? browserCompanionEvidence(call.toolName, call.input)
     : call.browserAction;
   const browser = companion || call.browserOrigin !== undefined || evidence !== undefined;
   return {

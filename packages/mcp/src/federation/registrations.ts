@@ -462,9 +462,10 @@ function federationApprovalInput({ config, tool, args, effect, browser, priorUnk
   const freeMediaGeneration = config.spends === "never";
   const companion = [config.connectionId, config.provisionedByPluginId ?? ""].some(name => isBrowserCompanionTool(name, tool.remoteName));
   if (companion) {
-    const evidence = browserCompanionEvidence(tool.remoteName, args, annotations?.readOnlyHint === true);
+    const evidence = browserCompanionEvidence(tool.remoteName, args);
     // A blanket write hint does not identify deletion. Admission and grants still receive the original hint.
-    return { toolName: tool.remoteName, args, browser: evidence, freeMediaGeneration, effect: effect ?? (evidence.readOnly ? "read" : undefined) };
+    return { toolName: tool.remoteName, args, browser: evidence, freeMediaGeneration,
+      effect: effect === "spends-money" ? effect : evidence.readOnly ? "read" : undefined };
   }
   return { toolName: tool.remoteName, annotations, args, effect, freeMediaGeneration, browser: browser ? {} : undefined,
     // Outside executors still ask when the nested action is beyond the inspection limit.
