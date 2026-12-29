@@ -57,7 +57,7 @@ export const newsletterDeliveryAgentToolCatalog: AgentToolDefinition[] = [
     name: "newsletter_send_test",
     inputExample: campaignExample,
     purpose: "Send a test copy of a newsletter campaign to the site owner's stored email.",
-    description: `Sends a test copy of an existing newsletter campaign only to the site owner's stored email address, without a confirmation card.
+    description: `Sends a test copy of an existing newsletter campaign only to the site owner's stored email address.
 Use when: Previewing a newsletter issue in the site owner's own inbox before sending to subscribers.
 Don't use when: Launching a campaign to subscribers — use newsletter_send_campaign instead; scheduling a future send date — use newsletter_schedule_campaign instead; editing campaign text — use newsletter_update_campaign instead.
 Arguments: campaignId (required non-empty string) from newsletter_list_campaigns. Never accepts recipient email addresses or any other properties.

@@ -36,6 +36,7 @@ export const toolMetadata = {
   // Products and listings are operator vocabulary for collection entries.
   "collections_entry_publish": {
     title: "Publish a collection record",
+    summary: 'This makes the selected collection record public.',
     search: {
       keywords: "collection entry publish live public release draft product listing visible time go post article products",
       queries: [
@@ -46,7 +47,7 @@ export const toolMetadata = {
         "Can you set the publish date on this entry to right now?",
       ],
     },
-    approval: { class: 'edit', confirmation: 'direct' },
+    approval: { class: 'publish', confirmation: 'plan' },
   },
 
   "collections_entry_unpublish": {

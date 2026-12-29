@@ -26,6 +26,8 @@ export const toolMetadata = {
   },
 
   "comments_approve_comment": {
+    title: 'Approve this comment',
+    summary: 'This makes the selected comment visible to visitors.',
     search: {
       keywords: "comment approve publish allow accept moderation visible pending public",
       queries: [
@@ -36,7 +38,7 @@ export const toolMetadata = {
         "I want to unhide a trashed comment by approving it.",
       ],
     },
-    approval: { class: 'edit', confirmation: 'direct' },
+    approval: { class: 'publish', confirmation: 'plan' },
   },
   "comments_get_settings": {
     search: {
