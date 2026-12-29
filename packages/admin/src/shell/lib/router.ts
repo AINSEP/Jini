@@ -20,7 +20,8 @@ import { createAdminShellNavigation } from "../../browser/shell-navigation.js";
  *
  * ## The base is fixed at `/admin`
  *
- * Not configurable here, and deliberately so — it is already hard-coded in `vite.config.ts`
+ * Not configurable here (only {@link redirectLegacyHashUrl} accepts one, for a host that needs the
+ * migration and nothing else), and deliberately so — it is already hard-coded in `vite.config.ts`
  * (`base: "/admin/"`) and in the server's route patterns. Changing it means changing all three.
  * `@jini-ai/admin` takes a base parameter so another product can mount elsewhere; the host does not
  * use that, and `ADMIN_BASE` below stays the one place this app names it.
@@ -81,8 +82,11 @@ function subscribeToRoute(onChange: () => void): () => void {
  *
  * `replaceState`, not `pushState`: the hash URL should not become a Back-button stop, or Back from
  * the redirected page would land on the hash URL and redirect forward again.
+ *
+ * `base` defaults to {@link ADMIN_BASE}. A host mounted at the site root passes `""`, not `"/"`:
+ * the base is prefixed to a route path that already starts with `/`, so `"/"` would give `//…`.
  */
-export function redirectLegacyHashUrl(): boolean {
+export function redirectLegacyHashUrl({ base = ADMIN_BASE }: { base?: string } = {}): boolean {
   const { hash } = window.location;
   if (!hash.startsWith("#/")) return false;
   /*
@@ -93,7 +97,7 @@ export function redirectLegacyHashUrl(): boolean {
    * fragment that merely looks route-shaped, and rewriting on it throws the real route away —
    * `/admin/posts/abc#/section/seo` reloaded as `/admin/seo`, losing `/posts/abc` entirely.
    */
-  if (currentRoutePath({}) !== "/") return false;
+  if (currentRoutePathCore({ pathname: window.location.pathname }, { base }) !== "/") return false;
   const [rawPath, rawQuery] = hash.replace(/^#\/?/, "").split("?");
   /*
    * `section/` was an artifact of the hash router's own dispatch, never meaningful in a URL — but it
@@ -117,7 +121,7 @@ export function redirectLegacyHashUrl(): boolean {
   const stripped = path.replace(/^section\//, "");
   const canStrip = stripped.split("/").filter(Boolean).length === 1;
   const query = rawQuery ? `?${rawQuery}` : "";
-  window.history.replaceState(null, "", adminHref({ routePath: "/" + (canStrip ? stripped : path) }) + query);
+  window.history.replaceState(null, "", adminHrefCore({ routePath: "/" + (canStrip ? stripped : path) }, { base }) + query);
   return true;
 }
 
