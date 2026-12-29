@@ -27,36 +27,40 @@ function contentRedactors(key: string) {
 type ContentEnd = Extract<AssistantMessageEvent, { type: 'text_end' | 'thinking_end' | 'toolcall_end' }>;
 
 function finalDelta(event: ContentEnd, delta: string): AssistantMessageEvent {
-  const type = event.type === 'text_end' ? 'text_delta' : event.type === 'thinking_end' ? 'thinking_delta' : 'toolcall_delta';
+  const type = ({ text_end: 'text_delta', thinking_end: 'thinking_delta', toolcall_end: 'toolcall_delta' } as const)[event.type];
   return { type, delta, contentIndex: event.contentIndex, partial: event.partial };
+}
+
+type ContentDelta = Extract<AssistantMessageEvent, { type: 'text_delta' | 'thinking_delta' | 'toolcall_delta' }>;
+
+function isDelta(event: AssistantMessageEvent): event is ContentDelta {
+  return event.type === 'text_delta' || event.type === 'thinking_delta' || event.type === 'toolcall_delta';
+}
+
+function isContentEnd(event: AssistantMessageEvent): event is ContentEnd {
+  return event.type === 'text_end' || event.type === 'thinking_end' || event.type === 'toolcall_end';
+}
+
+function terminalEvent(event: AssistantMessageEvent, key: string) {
+  return event.type === 'done' || event.type === 'error' ? scrubValue(event, key) : event;
+}
+
+function* scrubContentEnd(event: ContentEnd, remainder: string, key: string) {
+  if (remainder) yield finalDelta(event, remainder);
+  yield scrubValue(event, key);
 }
 
 /** Pi parses provider frames into deltas before they become tool arguments or telemetry. */
 export async function* scrubProviderEvents(source: AsyncIterable<AssistantMessageEvent>, key: string) {
   const content = contentRedactors(key);
   for await (const event of source) {
-    switch (event.type) {
-      case 'text_delta':
-      case 'thinking_delta':
-      case 'toolcall_delta': {
-        const delta = content.push(event.contentIndex, event.delta);
-        if (delta) yield { ...event, delta };
-        break;
-      }
-      case 'text_end':
-      case 'thinking_end':
-      case 'toolcall_end': {
-        const remainder = content.flush(event.contentIndex);
-        if (remainder) yield finalDelta(event, remainder);
-        yield scrubValue(event, key);
-        break;
-      }
-      case 'done':
-      case 'error':
-        yield scrubValue(event, key);
-        break;
-      default:
-        yield event;
+    if (isDelta(event)) {
+      const delta = content.push(event.contentIndex, event.delta);
+      if (delta) yield { ...event, delta };
+    } else if (isContentEnd(event)) {
+      yield* scrubContentEnd(event, content.flush(event.contentIndex), key);
+    } else {
+      yield terminalEvent(event, key);
     }
   }
 }

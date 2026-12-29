@@ -2,9 +2,9 @@ import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import type { EmbeddedAgentOptions } from '../contracts.js';
-import { safeResponse } from '../transport.js';
-import { scrubValue } from '../stream-redaction.js';
+import type { EmbeddedAgentOptions } from '../../contracts.js';
+import { safeResponse } from '../../transport.js';
+import { scrubValue } from '../../stream-redaction.js';
 
 const providers = {
   openai: { npm: '@ai-sdk/openai-compatible', baseUrl: 'https://api.openai.com/v1', header: 'authorization', path: '/chat/completions' },
@@ -14,18 +14,25 @@ const providers = {
   google: { npm: '@ai-sdk/google', baseUrl: 'https://generativelanguage.googleapis.com/v1beta', header: 'x-goog-api-key', path: /^\/models\/[^/]+:streamGenerateContent$/u },
 } as const;
 
-export function relayProvider(options: EmbeddedAgentOptions) {
-  const spec = providers[options.provider];
-  const base = (options.baseUrl ?? spec?.baseUrl ?? '').replace(/\/+$/u, '');
+const invalidProvider = 'A provider, model, API key and valid HTTP endpoint are required.';
+
+function providerEndpoint(base: string, provider: EmbeddedAgentOptions['provider']) {
   const endpoint = URL.parse(base);
-  if (!spec || !options.apiKey.trim() || !options.model.trim() || !endpoint ||
-      !['http:', 'https:'].includes(endpoint.protocol) || endpoint.username || endpoint.password) {
-    throw new Error('A provider, model, API key and valid HTTP endpoint are required.');
+  if (!endpoint || !['http:', 'https:'].includes(endpoint.protocol) || endpoint.username || endpoint.password) {
+    throw new Error(invalidProvider);
   }
   if (endpoint.pathname === '/') {
-    if (options.provider === 'anthropic') endpoint.pathname = '/v1';
-    if (options.provider === 'google') endpoint.pathname = '/v1beta';
+    if (provider === 'anthropic') endpoint.pathname = '/v1';
+    if (provider === 'google') endpoint.pathname = '/v1beta';
   }
+  return endpoint;
+}
+
+export function relayProvider(options: EmbeddedAgentOptions) {
+  const spec = providers[options.provider];
+  if (!spec || !options.apiKey.trim() || !options.model.trim()) throw new Error(invalidProvider);
+  const base = (options.baseUrl ?? spec.baseUrl).replace(/\/+$/u, '');
+  const endpoint = providerEndpoint(base, options.provider);
   if (options.provider === 'openai' && base === providers.openai.baseUrl) {
     return { ...spec, endpoint, npm: '@ai-sdk/openai', path: '/responses' };
   }
@@ -43,9 +50,27 @@ async function readBody(req: IncomingMessage) {
   return Buffer.concat(parts);
 }
 
+interface ToolRequestParams {
+  name?: string;
+  arguments?: Record<string, unknown>;
+  protocolVersion?: string;
+}
+
+async function callHostTool(options: EmbeddedAgentOptions, cwd: string, params: ToolRequestParams | undefined, signal: AbortSignal) {
+  const tool = options.tools?.find(candidate => candidate.name === params?.name);
+  if (!tool) return { error: { code: -32602, message: 'Unknown host tool' } };
+  try {
+    const text = await tool.execute(params?.arguments ?? {}, { cwd, signal });
+    return { result: { content: [{ type: 'text', text }] } };
+  } catch (error) {
+    return { result: { isError: true, content: [{ type: 'text',
+      text: error instanceof Error ? error.message : 'Host tool failed' }] } };
+  }
+}
+
 async function toolReply(options: EmbeddedAgentOptions, cwd: string, input: Buffer, signal: AbortSignal) {
   const request = JSON.parse(input.toString()) as {
-    id?: string | number; method: string; params?: { name?: string; arguments?: Record<string, unknown>; protocolVersion?: string };
+    id?: string | number; method: string; params?: ToolRequestParams;
   };
   if (request.id === undefined) return undefined;
   const result = { jsonrpc: '2.0', id: request.id };
@@ -57,17 +82,7 @@ async function toolReply(options: EmbeddedAgentOptions, cwd: string, input: Buff
       return { ...result, result: { tools: (options.tools ?? []).map(({ name, description, parameters }) => (
         { name, description, inputSchema: parameters }
       )) } };
-    case 'tools/call': {
-      const tool = options.tools?.find(candidate => candidate.name === request.params?.name);
-      if (!tool) return { ...result, error: { code: -32602, message: 'Unknown host tool' } };
-      try {
-        const text = await tool.execute(request.params?.arguments ?? {}, { cwd, signal });
-        return { ...result, result: { content: [{ type: 'text', text }] } };
-      } catch (error) {
-        return { ...result, result: { isError: true, content: [{ type: 'text',
-          text: error instanceof Error ? error.message : 'Host tool failed' }] } };
-      }
-    }
+    case 'tools/call': return { ...result, ...await callHostTool(options, cwd, request.params, signal) };
     case 'ping': return { ...result, result: {} };
     default: return { ...result, error: { code: -32601, message: 'Method not found' } };
   }
@@ -99,8 +114,19 @@ function outboundHeaders(req: IncomingMessage, header: string, key: string) {
   return headers;
 }
 
-export async function startRelay(options: EmbeddedAgentOptions, cwd: string, spec: ReturnType<typeof relayProvider>) {
+type RelayProvider = ReturnType<typeof relayProvider>;
+
+function relayTarget(spec: RelayProvider, incoming: URL, path: string) {
+  if (typeof spec.path === 'string' ? path !== spec.path : !spec.path.test(path)) return undefined;
+  const target = new URL(spec.endpoint);
+  target.pathname = target.pathname.replace(/\/$/u, '') + path;
+  target.search = incoming.search || target.search;
+  return target;
+}
+
+export async function startRelay(options: EmbeddedAgentOptions, cwd: string, spec: RelayProvider, fetchProvider = globalThis.fetch) {
   const placeholder = randomUUID();
+  const relayAuthorization = spec.header === 'authorization' ? `Bearer ${placeholder}` : placeholder;
   const prefix = '/' + randomUUID();
   const hostToolsPath = prefix + '/tools';
   const server = createServer((req, res) => {
@@ -120,19 +146,13 @@ export async function startRelay(options: EmbeddedAgentOptions, cwd: string, spe
       res.writeHead(202).end();
       return;
     }
-    const callerKey = req.headers[spec.header];
-    if (!incoming.pathname.startsWith(prefix + '/') || callerKey !== (spec.header === 'authorization' ? `Bearer ${placeholder}` : placeholder)) {
+    if (!incoming.pathname.startsWith(prefix + '/') || req.headers[spec.header] !== relayAuthorization) {
       return sendJson(res, 401, { error: 'Unknown relay request' });
     }
-    const path = incoming.pathname.slice(prefix.length);
-    if (typeof spec.path === 'string' ? path !== spec.path : !spec.path.test(path)) {
-      return sendJson(res, 404, { error: 'Unknown model endpoint' });
-    }
-    const target = new URL(spec.endpoint);
-    target.pathname = target.pathname.replace(/\/$/u, '') + path;
-    target.search = incoming.search || target.search;
+    const target = relayTarget(spec, incoming, incoming.pathname.slice(prefix.length));
+    if (!target) return sendJson(res, 404, { error: 'Unknown model endpoint' });
     const body = await readBody(req);
-    const response = await fetch(target, {
+    const response = await fetchProvider(target, {
       method: 'POST', body, headers: outboundHeaders(req, spec.header, options.apiKey), signal, redirect: 'error',
     });
     await streamResponse(res, safeResponse(response, options.apiKey), signal);

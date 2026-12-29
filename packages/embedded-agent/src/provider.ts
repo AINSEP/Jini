@@ -24,7 +24,7 @@ const apis = {
 
 const placeholder = 'embedded-provider-credential';
 
-function providerFetch(endpoint: URL, header: string, key: string): typeof fetch {
+function providerFetch(endpoint: URL, header: string, key: string, send: typeof fetch = globalThis.fetch): typeof fetch {
   return async (input, init) => {
     const request = new Request(input, init);
     const target = new URL(request.url);
@@ -35,9 +35,17 @@ function providerFetch(endpoint: URL, header: string, key: string): typeof fetch
     catch { throw new Error('The API key is not a valid HTTP credential.'); }
     // The real credential is added after Pi and its extensions have prepared the HTTP request.
     // The response is scrubbed before provider SDK diagnostics or Pi callbacks can inspect it.
-    const response = await fetch(request, { headers, redirect: 'error' });
+    const response = await send(request, { headers, redirect: 'error' });
     return safeResponse(response, key);
   };
+}
+
+function providerEndpoint(baseUrl: string): URL {
+  const endpoint = URL.parse(baseUrl);
+  if (!endpoint || !['https:', 'http:'].includes(endpoint.protocol) || endpoint.username || endpoint.password) {
+    throw new Error('The provider requires an HTTP or HTTPS base URL.');
+  }
+  return endpoint;
 }
 
 export function selectProvider(options: EmbeddedAgentOptions) {
@@ -45,36 +53,45 @@ export function selectProvider(options: EmbeddedAgentOptions) {
   if (!spec || !options.model.trim() || !options.apiKey.trim()) {
     throw new Error('A supported provider, model, and API key are required.');
   }
-  const baseUrl = (options.baseUrl ?? spec.baseUrl).replace(/\/+$/u, '');
-  const endpoint = URL.parse(baseUrl);
-  if (!endpoint || !['https:', 'http:'].includes(endpoint.protocol) || endpoint.username || endpoint.password) {
-    throw new Error('The provider requires an HTTP or HTTPS base URL.');
-  }
+  const baseUrl = (options.baseUrl ?? spec.baseUrl).replace(/(?<!\/)\/+$/u, '');
+  const endpoint = providerEndpoint(baseUrl);
   const api = options.provider === 'openai' && baseUrl !== spec.baseUrl ? 'openai-completions' : spec.api;
   return { api, baseUrl, fetch: providerFetch(endpoint, spec.header, options.apiKey) };
 }
 
-export async function createProviderRuntime(options: EmbeddedAgentOptions, selected: ReturnType<typeof selectProvider>) {
-  const runtime = await ModelRuntime.create({ credentials: new InMemoryCredentialStore(), modelsPath: null, refreshOnCreate: false });
+type SelectedProvider = ReturnType<typeof selectProvider>;
+
+function selectedModel(runtime: ModelRuntime, options: EmbeddedAgentOptions, selected: SelectedProvider): Model<SelectedProvider['api']> {
   const provider = options.provider === 'openai-compatible' ? 'openai' : options.provider;
-  const known = runtime.getModel(provider, options.model);
-  const model: Model<typeof selected.api> = {
-    id: options.model, name: known?.name ?? options.model, provider, api: selected.api, baseUrl: selected.baseUrl,
-    input: known?.input ?? ['text'], cost: known?.cost ?? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-    reasoning: known?.api === selected.api && known.reasoning,
-    contextWindow: known?.contextWindow ?? 128_000, maxTokens: known?.maxTokens ?? 16_384,
+  const metadata = runtime.getModel(provider, options.model) ?? {
+    name: options.model, input: ['text' as const], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+    reasoning: false, api: selected.api, contextWindow: 128_000, maxTokens: 16_384,
   };
-  await runtime.setRuntimeApiKey(provider, placeholder);
+  const { name, input, cost, contextWindow, maxTokens } = metadata;
+  return {
+    id: options.model, name, provider, api: selected.api, baseUrl: selected.baseUrl,
+    input, cost, contextWindow, maxTokens, reasoning: metadata.api === selected.api && metadata.reasoning,
+  };
+}
+
+function sessionStream(model: Model<SelectedProvider['api']>, selected: SelectedProvider, apiKey: string): ModelRuntime['streamSimple'] {
   const api = apis[selected.api]();
   // Some Pi providers are hard-wired to a particular API. Select the protocol explicitly
   // and keep the session's extensions from replacing the configured model or provider URL.
-  runtime.streamSimple = (_model, context, request) => lazyStream(model, async () => {
+  return (_model, context, request) => lazyStream(model, async () => {
     const { transformHeaders, ...rest } = request ?? {};
     const headers = await transformHeaders?.(rest.headers ?? {}) ?? rest.headers;
     const stream = api.streamSimple(model, normalizeContext(context), {
       ...rest, ...(headers ? { headers } : {}), fetch: selected.fetch, apiKey: placeholder, transport: 'sse',
     });
-    return scrubProviderEvents(stream, options.apiKey);
+    return scrubProviderEvents(stream, apiKey);
   }, undefined, request?.signal);
+}
+
+export async function createProviderRuntime(options: EmbeddedAgentOptions, selected: SelectedProvider) {
+  const runtime = await ModelRuntime.create({ credentials: new InMemoryCredentialStore(), modelsPath: null, refreshOnCreate: false });
+  const model = selectedModel(runtime, options, selected);
+  await runtime.setRuntimeApiKey(model.provider, placeholder);
+  runtime.streamSimple = sessionStream(model, selected, options.apiKey);
   return { runtime, model };
 }

@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
 import { resolve } from 'node:path';
-import type { EventPermissionAsked, OpencodeClient } from '@opencode-ai/sdk/v2';
-import { classifyDeleteShell, NativeDeleteTurn } from '@jini-ai/agent-runtime';
-import type { EmbeddedAgentOptions, EmbeddedResult, EmbeddedTurn } from '../contracts.js';
-import { scrubValue } from '../stream-redaction.js';
-import { unattendedDelete } from '../shell-policy.js';
+import type { Event, EventPermissionAsked, OpencodeClient } from '@opencode-ai/sdk/v2';
+import { classifyDeleteShell, NativeDeleteTurn } from '@jini-ai/agent-runtime/embedded-hooks';
+import type { EmbeddedAgentOptions, EmbeddedResult, EmbeddedTurn } from '../../contracts.js';
+import { scrubValue } from '../../stream-redaction.js';
+import { unattendedDelete } from '../../shell-policy.js';
 import { opencodeProviderId } from './config.js';
 import { openCodeEvents } from './events.js';
 
@@ -50,34 +50,47 @@ interface OpenCodeTurn {
   turn: EmbeddedTurn;
 }
 
+function rememberWorkdir(event: Event, workdirs: Map<string, string>) {
+  if (event.type !== 'message.part.updated' || event.properties.part.type !== 'tool') return;
+  const { state, callID } = event.properties.part;
+  if ('workdir' in state.input && typeof state.input.workdir === 'string') workdirs.set(callID, state.input.workdir);
+}
+
 async function consume({ client, cwd, options, turn }: OpenCodeTurn, sessionID: string, signal: AbortSignal) {
   const events = openCodeEvents(turn, options.apiKey);
   const deleteTurn = new NativeDeleteTurn(options.deleteApproval ?? unattendedDelete, turn.runId ?? randomUUID(), cwd);
-  try {
-    const { stream } = await client.event.subscribe({}, { signal, throwOnError: true });
-    const workdirs = new Map<string, string>();
-    const model = { providerID: opencodeProviderId, modelID: options.model };
-    for await (const event of stream) {
-      if (event.type === 'message.part.updated' && event.properties.part.type === 'tool') {
-        const { state, callID } = event.properties.part;
-        if ('workdir' in state.input && typeof state.input.workdir === 'string') workdirs.set(callID, state.input.workdir);
-      }
-      if (event.type === 'server.connected') {
+  const workdirs = new Map<string, string>();
+  const model = { providerID: opencodeProviderId, modelID: options.model };
+  async function handle(event: Event) {
+    switch (event.type) {
+      case 'server.connected':
         events.send({ type: 'status', label: 'model', model: `${options.provider}/${options.model}` });
         await client.session.promptAsync({
           sessionID, model, agent: 'build', parts: [{ type: 'text', text: replayPrompt(turn, options.apiKey) }],
         }, { signal, throwOnError: true });
-      } else if (event.type === 'permission.asked') {
+        break;
+      case 'permission.asked': {
         const reason = await decide(event.properties, cwd, deleteTurn, signal, workdirs);
         await client.permission.reply({ requestID: event.properties.id, reply: reason ? 'reject' : 'once',
           ...(reason ? { message: scrubValue(reason, options.apiKey) } : {}) }, { signal, throwOnError: true });
-      } else if (event.type === 'question.asked') {
-        await client.question.reject({ requestID: event.properties.id }, { signal, throwOnError: true });
-      } else if (event.type === 'session.idle' && event.properties.sessionID === sessionID) {
-        return { reason: events.failed() ? 'error' as const : 'done' as const };
-      } else {
-        events.map(event, sessionID);
+        break;
       }
+      case 'question.asked':
+        await client.question.reply({ requestID: event.properties.id, answers: event.properties.questions.map(() => []) },
+          { signal, throwOnError: true });
+        break;
+      default:
+        events.map(event, sessionID);
+    }
+  }
+  try {
+    const { stream } = await client.event.subscribe({}, { signal, throwOnError: true });
+    for await (const event of stream) {
+      rememberWorkdir(event, workdirs);
+      if (event.type === 'session.idle' && event.properties.sessionID === sessionID) {
+        return { reason: events.failed() ? 'error' as const : 'done' as const };
+      }
+      await handle(event);
     }
     if (signal.aborted) return { reason: 'cancelled' as const };
     throw new Error('OpenCode closed the event stream.');

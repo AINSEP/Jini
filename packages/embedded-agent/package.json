@@ -12,7 +12,15 @@
   "jini": {
     "domain": "agent",
     "kind": "runtime",
-    "runtime": "node"
+    "runtime": "node",
+    "optionalPeerEntries": {
+      "@earendil-works/pi-ai": ["./pi"],
+      "@earendil-works/pi-coding-agent": ["./pi"]
+    },
+    "optionalPeers": {
+      "@earendil-works/pi-ai": "opt-in: Pi embedded engine — Install @earendil-works/pi-ai to use Pi.",
+      "@earendil-works/pi-coding-agent": "opt-in: Pi embedded engine — Install @earendil-works/pi-coding-agent to use Pi."
+    }
   },
   "engines": {
     "node": ">=22.19.0"
@@ -48,6 +56,7 @@
   "dependencies": {
     "@jini-ai/agent-runtime": "workspace:^",
     "@jini-ai/core": "workspace:^",
+    "@jini-ai/platform": "workspace:^",
     "@opencode-ai/sdk": "1.19.6",
     "opencode-ai": "1.19.6",
     "jsonc-parser": "^3.3.1"

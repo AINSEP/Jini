@@ -1,6 +1,6 @@
 import type { Event, Part } from '@opencode-ai/sdk/v2';
-import type { EmbeddedAgentEvent, EmbeddedTurn } from '../contracts.js';
-import { scrubValue } from '../stream-redaction.js';
+import type { EmbeddedAgentEvent, EmbeddedTurn } from '../../contracts.js';
+import { scrubValue } from '../../stream-redaction.js';
 
 export function openCodeEvents(turn: EmbeddedTurn, key: string) {
   const partTypes = new Map<string, Part['type']>();
@@ -13,25 +13,35 @@ export function openCodeEvents(turn: EmbeddedTurn, key: string) {
   function send(payload: EmbeddedAgentEvent['payload']) {
     turn.onEvent?.({ event: 'agent', payload: scrubValue(payload, key) });
   }
-  function partUpdate(part: Part) {
-    partTypes.set(part.id, part.type);
-    if (part.type === 'tool' && part.state.status !== 'pending') {
-      if (!calls.has(part.callID)) {
-        calls.add(part.callID);
-        send({ type: 'tool_use', id: part.callID, name: part.tool, input: part.state.input });
-      }
-      if ((part.state.status === 'completed' || part.state.status === 'error') && !results.has(part.callID)) {
-        results.add(part.callID);
-        send({ type: 'tool_result', toolUseId: part.callID, isError: part.state.status === 'error',
-          content: part.state.status === 'error' ? part.state.error : part.state.output });
-      }
+  function toolUpdate(part: Extract<Part, { type: 'tool' }>) {
+    const { callID, state } = part;
+    if (state.status === 'pending') return;
+    if (!calls.has(callID)) {
+      calls.add(callID);
+      send({ type: 'tool_use', id: callID, name: part.tool, input: state.input });
     }
+    if (state.status !== 'completed' && state.status !== 'error') return;
+    if (results.has(callID)) return;
+    results.add(callID);
+    send({ type: 'tool_result', toolUseId: callID, isError: state.status === 'error',
+      content: state.status === 'error' ? state.error : state.output });
+  }
+  function partUpdate(part: Part, sessionID: string) {
+    if (part.sessionID !== sessionID && part.type !== 'tool' && part.type !== 'step-finish') return;
+    partTypes.set(part.id, part.type);
+    if (part.type === 'tool') toolUpdate(part);
     if (part.type === 'step-finish' && !completedSteps.has(part.id)) {
       completedSteps.add(part.id);
       const { input, output, total, cache } = part.tokens;
       send({ type: 'usage', usage: { input_tokens: input, output_tokens: output, total_tokens: total,
         cached_read_tokens: cache.read, cached_write_tokens: cache.write }, costUsd: part.cost, durationMs: Date.now() - startedAt });
     }
+  }
+  function sessionError({ sessionID, error }: Extract<Event, { type: 'session.error' }>['properties'], activeSession: string) {
+    if (sessionID && sessionID !== activeSession) return;
+    failed = true;
+    const details = error?.data;
+    send({ type: 'error', message: details && 'message' in details ? details.message : 'OpenCode session failed.' });
   }
   function delta(partId: string, text: string) {
     if (partTypes.get(partId) === 'reasoning') {
@@ -50,8 +60,7 @@ export function openCodeEvents(turn: EmbeddedTurn, key: string) {
     map(event: Event, sessionID: string) {
       switch (event.type) {
         case 'message.part.updated':
-          if (event.properties.part.sessionID === sessionID || event.properties.part.type === 'tool' ||
-              event.properties.part.type === 'step-finish') partUpdate(event.properties.part);
+          partUpdate(event.properties.part, sessionID);
           break;
         case 'message.part.delta':
           if (event.properties.sessionID === sessionID && event.properties.field === 'text') {
@@ -59,12 +68,7 @@ export function openCodeEvents(turn: EmbeddedTurn, key: string) {
           }
           break;
         case 'session.error':
-          if (!event.properties.sessionID || event.properties.sessionID === sessionID) {
-            failed = true;
-            const error = event.properties.error;
-            const details = error?.data;
-            send({ type: 'error', message: details && 'message' in details ? details.message : 'OpenCode session failed.' });
-          }
+          sessionError(event.properties, sessionID);
           break;
       }
     },

@@ -1,24 +1,25 @@
 import { rm } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import { readProcessEnvironment } from '@jini-ai/platform/process';
 import type { EmbeddedAgent, EmbeddedAgentOptions, EmbeddedResult, EmbeddedTurn } from './contracts.js';
-import { prepareOpenCodeConfig } from './opencode/config.js';
-import { createOpenCodeHome, startOpenCode } from './opencode/process.js';
-import { relayProvider, startRelay } from './opencode/relay.js';
-import { runOpenCodeTurn } from './opencode/turn.js';
+import { prepareOpenCodeConfig } from './adapters/opencode/config.js';
+import { createOpenCodeHome, startOpenCode } from './adapters/opencode/process.js';
+import { relayProvider, startRelay } from './adapters/opencode/relay.js';
+import { runOpenCodeTurn } from './adapters/opencode/turn.js';
 import { scrubValue } from './stream-redaction.js';
 
 export type * from './contracts.js';
 
-async function startEngine(options: EmbeddedAgentOptions, cwd: string, provider: ReturnType<typeof relayProvider>) {
+async function startEngine(options: EmbeddedAgentOptions, cwd: string, provider: ReturnType<typeof relayProvider>, env = readProcessEnvironment()) {
   const home = await createOpenCodeHome();
   const relay = await startRelay(options, cwd, provider).catch(async error => {
     await rm(home, { recursive: true, force: true });
     throw error;
   });
   try {
-    const config = await prepareOpenCodeConfig(options, relay.config, home, cwd);
+    const config = await prepareOpenCodeConfig(options, relay.config, home, cwd, env);
     const child = await startOpenCode({
-      config, cwd, home, apiKey: options.apiKey,
+      config, cwd, home, env, apiKey: options.apiKey,
       ...(options.openCodeBinaryPath ? { binary: options.openCodeBinaryPath } : {}),
     });
     return {

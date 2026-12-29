@@ -23,9 +23,16 @@ try {
 }
 ```
 
-The host can set `engine: 'pi'` or import `./pi` to opt into Pi. Install the optional peers
-`@earendil-works/pi-coding-agent@1.12.0` and `@earendil-works/pi-ai@1.12.0` for that engine.
-Use `./opencode` to select OpenCode directly.
+For the Pi engine, install `@earendil-works/pi-coding-agent@1.12.0` and
+`@earendil-works/pi-ai@1.12.0` and load `./pi`. The root entry and `./opencode` select OpenCode.
+A host with a persisted engine setting can resolve the implementation once:
+
+```ts
+const engine = hostSettings.engine ?? 'opencode';
+const { createEmbeddedAgent } = engine === 'pi'
+  ? await import('@jini-ai/embedded-agent/pi')
+  : await import('@jini-ai/embedded-agent/opencode');
+```
 
 `provider` accepts `openai`, `anthropic`, `google`, `openrouter`, and
 `openai-compatible`. To use a compatible server, supply its API root as `baseUrl`,

@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { createOpencodeClient } from '@opencode-ai/sdk/v2';
-import { scrubValue } from '../stream-redaction.js';
+import { scrubValue } from '../../stream-redaction.js';
 
 export async function createOpenCodeHome() {
   const home = await mkdtemp(join(tmpdir(), 'jini-opencode-'));
@@ -92,6 +92,7 @@ export interface OpenCodeProcessOptions {
   binary?: string;
   cwd: string;
   home: string;
+  env: NodeJS.ProcessEnv;
   apiKey: string;
   config: Record<string, unknown>;
 }
@@ -99,7 +100,7 @@ export interface OpenCodeProcessOptions {
 export async function startOpenCode(options: OpenCodeProcessOptions) {
   const binary = options.binary ?? bundledOpenCode();
   const secret = randomUUID();
-  const env = Object.fromEntries(Object.entries(process.env).filter(
+  const env = Object.fromEntries(Object.entries(options.env).filter(
     ([name, value]) => !name.startsWith('OPENCODE_') && !name.includes(options.apiKey) && !value?.includes(options.apiKey),
   ));
   const child = spawn(binary, ['serve', '--hostname', '127.0.0.1', '--port', '0'], {

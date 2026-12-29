@@ -3,8 +3,8 @@ import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parse } from 'jsonc-parser';
-import type { EmbeddedAgentOptions, EmbeddedMcpServer } from '../contracts.js';
-import { scrubValue } from '../stream-redaction.js';
+import type { EmbeddedAgentOptions, EmbeddedMcpServer } from '../../contracts.js';
+import { scrubValue } from '../../stream-redaction.js';
 
 export const opencodeProviderId = 'jini-embedded';
 
@@ -60,18 +60,18 @@ async function configLayer(root: string, files: string[]) {
 
 const standardFiles = (root: string) => [join(root, 'opencode.json'), join(root, 'opencode.jsonc')];
 
-async function userConfig(cwd: string) {
-  const directory = join(process.env.XDG_CONFIG_HOME ?? join(homedir(), '.config'), 'opencode');
+async function userConfig(cwd: string, env: NodeJS.ProcessEnv) {
+  const directory = join(env.XDG_CONFIG_HOME ?? join(homedir(), '.config'), 'opencode');
   const home = join(homedir(), '.opencode');
   const local = join(cwd, '.opencode');
-  const explicit = process.env.OPENCODE_CONFIG;
+  const explicit = env.OPENCODE_CONFIG;
   const layers = await Promise.all([
     configLayer(directory, [join(directory, 'config.json'), ...standardFiles(directory)]),
     configLayer(home, standardFiles(home)),
     configLayer(local, [...standardFiles(cwd), ...standardFiles(local)]),
     ...(explicit ? [configLayer(dirname(explicit), [explicit])] : []),
   ]);
-  const inline: unknown = process.env.OPENCODE_CONFIG_CONTENT && parse(process.env.OPENCODE_CONFIG_CONTENT);
+  const inline: unknown = env.OPENCODE_CONFIG_CONTENT && parse(env.OPENCODE_CONFIG_CONTENT);
   const merged = layers.reduce<Record<string, unknown>>((config, layer) => merge(config, layer), {});
   const plugin = layers.flatMap(layer => layer.plugin);
   if (isObject(inline) && Array.isArray(inline.plugin)) plugin.push(...inline.plugin.map(value => pluginSpec(value, cwd)));
@@ -96,8 +96,8 @@ export interface OpenCodeEndpoint {
   hostToolsUrl?: string;
 }
 
-export async function prepareOpenCodeConfig(options: EmbeddedAgentOptions, endpoint: OpenCodeEndpoint, home: string, cwd: string) {
-  const fromUser = options.loadUserConfig === false ? {} : await userConfig(cwd);
+export async function prepareOpenCodeConfig(options: EmbeddedAgentOptions, endpoint: OpenCodeEndpoint, home: string, cwd: string, env: NodeJS.ProcessEnv) {
+  const fromUser = options.loadUserConfig === false ? {} : await userConfig(cwd, env);
   const model = options.model;
   const actual = `${opencodeProviderId}/${model}`;
   const plug = join(home, 'embedded-config.mjs');

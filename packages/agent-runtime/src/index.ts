@@ -146,5 +146,3 @@ export type { DeleteTargetKind, ResolvedDeleteTarget, DeleteApprovalProposal, De
 export { prepareDeleteMessage, createMcpDeleteHook } from './delete-message.js';
 export type { DeleteBinding, DeleteCall, DeleteAction, DeleteExecutor, DeleteOutcome } from './delete-message.js';
 export { createNativeDeleteHook } from './native-delete-hook.js';
-export { classifyDeleteShell } from './native-delete-policy.js';
-export { NativeDeleteTurn } from './native-delete-turn.js';

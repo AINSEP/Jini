@@ -1494,6 +1494,9 @@ importers:
       '@jini-ai/core':
         specifier: workspace:^
         version: link:../core
+      '@jini-ai/platform':
+        specifier: workspace:^
+        version: link:../platform
       '@opencode-ai/sdk':
         specifier: 1.19.6
         version: 1.19.6

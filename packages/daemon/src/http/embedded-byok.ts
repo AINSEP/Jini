@@ -43,33 +43,51 @@ async function approvalPort(options: EmbeddedByokOptions, request: EmbeddedByokR
   return undefined;
 }
 
+type ByokReason = 'stop' | 'error' | 'cancelled';
+type ByokPrompt = NonNullable<EmbeddedTurn['history']>[number];
+
+function observeTurn(options: EmbeddedByokOptions, engine: EmbeddedEngine, request: EmbeddedByokRequest,
+  prompt: ByokPrompt | undefined) {
+  const { model, apiKey, protocol } = request.byok;
+  const masking = { policy: 'exact-only' as const, exactSecrets: [apiKey] };
+  const trace = options.traceSink && createAiTraceRecorder({
+    sink: options.traceSink, runId: request.runId, agentId: engine,
+  }, { provider: protocol, model: redactSecrets({ input: model }, masking), exactSecrets: [apiKey] });
+  trace?.start({ input: prompt?.content ? redactSecrets({ input: prompt.content }, masking) : null });
+  return {
+    report(event: string, payload: Record<string, unknown>) {
+      const safe = redactValue({ value: payload }, masking) as Record<string, unknown>;
+      if (event === 'agent') trace?.observe(safe);
+      request.send(event, safe);
+    },
+    finish(reason: ByokReason) {
+      trace?.finish({ outcome: reason === 'stop' ? 'succeeded' : reason === 'cancelled' ? 'cancelled' : 'failed' });
+    },
+  };
+}
+
+async function bindAgent(options: EmbeddedByokOptions, engine: EmbeddedEngine, request: EmbeddedByokRequest) {
+  const { model, apiKey, baseUrl, protocol } = request.byok;
+  const deleteApproval = await approvalPort(options, request);
+  return options.createAgent({
+    provider: protocol, model, apiKey, engine, cwd: request.cwd,
+    ...(baseUrl ? { baseUrl } : {}),
+    ...(options.loadUserConfig === undefined ? {} : { loadUserConfig: options.loadUserConfig }),
+    ...(deleteApproval ? { deleteApproval } : {}),
+  });
+}
+
 /** Compose into the host's existing Use API handler after auth, credential and workspace resolution. */
 export function createEmbeddedByokTurn(options: EmbeddedByokOptions) {
   const engine = options.engine ?? 'opencode';
   return async (request: EmbeddedByokRequest) => {
-    const { model, apiKey, baseUrl, protocol } = request.byok;
-    const masking = { policy: 'exact-only' as const, exactSecrets: [apiKey] };
-    const trace = options.traceSink && createAiTraceRecorder({
-      sink: options.traceSink, runId: request.runId, agentId: engine,
-    }, { provider: protocol, model: redactSecrets({ input: model }, masking), exactSecrets: [apiKey] });
     const prompt = request.messages.at(-1);
-    const report = (event: string, payload: Record<string, unknown>) => {
-      const safe = redactValue({ value: payload }, masking) as Record<string, unknown>;
-      if (event === 'agent') trace?.observe(safe);
-      request.send(event, safe);
-    };
-    trace?.start({ input: prompt?.content ? redactSecrets({ input: prompt.content }, masking) : null });
-    let reason: 'stop' | 'error' | 'cancelled' = 'error';
+    const { report, finish } = observeTurn(options, engine, request, prompt);
+    let reason: ByokReason = 'error';
     let agent: EmbeddedAgent | undefined;
     try {
       if (prompt?.role !== 'user' || !prompt.content.trim()) throw new Error('A user message is required.');
-      const deleteApproval = await approvalPort(options, request);
-      agent = options.createAgent({
-        provider: protocol, model, apiKey, engine, cwd: request.cwd,
-        ...(baseUrl ? { baseUrl } : {}),
-        ...(options.loadUserConfig === undefined ? {} : { loadUserConfig: options.loadUserConfig }),
-        ...(deleteApproval ? { deleteApproval } : {}),
-      });
+      agent = await bindAgent(options, engine, request);
       const result = await agent.run({
         prompt: prompt.content, history: request.messages.slice(0, -1), runId: request.runId,
         ...(request.signal ? { signal: request.signal } : {}),
@@ -81,7 +99,7 @@ export function createEmbeddedByokTurn(options: EmbeddedByokOptions) {
       report('agent', { type: 'error', message });
     } finally {
       await agent?.dispose?.();
-      trace?.finish({ outcome: reason === 'stop' ? 'succeeded' : reason === 'cancelled' ? 'cancelled' : 'failed' });
+      finish(reason);
     }
     report('end', { reason });
   };

@@ -2,7 +2,8 @@ import {
   createBashToolDefinition, createLocalBashOperations, createLocalPowerShellOperations,
   createPowerShellToolDefinition, type BashOperations, type SettingsManager, type ToolDefinition,
 } from '@earendil-works/pi-coding-agent';
-import { classifyDeleteShell, NativeDeleteTurn } from '@jini-ai/agent-runtime';
+import { readProcessEnvironment } from '@jini-ai/platform/process';
+import { classifyDeleteShell, NativeDeleteTurn } from '@jini-ai/agent-runtime/embedded-hooks';
 
 function guardedOperations(operations: BashOperations, deletes: NativeDeleteTurn, apiKey: string): BashOperations {
   return {
@@ -12,7 +13,7 @@ function guardedOperations(operations: BashOperations, deletes: NativeDeleteTurn
         if (reason) throw new Error(reason);
       }
       // Hosts may have obtained the credential from their own environment before calling us.
-      const env = Object.fromEntries(Object.entries(options.env ?? process.env).filter(
+      const env = Object.fromEntries(Object.entries(options.env ?? readProcessEnvironment()).filter(
         ([name, value]) => !name.includes(apiKey) && !value?.includes(apiKey),
       ));
       return operations.exec(command, cwd, { ...options, env });

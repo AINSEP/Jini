@@ -3,7 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createAgentSession, getAgentDir, SessionManager, type AgentSession, type ToolDefinition } from '@earendil-works/pi-coding-agent';
-import { mapPiRpcEvent, NativeDeleteTurn } from '@jini-ai/agent-runtime';
+import { mapPiRpcEvent, NativeDeleteTurn } from '@jini-ai/agent-runtime/embedded-hooks';
 import type { EmbeddedAgent, EmbeddedAgentEvent, EmbeddedAgentOptions, EmbeddedResult, EmbeddedTool, EmbeddedTurn } from './contracts.js';
 import { createProviderRuntime, selectProvider } from './provider.js';
 import { loadResources } from './resources.js';
@@ -77,32 +77,55 @@ function piTool(tool: EmbeddedTool): ToolDefinition {
   };
 }
 
-async function runPi(options: EmbeddedAgentOptions, selected: ReturnType<typeof selectProvider>, turn: EmbeddedTurn): Promise<EmbeddedResult> {
+function turnWorkspace(options: EmbeddedAgentOptions, turn: EmbeddedTurn) {
   const cwd = resolve(options.cwd ?? process.cwd());
   const deletes = new NativeDeleteTurn(options.deleteApproval ?? unattendedDelete, turn.runId ?? randomUUID(), cwd);
+  return { cwd, deletes };
+}
+
+async function openPiSession(options: EmbeddedAgentOptions, turn: EmbeddedTurn, workspace: ReturnType<typeof turnWorkspace>,
+  provider: Awaited<ReturnType<typeof createProviderRuntime>>, scratch: string) {
+  const { cwd, deletes } = workspace;
+  const { resources, settings } = await loadResources(options, cwd, getAgentDir(), scratch);
+  const manager = SessionManager.inMemory(cwd);
+  addHistory(manager, turn, provider.model);
+  return createAgentSession({
+    cwd, model: provider.model, modelRuntime: provider.runtime,
+    sessionManager: manager, resourceLoader: resources, settingsManager: settings,
+    customTools: [...(options.tools ?? []).map(piTool), ...shellTools(cwd, settings, deletes, options.apiKey)],
+  });
+}
+
+function turnResult(turn: EmbeddedTurn, failed: boolean): EmbeddedResult {
+  if (turn.signal?.aborted) return { reason: 'cancelled' };
+  return { reason: failed ? 'error' : 'done' };
+}
+
+function failedTurn(turn: EmbeddedTurn, events: ReturnType<typeof turnEvents>, error: unknown): EmbeddedResult {
+  const result = turnResult(turn, true);
+  if (result.reason === 'error') {
+    events.send({ event: 'agent', payload: { type: 'error', message: error instanceof Error ? error.message : 'Embedded Pi turn failed.' } });
+  }
+  return result;
+}
+
+async function runPi(options: EmbeddedAgentOptions, selected: ReturnType<typeof selectProvider>, turn: EmbeddedTurn): Promise<EmbeddedResult> {
+  const workspace = turnWorkspace(options, turn);
   const events = turnEvents(turn, options.apiKey);
   if (turn.signal?.aborted) return { reason: 'cancelled' };
   const scratch = await mkdtemp(join(tmpdir(), 'jini-embedded-'));
   let session: AgentSession | undefined;
   let disposeRuntime: (() => Promise<void>) | undefined;
   try {
-    const { runtime, model } = await createProviderRuntime(options, selected);
-    disposeRuntime = () => runtime.dispose();
-    const { resources, settings } = await loadResources(options, cwd, getAgentDir(), scratch);
-    const manager = SessionManager.inMemory(cwd);
-    addHistory(manager, turn, model);
-    ({ session } = await createAgentSession({
-      cwd, model, modelRuntime: runtime, sessionManager: manager, resourceLoader: resources, settingsManager: settings,
-      customTools: [...(options.tools ?? []).map(piTool), ...shellTools(cwd, settings, deletes, options.apiKey)],
-    }));
+    const provider = await createProviderRuntime(options, selected);
+    disposeRuntime = () => provider.runtime.dispose();
+    ({ session } = await openPiSession(options, turn, workspace, provider, scratch));
     await prompt(session, turn, events);
-    return { reason: turn.signal?.aborted ? 'cancelled' : events.failed() ? 'error' : 'done' };
+    return turnResult(turn, events.failed());
   } catch (error) {
-    if (turn.signal?.aborted) return { reason: 'cancelled' };
-    events.send({ event: 'agent', payload: { type: 'error', message: error instanceof Error ? error.message : 'Embedded Pi turn failed.' } });
-    return { reason: 'error' };
+    return failedTurn(turn, events, error);
   } finally {
-    deletes.end();
+    workspace.deletes.end();
     session?.dispose();
     await disposeRuntime?.();
     await rm(scratch, { recursive: true, force: true });
