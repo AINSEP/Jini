@@ -244,7 +244,8 @@ function destroysStoredItems(parts: readonly string[]): boolean {
 
 /** The card of a name that changes access, given what its other words already decided. */
 function accessDecision(base: Decision | undefined): Card {
-  // A revocation keeps the stronger warning and reports as `access`, with the delete switch's cover.
+  // A revocation keeps the stronger warning and belongs to the access switch.
+  // It reports as `access`, and the delete switch covers it when the access switch is off.
   if (base?.confirmation === "confirm-destructive") return { ...base, reason: "access", alsoDeletes: true };
   return { ...card("access"), alsoDeletes: base !== undefined && base.confirmation !== "none" && base.alsoDeletes === true };
 }
