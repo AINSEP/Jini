@@ -119,10 +119,11 @@ describe('publication', () => {
     let published = false;
     const scanFault = { ...fs,
       rename: (async (from: string, to: string) => { await fs.rename(from, to); if (path.basename(from) === 'root') published = true; }) as FilesystemPort['rename'],
-      readdir: (async (target: string, ...rest: [{ withFileTypes: true }]) => {
-        if (published && target.endsWith(`${path.sep}ws${path.sep}ws`)) throw Object.assign(new Error('EIO: scan fault'), { code: 'EIO' });
-        return fs.readdir(target, ...rest);
-      }) as unknown as FilesystemPort['readdir'] } as FilesystemPort;
+      // The prune scan names one plugin, so it looks at that plugin's folder and never lists the workspace.
+      lstat: (async (target: string) => {
+        if (published && target.endsWith(`${path.sep}ws${path.sep}ws${path.sep}edge-plugin`)) throw Object.assign(new Error('EIO: scan fault'), { code: 'EIO' });
+        return fs.lstat(target);
+      }) as FilesystemPort['lstat'] } as FilesystemPort;
     const { result } = await install({ filesystem: scanFault, onEvent: event => events.push(event) }, readerOf(basicEntries()));
     const installed = await result;
     expect((await fs.stat(installed.packageRoot)).isDirectory()).toBe(true);
