@@ -16,11 +16,16 @@ export const DEFAULT_APPROVAL_CARDS: ApprovalCardsSettings = Object.freeze(Objec
   APPROVAL_CARD_SWITCHES.map(({ key, defaultValue }) => [key, defaultValue]),
 ) as ApprovalCardsSettings);
 
-type Confirmation = "none" | "confirm" | "confirm-destructive";
+const DESTRUCTIVE = "confirm-destructive";
+type Confirmation = "none" | "confirm" | typeof DESTRUCTIVE;
 type Reason = ApprovalCardCategory | "unknown";
-type Decision =
-  | { readonly confirmation: "none"; readonly reason: null }
-  | { readonly confirmation: Exclude<Confirmation, "none">; readonly reason: Reason };
+type Card = {
+  readonly confirmation: Exclude<Confirmation, "none">;
+  readonly reason: Reason;
+  /** This call also deletes, so the delete switch covers it when `reason`'s switch is off. */
+  readonly alsoDeletes?: boolean;
+};
+type Decision = { readonly confirmation: "none"; readonly reason: null } | Card;
 
 type Effect = "read" | "write" | "destructive" | "spends-money" | "unknown";
 interface Call {
@@ -46,8 +51,8 @@ type Risk = Decision & {
 };
 
 const direct = { confirmation: "none", reason: null } as const;
-const removal = { confirmation: "confirm-destructive", reason: "deletion" } as const;
-const card = (reason: Reason): Decision => ({ confirmation: "confirm", reason });
+const removal = { confirmation: DESTRUCTIVE, reason: "deletion" } as const;
+const card = (reason: Reason): Card => ({ confirmation: "confirm", reason });
 
 const words = (list: string): ReadonlySet<string> => new Set(list.split(" "));
 const READ = words("get list read search describe find fetch lookup show view check count inspect preview estimate quote report");
@@ -72,6 +77,8 @@ const NON_FINANCIAL_TARGETS: Readonly<Record<string, ReadonlySet<string>>> = {
   transfer: words("asset assets file files ownership"),
 };
 const MONEY_TARGETS = words("money funds cash");
+/** Verbs that pay only when money follows them: `wire_component` and `send_message` cost nothing. */
+const MONEY_VERBS = words("send wire");
 const SEND = words("tweet retweet send deliver reply forward broadcast invite share submit");
 const OUTBOUND_VERBS_OR_OBJECTS = words("comment message email dm");
 const OUTBOUND_OBJECT_QUALIFIERS = words("address addresses field template templates preview body subject text id history status settings log");
@@ -85,6 +92,9 @@ const ACTION_KEYS = words("tool tool_name toolName tool_slug toolSlug action nam
  * delete or payment card: they are never a reason to ask about posting, access or other changes. */
 const FURTHER_ACTION_KEYS = words("tool_id toolId action_name actionName httpMethod http_method");
 const METHOD_KEYS = words("method httpMethod http_method");
+/** Fields through which a tool that is not an executor says what it is about to do
+ * (`table_operation {operation:'delete'}`). Free-text fields such as `name` or `title` are not here. */
+const ARGUMENT_ACTION_KEYS = words("operation operations action actions op command action_name actionName method httpMethod http_method");
 /** The longest argument string read as nested JSON. */
 const MAX_JSON_CHARS = 64 * 1024;
 /** As a `method`, these say how a request travels, not what it does. `DELETE` still counts. */
@@ -117,13 +127,13 @@ function nameParts(name: string): string[] {
     .filter(Boolean);
 }
 
-function sendsMoneyAt(parts: readonly string[], index: number): boolean {
-  return parts[index] === "send" && MONEY_TARGETS.has(parts[index + 1]!) && !NON_ACTION_NOUN_PREFIX.has(parts[index - 1]!);
+function movesMoneyAt(parts: readonly string[], index: number): boolean {
+  return MONEY_VERBS.has(parts[index]!) && MONEY_TARGETS.has(parts[index + 1]!) && !NON_ACTION_NOUN_PREFIX.has(parts[index - 1]!);
 }
 
 function spendsAt(parts: readonly string[], index: number): boolean {
-  // Sending money is a payment; sending a message only uses the delivery rule.
-  if (sendsMoneyAt(parts, index)) return true;
+  // Sending or wiring money is a payment; sending a message only uses the delivery rule.
+  if (movesMoneyAt(parts, index)) return true;
   // An order can also be the object of a lookup or edit.
   const preceding = parts[index - 1]!;
   // Browser summaries may use a determiner in "place an order".
@@ -138,7 +148,11 @@ function spendsAt(parts: readonly string[], index: number): boolean {
 
 function generatesMediaAt(parts: readonly string[], index: number): boolean {
   // Only media generation is a paid action by name; report generation is an ordinary call.
-  return parts[index] === "generate" && GENERATED_MEDIA.has(parts[index + 1]!) && !NON_ACTION_NOUN_PREFIX.has(parts[index - 1]!);
+  if (parts[index] !== "generate" || NON_ACTION_NOUN_PREFIX.has(parts[index - 1]!)) return false;
+  const noun = parts[index + 1]!;
+  // "media" also qualifies free things (`generate_media_sitemap`), so only a generation may follow it.
+  // It is deliberately absent from GENERATED_MEDIA: `create_media` usually files a library entry.
+  return GENERATED_MEDIA.has(noun) || (noun === "media" && isGenerationTail(noun, parts.slice(index + 2)));
 }
 
 function reports(part: string): boolean {
@@ -201,10 +215,13 @@ function hasAction(parts: readonly string[], action: (parts: readonly string[], 
 
 function legacyNameDecision(parts: readonly string[], args: unknown, destructive: boolean): Decision | undefined {
   const name = parts.join("_");
+  // These report as `access`, and keep the delete switch's cover when they also delete.
+  const access = (): Card => ({ ...card("access"),
+    alsoDeletes: storageDecision(name, parts, args, destructive)?.confirmation === DESTRUCTIVE });
   // Protected instruction changes keep precedence over read-looking names.
-  if (SYSTEM_PROMPT_ACTION.test(name)) return card("access");
+  if (SYSTEM_PROMPT_ACTION.test(name)) return access();
   if (READ_ACTION.test(name.replace(ASSISTANT_PREFIX, "")) && !destructive && !parts.some(part => CONJUNCTION.has(part))) return direct;
-  if (ASSISTANT_ACCESS_ACTION.test(name)) return card("access");
+  if (ASSISTANT_ACCESS_ACTION.test(name)) return access();
   return storageDecision(name, parts, args, destructive);
 }
 
@@ -226,18 +243,20 @@ function destroysStoredItems(parts: readonly string[]): boolean {
     || (part === "unlink" && ["file", "files"].includes(parts[index + 1]!)));
 }
 
+/** The card of a name that changes access, given what its other words already decided. */
+function accessDecision(base: Decision | undefined): Card {
+  // A revocation keeps the stronger warning and belongs to the access switch.
+  // It reports as `access`, and the delete switch covers it when the access switch is off.
+  if (base?.confirmation === DESTRUCTIVE) return { ...base, reason: "access", alsoDeletes: true };
+  return { ...card("access"), alsoDeletes: base !== undefined && base.confirmation !== "none" && base.alsoDeletes === true };
+}
+
 function nameDecisions(parts: readonly string[], args: unknown, destructive: boolean, freeMediaGeneration: boolean | undefined): Decision[] {
   const base = legacyNameDecision(parts, args, destructive);
   const decisions: Decision[] = [];
   if (hasAction(parts, spendsAt) || (!freeMediaGeneration && hasAction(parts, paidMediaAt))) decisions.push(card("spending"));
-  if (hasAction(parts, accessAt)) {
-    // A revocation keeps the stronger warning and belongs to the access switch.
-    decisions.push(base?.confirmation === "confirm-destructive"
-      ? { ...base, reason: "access" }
-      : card("access"));
-  } else if (base && base.confirmation !== "none") {
-    decisions.push(base);
-  }
+  const action = hasAction(parts, accessAt) ? accessDecision(base) : base;
+  if (action && action.confirmation !== "none") decisions.push(action);
   if (sendsToOthers(parts, args)) decisions.push(card("outbound"));
   return decisions;
 }
@@ -264,7 +283,7 @@ function outwardAt(parts: readonly string[], index: number): boolean {
   if (OUTBOUND_VERBS_OR_OBJECTS.has(part)) {
     return !ORDINARY_WRITE.has(preceding) && !OUTBOUND_OBJECT_QUALIFIERS.has(parts[index + 1]!);
   }
-  return (SEND.has(part) && !sendsMoneyAt(parts, index)) || postsAt(parts, index);
+  return (SEND.has(part) && !movesMoneyAt(parts, index)) || postsAt(parts, index);
 }
 
 function isOutboundItemLookup(parts: readonly string[], args: unknown): boolean {
@@ -323,6 +342,43 @@ function inspectArguments(args: unknown, executor: boolean): { named: NamedActio
   return { named, unreadable };
 }
 
+/** Whether the string under `key` says what a non-executor's call does. */
+function namesArgumentAction(key: string, value: string): boolean {
+  if (!ARGUMENT_ACTION_KEYS.has(key) || !ACTION_VALUE.test(value)) return false;
+  // As a `method`, only DELETE says what the call does.
+  return !METHOD_KEYS.has(key) || /^delete$/i.test(value);
+}
+
+/** Action-like argument values of a call, batches included.
+ * @complexity O(n) in the argument tree's size, depth-capped. */
+function argumentActions(args: unknown): string[] {
+  const found: string[] = [];
+  const walk = (value: unknown, key: string, depth: number): void => {
+    if (typeof value === "string") {
+      if (namesArgumentAction(key, value)) found.push(value);
+      return;
+    }
+    if (value !== null && typeof value === "object" && depth <= MAX_DEPTH) {
+      // A list's entries keep the list's key: `{ actions: ["delete"] }`.
+      for (const [childKey, child] of Object.entries(value)) walk(child, Array.isArray(value) ? key : childKey, depth + 1);
+    }
+  };
+  walk(args, "", 0);
+  return found;
+}
+
+/** The delete and payment cards a non-executor's arguments name. Never any other kind of card, and
+ * none for a read, where `action: "delete"` is a search filter. */
+function argumentDecisions(call: Call, parts: readonly string[]): Decision[] {
+  if (call.annotations?.readOnlyHint === true || isReadCall(call, parts)) return [];
+  return argumentActions(call.args).flatMap(action =>
+    nameDecisions(nameParts(action), {}, false, call.freeMediaGeneration).flatMap(decision => {
+      if (decision.reason === "spending") return [decision];
+      // A delete of a role or permission is reported as `access` by name; here it is just a delete.
+      return decision.confirmation === DESTRUCTIVE ? [removal] : [];
+    }));
+}
+
 function effectDecision(effect: Effect | undefined): Decision | undefined {
   if (effect === "destructive") return removal;
   if (effect === "spends-money") return card("spending");
@@ -332,7 +388,7 @@ function effectDecision(effect: Effect | undefined): Decision | undefined {
 }
 
 function strongestDecision(required: Decision, candidate: Decision): Decision {
-  if (candidate.confirmation === "confirm-destructive" || required.confirmation === "none") return candidate;
+  if (candidate.confirmation === DESTRUCTIVE || required.confirmation === "none") return candidate;
   // Report a specific action when a generic fallback also calls for the same card.
   if (required.reason === "unknown" && candidate.reason !== null) return candidate;
   return required;
@@ -379,14 +435,19 @@ function fallbackDecision(call: Call, parts: readonly string[]): Decision {
   return unknownDecision(call);
 }
 
+function isOn(category: ApprovalCardCategory, settings: ApprovalCardsSettings): boolean {
+  return settings[category] ?? DEFAULT_APPROVAL_CARDS[category];
+}
+
 function activeDecision(decisions: readonly Decision[], settings: ApprovalCardsSettings): Decision {
   let answer: Decision = direct;
   for (const decision of decisions) {
-    // Unknown effects are outside the opt-in categories and always need a card.
     if (decision.reason === null) continue;
-    if (decision.reason === "unknown" || (settings[decision.reason] ?? DEFAULT_APPROVAL_CARDS[decision.reason])) {
-      answer = strongestDecision(answer, decision);
-    }
+    const { confirmation, reason, alsoDeletes } = decision;
+    // Unknown effects are outside the opt-in categories and always need a card.
+    const enabled = reason === "unknown" || isOn(reason, settings);
+    if (enabled) answer = strongestDecision(answer, { confirmation, reason });
+    if (!enabled && alsoDeletes && isOn("deletion", settings)) answer = strongestDecision(answer, removal);
   }
   return answer;
 }
@@ -429,7 +490,10 @@ export function classifyToolCallApproval(call: Call): Risk {
   const nested = nestedActionDecisions(named, call);
   const decisions = callDecisions(call, parts, nested);
   // Only calls without a more specific category use the ordinary-action switches.
-  if (decisions.length === 0) decisions.push(fallbackDecision(call, parts));
+  const fallback = decisions.length === 0 ? fallbackDecision(call, parts) : undefined;
+  // Added after that choice, so a switched-off delete card does not also drop an opt-in card.
+  if (!executor) decisions.push(...argumentDecisions(call, parts));
+  if (fallback) decisions.push(fallback);
   // Deep input retains a card only for legacy blanket gates or personal executors.
   if (unreadable && priorDepthApproval(call, executor)) decisions.push(card("unknown"));
   const settings = call.settings ?? DEFAULT_APPROVAL_CARDS;
@@ -456,7 +520,9 @@ function sqlStatements(args: unknown): string[] {
     const value = pending.pop();
     if (typeof value === "string") {
       statements.push(value);
-    } else if (value !== null && typeof value === "object" && !visited.has(value)) {
+      continue;
+    }
+    if (value !== null && typeof value === "object" && !visited.has(value)) {
       // Existing deletion checks inspect every SQL value, including deeply nested batches.
       visited.add(value);
       for (const child of nestedValues(value)) pending.push(child);

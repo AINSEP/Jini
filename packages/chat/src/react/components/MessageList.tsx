@@ -170,7 +170,7 @@ type MessageListHooks = typeof defaultMessageListHooks;
  * 2026-10-08). Callers must pass stable props — `ChatPane` memoizes `pendingPrompts` and
  * `projectFileNames` for exactly this.
  */
-export const MessageList = memo(function MessageList({
+export const MessageList: import('react').NamedExoticComponent<MessageListProps & { hooks?: MessageListHooks | undefined }> = memo(function MessageList({
   messages: sourceMessages,
   conversationId,
   isStreaming = false,

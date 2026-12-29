@@ -14,7 +14,7 @@ type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
 
 describe("agent-plugins wire DTOs", () => {
   it("keeps Core's restated lifecycle projection identical to the serializer's return type", () => {
-    // Core cannot import CMS, so it restates this shape; a drift on either side fails `tsc` here.
+    // Core cannot import CMS, so it restates this shape; a drift on either side fails `tsrs` here.
     const parity: [Same<AgentPluginLifecycleFields<AgentPluginRowCandidate>, AdminAgentPluginLifecycleDto>] = [true];
     expect(parity).toEqual([true]);
   });

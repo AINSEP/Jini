@@ -1,3 +1,9 @@
+## 0.7.64
+
+- Keep the browser origin and current route pattern on recorded window errors. Recognize retained window errors whose recorder only saved the operation. Join tool failure reports to their AI trace receipts, retain the tool name, and omit recorder-generated stacks. List different recorded error messages in distinct groups.
+
+- Show recorded AI model turns and named tool steps in trace details. Compare total prompt input across agent runtimes using a cache-inclusive count. Expose recorded application versions for release comparison through the observability reader and HTTP API. Read stored machine load beside page views, persist run sampler processor readings, and sample the host’s live agent inventory when supplied.
+
 ## 0.7.62
 
 - `openAppFailureRecord` now keeps failure records for 30 days (was 60), still up to 250 MiB.

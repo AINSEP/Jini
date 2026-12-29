@@ -70,7 +70,7 @@ export const sonarParser = {
 
 export const sonarTypeScriptConfig = {
   files: sonarSourceFiles.map(pattern => pattern.replace('js,jsx,mjs,cjs,', '')),
-  rules: { 'sonarjs/no-reference-error': 'off' }, // tsc owns TypeScript names and globals.
+  rules: { 'sonarjs/no-reference-error': 'off' }, // tsrs owns TypeScript names and globals.
 };
 
 // These Node scripts also run callbacks in Playwright's page context. Declare only

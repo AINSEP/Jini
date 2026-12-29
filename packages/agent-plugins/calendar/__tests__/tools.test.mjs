@@ -29,13 +29,24 @@ function bind(context = workspace()) {
       .invoke({ input });
 }
 
-test('the real parser, schema validator and executable loader accept all nine declarations', async (t) => {
+test('the real parser, schema validator and executable loader accept all declared calendar tools', async (t) => {
   const parsed = parseAgentPluginToolsFile({ raw: JSON.stringify(declaration) });
   assert.equal(parsed.ok, true);
-  assert.deepEqual(
-    parsed.descriptors.map((d) => d.effect),
-    ['read', 'read', 'write', 'write', 'destructive', 'read', 'read', 'read', 'write']
-  );
+  const existingEffects = {
+    calendar_list_events: 'read',
+    calendar_get_event: 'read',
+    calendar_create_event: 'write',
+    calendar_update_event: 'write',
+    calendar_delete_event: 'destructive',
+    calendar_free_busy: 'read',
+    calendar_find_time: 'read',
+    calendar_get_source_visibility: 'read',
+    calendar_set_source_visibility: 'write',
+  };
+  const parsedEffects = parsed.descriptors
+    .filter(({ name }) => Object.hasOwn(existingEffects, name))
+    .map(({ name, effect }) => [name, effect]);
+  assert.deepEqual(Object.fromEntries(parsedEffects), existingEffects);
   for (const { inputSchema: schema } of parsed.descriptors) {
     assert.equal(schema.examples.length, 1);
     assert.equal(new Validator(schema, '2020-12').validate(schema.examples[0]).valid, true);
@@ -44,7 +55,10 @@ test('the real parser, schema validator and executable loader accept all nine de
   const definition = defineAgentPluginToolContribution({ filename: 'jini-agent-tools.json' });
   const { items, refusals } = await lifecycle.loadPluginContributions({ workspaceId, definition });
   assert.deepEqual(refusals, []);
-  assert.equal(items.length, 9);
+  assert.deepEqual(
+    items.map(({ descriptor }) => descriptor.name).sort(),
+    declaration.tools.map(({ name }) => name).sort()
+  );
   const context = workspace();
   for (const { module, descriptor } of items) {
     const input = descriptor.inputSchema.examples[0];
@@ -178,7 +192,10 @@ test('each projected calendar command preserves its validated example separately
     isEnabled: async () => true,
     resolveAuth: async () => null,
   });
-  assert.equal(registrations.length, 9);
+  assert.deepEqual(
+    registrations.map(({ descriptor }) => descriptor.id).sort(),
+    declaration.tools.map(({ name }) => pluginToolIdFor({ pluginId: 'calendar', name })).sort()
+  );
   const { compileCommandValidator } = createCommandValidation(
     (schema) => new Validator(schema, '2020-12', false)
   );
@@ -190,6 +207,38 @@ test('each projected calendar command preserves its validated example separately
     assert.deepEqual(descriptor.inputExample, examples[0]);
     assert.deepEqual(compileCommandValidator(descriptor).validate(examples[0]), []);
   }
+});
+
+test('the page command tool validates input and uses only the bound workspace bridge', async () => {
+  const input = { action: 'select_event', eventId: 'planning', originalStart: '2026-03-07' };
+  const signal = new AbortController().signal;
+  const calls = [];
+  const module = modules.get('calendar_control_page');
+  const { inputSchema: schema, effect } = declaration.tools.find(tool => tool.name === 'calendar_control_page');
+  assert.equal(effect, 'write');
+  const validator = new Validator(schema, '2020-12');
+  const invoke = module.withWorkspace({
+    ...workspace(),
+    controlPage: async request => { calls.push(request); return true; },
+  }).invoke;
+
+  assert.deepEqual(await invoke({ input, signal }), { drawn: true });
+  assert.deepEqual(calls, [{ command: input, signal }]);
+  for (const invalid of [
+    { action: 'select_event', eventId: '' },
+    { action: 'select_host_item', hostId: 'task', eventId: 'planning' },
+    { action: 'set_view', view: 'year' },
+    { action: 'next', date: '2026-03-05' },
+    { action: 'set_source_visible', sourceId: 'workspace', visible: 'true' },
+    { action: 'constructor' },
+  ]) {
+    assert.equal(validator.validate(invalid).valid, false);
+    assert.deepEqual(await invoke({ input: invalid, signal }), { error: 'INVALID_INPUT' });
+  }
+  assert.deepEqual(await invoke({ input: { action: 'go_to_date', date: '2026-02-30' } }), { error: 'INVALID_TIME' });
+  assert.deepEqual(await invoke({ input, signal: AbortSignal.abort() }), { error: 'ABORTED' });
+  assert.equal(calls.length, 1);
+  assert.deepEqual(await bind()('control_page', input), { error: 'CALENDAR_PAGE_UNAVAILABLE' });
 });
 
 test('one occurrence can be edited, moved, cancelled and restored without changing its siblings', async () => {

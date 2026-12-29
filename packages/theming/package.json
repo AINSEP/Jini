@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/theming",
-  "version": "0.7.62",
+  "version": "0.7.64",
   "description": "Portable theme packages and appearance settings for Jini hosts.",
   "license": "Apache-2.0",
   "repository": {
@@ -89,7 +89,7 @@
     "!dist/**/*.test.*"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.json && cp src/react/appearance.css dist/react/appearance.css && cp src/shell.css dist/shell.css",
+    "build": "tsrs -p tsconfig.json && cp src/react/appearance.css dist/react/appearance.css && cp src/shell.css dist/shell.css",
     "test": "vitest run",
     "typecheck": "tsrs -p tsconfig.json --noEmit"
   },

@@ -7,7 +7,9 @@ import type { useAgentFailureCard } from "./AgentFailureCard.hooks.js";
 export type AgentFailureRedactionOptions = Parameters<typeof coreFormatUserFacingError>[1];
 
 function withFailureTime({ options = {}, time }: { options: AgentFailureRedactionOptions; time: string | undefined }) {
-  const { time: _ignored, ...rest } = options;
+  const rest = { ...options };
+  // The host's own time never applies: only the failure's saved time may be shown.
+  delete rest.time;
   return time === undefined ? rest : { ...rest, time };
 }
 

@@ -33,14 +33,34 @@ async function createTables(kernel: KyselyKernel<unknown>): Promise<void> {
 }
 
 /** A kernel whose calls wait for `pending`, so a synchronous `make()` can hide async setup. */
-function heldUntil(kernel: KyselyKernel<unknown>, pending: Promise<void>): KyselyKernel<unknown> {
+function heldUntil(kernel: KyselyKernel<unknown>, pending: Promise<void>) {
   pending.catch(() => {});
-  return {
+  const active = new Set<Promise<unknown>>();
+  let retired = false;
+  async function use<T>(run: () => Promise<T>): Promise<T> {
+    if (retired) throw new Error("This database fixture has been replaced");
+    const work = pending.then(run);
+    active.add(work);
+    try {
+      return await work;
+    } finally {
+      active.delete(work);
+    }
+  }
+  const fixture: KyselyKernel<unknown> = {
     ...kernel,
     ready: pending,
-    run: async (fn) => (await pending, kernel.run(fn)),
-    transaction: async (fn) => (await pending, kernel.transaction(fn)),
-    query: async (statement) => (await pending, kernel.query(statement)),
+    run: (fn) => use(() => kernel.run(fn)),
+    transaction: (fn) => use(() => kernel.transaction(fn)),
+    query: (statement) => use(() => kernel.query(statement)),
+    execute: (statement) => use(() => kernel.execute(statement)),
+  };
+  return {
+    kernel: fixture,
+    async retire() {
+      retired = true;
+      await Promise.allSettled([pending, ...active]);
+    },
   };
 }
 
@@ -50,9 +70,11 @@ export interface DialectCase { name: string; make: () => KyselyKernel<unknown> }
 export function embeddedDialects(): DialectCase[] {
   const sqliteConnections: Database.Database[] = [];
   let shared: { kernel: PgKernel<unknown>; schema: Promise<void> } | undefined;
+  let previous: ReturnType<typeof heldUntil> | undefined;
   // Registered at import (file level): an `after` registered inside a test would run after THAT test.
   afterAll(async () => {
     for (const connection of sqliteConnections) connection.close();
+    await previous?.retire();
     await shared?.kernel.close();
   });
   return [
@@ -62,7 +84,7 @@ export function embeddedDialects(): DialectCase[] {
         const db = new Database(":memory:");
         sqliteConnections.push(db);
         const base = sqliteKernel<unknown>({ source: db });
-        return heldUntil(base, base.ready.then(() => createTables(base)));
+        return heldUntil(base, base.ready.then(() => createTables(base))).kernel;
       },
     },
     {
@@ -73,8 +95,11 @@ export function embeddedDialects(): DialectCase[] {
           shared = { kernel, schema: kernel.ready.then(() => createTables(kernel)) };
         }
         const { kernel, schema } = shared;
-        const emptied = schema.then(() => kernel.execute(sql`TRUNCATE ${sql.join(Object.values(TABLES).map((table) => sql.table(table)))}`));
-        return heldUntil(kernel, emptied.then(() => undefined));
+        // A timed-out test can resume later. Drain its started work and prevent new calls before reusing its tables.
+        const emptied = Promise.all([schema, previous?.retire()]).then(() =>
+          kernel.execute(sql`TRUNCATE ${sql.join(Object.values(TABLES).map((table) => sql.table(table)))}`));
+        previous = heldUntil(kernel, emptied);
+        return previous.kernel;
       },
     },
   ];

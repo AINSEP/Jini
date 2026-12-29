@@ -1,3 +1,16 @@
+## 0.7.64
+
+- `members_request_magic_link`, `newsletter_send_test` and `newsletter_resend_confirmation` are now declared as publications and show a confirmation card before anything is sent. A declined, expired or abandoned card sends nothing, and an unattended run is refused. Host action: `members_request_magic_link` and `newsletter_resend_confirmation` now need `approvalToolHandler` in their registration deps and the assistant surfaces passed to the builder. A host that does not supply them gets a `..._NO_CONFIRMATION_CHANNEL` refusal from those two tools and nothing is sent. `newsletter_send_test` uses the approval port the delivery tools already require.
+
+## 0.7.63
+
+- Copied error details now say when the error happened.
+
+  - An assistant answer failure records `time` on its failure event and keeps it through save and reload. Older saved failures show no time.
+  - Sign-in (`LoginDependencies`) accepts `redactionOptions` for the host's versions and redaction rules.
+  - Skills, publish, owner recovery and media picker notices are stamped when the error is caught. Hosts that wrap `describeFailure` must forward the new `time` argument.
+  - New optional `now` clock inputs let a host or test fix the time.
+
 ## 0.7.62
 
 - Faster module loading: the large `exports` maps now use wildcard patterns. The same subpaths resolve to the same files, and private modules stay unimportable. Tools that enumerate `exports` keys directly will now see patterns.

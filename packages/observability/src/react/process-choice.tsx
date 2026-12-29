@@ -2,7 +2,7 @@
 import { Choice, unnarrowed } from './filters.js';
 import type { ReadState } from './use-read.js';
 
-export const roleQuery = (role: string) => (role === '' ? {} : { roles: [role] });
+export const roleQuery = (role: string): { roles?: never } | { roles: string[] } => (role === '' ? {} : { roles: [role] });
 
 export function ProcessChoice({ role, pick, state, translate }: {
   role: string;

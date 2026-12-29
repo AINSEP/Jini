@@ -15,8 +15,11 @@ function operands(args: readonly string[], valued: readonly string[] = []) {
   for (let index = 0; index < args.length; index++) {
     const arg = args[index]!;
     if (arg === '--') return [...found, ...args.slice(index + 1)];
-    if (!arg.startsWith('-')) found.push(arg);
-    else if (valued.includes(arg)) index++;
+    if (!arg.startsWith('-')) {
+      found.push(arg);
+      continue;
+    }
+    if (valued.includes(arg)) index++;
   }
   return found;
 }
@@ -34,8 +37,12 @@ function onlyRehearses(args: readonly string[]) {
 }
 
 /** A boolean option that is present and not switched off with `=false`. */
-function switchedOn(args: readonly string[], option: RegExp) {
-  return beforeTerminator(args).some(arg => option.test(arg) && !/=(?:false|0)$/i.test(arg));
+function switchedOn(args: readonly string[], matchesOption: (arg: string) => boolean) {
+  return beforeTerminator(args).some(arg => matchesOption(arg) && !/=(?:false|0)$/i.test(arg));
+}
+
+function hasShortFlag(option: string, flag: string) {
+  return /^-[A-Za-z]+$/.test(option) && option.includes(flag);
 }
 
 /** Whether the operands begin with these words; `a|b` accepts either. */
@@ -70,7 +77,7 @@ function azDeletes({ args }: ServiceCall) {
 
 function rcloneDeletes({ args }: ServiceCall) {
   // rclone spells a dry run `-n` as well, alone or in a cluster such as `-vn`.
-  if (switchedOn(args, /^-[A-Za-z]*n[A-Za-z]*$/)) return false;
+  if (switchedOn(args, arg => hasShortFlag(arg, 'n'))) return false;
   const words = operands(args, ['--config', '--log-file', '--log-level', '--transfers', '--checkers', '--filter',
     '--include', '--exclude', '--min-age', '--max-age', '--min-size', '--max-size', '--bwlimit']);
   return startsWith(words, 'delete|deletefile|purge|rmdir');
@@ -83,12 +90,19 @@ function wranglerDeletes({ args }: ServiceCall) {
 const COMPOSE_VALUED = ['-f', '--file', '-p', '--project-name', '--project-directory', '--profile', '--env-file',
   '--ansi', '--progress', '--parallel'];
 
+function composeVolumesOption(arg: string) {
+  if (/[\r\n\u2028\u2029]/.test(arg)) return false;
+  const equals = arg.indexOf('=');
+  const option = equals < 0 ? arg : arg.slice(0, equals);
+  return option === '--volumes' || hasShortFlag(option, 'v');
+}
+
 function composeDeletes({ args }: ServiceCall) {
   const [subcommand] = operands(args, COMPOSE_VALUED);
   if (subcommand === 'rm') return true;
   if (subcommand !== 'down') return false;
   const options = args.slice(args.indexOf('down') + 1);
-  return switchedOn(options, /^(?:--volumes|-[A-Za-z]*v[A-Za-z]*)(?:=.*)?$/) || options.some(arg => /^--rmi(?:=|$)/.test(arg));
+  return switchedOn(options, composeVolumesOption) || options.some(arg => /^--rmi(?:=|$)/.test(arg));
 }
 
 const CONTAINER_VALUED = ['-H', '--host', '--context', '-c', '--config', '-l', '--log-level', '--connection', '--url', '--root'];
@@ -105,7 +119,7 @@ const KUBE_VALUED = ['-n', '--namespace', '--context', '--kubeconfig', '--cluste
 
 function kubectlDeletes({ args }: ServiceCall) {
   const [subcommand] = operands(args, KUBE_VALUED);
-  return subcommand === 'delete' || (subcommand === 'apply' && switchedOn(args, /^--prune(?:=.*)?$/));
+  return subcommand === 'delete' || (subcommand === 'apply' && switchedOn(args, arg => /^--prune(?:=.*)?$/.test(arg)));
 }
 
 function helmDeletes({ args }: ServiceCall) {
@@ -115,8 +129,10 @@ function helmDeletes({ args }: ServiceCall) {
   return startsWith(words, 'uninstall|delete|del|un');
 }
 
+const SQL_QUOTED_TEXT = [/'(?:''|\\[\s\S]|[^'\\])*'/, /"(?:""|\\[\s\S]|[^"\\])*"/, /`[^`]*`/];
+const SQL_COMMENTS = [/--[^\n]*/, /\/\*[\s\S]*?\*\//, /(?<=^|\s)#[^\n]*/];
 /** Comments and quoted text in one pass, so a quote inside a comment (or the reverse) is not misread. */
-const SQL_NOISE = /'(?:''|\\[\s\S]|[^'\\])*'|"(?:""|\\[\s\S]|[^"\\])*"|`[^`]*`|--[^\n]*|\/\*[\s\S]*?\*\/|(?<=^|\s)#[^\n]*/g;
+const SQL_NOISE = new RegExp([...SQL_QUOTED_TEXT, ...SQL_COMMENTS].map(pattern => pattern.source).join('|'), 'g');
 
 const SQL_DELETES = [
   // DROP and TRUNCATE only where a statement begins and names something: `TRUNCATE(x, 2)`, `ON COMMIT DROP`
@@ -128,16 +144,24 @@ const SQL_DELETES = [
 ];
 
 function sqlDeletes(text: string) {
-  const code = text.replace(SQL_NOISE, found => (/^['"`]/.test(found) ? ' x ' : ' '))
-    // A client meta command such as `\c name` ends at its line, so the next line starts a statement.
-    .replace(/^\s*[\\.]\w.*$/gm, ';');
-  return SQL_DELETES.some(pattern => pattern.test(code));
+  const code = text.replace(SQL_NOISE, found => (/^['"`]/.test(found) ? ' x ' : ' '));
+  // A client meta command such as `\c name` ends at its line, so the next line starts a statement.
+  const statements = code.split(/(\r\n?|[\n\u2028\u2029])/).map(line => line.replace(/^\s*[\\.]\w.*$/, ';')).join('');
+  return SQL_DELETES.some(pattern => pattern.test(statements));
+}
+
+function sqlArgument(arg: string) {
+  if (/^--(?:command|execute|init-command)=/.test(arg)) return arg.slice(arg.indexOf('=') + 1);
+  const space = arg.search(/\s/);
+  if (space < 0) return arg;
+  // A short option can carry its SQL in the same shell word, such as `-cDELETE FROM items`.
+  const option = /^-[A-Za-z]*?[ce]/.exec(arg.slice(0, space));
+  return option ? arg.slice(option[0].length) : arg;
 }
 
 /** SQL may arrive as an option value (attached or not), a bare operand, or standard input. */
 function sqlClientDeletes({ args, stdin }: ServiceCall) {
-  const passed = args.map(arg => arg.replace(/^(?:--(?:command|execute|init-command)=|-[A-Za-z]*?[ce](?=\S*\s))/, ''));
-  return [...passed, ...stdin].some(sqlDeletes);
+  return args.some(arg => sqlDeletes(sqlArgument(arg))) || stdin.some(sqlDeletes);
 }
 
 const REDIS_DELETES = /^(?:flushall|flushdb|del|unlink)$/i;
@@ -152,7 +176,9 @@ const MONGO_DELETES = /\.(?:drop\w*|delete(?:One|Many)|remove|findOneAndDelete|f
 
 function mongoDeletes({ args }: ServiceCall) {
   return args.some((arg, index) => {
-    const code = arg.startsWith('--eval=') ? arg.slice('--eval='.length) : args[index - 1] === '--eval' ? arg : '';
+    const attached = arg.startsWith('--eval=');
+    if (!attached && args[index - 1] !== '--eval') return false;
+    const code = attached ? arg.slice('--eval='.length) : arg;
     return MONGO_DELETES.test(code.replace(/(['"`])(?:\\.|(?!\1)[^\\])*\1/g, ' x '));
   });
 }

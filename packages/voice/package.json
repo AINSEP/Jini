@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/voice",
-  "version": "0.7.62",
+  "version": "0.7.64",
   "description": "Voice capture and transcription contracts, push-to-talk controls, and opt-in platform adapters.",
   "license": "Apache-2.0",
   "repository": {
@@ -162,7 +162,7 @@
     "registry": "https://registry.npmjs.org"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json && cp src/react/push-to-talk-mic-button.css dist/react/styles.css && cp src/macos/speech-helper.swift dist/macos/speech-helper.swift",
+    "build": "tsrs -p tsconfig.json && cp src/react/push-to-talk-mic-button.css dist/react/styles.css && cp src/macos/speech-helper.swift dist/macos/speech-helper.swift",
     "typecheck": "tsrs -p tsconfig.json --noEmit",
     "test": "vitest run"
   },

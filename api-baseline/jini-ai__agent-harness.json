@@ -1,0 +1,56 @@
+{
+ ".": {
+  "types": "./dist/index.d.ts",
+  "symbols": {
+   "AgentHarness": "interface:3fd076b285",
+   "AgentHarnessBinding": "interface:f3bf0bcb05",
+   "AgentHarnessCredentials": "interface:5c58698618",
+   "AgentHarnessEngine": "type:fbc647ae45",
+   "AgentHarnessEvent": "interface:31d99bda20",
+   "AgentHarnessFactory": "type:06e7390493",
+   "AgentHarnessMcpServer": "type:a8f7a7d091",
+   "AgentHarnessOptions": "interface:bb5c7f068f",
+   "AgentHarnessProvider": "type:a8724d1ba4",
+   "AgentHarnessResult": "interface:ca53522991",
+   "AgentHarnessTool": "interface:9f8018cee9",
+   "AgentHarnessTurn": "interface:f8430db97e",
+   "createAgentHarness": "function:1e89ae6e7a"
+  }
+ },
+ "./opencode": {
+  "types": "./dist/opencode.d.ts",
+  "symbols": {
+   "AgentHarness": "interface:3fd076b285",
+   "AgentHarnessBinding": "interface:f3bf0bcb05",
+   "AgentHarnessCredentials": "interface:5c58698618",
+   "AgentHarnessEngine": "type:fbc647ae45",
+   "AgentHarnessEvent": "interface:31d99bda20",
+   "AgentHarnessFactory": "type:06e7390493",
+   "AgentHarnessMcpServer": "type:a8f7a7d091",
+   "AgentHarnessOptions": "interface:bb5c7f068f",
+   "AgentHarnessProvider": "type:a8724d1ba4",
+   "AgentHarnessResult": "interface:ca53522991",
+   "AgentHarnessTool": "interface:9f8018cee9",
+   "AgentHarnessTurn": "interface:f8430db97e",
+   "createAgentHarness": "function:b2728f6acb"
+  }
+ },
+ "./pi": {
+  "types": "./dist/pi.d.ts",
+  "symbols": {
+   "AgentHarness": "interface:3fd076b285",
+   "AgentHarnessBinding": "interface:f3bf0bcb05",
+   "AgentHarnessCredentials": "interface:5c58698618",
+   "AgentHarnessEngine": "type:fbc647ae45",
+   "AgentHarnessEvent": "interface:31d99bda20",
+   "AgentHarnessFactory": "type:06e7390493",
+   "AgentHarnessMcpServer": "type:a8f7a7d091",
+   "AgentHarnessOptions": "interface:bb5c7f068f",
+   "AgentHarnessProvider": "type:a8724d1ba4",
+   "AgentHarnessResult": "interface:ca53522991",
+   "AgentHarnessTool": "interface:9f8018cee9",
+   "AgentHarnessTurn": "interface:f8430db97e",
+   "createAgentHarness": "function:1e89ae6e7a"
+  }
+ }
+}

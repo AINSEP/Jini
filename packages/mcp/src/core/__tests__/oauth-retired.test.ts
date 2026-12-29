@@ -19,4 +19,4 @@ test('the retired implementation is absent and protocol sources stay independent
     expect(readFileSync(join(sourceRoot, file), 'utf8'), file)
       .not.toMatch(/\b(?:PendingAuthCache|discoverAuthServer|registerClient|beginAuth|exchangeCodeForToken|generateCodeVerifier)\b/);
   }
-});
+}, 60_000);

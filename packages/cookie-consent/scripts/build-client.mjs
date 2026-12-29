@@ -1,5 +1,5 @@
 /** Build-time only: bundles the browser client into dependency-free IIFEs and checks their weight.
- * Runs after `tsc` (it reads dist/render for banner.css). Paths go through node:path for Windows. */
+ * Runs after `tsrs` (it reads dist/render for banner.css). Paths go through node:path for Windows. */
 import { build } from 'esbuild';
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';

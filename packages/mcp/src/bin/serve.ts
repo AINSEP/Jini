@@ -50,8 +50,8 @@ import { isLoopbackHostname } from '@jini-ai/core/net';
 import { orFallbackSync } from '@jini-ai/core/errors/idioms';
 import { createErrorReporter, type ErrorReporter } from '@jini-ai/core/errors/reporter';
 import { withoutUndefined } from '@jini-ai/core/records';
-import { createMcpToolServer as createMcpToolServerDefault } from '../server/tool-server.js';
-import { assembleRunToolHost, type RunToolHostOptions } from '../server/run-tool-host.js';
+import type { createMcpToolServer as createMcpToolServerDefault } from '../server/tool-server.js';
+import type { RunToolHostOptions } from '../server/run-tool-host.js';
 import type { McpMessageRelay } from '../server/message-relay.js';
 
 /** The one run this process is scoped to for its entire lifetime. Set by the spawning daemon, never by the MCP client. */
@@ -182,7 +182,6 @@ export async function serve(_requiredArgs: Record<string, never>, deps: ServeDep
   const writeErr = deps.writeErr ?? defaultWriteErr;
   const exit = deps.exit ?? (({ code }: { code: number }): never => process.exit(code));
   const resolveDaemonUrlFn = deps.resolveDaemonUrl ?? resolveDaemonUrlDefault;
-  const createMcpToolServerFn = deps.createMcpToolServer ?? createMcpToolServerDefault;
 
   const runId = env[RUN_ID_ENV_VAR];
   if (typeof runId !== 'string' || runId.length === 0) {
@@ -197,6 +196,8 @@ export async function serve(_requiredArgs: Record<string, never>, deps: ServeDep
   const delegatedGatewayOptions = buildDelegatedGatewayOptions({ env }, deps);
   const messageRelay = resolveMessageRelay({ env, runId, writeErr, exit });
   try {
+    // Door and mailbox use this executable too. Load the run server only for a run child.
+    const createMcpToolServerFn = deps.createMcpToolServer ?? (await import('../server/tool-server.js')).createMcpToolServer;
     await startStdioHost({ env, runId, resolveBaseUrl, createMcpToolServer: createMcpToolServerFn,
       delegatedGatewayOptions, messageRelay, startupTrace }, deps);
   } catch (error) {
@@ -227,6 +228,7 @@ async function startStdioHost({ env, runId, resolveBaseUrl, createMcpToolServer,
   // The daemon call has no header wait of its own (global fetch gives up after 300 s); the caller's signal and each route's deadline still end it.
   // Absent credential => no `authHeaders` at all => byte-identical request headers to before this
   // env var existed. See DAEMON_TOKEN_ENV_VAR's doc for why an unset value is not a startup failure.
+  const { assembleRunToolHost } = await import('../server/run-tool-host.js');
   const assembled = await assembleRunToolHost({ runId, resolveBaseUrl }, {
     ...delegatedGatewayOptions,
     ...helperRouteOptions({ env }),

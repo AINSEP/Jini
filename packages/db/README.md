@@ -465,6 +465,15 @@ Restore asks separately and warns that changes after the chosen snapshot will
 be lost. To enable it, supply `withDatabaseQuiesced`. The hook must drain
 operations, close all host connections to the file, prevent concurrent opens
 and writers for the duration of the callback, and reopen in a `finally` block.
+Use `createDatabaseQuiescence({ connections })` from `@jini-ai/db/sql-write`
+with a `close()` and `reopen()` callback for every host connection or pool to
+that file. Bind its `withDatabaseQuiesced` to the commands and run each unit
+of host work through `runWithDatabase`, including code that opens a connection
+lazily. Read the current handle inside the callback and await all its database
+work before returning. Connections that closed are reopened after a failed
+restore. If a close or reopen fails, repair the connections and create a new
+coordinator before resuming host work.
+
 Restore confirms the live database and selected snapshot still match what was
 reviewed, takes a fresh backup of the live database, and uses the SQLite backup
 API to apply the selected snapshot.

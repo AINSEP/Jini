@@ -54,6 +54,19 @@ function pickInstalled(installed: readonly InstalledAgentPlugin[], pluginId: str
   return { installed, plugin };
 }
 
+/** The whole listing (compatibility warnings need every plugin's requires/provides) with the named
+ *  plugin re-read: from a batch's one snapshot when it holds one. */
+async function withOtherPlugins({ workspaceRoot, pluginId, target, listInstalledPlugins }: {
+  readonly workspaceRoot: string; readonly pluginId: string; readonly target: ReturnType<typeof pickInstalled>;
+  readonly listInstalledPlugins: ReturnType<typeof createResolveAgentPluginRefsModule>['listInstalledPlugins'];
+}, { snapshot }: { readonly snapshot?: readonly InstalledAgentPlugin[] | undefined } = {}) {
+  const isOther = (id: string) => id !== pluginId;
+  const others = snapshot
+    ? snapshot.filter(candidate => isOther(candidate.pluginId))
+    : await listInstalledPlugins(workspaceRoot, { include: isOther });
+  return { installed: [...others, ...target.installed], plugin: target.plugin };
+}
+
 function buildModule(ports: AgentPluginLifecyclePorts) {
   const { setAgentPluginActivation, readAgentPluginActivations, resolveAgentPluginActivation, enableBundledAgentPluginUnlessOperatorDisabled, isAgentPluginDisabledByOperator } = createActivationModule(ports);
   const { listInstalledPlugins } = createResolveAgentPluginRefsModule(ports);
@@ -96,16 +109,17 @@ function buildModule(ports: AgentPluginLifecyclePorts) {
     return await enableBundledAgentPluginUnlessOperatorDisabled({ workspaceRoot, pluginId: input.pluginId, actor: input.actor }) !== "left-disabled-by-operator";
   }
 
-  /** The whole listing (compatibility warnings need every plugin's requires/provides) with the named
-   *  plugin re-read: from a batch's one snapshot when it holds one. */
-  async function lockedView({ workspaceRoot, pluginId }: { readonly workspaceRoot: string; readonly pluginId: string }, { snapshot, includeDependencyWarnings = true }: {
+  /** Re-read the target under its lock, even when the batch already has a workspace snapshot.
+   * Compatibility warnings need other plugins' requires/provides only if the target can trigger one. */
+  async function lockedView({ workspaceRoot, input }: { readonly workspaceRoot: string; readonly input: SetAgentPluginEnabledInput }, { snapshot, includeDependencyWarnings = true }: {
     snapshot?: readonly InstalledAgentPlugin[];
     includeDependencyWarnings?: boolean;
   }) {
-    if (!includeDependencyWarnings) return findInstalled({ workspaceRoot, pluginId }, { pluginId });
-    if (!snapshot) return findInstalled({ workspaceRoot, pluginId });
-    const { installed, plugin } = await findInstalled({ workspaceRoot, pluginId }, { pluginId });
-    return { installed: [...snapshot.filter(candidate => candidate.pluginId !== pluginId), ...installed], plugin };
+    const { pluginId } = input;
+    const target = await findInstalled({ workspaceRoot, pluginId }, { pluginId });
+    const relevant = input.enabled ? target.plugin.requires : target.plugin.provides;
+    if (!includeDependencyWarnings || !relevant?.length) return target;
+    return withOtherPlugins({ workspaceRoot, pluginId, target, listInstalledPlugins }, { snapshot });
   }
 
   /** Whether the record already says what a batch asks. An "off" only the seeder wrote does not: the
@@ -118,7 +132,7 @@ function buildModule(ports: AgentPluginLifecyclePorts) {
 
   async function setEnabledLocked({ input, workspaceRoot, unlessOperatorDisabled }: { readonly input: SetAgentPluginEnabledInput; readonly workspaceRoot: string; readonly unlessOperatorDisabled: boolean }, options: { readonly snapshot?: readonly InstalledAgentPlugin[]; readonly includeDependencyWarnings?: boolean } = {}): Promise<SetAgentPluginEnabledResult> {
     // Re-read under the lock: an uninstall or update may have finished while this call waited.
-    const { installed, plugin } = await lockedView({ workspaceRoot, pluginId: input.pluginId }, options);
+    const { installed, plugin } = await lockedView({ workspaceRoot, input }, options);
     // Boot recovery of an unfinished update would overwrite this decision, so it refuses
     // (PLUGIN_UPDATE_PENDING) until a boot recovers it.
     await settleAgentPluginUpdateJournal({ store: createAgentPluginUpdateStore({ ports, workspaceId: input.workspaceId, pluginId: input.pluginId }) });

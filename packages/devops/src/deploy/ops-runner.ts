@@ -224,6 +224,7 @@ async function recordAcceptedDeploy({ deps, platform, normalized }: { deps: Depl
       await deps.publishHistoryStore.recordSuccess({ workspaceId: deps.workspaceId, entry: {
         kind: "deploy", target: platform.descriptor.id, projectName: normalized.target, url: normalized.url ?? "",
         reachable: false, status: "started", publishedAt: nowIso({ clock: deps.clock }), triggeredBy: "agent_tool",
+        ...(normalized.runId === undefined ? {} : { deploymentId: normalized.runId }),
       } });
     } catch (error) {
       // Dispatch already succeeded; never turn a ledger failure into a duplicate deploy retry.

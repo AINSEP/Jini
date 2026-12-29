@@ -202,6 +202,20 @@ describe('Markdown', () => {
     expect(screen.getAllByRole('link', { name: 'Open in new tab' })).toHaveLength(2);
   });
 
+  it('renders a CommonMark-escaped leading slash as an in-place link', () => {
+    render(<Markdown>{String.raw`Open [the workspace](\/workspace?x=1).`}</Markdown>);
+    const link = screen.getByRole('link', { name: 'the workspace' });
+    expect(link).toHaveAttribute('href', '/workspace?x=1');
+    expect(link).not.toHaveAttribute('target');
+  });
+
+  it('checks the link policy after unescaping a destination', () => {
+    const source = String.raw`[external](\/\/example.test/x) [backslash](/\\example.test/x) [script](javascript\:bad)`;
+    const { container } = render(<Markdown>{source}</Markdown>);
+    expect(container.querySelector('a')).toBeNull();
+    expect(container.querySelector('p')).toHaveTextContent(source);
+  });
+
   it('opens an absolute markdown link in a new tab and keeps balanced parentheses in its URL', () => {
     render(<Markdown>{'See [the spec](https://example.com/wiki/Foo_(bar)) now.'}</Markdown>);
     const link = screen.getByRole('link', { name: 'the spec' });
