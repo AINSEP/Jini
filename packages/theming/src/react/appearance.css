@@ -39,9 +39,97 @@
   padding: var(--space-3);
 }
 
-.jini-appearance-choose {
+/* Theme cards and the upload card are calm fills without border lines; only the selected theme is marked. */
+.jini-appearance-card {
+  border: 0;
+  border-radius: var(--r-sm);
+  background-color: var(--jini-bg-subtle);
+}
+
+fieldset.jini-appearance-card {
+  display: grid;
+  align-content: start;
+  gap: var(--space-2);
+}
+
+/* A floated legend sits inside the card instead of straddling its top edge. */
+fieldset.jini-appearance-card > legend {
+  float: inline-start;
   inline-size: 100%;
+  padding: 0;
+  font-weight: var(--jini-theming-weight-strong, 600);
+}
+
+/* The button fills its theme card, so the card itself has no padding. */
+.jini-appearance-card:has(> .jini-appearance-choose) {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+}
+
+.jini-appearance-card:has(> .jini-appearance-choose[aria-pressed="true"]) {
+  background-color: color-mix(in srgb, var(--jini-primary) 20%, transparent);
+}
+
+.jini-appearance-choose {
+  position: relative;
+  flex: 1;
+  align-content: start;
+  inline-size: 100%;
+  border: 0;
+  border-radius: var(--r-sm);
+  padding: var(--space-3);
+  background: transparent;
+  color: inherit;
+  font: inherit;
   text-align: start;
+  cursor: pointer;
+}
+
+.jini-appearance-choose:hover:not(:disabled) {
+  background: color-mix(in srgb, currentColor 5%, transparent);
+}
+
+.jini-appearance-choose:disabled {
+  cursor: default;
+}
+
+/* Room for the check mark, so a long theme name never runs under it. */
+.jini-appearance-choose > strong {
+  padding-inline-end: calc(var(--space-4) * 2);
+}
+
+/* A shape, not only a colour, says which theme is selected. */
+.jini-appearance-choose[aria-pressed="true"]::after {
+  content: "\2713";
+  position: absolute;
+  inset-block-start: var(--space-3);
+  inset-inline-end: var(--space-3);
+  display: grid;
+  place-items: center;
+  inline-size: calc(var(--space-4) * 1.5);
+  block-size: calc(var(--space-4) * 1.5);
+  border-radius: 50%;
+  background: var(--jini-primary);
+  color: var(--jini-primary-ink);
+  font-weight: var(--jini-theming-weight-strong, 600);
+}
+
+.jini-appearance-choose + button {
+  align-self: flex-start;
+  margin: 0 var(--space-3) var(--space-3);
+  border: 0;
+  border-radius: var(--r-sm);
+  padding: var(--space-2) var(--space-3);
+  background: color-mix(in srgb, currentColor 10%, transparent);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.jini-appearance-card button:focus-visible {
+  outline: 2px solid var(--jini-accent);
+  outline-offset: 2px;
 }
 
 .jini-appearance-swatches,
