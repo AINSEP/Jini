@@ -48,6 +48,13 @@ describe("the delete card does not depend on the access switch", () => {
     expectDeleteAndAccess({ toolName, args: {}, annotations: { destructiveHint: false } });
   });
 
+  test.each(["delete_account", "delete_api_key", "delete_credentials"])("%s follows the delete switch", toolName => {
+    for (const switches of SWITCHES) {
+      expect(classify({ toolName, args: {} }, switches)).toMatchObject(switches.deletion
+        ? { confirmation: "confirm-destructive", reason: "deletion" } : none);
+    }
+  });
+
   test.each([...DETACHMENTS, "grant_access"])("%s without a destructive hint only changes access", toolName => {
     expectAccessOnly({ toolName, args: {} });
     expectAccessOnly({ toolName, args: {}, annotations: { destructiveHint: false } });
@@ -108,7 +115,18 @@ describe("the delete card does not depend on the access switch", () => {
     { toolName: "execute_tool", args: { tool_id: "remove_account" } },
     { toolName: "execute_tool", args: { input: JSON.stringify({ action: "remove_account" }) } },
     { toolName: "table_operation", args: { action: "delete_agent_policy" } },
-  ])("adds no card where there is none with every switch on: %j", call => {
-    for (const switches of SWITCHES) expect(classify(call, switches).confirmation).toBe("none");
+  ])("an indirect deletion follows only the delete switch: %j", call => {
+    for (const switches of SWITCHES) {
+      expect(classify(call, switches)).toMatchObject(switches.deletion
+        ? { confirmation: "confirm-destructive", reason: "deletion" } : none);
+    }
+  });
+
+  test.each([
+    { toolName: "execute_tool", args: { tool_id: "grant_access" } },
+    { toolName: "execute_tool", args: { input: JSON.stringify({ action: "disconnect_account" }) } },
+    { toolName: "table_operation", args: { action: "set_agent_privacy" } },
+  ])("an indirect access-only change does not gain a delete card: %j", call => {
+    for (const switches of SWITCHES) expect(classify(call, switches)).toMatchObject(none);
   });
 });

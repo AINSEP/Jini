@@ -85,6 +85,21 @@ function handshakeToSessionNew(child: FakeAcpChild, sessionResult: Record<string
   emitResult(child, 2, sessionResult);
 }
 
+it.each([true, false])('sends a prompt only when the required native delete hook is ready (%s)', ready => {
+  const child = new FakeAcpChild();
+  const options = baseOptions(child, { nativeDeleteReady: () => ready });
+  const session = attachAcpSession(options);
+  handshakeToSessionNew(child);
+  const methods = writesOf(child).map(({ method }) => method);
+  expect(methods).toEqual(ready ? ['initialize', 'session/new', 'session/prompt'] : ['initialize', 'session/new']);
+  expect(session.hasFatalError()).toBe(!ready);
+  expect(child.killed).toBe(!ready);
+  if (!ready) expect(options.send).toHaveBeenCalledWith({
+    event: 'error', payload: expect.objectContaining({ error: expect.objectContaining({ code: 'DELETE_APPROVAL_UNAVAILABLE' }) }),
+  });
+  session.detach?.();
+});
+
 it('uses one ACP handshake and session across prompts, including a cancelled turn', () => {
   const child = new FakeAcpChild();
   const onTurnEnd = vi.fn();

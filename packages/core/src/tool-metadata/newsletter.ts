@@ -56,6 +56,8 @@ export const toolMetadata = {
     approval: { class: 'edit', confirmation: 'direct' },
   },
   "newsletter_create_subscription": {
+    title: "Approve this newsletter subscription",
+    summary: "This can send a subscription confirmation email to the selected member.",
     search: {
       keywords: "add subscribe someone member to a list mailing list sign up manually",
       queries: [
@@ -66,7 +68,7 @@ export const toolMetadata = {
         "How do I sign up an existing member for a specific list?",
       ],
     },
-    approval: { class: 'edit', confirmation: 'direct' },
+    approval: { class: 'publish', confirmation: 'policy' },
   },
   "newsletter_import_subscriptions": {
     title: "Approve newsletter subscription import",
