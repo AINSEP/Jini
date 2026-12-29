@@ -146,10 +146,7 @@ export function runPageCommand(controls, command) {
     case 'previous': return controls.previous();
     case 'next': return controls.next();
     case 'today': return controls.today();
-    case 'select_event': {
-      const { eventId, originalStart } = command;
-      return controls.select({ eventId, ...(originalStart === undefined ? {} : { originalStart }) });
-    }
+    case 'select_event': return controls.select({ eventId: command.eventId, originalStart: command.originalStart });
     case 'select_host_item': {
       const { hostId, sourceId } = command;
       return controls.select({ hostId: sourceId ? sourceEventKey(sourceId, hostId) : hostId });

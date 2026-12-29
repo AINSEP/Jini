@@ -220,7 +220,7 @@ export interface CalendarHostEvent {
   /** The id of this item's entry in `sources`. */
   source?: string;
 }
-export type CalendarSelection = { eventId: string; originalStart?: string } | { hostId: string };
+export type CalendarSelection = { eventId: string; originalStart?: string | undefined } | { hostId: string };
 export interface CalendarSource {
   id: string;
   name: string;
