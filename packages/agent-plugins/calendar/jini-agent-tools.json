@@ -829,7 +829,8 @@
           "keywords": "calendar page state current visible range selected filters",
           "queries": [
             "What dates is my calendar showing?",
-            "Which item is selected on my calendar?"
+            "Which item is selected on my calendar?",
+            "Read the current calendar page view and active filters."
           ]
         }
       }
