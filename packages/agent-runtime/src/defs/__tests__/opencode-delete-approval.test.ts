@@ -1,24 +1,27 @@
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { access, mkdtemp, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterEach, expect, it, vi } from 'vitest';
 import { requestLoopbackHttp } from '@jini-ai/platform/net';
 import type { DeleteApprovalDecision, DeleteApprovalPort, LiveBinding } from '@jini-ai/core/contracts/agents/live-chat-session';
 import { createOpenCodeDeleteHook } from '../opencode/delete-hook.js';
 import nativeDeletePlugin, * as nativeDeletePluginModule from '../opencode/delete-plugin.js';
-import { OPENCODE_CONFIG_ENV, OPENCODE_DELETE_CREDENTIAL, OPENCODE_DELETE_ENDPOINT } from '../opencode/constants.js';
+import { OPENCODE_CONFIG_ENV } from '../opencode/constants.js';
 
 const hookTimeout = 20_000;
 const cleanup: Array<() => Promise<void>> = [];
 afterEach(async () => {
-  vi.unstubAllEnvs();
   for (const close of cleanup.splice(0).reverse()) await close();
 });
 
 async function launch(requestApproval: DeleteApprovalPort['requestApproval']) {
   const directory = await mkdtemp(join(tmpdir(), 'opencode-delete-'));
   cleanup.push(() => rm(directory, { recursive: true, force: true }));
-  const hook = createOpenCodeDeleteHook();
+  const builtModule = new URL('../../../dist/defs/opencode/delete-hook.js', import.meta.url).href;
+  const shipped = await import(/* @vite-ignore */ builtModule) as { createOpenCodeDeleteHook: typeof createOpenCodeDeleteHook };
+  const hook = shipped.createOpenCodeDeleteHook();
   cleanup.push(() => hook.close());
   const permission = { bash: { 'git status': 'allow', '*': 'deny' }, edit: 'allow' };
   const env = await hook.prepare({ [OPENCODE_CONFIG_ENV]: JSON.stringify({ permission, plugin: ['existing-plugin'] }) });
@@ -28,11 +31,14 @@ async function launch(requestApproval: DeleteApprovalPort['requestApproval']) {
   };
   hook.begin(binding);
   expect(hook.isReady()).toBe(false);
-  vi.stubEnv(OPENCODE_DELETE_ENDPOINT, env[OPENCODE_DELETE_ENDPOINT]);
-  vi.stubEnv(OPENCODE_DELETE_CREDENTIAL, env[OPENCODE_DELETE_CREDENTIAL]);
-  const plugin = await nativeDeletePlugin({ directory });
+  // Load the exact entry OpenCode receives, using the shipped plugin module and launch config.
+  const entry = new URL(JSON.parse(env[OPENCODE_CONFIG_ENV]!).plugin[1] as string);
+  const staged = createRequire(import.meta.url)(fileURLToPath(entry)) as { default: (input: { directory: string }) => ReturnType<typeof nativeDeletePlugin> };
+  // Node adds the interop marker when requiring an ES module with a default export.
+  expect(Object.keys(staged)).toEqual(['__esModule', 'default']);
+  const plugin = await staged.default({ directory });
   expect(hook.isReady()).toBe(true);
-  return { directory, env, hook, permission, before: (tool: string, args: Record<string, unknown>) =>
+  return { directory, entry, env, hook, permission, before: (tool: string, args: Record<string, unknown>) =>
     plugin['tool.execute.before']({ tool, callID: 'native-call' }, { args }) };
 }
 
@@ -42,10 +48,13 @@ it('exports the single function OpenCode expects from a local plugin', () => {
 
 it('keeps existing permissions and never phones home for ordinary commands or patches', async () => {
   const requestApproval = vi.fn<DeleteApprovalPort['requestApproval']>();
-  const { before, env, hook, permission } = await launch(requestApproval);
+  const { before, entry, env, hook, permission } = await launch(requestApproval);
   expect(JSON.parse(env[OPENCODE_CONFIG_ENV]!)).toEqual({ permission,
-    plugin: ['existing-plugin', expect.stringMatching(/\/delete-plugin\.js$/)] });
+    plugin: ['existing-plugin', expect.stringMatching(/\/delete-plugin\.mjs$/)] });
+  expect(Object.keys(env)).toEqual([OPENCODE_CONFIG_ENV]);
+  if (process.platform !== 'win32') expect((await stat(entry)).mode & 0o777).toBe(0o600);
   await hook.close();
+  await expect(access(entry)).rejects.toMatchObject({ code: 'ENOENT' });
   // A closed endpoint would reject any request. Ordinary work needs no connection to Jini.
   await before('bash', { command: 'ls' });
   await before('bash', { command: 'echo rm example.txt' });
@@ -87,8 +96,9 @@ it.each([['', '\n'], ['\t', '\r\n'], ['  ', '\n']])(
 
 it('rejects other callers and deletes after the owner turn ends', async () => {
   const requestApproval = vi.fn<DeleteApprovalPort['requestApproval']>();
-  const { before, env, hook } = await launch(requestApproval);
-  const reply = await requestLoopbackHttp({ url: new URL('/ready', env[OPENCODE_DELETE_ENDPOINT]).href, method: 'POST' });
+  const { before, entry, hook } = await launch(requestApproval);
+  const endpoint = (await readFile(entry, 'utf8')).match(/http:\/\/127\.0\.0\.1:\d+/)?.[0];
+  const reply = await requestLoopbackHttp({ url: new URL('/ready', endpoint).href, method: 'POST' });
   expect(reply.status).toBe(403);
   hook.end();
   await expect(before('bash', { command: 'rm target.txt' })).rejects.toThrow('Delete approval unavailable');
@@ -103,7 +113,6 @@ it('releases the setup wait if the process is stopped before its hook starts lis
 }, hookTimeout);
 
 it('will not send a delete approval credential outside the loopback interface', async () => {
-  vi.stubEnv(OPENCODE_DELETE_ENDPOINT, 'http://localhost.example');
-  vi.stubEnv(OPENCODE_DELETE_CREDENTIAL, 'fixture-credential');
-  await expect(nativeDeletePlugin({ directory: 'fixture' })).rejects.toThrow('Delete approval unavailable');
+  await expect(nativeDeletePlugin({ directory: 'fixture' }, { endpoint: 'http://localhost.example', credential: 'fixture-credential' }))
+    .rejects.toThrow('Delete approval unavailable');
 });

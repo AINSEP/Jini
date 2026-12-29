@@ -238,10 +238,12 @@ const LIVE_CHAT_BY_TRANSPORT: ReadonlyMap<LiveChatTransport, LiveChatSlots> = ne
   }],
 ]);
 
-const OPENCODE_DELETE_IDS = new Set(['opencode', 'opencode-acp']);
+function supportsOpenCodeDeleteHook(id: string | undefined): boolean {
+  return id === 'opencode' || id === 'opencode-acp';
+}
 
 function acpLiveWire(def: StrategyDef, wire: LiveChatSlots['liveChatWire']): LiveChatSlots['liveChatWire'] {
-  if (def.id && OPENCODE_DELETE_IDS.has(def.id)) {
+  if (supportsOpenCodeDeleteHook(def.id)) {
     return { ...wire, createSession: createOpenCodeAcpLiveSession, nativeDeleteApproval: 'live-only' };
   }
   return wire;
@@ -289,7 +291,7 @@ function idSlots({ def }: { def: Pick<RuntimeAgentDef, 'id'> }, _optional: Recor
   const mcpBridge = MCP_BRIDGE_BY_ID.get(def.id);
   const httpMcpEnv = HTTP_MCP_ENV_BY_ID.get(def.id);
   const personalApproval = PERSONAL_APPROVAL_BY_ID.get(def.id);
-  const nativeDeleteProcess = OPENCODE_DELETE_IDS.has(def.id) ? createOpenCodeDeleteHook : undefined;
+  const nativeDeleteProcess = supportsOpenCodeDeleteHook(def.id) ? createOpenCodeDeleteHook : undefined;
   return { filesystem: FILESYSTEM_BY_ID.get(def.id) ?? SHARED_FILESYSTEM_SLOT, ...(mcpBridge ? { mcpBridge } : {}), ...(httpMcpEnv ? { httpMcpEnv } : {}),
     ...(nativeDeleteProcess ? { nativeDeleteProcess } : {}),
     ...(personalApproval ? { personalApproval } : {}) };

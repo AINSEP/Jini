@@ -2,8 +2,6 @@ import { request, type IncomingMessage } from 'node:http';
 import { resolve } from 'node:path';
 import { classifyDeleteShell, type NativeOperation } from '../../native-delete-policy.js';
 
-import { OPENCODE_DELETE_CREDENTIAL, OPENCODE_DELETE_ENDPOINT } from './constants.js';
-
 function shellDelete(command: unknown, directory: string, workdir: unknown): NativeOperation | undefined {
   if (typeof command !== 'string' || classifyDeleteShell(command).mode === 'pass') return;
   const cwd = typeof workdir === 'string' ? resolve(directory, workdir) : directory;
@@ -52,9 +50,9 @@ function sendDecisionRequest({ endpoint, credential, path, body }: {
 }
 
 /** OpenCode awaits this hook before invoking a native tool. Ordinary calls stay inside the CLI. */
-export default async function nativeDeletePlugin({ directory }: { directory: string }) {
-  const endpointValue = process.env[OPENCODE_DELETE_ENDPOINT];
-  const credential = process.env[OPENCODE_DELETE_CREDENTIAL];
+export default async function nativeDeletePlugin({ directory }: { directory: string }, {
+  endpoint: endpointValue, credential,
+}: { endpoint: string; credential: string }) {
   if (!endpointValue || !credential) throw new Error('Delete approval unavailable');
   const endpoint = new URL(endpointValue);
   if (endpoint.protocol !== 'http:' || endpoint.hostname !== '127.0.0.1') throw new Error('Delete approval unavailable');
