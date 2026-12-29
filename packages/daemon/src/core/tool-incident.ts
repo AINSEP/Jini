@@ -1,5 +1,6 @@
 import { orFallbackSync } from '@jini-ai/core/errors/idioms';
 import { formatIncidentCopy, UNAVAILABLE_ERROR_ID, type ErrorReporter } from '@jini-ai/core/errors/reporter';
+import { exportSafeName } from '@jini-ai/core/redaction';
 import type { ToolExecutionResult } from '../tool-executor-types.js';
 
 const toolIncident = Symbol('tool incident');
@@ -43,13 +44,15 @@ export class ReportedToolError extends Error {
 export function recordToolIncident(
   { error, step, executionId, ownership }: {
     error: unknown; step: string; executionId: string;
-    ownership?: { runId: string; operationId?: string } | undefined;
+    ownership?: { runId: string; toolId?: string; operationId?: string } | undefined;
   },
   { reporter }: { reporter?: Pick<ErrorReporter, 'record'> | undefined } = {},
 ): string {
+  const toolId = exportSafeName(ownership?.toolId);
   const recorded = orFallbackSync({
     work: () => reporter?.record({ error, step, operation: 'tool.call' }, { attributes: {
       'tool.execution_id': executionId,
+      ...(toolId === undefined ? {} : { 'tool.id': toolId }),
       ...(ownership ? { 'agent.run.id': ownership.runId } : {}),
       ...(ownership?.operationId === undefined ? {} : { 'tool.operation_id': ownership.operationId }),
     } }),

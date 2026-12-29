@@ -243,8 +243,8 @@ async function endAttempt({ registry, watch }: { registry: Registry; watch: Watc
   }
   catch (error) {
     // RunLogPort is the host's diagnostic channel and receives the original error object.
-    // The host RunLogPort consumes the original exception through its diagnostics contract.
-    reportSafely({ report: registry.log.warn.bind(registry.log, { operation: "attempt-cleanup", runId, error }) });
+    // log-safety-reviewed raw-error: The host RunLogPort consumes the original exception through its diagnostics contract.
+    reportSafely({ report: () => registry.log.warn({ operation: "attempt-cleanup", runId, error }) });
   }
   finally {
     forgetWatch({ registry, watch });
@@ -283,8 +283,8 @@ function startWatch({ registry, watch }: { registry: Registry; watch: Watch }, _
     } catch (error) {
       // A watch failure does not prove that the daemon run ended.
       reportSafely({ report: () => span?.setOutcome({ status: "abandoned", error }) });
-      // The host RunLogPort consumes the original exception through its diagnostics contract.
-      reportSafely({ report: registry.log.error.bind(registry.log, { operation: "watch", runId, error }) });
+      // log-safety-reviewed raw-error: The host RunLogPort consumes the original exception through its diagnostics contract.
+      reportSafely({ report: () => registry.log.error({ operation: "watch", runId, error }) });
     }
   };
   const done = (registry.tracker

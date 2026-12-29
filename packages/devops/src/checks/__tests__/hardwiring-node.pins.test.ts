@@ -11,6 +11,9 @@ afterEach(() => {
   for (const dir of roots.splice(0)) rmSync(dir, { recursive: true, force: true });
   vi.restoreAllMocks();
 });
+// The compiler runs synchronously here, over 60 s for the whole file on a slow coverage run.
+// Yielding between tests lets the worker read the runner's replies before they time out.
+afterEach(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
 function tree() {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'hardwiring-node-pins-')));
   roots.push(root);
@@ -106,12 +109,13 @@ describe('installedPublicFunctions export targets', () => {
     expect(() => inventory(root)).toThrow(`Missing installed public entry in ${join(root, pkg.slice(0, -1))}.`);
   });
 
+  // Parses declarations with the TypeScript compiler: 1.4 s alone, 3 to 5 s with coverage on.
   it('arrays use the first non-null entry; all-null arrays and non-target values add nothing', () => {
     const { root, put } = tree();
     put(pkg + 'package.json', JSON.stringify({ name: '@jini-ai/fixture', exports: { '.': [null, './a.d.ts', './missing.d.ts'], './none': [null], './num': 1, './empty': {}, './false': false } }));
     put(pkg + 'a.d.ts', fn);
     expect(inventory(root)).toEqual(['owned']);
-  });
+  }, 30_000);
 
   it('conditions follow types > import > default > node > browser > require', () => {
     const { root, put } = tree();

@@ -45,6 +45,7 @@ function projectHostEvent(row, source) {
   // Project the public fields explicitly so provider metadata and write tokens stay private.
   return {
     id, title, ...externalTiming(row), readOnly: true, sourceId: source.id,
+    ...(typeof row.kindId === 'string' && { kindId: row.kindId }),
     sourceLabel: limitedText(source.label, 80) || source.id,
     label: limitedText(row.label, 80) || limitedText(source.label, 80) || source.id,
     location: limitedText(row.location, 1024), notes: limitedText(row.notes, 8192),

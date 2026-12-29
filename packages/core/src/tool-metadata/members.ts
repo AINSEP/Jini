@@ -70,6 +70,8 @@ export const toolMetadata = {
     approval: { class: 'read', confirmation: 'direct' },
   },
   "members_request_magic_link": {
+    title: 'Send a sign-in link',
+    summary: 'This sends a sign-in email to the given address.',
     search: {
       keywords: "login link sign in passwordless magic email member access send",
       queries: [
@@ -80,6 +82,6 @@ export const toolMetadata = {
         "Is there a rate limit on resending sign-in links?",
       ],
     },
-    approval: { class: 'edit', confirmation: 'direct' },
+    approval: { class: 'publish', confirmation: 'plan' },
   },
 } as const satisfies ToolMetadataById<ToolApprovalPolicy>;

@@ -5,6 +5,7 @@ import { StringDecoder } from 'node:string_decoder';
 import { askPersonalToolApproval, PERSONAL_TOOL_APPROVAL_TIMEOUT_MS, type PersonalToolBinding, type PersonalToolContext, type PersonalToolDecision } from '@jini-ai/core';
 import { deleteTurn, type NativeDeleteTurn } from '../../native-delete-turn.js';
 import { deleteRequest, observeDeletes } from './delete-hook.js';
+import { CONTROL_TIMEOUT_MS, SETUP_TIMEOUT_MS, controlFailure, type ControlReply } from './control-reply.js';
 import { BrowserApprovals } from './browser-approval.js';
 import { personalHookCall, resolveHookCall, toolHints, type PersonalHookCall, type ToolHints } from './personal-tool-hook.js';
 import type { BoundLiveTurn as RuntimeBoundLiveTurn, Frame, LiveBinding, LiveChatLaunchError, LiveTurnSink as RuntimeLiveTurnSink, RuntimeLiveSession, RuntimeLiveSessionPorts } from '@jini-ai/core/contracts/agents/live-chat-session';
@@ -16,9 +17,6 @@ type LiveSession = RuntimeLiveSession<LivePlatform>;
 type LiveSessionPorts = RuntimeLiveSessionPorts<LivePlatform>;
 
 type Peer = { id: string; uuid: string; sender: string; text: string };
-
-/** One control request's outcome: Claude's refusal text, if any, and its per-server errors. */
-type ControlReply = { ok: boolean; error?: string; errors: Record<string, string>; body?: Frame | undefined };
 
 /**
  * Claude Code's `mcp_set_servers` spreads `args` for every stdio server, so an entry written as
@@ -192,10 +190,10 @@ class ClaudeStreamJsonSession implements LiveSession {
     this.child.stdin!.write(JSON.stringify(frame) + '\n', 'utf8');
   }
 
-  private control(request: Frame) {
+  private control(request: Frame, timeoutMs = CONTROL_TIMEOUT_MS) {
     return new Promise<ControlReply>(resolve => {
       const id = randomUUID();
-      const cancel = this.ports.live.scheduler.schedule({ delayMs: 15_000, callback: () => this.pending.get(id)?.({ ok: false, error: 'no answer within 15 s', errors: {} }) });
+      const cancel = this.ports.live.scheduler.schedule({ delayMs: timeoutMs, callback: () => this.pending.get(id)?.({ ok: false, timeoutMs, errors: {} }) });
       this.pending.set(id, reply => { this.pending.delete(id); cancel(); resolve(reply); });
       this.send({ type: 'control_request', request_id: id, request });
     });
@@ -497,20 +495,16 @@ class ClaudeStreamJsonSession implements LiveSession {
     return reuse && !this.closing && !!input.resumeSessionId;
   }
 
-  private refused(what: string, reply: ControlReply): LiveChatLaunchError {
-    return this.ports.launchError(`Claude Code refused ${what} for this chat: ${reply.error ?? 'no reason given'}. Send your message again; if it keeps failing, report this message with your Claude Code version.`, 'LIVE_CHAT_CONTROL_REFUSED');
-  }
-
   /** @returns the refusal to report, or `undefined` once this session has the owner-turn hook. */
   private async installOwnerTurnHook(): Promise<LiveChatLaunchError | undefined> {
     if (!this.initialized && !this.closing) {
       const timeout = this.personal || this.deletes ? { timeout: APPROVAL_HOOK_TIMEOUT_SECONDS } : {};
-      const reply = await this.control({ subtype: 'initialize', hooks: { PreToolUse: [{ hookCallbackIds: ['owner-turn'], ...timeout }] } });
+      const reply = await this.control({ subtype: 'initialize', hooks: { PreToolUse: [{ hookCallbackIds: ['owner-turn'], ...timeout }] } }, SETUP_TIMEOUT_MS);
       this.initialized = reply.ok;
-      if (!reply.ok) return this.refused('the permission hook', reply);
+      if (!reply.ok) return controlFailure({ ports: this.ports, what: 'the permission hook', reply });
     }
     if (this.initialized && !this.closing) return undefined;
-    return this.refused('the permission hook', { ok: false, error: 'the chat closed', errors: {} });
+    return controlFailure({ ports: this.ports, what: 'the permission hook', reply: { ok: false, error: 'the chat closed', errors: {} } });
   }
 
   /**
@@ -522,8 +516,8 @@ class ClaudeStreamJsonSession implements LiveSession {
     const hookRefusal = await this.installOwnerTurnHook();
     if (hookRefusal) return hookRefusal;
     if (!Object.keys(servers).length) return true;
-    const reply = await this.control({ subtype: 'mcp_set_servers', servers: normalizeMcpServers(servers) });
-    if (!reply.ok) return this.refused('the tool servers', reply);
+    const reply = await this.control({ subtype: 'mcp_set_servers', servers: normalizeMcpServers(servers) }, SETUP_TIMEOUT_MS);
+    if (!reply.ok) return controlFailure({ ports: this.ports, what: 'the tool servers', reply });
     const { [this.ports.requiredServerName]: required, ...optional } = reply.errors;
     if (required !== undefined) {
       return this.ports.launchError(`Claude Code could not load the "${this.ports.requiredServerName}" tool server this chat needs: ${required}. Send your message again; if it keeps failing, report this message with your Claude Code version.`, 'LIVE_CHAT_TOOL_SERVER_FAILED');

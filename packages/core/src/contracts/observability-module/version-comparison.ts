@@ -1,6 +1,10 @@
 /** A comparison selects the same kind of release identifier on both sides. */
 export type ReleaseKind = 'version' | 'commit';
 
+export interface RecordedVersion {
+  readonly appVersion: string;
+}
+
 export interface VersionBaselineRequest {
   readonly releaseKind: ReleaseKind;
   readonly baseline: string;
