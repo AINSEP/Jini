@@ -233,7 +233,8 @@ for (const tool of createAppearanceToolRegistrations({ appearance: service, poli
 ```
 
 Set and import share the local-write policy. The `appearance.remove` assistant tool requires
-delete approval through the tool executor. Expose the service through your own authorized transport. Pass its latest state and a
+delete approval through the tool executor. Expose the service through your own authorized transport.
+Pass its latest state and a
 client implementing `set`, `importTheme`, `remove` and `exportActive` to
 `<Appearance state={state} client={client} resolvedScheme={scheme} fontChoices={fontChoices} {...policy} />`
 from `@jini-ai/theming/react`. The client can reject with a typed `AppearanceRefusalCode`
@@ -242,14 +243,32 @@ the state after mutations. Pass the service's complete state as the second argum
 `composeThemeCss` with the active base and any imported layer as the first argument. This
 applies saved font, accent, and mode-specific token values. Set one accent for both light and
 dark with `set({ accent: '#315ca8' })`, or pass `accent: null` to restore the theme defaults.
-The host resolves system mode and
-can register package fonts from `service.fonts({ id })` using `FontFace`.
+Mode-specific token values take precedence, including a separately saved `--highlight`.
+The host resolves system mode and can register package fonts from `service.fonts({ id })` using `FontFace`.
 
-To update a token, call `set({ themeId, mode: 'light', tokens: { '--shell-opacity': '0.6' } })`.
-Other tokens and the active display mode keep their current values. Use a null value to reset
-one token, or `set({ themeId, tokens: null })` to reset the theme's token overrides in both modes.
-The host keeps the theme's source files separate from these settings. Both modes are available
-from the token controls on the Appearance page.
+### Edit theme tokens from a host page
+
+```ts
+// Call from the same render/update cycle that reads appearance.getSnapshot().
+const editor = appearance.getTokenEditor('dark'); // omit the mode to use the displayed scheme
+const opacity = editor.tokens.find(token => token.name === '--shell-opacity');
+await editor.setToken('--shell-opacity', '60%');
+await editor.setToken('--shell-opacity', null);
+await editor.reset(); // Clear token overrides for both modes of this theme.
+```
+
+Each row includes the token name, optional `definition` from the host contract,
+the current CSS declaration (`value`), and any saved `override` for that scheme.
+Subscribe with `appearance.subscribe` and read a fresh editor after each change.
+Writes from an editor target the theme and mode captured when it was read.
+
+The service and the `appearance.set` assistant tool accept the same payloads.
+Send `{ themeId, mode: 'light', tokens: { '--shell-opacity': '60%' } }` for a partial update,
+the same payload with a null value to reset one token, or `{ themeId, mode: 'light', reset: true }`
+to clear the theme's token overrides in both modes. The earlier `{ themeId, tokens: null }`
+reset also works. The service saves these edits in `state.tokenOverrides[themeId][mode]`,
+leaving the theme files, selected theme, display mode, font and accent settings intact.
+The tool applies token edits and resets directly under the host's appearance write policy.
 
 The page has three tabs, `ui`, `themes` and `files`. Add your own with
 `extraTabs={[{ id: 'logo', label: 'Logo', content: <Logo />, before: 'themes' }]}` (leave `before`

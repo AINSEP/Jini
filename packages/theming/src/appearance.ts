@@ -21,15 +21,16 @@ export type AppearanceSettings = { theme: string; mode: ColorMode; font: string;
 export type ThemeTokenOverrides = Partial<Record<Scheme, Record<string, string>>>;
 export type TokenOverrides = Record<string, ThemeTokenOverrides>;
 export type TokenOverridePatch =
-  | { themeId: string; mode: Scheme; tokens: Record<string, string | null> }
-  | { themeId: string; tokens: null };
-export type AppearancePatch = Partial<AppearanceSettings> & {
+  | { themeId: string; mode: Scheme; tokens: Record<string, string | null>; reset?: never }
+  | { themeId: string; mode: Scheme; reset: true; tokens?: never }
+  | { themeId: string; tokens: null; mode?: never; reset?: never };
+export type AppearancePatch = TokenOverridePatch | (Partial<AppearanceSettings> & {
   rememberThemeOverrides?: boolean;
   resetThemeOverrides?: boolean;
-  /** Set with tokens for a token-only patch. Its mode selects a layer. */
-  themeId?: TokenOverridePatch['themeId'];
-  tokens?: TokenOverridePatch['tokens'];
-};
+  themeId?: never;
+  tokens?: never;
+  reset?: never;
+});
 export type ThemeCard = { id: string; name: string; builtIn: boolean; description?: string; preview?: Preview; layout?: ThemeLayout };
 export type AppearanceState = AppearanceSettings & { imported: ImportedTheme[]; themes: ThemeCard[]; rememberThemeOverrides?: boolean; tokenOverrides?: TokenOverrides };
 

@@ -4,6 +4,7 @@ export const shippedToolIds: readonly string[] = [
   'appearance.export',
   'appearance.get',
   'appearance.import',
+  'appearance.remove',
   'appearance.set',
   'approvals.answer',
   'approvals.list',

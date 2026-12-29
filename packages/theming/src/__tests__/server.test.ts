@@ -352,6 +352,30 @@ it('merges token patches per theme and scheme, survives restart and clears saved
   expect(remaining?.mono?.light).toEqual({ '--shell-opacity': '0.6' });
 });
 
+it('updates and resets theme tokens through appearance.set without a confirmation card', async () => {
+  const store = memoryStore();
+  const appearance = createAppearance(store, themeOptions);
+  const tool = createAppearanceToolRegistrations({ appearance, policy: { authorize: () => 'allow' } })
+    .find(registration => registration.descriptor.id === 'appearance.set')!;
+  const invoke = async (input: unknown) => tool.handler({
+    input, signal: AbortSignal.timeout(1000),
+  } as Parameters<typeof tool.handler>[0], {});
+  const { theme: id, imported } = await appearance.importTheme({ name: 'Custom', css });
+
+  expect(tool.descriptor.metadata?.approval).toMatchObject({ class: 'edit', confirmation: 'direct' });
+  expect(tool.descriptor.requiresConfirmation).not.toBe(true);
+  await invoke({ themeId: id, mode: 'light', tokens: { '--r-sm': '14px' } });
+  await invoke({ themeId: id, mode: 'dark', tokens: { '--shell-opacity': '40%' } });
+  await invoke({ themeId: 'glide', mode: 'dark', tokens: { '--r-sm': '10px' } });
+  await expect(invoke({ themeId: id, mode: 'dark', reset: true, tokens: {} })).rejects.toMatchObject({ code: 'package-invalid' });
+  await expect(invoke({ themeId: id, mode: 'system', reset: true })).rejects.toMatchObject({ code: 'mode-invalid' });
+  await expect(invoke({ themeId: id, mode: 'dark', reset: true })).resolves.toMatchObject({
+    theme: id, mode: 'system', imported,
+    tokenOverrides: { glide: { dark: { '--r-sm': '10px' } } },
+  });
+  expect((await createAppearance(store, themeOptions).get()).tokenOverrides).not.toHaveProperty(id);
+});
+
 it.each([
   { '--jini-reserved': 'red' },
   { '--highlight': 'red; --fg: black' },

@@ -9,11 +9,13 @@ import { assetSource, fontFaceCss, safeBackdrop, type BrowserAssetPort } from '.
 import { readAppearanceCache, writeAppearanceCache } from './cache.js';
 import { createFirstPaintCache, readPaintedAssets, type FirstPaintOption, type PaintedAssets } from './first-paint.js';
 import { activeTheme, createRenderer, type BrowserThemeOptions } from './render.js';
+import { createTokenEditor, type ThemeTokenEditor } from './token-editor.js';
 
 export type { BrowserThemeFont } from './assets.js';
 export { downloadTheme, readThemeUpload, zipTheme } from '../files.js';
 export type { FirstPaintOption } from './first-paint.js';
 export type { ThemeWallpaper } from './render.js';
+export type { ThemeTokenEditor, ThemeTokenValue } from './token-editor.js';
 
 export type AppearanceBrowserPort = BrowserAssetPort & {
   get(): Promise<AppearanceState>;
@@ -49,6 +51,8 @@ export type BrowserAppearance = {
   ready: Promise<void>;
   getSnapshot(): AppearanceSnapshot;
   subscribe(listener: () => void): () => void;
+  /** Read the active theme's token values for the specified scheme, or the displayed scheme by default. */
+  getTokenEditor(mode?: Scheme): ThemeTokenEditor;
   set(patch: AppearancePatch): Promise<void>;
   /** Accept the state returned by an authorized mutation, such as an import or removal. */
   update(action: () => Promise<AppearanceState>): Promise<void>;
@@ -109,8 +113,9 @@ function schemeFor(state: AppearanceState, media: MediaQueryList | undefined): S
 
 function validatedState(state: AppearanceState, options: AppearanceBrowserOptions): AppearanceState {
   // The service and cache both pass through token validation before reaching CSS generation.
+  const available = new Set([...options.themes, ...state.imported].map(({ id }) => id));
   return { ...state, ...(state.tokenOverrides && {
-    tokenOverrides: readTokenOverrides(state.tokenOverrides, id => id === state.theme, options),
+    tokenOverrides: readTokenOverrides(state.tokenOverrides, id => available.has(id), options),
   }) };
 }
 
@@ -180,10 +185,12 @@ export function startAppearance(options: AppearanceBrowserOptions): BrowserAppea
   paint(start);
   const stop = followBrowser(browser, media, { repaint, onSystem, ...(live && { onStorage }) });
   const unsubscribe = live ? options.port.subscribe?.(() => { void background(refresh()); }) : undefined;
+  const set = (patch: AppearancePatch) => update(() => options.port.set(patch));
 
   return {
     ready: live ? background(refresh()) : Promise.resolve(), getSnapshot: () => snapshot, refresh,
-    set: patch => update(() => options.port.set(patch)),
+    getTokenEditor: (mode = snapshot.scheme) => createTokenEditor(snapshot.state, mode, options, set),
+    set,
     update: action => update(action),
     subscribe(listener) {
       observers.add(listener);

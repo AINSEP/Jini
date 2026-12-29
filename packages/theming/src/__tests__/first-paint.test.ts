@@ -145,4 +145,22 @@ describe('host wallpapers', () => {
     expect(root.hasAttribute('data-backdrop')).toBe(true);
     expect(root.hasAttribute('data-preblurred-wallpaper')).toBe(false);
   });
+
+  it('refreshes saved paint when overrides change a pre-blurred wallpaper filter', async () => {
+    const first = page();
+    const runtime = await run(first.browser, { firstPaint: true, wallpapers }, 'plain');
+    const editor = runtime.getTokenEditor('dark');
+
+    await editor.setToken('--shell-opacity', '40%');
+    expect(first.root.hasAttribute('data-preblurred-wallpaper')).toBe(true);
+    await editor.setToken('--shell-blur', '18px');
+    expect(first.root.hasAttribute('data-backdrop')).toBe(true);
+    expect(first.root.hasAttribute('data-preblurred-wallpaper')).toBe(false);
+    const next = page(entries(first.browser));
+    next.paint();
+    expect(next.root.hasAttribute('data-preblurred-wallpaper')).toBe(false);
+    expect(next.sheets().map(sheet => sheet.textContent).join('')).toContain('--shell-blur: 18px;');
+    await editor.setToken('--shell-blur', null);
+    expect(first.root.hasAttribute('data-preblurred-wallpaper')).toBe(true);
+  });
 });
