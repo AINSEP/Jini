@@ -1678,6 +1678,9 @@ importers:
       '@jini-ai/observability':
         specifier: workspace:*
         version: link:../observability
+      '@jini-ai/platform':
+        specifier: workspace:*
+        version: link:../platform
       '@jini-ai/protocol':
         specifier: workspace:*
         version: link:../protocol

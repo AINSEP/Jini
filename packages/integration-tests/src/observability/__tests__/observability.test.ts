@@ -8,6 +8,7 @@ import { build } from 'esbuild';
 import { chromium } from 'playwright';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { createObservabilityClient } from '@jini-ai/observability/client';
+import { createHttpClient, createNodeGuardedHttpPorts, guardedFetch, type GuardedFetchOptions } from '@jini-ai/platform/http/guarded';
 import { DEFAULT_RANGES } from '@jini-ai/observability/react';
 import { AGENT_CRASH, AI_TRACE } from './fixtures/events.js';
 
@@ -20,6 +21,17 @@ const children = new Set<ChildProcess>();
 type Host = Awaited<ReturnType<typeof start>>;
 let directory: string;
 let live: Host;
+
+/** Requests go through the guarded egress client, opened only for the fixture's own loopback origin. */
+function guardedFixtureFetch(origin: string) {
+  const client = createHttpClient({
+    ...createNodeGuardedHttpPorts({}), userAgent: 'observability-fixture',
+    policy: { allowedSchemes: ['http'], denyPrivateAddresses: true, devHostAllowlist: [], loopbackOriginAllowlist: [origin],
+      maxRedirects: 0, connectTimeoutMs: 10_000, maxResponseBytes: 16_000_000, maxDecompressedBytes: 16_000_000 },
+  });
+  return (url: string, options: GuardedFetchOptions = {}) =>
+    guardedFetch({ client, url, timeoutMs: 10_000 }, { ...options, signal: AbortSignal.timeout(10_000) });
+}
 
 async function start(version: string, mode: 'baseline' | 'live' | 'paused' | 'desktop') {
   const entry = fileURLToPath(new URL('./fixtures/server-fixture.ts', import.meta.url));
@@ -38,22 +50,21 @@ async function start(version: string, mode: 'baseline' | 'live' | 'paused' | 'de
     once(child, 'message', { signal: wait }).then(([message]) => message as { origin: string }),
     exited.then(result => { throw new Error(`Observability fixture exited (${JSON.stringify(result)}): ${stderr}`); }),
   ]);
+  const send = guardedFixtureFetch(origin);
   const request = async (path: string, data?: object): Promise<unknown> => {
-    const response = await fetch(origin + path, {
-      signal: AbortSignal.timeout(10_000),
-      ...(data === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json', origin }, body: JSON.stringify(data) }),
-    });
+    const response = await send(origin + path,
+      data === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json', origin }, body: JSON.stringify(data) });
     expect(response.status, path).toBe(200);
     return response.json();
   };
   const reader = createObservabilityClient({
-    fetch: (url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(10_000),
+    fetch: (url, init) => send(url, { ...init, method: init.method as 'GET' | 'POST',
       headers: { ...init.headers, ...(init.method === 'POST' ? { origin } : {}) } }),
     baseUrl: `${origin}/observability`,
   }, {
     clear: true, exportStatus: true, losses: true, saveBaseline: true,
   });
-  return { origin, request, reader, stop: (signal: NodeJS.Signals) => { child.kill(signal); return exited; } };
+  return { origin, send, request, reader, stop: (signal: NodeJS.Signals) => { child.kill(signal); return exited; } };
 }
 
 function check(tab: string, assertion: () => Promise<void>, status: Status = 'works') {
@@ -299,7 +310,7 @@ check('Product usage / On, Off and retained history', async () => {
   expect(usage.rows.map(({ name, count, sampled }) => [name, count, sampled])).toEqual([['page_view', 1, false]]);
   const paint = { page: '/paused', navigation: 'in_app', firstContentMs: null, largestContentMs: null,
     firstByteMs: null, interactionDelayMs: null, layoutShift: null };
-  const response = await fetch(`${live.origin}/observability/browser`, {
+  const response = await live.send(`${live.origin}/observability/browser`, {
     method: 'POST', headers: { origin: live.origin, 'content-type': 'application/json' },
     body: JSON.stringify([{ type: 'page_paint', paint }]),
   });

@@ -17,6 +17,7 @@
     "@jini-ai/core": "workspace:*",
     "@jini-ai/http-kit": "workspace:*",
     "@jini-ai/observability": "workspace:*",
+    "@jini-ai/platform": "workspace:*",
     "@jini-ai/protocol": "workspace:*",
     "@jini-ai/provider-plugins": "workspace:*",
     "esbuild": "^0.28.1",
