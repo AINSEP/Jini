@@ -215,6 +215,29 @@ Picture addresses are written into a `<style>` element, so a content security po
 them (`data:` for the ones `service.backdrop` returns). The panels turn solid, and the picture is dropped, when the
 reader asks for reduced transparency or more contrast, or the browser cannot blur behind a panel.
 
+### Frame your own shell
+
+The frame matches Jini's class names. A host with its own shell markup tags its elements instead,
+and each gets the rules of Jini's class for that part, at the same specificity:
+
+| Hook | Matches | What a framed theme gives it |
+| --- | --- | --- |
+| `data-jini-frame="layout"` | `.jini-admin-layout` | The gaps between panels and the padding around them |
+| `data-jini-frame="nav"` | `.cms-nav` | An outlined, frosted panel; nearly solid at 900px and narrower |
+| `data-jini-frame="main"` | `.jini-admin-main-col` | An outlined, frosted panel around the top bar and page |
+| `data-jini-frame="topbar"` | `.jini-admin-topbar` | No background of its own; its own pill with a separate top bar |
+| `data-jini-frame="page"` | `.jini-admin-content` | Its own outline with a separate top bar |
+| `data-jini-frame="chat-dock"` | `.admin-chat-dock` | An outlined, frosted panel; nearly solid at 640px and narrower |
+| `data-jini-frame="card"` | `.dash-panel`, `.jini-site-card` and the other Jini cards | The theme's `--card-sheen` only; surface and border stay yours |
+
+- Make `layout` a row holding `nav`, `main` and `chat-dock`, and `main` a flex column holding
+  `topbar`, then `page`. A separate top bar needs `main` inside `layout`.
+- Frosted panels are painted behind `main` and `chat-dock`, so an element wrapping them must not
+  have a background of its own.
+- The collapsed pill navigation has no hook, because it restyles the items inside Jini's sidebar.
+  A tagged `nav` stays a full panel.
+- When the dock is shown as the page itself, leave its hook off, or add the class `is-page`.
+
 ## Wire a host
 
 ```ts
