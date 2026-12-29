@@ -331,6 +331,7 @@ it('respects a higher explicit preference for identity', async () => {
 it.each([
   { name: 'main-AbCd0123.js', accept: 'gzip', cache: 'private, max-age=31536000, immutable', encoding: 'gzip' },
   { name: 'index.html', accept: 'gzip;q=0', cache: 'no-store', encoding: null },
+  { name: 'index.html', accept: 'gzip', cache: 'no-store', encoding: null },
 ])('serves built file $name with negotiated compression and cache policy', async ({ name, accept, cache, encoding }) => {
   const compressedPath = join(directory, 'compressed');
   await writeFile(compressedPath, gzipSync('0123456789'));
