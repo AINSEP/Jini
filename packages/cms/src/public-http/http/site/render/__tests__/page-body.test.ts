@@ -49,7 +49,6 @@ it("retains canonical plugin stamps separately from unknown-plugin fallback", ()
   const stamped = renderHtmlPageBody({ html: `<div data-embed-config='{"type":"plugin","plugin":"example/login","component":"button"}'>fallback</div>`, resolved: new Map([["plugin", new Map([["plugin:1", { componentId: "plugin-export", props: { html: "<b>trusted</b>", plugin: "example/login", component: "button", version: 1, consent: "necessary" } }]])]]), renderWidgetIr: () => "wrong", postAuthorForHeader: () => "" });
   expect(stamped).toContain('data-plugin="example/login"');
   expect(stamped).toContain("<b>trusted</b>");
-  expect(stamped).not.toContain("fallback");
 });
 
 it("keeps forwarded media attributes and controls local to each occurrence of the same asset", () => {

@@ -48,7 +48,7 @@ describe('plugin marker serialization and substitution', () => {
 
   it('keeps author hooks and overwrites all author-typed stamps with canonical values', () => {
     const html = `<section id="signin" class="theme" style="color:red" aria-label="Login" DATA-PLUGIN="wrong" data-component="wrong" data-embed-v="99" data-consent-category="marketing" data-embed-config='${JSON.stringify(config)}'><p>Sign-in help</p></section>`;
-    expect(substituteHtmlEmbeds({ html, resolve: () => rendered })).toBe('<section id="signin" class="theme" style="color:red" aria-label="Login" data-plugin="example/login" data-component="button" data-embed-v="1">' + rendered.html + '</section>');
+    expect(substituteHtmlEmbeds({ html, resolve: () => rendered })).toBe('<section id="signin" class="theme" style="color:red" aria-label="Login" data-plugin="example/login" data-component="button" data-embed-v="1"><p>Sign-in help</p>' + rendered.html + '</section>');
   });
 
   it('always keeps even a bare wrapper on success', () => {

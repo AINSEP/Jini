@@ -184,7 +184,7 @@ export async function resolvePluginExportEmbeds(
 }
 
 /** Plugin markers always retain the author wrapper. Only structured, validated output may stamp
- * canonical identity and replace the fallback; a missing result keeps authored fallback and removes the marker.
+ * canonical identity; a missing result keeps authored fallback and removes the marker.
  * Consent lives inside the fragment (held frames) and in the host's script tags, so no stamp here.
  */
 export function substitutePluginExport(
@@ -195,5 +195,5 @@ export function substitutePluginExport(
   const attrs = parseMarkerAttributes({ marker }).filter(attr => !STAMPS.has(attr.name) && attr.name !== 'data-consent-category');
   const values = [resolved.plugin, resolved.component, String(resolved.version)];
   const stamps = [...STAMPS].map((name, index) => ({ name, value: escapeHtml({ text: values[index]! }) }));
-  return withInnerContentAndAttributes({ marker, attrs: [...attrs, ...stamps], inner: resolved.html });
+  return withInnerContentAndAttributes({ marker, attrs: [...attrs, ...stamps], inner: marker.inner + resolved.html });
 }

@@ -30,7 +30,7 @@
  * content inside a placeholder kept it from matching at all — it rendered verbatim and inert. The
  * shared parser captures inner content instead, because a theme marker's authored content is a real
  * fallback that must survive when nothing resolves. {@link substituteHtmlEmbeds} also keeps
- * authored children in resolved non-plugin container embeds, ahead of the generated markup. Unresolved
+ * authored children in resolved container embeds, ahead of the generated markup. Unresolved
  * still degrades to the
  * REQ-28 placeholder via the caller's own `resolve`, never to a crash and never to raw marker markup
  * reaching a visitor.
@@ -370,7 +370,7 @@ function substituteMediaMarker(
  * `isPageEmbedType` to answer; this function only carries the answer through.
  *
  * Per-type handling (2026-09-16):
- * - **`"plugin"`**: a structured PluginExportRender retains the wrapper with canonical stamps and replaces the fallback.
+ * - **`"plugin"`**: a structured PluginExportRender retains the wrapper with canonical stamps.
  *   Undefined or string output retains authored fallback, removing only the marker attribute.
  *   Hosts must pass the plugin-export IR props intact; strings cannot carry trusted consent/identity.
  * - **`"media"`**: {@link planMediaMarkerAttributes} computes the occurrence AND the wrapper split.
