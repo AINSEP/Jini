@@ -47,11 +47,8 @@ describe("@jini-ai/mcp/federation/hosted", () => {
       .toEqual({ name: "ExternalMcpValidationError", message: "at most 64 OAuth scopes are supported", field: "oauth.scopes" });
   });
 
-  test("all projection outputs and revision bytes match the baseline with legacy empty grants enabled", () => {
-    expect(compute(entry.hostedMcpProjections)).toEqual({
-      ...BASELINE,
-      hostedOAuth: { ...BASELINE.hostedOAuth, grants: { allowedToolNames: ["*"], writeAllowedToolNames: ["*"] } },
-    });
+  test("all projection outputs and revision bytes match the baseline", () => {
+    expect(compute(entry.hostedMcpProjections)).toEqual(BASELINE);
   });
 
   test("projection members are the exported functions, not wrappers", () => {

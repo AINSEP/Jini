@@ -1100,8 +1100,9 @@ test("new hosted servers default to all tools and explicit empty grants stay emp
 });
 
 test.each([
-  { before: { allowedToolNames: "[]", writeAllowedToolNames: "[]" }, after: { allowedToolNames: ["*"], writeAllowedToolNames: ["*"] } },
-  { before: { allowedToolNames: "[]", writeAllowedToolNames: null }, after: { allowedToolNames: ["*"], writeAllowedToolNames: ["*"] } },
+  { before: { allowedToolNames: '["*"]', writeAllowedToolNames: '["*"]' }, after: { allowedToolNames: ["*"], writeAllowedToolNames: ["*"] } },
+  { before: { allowedToolNames: "[]", writeAllowedToolNames: "[]" }, after: { allowedToolNames: [], writeAllowedToolNames: [] } },
+  { before: { allowedToolNames: "[]", writeAllowedToolNames: null }, after: { allowedToolNames: [], writeAllowedToolNames: [] } },
   { before: { allowedToolNames: '["read"]', writeAllowedToolNames: "[]" }, after: { allowedToolNames: ["read"], writeAllowedToolNames: [] } },
   { before: { allowedToolNames: "invalid", writeAllowedToolNames: "[]" }, after: { allowedToolNames: [], writeAllowedToolNames: [] } },
 ])("hosted admission and an omitted-list edit resolve saved grants as $after", async ({ before, after }) => {

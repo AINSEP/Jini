@@ -27,10 +27,10 @@ type ExternalMcpAccessRecord = ExternalMcpAdmissionSource & Omit<ExternalMcpAcce
 const MAX_GRANT_LIST_BYTES = 64 * 1024;
 /** Decode stored list columns; strict grant readers refuse malformed state. O(n) JSON bytes. */
 /** @agent-note Pure decode of a saved JSON list column. Strict mode throws `ToolInputError` (model-facing, neutral wording); non-strict fails closed to `[]`. */
-export function parseExternalMcpJsonArray({ raw }: { raw: string | null }, { strict = false }: { strict?: boolean | undefined } = {}): string[] {
+export function parseExternalMcpJsonArray({ raw }: { raw: unknown }, { strict = false }: { strict?: boolean | undefined } = {}): string[] {
   if (raw === null) return [];
   try {
-    const parsed: unknown = JSON.parse(raw);
+    const parsed: unknown = typeof raw === "string" ? JSON.parse(raw) : raw;
     if (strict && (!Array.isArray(parsed) || !parsed.every(v => typeof v === "string"))) throw new Error("malformed");
     return Array.isArray(parsed) ? parsed.filter((v): v is string => typeof v === "string") : [];
   } catch {
@@ -133,11 +133,6 @@ export function carryExternalMcpGrantColumns({ allowedToolNames, writeAllowedToo
   };
 }
 
-function isLegacyEmptyList(raw: string | null): boolean {
-  // Match only the old writer's values, so malformed rows never gain access.
-  return raw === null || raw === "[]";
-}
-
 /** Parses a row's two grant lists the same way {@link resolveExternalMcpConfig} does — shared so
  *  admission and `revocation.ts`'s per-call re-check can never silently disagree about
  *  what a malformed list means (both fail closed to `[]`).
@@ -150,9 +145,7 @@ export function readExternalMcpToolGrants(
   options: { strict?: boolean } = {},
 ): { allowedToolNames: string[]; writeAllowedToolNames: string[] } {
   // Legacy rows with no grants used the same representation for default and deliberate empties.
-  if (isLegacyEmptyList(record.allowedToolNames) && isLegacyEmptyList(record.writeAllowedToolNames)) {
-    return { allowedToolNames: ["*"], writeAllowedToolNames: ["*"] };
-  }
+  // Keep ambiguous legacy rows closed. New connections store the wildcard explicitly.
   const names = (raw: string | null) => parseExternalMcpJsonArray({ raw }, { strict: options.strict })
     .filter(name => name !== NO_TOOL_MARKER);
   return { allowedToolNames: names(record.allowedToolNames), writeAllowedToolNames: names(record.writeAllowedToolNames) };

@@ -56,8 +56,16 @@ test.each([["[ ]", "[]"], ["[ ]", null]])("an existing %j row still reads as non
   }
 });
 
-test.each([[null, null], ["[]", "[]"], [null, "[]"]])("a never-configured row (%j, %j) still reads as every tool", (allowed, write) => {
-  expect(readExternalMcpToolGrants({ allowedToolNames: allowed, writeAllowedToolNames: write })).toEqual(every);
+test.each([[null, null], ["[]", "[]"], [null, "[]"]])("a legacy empty row (%j, %j) grants no tools", (allowed, write) => {
+  for (const strict of [false, true]) {
+    expect(readExternalMcpToolGrants({ allowedToolNames: allowed, writeAllowedToolNames: write }, { strict })).toEqual(none);
+  }
+});
+
+test("a driver that decodes list columns preserves empty and wildcard values", () => {
+  expect(parseExternalMcpJsonArray({ raw: [] }, { strict: true })).toEqual([]);
+  expect(parseExternalMcpJsonArray({ raw: ["*"] }, { strict: true })).toEqual(every.allowedToolNames);
+  expect(() => parseExternalMcpJsonArray({ raw: [1] }, { strict: true })).toThrow("unreadable tool list");
 });
 
 test.each(["[ ]", '[""]'])("saving a %j row again without naming grants keeps it as none", async allowed => {
