@@ -12,6 +12,10 @@ export const DEFAULT_MAX_ENTRIES_PER_RUN = 2000;
 /** @internal The event that closes a run; as a run's newest entry it means the run is finished. */
 export const RUN_END_EVENT = 'end';
 
+export function resolveTerminalEvents(options: SqliteEventLogOptions): readonly string[] {
+  return [...new Set([RUN_END_EVENT, ...(options.terminalEvents ?? [])])];
+}
+
 export interface SqliteEventLogOptions {
   /**
    * Maximum entries retained per run before the oldest are evicted. Defaults to
@@ -25,6 +29,10 @@ export interface SqliteEventLogOptions {
    * fractional, `NaN`, `Infinity`) throws at construction time.
    */
   readonly maxEntriesPerRun?: number;
+  /** Additional event names that definitively close a run when they are its newest entry.
+   * These names also participate in the startup restore cutoff. The engine's `end` always counts.
+   */
+  readonly terminalEvents?: readonly string[];
   /** Ensure tables by default; host skips DDL and requires an already migrated schema. */
   readonly schemaSetup?: 'ensure' | 'host';
 }
@@ -184,7 +192,7 @@ export const SQLITE_EVENT_LOG_SCHEMA: string = `
 /** Account for row values in bytes, without counting SQLite pages, indexes or freelist space. */
 export const MEASURE_STORED_RUNS = `
   SELECT r.run_id AS runId,
-         CASE WHEN newest.event = '${RUN_END_EVENT}' THEN newest.recorded_at END AS endedAt,
+         CASE WHEN newest.event IN (SELECT value FROM json_each(?)) THEN newest.recorded_at END AS endedAt,
          length(CAST(r.run_id AS BLOB)) + 8 AS runBytes,
          coalesce(sum(length(CAST(e.run_id AS BLOB)) + 16 +
            length(CAST(e.event AS BLOB)) + length(CAST(e.data AS BLOB)) +
@@ -200,6 +208,6 @@ export const DELETE_FINISHED_RUN_ENTRIES = `
   DELETE FROM jini_event_log_entries WHERE run_id = ? AND EXISTS (
     SELECT 1 FROM jini_event_log_runs r
     JOIN jini_event_log_entries e ON e.run_id = r.run_id AND e.cursor = r.next_cursor - 1
-    WHERE r.run_id = ? AND e.event = '${RUN_END_EVENT}' AND e.recorded_at < ?
+    WHERE r.run_id = ? AND e.event IN (SELECT value FROM json_each(?)) AND e.recorded_at < ?
   )
 `;
