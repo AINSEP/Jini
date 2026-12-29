@@ -112,6 +112,7 @@ export type { AgentToolSideEffect, AgentToolActorClassRule, AgentToolDefinition,
 export { checkToolDescription, defineTool } from './tool-description.js';
 export { arg } from './tool-arguments.js';
 export { classifyToolCallApproval } from './tool-call-approval.js';
+export { answersKnownFree, isKnownFreeCall, type KnownFreeCall, type KnownFreeCallInput } from './known-free-call.js';
 export { TRASH_BIN_NAMES } from './trash-bin-names.js';
 
 export * from "./registration-kit.js";

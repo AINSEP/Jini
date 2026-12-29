@@ -185,6 +185,7 @@ export interface AdmittedCall {
   readonly descriptor: ToolDescriptor;
   readonly handler: ToolHandler;
   readonly quote?: ToolRegistration['quote'];
+  readonly isKnownFreeCall?: ToolRegistration['isKnownFreeCall'];
   readonly spend?: ToolSpendAuthorization;
   readonly summarizeApproval?: ToolApprovalFormatter | undefined;
   readonly describeApproval?: ToolRegistration['describeApproval'];

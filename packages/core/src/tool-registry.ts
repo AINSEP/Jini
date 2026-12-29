@@ -25,6 +25,7 @@
  * package-internal entry point skip the gate entirely; see this package's
  * `archived provenance ledger` for the 2026-07-29 hardening note.
  */
+import { answersKnownFree } from './known-free-call.js';
 import type { Principal } from './principal.js';
 import type { AgentToolSideEffect, ToolActionGate, ToolSpendAuthorization, ToolSpendGate, ToolSpendQuote } from './agent-tools.js';
 import type { ToolMetadata } from './tool-metadata-types.js';
@@ -303,6 +304,9 @@ export interface ToolRegistration {
   readonly visibleToModel?: (required: { principal: Principal }) => boolean | Promise<boolean>;
   /** Server-side quote for a paying tool, called only after authorization. */
   readonly quote?: (required: ToolExecutionContext) => ToolSpendQuote | Promise<ToolSpendQuote>;
+  /** Host code's answer that this one input costs nothing, so a scheduled or unattended run needs no
+   * payment approval for it. Read through {@link answersKnownFree}: only exactly `true` counts. */
+  readonly isKnownFreeCall?: (required: { input: unknown }) => boolean;
   /** Optional execution-only schema, e.g. authenticated form callbacks. Never published by discovery;
    * the handler must retain callback authentication and authorization. Defaults to descriptor.inputSchema. */
   readonly invocationSchema?: unknown;
@@ -465,7 +469,7 @@ export interface ToolAuthorizationDelegate {
  * to use it after checking the decision.
  */
 export type ToolInvocationAuthorization =
-  | { readonly descriptor: ToolDescriptor; readonly decision: 'allow'; readonly handler: ToolHandler; readonly input: unknown; readonly normalizationNotes: readonly string[]; readonly commandContract?: CommandInspection; readonly summarizeApproval?: ToolApprovalFormatter; readonly describeApproval?: ToolApprovalDescriber; readonly quote?: ToolRegistration['quote'] }
+  | { readonly descriptor: ToolDescriptor; readonly decision: 'allow'; readonly handler: ToolHandler; readonly input: unknown; readonly normalizationNotes: readonly string[]; readonly commandContract?: CommandInspection; readonly summarizeApproval?: ToolApprovalFormatter; readonly describeApproval?: ToolApprovalDescriber; readonly quote?: ToolRegistration['quote']; readonly isKnownFreeCall?: ToolRegistration['isKnownFreeCall'] }
   | { readonly descriptor: ToolDescriptor; readonly decision: 'deny' };
 
 /** Whether a registration has no schema or domain input-normalization hook. O(1), no effects. */
@@ -484,14 +488,15 @@ function normalizeInvocation({ registration, input, validateCommandInput }: {
   return normalizeToolInput({ input, registration });
 }
 
-function invocationDecision({ decision, descriptor, handler, input, normalizationNotes, commandContract, summarizeApproval, describeApproval, quote }: {
+function invocationDecision({ decision, descriptor, handler, input, normalizationNotes, commandContract, summarizeApproval, describeApproval, quote, isKnownFreeCall }: {
   decision: AuthorizationDecision; descriptor: ToolDescriptor; handler: ToolHandler; input: unknown;
   normalizationNotes: readonly string[]; commandContract: CommandInspection | undefined; summarizeApproval: ToolApprovalFormatter | undefined;
-  describeApproval: ToolApprovalDescriber | undefined; quote: ToolRegistration['quote'];
+  describeApproval: ToolApprovalDescriber | undefined; quote: ToolRegistration['quote']; isKnownFreeCall: ToolRegistration['isKnownFreeCall'];
 }): ToolInvocationAuthorization {
   return decision === 'allow' ? { descriptor, decision, handler, input, normalizationNotes,
     ...(commandContract ? { commandContract } : {}), ...(summarizeApproval ? { summarizeApproval } : {}),
-    ...(describeApproval ? { describeApproval } : {}), ...(quote ? { quote } : {}) } : { descriptor, decision: 'deny' };
+    ...(describeApproval ? { describeApproval } : {}), ...(quote ? { quote } : {}),
+    ...(isKnownFreeCall ? { isKnownFreeCall } : {}) } : { descriptor, decision: 'deny' };
 }
 
 /**
@@ -536,7 +541,19 @@ export async function authorizeToolInvocation(
   if (decision === 'allow' && delegate?.onAuthorize) decision = await delegate.onAuthorize(context);
   return invocationDecision({ decision, descriptor, handler, input, normalizationNotes: normalized.notes,
     commandContract: selected, summarizeApproval: registration.summarizeApproval,
-    describeApproval: registration.describeApproval, quote: registration.quote });
+    describeApproval: registration.describeApproval, quote: registration.quote, isKnownFreeCall: registration.isKnownFreeCall });
+}
+
+/**
+ * Whether the registration's host code says this input costs nothing. For a `@jini-ai/daemon` surface
+ * that refuses before the executor runs. A registry it cannot read, a throw or anything but `true` is no.
+ * @internal
+ */
+export function isKnownFreeRegisteredCall({ registry, toolId, input }: {
+  registry: Pick<ToolRegistry, 'has'>; toolId: string; input: unknown;
+}): boolean {
+  const registration = registryState.get(registry as ToolRegistry)?.registrations.get(toolId);
+  return answersKnownFree(() => registration?.isKnownFreeCall?.({ input: structuredClone(input) }));
 }
 
 function invocationCommand(state: RegistryState | undefined, toolId: string, validate: true | undefined, narrowed: CommandInspection | undefined): CommandInspection | undefined {

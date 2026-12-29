@@ -382,3 +382,18 @@ it('still reaches unaudited remote executions through every active view', async 
     await f.views.close({});
   }
 });
+
+describe('unattended calls the host knows are free', () => {
+  it.each([[true, 'completed'], [false, 'refused']] as const)('with a host answer of %s the call is %s', async (answer, outcome) => {
+    const localRegistry = createToolRegistry({});
+    const handler = vi.fn(async () => 'quoted');
+    localRegistry.register({ descriptor: { id: 'quote', scheduledSpendApproval: true }, handler,
+      policy: { authorize: () => 'allow' }, isKnownFreeCall: () => answer });
+    const views = createRunToolViews({ localRegistry, localExecutor: createToolExecutor({ registry: localRegistry }) });
+    await views.prepare({ runId: 'a', scope: null, principal });
+    const result = views.executor.execute({ ...call('a', 'quote'), run: { id: 'a', unattended: true } });
+    if (outcome === 'completed') await expect(result).resolves.toMatchObject({ status: 'completed', output: 'quoted' });
+    else await expect(result).rejects.toThrow('Nobody is watching');
+    expect(handler).toHaveBeenCalledTimes(answer ? 1 : 0);
+  });
+});

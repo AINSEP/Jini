@@ -3,7 +3,7 @@
  * Builds the `PersonalToolApprovalPort` an agent adapter asks, from the same card and remembered
  * approval ports federated tools use.
  */
-import { classifyToolCallApproval, type PersonalToolApprovalPort, type PersonalToolCall, type PersonalToolContext, type PersonalToolDecision } from "@jini-ai/core";
+import { classifyToolCallApproval, isKnownFreeCall, type KnownFreeCall, type PersonalToolApprovalPort, type PersonalToolCall, type PersonalToolContext, type PersonalToolDecision } from "@jini-ai/core";
 import type { ApprovalCardsSettings, ReadApprovalCards } from "@jini-ai/core/settings";
 import type { FederatedCallConfirmationOutcome, FederatedCallConfirmationRequest } from "../ports.js";
 import type { PersonalToolRisk } from "../personal-tool-risk.js";
@@ -16,6 +16,9 @@ export interface PersonalToolGateRequired<Context extends FederatedConfirmationC
   extends FederatedCallConfirmerRequired<Context, Exchanges> {
   /** The host's execution context for the card: who is asked and in which run. */
   readonly readApprovalCards?: ReadApprovalCards | undefined;
+  /** Host code's knowledge that one call is free and harmless: exactly `true` runs it with no card,
+   * attended or not. Never asked about a browser call. */
+  readonly isKnownFreeCall?: KnownFreeCall | undefined;
   contextFor(input: { call: PersonalToolCall; context: PersonalToolContext }): Context | Promise<Context>;
 }
 
@@ -64,6 +67,13 @@ function browserPolicy(call: PersonalToolCall) {
   };
 }
 
+function knownFree(predicate: KnownFreeCall | undefined, call: PersonalToolCall): boolean {
+  // A browser call's risk depends on what is on the page, which the name and input do not show.
+  if (browserPolicy(call).browser) return false;
+  return isKnownFreeCall({ predicate,
+    call: { toolName: call.toolName, args: call.input, connectionId: `personal:${call.serverName}` } });
+}
+
 function approvalRisk(call: PersonalToolCall, settings?: ApprovalCardsSettings) {
   const { browser, evidence, annotations } = browserPolicy(call);
   const risk = classifyToolCallApproval({
@@ -89,6 +99,7 @@ export function createPersonalToolApprovalGate<Context extends FederatedConfirma
   const everyTime = createFederatedCallConfirmer(required, withoutMemory);
   return {
     async approveUnattended(call) {
+      if (knownFree(required.isKnownFreeCall, call)) return { approved: true };
       const { risk, missingBrowserEvidence } = approvalRisk(call);
       // Without target evidence, a legacy browser adapter cannot classify the proposed action.
       if (missingBrowserEvidence || risk.confirmation !== "none") {
@@ -97,6 +108,7 @@ export function createPersonalToolApprovalGate<Context extends FederatedConfirma
       return { approved: true };
     },
     async approve(call, context) {
+      if (knownFree(required.isKnownFreeCall, call)) return { approved: true };
       const settings = await required.readApprovalCards?.({ principalId: context.principalId });
       const { risk, fresh } = approvalRisk(call, settings);
       // A schedule's approval is only consulted when a card would otherwise show.

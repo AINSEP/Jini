@@ -1,4 +1,4 @@
-import { canonicalCommandInput, CommandInvocationError, describeToolApproval, readAssistantApprovalCopy, ToolInputError, type CommandCommit, type InvocationRetirement, type ToolRegistry, type SurfaceEmitter } from '@jini-ai/core';
+import { answersKnownFree, canonicalCommandInput, CommandInvocationError, describeToolApproval, readAssistantApprovalCopy, ToolInputError, type CommandCommit, type InvocationRetirement, type ToolRegistry, type SurfaceEmitter } from '@jini-ai/core';
 import type { createExecutionOpenAudit, createExecutionAppendEvent } from './tool-executor-audit.js';
 import type { createExecutionFailureResult, createExecutionTerminal } from './tool-executor-output.js';
 import type { createExecutionWatchTransportAbort, createExecutionConfirmGate } from './tool-executor-approval.js';
@@ -235,17 +235,25 @@ export function needsAttendedApproval(descriptor: AdmittedCall['descriptor']): b
   return action === 'delete' || action === 'publish';
 }
 
+export function withoutPaymentFlags(descriptor: AdmittedCall['descriptor']): AdmittedCall['descriptor'] {
+  const { sideEffects, scheduledSpendApproval: _scheduled, ...rest } = descriptor;
+  return sideEffects === undefined || sideEffects === 'spends-money' ? rest : { ...rest, sideEffects };
+}
+
 function dispatchAdmitted(args: Parameters<typeof dispatchAuthorized>[0], options: Parameters<typeof dispatchAuthorized>[1]): Promise<ToolExecutionResult> {
   const { call, commandInvocation } = args;
+  // A call the host knows is free needs no payment approval. Every other consent requirement stays.
+  const free = (call.run.unattended || needsSpendApproval(call)) && answersKnownFree(() => call.isKnownFreeCall?.({ input: structuredClone(call.input) }));
+  const descriptor = free ? withoutPaymentFlags(call.descriptor) : call.descriptor;
   // An unattended run must refuse before reserving spend or staging a confirmation.
-  if (call.run.unattended && (needsAttendedApproval(call.descriptor) || options.requireConfirmation || commandInvocation?.handles(call.toolId))) {
+  if (call.run.unattended && (needsAttendedApproval(descriptor) || options.requireConfirmation || commandInvocation?.handles(call.toolId))) {
     args.cleanupCancellation();
     return Promise.resolve(args.failureResult({ executionId: call.executionId,
       err: new ToolInputError({ message: 'Nobody is watching this run. Use this tool from a chat where someone can approve the action.' }),
       timedOut: false, aborted: call.controller.signal.aborted }));
   }
   // Preserve the synchronous entry of the ordinary tool path.
-  return needsSpendApproval(args.call) ? dispatchSpending(args, options) : dispatchAuthorized(args, options);
+  return !free && needsSpendApproval(call) ? dispatchSpending(args, options) : dispatchAuthorized(args, options);
 }
 
 function prepareAdmittedInput({ admitted, executionId, appendEvent, validateCommandInput, requireConfirmation, hasAssistantApproval }: {
@@ -355,7 +363,7 @@ export function createExecutionExecute({ commandInvocation, registry, openAudit,
       return prepared.failure;
     }
     const call: AdmittedCall = { ...approval, executionId, controller, principal, run, toolId, input: prepared.input, descriptor: admitted.descriptor, handler: admitted.handler,
-        summarizeApproval: admitted.summarizeApproval, describeApproval: admitted.describeApproval, quote: admitted.quote, normalizationNotes: admitted.normalizationNotes, invocationRegistry, operationId, nestedReadScope };
+        summarizeApproval: admitted.summarizeApproval, describeApproval: admitted.describeApproval, quote: admitted.quote, isKnownFreeCall: admitted.isKnownFreeCall, normalizationNotes: admitted.normalizationNotes, invocationRegistry, operationId, nestedReadScope };
     return dispatchAdmitted({
       call, commandInvocation, commandScope, confirmGate, appendEvent, cleanupCancellation, failureResult, runHandler,
     }, { requireConfirmation, emitSurface });

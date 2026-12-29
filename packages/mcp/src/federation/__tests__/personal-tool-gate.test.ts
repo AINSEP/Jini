@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test, vi } from "vitest";
-import { askPersonalToolApproval, type PersonalToolCall, type PersonalToolContext } from "@jini-ai/core";
+import { askPersonalToolApproval, type KnownFreeCall, type PersonalToolCall, type PersonalToolContext } from "@jini-ai/core";
 import { DEFAULT_APPROVAL_CARDS, type ReadApprovalCards } from "@jini-ai/core/settings";
 import { createPersonalToolApprovalGate } from "../approvals/index.js";
 import type { FederatedConfirmationSpec } from "../approvals/index.js";
@@ -11,12 +11,13 @@ const call = (toolName: string): PersonalToolCall => ({ callId: "c1", serverName
 const context = (over: Partial<PersonalToolContext> = {}): PersonalToolContext =>
   ({ conversationId: "chat-a", principalId: "person", turnId: "turn-1", signal: new AbortController().signal, ...over });
 
-function harness(readApprovalCards?: ReadApprovalCards) {
+function harness(readApprovalCards?: ReadApprovalCards, isKnownFreeCall?: KnownFreeCall) {
   const specs: FederatedConfirmationSpec[] = [];
   const port = createPersonalToolApprovalGate({
     messages: defaultFederationMessages, fingerprintDomain: "personal-v1", errorCode: "PERSONAL_TOOL", surfaceExchanges: {},
     humanConfirm: { ask: async ({ spec }) => { specs.push(spec); return { confirmed: true, choice: "chat" }; } },
     readApprovalCards,
+    isKnownFreeCall,
     contextFor: ({ context: asked }) => ({ principal: { id: asked.principalId }, run: { id: asked.turnId } }),
   }, { approvals: { always: new InMemoryExternalMcpToolApprovalRepo({}), chat: createInMemoryConversationToolApprovalStore({}),
     clock: { nowMs: () => 0 }, conversationIdForRun: () => "chat-a", mayAlwaysAllow: async () => true } });
@@ -149,4 +150,30 @@ test("an unrelated MCP server keeps its own destructive annotations", async () =
   const { port, specs } = harness();
   await port.approve({ ...companionCall("browser_click", { tabId: 1, selector: "#details" }), serverName: "other" }, context());
   assert.deepEqual(specs.map(spec => spec.danger), [true]);
+});
+
+test("a call the host knows is free needs no card, attended or not", async () => {
+  const isKnownFreeCall = vi.fn<KnownFreeCall>(() => true);
+  const { port, specs } = harness(undefined, isKnownFreeCall);
+  assert.deepEqual(await port.approve(call("cancel_trial_auto_renewal"), context()), { approved: true });
+  assert.deepEqual(await port.approveUnattended!(call("cancel_trial_auto_renewal")), { approved: true });
+  assert.equal(specs.length, 0);
+  assert.equal(isKnownFreeCall.mock.calls[0]![0].connectionId, "personal:mail");
+});
+
+test("a false or failing answer keeps the card", async () => {
+  for (const predicate of [() => false, () => { throw new Error("boom"); }]) {
+    const { port, specs } = harness(undefined, predicate);
+    await port.approve(call("place_order"), context());
+    assert.equal(specs.length, 1);
+    assert.equal((await port.approveUnattended!(call("place_order"))).approved, false);
+  }
+});
+
+test("a browser action is never asked about", async () => {
+  const isKnownFreeCall = vi.fn<KnownFreeCall>(() => true);
+  const { port, specs } = harness(undefined, isKnownFreeCall);
+  await port.approve({ ...call("computer"), browserOrigin: "https://one.test", browserAction: { readOnly: false, actionHints: ["Delete"] } }, context());
+  assert.equal(specs.length, 1);
+  assert.equal(isKnownFreeCall.mock.calls.length, 0);
 });

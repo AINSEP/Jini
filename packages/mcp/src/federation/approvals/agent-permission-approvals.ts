@@ -3,7 +3,7 @@
  * Both approval cards a host offering Agent permissions (Full CLI access) needs, over the
  * confirmation-card port it already has: the personal-tool gate and the native-delete card.
  */
-import type { PersonalToolApprovalPort } from "@jini-ai/core";
+import type { KnownFreeCall, PersonalToolApprovalPort } from "@jini-ai/core";
 import type { ReadApprovalCards } from "@jini-ai/core/settings";
 import { redactSecrets } from "@jini-ai/core/redaction";
 import type {
@@ -35,6 +35,8 @@ export interface AgentPermissionApprovalsOptions extends FederatedCallConfirmerO
   readonly errorCode?: string;
   readonly readApprovalCards?: ReadApprovalCards;
   readonly deleteCopy?: Partial<DeleteCardCopy>;
+  /** Passed to the personal-tool gate; native deletes are not affected. */
+  readonly isKnownFreeCall?: KnownFreeCall | undefined;
 }
 
 export interface AgentPermissionApprovals {
@@ -87,12 +89,12 @@ export function createAgentPermissionApprovals<Context extends FederatedConfirma
   required: AgentPermissionApprovalsRequired<Context, Exchanges>, options: AgentPermissionApprovalsOptions = {},
 ): AgentPermissionApprovals {
   const { messages = defaultFederationMessages, fingerprintDomain = "jini-agent-permissions",
-    errorCode = "AGENT_PERMISSION", deleteCopy, readApprovalCards, ...confirmerOptions } = options;
+    errorCode = "AGENT_PERMISSION", deleteCopy, readApprovalCards, isKnownFreeCall, ...confirmerOptions } = options;
   const { humanConfirm, surfaceExchanges } = required;
   const copy = { ...DELETE_COPY, ...deleteCopy };
   return {
     personalToolApproval: createPersonalToolApprovalGate<Context, Exchanges>({
-      messages, fingerprintDomain, errorCode, surfaceExchanges, humanConfirm, readApprovalCards,
+      messages, fingerprintDomain, errorCode, surfaceExchanges, humanConfirm, readApprovalCards, isKnownFreeCall,
       contextFor: ({ context }) => required.contextFor({ runId: context.turnId, signal: context.signal }),
     }, confirmerOptions),
     nativeDeleteApproval: {
