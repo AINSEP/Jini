@@ -2,6 +2,7 @@
  * so a reader that keeps no launch records offers no filter. */
 import { useState } from 'react';
 import type { ObservabilityPageData, ObservabilityScope } from '@jini-ai/core/contracts/observability-module';
+import { ObservabilityRequestError } from '../client/index.js';
 import { Failure } from './row-list.js';
 import { useRead } from './use-read.js';
 
@@ -9,7 +10,12 @@ import { useRead } from './use-read.js';
 export function useVersions({ data, since, asked }: { data: ObservabilityPageData; since: ObservabilityScope['since']; asked: string }) {
   const [picked, setPicked] = useState<string | undefined>(undefined);
   const read = useRead(async () => {
-    if (data.readVersions !== undefined) return (await data.readVersions({ since, limit: 500 })).rows;
+    try {
+      if (data.readVersions !== undefined) return (await data.readVersions({ since, limit: 500 })).rows;
+    } catch (error) {
+      // Older servers may have the launches route without the distinct-versions route.
+      if (!(error instanceof ObservabilityRequestError) || error.status !== 404 || data.readLaunches === undefined) throw error;
+    }
     return data.readLaunches ? (await data.readLaunches({ since, limit: 500 })).launches : [];
   }, asked);
   const found = [...new Set((read.value ?? []).flatMap(launch => (launch.appVersion === null ? [] : [launch.appVersion])))];

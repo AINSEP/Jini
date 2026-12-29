@@ -100,7 +100,7 @@ export function RowList<Row>({ state, specs, rowKey, text, context, onOpenRow }:
           if (row !== undefined) onOpenRow(row);
         } })}
         mark={view.mark}
-        emptyText={translate(value.recording === false ? text.recording?.off ?? 'Nothing was recorded, because recording is off.' : text.empty)}
+        emptyText={translate(value.recording === false && text.recording === undefined ? 'Nothing was recorded, because recording is off.' : text.empty)}
         {...(context.locale === undefined ? {} : { locale: context.locale })}
         {...(sort === undefined ? {} : { sort })}
         onSort={column => setSort(current => nextSort(current, column, specs))}

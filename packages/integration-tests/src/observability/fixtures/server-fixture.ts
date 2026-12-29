@@ -11,7 +11,8 @@ import { openDefaultLocalTrace } from '@jini-ai/provider-plugins/observability-s
 import { openSqliteTraceDatabase, openSqliteTraceReadConnection } from '@jini-ai/provider-plugins/observability-sqlite-trace/load';
 import { crashAgent, recordRangeExamples, recordReleaseExample, runAi, runJobs } from './events.js';
 
-const [dataDir, appVersion, mode] = process.argv.slice(2) as [string, string, 'baseline' | 'live' | 'paused'];
+const [dataDir, appVersion, mode] = process.argv.slice(2) as [string, string, 'baseline' | 'live' | 'paused' | 'desktop'];
+const role = mode === 'desktop' ? 'main' : 'site-server';
 const startupAt = Date.now();
 const settingsPath = join(dataDir, 'fixture-settings.json');
 const settings = (): { maxAgeMs: number } | undefined => existsSync(settingsPath)
@@ -23,7 +24,7 @@ const obs = createObservabilityServer({
     ...options, open: openSqliteTraceDatabase, openReader: openSqliteTraceReadConnection,
   }),
 }, {
-  role: 'site-server', sampling: { intervalMs: 50 }, freezes: false, warnings: false,
+  role, sampling: { intervalMs: 50 }, freezes: false, warnings: false,
   store: { appVersion, commit: mode === 'baseline' ? 'fixture-a' : 'fixture-b',
     retention: settings() ?? false, ...(mode === 'paused' ? { localProductAnalytics: false } : {}) },
 });
@@ -122,9 +123,9 @@ await once(server, 'listening');
 const address = server.address();
 if (!address || typeof address === 'string') throw new Error('Fixture did not bind TCP');
 origin = `http://127.0.0.1:${address.port}`;
-recorder.record({ kind: 'startup_step', step: 'server', name: 'listen', role: 'site-server',
+recorder.record({ kind: 'startup_step', step: 'server', name: 'listen', role,
   startedAt: startupAt, durationMs: Date.now() - startupAt, outcome: 'ready', errorCode: null });
-if (mode !== 'paused') recordReleaseExample(recorder, startupAt, mode === 'baseline' ? 10 : 40);
+if (mode === 'baseline' || mode === 'live') recordReleaseExample(recorder, startupAt, mode === 'baseline' ? 10 : 40);
 if (mode === 'baseline') {
   recordRangeExamples(recorder, startupAt);
   // Older launches measured page loads before they could report a completed view.

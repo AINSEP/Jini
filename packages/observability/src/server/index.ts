@@ -38,7 +38,10 @@ export type { ObservabilityWarningOptions } from './runaway.js';
 export { InvalidRunawaySetting } from '../runaway/settings.js';
 export { createStartupStepRecorder, type StartupStepRecorderOptions, type StartupStepRecorderRequired } from './startup-steps.js';
 
-/** Omit `dataDir` when the opener can find the host's shared local directory itself. */
+/**
+ * For the local trace file, `openDefaultLocalTrace`.
+ * Omit `dataDir` when the opener can find the host's shared local directory itself.
+ */
 export type ObservabilityServerDependencies = { readonly appName: string } & (
   | { readonly dataDir: string; readonly openStore: ObservabilityStoreOpener }
   | { readonly dataDir?: undefined; readonly openStore: (
@@ -53,7 +56,8 @@ export interface ObservabilityServerOptions {
   /** Which process this is, on samples and freezes. @default 'main' */
   readonly role?: ObservabilityProcessRole | undefined;
   /** Memory and processor samples. `false` takes none. A store that says it samples by itself gets
-   * no duplicate samples of this process. An agent inventory is sampled independently. */
+   * none from here whatever this says. This applies to the current process. An agent inventory is
+   * sampled independently. */
   readonly sampling?: ProcessSamplingOptions | false | undefined;
   /** Event-loop freezes. `false` watches for none. */
   readonly freezes?: FreezeWatchOptions | false | undefined;

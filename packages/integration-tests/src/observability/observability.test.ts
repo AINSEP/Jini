@@ -21,7 +21,7 @@ type Host = Awaited<ReturnType<typeof start>>;
 let directory: string;
 let live: Host;
 
-async function start(version: string, mode: 'baseline' | 'live' | 'paused') {
+async function start(version: string, mode: 'baseline' | 'live' | 'paused' | 'desktop') {
   const entry = fileURLToPath(new URL('./fixtures/server-fixture.ts', import.meta.url));
   const child = fork(entry, [directory, version, mode], {
     execArgv: ['--import', 'tsx'], stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
@@ -249,13 +249,25 @@ check('Export / Status', async () => {
   expect(await live.reader.readExportStatus!()).toEqual([]);
 }, 'empty');
 
+check('Shared trace / Concurrent host modes', async () => {
+  const desktop = await start('2.0.0', 'desktop');
+  try {
+    expect((await desktop.reader.readPagePaints!(RANGE)).rows.map(({ page }) => page)).toEqual(['/fixture']);
+    expect(await desktop.request('/query')).toEqual({ queried: 2 });
+    const requestCounts = (await live.reader.readTimings!({ ...RANGE, kinds: ['http.request'] })).rows;
+    expect(requestCounts.map(({ name, count }) => [name, count])).toEqual([['GET /query', 3]]);
+  } finally {
+    expect(await desktop.stop('SIGTERM')).toEqual({ code: 0, signal: null });
+  }
+});
+
 check('Errors / Agent crash and SIGKILL recovery', async () => {
   expect(await live.request('/agent')).toEqual({ crashed: true });
   const agent = await live.reader.readCrashes!({ ...RANGE, roles: ['cli-child'] });
   expect(agent.rows.map(({ crashId, role, reason, exitCode }) => [crashId, role, reason, exitCode])).toEqual([
     [AGENT_CRASH, 'cli-child', 'nonzero_exit', 1],
   ]);
-  const liveLaunch = (await live.reader.readLaunches!(RANGE)).launches[0]!;
+  const liveLaunch = (await live.reader.readLaunches!(RANGE)).launches.find(launch => launch.status === 'running')!;
   expect(await live.stop('SIGKILL')).toEqual({ code: null, signal: 'SIGKILL' });
   live = await start('2.0.0', 'paused');
   const crashed = await live.reader.readCrashes!({ ...RANGE, roles: ['site-server'] });
