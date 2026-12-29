@@ -44,9 +44,13 @@ async function withHarness(run: (h: { api: ReturnType<typeof createAgentPluginLi
 
 const toggle = (pluginId: string, enabled: boolean) => ({ workspaceId, pluginId, enabled, actor: 'operator:alice' });
 
-test('a toggle without dependency warnings reads only the target manifest', async () => {
+test.each([
+  { enabled: false, options: { includeDependencyWarnings: false } },
+  { enabled: false, options: {} },
+  { enabled: true, options: {} },
+])('a toggle with no possible dependency warnings reads only the target manifest (%j)', async ({ enabled, options }) => {
   await withHarness(async ({ context, install }) => {
-    await install('target');
+    await install('target', options.includeDependencyWarnings === false ? { provides: ['cap:test'] } : {});
     await install('other');
     const manifests: string[] = [];
     const { readFile } = context.filesystem;
@@ -55,8 +59,8 @@ test('a toggle without dependency warnings reads only the target manifest', asyn
       if (path.basename(file) === 'plugin.json') manifests.push(file);
       return readFile(...args);
     }) as typeof readFile } });
-    expect(await module.setAgentPluginEnabled(toggle('target', false), { includeDependencyWarnings: false }))
-      .toEqual({ pluginId: 'target', enabled: false });
+    expect(await module.setAgentPluginEnabled(toggle('target', enabled), options))
+      .toEqual({ pluginId: 'target', enabled });
     expect(manifests).toHaveLength(1);
     expect(manifests[0]?.split(path.sep)).toContain('target');
   });

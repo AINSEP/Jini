@@ -42,6 +42,19 @@ describe('listInstalledPackageRoots', () => {
     expect(await listInstalledPackageRoots({ ports, workspaceRoot })).toEqual([{ localId: 'my-plugin', archiveDigest: DIGEST_A, packageRoot }]);
   });
 
+  it('looks up a named plugin without enumerating the workspace or other plugins', async () => {
+    const workspaceRoot = await workspace();
+    const packageRoot = await revision(workspaceRoot, 'my-plugin', DIGEST_A);
+    await revision(workspaceRoot, 'other-plugin', DIGEST_B);
+    const filesystem = { ...ports.filesystem };
+    const readdir = vi.spyOn(filesystem, 'readdir');
+    const input = { ports: { ...ports, filesystem }, workspaceRoot };
+    expect(await listInstalledPackageRoots(input, { pluginId: 'my-plugin' }))
+      .toEqual([{ localId: 'my-plugin', archiveDigest: DIGEST_A, packageRoot }]);
+    expect(await listInstalledPackageRoots(input, { pluginId: 'missing-plugin' })).toEqual([]);
+    expect(readdir.mock.calls.map(([directory]) => directory)).toEqual([path.dirname(packageRoot)]);
+  });
+
   it('skips a top-level file', async () => {
     const workspaceRoot = await workspace();
     await writeFile(path.join(workspaceRoot, 'activations.json'), '{}');
