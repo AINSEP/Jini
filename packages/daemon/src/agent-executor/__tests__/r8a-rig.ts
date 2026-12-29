@@ -8,6 +8,7 @@ import { createInMemoryEventLog } from '../../event-log.js';
 import { createRunLifecycle } from '../../run-lifecycle.js';
 import { createAgentExecutor } from '../../index.js';
 import { fixtureLaunchModel, fixtureModelDiscovery } from './model-discovery-fixture.js';
+import { readWaivedDeleteCard } from './unheld-deletes-fixture.js';
 
 /**
  * @file Shared rig of the R8a characterization suites: one place that builds an executor around
@@ -87,7 +88,7 @@ export function createRig(input: {
       stopProcesses: input.stopProcesses ?? (async () => stopResult),
       ...(input.platform ? { platform: input.platform } : {}),
     }), agentRuntime: agentRuntimeFixture({ resolveModelForLaunch: fixtureLaunchModel, getAgentDef: ({ id }) => (id === def.id ? def : null), resolveAgentLaunch: launchAt(input.launchPath ?? '/fake/bin'), applyAgentLaunchEnv: ({ env }) => env, prepareAgentLogFile: (async () => ({ path: '/fake/agent.log', cleanup: async () => { events.push('cleanup'); } })) as never }),
-  }, { onCleanupFailure });
+  }, { readAgentBehavior: readWaivedDeleteCard, onCleanupFailure });
   const start = async (): Promise<string> => (await lifecycle.start({ contextRef: 'r8a' })).run.id;
   return { events, lifecycle, executor, onCleanupFailure, start };
 }

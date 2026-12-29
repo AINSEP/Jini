@@ -34,13 +34,14 @@ export async function loadAgentBehavior({ scope, input }: { scope: ExecutorScope
 
 export function agentBehaviorGuidance(settings: AgentBehaviorSettings | undefined): string | undefined {
   if (!settings) return undefined;
-  const browser = settings.askBeforeBrowserPosting
+  // A preference that was not stated says nothing, as with no reader at all.
+  const browser = settings.askBeforeBrowserPosting === undefined ? undefined : settings.askBeforeBrowserPosting
     ? 'Before posting or publishing through your own browser, explain what you intend to post and ask the user for confirmation.'
     : 'You do not need a separate conversational confirmation to post through your own browser. Follow all approval prompts from the tool.';
   const reuse = settings.reuseExistingItem
     ? 'Before creating an item, look for an existing item that fits. Reuse it unless the user asks for a new item.'
     : undefined;
-  return [browser, reuse].filter(Boolean).join('\n\n');
+  return [browser, reuse].filter(Boolean).join('\n\n') || undefined;
 }
 
 /** The filesystem slot's members with an absent one as a no-op, so the launch path branches only on the policy decision. */

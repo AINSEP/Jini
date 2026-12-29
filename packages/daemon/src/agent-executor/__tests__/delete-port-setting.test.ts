@@ -1,6 +1,8 @@
 /** What each of the person's two delete switches does to a run's delete card. */
 import { describe, expect, it, vi } from 'vitest';
 
+import type { AgentBehaviorSettings } from '@jini-ai/core/settings';
+import { agentBehaviorGuidance } from '../launch-configuration.js';
 import { runDeletePort, waivesDeleteCard } from '../live-chat/binding.js';
 
 type Behavior = Parameters<typeof waivesDeleteCard>[0]['agentBehavior'];
@@ -30,4 +32,10 @@ describe('delete switches for one run', () => {
     await answering.validatePath?.('/work/file', context as never);
     expect(validatePath).toHaveBeenCalledOnce();
   });
+});
+
+it('adds no browser guidance for a preference that was not stated', () => {
+  expect(agentBehaviorGuidance({ allowDeleteWithoutApproval: true } as AgentBehaviorSettings)).toBeUndefined();
+  expect(agentBehaviorGuidance({ askBeforeBrowserPosting: false } as AgentBehaviorSettings)).toContain('You do not need a separate');
+  expect(agentBehaviorGuidance({ reuseExistingItem: true } as AgentBehaviorSettings)).toMatch(/^Before creating an item/);
 });

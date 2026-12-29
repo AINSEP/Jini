@@ -106,7 +106,7 @@ for (const [name, create] of [['split', createAgentExecutor], ['public', publicC
           return { hasFatalError: () => false, getLastSessionPath: () => null, abort() {} };
         };
         const executor = create({ lifecycle, hostEnv: {}, runtime: runtimeFixture({ spawn }), agentRuntime: agentRuntimeFixture({ getAgentDef: () => agent, resolveAgentLaunch: () => launch, ensureAgentCapabilities: async () => {},
-          applyAgentLaunchEnv: ({ env }) => env, attachAcpSession: acp, attachPiRpcSession: pi }) });
+          applyAgentLaunchEnv: ({ env }) => env, attachAcpSession: acp, attachPiRpcSession: pi }) }, { readAgentBehavior: readWaivedDeleteCard });
         const { run } = await lifecycle.start({ contextRef: 'aliases' });
         await executor.run({ runId: run.id, agentId: agent.id, cwd: '/workspace', prompt: 'hello' });
         if (format === 'claude-stream-json') report = model => child.stdout.emit('data', `${JSON.stringify({ type: 'system', subtype: 'init', model, tools: [] })}\n`);
