@@ -73,10 +73,18 @@ export function createDispatchedRuns({ lifecycle }: { lifecycle: RunLifecycle })
 
   async function stopRun(runId: string, signal: AbortSignal): Promise<void> {
     if (!(await isLive(lifecycle, runId))) return;
-    if (!cancelAlreadyRequested(lifecycle, runId)) {
-      stoppedByShutdown.add(runId);
-      await lifecycle.cancel({ runId, reason: 'daemon shutdown' });
+    try {
+      if (!cancelAlreadyRequested(lifecycle, runId)) {
+        stoppedByShutdown.add(runId);
+        await lifecycle.cancel({ runId, reason: 'daemon shutdown' });
+      }
+    } finally {
+      // A stop listener can throw after cancellation is recorded. Keep the deadline in force.
+      await waitForExit(runId, signal);
     }
+  }
+
+  async function waitForExit(runId: string, signal: AbortSignal): Promise<void> {
     try {
       await lifecycle.waitForTerminal({ runId }, { signal });
     } catch (error) {
