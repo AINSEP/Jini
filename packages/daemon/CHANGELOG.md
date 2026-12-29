@@ -1,3 +1,9 @@
+## 0.7.64
+
+- Keep the browser origin and current route pattern on recorded window errors. Recognize retained window errors whose recorder only saved the operation. Join tool failure reports to their AI trace receipts, retain the tool name, and omit recorder-generated stacks. List different recorded error messages in distinct groups.
+
+- The agent plugin preflight route now passes the host's optional `pinRefusal` (why a picked plugin cannot load) through in both the legacy and offer answers. The key is absent when the host gives none.
+
 ## 0.7.63
 
 - Export `sliceWholeChars` and `sliceWholeTail`, which truncate text without splitting a surrogate pair.

@@ -52,7 +52,7 @@ function isReleaseStep(step: Step, directory: string, manifests: Manifest[]): bo
 
 function stepKind(step: Step, directory: string, manifests: Manifest[], source: YAMLMap | undefined): 'setup' | 'check' | 'release' {
   if (isReleaseStep(step, directory, manifests)) return 'release';
-  if (hasInlineMarker(source, /^\s*ci-guard-setup:\s*\S/m)) return 'setup';
+  if (hasInlineMarker(source, /^[\t\v\f\p{Zs}\uFEFF]*ci-guard-setup:\s*\S/mu)) return 'setup';
   if (setupAction.test(step.uses ?? '') || isSetup(step.run ?? '')) return 'setup';
   return 'check';
 }

@@ -15,6 +15,18 @@ const nonSecretVectors = [
 ];
 
 describe('redaction union', () => {
+  it('preserves UUIDs that legacy PII detection misclassified', () => {
+    const input = '99509236-6604-4346-bfb9-1018cd24c66b';
+    // The frozen fixture masks part of this UUID as a phone before card matching runs.
+    expect(legacyCoreWithCounts({ input })).toEqual({
+      redacted: '[REDACTED:phone]-4346-bfb9-1018cd24c66b', counts: { phone: 1 },
+    });
+    expect(redactSecretsWithCounts({ input })).toEqual({ redacted: input, counts: {} });
+    expect(redactSecretsWithCounts({ input }, { exactSecrets: [input] })).toEqual({
+      redacted: '[REDACTED:exact_secret]', counts: { exact_secret: 1 },
+    });
+  });
+
   it('preserves prefixbearer prose unless its value is an explicitly supplied secret', () => {
     const input = 'prefixbearer abc+/_-.= tail';
     // JB03 requires a Bearer word boundary: the legacy substring match was a false positive.
