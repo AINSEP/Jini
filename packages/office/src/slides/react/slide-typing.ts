@@ -17,6 +17,8 @@ export type TypingRun = {
   /** In the frame's own coordinates. */
   rect: TypingRect;
   fontSize: number;
+  /** How the slide draws the text, so that the input over it reads the same. */
+  font: { fontFamily: string; fontWeight: string; fontStyle: string };
   /** Writes the text and returns what the slide now holds, which is the earlier value when the new one is refused. */
   type(value: string): string;
 };
@@ -93,6 +95,11 @@ function rectOf(run: Run): TypingRect {
 }
 
 const fontSizeOf = (element: Element) => Number.parseFloat(computed(element)?.fontSize ?? '') || 16;
+
+function fontOf(element: Element): TypingRun['font'] {
+  const { fontFamily = '', fontWeight = '', fontStyle = '' } = computed(element) ?? {};
+  return { fontFamily, fontWeight, fontStyle };
+}
 
 /** Whether the mark names a range of this source that reads as exactly this text. */
 function holds(doc: Document, source: string, [start, end]: [number, number], text: string) {
@@ -182,7 +189,7 @@ export function bindSlideTyping(doc: Document, { content, current, zoomed, canTy
   function typingRun(run: Run): TypingRun {
     let value = heldWords(run);
     return {
-      value, multiline: run.multiline, rect: rectOf(run), fontSize: fontSizeOf(run.element),
+      value, multiline: run.multiline, rect: rectOf(run), fontSize: fontSizeOf(run.element), font: fontOf(run.element),
       type(next) {
         if (writeRun(run, next)) {
           value = next;
@@ -200,7 +207,7 @@ export function bindSlideTyping(doc: Document, { content, current, zoomed, canTy
   if (!inPlace) {
     const whole = (entry: Field): TypingRun => ({
       value: entry.value, multiline: entry.multiline, wraps: true, rect: plainRect(entry.element.getBoundingClientRect?.()),
-      fontSize: fontSizeOf(entry.element),
+      fontSize: fontSizeOf(entry.element), font: fontOf(entry.element),
       type(next) {
         if (entry.write(next)) {
           entry.value = next;

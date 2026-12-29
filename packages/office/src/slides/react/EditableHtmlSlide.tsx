@@ -117,8 +117,10 @@ export function EditableHtmlSlide({ ui, useSlideFrameHook = useSlideFrame, bridg
     {field && <TypingField key={`field:${field.opening}`} label={t('Slide text')} value={field.value} multiline={field.run.multiline} wraps={field.run.wraps}
       style={{
         left: field.run.rect.x * field.scale, top: field.run.rect.y * field.scale,
-        width: Math.max(160, field.run.rect.width * field.scale + 32), height: Math.max(28, field.run.rect.height * field.scale + 8),
-        fontSize: Math.max(12, field.run.fontSize * field.scale),
+        width: Math.max(160, field.run.rect.width * field.scale + 32),
+        // At least one line of the input's own line height, or a large heading would scroll inside it.
+        height: Math.max(28, field.run.rect.height * field.scale + 8, field.run.fontSize * field.scale * 1.23 + 8),
+        fontSize: Math.max(12, field.run.fontSize * field.scale), ...field.run.font,
       }}
       onChange={(value) => {
         const held = field.run.type(value);

@@ -424,7 +424,8 @@ describe('the editable stage', () => {
   it('lays its own input over the text where CSS zoom does not reach inside the frame', async () => {
     loadFrames(480);
     const edits: SlideContent[] = [];
-    const host = await render(stage(htmlContent('<h1>Words</h1>'), (next) => edits.push(next)).element);
+    const heading = '<h1 style="font-weight: 800; font-style: italic">Words</h1>';
+    const host = await render(stage(htmlContent(heading), (next) => edits.push(next)).element);
     const frame = host.querySelector('iframe')!;
     // The frame takes no pointer or keys of its own, and is scaled from its real size.
     expect([frame.getAttribute('sandbox'), frame.hasAttribute('inert'), frame.style.transform, frame.style.zoom])
@@ -434,8 +435,9 @@ describe('the editable stage', () => {
     await act(async () => place.click());
     const field = host.querySelector('textarea')!;
     expect(field.value).toBe('Words');
+    expect([field.style.fontWeight, field.style.fontStyle]).toEqual(['800', 'italic']);
     await enter(field, 'More words');
-    expect((edits.at(-1) as { html: string }).html).toBe('<h1>More words</h1>');
+    expect((edits.at(-1) as { html: string }).html).toBe(heading.replace('Words', 'More words'));
     expect(host.querySelector('iframe')).toBe(frame);
   });
 
