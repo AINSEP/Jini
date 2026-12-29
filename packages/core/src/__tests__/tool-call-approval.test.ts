@@ -249,3 +249,8 @@ test("unreadable operation inputs keep their existing protected cards", () => {
     });
   }
 });
+
+test("a destructive hint leaves ambiguous comment removal gated", () => {
+  expect(classifyToolCallApproval({ toolName: "trash_comment", args: {}, annotations: { destructiveHint: true } }))
+    .toMatchObject({ confirmation: "confirm", reason: "outbound" });
+});

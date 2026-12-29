@@ -265,7 +265,7 @@ function nameDecisions(parts: readonly string[], args: unknown, destructive: boo
   if (hasAction(parts, spendsAt) || (!freeMediaGeneration && hasAction(parts, paidMediaAt))) decisions.push(card("spending"));
   const action = hasAction(parts, accessAt) ? accessDecision(base) : base;
   if (action && action.confirmation !== "none") decisions.push(action);
-  if (sendsToOthers(parts, args, localPublication)) decisions.push(card("outbound"));
+  if (sendsToOthers(parts, args, { destructive, localPublication })) decisions.push(card("outbound"));
   return decisions;
 }
 
@@ -311,10 +311,14 @@ function ordinaryOutboundWrite(parts: readonly string[], args: unknown): boolean
   return ORDINARY_OUTBOUND_WRITES.has(parts.join("_")) && hasNoSeparateOperation(args);
 }
 
-function sendsToOthers(parts: readonly string[], args: unknown, localPublication?: boolean): boolean {
+function sendsToOthers(parts: readonly string[], args: unknown, evidence: {
+  destructive: boolean;
+  localPublication: boolean | undefined;
+}): boolean {
   // Only exact mutations of existing items qualify. A compound command or action argument can deliver.
-  if (ordinaryOutboundWrite(parts, args)) return false;
-  if (localPublication && PUBLICATION_NAMES.has(parts.join("_")) && hasNoSeparateOperation(args)) return false;
+  // A destructive hint conflicts with the ordinary-write interpretation.
+  if (!evidence.destructive && ordinaryOutboundWrite(parts, args)) return false;
+  if (!evidence.destructive && evidence.localPublication && PUBLICATION_NAMES.has(parts.join("_")) && hasNoSeparateOperation(args)) return false;
   return hasAction(parts, outwardAt) && !isOutboundItemLookup(parts, args);
 }
 
