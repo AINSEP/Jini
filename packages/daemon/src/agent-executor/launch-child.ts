@@ -315,7 +315,7 @@ function dispatchStagedPrompt({ scope, staged, child, turn, stdinHandle }: {
 }) {
   const { admitted: { streamFormat, input, def, modelCatalog, imageDelivery, overlay: { overlayDelivery } },
     cleanupStagedFiles, lock: { releaseStagedResources }, mcpBridge } = staged.prepared;
-  return dispatchPrompt({ live: turn?.rpc, scope, streamFormat: turn?.rpc?.format ?? streamFormat, input,
+  return dispatchPrompt({ live: turn?.rpc, nativeDeleteReady, scope, streamFormat: turn?.rpc?.format ?? streamFormat, input,
     def: withLivePromptInput(def, turn), child, modelCatalog, cleanupStagedFiles, releaseStagedResources,
     mcpBridge, overlayDelivery, imageDelivery, stdinHandle, liveTurn: turn, personalServers: staged.personalServers });
 }
@@ -327,15 +327,16 @@ async function dispatchWithNativeDeleteProcess({ spawn, ...launch }: Omit<Parame
   let standalone;
   try { standalone = launch.warm ? undefined : await prepareNativeDeleteProcess(launch); }
   catch (error) { return failWarmLaunch({ ...launch, error }); }
-  return dispatchChild({ ...launch, spawn: command => {
+  return dispatchChild({ ...launch, nativeDeleteReady: standalone?.nativeDeleteReady, spawn: command => {
     const result = spawn(command, standalone?.env);
     standalone?.watch(result);
     return result;
   } });
 }
 
-async function dispatchChild({ scope, staged, warm, spawn, scratchSession }: {
+async function dispatchChild({ scope, staged, warm, spawn, scratchSession, nativeDeleteReady }: {
   scope: ExecutorScope; staged: StagedLaunch;
+  nativeDeleteReady?: (() => boolean) | undefined;
   warm: { child: ChildProcess; turn: LiveTurn } | undefined;
   scratchSession: boolean;
   spawn: (command: CommandInvocation) => SpawnAgentChildProcessResult;

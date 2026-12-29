@@ -83,3 +83,23 @@ it.each([
   expect(emit).not.toHaveBeenCalled();
   expect(warn).toHaveBeenCalledExactlyOnceWith({ message: expect.stringContaining('NATIVE_DELETE_HOOK_UNAVAILABLE') });
 });
+
+it('leaves an ACP child running while it starts up, and hands the session a check for right before the prompt', async () => {
+  const { hook, scope, staged, child, stdout, kill, emit } = unready();
+  Object.assign(staged.prepared.admitted.def, { streamFormat: 'acp-json-rpc' });
+  const prepared = (await prepareNativeDeleteProcess({ scope, staged }))!;
+  prepared.watch({ child, kind: 'ok' });
+  stdout.emit('data', 'initialize answer');
+  child.emit('exit');
+  expect(kill).not.toHaveBeenCalled();
+  expect(emit).not.toHaveBeenCalled();
+  expect(prepared.nativeDeleteReady?.()).toBe(false);
+  hook.isReady.mockReturnValue(true);
+  expect(prepared.nativeDeleteReady?.()).toBe(true);
+});
+
+it('gives an ACP session no check when the person lets deletes go ahead', async () => {
+  const { scope, staged } = unready({ agentBehavior: { allowDeleteWithoutApproval: true } });
+  Object.assign(staged.prepared.admitted.def, { streamFormat: 'acp-json-rpc' });
+  expect((await prepareNativeDeleteProcess({ scope, staged }))?.nativeDeleteReady).toBeUndefined();
+});

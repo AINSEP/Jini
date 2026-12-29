@@ -21,14 +21,17 @@ export async function prepareNativeDeleteProcess({ scope, staged }: { scope: Exe
     hook.begin({ input, staged: { closeToolConnection: undefined, ...(nativeDeleteApproval ? { nativeDeleteApproval } : {}) } });
     const unlisten = scope.lifecycle.onCancelRequested({ runId: input.runId, listener: () => hook.end() });
     const close = () => { unlisten(); void hook.close(); };
+    // An ACP CLI answers `initialize` before it loads plugins, so its session checks right before the prompt instead.
+    const gatesPrompt = def.streamFormat === 'acp-json-rpc' && !waivesDeleteCard(input) && !cannotDeleteNatively(input);
     return {
       env,
+      ...(gatesPrompt ? { nativeDeleteReady: () => hook.isReady() } : {}),
       watch(result: SpawnAgentChildProcessResult) {
         if (result.kind === 'error') return close();
         const { child } = result;
-        const stopUnheld = refuseUnheld({ scope, input, child, isReady: () => hook.isReady() });
-        // The CLI loads its plugins before it prints anything, so the first output settles it.
-        child.stdout?.once('data', stopUnheld);
+        const stopUnheld = gatesPrompt ? () => {} : refuseUnheld({ scope, input, child, isReady: () => hook.isReady() });
+        // These CLIs load their plugins before they print anything, so the first output settles it.
+        if (!gatesPrompt) child.stdout?.once('data', stopUnheld);
         const finished = () => {
           child.off('exit', finished);
           child.off('close', finished);

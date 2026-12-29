@@ -20,6 +20,8 @@ type LiveRpc = NonNullable<LiveTurn['rpc']>;
 
 interface WireAcpLifecycleContext extends TerminateChildTreeDeps {
   readonly live?: LiveRpc | undefined;
+  /** A one-shot run's staged delete hook; the session refuses to send the prompt until it reports in. */
+  readonly nativeDeleteReady?: () => boolean;
   readonly registerMessageRelay?: (relay: RunMessageRelay) => void;
   readonly startupTrace?: StartupTrace | undefined;
   readonly runId: string;
@@ -82,6 +84,7 @@ function acpRepairOptions({ ctx, state }: { ctx: WireAcpLifecycleContext; state:
     ...(ctx.shouldWarnUnsupportedModel ? { shouldWarnUnsupportedModel: ctx.shouldWarnUnsupportedModel } : {}),
     ...(ctx.shouldWarnMcpServer ? { shouldWarnMcpServer: ctx.shouldWarnMcpServer } : {}),
     ...(ctx.effort ? { effort: ctx.effort } : {}),
+    ...(ctx.nativeDeleteReady ? { nativeDeleteReady: ctx.nativeDeleteReady } : {}),
     ...acpLiveOptions(ctx.live),
     beforeRelease: () => recordDescendants({ ctx, state }) };
 }
@@ -274,7 +277,7 @@ function createAcpEventSender({ ctx, state, modelReceipt, enqueueEmit }: {
 
 type RunAcpDispatchInput = Pick<WireAcpLifecycleContext,
   'runId' | 'agentId' | 'child' | 'prompt' | 'cwd' | 'permissionMode' | 'cliParity' | 'model' |
-  'resumeSessionId' | 'resumesViaAcpLoad' | 'coldStartContext' | 'effort' | 'modelCatalog' | 'imagePaths' | 'envFormat' | 'live'
+  'resumeSessionId' | 'resumesViaAcpLoad' | 'coldStartContext' | 'effort' | 'modelCatalog' | 'imagePaths' | 'envFormat' | 'live' | 'nativeDeleteReady'
 > & { readonly mcpBridge: McpBridgeDelivery | null };
 
 type RunAcpDispatchDeps = Pick<WireAcpLifecycleContext,

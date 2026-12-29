@@ -126,9 +126,10 @@ function driverImageDelivery({ input, def, text }: { input: AgentExecutorRunInpu
   return { prompt, imagePaths: unsupported ? [] : input.imagePaths ?? [] };
 }
 
-async function dispatchAcpPrompt({ live, scope, input, def, child, modelCatalog, cleanupStagedFiles, releaseStagedResources, mcpBridge, overlayDelivery, personalServers }: { scope: ExecutorScope;
+async function dispatchAcpPrompt({ live, nativeDeleteReady, scope, input, def, child, modelCatalog, cleanupStagedFiles, releaseStagedResources, mcpBridge, overlayDelivery, personalServers }: { scope: ExecutorScope;
   personalServers?: StagedLaunch['personalServers'];
   live?: import('./live-chat/session.js').LiveTurn['rpc'];
+  nativeDeleteReady?: (() => boolean) | undefined;
   input: AgentExecutorRunInput; def: RuntimeAgentDef; child: ChildProcess; modelCatalog: ModelCatalogSnapshot | undefined;
   cleanupStagedFiles: () => Promise<void>; releaseStagedResources: () => Promise<void>;
   mcpBridge: McpBridgeDelivery | null; overlayDelivery: SystemPromptOverlayDelivery;
@@ -136,6 +137,7 @@ async function dispatchAcpPrompt({ live, scope, input, def, child, modelCatalog,
   const delivery = driverImageDelivery({ input, def, text: input.prompt });
   await runAcpDispatch({ input: {
       live,
+      ...(nativeDeleteReady ? { nativeDeleteReady } : {}),
       runId: input.runId,
       agentId: def.id,
       child,
@@ -224,9 +226,10 @@ function dispatchStdinPrompt({ input, def, child, overlayDelivery, imageDelivery
 }
 
 /** Hand the prompt to the spawned child over its stream format's own channel. */
-export async function dispatchPrompt({ live, scope, streamFormat, input, def, child, modelCatalog, cleanupStagedFiles, releaseStagedResources, mcpBridge, overlayDelivery, imageDelivery, stdinHandle, liveTurn, personalServers }: { scope: ExecutorScope;
+export async function dispatchPrompt({ live, nativeDeleteReady, scope, streamFormat, input, def, child, modelCatalog, cleanupStagedFiles, releaseStagedResources, mcpBridge, overlayDelivery, imageDelivery, stdinHandle, liveTurn, personalServers }: { scope: ExecutorScope;
   personalServers?: StagedLaunch['personalServers'];
   live?: import('./live-chat/session.js').LiveTurn['rpc'];
+  nativeDeleteReady?: (() => boolean) | undefined;
   streamFormat: SupportedStreamFormat; input: AgentExecutorRunInput; def: RuntimeAgentDef; child: ChildProcess;
   modelCatalog: ModelCatalogSnapshot | undefined; cleanupStagedFiles: () => Promise<void>; releaseStagedResources: () => Promise<void>;
   mcpBridge: McpBridgeDelivery | null; overlayDelivery: SystemPromptOverlayDelivery;
@@ -240,7 +243,7 @@ export async function dispatchPrompt({ live, scope, streamFormat, input, def, ch
     return;
   }
   if (streamFormat === 'acp-json-rpc') {
-    await dispatchAcpPrompt({ live, scope, input, def, child, modelCatalog, cleanupStagedFiles, releaseStagedResources, mcpBridge, overlayDelivery, personalServers }, {});
+    await dispatchAcpPrompt({ live, nativeDeleteReady, scope, input, def, child, modelCatalog, cleanupStagedFiles, releaseStagedResources, mcpBridge, overlayDelivery, personalServers }, {});
     return;
   }
   if (streamFormat === 'pi-rpc') {
