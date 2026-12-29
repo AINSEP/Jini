@@ -1,0 +1,42 @@
+{
+  "name": "@jini-ai/embedded-agent",
+  "version": "0.1.0",
+  "description": "In-process coding agent for Node hosts with request-scoped API credentials.",
+  "type": "module",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/AINSEP/Jini.git",
+    "directory": "packages/embedded-agent"
+  },
+  "jini": {
+    "domain": "agent",
+    "kind": "runtime",
+    "runtime": "node"
+  },
+  "engines": { "node": ">=22.19.0" },
+  "files": ["dist", "!dist/**/*.map", "README.md", "source-map.md"],
+  "publishConfig": { "access": "public" },
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "node": "./dist/index.js" },
+    "./pi": { "types": "./dist/pi.d.ts", "node": "./dist/pi.js" },
+    "./opencode": { "types": "./dist/opencode.d.ts", "node": "./dist/opencode.js" }
+  },
+  "scripts": {
+    "build": "tsrs -p tsconfig.json",
+    "typecheck": "tsrs -p tsconfig.json --noEmit",
+    "test": "node --import tsx --test 'test/*.test.ts'"
+  },
+  "dependencies": {
+    "@earendil-works/pi-ai": "1.12.0",
+    "@earendil-works/pi-coding-agent": "1.12.0",
+    "@jini-ai/agent-runtime": "workspace:^",
+    "@jini-ai/core": "workspace:^"
+  },
+  "peerDependencies": {
+    "@opencode-ai/sdk": "^1.19.6"
+  },
+  "peerDependenciesMeta": {
+    "@opencode-ai/sdk": { "optional": true }
+  }
+}

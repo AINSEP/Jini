@@ -1,0 +1,61 @@
+import { createServer, type IncomingHttpHeaders } from 'node:http';
+import { once } from 'node:events';
+
+export interface ModelRequest {
+  headers: IncomingHttpHeaders;
+  path: string | undefined;
+  body: {
+    model: string;
+    messages: Array<{ role: string; content: unknown }>;
+    tools: Array<{ function: { name: string } }>;
+  };
+}
+
+type Answer = { text: string } | { commands: string[] } | { error: string };
+
+export async function fakeOpenAI(answer: (step: number) => Answer, report: (request: ModelRequest) => void) {
+  let step = 0;
+  const server = createServer((request, response) => {
+    request.setEncoding('utf8');
+    let body = '';
+    request.on('data', (chunk: string) => { body += chunk; });
+    request.on('end', () => {
+      report({ headers: request.headers, path: request.url, body: JSON.parse(body) });
+      const reply = answer(step++);
+      if ('error' in reply) {
+        response.writeHead(400, { 'content-type': 'application/json' });
+        response.end(JSON.stringify({ error: { message: reply.error } }));
+        return;
+      }
+      response.writeHead(200, { 'content-type': 'text/event-stream' });
+      const write = (delta: object, finish_reason: string | null, usage?: object) => {
+        response.write(`data: ${JSON.stringify({
+          id: 'test-completion', object: 'chat.completion.chunk', model: 'fake-model',
+          choices: [{ index: 0, delta, finish_reason }], usage,
+        })}\n\n`);
+      };
+      write({ role: 'assistant' }, null);
+      if ('commands' in reply) {
+        write({ tool_calls: reply.commands.map((command, index) => ({
+          index, id: `call_${index}`, type: 'function',
+          function: { name: 'bash', arguments: JSON.stringify({ command }) },
+        })) }, null);
+      } else {
+        write({ content: reply.text }, null);
+      }
+      write({}, 'commands' in reply ? 'tool_calls' : 'stop', { prompt_tokens: 7, completion_tokens: 3, total_tokens: 10 });
+      response.end('data: [DONE]\n\n');
+    });
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('No HTTP address');
+  return {
+    baseUrl: `http://127.0.0.1:${address.port}/v1`,
+    async close() {
+      server.closeAllConnections();
+      await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+    },
+  };
+}
