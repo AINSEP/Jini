@@ -39,6 +39,37 @@ describe('useCopyToClipboard', () => {
     else delete (document as { execCommand?: unknown }).execCommand;
   });
 
+  it('does not overwrite a newer copy when an older write rejects late', async () => {
+    let rejectFirst!: (error: Error) => void;
+    const first = new Promise<void>((_, reject) => { rejectFirst = reject; });
+    setClipboard({ writeText: vi.fn(async () => {}).mockReturnValueOnce(first) });
+    const fallback = setExecCommand(() => true);
+    const { result } = renderHook(() => useCopyToClipboard());
+    await act(async () => {
+      const pending = result.current.copy('earlier');
+      expect(await result.current.copy('later')).toBe(true);
+      rejectFirst(new Error('denied'));
+      expect(await pending).toBe(false);
+    });
+    expect(fallback.copiedText()).toBeUndefined();
+    expect(result.current.copied).toBe(true);
+  });
+
+  it('keeps keyboard focus on the trigger after fallback copy', async () => {
+    setClipboard(undefined);
+    setExecCommand(() => true);
+    const { result } = renderHook(() => useCopyToClipboard());
+    const trigger = document.createElement('button');
+    document.body.appendChild(trigger);
+    try {
+      trigger.focus();
+      await act(async () => { expect(await result.current.copy('text')).toBe(true); });
+      expect(document.activeElement).toBe(trigger);
+    } finally {
+      trigger.remove();
+    }
+  });
+
   it('writes through the Clipboard API, flags copied, and resets the flag after the timeout', async () => {
     const writeText = vi.fn(async () => {});
     setClipboard({ writeText });
@@ -107,5 +138,41 @@ describe('useCopyToClipboard', () => {
     vi.unstubAllGlobals();
     expect(ok).toBe(false);
     expect(result.current.copied).toBe(false);
+  });
+});
+
+describe('pending clipboard writes', () => {
+  afterEach(() => {
+    if (originalClipboard) Object.defineProperty(navigator, 'clipboard', originalClipboard);
+    else delete (navigator as { clipboard?: Clipboard }).clipboard;
+    if (originalExecCommand) Object.defineProperty(document, 'execCommand', originalExecCommand);
+    else delete (document as { execCommand?: unknown }).execCommand;
+  });
+
+  it('does not retry an old message after copying from another button', async () => {
+    let rejectFirst!: (error: Error) => void;
+    const first = new Promise<void>((_, reject) => { rejectFirst = reject; });
+    setClipboard({ writeText: vi.fn(async () => {}).mockReturnValueOnce(first) });
+    const fallback = setExecCommand(() => true);
+    const older = renderHook(() => useCopyToClipboard());
+    const newer = renderHook(() => useCopyToClipboard());
+    await act(async () => {
+      const pending = older.result.current.copy('earlier');
+      expect(await newer.result.current.copy('later')).toBe(true);
+      rejectFirst(new Error('denied'));
+      await pending;
+    });
+    expect(fallback.copiedText()).toBeUndefined();
+    expect(older.result.current.copied).toBe(false);
+  });
+
+  it('does not retry after the initiating button unmounts', async () => {
+    setClipboard({ writeText: vi.fn().mockRejectedValue(new Error('denied')) });
+    const fallback = setExecCommand(() => true);
+    const { result, unmount } = renderHook(() => useCopyToClipboard());
+    const pending = result.current.copy('earlier');
+    unmount();
+    expect(await pending).toBe(false);
+    expect(fallback.copiedText()).toBeUndefined();
   });
 });

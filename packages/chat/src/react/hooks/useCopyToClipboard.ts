@@ -27,6 +27,23 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 /** How long the `copied` flag stays true after a successful copy before it reverts on its own. */
 const COPIED_RESET_MS = 1500;
 
+// Message buttons share the clipboard. Only the latest attempt may retry a rejected write.
+const COPY_STARTED = 'chat:copy-started';
+
+// Listen only while a write is pending. The document coordinates buttons without
+// retaining their state or exposing the text being copied.
+function beginCopy() {
+  const target = globalThis.document;
+  target?.dispatchEvent(new Event(COPY_STARTED));
+  let active = true;
+  const cancel = () => {
+    active = false;
+    target?.removeEventListener(COPY_STARTED, cancel);
+  };
+  target?.addEventListener(COPY_STARTED, cancel);
+  return { cancel, current: () => active };
+}
+
 /**
  * Synchronous fallback copy path for non-secure contexts: a hidden textarea
  * gets the text, is selected, and `execCommand('copy')` is invoked against
@@ -40,6 +57,7 @@ const COPIED_RESET_MS = 1500;
  */
 function copyViaExecCommand(text: string): boolean {
   if (typeof document === 'undefined') return false;
+  const trigger = document.activeElement;
   const textarea = document.createElement('textarea');
   textarea.value = text;
   // Off-screen but still focusable/selectable: a `display:none` element can't hold a selection.
@@ -57,6 +75,7 @@ function copyViaExecCommand(text: string): boolean {
     ok = false;
   }
   document.body.removeChild(textarea);
+  if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus({ preventScroll: true });
   return ok;
 }
 
@@ -75,31 +94,42 @@ export interface UseCopyToClipboardResult {
  */
 export function useCopyToClipboard(): UseCopyToClipboardResult {
   const [copied, setCopied] = useState(false);
+  const pending = useRef<ReturnType<typeof beginCopy> | undefined>(undefined);
   const resetTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   // Clears any pending reset on unmount so a copy just before navigating away never calls
   // setState on an unmounted component.
-  useEffect(() => () => clearTimeout(resetTimer.current), []);
+  useEffect(() => () => {
+    pending.current?.cancel();
+    clearTimeout(resetTimer.current);
+  }, []);
 
   const copy = useCallback(async (text: string): Promise<boolean> => {
-    let ok = false;
-    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-      try {
-        await navigator.clipboard.writeText(text);
-        ok = true;
-      } catch {
-        // Denied permission, or a non-secure context where the API exists but rejects every call.
+    const attempt = beginCopy();
+    pending.current = attempt;
+    try {
+      let ok = false;
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        try {
+          await navigator.clipboard.writeText(text);
+          ok = true;
+        } catch {
+          // Denied permission, or a non-secure context where the API exists but rejects every call.
+          ok = attempt.current() && copyViaExecCommand(text);
+        }
+      } else {
         ok = copyViaExecCommand(text);
       }
-    } else {
-      ok = copyViaExecCommand(text);
+      if (ok && attempt.current()) {
+        setCopied(true);
+        clearTimeout(resetTimer.current);
+        resetTimer.current = setTimeout(() => setCopied(false), COPIED_RESET_MS);
+      }
+      return ok;
+    } finally {
+      attempt.cancel();
+      if (pending.current === attempt) pending.current = undefined;
     }
-    if (ok) {
-      setCopied(true);
-      clearTimeout(resetTimer.current);
-      resetTimer.current = setTimeout(() => setCopied(false), COPIED_RESET_MS);
-    }
-    return ok;
   }, []);
 
   return { copied, copy };
