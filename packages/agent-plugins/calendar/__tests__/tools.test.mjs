@@ -29,13 +29,24 @@ function bind(context = workspace()) {
       .invoke({ input });
 }
 
-test('the real parser, schema validator and executable loader accept all ten declarations', async (t) => {
+test('the real parser, schema validator and executable loader accept all declared calendar tools', async (t) => {
   const parsed = parseAgentPluginToolsFile({ raw: JSON.stringify(declaration) });
   assert.equal(parsed.ok, true);
-  assert.deepEqual(
-    parsed.descriptors.map((d) => d.effect),
-    ['read', 'read', 'write', 'write', 'destructive', 'read', 'read', 'write', 'read', 'write']
-  );
+  const existingEffects = {
+    calendar_list_events: 'read',
+    calendar_get_event: 'read',
+    calendar_create_event: 'write',
+    calendar_update_event: 'write',
+    calendar_delete_event: 'destructive',
+    calendar_free_busy: 'read',
+    calendar_find_time: 'read',
+    calendar_get_source_visibility: 'read',
+    calendar_set_source_visibility: 'write',
+  };
+  const parsedEffects = parsed.descriptors
+    .filter(({ name }) => Object.hasOwn(existingEffects, name))
+    .map(({ name, effect }) => [name, effect]);
+  assert.deepEqual(Object.fromEntries(parsedEffects), existingEffects);
   for (const { inputSchema: schema } of parsed.descriptors) {
     assert.equal(schema.examples.length, 1);
     assert.equal(new Validator(schema, '2020-12').validate(schema.examples[0]).valid, true);
@@ -44,7 +55,10 @@ test('the real parser, schema validator and executable loader accept all ten dec
   const definition = defineAgentPluginToolContribution({ filename: 'jini-agent-tools.json' });
   const { items, refusals } = await lifecycle.loadPluginContributions({ workspaceId, definition });
   assert.deepEqual(refusals, []);
-  assert.equal(items.length, 10);
+  assert.deepEqual(
+    items.map(({ descriptor }) => descriptor.name).sort(),
+    declaration.tools.map(({ name }) => name).sort()
+  );
   const context = workspace();
   for (const { module, descriptor } of items) {
     const input = descriptor.inputSchema.examples[0];
@@ -178,7 +192,10 @@ test('each projected calendar command preserves its validated example separately
     isEnabled: async () => true,
     resolveAuth: async () => null,
   });
-  assert.equal(registrations.length, 10);
+  assert.deepEqual(
+    registrations.map(({ descriptor }) => descriptor.id).sort(),
+    declaration.tools.map(({ name }) => pluginToolIdFor({ pluginId: 'calendar', name })).sort()
+  );
   const { compileCommandValidator } = createCommandValidation(
     (schema) => new Validator(schema, '2020-12', false)
   );
@@ -197,7 +214,8 @@ test('the page command tool validates input and uses only the bound workspace br
   const signal = new AbortController().signal;
   const calls = [];
   const module = modules.get('calendar_control_page');
-  const schema = declaration.tools.find(tool => tool.name === 'calendar_control_page').inputSchema;
+  const { inputSchema: schema, effect } = declaration.tools.find(tool => tool.name === 'calendar_control_page');
+  assert.equal(effect, 'write');
   const validator = new Validator(schema, '2020-12');
   const invoke = module.withWorkspace({
     ...workspace(),
