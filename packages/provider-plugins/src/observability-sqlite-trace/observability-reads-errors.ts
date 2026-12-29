@@ -1,6 +1,6 @@
 /**
- * @file Errors in groups. The saved facts identify a family, and each message and tool in that
- * family gets its own group. Counts include every retained occurrence in the requested range.
+ * @file Errors in groups. An error stored with no facts is grouped by its code and operation. Groups
+ * count every retained occurrence in the requested time range.
  */
 import { createHash } from 'node:crypto';
 import type {
@@ -36,9 +36,10 @@ function factSql(context: ReadContext): { columns: string; join: string } {
   };
 }
 
-/** An error with no known origin is none of the ones left out, so it stays. */
+/** An error with no stored origin is none of the ones left out, so it stays. */
 function notOfOrigin({ excludeOrigins }: ErrorGroupsQuery, context: ReadContext): Condition | undefined {
   if (excludeOrigins === undefined) return undefined;
+  // A built-in window operation identifies its own origin when the old recorder left it out.
   const origin = errorOrigin(context);
   return { sql: `${origin} IS NULL OR ${origin} NOT IN (SELECT value FROM json_each(?))`, params: [JSON.stringify(excludeOrigins)] };
 }
@@ -106,7 +107,8 @@ function legacyGroups(context: ReadContext, scope: Condition): [string, string][
 const TOOL_NAME = `CASE WHEN e.operation IN ('tool.call', 'tool.failure') AND json_valid(e.attributes)
   THEN json_extract(e.attributes, '$."tool.id"') END`;
 
-/** A JSON tuple can distinguish null and empty values without a delimiter in the message. */
+/** Each message and tool gets its own group within the stored error family. A JSON tuple can
+ * distinguish null and empty values without a delimiter in the message. */
 function messageKey(context: ReadContext): string {
   const message = errorMessageSql(context.query, 'e');
   const receipt = "('Error ' || e.error_id || ': ')";
