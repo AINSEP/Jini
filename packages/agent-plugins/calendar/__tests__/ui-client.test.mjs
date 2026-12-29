@@ -153,6 +153,58 @@ test('a host can drive the page, follow it and mark its controls', async (t) => 
   assert.equal(app.state().range.start, '2026-03-02T00:00:00.000Z');
 });
 
+test('assistant page commands settle after the requested drawing through the host bridge', async t => {
+  const { default: tool } = await import('../tools/control-page.mjs');
+  const events = [
+    item,
+    { ...item, id: 'task', title: 'Event from a source', sourceId: 'external', sourceLabel: 'External', readOnly: true },
+  ];
+  let delayEvents = false;
+  let resolveEvents;
+  const { app, action, find } = await mount(t, () => delayEvents
+    ? new Promise(resolve => { resolveEvents = resolve; }) : { events }, 'UTC', {
+    sources: [],
+    hostEvents: () => [{ id: 'task', title: 'Host task', start: item.start, details: 'From the host' }],
+  });
+  const port = { store: {}, controlPage: app.executePageCommand };
+  const call = input => tool.withWorkspace(port).invoke({ input });
+  const command = async (action, args) => assert.deepEqual(await call({ action, ...args }), { drawn: true });
+
+  delayEvents = true;
+  let drawn = false;
+  const change = call({ action: 'set_view', view: 'day' }).then(result => { drawn = true; return result; });
+  await setImmediate();
+  assert.equal(drawn, false);
+  resolveEvents({ events });
+  delayEvents = false;
+  assert.deepEqual(await change, { drawn: true });
+  assert.equal(app.state().view, 'day');
+  assert.equal(app.state().range.start, '2026-03-03T00:00:00.000Z');
+
+  await command('go_to_date', { date: '2026-03-04' });
+  assert.ok(find('[data-day="2026-03-04"]'));
+  await command('next');
+  assert.ok(find('[data-day="2026-03-05"]'));
+  await command('previous');
+  assert.ok(find('[data-day="2026-03-04"]'));
+  await command('today');
+  assert.ok(find('[data-day="2026-03-03"]'));
+  await command('select_event', { eventId: item.id });
+  assert.equal(find('aside h3').textContent, item.title);
+  await command('select_host_item', { hostId: 'task' });
+  assert.equal(find('aside h3').textContent, 'Host task');
+  await command('select_host_item', { hostId: 'task', sourceId: 'external' });
+  assert.equal(find('aside h3').textContent, 'Event from a source');
+  await command('set_source_visible', { sourceId: 'workspace', visible: false });
+  assert.equal(action('select'), null);
+  await command('set_source_visible', { sourceId: 'workspace', visible: true });
+  assert.ok(action('select'));
+
+  assert.deepEqual(await call({ action: 'select_host_item', hostId: 'absent' }), { error: 'PAGE_COMMAND_NOT_DRAWN' });
+  app.destroy();
+  assert.deepEqual(await call({ action: 'today' }), { error: 'PAGE_COMMAND_NOT_DRAWN' });
+});
+
 test('allows a workspace-only calendar to show and hide its own events', async t => {
   const { app, root } = await mount(t, undefined, 'UTC', { sources: [] });
   const toggle = root.querySelector('button[data-source="workspace"]');

@@ -8,6 +8,7 @@ export const shippedToolIds: readonly string[] = [
   'approvals.answer',
   'approvals.list',
   'assistant.code',
+  'calendar_control_page',
   'calendar_create_event',
   'calendar_delete_event',
   'calendar_find_time',

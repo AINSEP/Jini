@@ -230,7 +230,7 @@ export interface CalendarHostEvent {
   /** The id of this item's entry in `sources`. */
   source?: string;
 }
-export type CalendarSelection = { eventId: string; originalStart?: string } | { hostId: string };
+export type CalendarSelection = { eventId: string; originalStart?: string | undefined } | { hostId: string };
 export interface CalendarSource {
   id: string;
   name: string;
@@ -272,8 +272,23 @@ export interface CalendarPagePart {
   id?: string;
   selected: boolean;
 }
+export type CalendarPageCommand =
+  | { action: 'set_view'; view: CalendarView }
+  | { action: 'go_to_date'; date: string }
+  | { action: 'previous' | 'next' | 'today' }
+  | { action: 'select_event'; eventId: string; originalStart?: string }
+  | { action: 'select_host_item'; hostId: string; sourceId?: string }
+  | { action: 'set_source_visible'; sourceId: string; visible: boolean };
+
+/** Relay a command to the authorized mounted page. Resolve true only after its drawing. */
+export type CalendarPageCommandPort = (options: {
+  command: CalendarPageCommand;
+  signal?: AbortSignal | undefined;
+}) => Promise<boolean>;
+
 /** Returned by `mountCalendar`. Requests resolve to true once drawn, or false if not taken. */
 export interface CalendarPageController {
+  executePageCommand: CalendarPageCommandPort;
   ready: Promise<unknown>;
   refresh(): Promise<unknown>;
   destroy(): void;

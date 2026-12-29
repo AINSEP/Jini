@@ -113,6 +113,15 @@ publishes no changes: refresh an open page afterwards.
    `placeTimeline(root)` from `ui/timeline.mjs` to position the timed events, which
    otherwise read as a list. Positions are set through the CSSOM, so a policy that
    refuses style attributes still works.
+   To let the assistant drive the open calendar, supply `controlPage` in
+   the workspace context from step 1. It receives `{command, signal}` from
+   `calendar_control_page`. Route it through the host's authorized bridge to
+   the intended calendar's `executePageCommand({command, signal})` and return
+   its result. A host with the page in the same context can pass
+   `controlPage: calendar.executePageCommand` directly. The command resolves
+   true after drawing and false if the page is closed, the item is missing
+   from the displayed range or the draw is superseded. Use the existing
+   `onChange` callback to save display changes.
    The page is in English or Spanish, following the language of `locale`, and
    times and list dates are written that language's way. Pass `messages` to
    replace any text, by the keys in `ui/copy.mjs`; keys that take a value (such
