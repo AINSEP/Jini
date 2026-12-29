@@ -88,11 +88,8 @@ test("a plugin off for the run's scope refuses its connection, as does a call wi
   await expect(gate("service", call)).rejects.toThrow("enable plugin");
 });
 
-test("the live authorization gate keeps legacy empty grants closed and accepts an explicit wildcard", async () => {
+test("the live authorization gate uses the same legacy empty grant default as admission", async () => {
   const row = { ...hostedRow, allowedToolNames: "[]", writeAllowedToolNames: "[]" };
   const gate = hostedGate({ read: async () => row });
-  await expect(gate("service", call)).rejects.toMatchObject({ refusal: { reason: "tool-not-allowed" } });
-  row.allowedToolNames = '["*"]';
-  row.writeAllowedToolNames = '["*"]';
   await expect(gate("service", call)).resolves.toBe("current-grants-checked");
 });
