@@ -304,8 +304,10 @@ async function pendingRecipient(deps: NewsletterToolDeps, subscriptionId: string
     const subscription = await deps.newsletterSubscriptionRepo.findById({ workspaceId: deps.workspaceId, id: subscriptionId });
     if (!subscription || subscription.status !== "pending") return undefined;
     return (await deps.newsletterSubscriberDirectory.getContact({ workspaceId: deps.workspaceId, subscriberId: subscription.subscriberId }))?.email;
-  } catch {
-    // The send path repeats this lookup and records the failure.
+  } catch (error) {
+    // The card only loses its "To" line. Diagnostics stay free of addresses.
+    recordFailureCopy({ error, operation: "newsletter.confirmation", step: "Look up confirmation recipient",
+      message: "Could not look up the confirmation recipient." }, { reporter: deps.reporter });
     return undefined;
   }
 }
