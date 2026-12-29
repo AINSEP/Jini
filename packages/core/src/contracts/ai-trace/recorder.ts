@@ -1,6 +1,5 @@
 import { fromThrown, type FailureRecord } from '../../failure-record.js';
 import { keepTextStart } from '../../redaction-cut.js';
-import { redactSecrets } from '../../redact.js';
 import { isIncidentId, UNAVAILABLE_ERROR_ID } from '../../errors/reporter.js';
 /**
  * @module ai-trace/recorder
@@ -26,6 +25,7 @@ import { classifyToolError, readToolInputFailureStage } from './classify.js';
 import { bridgeKey, bridgeLink, countTool, inputKey, turnToolKey, type BridgeCall } from './delegated-link.js';
 import { addNullable, normalizeAiUsage } from './usage.js';
 import { reportError } from './sinks.js';
+import { toolIncidentEcho } from './tool-incident-echo.js';
 import type { AiCapturedText, AiContentCapture, AiCostSource, AiRunOutcome, AiTokenUsage, AiToolErrorClass, AiTraceEvent, AiTraceRunStarted, AiTraceSink, AiTraceTotals } from './types.js';
 
 type Totals = { -readonly [K in keyof AiTraceTotals]: AiTraceTotals[K] };
@@ -294,26 +294,14 @@ function closeTurn(c: RecorderCtx): void {
   c.lastBoundary = endedAt;
 }
 
-/** The model-facing receipt used by the tool boundary. A quoted ID elsewhere is ordinary output. */
-const TOOL_RECEIPT = /^Error (ERR-[A-F0-9]{4}(?:-[A-F0-9]{4}){3}): /;
-const TOOL_SUPPORT_COPY = /^The tool could not finish\. Share the error reference with support\. \(error (ERR-[A-F0-9]{4}(?:-[A-F0-9]{4}){3})\)$/;
-
-function toolReceipt(text: string | null | undefined): string | undefined {
-  return text ? TOOL_RECEIPT.exec(text)?.[1] ?? TOOL_SUPPORT_COPY.exec(text)?.[1] : undefined;
-}
-
 /** Only the source's explicit diagnostic contributes text. An echoed tool output can carry the
  * incident reference, so the trace and recorder can join without retaining any of that output. */
 function toolErrorEvidence(c: RecorderCtx, { errorMessage, content, isError }: {
   errorMessage?: string | null; content: string | null; isError: boolean;
 }): { errorId?: string; errorText?: string } {
   if (!isError) return {};
-  const id = toolReceipt(errorMessage) ?? toolReceipt(content);
-  // Incident IDs have already passed the receipt pattern. All-numeric parts can otherwise look
-  // like a credit card to the general code scrubber, so only the host's actual secrets apply here.
-  const errorId = id !== undefined && id !== UNAVAILABLE_ERROR_ID
-    && redactSecrets({ input: id }, { exactSecrets: c.captureOptions.exactSecrets ?? [], policy: 'exact-only' }) === id ? id : undefined;
-  const errorText = keptErrorText(c, { text: errorMessage?.replace(TOOL_RECEIPT, '') });
+  const { errorId, diagnostic } = toolIncidentEcho({ errorMessage, content }, c.captureOptions);
+  const errorText = keptErrorText(c, { text: diagnostic });
   return { ...(errorId === undefined ? {} : { errorId }), ...(errorText === null ? {} : { errorText }) };
 }
 
