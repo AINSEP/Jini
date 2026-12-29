@@ -49,6 +49,16 @@ function probeInvocation(
   return { command: planned.command, args: planned.args, options: { windowsVerbatimArguments: planned.windowsVerbatimArguments } };
 }
 
+// execFile's own timeout also closes the pipes. Right behind that sweep, a shell reporting its
+// stopped helper dies of SIGPIPE before it handles the signal, so for a signal it can handle that
+// timeout is only the backstop.
+const STOP_GRACE_MS = 1000;
+
+function probeSpawnOptions({ ownGroup, backstopFor }: { ownGroup: boolean; backstopFor: number | undefined }) {
+  if (ownGroup) return { detached: true };
+  return backstopFor && process.platform !== 'win32' ? { timeout: backstopFor + STOP_GRACE_MS } : {};
+}
+
 // execFile's own timeout and abort stop only the direct child, leaving the helpers it started
 // running. A stoppable probe leads its own process group when a custom launcher honors detached.
 // The group kill is armed before the spawn so it runs first, while the child is unreaped and its pid is still its own.
@@ -56,11 +66,12 @@ function probeInvocation(
 function armTreeKill({ options, signal, customLauncher }: { options: RuntimeExecOptions; signal: AbortSignal | undefined; customLauncher: boolean }) {
   const ownGroup = process.platform !== 'win32' && customLauncher && Boolean(options.timeout || signal);
   let child: ChildProcess | undefined;
-  const killTree = () => killProbeTree({ child, signal: (options.killSignal ?? 'SIGKILL') as NodeJS.Signals }, { ownGroup });
+  const killSignal = (options.killSignal ?? 'SIGKILL') as NodeJS.Signals;
+  const killTree = () => killProbeTree({ child, signal: killSignal }, { ownGroup });
   const timer = options.timeout ? setTimeout(killTree, options.timeout) : undefined;
   signal?.addEventListener('abort', killTree, { once: true });
   return {
-    spawnOptions: ownGroup ? { detached: true } : {},
+    spawnOptions: probeSpawnOptions({ ownGroup, backstopFor: customLauncher || killSignal === 'SIGKILL' ? undefined : options.timeout }),
     watch(spawned: ChildProcess | undefined) { child = spawned; },
     disarm() { clearTimeout(timer); signal?.removeEventListener('abort', killTree); },
   };

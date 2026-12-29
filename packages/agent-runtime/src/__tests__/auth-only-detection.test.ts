@@ -117,3 +117,15 @@ it.skipIf(process.platform === 'win32')('sends the configured signal when an aut
     await expect(readFile(join(options!.env!.HOME!, 'termination'), 'utf8')).resolves.toBe('terminated');
   });
 }, 8000);
+
+it.skipIf(process.platform === 'win32')('keeps the pipes open while a timed-out probe handles the signal', async () => {
+  await withAuthExecutable([
+    // A shell reports a stopped helper on stderr before its trap runs; a closed pipe would end it there.
+    'trap \'sleep 0.1; printf "stopping\\n" >&2; printf terminated > "$HOME/termination"; exit 0\' TERM',
+    'while :; do sleep 0.01; done',
+  ].join('\n'), async options => {
+    const authOnly = { argsByAgent: { opencode: ['status'] }, direct: true, timeoutMs: 1000, killSignal: 'SIGTERM' } satisfies AuthOnlyDiscoveryOptions;
+    await detectAgents({ agentIds: ['opencode'] }, { ...options, authOnly });
+    await expect(readFile(join(options!.env!.HOME!, 'termination'), 'utf8')).resolves.toBe('terminated');
+  });
+}, 8000);
