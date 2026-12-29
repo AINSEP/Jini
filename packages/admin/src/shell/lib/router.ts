@@ -85,8 +85,12 @@ function subscribeToRoute(onChange: () => void): () => void {
  *
  * `base` defaults to {@link ADMIN_BASE}. A host mounted at the site root passes `""`, not `"/"`:
  * the base is prefixed to a route path that already starts with `/`, so `"/"` would give `//…`.
+ *
+ * `fromAnyPath` also redirects when the path already names a route: the hash route then replaces that
+ * path. It is for a host whose old `#/…` links were written from any page. Turn it on only if the
+ * host never uses `#/…` as an in-page fragment, or that fragment's page is lost.
  */
-export function redirectLegacyHashUrl({ base = ADMIN_BASE }: { base?: string } = {}): boolean {
+export function redirectLegacyHashUrl({ base = ADMIN_BASE, fromAnyPath = false }: { base?: string; fromAnyPath?: boolean } = {}): boolean {
   const { hash } = window.location;
   if (!hash.startsWith("#/")) return false;
   /*
@@ -97,7 +101,7 @@ export function redirectLegacyHashUrl({ base = ADMIN_BASE }: { base?: string } =
    * fragment that merely looks route-shaped, and rewriting on it throws the real route away —
    * `/admin/posts/abc#/section/seo` reloaded as `/admin/seo`, losing `/posts/abc` entirely.
    */
-  if (currentRoutePathCore({ pathname: window.location.pathname }, { base }) !== "/") return false;
+  if (!fromAnyPath && currentRoutePathCore({ pathname: window.location.pathname }, { base }) !== "/") return false;
   const [rawPath, rawQuery] = hash.replace(/^#\/?/, "").split("?");
   /*
    * `section/` was an artifact of the hash router's own dispatch, never meaningful in a URL — but it

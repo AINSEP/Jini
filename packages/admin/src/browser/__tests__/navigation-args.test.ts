@@ -66,3 +66,27 @@ describe("route path vs URL", () => {
   });
 });
 
+describe('navigation events come from the injected window', () => {
+  class PortEvent extends Event {}
+  const portWindow = () => {
+    const dispatched: Event[] = [];
+    return { dispatched, location: window.location, history: window.history,
+      dispatchEvent: (event: Event) => { dispatched.push(event); return true; } };
+  };
+
+  it("builds both link events with the window's own Event", () => {
+    const port = { ...portWindow(), Event: PortEvent };
+    navigate({ window: port, routePath: '/posts' }, { fromInternalLink: true });
+    expect(port.dispatched.map(event => event.type)).toEqual(['jini:admin-before-link-navigate', 'jini:admin-navigate']);
+    expect(port.dispatched.every(event => event instanceof PortEvent)).toBe(true);
+    expect(port.dispatched[0]?.cancelable).toBe(true);
+  });
+
+  it('falls back to the global Event for a window port without one', () => {
+    const port = portWindow();
+    navigate({ window: port, routePath: '/posts' });
+    expect(port.dispatched.map(event => event.type)).toEqual(['jini:admin-navigate']);
+    expect(port.dispatched[0]).toBeInstanceOf(Event);
+    expect(port.dispatched[0]).not.toBeInstanceOf(PortEvent);
+  });
+});

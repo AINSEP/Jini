@@ -15,6 +15,15 @@ import { DEFAULT_ADMIN_BASE, adminHref, currentRoutePath, stripTrailingSlash } f
 export const NAVIGATION_EVENT = 'jini:admin-navigate';
 export const BEFORE_LINK_NAVIGATION_EVENT = 'jini:admin-before-link-navigate';
 
+/** The `Event` constructor of an injected window, when it has one. */
+type EventRealm = { readonly Event?: typeof Event };
+
+/** A window only dispatches events of its own realm, so build them with its constructor. */
+function windowEvent({ window, type }: { readonly window: EventRealm; readonly type: string }, init: EventInit = {}): Event {
+  const WindowEvent = window.Event ?? Event;
+  return new WindowEvent(type, init);
+}
+
 export function hashRouteHref({ routePath, base }: { readonly routePath: string; readonly base: string }): string {
   const mount = stripTrailingSlash({ pathname: base });
   return `${mount === '/' ? '' : mount}/#${adminHref({ routePath }, { base: '' })}`;
@@ -46,8 +55,8 @@ function compareToCurrent(
 }
 
 /** `false` when a listener cancelled the pending link navigation. */
-function askBeforeLinkNavigation({ window }: { readonly window: Pick<Window, 'dispatchEvent'> }): boolean {
-  return window.dispatchEvent(new Event(BEFORE_LINK_NAVIGATION_EVENT, { cancelable: true }));
+function askBeforeLinkNavigation({ window }: { readonly window: Pick<Window, 'dispatchEvent'> & EventRealm }): boolean {
+  return window.dispatchEvent(windowEvent({ window, type: BEFORE_LINK_NAVIGATION_EVENT }, { cancelable: true }));
 }
 
 function needsLinkNavigationApproval({ options, samePath, sameSearch }: {
@@ -66,7 +75,7 @@ function needsLinkNavigationApproval({ options, samePath, sameSearch }: {
  * `/admin/admin/settings`, which is exactly the class of mistake `adminHref` prevents.
  */
 export function navigate(
-  { routePath, window }: { readonly routePath: string; readonly window: Pick<Window, 'location' | 'history' | 'dispatchEvent'> },
+  { routePath, window }: { readonly routePath: string; readonly window: Pick<Window, 'location' | 'history' | 'dispatchEvent'> & EventRealm },
   options: { readonly replace?: boolean; readonly base?: string; readonly fromInternalLink?: boolean; readonly hashRouting?: boolean } = {},
 ): void {
   const base = options.base ?? DEFAULT_ADMIN_BASE;
@@ -95,7 +104,7 @@ export function navigate(
 
   if (options.replace) window.history.replaceState(window.history.state, '', url);
   else window.history.pushState(null, '', url);
-  window.dispatchEvent(new Event(NAVIGATION_EVENT));
+  window.dispatchEvent(windowEvent({ window, type: NAVIGATION_EVENT }));
 }
 
 /**
@@ -148,7 +157,7 @@ function internalRoutePath({ anchor, window, base }: { readonly anchor: HTMLAnch
  * @returns a teardown function.
  */
 export function installInternalLinkInterceptor(
-  { window, document }: { readonly window: Pick<Window, 'location' | 'history' | 'dispatchEvent'>; readonly document: Pick<Document, 'addEventListener' | 'removeEventListener'> },
+  { window, document }: { readonly window: Pick<Window, 'location' | 'history' | 'dispatchEvent'> & EventRealm; readonly document: Pick<Document, 'addEventListener' | 'removeEventListener'> },
   { base = DEFAULT_ADMIN_BASE, hashRouting = false }: { readonly base?: string; readonly hashRouting?: boolean } = {},
 ): () => void {
   const onClick = (event: MouseEvent) => {
