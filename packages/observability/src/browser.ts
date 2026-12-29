@@ -52,6 +52,9 @@ function insertEvent(queue: QueuedEvent[], item: QueuedEvent): 'inserted' | 'evi
   const full = queue.length >= queueCapacity;
   if (full && firstRoutine === queue.length && !item.priority) return 'dropped';
   if (full) {
+    // Routine events are the first candidates for eviction.
+    // Drop the oldest, not the newest event when capacity is exhausted, preserving queued events in order:
+    // the newest ones describe what is happening now.
     if (firstRoutine === queue.length) {
       queue.shift();
       firstRoutine--;
