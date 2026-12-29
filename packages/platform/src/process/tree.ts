@@ -56,7 +56,10 @@ export function signalChildProcessTree({ pid, signal, signalChild }: {
   if (!Number.isSafeInteger(pid) || pid <= 1 || pid === process.pid) throw new RangeError('Invalid child pid');
   if (process.platform === 'win32') {
     try { killWindowsTree(pid); }
-    catch { signalChild(); }
+    catch (error) {
+      process.emitWarning(`Could not stop the process tree: ${String(error)}`);
+      signalChild();
+    }
     return;
   }
   const descendants = listDescendantPids({ pid });

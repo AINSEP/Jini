@@ -97,6 +97,7 @@ it('falls back to class-only diagnostics if the host formatter throws during ins
 
   expect(describeErrorForLog).toHaveBeenCalledExactlyOnceWith({ error: failure });
   expect(h.logs.at(-1)).toBe('auto-update: TypeError');
+  expect(h.logs).toContain('Describe automatic update failure failed: Error');
   expect(h.events).toEqual(['quit']);
 });
 

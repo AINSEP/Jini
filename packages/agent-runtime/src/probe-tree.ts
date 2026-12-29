@@ -9,6 +9,32 @@ function hasEnded(child: Pick<ChildProcess, 'exitCode' | 'signalCode'>): boolean
   return child.exitCode != null || child.signalCode != null;
 }
 
+/** @returns Whether the child has a pid that names one process: never 0, 1 or an unspawned child. */
+function hasSignalablePid<Child extends Pick<ChildProcess, 'pid'>>(child: Child): child is Child & { pid: number } {
+  return child.pid !== undefined && child.pid > 1;
+}
+
+/** @returns Whether the process group led by `pid` took the signal. */
+function signalGroup(
+  { pid, signal, signalProcess }: { pid: number; signal: NodeJS.Signals; signalProcess: typeof process.kill },
+): boolean {
+  try {
+    signalProcess(-pid, signal);
+    return true;
+  } catch { return false; /* No such group; the direct child is still ours to stop. */ }
+}
+
+/** Signals the child itself, sweeping its descendants first when it is a real spawned process. */
+function signalChildAndDescendants(
+  { child, signal }: { child: Pick<ChildProcess, 'pid' | 'kill'>; signal: NodeJS.Signals },
+): void {
+  if (child instanceof ChildProcess && hasSignalablePid(child)) {
+    signalChildProcessTree({ pid: child.pid, signal, signalChild: () => { child.kill(signal); } });
+    return;
+  }
+  child.kill(signal);
+}
+
 /**
  * Signals the probe's process group or sweeps its descendants when it shares the host's group.
  * Does nothing once the child has been reaped: its pid may already belong to another process.
@@ -22,15 +48,6 @@ export function killProbeTree(
   { ownGroup = false, signalProcess = process.kill }: { ownGroup?: boolean; signalProcess?: typeof process.kill } = {},
 ): void {
   if (!child || hasEnded(child)) return;
-  if (ownGroup && child.pid !== undefined && child.pid > 1) {
-    try {
-      signalProcess(-child.pid, signal);
-      return;
-    } catch { /* No such group; the direct child is still ours to stop. */ }
-  }
-  if (child instanceof ChildProcess && child.pid !== undefined && child.pid > 1) {
-    signalChildProcessTree({ pid: child.pid, signal, signalChild: () => { child.kill(signal); } });
-    return;
-  }
-  child.kill(signal);
+  if (ownGroup && hasSignalablePid(child) && signalGroup({ pid: child.pid, signal, signalProcess })) return;
+  signalChildAndDescendants({ child, signal });
 }

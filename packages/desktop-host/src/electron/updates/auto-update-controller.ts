@@ -180,11 +180,17 @@ interface UpdateCtx {
   readonly state: UpdateState;
 }
 
-function resolveUpdateErrorDescriber(describeErrorForLog: AutoUpdateControllerOptions['describeErrorForLog']): UpdateCtx['describeErrorForLog'] {
+function resolveUpdateErrorDescriber(
+  describeErrorForLog: AutoUpdateControllerOptions['describeErrorForLog'],
+  { log }: Pick<AutoUpdateControllerDeps, 'log'>,
+): UpdateCtx['describeErrorForLog'] {
+  // The host's describer failing must not hide the update failure; report it, then describe by class.
+  const observe = ({ error, step }: { error: unknown; step: string }) =>
+    log({ message: `${step} failed: ${describeErrorClassForLog({ err: error })}` });
   return ({ error }) => {
     const description = describeErrorForLog && orFallbackSync({
       work: () => describeErrorForLog({ error }), fallback: undefined, step: 'Describe automatic update failure',
-    });
+    }, { observe });
     return description ?? describeErrorClassForLog({ err: error });
   };
 }
@@ -338,7 +344,7 @@ export function createAutoUpdateController(deps: AutoUpdateControllerDeps, optio
     timers: options.timers ?? deps.timers ?? createNodeUpdateTimers(),
     timing: { ...defaultUpdateTiming, ...deps.timing, ...options.timing },
     messages: options.messages ?? deps.messages ?? defaultUpdateMessages,
-    describeErrorForLog: resolveUpdateErrorDescriber(options.describeErrorForLog),
+    describeErrorForLog: resolveUpdateErrorDescriber(options.describeErrorForLog, deps),
     startedAt: now(),
     handles: [],
     state: { started: false, stopped: false, lastCheckAt: null, checking: false, readyVersion: null, promptedVersion: null, restartRequested: false, installStarted: false },
