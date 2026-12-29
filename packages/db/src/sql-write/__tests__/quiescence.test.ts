@@ -1,11 +1,17 @@
 import { expect, it, vi } from 'vitest';
 import * as quiescence from '../quiescence.js';
 
+function deferred(): { promise: Promise<void>; resolve: () => void } {
+  let resolve!: () => void;
+  const promise = new Promise<void>(done => { resolve = done; });
+  return { promise, resolve };
+}
+
 it('drains admitted work and closes every connection before restore, then reopens before admitting more work', async () => {
   const events: string[] = [];
-  const existingWork = Promise.withResolvers<void>();
-  const restored = Promise.withResolvers<void>();
-  const restoring = Promise.withResolvers<void>();
+  const existingWork = deferred();
+  const restored = deferred();
+  const restoring = deferred();
   const lifecycle = quiescence.createDatabaseQuiescence({ connections: ['reader', 'writer'].map(name => ({
     close: () => { events.push(`close ${name}`); },
     reopen: () => { events.push(`reopen ${name}`); },

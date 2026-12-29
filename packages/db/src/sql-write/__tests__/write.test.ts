@@ -313,9 +313,10 @@ describe("approved SQLite edits", () => {
     try {
       const mount = commands({ withDatabaseQuiesced: lifecycle.withDatabaseQuiesced });
       const changed = await approvedWrite("UPDATE items SET name = 'updated' WHERE id = 1", mount);
-      const inFlight = Promise.withResolvers<void>();
+      let finishReading!: () => void;
+      const inFlight = new Promise<void>(resolve => { finishReading = resolve; });
       const reading = lifecycle.runWithDatabase(async () => {
-        await inFlight.promise;
+        await inFlight;
         return reader.prepare("SELECT name FROM items WHERE id = 1").get()?.name;
       });
       try {
@@ -324,11 +325,11 @@ describe("approved SQLite edits", () => {
         await approval.respond({ approvalId: card.approvalId, approved: true }, { source: "human" });
         expect(previousWriter.isOpen).toBe(true);
         expect(previousReader.isOpen).toBe(true);
-        inFlight.resolve();
+        finishReading();
         await expect(reading).resolves.toBe('updated');
         await expect(restore).resolves.toMatchObject({ restored: changed.snapshotId });
       } finally {
-        inFlight.resolve();
+        finishReading();
         await reading;
       }
       expect(previousWriter.isOpen).toBe(false);
