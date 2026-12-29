@@ -152,6 +152,8 @@ preload binding, and macOS helper compilation now live in [`@jini-ai/voice`](../
 
 `./electron/updates` accepts the structural native electron-updater surface directly: `on(event, listener)` and `quitAndInstall(isSilent?, isForceRunAfter?)`. Native methods are called on the injected updater, preserving its receiver. Controllers take a core `Clock` in `clock`; effects remain required. Timer, timing and message overrides go in the second options object:
 
+Pass `describeErrorForLog` in the same options object to reuse the host's redacting formatter for background update diagnostics. The formatter receives the original failure. The default prints the error class.
+
 ```ts
 import { createSystemClock } from '@jini-ai/platform/system';
 import { createAutoUpdateController } from '@jini-ai/desktop-host/electron/updates';

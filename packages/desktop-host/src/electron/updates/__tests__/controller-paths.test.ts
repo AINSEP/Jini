@@ -1,6 +1,6 @@
 /** Default copy for failure logs, the `now` clock form, post-quit inertness, and the Node/Electron adapters. */
 import { EventEmitter } from 'node:events';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { createAutoUpdateController, createElectronUpdaterAdapter, createNodeUpdateTimers } from '../index.js';
 import type { ElectronUpdater } from '../index.js';
 
@@ -16,7 +16,11 @@ function nativeUpdater(check: () => Promise<null> = async () => null) {
   return { updater, installs, emitter };
 }
 
-function host(updater: ElectronUpdater, overrides: { write?: () => void; prompt?: () => Promise<boolean> } = {}) {
+function host(updater: ElectronUpdater, overrides: {
+  write?: () => void;
+  prompt?: () => Promise<boolean>;
+  describeErrorForLog?: (args: { error: unknown }) => string;
+} = {}) {
   const logs: string[] = [];
   const events: string[] = [];
   const records: unknown[] = [];
@@ -30,7 +34,10 @@ function host(updater: ElectronUpdater, overrides: { write?: () => void; prompt?
     promptUpdateReady: overrides.prompt ?? (async () => true),
     explainOthersOpen: ({ count }) => { events.push(`others ${count}`); }, quit: () => { events.push('quit'); },
     log: ({ message }) => { logs.push(message); },
-  }, { timers: { setTimeout: () => ({}), setInterval: () => ({}), clear: () => {} } });
+  }, {
+    timers: { setTimeout: () => ({}), setInterval: () => ({}), clear: () => {} },
+    ...(overrides.describeErrorForLog ? { describeErrorForLog: overrides.describeErrorForLog } : {}),
+  });
   return { controller, logs, events, records };
 }
 
@@ -60,6 +67,37 @@ it('logs only the error class for a failed check, never its message or stack', (
   h.controller.tick();
   expect(h.logs).toEqual(['auto-update: check failed: Error']);
   for (const text of ['boom', 'SECRETSECRET', 'controller-paths']) expect(h.logs.join('\n')).not.toContain(text);
+});
+
+it('logs a safe host diagnostic for the original updater failure', async () => {
+  const failure = new Error('Update feed request timed out. api_key=SECRETSECRETSECRETSECRET');
+  failure.stack = 'private stack marker';
+  const native = nativeUpdater(async () => { throw failure; });
+  const describeErrorForLog = vi.fn(({ error }: { error: unknown }) =>
+    error instanceof Error && error.message.startsWith('Update feed request timed out.')
+      ? 'Update feed request timed out.' : 'Unexpected updater failure.');
+  const h = host(native.updater, { describeErrorForLog });
+  h.controller.tick();
+  await new Promise(resolve => setImmediate(resolve));
+
+  expect(describeErrorForLog).toHaveBeenCalledExactlyOnceWith({ error: failure });
+  expect(describeErrorForLog.mock.calls[0]?.[0].error).toBe(failure);
+  expect(h.logs).toEqual(['auto-update: check failed: Update feed request timed out.']);
+  expect(h.logs.join('\n')).not.toMatch(/SECRETSECRET|private stack marker/);
+});
+
+it('falls back to class-only diagnostics if the host formatter throws during installation', () => {
+  const native = nativeUpdater();
+  const describeErrorForLog = vi.fn(() => { throw new Error('private formatter failure'); });
+  const h = host(native.updater, { describeErrorForLog });
+  const failure = new TypeError('private update failure');
+  native.emitter.emit('update-downloaded', { version: '9.0.0' });
+  expect(h.controller.beforeFinalQuit()).toBe(true);
+  native.emitter.emit('error', failure);
+
+  expect(describeErrorForLog).toHaveBeenCalledExactlyOnceWith({ error: failure });
+  expect(h.logs.at(-1)).toBe('auto-update: TypeError');
+  expect(h.events).toEqual(['quit']);
 });
 
 it('logs the install handoff and the fallback quit, so an update that never installed says so', () => {
