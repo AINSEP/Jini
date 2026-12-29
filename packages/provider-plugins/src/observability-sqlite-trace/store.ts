@@ -14,7 +14,7 @@ import { mintToolErrorId } from '@jini-ai/core/errors/error-id';
 import { UNAVAILABLE_ERROR_ID } from '@jini-ai/core/errors/reporter';
 import { serializeTraceAccess } from './contract.js';
 import type { AiContentCapture, AiTraceEvent, AiTracePayloadSizes, AiTraceRunFinished } from '@jini-ai/core/contracts/ai-trace';
-import type { TraceClearRequest, TraceClearResult } from '@jini-ai/core/contracts/observability';
+import type { TraceClearRequest, TraceClearResult, TraceSqliteSynchronous } from '@jini-ai/core/contracts/observability';
 import type { ErrorOrigin, FatalCrashReporter, ObservabilitySignalSink } from '@jini-ai/core/contracts/observability-module';
 import type { OpenSqliteTraceDatabase, ResourceSampleRecord, SqliteTraceDatabase, SqliteTraceTags, SpanEnd, SpanStart, TraceErrorRecord } from './contract.js';
 import { aiTraceStatement, fillRunInput, fillRunModel, interruptedRunUpdate, turnPayloadStatement, type AiTraceRowSettings } from './ai-trace-rows.js';
@@ -76,7 +76,13 @@ export interface SqliteTraceStore {
   close(required: Record<string, never>): Promise<void>;
 }
 
-interface DatabaseOptions { open: OpenSqliteTraceDatabase; path: string; retention?: TraceRetention }
+interface DatabaseOptions {
+  open: OpenSqliteTraceDatabase; path: string; retention?: TraceRetention; synchronous?: TraceSqliteSynchronous;
+}
+const SYNCHRONOUS = {
+  off: 'PRAGMA synchronous = OFF', normal: 'PRAGMA synchronous = NORMAL',
+  full: 'PRAGMA synchronous = FULL', extra: 'PRAGMA synchronous = EXTRA',
+};
 type FailureReporter = (required: SqliteTraceDiagnostic) => void;
 
 // A synchronous driver can wait for locks while another connection's migration awaits a microtask.
@@ -166,6 +172,10 @@ async function openDatabase({ options, report, launch, imported, countLost }: {
     await serializeTraceAccess(db, async () => {
       // A host may have named its application database. Refuse it before the first write.
       await assertTraceFile({ db });
+      if (options.synchronous !== undefined) {
+        if (!Object.hasOwn(SYNCHRONOUS, options.synchronous)) throw new TypeError('Invalid SQLite trace synchronous mode');
+        await db.exec({ sql: SYNCHRONOUS[options.synchronous] });
+      }
       // SQLite can enable incremental page reclamation before the first table is written.
       if (options.retention !== undefined) await db.exec({ sql: 'PRAGMA auto_vacuum = INCREMENTAL' });
       await migrate({ db, retentionAge: options.retention?.maxAgeMs });

@@ -1,5 +1,6 @@
 import { queryThreshold } from './query-threshold.js';
 import { PluginProviderStartupError } from '@jini-ai/core/contracts/plugin-sdk';
+import type { TraceSqliteSynchronous } from '@jini-ai/core/contracts/observability';
 import type { AiContentCapture } from '@jini-ai/core/contracts/ai-trace';
 import type { TraceRetention } from './retention.js';
 import type { SqliteTraceTags } from './contract.js';
@@ -8,6 +9,7 @@ import type { TraceErrorText } from '@jini-ai/core/errors/group';
 /** The settings shared by both provider entries of this plugin. */
 export interface SqliteTraceSettings extends SqliteTraceTags {
   readonly path: string;
+  readonly synchronous?: TraceSqliteSynchronous;
   readonly capture: AiContentCapture;
   /** Absent follows `capture`. */
   readonly errorText?: TraceErrorText;
@@ -88,17 +90,30 @@ function readRetention(settings: Readonly<Record<string, unknown>>): TraceRetent
   };
 }
 
+/** Preserve an opener's default when the host supplies no durability override. */
+export function sqliteDurabilityOptions(synchronous: TraceSqliteSynchronous | undefined) {
+  return synchronous === undefined ? {} : { synchronous };
+}
+
+function synchronousOf(value: unknown): TraceSqliteSynchronous | undefined {
+  if (value === undefined || value === '') return undefined;
+  if (value === 'off' || value === 'normal' || value === 'full' || value === 'extra') return value;
+  throw new TypeError("synchronous must be 'off', 'normal', 'full' or 'extra'");
+}
+
 /** Reads the manifest settings, defaulting only the tags (`app`, `scenario`, `commit`). */
 export function readSqliteTraceConfiguration(required: { readonly settings: Readonly<Record<string, unknown>> }, _optional: Record<string, never> = {}): SqliteTraceSettings {
   const { settings } = required;
   const path = textOf({ value: settings.path, name: 'path' });
   const retention = readRetention(settings);
+  const synchronous = synchronousOf(settings.synchronous);
   const recordDbQueries = recordDbQueriesOf({ value: settings.recordDbQueries });
   const capture = captureOf({ value: settings.capture });
   const errorText = errorTextOf({ value: settings.errorText, capture });
   return {
     path,
     ...(retention === undefined ? {} : { retention }),
+    ...sqliteDurabilityOptions(synchronous),
     ...(recordDbQueries === undefined ? {} : { recordDbQueries }),
     // Keep the settings shape stable for existing configurations with no override.
     ...(settings.repeatedQueryThreshold === undefined ? {} : { repeatedQueryThreshold: queryThreshold(settings.repeatedQueryThreshold) }),

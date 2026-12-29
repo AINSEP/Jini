@@ -31,6 +31,7 @@
       "./inventory": "universal",
       "./providers/sse-decode": "universal",
       "./stream-line-limit": "universal",
+      "./harness-hooks": "node",
       "./eval": "node",
       "./eval/fake-model": "node",
       "./eval/fake-model/messages": "node",
@@ -163,6 +164,10 @@
     "./testing/codex": {
       "types": "./dist/bin/live-fixture-codex.d.ts",
       "node": "./dist/bin/live-fixture-codex.js"
+    },
+    "./harness-hooks": {
+      "types": "./dist/harness-hooks.d.ts",
+      "node": "./dist/harness-hooks.js"
     },
     "./eval": {
       "types": "./dist/eval/index.d.ts",
