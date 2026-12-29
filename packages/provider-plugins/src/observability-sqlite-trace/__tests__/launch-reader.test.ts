@@ -37,7 +37,7 @@ it('tells an unexpected end from a running launch and filters timings by version
 
     // Releases are distinct and can be discovered without probing every launch PID.
     const reader = createTraceObservabilityReader({ path, processProbe: async () => { throw new Error('Unexpected process probe'); } });
-    expect(await reader.readVersions({ since: 0 })).toEqual({ truncated: false, rows: [
+    expect(await reader.readVersions()).toEqual({ truncated: false, rows: [
       { appVersion: '2.0.0' }, { appVersion: '1.0.0' },
     ] });
     expect(await reader.readVersions({ since: 0, limit: 1 })).toEqual({ truncated: true, rows: [

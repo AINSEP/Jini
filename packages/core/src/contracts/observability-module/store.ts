@@ -102,7 +102,7 @@ export type ObservabilityRead<Query, Row> = (query?: Query) => Promise<Observabi
  * which the routes answer as a bad request. */
 export interface ObservabilityReader extends TraceTimingsReader {
   readonly readTestRun?: (query: TestRunQuery) => Promise<TestRunEvidence>;
-  /** Distinct versions recorded on launches in the requested range, most recent first. */
+  /** Distinct launch versions, most recent first. Defaults to all retained launches. */
   readonly readVersions?: ObservabilityRead<Pick<ObservabilityQuery, 'since' | 'until' | 'limit'>, RecordedVersion>;
   readonly readVersionComparison?: (query: VersionComparisonQuery) => Promise<VersionComparison>;
   readonly readAiRuns?: ObservabilityRead<AiRunsQuery, AiRunRow>;
