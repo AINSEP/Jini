@@ -1,3 +1,9 @@
+## 0.7.64
+
+- Let an assistant navigate an open calendar, select a visible item and show or hide a source through the host page bridge. The command reports success after the calendar draws the requested change. Include the calendar command in the shipped tool inventory.
+
+- Support host-defined calendar item kinds with names, colours, and independent visibility. The host can classify workspace items, save kind visibility, and expose those preferences to the assistant.
+
 ## 0.7.63
 
 - The CI workflow check follows YAML aliases and merge keys, and names the workflow and job when it cannot read them.
