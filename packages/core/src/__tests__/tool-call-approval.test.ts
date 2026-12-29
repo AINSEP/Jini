@@ -233,3 +233,19 @@ test.each([
 ] as const)("call evidence does not override a protected or unknown effect (%j)", (call, reason) => {
   expect(classifyToolCallApproval({ ...call, args: {} }).reason).toBe(reason);
 });
+
+test("unreadable operation inputs keep their existing protected cards", () => {
+  let args: Record<string, unknown> = { action: "send_email" };
+  for (let depth = 0; depth < 8; depth++) args = { nested: args };
+  for (const call of [
+    { toolName: "moderate_comment", args },
+    { toolName: "publish_post", args, localPublication: true },
+    { toolName: "generate_video", args, verifiedFreeCall: "price-quote" },
+    { toolName: "cancel_trial_auto_renewal", args, verifiedFreeCall: "stop-auto-renewal" },
+  ] as const) {
+    expect(classifyToolCallApproval(call)).toMatchObject({
+      unreadable: true,
+      reason: expect.stringMatching(/^(outbound|spending|deletion)$/),
+    });
+  }
+});

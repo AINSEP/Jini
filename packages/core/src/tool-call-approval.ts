@@ -302,14 +302,19 @@ function isOutboundItemLookup(parts: readonly string[], args: unknown): boolean 
   return fields.length === 1 && nameParts(fields[0]!).join("_") === `${parts[0]}_id`;
 }
 
+/** An incomplete scan cannot establish that a named write has no separate operation. */
+function hasNoSeparateOperation(args: unknown): boolean {
+  return argumentActions(args).length === 0 && !inspectArguments(args, false).unreadable;
+}
+
 function ordinaryOutboundWrite(parts: readonly string[], args: unknown): boolean {
-  return ORDINARY_OUTBOUND_WRITES.has(parts.join("_")) && argumentActions(args).length === 0;
+  return ORDINARY_OUTBOUND_WRITES.has(parts.join("_")) && hasNoSeparateOperation(args);
 }
 
 function sendsToOthers(parts: readonly string[], args: unknown, localPublication?: boolean): boolean {
   // Only exact mutations of existing items qualify. A compound command or action argument can deliver.
   if (ordinaryOutboundWrite(parts, args)) return false;
-  if (localPublication && PUBLICATION_NAMES.has(parts.join("_")) && argumentActions(args).length === 0) return false;
+  if (localPublication && PUBLICATION_NAMES.has(parts.join("_")) && hasNoSeparateOperation(args)) return false;
   return hasAction(parts, outwardAt) && !isOutboundItemLookup(parts, args);
 }
 
@@ -493,7 +498,7 @@ function protectedArgumentDecision(decision: Decision): Decision[] {
 }
 
 function topLevelNameDecisions(call: Call, parts: readonly string[]): Decision[] {
-  const verified = argumentActions(call.args).length === 0 ? call.verifiedFreeCall : undefined;
+  const verified = call.verifiedFreeCall && hasNoSeparateOperation(call.args) ? call.verifiedFreeCall : undefined;
   // Ending future renewal changes a setting. Other cancellations still use the deletion rule.
   const name = verified === "stop-auto-renewal" && /^cancel_(?:trial_)?auto_renewal$/.test(parts.join("_"))
     ? ["update", "auto", "renewal"] : parts;
