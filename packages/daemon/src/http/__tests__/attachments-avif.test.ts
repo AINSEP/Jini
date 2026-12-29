@@ -5,6 +5,7 @@ import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AttachmentStore, StoredAttachment } from '@jini-ai/core/contracts/site/daemon-http';
 import { hasJpegSignature } from '@jini-ai/core/primitives';
+import { formatByteLimit } from '@jini-ai/core/text';
 import { prepareMessageAttachments } from '../../attachment-content.js';
 import { attachmentUploadRoutes } from '../attachment-routes.js';
 import { ATTACHMENTS_ROUTE_PATH, type AttachmentsHttpDeps } from '../attachments.js';
@@ -60,6 +61,29 @@ describe('AVIF attachments', () => {
       message: 'This AVIF picture could not be converted to a format the assistant can open. Attach it as a JPEG or PNG instead.',
     } });
     expect(await files()).toEqual([]);
+  });
+
+  it.each([
+    ['maxAttachmentBytes', { maxAttachmentBytes: AVIF.byteLength }],
+    ['maxAttachmentBytesFor', { maxAttachmentBytesFor: () => AVIF.byteLength }],
+  ])('holds the converted picture to the per-file cap (%s) and keeps no file', async (_name, cap) => {
+    const larger = new Uint8Array(AVIF.byteLength + 1);
+    larger.set(JPEG);
+    const { upload, files } = await harness({ ...cap, convertImage: async () => ({ bytes: larger, extension: '.jpg' as const }) });
+    const response = await upload('holiday.avif', AVIF);
+    expect(response.status).toBe(413);
+    expect(await response.json()).toEqual({ error: {
+      code: 'PAYLOAD_TOO_LARGE',
+      message: `Each attachment must be ${formatByteLimit({ bytes: AVIF.byteLength })} or smaller`,
+    } });
+    expect(await files()).toEqual([]);
+  });
+
+  it('keeps a converted picture that is exactly at the per-file cap', async () => {
+    const exact = new Uint8Array(AVIF.byteLength);
+    exact.set(JPEG);
+    const { upload } = await harness({ maxAttachmentBytes: AVIF.byteLength, convertImage: async () => ({ bytes: exact, extension: '.jpg' as const }) });
+    expect((await upload('holiday.avif', AVIF)).status).toBe(201);
   });
 
   it('stores the AVIF as uploaded when the host passes no converter, and tells the assistant to say so', async () => {

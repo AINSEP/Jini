@@ -111,7 +111,7 @@ import type { DaemonRouteHost } from './route-host.js';
 import { AttachmentRejectedError, type AttachmentRejectionReason } from './attachment-types.js';
 import type { StoredAttachment, AttachmentStore } from '@jini-ai/core/contracts/site/daemon-http';
 import { detectAttachmentKind } from './attachment-signatures.js';
-import { attachmentBodyChunks, writeBoundedAttachmentBody } from './attachment-body.js';
+import { attachmentBodyChunks, attachmentTooLarge, writeBoundedAttachmentBody } from './attachment-body.js';
 
 /** The subset of `AttachmentRejectionReason` a caller is allowed to see a real message for. */
 const REJECTION_STATUS: Readonly<Record<AttachmentRejectionReason, number>> = {
@@ -355,6 +355,11 @@ async function storeAttachmentUpload(
     // Logged for the operator (a missing codec is a server setup problem); the person gets the way forward.
     reportInternalError({ host, source: 'attachment-upload', error, batchId });
     return failureAnswer({ status: 400, error: createApiError({ code: 'BAD_REQUEST', message: AVIF_REFUSED_MESSAGE }) });
+  }
+  // A converted copy can be larger than the upload, so the per-file cap applies to what is stored.
+  if (stored.size > maxAttachmentBytes) {
+    await rm(stored.path, { force: true });
+    throw attachmentTooLarge({ maxBytes: maxAttachmentBytes });
   }
   const ownerId = deps.resolveOwnerId?.({ request, locals });
   const attachment = await deps.store.register({
