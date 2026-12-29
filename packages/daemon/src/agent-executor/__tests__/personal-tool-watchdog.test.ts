@@ -40,10 +40,10 @@ it('pauses the slow-run notice for a delete card until the wait ends', async () 
   let settle!: (decision: { approved: boolean }) => void;
   const requestApproval = vi.fn(() => new Promise<{ approved: boolean }>(resolve => { settle = resolve; }));
   const scope = { lifecycle, options: { nativeDeleteApproval: { requestApproval } } } as unknown as ExecutorScope;
-  const { staged } = sessionBinding({ scope, input: { runId: 'run', agentId: 'runner', prompt: 'Review files', cwd: '.' },
+  const input = { runId: 'run', agentId: 'runner', prompt: 'Review files', cwd: '.' };
+  const { staged } = sessionBinding({ scope, input,
     launch: {} as Parameters<typeof sessionBinding>[0]['launch'],
-    staged: { prepared: { resources: {}, admitted: { input: {} } } } as Parameters<typeof sessionBinding>[0]['staged'] });
-  expect(staged.allowDeleteWithoutApproval).toBe(false);
+    staged: { prepared: { admitted: { input }, resources: {} } } as Parameters<typeof sessionBinding>[0]['staged'] });
   const controller = new AbortController();
   const pending = staged.nativeDeleteApproval!.requestApproval({ mode: 'targets', targets: [] },
     { turnId: 'run', workspaceRoot: '.', signal: controller.signal });
@@ -54,4 +54,5 @@ it('pauses the slow-run notice for a delete card until the wait ends', async () 
   settle({ approved: false });
   await pending;
   expect(lifecycle.resumeSlowRunNotice).toHaveBeenCalledOnce();
+  expect(staged.allowDeleteWithoutApproval).toBe(false);
 });
