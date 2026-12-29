@@ -365,7 +365,10 @@ function createSettingsSaver<TStored extends ExecutionCredentialView>(state: Ret
         // field's contents are not consulted here, so there is no state of the form in which this
         // patch can grow one.
         const patch = settingsPatch({ byok });
-        if (byok.maxTokens === undefined && typeof stored?.maxTokens === "number") patch.clearMaxTokens = true;
+        // The form sets an own undefined when cleared. Keep that intent even if an earlier write
+        // is still queued or the credential has not been loaded.
+        const cleared = Object.hasOwn(byok, "maxTokens") || typeof stored?.maxTokens === "number";
+        if (byok.maxTokens === undefined && cleared) patch.clearMaxTokens = true;
         const view = await port.saveAdminExecutionCredential({ patch }, {});
         installWrittenView(view);
         setSettingsSaveState({ status: "saved" });
