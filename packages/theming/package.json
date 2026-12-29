@@ -89,7 +89,7 @@
     "!dist/**/*.test.*"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.json && cp src/react/appearance.css dist/react/appearance.css && cp src/shell.css dist/shell.css",
+    "build": "tsrs -p tsconfig.json && cp src/react/appearance.css dist/react/appearance.css && cp src/shell.css dist/shell.css",
     "test": "vitest run",
     "typecheck": "tsrs -p tsconfig.json --noEmit"
   },

@@ -17,4 +17,4 @@ export const widgetsModule = defineAdminModule({
     regions: { path: '/widgets/regions', label: 'Widget Regions', agentReachable: true, tabs: {} },
     region: { path: '/widgets/regions/:regionKey', label: 'Region:', agentReachable: true, tabs: {} },
   },
-});
+} as const);

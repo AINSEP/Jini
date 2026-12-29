@@ -4,7 +4,7 @@ import { createPostFeaturedImageRefusals } from "../post-tool-policy.js";
 
 // Typecheck-only claim: under exactOptionalPropertyTypes (tsconfig.base.json) the published port
 // passes `{ contentType?: string | undefined }`, so the factory's narrower `{ contentType?: string }`
-// parameter makes this assignment fail `tsc -p tsconfig.json` (TS2322). The runtime already copes.
+// parameter makes this assignment fail `tsrs -p tsconfig.json` (TS2322). The runtime already copes.
 test("BUG J-B38: featured-image refusals accept the published host port's explicit undefined MIME", () => {
   const refusals: PostToolDeps["featuredImageRefusals"] = createPostFeaturedImageRefusals({ mediaAssetReadToolId: "read_media" });
 

@@ -29,7 +29,7 @@ type OutputOf<S> = S extends JsonRouteSpec<infer _I, infer O, infer _D, infer _C
 
 describe("external-mcp wire DTOs", () => {
   it("answers every route with its Core envelope", () => {
-    // A spec that drifts from the Core declaration (or the reverse) fails `tsc` here.
+    // A spec that drifts from the Core declaration (or the reverse) fails `tsrs` here.
     const parity: [
       Same<OutputOf<typeof externalMcpListRoute>, ExternalMcpListEnvelope>, Same<OutputOf<typeof externalMcpPutRoute>, ExternalMcpPutEnvelope>,
       Same<OutputOf<typeof externalMcpDeleteRoute>, ExternalMcpDeleteEnvelope>, Same<OutputOf<typeof externalMcpAdmissionsRoute>, ExternalMcpAdmissionsEnvelope>,

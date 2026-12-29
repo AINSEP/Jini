@@ -387,7 +387,7 @@ describe('SourceConfigList — title/subtitle/emptyMessage/addLabel passthrough'
 describe('SourceConfigList 4-pattern hook override test suite', () => {
   it('Pattern 1 — State 1: Loading list state via hook override', () => {
     // Explicit return-type annotations here (rather than relying purely on
-    // the `as any` cast below) mean tsc still catches an invented/misnamed
+    // the `as any` cast below) mean tsrs still catches an invented/misnamed
     // field in the object literal itself via excess-property checking — the
     // `as any` is only there to bridge the generic-vs-concrete mismatch
     // between `typeof useWiredSourceConfigList` and this fixed McpServerSource

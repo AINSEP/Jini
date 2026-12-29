@@ -108,7 +108,7 @@
     "registry": "https://registry.npmjs.org"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsrs -p tsconfig.json",
     "typecheck": "tsrs -p tsconfig.json --noEmit",
     "test": "vitest run --maxWorkers=2 --minWorkers=1",
     "test:coverage": "vitest run --maxWorkers=2 --minWorkers=1 --coverage"

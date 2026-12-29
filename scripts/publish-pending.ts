@@ -134,7 +134,7 @@ function checkPublishArchive(tarball: string, name: string, version: string | un
   assertPackedExports({ manifest, packedPaths: paths });
   const maps = paths.filter((path) => path.endsWith('.map'));
   if (maps.length > 0) throw new Error(`${name}: tarball contains source maps, e.g. ${maps[0]}`);
-  // tsc emits every test under src/ into dist/; each package's "files" must negate them.
+  // tsrs emits every test under src/ into dist/; each package's "files" must negate them.
   const tests = paths.filter((path) => /\/__tests__\/|\.test\.[^/]+$/.test(path));
   if (tests.length > 0) throw new Error(`${name}: tarball contains compiled tests, e.g. ${tests[0]}`);
 }

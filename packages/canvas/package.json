@@ -332,7 +332,7 @@
     "registry": "https://registry.npmjs.org"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.headless.json && tsc -p tsconfig.json && node -e \"require('node:fs').copyFileSync('src/document-editor/style.css', 'dist/document-editor/style.css'); require('node:fs').copyFileSync('src/document-editor/TIPTAP-UI-LICENSE', 'dist/document-editor/TIPTAP-UI-LICENSE'); require('node:fs').copyFileSync('src/views/style.css', 'dist/views/style.css')\"",
+    "build": "tsrs -p tsconfig.headless.json && tsrs -p tsconfig.json && node -e \"require('node:fs').copyFileSync('src/document-editor/style.css', 'dist/document-editor/style.css'); require('node:fs').copyFileSync('src/document-editor/TIPTAP-UI-LICENSE', 'dist/document-editor/TIPTAP-UI-LICENSE'); require('node:fs').copyFileSync('src/views/style.css', 'dist/views/style.css')\"",
     "typecheck": "node ../../scripts/run-checks.mjs \"tsrs -p tsconfig.headless.json ::: tsrs -p tsconfig.json --noEmit\"",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage"

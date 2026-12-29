@@ -12,4 +12,4 @@ export const rolesModule = defineAdminModule({
             path: '/roles', label: rolesMessagesEn.title, permissions: [], nav: { group: 'people', icon: 'users' },
             tabs: { roles: { label: rolesMessagesEn.roles }, policies: { label: rolesMessagesEn.policies } },
         } },
-});
+} as const);

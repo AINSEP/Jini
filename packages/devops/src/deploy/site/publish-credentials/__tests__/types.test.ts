@@ -10,7 +10,7 @@ import type {
 } from "../types.js";
 
 /**
- * The module is types only, so this file pins the contract at compile time (`tsc` is the red/green
+ * The module is types only, so this file pins the contract at compile time (`tsrs` is the red/green
  * signal for the `expectTypeOf` lines) and keeps one runtime fixture that must satisfy the summary
  * shape, so a dropped or renamed field fails the package typecheck as well as review.
  */
