@@ -48,8 +48,14 @@ export function createRunEmitQueue({ settleBoundMs }: { readonly settleBoundMs: 
   }
   return {
     enqueue(record, task) {
-      const next = (tails.get(record) ?? Promise.resolve()).then(task, task);
+      // Begin an idle queue immediately so an approval request cannot overtake its wait event.
+      const tail = tails.get(record);
+      const next = tail ? tail.then(task, task) : task();
       tails.set(record, next);
+      const release = () => {
+        if (tails.get(record) === next) tails.delete(record);
+      };
+      void next.then(release, release);
       return next;
     },
     settle,

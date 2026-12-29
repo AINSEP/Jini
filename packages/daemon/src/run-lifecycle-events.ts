@@ -206,7 +206,7 @@ async function emitPrepared({ runId, record, input, appendEvent, prepared }: {
   const { queue, prepareData } = prepared;
   const refused = () => queue.isSealed(record) || isTerminalRunState({ state: record.status.state });
   if (refused()) throw terminalRunError({ runId, event: input.event });
-  const preparedData = await prepareData?.({ runId, event: input.event, data: input.data });
+  const preparedData = prepareData && await prepareData({ runId, event: input.event, data: input.data });
   if (refused()) {
     await preparedData?.discard();
     throw terminalRunError({ runId, event: input.event });
