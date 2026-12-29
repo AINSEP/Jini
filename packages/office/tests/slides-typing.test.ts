@@ -398,8 +398,8 @@ describe('the editable stage', () => {
     await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
     return host;
   };
-  const enter = async (field: HTMLTextAreaElement, value: string) => act(async () => {
-    Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value')!.set!.call(field, value);
+  const enter = async (field: HTMLTextAreaElement | HTMLInputElement, value: string) => act(async () => {
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), 'value')!.set!.call(field, value);
     field.dispatchEvent(new window.Event('input', { bubbles: true }));
   });
 
@@ -434,11 +434,69 @@ describe('the editable stage', () => {
     expect(place.getAttribute('aria-label')).toBe('Edit Slide text');
     await act(async () => place.click());
     const field = host.querySelector('textarea')!;
-    expect(field.value).toBe('Words');
+    const under = frame.contentDocument!.querySelector('h1')!;
+    expect([field.value, under.style.visibility]).toEqual(['Words', 'hidden']);
     expect([field.style.fontWeight, field.style.fontStyle]).toEqual(['800', 'italic']);
     await enter(field, 'More words');
     expect((edits.at(-1) as { html: string }).html).toBe(heading.replace('Words', 'More words'));
     expect(host.querySelector('iframe')).toBe(frame);
+    await act(async () => { field.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+    expect(under.style.visibility).toBe('');
+  });
+
+  it('grows its input with the words and hides only the run under it until it closes', async () => {
+    loadFrames(960);
+    const edits: SlideContent[] = [];
+    const source = '<p>Higher <b>average</b> size</p><svg viewBox="0 0 400 60"><text style="font-size: 40px">Label</text></svg>';
+    const { element } = stage(htmlContent(source), (next) => edits.push(next));
+    const host = await render(element);
+    // As the editor does: what was typed comes back as the slide being shown.
+    const type = async (field: HTMLInputElement, value: string) => {
+      await enter(field, value);
+      const next = edits.at(-1)!;
+      await act(async () => root!.render(createElement(element.type, { ...element.props, deck: deckOf(next), content: next })));
+    };
+    const page = host.querySelector('iframe')!.contentDocument!;
+    const paragraph = page.querySelector('p')!;
+    const label = page.querySelector('text')!;
+    // The view box draws the label at twice its computed size.
+    Object.assign(label, { getScreenCTM: () => ({ a: 2, b: 0 }) });
+    const open = async (element: Element) => {
+      await act(async () => { element.dispatchEvent(new page.defaultView!.MouseEvent('click', { bubbles: true })); });
+      return host.querySelector<HTMLInputElement>('input.jini-office-slide-typing-field')!;
+    };
+    const covered = (element: Element) => [...element.querySelectorAll<HTMLElement>('[style*="visibility"]')]
+      .map((cover) => [cover.localName, cover.namespaceURI, cover.textContent]);
+    const close = async (field: HTMLInputElement) => {
+      await act(async () => { field.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+    };
+
+    const words = await open(paragraph);
+    expect(covered(paragraph)).toEqual([['span', 'http://www.w3.org/1999/xhtml', 'Higher ']]);
+    await close(words);
+    expect([paragraph.innerHTML.includes('<span'), paragraph.textContent]).toEqual([false, 'Higher average size']);
+
+    // jsdom lays nothing out, so the input is told how wide its text is: 10px a character in a 100px box.
+    const sizes = {
+      clientWidth: { configurable: true, get(this: HTMLInputElement) { return Number.parseFloat(this.style.width) - 4; } },
+      offsetWidth: { configurable: true, get(this: HTMLInputElement) { return Number.parseFloat(this.style.width); } },
+      scrollWidth: { configurable: true, get(this: HTMLInputElement) { return Math.max(this.value.length * 10, this.clientWidth); } },
+    };
+    Object.defineProperties(window.HTMLInputElement.prototype, sizes);
+    try {
+      const field = await open(label);
+      expect(covered(label)).toEqual([['tspan', 'http://www.w3.org/2000/svg', 'Label']]);
+      expect([field.style.fontSize, field.style.width]).toEqual(['40px', '160px']);
+      await type(field, 'A label that is much longer');
+      expect(field.style.width).toBe('278px');
+      await type(field, 'Short');
+      expect(field.style.width).toBe('160px');
+      await close(field);
+      expect([label.childElementCount, label.textContent]).toEqual([0, 'Short']);
+    } finally {
+      for (const name of Object.keys(sizes)) Reflect.deleteProperty(window.HTMLInputElement.prototype, name);
+    }
+    expect((edits.at(-1) as { html: string }).html).toBe(source.replace('>Label<', '>Short<'));
   });
 
   it('keeps the frame when only another slide changes, and redraws it when this one does', async () => {

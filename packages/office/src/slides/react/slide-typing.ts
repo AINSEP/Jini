@@ -19,6 +19,8 @@ export type TypingRun = {
   fontSize: number;
   /** How the slide draws the text, so that the input over it reads the same. */
   font: { fontFamily: string; fontWeight: string; fontStyle: string };
+  /** Hides the frame's own text while the input lies over it, and returns what shows it again. */
+  cover(): () => void;
   /** Writes the text and returns what the slide now holds, which is the earlier value when the new one is refused. */
   type(value: string): string;
 };
@@ -94,7 +96,21 @@ function rectOf(run: Run): TypingRect {
   return plainRect(range?.getBoundingClientRect?.() ?? run.element.getBoundingClientRect?.());
 }
 
-const fontSizeOf = (element: Element) => Number.parseFloat(computed(element)?.fontSize ?? '') || 16;
+/** As drawn: an SVG's view box scales its labels without changing their computed size. */
+function fontSizeOf(element: Element) {
+  const matrix = (element as Partial<SVGGraphicsElement>).getScreenCTM?.();
+  return (Number.parseFloat(computed(element)?.fontSize ?? '') || 16) * (matrix ? Math.hypot(matrix.a, matrix.b) : 1);
+}
+
+/** Wraps only this run of text, so the words around it stay in view. The wrapper is taken out again afterwards. */
+function coverRun({ element, node }: Run) {
+  const page = element.ownerDocument;
+  const cover = element.namespaceURI?.endsWith('/svg') ? page.createElementNS(element.namespaceURI, 'tspan') : page.createElement('span');
+  cover.setAttribute('style', 'visibility:hidden');
+  element.insertBefore(cover, node);
+  cover.append(node);
+  return () => cover.replaceWith(node);
+}
 
 function fontOf(element: Element): TypingRun['font'] {
   const { fontFamily = '', fontWeight = '', fontStyle = '' } = computed(element) ?? {};
@@ -190,6 +206,7 @@ export function bindSlideTyping(doc: Document, { content, current, zoomed, canTy
     let value = heldWords(run);
     return {
       value, multiline: run.multiline, rect: rectOf(run), fontSize: fontSizeOf(run.element), font: fontOf(run.element),
+      cover: () => coverRun(run),
       type(next) {
         if (writeRun(run, next)) {
           value = next;
@@ -208,6 +225,11 @@ export function bindSlideTyping(doc: Document, { content, current, zoomed, canTy
     const whole = (entry: Field): TypingRun => ({
       value: entry.value, multiline: entry.multiline, wraps: true, rect: plainRect(entry.element.getBoundingClientRect?.()),
       fontSize: fontSizeOf(entry.element), font: fontOf(entry.element),
+      cover() {
+        const held = entry.element.style.visibility;
+        entry.element.style.visibility = 'hidden';
+        return () => { entry.element.style.visibility = held; };
+      },
       type(next) {
         if (entry.write(next)) {
           entry.value = next;

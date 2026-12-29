@@ -70,6 +70,10 @@ export function EditableHtmlSlide({ ui, useSlideFrameHook = useSlideFrame, bridg
   // Read after the frame is drawn at its final size, or the places would be wrong.
   useLayoutEffect(() => setPlaces(overlay?.targets() ?? []), [overlay, width]);
 
+  // A resize moves the text under the input, so it closes instead of drifting.
+  const field = open && open.width === width ? open : undefined;
+  useLayoutEffect(() => field?.run.cover(), [field?.run]);
+
   function openRun(run: TypingRun, scale: number) {
     setOpen((previous) => ({ run, value: run.value, width: live.current.width, scale, opening: (previous?.opening ?? 0) + 1 }));
   }
@@ -99,8 +103,6 @@ export function EditableHtmlSlide({ ui, useSlideFrameHook = useSlideFrame, bridg
 
   if (readOnly) return <HtmlSlideFrame ui={ui} bridge={bridge} deck={deck} index={index} draft={content === saved ? undefined : content} />;
   const label = content.title || t('Untitled slide');
-  // A resize moves the text under the input, so it closes instead of drifting.
-  const field = open && open.width === width ? open : undefined;
   return <span ref={box} className="jini-office-slide-html is-typing" role="group" aria-label={label}>
     {frame && width > 0
       ? <iframe key={`frame:${frame.load}`} sandbox="allow-same-origin" title={label} srcDoc={frame.html} onLoad={(event) => bind(event, frame)}
