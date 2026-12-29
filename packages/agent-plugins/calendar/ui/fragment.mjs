@@ -305,6 +305,21 @@ function dayContent({ text, view, day, chips }) {
 }
 
 /**
+ * Derive workspace kind IDs from the original occurrences before using the displayed times.
+ * @param {Pick<import('../lib/types.js').CalendarDisplayOptions, 'hiddenKinds' | 'classifyWorkspaceEvent'> & {
+ *   events: import('../lib/types.js').CalendarOccurrence[], wall: ReturnType<typeof wallClock>
+ * }} config
+ */
+function workspaceEntries({ events, wall, hiddenKinds, classifyWorkspaceEvent }) {
+  const entries = events.map((event) => displayEvent(event, wall));
+  const hiddenKindIds = hiddenKinds?.length ? new Set(hiddenKinds) : undefined;
+  if (hiddenKindIds && classifyWorkspaceEvent) {
+    entries.forEach((entry, index) => { entry.kindId = classifyWorkspaceEvent(events[index]); });
+  }
+  return { entries, hiddenKindIds };
+}
+
+/**
  * @param {import('../lib/types.js').CalendarDisplayOptions & {
  *   today: string, selected?: string, view?: import('../lib/types.js').CalendarView,
  *   events?: import('../lib/types.js').CalendarOccurrence[], date?: string, pending?: boolean,
@@ -326,11 +341,7 @@ export function renderCalendarFragment({
 }) {
   const text = calendarText(locale, messages);
   const wall = wallClock({ timeZone });
-  const entries = events.map((event) => displayEvent(event, wall));
-  const hiddenKindIds = hiddenKinds?.length ? new Set(hiddenKinds) : undefined;
-  if (hiddenKindIds && classifyWorkspaceEvent) {
-    entries.forEach((entry, index) => { entry.kindId = classifyWorkspaceEvent(events[index]); });
-  }
+  const { entries, hiddenKindIds } = workspaceEntries({ events, wall, hiddenKinds, classifyWorkspaceEvent });
   const selectedIndex = events.findIndex((event) =>
     event.id === selected && (!originalStart || originalStart === event.originalStart));
   const current = entries[selectedIndex];
