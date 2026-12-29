@@ -151,6 +151,9 @@ export const API_KEY_QUERY = /([?&](?:key|api_key|api-key)=)[^&#\s,;"']+/gi;
 export interface SecretRedactionOptions {
   /** Diagnostic text can retain addresses/numbers while using the same credential rules. Default true. */
   redactPii?: boolean;
+  /** Enable network- and Luhn-checked payment-card masking independently of other PII.
+   * False disables card matching. Omit to use the default PII policy. Exact-only ignores this. */
+  redactCards?: boolean;
   /** Apply text PII patterns to unlabeled JSON numbers. Default false because timestamps,
    * counters and IDs can resemble phones or Luhn-valid cards. */
   redactUnlabeledNumbers?: boolean;

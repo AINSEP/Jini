@@ -1,5 +1,5 @@
 import { runErrorPayload, safeStderrChunk, heldStderrPiece } from './run-failure.js';
-import { keepTextEnd, redactSecrets } from '@jini-ai/core/redaction';
+import { keepTextEnd, redactCardNumbers, redactSecrets } from '@jini-ai/core/redaction';
 import { RUN_PROTOCOL_VERSION, isTerminalRunState } from '@jini-ai/protocol';
 import type { RunAgentPayload, RunProtocolEvent } from '@jini-ai/protocol';
 import type { EventLog, EventLogEntry } from './event-log.js';
@@ -113,15 +113,27 @@ export function createRunEventWriter({ eventLog }: { eventLog: EventLog }) {
   };
 }
 
-/** An error is masked with the run's exact secrets before it is logged; other data is logged as given. */
+/** An error is masked with the run's exact secrets before it is logged; tool results retain their display text with payment cards masked. */
 function loggedData({ runId, record, event, data }: { runId: string; record: RunRecord; event: string; data: unknown }): unknown {
-  if (event === 'agent') return safeChildThreads(record, data as RunAgentPayload);
+  if (event === 'agent') return recordedAgentPayload(record, data as RunAgentPayload);
   if (event !== 'error') return data;
   return runErrorPayload(data as import('@jini-ai/protocol').RunErrorPayload, runId, record.readSecrets === undefined ? [] : record.readSecrets());
 }
 
-function safeChildThreads(record: RunRecord, data: RunAgentPayload): RunAgentPayload {
-  if (data.type !== 'tool_result' || !Array.isArray(data.childThreads) || record.readSecrets === undefined) return data;
+function recordedAgentPayload(record: RunRecord, data: RunAgentPayload): RunAgentPayload {
+  if (data.type !== 'tool_result') return data;
+  const result = safeChildThreads(record, data);
+  return {
+    ...result,
+    content: redactCardNumbers({ input: result.content }),
+    ...(result.errorMessage === undefined ? {} : { errorMessage: redactCardNumbers({ input: result.errorMessage }) }),
+  };
+}
+
+type RecordedToolResult = Extract<RunAgentPayload, { type: 'tool_result' }>;
+
+function safeChildThreads(record: RunRecord, data: RecordedToolResult): RecordedToolResult {
+  if (!Array.isArray(data.childThreads) || record.readSecrets === undefined) return data;
   const { childThreads, ...result } = data;
   const exactSecrets = record.readSecrets();
   if (exactSecrets === undefined) return result;

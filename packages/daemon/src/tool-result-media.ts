@@ -1,6 +1,6 @@
 import type { ToolResultMediaBlock } from "@jini-ai/core/contracts/site/chat-core";
 import { isNonArrayRecord } from "@jini-ai/core/records";
-import { batchOutcomeFor, redactValueInTurns } from '@jini-ai/core';
+import { batchOutcomeFor, redactCardNumbers, redactValueInTurns } from '@jini-ai/core';
 import type { ToolInputFailureStage } from '@jini-ai/protocol';
 import type { ToolExecutionResult } from "./tool-executor-types.js";
 import { APPROVAL_TIMEOUT_MESSAGE } from './tool-executor-approval.js';
@@ -127,12 +127,12 @@ export function resultContent({ result }: { readonly result: ToolExecutionResult
 }
 
 /**
- * Masks credentials in a tool result before it is recorded. Personal data such as email addresses
+ * Masks credentials and payment cards in a tool result before it is recorded. Personal data such as email addresses
  * stays, because it is what many tools are asked to return.
  */
 async function redactToolOutput({ output }: { readonly output: unknown }): Promise<unknown> {
   // In turns: a result can hold thousands of records, and the host's event loop waits on this.
-  return output === undefined ? output : redactValueInTurns({ value: output }, { redactPii: false, turn });
+  return output === undefined ? output : redactValueInTurns({ value: output }, { redactPii: false, redactCards: true, turn });
 }
 
 function turn(): Promise<void> {
@@ -155,10 +155,11 @@ function isFailedResult({ result }: { result: ToolExecutionResult }): boolean {
 export async function projectToolResultEvent({ result }: { result: ToolExecutionResult }, _options = {}): Promise<{ content: string; isError?: true; media?: readonly ToolResultMediaBlock[]; failureStage?: ToolInputFailureStage; errorMessage?: string }> {
   const { remainder, media } = extractResultMedia({ output: result.output });
   const isError = isFailedResult({ result });
+  const content = resultContent({ result: { ...result, output: await redactToolOutput({ output: remainder }) } });
   return {
-    content: resultContent({ result: { ...result, output: await redactToolOutput({ output: remainder }) } }),
+    content: result.status === 'completed' ? content : redactCardNumbers({ input: content }),
     ...(isError ? { isError: true } : {}),
-    ...(result.status !== 'completed' && result.error ? { errorMessage: result.error } : {}),
+    ...(result.status !== 'completed' && result.error ? { errorMessage: redactCardNumbers({ input: result.error }) } : {}),
     ...(isError && result.failureStage ? { failureStage: result.failureStage } : {}),
     ...(media.length > 0 ? { media } : {}),
   };

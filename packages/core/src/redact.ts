@@ -35,8 +35,9 @@
 import type { JsonValue } from './primitives/json.js';
 import { CATEGORY, looksLikeKeySecret, type SecretRedactionOptions } from './redaction-patterns.js';
 import { isOrdinaryValue, isPlainTokenName, secretFieldLabel } from './redaction-label-names.js';
-import { collectCardSpans, collectSpans, firstPiiCategory } from './redaction-collectors.js';
-import { mergeSpans } from './redaction-spans.js';
+import { collectSpans, firstPiiCategory } from './redaction-collectors.js';
+import { collectStrictCardSpans, isCardField, isCardNumber, isIdField } from './redaction-cards.js';
+import { maskedSpanText, mergeSpans } from './redaction-spans.js';
 import { EXACT_SECRET_MARKER } from './redaction-exact-secrets.js';
 
 /**
@@ -56,7 +57,7 @@ export function redactSecrets({ input }: { input: string }, options: SecretRedac
   return redactSecretsWithCounts({ input }, options).redacted;
 }
 
-/** Masks only Luhn-valid card numbers, leaving every other secret and PII shape as written. */
+/** Masks only standalone, network- and Luhn-checked card numbers, leaving every other secret and PII shape as written. */
 export function redactCardNumbers({ input }: { input: string }): string {
   return redactCreditCardsWithCounts({ input }).redacted;
 }
@@ -65,12 +66,12 @@ export function redactCardNumbers({ input }: { input: string }): string {
 export function redactCreditCardsWithCounts({ input }: { input: string }, _options = {}): {
   redacted: string; counts: Record<string, number>;
 } {
-  const spans = collectCardSpans({ text: input });
+  const spans = collectStrictCardSpans(input);
   let redacted = '';
   let cursor = 0;
-  for (const { start, end, category } of spans) {
-    redacted += `${input.slice(cursor, start)}[REDACTED:${category}]`;
-    cursor = end;
+  for (const span of spans) {
+    redacted += input.slice(cursor, span.start) + maskedSpanText(span);
+    cursor = span.end;
   }
   return {
     redacted: redacted + input.slice(cursor),
@@ -118,26 +119,41 @@ const COOKIE_SETTINGS: ReadonlySet<string> = new Set(['name', 'maxAge', 'sameSit
 // A timestamp or counter can have the same digits as a phone or a Luhn-valid card.
 // By default, only a field naming that kind of PII gives a JSON number the necessary context.
 function redactNumber(value: number, key: string, options: SecretRedactionOptions): JsonValue {
-  if (options.redactPii === false || options.policy === 'exact-only') return value;
+  if (options.policy === 'exact-only') return value;
+  if (options.redactCards === true && isCardField(key) && isCardNumber(String(value))) return `[REDACTED:${CATEGORY.creditCard}]`;
+  if (options.redactPii === false) return value;
+  return redactPiiNumber(value, key, options);
+}
+
+function redactPiiNumber(value: number, key: string, options: SecretRedactionOptions): JsonValue {
   if (/^(?:(?:mobile|home|work|cell)[_-]?)?(?:phone|tel|telephone|mobile)(?:[_-]?number)?s?$/i.test(key)) return '[REDACTED:phone]';
-  if (/^(?:(?:credit|debit)[_-]?)?card(?:[_-]?number)?s?$/i.test(key)) return `[REDACTED:${CATEGORY.creditCard}]`;
+  if (options.redactCards === undefined && isCardField(key)) return `[REDACTED:${CATEGORY.creditCard}]`;
   if (/^(?:ssn|social[_-]?security(?:[_-]?number)?)s?$/i.test(key)) return `[REDACTED:${CATEGORY.ssn}]`;
   // A numeric leaf has no surrounding prose to preserve, so mask the entire value on a match.
-  const category = options.redactUnlabeledNumbers ? firstPiiCategory(String(value)) : undefined;
+  const category = options.redactUnlabeledNumbers ? firstPiiCategory(String(value), options.redactCards === undefined) : undefined;
   if (category !== undefined) return `[REDACTED:${category}]`;
   return value;
 }
 
 /** Options for walking a value; `masked` holds texts already masked under these same options. */
-type WalkOptions = SecretRedactionOptions & { masked?: ReadonlyMap<string, string> };
+type WalkOptions = SecretRedactionOptions & {
+  masked?: ReadonlyMap<string, string>;
+  maskedIds?: ReadonlyMap<string, string>;
+};
 
 function maskText(input: string, options: WalkOptions): string {
   return options.masked?.get(input) ?? redactSecrets({ input }, options);
 }
 
+function maskString(input: string, key: string, options: WalkOptions): string {
+  if (options.redactCards !== true || !isIdField(key)) return maskText(input, options);
+  // Identifier fields still get credential and exact-secret rules.
+  return options.maskedIds?.get(input) ?? redactSecrets({ input }, { ...options, redactCards: false });
+}
+
 /** Masks parsed data; `labeled` is true under a field whose name marks its whole value secret. */
 export function redactJsonValue(input: JsonValue, options: WalkOptions, labeled: boolean, key = ''): JsonValue {
-  if (typeof input === 'string') return labeled && input !== '' ? LABELED_MASK : maskText(input, options);
+  if (typeof input === 'string') return labeled && input !== '' ? LABELED_MASK : maskString(input, key, options);
   if (typeof input === 'number') return labeled ? LABELED_MASK : redactNumber(input, key, options);
   if (Array.isArray(input)) return input.map(value => redactJsonValue(value, options, labeled, key));
   if (input === null || typeof input !== 'object') return input;
@@ -217,10 +233,11 @@ export function redactSecretsWithCounts({ input }: { input: string }, options: S
   const spans = mergeSpans(collectSpans({ text: input }, options), { keepAdjacent: options.policy === 'exact-only' });
   let redacted = '';
   let cursor = 0;
-  for (const { start, end, category, suffix } of spans) {
-    counts[category] = (counts[category] ?? 0) + 1;
-    redacted += input.slice(cursor, start) + (options.policy === 'exact-only' ? options.marker ?? EXACT_SECRET_MARKER : `[REDACTED:${category}]`) + (suffix ?? '');
-    cursor = end;
+  for (const span of spans) {
+    counts[span.category] = (counts[span.category] ?? 0) + 1;
+    const marker = options.policy === 'exact-only' ? options.marker ?? EXACT_SECRET_MARKER : maskedSpanText(span);
+    redacted += input.slice(cursor, span.start) + marker;
+    cursor = span.end;
   }
   return { redacted: redacted + input.slice(cursor), counts };
 }

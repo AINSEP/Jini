@@ -73,7 +73,7 @@ function withRpcErrorReason({ message, data }: { message: string; data: unknown 
   const reason = [fields?.details, fields?.message]
     .find((value): value is string => typeof value === 'string' && value.trim() !== '')?.trim();
   if (!reason || message.includes(reason)) return message;
-  return `${message}: ${redactSecrets({ input: reason }, { redactPii: false })}`;
+  return `${message}: ${redactSecrets({ input: reason }, { redactPii: false, redactCards: true })}`;
 }
 /**
  * Extracts the structured `data` field from a JSON-RPC error response's `error`

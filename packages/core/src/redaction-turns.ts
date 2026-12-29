@@ -12,10 +12,11 @@ import type { JsonValue } from './primitives/json.js';
 import { parsedForRedaction, redactJsonValue, redactSecrets } from './redact.js';
 import { collectSpans } from './redaction-collectors.js';
 import { JSON_ESCAPED_RE } from './redaction-escaped.js';
-import { mergeSpans, type Span } from './redaction-spans.js';
+import { collectStrictCardSpans, isIdField } from './redaction-cards.js';
+import { maskedSpanText, mergeSpans, type Span } from './redaction-spans.js';
 import type { SecretRedactionOptions } from './redaction-patterns.js';
 
-export interface TurnedRedactionOptions extends Pick<SecretRedactionOptions, 'extraPatterns' | 'redactPii' | 'exactSecrets'> {
+export interface TurnedRedactionOptions extends Pick<SecretRedactionOptions, 'extraPatterns' | 'redactPii' | 'redactCards' | 'exactSecrets'> {
   /** Resolves once the event loop has had a turn. */
   turn: () => Promise<void>;
   /** Leave a short exact secret alone inside a longer word, as `redactValue` does. */
@@ -50,12 +51,17 @@ export async function redactSecretsInTurns(
 ): Promise<string> {
   const windows = windowRanges({ text: input, size: Math.max(1, windowChars) });
   const margin = Math.max(1, marginChars);
-  const reading = { text: input, margin, rules, escaped: await hasEscapedText({ text: input, windows, margin, turn }) };
+  // Read card spans in the original text so a window cannot cut off a JSON key or token boundary.
+  const cards = rules.redactCards === true ? collectStrictCardSpans(input) : [];
+  const reading = { text: input, margin, rules: rules.redactCards === true ? { ...rules, redactCards: false } : rules,
+    escaped: await hasEscapedText({ text: input, windows, margin, turn }) };
+  let nextCard = 0;
   const output = maskedOutput(input);
   let open: Span[] = [];
   for (const part of windows) {
     if (part.start > 0) await turn();
     for (const span of ownSpans(reading, part)) open.push(span);
+    while (nextCard < cards.length && cards[nextCard]!.start < part.end) open.push(cards[nextCard++]!);
     open = output.settle(open, part.end);
   }
   output.settle(open, Number.POSITIVE_INFINITY);
@@ -72,28 +78,33 @@ export async function redactValueInTurns(
   try {
     const parsed = parsedForRedaction(value);
     const structured = { ...options, wholeTokensOnly: true };
-    const masked = await maskedTexts(textsIn(parsed, new Set()), structured, turn);
-    return redactJsonValue(parsed, { ...structured, masked }, false);
+    const texts = { ordinary: new Set<string>(), ids: options.redactCards === true ? new Set<string>() : undefined };
+    collectTexts(parsed, texts);
+    const masked = await maskedTexts(texts.ordinary, structured, turn);
+    const maskedIds = await maskedTexts(texts.ids ?? [], { ...structured, redactCards: false }, turn);
+    return redactJsonValue(parsed, { ...structured, masked, maskedIds }, false);
   } catch {
     // As `redactValue`: never return the raw value or the error.
     return '[Unserializable]';
   }
 }
 
-/** Every distinct string and field name in parsed data. */
-function textsIn(value: JsonValue, texts: Set<string>): Set<string> {
-  if (typeof value === 'string') texts.add(value);
-  else if (value !== null && typeof value === 'object') {
-    for (const [key, entry] of Object.entries(value)) {
-      if (!Array.isArray(value)) texts.add(key);
-      textsIn(entry, texts);
+/** Every distinct string and field name, with a separate pass for identifier values. */
+function collectTexts(value: JsonValue, texts: { ordinary: Set<string>; ids: Set<string> | undefined }, key = ''): void {
+  if (typeof value === 'string') {
+    (isIdField(key) ? texts.ids ?? texts.ordinary : texts.ordinary).add(value);
+  } else if (Array.isArray(value)) {
+    for (const entry of value) collectTexts(entry, texts, key);
+  } else if (value !== null && typeof value === 'object') {
+    for (const [field, entry] of Object.entries(value)) {
+      texts.ordinary.add(field);
+      collectTexts(entry, texts, field);
     }
   }
-  return texts;
 }
 
 async function maskedTexts(
-  texts: ReadonlySet<string>, options: SecretRedactionOptions, turn: TurnedRedactionOptions['turn'],
+  texts: Iterable<string>, options: SecretRedactionOptions, turn: TurnedRedactionOptions['turn'],
 ): Promise<Map<string, string>> {
   const masked = new Map<string, string>();
   // The other policies write their own markers or add rules the windowed pass does not take.
@@ -158,7 +169,7 @@ function maskedOutput(text: string) {
     settle(spans: Span[], boundary: number): Span[] {
       for (const merged of mergeSpans(spans)) {
         if (merged.end >= boundary) return spans.filter((span) => span.start >= merged.start);
-        parts.push(text.slice(cursor, merged.start), `[REDACTED:${merged.category}]${merged.suffix ?? ''}`);
+        parts.push(text.slice(cursor, merged.start), maskedSpanText(merged));
         cursor = merged.end;
       }
       return [];
