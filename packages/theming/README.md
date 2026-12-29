@@ -232,15 +232,17 @@ for (const tool of createAppearanceToolRegistrations({ appearance: service, poli
 }
 ```
 
-Set and import share the local-write policy. Only the owner-facing transport should expose
-removal. There is no removal tool. Expose the service through your own authorized transport. Pass its latest state and a
+Set and import share the local-write policy. The `appearance.remove` assistant tool requires
+delete approval through the tool executor. Expose the service through your own authorized transport. Pass its latest state and a
 client implementing `set`, `importTheme`, `remove` and `exportActive` to
 `<Appearance state={state} client={client} resolvedScheme={scheme} fontChoices={fontChoices} {...policy} />`
 from `@jini-ai/theming/react`. The client can reject with a typed `AppearanceRefusalCode`
 in `{ code }`; the component supplies its own copy. Import `@jini-ai/theming/react.css`. Refresh
 the state after mutations. Pass the service's complete state as the second argument to
 `composeThemeCss` with the active base and any imported layer as the first argument. This
-applies saved font, accent, and mode-specific token values. The host resolves system mode and
+applies saved font, accent, and mode-specific token values. Set one accent for both light and
+dark with `set({ accent: '#315ca8' })`, or pass `accent: null` to restore the theme defaults.
+The host resolves system mode and
 can register package fonts from `service.fonts({ id })` using `FontFace`.
 
 To update a token, call `set({ themeId, mode: 'light', tokens: { '--shell-opacity': '0.6' } })`.
