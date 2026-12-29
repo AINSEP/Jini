@@ -1,5 +1,4 @@
 import { parseFragment, serialize, type DefaultTreeAdapterTypes } from 'parse5';
-import { libraryRefs } from './slide-html.js';
 import { clean } from './static-html.js';
 import { textStampAttribute } from './typed-text.js';
 
@@ -13,15 +12,19 @@ const ink = /[^\t\n\f\r ]/u;
 const unseen: ReadonlySet<string> = new Set(['style', 'title', 'desc']);
 const isText = (node: Child | undefined): node is Text => node?.nodeName === '#text';
 
+/** A tag, end tag or comment, which the parser may have skipped while joining the words around it. */
+const markup = /<[!/?a-z]/iu;
+
 /** Whether the source between the offsets is this text and nothing else, so replacing it cannot remove markup. */
 function holdsOnly(slice: string, value: string) {
+  if (markup.test(slice)) return false;
   const [only, ...rest] = parseFragment(slice).childNodes;
   return !rest.length && isText(only) && only.value === value;
 }
 
 /**
- * The stamp for an element's own text, or `''` when any of it cannot be written back safely:
- * text split around removed markup, or a Library token the preview replaces with image data.
+ * The stamp for an element's own text, or `''` when any of it cannot be written back safely: text the parser
+ * moved together or gave no place in the source. Offsets are UTF-16 code units, as JavaScript slices them.
  */
 function textRuns({ tagName, childNodes }: Element, source: string) {
   if (unseen.has(tagName)) return '';
@@ -29,9 +32,9 @@ function textRuns({ tagName, childNodes }: Element, source: string) {
   for (const [index, node] of childNodes.entries()) {
     if (!isText(node) || !ink.test(node.value)) continue;
     const at = node.sourceCodeLocation;
-    if (!at || isText(childNodes[index - 1]) || isText(childNodes[index + 1]) || libraryRefs(node.value).size
+    if (!at || isText(childNodes[index - 1]) || isText(childNodes[index + 1])
       || !holdsOnly(source.slice(at.startOffset, at.endOffset), node.value)) return '';
-    runs.push(`${at.startOffset}:${at.endOffset}:${node.value.length}`);
+    runs.push(`${at.startOffset}:${at.endOffset}`);
   }
   return runs.join(' ');
 }

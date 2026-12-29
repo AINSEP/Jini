@@ -1,7 +1,7 @@
 /**
  * Typing on a rendered slide. The editor reaches into a same-origin frame that runs no script of its own, makes the
- * slide's marked text editable and writes what is typed back: into the slide's HTML by replacing only that text's
- * bytes, or into the structured field the element shows.
+ * slide's marked text editable and writes what is typed back: into the slide's HTML by replacing only that text,
+ * or into the structured field the element shows. Only plain strings cross from the frame to the slide.
  */
 import { slideContent, type SlideContent } from '../../slides.js';
 import { encodeText, fieldStampAttribute, readField, textStampAttribute, writeField } from '../typed-text.js';
@@ -12,6 +12,8 @@ export type TypingRect = { x: number; y: number; width: number; height: number }
 export type TypingRun = {
   value: string;
   multiline: boolean;
+  /** A whole element's text, which wraps as it does on the slide. */
+  wraps?: boolean;
   /** In the frame's own coordinates. */
   rect: TypingRect;
   fontSize: number;
@@ -19,8 +21,16 @@ export type TypingRun = {
   type(value: string): string;
 };
 
+/** A place the editor lays its own input over, in a frame where it cannot type in place. */
+export type TypingTarget = { key: string; rect: TypingRect; run(): TypingRun };
+
 export type SlideTypingHost = {
+  /** What the frame was drawn from, and so what its marks point into. */
   content: SlideContent;
+  /** What the editor holds now, which a rewrite from elsewhere changes while the frame still shows the old text. */
+  current(): SlideContent;
+  /** False where CSS zoom does not reach inside the frame, so a caret there would land in the wrong place. */
+  zoomed: boolean;
   /** False while an action is pending, the draft is stale, or the frame is about to be replaced. */
   canType(): boolean;
   commit(content: SlideContent): void;
@@ -36,8 +46,9 @@ const styles = `[contenteditable],[${runMarker}]{cursor:text}
 const ink = /[^\t\n\f\r ]/u;
 const leadingSpace = /^[\t\n\f\r ]*/u;
 const trailingSpace = /[\t\n\f\r ]*$/u;
+const lineBreaks = /[\r\n]+/gu;
 
-type Field = { value: string; multiline: boolean; write(typed: string): boolean };
+type Field = { element: HTMLElement; value: string; multiline: boolean; write(typed: string): boolean };
 /** `start`/`end` are offsets into the slide's HTML. The edges are the white space around the words as first drawn. */
 type Run = {
   element: Element; node: Node; start: number; end: number; nbsp: boolean; multiline: boolean;
@@ -61,7 +72,7 @@ function computed(element: Element) {
   return element.ownerDocument.defaultView?.getComputedStyle?.(element);
 }
 
-/** WebKit does not run a parent's listeners in a frame without scripts, so typing there would be lost. */
+/** WebKit does not run a parent's listeners in a frame without scripts, so typing inside one would be lost. */
 function reportsEvents(doc: Document) {
   let heard = false;
   const listen = () => { heard = true; };
@@ -72,11 +83,23 @@ function reportsEvents(doc: Document) {
   return heard;
 }
 
+const plainRect = (box: DOMRect | undefined): TypingRect =>
+  ({ x: box?.x ?? 0, y: box?.y ?? 0, width: box?.width ?? 0, height: box?.height ?? 0 });
+
 function rectOf(run: Run): TypingRect {
   const range = run.element.ownerDocument.createRange?.();
   range?.selectNodeContents(run.node);
-  const box = range?.getBoundingClientRect?.() ?? run.element.getBoundingClientRect?.();
-  return { x: box?.x ?? 0, y: box?.y ?? 0, width: box?.width ?? 0, height: box?.height ?? 0 };
+  return plainRect(range?.getBoundingClientRect?.() ?? run.element.getBoundingClientRect?.());
+}
+
+const fontSizeOf = (element: Element) => Number.parseFloat(computed(element)?.fontSize ?? '') || 16;
+
+/** Whether the mark names a range of this source that reads as exactly this text. */
+function holds(doc: Document, source: string, [start, end]: [number, number], text: string) {
+  if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || start >= end || end > source.length) return false;
+  const read = doc.createElement('template');
+  read.innerHTML = source.slice(start, end);
+  return read.content.textContent === text;
 }
 
 /** The run under the pointer, or the closest one. */
@@ -88,59 +111,57 @@ function nearest(runs: readonly Run[], x: number, y: number) {
   return runs.reduce((best, run) => distance(run) < distance(best) ? run : best);
 }
 
-/** Returns false, leaving the frame untouched, when this browser cannot report typing from it. */
-export function bindSlideTyping(doc: Document, { content, canType, commit, openRun }: SlideTypingHost) {
-  if (!reportsEvents(doc)) return false;
-  let current = content;
+/**
+ * Returns nothing when the text can be typed over inside the frame. Where it cannot, returns the places for the
+ * editor to lay its own input over, which needs no events from the frame.
+ */
+export function bindSlideTyping(doc: Document, { content, current, zoomed, canType, commit, openRun }: SlideTypingHost) {
+  const inPlace = zoomed && reportsEvents(doc);
+  let written = content;
   const fields = new Map<Element, Field>();
   const mixed = new Map<Element, Run[]>();
   const runs: Run[] = [];
 
   const save = (next: SlideContent) => {
+    // The assistant can rewrite a slide while it is typed on, and the marks fit only the text they were drawn from.
+    if (!canType() || JSON.stringify(current()) !== JSON.stringify(written)) return false;
     if (!slideContent.safeParse(next).success) return false;
-    current = next;
+    written = next;
     commit(next);
     return true;
   };
 
   /** `words` is the text without the source's own indentation, which is kept around it. */
   function writeRun(run: Run, words: string) {
-    if (current.layout !== 'html') return false;
-    const source = current.html;
+    if (written.layout !== 'html') return false;
+    const source = written.html;
     // Browsers type non-breaking spaces to hold the caret. Keep them only where the author already used one.
     const value = run.nbsp ? words : words.replaceAll('\u00a0', ' ');
     const text = run.source.lead + encodeText(value) + run.source.tail;
-    if (!save({ ...current, html: source.slice(0, run.start) + text + source.slice(run.end) })) return false;
+    if (!save({ ...written, html: source.slice(0, run.start) + text + source.slice(run.end) })) return false;
     const shift = run.start + text.length - run.end;
     for (const other of runs) if (other.start > run.start) { other.start += shift; other.end += shift; }
     run.end += shift;
     return true;
   }
 
-  function editInPlace(element: HTMLElement, multiline: boolean, write: Field['write']) {
-    // Browsers force preserved white space on plain-text editing, which would reflow the slide.
-    const whiteSpace = computed(element)?.whiteSpace;
-    element.setAttribute('contenteditable', 'plaintext-only');
-    element.setAttribute('spellcheck', 'true');
-    if (whiteSpace) element.style.whiteSpace = whiteSpace;
-    fields.set(element, { value: readText(element), multiline, write });
-  }
-
   const preformatted = (element: Element) => computed(element)?.whiteSpace?.startsWith('pre') ?? false;
+  const field = (element: HTMLElement, multiline: boolean, write: Field['write']) =>
+    fields.set(element, { element, value: readText(element), multiline, write });
 
   for (const element of doc.querySelectorAll<HTMLElement>(`[${fieldStampAttribute}]`)) {
     const name = element.getAttribute(fieldStampAttribute)!;
-    // Anything the page changed on the way, such as a Library token, stays read-only.
-    if (element.children.length || element.textContent !== readField(current, name)) continue;
-    editInPlace(element, preformatted(element), (typed) => save(writeField(current, name, typed)));
+    // Anything the page changed on the way stays read-only.
+    if (element.children.length || element.textContent !== readField(written, name)) continue;
+    field(element, preformatted(element), (typed) => save(writeField(written, name, typed)));
   }
 
-  for (const element of current.layout === 'html' ? doc.querySelectorAll<HTMLElement>(`[${textStampAttribute}]`) : []) {
-    const stamps = element.getAttribute(textStampAttribute)!.split(' ').map((stamp) => stamp.split(':').map(Number) as [number, number, number]);
+  for (const element of content.layout === 'html' ? doc.querySelectorAll<HTMLElement>(`[${textStampAttribute}]`) : []) {
+    const source = content.layout === 'html' ? content.html : '';
+    const stamps = element.getAttribute(textStampAttribute)!.split(' ').map((stamp) => stamp.split(':').map(Number) as [number, number]);
     const texts = [...element.childNodes].filter((node) => isTextNode(node) && ink.test(node.nodeValue ?? ''));
-    if (texts.length !== stamps.length || texts.some((node, index) => node.nodeValue!.length !== stamps[index]![2])) continue;
+    if (texts.length !== stamps.length || texts.some((node, index) => !holds(doc, source, stamps[index]!, node.nodeValue!))) continue;
     const multiline = preformatted(element);
-    const source = current.layout === 'html' ? current.html : '';
     const own = texts.map((node, index): Run => {
       const [start, end] = stamps[index]!;
       return {
@@ -151,61 +172,99 @@ export function bindSlideTyping(doc: Document, { content, canType, commit, openR
     runs.push(...own);
     if (element.childNodes.length === 1 && !element.closest('svg')) {
       const run = own[0]!;
-      editInPlace(element, multiline, (typed) => writeRun(run, multiline ? typed : typed.replace(leadingSpace, '').replace(trailingSpace, '')));
+      field(element, multiline, (typed) => writeRun(run, multiline ? typed : typed.replace(leadingSpace, '').replace(trailingSpace, '')));
     }
-    else {
-      mixed.set(element, own);
-      element.setAttribute(runMarker, '');
-      element.setAttribute('tabindex', '0');
-    }
+    else mixed.set(element, own);
   }
 
-  function open(element: Element, x?: number, y?: number) {
-    const own = mixed.get(element);
-    if (!own || !canType()) return;
-    const run = x === undefined ? own[0]! : nearest(own, x, y!);
-    const { lead, tail } = run.drawn;
-    const held = run.node.nodeValue ?? '';
-    let value = held.slice(lead.length, held.length - tail.length);
-    openRun({
-      value, multiline: run.multiline, rect: rectOf(run), fontSize: Number.parseFloat(computed(element)?.fontSize ?? '') || 16,
+  const heldWords = (run: Run) => (run.node.nodeValue ?? '').slice(run.drawn.lead.length, (run.node.nodeValue ?? '').length - run.drawn.tail.length);
+
+  function typingRun(run: Run): TypingRun {
+    let value = heldWords(run);
+    return {
+      value, multiline: run.multiline, rect: rectOf(run), fontSize: fontSizeOf(run.element),
       type(next) {
-        if (canType() && writeRun(run, next)) {
+        if (writeRun(run, next)) {
           value = next;
-          run.node.nodeValue = lead + next + tail;
+          run.node.nodeValue = run.drawn.lead + next + run.drawn.tail;
         }
         return value;
       },
-    });
+    };
   }
 
   const style = doc.createElement('style');
   style.textContent = styles;
   doc.head.append(style);
 
+  if (!inPlace) {
+    const whole = (entry: Field): TypingRun => ({
+      value: entry.value, multiline: entry.multiline, wraps: true, rect: plainRect(entry.element.getBoundingClientRect?.()),
+      fontSize: fontSizeOf(entry.element),
+      type(next) {
+        if (entry.write(next)) {
+          entry.value = next;
+          entry.element.textContent = next;
+        }
+        return entry.value;
+      },
+    });
+    // In the order the slide reads, so that tabbing through the places follows it.
+    const places = [
+      ...[...fields.values()].map((entry) => ({ element: entry.element as Element, rect: () => plainRect(entry.element.getBoundingClientRect?.()), run: () => whole(entry) })),
+      ...[...mixed.values()].flat().map((run) => ({ element: run.element, rect: () => rectOf(run), run: () => typingRun(run) })),
+    ].sort((a, b) => a.element === b.element ? 0 : a.element.compareDocumentPosition(b.element) & 4 ? -1 : 1);
+    return (): TypingTarget[] => places.map(({ rect, run }, index) => ({ key: `place:${index}`, rect: rect(), run }));
+  }
+
+  for (const { element } of fields.values()) {
+    // Browsers force preserved white space on plain-text editing, which would reflow the slide.
+    const whiteSpace = computed(element)?.whiteSpace;
+    element.setAttribute('contenteditable', 'plaintext-only');
+    element.setAttribute('spellcheck', 'true');
+    if (whiteSpace) element.style.whiteSpace = whiteSpace;
+  }
+  for (const element of mixed.keys()) {
+    element.setAttribute(runMarker, '');
+    element.setAttribute('tabindex', '0');
+  }
+
+  function open(element: Element, x?: number, y?: number) {
+    const own = mixed.get(element);
+    if (own && canType()) openRun(typingRun(x === undefined ? own[0]! : nearest(own, x, y!)));
+  }
+
   doc.addEventListener('beforeinput', (event) => {
     if (fields.has(event.target as Element) && !canType()) event.preventDefault();
   });
   doc.addEventListener('input', (event) => {
     const element = event.target as HTMLElement;
-    const field = fields.get(element);
-    if (!field) return;
+    const entry = fields.get(element);
+    if (!entry) return;
     const typed = readText(element);
-    if (typed === field.value) return;
-    if (canType() && field.write(typed)) field.value = typed;
+    if (typed === entry.value) return;
+    if (entry.write(typed)) entry.value = typed;
     else {
       // Refused, for example past the field's length limit: put the words back with the caret after them.
-      element.textContent = field.value;
+      element.textContent = entry.value;
       doc.getSelection?.()?.selectAllChildren(element);
       doc.getSelection?.()?.collapseToEnd();
     }
   });
+  // Only the words of a paste go in, and nothing can be dropped onto the slide.
+  doc.addEventListener('paste', (event) => {
+    event.preventDefault();
+    const entry = fields.get((event.target as Element).closest?.('[contenteditable]') as Element);
+    const pasted = (event as ClipboardEvent).clipboardData?.getData('text/plain') ?? '';
+    if (entry && pasted && canType()) doc.execCommand?.('insertText', false, entry.multiline ? pasted : pasted.replace(lineBreaks, ' '));
+  });
+  doc.addEventListener('drop', (event) => event.preventDefault());
   doc.addEventListener('keydown', (event) => {
     const { key, isComposing, target } = event as KeyboardEvent;
     const element = target as HTMLElement;
-    const field = fields.get(element);
-    if (field) {
-      if (key === 'Escape' || (key === 'Enter' && !field.multiline && !isComposing)) {
+    const entry = fields.get(element);
+    if (entry) {
+      if (key === 'Escape' || (key === 'Enter' && !entry.multiline && !isComposing)) {
         event.preventDefault();
         element.blur?.();
       }
@@ -218,5 +277,5 @@ export function bindSlideTyping(doc: Document, { content, canType, commit, openR
     const element = (event.target as Element).closest?.(`[contenteditable],[${runMarker}]`);
     if (element?.hasAttribute(runMarker)) open(element, (event as MouseEvent).clientX, (event as MouseEvent).clientY);
   });
-  return true;
+  return undefined;
 }

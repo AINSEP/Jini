@@ -1,4 +1,5 @@
-import { libraryRefs, escapeHtml, slideDocument } from '../slides.js';
+import { escapeHtml, slideDocument } from '../slides.js';
+import { drawnLibraryRefs } from './slide-html.js';
 import { defaultDeckStyle, type ChartData, type ChartType, type SlideContent, type SlideDeck } from '../slides.js';
 import { drawnChartType, pieSlices, valueScale } from './chart-layout.js';
 import type { StyleGuide } from '../slides.js';
@@ -119,7 +120,7 @@ export function createSlideDocuments({ assets, compileCss }: { assets: SlideAsse
     const custom = content.layout === 'html' && content.html ? content.html : undefined;
     const body = custom === undefined ? await structuredBody(content, assets, editable) : sanitizeSlideHtml(custom);
     const sources = content.layout === 'html' && !content.chrome ? [body] : [style.header, body, style.footer];
-    const refs = new Set(sources.flatMap((html) => [...libraryRefs(html)]));
+    const refs = new Set(sources.flatMap((html) => [...drawnLibraryRefs(html)]));
     const [css, entries] = await Promise.all([compileCss(sources, style),
       Promise.all([...refs].map(async (ref) => [ref, await image(ref)] as const))]);
     const marked = editable && custom !== undefined ? editableSlideHtml(custom) : body;

@@ -1,14 +1,14 @@
 /** What typing on a slide writes back. Shared by the editable preview and the editor. */
 import type { SlideContent } from './schema.js';
 
-/** Where an element's own text sits in the slide's HTML source, as `start:end:length` entries. Only editable previews carry it. */
+/** Where an element's own text sits in the slide's HTML source, as `start:end` entries. Only editable previews carry it. */
 export const textStampAttribute = 'data-jini-text';
 /** Which structured field an element shows. Only editable previews carry it. */
 export const fieldStampAttribute = 'data-jini-field';
 
 export type TextField = 'title' | 'subtitle' | `bullets.${number}` | `${'left' | 'right'}.${'heading' | 'text'}`;
 
-/** Escapes text the way stored slide HTML is serialized, so unchanged characters keep their bytes. */
+/** Escapes text the way stored slide HTML is serialized, so unchanged characters stay as they were. */
 export function encodeText(value: string) {
   return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('\u00a0', '&nbsp;');
 }

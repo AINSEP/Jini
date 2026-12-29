@@ -43,8 +43,9 @@ async function typingPage(content: SlideContent, host: Partial<SlideTypingHost> 
   const page = new Dom(html).window;
   const commits: SlideContent[] = [];
   const runs: TypingRun[] = [];
-  const bound = bindSlideTyping(page.document, {
-    content, canType: () => true, commit: (next) => commits.push(next), openRun: (run) => runs.push(run), ...host,
+  const targets = bindSlideTyping(page.document, {
+    content, current: () => commits.at(-1) ?? content, zoomed: true, canType: () => true,
+    commit: (next) => commits.push(next), openRun: (run) => runs.push(run), ...host,
   });
   const find = (selector: string) => {
     const element = page.document.querySelector<HTMLElement>(selector);
@@ -65,7 +66,7 @@ async function typingPage(content: SlideContent, host: Partial<SlideTypingHost> 
     const last = commits.at(-1) ?? content;
     return last.layout === 'html' ? last.html : undefined;
   };
-  return { page, html, bound, commits, runs, find, type, press, source: html_ };
+  return { page, html, targets, commits, runs, find, type, press, source: html_ };
 }
 
 // Deliberately untidy: nothing outside the typed words may be normalized when the slide is saved.
@@ -80,7 +81,7 @@ const untidy = `<!-- kept -->
 `;
 
 describe('editable previews', () => {
-  it('marks each run of slide text with the exact source bytes it came from', async () => {
+  it('marks each run of slide text with the exact stretch of source it came from', async () => {
     const { page } = await typingPage(htmlContent(untidy));
     const stamped = [...page.document.querySelectorAll('[data-jini-text]')].flatMap((element) =>
       element.getAttribute('data-jini-text')!.split(' ').map((stamp) => {
@@ -117,7 +118,8 @@ describe('editable previews', () => {
 
   it('does not mark text it could not write back without losing something', async () => {
     const { page } = await typingPage(htmlContent(
-      `<p>one<!-- note -->two</p><div>three<script>x()</script>four</div><h2>${library}</h2><h3>safe</h3>`));
+      // Removed markup leaves two text nodes side by side; a stray end tag makes the parser join them into one.
+      '<p>one<!-- note -->two</p><div>three<script>x()</script>four</div><h2>five</span>six</h2><h3>safe</h3>'));
     expect([...page.document.querySelectorAll('[data-jini-text]')].map((element) => element.localName)).toEqual(['h3']);
   });
 
@@ -134,6 +136,8 @@ describe('editable previews', () => {
     expect(html).not.toMatch(/javascript:|parent\.run/u);
     const policy = page.document.querySelector('meta[http-equiv="Content-Security-Policy"]')!.getAttribute('content')!;
     expect(policy).toContain("default-src 'none'");
+    expect(policy).toContain("base-uri 'none'");
+    expect(policy).toContain("form-action 'none'");
     expect(policy).not.toContain('script-src');
   });
 
@@ -148,7 +152,7 @@ describe('editable previews', () => {
 describe('typing on a slide', () => {
   it('replaces only the typed words, however many times and in whatever order', async () => {
     const slide = await typingPage(htmlContent(untidy));
-    expect(slide.bound).toBe(true);
+    expect(slide.targets).toBeUndefined();
     expect(slide.find('h1').getAttribute('contenteditable')).toBe('plaintext-only');
 
     slide.type('p', 'Fish <&> chips\u00a0daily "now"');
@@ -227,12 +231,99 @@ describe('typing on a slide', () => {
     expect(slide.commits).toEqual([]);
   });
 
-  it('leaves the frame alone where its events cannot be heard', async () => {
-    const page = new Dom('<h1 data-jini-field="title">Title</h1>').window;
-    page.document.dispatchEvent = () => true;
-    const content = { layout: 'title', title: 'Title', subtitle: '', notes: '' } as const;
-    expect(bindSlideTyping(page.document, { content, canType: () => true, commit: () => {}, openRun: () => {} })).toBe(false);
-    expect(page.document.querySelector('[contenteditable], style')).toBeNull();
+  it('refuses to write over a slide that was rewritten since the frame was drawn', async () => {
+    const drawn = htmlContent('<h1>Title</h1><p>a <b>b</b></p>');
+    let held = drawn;
+    const slide = await typingPage(drawn, { current: () => held });
+    slide.press('p', 'Enter');
+    held = htmlContent('<h2>Rewritten by the assistant</h2><h1>Title</h1>');
+    slide.type('h1', 'Changed');
+    expect(slide.runs[0]!.type('z')).toBe('a');
+    expect([slide.commits, slide.find('h1').textContent]).toEqual([[], 'Title']);
+  });
+
+  it('counts offsets the way JavaScript slices, past characters that take two units', async () => {
+    const source = '<p>\u{1F600} smile \u{1D11E}</p><h1>Title \u{1F680}</h1>';
+    const slide = await typingPage(htmlContent(source));
+    slide.type('h1', 'Lift off \u{1F680}\u{1F680}');
+    slide.type('p', '\u{1F642}');
+    expect(slide.source()).toBe('<p>\u{1F642}</p><h1>Lift off \u{1F680}\u{1F680}</h1>');
+  });
+
+  it('keeps typed markup as words, in the source and in the stored slide', async () => {
+    const slide = await typingPage(htmlContent('<h1>Title</h1>'));
+    slide.type('h1', '<script>run()</script><img src=x onerror=run()> &amp;');
+    const typed = slide.source()!;
+    expect(typed).toBe('<h1>&lt;script&gt;run()&lt;/script&gt;&lt;img src=x onerror=run()&gt; &amp;amp;</h1>');
+    expect(sanitizeSlide(slide.commits.at(-1)!)).toEqual(slide.commits.at(-1));
+  });
+
+  it('keeps typed tokens as the words they are, while real references still draw', async () => {
+    const source = `<h1>Title</h1><img src="${library}">`;
+    const slide = await typingPage(htmlContent(source));
+    const words = `{{page}} of {{total}} ${library} LIB:00000000-0000-4000-8000-000000000002`;
+    slide.type('h1', words);
+    const images: string[] = [];
+    const render = createSlideDocuments({ compileCss: async () => '', assets: {
+      chart: async () => ({ series: 'Value', points: [] }),
+      image: async (reference) => { images.push(reference); return new Uint8Array([0x89, 0x50]); },
+    } });
+    const chrome = { ...defaultDeckStyle, footer: '<p>{{title}}</p>' };
+    const content = { ...slide.commits.at(-1)!, chrome: true, title: library } as SlideContent;
+    const page = new Dom(await render(deckOf(content, chrome), 0, undefined, { editable: true })).window.document;
+    expect(page.querySelector('h1')!.textContent).toBe(words);
+    expect(page.querySelector('h1')!.hasAttribute('data-jini-text')).toBe(true);
+    expect(page.querySelector('.jini-office-slide > p')!.textContent).toBe(library);
+    expect(page.querySelector('img')!.getAttribute('src')).toMatch(/^data:image\/png/u);
+    expect(images).toEqual([library]);
+  });
+
+  it('does not open text whose mark reads as something else in the source it holds', async () => {
+    const html = await documents(deckOf(htmlContent('<h1>Title</h1>')), 0, undefined, { editable: true });
+    for (const source of ['<h2>Other words</h2>', '<p></p>']) {
+      const page = new Dom(html).window;
+      const content = htmlContent(source);
+      bindSlideTyping(page.document, { content, current: () => content, zoomed: true, canType: () => true, commit: () => {}, openRun: () => {} });
+      expect(page.document.querySelector('[contenteditable]')).toBeNull();
+    }
+  });
+
+  it('takes only the words of a paste and lets nothing be dropped', async () => {
+    const slide = await typingPage(htmlContent('<h1>Title</h1>'));
+    const inserted: unknown[][] = [];
+    slide.page.document.execCommand = (...args: unknown[]) => { inserted.push(args); return true; };
+    const send = (type: string, data?: Record<string, string>) => {
+      const event = new slide.page.Event(type, { bubbles: true, cancelable: true });
+      Object.defineProperty(event, 'clipboardData', { value: data && { getData: (kind: string) => data[kind] ?? '' } });
+      slide.find('h1').dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect(send('paste', { 'text/html': '<b>bold</b>', 'text/plain': 'two\r\nlines' })).toBe(true);
+    expect(send('paste', { 'text/html': '<img src=x>' })).toBe(true);
+    expect(send('drop')).toBe(true);
+    expect(inserted).toEqual([['insertText', false, 'two lines']]);
+  });
+
+  it('gives the editor the places to type over where the frame cannot take typing', async () => {
+    const source = '<h1>Title</h1><p>a <b>b</b></p>';
+    // Either CSS zoom does not reach inside the frame, or the frame reports none of its events.
+    for (const zoomed of [false, true]) {
+      const page = new Dom(await documents(deckOf(htmlContent(source)), 0, undefined, { editable: true })).window;
+      if (zoomed) page.document.dispatchEvent = () => true;
+      const commits: SlideContent[] = [];
+      const content = htmlContent(source);
+      const targets = bindSlideTyping(page.document, {
+        content, current: () => commits.at(-1) ?? content, zoomed, canType: () => true,
+        commit: (next) => commits.push(next), openRun: () => {},
+      })!;
+      expect(page.document.querySelector('[contenteditable], [tabindex]')).toBeNull();
+      const [title, first, bold] = targets().map((target) => target.run());
+      expect([title!.value, first!.value, bold!.value]).toEqual(['Title', 'a', 'b']);
+      expect(title!.type('New title')).toBe('New title');
+      expect(bold!.type('bee')).toBe('bee');
+      expect((commits.at(-1) as { html: string }).html).toBe('<h1>New title</h1><p>a <b>bee</b></p>');
+      expect(page.document.querySelector('h1')!.textContent).toBe('New title');
+    }
   });
 
   it('reads and writes only fields the layout has', () => {
@@ -330,18 +421,40 @@ describe('the editable stage', () => {
     expect([host.querySelector('iframe'), requests.length]).toEqual([frame, 1]);
   });
 
-  it('falls back to the read-only frame where the slide cannot be typed on safely', async () => {
-    // A browser whose zoom does not reach inside the frame would put the caret in the wrong place.
+  it('lays its own input over the text where CSS zoom does not reach inside the frame', async () => {
     loadFrames(480);
-    vi.stubGlobal('ResizeObserver', class {
-      constructor(private readonly report: (entries: unknown[]) => void) {}
-      observe() { this.report([{ contentRect: { width: 480 } }]); }
-      disconnect() {}
-    });
-    const host = await render(stage(htmlContent('<p>Words</p>')).element);
+    const edits: SlideContent[] = [];
+    const host = await render(stage(htmlContent('<h1>Words</h1>'), (next) => edits.push(next)).element);
     const frame = host.querySelector('iframe')!;
-    expect([frame.getAttribute('sandbox'), frame.hasAttribute('inert'), frame.getAttribute('srcdoc')!.includes('data-jini')])
-      .toEqual(['', true, false]);
+    // The frame takes no pointer or keys of its own, and is scaled from its real size.
+    expect([frame.getAttribute('sandbox'), frame.hasAttribute('inert'), frame.style.transform, frame.style.zoom])
+      .toEqual(['allow-same-origin', true, 'scale(0.5)', '']);
+    const place = host.querySelector<HTMLButtonElement>('button.jini-office-slide-typing-target')!;
+    expect(place.getAttribute('aria-label')).toBe('Edit Slide text');
+    await act(async () => place.click());
+    const field = host.querySelector('textarea')!;
+    expect(field.value).toBe('Words');
+    await enter(field, 'More words');
+    expect((edits.at(-1) as { html: string }).html).toBe('<h1>More words</h1>');
+    expect(host.querySelector('iframe')).toBe(frame);
+  });
+
+  it('keeps the frame when only another slide changes, and redraws it when this one does', async () => {
+    loadFrames(960);
+    const content = htmlContent('<p>Words</p>');
+    const { element, requests } = stage(content);
+    const host = await render(element);
+    const frame = host.querySelector('iframe');
+    const again = async (next: SlideContent) => {
+      const deck = { ...deckOf(next), revision: 2 };
+      await act(async () => root!.render(createElement(element.type, { ...element.props, deck, content: deck.slides[0]!.content })));
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+    };
+    await again({ ...content });
+    expect([host.querySelector('iframe'), requests.length]).toEqual([frame, 1]);
+    await again(htmlContent('<p>Rewritten</p>'));
+    expect(requests).toHaveLength(2);
+    expect(host.querySelector('iframe')).not.toBe(frame);
   });
 
   it('types into the drawn fields of a structured slide', async () => {
