@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import type { AgentHarnessOptions } from '../../contracts.js';
+import type { AgentHarnessOptions, AgentHarnessTool } from '../../contracts.js';
 import { safeResponse } from '../../transport.js';
 import { scrubValue } from '../../stream-redaction.js';
 
@@ -56,6 +56,12 @@ interface ToolRequestParams {
   protocolVersion?: string;
 }
 
+/** Host tools already have an identity. Only publish their metadata and schema to MCP. */
+function projectHostTool({ name, description, parameters }: AgentHarnessTool) {
+  const metadata = { name, description };
+  return { ...metadata, inputSchema: parameters };
+}
+
 async function callHostTool(options: AgentHarnessOptions, cwd: string, params: ToolRequestParams | undefined, signal: AbortSignal) {
   const tool = options.tools?.find(candidate => candidate.name === params?.name);
   if (!tool) return { error: { code: -32602, message: 'Unknown host tool' } };
@@ -80,9 +86,7 @@ async function toolReply(options: AgentHarnessOptions, cwd: string, input: Buffe
       return { ...result, result: { protocolVersion: request.params?.protocolVersion ?? '2025-03-26',
         capabilities: { tools: {} }, serverInfo: { name: 'jini-host', version: '1' } } };
     case 'tools/list':
-      return { ...result, result: { tools: (options.tools ?? []).map(({ name, description, parameters }) => (
-        { name, description, inputSchema: parameters }
-      )) } };
+      return { ...result, result: { tools: (options.tools ?? []).map(projectHostTool) } };
     case 'tools/call': return { ...result, ...await callHostTool(options, cwd, request.params, signal) };
     case 'ping': return { ...result, result: {} };
     default: return { ...result, error: { code: -32601, message: 'Method not found' } };

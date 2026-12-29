@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import ts from 'typescript';
 import { createResolver, displayGraphFile, installedPublicFunctions, runHardwiring, sourceFiles } from '../hardwiring-node.js';
 import { createHardwiringInspector } from '../hardwiring.js';
+import { fixtureCompiler } from './hardwiring-fixture-compiler.js';
 
 function fixture(run: (root: string, put: (file: string, text: string) => void) => void): void {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'hardwiring-node-')));
@@ -29,20 +30,20 @@ describe('review lg: shared Node adapters', () => {
       put(dir + 'dist/tools/read.d.ts', 'export declare function publicTool(input: unknown): string;');
       put(dir + 'dist/private.d.ts', 'export declare function hidden(input: unknown): string;');
       put('packages/fixture/src/index.ts', 'export function unpublished() {}');
-      expect([...installedPublicFunctions({ root, compiler: ts })].sort()).toEqual(['publicAlias', 'publicArrow', 'publicTool']);
+      expect([...installedPublicFunctions({ root, compiler: fixtureCompiler })].sort()).toEqual(['publicAlias', 'publicArrow', 'publicTool']);
     });
   }, 30_000);
 
   // Parses declarations with the TypeScript compiler: 0.9 s alone, 5.2 s with coverage on.
   it('HW5 fails closed on missing inventory, empty public exports and malformed declarations', () => {
     fixture((root, put) => {
-      expect(() => installedPublicFunctions({ root, compiler: ts })).toThrow('Jini export inventory unavailable; install the declared packages.');
+      expect(() => installedPublicFunctions({ root, compiler: fixtureCompiler })).toThrow('Jini export inventory unavailable; install the declared packages.');
       const dir = 'node_modules/@jini-ai/fixture/';
       put(dir + 'package.json', JSON.stringify({ name: '@jini-ai/fixture', exports: { '.': { types: './index.d.ts' } } }));
       put(dir + 'index.d.ts', 'export declare const value: number;');
-      expect(() => installedPublicFunctions({ root, compiler: ts })).toThrow('Jini export inventory is empty; refusing a vacuous duplication check.');
+      expect(() => installedPublicFunctions({ root, compiler: fixtureCompiler })).toThrow('Jini export inventory is empty; refusing a vacuous duplication check.');
       put(dir + 'index.d.ts', 'export declare function broken(;');
-      expect(() => installedPublicFunctions({ root, compiler: ts })).toThrow(`Cannot parse ${join(root, dir, 'index.d.ts')}: syntax error at line 1.`);
+      expect(() => installedPublicFunctions({ root, compiler: fixtureCompiler })).toThrow(`Cannot parse ${join(root, dir, 'index.d.ts')}: syntax error at line 1.`);
     });
   }, 30_000);
 

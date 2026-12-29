@@ -30,10 +30,16 @@ test('host tool errors leave dependency details out of relay replies', async t =
       maxRedirects: 0, connectTimeoutMs: 1_000, maxResponseBytes: 4_096, maxDecompressedBytes: 4_096,
     },
   });
-  const response = await client.send({ request: {
+  const invoke = (method: string, params?: { name: string }) => client.send({ request: {
     url: hostToolsUrl, method: 'POST', timeoutMs: 1_000, headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'lookup' } }),
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
   } });
+  const listed = await invoke('tools/list');
+  assert.equal(listed.status, 200);
+  assert.deepEqual(JSON.parse(listed.bodyText), {
+    jsonrpc: '2.0', id: 1, result: { tools: [{ name: 'lookup', description: 'Look up a document', inputSchema: { type: 'object' } }] },
+  });
+  const response = await invoke('tools/call', { name: 'lookup' });
   assert.equal(response.status, 200);
   assert.deepEqual(JSON.parse(response.bodyText), {
     jsonrpc: '2.0', id: 1, result: { isError: true, content: [{ type: 'text', text: 'The host tool could not complete.' }] },
