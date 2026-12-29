@@ -28,7 +28,8 @@ export interface ChatPermissionsPort {
   capabilities: readonly {
     key: string; label: string; description: string; enabled: boolean;
     /** The tab the row shows in; absent means Agent permissions. The "Full CLI access" switch speaks
-     * for the rows below it, so leave a row moved elsewhere out of what that switch changes. */
+     * for the rows below it, so leave other moved rows out of what that switch changes.
+     * The built-in subagents capability stays under Full CLI access and is shown in Agent behavior. */
     tab?: ChatSettingsTab;
   }[];
   onChange(input: { key?: string; enabled: boolean }): void;
@@ -53,7 +54,8 @@ export interface ChatStopOnExitPort {
 /**
  * The "Use multiple agents" switch. The host saves the value and applies it to the next run with
  * `resolveMultipleAgents` (`@jini-ai/agent-runtime`), which turns the saved choice into the run's
- * subagent permission and the instruction to use it.
+ * subagent permission and the instruction to use it. Hosts that already supply the subagents
+ * permission row use that same permission for the switch.
  */
 export interface ChatMultipleAgentsPort {
   on: boolean; busy?: boolean; error?: string | null;
@@ -132,11 +134,12 @@ export function useChatSettingsView(required: {
   const [tab, setTab] = useState('display');
   const disabled = !permissions.canEdit || !!permissions.busy;
   const alwaysOn = alwaysOnView({ port: required.alwaysOn, t, descriptionId: `${id}-always-on` });
-  const multipleAgents = multipleAgentsView({ port: required.multipleAgents, t, descriptionId: `${id}-multiple-agents` });
+  const multipleAgents = multipleAgentsView({ port: required.multipleAgents, permissions, t, descriptionId: `${id}-multiple-agents` });
   const historyCompaction = historyCompactionView({ port: required.historyCompaction, t, descriptionId: `${id}-history-compaction` });
   const stopOnExit = stopOnExitView({ port: required.stopOnExit, t, descriptionId: `${id}-stop-on-exit` });
   const memory = memoryView({ port: required.memory, t, descriptionId: `${id}-memory` });
-  const behaviorRow = permissions.capabilities.some(item => item.tab === 'behavior');
+  const capabilities = permissions.capabilities.map(item => capabilityRow({ item, permissions, disabled, t, id }));
+  const behaviorRow = capabilities.some(item => item.tab === 'behavior');
   const hostTabs = uniqueHostTabs(required.hostTabs ?? []);
   const approvalCards = approvalCardRows(required.approvalCards, t);
   const tabs = settingsTabs({ behavior: [alwaysOn, multipleAgents, historyCompaction, stopOnExit, memory, behaviorRow].some(Boolean),
@@ -161,10 +164,31 @@ export function useChatSettingsView(required: {
     stopOnExit,
     memory,
     historyCompaction,
-    capabilities: permissions.capabilities.map(item => ({ ...item, tab: item.tab ?? 'permissions', descriptionId: `${id}-${item.key}`,
-      control: { label: item.label, checked: item.enabled, disabled,
-        onCheckedChange: ({ checked }: { checked: boolean }) => { if (!disabled) permissions.onChange({ key: item.key, enabled: checked }); } },
-    })),
+    capabilities,
+  };
+}
+
+function capabilityRow({ item, permissions, disabled, t, id }: {
+  item: ChatPermissionsPort['capabilities'][number];
+  permissions: ChatPermissionsPort;
+  disabled: boolean;
+  t: (key: string) => string;
+  id: string;
+}) {
+  const subagents = item.key === 'subagents';
+  return {
+    ...item,
+    tab: subagents ? 'behavior' as const : item.tab ?? 'permissions',
+    descriptionId: `${id}-${item.key}`,
+    tooltip: subagents ? t('When this is on, the main agent can use subagents for work.') : undefined,
+    control: {
+      label: subagents ? t('Use multiple agents') : item.label,
+      checked: item.enabled,
+      disabled,
+      onCheckedChange: ({ checked }: { checked: boolean }) => {
+        if (!disabled) permissions.onChange({ key: item.key, enabled: checked });
+      },
+    },
   };
 }
 
@@ -237,8 +261,10 @@ function stopOnExitView({ port, t, descriptionId }: { port: ChatStopOnExitPort |
 }
 
 /** The multiple agents switch, absent when the host offers no port; its explanation is an info tip. */
-function multipleAgentsView({ port, t, descriptionId }: { port: ChatMultipleAgentsPort | undefined; t: (key: string) => string; descriptionId: string }) {
-  if (!port) return undefined;
+function multipleAgentsView({ port, permissions, t, descriptionId }: {
+  port: ChatMultipleAgentsPort | undefined; permissions: ChatPermissionsPort; t: (key: string) => string; descriptionId: string;
+}) {
+  if (!port || permissions.capabilities.some(({ key }) => key === 'subagents')) return undefined;
   const disabled = !!port.busy;
   return { label: t('Use multiple agents'), checked: port.on, disabled, descriptionId,
     tooltip: t('When this is on, the main agent can use subagents for work.'), error: port.error ?? null,

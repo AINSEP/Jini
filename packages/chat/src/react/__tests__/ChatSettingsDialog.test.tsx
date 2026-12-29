@@ -294,6 +294,34 @@ describe('host extras in the Display tab', () => {
     await user.click(toggle);
     expect(change).toHaveBeenCalledWith({ on: true });
   });
+  it('moves the saved subagents permission into a single Agent behavior switch', async () => {
+    const onChange = vi.fn(), onLegacyChange = vi.fn();
+    const capabilities = [
+      { key: 'subagents', label: 'Use subagents', description: 'Split work up.', enabled: false },
+    ];
+    const dialog = (canEdit: boolean) => <ChatSettingsDialog open onClose={vi.fn()} displaySections={[]}
+      permissions={{ enabled: true, canEdit, capabilities, onChange }}
+      multipleAgents={{ on: true, onChange: onLegacyChange }} />;
+    const { rerender } = render(dialog(true));
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('tab', { name: 'Agent permissions' }));
+    expect(screen.queryByRole('switch', { name: 'Use subagents' })).toBeNull();
+    await user.click(screen.getByRole('switch', { name: 'Full CLI access' }));
+    expect(onChange).toHaveBeenCalledExactlyOnceWith({ enabled: false });
+
+    await user.click(screen.getByRole('tab', { name: 'Agent behavior' }));
+    const tab = screen.getByRole('tabpanel', { name: 'Agent behavior' });
+    const toggle = within(tab).getByRole('switch', { name: 'Use multiple agents' });
+    expect(within(tab).getAllByRole('switch')).toEqual([toggle]);
+    expect(toggle).not.toBeChecked();
+    expect(toggle).toHaveAccessibleDescription(/When this is on, the main agent can use subagents for work\./);
+    await user.click(toggle);
+    expect(onChange).toHaveBeenLastCalledWith({ key: 'subagents', enabled: true });
+    expect(onLegacyChange).not.toHaveBeenCalled();
+
+    rerender(dialog(false));
+    expect(within(tab).getByRole('switch', { name: 'Use multiple agents' })).toBeDisabled();
+  });
   it('shows a capability row in the tab it names, with the permission error beside it', async () => {
     const change = vi.fn();
     render(<ChatSettingsDialog open onClose={vi.fn()} agentHandle="chat-settings" displaySections={[]} permissions={{ enabled: true, canEdit: true,
@@ -307,7 +335,7 @@ describe('host extras in the Display tab', () => {
     await user.click(screen.getByRole('tab', { name: 'Agent behavior' }));
     expect(screen.queryByRole('switch', { name: 'Bash/shell' })).toBeNull();
     expect(screen.getByRole('alert').textContent).toBe('The setting could not be saved. (SAVE_FAILED)');
-    const subagents = screen.getByRole('switch', { name: 'Use subagents' });
+    const subagents = screen.getByRole('switch', { name: 'Use multiple agents' });
     expect(subagents).toHaveAttribute('data-agent-element', 'chat-settings-behavior-capability-subagents');
     await user.click(subagents);
     expect(change).toHaveBeenCalledWith({ key: 'subagents', enabled: true });

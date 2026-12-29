@@ -52,7 +52,7 @@ export function ChatSettingsDialog({ useChatSettingsViewHook = useChatSettingsVi
   personalCliToolsFetch?: typeof globalThis.fetch;
   /** The chat's Always on setting; absent hides the switch (hosts without live chats). */
   alwaysOn?: ChatAlwaysOnPort;
-  /** "Use multiple agents" under Agent behavior, with an info tip; absent hides the switch (agents without subagents). */
+  /** Host port for "Use multiple agents" when permissions do not supply the subagents capability. */
   multipleAgents?: ChatMultipleAgentsPort;
   /** The host's history compaction setting; absent hides the switch. Its info tip carries `HISTORY_COMPACTION_INFO`. */
   historyCompaction?: ChatHistoryCompactionPort;
@@ -174,7 +174,7 @@ function capabilityRows(vm: ReturnType<typeof useChatSettingsView>, tab: ReturnT
 function renderCapability(item: ReturnType<typeof useChatSettingsView>['capabilities'][number], handle?: string) {
   return <SettingSwitch key={item.key} handle={handle} label={item.control.label} checked={item.control.checked}
     disabled={item.control.disabled} onChange={checked => item.control.onCheckedChange({ checked })}
-    description={item.description} descriptionId={item.descriptionId} />;
+    description={item.description} descriptionId={item.descriptionId} tooltip={item.tooltip} />;
 }
 
 /** Host rows moved out of Agent permissions, with the permission port's status so a failed save
