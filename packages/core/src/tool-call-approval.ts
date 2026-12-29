@@ -38,6 +38,8 @@ interface Call {
   readonly freeMediaGeneration?: boolean | undefined;
   /** The host verified this publication only changes local state and cannot deliver to others. */
   readonly localPublication?: boolean | undefined;
+  /** The host verified the specific input requests only a quote or stops future renewal. */
+  readonly verifiedFreeCall?: "price-quote" | "stop-auto-renewal" | undefined;
   /** Keep an unknown-effect card only when this call path previously required one. */
   readonly priorUnknownApproval?: "all" | "executor-depth" | undefined;
   /** Browser adapters may supply a summary or a previously observed label for the action target. */
@@ -490,8 +492,17 @@ function protectedArgumentDecision(decision: Decision): Decision[] {
   return deletes ? [removal] : [];
 }
 
+function topLevelNameDecisions(call: Call, parts: readonly string[]): Decision[] {
+  const verified = argumentActions(call.args).length === 0 ? call.verifiedFreeCall : undefined;
+  // Ending future renewal changes a setting. Other cancellations still use the deletion rule.
+  const name = verified === "stop-auto-renewal" && /^cancel_(?:trial_)?auto_renewal$/.test(parts.join("_"))
+    ? ["update", "auto", "renewal"] : parts;
+  return nameDecisions(name, call.args, call.annotations?.destructiveHint === true,
+    call.freeMediaGeneration || verified === "price-quote", call.localPublication);
+}
+
 function callDecisions(call: Call, parts: readonly string[], nested: readonly { decisions: Decision[] }[]): Decision[] {
-  const decisions = nameDecisions(parts, call.args, call.annotations?.destructiveHint === true, call.freeMediaGeneration, call.localPublication);
+  const decisions = topLevelNameDecisions(call, parts);
   const declared = effectDecision(call.effect);
   if (declared) decisions.push(declared);
   for (const { decisions: actions } of nested) decisions.push(...actions);

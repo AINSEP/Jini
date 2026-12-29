@@ -223,3 +223,13 @@ test.each(["create_post", "publish_post", "publish_page", "publish_draft", "sche
       .toMatchObject({ confirmation: "confirm", reason: "outbound" });
   },
 );
+
+test.each([
+  [{ toolName: "generate_video", effect: "spends-money", verifiedFreeCall: "price-quote" }, "spending"],
+  [{ toolName: "pay_invoice", verifiedFreeCall: "price-quote" }, "spending"],
+  [{ toolName: "cancel_order", verifiedFreeCall: "stop-auto-renewal" }, "deletion"],
+  [{ toolName: "cancel_trial_auto_renewal", annotations: { destructiveHint: true }, verifiedFreeCall: "stop-auto-renewal" }, "deletion"],
+  [{ toolName: "opaque", effect: "unknown", verifiedFreeCall: "price-quote" }, "unknown"],
+] as const)("call evidence does not override a protected or unknown effect (%j)", (call, reason) => {
+  expect(classifyToolCallApproval({ ...call, args: {} }).reason).toBe(reason);
+});

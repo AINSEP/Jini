@@ -168,6 +168,15 @@ export interface FederationDeps {
    * person has bypassed this rule, which is why the policy has its own port.
    */
   readonly hostConfirmation?: ((required: { remoteName: string; arguments: Readonly<Record<string, unknown>>; declaredAnnotations: AdmittedFederatedTool["declaredAnnotations"] }) => FederatedCallConfirmation) | undefined;
+  /**
+   * Host-reviewed evidence for this connection, tool and exact input. Return undefined for an
+   * unresolved call. Remote annotations and caller-supplied flags are not evidence on their own.
+   */
+  readonly hostCallEffect?: ((call: {
+    connectionId: string;
+    remoteName: string;
+    arguments: Readonly<Record<string, unknown>>;
+  }) => "price-quote" | "stop-auto-renewal" | "local-publication" | undefined) | undefined;
   /** Reads the hints the operator saw when enabling this tool. Hosts bind the site scope.
    * A null row means there is no baseline. A row with undefined annotations records no hints.
    */
@@ -475,7 +484,7 @@ function companionTool(config: FederatedMcpConnectionConfig, toolName: string): 
     || isBrowserCompanionTool(config.provisionedByPluginId ?? "", toolName);
 }
 
-function federationApprovalRisk({ config, tool, args, effect, browser, priorUnknownApproval, references, settings }: {
+function federationApprovalRisk({ config, tool, args, effect, browser, priorUnknownApproval, references, settings, hostCallEffect }: {
   config: FederatedMcpConnectionConfig;
   tool: AdmittedFederatedTool;
   args: Readonly<Record<string, unknown>>;
@@ -484,6 +493,7 @@ function federationApprovalRisk({ config, tool, args, effect, browser, priorUnkn
   priorUnknownApproval: "all" | undefined;
   references: BrowserCompanionReferences | undefined;
   settings: ApprovalCardsSettings | undefined;
+  hostCallEffect: FederationDeps["hostCallEffect"];
 }): ReturnType<typeof classifyToolCallApproval> {
   const annotations = tool.declaredAnnotations;
   const freeMediaGeneration = config.spends === "never";
@@ -492,7 +502,10 @@ function federationApprovalRisk({ config, tool, args, effect, browser, priorUnkn
     return classifyBrowserCompanionCall({ toolName: tool.remoteName, args, references, freeMediaGeneration,
       effect: effect === "spends-money" ? effect : undefined, settings });
   }
+  const verified = browser ? undefined : hostCallEffect?.({ connectionId: config.connectionId, remoteName: tool.remoteName, arguments: args });
   return classifyToolCallApproval({ toolName: tool.remoteName, annotations, args, effect, freeMediaGeneration,
+    localPublication: verified === "local-publication",
+    verifiedFreeCall: verified === "local-publication" ? undefined : verified,
     browser: browser ? {} : undefined, settings,
     // Outside executors still ask when the nested action is beyond the inspection limit.
     priorUnknownApproval: priorUnknownApproval ?? "executor-depth" });
@@ -563,6 +576,7 @@ async function askBeforeCall({ ctx, deps, config, tool, args, call, effect, brow
   attachmentNames?: readonly string[] | undefined;
 }): Promise<Record<string, unknown> | null> {
   const risk = federationApprovalRisk({ config, tool, args, effect, browser, priorUnknownApproval, references,
+    hostCallEffect: deps.hostCallEffect,
     settings: await deps.readApprovalCards?.({ principalId: ctx.principal.id }),
   });
   const changedHints = await enablementHintsChanged(deps, config, tool);
