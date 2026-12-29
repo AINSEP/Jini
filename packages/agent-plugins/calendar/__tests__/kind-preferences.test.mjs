@@ -1,8 +1,16 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { createCalendarStore } from '../lib/store.mjs';
 import getKindVisibility from '../tools/get-kind-visibility.mjs';
 import setKindVisibility from '../tools/set-kind-visibility.mjs';
+
+test('declares item kind preference tools with read and write effects', async () => {
+  const manifest = JSON.parse(await readFile(new URL('../jini-agent-tools.json', import.meta.url), 'utf8'));
+  const effects = Object.fromEntries(manifest.tools.map(({ name, effect }) => [name, effect]));
+  assert.equal(effects.calendar_get_kind_visibility, 'read');
+  assert.equal(effects.calendar_set_kind_visibility, 'write');
+});
 
 function workspace() {
   const kinds = [
