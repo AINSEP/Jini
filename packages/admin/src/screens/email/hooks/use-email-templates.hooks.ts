@@ -3,7 +3,6 @@ import { useCallback, useMemo, useRef, useState } from "react";
 
 import type { EmailApi, EmailTemplateSummary } from "../email-api.types.js";
 import { errorMessage, useLoad, type LoadView, type EmailLoadApiError } from "./email-load.hooks.js";
-import { useContentRefreshSubscription } from "../../../shell/hooks/use-content-refresh-subscription.hooks.js";
 
 /**
  * @file Templates list state — the Pages list's shape (`features/pages/hooks/use-pages.hooks.ts`):

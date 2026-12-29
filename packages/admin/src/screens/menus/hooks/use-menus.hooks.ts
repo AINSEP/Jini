@@ -7,7 +7,6 @@ import type { MenusHostKit } from "../menus-host-kit.js";
 import type { MenusPort } from "./menus-port.hooks.js";
 
 import { type Translate } from '@jini-ai/core/text';
-import { useContentRefreshSubscription } from "../../../shell/hooks/use-content-refresh-subscription.hooks.js";
 /**
  * @file Everything the Menus LIST does, so `Menus.tsx` is only markup.
  *
