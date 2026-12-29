@@ -2,6 +2,7 @@ import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
+import { requestLoopbackHttp } from '@jini-ai/platform/net';
 import type { DeleteApprovalDecision, DeleteApprovalPort, LiveBinding } from '@jini-ai/core/contracts/agents/live-chat-session';
 import { createOpenCodeDeleteHook } from '../opencode/delete-hook.js';
 import nativeDeletePlugin, * as nativeDeletePluginModule from '../opencode/delete-plugin.js';
@@ -87,7 +88,7 @@ it.each([['', '\n'], ['\t', '\r\n'], ['  ', '\n']])(
 it('rejects other callers and deletes after the owner turn ends', async () => {
   const requestApproval = vi.fn<DeleteApprovalPort['requestApproval']>();
   const { before, env, hook } = await launch(requestApproval);
-  const reply = await fetch(new URL('/ready', env[OPENCODE_DELETE_ENDPOINT]), { method: 'POST' });
+  const reply = await requestLoopbackHttp({ url: new URL('/ready', env[OPENCODE_DELETE_ENDPOINT]).href, method: 'POST' });
   expect(reply.status).toBe(403);
   hook.end();
   await expect(before('bash', { command: 'rm target.txt' })).rejects.toThrow('Delete approval unavailable');
