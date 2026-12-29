@@ -55,6 +55,16 @@ function resolveTerminalWaiters(record: RunRecord): void {
   }
 }
 
+function notifyCancellation(record: RunRecord, request: RunCancelRequest): void {
+  // Every driver needs its stop signal. Preserve the first failure for the caller after fan-out.
+  const failures: unknown[] = [];
+  for (const listener of [...record.cancelListeners]) {
+    try { listener(request); }
+    catch (error) { failures.push(error); }
+  }
+  if (failures.length) throw failures[0];
+}
+
 export function createRunCancelMethod({ requireRun, recordStop }: { requireRun: ReturnType<typeof createRunLookup>; recordStop?: ((record: RunRecord, runId: string) => void) | undefined }): RunLifecycle["cancel"] {
   return async function cancel(request: RunCancelRequest): Promise<RunStatus> {
     const record = requireRun(request.runId);
@@ -68,9 +78,7 @@ export function createRunCancelMethod({ requireRun, recordStop }: { requireRun: 
     if (record.lastCancelRequest === undefined) recordStop?.(record, request.runId);
     record.lastCancelRequest = request;
     record.status.updatedAt = Date.now();
-    for (const listener of record.cancelListeners) {
-      listener(request);
-    }
+    notifyCancellation(record, request);
     return toPublicStatus(record);
   };
 }
