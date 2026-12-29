@@ -1,5 +1,6 @@
 /**
- * @file Removes completed trace rows, oldest first, in bounded batches. Candidates are read outside
+ * @file Removes completed trace rows in bounded batches, favoring incidents and failed jobs under
+ * size pressure. Candidates are read outside
  * the write transaction, so other processes sharing the file never wait while this one searches;
  * the transaction only rechecks the chosen rows by rowid and deletes them.
  */
@@ -66,6 +67,7 @@ interface Candidate {
   /** What orders rows that ended together: a run's trace id, otherwise the rowid. */
   readonly key: string | number | bigint;
   readonly at: number;
+  readonly reserved?: true;
 }
 
 function source({ closedChildren }: Batch, table: string) {
@@ -129,20 +131,31 @@ function windowRanges({ time, rowid, key }: ReturnType<typeof source>, after: Ca
   ];
 }
 
-async function readWindow(input: Batch, table: string, newest: number): Promise<SqliteTraceRow[]> {
+/** Failed jobs share the reserve that protects recent incidents. Apply the age limit to both tiers. */
+function jobEligibility(input: Batch, table: string, reserved: boolean): { sql: string; params: SqlValue[] } {
+  if (table !== 'job_runs' || !input.pressure) return { sql: '1', params: [] };
+  return reserved
+    ? { sql: "local.state = 'failed'", params: [] }
+    : { sql: "(local.at < ? OR local.state <> 'failed')", params: [input.cutoff] };
+}
+
+const scanKey = (table: string, reserved: boolean) => reserved ? table + ':reserved' : table;
+
+async function readWindow(input: Batch, table: string, newest: number, reserved: boolean): Promise<SqliteTraceRow[]> {
   const shape = source(input, table);
   const { time, rowid, key, from, eligible } = shape;
+  const priority = jobEligibility(input, table, reserved);
   const order = key === rowid ? `${time}, ${rowid}` : `${time}, ${key}, ${rowid}`;
   const rows: SqliteTraceRow[] = [];
-  for (const range of windowRanges(shape, input.scan.cursors.get(table))) {
+  for (const range of windowRanges(shape, input.scan.cursors.get(scanKey(table, reserved)))) {
     const found = await input.db.query({
       sql: `WITH candidate_window AS MATERIALIZED (
         SELECT ${rowid} AS id, ${key} AS sort_key, ${time} AS at FROM ${from}
         WHERE ${within(input.scope, SAME_TAGS)} AND ${time} <= ? AND (${range.sql}) ORDER BY ${order} LIMIT ?
       )
-      SELECT candidate_window.*, CASE WHEN ${eligible} THEN 1 ELSE 0 END AS eligible
+      SELECT candidate_window.*, CASE WHEN ${eligible} AND ${priority.sql} THEN 1 ELSE 0 END AS eligible
         FROM candidate_window CROSS JOIN ${from} ON ${rowid} = candidate_window.id`,
-      params: [...input.scope, newest, ...range.params, BATCH_SIZE - rows.length],
+      params: [...input.scope, newest, ...range.params, BATCH_SIZE - rows.length, ...priority.params],
     });
     rows.push(...found);
     if (rows.length === BATCH_SIZE) break;
@@ -150,32 +163,34 @@ async function readWindow(input: Batch, table: string, newest: number): Promise<
   return rows;
 }
 
-function candidate(table: string, row: SqliteTraceRow): Candidate {
-  return { source: table, id: row.id as number | bigint, key: row.sort_key as Candidate['key'], at: Number(row.at) };
+function candidate(table: string, row: SqliteTraceRow, reserved: boolean): Candidate {
+  return { source: table, id: row.id as number | bigint, key: row.sort_key as Candidate['key'],
+    at: Number(row.at), ...(reserved ? { reserved: true } : {}) };
 }
 
 /** The oldest eligible rows of one table, read in the order of its time index. */
 // Only the rows in the current candidate window are checked for eligibility.
-async function oldestOf(input: Batch, table: string, newest: number): Promise<Candidate[]> {
+async function oldestOf(input: Batch, table: string, newest: number, reserved = false): Promise<Candidate[]> {
   const { scan } = input;
-  if (scan.finished.has(table)) return [];
-  const previous = scan.cursors.get(table);
+  const key = scanKey(table, reserved);
+  if (scan.finished.has(key)) return [];
+  const previous = scan.cursors.get(key);
   if (previous && previous.at > newest) return [];
-  const rows = await readWindow(input, table, newest);
-  const eligible = rows.filter(row => Number(row.eligible) === 1).map(row => candidate(table, row));
+  const rows = await readWindow(input, table, newest, reserved);
+  const eligible = rows.filter(row => Number(row.eligible) === 1).map(row => candidate(table, row, reserved));
   if (rows.length === BATCH_SIZE) {
     scan.more = true;
     const latest = rows.reduce((at, row) => Math.max(at, Number(row.at)), -Infinity);
     scan.frontier = Math.min(scan.frontier, latest);
     // Eligible rows wait for deletion, including parents that still have children to remove.
     if (eligible.length === 0) {
-      const ordered = rows.map(row => candidate(table, row))
+      const ordered = rows.map(row => candidate(table, row, reserved))
         .sort((left, right) => oldestFirst(left, right) || compareKeys(left.id, right.id));
-      scan.cursors.set(table, ordered.at(-1)!);
+      scan.cursors.set(key, ordered.at(-1)!);
     }
   } else if (eligible.length === 0 && newest === scanEnd(input)) {
-    scan.cursors.delete(table);
-    scan.finished.add(table);
+    scan.cursors.delete(key);
+    scan.finished.add(key);
   }
   return eligible;
 }
@@ -198,13 +213,15 @@ async function retentionCandidates(input: Batch): Promise<Candidate[]> {
     // newer rows that a run owns are never visited.
     if (rows.length === BATCH_SIZE) newest = Math.min(newest, rows[BATCH_SIZE - 1]!.at);
   }
-  return includeCurrentErrors(input, rows);
+  return includeReserved(input, rows);
 }
 
-function includeCurrentErrors(input: Batch, rows: Candidate[]): Candidate[] | Promise<Candidate[]> {
+async function includeReserved(input: Batch, rows: Candidate[]): Promise<Candidate[]> {
   // A bounded scan may have more ordinary records farther along its cursor.
   if (!input.includeStandalone || !input.pressure || rows.length > 0 || input.scan.more) return rows;
-  return oldestOf(input, 'errors', scanEnd(input));
+  const tables = input.signals.includes('job_runs') ? ['errors', 'job_runs'] : ['errors'];
+  const reserved = await Promise.all(tables.map(table => oldestOf(input, table, scanEnd(input), true)));
+  return reserved.flat().sort(oldestFirst).slice(0, BATCH_SIZE);
 }
 
 // An expired batch never consumes younger rows until the host measures its effect.
@@ -237,10 +254,11 @@ async function stillEligible(input: Batch, table: string, selected: readonly Can
   const chosen = selected.filter(row => row.source === table);
   if (!chosen.length) return [];
   const { time, rowid, key, from, eligible } = source(input, table);
+  const priority = jobEligibility(input, table, chosen[0]?.reserved === true);
   return input.db.query({
     sql: `SELECT ${rowid} AS id, ${key} AS sort_key, app, scenario, "commit" FROM ${from}
-      WHERE ${rowid} IN (${marks(chosen)}) AND ${within(input.scope, SAME_TAGS_BY_ROWID)} AND +${time} <= ? AND ${eligible}`,
-    params: [...chosen.map(row => row.id), ...input.scope, Math.max(...chosen.map(row => row.at))],
+      WHERE ${rowid} IN (${marks(chosen)}) AND ${within(input.scope, SAME_TAGS_BY_ROWID)} AND +${time} <= ? AND ${eligible} AND ${priority.sql}`,
+    params: [...chosen.map(row => row.id), ...input.scope, Math.max(...chosen.map(row => row.at)), ...priority.params],
   });
 }
 
