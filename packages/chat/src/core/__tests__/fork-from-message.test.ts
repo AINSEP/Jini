@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { acceptedInputUserEvent } from '../accepted-input.js';
+import { acceptedInputUserEvent, projectAcceptedInputMessages } from '../accepted-input.js';
 import { resolveLocalCliPrompt } from '../assistant-client/transport-prompt.js';
 import { buildForkSeed, planMessageFork } from '../fork-from-message.js';
 
@@ -59,4 +59,13 @@ it('plans the same fork with and without the bounded scan, including queued inpu
     expect(planMessageFork({ messages, messageId }, { boundedScan: true })).toEqual(planMessageFork({ messages, messageId }));
   }
   expect(() => planMessageFork({ messages, messageId: 'gone' }, { boundedScan: true })).toThrow('no longer available');
+});
+
+it.each([false, true])('skips the holes of a sparse transcript (boundedScan: %s)', boundedScan => {
+  const messages: { id: string; role: 'user' | 'assistant'; content: string }[] = [];
+  messages[1] = { id: 'ask', role: 'user', content: 'Plan' };
+  messages[4] = { id: 'selected', role: 'assistant', content: 'Draft' };
+  messages[6] = { id: 'later', role: 'user', content: 'Later' };
+  expect(projectAcceptedInputMessages({ messages }).map(message => message.id)).toEqual(['ask', 'selected', 'later']);
+  expect(planMessageFork({ messages, messageId: 'selected' }, { boundedScan }).summary).toBe('You: Plan\nAssistant: Draft');
 });
