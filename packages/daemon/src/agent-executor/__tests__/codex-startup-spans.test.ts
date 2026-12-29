@@ -10,7 +10,7 @@ import { createAgentExecutor } from '../index.js';
 import { createInMemoryEventLog } from '../../event-log.js';
 import { createRunLifecycle } from '../../run-lifecycle.js';
 import { fixtureModelDiscovery } from './model-discovery-fixture.js';
-import { agentRuntimeFixture, fixturePersonalApproval, runtimeFixture } from './runtime-fixture.js';
+import { agentRuntimeFixture, runtimeFixture } from './runtime-fixture.js';
 import { readWaivedDeleteCard } from './unheld-deletes-fixture.js';
 
 function launchFixture() {
@@ -21,7 +21,7 @@ function launchFixture() {
   const launch = { selectedPath: '/private/bin', pathResolvedPath: '/private/bin', configuredOverridePath: null,
     launchPath: '/private/bin', launchKind: 'selected' as const, childPathPrepend: [], diagnostic: null };
   const runtime = runtimeFixture({ spawn: () => { queueMicrotask(() => child.emit('spawn')); return child as unknown as ChildProcess; } });
-  const agentRuntime = agentRuntimeFixture({ oneShotPersonalTools: true, getAgentDef: () => def, resolveAgentLaunch: () => launch, ensureAgentCapabilities: async () => {} });
+  const agentRuntime = agentRuntimeFixture({ getAgentDef: () => def, resolveAgentLaunch: () => launch, ensureAgentCapabilities: async () => {} });
   return { child, def, eventLog, lifecycle, runtime, agentRuntime };
 }
 
@@ -58,7 +58,7 @@ it('emits ordered monotonic startup spans without model, path, bearer or output 
   let now = 40;
   const spans: unknown[] = [];
   const executor = createAgentExecutor({ lifecycle, runtime, agentRuntime, hostEnv: { CODEX_HOME: '/private/home' } }, {
-    readAgentBehavior: readWaivedDeleteCard, personalToolApproval: fixturePersonalApproval, startupNowMs: () => now++, startupSpanSink: span => spans.push(span),
+    readAgentBehavior: readWaivedDeleteCard, startupNowMs: () => now++, startupSpanSink: span => spans.push(span),
     mcpJsonInjection: { command: 'bridge', daemonUrl: 'http://127.0.0.1:4000', credential: () => 'private-bearer',
       mkdtemp: async () => '/private/scratch', readFile: async () => '', writeFile: async () => {},
       linkSessionStore: async () => {}, removeDir: async () => {},
@@ -94,7 +94,7 @@ it('reports missing terminal evidence separately from a normal process exit', as
   const { child, def, lifecycle, runtime, agentRuntime } = launchFixture();
   const marks: string[] = [];
   const executor = createAgentExecutor({ lifecycle, runtime, agentRuntime, hostEnv: {} }, {
-    readAgentBehavior: readWaivedDeleteCard, personalToolApproval: fixturePersonalApproval, startupSpanSink: ({ name, phase }) => marks.push(`${name}:${phase}`),
+    readAgentBehavior: readWaivedDeleteCard, startupSpanSink: ({ name, phase }) => marks.push(`${name}:${phase}`),
   });
   const { run } = await lifecycle.start({ contextRef: 'startup-no-turn-end' });
   await executor.run({ runId: run.id, agentId: def.id, cwd: '/private/workspace', prompt: 'hello' });

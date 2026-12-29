@@ -10,7 +10,7 @@ import { createInMemoryEventLog } from '../../event-log.js';
 import { createRunLifecycle } from '../../run-lifecycle.js';
 import { createAgentExecutor } from '../launch.js';
 import { resolveMcpBridgeForRun } from '../mcp-bridge.js';
-import { agentRuntimeFixture, boundMcpBridge, fixturePersonalApproval, runtimeFixture } from './runtime-fixture.js';
+import { agentRuntimeFixture, boundMcpBridge, runtimeFixture } from './runtime-fixture.js';
 
 const home = vi.hoisted(() => ({ path: '' }));
 vi.mock('node:os', async importOriginal => ({
@@ -155,7 +155,6 @@ function hostExecutor({ spawn, mcpServerName }: { spawn: () => never; mcpServerN
   });
   const runtime = { ...runtimeFixture({ spawn }), fileLock: nodeFileLock, writer: nodeAtomicWriter };
   const executor = createAgentExecutor({ lifecycle, runtime, agentRuntime, hostEnv: {} }, {
-    personalToolApproval: fixturePersonalApproval,
     mcpJsonInjection: { command: 'jini-mcp', daemonUrl: 'http://localhost:4317' },
     ...(mcpServerName === undefined ? {} : { mcpServerName }),
   });

@@ -6,4 +6,4 @@
 "@jini-ai/user-management": patch
 ---
 
-Preserve saved tool grants and scope a pending confirmation to its tool. Ask before sending subscription confirmations, managing member access, and deleting shared exports. Require an approval channel for personal CLI tool servers.
+Preserve saved tool grants and scope a pending confirmation to its tool. Ask before sending subscription confirmations, managing member access, and deleting shared exports.

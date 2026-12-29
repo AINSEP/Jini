@@ -16,7 +16,7 @@ import type { AgentRuntimePort, AgentRuntimeStrategies } from '../../ports/agent
 import { createRunLifecycle } from '../../run-lifecycle.js';
 import { createAgentExecutor } from '../index.js';
 import { fixtureLaunchModel } from './model-discovery-fixture.js';
-import { fixturePersonalApproval, runtimeFixture, agentRuntimeFixture } from './runtime-fixture.js';
+import { runtimeFixture, agentRuntimeFixture } from './runtime-fixture.js';
 import { readWaivedDeleteCard } from './unheld-deletes-fixture.js';
 
 const unsupportedAgentMessage = 'Codex CLI does not support local access protection. There is no supported CLI version for this agent. [FILESYSTEM_POLICY_UNSUPPORTED:AGENT_NOT_SUPPORTED]';
@@ -40,11 +40,11 @@ describe('executor filesystem policy (owner 2026-10-23)', () => {
     const spawnChild = vi.spyOn(runtime, 'spawn');
     try {
       const executor = createAgentExecutor({ lifecycle, runtime, hostEnv: { PATH: '/bin', HOME: homeCwd ? site : join(site, 'owner-home') },
-        agentRuntime: agentRuntimeFixture({ oneShotPersonalTools: true, resolveModelForLaunch: fixtureLaunchModel,
+        agentRuntime: agentRuntimeFixture({ resolveModelForLaunch: fixtureLaunchModel,
           resolveAgentLaunch: () => ({ selectedPath: executable, pathResolvedPath: executable, configuredOverridePath: null,
             launchPath: executable, launchKind: 'selected', childPathPrepend: [], diagnostic: null }),
           applyAgentLaunchEnv: ({ env }) => env, ensureAgentCapabilities: async () => {}, assertClaudeFilesystemSupport: async () => false }),
-      }, { logger: { warn: vi.fn() }, personalToolApproval: fixturePersonalApproval, readAgentBehavior: readWaivedDeleteCard });
+      }, { logger: { warn: vi.fn() }, readAgentBehavior: readWaivedDeleteCard });
       const { run } = await lifecycle.start({ contextRef: 'codex-scratch' });
       await expect(executor.run({ runId: run.id, agentId: 'codex', cwd: site, prompt: 'hello' }, {
         filesystemRoot: site, nativeToolAccess: true, nativeCapabilities: { userMcp: true }, permissionMode: 'bypass', cliParity: true,
@@ -284,11 +284,11 @@ function policyFixture(paths: PolicyPaths, { id = 'claude', runtimeTempBase, ...
   // The daemon's own CLAUDE_CODE_TMPDIR must neither reach the child nor widen its policy (SEC-001).
   const executor = createAgentExecutor({ lifecycle, hostEnv: { ...childEnv, CLAUDE_CODE_TMPDIR: '/ambient/claude-temp' },
     runtime: runtimeFixture({ spawn: spawnChild }),
-    agentRuntime: agentRuntimeFixture({ oneShotPersonalTools: true, getAgentDef: () => def, resolveModelForLaunch: fixtureLaunchModel,
+    agentRuntime: agentRuntimeFixture({ getAgentDef: () => def, resolveModelForLaunch: fixtureLaunchModel,
       resolveAgentLaunch: () => ({ selectedPath: executable, pathResolvedPath: executable, configuredOverridePath: null,
         launchPath: executable, launchKind: 'selected', childPathPrepend: [], diagnostic: null }),
       applyAgentLaunchEnv: ({ env }) => env, ensureAgentCapabilities: async () => {}, assertClaudeFilesystemSupport: verify }),
-  }, { ...(id === 'codex' ? { personalToolApproval: fixturePersonalApproval } : {}), readAgentBehavior: readWaivedDeleteCard });
+  }, { readAgentBehavior: readWaivedDeleteCard });
   let runId: string | undefined;
   return { ...paths, id, runtimeTempBase, verify, spawnChild, captures, warnings, get buildOptions() { return buildOptions; },
     run: async ({ cwd = site, ...input }: PolicyRunInput) => {

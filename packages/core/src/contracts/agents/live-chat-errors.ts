@@ -9,8 +9,7 @@ export type LiveChatErrorCode =
   | 'LIVE_CHAT_TOOL_SERVER_FAILED'
   | 'LIVE_CHAT_CANCELLED'
   | 'LIVE_CHAT_LAUNCH_FAILED'
-  | 'DELETE_APPROVAL_UNAVAILABLE'
-  | 'PERSONAL_TOOL_APPROVAL_UNAVAILABLE';
+  | 'DELETE_APPROVAL_UNAVAILABLE';
 
 /** @deprecated The codes 0.7.19 shipped. Only hosts still on the `warmClaude` option see them, for one release. */
 export type WarmChatErrorCode = 'WARM_CHAT_LAUNCH_FAILED' | 'WARM_CHAT_CONFIG_MISSING' | 'WARM_CHAT_PEER_ACTIVE'
@@ -38,7 +37,6 @@ const WARM_CODES: Record<LiveChatErrorCode, WarmChatErrorCode> = {
   LIVE_CHAT_CANCELLED: 'WARM_CHAT_LAUNCH_FAILED',
   LIVE_CHAT_LAUNCH_FAILED: 'WARM_CHAT_LAUNCH_FAILED',
   DELETE_APPROVAL_UNAVAILABLE: 'WARM_CHAT_LAUNCH_FAILED',
-  PERSONAL_TOOL_APPROVAL_UNAVAILABLE: 'WARM_CHAT_LAUNCH_FAILED',
 };
 
 /** Where 0.7.19 worded a failure differently, its text. */

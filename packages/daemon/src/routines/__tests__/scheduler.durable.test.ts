@@ -4,7 +4,7 @@ import type { ChildProcess } from 'node:child_process';
 import { createAgentExecutor } from '../../agent-executor/index.js';
 import { fixtureLaunchModel } from '../../agent-executor/__tests__/model-discovery-fixture.js';
 import { createFakeChild, launchAt, type SpawnPort } from '../../agent-executor/__tests__/r8a-rig.js';
-import { agentRuntimeFixture, fixturePersonalApproval, runtimeFixture } from '../../agent-executor/__tests__/runtime-fixture.js';
+import { agentRuntimeFixture, runtimeFixture } from '../../agent-executor/__tests__/runtime-fixture.js';
 import { createInMemoryEventLog } from '../../event-log.js';
 import { createRunLifecycle } from '../../run-lifecycle.js';
 import { createTimeoutScheduler } from '../../scheduler.js';
@@ -89,7 +89,7 @@ function scheduledAgy() {
     agentRuntime: agentRuntimeFixture({ resolveAgentLaunch: launchAt('/fake/bin'), applyAgentLaunchEnv: ({ env }) => env,
       ensureAgentCapabilities: async () => {}, resolveModelForLaunch: fixtureLaunchModel,
       prepareAgentLogFile: async () => null }, { env: {} }),
-  }, { personalToolApproval: fixturePersonalApproval, mcpJsonInjection: { command: 'jini-mcp', daemonUrl, credential } });
+  }, { mcpJsonInjection: { command: 'jini-mcp', daemonUrl, credential } });
   return { child, spawn, lifecycle, credential, executor, daemonUrl };
 }
 

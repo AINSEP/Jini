@@ -1,4 +1,3 @@
-import { personalMcpExplicitlyOff } from '@jini-ai/core/contracts/agents';
 import { launchChild } from '@jini-ai/platform/process';
 import type { ChildProcess, StdioOptions } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -155,7 +154,6 @@ export async function handoffLaunch({ scope, staged }: { scope: ExecutorScope; s
   const scratchSession = staged.prepared.resources.preparedRunHome?.sessionPersistence === 'scratch';
   try {
     requireDeleteCardBeforeLaunch(scope, staged);
-    requirePersonalToolApprovalBeforeLaunch(scope, staged);
   } catch (error) {
     return failWarmLaunch({ scope, staged, error });
   }
@@ -239,20 +237,6 @@ function requireLiveOnlyDeleteCard(scope: ExecutorScope, { prepared }: StagedLau
   throw new LiveChatLaunchError(message, 'DELETE_APPROVAL_UNAVAILABLE');
 }
 
-/** A native delete waiver does not authorize spending or sending through personal servers.
- * The adapter must either be able to ask the host or launch with personal MCP off. */
-function requirePersonalToolApprovalBeforeLaunch(scope: ExecutorScope, { prepared }: StagedLaunch) {
-  const { def, input } = prepared.admitted;
-  if (scope.options.personalToolApproval || !input.cliParity || personalMcpExplicitlyOff(input)) return;
-  if (def.mcpIsolation === 'no-client') return;
-  // A custom adapter can declare that it loads personal MCP through the run policy as well.
-  if (!def.externalMcpInjection && !def.mcpHttp && !def.mcpIsolation && input.nativeCapabilities?.userMcp !== true) return;
-  throw new LiveChatLaunchError(
-    'This message could not run with personal CLI tool servers enabled because the host does not provide approvals for those tools. Turn off personal tool servers for this run or use a host that can show their approval cards.',
-    'PERSONAL_TOOL_APPROVAL_UNAVAILABLE',
-  );
-}
-
 /** Without the card nothing stops a delete, so only the user's own setting lets such a run start. */
 function requireDeleteCard(scope: ExecutorScope, staged: StagedLaunch, cause = 'the agent did not open a live session') {
   if (!holdsDeletes(scope, staged)) return;
@@ -284,14 +268,13 @@ function asksOverAcp({ personalServers, prepared }: StagedLaunch, turn: LiveTurn
 
 /** A host that asked for approval cards is told when this launch can not show them. */
 async function reportUnaskedPersonalTools({ scope, staged, turn }: { scope: ExecutorScope; staged: StagedLaunch; turn: LiveTurn | undefined }) {
-  const { input, def } = staged.prepared.admitted;
-  if (personalMcpExplicitlyOff(input) || def.mcpIsolation === 'no-client') return;
   if (!scope.options.personalToolApproval || turn?.personalToolApproval === 'supported' || asksOverAcp(staged, turn)) return;
   // Staging found personal servers but no hook to enforce their approval requirements.
-  if (input.approvals === 'unattended' && staged.personalServers?.length) {
+  if (staged.prepared.admitted.input.approvals === 'unattended' && staged.personalServers?.length) {
     throw new Error('The agent could not start with an approval hook for personal tools in this unattended run.');
   }
-  await scope.lifecycle.emit({ runId: input.runId, input: { event: 'agent', data: unaskedPersonalToolsStatus({ agentName: def.name, servers: staged.personalServers }) } });
+  const { input: { runId }, def } = staged.prepared.admitted;
+  await scope.lifecycle.emit({ runId, input: { event: 'agent', data: unaskedPersonalToolsStatus({ agentName: def.name, servers: staged.personalServers }) } });
 }
 
 function dispatchStagedPrompt({ scope, staged, child, turn, stdinHandle }: {

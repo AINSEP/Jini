@@ -6,7 +6,6 @@ import Database from 'better-sqlite3';
 import { createAgentRuntimeBindings } from '@jini-ai/agent-runtime';
 import { createSpawnPort } from '@jini-ai/node-adapters/process';
 import { expect, it, vi } from 'vitest';
-import { createApprovalCards } from '../approval-cards/index.js';
 import { createLocalNodeDaemon } from '../create-local-node-daemon.js';
 import { hostEgressPorts } from './fixtures/host-egress-ports.js';
 import { nodeOsPorts } from './fixtures/node-os-ports.js';
@@ -31,7 +30,6 @@ it('reuses the local preset executor across builtin HTTP chat runs and exits aft
   const children: ChildProcess[] = [];
   const daemon = await createLocalNodeDaemon({
     ...hostEgressPorts, dataDir, packs: [], open: (file, settings) => new Database(file, settings),
-    approvalCards: createApprovalCards({ personForRun: () => ({ id: 'owner' }), resolvePerson: () => undefined }),
     osPorts: { ...nodeOsPorts, spawn: createSpawnPort({ spawn: (_command, _args, options) => {
       const child = spawn(process.execPath, ['-e', agent], options);
       children.push(child);
@@ -73,7 +71,7 @@ it('reuses the local preset executor across builtin HTTP chat runs and exits aft
     expect(readFileSync(join(dataDir, 'turns'), 'utf8').trim().split('\n').map(Number))
       .toEqual([children[0]!.pid, children[0]!.pid, children[1]!.pid]);
     expect(children[0]!.exitCode).toBeNull();
-    await vi.waitFor(() => expect(children[1]!.exitCode).toBe(0));
+    expect(children[1]!.exitCode).toBe(0);
     const search = await fetch(daemon.url + '/api/tools/search?q=' + encodeURIComponent('my MCP'));
     expect(search.status).toBe(200);
     const { hits } = await search.json() as { hits: { id: string }[] };

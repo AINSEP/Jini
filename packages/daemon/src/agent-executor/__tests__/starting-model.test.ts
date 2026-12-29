@@ -9,7 +9,7 @@ import { createAgentExecutor, AgentExecutorError } from '../index.js';
 import { createInMemoryEventLog } from '../../event-log.js';
 import { createRunLifecycle } from '../../run-lifecycle.js';
 import { fixtureModelDiscovery } from './model-discovery-fixture.js';
-import { fixturePersonalApproval, runtimeFixture, agentRuntimeFixture } from './runtime-fixture.js';
+import { runtimeFixture, agentRuntimeFixture } from './runtime-fixture.js';
 
 function def(): RuntimeAgentDef {
   return { ...fixtureModelDiscovery, id: 'fixture', name: 'Fixture', bin: 'fixture', versionArgs: [], fallbackModels: [], streamFormat: 'plain', promptViaStdin: true,
@@ -129,7 +129,7 @@ it.each(['default', 'native-routing-alias'])('trusted parity leaves default or e
   const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
   const agent = def(); let selections = 0; const args: string[][] = [];
   agent.buildArgs = (_input, { options = {} } = {}) => options.model && options.model !== 'default' ? ['--model', options.model] : [];
-  const executor = createAgentExecutor({ lifecycle, hostEnv: {}, runtime: runtimeFixture({ spawn: ((_command: string, argv: readonly string[]) => { args.push([...argv]); throw new Error('fixture stops before spawn'); }) as unknown as typeof nodeSpawn }), agentRuntime: agentRuntimeFixture({ getAgentDef: () => agent, resolveAgentLaunch: () => launch, resolveModelForLaunch: async () => { selections++; throw new Error('No concrete model evidence'); }, ensureAgentCapabilities: async () => {}, applyAgentLaunchEnv: ({ env }) => env }) }, { personalToolApproval: fixturePersonalApproval });
+  const executor = createAgentExecutor({ lifecycle, hostEnv: {}, runtime: runtimeFixture({ spawn: ((_command: string, argv: readonly string[]) => { args.push([...argv]); throw new Error('fixture stops before spawn'); }) as unknown as typeof nodeSpawn }), agentRuntime: agentRuntimeFixture({ getAgentDef: () => agent, resolveAgentLaunch: () => launch, resolveModelForLaunch: async () => { selections++; throw new Error('No concrete model evidence'); }, ensureAgentCapabilities: async () => {}, applyAgentLaunchEnv: ({ env }) => env }) });
   const { run } = await lifecycle.start({ contextRef: 'parity' });
   await expect(executor.run({ runId: run.id, agentId: agent.id, cwd: '/workspace', prompt: 'hello' },
     { cliParity: true, nativeToolAccess: true, nativeCapabilities: { userMcp: true }, permissionMode: 'bypass', model })).rejects.toMatchObject({ code: 'AGENT_SPAWN_FAILED' });

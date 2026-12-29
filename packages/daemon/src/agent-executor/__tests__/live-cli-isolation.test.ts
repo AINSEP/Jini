@@ -10,7 +10,7 @@ import { createRunLifecycle } from '../../run-lifecycle.js';
 import type { AgentRuntimePort } from '../../ports/agent-runtime.js';
 import { createAgentExecutor } from '../index.js';
 import { fixtureLaunchModel } from './model-discovery-fixture.js';
-import { agentRuntimeFixture, fixturePersonalApproval, runtimeFixture } from './runtime-fixture.js';
+import { agentRuntimeFixture, runtimeFixture } from './runtime-fixture.js';
 
 const targets = [
   { agentId: 'amp', envKey: 'AMP_SETTINGS_FILE' },
@@ -48,7 +48,7 @@ function liveTransportFixture(home: string, cliIsolation: 'app' | 'inherit-user'
     }),
   });
   const executor = createAgentExecutor({ lifecycle, runtime, agentRuntime, hostEnv: { HOME: home } },
-    { ...(cliIsolation === 'app' ? { cliIsolation } : {}), personalToolApproval: fixturePersonalApproval, liveChats: {} });
+    { ...(cliIsolation === 'app' ? { cliIsolation } : {}), liveChats: {} });
   return { lifecycle, executor, child, launches, attachAcpSession, attachPiRpcSession };
 }
 

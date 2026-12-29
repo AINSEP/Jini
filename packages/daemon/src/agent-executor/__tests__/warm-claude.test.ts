@@ -16,7 +16,7 @@ import type { PeerInboxPort } from '../live-chat/ports.js';
 import type { WarmClaudeOptions } from '../warm-claude.js';
 import { shimArgv } from './shim-argv.js';
 import { fixtureLaunchModel } from './model-discovery-fixture.js';
-import { fixturePersonalApproval, agentRuntimeFixture, runtimeFixture } from './runtime-fixture.js';
+import { agentRuntimeFixture, runtimeFixture } from './runtime-fixture.js';
 
 function processFixture({ args, env, pid, serverErrors = {}, rejects }: { args: readonly string[]; env: NodeJS.ProcessEnv; pid: number; serverErrors?: Record<string, string>;
   /** A flag this CLI does not know: it prints what Claude Code 2.1.358 prints and exits 1 without answering. */
@@ -131,7 +131,6 @@ function fixture({ launcher = 'claude', approvals, allowUnheldDeletes, noScratch
   const executor = createAgentExecutor({ lifecycle, runtime, hostEnv: { PATH: '/bin', HOME: join(site, 'owner') },
     agentRuntime: noScratch ? withoutScratch : agentRuntime,
   }, {
-    ...(projectServers ? { personalToolApproval: fixturePersonalApproval } : {}),
     ...approvals,
     ...(allowUnheldDeletes === undefined ? {} : { readAgentBehavior: async () => ({ askBeforeBrowserPosting: true,
       allowBuiltInTools: true, allowDesktopControl: false, allowTerminalTool: false, allowDeleteWithoutApproval: allowUnheldDeletes, reuseExistingItem: true }) }),

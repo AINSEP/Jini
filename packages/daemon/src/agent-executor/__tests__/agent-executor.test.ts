@@ -68,7 +68,7 @@ import {
   type McpBridgeProbeResult,
   type McpBridgeProbe,
 } from '../../index.js';
-import { fixturePersonalApproval, runtimeFixture, agentRuntimeFixture, boundEnvContent, boundInstructionsDocument, boundMcpDelivery, boundMcpConfigFile, boundMcpHome, type AgentRuntimeScript } from './runtime-fixture.js';
+import { runtimeFixture, agentRuntimeFixture, boundEnvContent, boundInstructionsDocument, boundMcpDelivery, boundMcpConfigFile, boundMcpHome, type AgentRuntimeScript } from './runtime-fixture.js';
 import { readWaivedDeleteCard } from './unheld-deletes-fixture.js';
 
 // Fake defs take no stream-json stdin, so every bridged run also carries the mid-run message
@@ -495,7 +495,7 @@ function createHarness(options: HarnessOptions = {}, traceSink?: ReturnType<type
       const numericPids = pids.filter((pid): pid is number => typeof pid === 'number');
       const remainingPids = options.stopProcessesRemainingPids ?? [];
       return { alreadyStopped: false, forcedPids: [...remainingPids], matchedPids: numericPids, remainingPids, stoppedPids: numericPids.filter((pid) => !remainingPids.includes(pid)) };
-    } }), agentRuntime: agentRuntimeFixture({ oneShotPersonalTools: true, ...options.filesystemProbe, ...(options.runtimeState ? { runtimeState: options.runtimeState, ensureAgentCapabilities: async () => {} } : {}), ...(options.preparePromptFileForAgent !== undefined ? { preparePromptFileForAgent: options.preparePromptFileForAgent } : {}), ...(options.prepareAgentLogFile !== undefined ? { prepareAgentLogFile: options.prepareAgentLogFile } : {}), resolveModelForLaunch: fixtureLaunchModel, getAgentDef: ({ id }) => (def && def.id === id ? def : null), resolveAgentLaunch: () =>
+    } }), agentRuntime: agentRuntimeFixture({ ...options.filesystemProbe, ...(options.runtimeState ? { runtimeState: options.runtimeState, ensureAgentCapabilities: async () => {} } : {}), ...(options.preparePromptFileForAgent !== undefined ? { preparePromptFileForAgent: options.preparePromptFileForAgent } : {}), ...(options.prepareAgentLogFile !== undefined ? { prepareAgentLogFile: options.prepareAgentLogFile } : {}), resolveModelForLaunch: fixtureLaunchModel, getAgentDef: ({ id }) => (def && def.id === id ? def : null), resolveAgentLaunch: () =>
       ({
         selectedPath: launchPath,
         pathResolvedPath: launchPath,
@@ -504,7 +504,7 @@ function createHarness(options: HarnessOptions = {}, traceSink?: ReturnType<type
         launchKind: 'selected',
         childPathPrepend: [],
         diagnostic: null,
-      }) as AgentLaunchResolution, applyAgentLaunchEnv: ({ env }) => env }) }, { ...((def?.externalMcpInjection || def?.mcpIsolation) ? { personalToolApproval: fixturePersonalApproval } : {}), ...(options.waiveDeleteCard ? { readAgentBehavior: readWaivedDeleteCard } : {}), ...(options.cliIsolation ? { cliIsolation: options.cliIsolation } : {}), ...(options.delegatedResultCorrelation ? { delegatedResultCorrelation: options.delegatedResultCorrelation } : {}), ...(options.stdoutJournalBlobs ? { stdoutJournalBlobs: options.stdoutJournalBlobs } : {}), ...(options.probeMcpBridge ? { probeMcpBridge: options.probeMcpBridge } : {}), onCleanupFailure, ...(options.reporter ? { reporter: options.reporter } : {}), ...(options.journal !== undefined ? { journal: options.journal } : {}), ...(options.continuation !== undefined ? { continuation: options.continuation } : {}), ...(options.classifyFailure !== undefined ? { classifyFailure: options.classifyFailure } : {}), ...(options.mcpJsonInjection !== undefined ? { mcpJsonInjection: options.mcpJsonInjection } : {}), ...(options.claudeConfigDirIsolation !== undefined
+      }) as AgentLaunchResolution, applyAgentLaunchEnv: ({ env }) => env }) }, { ...(options.waiveDeleteCard ? { readAgentBehavior: readWaivedDeleteCard } : {}), ...(options.cliIsolation ? { cliIsolation: options.cliIsolation } : {}), ...(options.delegatedResultCorrelation ? { delegatedResultCorrelation: options.delegatedResultCorrelation } : {}), ...(options.stdoutJournalBlobs ? { stdoutJournalBlobs: options.stdoutJournalBlobs } : {}), ...(options.probeMcpBridge ? { probeMcpBridge: options.probeMcpBridge } : {}), onCleanupFailure, ...(options.reporter ? { reporter: options.reporter } : {}), ...(options.journal !== undefined ? { journal: options.journal } : {}), ...(options.continuation !== undefined ? { continuation: options.continuation } : {}), ...(options.classifyFailure !== undefined ? { classifyFailure: options.classifyFailure } : {}), ...(options.mcpJsonInjection !== undefined ? { mcpJsonInjection: options.mcpJsonInjection } : {}), ...(options.claudeConfigDirIsolation !== undefined
       ? { claudeConfigDirIsolation: options.claudeConfigDirIsolation }
       : {}), ...(options.claudeConfigDirIsolationEnabled !== undefined
       ? { claudeConfigDirIsolationEnabled: options.claudeConfigDirIsolationEnabled }
@@ -1493,7 +1493,7 @@ describe('createAgentExecutor — real default collaborators', () => {
             launchKind: 'selected',
             childPathPrepend: [],
             diagnostic: null,
-          }) as AgentLaunchResolution, applyAgentLaunchEnv: ({ env }) => env }) }, { personalToolApproval: fixturePersonalApproval, mcpJsonInjection: { command: '/usr/bin/jini-mcp', daemonUrl: 'http://127.0.0.1:4242', messageRelay: true } });
+          }) as AgentLaunchResolution, applyAgentLaunchEnv: ({ env }) => env }) }, { mcpJsonInjection: { command: '/usr/bin/jini-mcp', daemonUrl: 'http://127.0.0.1:4242', messageRelay: true } });
 
       const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
       await executor.run({ runId: run.id, agentId: 'claude', prompt: 'hi', cwd: tmpDir });
@@ -1546,7 +1546,7 @@ describe('createAgentExecutor — real default collaborators', () => {
             launchKind: 'selected',
             childPathPrepend: [],
             diagnostic: null,
-          }) as AgentLaunchResolution, applyAgentLaunchEnv: ({ env }) => env }) }, { personalToolApproval: fixturePersonalApproval, mcpJsonInjection: { command: '/usr/bin/jini-mcp', daemonUrl: 'http://127.0.0.1:4242' } });
+          }) as AgentLaunchResolution, applyAgentLaunchEnv: ({ env }) => env }) }, { mcpJsonInjection: { command: '/usr/bin/jini-mcp', daemonUrl: 'http://127.0.0.1:4242' } });
 
       const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
       await executor.run({ runId: run.id, agentId: 'claude', prompt: 'hi', cwd: tmpDir });
@@ -1590,7 +1590,7 @@ describe('createAgentExecutor — real default collaborators', () => {
           launchKind: 'selected',
           childPathPrepend: [],
           diagnostic: null,
-        }) as AgentLaunchResolution, applyAgentLaunchEnv: ({ env }) => env }) }, { personalToolApproval: fixturePersonalApproval, mcpJsonInjection: { command: '/usr/bin/jini-mcp', daemonUrl: 'http://127.0.0.1:4242' } });
+        }) as AgentLaunchResolution, applyAgentLaunchEnv: ({ env }) => env }) }, { mcpJsonInjection: { command: '/usr/bin/jini-mcp', daemonUrl: 'http://127.0.0.1:4242' } });
 
     const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
     await executor.run({ runId: run.id, agentId: 'fake-agent', prompt: 'hi', cwd: '/tmp' });
@@ -1950,7 +1950,7 @@ function createAcpExecutor({ options, lifecycle, def, child, attachAcpSession: f
         launchKind: 'selected',
         childPathPrepend: [],
         diagnostic: null,
-      }) as AgentLaunchResolution, applyAgentLaunchEnv: ({ env }) => env, attachAcpSession: fakeAttachAcpSession, oneShotPersonalTools: true }) }, { ...(def.externalMcpInjection ? { personalToolApproval: fixturePersonalApproval } : {}), ...(options.acpPermissionHandler !== undefined ? { acpPermissionHandler: options.acpPermissionHandler as never } : {}), onCleanupFailure, ...(options.reporter ? { reporter: options.reporter } : {}), ...(options.journal !== undefined ? { journal: options.journal } : {}), ...(options.classifyFailure !== undefined ? { classifyFailure: options.classifyFailure } : {}), ...(options.mcpJsonInjection !== undefined ? { mcpJsonInjection: options.mcpJsonInjection } : {}) });
+      }) as AgentLaunchResolution, applyAgentLaunchEnv: ({ env }) => env, attachAcpSession: fakeAttachAcpSession }) }, { ...(options.acpPermissionHandler !== undefined ? { acpPermissionHandler: options.acpPermissionHandler as never } : {}), onCleanupFailure, ...(options.reporter ? { reporter: options.reporter } : {}), ...(options.journal !== undefined ? { journal: options.journal } : {}), ...(options.classifyFailure !== undefined ? { classifyFailure: options.classifyFailure } : {}), ...(options.mcpJsonInjection !== undefined ? { mcpJsonInjection: options.mcpJsonInjection } : {}) });
 }
 
 /** Builds an `AgentExecutor` wired to an `acp-json-rpc` def and a fully fake `attachAcpSession` — no real ACP handshake, matching `createHarness`'s JSON-stream-path precedent above. */
@@ -4325,7 +4325,7 @@ describe('AgentExecutor — gap 5 session resume (RunEndPayload.sessionRef)', ()
     const mcpJsonInjection: McpJsonInjectionOptions = { command: 'fixture-bridge', daemonUrl: 'http://fixture',
       mkdtemp: async () => '/fixture/scratch', readFile: async () => '', writeFile: async () => {},
       linkSessionStore: async () => {}, removeDir: async () => {} };
-    const def = createFakeDef({ id: 'codex', externalMcpInjection: 'codex-toml', mcpIsolation: 'no-client' });
+    const def = createFakeDef({ id: 'codex', externalMcpInjection: 'codex-toml' });
     const { lifecycle, executor, child, spawnCalls } = createHarness({ def, mcpJsonInjection });
     const first = await lifecycle.start({ contextRef: 'scratch' });
     await executor.run({ runId: first.run.id, agentId: 'codex', prompt: 'hello', cwd: '/work' });
@@ -7190,7 +7190,6 @@ interface OverlayProbeState {
 function overlayProbeRuntime(def: RuntimeAgentDef, options: OverlayProbeOptions, state: OverlayProbeState): ReturnType<typeof agentRuntimeFixture> {
   const runtimeState = createAgentRuntimeState({});
   return agentRuntimeFixture({
-    oneShotPersonalTools: true,
     capabilities: () => state.capabilities,
     ensureAgentCapabilities: async required => {
       if (!options.probeFailure) { state.capabilities = options.capabilities; return; }
@@ -7253,7 +7252,6 @@ async function probeOverlayDelivery(def: RuntimeAgentDef, options: OverlayProbeO
   }, {
     // This probe characterizes one-shot transport bytes and the overlay warning in isolation.
     liveChats: { allow: false },
-    personalToolApproval: fixturePersonalApproval,
     cliIsolation: options.cliIsolation ?? 'inherit-user',
     promptAugmenter: createOverlayAugmenter(options.overlay === undefined ? OVERLAY_TEXT : options.overlay),
     ...(options.readAgentBehavior ? { readAgentBehavior: options.readAgentBehavior } : {}),
@@ -7614,7 +7612,6 @@ describe('AgentExecutor — a run whose jini MCP bridge did not connect fails lo
       streamFormat: 'claude-stream-json',
       promptInputFormat: 'stream-json',
       externalMcpInjection: 'claude-mcp-json',
-      mcpIsolation: 'no-client',
     });
   const injection: McpJsonInjectionOptions = {
     probeOnFailure: false,

@@ -1,5 +1,4 @@
 import { createAgentRuntimeBindings, createNativeAgentRuntime, type AgentRuntimeState } from '@jini-ai/agent-runtime';
-import type { PersonalToolApprovalPort } from '@jini-ai/core';
 import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 import type { AgentRuntimePort, AgentRuntimeStrategies } from '../../ports/agent-runtime.js';
 import { prepareRunHomeIfNeeded } from '../run-home.js';
@@ -8,11 +7,6 @@ import { nodeAtomicWriter, nodeFileLock, nodeProcessControl } from './node-os-po
 import { createSpawnPort, nodeCommandShell, nodeSpawnPort, type SpawnFunction } from '@jini-ai/node-adapters/process';
 import type { AgentExecutorRuntimePorts } from '../../ports/runtime.js';
 import { fakeRuntimePorts, type EffectLog } from '../../ports/__tests__/fakes/runtime.js';
-
-/** A test host can decline a personal tool call without performing any external action. */
-export const fixturePersonalApproval: PersonalToolApprovalPort = {
-  approve: async () => ({ approved: false, reason: 'The test host declined this action.' }),
-};
 
 /**
  * What an executor test scripts: Node's own positional `spawn` shape (a spy keeps asserting
@@ -81,8 +75,6 @@ export interface AgentRuntimeScript {
   readonly codexDisablePlugins?: boolean | undefined;
   readonly piGracefulShutdownMs?: number | undefined;
   readonly planRun?: AgentRuntimePort['launch']['planRun'];
-  /** Model a child fixture that only speaks the one-shot protocol. */
-  readonly oneShotPersonalTools?: true;
 }
 
 /** A full {@link AgentRuntimePort} for an executor test: the real binding, with the scripted members replaced. */
@@ -117,12 +109,6 @@ export function agentRuntimeFixture(script: AgentRuntimeScript = {}, optional: {
       ...(script.prepareAgentLogFile ? { prepareLogFile: script.prepareAgentLogFile } : {}),
       ...(script.planRun ? { planRun: script.planRun } : {}),
     },
-    ...(script.oneShotPersonalTools ? { strategies: { for: (required: { def: RuntimeAgentDef }) => {
-      const { personalApproval: _personal, liveChatWire, ...slots } = real.strategies.for(required);
-      if (!liveChatWire) return slots;
-      const { personalToolApproval: _livePersonal, ...wire } = liveChatWire;
-      return { ...slots, liveChatWire: wire };
-    } } } : {}),
     filesystem: { ...real.filesystem, ...(script.assertClaudeFilesystemSupport ? { assertSupport: script.assertClaudeFilesystemSupport } : {}) },
     models: { ...real.models, ...(script.resolveModelForLaunch ? { resolveForLaunch: script.resolveModelForLaunch } : {}) },
     sessions: {

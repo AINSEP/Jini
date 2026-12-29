@@ -31,8 +31,7 @@ it('gives each kernel a separate state, shares it with its executor, and clears 
             return { ...strategies, liveChatWire };
           } },
           // The runtime's own `bind` closes the definition over this kernel's state: that is how `hostFlag` reaches `buildArgs`.
-          // The fixture captures argv without starting a real CLI or loading MCP configuration.
-          defs: { ...bound.defs, get: () => bound.defs.bind({ def: { ...def, mcpIsolation: 'no-client', buildArgs: (_required, { options } = {}) =>
+          defs: { ...bound.defs, get: () => bound.defs.bind({ def: { ...def, buildArgs: (_required, { options } = {}) =>
             options?.capabilities?.hostFlag ? ['--host-flag'] : [] } }), ensureCapabilities: async () => {} },
           launch: { ...bound.launch, resolve: () => ({ selectedPath: '/fake/cli', pathResolvedPath: '/fake/cli', configuredOverridePath: null,
             launchPath: '/fake/cli', launchKind: 'selected', childPathPrepend: [], diagnostic: null }), applyEnv: ({ env }) => env },
@@ -56,13 +55,8 @@ it('gives each kernel a separate state, shares it with its executor, and clears 
     b.agentRuntime.state.capabilities.set('codex', { hostFlag: false });
     const aRun = await a.lifecycle.start({ contextRef: 'kernel-a' });
     const bRun = await b.lifecycle.start({ contextRef: 'kernel-b' });
-    const fixtureRun = { agentId: 'codex', prompt: 'question', cwd: '/work' };
-    const runA = a.agentExecutor.run({ ...fixtureRun, runId: aRun.run.id });
-    await expect(runA).rejects.toThrow('fixture spawn stop');
-    await expect(runA).rejects.toMatchObject({ code: 'AGENT_SPAWN_FAILED' });
-    const runB = b.agentExecutor.run({ ...fixtureRun, runId: bRun.run.id });
-    await expect(runB).rejects.toThrow('fixture spawn stop');
-    await expect(runB).rejects.toMatchObject({ code: 'AGENT_SPAWN_FAILED' });
+    await expect(a.agentExecutor.run({ runId: aRun.run.id, agentId: 'codex', prompt: 'question', cwd: '/work' })).rejects.toMatchObject({ code: 'AGENT_SPAWN_FAILED' });
+    await expect(b.agentExecutor.run({ runId: bRun.run.id, agentId: 'codex', prompt: 'question', cwd: '/work' })).rejects.toMatchObject({ code: 'AGENT_SPAWN_FAILED' });
     // Codex runs also carry the runtime's built-in abilities as developer instructions.
     const abilities = ['-c', 'developer_instructions="Built-in abilities of this runtime: imageGeneration, webSearch, fileWrite, shell. Prefer these before paid provider tools when they fit and the current permissions allow them."'];
     expect(aFixture.captured).toEqual([['--host-flag', ...abilities]]);

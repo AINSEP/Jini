@@ -141,7 +141,7 @@ describe("AgentExecutor — ACP subprocess integration: 'acp-merge' MCP bridge d
 
   it('delivers the jini bridge server to a real ACP child, in the default array env format', async () => {
     const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
-    const def = fixtureDef({ mcpIsolation: 'no-client', externalMcpInjection: 'acp-merge' });
+    const def = fixtureDef({ externalMcpInjection: 'acp-merge' });
     const executor = createExecutorFor(def, lifecycle);
     const { run } = await lifecycle.start({ contextRef: 'acp-fixture-mcp' });
 
@@ -169,7 +169,7 @@ describe("AgentExecutor — ACP subprocess integration: 'acp-merge' MCP bridge d
   // executor emits env as a plain object precisely so `buildAcpSessionNewParams` can do this.
   it("honors a def's acpMcpEnvFormat: 'map' when shaping the delivered server env", async () => {
     const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
-    const def = fixtureDef({ mcpIsolation: 'no-client', externalMcpInjection: 'acp-merge', acpMcpEnvFormat: 'map' });
+    const def = fixtureDef({ externalMcpInjection: 'acp-merge', acpMcpEnvFormat: 'map' });
     const executor = createExecutorFor(def, lifecycle);
     const { run } = await lifecycle.start({ contextRef: 'acp-fixture-mcp-map' });
 
@@ -197,7 +197,7 @@ describe("AgentExecutor — ACP subprocess integration: 'acp-merge' MCP bridge d
   // the MCP child's environment. It must never appear in the ACP child's own process arguments.
   it('never puts the bridge credential in the spawned ACP child\'s process arguments', async () => {
     const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
-    const def = fixtureDef({ mcpIsolation: 'no-client', externalMcpInjection: 'acp-merge' });
+    const def = fixtureDef({ externalMcpInjection: 'acp-merge' });
     const spawnArgs: string[][] = [];
     const executor = createAgentExecutor({ lifecycle, hostEnv: process.env, runtime: nodeRuntime({ onSpawn: ({ args }) => { spawnArgs.push([...args]); } }), agentRuntime: agentRuntimeFixture({ getAgentDef: ({ id: agentId }) => (agentId === 'acp-fixture' ? def : null), resolveAgentLaunch: fixtureLaunch, applyAgentLaunchEnv: ({ env }) => env }, { env: process.env }) }, { acpPermissionHandler: async () => ({ outcome: 'selected' as const, optionId: 'allow' }), mcpJsonInjection: {
         command: '/usr/bin/jini-mcp',
