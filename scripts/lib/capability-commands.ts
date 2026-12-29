@@ -14,6 +14,9 @@ export interface ToolDeclaration {
   description: string;
   purpose: string;
   inputSchema: unknown;
+  readOnly?: boolean;
+  requiresConfirmation?: boolean;
+  effect?: string;
   /** Repo-relative file that declares it. */
   file: string;
 }
@@ -129,7 +132,7 @@ function loopObjects(node: ts.ObjectLiteralExpression): ts.ForOfStatement | unde
   return undefined;
 }
 
-interface Read { id: string; description: string; purpose: string; inputSchema: unknown }
+type Read = Omit<ToolDeclaration, "file">;
 
 function readSite(node: ts.ObjectLiteralExpression, reader: StaticReader, env: Bindings): Read | undefined {
   const value = reader.value(node, env) as Record<string, unknown> | typeof UNKNOWN;
@@ -139,7 +142,13 @@ function readSite(node: ts.ObjectLiteralExpression, reader: StaticReader, env: B
   const description = text(value.description);
   const purpose = text(value.purpose);
   if (typeof id !== 'string' || !TOOL_ID.test(id) || !(description || purpose).replaceAll(GAP, '').trim()) return undefined;
-  return { id, description, purpose, inputSchema: value.inputSchema ?? value.input };
+  return { id, description, purpose, inputSchema: value.inputSchema ?? value.input ?? (value.properties ? {
+    type: 'object', properties: value.properties, required: value.required,
+  } : undefined),
+    ...(typeof value.readOnly === 'boolean' ? { readOnly: value.readOnly } : {}),
+    ...(typeof value.requiresConfirmation === 'boolean' ? { requiresConfirmation: value.requiresConfirmation } : {}),
+    ...(typeof value.sideEffects === 'string' ? { effect: value.sideEffects } : {}),
+  };
 }
 
 function siteReads(node: ts.ObjectLiteralExpression, context: Context): Read[] {
@@ -175,6 +184,36 @@ function loopReads(node: ts.ObjectLiteralExpression, loop: ts.ForOfStatement, co
       }
     });
   });
+}
+
+/** Stdio plugin tools can be declared next to their launch manifest, outside a package's src folder. */
+export function pluginServerCommands(repoRoot: string): CommandScan {
+  const root = join(repoRoot, 'packages/agent-plugins');
+  const reader = new StaticReader(workspaceResolver(publicPackages({ repoRoot })));
+  const scan: CommandScan = { tools: [], declarations: 0, unread: [] };
+  for (const path of listSourceFiles({ dir: root }, { includeJavaScript: true }).sort()) {
+    const file = relative(repoRoot, path);
+    if (!/^packages\/agent-plugins\/(?!src\/)[^/]+\/.*\.mjs$/.test(file) || TEST_SOURCE.test(file)) continue;
+    const source = readFileSync(path, 'utf8');
+    if (!source.includes('description') || !/inputSchema|properties/.test(source)) continue;
+    const tree = reader.file(path);
+    const visit = (node: ts.Node): void => {
+      if (ts.isObjectLiteralExpression(node) && isPluginServerTool(node)) {
+        scan.declarations++;
+        const tool = readSite(node, reader, new Map());
+        if (tool) scan.tools.push({ ...tool, file });
+        else scan.unread.push({ file, line: tree.getLineAndCharacterOfPosition(node.getStart()).line + 1 });
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(tree);
+  }
+  return scan;
+}
+
+function isPluginServerTool(node: ts.ObjectLiteralExpression): boolean {
+  const names = propertyNames(node);
+  return names.has('name') && names.has('description') && (names.has('inputSchema') || names.has('properties'));
 }
 
 export function sourceCommands(repoRoot: string): CommandScan {
@@ -232,12 +271,13 @@ export function manifestCommands(repoRoot: string): CommandScan {
     const path = join(root, plugin, 'jini-agent-tools.json');
     if (!existsSync(path)) continue;
     const manifest = JSON.parse(readFileSync(path, 'utf8')) as {
-      tools: { name: string; description: string; purpose?: string; inputSchema?: unknown }[];
+      tools: { name: string; description: string; purpose?: string; inputSchema?: unknown; effect?: string; sideEffects?: string }[];
     };
     for (const tool of manifest.tools) {
       scan.declarations += 1;
       scan.tools.push({ id: tool.name, description: tool.description, purpose: tool.purpose ?? '',
-        inputSchema: tool.inputSchema, file: relative(repoRoot, path) });
+        inputSchema: tool.inputSchema, file: relative(repoRoot, path),
+        ...((tool.sideEffects ?? tool.effect) ? { effect: (tool.sideEffects ?? tool.effect)! } : {}) });
     }
   }
   return scan;
