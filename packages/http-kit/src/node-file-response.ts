@@ -131,13 +131,12 @@ function preferredAssetEncodings({ identity, quality }: ReturnType<typeof encodi
   }).sort((a, b) => quality(b) - quality(a));
 }
 
-async function openCompressedAsset(
-  request: IncomingMessage, asset: BuiltAssetOptions | undefined, signal: AbortSignal, { html }: { html: boolean },
-) {
+async function openCompressedAsset(request: IncomingMessage, asset: BuiltAssetOptions | undefined, signal: AbortSignal) {
   if (!asset?.openCompressed) return undefined;
   const preferences = encodingPreferences(request.headers['accept-encoding'] ?? '');
-  // Range offsets refer to the original file. HTML entry points always use that file too.
-  if (!html && request.headers.range === undefined) {
+  // Range offsets refer to the original file. HTML is negotiated like any other file: supplying
+  // openCompressed is the host's opt-in. Only the cache policy treats HTML differently.
+  if (request.headers.range === undefined) {
     for (const encoding of preferredAssetEncodings(preferences)) {
       signal.throwIfAborted();
       const file = await asset.openCompressed(encoding);
@@ -198,7 +197,7 @@ async function respond(input: FileResponseInput, options: FileResponseOptions, s
   validateDisposition(disposition);
   const asset = builtAssetOptions(options);
   const html = isHtmlFile(contentType, options.builtFile?.name);
-  const compressed = await openCompressedAsset(request, asset, signal, { html });
+  const compressed = await openCompressedAsset(request, asset, signal);
   if (compressed === null) {
     signal.throwIfAborted();
     response.writeHead(406, { ...assetHeaders(input, asset, html), 'cache-control': 'no-store', 'content-length': 0 }).end();
