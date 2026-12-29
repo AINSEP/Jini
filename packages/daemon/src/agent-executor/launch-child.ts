@@ -180,13 +180,7 @@ export async function handoffLaunch({ scope, staged }: { scope: ExecutorScope; s
     await stopUndispatchedTurn({ scope, turn: warm?.turn });
     return failWarmLaunch({ scope, staged, error });
   }
-  const standalone = warm ? undefined : await prepareNativeDeleteProcess({ scope, staged });
-  const spawnStandalone = (command: CommandInvocation) => {
-    const result = spawn(command, standalone?.env);
-    standalone?.watch(result);
-    return result;
-  };
-  return dispatchChild({ scope, staged, warm, spawn: spawnStandalone, scratchSession });
+  return dispatchWithNativeDeleteProcess({ scope, staged, warm, spawn, scratchSession });
 }
 
 async function stopUndispatchedTurn({ scope, turn }: { scope: ExecutorScope; turn: LiveTurn | undefined }) {
@@ -279,6 +273,18 @@ function dispatchStagedPrompt({ scope, staged, child, turn, stdinHandle }: {
   return dispatchPrompt({ live: turn?.rpc, scope, streamFormat: turn?.rpc?.format ?? streamFormat, input,
     def: withLivePromptInput(def, turn), child, modelCatalog, cleanupStagedFiles, releaseStagedResources,
     mcpBridge, overlayDelivery, imageDelivery, stdinHandle, liveTurn: turn, personalServers: staged.personalServers });
+}
+
+/** A standalone hook stages before spawning, while dispatch still owns the synchronous spawn boundary. */
+async function dispatchWithNativeDeleteProcess({ spawn, ...launch }: Omit<Parameters<typeof dispatchChild>[0], 'spawn'> & {
+  spawn: (command: CommandInvocation, env?: NodeJS.ProcessEnv) => SpawnAgentChildProcessResult;
+}) {
+  const standalone = launch.warm ? undefined : await prepareNativeDeleteProcess(launch);
+  return dispatchChild({ ...launch, spawn: command => {
+    const result = spawn(command, standalone?.env);
+    standalone?.watch(result);
+    return result;
+  } });
 }
 
 async function dispatchChild({ scope, staged, warm, spawn, scratchSession }: {
