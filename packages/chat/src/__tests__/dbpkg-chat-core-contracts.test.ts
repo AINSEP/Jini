@@ -8,7 +8,7 @@ import {
 it('retains the default failed status when a completed run has no tool result', () => {
   const use = { kind: 'tool_use' as const, id: 't', name: 'search', input: { query: 'wind' } };
   expect(deriveToolStatus({ result: undefined, runStreaming: false })).toBe('error');
-  expect(deriveToolStatus({ result: undefined, runStreaming: false }, { runSucceeded: true })).toBe('error');
+  expect(deriveToolStatus({ result: undefined, runStreaming: false }, { runSucceeded: true })).toBe('unknown');
   expect(toRenderProps({ use, result: undefined, runStreaming: true })).toEqual({
     status: 'executing', name: 'search', args: { query: 'wind' }, result: undefined, isError: false, media: undefined,
   });

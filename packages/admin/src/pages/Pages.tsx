@@ -317,7 +317,7 @@ function pagesRowStateColumns<Row extends PageListRow, Theme extends PagesThemeT
   { props, t, locale, pages, rowMenuHandleById, togglePagePublish, setPendingDelete }: PagesColumnsInput<Row, Theme>,
   _options = {}
 ): DataTableColumn<Row>[] {
-  const rowNames = distinctRowNames({ rows: pages, id: page => page.id, name: page => page.title });
+  const rowNames = distinctRowNames({ rows: pages, id: page => page.id, name: page => page.title.trim() || t("Untitled") });
   const { ServerLabel, sorting, paths } = props;
   const { pageAdminPath } = paths;
   return [

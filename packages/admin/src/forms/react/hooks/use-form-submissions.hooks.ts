@@ -1,5 +1,6 @@
 import { describeLoadError } from '../../../core/load-error.js';
 import type { AdminFormsPort } from "../../../core/ports/forms.js";
+import type { FormsEventsPort } from "../../ports.js";
 import { submissionView } from "../../models.js";
 import { useFormsPorts } from "./FormsPorts.hooks.js";
 import { useFormsController } from "./FormsPorts.hooks.js";
@@ -80,8 +81,8 @@ export interface FormSubmissionsController {
   loadingMore: boolean;
 }
 
-export function useFormSubmissions(props: { formId: string; port: AdminFormsPort }, _optional = {}): FormSubmissionsController {
-  const { port } = props;
+export function useFormSubmissions(props: { formId: string; port: AdminFormsPort; events?: FormsEventsPort | undefined }, _optional = {}): FormSubmissionsController {
+  const { port, events } = props;
   const invalidate = useInvalidate();
   const firstPage = useFetchQuery({
     key: KEYS.submissionsList(props.formId),
@@ -175,6 +176,8 @@ export function useFormSubmissions(props: { formId: string; port: AdminFormsPort
     invalidate({ key: KEYS.submissionsList(props.formId) });
   }, [resetMorePages, invalidate, props.formId]);
   useContentRefreshSubscription({ resource: FORMS_LIST_RESOURCE, onRefresh: refresh });
+  // A host that binds its own events port is heard as well.
+  useEffect(() => events?.subscribe({ onRefresh: refresh }), [events, refresh]);
 
   const submissions = firstPage.data ? [...firstPage.data.data, ...morePages] : null;
   const error = moreError ?? (firstPage.error ? describeLoadError({ e: firstPage.error, fallback: "failed to load submissions" }) : null);
@@ -193,6 +196,6 @@ export function useFormSubmissions(props: { formId: string; port: AdminFormsPort
 type FormSubmissionsStateValue<K extends keyof FormSubmissionsState> = FormSubmissionsState[K] | ((current: FormSubmissionsState[K]) => FormSubmissionsState[K]);
 
 export function useWiredFormSubmissions(props: { formId: string }, _optional = {}): FormSubmissionsController {
-  const { formsApi } = useFormsPorts();
-  return useFormSubmissions({ ...props, port: formsApi });
+  const { formsApi, formsEvents } = useFormsPorts();
+  return useFormSubmissions({ ...props, port: formsApi, events: formsEvents });
 }

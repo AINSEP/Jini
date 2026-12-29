@@ -20,6 +20,10 @@ describe("distinctRowNames", () => {
     expect(names(["Home", "Home (1)", "Home"])).toEqual(["Home (2)", "Home (1)", "Home (3)"]);
   });
 
+  it("counts titles that differ only in case or spacing as the same", () => {
+    expect(names(["Home page", "home  page ", "HOME PAGE (1)"])).toEqual(["Home page (2)", "home  page  (3)", "HOME PAGE (1)"]);
+  });
+
   it("numbers rows with an empty title", () => {
     expect(names(["", ""])).toEqual([" (1)", " (2)"]);
   });

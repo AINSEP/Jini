@@ -450,3 +450,14 @@ it("shows a refused merge plan inside the merge section and stays on the idle st
   expect(plan.mock.calls).toEqual([[{ fromTermId: "weather", intoTermId: "nature" }]]);
   expect(screen.queryByRole("button", { name: "Confirm merge" })).toBeNull();
 });
+
+it("distinguishes actions for equal taxonomy and term names across groups", async () => {
+  const first = taxonomy("topics", "Topics", false, [term("one", "Nature")]);
+  const second = taxonomy("other", "Topics", false, [{ ...term("two", "Nature"), taxonomyId: "other" }]);
+  const { props } = setup([first, second]);
+  render(<Taxonomy {...props} />);
+  expect(await screen.findByRole("button", { name: 'Actions for taxonomy "Topics (1)"' })).toBeVisible();
+  expect(screen.getByRole("button", { name: 'Actions for taxonomy "Topics (2)"' })).toBeVisible();
+  expect(screen.getByRole("button", { name: 'Actions for term "Nature (1)"' })).toBeVisible();
+  expect(screen.getByRole("button", { name: 'Actions for term "Nature (2)"' })).toBeVisible();
+});

@@ -6,7 +6,7 @@ import { asRecord, swatchKeys, type Scheme } from '../manifest.js';
 import type { ExportedTheme, ThemePackageUpload } from '../package.js';
 import { appearanceCopy, type AppearanceCopy, type AppearanceCopyOverrides, type ResolvedAppearanceCopy } from './copy.js';
 import { downloadTheme, readThemeUpload } from '../files.js';
-import { TokenControls } from './token-controls.js';
+import { TokenControls, type TokenEditorReader } from './token-controls.js';
 import { ThemeFileTools } from './theme-file-tools.js';
 import { placeTabs, Tabs, type AppearanceHostTab, type AppearanceTab, type AppearanceTabControl } from './tabs.js';
 
@@ -15,7 +15,7 @@ export { zipTheme } from '../files.js';
 export { defaultAppearanceCopy, type AppearanceCopy, type AppearanceCopyOverrides } from './copy.js';
 export type { AppearanceHostTab, AppearanceTabControl } from './tabs.js';
 
-export type AppearanceClient = {
+export type AppearanceClient = TokenEditorReader & {
   set(patch: AppearancePatch): Promise<void>;
   importTheme(input: { package: ThemePackageUpload }): Promise<void>;
   remove(input: { id: string }): Promise<void>;
@@ -97,8 +97,9 @@ function initialAccent(state: AppearanceState, scheme: Scheme): string {
   return isAccent(fromTheme) ? fromTheme : '';
 }
 
-function Controls({ state, resolvedScheme, fontChoices, busy, copy, set, tokens }: {
+function Controls({ state, resolvedScheme, fontChoices, busy, copy, set, tokens, client }: {
   tokens: readonly ThemeToken[];
+  client: TokenEditorReader;
   state: AppearanceState; resolvedScheme: Scheme; fontChoices: readonly FontChoice[]; busy: boolean; copy: ResolvedAppearanceCopy; set: (patch: AppearancePatch) => void;
 }): ReactElement {
   return <fieldset className="jini-appearance-controls" disabled={busy}>
@@ -112,7 +113,7 @@ function Controls({ state, resolvedScheme, fontChoices, busy, copy, set, tokens 
     </select></label>
     <label>{copy.accentLabel} <input type="color" value={initialAccent(state, resolvedScheme)} onChange={event => set({ accent: event.currentTarget.value })} /></label>
     {state.rememberThemeOverrides !== undefined && <ThemeOverrideControls state={state} copy={copy} set={set} />}
-    {state.tokenOverrides && <TokenControls key={state.theme} state={state} scheme={resolvedScheme} copy={copy} set={set} tokens={tokens} />}
+    {state.tokenOverrides && <TokenControls key={state.theme} state={state} scheme={resolvedScheme} copy={copy} set={set} tokens={tokens} client={client} />}
     <button type="button" disabled={state.accent === null} onClick={() => set({ accent: null })}>{copy.resetAccent}</button>
   </fieldset>;
 }
@@ -202,7 +203,7 @@ export function Appearance({ useActionHook = useAction, ...props }: AppearancePr
   const set = (patch: AppearancePatch) => void action.run(() => client.set(patch), copy.notSaved);
   const panel: PanelProps = { page: props, copy, action, set };
   const builtIn: AppearanceTab[] = [
-    { id: 'ui', label: copy.uiTab, content: <Controls state={state} resolvedScheme={resolvedScheme} fontChoices={fontChoices} busy={action.busy} copy={copy} set={set} tokens={tokens} /> },
+    { id: 'ui', label: copy.uiTab, content: <Controls state={state} resolvedScheme={resolvedScheme} fontChoices={fontChoices} busy={action.busy} copy={copy} set={set} tokens={tokens} client={client} /> },
     { id: 'themes', label: copy.themesTab, content: <ThemesPanel {...panel} /> },
     { id: 'files', label: copy.filesTab, content: <FilesPanel {...panel} onShowContract={() => dialog.current?.showModal()} /> },
   ];

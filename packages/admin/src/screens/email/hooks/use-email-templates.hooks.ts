@@ -1,3 +1,4 @@
+import { useContentRefreshSubscription } from "../../../shell/hooks/use-content-refresh-subscription.hooks.js";
 import { useCallback, useMemo, useRef, useState } from "react";
 
 import type { EmailApi, EmailTemplateSummary } from "../email-api.types.js";

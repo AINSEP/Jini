@@ -50,7 +50,7 @@ function postColumns(input: ColumnsInput, _options = {}): DataTableColumn<AdminP
 }
 
 function postActionsColumn({ t, locale, rowMenuHandleById, togglePostPublish, setPendingDelete, deps, posts }: ColumnsInput, _options = {}): DataTableColumn<AdminPost> {
-  const rowNames = distinctRowNames({ rows: posts, id: post => post.id, name: post => post.title });
+  const rowNames = distinctRowNames({ rows: posts, id: post => post.id, name: post => post.title.trim() || t("Untitled") });
   return {
     key: "actions", header: t("More"),
     cell: (post) => (

@@ -1,3 +1,4 @@
+import { useContentRefreshSubscription } from "../../../shell/hooks/use-content-refresh-subscription.hooks.js";
 import { loadFailureReason } from "../../../react/components/load-failure-reason.js";
 import { useFetchQuery, useFetchMutation, useInvalidate } from "../../../react/kit.js";
 import { useCallback, useState } from "react";
@@ -119,7 +120,7 @@ export function useMenus({ port, t, kit }: MenusDependencies, _optional: Record<
     } catch (e) {
       const { alreadyGone, message } = describeMenuTrashError({ e: e, fallback: "delete failed", translate: t, kit });
       if (alreadyGone) {
-        invalidate({ key: ["menus"] });
+        refresh();
       } else {
         setError(message);
       }

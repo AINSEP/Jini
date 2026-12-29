@@ -3,6 +3,9 @@
  * "Actions for …") must say which row it acts on, so rows that share a title are numbered.
  */
 
+/** Names that differ only in case or spacing are read out the same way, so they count as one. */
+const spokenName = (name: string): string => name.trim().replace(/\s+/g, " ").toLowerCase();
+
 /**
  * Maps each row id to a name no other row in `rows` has: the row's own name when it is unique,
  * otherwise the name with a number in list order, such as `Home (2)`. A number that would repeat
@@ -18,20 +21,21 @@ export function distinctRowNames<Row>(
   _optional: Record<string, never> = {},
 ): ReadonlyMap<string, string> {
   const counts = new Map<string, number>();
-  for (const row of rows) counts.set(name(row), (counts.get(name(row)) ?? 0) + 1);
+  for (const row of rows) counts.set(spokenName(name(row)), (counts.get(spokenName(name(row))) ?? 0) + 1);
   const taken = new Set(counts.keys());
   const lastNumber = new Map<string, number>();
   const names = new Map<string, string>();
   for (const row of rows) {
     const base = name(row);
-    if (counts.get(base) === 1) {
+    const key = spokenName(base);
+    if (counts.get(key) === 1) {
       names.set(id(row), base);
       continue;
     }
-    let number = (lastNumber.get(base) ?? 0) + 1;
-    while (taken.has(`${base} (${number})`)) number += 1;
-    lastNumber.set(base, number);
-    taken.add(`${base} (${number})`);
+    let number = (lastNumber.get(key) ?? 0) + 1;
+    while (taken.has(spokenName(`${base} (${number})`))) number += 1;
+    lastNumber.set(key, number);
+    taken.add(spokenName(`${base} (${number})`));
     names.set(id(row), `${base} (${number})`);
   }
   return names;

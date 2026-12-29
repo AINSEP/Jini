@@ -130,6 +130,24 @@ describe("useWorkspace — onSave", () => {
     expect(port.current).toEqual({ ...WORKSPACE, name: "Renamed Site", slug: "renamed-site" });
   });
 
+  it("adopts the canonical name and slug returned by a save", async () => {
+    const { port, view } = await loaded();
+    const update = port.updateWorkspace;
+    port.updateWorkspace = ({ patch }) => update({
+      patch: { name: patch.name!.trim(), slug: patch.slug!.toLowerCase() },
+    });
+    act(() => {
+      view.result.current.setName("Updated Site ");
+      view.result.current.setSlug("UPDATED-SITE");
+    });
+
+    await act(async () => view.result.current.onSave(fakeSubmitEvent()));
+
+    expect(view.result.current.name).toBe("Updated Site");
+    expect(view.result.current.slug).toBe("updated-site");
+    expect(view.result.current.workspace).toMatchObject({ name: "Updated Site", slug: "updated-site" });
+  });
+
   it("sets saving=true for the duration of the port call, false once it settles", async () => {
     const { port, view } = await loaded();
     let resolveUpdate!: (v: { workspace: AdminWorkspace }) => void;
