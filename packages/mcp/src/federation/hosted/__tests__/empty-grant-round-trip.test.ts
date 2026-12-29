@@ -56,8 +56,10 @@ test.each([["[ ]", "[]"], ["[ ]", null]])("an existing %j row still reads as non
   }
 });
 
-test.each([[null, null], ["[]", "[]"], [null, "[]"]])("a never-configured row (%j, %j) still reads as every tool", (allowed, write) => {
-  expect(readExternalMcpToolGrants({ allowedToolNames: allowed, writeAllowedToolNames: write })).toEqual(every);
+test.each([[null, null], ["[]", "[]"], [null, "[]"]])("a legacy empty row (%j, %j) grants no tools", (allowed, write) => {
+  for (const strict of [false, true]) {
+    expect(readExternalMcpToolGrants({ allowedToolNames: allowed, writeAllowedToolNames: write }, { strict })).toEqual(none);
+  }
 });
 
 test.each(["[ ]", '[""]'])("saving a %j row again without naming grants keeps it as none", async allowed => {
