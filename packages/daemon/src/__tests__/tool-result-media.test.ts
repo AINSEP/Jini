@@ -133,3 +133,19 @@ describe('projectToolResultEvent credential masking', () => {
     expect(secret.content).toContain('"name":"ok"');
   });
 });
+
+it('records masked payment cards and readable contact and record fields', async () => {
+  const output = {
+    formatted: '4111 1111 1111 1111',
+    dashed: '4111-1111-1111-1111',
+    plain: '4111111111111111',
+    cardNumber: 4111111111111111,
+    email: 'person@example.com',
+    phone: '+1 (415) 555-1234',
+    uuid: 'a1111111-4111-4111-8111-411111111111',
+    numericId: 4111111111111111,
+  };
+  const result = await projectToolResultEvent({ result: { executionId: 'e', status: 'completed', output } });
+  const mask = '[REDACTED:credit_card]';
+  expect(result.content).toBe(JSON.stringify({ ...output, formatted: mask, dashed: mask, plain: mask, cardNumber: mask }));
+});

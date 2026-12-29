@@ -39,6 +39,8 @@ describe('platform OS helper import isolation', () => {
     // 3aa80e610d moved the bracket walk out of the label rules into its own rule file: it loads only the
     // redaction patterns and a type.
     core('redaction-containers'),
+    // The redactor's payment-card rule file: it loads only other redaction rule files.
+    core('redaction-cards'),
     // 5f12a2970 added the process runtime contract (pure process-tree helpers, no imports).
     core('contracts/runtime/process'),
     // 8f3093376 added the named error idioms (no imports), used by child-stop.
@@ -58,6 +60,9 @@ describe('platform OS helper import isolation', () => {
     platform('process/tree'), // added by ba9bfd6204; spawns, as part of the spawn owner.
     platform('shell-bytes'), // added by 27aa30ce7c; spawns, re-exported by the shell spawn owner.
     platform('process/native-program'), // native program provider; spawns through process/bounded.
+    // Restart policy for a caller-owned helper, re-exported by the process entry. It loads only core leaves
+    // already listed above: the host's ports start, time and schedule the child.
+    platform('process/helper-supervisor'),
   ];
   const owners: Record<string, string[]> = {
     command: commandFiles,
