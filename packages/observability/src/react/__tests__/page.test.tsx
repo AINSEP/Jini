@@ -63,6 +63,15 @@ describe('ObservabilityPage', () => {
     expect(tab('Errors')!.getAttribute('aria-selected')).toBe('true');
   });
 
+  it('moves through the second row with the arrow keys, each row keeping its own selected tab', () => {
+    render(<ObservabilityPage data={{ readErrorGroups: answer([]) }} defaultTab="errors/browser" />);
+    fireEvent.keyDown(tab('Browser')!, { key: 'ArrowRight' });
+    expect(tab('Server')!.getAttribute('aria-selected')).toBe('true');
+    expect(tab('Browser')!.getAttribute('aria-selected')).toBe('false');
+    expect(tab('Errors')!.getAttribute('aria-selected')).toBe('true');
+    expect(document.activeElement).toBe(tab('Server'));
+  });
+
   it('orders by the column pressed, then the other way round', async () => {
     const { container } = render(<ObservabilityPage data={{ readAiTotals: answer([totals('few', 30), totals('many', 500)]) }} />);
     const heading = await screen.findByRole('button', { name: 'Runs' });

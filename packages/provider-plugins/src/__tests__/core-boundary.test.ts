@@ -141,6 +141,7 @@ async function paymentBoundaryOffenders(
   return offenders;
 }
 
+// Parses every other package's sources: 28 s alone, 83 s with coverage on.
 it('no core package imports or declares a vendor SDK', async () => {
   const packages = (await readdir(packagesRoot, { withFileTypes: true })).filter(entry => entry.isDirectory() && entry.name !== 'provider-plugins');
   expect(packages.length).toBeGreaterThan(20);
@@ -150,7 +151,7 @@ it('no core package imports or declares a vendor SDK', async () => {
     offenders.push(...await manifestOffenders({ name, root }), ...await sourceOffenders({ root }));
   }
   expect(offenders).toEqual([]);
-}, 60_000);
+}, 240_000);
 
 it.each(['@opentelemetry/api', '@sentry/node', 'posthog-node', 'posthog-js', 'langfuse', 'stripe', 'recharts', 'echarts', 'echarts/core'])('the scan recognizes %s', (specifier) => {
   expect(VENDOR.test(specifier)).toBe(true);
@@ -225,6 +226,7 @@ it.each<{ name: string; files: Record<string, string>; expected: string[] }>([
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
+// Parses every production source in the workspace: 12 s alone, 36 s with coverage on.
 it('production sources keep Stripe endpoints in its plugin and never import sibling plugins', async () => {
   expect(await paymentBoundaryOffenders({ roots: [packagesRoot], pluginSourceRoot: path.join(packagesRoot, 'provider-plugins/src') })).toEqual([]);
-}, 60_000);
+}, 120_000);

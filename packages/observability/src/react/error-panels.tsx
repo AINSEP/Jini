@@ -5,6 +5,7 @@ import type { ErrorGroupRow, ErrorOccurrenceRow, ObservabilityRows } from '@jini
 import { place, titleOf } from './columns.js';
 import { DetailView, Drill } from './drill.js';
 import { LogsToggle } from './error-logs.js';
+import { OneLineNames } from './kit.js';
 import { formatTime, type ColumnSpec } from './model.js';
 import { ReportActions } from './report-actions.js';
 import { errorReportOf } from './report.js';
@@ -22,8 +23,12 @@ export function ErrorList({ context, state, specs, text }: {
 }) {
   return (
     <Drill<ErrorGroupRow>
-      list={open => <RowList state={state} context={context} specs={specs} rowKey={row => row.groupId} text={text}
-        {...(context.data.readErrorOccurrences === undefined ? {} : { onOpenRow: open })} />}
+      list={open => (
+        <OneLineNames.Provider value>
+          <RowList state={state} context={context} specs={specs} rowKey={row => row.groupId} text={text}
+            {...(context.data.readErrorOccurrences === undefined ? {} : { onOpenRow: open })} />
+        </OneLineNames.Provider>
+      )}
       detail={(group, close) => <Occurrences key={group.groupId} context={context} group={group} close={close} />}
     />
   );
