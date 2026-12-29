@@ -65,7 +65,9 @@ export async function applyOperation(operation: LiveFixtureOperation, approved: 
     }
     await unlink(path);
     return { error: false, text: 'Fixture file deleted.' };
-  } catch {
+  } catch (error) {
+    // Filesystem errors can include paths that should stay off the fixture wire.
+    if (!(error instanceof Error) || !('errno' in error)) throw error;
     return { error: true, text: 'Fixture could not delete the file.' };
   }
 }

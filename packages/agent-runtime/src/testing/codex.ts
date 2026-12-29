@@ -81,6 +81,10 @@ class CodexFixture {
     const method = frame.method;
     if (method === undefined) return this.completeTool(frame);
     if (typeof method !== 'string' || method === 'initialized') return;
+    this.receiveMethod(frame, method);
+  }
+
+  private receiveMethod(frame: Frame, method: string) {
     const result = Object.hasOwn(probeResponses, method) ? probeResponses[method] : undefined;
     if (result) { send({ id: frame.id, result }); return; }
     switch (method) {
