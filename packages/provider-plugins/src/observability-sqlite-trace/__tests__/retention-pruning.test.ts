@@ -80,8 +80,8 @@ test('size pressure drops routine jobs before older crash incidents or failed jo
   await db.run({ sql: `INSERT INTO job_runs (app, scenario, "commit", job_id, attempt, name, state, at) VALUES
     ('test', 'pruning', 'one', 'old-failure', 1, 'build', 'failed', 55),
     ('test', 'pruning', 'one', 'recent-success', 1, 'build', 'succeeded', 80)` });
-  await db.run({ sql: `INSERT INTO errors (app, scenario, "commit", error_id, operation, occurred_at)
-    VALUES ('test', 'pruning', 'one', 'crash', 'process.crash', 60)` });
+  await db.run({ sql: `INSERT INTO errors (app, scenario, "commit", error_id, operation, message, occurred_at)
+    VALUES ('test', 'pruning', 'one', 'crash', 'process.crash', 'Crashed', 60)` });
   let measured = 0;
   expect(await pruneCompletedTraces({ ...retention(), usedBytes: async () => measured++ === 0 ? 2_000_000 : 0 }))
     .toEqual({ removed: 1, overBudget: false });
