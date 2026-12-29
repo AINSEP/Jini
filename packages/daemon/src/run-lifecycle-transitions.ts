@@ -216,6 +216,7 @@ export function createRunResumeMethod({ requireRun, untrackTerminalRun, slowRunT
     // still eligible for. Suspensions left open when the run ended can never be resumed (resume is a
     // no-op on a terminal run), so they are dropped here or they would keep the notice dark forever.
     record.slowRunSuspensions = 0;
+    record.rearmWatchdog?.();
     armSlowRunWatchdogIfConfigured({ record: record, timeoutMs: slowRunThresholdMs, onTimeout: () => {
       void handleSlowRunNotice(runId);
     } });

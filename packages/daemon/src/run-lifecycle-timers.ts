@@ -24,11 +24,15 @@ export function computeRetentionDelayMs({ terminalAt, retentionMs, now }: { read
  * plain `{watchdog}` shape (not `Pick<RunRecord, 'watchdog'>`) purely so this function can be
  * exported without naming the private `RunRecord` type in a public signature.
  */
-export function armWatchdogIfConfigured({ record, timeoutMs, onTimeout }: { readonly record: { watchdog: InactivityWatchdog | undefined }; readonly timeoutMs: number | undefined; readonly onTimeout: (expiry?: RunWatchdogExpiry) => void },
+export function armWatchdogIfConfigured({ record, timeoutMs, onTimeout }: { readonly record: { watchdog: InactivityWatchdog | undefined; rearmWatchdog?: () => void }; readonly timeoutMs: number | undefined; readonly onTimeout: (expiry?: RunWatchdogExpiry) => void },
   options: RunWatchdogOptions = {}
 ): void {
   if (timeoutMs === undefined && options.startupTimeoutMs === undefined && !options.idleWarning) return;
-  record.watchdog = createRunWatchdog({ timeoutMs, onTimeout }, options);
+  // Reuse the configuration on resume, with fresh startup, usage and pause state.
+  record.rearmWatchdog = () => {
+    record.watchdog = createRunWatchdog({ timeoutMs, onTimeout }, options);
+  };
+  record.rearmWatchdog();
 }
 
 /**

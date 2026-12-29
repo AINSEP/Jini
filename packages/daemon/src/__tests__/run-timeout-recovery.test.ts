@@ -39,3 +39,16 @@ it('stops later drivers even if an earlier cancel listener fails', async () => {
   expect(listener).toHaveBeenCalledExactlyOnceWith({ runId, reason: 'inactivity-watchdog' });
   expect(await lifecycle.get({ runId })).toMatchObject({ state: 'failed' });
 });
+
+it('starts a fresh configured watchdog on same-process resume', async () => {
+  const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
+  const { run: { id: runId } } = await lifecycle.start({ contextRef: 'resume' }, {
+    inactivityTimeoutMs: 100, watchdog: { startupTimeoutMs: 200 },
+  });
+  await lifecycle.finish({ runId, status: 'failed', code: 1, signal: null, resumable: true });
+  expect(await lifecycle.resume({ runId })).toMatchObject({ resumed: true });
+  await vi.advanceTimersByTimeAsync(199);
+  expect(await lifecycle.get({ runId })).toMatchObject({ state: 'running' });
+  await vi.advanceTimersByTimeAsync(1);
+  expect(await lifecycle.get({ runId })).toMatchObject({ state: 'failed' });
+});
