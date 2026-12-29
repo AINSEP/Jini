@@ -3,6 +3,7 @@ import { access, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
+import { createHttpClient, createNodeGuardedHttpPorts } from '@jini-ai/platform/http/guarded';
 import { relayProvider, startRelay } from '../src/adapters/opencode/relay.js';
 import { createAgentHarness, type AgentHarnessEvent } from '../src/index.js';
 import { fakeOpenAI, type ModelRequest } from './fake-openai.js';
@@ -21,12 +22,20 @@ test('host tool errors leave dependency details out of relay replies', async t =
   t.after(relay.close);
   const { hostToolsUrl } = relay.config;
   assert.ok(hostToolsUrl);
-  const response = await fetch(hostToolsUrl, {
-    method: 'POST', headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'lookup' } }),
+  const client = createHttpClient({
+    ...createNodeGuardedHttpPorts({}), userAgent: 'agent-harness-test',
+    policy: {
+      allowedSchemes: ['http'], denyPrivateAddresses: true, devHostAllowlist: [],
+      loopbackOriginAllowlist: [new URL(hostToolsUrl).origin],
+      maxRedirects: 0, connectTimeoutMs: 1_000, maxResponseBytes: 4_096, maxDecompressedBytes: 4_096,
+    },
   });
+  const response = await client.send({ request: {
+    url: hostToolsUrl, method: 'POST', timeoutMs: 1_000, headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'lookup' } }),
+  } });
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), {
+  assert.deepEqual(JSON.parse(response.bodyText), {
     jsonrpc: '2.0', id: 1, result: { isError: true, content: [{ type: 'text', text: 'The host tool could not complete.' }] },
   });
 });
