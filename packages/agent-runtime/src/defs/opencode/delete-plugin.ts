@@ -1,3 +1,4 @@
+import { request, type IncomingMessage } from 'node:http';
 import { resolve } from 'node:path';
 import { classifyDeleteShell, type NativeOperation } from '../../native-delete-policy.js';
 
@@ -28,24 +29,35 @@ function deleteOperation(tool: string, args: Record<string, unknown>, directory:
   if (tool === 'apply_patch') return patchDelete(args.patchText, directory);
 }
 
-async function sendDecisionRequest({ endpoint, credential, path, body }: {
-  endpoint: string; credential: string; path: string; body?: { id: string; operation: NativeOperation };
-}) {
-  const result = await fetch(new URL(path, endpoint), {
-    method: 'POST', redirect: 'error', headers: { authorization: `Bearer ${credential}`, 'content-type': 'application/json' },
-    ...(body ? { body: JSON.stringify(body) } : {}),
-  });
-  if (!result.ok) throw new Error('Delete approval unavailable');
-  if (result.status === 204) return;
-  const answer = await result.json() as { approved?: unknown; reason?: unknown } | null;
+async function readDecision(response: IncomingMessage) {
+  if (response.statusCode === 204) { response.resume(); return; }
+  if (response.statusCode !== 200) { response.resume(); throw new Error('Delete approval unavailable'); }
+  const chunks: Buffer[] = [];
+  for await (const chunk of response) chunks.push(chunk);
+  const answer = JSON.parse(Buffer.concat(chunks).toString('utf8')) as { approved?: unknown; reason?: unknown } | null;
   if (answer?.approved !== true) throw new Error(typeof answer?.reason === 'string' ? answer.reason : 'Delete was not approved');
+}
+
+function sendDecisionRequest({ endpoint, credential, path, body }: {
+  endpoint: URL; credential: string; path: string; body?: { id: string; operation: NativeOperation };
+}) {
+  return new Promise<void>((resolveDecision, rejectDecision) => {
+    // A fresh agent keeps the loopback credential out of OpenCode's configured outbound proxy.
+    const call = request(new URL(path, endpoint), { method: 'POST', agent: false,
+      headers: { authorization: `Bearer ${credential}`, 'content-type': 'application/json' } },
+    response => { void readDecision(response).then(resolveDecision, rejectDecision); });
+    call.once('error', rejectDecision);
+    call.end(body ? JSON.stringify(body) : undefined);
+  });
 }
 
 /** OpenCode awaits this hook before invoking a native tool. Ordinary calls stay inside the CLI. */
 export default async function nativeDeletePlugin({ directory }: { directory: string }) {
-  const endpoint = process.env[OPENCODE_DELETE_ENDPOINT];
+  const endpointValue = process.env[OPENCODE_DELETE_ENDPOINT];
   const credential = process.env[OPENCODE_DELETE_CREDENTIAL];
-  if (!endpoint || !credential) throw new Error('Delete approval unavailable');
+  if (!endpointValue || !credential) throw new Error('Delete approval unavailable');
+  const endpoint = new URL(endpointValue);
+  if (endpoint.protocol !== 'http:' || endpoint.hostname !== '127.0.0.1') throw new Error('Delete approval unavailable');
   await sendDecisionRequest({ endpoint, credential, path: '/ready' });
   return {
     'tool.execute.before': async ({ tool, callID }: { tool: string; callID: string }, { args }: { args: Record<string, unknown> }) => {

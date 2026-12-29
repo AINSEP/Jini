@@ -100,3 +100,9 @@ it('releases the setup wait if the process is stopped before its hook starts lis
   await hook.close();
   await refused;
 }, hookTimeout);
+
+it('will not send a delete approval credential outside the loopback interface', async () => {
+  vi.stubEnv(OPENCODE_DELETE_ENDPOINT, 'http://localhost.example');
+  vi.stubEnv(OPENCODE_DELETE_CREDENTIAL, 'fixture-credential');
+  await expect(nativeDeletePlugin({ directory: 'fixture' })).rejects.toThrow('Delete approval unavailable');
+});
