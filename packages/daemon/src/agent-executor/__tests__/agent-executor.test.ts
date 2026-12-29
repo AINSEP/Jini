@@ -524,6 +524,17 @@ function isModelReceipt(event: RunProtocolEvent): boolean {
   return event.kind === 'agent' && payload?.type === 'status' && typeof payload.label === 'string' && MODEL_RECEIPT_LABELS.has(payload.label);
 }
 
+/** This file's harness waives the delete card so its fake agents start. The status that says so is
+ * asserted in delete-card-without-port.test.ts, and once below. */
+function isUnaskedDeletesNotice(event: RunProtocolEvent): boolean {
+  const payload = event.payload as { label?: unknown } | null;
+  return event.kind === 'agent' && payload?.label === 'native_delete_approval_unsupported';
+}
+
+function isLaunchNotice(event: RunProtocolEvent): boolean {
+  return isModelReceipt(event) || isUnaskedDeletesNotice(event);
+}
+
 async function collectRawEvents(lifecycle: RunLifecycle, runId: string): Promise<RunProtocolEvent[]> {
   const events: RunProtocolEvent[] = [];
   await lifecycle.stream({ runId: runId, onEvent: (event) => events.push(event) });
@@ -537,7 +548,7 @@ async function collectRawEvents(lifecycle: RunLifecycle, runId: string): Promise
  * below via {@link collectRawEvents}.
  */
 async function collectEvents(lifecycle: RunLifecycle, runId: string): Promise<RunProtocolEvent[]> {
-  return (await collectRawEvents(lifecycle, runId)).filter((event) => !isModelReceipt(event));
+  return (await collectRawEvents(lifecycle, runId)).filter((event) => !isLaunchNotice(event));
 }
 
 function agentPayloadTypes(events: RunProtocolEvent[]): string[] {
@@ -654,6 +665,7 @@ describe('AgentExecutor — successful run end-to-end', () => {
     expect(finished.state).toBe('succeeded');
 
     const events = await collectEvents(lifecycle, run.id);
+    expect((await collectRawEvents(lifecycle, run.id)).filter(isUnaskedDeletesNotice)).toHaveLength(1);
     expect(agentPayloadTypes(events)).toEqual(['status', 'status', 'tool_use', 'tool_result', 'text_delta', 'usage']);
 
     const stdoutChunks = events.filter((e) => e.kind === 'stdout').map((e) => (e.payload as { chunk: string }).chunk);
@@ -4383,7 +4395,7 @@ describe('AgentExecutor — gap 5 session resume (RunEndPayload.sessionRef)', ()
 
     expect((await lifecycle.get({ runId: run.id }))?.state).toBe('running');
     expect(events.some(event => event.kind === 'end')).toBe(false);
-    expect(events.filter(event => event.kind === 'agent' && !isModelReceipt(event)).map(event => event.payload)).toEqual([
+    expect(events.filter(event => event.kind === 'agent' && !isLaunchNotice(event)).map(event => event.payload)).toEqual([
       { type: 'status', label: 'initializing', sessionId: 'early-session', ...(childPid === undefined ? {} : { childPid }) },
       { type: 'text_delta', delta: 'hello' },
     ]);
@@ -7838,7 +7850,7 @@ describe('AgentExecutor — model receipts', () => {
 
     const raw = await collectRawEvents(lifecycle, run.id);
     // The receipt precedes every translated agent event, so a UI can name the model before output.
-    expect(raw.find((event) => event.kind === 'agent')?.payload).toEqual({ type: 'status', label: 'starting_model', model: 'fixture-model' });
+    expect(raw.find((event) => event.kind === 'agent' && !isUnaskedDeletesNotice(event))?.payload).toEqual({ type: 'status', label: 'starting_model', model: 'fixture-model' });
     expect(raw.filter(isModelReceipt).map((event) => event.payload)).toEqual([
       { type: 'status', label: 'starting_model', model: 'fixture-model' },
       { type: 'status', label: 'model_switch', model: 'claude-opus-5-5', previousModel: 'fixture-model', detail: 'Previous model: fixture-model' },
