@@ -16,6 +16,7 @@ export const shippedToolIds: readonly string[] = [
   'calendar_free_busy',
   'calendar_get_event',
   'calendar_get_kind_visibility',
+  'calendar_get_page_state',
   'calendar_get_source_visibility',
   'calendar_list_events',
   'calendar_set_kind_visibility',
