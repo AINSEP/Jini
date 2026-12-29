@@ -95,7 +95,7 @@ describe('displayGraphFile', () => {
   });
 });
 
-describe('installedPublicFunctions export targets', { timeout: 240_000 }, () => {
+describe('installedPublicFunctions export targets', () => {
   const fn = 'export declare function owned(): void;';
 
   it('refuses targets outside the package-relative form', () => {
@@ -116,7 +116,7 @@ describe('installedPublicFunctions export targets', { timeout: 240_000 }, () => 
     put(pkg + 'package.json', JSON.stringify({ name: '@jini-ai/fixture', exports: { '.': [null, './a.d.ts', './missing.d.ts'], './none': [null], './num': 1, './empty': {}, './false': false } }));
     put(pkg + 'a.d.ts', fn);
     expect(inventory(root)).toEqual(['owned']);
-  }, 30_000);
+  });
 
   it('conditions follow types > import > default > node > browser > require', () => {
     const { root, put } = tree();
