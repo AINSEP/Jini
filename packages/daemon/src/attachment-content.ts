@@ -48,10 +48,27 @@ function fileNotice({ source, fileAccess }: { source: MessageAttachmentSource; f
     : `${source.name}: read the attached file at ${source.path}.`;
 }
 
-async function prepareImage({ mimeType, bytes }: MessageAttachmentSource): Promise<MessageAttachmentImage | undefined> {
-  if (mimeType !== AVIF_MIME_TYPE) return { mimeType, data: Buffer.from(bytes).toString('base64') };
-  const png = await decodeAvif({ bytes });
-  return png === undefined ? undefined : { mimeType: 'image/png', data: Buffer.from(png).toString('base64') };
+interface PreparedAttachment {
+  image?: MessageAttachmentImage;
+  imagePath?: string | undefined;
+  notice?: string | undefined;
+}
+
+async function prepareAvif({ source, fileAccess, imageAccess }: { source: MessageAttachmentSource; fileAccess: boolean; imageAccess: boolean }): Promise<PreparedAttachment> {
+  if (!imageAccess) return { notice: fileNotice({ source, fileAccess }) };
+  // A path to the source still contains AVIF, so retain it only as a regular file-access fallback.
+  const notice = fileAccess && source.path ? fileNotice({ source, fileAccess }) : undefined;
+  const png = await decodeAvif({ bytes: source.bytes });
+  if (png === undefined) return { notice: notice ?? `${source.name}: the image attachment could not be decoded.` };
+  return { image: { mimeType: 'image/png', data: Buffer.from(png).toString('base64') }, notice };
+}
+
+async function prepareAttachment({ source, fileAccess, imageAccess }: { source: MessageAttachmentSource; fileAccess: boolean; imageAccess: boolean }): Promise<PreparedAttachment> {
+  const { mimeType, bytes, path, name } = source;
+  if (mimeType === AVIF_MIME_TYPE) return await prepareAvif({ source, fileAccess, imageAccess });
+  if (!isNativeMessageImage({ mimeType })) return { notice: fileNotice({ source, fileAccess }) };
+  if (!imageAccess) return { notice: `${name}: image attachments are unsupported by this runtime.` };
+  return { image: { mimeType, data: Buffer.from(bytes).toString('base64') }, imagePath: path };
 }
 
 /** One byte-bearing message path for CLI and API consumers. The host reader owns authorization,
@@ -66,22 +83,10 @@ export async function prepareMessageAttachments(
   const imagePaths: string[] = [];
   for (const ref of refs) {
     const source = await read({ ref }, {});
-    if (!isNativeMessageImage({ mimeType: source.mimeType })) {
-      notices.push(fileNotice({ source, fileAccess }));
-      continue;
-    }
-    if (!imageAccess) {
-      notices.push(`${source.name}: image attachments are unsupported by this runtime.`);
-      continue;
-    }
-    const image = await prepareImage(source);
-    if (image === undefined) {
-      notices.push(`${source.name}: the image attachment could not be decoded.`);
-      continue;
-    }
-    // A path to the source still contains the original bytes and format.
-    if (source.path && source.mimeType === image.mimeType) imagePaths.push(source.path);
-    images.push(image);
+    const { image, imagePath, notice } = await prepareAttachment({ source, fileAccess, imageAccess });
+    if (image) images.push(image);
+    if (imagePath) imagePaths.push(imagePath);
+    if (notice) notices.push(notice);
   }
   return { images, imagePaths, notice: notices.length ? `\n\nAttachments to this message:\n${notices.join('\n')}` : '' };
 }

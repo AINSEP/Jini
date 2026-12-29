@@ -23,7 +23,9 @@ describe('message attachment content', () => {
       'AAAAHGZ0eXBhdmlmAAAAAG1pZjFhdmlmbWlhZgAAAOptZXRhAAAAAAAAACFoZGxyAAAAAAAAAABwaWN0AAAAAAAAAAAAAAAAAAAAACJpbG9jAAAAAERAAAEAAQAAAAABDgABAAAAAAAAACAAAAAjaWluZgAAAAAAAQAAABVpbmZlAgAAAAABAABhdjAxAAAAAA5waXRtAAAAAAABAAAAamlwcnAAAABLaXBjbwAAAAxhdjFDgSACAAAAABNjb2xybmNseAABAA0AAIAAAAAUaXNwZQAAAAAAAAACAAAAAQAAABBwaXhpAAAAAAMICAgAAAAXaXBtYQAAAAAAAAABAAEEgQIDBAAAAChtZGF0EgAKBzgAJhAQ0AIyExAAAAAP+j9adAx6kYPdyns2ULA=',
       'base64',
     );
-    const read: MessageAttachmentReader = async () => ({ name: 'image.avif', mimeType: 'image/avif', bytes });
+    const read: MessageAttachmentReader = async () => ({
+      name: 'image.avif', mimeType: 'image/avif', bytes, path: '/uploads/image.avif',
+    });
     const prepared = await prepareMessageAttachments({ refs: ['avif'], read });
     expect(prepared.notice).toBe('');
     expect(prepared.images).toHaveLength(1);
@@ -33,6 +35,12 @@ describe('message attachment content', () => {
     expect(png.subarray(0, 8).toString('hex')).toBe('89504e470d0a1a0a');
     expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([2, 1]);
     expect(isNativeMessageImage({ mimeType: 'image/avif' })).toBe(true);
+    expect(prepared.imagePaths).toEqual([]);
+    const withFileAccess = await prepareMessageAttachments({ refs: ['avif'], read }, { fileAccess: true });
+    expect(withFileAccess).toEqual({
+      images: prepared.images, imagePaths: [],
+      notice: '\n\nAttachments to this message:\nimage.avif: read the attached file at /uploads/image.avif.',
+    });
   });
 
   it('reports an unreadable AVIF without discarding other attachments', async () => {
@@ -42,6 +50,15 @@ describe('message attachment content', () => {
     const prepared = await prepareMessageAttachments({ refs: ['image.avif', 'image.png'], read });
     expect(prepared.images).toEqual([{ mimeType: 'image/png', data: 'iQ==' }]);
     expect(prepared.notice).toBe('\n\nAttachments to this message:\nimage.avif: the image attachment could not be decoded.');
+  });
+
+  it('keeps the original AVIF available to a runtime with file access', async () => {
+    const read: MessageAttachmentReader = async () => ({
+      name: 'image.avif', mimeType: 'image/avif', bytes: Uint8Array.of(137), path: '/uploads/image.avif',
+    });
+    const prepared = await prepareMessageAttachments({ refs: ['avif'], read }, { imageAccess: false, fileAccess: true });
+    expect(prepared).toEqual({ images: [], imagePaths: [],
+      notice: '\n\nAttachments to this message:\nimage.avif: read the attached file at /uploads/image.avif.' });
   });
 
   it('fails the entire preparation when a ref cannot be authorized or read', async () => {
