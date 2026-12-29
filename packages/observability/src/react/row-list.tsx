@@ -72,6 +72,18 @@ function withCoverage<Row>(rows: readonly Row[], specs: readonly ColumnSpec<Row>
     value: row => isSampled(row) ? translate('Based on the newest sample') : '' }];
 }
 
+/** The table's open handler, only when the host opens rows and each row has a key to find it by. */
+function openRowProps<Row>(
+  { rows, rowKeys }: { rows: readonly Row[]; rowKeys: readonly string[] | undefined },
+  { rowKey, onOpenRow }: { rowKey: ((row: Row) => string) | undefined; onOpenRow: ((row: Row) => void) | undefined },
+) {
+  if (onOpenRow === undefined || rowKey === undefined) return {};
+  return { onOpenRow: (index: number) => {
+    const row = rows.find(candidate => rowKey(candidate) === rowKeys![index]);
+    if (row !== undefined) onOpenRow(row);
+  } };
+}
+
 export function RowList<Row>({ state, specs, rowKey, text, context, onOpenRow }: {
   state: ReadState<ObservabilityRows<Row>>;
   specs: readonly ColumnSpec<Row>[];
@@ -95,10 +107,7 @@ export function RowList<Row>({ state, specs, rowKey, text, context, onOpenRow }:
         data={view.data}
         columns={view.columns}
         {...(view.rowKeys === undefined ? {} : { rowKeys: view.rowKeys })}
-        {...(onOpenRow === undefined || rowKey === undefined ? {} : { onOpenRow: (index: number) => {
-          const row = value.rows.find(candidate => rowKey(candidate) === view.rowKeys![index]);
-          if (row !== undefined) onOpenRow(row);
-        } })}
+        {...openRowProps({ rows: value.rows, rowKeys: view.rowKeys }, { rowKey, onOpenRow })}
         mark={view.mark}
         emptyText={translate(value.recording === false && text.recording === undefined ? 'Nothing was recorded, because recording is off.' : text.empty)}
         {...(context.locale === undefined ? {} : { locale: context.locale })}

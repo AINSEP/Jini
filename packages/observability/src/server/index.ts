@@ -281,10 +281,9 @@ function exportAccess(sending: ServerExport | undefined, isClosing: () => boolea
   };
 }
 
-/** The app's own options, plus this process's role and the hook that offers an imported crash for
- * export. */
-function storeOptions(options: ObservabilityServerOptions, sending: ServerExport | undefined): ObservabilityStoreOptions {
-  const base = {
+/** The app's own store options, with what it left out filled in. */
+function storeDefaults(options: ObservabilityServerOptions): ObservabilityStoreOptions {
+  return {
     ...options.store, capture: options.store?.capture ?? 'metadata',
     localProductAnalytics: options.store?.localProductAnalytics ?? true,
     // Asked for by name, so an opener cannot drop messages just because prompts are not saved.
@@ -292,6 +291,12 @@ function storeOptions(options: ObservabilityServerOptions, sending: ServerExport
     // Kept on the launch record: the next start under this role reports one that never stopped.
     processRole: options.store?.processRole ?? options.role ?? 'main',
   };
+}
+
+/** The app's own options, plus this process's role and the hook that offers an imported crash for
+ * export. */
+function storeOptions(options: ObservabilityServerOptions, sending: ServerExport | undefined): ObservabilityStoreOptions {
+  const base = storeDefaults(options);
   if (sending === undefined) return base;
   return {
     ...base,
