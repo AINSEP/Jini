@@ -10,7 +10,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { SURFACE_EXCHANGE_ID_PARAM, type Principal, type SurfaceExchangeStore } from '@jini-ai/core';
-import { classifyToolCallApproval, type PersonalToolApprovalPort } from '@jini-ai/core';
+import { classifyToolCallApproval, type KnownFreeCall, type PersonalToolApprovalPort } from '@jini-ai/core';
 import { jsonErrorResponse, jsonResponse, readJsonBody, type ServerRoute } from '@jini-ai/core/contracts/server';
 import type { Clock } from '@jini-ai/core/primitives';
 import { isNonArrayRecord } from '@jini-ai/core/records';
@@ -40,6 +40,8 @@ export interface ApprovalCardsRequired {
 export interface ApprovalCardsOptions {
   /** The person's Approval cards setting; omitted, the defaults apply. */
   readonly readApprovalCards?: ReadApprovalCards;
+  /** Host code's knowledge that one personal-tool call is free and harmless, so it runs with no card. */
+  readonly isKnownFreeCall?: KnownFreeCall;
 }
 
 interface CardContext {
@@ -111,12 +113,14 @@ function deleteAndPayOnly({ settings, call }: { settings: ApprovalCardsSettings;
   return { ...only, deletion: settings.deletion, spending: settings.spending, access: removes && settings.deletion };
 }
 
-function cardPorts({ bound, required, readApprovalCards }: { bound: Bound; required: ApprovalCardsRequired; readApprovalCards: ReadApprovalCards }) {
+function cardPorts({ bound, required, readApprovalCards, isKnownFreeCall }: {
+  bound: Bound; required: ApprovalCardsRequired; readApprovalCards: ReadApprovalCards; isKnownFreeCall: KnownFreeCall | undefined;
+}) {
   const approvals = (settings: ApprovalCardsSettings) => createAgentPermissionApprovals<CardContext, SurfaceExchangeStore>({
     surfaceExchanges: bound.store,
     humanConfirm: { ask: ({ context, spec }) => askOnRun({ bound, context, spec }) },
     contextFor: async ({ runId, signal }) => ({ principal: await required.personForRun({ runId }), run: { id: runId }, signal }),
-  }, { readApprovalCards: () => settings });
+  }, { readApprovalCards: () => settings, isKnownFreeCall });
   const settingsFor = async ({ runId }: { runId: string }) => {
     const person = await required.personForRun({ runId });
     return { person, settings: await readApprovalCards({ principalId: person.id }) };
@@ -178,7 +182,7 @@ export function createApprovalCards(required: ApprovalCardsRequired, options: Ap
         idGenerator: { newId: () => randomUUID() }, defaultChannel: 'mcp-ui' });
       const bound: Bound = { store, lifecycle, clock };
       return {
-        ports: cardPorts({ bound, required, readApprovalCards }),
+        ports: cardPorts({ bound, required, readApprovalCards, isKnownFreeCall: options.isKnownFreeCall }),
         routes: ({ host }) => [answerRoute({ bound, required, host })],
       };
     },

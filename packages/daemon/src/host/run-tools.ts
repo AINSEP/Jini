@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { ToolInputError, isReadOnlyTool, normalizeToolInput, type Principal, type ToolDescriptor, type ToolRegistry } from '@jini-ai/core';
+import { isKnownFreeRegisteredCall } from '@jini-ai/core/composition';
 import { compactCommandDescription } from '@jini-ai/core/tool-command-validation';
 import { principalIsReadOnlyConstrained } from '../core/read-only-tools.js';
 import { createRoutingToolExecutor } from '../routing-tool-executor.js';
 import type { ExecutorExecute, NestedReadScope, ToolExecutor } from '../tool-executor-types.js';
-import { needsAttendedApproval } from '../tool-executor-invocation.js';
+import { needsAttendedApproval, withoutPaymentFlags } from '../tool-executor-invocation.js';
 import { commandFailure } from '../tool-command-validation.js';
 import { snapshotToolDescriptors, type PreparedToolView } from '../tool-view.js';
 import type { ToolCatalogQuery } from '../http/tool-catalog.js';
@@ -107,8 +108,8 @@ function captureNestedReadScope({ registry, localIds, catalog }: {
 }
 
 function scopedExecutor(
-  { entry, routed, registry, unclassified, catalog, localIds, localExecutor }: {
-    entry: Entry; routed: ToolExecutor; registry: RunToolView['registry']; unclassified: ReadonlySet<string>;
+  { entry, routed, registry, unclassified, catalog, localIds, localExecutor, localRegistry }: {
+    localRegistry: Pick<ToolRegistry, 'has'>; entry: Entry; routed: ToolExecutor; registry: RunToolView['registry']; unclassified: ReadonlySet<string>;
     catalog: RunToolCatalog | undefined; localIds: ReadonlySet<string>; localExecutor: Required<unknown>['localExecutor'];
   }, _optional: Pad = {},
 ): ToolExecutor {
@@ -127,7 +128,10 @@ function scopedExecutor(
         throw new ToolInputError({ message: `tool "${args.toolId}" is not available to a read-only caller` });
       }
       // A remote adapter cannot weaken the host's known consent requirements.
-      if (args.run.unattended && needsAttendedApproval(descriptor)) {
+      // A local call its host code knows is free needs no payment approval, as in the executor.
+      const free = args.run.unattended === true && localIds.has(args.toolId) &&
+        isKnownFreeRegisteredCall({ registry: localRegistry, toolId: args.toolId, input: args.input });
+      if (args.run.unattended && needsAttendedApproval(free ? withoutPaymentFlags(descriptor) : descriptor)) {
         throw new ToolInputError({ message: 'Nobody is watching this run. Use this tool from a chat where someone can approve the action.' });
       }
       // Only this process can use the captured scope closure. Remote tools own their own executor.
@@ -200,7 +204,7 @@ async function makeView<Scope>(
   const runCatalog = await prepareCatalog({ args, registry: fullRegistry, deps });
   const registry = modelRunRegistry({ descriptors, authoritativeCatalog: runCatalog });
   const routed = prepared ? createRoutingToolExecutor({ local: localExecutor, remote: prepared.executor, isLocal: ({ toolId }) => localIds.has(toolId) }) : localExecutor;
-  const executor = auditRunExecutor({ inner: scopedExecutor({ entry, routed, registry, unclassified, catalog: runCatalog, localIds, localExecutor }), audit: deps.attemptAudit });
+  const executor = auditRunExecutor({ inner: scopedExecutor({ entry, routed, registry, unclassified, catalog: runCatalog, localIds, localExecutor, localRegistry: deps.localRegistry }), audit: deps.attemptAudit });
   const catalog = auditRunCatalog({ catalog: runCatalog, audit: deps.attemptAudit, runId: args.runId, principalId: args.principal.id });
   const discovery = liveDiscoveryRegistry({ registry, runId: args.runId, liveFrontend: deps.liveFrontend });
   return Object.freeze({ registry: discovery, executor,

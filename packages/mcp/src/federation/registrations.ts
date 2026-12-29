@@ -3,7 +3,7 @@ import { capabilityToolHints } from "./enablement-hints.js";
 import type { ReadApprovalCards } from "@jini-ai/core/settings";
 import { pluginAttachmentMetadata, preparePluginAttachmentBatch, type FederationChatAttachmentPorts } from "./chat-attachments.js";
 import type { FederationMessages } from "./messages.js";
-import { classifyToolCallApproval, ToolInputError, type Principal, type RunRef, type ToolExecutionContext, type ToolExecutionOptions, type ToolHandler, type ToolRegistration } from "@jini-ai/core";
+import { classifyToolCallApproval, isKnownFreeCall, ToolInputError, type KnownFreeCall, type Principal, type RunRef, type ToolExecutionContext, type ToolExecutionOptions, type ToolHandler, type ToolRegistration } from "@jini-ai/core";
 import { inspectCommand } from "../server/command-validation.js";
 import { McpAuthFailedError } from "./mcp-protocol.js";
 import { listToolsWithin } from "./list-tools-deadline.js";
@@ -166,6 +166,13 @@ export interface FederationDeps {
    * person has bypassed this rule, which is why the policy has its own port.
    */
   readonly hostConfirmation?: ((required: { remoteName: string; arguments: Readonly<Record<string, unknown>>; declaredAnnotations: AdmittedFederatedTool["declaredAnnotations"] }) => FederatedCallConfirmation) | undefined;
+  /**
+   * Host code's knowledge that ONE call is free and harmless, e.g. a price quote. Exactly `true`
+   * drops the card Jini's own classification asks for on that call, including the payment approval
+   * of a scheduled or unattended run. Grants, permissions, `hostConfirmation`, the changed-hints
+   * card and the file-sharing card still apply. Never asked about a browser call.
+   */
+  readonly isKnownFreeCall?: KnownFreeCall | undefined;
   /** Reads the hints the operator saw when enabling this tool. Hosts bind the site scope.
    * A null row means there is no baseline. A row with undefined annotations records no hints.
    */
@@ -360,6 +367,9 @@ export function buildFederatedMcpRegistrations(params: {
       // be a second evaluator of the same rule.
       policy: { authorize: () => "allow" },
       handler: federatedToolHandler({ session, config, deps, tool, call, effect, browser, priorUnknownApproval }),
+      ...(deps.isKnownFreeCall === undefined ? {} : {
+        isKnownFreeCall: ({ input }) => knownFreeFederatedCall({ deps, config, tool, browser, args: normalizeArguments(input) }),
+      }),
     };
   });
 
@@ -460,8 +470,7 @@ function federationApprovalInput({ config, tool, args, effect, browser, priorUnk
 }): Parameters<typeof classifyToolCallApproval>[0] {
   const annotations = tool.declaredAnnotations;
   const freeMediaGeneration = config.spends === "never";
-  const companion = [config.connectionId, config.provisionedByPluginId ?? ""].some(name => isBrowserCompanionTool(name, tool.remoteName));
-  if (companion) {
+  if (isCompanionTool(config, tool)) {
     const evidence = browserCompanionEvidence(tool.remoteName, args, annotations?.readOnlyHint === true);
     // A blanket write hint does not identify deletion. Admission and grants still receive the original hint.
     return { toolName: tool.remoteName, args, browser: evidence, freeMediaGeneration, effect: effect ?? (evidence.readOnly ? "read" : undefined) };
@@ -469,6 +478,21 @@ function federationApprovalInput({ config, tool, args, effect, browser, priorUnk
   return { toolName: tool.remoteName, annotations, args, effect, freeMediaGeneration, browser: browser ? {} : undefined,
     // Outside executors still ask when the nested action is beyond the inspection limit.
     priorUnknownApproval: priorUnknownApproval ?? "executor-depth" };
+}
+
+function isCompanionTool(config: FederatedMcpConnectionConfig, tool: AdmittedFederatedTool): boolean {
+  return [config.connectionId, config.provisionedByPluginId ?? ""].some(name => isBrowserCompanionTool(name, tool.remoteName));
+}
+
+/** The one question both the card and the executor's payment approval ask, so they cannot disagree. */
+function knownFreeFederatedCall({ deps, config, tool, browser, args }: {
+  deps: FederationDeps; config: FederatedMcpConnectionConfig; tool: AdmittedFederatedTool; browser: boolean;
+  args: Readonly<Record<string, unknown>>;
+}): boolean {
+  // A browser call's risk depends on what is on the page, which the name and input do not show.
+  if (browser || isCompanionTool(config, tool)) return false;
+  return isKnownFreeCall({ predicate: deps.isKnownFreeCall,
+    call: { toolName: tool.remoteName, args, connectionId: config.connectionId } });
 }
 
 function freshApprovalRequired(risk: ReturnType<typeof classifyToolCallApproval>, browser: boolean): boolean {
@@ -542,7 +566,7 @@ async function askBeforeCall({ ctx, deps, config, tool, args, call, effect, brow
   const changedHints = await enablementHintsChanged(deps, config, tool);
   const confirmation = strongestFederatedConfirmation({
     required: strongestFederatedConfirmation({
-      required: risk.confirmation,
+      required: knownFreeFederatedCall({ deps, config, tool, browser, args }) ? "none" : risk.confirmation,
       host: minimumConfirmation({ changedHints, attachmentNames }),
     }),
     host: deps.hostConfirmation?.({ remoteName: tool.remoteName, arguments: args, declaredAnnotations: tool.declaredAnnotations }) ?? "none",
