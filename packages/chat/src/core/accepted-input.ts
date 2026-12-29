@@ -39,8 +39,10 @@ export function projectAcceptedInputMessages(
 ): ChatMessage[] {
   const seen = new Set<string>();
   const rows: ChatMessage[] = [];
-  for (const message of messages) {
-    const added = projectMessage({ message, seen });
+  for (let index = 0; index < messages.length; index += 1) {
+    // A transcript can be sparse (rows a host has not filled in); a hole is not a message.
+    if (!(index in messages)) continue;
+    const added = projectMessage({ message: messages[index]!, seen });
     rows.push(...added);
     if (throughId !== undefined && added.some(row => row.id === throughId)) break;
   }
