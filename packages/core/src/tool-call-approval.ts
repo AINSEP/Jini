@@ -242,15 +242,19 @@ function destroysStoredItems(parts: readonly string[]): boolean {
     || (part === "unlink" && ["file", "files"].includes(parts[index + 1]!)));
 }
 
+/** The card of a name that changes access, given what its other words already decided. */
+function accessDecision(base: Decision | undefined): Card {
+  // A revocation keeps the stronger warning and reports as `access`, with the delete switch's cover.
+  if (base?.confirmation === "confirm-destructive") return { ...base, reason: "access", alsoDeletes: true };
+  return { ...card("access"), alsoDeletes: base !== undefined && base.confirmation !== "none" && base.alsoDeletes === true };
+}
+
 function nameDecisions(parts: readonly string[], args: unknown, destructive: boolean, freeMediaGeneration: boolean | undefined): Decision[] {
   const base = legacyNameDecision(parts, args, destructive);
   const decisions: Decision[] = [];
   if (hasAction(parts, spendsAt) || (!freeMediaGeneration && hasAction(parts, paidMediaAt))) decisions.push(card("spending"));
   if (hasAction(parts, accessAt)) {
-    // A revocation keeps the stronger warning and reports as `access`, with the delete switch's cover.
-    decisions.push(base?.confirmation === "confirm-destructive"
-      ? { ...base, reason: "access", alsoDeletes: true }
-      : { ...card("access"), alsoDeletes: base !== undefined && base.confirmation !== "none" && base.alsoDeletes === true });
+    decisions.push(accessDecision(base));
   } else if (base && base.confirmation !== "none") {
     decisions.push(base);
   }
