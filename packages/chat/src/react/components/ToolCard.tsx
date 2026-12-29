@@ -47,7 +47,8 @@ export interface ToolCardProps {
   result?: ToolResultEvent | undefined;
   /** Whether the owning run is still streaming. Forwarded to registered renderers via `status`. */
   runStreaming?: boolean;
-  /** Whether the owning run reached a successful terminal status. Missing tool results in a succeeded run render as done. */
+  /** Whether the owning run reached a successful terminal status. A call with no result shows as failed either
+   * way; this only picks the note that explains the missing result. */
   runSucceeded?: boolean;
   /** Basenames known to exist in the host's project/workspace — gates the "open" affordance on file-shaped tools. Omit to always show it. */
   projectFileNames?: Set<string>;
