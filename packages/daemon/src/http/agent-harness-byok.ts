@@ -98,7 +98,13 @@ export function createAgentHarnessByokTurn(options: AgentHarnessByokOptions) {
       const message = error instanceof Error ? error.message : 'Agent harness turn failed.';
       report('agent', { type: 'error', message });
     } finally {
-      await agent?.dispose?.();
+      try {
+        await agent?.dispose?.();
+      } catch (error) {
+        reason = 'error';
+        const message = error instanceof Error ? error.message : 'Agent harness shutdown failed.';
+        report('agent', { type: 'error', message });
+      }
       finish(reason);
     }
     report('end', { reason });

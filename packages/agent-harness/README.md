@@ -45,8 +45,9 @@ OpenCode runs its file, shell, search and subagent tools in the bundled native s
 The server uses an isolated temporary configuration and a placeholder credential. The
 key is applied by the Node process on the outbound provider request. The server is
 reused across calls on an instance and shut down by `dispose`. In packaged Electron
-apps, unpack the native OpenCode executable from ASAR. If the app places it elsewhere,
-pass its path as `openCodeBinaryPath`.
+apps, unpack the native OpenCode executable and `@opencode-ai/plugin` with its runtime
+dependencies from ASAR. If the app places the executable elsewhere, pass its path as
+`openCodeBinaryPath`.
 
 Pi runs in process with in-memory sessions. Both engines load user extensions and MCP
 configuration by default. Set `loadUserConfig: false` to skip that discovery. Pass

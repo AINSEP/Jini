@@ -83,6 +83,7 @@ function mcpEntry(server: AgentHarnessMcpServer) {
   if ('command' in server) {
     return {
       enabled, type: 'local', command: [server.command, ...(server.args ?? [])],
+      ...(server.cwd ? { cwd: server.cwd } : {}),
       ...(server.env ? { environment: server.env } : {}),
     };
   }

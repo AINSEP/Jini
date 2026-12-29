@@ -2,7 +2,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -11,13 +11,17 @@ import { fileURLToPath } from 'node:url';
 import { createOpencodeClient } from '@opencode-ai/sdk/v2';
 import { scrubValue } from '../../stream-redaction.js';
 
+function unpackedPath(path: string) {
+  return path.replace(/([/\\])app\.asar(?=[/\\])/u, '$1app.asar.unpacked');
+}
+
 async function seedPluginDependency(home: string) {
   // OpenCode waits for its config directory's plugin dependency before loading local plugins.
   // Link the matching installed SDK package so a fresh profile does not need a registry call.
   const packageName = '@opencode-ai/plugin';
-  const version = '1.19.6';
   const pluginEntry = fileURLToPath(import.meta.resolve('@opencode-ai/plugin'));
-  const root = dirname(dirname(pluginEntry));
+  const root = unpackedPath(dirname(dirname(pluginEntry)));
+  const { version } = JSON.parse(await readFile(join(root, 'package.json'), 'utf8')) as { version: string };
   const config = join(home, 'config', 'opencode');
   const modules = join(config, 'node_modules');
   const dependencies = { [packageName]: version };
@@ -32,9 +36,14 @@ async function seedPluginDependency(home: string) {
 
 export async function createOpenCodeHome() {
   const home = await mkdtemp(join(tmpdir(), 'jini-opencode-'));
-  await Promise.all(['config', 'cache', 'state', 'data'].map(dir => mkdir(join(home, dir))));
-  await seedPluginDependency(home);
-  return home;
+  try {
+    await Promise.all(['config', 'cache', 'state', 'data'].map(dir => mkdir(join(home, dir))));
+    await seedPluginDependency(home);
+    return home;
+  } catch (error) {
+    await rm(home, { recursive: true, force: true });
+    throw error;
+  }
 }
 
 function platformNames() {
@@ -54,7 +63,7 @@ export function bundledOpenCode() {
   for (const name of platformNames()) {
     try {
       const root = dirname(vendor.resolve(name + '/package.json'));
-      const binary = join(root, 'bin', filename).replace(/([/\\])app\.asar(?=[/\\])/u, '$1app.asar.unpacked');
+      const binary = unpackedPath(join(root, 'bin', filename));
       if (existsSync(binary)) return binary;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'MODULE_NOT_FOUND') throw error;

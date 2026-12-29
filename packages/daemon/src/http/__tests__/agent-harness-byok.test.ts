@@ -88,4 +88,21 @@ describe('agent harness BYOK turns', () => {
     expect(JSON.stringify(traces)).not.toContain(apiKey);
     expect(JSON.stringify(input.send.mock.calls)).not.toContain(apiKey);
   });
+
+  it('finishes the run with a sanitized error if the engine fails to shut down', async () => {
+    const traces: AiTraceEvent[] = [];
+    const input = request();
+    await createAgentHarnessByokTurn({
+      createAgent: () => ({
+        run: async () => ({ reason: 'done' }),
+        dispose: async () => { throw new Error(`Shutdown failed ${apiKey}`); },
+      }),
+      traceSink: { keepsErrorText: true, record: event => traces.push(event) },
+    })(input);
+    expect(input.send).toHaveBeenCalledWith('agent', { type: 'error', message: expect.stringContaining('Shutdown failed') });
+    expect(input.send).toHaveBeenLastCalledWith('end', { reason: 'error' });
+    expect(traces.at(-1)).toMatchObject({ kind: 'run_finished', outcome: 'failed' });
+    expect(JSON.stringify(traces)).not.toContain(apiKey);
+    expect(JSON.stringify(input.send.mock.calls)).not.toContain(apiKey);
+  });
 });
