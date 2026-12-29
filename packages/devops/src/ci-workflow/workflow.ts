@@ -45,9 +45,13 @@ type PreviousStep = Failure & PriorStep & { label: string };
 const setupAction = /^(?:actions\/(?:checkout|setup-[\w-]+|cache|download-artifact|upload-artifact)@|pnpm\/action-setup@|[^/@]+\/setup-[\w-]+@|\.\/\.github\/actions\/(?:restore|save)-)/i;
 const releaseAction = /(?:^|[\/-])(?:publish|deploy|release|push|tag)(?:[\/.-]|@)/i;
 
+function isReleaseStep(step: Step, directory: string, manifests: Manifest[]): boolean {
+  if (isRelease(step.run ?? '', directory, manifests)) return true;
+  return !!step.uses && releaseAction.test(step.uses) && !setupAction.test(step.uses);
+}
+
 function stepKind(step: Step, directory: string, manifests: Manifest[], source: YAMLMap | undefined): 'setup' | 'check' | 'release' {
-  if (isRelease(step.run ?? '', directory, manifests)) return 'release';
-  if (step.uses && releaseAction.test(step.uses) && !setupAction.test(step.uses)) return 'release';
+  if (isReleaseStep(step, directory, manifests)) return 'release';
   if (hasInlineMarker(source, /^\s*ci-guard-setup:\s*\S/m)) return 'setup';
   if (setupAction.test(step.uses ?? '') || isSetup(step.run ?? '')) return 'setup';
   return 'check';
