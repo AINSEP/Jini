@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { buildSandboxedDocument } from '../sandboxed-document.js';
 import { buildSrcDoc } from '../srcdoc/build.js';
 import {
-  ACTIVATION, DOCUMENT_FOCUS, DOCUMENT_STORAGE, LAZY_SHELL, SRCDOC_FOCUS, SRCDOC_STORAGE,
+  ACTIVATION, DOCUMENT_FOCUS, DOCUMENT_STORAGE, LAZY_SHELL, SRCDOC_FOCUS, SRCDOC_HISTORY, SRCDOC_STORAGE,
 } from './fixtures/injection-contract.js';
 
 // Pin the default itself, not just agreement with an imported production constant.
@@ -23,9 +23,9 @@ describe('builder injection byte contracts', () => {
     }
   });
 
-  it.each([undefined, false, true])('keeps srcdoc focus=%s and mandatory storage in their original order', (previewFocusGuard) => {
+  it.each([undefined, false, true])('keeps srcdoc focus=%s and mandatory storage and history in order', (previewFocusGuard) => {
     const expected = '<!doctype html><html><head data-host="1">'
-      + (previewFocusGuard ? SRCDOC_FOCUS : '') + SRCDOC_STORAGE + BASE + CSP
+      + (previewFocusGuard ? SRCDOC_FOCUS : '') + SRCDOC_STORAGE + SRCDOC_HISTORY + BASE + CSP
       + '<title>Report- Q3</title><script>"</head>"</script></head><body><p>hi</p>'
       + ACTIVATION + '</body></html>';
     expect(buildSrcDoc({ html: input }, { baseHref, previewFocusGuard })).toBe(expected);
@@ -41,14 +41,14 @@ describe('builder injection byte contracts', () => {
   <body><p>hi</p>${tail}</body>
 </html>`;
     expect(buildSandboxedDocument({ html: '<p>hi</p>' })).toEqual({ html: shell(DOCUMENT_STORAGE), isFullDocument: false });
-    expect(buildSrcDoc({ html: '<p>hi</p>' })).toBe(shell(SRCDOC_STORAGE + CSP, ACTIVATION));
-    expect(buildSrcDoc({ html: '<p>hi</p>' }, { csp: true })).toBe(shell(SRCDOC_STORAGE + CSP, ACTIVATION));
+    expect(buildSrcDoc({ html: '<p>hi</p>' })).toBe(shell(SRCDOC_STORAGE + SRCDOC_HISTORY + CSP, ACTIVATION));
+    expect(buildSrcDoc({ html: '<p>hi</p>' }, { csp: true })).toBe(shell(SRCDOC_STORAGE + SRCDOC_HISTORY + CSP, ACTIVATION));
   });
 
   it.each([false, '', "default-src 'none'; connect-src https://example.com?a=1&b=2"])('preserves custom/disabled CSP %j', (csp) => {
     const meta = csp ? '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; connect-src https://example.com?a=1&amp;b=2">' : '';
     expect(buildSrcDoc({ html: '<html><head></head><body></body></html>' }, { csp })).toBe(
-      '<html><head>' + SRCDOC_STORAGE + meta + '</head><body>' + ACTIVATION + '</body></html>',
+      '<html><head>' + SRCDOC_STORAGE + SRCDOC_HISTORY + meta + '</head><body>' + ACTIVATION + '</body></html>',
     );
   });
 
@@ -56,7 +56,7 @@ describe('builder injection byte contracts', () => {
     const html = '<html><body>hi</body></html>';
     expect(buildSandboxedDocument({ html })).toEqual({ html: DOCUMENT_STORAGE + html, isFullDocument: true });
     expect(buildSrcDoc({ html }, { csp: false, previewFocusGuard: true })).toBe(
-      '<html>' + SRCDOC_FOCUS + SRCDOC_STORAGE + '<body>hi' + ACTIVATION + '</body></html>',
+      '<html>' + SRCDOC_FOCUS + SRCDOC_STORAGE + SRCDOC_HISTORY + '<body>hi' + ACTIVATION + '</body></html>',
     );
   });
 
@@ -67,12 +67,12 @@ describe('builder injection byte contracts', () => {
       isFullDocument: true,
     });
     expect(buildSrcDoc({ html }, { baseHref, csp: false, previewFocusGuard: true })).toBe(
-      '<html>' + SRCDOC_FOCUS + SRCDOC_STORAGE + BASE + '<body>hi' + ACTIVATION + '</body></html>',
+      '<html>' + SRCDOC_FOCUS + SRCDOC_STORAGE + SRCDOC_HISTORY + BASE + '<body>hi' + ACTIVATION + '</body></html>',
     );
   });
 
   it('passes complete safety injections through bridges in order and adds activation afterward', () => {
-    const safe = '<html><head>' + SRCDOC_FOCUS + SRCDOC_STORAGE + BASE + CSP + '</head><body></body></html>';
+    const safe = '<html><head>' + SRCDOC_FOCUS + SRCDOC_STORAGE + SRCDOC_HISTORY + BASE + CSP + '</head><body></body></html>';
     const seen: Array<{ doc: string; ctx: Record<string, unknown> }> = [];
     const out = buildSrcDoc({ html: '<html><head></head><body></body></html>' }, {
       baseHref, previewFocusGuard: true, bridgeContext: { baseHref: 'bridge override', token: 'context' },
