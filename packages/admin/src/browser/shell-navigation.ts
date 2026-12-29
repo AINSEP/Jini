@@ -23,7 +23,7 @@ function subscribeToHashRoute({ window, readHash, onChange }: { readonly window:
  * @param args Required live browser location, history/event port and document port; the admin mount path is supplied on each port call.
  * @returns A query-preserving History API adapter. Construct only in a browser host.
  */
-export function createAdminShellNavigation(args: { readonly location: Pick<Location, 'pathname' | 'search'>; readonly window: Pick<Window, 'location' | 'history' | 'dispatchEvent' | 'addEventListener' | 'removeEventListener'>; readonly document: Pick<Document, 'addEventListener' | 'removeEventListener'>; readonly mode?: 'path' | 'hash' }): AdminShellNavigationPort {
+export function createAdminShellNavigation(args: { readonly location: Pick<Location, 'pathname' | 'search'>; readonly window: Pick<Window, 'location' | 'history' | 'dispatchEvent' | 'addEventListener' | 'removeEventListener'> & { readonly Event?: typeof Event }; readonly document: Pick<Document, 'addEventListener' | 'removeEventListener'>; readonly mode?: 'path' | 'hash' }): AdminShellNavigationPort {
   const hashRouting = args.mode === 'hash';
   const readHash = () => readHashRoute(args.window.location.hash) ?? '/';
   return {
