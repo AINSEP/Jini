@@ -1,3 +1,7 @@
+## 0.7.63
+
+- Apply the host approval policy to plugin contribution tools: `attachPluginContributionTools` accepts `applyApproval`, `registerEnabled` passes it on, and deleting and paying tools always ask once. A scheduled paying call to such a tool shows only the payment card.
+
 ## 0.7.62
 
 - `chat.select_agent` runs without a confirmation card by default. Hosts that want one set `requireAgentSelectionConfirmation: true`; a capability that declares `requiresConfirmation` itself is still gated. The frontend session header names are exported as `FRONTEND_SESSION_HEADERS`.

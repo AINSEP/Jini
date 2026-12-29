@@ -1,3 +1,9 @@
+## 0.7.63
+
+- Cancelling a page action that never finishes now frees the page queue, so later page actions such as navigation run instead of timing out.
+
+- Tab out of the model or effort menu now continues from its trigger. The Media page tabs move with the arrow, Home and End keys.
+
 ## 0.7.62
 
 - The activity line's clock no longer restarts at zero when a turn learns its run id, or when its stream pauses and resumes.

@@ -1,3 +1,16 @@
+## 0.7.63
+
+- The Skills screen and the external tool server settings offer "Try again" after a failed read. The add-server form says when an ID cannot be used.
+
+- Copied error details now say when the error happened.
+
+  - An assistant answer failure records `time` on its failure event and keeps it through save and reload. Older saved failures show no time.
+  - Sign-in (`LoginDependencies`) accepts `redactionOptions` for the host's versions and redaction rules.
+  - Skills, publish, owner recovery and media picker notices are stamped when the error is caught. Hosts that wrap `describeFailure` must forward the new `time` argument.
+  - New optional `now` clock inputs let a host or test fix the time.
+
+- Tab out of the model or effort menu now continues from its trigger. The Media page tabs move with the arrow, Home and End keys.
+
 ## 0.7.62
 
 - Faster module loading: the large `exports` maps now use wildcard patterns. The same subpaths resolve to the same files, and private modules stay unimportable. Tools that enumerate `exports` keys directly will now see patterns.

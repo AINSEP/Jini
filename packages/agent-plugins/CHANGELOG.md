@@ -1,3 +1,11 @@
+## 0.7.63
+
+- Apply the host approval policy to plugin contribution tools: `attachPluginContributionTools` accepts `applyApproval`, `registerEnabled` passes it on, and deleting and paying tools always ask once. A scheduled paying call to such a tool shows only the payment card.
+
+- `hostSoonPluginIds` is now optional on the Soon maturity hooks.
+
+- Uninstalling a plugin, and previewing that, now reads only that plugin's installed revisions.
+
 ## 0.7.62
 
 - Add `installAgentPluginBatch`, which installs many packages with one installed-identity read, and `readAgentPluginArchiveIdentity`, which returns a package's id and version without extracting it. A host can bind the new `identityAdmissionBatch` port to the plugin host's `withInstallIdentityBatch` so batched installs and bundled seeding read its identities once per batch.

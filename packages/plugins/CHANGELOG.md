@@ -1,3 +1,9 @@
+## 0.7.63
+
+- The install note names the tool that turns a plugin on, from the optional `pluginSetEnabledToolName` host copy.
+
+- Apply the host approval policy to plugin contribution tools: `attachPluginContributionTools` accepts `applyApproval`, `registerEnabled` passes it on, and deleting and paying tools always ask once. A scheduled paying call to such a tool shows only the payment card.
+
 ## 0.7.58
 
 - Tool search puts the right tool first for "why isnt my site updating when i publish", "turn off the comments plugin" and "turn off comments on the site".
