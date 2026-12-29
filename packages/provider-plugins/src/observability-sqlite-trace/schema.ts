@@ -296,6 +296,9 @@ export async function migrate({ db, retentionAge }: { db: SqliteTraceDatabase; r
   for (const sql of RETENTION_INDEXES) await db.exec({ sql });
   // A drill-down has a trace id and no tags, which spans_by_trace cannot search.
   await ensureLookupIndex(db, 'spans_by_trace_id', 'spans', 'trace_id');
+  // The same drill-down projects AI turns and calls without knowing their tag partition.
+  await ensureLookupIndex(db, 'turns_by_trace_id', 'turns', 'trace_id');
+  await ensureLookupIndex(db, 'tool_calls_by_trace_id', 'tool_calls', 'trace_id');
   await ensureLookupIndex(db, 'runs_by_parent_trace', 'runs', 'app, scenario, "commit", parent_trace_id');
   // Evidence picks at most one error within the owner's time range, directly from the index.
   await ensureLookupIndex(db, 'errors_by_owned_trace', 'errors', 'app, scenario, "commit", trace_id, occurred_at');
