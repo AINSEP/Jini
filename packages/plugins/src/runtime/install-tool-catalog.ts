@@ -5,7 +5,7 @@ export const PLUGINS_INSTALL_TOOL_ID = "plugins_install";
 
 const DEFAULT_ACTIVATION_POLICY = "A first install starts enabled in the current workspace by default and may run plugin code. The host can disable default activation.";
 
-/** Builds the `plugins_install` catalog from host copy, the install-source schema and optional first-install activation guidance. */
+/** The `plugins_install` catalog; the host passes its product copy and its install-source JSON Schema. */
 export function createInstallToolCatalog(
   { copy, installSourceSchema }: { copy: PluginHostCopy; installSourceSchema: Readonly<Record<string, unknown>> },
   { activationPolicy = DEFAULT_ACTIVATION_POLICY }: { activationPolicy?: string } = {},

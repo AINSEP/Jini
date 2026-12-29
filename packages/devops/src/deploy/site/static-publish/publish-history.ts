@@ -68,10 +68,10 @@ export interface PublishHistoryEntry {
   readonly owner?: string;
   readonly repo?: string;
   readonly basePath?: string;
-  /** The provider's own opaque identifier: the normalized adapter run id for deploys, or
-   *  `StaticPublishOutcome.deploymentId` verbatim for static publishes (a host deploy id or, for a
-   *  git-backed target, the same commit sha `commitSha` below also carries). Absent when the outcome
-   *  carried none, such as an object-store upload or an accepted deploy without a run id. */
+  /** The provider's own opaque identifier for this publish — `StaticPublishOutcome.deploymentId`,
+   *  verbatim, whatever it means for that target (a host deploy id, or, for a git-backed target, the
+   *  same commit sha `commitSha` below also carries). Absent when the outcome carried none (a
+   *  target with no deployment concept, e.g. an object-store upload). */
   readonly deploymentId?: string;
   /** Git-backed targets only — see this interface's own header. */
   readonly commitSha?: string;
