@@ -64,11 +64,30 @@ Pass `onHoldTiming` to find a slow start. Each engaged hold reports `pressToEnga
 `engageToRecordingMs` (when it recorded) and an `outcome` code, and nothing else. It is reported when
 the microphone opens or fails, or when the hold ends first (`released-before-recording`).
 
+While a hold lasts, `PushToTalkMicButton` shows the words heard so far in the composer textarea
+(the one `resolveTextarea` finds), at the end of the draft, and removes them just before the
+transcript is inserted. A host writes no code for this. A custom `PushToTalkCapture` takes part by
+calling `onPreview(text)` from `start`'s options; the Web Speech sources do, and the recorded-audio
+sources cannot. Cancel removes the preview; a failed or empty transcription keeps it as ordinary
+text. If the person types, deletes or sends during the hold, previewing stops and their text is left
+alone: if at least half of the shown words are still in the box only the later words are inserted,
+otherwise the whole transcript is. Undo does not step through the preview writes.
+
+While a hold lasts, `PushToTalkMicButton` shows the words heard so far in the composer textarea
+(the one `resolveTextarea` finds), at the end of the draft, and removes them just before the
+transcript is inserted. A host writes no code for this. A custom `PushToTalkCapture` takes part by
+calling `onPreview(text)` from `start`'s options; the Web Speech sources do, and the recorded-audio
+sources cannot. Cancel removes the preview; a failed or empty transcription keeps it as ordinary
+text. If the person types, deletes or sends during the hold, previewing stops and their text is left
+alone: if at least half of the shown words are still in the box only the later words are inserted,
+otherwise the whole transcript is. Undo does not step through the preview writes.
+
 The composer hook needs only a structural `insertText` handle. The owning composer bounds the
 Space gesture to its own textarea. A quick tap still types a space, anywhere in the text. A hold
 works with text already in the box: when it engages, the draft and selection are put back as they
 were before the keystroke, and the transcript is appended through the insertion handle. If anything
-else changed the text meanwhile, the hold does not engage. It never arms during IME composition.
+else changed the text meanwhile, the hold does not engage, and any other key pressed before it engages (a modifier on
+its own included) cancels it. It never arms during IME composition.
 Set `holdMs` on `PushToTalkMicButton`, or in `useSpaceHoldToTalk`'s second argument, to change how
 long Space must be held. The microphone does not open before then.
 
@@ -125,8 +144,9 @@ with your real provider to check recognition.
 `@jini-ai/voice/testing` also has two helpers for browser and component tests. Do not import it
 from production code.
 
-- `createFakeVoiceSource({ transcript, openDelayMs, neverOpens, failWith })` is a
-  `VoiceInputSource` that opens no microphone.
+- `createFakeVoiceSource({ transcript, previews, previewIntervalMs, openDelayMs, neverOpens,
+  failWith })` is a `VoiceInputSource` that opens no microphone. `previews` are reported in order
+  as words heard while the key is down, so a test can read them from the textarea mid-hold.
 - `performSpaceHold({ textarea }, { holdMs, repeats, wait })` sends keydown, key repeats and keyup,
   and types the space a real keyboard would have typed. Pass `wait` to drive fake timers.
 

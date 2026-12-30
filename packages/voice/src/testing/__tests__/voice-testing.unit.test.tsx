@@ -39,6 +39,17 @@ describe("voice testing helpers", () => {
     expect(screen.getByRole("textbox")).toHaveProperty("value", "note: hello");
   });
 
+  it("shows scripted previews in the composer while the key is down", async () => {
+    render(<Composer source={createFakeVoiceSource({ previews: ["he", "hello"], transcript: "Hello." })} />);
+    await wait(0);
+    const textarea = screen.getByRole("textbox") as HTMLTextAreaElement;
+    const seen: string[] = [];
+    await performSpaceHold({ textarea }, { wait: async (ms) => { await wait(ms); seen.push(textarea.value); } });
+    await wait(0);
+    expect(seen).toContain("note: hello");
+    expect(textarea).toHaveProperty("value", "note: Hello.");
+  });
+
   it("can fail with a chosen code, or never open", async () => {
     await expect(createFakeVoiceSource({ failWith: "microphone-access-denied" }).createCapture().start())
       .rejects.toMatchObject({ code: "microphone-access-denied" });

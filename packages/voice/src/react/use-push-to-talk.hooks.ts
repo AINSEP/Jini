@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import type { VoiceInputSource } from "../contracts/capture.js";
 import type { TranscriptionAvailability } from "../contracts/speech-transcription.js";
 import { describePushToTalkIndicator, type MicFailure, type PushToTalkIndicator } from "../core/push-to-talk-state.js";
+import type { HoldPreview } from "./composer-preview.js";
 import type { VoiceHoldTiming } from "./hold-timing.js";
 import { createPushToTalkSession, initialPushToTalkSnapshot, type HoldActions, type HoldInput } from "./push-to-talk-session.js";
 import { checkedStartTimeout, MICROPHONE_START_TIMEOUT_MS } from "./microphone-start-limit.js";
@@ -62,7 +63,10 @@ const useSessionCommitEffect = typeof document === "undefined" ? useEffect : use
 /** Memoize the source (for example, a source built from a bridge) so rerenders retain the active hold. */
 export function usePushToTalk(
   { source, onTranscript, onHoldTiming, startTimeoutMs = MICROPHONE_START_TIMEOUT_MS }: UsePushToTalkOptions,
-  options: VoiceUnavailabilityOptions = {},
+  options: VoiceUnavailabilityOptions & {
+    /** Shows the words heard during each hold. `PushToTalkMicButton` supplies the composer one. */
+    createPreview?: (() => HoldPreview | undefined) | undefined;
+  } = {},
 ): PushToTalkController {
   // Hold the complete probe record so the unavailable affordance can say WHY it is off.
   const [snapshot, setSnapshot] = useState(() => initialPushToTalkSnapshot(source));
@@ -77,10 +81,12 @@ export function usePushToTalk(
   useSessionCommitEffect(() => { startLimit.current = checked; }, [checked]);
   const timing = useRef(onHoldTiming);
   useSessionCommitEffect(() => { timing.current = onHoldTiming; }, [onHoldTiming]);
+  const preview = useRef(options.createPreview);
+  useSessionCommitEffect(() => { preview.current = options.createPreview; }, [options.createPreview]);
   useSessionCommitEffect(() => {
     const session = createPushToTalkSession({
       source, publish: setSnapshot, deliver: (text) => transcript.current(text), startTimeoutMs: () => startLimit.current,
-      onHoldTiming: (measured) => timing.current?.(measured),
+      onHoldTiming: (measured) => timing.current?.(measured), createPreview: () => preview.current?.(),
     });
     active.current = session;
     void session.probe();

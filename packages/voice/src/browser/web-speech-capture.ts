@@ -1,3 +1,4 @@
+import { createConsoleLogger } from "@jini-ai/core/primitives";
 import type { PushToTalkCapture, VoiceInputSource } from "../contracts/capture.js";
 import type { TranscriptionAvailability, TranscriptionResult } from "../contracts/speech-transcription.js";
 import { DEFAULT_DURATION_MS, VoiceCaptureError } from "./capture-support.js";
@@ -28,6 +29,9 @@ type Recognizer = (new () => BrowserSpeechRecognition) & {
   install?: (request: OnDeviceRequest) => Promise<boolean>;
 };
 type Outcome = { result: TranscriptionResult } | { error: VoiceCaptureError };
+type CaptureCallbacks = NonNullable<Parameters<PushToTalkCapture["start"]>[0]>;
+
+const logger = createConsoleLogger({ prefix: "[voice]" });
 
 function browserRecognizer(): Recognizer | undefined {
   const browser = globalThis as typeof globalThis & {
@@ -37,10 +41,22 @@ function browserRecognizer(): Recognizer | undefined {
   return browser.SpeechRecognition ?? browser.webkitSpeechRecognition;
 }
 
-function finalText(results: ArrayLike<RecognitionResult>): string {
-  // The browser reports the accumulated results. Rebuild from final entries to avoid duplicates.
-  return Array.from(results, result => result.isFinal ? result[0]?.transcript.trim() : undefined)
-    .filter(Boolean).join(" ");
+const MAX_PREVIEW_CHARS = 20_000;
+
+function heardText(results: ArrayLike<RecognitionResult>): string {
+  // The browser reports the accumulated results. Rebuild from them all to avoid duplicates. Final
+  // entries replace their interim ones, and an entry still interim holds words only it has.
+  return Array.from(results, result => result[0]?.transcript ?? "").join(" ").replace(/\s+/g, " ").trim();
+}
+
+/** A host's preview callback must never cost the person their recording. */
+function reportPreview(onPreview: ((text: string) => void) | undefined, text: string): void {
+  try {
+    onPreview?.(text.slice(0, MAX_PREVIEW_CHARS));
+  } catch {
+    // The thrown value can quote the words, which are never logged.
+    logger.error({ message: "The voice preview callback failed" }, {});
+  }
 }
 
 function deferred<T>() {
@@ -66,12 +82,13 @@ function recognitionFailure(error: string): VoiceCaptureError {
   }
 }
 
-function startRecognition(recognition: BrowserSpeechRecognition, onDurationLimit?: () => void) {
+function startRecognition(recognition: BrowserSpeechRecognition, { onDurationLimit, onPreview }: CaptureCallbacks) {
   const ready = deferred<VoiceCaptureError | undefined>();
   const finished = deferred<Outcome>();
   let ended = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let text = "";
+  let atRelease = "";
   const startedAt = performance.now();
 
   function finish(outcome: Outcome): void {
@@ -85,6 +102,7 @@ function startRecognition(recognition: BrowserSpeechRecognition, onDurationLimit
   }
 
   const stop = () => {
+    atRelease = text;
     // The engine can finish on its own while the key is still held.
     if (!ended) recognition.stop();
   };
@@ -92,8 +110,15 @@ function startRecognition(recognition: BrowserSpeechRecognition, onDurationLimit
     ready.resolve(undefined);
     timer = setTimeout(onDurationLimit ?? stop, DEFAULT_DURATION_MS);
   };
-  recognition.onresult = event => { text = finalText(event.results); };
-  recognition.onend = () => finish({ result: { text, elapsedMs: performance.now() - startedAt } });
+  recognition.onresult = event => {
+    text = heardText(event.results);
+    reportPreview(onPreview, text);
+  };
+  recognition.onend = () => {
+    // Some engines drop unfinished entries on stop instead of finalizing them.
+    const dropped = text === "" || `${atRelease} `.startsWith(`${text} `);
+    finish({ result: { text: dropped && atRelease ? atRelease : text, elapsedMs: performance.now() - startedAt } });
+  };
   recognition.onerror = event => {
     // The no-speech event is a valid empty transcription.
     if (event.error === "no-speech") return;
@@ -117,7 +142,7 @@ function createRecognition(Constructor: Recognizer, language: string | undefined
   if (onDevice) recognition.processLocally = true;
   recognition.lang = language ?? "";
   recognition.continuous = true;
-  recognition.interimResults = false;
+  recognition.interimResults = true;
   return recognition;
 }
 
@@ -127,13 +152,13 @@ function createCapture(Constructor: Recognizer | undefined, language: string | u
   let stopping = false;
 
   return {
-    async start({ onDurationLimit }: Parameters<PushToTalkCapture["start"]>[0] = {}) {
+    async start(callbacks: CaptureCallbacks = {}) {
       // A hold owns one recognizer instance for its entire lifetime.
       if (session || cancelled) throw new VoiceCaptureError("capture-already-started");
       // Browser support can disappear between the availability probe and the hold.
       if (!Constructor) throw new VoiceCaptureError("capture-unavailable");
       const recognition = createRecognition(Constructor, language, onDevice);
-      session = startRecognition(recognition, onDurationLimit);
+      session = startRecognition(recognition, callbacks);
       try {
         recognition.start();
       } catch (cause) {
