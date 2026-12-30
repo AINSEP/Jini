@@ -2,7 +2,7 @@
 import { MAX_SKILL_BYTES, MAX_SKILL_FILES, MAX_SKILL_FILE_BYTES, decodeSkillBase64, SkillInputError } from "./validation.js";
 import type { SkillUploadFile } from "@jini-ai/core/contracts/site/skills-install";
 import type { SkillFetchPort } from "./ports.js";
-import { createGitHubJsonReader, gitHubRepoApiBase, type GitHubJson } from "./adapters/github-rest.js";
+import { createGitHubJsonReader, createGitHubValueReader, gitHubRepoApiBase, type GitHubJson } from "./adapters/github-rest.js";
 
 export interface GitHubSkillSource { readonly githubUrl: string; readonly commit: string }
 
@@ -24,19 +24,53 @@ const REGULAR_FILE_MODES = ["100644", "100755"];
 
 /** Restricts every request to api.github.com, disallows redirects, pins one immutable commit.
  * @deprecated Inject fetchSource and use normalized url input instead.
+ * `at` fetches that commit instead of the URL's ref.
  * @complexity O(files + downloaded bytes), at most 256 file requests and 8 MiB decoded content.
  */
-export async function fetchGitHubSkill({ githubUrl, fetch: fetchImpl }: { githubUrl: string; fetch: SkillFetchPort }, _optional: Record<string, never> = {}) {
+export async function fetchGitHubSkill({ githubUrl, fetch: fetchImpl }: { githubUrl: string; fetch: SkillFetchPort }, { at }: { at?: string } = {}) {
   const { owner, repo, ref, prefix } = parseGitHubSkillUrl({ githubUrl });
   const base = gitHubRepoApiBase({ owner, repo });
   // One deadline for the whole fetch, including streaming response bodies.
   const json = createGitHubJsonReader({ fetch: fetchImpl, signal: AbortSignal.timeout(30_000) });
-  const commit = (await json(`${base}/commits/${encodeURIComponent(ref)}`)).sha;
+  const commit = (await json(`${base}/commits/${encodeURIComponent(at ?? ref)}`)).sha;
   if (typeof commit !== "string" || !SHA_PATTERN.test(commit)) throw new SkillInputError({ message: "GitHub returned an invalid commit." });
+  const rows = await readTreeRows({ json, base, commit });
+  const files = await downloadSkillFiles({ rows, prefix, base, json });
+  return { files, source: { githubUrl, commit } satisfies GitHubSkillSource };
+}
+
+async function readTreeRows({ json, base, commit }: { json: GitHubJson; base: string; commit: string }): Promise<Record<string, unknown>[]> {
   const tree = await json(`${base}/git/trees/${commit}?recursive=1`);
   if (tree.truncated || !Array.isArray(tree.tree)) throw new SkillInputError({ message: "GitHub repository tree is incomplete. Choose a smaller skill repository." });
-  const files = await downloadSkillFiles({ rows: tree.tree as Record<string, unknown>[], prefix, base, json });
-  return { files, source: { githubUrl, commit } satisfies GitHubSkillSource };
+  return tree.tree as Record<string, unknown>[];
+}
+
+/** The newest commit on the URL's ref that changed the skill's folder. */
+export async function latestGitHubSkillCommit({ githubUrl, fetch: fetchImpl }: { githubUrl: string; fetch: SkillFetchPort }, _optional: Record<string, never> = {}): Promise<string> {
+  const { owner, repo, ref, prefix } = parseGitHubSkillUrl({ githubUrl });
+  const query = new URLSearchParams({ per_page: "1", ...(ref === "HEAD" ? {} : { sha: ref }), ...(prefix ? { path: prefix.slice(0, -1) } : {}) });
+  const read = createGitHubValueReader({ fetch: fetchImpl, signal: AbortSignal.timeout(30_000) });
+  const commits = await read(`${gitHubRepoApiBase({ owner, repo })}/commits?${query}`);
+  const commit = Array.isArray(commits) ? (commits[0] as { sha?: unknown } | undefined)?.sha : undefined;
+  if (typeof commit !== "string" || !SHA_PATTERN.test(commit)) throw new SkillInputError({ message: "GitHub has no commit for this skill folder." });
+  return commit;
+}
+
+/** One skill folder at one commit as blob ids, so copies can be compared before anything is downloaded. */
+export async function openGitHubSkillTree({ githubUrl, fetch: fetchImpl, commit }: { githubUrl: string; fetch: SkillFetchPort; commit: string }, _optional: Record<string, never> = {}) {
+  const { owner, repo, prefix } = parseGitHubSkillUrl({ githubUrl });
+  const base = gitHubRepoApiBase({ owner, repo });
+  const json = createGitHubJsonReader({ fetch: fetchImpl, signal: AbortSignal.timeout(30_000) });
+  const files = new Map<string, string>();
+  for (const row of await readTreeRows({ json, base, commit })) {
+    const relative = selectSkillRow({ row, prefix });
+    if (relative !== undefined) files.set(relative, readRegularBlobRow({ row }).sha);
+  }
+  const budget = { declared: 0, actual: 0 };
+  return { files: files as ReadonlyMap<string, string>,
+    /** The bytes of one blob, under the same size limits as an install. */
+    read: async ({ sha }: { sha: string }): Promise<Buffer> =>
+      Buffer.from(await downloadBlob({ url: `${base}/git/blobs/${sha}`, json, budget }), "base64") };
 }
 
 /** Accepts only https://github.com/owner/repo[/tree/ref[/folder…]] with plain segments; refuses before any request. */
