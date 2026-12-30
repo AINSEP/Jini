@@ -127,7 +127,10 @@ function createActions(latest: Latest, run: Run, rename: () => void): DeckEditor
     undo: async (): Promise<void> => {
       const now = latest.current;
       if (!actionAllowed(now, 'undo')) return;
-      if (!now.dirty) return run(() => now.write({ type: 'undo', id: now.deck.id, revision: now.deck.revision }));
+      if (!now.dirty) {
+        await run(() => now.write({ type: 'undo', id: now.deck.id, revision: now.deck.revision }));
+        return;
+      }
       now.state.undo();
       now.action.clear();
     },
