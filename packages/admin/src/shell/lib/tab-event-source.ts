@@ -4,7 +4,8 @@
  */
 import { startBrowserStream, type BrowserStreamPorts } from "./browser-stream.js";
 import { adminStreamActivity, type StreamActivity } from "./stream-activity.js";
-import { decodeSseFrames } from "@jini-ai/core/primitives";
+import { observed, orFallback } from "@jini-ai/core/errors/idioms";
+import { createConsoleLogger, decodeSseFrames } from "@jini-ai/core/primitives";
 
 type Source = Pick<EventSource, "addEventListener" | "close" | "readyState">;
 
@@ -37,7 +38,7 @@ async function* chunks(body: ReadableStream<Uint8Array>): AsyncGenerator<Uint8Ar
     }
   } finally {
     // A failed stream can reconnect without waiting for upstream cleanup.
-    void reader.cancel().catch(() => undefined);
+    observed({ promise: reader.cancel() });
     reader.releaseLock();
   }
 }
@@ -56,25 +57,32 @@ async function deliver({ connection, body }: { connection: Connection; body: Rea
 }
 
 /** One fetch-and-read pass; answers whether another one is worth making. */
-async function attempt(connection: Connection): Promise<boolean> {
-  try {
-    const response = await connection.send(connection.url, {
-      cache: "no-store", credentials: "same-origin", redirect: "error", signal: connection.signal,
-      headers: {
-        accept: "text/event-stream",
-        ...(connection.lastEventId ? { "last-event-id": connection.lastEventId } : {}),
-        ...connection.headers(),
-      },
-    });
-    if (!response.ok || !response.body) return !PERMANENT_STATUSES.includes(response.status);
-    connection.readyState = 1;
-    connection.retryMs = RETRY_MS;
-    connection.events.dispatchEvent(new Event("open"));
-    await deliver({ connection, body: response.body });
-  } catch {
-    // Reported by the single value-free `error` event, like a native source.
-  }
+async function readOnce(connection: Connection): Promise<boolean> {
+  const response = await connection.send(connection.url, {
+    cache: "no-store", credentials: "same-origin", redirect: "error", signal: connection.signal,
+    headers: {
+      accept: "text/event-stream",
+      ...(connection.lastEventId ? { "last-event-id": connection.lastEventId } : {}),
+      ...connection.headers(),
+    },
+  });
+  if (!response.ok || !response.body) return !PERMANENT_STATUSES.includes(response.status);
+  connection.readyState = 1;
+  connection.retryMs = RETRY_MS;
+  connection.events.dispatchEvent(new Event("open"));
+  await deliver({ connection, body: response.body });
   return true;
+}
+
+/** {@link readOnce}, where any failure is worth another attempt. */
+function attempt(connection: Connection): Promise<boolean> {
+  // Reported by the single value-free `error` event, like a native source.
+  return orFallback({ work: () => readOnce(connection), fallback: true, step: "admin tab event stream" }, {
+    observe: ({ error, step }) => {
+      // Closing the source aborts the read; that is not a failure.
+      if (!connection.signal.aborted) createConsoleLogger({ prefix: "" }).warn({ message: step }, { error });
+    },
+  });
 }
 
 /**
