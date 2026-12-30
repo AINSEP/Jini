@@ -3,7 +3,7 @@ import { capabilityToolHints } from "./enablement-hints.js";
 import type { ApprovalCardsSettings, ReadApprovalCards } from "@jini-ai/core/settings";
 import { pluginAttachmentMetadata, preparePluginAttachmentBatch, type FederationChatAttachmentPorts } from "./chat-attachments.js";
 import type { FederationMessages } from "./messages.js";
-import { classifyToolCallApproval, ToolInputError, type Principal, type RunRef, type ToolExecutionContext, type ToolExecutionOptions, type ToolHandler, type ToolRegistration } from "@jini-ai/core";
+import { classifyToolCallApproval, type KnownFreeCallPort, ToolInputError, type Principal, type RunRef, type ToolExecutionContext, type ToolExecutionOptions, type ToolHandler, type ToolRegistration } from "@jini-ai/core";
 import { inspectCommand } from "../server/command-validation.js";
 import { McpAuthFailedError } from "./mcp-protocol.js";
 import { listToolsWithin } from "./list-tools-deadline.js";
@@ -179,6 +179,8 @@ export interface FederationDeps {
   }) => Promise<{ declaredAnnotations: RemoteToolDescriptor["annotations"] } | null>;
   /** Resolves the caller's current switches. Omit when the host has no settings ledger. */
   readonly readApprovalCards?: ReadApprovalCards | undefined;
+  /** Calls the host knows to be free, such as a paid tool's price check. */
+  readonly isKnownFreeCall?: KnownFreeCallPort | undefined;
 }
 
 export interface FederatedRegistrationResult {
@@ -477,7 +479,8 @@ function companionTool(config: FederatedMcpConnectionConfig, toolName: string): 
     || isBrowserCompanionTool(config.provisionedByPluginId ?? "", toolName);
 }
 
-function federationApprovalRisk({ config, tool, args, effect, browser, priorUnknownApproval, references, settings }: {
+function federationApprovalRisk({ config, tool, args, effect, browser, priorUnknownApproval, references, settings, isKnownFreeCall }: {
+  isKnownFreeCall: KnownFreeCallPort | undefined;
   config: FederatedMcpConnectionConfig;
   tool: AdmittedFederatedTool;
   args: Readonly<Record<string, unknown>>;
@@ -494,7 +497,8 @@ function federationApprovalRisk({ config, tool, args, effect, browser, priorUnkn
     return classifyBrowserCompanionCall({ toolName: tool.remoteName, args, references, freeMediaGeneration,
       effect: effect === SPENDS_MONEY ? effect : undefined, settings });
   }
-  return classifyToolCallApproval({ toolName: tool.remoteName, annotations, args, effect, freeMediaGeneration,
+  return classifyToolCallApproval({ toolName: tool.remoteName, annotations, args, effect, freeMediaGeneration, connectedTool: true,
+    knownFree: isKnownFreeCall?.({ toolName: tool.remoteName, input: args, serverName: config.connectionId }),
     browser: browser ? {} : undefined, settings,
     // Outside executors still ask when the nested action is beyond the inspection limit.
     priorUnknownApproval: priorUnknownApproval ?? "executor-depth" });
@@ -566,6 +570,7 @@ async function askBeforeCall({ ctx, deps, config, tool, args, call, effect, brow
 }): Promise<Record<string, unknown> | null> {
   const risk = federationApprovalRisk({ config, tool, args, effect, browser, priorUnknownApproval, references,
     settings: await deps.readApprovalCards?.({ principalId: ctx.principal.id }),
+    isKnownFreeCall: deps.isKnownFreeCall,
   });
   const changedHints = await enablementHintsChanged(deps, config, tool);
   const confirmation = strongestFederatedConfirmation({

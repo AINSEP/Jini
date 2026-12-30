@@ -36,6 +36,11 @@ interface Call {
   readonly settings?: ApprovalCardsSettings | undefined;
   /** Host-verified free media generation skips the name-based payment heuristic. */
   readonly freeMediaGeneration?: boolean | undefined;
+  /** The host verified that this exact call buys nothing (a price check), so no payment card. Delete,
+   * send and access cards are unaffected. */
+  readonly knownFree?: boolean | undefined;
+  /** The tool belongs to a connected server, so a name matching the chat pane's own send is not it. */
+  readonly connectedTool?: boolean | undefined;
   /** Keep an unknown-effect card only when this call path previously required one. */
   readonly priorUnknownApproval?: "all" | "executor-depth" | undefined;
   /** Browser adapters may supply a summary or a previously observed label for the action target. */
@@ -84,6 +89,24 @@ const OUTBOUND_VERBS_OR_OBJECTS = words("comment message email dm");
 const OUTBOUND_OBJECT_QUALIFIERS = words("address addresses field template templates preview body subject text id history status settings log");
 /** `order` is a verb only when it leads the name or follows one of these (`get_order`, `update_order`). */
 const ORDERING = words("place submit create confirm make");
+/** Verbs that change the person's own copy of a comment or message, so nothing reaches anyone else. */
+const OWN_ITEM = words("approve unapprove moderate reject resolve hide unhide spam trash restore pin unpin flag unflag label labels tag untag star unstar mark read unread draft archive unarchive mute snooze");
+/** On a held email or message these can release or answer it. On a comment they only moderate it. */
+const RELEASING = words("approve unapprove reject resolve moderate");
+const CONNECTORS = words("to from as the a an");
+/** Saving a reply or forward as a draft sends nothing. */
+const DRAFTABLE = words("reply forward");
+/** Publishing these can be undone by unpublishing. A bare `post` is not one: it may be a social post. */
+const SITE_ITEMS = words("page pages entry entries content collection collections theme menu");
+const SITE_PUBLISH_WORDS = words("publish admin cms site draft record post posts the a");
+const CONTENT_POST_NEIGHBORS = words("admin cms site publish delete by id draft status");
+/** The chat pane's own send: it hands text to the assistant, not to a person. */
+const OWN_CHAT_SEND = "chat.send_message";
+const RENEWALS = words("renew renewal renewals autorenew autorenewal autorenewals");
+const RENEWAL_QUALIFIERS = words("the a an auto automatic trial trials s subscription plan domain");
+/** What may follow the renewal word while it is still the renewal that is cancelled. A reminder or
+ * notice about a renewal is a thing of its own. */
+const RENEWAL_TAIL: ReadonlySet<string> = new Set([...RENEWAL_QUALIFIERS, "for", "of", "on", "id"]);
 /** A read verb does not excuse a name that also does something else (`get_and_send`). */
 const CONJUNCTION = words("and or then");
 const EXECUTOR = words("execute run invoke call dispatch perform use proxy");
@@ -190,6 +213,18 @@ function paidMediaAt(parts: readonly string[], index: number): boolean {
   return generatesMediaAt(parts, index) || makesMediaAt(parts, index) || convertsMediaAt(parts, index);
 }
 
+/** Turning a renewal off keeps everything that exists, so it is not a delete. */
+function cancelsRenewalAt(parts: readonly string[], index: number): boolean {
+  if (parts[index] !== "cancel") return false;
+  let next = index + 1;
+  while (RENEWAL_QUALIFIERS.has(parts[next]!)) next += 1;
+  return RENEWALS.has(parts[next]!) && parts.slice(next + 1).every(part => RENEWAL_TAIL.has(part));
+}
+
+function deletesAt(parts: readonly string[], index: number): boolean {
+  return DELETE.has(parts[index]!) && !cancelsRenewalAt(parts, index);
+}
+
 /** "Move to Trash" is how many screens word their delete button. Restoring or opening the bin is not. */
 function binsAt(parts: readonly string[], index: number): boolean {
   if (parts[index] !== "move" || BIN_REVERSALS.has(parts[index - 1]!)) return false;
@@ -201,9 +236,26 @@ function binsAt(parts: readonly string[], index: number): boolean {
   });
 }
 
+function publishesSiteContent(parts: readonly string[]): boolean {
+  return parts.some(part => SITE_ITEMS.has(part)) && parts.every((part, index) =>
+    // Plural posts are only the site's own after "content": `publish_page_posts` is a social page.
+    part === "posts" ? parts[index - 1] === "content" : SITE_ITEMS.has(part) || SITE_PUBLISH_WORDS.has(part));
+}
+
+function ownContentWord(part: string | undefined): boolean {
+  return part === undefined || READ.has(part) || ORDINARY_WRITE.has(part) || CONTENT_POST_NEIGHBORS.has(part);
+}
+
+/** `content_post_get` names a kind of page, where `post` sends nothing anywhere. A channel beside it
+ * (`social_content_post`, `content_post_twitter`) makes it a post to other people. */
+function namesContentPost(parts: readonly string[], index: number): boolean {
+  return parts[index - 1] === "content" && ownContentWord(parts[index - 2]) && ownContentWord(parts[index + 1]);
+}
+
 function postsAt(parts: readonly string[], index: number): boolean {
   const part = parts[index];
-  if (part === "publish") return true;
+  if (part === "publish") return !publishesSiteContent(parts);
+  if (namesContentPost(parts, index)) return false;
   // In update_post, post names the object being edited. A compound action can still send.
   return part === "post" && !parts.includes("draft") && !NON_ACTION_NOUN_PREFIX.has(parts[index - 1]!);
 }
@@ -235,7 +287,7 @@ function storageDecision(name: string, parts: readonly string[], args: unknown, 
   // Asked for by name, moving to the bin is a delete even though `trash_*` tools stay direct.
   if (hasAction(parts, binsAt)) return removal;
   if (REVERSIBLE_REMOVAL_ACTION.test(name)) return direct;
-  if (hasAction(parts, (parts, index) => DELETE.has(parts[index]!)) || destructive) return removal;
+  if (hasAction(parts, deletesAt) || destructive) return removal;
   return undefined;
 }
 
@@ -275,6 +327,30 @@ function accessAt(parts: readonly string[], index: number): boolean {
   const target = parts.slice(index + 1);
   return target.some(part => ACCESS_OBJECTS.has(part)) || /(?:^|_)(?:api_key|protected_settings)(?:_|$)/.test(target.join("_"));
 }
+/** In `post_draft_reply` the leading "post" is the action and the draft is what gets posted. */
+function postsADraft(parts: readonly string[]): boolean {
+  const post = parts.indexOf("post");
+  return post !== -1 && post < parts.indexOf("draft") && parts[post - 1] !== "content";
+}
+
+/** `mark_message_read`, `approve_comment`, `message_star`: the message or comment is only the object. */
+function actsOnOwnItemAt(parts: readonly string[], index: number): boolean {
+  // `label_and_email` and `post_comment_draft` still send.
+  if (parts.some(part => CONJUNCTION.has(part)) || postsADraft(parts)) return false;
+  if (parts[index] !== "comment" && parts.some(part => RELEASING.has(part))) return false;
+  let before = index - 1;
+  while (CONNECTORS.has(parts[before]!)) before -= 1;
+  // After the noun only a final word counts: `email_unread_summary` may well send one.
+  return OWN_ITEM.has(parts[before]!) || (index === parts.length - 2 && OWN_ITEM.has(parts[index + 1]!));
+}
+
+/** A send verb that here saves a draft, or names a migration's direction. */
+function deliversNothingAt(parts: readonly string[], index: number): boolean {
+  const part = parts[index]!;
+  if (part === "forward" && parts[index - 1] === "migrate") return true;
+  return DRAFTABLE.has(part) && (parts[index - 1] === "draft" || parts[index + 1] === "draft") && !postsADraft(parts);
+}
+
 function outwardAt(parts: readonly string[], index: number): boolean {
   const part = parts[index]!;
   const preceding = parts[index - 1]!;
@@ -284,9 +360,9 @@ function outwardAt(parts: readonly string[], index: number): boolean {
   if (part === "broadcast" && preceding === "create") return false;
   // A message or email being edited is the object of the change, not a send.
   if (OUTBOUND_VERBS_OR_OBJECTS.has(part)) {
-    return !ORDINARY_WRITE.has(preceding) && !OUTBOUND_OBJECT_QUALIFIERS.has(parts[index + 1]!);
+    return !ORDINARY_WRITE.has(preceding) && !OUTBOUND_OBJECT_QUALIFIERS.has(parts[index + 1]!) && !actsOnOwnItemAt(parts, index);
   }
-  return (SEND.has(part) && !movesMoneyAt(parts, index)) || postsAt(parts, index);
+  return (SEND.has(part) && !movesMoneyAt(parts, index) && !deliversNothingAt(parts, index)) || postsAt(parts, index);
 }
 
 function isOutboundItemLookup(parts: readonly string[], args: unknown): boolean {
@@ -468,9 +544,13 @@ function activeDecision(decisions: readonly Decision[], settings: ApprovalCardsS
 
 function nestedActionDecisions(named: readonly NamedAction[], call: Call) {
   return named.map(({ name, further }) => {
-    const decisions = namedDecisions(name, call);
+    const decisions = namedDecisions(name, call).filter(decision => stillCharged(decision, call));
     return { action: name, decisions: further ? decisions.flatMap(protectedArgumentDecision) : decisions };
   });
+}
+
+function stillCharged({ reason }: Decision, call: Call): boolean {
+  return call.knownFree !== true || reason !== "spending";
 }
 
 function protectedArgumentDecision(decision: Decision): Decision[] {
@@ -486,7 +566,15 @@ function callDecisions(call: Call, parts: readonly string[], nested: readonly { 
   if (declared) decisions.push(declared);
   for (const { decisions: actions } of nested) decisions.push(...actions);
   // Browser hints come from summaries or target labels. Unrecognized text is still an ordinary browser action.
-  for (const hint of call.browser?.actionHints ?? []) decisions.push(...nameDecisions(nameParts(hint), {}, false, call.freeMediaGeneration));
+  for (const hint of call.browser?.actionHints ?? []) decisions.push(...hintDecisions(nameParts(hint), call));
+  const ownChatSend = call.toolName === OWN_CHAT_SEND && call.connectedTool !== true;
+  return decisions.filter(decision => stillCharged(decision, call) && (!ownChatSend || decision.reason !== "outbound"));
+}
+
+/** A button can be on any site, a social one too, so publishing by label is never only the own site's. */
+function hintDecisions(parts: readonly string[], call: Call): Decision[] {
+  const decisions = nameDecisions(parts, {}, false, call.freeMediaGeneration);
+  if (parts.includes("publish") && publishesSiteContent(parts)) decisions.push(card("outbound"));
   return decisions;
 }
 
@@ -509,7 +597,7 @@ export function classifyToolCallApproval(call: Call): Risk {
   // Only calls without a more specific category use the ordinary-action switches.
   const fallback = decisions.length === 0 ? fallbackDecision(call, parts) : undefined;
   // Added after that choice, so a switched-off delete card does not also drop an opt-in card.
-  if (!executor) decisions.push(...argumentDecisions(call, parts));
+  if (!executor) decisions.push(...argumentDecisions(call, parts).filter(decision => stillCharged(decision, call)));
   if (fallback) decisions.push(fallback);
   // Deep input retains a card only for legacy blanket gates or personal executors.
   if (unreadable && priorDepthApproval(call, executor)) decisions.push(card("unknown"));

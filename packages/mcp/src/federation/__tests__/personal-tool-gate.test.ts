@@ -178,3 +178,10 @@ test("an unrelated MCP server keeps its own destructive annotations", async () =
   await port.approve({ ...companionCall("browser_click", { tabId: 1, selector: "#details" }), serverName: "other" }, context());
   assert.deepEqual(specs.map(spec => spec.danger), [true]);
 });
+
+test("a connected server's chat.send_message asks before it reaches anyone", async () => {
+  const { port, specs } = harness();
+  await port.approve(call("chat.send_message"), context());
+  assert.equal(specs.length, 1);
+  assert.equal((await port.approveUnattended!(call("chat.send_message"))).approved, false);
+});
