@@ -356,7 +356,7 @@ function settingsPatch({ byok }: { byok: UseExecutionCredentialInput['byok'] }):
 }
 
 function createSettingsSaver<TStored extends ExecutionCredentialView>(state: ReturnType<typeof useCredentialState<TStored>>, { byok, port, effects }: UseExecutionCredentialInput & { port: ExecutionCredentialPort<TStored>; effects: ExecutionCredentialEffects<TStored> }) {
-  const { stored, setSettingsSaveState, writes, installWrittenView } = state;
+  const { setSettingsSaveState, writes, installWrittenView } = state;
   function saveSettings(): Promise<void> {
     setSettingsSaveState({ status: "saving" });
     return writes.run({ task: async () => {
@@ -366,9 +366,9 @@ function createSettingsSaver<TStored extends ExecutionCredentialView>(state: Ret
         // patch can grow one.
         const patch = settingsPatch({ byok });
         // The form sets an own undefined when cleared. Keep that intent even if an earlier write
-        // is still queued or the credential has not been loaded.
-        const cleared = Object.hasOwn(byok, "maxTokens") || typeof stored?.maxTokens === "number";
-        if (byok.maxTokens === undefined && cleared) patch.clearMaxTokens = true;
+        // is still queued or the credential has not been loaded. A form that never held the key
+        // says nothing about the stored limit, so the stored limit stays.
+        if (byok.maxTokens === undefined && Object.hasOwn(byok, "maxTokens")) patch.clearMaxTokens = true;
         const view = await port.saveAdminExecutionCredential({ patch }, {});
         installWrittenView(view);
         setSettingsSaveState({ status: "saved" });

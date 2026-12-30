@@ -13,4 +13,24 @@ export const toolMetadata = {
     },
     approval: { class: 'edit', confirmation: 'direct' },
   },
+  "skills_check_update": {
+    search: {
+      keywords: "skill update check newer version outdated upstream changes diff GitHub",
+      queries: [
+        "Is this skill up to date?",
+        "What changed in this skill on GitHub?",
+      ],
+    },
+    approval: { class: 'read', confirmation: 'direct' },
+  },
+  "skills_update": {
+    search: {
+      keywords: "update upgrade skill apply newer version from GitHub",
+      queries: [
+        "Update this skill to the latest version.",
+        "Apply the skill update I just checked.",
+      ],
+    },
+    approval: { class: 'edit', confirmation: 'direct' },
+  },
 } as const satisfies ToolMetadataById<ToolApprovalPolicy>;

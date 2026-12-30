@@ -167,7 +167,7 @@ describe('useExecutionCredential saveSettings', () => {
     expect(patches).toEqual([{ protocol: 'openai', providerId: null, baseUrl: 'https://example.test', model: 'model-a', clearMaxTokens: true }]);
   });
 
-  it('explicitly clears a stored token limit when the settings field is blank', async () => {
+  it('keeps a stored token limit the form never held, and clears it once the field is cleared', async () => {
     const effects = makeEffects(createRefreshBus());
     let stored = { ...storedView, maxTokens: 2048 as number | null };
     const patches: ExecutionCredentialPatch[] = [];
@@ -179,14 +179,18 @@ describe('useExecutionCredential saveSettings', () => {
         return stored;
       },
     };
-    const render = () => useExecutionCredential({ byok: baseByok, onByokChange: () => {}, port, effects }, {});
-    const mounted = renderHook(render);
+    const render = (byok: ByokConfig = baseByok) => useExecutionCredential({ byok, onByokChange: () => {}, port, effects }, {});
+    const mounted = renderHook(render, { initialProps: baseByok });
     await act(async () => {});
     expect(mounted.result.current.stored?.maxTokens).toBe(2048);
     await act(async () => { await mounted.result.current.saveSettings(); });
+    expect(patches).toEqual([{ protocol: 'openai', providerId: null, baseUrl: 'https://example.test', model: 'model-a' }]);
+    patches.length = 0;
+    mounted.rerender({ ...baseByok, maxTokens: undefined });
+    await act(async () => { await mounted.result.current.saveSettings(); });
     expect(patches).toEqual([{ protocol: 'openai', providerId: null, baseUrl: 'https://example.test', model: 'model-a', clearMaxTokens: true }]);
     mounted.unmount();
-    const reloaded = renderHook(render);
+    const reloaded = renderHook(() => render());
     await act(async () => {});
     expect(reloaded.result.current.stored?.maxTokens).toBeNull();
   });
