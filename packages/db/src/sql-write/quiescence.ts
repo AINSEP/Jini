@@ -38,7 +38,8 @@ export function createDatabaseQuiescence(
     }
     // Load the shared lock when this coordinator takes its first turn. Importing the
     // SQL write entry or constructing commands does not need the database kernel.
-    const lock = await (turnLock ??= import('../kernel/turn-lock.js').then(({ TurnLock }) => new TurnLock()));
+    turnLock ??= import('../kernel/turn-lock.js').then(({ TurnLock }) => new TurnLock());
+    const lock = await turnLock;
     await lock.acquire(kind);
     const turn = { kind, active: true };
     try {

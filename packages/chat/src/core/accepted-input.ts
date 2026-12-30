@@ -41,10 +41,11 @@ export function projectAcceptedInputMessages(
   const rows: ChatMessage[] = [];
   for (let index = 0; index < messages.length; index += 1) {
     // A transcript can be sparse (rows a host has not filled in); a hole is not a message.
-    if (!(index in messages)) continue;
-    const added = projectMessage({ message: messages[index]!, seen });
-    rows.push(...added);
-    if (throughId !== undefined && added.some(row => row.id === throughId)) break;
+    if (index in messages) {
+      const added = projectMessage({ message: messages[index]!, seen });
+      rows.push(...added);
+      if (throughId !== undefined && added.some(row => row.id === throughId)) break;
+    }
   }
   return rows;
 }

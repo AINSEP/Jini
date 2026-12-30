@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
-import type { LiveFixtureOperation, LiveFixtureReply } from './index.js';
+import type { LiveFixtureOperation, LiveFixtureReply } from './types.js';
 import { applyOperation, asFrame, cliProbe, fixtureCommand, fixtureReplies, readStdio, send, type Frame } from './stdio.js';
 
 const model = 'gpt-5.4';
@@ -77,9 +77,12 @@ class CodexFixture {
     this.advance();
   }
 
-  async receive(frame: Frame) {
+  async receive(frame: Frame): Promise<void> {
     const method = frame.method;
-    if (method === undefined) return this.completeTool(frame);
+    if (method === undefined) {
+      await this.completeTool(frame);
+      return;
+    }
     if (typeof method !== 'string' || method === 'initialized') return;
     this.receiveMethod(frame, method);
   }

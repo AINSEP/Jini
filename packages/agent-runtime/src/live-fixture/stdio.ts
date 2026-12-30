@@ -1,7 +1,7 @@
 import { realpath, unlink } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { createInterface } from 'node:readline';
-import type { LiveFixtureEngine, LiveFixtureOperation, LiveFixtureReply } from './index.js';
+import type { LiveFixtureEngine, LiveFixtureOperation, LiveFixtureReply } from './types.js';
 
 export type Frame = Record<string, unknown>;
 

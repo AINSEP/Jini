@@ -22,9 +22,10 @@ function patchDelete(patchText: unknown, directory: string): NativeOperation | u
   if (paths.length) return { kind: 'native', tool: 'apply_patch', paths };
 }
 
-function deleteOperation(tool: string, args: Record<string, unknown>, directory: string) {
+function deleteOperation(tool: string, args: Record<string, unknown>, directory: string): NativeOperation | undefined {
   if (tool === 'bash' || tool === 'shell') return shellDelete(args.command, directory, args.workdir);
   if (tool === 'apply_patch') return patchDelete(args.patchText, directory);
+  return undefined;
 }
 
 async function readDecision(response: IncomingMessage) {

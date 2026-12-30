@@ -1,8 +1,10 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
-import type { RunRecord } from './run-lifecycle-registry.js';
+
+/** The queue only keys on a run's record, so it needs nothing from the record's own type. */
+type RunKey = object;
 
 interface EmitScope {
-  record?: RunRecord;
+  record?: RunKey;
   completion?: Promise<unknown>;
 }
 
@@ -10,7 +12,7 @@ const currentEmit = new AsyncLocalStorage<EmitScope>();
 
 /** An append cannot await the drain that waits for that append. The enclosing emit
  * takes responsibility for waiting for completion and propagating any write failure. */
-export function finishInsideEmit(record: RunRecord, finish: () => Promise<unknown>): boolean {
+export function finishInsideEmit(record: RunKey, finish: () => Promise<unknown>): boolean {
   const scope = currentEmit.getStore();
   if (scope?.record !== record) return false;
   scope.completion ??= currentEmit.exit(finish);
@@ -31,18 +33,18 @@ export function finishInsideEmit(record: RunRecord, finish: () => Promise<unknow
  */
 export interface RunEmitQueue {
   /** Runs `task` after every emit queued before it for `record` has settled. */
-  enqueue<T>(record: RunRecord, task: () => Promise<T>): Promise<T>;
+  enqueue<T>(record: RunKey, task: () => Promise<T>): Promise<T>;
   /** Resolves once every emit queued so far for `record` has settled, or after `settleBoundMs`. */
-  settle(record: RunRecord): Promise<void>;
+  settle(record: RunKey): Promise<void>;
   /**
    * `settle`, then refuses every queued emit that has not started appending, and waits for the one
    * that has. Returns the function that lifts the seal once 'end' is logged or has failed to log.
    */
-  seal(record: RunRecord): Promise<() => void>;
+  seal(record: RunKey): Promise<() => void>;
   /** Whether `record` is sealed: an emit that reaches this point is refused instead of appended. */
-  isSealed(record: RunRecord): boolean;
+  isSealed(record: RunKey): boolean;
   /** Starts `append`, marking it as the append `seal` must wait for. Call only after checking `isSealed`. */
-  appending<T>(record: RunRecord, append: () => Promise<T>): Promise<T>;
+  appending<T>(record: RunKey, append: () => Promise<T>): Promise<T>;
 }
 
 /**
@@ -51,10 +53,10 @@ export interface RunEmitQueue {
  * @complexity O(1) per call; one timer per `settle` while emits are pending.
  */
 export function createRunEmitQueue({ settleBoundMs }: { readonly settleBoundMs: number }, _optional: Record<string, never> = {}): RunEmitQueue {
-  const tails = new WeakMap<RunRecord, Promise<unknown>>();
-  const inFlightAppends = new WeakMap<RunRecord, Promise<unknown>>();
-  const sealed = new WeakSet<RunRecord>();
-  async function settle(record: RunRecord): Promise<void> {
+  const tails = new WeakMap<RunKey, Promise<unknown>>();
+  const inFlightAppends = new WeakMap<RunKey, Promise<unknown>>();
+  const sealed = new WeakSet<RunKey>();
+  async function settle(record: RunKey): Promise<void> {
     const tail = tails.get(record);
     if (tail === undefined) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
