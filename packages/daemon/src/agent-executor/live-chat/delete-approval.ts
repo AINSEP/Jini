@@ -13,7 +13,7 @@ export function deleteApprovalBinding(
   lifecycle: RunLifecycle | undefined,
   runId: string,
 ) {
-  if (!port) return;
+  if (!port) return undefined;
   const { validatePath } = port;
   return {
     ...(validatePath ? { validatePath: validatePath.bind(port) } : {}),
