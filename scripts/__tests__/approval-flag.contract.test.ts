@@ -1,8 +1,8 @@
 /**
  * `descriptor.requiresConfirmation` parks a call until an `ExecutionDelegate` answers it. The assistant
- * executor has none, so a built-in registration that sets the flag there waits with no card on screen.
- * Every file that sets it is named here with why; a new one fails until it has a delegate to answer it
- * (or, better, declares an approval policy and leaves the flag off).
+ * executor has none, so a built-in registration that sets the bare flag waits there with no card on
+ * screen. A built-in sets `confirmationNeedsDelegate` on the same line; every file that sets the bare
+ * flag is named here with why.
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -25,8 +25,8 @@ const ALLOWED: Readonly<Record<string, { sites: number; why: string }>> = {
   'packages/theming/src/server/tools.ts': { sites: 1, why: 'theme removal deliberately stays with the owner' },
 };
 
-/** A property set to anything but `false`; destructuring it away (`: _name`) sets nothing. */
-const SETS_FLAG = /\brequiresConfirmation:(?!\s*(?:false\b|_))/g;
+/** A property set to anything but `false`, with no delegate marker after it on the line. */
+const SETS_FLAG = /\brequiresConfirmation:(?!\s*(?:false\b|_))(?!.*\bconfirmationNeedsDelegate:)/g;
 
 function sources(folder: string): string[] {
   return readdirSync(folder, { withFileTypes: true }).flatMap(entry => {
@@ -36,7 +36,7 @@ function sources(folder: string): string[] {
   });
 }
 
-it('no built-in registration sets requiresConfirmation outside the files that have an answer for it', () => {
+it('no built-in registration sets a bare requiresConfirmation outside the files that have an answer for it', () => {
   const found = Object.fromEntries(sources(join(REPO_ROOT, 'packages')).flatMap(path => {
     const sites = readFileSync(path, 'utf8').match(SETS_FLAG)?.length ?? 0;
     return sites ? [[relative(REPO_ROOT, path), sites]] : [];

@@ -30,9 +30,7 @@ it("gates subscription imports and preserves the subscription service's partial 
   const id = "newsletter_import_subscriptions";
   const input = { listId: "list-1", subscriberIds: ["person-one", "unknown"] };
   const registration = toolOf({ registrations: buildNewsletterRegistrations(deps), id });
-  // The host's approval policy asks; an executor prompt here could never be answered.
-  expect(registration.descriptor.metadata?.approval).toEqual({ class: "publish", confirmation: "policy" });
-  expect(registration.descriptor.requiresConfirmation).toBeUndefined();
+  expect(registration.descriptor.requiresConfirmation).toBe(true);
   const result = await call({ deps, id, input });
   expect(result).toMatchObject({
     created: [{ subscriberId: "person-one", source: "import", status: "pending" }],

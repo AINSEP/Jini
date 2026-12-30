@@ -434,12 +434,14 @@ export function createApprovalProposalStore<TDescription>(
 }
 
 /** True when the policy's card stands in for the executor's own gate: the tool declares `'policy'`
- * and the host asks for its declared class. Both at once would put two questions to one person. */
+ * and the host asks for its declared class. Both at once would put two questions to one person.
+ * A `confirmationNeedsDelegate` tool gives the question up whatever it declares. */
 function replacesExecutorGate(
   { descriptor, asks }: { descriptor: ToolRegistration['descriptor']; asks(required: { class: string }): boolean },
 ): boolean {
   const approval = descriptor.metadata?.approval;
-  return descriptor.requiresConfirmation === true && approval?.confirmation === 'policy' && asks({ class: approval.class });
+  if (descriptor.requiresConfirmation !== true || approval === undefined) return false;
+  return (approval.confirmation === 'policy' || descriptor.confirmationNeedsDelegate === true) && asks({ class: approval.class });
 }
 
 /** Apply a host classification through the same handler owner used by domain plans.

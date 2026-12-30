@@ -1,12 +1,12 @@
 ---
 "@jini-ai/core": patch
+"@jini-ai/daemon": patch
 "@jini-ai/user-management": patch
 "@jini-ai/devops": patch
 ---
 
 Member delete, disable and enable, export revoke, and newsletter subscription create and import no
-longer set `requiresConfirmation`. In a host with no execution delegate that prompt could never be
-answered and the call waited until it timed out. The host's approval policy is now the only card.
-A host that runs its own `ExecutionDelegate` and wants a card for these tools wraps them with
-`applyApprovalPolicy`. `members_disable`, `members_enable` and `site_share_revoke` now declare
-`confirmation: 'policy'`.
+longer wait for a prompt nobody can answer. They now set `confirmationNeedsDelegate` beside
+`requiresConfirmation`: an executor with an `ExecutionDelegate` asks as before; one without runs the
+call, and `applyApprovalPolicy` shows the one card for a class the host asks for (and takes over the
+delegate's question, so there are never two).
