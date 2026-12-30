@@ -131,7 +131,8 @@ export function useCommentQueue(
   // Stable identity avoids resubscribing on every render. The host filters out unrelated
   // resources. Unmount removes the subscription even if another cache observer remains active.
   useEffect(() => events?.subscribe({ onRefresh: invalidateQueue }), [events, invalidateQueue]);
-  useContentRefreshSubscription({ resource: COMMENTS_QUEUE_RESOURCE, onRefresh: invalidateQueue });
+  // A host's events port replaces the shell bus; hearing both would read the queue twice.
+  useContentRefreshSubscription({ resource: COMMENTS_QUEUE_RESOURCE, onRefresh: invalidateQueue }, { enabled: !events });
   return { ...display, ...bindQueueActions({ controller }), reload: () => firstPage.refetch() };
 }
 export function useWiredCommentQueue(

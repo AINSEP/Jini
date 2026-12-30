@@ -138,7 +138,7 @@ function useLibraryController({ filter }: { filter: MediaContentTabId }, _option
   }, [mediaApi, controller, invalidate]);
   useEffect(() => !shared ? mediaEvents?.subscribe({ onRefresh: refresh }) : undefined, [mediaEvents, shared, refresh]);
   // A shared controller is refreshed by the page that owns it.
-  useContentRefreshSubscription({ resource: "media", onRefresh: useCallback(() => { if (!shared) refresh(); }, [shared, refresh]) });
+  useContentRefreshSubscription({ resource: "media", onRefresh: useCallback(() => { if (!shared) refresh(); }, [shared, refresh]) }, { enabled: !mediaEvents });
   useEffect(() => { if (!shared) settleFromCache({ controller: local.controller, query: cached.query }); }, [shared, local.controller, cached.query.data, cached.query.error]);
   useEffect(() => {
     // A shared page controller survives tab unmounts. Re-entering after an error must

@@ -685,6 +685,9 @@ importers:
       '@jini-ai/protocol':
         specifier: workspace:^
         version: link:../protocol
+      diff:
+        specifier: ^8.0.4
+        version: 8.0.4
     devDependencies:
       '@jini-ai/core':
         specifier: workspace:^
