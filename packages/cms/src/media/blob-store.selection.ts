@@ -268,7 +268,10 @@ function readingEarlierStores(required: { readonly current: ObjectStore; readonl
       return (await current.head(input)) ?? (await findEarlier({ earlier, read: store => store.head(input) })).found?.value ?? null;
     },
     async delete(input): Promise<void> {
-      if (await current.head(input) !== null) return current.delete(input);
+      if (await current.head(input) !== null) {
+        await current.delete(input);
+        return;
+      }
       const { found } = await findEarlier({ earlier, read: store => store.head(input) });
       await (found?.store ?? current).delete(input);
     },
