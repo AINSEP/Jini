@@ -12,7 +12,7 @@ const extensions: ReadonlyMap<string, string> = new Map([
 
 const PREFIX = 'jini-attachments-';
 /** `<prefix><scope>-<pid>-<six mkdtemp characters>`: what only this module creates. */
-const OWNED_FOLDER = /^jini-attachments-([0-9a-f]{8})-([1-9][0-9]{0,9})-[A-Za-z0-9]{6}$/;
+const OWNED_FOLDER = /^jini-attachments-([0-9a-f]{8})-([1-9]\d{0,9})-[A-Za-z0-9]{6}$/;
 /** A CLI can outlive a killed host and still be reading, so a dead owner alone is not enough. */
 const STALE_AFTER_MS = 24 * 60 * 60 * 1000;
 
@@ -46,6 +46,16 @@ export interface SweptCliAttachments {
   readonly failures: unknown[];
 }
 
+/** Removes `name` if it is a stale folder of this module's, and returns the paths removed. */
+async function sweepEntry({ directory, name, scope }: { directory: string; name: string; scope: string }): Promise<string[]> {
+  const owned = OWNED_FOLDER.exec(name);
+  if (owned?.[1] !== scope) return [];
+  const path = join(directory, name);
+  if (!await isStale({ path, pid: Number(owned[2]) })) return [];
+  await rm(path, { recursive: true, force: true });
+  return [path];
+}
+
 /**
  * Removes attachment folders that a killed process left in `directory`. A folder goes only when its
  * name shows this module created it on this host, its owner process has exited, it belongs to this
@@ -62,13 +72,8 @@ export async function sweepStaleCliAttachments(
   try {
     const scope = processScope();
     for (const name of await readdir(directory)) {
-      const owned = OWNED_FOLDER.exec(name);
-      if (owned?.[1] !== scope) continue;
-      const path = join(directory, name);
       try {
-        if (!await isStale({ path, pid: Number(owned[2]) })) continue;
-        await rm(path, { recursive: true, force: true });
-        removed.push(path);
+        removed.push(...await sweepEntry({ directory, name, scope }));
       } catch (error) {
         failures.push(error);
       }

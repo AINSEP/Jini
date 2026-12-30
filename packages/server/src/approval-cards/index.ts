@@ -10,7 +10,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { SURFACE_EXCHANGE_ID_PARAM, type Principal, type SurfaceExchangeStore } from '@jini-ai/core';
-import type { PersonalToolApprovalPort } from '@jini-ai/core';
+import type { KnownFreeCallPort, PersonalToolApprovalPort } from '@jini-ai/core';
 import { jsonErrorResponse, jsonResponse, readJsonBody, type ServerRoute } from '@jini-ai/core/contracts/server';
 import type { Clock } from '@jini-ai/core/primitives';
 import { isNonArrayRecord } from '@jini-ai/core/records';
@@ -39,6 +39,8 @@ export interface ApprovalCardsRequired {
   personForRun(required: { readonly runId: string }): Principal | Promise<Principal>;
   /** The signed-in person behind an answer request, from the host's own session; `undefined` refuses it. */
   resolvePerson(required: { readonly headers: { get(name: string): string | null } }): Principal | undefined | Promise<Principal | undefined>;
+  /** Calls the host knows to be free, such as a paid tool's price check. */
+  readonly isKnownFreeCall?: KnownFreeCallPort;
 }
 
 export interface ApprovalCardsOptions {
@@ -115,7 +117,7 @@ function cardPorts({ bound, required, readApprovalCards }: { bound: Bound; requi
     surfaceExchanges: bound.store,
     humanConfirm: { ask: ({ context, spec }) => askOnRun({ bound, context, spec }) },
     contextFor: async ({ runId, signal }) => ({ principal: await required.personForRun({ runId }), run: { id: runId }, signal }),
-  }, { readApprovalCards: () => settings });
+  }, { readApprovalCards: () => settings, ...(required.isKnownFreeCall ? { isKnownFreeCall: required.isKnownFreeCall } : {}) });
   const settingsFor = async ({ runId }: { runId: string }) => {
     const person = await required.personForRun({ runId });
     return { person, settings: await readApprovalCards({ principalId: person.id }) };

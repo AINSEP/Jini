@@ -21,7 +21,10 @@ export function loadTypeScript(feature: string): typeof import('typescript') {
 export function deferredTypeScript(feature: string): typeof import('typescript') {
   let library: typeof import('typescript') | undefined;
   return new Proxy({} as typeof import('typescript'), {
-    get: (_, key) => Reflect.get(library ??= loadTypeScript(feature), key) as unknown,
+    get: (_, key) => {
+      library ??= loadTypeScript(feature);
+      return Reflect.get(library, key) as unknown;
+    },
   });
 }
 

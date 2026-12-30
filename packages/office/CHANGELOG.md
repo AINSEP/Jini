@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.7.65
+
+- Update the workspace Electron runtime to 45.8.2 and require that version or a compatible newer version for the optional desktop adapters.
+
+- `linkedom`, `marked`, `sanitize-html` and `turndown` are now optional peers, so sheets-only and slides-only apps no longer install them. Apps that use `./docs`, `./docs/docx` or `./docs/print` must add all four (`./docs/docx` also needs `jszip`, as before).
+
+- Changing a slide's Layout no longer loses what the other layout held: switching back restores it for as long as the editor is open. Undo now works before Save, taking back unsaved changes one place at a time. `DeckEditorApi` gains `changeLayout`, for hosts that draw their own layout control.
+
+- Type directly on a slide in the Slides editor. Click a title or body text on a structured layout or a designed HTML slide, type, then save or discard as before. Beyond what any save already normalizes, only the typed words change in the slide's source; headers, footers, tokens and images stay read-only, and typed text that looks like a token or Library reference stays as text. In browsers that cannot take typing inside the preview frame (WebKit), an input opens over the clicked text. `deck.preview` takes an optional `editable` flag, and `SlideDocuments` receives it as an optional fourth argument. Upgrade the server and the Slides UI together: an older server rejects the flag. A host that wraps the function returned by `createSlideDocuments` must forward the fourth argument, or HTML slides stay read-only. The editable frame is sandboxed with `allow-same-origin` only and never runs scripts.
+
 ## 0.7.64
 
 - CSV plain numbers now open as number cells, so the sheet editor no longer marks them as numbers stored as text. A value stays text when writing it back would change it, when it is an integer outside the safe range, or when it has more than 15 significant digits. CSV export no longer prefixes a plain negative number with an apostrophe.

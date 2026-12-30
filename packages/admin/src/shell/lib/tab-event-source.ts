@@ -143,8 +143,9 @@ export function openTabEventSource(
     open?: (url: string) => Source; fetch?: typeof globalThis.fetch; ports: BrowserStreamPorts; activity?: StreamActivity;
   },
 ): EventSource {
+  const headerSourceOptions = fetch ? { fetch } : {};
   const openSource = open ?? ((target: string): Source => headers
-    ? openHeaderEventSource({ url: target, headers: () => headers }, fetch ? { fetch } : {})
+    ? openHeaderEventSource({ url: target, headers: () => headers }, headerSourceOptions)
     : new EventSource(target));
   const state = {
     source: undefined as Source | undefined,

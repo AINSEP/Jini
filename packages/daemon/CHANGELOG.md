@@ -1,3 +1,23 @@
+## 0.7.65
+
+- Preserve saved tool grants. Ask before sending subscription confirmations, managing member access, and deleting shared exports.
+
+- A converted upload is held to the same per-file byte cap as the original: a copy over the cap is refused as too large and not stored.
+
+- Payment card numbers are now masked in recorded tool results, run failures, native tool events and saved tool history, while email addresses, phone numbers and ids stay readable. A card is also masked when its expiry date or security code follows it, and very long JSON results no longer overflow the card scan. New: `redactStandaloneCardNumbers` for this stricter card check (`redactCardNumbers` behaves as before), the `redactCards` redaction option, and `createHelperProcessSupervisor` to restart a helper process with backoff and a retry limit.
+
+- Route native OpenCode shell and patch deletes in ACP sessions and standalone runs through the existing delete approval card. Other tool calls continue under OpenCode's configured permissions. Require the delete approval hook to be ready before a managed chat turn starts.
+
+- `page.batch` now lists only the step tools the attached browser tab serves.
+
+- `@jini-ai/core/primitives` exports `exponentialBackoffMs`, used by the retry delays in these packages. Delays are unchanged.
+
+- AVIF attachments: pass `convertImage: convertImageForModels` (from `@jini-ai/file-processor/metadata/image`, needs `sharp`) to the attachment routes to store AVIF pictures as JPEG or PNG, which the assistant can open. A picture that cannot be converted is refused with a message asking for a JPEG or PNG. Without a converter the file is stored as before and the assistant is told to ask the person for a JPEG or PNG.
+
+- Recognize additional host-defined terminal events for SQLite run restoration and stored run retention. Hosts can pass `terminalEvents` when creating the event log, then use the existing age and size retention options for those runs.
+
+- Use call arguments and browser steps when evaluating tool approval cards.
+
 ## 0.7.64
 
 - Keep the browser origin and current route pattern on recorded window errors. Recognize retained window errors whose recorder only saved the operation. Join tool failure reports to their AI trace receipts, retain the tool name, and omit recorder-generated stacks. List different recorded error messages in distinct groups.

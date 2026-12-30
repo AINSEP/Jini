@@ -98,7 +98,8 @@ class HelperSupervisor<Child extends HelperChild> implements HelperProcessSuperv
   }
 
   private transition(status: 'restarting' | 'stopped'): number {
-    const generation = ++this.generation;
+    this.generation += 1;
+    const generation = this.generation;
     this.current = { status };
     this.cancelRetry?.();
     this.cancelRetry = undefined;

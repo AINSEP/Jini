@@ -1,3 +1,7 @@
+## 0.7.65
+
+- Clearing the max-tokens limit in model settings now saves `maxTokens: null`, which the execution-credential route accepts and passes to the host writer. Hosts must clear the stored limit on `null` and leave it alone only when the field is omitted.
+
 ## 0.7.64
 
 - Previews built by `buildSrcDoc` no longer throw when the previewed app calls `history.pushState` or `history.replaceState` with a URL. In the sandboxed frame, an in-memory history takes over after the native call refuses; fragment routes are mirrored into `location.hash`, but `location.pathname` and `location.search` still cannot change.

@@ -39,23 +39,32 @@ function record(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
 }
 
-function parseOperation(value: unknown): NativeOperation | undefined {
-  const input = record(value);
-  if (input.kind === 'shell' && typeof input.command === 'string' && typeof input.cwd === 'string' && isAbsolute(input.cwd)) {
-    return { kind: 'shell', command: input.command, cwd: input.cwd };
-  }
-  if (input.kind === 'native' && input.tool === 'apply_patch' && Array.isArray(input.paths)
-    && input.paths.length > 0 && input.paths.every(path => typeof path === 'string' && isAbsolute(path))) {
-    return { kind: 'native', tool: 'apply_patch', paths: input.paths };
-  }
+function isAbsolutePath(value: unknown): value is string {
+  return typeof value === 'string' && isAbsolute(value);
 }
 
-async function readDeleteRequest(request: IncomingMessage) {
+function isAbsolutePathList(value: unknown): value is string[] {
+  return Array.isArray(value) && value.length > 0 && value.every(isAbsolutePath);
+}
+
+function parseOperation(value: unknown): NativeOperation | undefined {
+  const input = record(value);
+  if (input.kind === 'shell' && typeof input.command === 'string' && isAbsolutePath(input.cwd)) {
+    return { kind: 'shell', command: input.command, cwd: input.cwd };
+  }
+  if (input.kind === 'native' && input.tool === 'apply_patch' && isAbsolutePathList(input.paths)) {
+    return { kind: 'native', tool: 'apply_patch', paths: input.paths };
+  }
+  return undefined;
+}
+
+async function readDeleteRequest(request: IncomingMessage): Promise<{ id: string; operation: NativeOperation } | undefined> {
   const chunks: Buffer[] = [];
   for await (const chunk of request) chunks.push(chunk);
   const input = record(JSON.parse(Buffer.concat(chunks).toString('utf8')));
   const operation = parseOperation(input.operation);
   if (typeof input.id === 'string' && input.id && operation) return { id: input.id, operation };
+  return undefined;
 }
 
 function authorized(request: IncomingMessage, credential: Buffer) {
@@ -67,12 +76,15 @@ function emptyResponse(response: ServerResponse, status: number) {
   response.writeHead(status).end();
 }
 
-async function decide(request: IncomingMessage, response: ServerResponse, turn: NativeDeleteTurn) {
+async function decide(request: IncomingMessage, response: ServerResponse, turn: NativeDeleteTurn): Promise<void> {
   const signal = new AbortController();
   response.once('close', () => signal.abort());
   try {
     const call = await readDeleteRequest(request);
-    if (!call) return emptyResponse(response, 400);
+    if (!call) {
+      emptyResponse(response, 400);
+      return;
+    }
     const reason = await turn.decide(call.id, call.operation, signal.signal);
     response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ approved: reason === undefined, reason }));
   } catch (error) {
@@ -88,7 +100,7 @@ export function createOpenCodeDeleteHook() {
   let active: NativeDeleteTurn | undefined;
   let ready = false;
   let staging: ReturnType<typeof stageDeletePlugin> | undefined;
-  const server = createServer((request, response) => {
+  const server = createServer((request, response): void => {
     if (request.method !== 'POST' || !authorized(request, credential)) return emptyResponse(response, 403);
     if (request.url === '/ready') {
       ready = true;

@@ -1,3 +1,9 @@
+## 0.7.65
+
+- Attachment folders left in the temp directory by a killed process are now removed: at local daemon startup and before each staging. A folder is removed only when this module created it on this host, its owner process has exited, it belongs to the current user and it is at least a day old. Links are never followed. Folders created by earlier releases carry no owner and are left in place. New export: `sweepStaleCliAttachments`.
+
+- The server no longer depends on `@jini-ai/node-adapters`, which it never imports. Hosts that build their OS ports with it must list it in their own dependencies.
+
 ## 0.7.62
 
 - `createLocalNodeDaemon` can show the delete and payment approval card. Pass `approvalCards: createApprovalCards({ personForRun, resolvePerson })` from the new `@jini-ai/server/approval-cards` subpath (optional peers `@jini-ai/mcp` and `@jini-ai/ui`), and have the host chat render MCP-UI cards that post to `APPROVAL_CARD_ANSWER_PATH`. Only the signed-in person a card was raised for can answer it. A host that drives its own executor spreads `daemon.approvalPorts` into it.

@@ -87,7 +87,10 @@ export function useSlideDraft(deck: SlideDeck) {
   if (!draft && slide.id !== selected) select(slide.id);
   const isStale = draft !== undefined && draft.revision !== deck.revision;
   const edit = (content: SlideContent) => {
-    if (!isStale && JSON.stringify(slide.content) === JSON.stringify(content)) return setDraft(undefined);
+    if (!isStale && JSON.stringify(slide.content) === JSON.stringify(content)) {
+      setDraft(undefined);
+      return;
+    }
     const previous = draft?.content ?? slide.content;
     // A space typed at the end of HTML text changes nothing yet, and must not end the step it belongs to.
     if (JSON.stringify(previous) === JSON.stringify(content)) return;
@@ -96,7 +99,10 @@ export function useSlideDraft(deck: SlideDeck) {
   const undo = () => {
     if (!draft) return;
     // The first step is the slide as saved, so going back to it leaves nothing to save.
-    if (draft.steps.length <= 1) return setDraft(undefined);
+    if (draft.steps.length <= 1) {
+      setDraft(undefined);
+      return;
+    }
     setDraft({ ...draft, content: draft.steps.at(-1)!, steps: draft.steps.slice(0, -1), place: undefined });
   };
   /** The slide in another layout: what it held there before, or blank. Its title and notes stay as they are now. */

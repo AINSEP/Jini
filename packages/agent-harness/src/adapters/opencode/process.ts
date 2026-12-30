@@ -75,7 +75,10 @@ export function bundledOpenCode() {
 
 function readiness(child: ChildProcessByStdio<Writable, Readable, Readable>, diagnostics: () => string) {
   return new Promise<string>((resolve, reject) => {
-    if (!child.stdout) return reject(new Error('OpenCode did not provide a readiness stream.'));
+    if (!child.stdout) {
+      reject(new Error('OpenCode did not provide a readiness stream.'));
+      return;
+    }
     const lines = createInterface({ input: child.stdout });
     const timer = setTimeout(() => failed(new Error('OpenCode server did not become ready.')), 30_000);
     const clean = () => {
@@ -136,9 +139,10 @@ export async function startOpenCode(options: OpenCodeProcessOptions) {
   child.stderr.on('data', chunk => { stderr = (stderr + String(chunk)).slice(-4096); });
   try {
     const baseUrl = await readiness(child, () => scrubValue(stderr, options.apiKey));
+    const basic = Buffer.from(`opencode:${secret}`).toString('base64');
     const client = createOpencodeClient({
       baseUrl, directory: options.cwd,
-      headers: { Authorization: `Basic ${Buffer.from(`opencode:${secret}`).toString('base64')}` },
+      headers: { Authorization: `Basic ${basic}` },
     });
     child.stdout.resume();
     return { client, stop, alive: () => child.exitCode === null && child.signalCode === null };

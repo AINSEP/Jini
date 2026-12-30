@@ -1,3 +1,7 @@
+## 0.7.65
+
+- Replacing an Agent Plugin with one from another publisher now shows who it changed from and to, at upload preview, install, update and activation. The publisher is the declared publisher id when both revisions declare one, otherwise the manifest `author`. It is a notice only: what is admitted is unchanged.
+
 ## 0.7.64
 
 - Let an assistant navigate an open calendar, select a visible item and show or hide a source through the host page bridge. The command reports success after the calendar draws the requested change. Include the calendar command in the shipped tool inventory.

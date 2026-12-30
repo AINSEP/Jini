@@ -3,7 +3,7 @@ import { capabilityToolHints } from "./enablement-hints.js";
 import type { ApprovalCardsSettings, ReadApprovalCards } from "@jini-ai/core/settings";
 import { pluginAttachmentMetadata, preparePluginAttachmentBatch, type FederationChatAttachmentPorts } from "./chat-attachments.js";
 import type { FederationMessages } from "./messages.js";
-import { classifyToolCallApproval, ToolInputError, type Principal, type RunRef, type ToolExecutionContext, type ToolExecutionOptions, type ToolHandler, type ToolRegistration } from "@jini-ai/core";
+import { classifyToolCallApproval, type KnownFreeCallPort, ToolInputError, type Principal, type RunRef, type ToolExecutionContext, type ToolExecutionOptions, type ToolHandler, type ToolRegistration } from "@jini-ai/core";
 import { inspectCommand } from "../server/command-validation.js";
 import { McpAuthFailedError } from "./mcp-protocol.js";
 import { listToolsWithin } from "./list-tools-deadline.js";
@@ -69,6 +69,8 @@ import { revocationReasonForToolRefusal } from "./approvals/revocation-reason.js
  * functions carry no gate to inherit. It is one evaluator, not two.
  * See docs/decisions/DR-003-trusted-federation-composition.md.
  */
+
+const SPENDS_MONEY = 'spends-money' as const;
 
 /** What `federate` needs from a composition root. A narrow slice of `RouteDeps`, deliberately —
  * federation touches no repo, no clock, no id generator, and asking for the whole bag would imply
@@ -177,6 +179,8 @@ export interface FederationDeps {
   }) => Promise<{ declaredAnnotations: RemoteToolDescriptor["annotations"] } | null>;
   /** Resolves the caller's current switches. Omit when the host has no settings ledger. */
   readonly readApprovalCards?: ReadApprovalCards | undefined;
+  /** Calls the host knows to be free, such as a paid tool's price check. */
+  readonly isKnownFreeCall?: KnownFreeCallPort | undefined;
 }
 
 export interface FederatedRegistrationResult {
@@ -304,7 +308,7 @@ function scheduledSpendMetadata({ spends, remoteName, readOnly }: {
   spends: FederatedMcpConnectionConfig['spends']; remoteName: string; readOnly: boolean;
 }): Pick<ToolRegistration['descriptor'], 'sideEffects' | 'scheduledSpendApproval' | 'readOnly'> {
   // Trusted connector configuration overrides a server's read-only claim for a known payment tool.
-  if (configuredPayment(spends, remoteName)) return { sideEffects: 'spends-money' };
+  if (configuredPayment(spends, remoteName)) return { sideEffects: SPENDS_MONEY };
   if (readOnly) return { readOnly: true };
   // Unverified writes stay visible and require a payment approval when invoked unattended.
   if (spends === undefined || spends === 'unknown') return { scheduledSpendApproval: true };
@@ -365,12 +369,12 @@ export function buildFederatedMcpRegistrations(params: {
       remoteName: tool.remoteName,
       declaredAnnotations: tool.declaredAnnotations,
       origin: config.origin,
-      requiresWriteGrant: descriptor.sideEffects === 'spends-money' || federatedToolRequiresWriteGrant({ remoteName: tool.remoteName, annotations: tool.declaredAnnotations },
+      requiresWriteGrant: descriptor.sideEffects === SPENDS_MONEY || federatedToolRequiresWriteGrant({ remoteName: tool.remoteName, annotations: tool.declaredAnnotations },
         { readList: config.readOnlyRemoteNames, reviewedReadsOnly }),
     };
 
     // Payment metadata is operator-owned and applies even if the server calls the tool read-only.
-    const effect = descriptor.sideEffects === "spends-money" ? "spends-money" : descriptor.readOnly ? "read" : undefined;
+    const effect = descriptor.sideEffects === SPENDS_MONEY ? SPENDS_MONEY : descriptor.readOnly ? "read" : undefined;
     const priorUnknownApproval = reviewedReadsOnly && call.requiresWriteGrant && !browser ? "all" : undefined;
     return {
       descriptor,
@@ -475,7 +479,8 @@ function companionTool(config: FederatedMcpConnectionConfig, toolName: string): 
     || isBrowserCompanionTool(config.provisionedByPluginId ?? "", toolName);
 }
 
-function federationApprovalRisk({ config, tool, args, effect, browser, priorUnknownApproval, references, settings }: {
+function federationApprovalRisk({ config, tool, args, effect, browser, priorUnknownApproval, references, settings, isKnownFreeCall }: {
+  isKnownFreeCall: KnownFreeCallPort | undefined;
   config: FederatedMcpConnectionConfig;
   tool: AdmittedFederatedTool;
   args: Readonly<Record<string, unknown>>;
@@ -490,9 +495,10 @@ function federationApprovalRisk({ config, tool, args, effect, browser, priorUnkn
   if (references) {
     // A blanket write hint does not identify deletion. Admission and grants still receive the original hint.
     return classifyBrowserCompanionCall({ toolName: tool.remoteName, args, references, freeMediaGeneration,
-      effect: effect === "spends-money" ? effect : undefined, settings });
+      effect: effect === SPENDS_MONEY ? effect : undefined, settings });
   }
-  return classifyToolCallApproval({ toolName: tool.remoteName, annotations, args, effect, freeMediaGeneration,
+  return classifyToolCallApproval({ toolName: tool.remoteName, annotations, args, effect, freeMediaGeneration, connectedTool: true,
+    knownFree: isKnownFreeCall?.({ toolName: tool.remoteName, input: args, serverName: config.connectionId }),
     browser: browser ? {} : undefined, settings,
     // Outside executors still ask when the nested action is beyond the inspection limit.
     priorUnknownApproval: priorUnknownApproval ?? "executor-depth" });
@@ -564,6 +570,7 @@ async function askBeforeCall({ ctx, deps, config, tool, args, call, effect, brow
 }): Promise<Record<string, unknown> | null> {
   const risk = federationApprovalRisk({ config, tool, args, effect, browser, priorUnknownApproval, references,
     settings: await deps.readApprovalCards?.({ principalId: ctx.principal.id }),
+    isKnownFreeCall: deps.isKnownFreeCall,
   });
   const changedHints = await enablementHintsChanged(deps, config, tool);
   const confirmation = strongestFederatedConfirmation({

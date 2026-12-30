@@ -1,3 +1,32 @@
+## 0.7.65
+
+- Record anonymous page-view counts locally in the standard observability server. Use a shared per-user trace location when a host omits its data directory. Report when retained page timings cannot supply a view count, and populate the version selector from retained versions.
+
+- Deliver browser crashes and failed work ahead of routine events, preserve recent errors and failed jobs under trace size pressure, and let hosts set SQLite trace durability.
+
+- Observability page: a second visual cleanup.
+
+  New optional inputs on `ObservabilityPage`:
+
+  - `errorTitle?: (errorType: string) => string | undefined` supplies a display title for an error type, used in the error tables and the heading of an opened error. Without it, or when it returns nothing, a dotted id is worded (`measure.sync` shows as "Measure sync failed"). The raw id stays in a `title` attribute. What is recorded and stored is unchanged.
+  - `showTitle={false}` leaves out the page's own "Observability" title, for a host that already shows one.
+
+  Visible changes: the time range and Refresh sit beside the title and are hidden where they change nothing; tab rows that do not fit wrap onto more lines instead of scrolling sideways, with 16px below the main tabs' divider; Errors opens on the first sub-tab with rows and shows counts; empty table columns and zero figures are left out; "too few to tell" is now a dash with a tooltip; First seen and Last seen are one column; single calls are a table; release fields offer the recorded versions.
+
+  Styling: the accent is `--jini-observability-accent` (default `--jini-success`), and fields are filled with `--jini-observability-field` (default the page background) in place of `--jini-surface`.
+
+- Page recording, global error reporting and the site diagnostics script no longer report the browser's "ResizeObserver loop" notice as a window error.
+
+- - `createForwardingIncidentReporter` now forwards `describe` as well as `record`. A record-only
+    reporter can still be bound; `describe` then throws.
+  - The line `createJsonConsoleLogger` writes for a failed diagnostics sink now has `errorCode`, so it
+    reads back as a structured log record.
+  - `planMessageFork` takes an opt-in `boundedScan`: it stops at the selected message and never reads a
+    later one. `projectAcceptedInputMessages` takes `throughId` for the same early stop, and no longer
+    reads the text of a user row that has no events.
+
+- `@jini-ai/core/primitives` exports `exponentialBackoffMs`, used by the retry delays in these packages. Delays are unchanged.
+
 ## 0.7.64
 
 - Keep the browser origin and current route pattern on recorded window errors. Recognize retained window errors whose recorder only saved the operation. Join tool failure reports to their AI trace receipts, retain the tool name, and omit recorder-generated stacks. List different recorded error messages in distinct groups.

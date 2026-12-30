@@ -348,11 +348,18 @@ function collectPii(pass: SpanPass, earlier: readonly Span[], legacyCards: boole
   for (const { name, regex } of PII_PATTERNS) {
     collectMatches({
       pass, regex,
-      spanOf: (match, index) => (name === 'email' && userinfoEnds.has(index)) || (name === 'phone' && isMachineNumber({ match, index })) ? undefined
+      spanOf: (match, index) => isExemptPii({ name, match, index, userinfoEnds }) ? undefined
         : { start: index - (match.groups?.local?.length ?? 0), end: index + match[0].length, category: name },
     });
   }
   if (legacyCards) collectCardNumberMatches({ pass });
+}
+
+/** An "email" that is really a URL's userinfo and host, or a "phone" that is a machine number. */
+function isExemptPii({ name, match, index, userinfoEnds }: {
+  name: string; match: RegExpMatchArray; index: number; userinfoEnds: ReadonlySet<number>;
+}): boolean {
+  return (name === 'email' && userinfoEnds.has(index)) || (name === 'phone' && isMachineNumber({ match, index }));
 }
 
 /** A timestamp rather than a phone or card number. A leading `+` marks the digits as a phone. */
@@ -374,6 +381,13 @@ function isBinarySize({ digits }: { digits: string }): boolean {
   return value % 1_048_576 === 0 || (value + 1) % 1_048_576 === 0;
 }
 
+/** Digits that stay readable even when they pass Luhn: a time, or a record id when those are kept. */
+function isExemptNumber({ match, index, keepRecordIds }: {
+  match: RegExpMatchArray; index: number; keepRecordIds: boolean | undefined;
+}): boolean {
+  return isEpochTime({ match, index }) || (keepRecordIds === true && isJsonRecordId({ match, index }));
+}
+
 function collectCardNumberMatches({ pass, keepRecordIds }: { pass: SpanPass; keepRecordIds?: boolean }): void {
   // Block UUID digits from joining a card candidate while preserving offsets and word boundaries.
   const text = pass.text.replace(UUID_TOKEN, uuid => 'x'.repeat(uuid.length));
@@ -381,8 +395,7 @@ function collectCardNumberMatches({ pass, keepRecordIds }: { pass: SpanPass; kee
   collectMatches({
     pass: { ...pass, text }, regex: CARD_CANDIDATE,
     spanOf: (match, index) =>
-      !isEpochTime({ match, index }) && !(keepRecordIds && isJsonRecordId({ match, index }))
-      && isLuhnValid(match[0].replace(/\D/g, ''))
+      !isExemptNumber({ match, index, keepRecordIds }) && isLuhnValid(match[0].replace(/\D/g, ''))
         ? { start: index, end: index + match[0].length, category: CATEGORY.creditCard } : undefined,
   });
 }

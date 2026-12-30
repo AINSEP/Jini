@@ -25,9 +25,14 @@ function isBehaviorSetting(value: unknown): value is ChatBehaviorSetting {
   return behaviorSettings.some(setting => setting === value);
 }
 
+/** Exactly `setting` and `enabled`: an extra or inherited key is refused rather than ignored. */
+function isChangeShape(input: unknown): input is Record<string, unknown> {
+  return isRecord(input) && Object.keys(input).length === 2 && Object.hasOwn(input, 'setting') &&
+    Object.hasOwn(input, 'enabled');
+}
+
 function behaviorChange(input: unknown): Change {
-  if (isRecord(input) && Object.keys(input).length === 2 && Object.hasOwn(input, 'setting') &&
-      Object.hasOwn(input, 'enabled') && isBehaviorSetting(input.setting) && typeof input.enabled === 'boolean') {
+  if (isChangeShape(input) && isBehaviorSetting(input.setting) && typeof input.enabled === 'boolean') {
     return { setting: input.setting, enabled: input.enabled };
   }
   throw new ToolInputError({ message: 'Pass a chat behavior setting and a boolean enabled value.' });

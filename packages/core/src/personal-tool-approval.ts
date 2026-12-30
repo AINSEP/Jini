@@ -14,6 +14,10 @@ export interface PersonalToolAnnotations {
   readonly openWorldHint?: boolean | undefined;
 }
 
+/** A host's word that one exact call buys nothing (a price check), judged by its tool name and input,
+ * so that call asks no payment card. `serverName` is the MCP server or connection it goes to. */
+export type KnownFreeCallPort = (required: Pick<PersonalToolCall, 'toolName' | 'input' | 'serverName'>) => boolean;
+
 export interface PersonalToolCall {
   /** The CLI's id for this one execution. */
   readonly callId: string;

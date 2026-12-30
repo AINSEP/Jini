@@ -21,6 +21,6 @@ export interface PersonalToolRisk {
 export function classifyPersonalToolCall(
   { toolName, args, annotations }: { toolName: string; args: Readonly<Record<string, unknown>>; annotations?: RemoteToolDescriptorAnnotations | undefined },
 ): PersonalToolRisk {
-  const { confirmation, spends, actions, unreadable } = classifyToolCallApproval({ toolName, args, annotations, priorUnknownApproval: "executor-depth" });
+  const { confirmation, spends, actions, unreadable } = classifyToolCallApproval({ toolName, args, annotations, connectedTool: true, priorUnknownApproval: "executor-depth" });
   return { confirmation, spends, actions, unreadable };
 }

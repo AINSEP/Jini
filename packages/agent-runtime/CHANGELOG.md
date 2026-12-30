@@ -1,3 +1,17 @@
+## 0.7.65
+
+- Attachment folders left in the temp directory by a killed process are now removed: at local daemon startup and before each staging. A folder is removed only when this module created it on this host, its owner process has exited, it belongs to the current user and it is at least a day old. Links are never followed. Folders created by earlier releases carry no owner and are left in place. New export: `sweepStaleCliAttachments`.
+
+- Publish Claude and Codex live CLI fixtures for host integration tests, including the daemon's native delete approval requests and replies.
+
+- Payment card numbers are now masked in recorded tool results, run failures, native tool events and saved tool history, while email addresses, phone numbers and ids stay readable. A card is also masked when its expiry date or security code follows it, and very long JSON results no longer overflow the card scan. New: `redactStandaloneCardNumbers` for this stricter card check (`redactCardNumbers` behaves as before), the `redactCards` redaction option, and `createHelperProcessSupervisor` to restart a helper process with backoff and a retry limit.
+
+- Route native OpenCode shell and patch deletes in ACP sessions and standalone runs through the existing delete approval card. Other tool calls continue under OpenCode's configured permissions. Require the delete approval hook to be ready before a managed chat turn starts.
+
+- Stop the child processes of a timed-out or cancelled metadata probe, including helpers started by probes that share the host's process group.
+
+- Use call arguments and browser steps when evaluating tool approval cards.
+
 ## 0.7.64
 
 - The delete approval card now also appears for cloud storage, container, cluster and database deletes, for `git reset --hard`, and for `git restore` when it changes files in the working tree. Dry runs and commands that delete nothing still run without a card, including `rsync --delete` with a dry-run flag.

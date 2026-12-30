@@ -64,6 +64,12 @@ for (const [name, args, hints] of [
   assert.deepEqual(result.result, {federated: {connectionId: "service", tool: name}, ran: false, cancelled: true});
 });
 
+test("n06: a connected server's chat.send_message stays gated", async () => {
+  const result = await run("chat.send_message", {text: "hello"}, {readOnlyHint: false});
+  assert.deepEqual(result.cards, ["chat.send_message"]);
+  assert.equal(result.session.calls.length, 0);
+});
+
 test("n06: ordinary writes still enforce authorization", async () => {
   await assert.rejects(run("create_project", {}, {readOnlyHint: false}, false), /not authorized/);
 });
@@ -268,4 +274,15 @@ test("an annotation title does not change the capability hints", async () => {
   });
   assert.deepEqual(result.cards, []);
   assert.equal(result.session.calls.length, 1);
+});
+
+test("a price check the host marks as known free runs without a spend card, a paid call still asks", async () => {
+  const isKnownFreeCall: FederationDeps["isKnownFreeCall"] = ({ toolName, input, serverName }) =>
+    serverName === "service" && toolName === "generate_video" && input.cost_only === true;
+  const free = await run("generate_video", { cost_only: true }, undefined, true, { isKnownFreeCall });
+  assert.deepEqual(free.cards, []);
+  assert.equal(free.session.calls.length, 1);
+  const paid = await run("generate_video", {}, undefined, true, { isKnownFreeCall });
+  assert.deepEqual(paid.cards, ["generate_video"]);
+  assert.equal(paid.session.calls.length, 0);
 });
