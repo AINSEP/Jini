@@ -1,5 +1,6 @@
 /** Extracted from the host plugin lifecycle. Effects are supplied per host context. */
 
+import type { PluginPublisherChange } from '@jini-ai/core/contracts/site/host-node';
 import type { AgentPluginLifecyclePorts } from "./ports.js";
 import { agentVisiblePluginCandidate } from './search-projection.js';
 
@@ -64,6 +65,8 @@ export interface AgentPluginSearchSkill {
  *  `packageRoot`/`skillPath`/any other host-filesystem detail (see `tool-registrations.ts`'s own
  *  SECURITY note for why: this candidate shape is what actually reaches the model). */
 export interface AgentPluginSearchCandidate {
+  /** Set when this revision replaced one from another publisher. */
+  readonly publisherChange?: PluginPublisherChange;
   readonly origin?: import("./activation.js").AgentPluginOrigin;
   readonly hostOk?: boolean;
   readonly missingRequires?: readonly string[];

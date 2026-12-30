@@ -107,7 +107,6 @@
       "kysely": ["./mail/sql"]
     },
     "optionalPeers": {
-      "tsx": "opt-in: running the default process supervisor from TypeScript source — Install tsx to run the default process supervisor from TypeScript source.",
       "kysely": "opt-in: sql storage adapters; import @jini-ai/platform/mail/sql — SQL storage adapters could not load kysely. Install kysely to enable this feature, or check its installed version and native binaries."
     }
   },
@@ -463,13 +462,9 @@
     "kysely": "^0.29.6"
   },
   "peerDependencies": {
-    "tsx": "^4.19.0",
     "kysely": "^0.29.6"
   },
   "peerDependenciesMeta": {
-    "tsx": {
-      "optional": true
-    },
     "kysely": {
       "optional": true
     }

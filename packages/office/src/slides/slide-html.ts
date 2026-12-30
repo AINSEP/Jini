@@ -11,6 +11,12 @@ export function escapeHtml(value: string) {
 
 export const libraryRefs = (html: string) => new Set([...html.matchAll(token)].map(([, id]) => `LIB:${id!.toLowerCase()}`));
 
+// The tags and style blocks of serialized HTML. The rest is what the slide says, where a token stays as written.
+const markup = /<style\b[^>]*>[\s\S]*?<\/style>|<(?:"[^"]*"|'[^']*'|[^'">])*>/giu;
+
+/** The Library references a slide actually draws, leaving out any that are only words on it. */
+export const drawnLibraryRefs = (html: string) => libraryRefs((html.match(markup) ?? []).join(' '));
+
 type Variables = { page: number; total: number; deck: string; title: string; section: string; source: string };
 
 function fillChrome(html: string, vars: Variables) {
@@ -30,7 +36,8 @@ export function slideDocument({ css, body, content, style, index, total, title, 
   const vars = { page: index + 1, total, deck: title, title: content.title,
     section: content.layout === 'html' ? content.section : '', source: content.layout === 'html' ? content.footnote : '' };
   const chrome = (html: string) => content.layout !== 'html' || content.chrome ? fillChrome(html, vars) : '';
-  const frame = [chrome(style.header), body, chrome(style.footer)].join('').replace(token, (_, id: string) => images[`LIB:${id.toLowerCase()}`] ?? pixel);
+  const frame = [chrome(style.header), body, chrome(style.footer)].join('')
+    .replace(markup, (part) => part.replace(token, (_, id: string) => images[`LIB:${id.toLowerCase()}`] ?? pixel));
   const box = `position:relative!important;contain:layout paint!important;display:block!important;width:${width}px!important;height:${height}px!important;overflow:hidden!important;background:${style.colors.background};color:${style.colors.ink}`;
   const reset = `@page{size:${width}px ${height}px;margin:0}html,body{margin:0!important;padding:0!important;overflow:hidden!important;print-color-adjust:exact;-webkit-print-color-adjust:exact}`;
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${policy}">` +

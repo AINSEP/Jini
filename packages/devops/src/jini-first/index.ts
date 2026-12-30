@@ -28,7 +28,10 @@ export interface CapabilityMatcher {
 function dependencyIndex(capabilities: Capability[]): Map<string, Capability> {
   const wrappers = new Map<string, Capability>();
   // Reviewed entries have a specific import for the isolated capability.
-  const byIntent = [...capabilities].sort((a, b) => Number(Boolean(b.guardKeywords.length)) - Number(Boolean(a.guardKeywords.length)));
+  // A `/plugins/` subpath adapts a library to one package's own port, so it owns the library only
+  // when no general capability wraps it.
+  const rank = (entry: Capability) => (entry.guardKeywords.length ? 0 : 2) + (entry.entryPoint.includes('/plugins/') ? 1 : 0);
+  const byIntent = [...capabilities].sort((a, b) => rank(a) - rank(b));
   for (const entry of byIntent) {
     for (const name of entry.wraps) if (!wrappers.has(name)) wrappers.set(name, entry);
   }

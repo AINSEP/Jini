@@ -236,6 +236,19 @@ between tools while preserving the control's editing keys.
 
 ## Documents
 
+The document entry points (`/docs`, `/docs/docx` and `/docs/print`) need four
+libraries that the other entry points do not, so they are optional peers. Add
+them when you use documents:
+
+```sh
+npm install linkedom@^0.18.15 marked@^17.0.6 sanitize-html@^2.18.2 turndown@^7.2.5
+```
+
+`/docs/docx` also needs `jszip`.
+
+Without one of them, loading a document entry point fails with an error that
+names the missing package.
+
 Use the @jini-ai/office/docs entry point to convert Markdown to HTML, convert HTML
 back to Markdown, read heading sections, and apply document content patches.
 Section numbering starts at one. An insert after section zero prepends content.

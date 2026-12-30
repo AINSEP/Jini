@@ -112,6 +112,7 @@ async function updateArchivePlugin<Layout extends AgentPluginLayout>(
     // lifecycle owner's `updateAgentPlugin` result carries both), so no `null`/`[]` fallback is needed.
     return { updated: !result.alreadyInstalled, alreadyInstalled: result.alreadyInstalled, enabled: result.enabled, warnings: result.warnings,
       plugin: { id: result.plugin.pluginId, ...(result.plugin.version ? { version: result.plugin.version } : {}) },
+      ...(result.publisherChange ? { publisherChange: result.publisherChange } : {}),
       warning: UPLOADED_AGENT_PLUGIN_TRUST_WARNING,
       note: result.alreadyInstalled ? "These exact bytes are already installed; nothing changed."
         : "Updated. Memory is kept. Running chats keep the guidance they already loaded; MCP calls in progress may fail." };
@@ -151,6 +152,7 @@ function uploadedInstallResult(
 ) {
   return { installed: true, enabled: verdict === "undetermined" ? null : verdict === "active", alreadyInstalled: result.alreadyInstalled,
     plugin: { id: result.plugin.pluginId, ...(result.plugin.version ? { version: result.plugin.version } : {}), ...(result.upgradeFrom ? { upgradeFrom: result.upgradeFrom } : {}) },
+    ...(result.publisherChange ? { publisherChange: result.publisherChange } : {}),
     warning,
     note: result.alreadyInstalled ? "These exact bytes are already installed; activation was not changed." : "The plugin is installed. See enabled for its current activation.",
   };

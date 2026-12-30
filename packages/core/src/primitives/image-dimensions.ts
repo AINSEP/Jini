@@ -1,4 +1,4 @@
-import { hasJpegSignature, hasPngSignature } from './image-signatures.js';
+import { hasGifSignature, hasJpegSignature, hasPngSignature, hasWebpSignature } from './image-signatures.js';
 
 type Dimensions = { width: number; height: number };
 
@@ -75,20 +75,72 @@ function readJpegDimensions(header: DataView): Dimensions | undefined {
   return undefined;
 }
 
-/** Read leading PNG or JPEG dimensions within the scan budget without decoding pixels. */
+function positiveDimensions(width: number, height: number): Dimensions | undefined {
+  return width > 0 && height > 0 ? { width, height } : undefined;
+}
+
+function readGifDimensions(header: DataView): Dimensions | undefined {
+  // The logical screen descriptor ends at byte 13.
+  if (header.byteLength < 13) return undefined;
+  return positiveDimensions(header.getUint16(6, true), header.getUint16(8, true));
+}
+
+const uint24 = (header: DataView, offset: number): number => header.getUint16(offset, true) | (header.getUint8(offset + 2) << 16);
+
+function readLossyWebp(header: DataView): Dimensions | undefined {
+  // Only a key frame (low tag bit clear) followed by the start code states a size.
+  if (header.byteLength < 30 || (header.getUint8(20) & 1) !== 0 || uint24(header, 23) !== 0x2a019d) return undefined;
+  // The top two bits of each axis are a scaling hint, not part of the size.
+  return positiveDimensions(header.getUint16(26, true) & 0x3fff, header.getUint16(28, true) & 0x3fff);
+}
+
+function readLosslessWebp(header: DataView): Dimensions | undefined {
+  if (header.byteLength < 25 || header.getUint8(20) !== 0x2f) return undefined;
+  const bits = header.getUint32(21, true);
+  // Version 0 is the only one defined.
+  return (bits >>> 29) === 0 ? { width: (bits & 0x3fff) + 1, height: ((bits >>> 14) & 0x3fff) + 1 } : undefined;
+}
+
+function readExtendedWebp(header: DataView): Dimensions | undefined {
+  return header.byteLength < 30 ? undefined : { width: uint24(header, 24) + 1, height: uint24(header, 27) + 1 };
+}
+
+const webpChunks: ReadonlyMap<number, { minSize: number; read: (header: DataView) => Dimensions | undefined }> = new Map([
+  [0x56503820, { minSize: 10, read: readLossyWebp }], // "VP8 "
+  [0x5650384c, { minSize: 5, read: readLosslessWebp }], // "VP8L"
+  [0x56503858, { minSize: 10, read: readExtendedWebp }], // "VP8X"
+]);
+
+function readWebpDimensions(header: DataView): Dimensions | undefined {
+  if (header.byteLength < 20) return undefined;
+  const chunk = webpChunks.get(header.getUint32(12));
+  return chunk && header.getUint32(16, true) >= chunk.minSize ? chunk.read(header) : undefined;
+}
+
+type ImageMimeType = 'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp';
+
+const readers: readonly {
+  mimeType: ImageMimeType;
+  matches: (required: { body: Uint8Array }) => boolean;
+  read: (header: DataView) => Dimensions | undefined;
+}[] = [
+  { mimeType: 'image/png', matches: hasPngSignature, read: readPngDimensions },
+  { mimeType: 'image/jpeg', matches: hasJpegSignature, read: readJpegDimensions },
+  { mimeType: 'image/gif', matches: hasGifSignature, read: readGifDimensions },
+  { mimeType: 'image/webp', matches: hasWebpSignature, read: readWebpDimensions },
+];
+
+/**
+ * Read leading PNG or JPEG dimensions within the scan budget without decoding pixels.
+ * GIF and WebP dimensions use the same header-only scan budget.
+ */
 export function readImageHeader(
   { body }: { body: Uint8Array },
   { maxScanBytes = DEFAULT_SCAN_BYTES }: { maxScanBytes?: number } = {},
-): { mimeType: 'image/png' | 'image/jpeg'; width: number; height: number } | undefined {
+): { mimeType: ImageMimeType; width: number; height: number } | undefined {
   const prefix = body.subarray(0, Math.max(0, maxScanBytes));
   const header = new DataView(prefix.buffer, prefix.byteOffset, prefix.byteLength);
-  if (hasPngSignature({ body: prefix })) {
-    const dimensions = readPngDimensions(header);
-    return dimensions && { mimeType: 'image/png', ...dimensions };
-  }
-  if (hasJpegSignature({ body: prefix })) {
-    const dimensions = readJpegDimensions(header);
-    return dimensions && { mimeType: 'image/jpeg', ...dimensions };
-  }
-  return undefined;
+  const format = readers.find(reader => reader.matches({ body: prefix }));
+  const dimensions = format?.read(header);
+  return format && dimensions && { mimeType: format.mimeType, ...dimensions };
 }

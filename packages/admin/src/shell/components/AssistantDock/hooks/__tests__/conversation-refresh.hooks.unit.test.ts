@@ -37,4 +37,17 @@ describe("admin conversation focus refresh", () => {
     await h.result.current?.loadMessages();
     expect(h.port.loadMessages).toHaveBeenCalledExactlyOnceWith({ conversationId: "chat-b" });
   });
+
+  it("binds the port's change notifications to the open conversation when it has them", () => {
+    const unsubscribe = vi.fn();
+    const subscribeMessages = vi.fn(() => unsubscribe);
+    const port = { loadMessages: vi.fn(async () => []), subscribeMessages };
+    const hook = renderHook(() => useConversationRefreshSignal(
+      { conversationId: "chat-a", port }, { visibility: Object.assign(new EventTarget(), { visibilityState: "visible" }), focus: new EventTarget() },
+    ));
+    const onChange = vi.fn();
+    expect(hook.result.current?.subscribe?.({ onChange })).toBe(unsubscribe);
+    expect(subscribeMessages).toHaveBeenCalledExactlyOnceWith({ conversationId: "chat-a", onChange });
+    expect(setup().result.current?.subscribe).toBeUndefined();
+  });
 });

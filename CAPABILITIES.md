@@ -35,6 +35,7 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Run one timer for several outbox queues | `@jini-ai/infra/events/outbox` | `checkOutboxDue`, `fencedDueQueue` |
 | Import or parse a CSV file into rows and headers | `@jini-ai/file-processor` | `createFileReader` and `buildFileReadTool` recognize CSV by extension, MIME or comma-separated content. Hosts can configure page, row, and byte limits. Search for tabular import, comma-separated values, pagination, TSV, tab-separated values, delimiter detection. The reader treats TSV as text. Track structured TSV and delimiter support in [PR #255](https://github.com/AINSEP/Jini/pull/255). |
 | Import an Excel workbook or read .xlsx sheets | `@jini-ai/file-processor/read/xlsx` | `readXlsx` returns typed cells, formulas and cached results. `xlsxExtractor` returns paged display values. Search for spreadsheet import, worksheet, rows, cells. |
+| Let someone type directly on a slide in the Slides editor | `@jini-ai/office/slides/react` | `SlidesPage` and `DeckStage` already do this for structured layouts and HTML slides. Build the documents port they take with the slide-document factory in `@jini-ai/office/slides/html`, and forward its editable option. Search for inline editing, on-slide text editing, contenteditable. |
 | Read a PowerPoint deck, or follow a .pptx template | `@jini-ai/file-processor/read/pptx` | `readPptx` returns slides, notes, theme colors and fonts, layouts with placeholder positions, and embedded pictures. `pptxExtractor` returns the same as text. Search for PowerPoint import, presentation template, slide layout. |
 | Evaluate feature availability | `@jini-ai/core` | `evaluateFeatureFlag` defaults on when no environment, runtime or workspace override is supplied. |
 | Load a site-runtime plugin with future manifest keys | `@jini-ai/plugins/host` | Manifest validation ignores unknown contribution keys and validates recognized contributions. |
@@ -107,8 +108,8 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Run host integration tests without installed agent CLIs | `@jini-ai/agent-runtime/testing` | `liveAgentFixture` returns invocation options and scripted replies for either live protocol |
 | Start a live Claude stream-JSON fixture | `@jini-ai/agent-runtime/testing/claude` | Node CLI entry supporting the daemon's control frames and delete approvals |
 | Start a live Codex app-server fixture | `@jini-ai/agent-runtime/testing/codex` | Node CLI entry supporting the daemon's JSON-RPC turns and delete approvals |
-| Run a tool-using BYOK harness in a Node host | `@jini-ai/agent-harness` | `createAgentHarness` with the bundled OpenCode server |
-| Embed OpenCode in a Node host | `@jini-ai/agent-harness/opencode` | `createAgentHarness` with isolated configuration, a provider relay, and a managed server |
+| Type a tool-using BYOK harness without installing an engine | `@jini-ai/agent-harness` | Shared types; `createAgentHarness` here only throws, naming the engine subpath to import |
+| Embed OpenCode in a Node host | `@jini-ai/agent-harness/opencode` | `createAgentHarness` with isolated configuration, a provider relay, and a managed server; optional OpenCode packages |
 | Embed Pi in a Node host | `@jini-ai/agent-harness/pi` | `createAgentHarness` with optional Pi peers and in-memory sessions |
 | Reuse live delete policy and Pi event mapping in an agent harness | `@jini-ai/agent-runtime/harness-hooks` | `NativeDeleteTurn`, `classifyDeleteShell`, `mapPiRpcEvent` |
 | Start the scripted MCP fixture as a Node subprocess. | `@jini-ai/agent-runtime/eval/fake-mcp-cli` | Resolve this entry and pass it to Node to start the stdio fixture. |
@@ -371,6 +372,8 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 | `@jini-ai/core/object-store` | Storage contract and registry, default ID local. See `@jini-ai/platform/object-store` for the provider. | `createObjectStoreRegistry`, `DEFAULT_OBJECT_STORE_PROVIDER_ID` |
 | `@jini-ai/core/primitives` | Canonical clocks, IDs, JSON, HTTP, inbound SSE framing, logging, Result and lexical path containment. | `Clock`, `IdGenerator`, `JsonValue`, `HttpClientPort`, `decodeSseFrames`, `parseSseRecord`, `pathContains` |
 | `@jini-ai/core/primitives` | Compare semantic-version prerelease identifiers. | `comparePrerelease` | universal | registry, connectors |
+| `@jini-ai/core/primitives` | SHA-256 hex digest of a string, synchronous and browser safe. | `sha256Hex` | universal | chat, search |
+| `@jini-ai/core/primitives` | Exponential retry delay with an optional cap; callers add their own jitter. | `exponentialBackoffMs` | universal | daemon, integrations, infra, platform |
 | `@jini-ai/core/primitives` | Read PNG and JPEG dimensions from bounded header bytes. | `readPngDimensions`, `readJpegDimensions` | universal | none yet |
 | `@jini-ai/core/stale-chunk` | Classify dynamic import failures and guard browser reloads per URL. | `isStaleChunkError`, `tryReloadStaleChunk`, `loadBrowserChunk` |
 | `@jini-ai/core/tool-permissions` | Classify tool permission refusals and carry the required permission independently of diagnostic text. | `TOOL_PERMISSION_REFUSAL` |
@@ -560,6 +563,7 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 | `@jini-ai/http-kit/local-access` | Issue expiring one-use pairing links and apply separate shell-cookie and MCP-bearer policies, duplicate-header checks and host-defined refusal statuses. | `createLocalAccessPairing`, `decideLocalAccess` |
 | `@jini-ai/http-kit/node-bridge` | Serve files with an admitted length, optional disposition, custom 416 headers and a success CSP. | `sendFileResponse` |
 | `@jini-ai/http-kit` | Set outbound SSE headers and close stalled streams at a hard deadline. | `createSseChannel` |
+| `@jini-ai/http-kit/async-route` | Forward a rejected async Express route to the error middleware without loading the rest of the toolkit. | `asyncRoute` |
 | `@jini-ai/http-kit/node-bridge` | Collect bounded raw bytes from Node requests or local streams and send a close-after-flush HTTP refusal. | `readBoundedBody`, `readBoundedBytes`, `sendBoundedBodyRefusal` |
 | `@jini-ai/http-kit/node-bridge` | Reject oversized uploads while keeping caller-owned Node streams open. | `readBoundedBytes`, `BoundedBytesOptions` |
 | `@jini-ai/http-kit/range` | Parse one HTTP byte range | `parseRangeHeader` |

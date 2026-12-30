@@ -140,7 +140,8 @@
     "@jini-ai/db": "workspace:*",
     "@jini-ai/registry": "workspace:*",
     "kysely": "^0.29.6",
-    "@jini-ai/ui": "workspace:^"
+    "@jini-ai/ui": "workspace:^",
+    "@jini-ai/node-adapters": "workspace:^"
   },
   "dependencies": {
     "@jini-ai/analytics": "workspace:^",
@@ -153,7 +154,6 @@
     "@jini-ai/http-kit": "workspace:^",
     "@jini-ai/registry": "workspace:^",
     "@jini-ai/sidecar": "workspace:^",
-    "@jini-ai/node-adapters": "workspace:^",
     "@jini-ai/platform": "workspace:^",
     "@jini-ai/protocol": "workspace:^",
     "@jini-ai/sandbox": "workspace:^"

@@ -30,7 +30,18 @@
  */
 import type { AgentEvent, ToolResultMediaBlock } from '@jini-ai/core/contracts/site/chat-core';
 import { sanitizeUntrustedText } from '@jini-ai/core/text';
-import { sha256Hex } from './sha256.js';
+/**
+ * Core now owns the shared digest. The original chat implementation documented its constraints:
+ * @file SHA-256 (FIPS 180-4) over a string's UTF-8 bytes, synchronous and dependency-free, so the
+ * universal `core` entry needs neither `node:crypto` nor the async WebCrypto API. Copied from
+ * `@jini-ai/search` (`src/digest.ts`), which chat does not depend on, with the round loop on plain
+ * locals because a tool input can be several MB. Used for the fingerprint a cut tool input keeps
+ * (not for secrets).
+ *
+ * Lower-case hex SHA-256 of `text`'s UTF-8 encoding.
+ * @complexity O(text length).
+ */
+import { sha256Hex } from '@jini-ai/core/primitives';
 
 /** The chunk size of the runtime's over-long line fallback: a line of exactly this length was cut. */
 export const RAW_CHUNK_CHARS = 65_536;
@@ -164,7 +175,7 @@ export function persistedToolInput(input: unknown): unknown {
   const canonical = canonicalJson(input);
   const toolId = (input as { toolId?: unknown }).toolId;
   const standIn: TruncatedToolInput = { [TRUNCATED_INPUT_KEY]: 1, reason: 'tool input over the persisted limit',
-    ...(typeof toolId === 'string' ? { toolId } : {}), inputSha256: sha256Hex(canonical),
+    ...(typeof toolId === 'string' ? { toolId } : {}), inputSha256: sha256Hex({ text: canonical }),
     originalChars: canonical.length, originalBytes: utf8Bytes(canonical), keptChars: PERSISTED_TOOL_INPUT_CHARS,
     preview: canonical.slice(0, PERSISTED_TOOL_INPUT_CHARS) };
   return standIn;

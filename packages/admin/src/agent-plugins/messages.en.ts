@@ -3,6 +3,7 @@ export const agentPluginsMessagesEn = {
   description: 'Portable packages installed for this workspace.', denied: 'Permission denied',
   loading: 'Loading Agent Plugins…', empty: 'No Agent Plugins are installed in this workspace.',
   loadError: 'Failed to load agent plugins', actionError: 'Failed to update agent plugin',
+  publisherChanged: 'The plugin publisher changed from {previousPublisher} to {newPublisher}.',
   fileError: 'Failed to load package files', filesLoading: 'Loading package files…',
   filesEmpty: 'No files to show for this plugin.', filesTruncated: 'Some files are not listed: this package is larger than the viewer’s limits.',
   installedLede: 'Every plugin installed in this workspace. Only switched-on plugins reach the assistant’s prompt.',

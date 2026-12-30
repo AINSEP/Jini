@@ -4,6 +4,7 @@ import { DEFAULT_TOOL_SEARCH_LIMIT, discoveryInputSignature, toolSearchHitText }
 import type { ToolCatalogDescribeOptions, ToolCatalogEntry, ToolCatalogQuery, ToolCatalogSearchHit } from '../http/tool-catalog.js';
 import { inspectCommand, inspectRegisteredCommand } from '../tool-command-validation.js';
 import type { Pad } from './ports.js';
+import type { LiveContract } from '../denial-explanations.js';
 
 /** Resolved once per run from trusted host identity and the captured scope, before agent dispatch. */
 export type RunToolCatalogFor<Scope> = (
@@ -91,11 +92,11 @@ function rankedDiscoveryHit({ hit, entry }: { hit: ToolCatalogSearchHit; entry: 
 
 /** Fill gaps in the adapter's ranked search using only descriptors registered for this run. */
 function appendDescriptorMatches(
-  { query, entries, found }: { query: string; entries: Iterable<CapturedEntry>; found: Map<string, ToolCatalogSearchHit> },
+  { query, entries, found }: { query: string; entries: Iterable<ToolCatalogEntry>; found: Map<string, ToolCatalogSearchHit> },
   _optional: Pad = {},
 ): void {
   const terms = query.toLocaleLowerCase().split(/\s+/).filter(Boolean);
-  for (const { entry } of entries) {
+  for (const entry of entries) {
     const text = `${entry.id} ${entry.purpose ?? ''} ${entry.description}`.toLocaleLowerCase();
     if (!found.has(entry.id) && terms.every(term => text.includes(term))) {
       const hit = { ...entry, score: 0 };
@@ -104,11 +105,20 @@ function appendDescriptorMatches(
   }
 }
 
+/** A live frontend entry: its current argument contract, reachable only through the gateway. */
+function publishedEntry({ entry, contract }: { entry: ToolCatalogEntry; contract: LiveContract | undefined }): ToolCatalogEntry {
+  const published = { ...entry, metadata: { ...entry.metadata, mcpGatewayOnly: true as const } };
+  if (!contract) return published;
+  delete published.inputExample;
+  return { ...published, ...contract };
+}
+
 /** Pin concrete entries to the run's descriptors; an adapter catalog cannot reveal another site's ids. */
 export function createRunToolCatalog(
   { registry, catalog }: { registry: Pick<ToolRegistry, 'list'>; catalog: ToolCatalogQuery },
-  { authoritative = false, liveFrontend = () => undefined }: {
+  { authoritative = false, liveFrontend = () => undefined, liveContract = () => undefined }: {
     authoritative?: boolean; liveFrontend?: (id: string) => boolean | undefined;
+    liveContract?: (id: string) => LiveContract | undefined;
   } = {},
 ): RunToolCatalog {
   const entries = new Map<string, CapturedEntry>();
@@ -128,7 +138,7 @@ export function createRunToolCatalog(
     // Direct MCP publication pins a descriptor for the connection. These commands must go
     // through the gateway, where each request still checks the live attachment.
     if (available === undefined) return captured.entry;
-    return { ...captured.entry, metadata: { ...captured.entry.metadata, mcpGatewayOnly: true as const } };
+    return publishedEntry({ entry: captured.entry, contract: liveContract(id) });
   };
   const guidance = ({ id }: { id: string }, { visibleToolIds: requested }: ToolCatalogDescribeOptions = {}): ToolCatalogEntry | null => {
     if (registeredIds.has(id)) return null;
@@ -157,7 +167,7 @@ export function createRunToolCatalog(
         const entry = find(hit.id) ?? guidance({ id: hit.id });
         if (entry) found.set(hit.id, rankedDiscoveryHit({ hit, entry }));
       }
-      appendDescriptorMatches({ query, entries: [...entries.values()].filter(({ entry }) => visible(entry.id)), found });
+      appendDescriptorMatches({ query, entries: [...entries.keys()].flatMap(id => find(id) ?? []), found });
       return [...found.values()].slice(0, limit);
     },
   };

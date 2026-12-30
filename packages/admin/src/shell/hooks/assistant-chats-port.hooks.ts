@@ -55,4 +55,7 @@ export interface AssistantChatsPort {
    * implementation that swallows failures into a resolved promise silently disables the retry.
    */
   saveMessage(required: { conversationId: string; message: ChatMessage }): Promise<void>;
+  /** Calls `onChange` when a conversation's saved messages may have changed and returns the
+   *  unsubscribe. Without it the open chat re-reads its messages every five seconds. */
+  subscribeMessages?(required: { conversationId: string; onChange: () => void }): () => void;
 }
