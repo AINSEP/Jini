@@ -70,17 +70,24 @@ async function approvalPort(options: AgentHarnessByokOptions, request: AgentHarn
 }
 
 /** An unattended run has nobody to answer a card or a question. */
+function attendedPorts(options: AgentHarnessByokOptions, request: AgentHarnessByokRequest) {
+  if (request.approvals === 'unattended') return {};
+  const { spendApproval, questions } = request;
+  return {
+    ...(options.personalToolApproval ? { personalToolApproval: sendBinding(options.personalToolApproval, request) } : {}),
+    ...(spendApproval ? { spendApproval: spendBinding(spendApproval, request) } : {}),
+    ...(questions ? { questions } : {}),
+  };
+}
+
 async function cardPorts(options: AgentHarnessByokOptions, request: AgentHarnessByokRequest) {
-  const attended = request.approvals !== 'unattended';
   const deleteApproval = await approvalPort(options, request);
   const approvalCards = await options.readApprovalCards?.({ runId: request.runId });
   return {
     ...(deleteApproval ? { deleteApproval } : {}),
-    ...(attended && options.personalToolApproval ? { personalToolApproval: sendBinding(options.personalToolApproval, request) } : {}),
     ...(request.principalId ? { principalId: request.principalId } : {}),
     ...(approvalCards ? { approvalCards } : {}),
-    ...(attended && request.spendApproval ? { spendApproval: spendBinding(request.spendApproval, request) } : {}),
-    ...(attended && request.questions ? { questions: request.questions } : {}),
+    ...attendedPorts(options, request),
   };
 }
 
@@ -134,16 +141,23 @@ async function bindAgent(options: AgentHarnessByokOptions, engine: AgentHarnessE
   });
 }
 
+/** The request's optional turn settings, passed only when the host supplied them. */
+function turnOptions({ signal, chatId, systemPrompt, attachments, limits }: AgentHarnessByokRequest) {
+  return {
+    ...(signal ? { signal } : {}),
+    ...(chatId ? { chatId } : {}),
+    ...(systemPrompt ? { systemPrompt } : {}),
+    ...(attachments ? { attachments } : {}),
+    ...(limits ? { limits } : {}),
+  };
+}
+
 function bindTurn(request: AgentHarnessByokRequest, prompt: ByokPrompt | undefined, report: AgentHarnessByokRequest['send']): AgentHarnessTurn {
   // A message can be only its files.
   if (prompt?.role !== 'user' || !(prompt.content.trim() || request.attachments?.length)) throw new Error('A user message is required.');
   return {
     prompt: prompt.content, history: request.messages.slice(0, -1), runId: request.runId,
-    ...(request.signal ? { signal: request.signal } : {}),
-    ...(request.chatId ? { chatId: request.chatId } : {}),
-    ...(request.systemPrompt ? { systemPrompt: request.systemPrompt } : {}),
-    ...(request.attachments ? { attachments: request.attachments } : {}),
-    ...(request.limits ? { limits: request.limits } : {}),
+    ...turnOptions(request),
     onEvent: ({ event, payload }) => report(event, payload),
   };
 }

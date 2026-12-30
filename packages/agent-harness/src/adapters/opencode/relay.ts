@@ -180,7 +180,10 @@ export async function startRelay(options: AgentHarnessOptions, cwd: string, spec
   }
   async function handle(req: IncomingMessage, res: ServerResponse, signal: AbortSignal) {
     const incoming = new URL(req.url ?? '/', 'http://localhost');
-    if (req.method !== 'POST') return sendJson(res, 405, { error: 'Expected POST' });
+    if (req.method !== 'POST') {
+      sendJson(res, 405, { error: 'Expected POST' });
+      return;
+    }
     if (await hostRoute(req, res, incoming.pathname, signal)) return;
     if (!incoming.pathname.startsWith(prefix + '/') || req.headers[spec.header] !== relayAuthorization) {
       sendJson(res, 401, { error: 'Unknown relay request' });
@@ -193,7 +196,10 @@ export async function startRelay(options: AgentHarnessOptions, cwd: string, spec
     }
     const body = await readBody(req);
     const refusal = await refusedStep(body, slot);
-    if (refusal) return sendJson(res, 400, { error: { message: refusal } });
+    if (refusal) {
+      sendJson(res, 400, { error: { message: refusal } });
+      return;
+    }
     const response = await fetchProvider(target, {
       method: 'POST', body, headers: outboundHeaders(req, spec.header, options.apiKey), signal, redirect: 'error',
     });

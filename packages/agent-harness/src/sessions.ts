@@ -73,14 +73,17 @@ function sameReply(stored: StoredSession<unknown>, rest: Messages) {
   return reply.role === 'assistant' && (!stored.done || words(reply.content) === words(stored.reply));
 }
 
+function isLastTurn(stored: StoredSession<unknown>, rest: Messages) {
+  return rest.length <= 2 && rest[0]?.role === 'user' && rest[0].content === stored.prompt;
+}
+
 /** True when the host history is the stored one plus exactly the last turn. An edit or a regenerate is not. */
 function continues(stored: StoredSession<unknown>, history: Messages | undefined): boolean {
   if (!history) return true;
   const known = stored.history.length;
   const rest = history.slice(known);
   return isDeepStrictEqual(history.slice(0, known), stored.history)
-    && rest.length <= 2 && rest[0]?.role === 'user' && rest[0].content === stored.prompt
-    && sameReply(stored, rest);
+    && isLastTurn(stored, rest) && sameReply(stored, rest);
 }
 
 function collectReply(turn: AgentHarnessTurn) {

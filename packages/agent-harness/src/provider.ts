@@ -62,7 +62,7 @@ export function selectProvider(options: AgentHarnessOptions) {
 
 type SelectedProvider = ReturnType<typeof selectProvider>;
 
-function imageInputs(declared: boolean | undefined, known: Model<SelectedProvider['api']>['input']): Model<SelectedProvider['api']>['input'] {
+function imageInputs({ imageInput: declared }: AgentHarnessOptions, known: Model<SelectedProvider['api']>['input']): Model<SelectedProvider['api']>['input'] {
   if (declared === undefined) return known;
   return declared ? ['text', 'image'] : ['text'];
 }
@@ -79,7 +79,7 @@ function selectedModel(runtime: ModelRuntime, options: AgentHarnessOptions, sele
     reasoning: false, api: selected.api, contextWindow: 128_000, maxTokens: 16_384,
   };
   const { name, cost, contextWindow, maxTokens } = metadata;
-  const input = imageInputs(options.imageInput, metadata.input);
+  const input = imageInputs(options, metadata.input);
   return withEffort({
     id: options.model, name, provider, api: selected.api, baseUrl: selected.baseUrl,
     input, cost, contextWindow, maxTokens, reasoning: metadata.api === selected.api && metadata.reasoning,

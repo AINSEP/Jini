@@ -100,7 +100,7 @@ export interface OpenCodeEndpoint {
 }
 
 /** OpenCode replaces an image with an error note unless the model is declared to read it. */
-function imageModel(imageInput: boolean | undefined) {
+function imageModel({ imageInput }: AgentHarnessOptions) {
   return imageInput ? { attachment: true, modalities: { input: ['text', 'image'], output: ['text'] } } : {};
 }
 
@@ -153,7 +153,7 @@ export async function prepareOpenCodeConfig(options: AgentHarnessOptions, endpoi
       [opencodeProviderId]: {
         npm: endpoint.npm, name: options.provider,
         options: { baseURL: endpoint.baseUrl, apiKey: endpoint.placeholder },
-        models: { [model]: { name: model, tool_call: true, ...imageModel(options.imageInput), ...reasoningModel(options) } },
+        models: { [model]: { name: model, tool_call: true, ...imageModel(options), ...reasoningModel(options) } },
       },
     },
     plugin: [...plugin, pathToFileURL(plug).href],
