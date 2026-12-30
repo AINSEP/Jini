@@ -41,10 +41,21 @@ function leafParts(part) {
   return [part];
 }
 
+// The provider often gives an attached email no size of its own, only its parts'.
+function partSize(part) {
+  return part.body?.size || (part.parts ?? []).reduce((total, child) => total + partSize(child), 0);
+}
+
+// An attached email of unknown size says nothing rather than claim to be empty.
+function sizeNote(part) {
+  const size = partSize(part);
+  return !size && part.mimeType?.startsWith('message/') ? '' : `, ${size} bytes`;
+}
+
 // Names are quoted so that one file cannot pose as two entries.
 function listAttachments(payload) {
   return leafParts(payload).filter(isAttachment)
-    .map(part => `${JSON.stringify(part.filename || part.mimeType)} (${part.mimeType}, ${part.body?.size ?? 0} bytes)`)
+    .map(part => `${JSON.stringify(part.filename || part.mimeType)} (${part.mimeType}${sizeNote(part)})`)
     .join('; ');
 }
 
