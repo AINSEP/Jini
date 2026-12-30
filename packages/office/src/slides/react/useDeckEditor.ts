@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react';
-import type { DeckEditRequest, DeckTheme, SlideContent, SlideDeck } from '../../slides.js';
+import type { DeckEditRequest, DeckTheme, SlideContent, SlideDeck, SlideLayout } from '../../slides.js';
 import type { DeckActionId } from './deck-actions.js';
 import type { DeckDeleteControls } from './deck-delete.js';
 import type { DocumentsUi, OfficeBridge, Translate } from './ports.js';
@@ -25,10 +25,15 @@ export interface DeckEditorApi {
   moveSlideTo(slideId: string, position: number): Promise<void>;
   /** Starts or changes the draft. Ignored while an action is pending. */
   editSlide(content: SlideContent): void;
+  /**
+   * Puts the draft in another layout. What the slide held in that layout earlier in this session comes back,
+   * otherwise it starts blank. The title and speaker notes stay.
+   */
+  changeLayout(layout: SlideLayout): void;
   saveSlide(): Promise<void>;
   discardDraft(): void;
   setTheme(theme: DeckTheme): Promise<void>;
-  /** Whether an action would do anything right now. */
+  /** Whether an action would do anything right now. With a draft open, `undo` takes back its edits. */
   canRun(id: DeckActionId): boolean;
   /** Each action checks `canRun` when called, so a custom control cannot bypass it. */
   actions: Record<DeckActionId, () => Promise<void>>;

@@ -17,6 +17,27 @@ const FINISHED = { status: 'succeeded', resumable: false };
 
 // Both adapters must pick the same runs, or a host's restart would depend on which one it opened.
 describe.each(Object.entries(factories))('%s event log — runs to restore at boot', (_name, open) => {
+  it('closes a resumed attempt interrupted after a previous end exactly once', async () => {
+    const db = new Database(':memory:');
+    try {
+      const eventLog = await open({ db, clock: { nowMs: Date.now } });
+      const first = createRunLifecycle({ eventLog });
+      const { run: { id: runId } } = await first.start({ contextRef: 'recovery' });
+      await first.finish({ runId, status: 'failed', code: 1, signal: null, resumable: true });
+      expect(await first.resume({ runId })).toMatchObject({ resumed: true });
+      await first.emit({ runId, input: { event: 'agent', data: { type: 'text_delta', delta: 'continued' } } });
+
+      await createRunLifecycle({ eventLog }).rehydrate({});
+      const next = createRunLifecycle({ eventLog });
+      await next.rehydrate({});
+      const replay = await eventLog.replay({ runId, afterCursor: null });
+      if (replay.kind !== 'ok') throw new Error('Missing run');
+      expect(replay.entries.map(entry => entry.event)).toEqual(['start', 'end', 'agent', 'end']);
+      expect(replay.entries.at(-1)?.data).toMatchObject({ failure: { code: 'RUN_INTERRUPTED' }, resumable: true });
+      expect(await next.resume({ runId })).toMatchObject({ resumed: true });
+    } finally { db.close(); }
+  });
+
   it('leaves out only runs whose newest event is an end older than the limit', async () => {
     const db = new Database(':memory:');
     let now = 0;

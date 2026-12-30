@@ -5,12 +5,12 @@ import { createInMemoryEventLog } from '../../../event-log.js';
 import { createRunLifecycle } from '../../../run-lifecycle.js';
 import { createKernelSqliteEventLog, createSqliteEventLog, type SqliteEventLogDatabase } from '../sql/sqlite.js';
 
-type LogInput = { db: Database.Database; clock: { nowMs(): number } };
+type LogInput = { db: Database.Database; clock: { nowMs(): number }; terminalEvents?: readonly string[] };
 
 const factories = {
-  sync: async ({ db, clock }: LogInput) => createSqliteEventLog({ db, clock }),
-  kernel: ({ db, clock }: LogInput) =>
-    createKernelSqliteEventLog({ kernel: sqliteKernel<SqliteEventLogDatabase>({ source: db }), clock }),
+  sync: async ({ db, clock, terminalEvents }: LogInput) => createSqliteEventLog({ db, clock }, terminalEvents === undefined ? {} : { terminalEvents }),
+  kernel: ({ db, clock, terminalEvents }: LogInput) =>
+    createKernelSqliteEventLog({ kernel: sqliteKernel<SqliteEventLogDatabase>({ source: db }), clock }, terminalEvents === undefined ? {} : { terminalEvents }),
 };
 
 const HOUR = 3_600_000;
@@ -41,6 +41,21 @@ describe.each(Object.entries(factories))('%s event log — dropStoredRuns', (_na
       expect(await lifecycle.dropStoredRuns!({ endedBefore: boot - 72 * HOUR })).toEqual({ dropped: 1 });
       expect(await log.listRunIds({})).toEqual(['ended-1h', 'ended-50h', 'waiting-100h']);
       expect(db.prepare("SELECT count(*) AS n FROM jini_event_log_entries WHERE run_id = 'ended-100h'").get()).toEqual({ n: 0 });
+    } finally { db.close(); }
+  });
+
+  it.each(['age', 'size'] as const)('recognizes host terminal events for %s retention', async mode => {
+    const db = new Database(':memory:');
+    try {
+      const log = await open({ db, clock: { nowMs: () => Date.now() - 100 * HOUR }, terminalEvents: ['ended', 'cancelled', 'error'] });
+      for (const event of ['end', 'ended', 'cancelled', 'error', 'resumed']) {
+        await log.append({ runId: event, event: event === 'resumed' ? 'error' : event, data: {} });
+      }
+      await log.append({ runId: 'resumed', event: 'agent', data: {} });
+      const lifecycle = createRunLifecycle({ eventLog: log }, { slowRunThresholdMs: null });
+      const options = mode === 'age' ? { endedBefore: Date.now() } : { maxTotalBytes: 0 };
+      expect(await lifecycle.dropStoredRuns!(options)).toEqual({ dropped: 4 });
+      expect(await log.listRunIds({})).toEqual(['resumed']);
     } finally { db.close(); }
   });
 

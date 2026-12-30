@@ -1,6 +1,8 @@
 import type { DocumentsUi } from './ports.js';
 import { useEffect, useRef, useState } from 'react';
 import { isHtmlDeck, type DecksBridge, type DeckTheme, type SlideContent, type SlideDeck } from '../../slides.js';
+import { CanvasTyping } from './CanvasTyping.js';
+import { EditableHtmlSlide, type SlideTyping } from './EditableHtmlSlide.js';
 import { HtmlSlideFrame } from './HtmlSlide.js';
 import { assetKey, readAsset } from './slide-assets.js';
 import { drawScene, layoutLabels, makeScene, slideHeight, slideWidth, type SlideAsset } from './slide-design.js';
@@ -39,8 +41,15 @@ function slideDescription(content: SlideContent, chart?: SlideAsset['chart']) {
   }
 }
 
-function StructuredSlidePreview({ ui, useSlideAssetHook = useSlideAsset, bridge, content, theme, previewOnly }: {
-  bridge: DecksBridge; content: SlideContent; theme: DeckTheme; previewOnly?: boolean | undefined;
+function SlideAssetMessages({ t, state, loading }: { t: ReturnType<DocumentsUi['useT']>; state: { error?: string | undefined } | undefined; loading: boolean }) {
+  return <>
+    {state?.error && <p className="jini-office-slide-asset-message" role="alert">{state.error}</p>}
+    {loading && <p className="jini-office-slide-asset-message" role="status">{t('Loading linked asset…')}</p>}
+  </>;
+}
+
+function StructuredSlidePreview({ ui, useSlideAssetHook = useSlideAsset, bridge, content, theme, previewOnly, typing }: {
+  bridge: DecksBridge; content: SlideContent; theme: DeckTheme; previewOnly?: boolean | undefined; typing?: SlideTyping | undefined;
 } & { ui: DocumentsUi; useSlideAssetHook?: typeof useSlideAsset }) {
   const { useT } = ui;
   const t = useT();
@@ -52,20 +61,24 @@ function StructuredSlidePreview({ ui, useSlideAssetHook = useSlideAsset, bridge,
     const context = canvas.current?.getContext('2d');
     if (context) drawScene(makeScene(context, content, theme, asset ?? {}));
   }, [content, theme, asset]);
+  const drawing = <canvas ref={canvas} width={slideWidth} height={slideHeight} role="img" aria-label={slideDescription(content, asset?.chart)} />;
   return <div className="jini-office-slide-preview">
-    <canvas ref={canvas} width={slideWidth} height={slideHeight} role="img" aria-label={slideDescription(content, asset?.chart)} />
-    {!previewOnly && state?.error && <p className="jini-office-slide-asset-message" role="alert">{state.error}</p>}
-    {!previewOnly && key && !state && <p className="jini-office-slide-asset-message" role="status">{t('Loading linked asset…')}</p>}
+    {typing ? <CanvasTyping ui={ui} content={content} theme={theme} typing={typing}>{drawing}</CanvasTyping> : drawing}
+    {!previewOnly && <SlideAssetMessages t={t} state={state} loading={Boolean(key) && !state} />}
   </div>;
 }
 
-export function SlidePreview({ ui, bridge, content, theme, deck, index = 0, previewOnly, miniature }: {
+/** Read-only and inert unless `typing` is given, which only the editor's stage does. */
+export function SlidePreview({ ui, bridge, content, theme, deck, index = 0, previewOnly, miniature, typing }: {
   bridge: DecksBridge; content: SlideContent; theme: DeckTheme; deck?: SlideDeck; index?: number; miniature?: boolean | undefined; previewOnly?: boolean | undefined;
+  typing?: SlideTyping | undefined;
 } & { ui: DocumentsUi }) {
   const slide = deck?.slides[index];
   if (deck && slide && (content.layout === 'html' || isHtmlDeck(deck))) {
-    return <div className="jini-office-slide-preview"><HtmlSlideFrame ui={ui} key={slide.id} bridge={bridge} deck={deck} index={index} miniature={miniature ?? false}
-      draft={content === slide.content ? undefined : content} /></div>;
+    return <div className="jini-office-slide-preview">{typing
+      ? <EditableHtmlSlide ui={ui} key={slide.id} bridge={bridge} deck={deck} index={index} content={content} typing={typing} />
+      : <HtmlSlideFrame ui={ui} key={slide.id} bridge={bridge} deck={deck} index={index} miniature={miniature ?? false}
+        draft={content === slide.content ? undefined : content} />}</div>;
   }
-  return <StructuredSlidePreview ui={ui} bridge={bridge} content={content} theme={theme} previewOnly={previewOnly} />;
+  return <StructuredSlidePreview ui={ui} bridge={bridge} content={content} theme={theme} previewOnly={previewOnly} typing={typing} />;
 }

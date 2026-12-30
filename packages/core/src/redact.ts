@@ -33,7 +33,7 @@
  */
 
 import type { JsonValue } from './primitives/json.js';
-import { CATEGORY, looksLikeKeySecret, type SecretRedactionOptions } from './redaction-patterns.js';
+import { CATEGORY, RECORD_ID_FIELD, looksLikeKeySecret, type SecretRedactionOptions } from './redaction-patterns.js';
 import { isOrdinaryValue, isPlainTokenName, secretFieldLabel } from './redaction-label-names.js';
 import { collectCardSpans, collectSpans, firstPiiCategory } from './redaction-collectors.js';
 import { mergeSpans } from './redaction-spans.js';
@@ -115,17 +115,28 @@ const LABELED_MASK = `[REDACTED:${CATEGORY.labeledSecret}]`;
 const AUTHORIZATION_SETTINGS: ReadonlySet<string> = new Set(['permission']);
 const COOKIE_SETTINGS: ReadonlySet<string> = new Set(['name', 'maxAge', 'sameSite', 'path', 'domain', 'secure', 'httpOnly', 'expires']);
 
+const CARD_NUMBER_FIELD = /^(?:(?:credit|debit)[_-]?)?card(?:[_-]?number)?s?$/i;
+
 // A timestamp or counter can have the same digits as a phone or a Luhn-valid card.
 // By default, only a field naming that kind of PII gives a JSON number the necessary context.
 function redactNumber(value: number, key: string, options: SecretRedactionOptions): JsonValue {
   if (options.redactPii === false || options.policy === 'exact-only') return value;
+  if (options.redactPii === 'cards-only') {
+    return CARD_NUMBER_FIELD.test(key) ? redactNumericCard(value) : value;
+  }
   if (/^(?:(?:mobile|home|work|cell)[_-]?)?(?:phone|tel|telephone|mobile)(?:[_-]?number)?s?$/i.test(key)) return '[REDACTED:phone]';
-  if (/^(?:(?:credit|debit)[_-]?)?card(?:[_-]?number)?s?$/i.test(key)) return `[REDACTED:${CATEGORY.creditCard}]`;
+  if (CARD_NUMBER_FIELD.test(key)) return `[REDACTED:${CATEGORY.creditCard}]`;
   if (/^(?:ssn|social[_-]?security(?:[_-]?number)?)s?$/i.test(key)) return `[REDACTED:${CATEGORY.ssn}]`;
   // A numeric leaf has no surrounding prose to preserve, so mask the entire value on a match.
   const category = options.redactUnlabeledNumbers ? firstPiiCategory(String(value)) : undefined;
   if (category !== undefined) return `[REDACTED:${category}]`;
   return value;
+}
+
+function redactNumericCard(value: number): JsonValue {
+  const text = String(value);
+  const redacted = redactCardNumbers({ input: text });
+  return redacted === text ? value : redacted;
 }
 
 /** Options for walking a value; `masked` holds texts already masked under these same options. */
@@ -137,11 +148,21 @@ function maskText(input: string, options: WalkOptions): string {
 
 /** Masks parsed data; `labeled` is true under a field whose name marks its whole value secret. */
 export function redactJsonValue(input: JsonValue, options: WalkOptions, labeled: boolean, key = ''): JsonValue {
-  if (typeof input === 'string') return labeled && input !== '' ? LABELED_MASK : maskText(input, options);
+  if (typeof input === 'string') return redactJsonString(input, options, labeled, key);
   if (typeof input === 'number') return labeled ? LABELED_MASK : redactNumber(input, key, options);
   if (Array.isArray(input)) return input.map(value => redactJsonValue(value, options, labeled, key));
   if (input === null || typeof input !== 'object') return input;
   return redactJsonObject(input, options, labeled);
+}
+
+function redactJsonString(input: string, options: WalkOptions, labeled: boolean, key: string): string {
+  if (labeled && input !== '') return LABELED_MASK;
+  // JSON transports use decimal strings for identifiers outside the safe integer range.
+  // Keep credential redaction active even when a field's digits are an identifier.
+  if (options.redactPii === 'cards-only' && RECORD_ID_FIELD.test(key) && /^\d{13,19}$/.test(input)) {
+    return redactSecrets({ input }, { ...options, redactPii: false });
+  }
+  return maskText(input, options);
 }
 
 function redactJsonObject(input: Record<string, JsonValue>, options: WalkOptions, labeled: boolean): JsonValue {

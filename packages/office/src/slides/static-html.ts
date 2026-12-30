@@ -53,7 +53,7 @@ function cleanNode(node: Child, depth: number): Child[] {
   return [node];
 }
 
-function clean(parent: Parent, depth = 0) {
+export function clean(parent: Parent, depth = 0) {
   parent.childNodes = parent.childNodes.flatMap((node) => cleanNode(node, depth));
   for (const node of parent.childNodes) node.parentNode = parent;
 }
