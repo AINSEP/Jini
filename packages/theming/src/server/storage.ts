@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { isAccent, isMode, type AppearanceSettings, type AppearanceState, type BuiltInTheme, type FontChoice, type ImportedTheme, type ThemeCard, type TokenOverrides } from '../appearance.js';
 import { decodeUtf8, validateThemeCss, type ThemeCssOptions } from '../css.js';
 import { readBackdrop, readLayout, type ThemeLayout } from '../images.js';
@@ -37,11 +38,15 @@ type ThemeOverrides = Pick<AppearanceSettings, 'font' | 'accent'>;
 export type Stored = AppearanceSettings & {
   imported: ImportedTheme[];
   modeUnset?: true;
+  /** The bytes of a settings file that could not be read. Never persisted inside the settings or returned. */
+  damaged?: Uint8Array;
   rememberThemeOverrides: boolean;
   overrides: Map<string, ThemeOverrides>;
   tokenOverrides: TokenOverrides;
 };
 export const settingsKey = 'appearance.json';
+/** Named by content, so a later damaged file never replaces the copy of an earlier one. */
+export const damagedKey = (bytes: Uint8Array): string => `appearance.damaged-${createHash('sha256').update(bytes).digest('hex')}.json`;
 export const fontKey = (id: string, file: string): string => `appearance-fonts/${id}/${file.slice('fonts/'.length)}`;
 export const imageKey = (id: string, file: string): string => `appearance-images/${id}/${file.slice('images/'.length)}`;
 
@@ -138,10 +143,14 @@ export function effectiveOverrides(stored: Stored, defaults: AppearanceSettings)
 export async function readSettings(context: StoreContext): Promise<Stored> {
   const { store, defaults } = context;
   const bytes = await store.read(settingsKey);
-  const raw = (bytes && parseRecord(decodeUtf8(bytes))) || {};
+  const record = bytes && parseRecord(decodeUtf8(bytes));
+  // Defaults keep the screen usable; the next save copies the unreadable bytes aside first.
+  const damaged = bytes && !record ? bytes.slice() : undefined;
+  const raw = record ?? {};
   // Revalidate stored CSS because it can be hand-edited outside the service.
   const imported = readImported(raw.imported, context);
   const stored: Stored = {
+    ...(damaged ? { damaged } : {}),
     theme: themeExists(raw.theme, imported, context) ? raw.theme : defaults.theme,
     ...storedMode(raw.mode, defaults),
     ...readOverrides(raw, context),
@@ -166,7 +175,7 @@ export function layeredLayout(theme: ImportedTheme | undefined, base: BuiltInThe
 
 export function appearanceState(stored: Stored, context: StoreContext): AppearanceState {
   const { themes, options, defaults } = context;
-  const { modeUnset: _modeUnset, overrides: _overrides, ...settings } = stored;
+  const { modeUnset: _modeUnset, damaged: _damaged, overrides: _overrides, ...settings } = stored;
   const look = effectiveOverrides(stored, defaults);
   const builtIn = themes.map(({ id, manifest }) => card(id, manifest.name, true, manifest));
   const custom = settings.imported.map(theme => {

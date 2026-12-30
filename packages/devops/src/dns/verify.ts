@@ -11,6 +11,7 @@ import { settlePort } from './delegation.js';
 import { dnsValueKey, isMxValue, normalizeDnsName, parseAnswerValue, requirementValue } from './records.js';
 import { isSpfValue, spfSatisfies } from './spf.js';
 import type { DnsPlanRequirement } from './contract.js';
+import { exponentialBackoffMs } from '@jini-ai/core/primitives';
 
 export type PropagationState = 'propagated' | 'pending' | 'mismatch' | 'unknown';
 
@@ -43,7 +44,7 @@ const PROPAGATION_CAP_MS = 48 * 60 * 60 * 1000;
 /** Delay before check number `attempt` (0-based). @complexity O(1). */
 export function nextCheckDelayMs(required: { readonly attempt: number }, _optional = {}): number {
   const attempt = Math.max(0, Math.floor(required.attempt));
-  return Math.min(MAX_CHECK_DELAY_MS, FIRST_CHECK_DELAY_MS * 2 ** Math.min(attempt, 10));
+  return exponentialBackoffMs({ baseMs: FIRST_CHECK_DELAY_MS, step: Math.min(attempt, 10) }, { maxMs: MAX_CHECK_DELAY_MS });
 }
 
 export function isExpired(required: { readonly startedAt: number; readonly now: number }, _optional = {}): boolean {
