@@ -30,6 +30,17 @@
  */
 import type { AgentEvent, ToolResultMediaBlock } from '@jini-ai/core/contracts/site/chat-core';
 import { sanitizeUntrustedText } from '@jini-ai/core/text';
+/**
+ * Core now owns the shared digest. The original chat implementation documented its constraints:
+ * @file SHA-256 (FIPS 180-4) over a string's UTF-8 bytes, synchronous and dependency-free, so the
+ * universal `core` entry needs neither `node:crypto` nor the async WebCrypto API. Copied from
+ * `@jini-ai/search` (`src/digest.ts`), which chat does not depend on, with the round loop on plain
+ * locals because a tool input can be several MB. Used for the fingerprint a cut tool input keeps
+ * (not for secrets).
+ *
+ * Lower-case hex SHA-256 of `text`'s UTF-8 encoding.
+ * @complexity O(text length).
+ */
 import { sha256Hex } from '@jini-ai/core/primitives';
 
 /** The chunk size of the runtime's over-long line fallback: a line of exactly this length was cut. */
