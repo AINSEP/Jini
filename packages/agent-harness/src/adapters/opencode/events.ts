@@ -2,11 +2,21 @@ import type { Event, Part } from '@opencode-ai/sdk/v2';
 import type { AgentHarnessEvent, AgentHarnessTurn } from '../../contracts.js';
 import { scrubValue } from '../../stream-redaction.js';
 
+/** `id` if unused, else `id` with a suffix; `suffix` keeps counting across the turn's messages. */
+function unusedCallID(id: string, used: ReadonlySet<string>, suffix: { next: number }) {
+  let callID = id;
+  while (used.has(callID)) {
+    callID = id + ':' + suffix.next;
+    suffix.next += 1;
+  }
+  return callID;
+}
+
 export function openCodeEvents(turn: AgentHarnessTurn, key: string) {
   const partTypes = new Map<string, Part['type']>();
   const calls = new Map<string, string>();
   const emittedIds = new Set<string>();
-  let nextSuffix = 1;
+  const suffix = { next: 1 };
   const results = new Set<string>();
   const completedSteps = new Set<string>();
   let failed = false;
@@ -22,11 +32,7 @@ export function openCodeEvents(turn: AgentHarnessTurn, key: string) {
     // stays stable through updates, including repeated completion events.
     let callID = calls.get(part.id);
     if (callID === undefined) {
-      callID = part.callID;
-      while (emittedIds.has(callID)) {
-        callID = part.callID + ':' + nextSuffix;
-        nextSuffix += 1;
-      }
+      callID = unusedCallID(part.callID, emittedIds, suffix);
       calls.set(part.id, callID);
       emittedIds.add(callID);
       send({ type: 'tool_use', id: callID, name: part.tool, input: state.input });

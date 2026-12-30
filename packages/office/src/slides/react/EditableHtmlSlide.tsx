@@ -17,6 +17,19 @@ export type SlideTyping = {
 const drawing = (deck: SlideDeck, index: number, content: SlideContent) =>
   JSON.stringify([deck.title, deck.theme, deck.style, index, deck.slides.length, content]);
 
+/** Draws after `delay` and reports the outcome, unless cancelled first by the returned function. */
+function drawAfter(delay: number, draw: () => Promise<string>, { show, fail }: { show(html: string): void; fail(problem: unknown): void }) {
+  let active = true;
+  const timer = window.setTimeout(() => {
+    void draw().then((html) => {
+      if (active) show(html);
+    }).catch((problem: unknown) => {
+      if (active) fail(problem);
+    });
+  }, delay);
+  return () => { active = false; window.clearTimeout(timer); };
+}
+
 /**
  * The selected HTML slide with its text open to typing. The frame is same-origin so the editor can reach its text,
  * and never allows scripts. It is replaced only when the slide changes from outside, so typing keeps the caret.
@@ -48,7 +61,6 @@ export function EditableHtmlSlide({ ui, useSlideFrameHook = useSlideFrame, bridg
     if (shown.current === wanted) return undefined;
     const parsed = slideContent.safeParse(content);
     if (!parsed.success) return undefined;
-    let active = true;
     const draft = content === saved ? undefined : parsed.data;
     const show = (html: string) => {
       shown.current = wanted;
@@ -57,14 +69,8 @@ export function EditableHtmlSlide({ ui, useSlideFrameHook = useSlideFrame, bridg
       setPlaces([]);
       setFrame((previous) => ({ html, content, load: (previous?.load ?? 0) + 1 }));
     };
-    const timer = window.setTimeout(() => {
-      void preview(bridge, id, revision, slide.id, draft, true).then((html) => {
-        if (active) show(html);
-      }).catch((problem: unknown) => {
-        if (active) setError(slideError(problem, 'Could not render this slide.'));
-      });
-    }, draft ? 300 : 0);
-    return () => { active = false; window.clearTimeout(timer); };
+    const fail = (problem: unknown) => setError(slideError(problem, 'Could not render this slide.'));
+    return drawAfter(draft ? 300 : 0, () => preview(bridge, id, revision, slide.id, draft, true), { show, fail });
   }, [bridge, id, revision, slide.id, wanted, content, saved]);
 
   // Read after the frame is drawn at its final size, or the places would be wrong.
