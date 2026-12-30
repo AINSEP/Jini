@@ -14,8 +14,7 @@
  * and the held map.
  */
 import { createHmac, randomBytes } from 'node:crypto';
-import { providerKeyTables, withProviderKeyAliases, type ProviderKeyTables } from './provider-keys.js';
-import { AGENT_DEFS } from './registry.js';
+import { BUILT_IN_PROVIDER_KEY_TABLES, withProviderKeyAliases, type ProviderKeyTables } from './provider-keys.js';
 
 /** An environment-shaped map; `process.env` satisfies it. */
 export type ProviderEnvMap = Readonly<Record<string, string | undefined>>;
@@ -401,7 +400,7 @@ export interface ProviderEnvResolver {
  * @param optional.savedKeyPolicy - The policy for saved names, when it differs from the one for inherited names: a
  * host may block a prefix for inherited variables and still allow the exact table name for a saved key.
  * @param optional.savedKeyTimeoutMs - How long one saved-key read may take; {@link DEFAULT_SAVED_KEY_TIMEOUT_MS}.
- * @param optional.providerKeys - Each CLI's provider table; by default the built-in definitions'.
+ * @param optional.providerKeys - Each CLI's provider table; by default the built-in ones.
  * @example
  * const resolver = createProviderEnvResolver({ cliProviderKeys: { opencode: ['EXAMPLE_API_KEY'] }, baseEnv: hostEnv, loginShell }, { source });
  * const { env } = await resolver.childEnv({ agentId: 'opencode', hostEnv });
@@ -420,12 +419,12 @@ export function createProviderEnvResolver(
   const savedPolicy = optional.savedKeyPolicy ?? policy;
   const timeoutMs = optional.savedKeyTimeoutMs ?? DEFAULT_SAVED_KEY_TIMEOUT_MS;
   if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) throw new RangeError(`Provider env savedKeyTimeoutMs must be a positive number, got ${timeoutMs}`);
-  const tables = (): ProviderKeyTables => optional.providerKeys ?? providerKeyTables({ defs: AGENT_DEFS });
+  const tables = optional.providerKeys ?? BUILT_IN_PROVIDER_KEY_TABLES;
 
   /** Nothing is cached: a replaced or removed key applies to the next call. */
   async function savedFor(agentId: string): Promise<SavedKeys> {
     const source = optional.savedKeys;
-    const table = tables()[agentId];
+    const table = tables[agentId];
     if (!source || !table) return NO_SAVED_KEYS;
     const found = await readSaved({ source, agentId, names: table.map(entry => entry.envName) }, { timeoutMs });
     return savedKeysFrom({ agentId, table, found }, { policy: savedPolicy, max: policy.maxNamesPerAgent });
@@ -445,9 +444,13 @@ export function createProviderEnvResolver(
     };
   }
 
+  function unresolved({ agentId, names, present }: { agentId: string; names: readonly string[]; present: (name: string) => boolean }) {
+    return names.map(name => diagnostic({ code: present(name) ? 'PROVIDER_ENV_INVALID_VALUE' : 'PROVIDER_ENV_UNSET', agentId, name }, { max: policy.maxNamesPerAgent }));
+  }
+
   async function resolve(_required: Record<string, never> = {}, { agentIds }: { agentIds?: readonly string[] } = {}): Promise<ProviderEnvResolution> {
     const selection = normalizedSelection({ keys: keys(), agentIds }, { policy, isKnownAgent: optional.isKnownAgent });
-    const savedAgents = optional.savedKeys ? Object.keys(tables()) : [];
+    const savedAgents = optional.savedKeys ? Object.keys(tables) : [];
     const ids = [...new Set(agentIds ?? [...Object.keys(selection.names), ...savedAgents])];
     const saved = new Map(await Promise.all(ids.map(async id => [id, await savedFor(id)] as const)));
     const pending = ids.map(agentId => {
@@ -459,13 +462,10 @@ export function createProviderEnvResolver(
     const fingerprints: Record<string, string> = {};
     const diagnostics = selection.diagnostics.filter(item => !(item.name && item.name in (saved.get(item.agentId)?.values ?? {})));
     for (const { agentId, names } of pending) {
-      const env = withProviderKeyAliases({ env: { ...pickValues({ env: opted.values, names }), ...saved.get(agentId)!.values }, keys: tables()[agentId] });
+      const env = withProviderKeyAliases({ env: { ...pickValues({ env: opted.values, names }), ...saved.get(agentId)!.values }, keys: tables[agentId] });
       if (Object.keys(env).length || selection.names[agentId]) values[agentId] = env;
       fingerprints[agentId] = fingerprintOf({ agentId, env });
-      diagnostics.push(...saved.get(agentId)!.diagnostics);
-      for (const name of names.filter(item => !(item in env))) {
-        diagnostics.push(diagnostic({ code: opted.present(name) ? 'PROVIDER_ENV_INVALID_VALUE' : 'PROVIDER_ENV_UNSET', agentId, name }, { max: policy.maxNamesPerAgent }));
-      }
+      diagnostics.push(...saved.get(agentId)!.diagnostics, ...unresolved({ agentId, names: names.filter(name => !(name in env)), present: opted.present }));
     }
     return { values, diagnostics, ...(optional.savedKeys ? { fingerprints } : {}) };
   }

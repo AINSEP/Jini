@@ -4,6 +4,8 @@ import {
   createProviderEnvPolicy, createProviderEnvResolver, ProviderEnvError, type ProviderEnvMap, type SavedProviderKeySource,
 } from '../provider-env.js';
 import { createNativeAgentRuntime } from '../native-runtime.js';
+import { BUILT_IN_PROVIDER_KEY_TABLES } from '../provider-keys.js';
+import { AGENT_DEFS } from '../registry.js';
 import { createAgentRuntimeBindings } from '../runtime-port-bindings.js';
 import { offlineDiscoveryDeps } from '../defs/__tests__/discovery-fakes.js';
 
@@ -26,6 +28,12 @@ function resolver(optional: Parameters<typeof createProviderEnvResolver>[1], { e
 }
 
 describe('saved provider keys', () => {
+  it('declares the same tables on the definitions as the resolver uses', () => {
+    const declared = AGENT_DEFS.flatMap(def => def.providerKeys ? [[def.id, def.providerKeys]] : []);
+    const known = Object.entries(BUILT_IN_PROVIDER_KEY_TABLES).filter(([id]) => AGENT_DEFS.some(def => def.id === id));
+    expect(Object.fromEntries(declared)).toEqual(Object.fromEntries(known));
+  });
+
   it('gives the saved key to its own CLI without an opt-in, over the login shell', async () => {
     const { read } = store();
     const env = resolver({ savedKeys: read }, { env: { [NAME]: exported }, keys: { opencode: [NAME], codex: ['EXAMPLE_API_KEY'] } });
