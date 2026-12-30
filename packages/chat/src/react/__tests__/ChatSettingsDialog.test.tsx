@@ -295,13 +295,12 @@ describe('host extras in the Display tab', () => {
     expect(change).toHaveBeenCalledWith({ on: true });
   });
   it('moves the saved subagents permission into a single Agent behavior switch', async () => {
-    const onChange = vi.fn(), onLegacyChange = vi.fn();
+    const onChange = vi.fn();
     const capabilities = [
       { key: 'subagents', label: 'Use subagents', description: 'Split work up.', enabled: false },
     ];
     const dialog = (canEdit: boolean) => <ChatSettingsDialog open onClose={vi.fn()} displaySections={[]}
-      permissions={{ enabled: true, canEdit, capabilities, onChange }}
-      multipleAgents={{ on: true, onChange: onLegacyChange }} />;
+      permissions={{ enabled: true, canEdit, capabilities, onChange }} />;
     const { rerender } = render(dialog(true));
     const user = userEvent.setup();
     await user.click(screen.getByRole('tab', { name: 'Agent permissions' }));
@@ -317,10 +316,29 @@ describe('host extras in the Display tab', () => {
     expect(toggle).toHaveAccessibleDescription(/When this is on, the main agent can use subagents for work\./);
     await user.click(toggle);
     expect(onChange).toHaveBeenLastCalledWith({ key: 'subagents', enabled: true });
-    expect(onLegacyChange).not.toHaveBeenCalled();
 
     rerender(dialog(false));
     expect(within(tab).getByRole('switch', { name: 'Use multiple agents' })).toBeDisabled();
+  });
+  it.each([
+    ['a passed multipleAgents port', true, false],
+    ['the opt-out', false, true],
+  ] as const)('leaves the host its own subagents row with %s', async (_name, withPort, keepSubagentsRow) => {
+    const onChange = vi.fn(), onPortChange = vi.fn();
+    render(<ChatSettingsDialog open onClose={vi.fn()} displaySections={[]} keepSubagentsRow={keepSubagentsRow}
+      permissions={{ enabled: true, canEdit: true, onChange,
+        capabilities: [{ key: 'subagents', label: 'Use subagents', description: 'Split work up.', enabled: false }] }}
+      {...(withPort ? { multipleAgents: { on: true, onChange: onPortChange } } : {})} />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('tab', { name: 'Agent permissions' }));
+    await user.click(screen.getByRole('switch', { name: 'Use subagents' }));
+    expect(onChange).toHaveBeenCalledExactlyOnceWith({ key: 'subagents', enabled: true });
+    if (!withPort) return expect(screen.queryByRole('tab', { name: 'Agent behavior' })).toBeNull();
+    await user.click(screen.getByRole('tab', { name: 'Agent behavior' }));
+    const toggle = screen.getByRole('switch', { name: 'Use multiple agents' });
+    expect(toggle).toBeChecked();
+    await user.click(toggle);
+    expect(onPortChange).toHaveBeenCalledExactlyOnceWith({ on: false });
   });
   it('shows a capability row in the tab it names, with the permission error beside it', async () => {
     const change = vi.fn();
