@@ -9,6 +9,7 @@
  "dependencies examples/reference-web/package.json @jini-ai/http-kit": 1,
  "dependencies packages/cms/package.json mammoth": 1,
  "dependencies packages/cms/package.json unpdf": 1,
+ "dependencies packages/ui/package.json @radix-ui/react-slot": 1,
  "devDependencies examples/reference-web/package.json @modelcontextprotocol/ext-apps": 1,
  "devDependencies examples/reference-web/package.json @modelcontextprotocol/sdk": 1,
  "devDependencies examples/reference-web/package.json vite-plugin-singlefile": 1,
