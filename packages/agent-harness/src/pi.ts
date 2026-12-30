@@ -6,6 +6,7 @@ import { createAgentSession, getAgentDir, resizeImage, SessionManager, type Agen
 import { mapPiRpcEvent, NativeDeleteTurn } from '@jini-ai/agent-runtime/harness-hooks';
 import type { AgentHarness, AgentHarnessEvent, AgentHarnessOptions, AgentHarnessResult, AgentHarnessTool, AgentHarnessTurn } from './contracts.js';
 import { splitAttachments } from './attachments.js';
+import { turnBudget, type TurnBudget } from './limits.js';
 import { createProviderRuntime, selectProvider } from './provider.js';
 import { loadResources } from './resources.js';
 import { inChatSession, type ChatSession } from './sessions.js';
@@ -35,11 +36,13 @@ function snapshot(manager: SessionManager): PiSnapshot {
   return [...(header ? [header] : []), ...manager.getEntries()];
 }
 
-function turnEvents(turn: AgentHarnessTurn, key: string) {
+function turnEvents(turn: AgentHarnessTurn, key: string, budget: () => TurnBudget | undefined) {
   const ctx = { runStartedAt: Date.now(), sentFirstToken: { value: false } };
   let failed = false;
   let extensionFailed = false;
   function send(event: AgentHarnessEvent) {
+    // A refused step surfaces as a provider error. The turn reports the limit once, at the end.
+    if (event.payload.type === 'error' && budget()?.hit()) return;
     failed ||= event.payload.type === 'error';
     turn.onEvent?.({ event: event.event, payload: scrubValue(event.payload, key) });
   }
@@ -49,9 +52,16 @@ function turnEvents(turn: AgentHarnessTurn, key: string) {
     map<T extends { type: string }>(raw: T) {
       if (raw.type === 'turn_start') failed = false;
       extensionFailed ||= raw.type === 'extension_error';
+      countStep(raw, budget());
       mapPiRpcEvent({ raw: { ...raw }, send, ctx });
     },
   };
+}
+
+function countStep(raw: { type: string; message?: unknown }, budget: TurnBudget | undefined) {
+  if (raw.type !== 'message_end') return;
+  const { role, stopReason, usage } = raw.message as { role: string; stopReason?: string; usage: Parameters<TurnBudget['record']>[0] };
+  if (role === 'assistant' && stopReason !== 'error' && stopReason !== 'aborted') budget?.record(usage);
 }
 
 function addHistory(manager: SessionManager, turn: AgentHarnessTurn, model: AgentSession['model']) {
@@ -149,25 +159,35 @@ function failedTurn(turn: AgentHarnessTurn, events: ReturnType<typeof turnEvents
   return result;
 }
 
+/** A turn that stopped at a limit says which one, whatever the engine made of the refused step. */
+function limited(turn: AgentHarnessTurn, budget: TurnBudget | undefined, result: AgentHarnessResult): AgentHarnessResult {
+  const limit = budget?.hit();
+  if (!budget || !limit || result.reason === 'cancelled') return result;
+  turn.onEvent?.({ event: 'agent', payload: { type: 'error', message: budget.message(), limit } });
+  return { reason: 'error', limit };
+}
+
 async function runPi(options: AgentHarnessOptions, selected: ReturnType<typeof selectProvider>, turn: AgentHarnessTurn,
   chat: ChatSession<PiSnapshot> | undefined): Promise<AgentHarnessResult> {
   const workspace = turnWorkspace(options, turn);
-  const events = turnEvents(turn, options.apiKey);
+  let budget: TurnBudget | undefined;
+  const events = turnEvents(turn, options.apiKey, () => budget);
   if (turn.signal?.aborted) return { reason: 'cancelled' };
   const scratch = await mkdtemp(join(tmpdir(), 'jini-agent-harness-'));
   let session: AgentSession | undefined;
   let disposeRuntime: (() => Promise<void>) | undefined;
   try {
-    const provider = await createProviderRuntime(options, selected);
+    const provider = await createProviderRuntime(options, selected, () => budget?.refusal());
     disposeRuntime = () => provider.runtime.dispose();
+    budget = turnBudget(turn.limits, provider.price);
     const manager = openManager(workspace.cwd, turn, provider.model, chat);
     ({ session } = await openPiSession(options, workspace, provider, scratch, manager));
     await prompt(session, turn, events);
-    const result = turnResult(turn, events.failed());
+    const result = limited(turn, budget, turnResult(turn, events.failed()));
     await chat?.save(snapshot(manager), result.reason === 'done');
     return result;
   } catch (error) {
-    return failedTurn(turn, events, error);
+    return limited(turn, budget, failedTurn(turn, events, error));
   } finally {
     workspace.deletes.end();
     session?.dispose();

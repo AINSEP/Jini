@@ -1,4 +1,4 @@
-import { defaultAgentHarnessEngine, type AgentHarness, type AgentHarnessFactory, type AgentHarnessEngine, type AgentHarnessProvider, type AgentHarnessTurn } from '@jini-ai/core/contracts/agents';
+import { defaultAgentHarnessEngine, type AgentHarness, type AgentHarnessFactory, type AgentHarnessEngine, type AgentHarnessProvider, type AgentHarnessModelCost, type AgentHarnessTurn } from '@jini-ai/core/contracts/agents';
 import type { DeleteApprovalPort } from '@jini-ai/core/contracts/agents/live-chat-session';
 import { createAiTraceRecorder, type AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
 import { redactSecrets, redactValue } from '@jini-ai/core/redaction';
@@ -26,6 +26,8 @@ export interface AgentHarnessByokRequest {
     baseUrl?: string;
     /** True when the selected model reads images. */
     imageInput?: boolean;
+    /** The model's price, for a cost limit. */
+    modelCost?: AgentHarnessModelCost;
   };
   messages: NonNullable<AgentHarnessTurn['history']>;
   runId: string;
@@ -33,6 +35,8 @@ export interface AgentHarnessByokRequest {
   /** Files sent with the latest user message. */
   attachments?: AgentHarnessTurn['attachments'];
   cwd: string;
+  /** Optional maximum steps and cost for this turn. */
+  limits?: AgentHarnessTurn['limits'];
   signal?: AbortSignal;
   approvals?: 'unattended' | DeleteApprovalPort;
   /** Supply when this turn is already registered with a daemon run lifecycle. */
@@ -75,12 +79,13 @@ function observeTurn(options: AgentHarnessByokOptions, engine: AgentHarnessEngin
 }
 
 async function bindAgent(options: AgentHarnessByokOptions, engine: AgentHarnessEngine, request: AgentHarnessByokRequest) {
-  const { model, apiKey, baseUrl, protocol, imageInput } = request.byok;
+  const { model, apiKey, baseUrl, protocol, imageInput, modelCost } = request.byok;
   const deleteApproval = await approvalPort(options, request);
   return options.createAgent({
     provider: protocol, model, apiKey, engine, cwd: request.cwd,
     ...(baseUrl ? { baseUrl } : {}),
     ...(imageInput === undefined ? {} : { imageInput }),
+    ...(modelCost ? { modelCost } : {}),
     ...(options.loadUserConfig === undefined ? {} : { loadUserConfig: options.loadUserConfig }),
     ...(options.sessionDirectory ? { sessionDirectory: options.sessionDirectory } : {}),
     ...(deleteApproval ? { deleteApproval } : {}),
@@ -95,6 +100,7 @@ function bindTurn(request: AgentHarnessByokRequest, prompt: ByokPrompt | undefin
     ...(request.signal ? { signal: request.signal } : {}),
     ...(request.chatId ? { chatId: request.chatId } : {}),
     ...(request.attachments ? { attachments: request.attachments } : {}),
+    ...(request.limits ? { limits: request.limits } : {}),
     onEvent: ({ event, payload }) => report(event, payload),
   };
 }
@@ -107,11 +113,13 @@ export function createAgentHarnessByokTurn(options: AgentHarnessByokOptions) {
     const { report, finish } = observeTurn(options, engine, request, prompt);
     let reason: ByokReason = 'error';
     let agent: AgentHarness | undefined;
+    let stoppedAt: { limit?: string } = {};
     try {
       const turn = bindTurn(request, prompt, report);
       agent = await bindAgent(options, engine, request);
       const result = await agent.run(turn);
       reason = result.reason === 'done' ? 'stop' : result.reason;
+      if (result.limit) stoppedAt = { limit: result.limit };
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Agent harness turn failed.';
       report('agent', { type: 'error', message });
@@ -125,6 +133,6 @@ export function createAgentHarnessByokTurn(options: AgentHarnessByokOptions) {
       }
       finish(reason);
     }
-    report('end', { reason });
+    report('end', { reason, ...stoppedAt });
   };
 }

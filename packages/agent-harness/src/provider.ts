@@ -1,10 +1,10 @@
-import { InMemoryCredentialStore, lazyStream, normalizeContext, type Model } from '@earendil-works/pi-ai';
+import { getCurrentTools, InMemoryCredentialStore, lazyStream, normalizeContext, type Model } from '@earendil-works/pi-ai';
 import {
   anthropicMessagesApi, googleGenerativeAIApi, openAICompletionsApi, openAIResponsesApi,
 } from '@earendil-works/pi-ai/compat';
 import { ModelRuntime } from '@earendil-works/pi-coding-agent';
 import { safeResponse } from './transport.js';
-import type { AgentHarnessOptions } from './contracts.js';
+import type { AgentHarnessOptions, AgentHarnessModelCost } from './contracts.js';
 import { scrubProviderEvents } from './stream-redaction.js';
 
 const providers = {
@@ -66,9 +66,14 @@ function imageInputs(declared: boolean | undefined, known: Model<SelectedProvide
   return declared ? ['text', 'image'] : ['text'];
 }
 
-function selectedModel(runtime: ModelRuntime, options: AgentHarnessOptions, selected: SelectedProvider): Model<SelectedProvider['api']> {
+function catalogModel(runtime: ModelRuntime, options: AgentHarnessOptions) {
   const provider = options.provider === 'openai-compatible' ? 'openai' : options.provider;
-  const metadata = runtime.getModel(provider, options.model) ?? {
+  return { provider, known: runtime.getModel(provider, options.model) };
+}
+
+function selectedModel(runtime: ModelRuntime, options: AgentHarnessOptions, selected: SelectedProvider): Model<SelectedProvider['api']> {
+  const { provider, known } = catalogModel(runtime, options);
+  const metadata = known ?? {
     name: options.model, input: ['text' as const], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
     reasoning: false, api: selected.api, contextWindow: 128_000, maxTokens: 16_384,
   };
@@ -80,24 +85,33 @@ function selectedModel(runtime: ModelRuntime, options: AgentHarnessOptions, sele
   };
 }
 
-function sessionStream(model: Model<SelectedProvider['api']>, selected: SelectedProvider, apiKey: string): ModelRuntime['streamSimple'] {
+/** Why the next step must not be requested, if it must not. */
+export type StepGate = () => string | undefined;
+
+function sessionStream(model: Model<SelectedProvider['api']>, selected: SelectedProvider, apiKey: string, gate: StepGate): ModelRuntime['streamSimple'] {
   const api = apis[selected.api]();
   // Some Pi providers are hard-wired to a particular API. Select the protocol explicitly
   // and keep the session's extensions from replacing the configured model or provider URL.
   return (_model, context, request) => lazyStream(model, async () => {
+    // Summaries and titles carry no tools and are not steps of the turn.
+    const prepared = normalizeContext(context);
+    // Summaries and titles carry no tools and are not steps of the turn.
+    const refusal = getCurrentTools(prepared.messages).length ? gate() : undefined;
+    if (refusal) throw new Error(refusal);
     const { transformHeaders, ...rest } = request ?? {};
     const headers = await transformHeaders?.(rest.headers ?? {}) ?? rest.headers;
-    const stream = api.streamSimple(model, normalizeContext(context), {
+    const stream = api.streamSimple(model, prepared, {
       ...rest, ...(headers ? { headers } : {}), fetch: selected.fetch, apiKey: placeholder, transport: 'sse',
     });
     return scrubProviderEvents(stream, apiKey);
   }, undefined, request?.signal);
 }
 
-export async function createProviderRuntime(options: AgentHarnessOptions, selected: SelectedProvider) {
+export async function createProviderRuntime(options: AgentHarnessOptions, selected: SelectedProvider, gate: StepGate) {
   const runtime = await ModelRuntime.create({ credentials: new InMemoryCredentialStore(), modelsPath: null, refreshOnCreate: false });
   const model = selectedModel(runtime, options, selected);
   await runtime.setRuntimeApiKey(model.provider, placeholder);
-  runtime.streamSimple = sessionStream(model, selected, options.apiKey);
-  return { runtime, model };
+  runtime.streamSimple = sessionStream(model, selected, options.apiKey, gate);
+  const price: AgentHarnessModelCost | undefined = options.modelCost ?? catalogModel(runtime, options).known?.cost;
+  return { runtime, model, price };
 }

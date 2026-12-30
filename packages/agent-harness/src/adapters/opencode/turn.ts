@@ -10,6 +10,9 @@ import { scrubValue } from '../../stream-redaction.js';
 import { unattendedDelete } from '../../shell-policy.js';
 import { opencodeProviderId } from './config.js';
 import { openCodeEvents } from './events.js';
+import { turnBudget, type TurnBudget } from '../../limits.js';
+import { sessionReplies } from './usage.js';
+import type { TurnSlot } from './relay.js';
 import type { ChatSession } from '../../sessions.js';
 import { exportSession, importSession, type OpenCodeImport, type OpenCodeSnapshot } from './session.js';
 
@@ -54,6 +57,7 @@ interface OpenCodeTurn {
   options: AgentHarnessOptions;
   turn: AgentHarnessTurn;
   target: OpenCodeImport;
+  slot: TurnSlot;
   chat: ChatSession<OpenCodeSnapshot> | undefined;
 }
 
@@ -79,9 +83,12 @@ async function stopped(client: OpencodeClient, sessionID: string, signal: AbortS
   return (data[sessionID]?.type ?? 'idle') === 'idle';
 }
 
-async function consume(input: OpenCodeTurn, sessionID: string, signal: AbortSignal) {
+async function consume(input: OpenCodeTurn, sessionID: string, signal: AbortSignal, budget: TurnBudget) {
   const { client, cwd, options, turn } = input;
-  const events = openCodeEvents(turn, options.apiKey);
+  // A refused step surfaces as a provider error. The turn reports the limit once, at the end.
+  const events = openCodeEvents({ ...turn, onEvent(event) {
+    if (event.payload.type !== 'error' || !budget.hit()) turn.onEvent?.(event);
+  } }, options.apiKey);
   const deleteTurn = new NativeDeleteTurn(options.deleteApproval ?? unattendedDelete, turn.runId ?? randomUUID(), cwd);
   const workdirs = new Map<string, string>();
   const model = { providerID: opencodeProviderId, modelID: options.model };
@@ -159,17 +166,39 @@ async function openSession({ client, target, chat }: OpenCodeTurn, signal: Abort
   return data.id;
 }
 
+/** The server's own record is complete before it asks for the next step. Its events can lag. */
+function limitHooks(input: OpenCodeTurn, sessionID: string, budget: TurnBudget) {
+  const resumed = new Set(input.chat?.data?.messages.map(message => message.info.id));
+  return {
+    async admit() {
+      if (!budget.limited) return undefined;
+      budget.recount(await sessionReplies(input.client, sessionID, resumed));
+      return budget.refusal();
+    },
+  };
+}
+
+function limited(turn: AgentHarnessTurn, budget: TurnBudget, result: AgentHarnessResult): AgentHarnessResult {
+  const limit = budget.hit();
+  if (!limit || result.reason === 'cancelled') return result;
+  turn.onEvent?.({ event: 'agent', payload: { type: 'error', message: budget.message(), limit } });
+  return { reason: 'error', limit };
+}
+
 export async function runOpenCodeTurn(input: OpenCodeTurn): Promise<AgentHarnessResult> {
   const lifetime = new AbortController();
   const signal = input.turn.signal ? AbortSignal.any([lifetime.signal, input.turn.signal]) : lifetime.signal;
   if (signal.aborted) return { reason: 'cancelled' };
+  const budget = turnBudget(input.turn.limits, input.options.modelCost);
   const sessionID = await openSession(input, signal);
   let done = false;
+  input.slot.current = limitHooks(input, sessionID, budget);
   try {
-    const result = await consume(input, sessionID, signal);
+    const result = limited(input.turn, budget, await consume(input, sessionID, signal, budget));
     done = result.reason === 'done';
     return result;
   } finally {
+    delete input.slot.current;
     lifetime.abort();
     await closeSession(input, sessionID, done);
   }

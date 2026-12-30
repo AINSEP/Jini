@@ -2,7 +2,7 @@ import type { AgentHarnessBinding } from '@jini-ai/core/contracts/agents';
 
 export type {
   AgentHarness, AgentHarnessBinding, AgentHarnessEvent, AgentHarnessFactory, AgentHarnessEngine,
-  AgentHarnessProvider, AgentHarnessCredentials, AgentHarnessResult, AgentHarnessTurn, AgentHarnessAttachment,
+  AgentHarnessProvider, AgentHarnessCredentials, AgentHarnessResult, AgentHarnessTurn, AgentHarnessAttachment, AgentHarnessModelCost,
 } from '@jini-ai/core/contracts/agents';
 
 type McpOptions = { enabled?: boolean; exposure?: 'direct' | 'deferred' | 'codemode' | 'hidden' };

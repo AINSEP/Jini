@@ -13,7 +13,17 @@ export interface AgentHarnessCredentials {
   imageInput?: boolean;
 }
 
+/** US dollars per million tokens. */
+export interface AgentHarnessModelCost {
+  input: number;
+  output: number;
+  cacheRead?: number;
+  cacheWrite?: number;
+}
+
 export interface AgentHarnessBinding extends AgentHarnessCredentials {
+  /** The model's price, for a cost limit. Unset uses the engine's model catalog where it has one. */
+  modelCost?: AgentHarnessModelCost;
   engine?: AgentHarnessEngine;
   cwd?: string;
   loadUserConfig?: boolean;
@@ -44,11 +54,15 @@ export interface AgentHarnessTurn {
   /** Images and text files. One the model cannot take fails the turn with its name. */
   attachments?: readonly AgentHarnessAttachment[];
   signal?: AbortSignal;
+  /** Both unset by default. A step is one model reply. */
+  limits?: { maxSteps?: number; maxCostUsd?: number };
   onEvent?: (event: AgentHarnessEvent) => void;
 }
 
 export interface AgentHarnessResult {
   reason: 'done' | 'error' | 'cancelled';
+  /** Set when the turn stopped at one of its limits. */
+  limit?: 'maxSteps' | 'maxCostUsd';
 }
 
 export interface AgentHarness {

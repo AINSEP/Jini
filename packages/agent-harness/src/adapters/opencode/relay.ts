@@ -121,6 +121,21 @@ function outboundHeaders(req: IncomingMessage, header: string, key: string) {
 
 type RelayProvider = ReturnType<typeof relayProvider>;
 
+/** What the running turn decides for the server. One turn runs at a time on a harness instance. */
+export interface TurnHooks {
+  /** Why the next step must not be requested, if it must not. */
+  admit(): Promise<string | undefined>;
+}
+
+export interface TurnSlot { current?: TurnHooks }
+
+/** Titles and summaries carry no tools and are not steps of the turn. */
+async function refusedStep(body: Buffer, slot: TurnSlot) {
+  if (!slot.current) return undefined;
+  const { tools } = JSON.parse(body.toString()) as { tools?: unknown[] };
+  return tools?.length ? slot.current.admit() : undefined;
+}
+
 function relayTarget(spec: RelayProvider, incoming: URL, path: string) {
   if (typeof spec.path === 'string' ? path !== spec.path : !spec.path.test(path)) return undefined;
   const target = new URL(spec.endpoint);
@@ -129,7 +144,8 @@ function relayTarget(spec: RelayProvider, incoming: URL, path: string) {
   return target;
 }
 
-export async function startRelay(options: AgentHarnessOptions, cwd: string, spec: RelayProvider, fetchProvider = globalThis.fetch) {
+export async function startRelay(options: AgentHarnessOptions, cwd: string, spec: RelayProvider, fetchProvider = globalThis.fetch,
+  slot: TurnSlot = {}) {
   const placeholder = randomUUID();
   const relayAuthorization = spec.header === 'authorization' ? `Bearer ${placeholder}` : placeholder;
   const prefix = '/' + randomUUID();
@@ -159,6 +175,8 @@ export async function startRelay(options: AgentHarnessOptions, cwd: string, spec
     const target = relayTarget(spec, incoming, incoming.pathname.slice(prefix.length));
     if (!target) return sendJson(res, 404, { error: 'Unknown model endpoint' });
     const body = await readBody(req);
+    const refusal = await refusedStep(body, slot);
+    if (refusal) return sendJson(res, 400, { error: { message: refusal } });
     const response = await fetchProvider(target, {
       method: 'POST', body, headers: outboundHeaders(req, spec.header, options.apiKey), signal, redirect: 'error',
     });

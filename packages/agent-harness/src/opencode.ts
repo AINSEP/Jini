@@ -5,7 +5,7 @@ import { readProcessEnvironment } from '@jini-ai/platform/process';
 import type { AgentHarness, AgentHarnessOptions, AgentHarnessResult, AgentHarnessTurn } from './contracts.js';
 import { prepareOpenCodeConfig } from './adapters/opencode/config.js';
 import { createOpenCodeHome, startOpenCode } from './adapters/opencode/process.js';
-import { relayProvider, startRelay } from './adapters/opencode/relay.js';
+import { relayProvider, startRelay, type TurnSlot } from './adapters/opencode/relay.js';
 import { runOpenCodeTurn } from './adapters/opencode/turn.js';
 import { inChatSession } from './sessions.js';
 import type { OpenCodeSnapshot } from './adapters/opencode/session.js';
@@ -20,7 +20,8 @@ export { deleteAgentHarnessSession } from './sessions.js';
 
 async function startEngine(options: AgentHarnessOptions, cwd: string, provider: ReturnType<typeof relayProvider>, env = readProcessEnvironment()) {
   const home = await createOpenCodeHome();
-  const relay = await startRelay(options, cwd, provider).catch(async error => {
+  const slot: TurnSlot = {};
+  const relay = await startRelay(options, cwd, provider, undefined, slot).catch(async error => {
     await rm(home, { recursive: true, force: true });
     throw error;
   });
@@ -32,6 +33,7 @@ async function startEngine(options: AgentHarnessOptions, cwd: string, provider: 
     });
     return {
       ...child,
+      slot,
       async dispose() {
         try { await child.stop(); }
         finally {
@@ -63,9 +65,9 @@ export function createAgentHarness(input: AgentHarnessOptions): AgentHarness {
         active = undefined;
       }
       active ??= await startEngine(options, cwd, provider);
-      const { client, target } = active;
+      const { client, target, slot } = active;
       return await inChatSession<OpenCodeSnapshot>({ options, engine: 'opencode', turn: { ...turn, signal } },
-        (current, chat) => runOpenCodeTurn({ client, target, options, cwd, turn: current, chat }));
+        (current, chat) => runOpenCodeTurn({ client, target, slot, options, cwd, turn: current, chat }));
     } catch (error) {
       if (signal.aborted) return { reason: 'cancelled' };
       const message = error instanceof Error ? error.message : 'OpenCode harness run failed.';
