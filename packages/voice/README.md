@@ -40,6 +40,19 @@ override and point it to the packaged asset. In each host preload, call
 Set `binaryPath` to a nominal helper path in a writable directory outside ASAR. The port inserts
 a Swift source hash directory before the executable filename, including when `binaryPath` is overridden.
 
+A Mac without Apple's developer tools has no `swiftc`, so a packaged app should ship the helper.
+While packaging, on a Mac with those tools, run:
+
+```sh
+jini-voice-build-speech-helper ./build/speech-helper
+```
+
+It compiles the published Swift source for arm64 and x86_64 (macOS 11 or newer) into one universal
+file; `buildUniversalSpeechHelper({ outputPath })` from `/macos` does the same. Jini ships no binary,
+so sign the file with the app. Pass its path, outside ASAR, as `prebuiltBinaryPath`. It is used as
+it is, never compiled or written to. If it is missing or not executable, the port reports
+`prebuilt-helper-missing` or `prebuilt-helper-not-executable` and does not fall back to compiling.
+
 A hold gives up if the microphone has not opened after 15 seconds (`startTimeoutMs`; `Infinity`
 waits without limit), shows the `microphone-start-timeout` sentence, and leaves the next hold free.
 Where the Permissions API reports the browser's permission question as unanswered, that time is not
