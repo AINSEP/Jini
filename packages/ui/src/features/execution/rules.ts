@@ -256,14 +256,16 @@ export function nextConfigForPresetSelect({ config, preset }: { config: ByokConf
       apiKey: config.apiKey,
       baseUrl: config.baseUrl,
       model: config.model,
-      maxTokens: config.maxTokens,
+      ...ownMaxTokens(config),
     };
   }
   if (preset.custom) {
     return { ...config, providerId: null, savedByProviderId };
   }
+  // The outgoing provider's limit must not ride along with the incoming one.
+  const { maxTokens: _outgoing, ...rest } = config;
   return {
-    ...config,
+    ...rest,
     providerId: preset.id,
     protocol: preset.protocol,
     ...presetCredentials(savedByProviderId[preset.id], preset),
@@ -277,8 +279,14 @@ function presetCredentials(saved: ByokProviderCredentials | undefined, preset: P
     apiKey: saved?.apiKey ?? '',
     baseUrl: saved?.baseUrl ?? preset.baseUrl,
     model: saved?.model ?? '',
-    maxTokens: saved?.maxTokens,
+    ...(saved ? ownMaxTokens(saved) : {}),
   };
+}
+
+/** An own `maxTokens: undefined` means the person cleared the field; a missing key means the form
+ *  never held one. Copying a draft keeps that difference. */
+function ownMaxTokens(draft: ByokProviderCredentials): Pick<ByokProviderCredentials, 'maxTokens'> {
+  return Object.hasOwn(draft, 'maxTokens') ? { maxTokens: draft.maxTokens } : {};
 }
 
 /** Mode changes never discard BYOK credentials — flipping to Local CLI and
