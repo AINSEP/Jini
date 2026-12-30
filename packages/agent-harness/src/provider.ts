@@ -61,13 +61,19 @@ export function selectProvider(options: AgentHarnessOptions) {
 
 type SelectedProvider = ReturnType<typeof selectProvider>;
 
+function imageInputs(declared: boolean | undefined, known: Model<SelectedProvider['api']>['input']): Model<SelectedProvider['api']>['input'] {
+  if (declared === undefined) return known;
+  return declared ? ['text', 'image'] : ['text'];
+}
+
 function selectedModel(runtime: ModelRuntime, options: AgentHarnessOptions, selected: SelectedProvider): Model<SelectedProvider['api']> {
   const provider = options.provider === 'openai-compatible' ? 'openai' : options.provider;
   const metadata = runtime.getModel(provider, options.model) ?? {
     name: options.model, input: ['text' as const], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
     reasoning: false, api: selected.api, contextWindow: 128_000, maxTokens: 16_384,
   };
-  const { name, input, cost, contextWindow, maxTokens } = metadata;
+  const { name, cost, contextWindow, maxTokens } = metadata;
+  const input = imageInputs(options.imageInput, metadata.input);
   return {
     id: options.model, name, provider, api: selected.api, baseUrl: selected.baseUrl,
     input, cost, contextWindow, maxTokens, reasoning: metadata.api === selected.api && metadata.reasoning,

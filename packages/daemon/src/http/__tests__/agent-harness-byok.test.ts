@@ -46,7 +46,13 @@ describe('agent harness BYOK turns', () => {
   it('passes the chat id and session directory to the agent each request creates', async () => {
     const run = vi.fn(async (_turn: AgentHarnessTurn) => ({ reason: 'done' as const }));
     const createAgent = vi.fn<AgentHarnessFactory>(() => ({ run }));
-    await createAgentHarnessByokTurn({ createAgent, sessionDirectory: '/data/sessions' })({ ...request(), chatId: 'chat-1' });
+    const input = request();
+    const attachments = [{ name: 'a.png', mediaType: 'image/png', data: 'AA==' }];
+    await createAgentHarnessByokTurn({ createAgent, sessionDirectory: '/data/sessions' })({
+      ...input, chatId: 'chat-1', attachments, byok: { ...input.byok, imageInput: true },
+    });
+    expect(createAgent.mock.calls[0]?.[0].imageInput).toBe(true);
+    expect(run.mock.calls[0]?.[0].attachments).toEqual(attachments);
     expect(createAgent.mock.calls[0]?.[0].sessionDirectory).toBe('/data/sessions');
     expect(run.mock.calls[0]?.[0].chatId).toBe('chat-1');
   });

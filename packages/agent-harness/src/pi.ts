@@ -2,9 +2,10 @@ import { randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { createAgentSession, getAgentDir, SessionManager, type AgentSession, type ToolDefinition } from '@earendil-works/pi-coding-agent';
+import { createAgentSession, getAgentDir, resizeImage, SessionManager, type AgentSession, type ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { mapPiRpcEvent, NativeDeleteTurn } from '@jini-ai/agent-runtime/harness-hooks';
 import type { AgentHarness, AgentHarnessEvent, AgentHarnessOptions, AgentHarnessResult, AgentHarnessTool, AgentHarnessTurn } from './contracts.js';
+import { splitAttachments } from './attachments.js';
 import { createProviderRuntime, selectProvider } from './provider.js';
 import { loadResources } from './resources.js';
 import { inChatSession, type ChatSession } from './sessions.js';
@@ -69,6 +70,19 @@ function addHistory(manager: SessionManager, turn: AgentHarnessTurn, model: Agen
   }
 }
 
+/**
+ * Pi replaces an image it cannot prepare with a note to the model. Fail instead, before it is sent.
+ * @throws Naming the file the model would not have received.
+ */
+async function promptImages(files: ReturnType<typeof splitAttachments>['images']) {
+  return Promise.all(files.map(async ({ name, mediaType, data }) => {
+    if (!await resizeImage(Buffer.from(data, 'base64'), mediaType)) {
+      throw new Error(`The attachment ${name} (${mediaType}) is not an image the model can read.`);
+    }
+    return { type: 'image' as const, mimeType: mediaType, data };
+  }));
+}
+
 async function prompt(session: AgentSession, turn: AgentHarnessTurn, events: ReturnType<typeof turnEvents>) {
   const abort = () => {
     void session.abort().catch(error => {
@@ -82,7 +96,9 @@ async function prompt(session: AgentSession, turn: AgentHarnessTurn, events: Ret
     await session.bindExtensions({
       onError: event => events.map({ type: 'extension_error', error: event.error }),
     });
-    if (!turn.signal?.aborted) await session.prompt(turn.prompt, { expandPromptTemplates: false });
+    const files = splitAttachments(turn.attachments, session.model?.input.includes('image') ?? false);
+    const images = await promptImages(files.images);
+    if (!turn.signal?.aborted) await session.prompt(turn.prompt + files.text, { expandPromptTemplates: false, images });
   } finally {
     turn.signal?.removeEventListener('abort', abort);
     unsubscribe();

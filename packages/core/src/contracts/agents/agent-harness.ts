@@ -9,6 +9,8 @@ export interface AgentHarnessCredentials {
   apiKey: string;
   model: string;
   baseUrl?: string;
+  /** Set when the model can read images, or cannot. Unset leaves it to the engine's model catalog, if it has one. */
+  imageInput?: boolean;
 }
 
 export interface AgentHarnessBinding extends AgentHarnessCredentials {
@@ -25,6 +27,13 @@ export interface AgentHarnessEvent {
   payload: Record<string, unknown>;
 }
 
+/** A file sent with a turn. `data` is base64. */
+export interface AgentHarnessAttachment {
+  name: string;
+  mediaType: string;
+  data: string;
+}
+
 export interface AgentHarnessTurn {
   prompt: string;
   /** Keep one engine session for this chat, so later turns still see its tool calls and results. */
@@ -32,6 +41,8 @@ export interface AgentHarnessTurn {
   /** Earlier messages. With a chat id they only seed a new or out-of-date session. */
   history?: readonly { role: 'user' | 'assistant'; content: string }[];
   runId?: string;
+  /** Images and text files. One the model cannot take fails the turn with its name. */
+  attachments?: readonly AgentHarnessAttachment[];
   signal?: AbortSignal;
   onEvent?: (event: AgentHarnessEvent) => void;
 }

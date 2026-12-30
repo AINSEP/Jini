@@ -24,10 +24,14 @@ export interface AgentHarnessByokRequest {
     apiKey: string;
     model: string;
     baseUrl?: string;
+    /** True when the selected model reads images. */
+    imageInput?: boolean;
   };
   messages: NonNullable<AgentHarnessTurn['history']>;
   runId: string;
   chatId?: string;
+  /** Files sent with the latest user message. */
+  attachments?: AgentHarnessTurn['attachments'];
   cwd: string;
   signal?: AbortSignal;
   approvals?: 'unattended' | DeleteApprovalPort;
@@ -71,11 +75,12 @@ function observeTurn(options: AgentHarnessByokOptions, engine: AgentHarnessEngin
 }
 
 async function bindAgent(options: AgentHarnessByokOptions, engine: AgentHarnessEngine, request: AgentHarnessByokRequest) {
-  const { model, apiKey, baseUrl, protocol } = request.byok;
+  const { model, apiKey, baseUrl, protocol, imageInput } = request.byok;
   const deleteApproval = await approvalPort(options, request);
   return options.createAgent({
     provider: protocol, model, apiKey, engine, cwd: request.cwd,
     ...(baseUrl ? { baseUrl } : {}),
+    ...(imageInput === undefined ? {} : { imageInput }),
     ...(options.loadUserConfig === undefined ? {} : { loadUserConfig: options.loadUserConfig }),
     ...(options.sessionDirectory ? { sessionDirectory: options.sessionDirectory } : {}),
     ...(deleteApproval ? { deleteApproval } : {}),
@@ -83,11 +88,13 @@ async function bindAgent(options: AgentHarnessByokOptions, engine: AgentHarnessE
 }
 
 function bindTurn(request: AgentHarnessByokRequest, prompt: ByokPrompt | undefined, report: AgentHarnessByokRequest['send']): AgentHarnessTurn {
-  if (prompt?.role !== 'user' || !prompt.content.trim()) throw new Error('A user message is required.');
+  // A message can be only its files.
+  if (prompt?.role !== 'user' || !(prompt.content.trim() || request.attachments?.length)) throw new Error('A user message is required.');
   return {
     prompt: prompt.content, history: request.messages.slice(0, -1), runId: request.runId,
     ...(request.signal ? { signal: request.signal } : {}),
     ...(request.chatId ? { chatId: request.chatId } : {}),
+    ...(request.attachments ? { attachments: request.attachments } : {}),
     onEvent: ({ event, payload }) => report(event, payload),
   };
 }

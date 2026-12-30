@@ -5,6 +5,7 @@ import type { Event, EventPermissionAsked, OpencodeClient } from '@opencode-ai/s
 import { classifyDeleteShell, NativeDeleteTurn } from '@jini-ai/agent-runtime/harness-hooks';
 import { orFallback } from '@jini-ai/core/errors/idioms';
 import type { AgentHarnessOptions, AgentHarnessResult, AgentHarnessTurn } from '../../contracts.js';
+import { splitAttachments } from '../../attachments.js';
 import { scrubValue } from '../../stream-redaction.js';
 import { unattendedDelete } from '../../shell-policy.js';
 import { opencodeProviderId } from './config.js';
@@ -56,10 +57,26 @@ interface OpenCodeTurn {
   chat: ChatSession<OpenCodeSnapshot> | undefined;
 }
 
+function promptParts(input: OpenCodeTurn) {
+  const { options, turn } = input;
+  const files = splitAttachments(turn.attachments, options.imageInput === true);
+  return [
+    { type: 'text' as const, text: replayPrompt(input, options.apiKey) + scrubValue(files.text, options.apiKey) },
+    ...files.images.map(({ name, mediaType, data }) => ({
+      type: 'file' as const, mime: mediaType, filename: name, url: `data:${mediaType};base64,${data}`,
+    })),
+  ];
+}
+
 function rememberWorkdir(event: Event, workdirs: Map<string, string>) {
   if (event.type !== 'message.part.updated' || event.properties.part.type !== 'tool') return;
   const { state, callID } = event.properties.part;
   if ('workdir' in state.input && typeof state.input.workdir === 'string') workdirs.set(callID, state.input.workdir);
+}
+
+async function stopped(client: OpencodeClient, sessionID: string, signal: AbortSignal) {
+  const { data } = await client.session.status({}, { signal, throwOnError: true });
+  return (data[sessionID]?.type ?? 'idle') === 'idle';
 }
 
 async function consume(input: OpenCodeTurn, sessionID: string, signal: AbortSignal) {
@@ -69,15 +86,15 @@ async function consume(input: OpenCodeTurn, sessionID: string, signal: AbortSign
   const workdirs = new Map<string, string>();
   const model = { providerID: opencodeProviderId, modelID: options.model };
   let prompted = false;
+  // Built before the first event, so a file the model cannot take fails without a model request.
+  const parts = promptParts(input);
   async function handle(event: Event) {
     switch (event.type) {
       case 'server.connected':
         if (prompted) break;
         prompted = true;
         events.send({ type: 'status', label: 'model', model: `${options.provider}/${options.model}` });
-        await client.session.promptAsync({
-          sessionID, model, agent: 'build', parts: [{ type: 'text', text: replayPrompt(input, options.apiKey) }],
-        }, { signal, throwOnError: true });
+        await client.session.promptAsync({ sessionID, model, agent: 'build', parts }, { signal, throwOnError: true });
         break;
       case 'permission.asked': {
         const reason = await decide(event.properties, cwd, deleteTurn, signal, workdirs);
@@ -101,6 +118,8 @@ async function consume(input: OpenCodeTurn, sessionID: string, signal: AbortSign
         return { reason: events.failed() ? 'error' as const : 'done' as const };
       }
       await handle(event);
+      // An error raised before the model loop starts is never followed by an idle event.
+      if (event.type === 'session.error' && await stopped(client, sessionID, signal)) return { reason: 'error' as const };
     }
     if (signal.aborted) return { reason: 'cancelled' as const };
     throw new Error('OpenCode closed the event stream.');
