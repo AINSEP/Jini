@@ -1,3 +1,9 @@
+## 0.7.65
+
+- `typescript` is no longer listed as an optional peer of `integrations`, nor `tsx` of `platform`, so packagers that copy optional libraries leave them out. Nothing to add: the source check in `./webhooks/site/seal-aad-invariant` takes the TypeScript module from the caller, and `tsx` is used only when `platform` runs from its own TypeScript source.
+
+- `@jini-ai/core/primitives` exports `exponentialBackoffMs`, used by the retry delays in these packages. Delays are unchanged.
+
 ## 0.7.62
 
 - Faster module loading: the large `exports` maps now use wildcard patterns. The same subpaths resolve to the same files, and private modules stay unimportable. Tools that enumerate `exports` keys directly will now see patterns.

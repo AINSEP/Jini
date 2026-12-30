@@ -1,3 +1,7 @@
+## 0.7.65
+
+- Let hosts format the original background updater failure for their own redacted logs, using the same formatter shape as manual update checks.
+
 ## 0.7.62
 
 - Export `isTrustedSender` from `@jini-ai/desktop-host/electron/preload`: a check that a message came from the expected window's main frame on an allowed URL.

@@ -1,5 +1,11 @@
 # @jini-ai/http-kit
 
+## 0.7.65
+
+- Add the `@jini-ai/http-kit/async-route` subpath, so a host can import `asyncRoute` without loading the rest of the toolkit.
+
+- Serve built HTML from a precompressed sibling again when the host supplies `openCompressed`. HTML stays `no-store`.
+
 ## 0.7.62
 
 - Server log buffers take `redact`, `decode` and `maxMessageLength` and can be subscribed to; log files take `redact`; `readLogFileEntries` and `readStructuredLogRecord` are added. New: `createJsonConsoleLogger`, `createLocalIncidentReporter`, `createForwardingIncidentReporter`, `asyncRoute`, `addNullable`, `allowedOriginsFor`, `toAgentPluginToolId`, `confirmationChoiceInterrupt`, `createConfirmationDelivery`, `parseWhyCommentsDiff` and the lost-comment helpers. `extractPostPlainText` takes `maxChars` and `spacing`; `planMessageFork` takes `limits` and `buildForkSeed` a `sourceHref`. Defaults are unchanged.

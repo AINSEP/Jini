@@ -1,3 +1,28 @@
+## 0.7.65
+
+- - `redirectLegacyHashUrl` takes an opt-in `fromAnyPath`: an old `#/…` link then redirects from any
+    path, not only the bare base. Turn it on only if the host never uses `#/…` as an in-page fragment.
+  - Navigation events are built with the injected window's `Event` constructor, so a window from
+    another realm (a test DOM, a frame) accepts them.
+
+- Replacing an Agent Plugin with one from another publisher now shows who it changed from and to, at upload preview, install, update and activation. The publisher is the declared publisher id when both revisions declare one, otherwise the manifest `author`. It is a notice only: what is admitted is unchanged.
+
+- A host that can announce conversation changes (`refreshSignal.subscribe`, or `subscribeMessages` on the admin chats port) now replaces the five-second idle reload of the open chat.
+
+- `redirectLegacyHashUrl` accepts an optional `{ base }`, so a host mounted at the site root (`base: ""`) gets `/#/dashboard` rewritten to `/dashboard`. Without it the base stays `/admin`.
+
+- The shared tab stream now sends the headers a frontend session bridge asks for, so page tools reconnect after a reload. Pass the bridge's `openStream` arguments to `openTabEventSource` unchanged.
+
+- Distinguish publishing history that is unavailable from history that has no entries.
+
+- Clearing the max-tokens limit in model settings now saves `maxTokens: null`, which the execution-credential route accepts and passes to the host writer. Hosts must clear the stored limit on `null` and leave it alone only when the field is omitted.
+
+- Admin list hooks (form submissions, forms, comments, redirects, widgets, menus, media, email templates, collections, roles, theme pages) now subscribe to the content refresh bus themselves, so a change made elsewhere shows without the host wiring an events port.
+
+- Row buttons in admin lists (widgets, menus, posts, pages, media, comments, email templates, forms, taxonomy) now have a name of their own, such as `Actions for "Home (2)"` or `Trash: Promo`. The new `distinctRowNames` helper numbers rows that share a title.
+
+- The workspace form now shows the name and slug as the server stored them after a save, without overwriting text typed while the save ran.
+
 ## 0.7.63
 
 - The Skills screen and the external tool server settings offer "Try again" after a failed read. The add-server form says when an ID cannot be used.

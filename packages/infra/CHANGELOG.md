@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.65
+
+- `@jini-ai/core/primitives` exports `exponentialBackoffMs`, used by the retry delays in these packages. Delays are unchanged.
+
 ## 0.7.47
 
 - Add `checkOutboxDue` and an optional `nextDueAt` store read, so a host can run one timer for several outbox queues. Polling is unchanged.

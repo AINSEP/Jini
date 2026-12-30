@@ -1,3 +1,9 @@
+## 0.7.65
+
+- Preserve saved tool grants. Ask before sending subscription confirmations, managing member access, and deleting shared exports.
+
+- Use call arguments and browser steps when evaluating tool approval cards.
+
 ## 0.7.64
 
 - A tool list with every tool switched off stays off on a host that stores it as a JSON column. It is now saved as `[""]`; rows saved as `[ ]` still read as none.

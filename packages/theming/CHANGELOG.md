@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.7.65
+
+- The Appearance page's theme cards are calm filled cards without border lines. The selected theme has a tinted fill and a check mark, and keyboard focus shows a ring.
+
+- Expose a headless token editor with current values, per-mode updates, and per-theme reset. Accept the explicit reset payload through the appearance service and assistant tool.
+
+- Add an assistant tool to remove an imported theme through the existing delete approval.
+
+- A settings file that cannot be read is now copied to `appearance.damaged-<sha256>.json` before the next save, instead of being overwritten. A custom `AppearanceStore` must accept that key.
+
 ## 0.7.64
 
 - Frame themes can now style a host's own shell: tag elements with `data-shell-region="layout | nav | main | topbar | page | chat-dock"`.

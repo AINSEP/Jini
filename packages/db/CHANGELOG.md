@@ -1,3 +1,7 @@
+## 0.7.65
+
+- Provide a host helper that drains database operations, closes live connections for SQLite snapshot restore, and reopens them before admitting new work.
+
 ## 0.7.62
 
 - A writable `openSqliteFileKernel` connection now runs at `synchronous = FULL`, so the last commits to a WAL database survive power loss.

@@ -1,3 +1,19 @@
+## 0.7.65
+
+- Preserve saved tool grants. Ask before sending subscription confirmations, managing member access, and deleting shared exports.
+
+- Update the workspace Electron runtime to 45.8.2 and require that version or a compatible newer version for the optional desktop adapters.
+
+- Carry the adapter's normalized run ID into deployment history when it accepts a deploy.
+
+- `typescript`, `eslint`, `@typescript-eslint/parser` and `eslint-plugin-sonarjs` are now optional peers, so installing the package no longer installs them. Apps that run the source checks must add them: `typescript` for `jini-first` and `./host-checks/ast`, and all four for the complexity checks in `./host-checks` (and `jini-host-checks`) and for `./generated-app-checks`. A missing library is reported by name.
+
+- Distinguish publishing history that is unavailable from history that has no entries.
+
+- `@jini-ai/core/primitives` exports `exponentialBackoffMs`, used by the retry delays in these packages. Delays are unchanged.
+
+- Regenerate the capability manifest.
+
 ## 0.7.64
 
 - Let an assistant navigate an open calendar, select a visible item and show or hide a source through the host page bridge. The command reports success after the calendar draws the requested change. Include the calendar command in the shipped tool inventory.
