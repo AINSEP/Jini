@@ -175,7 +175,11 @@ export function layeredLayout(theme: ImportedTheme | undefined, base: BuiltInThe
 
 export function appearanceState(stored: Stored, context: StoreContext): AppearanceState {
   const { themes, options, defaults } = context;
-  const { modeUnset: _modeUnset, damaged: _damaged, overrides: _overrides, ...settings } = stored;
+  // These three are how the stored file is read, not settings a caller gets back.
+  const settings: Omit<Stored, 'overrides'> & Partial<Pick<Stored, 'overrides'>> = { ...stored };
+  delete settings.modeUnset;
+  delete settings.damaged;
+  delete settings.overrides;
   const look = effectiveOverrides(stored, defaults);
   const builtIn = themes.map(({ id, manifest }) => card(id, manifest.name, true, manifest));
   const custom = settings.imported.map(theme => {
