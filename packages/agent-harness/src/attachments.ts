@@ -1,7 +1,7 @@
 import type { AgentHarnessAttachment } from './contracts.js';
 
 /** How each accepted image type starts in base64. */
-const images = new Map([['image/png', 'iVBOR'], ['image/jpeg', '/9j/'], ['image/gif', 'R0lG'], ['image/webp', 'UklG']]);
+const images: ReadonlyMap<string, string> = new Map([['image/png', 'iVBOR'], ['image/jpeg', '/9j/'], ['image/gif', 'R0lG'], ['image/webp', 'UklG']]);
 const textTypes = /^(?:text\/[\w.+-]+|image\/svg\+xml|application\/(?:[\w.-]+\+)?(?:json|xml|yaml|x-yaml|javascript|typescript|toml|csv))$/u;
 
 function textBlock({ name, mediaType, data }: AgentHarnessAttachment) {

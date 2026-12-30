@@ -108,7 +108,8 @@ const { models } = await listModels('anthropic', userApiKey);
 const info = await getModelInfo('anthropic', 'claude-sonnet-4-5'); // reasoning, effortLevels, imageInput, cost
 ```
 
-`getModelInfo` downloads the models.dev catalog once per process. Pass `loadCatalog` to use a copy.
+`getModelInfo` downloads the models.dev catalog on each call. A host that asks often keeps a copy from
+`fetchModelCatalog` and passes it as `loadCatalog`.
 
 ## Approval cards
 

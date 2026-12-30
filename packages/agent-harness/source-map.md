@@ -10,7 +10,7 @@
 | Stored chat sessions | `src/sessions.ts`, `src/adapters/opencode/session.ts` |
 | Attachments, turn limits and questions | `src/attachments.ts`, `src/limits.ts`, `src/adapters/opencode/usage.ts`, `src/questions.ts` |
 | Delete and payment cards | `src/approvals.ts` |
-| Model listing and model facts | `src/models.ts` (provider listing from `@jini-ai/agent-runtime`, facts from models.dev) |
+| Model listing and model facts | `src/catalog.ts` (provider listing from `@jini-ai/agent-runtime`, facts from models.dev) |
 | Provider response redaction | `src/transport.ts`, `src/stream-redaction.ts` |
 
 Run event mapping and delete detection and review reuse the implementations in

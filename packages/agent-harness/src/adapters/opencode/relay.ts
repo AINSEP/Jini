@@ -163,19 +163,23 @@ export async function startRelay(options: AgentHarnessOptions, cwd: string, spec
       sendJson(res, malformed ? 400 : 502, { error: { message } });
     });
   });
+  /** The routes OpenCode calls on the host itself, reachable only through the random prefix. */
+  async function hostRoute(req: IncomingMessage, res: ServerResponse, path: string, signal: AbortSignal) {
+    if (path === reviewPath) {
+      const { tool, args } = JSON.parse((await readBody(req)).toString()) as { tool: string; args: unknown };
+      sendJson(res, 200, { refusal: await slot.current?.review(tool, args) });
+      return true;
+    }
+    if (path !== hostToolsPath || !options.tools?.length) return false;
+    const reply = await toolReply(options, cwd, await readBody(req), signal);
+    if (reply) sendJson(res, 200, scrubValue(reply, options.apiKey));
+    else res.writeHead(202).end();
+    return true;
+  }
   async function handle(req: IncomingMessage, res: ServerResponse, signal: AbortSignal) {
     const incoming = new URL(req.url ?? '/', 'http://localhost');
     if (req.method !== 'POST') return sendJson(res, 405, { error: 'Expected POST' });
-    if (incoming.pathname === hostToolsPath && options.tools?.length) {
-      const reply = await toolReply(options, cwd, await readBody(req), signal);
-      if (reply) return sendJson(res, 200, scrubValue(reply, options.apiKey));
-      res.writeHead(202).end();
-      return;
-    }
-    if (incoming.pathname === reviewPath) {
-      const { tool, args } = JSON.parse((await readBody(req)).toString()) as { tool: string; args: unknown };
-      return sendJson(res, 200, { refusal: await slot.current?.review(tool, args) });
-    }
+    if (await hostRoute(req, res, incoming.pathname, signal)) return;
     if (!incoming.pathname.startsWith(prefix + '/') || req.headers[spec.header] !== relayAuthorization) {
       return sendJson(res, 401, { error: 'Unknown relay request' });
     }

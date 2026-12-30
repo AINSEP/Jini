@@ -1,8 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { access, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import { afterSettled } from '@jini-ai/core/errors/idioms';
 import type { AgentHarnessEngine, AgentHarnessOptions, AgentHarnessResult, AgentHarnessTurn } from './contracts.js';
 
 type Messages = NonNullable<AgentHarnessTurn['history']>;
@@ -30,23 +29,9 @@ function sessionFile(directory: string, chatId: string, engine: AgentHarnessEngi
   return join(directory, `${createHash('sha256').update(chatId).digest('hex')}.${engine}.json`);
 }
 
-const queues = new Map<string, Promise<void>>();
-
-/** Requests for one chat can arrive on different harness instances, so the queue is shared. */
-function withChatLock<T>(file: string, work: () => Promise<T>): Promise<T> {
-  const current = (queues.get(file) ?? Promise.resolve()).then(work);
-  const settled = afterSettled({ promise: current });
-  queues.set(file, settled);
-  void settled.then(() => { if (queues.get(file) === settled) queues.delete(file); });
-  return current;
-}
-
-/** Remove everything stored for a chat, for both engines. */
+/** Remove everything stored for a chat, for both engines. A turn still running will not write it back. */
 export async function deleteAgentHarnessSession({ sessionDirectory, chatId }: { sessionDirectory: string; chatId: string }): Promise<void> {
-  await Promise.all(engines.map(engine => {
-    const file = sessionFile(sessionDirectory, chatId, engine);
-    return withChatLock(file, () => rm(file, { force: true }));
-  }));
+  await Promise.all(engines.map(engine => rm(sessionFile(sessionDirectory, chatId, engine), { force: true })));
 }
 
 /** The key is removed from the serialized form, which covers prompts, tool arguments and tool output. */
@@ -54,14 +39,30 @@ function withoutKey(value: unknown, key: string): string {
   return JSON.stringify(value).replaceAll(JSON.stringify(key).slice(1, -1), '[redacted]');
 }
 
+/** Written while a turn has no stored session yet, so a delete during the turn can be seen. */
+const claim = '{}';
+
 async function load<Data>(file: string): Promise<StoredSession<Data> | undefined> {
   try {
-    return JSON.parse(await readFile(file, 'utf8')) as StoredSession<Data>;
+    const stored = JSON.parse(await readFile(file, 'utf8')) as StoredSession<Data>;
+    return stored.history ? stored : undefined;
   } catch (error) {
     // A damaged file is treated like a missing one: the host history seeds a new session.
     if (error instanceof SyntaxError || (error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
     throw error;
   }
+}
+
+/** Replace the file in one step, unless the chat's session was deleted while the turn ran. */
+async function replace(file: string, text: string) {
+  try { await access(file); }
+  catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return;
+    throw error;
+  }
+  const draft = `${file}.${randomUUID()}.tmp`;
+  await writeFile(draft, text, { mode: 0o600 });
+  await rename(draft, file);
 }
 
 const words = (text: string) => text.replace(/\s+/gu, ' ').trim();
@@ -107,27 +108,32 @@ export function inChatSession<Data>(
   const { sessionDirectory, apiKey } = options;
   if (!sessionDirectory || !turn.chatId) return work(turn, undefined);
   const file = sessionFile(sessionDirectory, turn.chatId, engine);
-  return withChatLock(file, async () => {
-    const history = turn.history && JSON.parse(withoutKey(turn.history, apiKey)) as Messages;
-    const prompt = JSON.parse(withoutKey(turn.prompt, apiKey)) as string;
-    let stored = await load<Data>(file);
-    if (stored && !continues(stored, history)) {
-      await rm(file, { force: true });
-      stored = undefined;
-    }
-    const reply = collectReply(turn);
-    const past: Messages = history ?? (stored
-      ? [...stored.history, { role: 'user', content: stored.prompt }, { role: 'assistant', content: stored.reply }]
-      : []);
-    return work(reply.turn, {
-      data: stored?.data,
-      async save(data, done) {
-        const next: StoredSession<Data> = { history: past, prompt, reply: reply.text(), done, data };
-        const draft = `${file}.${randomUUID()}.tmp`;
-        await mkdir(sessionDirectory, { recursive: true, mode: 0o700 });
-        await writeFile(draft, withoutKey(next, apiKey), { mode: 0o600 });
-        await rename(draft, file);
-      },
-    });
+  return resume(file, apiKey, turn, work);
+}
+
+/**
+ * Two turns of one chat can run at once. The later save wins, and the next turn's history check
+ * starts over if the stored session then misses an exchange.
+ */
+async function resume<Data>(file: string, apiKey: string, turn: AgentHarnessTurn,
+  work: (turn: AgentHarnessTurn, session: ChatSession<Data>) => Promise<AgentHarnessResult>): Promise<AgentHarnessResult> {
+  const history = turn.history && JSON.parse(withoutKey(turn.history, apiKey)) as Messages;
+  const prompt = JSON.parse(withoutKey(turn.prompt, apiKey)) as string;
+  let stored = await load<Data>(file);
+  if (stored && !continues(stored, history)) stored = undefined;
+  if (!stored) {
+    await mkdir(dirname(file), { recursive: true, mode: 0o700 });
+    await writeFile(file, claim, { mode: 0o600 });
+  }
+  const reply = collectReply(turn);
+  const past: Messages = history ?? (stored
+    ? [...stored.history, { role: 'user', content: stored.prompt }, { role: 'assistant', content: stored.reply }]
+    : []);
+  return work(reply.turn, {
+    data: stored?.data,
+    async save(data, done) {
+      const next: StoredSession<Data> = { history: past, prompt, reply: reply.text(), done, data };
+      await replace(file, withoutKey(next, apiKey));
+    },
   });
 }

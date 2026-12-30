@@ -8,7 +8,7 @@ import type { AgentHarnessOptions, AgentHarnessResult, AgentHarnessTurn } from '
 import { splitAttachments } from '../../attachments.js';
 import { answerQuestions } from '../../questions.js';
 import { reviewToolCall } from '../../approvals.js';
-import { getModelInfo } from '../../models.js';
+import { getModelInfo } from '../../catalog.js';
 import { scrubValue } from '../../stream-redaction.js';
 import { unattendedDelete } from '../../shell-policy.js';
 import { opencodeProviderId } from './config.js';
@@ -81,7 +81,9 @@ function rememberWorkdir(event: Event, workdirs: Map<string, string>) {
   if ('workdir' in state.input && typeof state.input.workdir === 'string') workdirs.set(callID, state.input.workdir);
 }
 
-async function stopped(client: OpencodeClient, sessionID: string, signal: AbortSignal) {
+/** An error raised before the model loop starts is never followed by an idle event. */
+async function stopped(client: OpencodeClient, event: Event, sessionID: string, signal: AbortSignal) {
+  if (event.type !== 'session.error') return false;
   const { data } = await client.session.status({}, { signal, throwOnError: true });
   return (data[sessionID]?.type ?? 'idle') === 'idle';
 }
@@ -129,8 +131,7 @@ async function consume(input: OpenCodeTurn, sessionID: string, signal: AbortSign
         return { reason: events.failed() ? 'error' as const : 'done' as const };
       }
       await handle(event);
-      // An error raised before the model loop starts is never followed by an idle event.
-      if (event.type === 'session.error' && await stopped(client, sessionID, signal)) return { reason: 'error' as const };
+      if (await stopped(client, event, sessionID, signal)) return { reason: 'error' as const };
     }
     if (signal.aborted) return { reason: 'cancelled' as const };
     throw new Error('OpenCode closed the event stream.');
