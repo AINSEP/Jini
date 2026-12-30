@@ -32,7 +32,8 @@ export function useWidgetRegions({ api }: { api: AdminWidgetsPort }, { t = widge
   useEffect(() => { if (!controller) return undefined;
     return events?.subscribe({ resource: WIDGETS_REGIONS_RESOURCE, onRefresh: () => invalidate({ key: WIDGET_QUERY_KEYS.regions }) }); }, [controller, events, invalidate]);
   const refresh = useCallback(() => invalidate({ key: WIDGET_QUERY_KEYS.regions }), [invalidate]);
-  useContentRefreshSubscription({ resource: WIDGETS_REGIONS_RESOURCE, onRefresh: refresh });
+  // A host's events port replaces the shell bus; hearing both would read the list twice.
+  useContentRefreshSubscription({ resource: WIDGETS_REGIONS_RESOURCE, onRefresh: refresh }, { enabled: !events });
   const reload = () => { void controller?.load(); void cached.query.refetch(); };
   return { reload, ...mergeRegionsState({ snapshot, data: cached.query.data, queryError: cached.query.error }), setNewRegionKey: value => controller?.setNewRegionKey({ value }), bind: async () => { await controller?.bind(); }, t };
 }

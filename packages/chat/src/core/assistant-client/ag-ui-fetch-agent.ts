@@ -1,4 +1,5 @@
-import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
+import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
+import { recordStreamFailure, serverErrorId } from '../error-reference.js';
 import type { AGUIEvent, RunAgentInput } from '@ag-ui/core';
 import { EventSchemas } from '@ag-ui/core/schemas';
 import { readSseFrames } from '../run-events/entry.js';
@@ -28,10 +29,14 @@ export class AgUiFetchFailure extends Error {
     this.status = status;
     // The private failure stays behind; only the one known code is carried forward.
     if (carriesApprovalDeliveryUnknown({ value: source })) this.code = APPROVAL_DELIVERY_UNKNOWN_CODE;
+    const errorId = serverErrorId(source);
+    if (errorId !== undefined) this.errorId = errorId;
   }
 
   readonly status: number | undefined;
   readonly code?: string;
+  /** The server's incident id, for a report to quote. */
+  readonly errorId?: string;
 }
 
 function publicFetchFailure({ failure, phase, signal }: { failure: unknown; phase: "request" | "body"; signal: AbortSignal },
@@ -41,7 +46,7 @@ function publicFetchFailure({ failure, phase, signal }: { failure: unknown; phas
   const message = phase === "request" ? 'Could not start the assistant response. Send the message again.'
     : failure instanceof Error && failure.message === MISSING_STREAM ? MISSING_STREAM
     : 'The assistant connection stopped. Send the message again.';
-  const safeCopy = recordFailureCopy({ error: failure, message, step: "Read assistant response", operation: "chat.stream" }, { reporter });
+  const safeCopy = recordStreamFailure({ error: failure, message }, { reporter });
   const status = failure instanceof Error && "status" in failure && typeof failure.status === "number" ? failure.status : undefined;
   return new AgUiFetchFailure({ message: safeCopy, status }, { source: failure });
 }
@@ -105,11 +110,13 @@ export function createAgUiFetchAgent({ request }: { request: AgUiRequest }, {
   };
 }
 
-/** Only the status and the one known delivery code leave a refused response's body. */
+/** Only the status, the incident id and the one known delivery code leave a refused response's body. */
 async function startFailure(response: Response): Promise<Error> {
   // A body that cannot be read as JSON carries no code; the status still explains the refusal.
   const body: unknown = await response.json().catch((unreadable: unknown) => ({ unreadable }));
+  const errorId = serverErrorId(body);
   return Object.assign(new Error('AG-UI run failed to start'), { status: response.status },
+    errorId === undefined ? {} : { errorId },
     carriesApprovalDeliveryUnknown({ value: body }) ? { code: APPROVAL_DELIVERY_UNKNOWN_CODE } : {});
 }
 
