@@ -8,6 +8,7 @@ export const VOICE_CAPTURE_FAILURES = {
   "empty-recording": "No audio was captured. Hold the microphone button while speaking.",
   "invalid-recording-limits": "Use positive whole-number recording limits within the browser timer range.",
   "microphone-access-denied": "Microphone access was denied. Allow microphone access and try again.",
+  "microphone-did-not-start": "The microphone did not start. Check which microphone your browser is using, and that the browser is allowed to use it in your computer's privacy settings.",
   "microphone-start-timeout": "The microphone did not open. Check which microphone your browser is using, and that the browser is allowed to use it in your computer's privacy settings.",
   "recognition-service-denied": "The browser blocked the selected speech recognition service.",
   "recording-failed": "The browser could not record from this microphone. Check microphone access and try again.",
