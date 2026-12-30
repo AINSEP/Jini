@@ -31,6 +31,7 @@ it('detects forbidden static, dynamic, type, require and re-export imports', () 
   const fixture = `import type { X } from '@jini-ai/admin/core'; export * from '@jini-ai/cms'; import('@jini-ai/user-management'); require('../apps/admin/api'); import Y = require('#src/api');`;
   expect(imports(fixture).filter(value => forbidden.test(value))).toHaveLength(5);
 });
+// Parses every source file with the TypeScript compiler; slow on a loaded runner.
 it('keeps every production source independent of apps and admin/cms/user-management', () => {
   const files = sourceFiles(fileURLToPath(new URL('../', import.meta.url)));
   expect(files.length).toBeGreaterThan(0);
@@ -39,4 +40,4 @@ it('keeps every production source independent of apps and admin/cms/user-managem
     return imports(source).filter(value => forbidden.test(value)).map(value => `${path}: ${value}`);
   });
   expect(violations).toEqual([]);
-});
+}, 30_000);

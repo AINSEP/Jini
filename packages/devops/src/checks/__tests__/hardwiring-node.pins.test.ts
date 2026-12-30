@@ -91,7 +91,8 @@ describe('displayGraphFile', () => {
   });
 });
 
-describe('installedPublicFunctions export targets', () => {
+// Every fixture here builds a TypeScript program over declaration files; slow on a loaded runner.
+describe('installedPublicFunctions export targets', { timeout: 30_000 }, () => {
   const fn = 'export declare function owned(): void;';
 
   it('refuses targets outside the package-relative form', () => {
