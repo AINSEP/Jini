@@ -71,7 +71,7 @@ describe('the executor confirmation gate', () => {
     ['no setting is wired', DELETE, undefined, {}],
     ['the action publishes', { class: 'publish', confirmation: 'direct' } as Approval, () => true, {}],
     ['the delete is also something more', { class: 'delete', confirmation: 'plan', asksAlways: true } as Approval, () => true, {}],
-    ['the host adds a confirmation to this one call', DELETE, () => true, { requireConfirmation: true }],
+    ['the host adds a confirmation to this one call', DELETE, () => true, { requireConfirmation: true as const }],
   ])('refuses an unattended delete when %s', async (_name, approval, port, options) => {
     const { executor, handler, onConfirm } = gated(approval, port);
     const result = await executor.execute({ principal, run: unattended, toolId: 't', input: {} }, options);

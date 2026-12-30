@@ -3,6 +3,7 @@
  * What any live session needs for one owner turn, whether the chat keeps its process or the run
  * takes one for this turn alone.
  */
+import type { AgentBehaviorSettings } from '@jini-ai/core/settings';
 import type { ChildProcess } from 'node:child_process';
 import type { ExecutorScope, MutableRunInput, StagedLaunch } from '../launch.js';
 import { duringApprovalWait, personalToolBinding } from './personal-tools.js';
@@ -34,7 +35,9 @@ export function deleteApprovalBinding(
   };
 }
 
-type DeleteSettings = Pick<MutableRunInput, 'approvals' | 'agentBehavior'>;
+/** Only the two delete switches matter here. One that is left out is off. */
+export type DeleteSwitches = Partial<Pick<AgentBehaviorSettings, 'allowDeleteWithoutApproval' | 'allowDeleteWithoutAsking'>>;
+type DeleteSettings = Pick<MutableRunInput, 'approvals'> & { agentBehavior?: DeleteSwitches | undefined };
 
 /** The person turned "delete without asking" on. It holds for unattended runs too: nobody has to be there. */
 export function deletesWithoutAsking({ agentBehavior }: Pick<DeleteSettings, 'agentBehavior'>) {

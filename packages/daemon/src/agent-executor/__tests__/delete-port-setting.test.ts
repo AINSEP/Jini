@@ -18,7 +18,7 @@ describe('delete switches for one run', () => {
   });
 
   it('answers the card itself only for delete without asking, keeping the host path check', async () => {
-    const validatePath = vi.fn(async () => undefined);
+    const validatePath = vi.fn(async () => ({ ok: true as const }));
     const port = { requestApproval: vi.fn(async () => ({ approved: false })), validatePath };
     expect(runDeletePort(port, { agentBehavior: missingCard })).toBe(port);
     expect(runDeletePort(port, { agentBehavior: off })).toBe(port);

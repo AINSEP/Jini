@@ -76,7 +76,7 @@ describe('per-run approvals', () => {
     expect(port.approve).not.toHaveBeenCalled();
   });
 
-  const never = { allowDeleteWithoutAsking: true } as MutableRunInput['agentBehavior'];
+  const never = { allowDeleteWithoutAsking: true } as NonNullable<MutableRunInput['agentBehavior']>;
   const unattendedWithoutAsking = (): MutableRunInput => ({ ...runInput('unattended'), agentBehavior: never });
 
   it('keeps the host delete port and tells the personal port while delete without asking is on', async () => {

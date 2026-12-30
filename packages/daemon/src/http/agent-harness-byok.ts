@@ -2,15 +2,14 @@ import { defaultAgentHarnessEngine, type AgentHarness, type AgentHarnessFactory,
 import type { DeleteApprovalPort } from '@jini-ai/core/contracts/agents/live-chat-session';
 import { createAiTraceRecorder, type AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
 import { redactSecrets, redactValue } from '@jini-ai/core/redaction';
-import type { AgentBehaviorSettings } from '@jini-ai/core/settings';
-import { deleteApprovalBinding, runDeletePort } from '../agent-executor/live-chat/binding.js';
+import { deleteApprovalBinding, runDeletePort, type DeleteSwitches } from '../agent-executor/live-chat/binding.js';
 import type { RunLifecycle } from '../run-lifecycle.js';
 
 export interface AgentHarnessByokOptions {
   createAgent: AgentHarnessFactory;
   engine?: AgentHarnessEngine;
   loadUserConfig?: boolean;
-  readAgentBehavior?: (input: { runId: string }) => Promise<Pick<AgentBehaviorSettings, 'allowDeleteWithoutApproval' | 'allowDeleteWithoutAsking'>>;
+  readAgentBehavior?: (input: { runId: string }) => Promise<DeleteSwitches>;
   nativeDeleteApproval?: DeleteApprovalPort;
   traceSink?: AiTraceSink;
 }
