@@ -263,7 +263,8 @@ export function nextConfigForPresetSelect({ config, preset }: { config: ByokConf
     return { ...config, providerId: null, savedByProviderId };
   }
   // The outgoing provider's limit must not ride along with the incoming one.
-  const { maxTokens: _outgoing, ...rest } = config;
+  const rest: ByokConfig = { ...config };
+  delete rest.maxTokens;
   return {
     ...rest,
     providerId: preset.id,

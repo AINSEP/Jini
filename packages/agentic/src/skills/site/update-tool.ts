@@ -1,7 +1,7 @@
 import { requireInputRecord, ToolInputError, type AgentToolDefinition, type AgentToolSideEffect, type ToolHandler } from "@jini-ai/core";
 import { SkillInputError } from "../install/index.js";
-import { applySkillUpdate, checkSkillUpdate } from "./install-service.js";
-import type { SkillsInstallToolDeps } from "./install-tool.js";
+import { applySkillUpdate, checkSkillUpdate, type SkillSiteContext } from "./install-service.js";
+import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
 
 /**
  * @file `skills_check_update` and `skills_update` — a skill installed from GitHub never updates by
@@ -66,13 +66,26 @@ function stringArguments<Key extends string>({ input, keys }: { input: unknown; 
   return Object.fromEntries(keys.map(key => [key, (record[key] as string).trim()])) as Record<Key, string>;
 }
 
-export function updateHandlers(deps: SkillsInstallToolDeps): Record<string, ToolHandler> {
+/** What the update tools need: the part of the install tool's deps they use. */
+export interface SkillsUpdateToolDeps extends SkillSiteContext {
+  readonly workspaceId: string;
+  readonly authorize: AuthorizeFn;
+  readonly skillFetch?: typeof fetch | undefined;
+}
+
+export function updateHandlers(deps: SkillsUpdateToolDeps): Record<string, ToolHandler> {
   const handler = <Key extends string>(keys: readonly Key[], work: (args: Record<Key, string>) => Promise<unknown>): ToolHandler => async (ctx) => {
     await deps.skillLayout.host.requireToolPermission({ authorize: deps.authorize, workspaceId: deps.workspaceId, principalId: ctx.principal.id, permission: "admin.assistant.use" }, { entityType: "skill" });
     const args = stringArguments({ input: ctx.input, keys });
     ctx.signal.throwIfAborted();
-    try { return await work(args); }
-    catch (error) { if (error instanceof SkillInputError) throw new ToolInputError({ message: error.message }); throw error; }
+    try {
+      return await work(args);
+    } catch (error) {
+      if (error instanceof SkillInputError) {
+        throw new ToolInputError({ message: error.message });
+      }
+      throw error;
+    }
   };
   const transport = deps.skillFetch ? { fetchImpl: deps.skillFetch } : {};
   return {

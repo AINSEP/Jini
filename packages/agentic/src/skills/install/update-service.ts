@@ -1,7 +1,6 @@
 /** Updating a skill installed from GitHub. Checking reads; applying happens only on an explicit call
  *  naming the commit that was checked, and a failure puts the installed copy back. */
 import path from "node:path";
-import { createHash } from "node:crypto";
 import { createTwoFilesPatch } from "diff";
 import type { SkillFileChange, SkillUpdateCheck } from "@jini-ai/core/contracts/site/installed-skill";
 import { containedDirectory, layoutFor, locked, managedDirectory, notifyChanged, writeStagedSkill, type InstallerEnv } from "./installer-env.js";
@@ -31,11 +30,6 @@ async function installedFromGitHub<Source extends object>({ env, target, options
   const fetch = options.fetch ?? env.deps.fetch;
   if (!fetch || !validateGitHubSkillSource({ source: state.source })) throw new SkillInputError({ message: "Only skills installed from GitHub can be updated." });
   return { directory, layout, enabled: state.enabled, source: state.source as GitHubSkillSource, fetch };
-}
-
-/** Git's own blob id, so an installed file compares with a tree listing without downloading it. */
-function blobId({ bytes }: { bytes: Uint8Array }): string {
-  return createHash("sha1").update(`blob ${bytes.length}\0`).update(bytes).digest("hex");
 }
 
 /** Everything in the installed folder except the engine's own records, as path → bytes. A link or an
@@ -71,6 +65,12 @@ function sameFiles(a: Files, b: Files): boolean {
   return a.size === b.size && [...a].every(([file, id]) => b.get(file) === id);
 }
 
+/** Absent on both sides, or the same bytes; an unreadable installed entry matches nothing. */
+function sameBytes(a: Uint8Array | null | undefined, b: Uint8Array | undefined): boolean {
+  if (!a || !b) return a === undefined && b === undefined;
+  return Buffer.from(a).equals(b);
+}
+
 /** Text only when the bytes are valid UTF-8 without NUL; `null` otherwise. */
 function asText(bytes: Uint8Array | null): string | null {
   if (!bytes || bytes.includes(0)) return null;
@@ -78,15 +78,37 @@ function asText(bytes: Uint8Array | null): string | null {
   catch { return null; }
 }
 
+function changeKind(before: Uint8Array | null | undefined, after: Uint8Array | undefined): SkillFileChange["change"] {
+  if (before === undefined) return "added";
+  return after === undefined ? "removed" : "changed";
+}
+
 /** One differing file, from the installed bytes to the source's; `undefined` marks the absent side. */
 function fileChange({ file, before, after }: { file: string; before: Uint8Array | null | undefined; after: Uint8Array | undefined }): SkillFileChange {
-  let change: SkillFileChange["change"] = "changed";
-  if (before === undefined) change = "added";
-  else if (after === undefined) change = "removed";
+  const change = changeKind(before, after);
   const from = before === undefined ? "" : asText(before);
   const to = after === undefined ? "" : asText(after);
   if (from === null || to === null) return { path: file, change, binary: true };
   return { path: file, change, diff: createTwoFilesPatch(file, file, from, to, "installed", "source") };
+}
+
+type SkillTree = Awaited<ReturnType<typeof openGitHubSkillTree>>;
+
+/** Compares the installed copy with what was installed and with what the source has now. A file the
+ *  source did not touch is downloaded once. */
+async function compareCopies({ installed, base, latest }: { installed: ReadonlyMap<string, Uint8Array | null>; base: SkillTree; latest: SkillTree }) {
+  const changes: SkillFileChange[] = [];
+  let locallyEdited = false;
+  for (const file of [...new Set([...installed.keys(), ...base.files.keys(), ...latest.files.keys()])].sort()) {
+    const baseId = base.files.get(file), latestId = latest.files.get(file);
+    const original = baseId === undefined ? undefined : await base.read({ sha: baseId });
+    const before = installed.get(file);
+    locallyEdited ||= !sameBytes(before, original);
+    let after = original;
+    if (latestId !== baseId) after = latestId === undefined ? undefined : await latest.read({ sha: latestId });
+    if (!sameBytes(before, after)) changes.push(fileChange({ file, before, after }));
+  }
+  return { locallyEdited, changes };
 }
 
 export async function checkSkillUpdate<Source extends object>({ env, target }: { env: InstallerEnv<Source>; target: SkillUpdateTarget }, options: SkillUpdateCallOptions = {}): Promise<SkillUpdateCheck> {
@@ -96,14 +118,8 @@ export async function checkSkillUpdate<Source extends object>({ env, target }: {
   const base = await openGitHubSkillTree({ githubUrl, fetch, commit: installedCommit });
   const latest = commit === installedCommit ? base : await openGitHubSkillTree({ githubUrl, fetch, commit });
   const installed = await readInstalledFiles({ env, directory, records: [layout.stateFileName, ...layout.legacyStateFileNames ?? []] });
-  const installedIds = new Map([...installed].map(([file, bytes]) => [file, bytes ? blobId({ bytes }) : "unreadable"]));
-  const changes: SkillFileChange[] = [];
-  for (const file of [...new Set([...installed.keys(), ...latest.files.keys()])].sort()) {
-    const sha = latest.files.get(file);
-    if (sha === installedIds.get(file)) continue;
-    changes.push(fileChange({ file, before: installed.get(file), after: sha === undefined ? undefined : await latest.read({ sha }) }));
-  }
-  return { updateAvailable: !sameFiles(base.files, latest.files), commit, installedCommit, locallyEdited: !sameFiles(base.files, installedIds), changes };
+  const compared = await compareCopies({ installed, base, latest });
+  return { updateAvailable: !sameFiles(base.files, latest.files), commit, installedCommit, ...compared };
 }
 
 /** Fetches and validates the checked commit through the install path's own validator. */

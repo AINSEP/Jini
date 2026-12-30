@@ -37,7 +37,10 @@ export function useFormEditorGeneration({ formId }: { formId: string }, _optiona
   if (ref.current.formId !== formId) ref.current = { formId, token: Symbol(), writes: 0 };
   const started = useRef(0);
   return useMemo(() => ({
-    readTag: (): FormReadTag => ({ formId: ref.current.formId, token: ref.current.token, order: ++started.current }),
+    readTag: (): FormReadTag => {
+      started.current += 1;
+      return { formId: ref.current.formId, token: ref.current.token, order: started.current };
+    },
     isLatestRead: ({ read }: { read: FormReadTag }) => read.order === started.current,
     isCurrentRead: ({ read }: { read: FormReadTag }) => read.token === ref.current.token && read.formId === ref.current.formId,
     busy: () => ref.current.writes > 0,

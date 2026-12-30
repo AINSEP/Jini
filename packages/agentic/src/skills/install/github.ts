@@ -56,7 +56,7 @@ export async function latestGitHubSkillCommit({ githubUrl, fetch: fetchImpl }: {
   return commit;
 }
 
-/** One skill folder at one commit as blob ids, so copies can be compared before anything is downloaded. */
+/** One skill folder at one commit as blob ids, so two commits compare before anything is downloaded. */
 export async function openGitHubSkillTree({ githubUrl, fetch: fetchImpl, commit }: { githubUrl: string; fetch: SkillFetchPort; commit: string }, _optional: Record<string, never> = {}) {
   const { owner, repo, prefix } = parseGitHubSkillUrl({ githubUrl });
   const base = gitHubRepoApiBase({ owner, repo });
