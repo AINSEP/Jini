@@ -620,3 +620,60 @@ describe('useVersionManager list and restore characterization (L204)', () => {
     expect(result.current.error).toBeNull();
   });
 });
+
+describe('version history request ordering', () => {
+  it('ignores a list response superseded by a content refresh', async () => {
+    const latest = makeVersion({ id: 'new', version: 2, current: true });
+    const port = createTestPort({ versions: [latest] });
+    let finish!: (versions: VersionRecord[]) => void;
+    vi.mocked(port.listVersions).mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    const deps = createTestDependencies(port);
+    const { result, rerender } = renderHook(
+      (currentContent: string) => useVersionManager(deps, { fileRef: FILE_REF, currentContent, onRestored: vi.fn() }),
+      { initialProps: 'first' },
+    );
+    rerender('second');
+    await waitFor(() => expect(result.current.selectedId).toBe('new'));
+    await act(async () => { finish([makeVersion({ id: 'old', version: 1, current: true })]); });
+    expect(result.current.versions).toEqual([latest]);
+    expect(result.current.selectedContent).toBe('second');
+  });
+
+  it('does not restore or preview a previous file while the next history loads', async () => {
+    const version = makeVersion({ id: 'shared', version: 1 });
+    const port = createTestPort({ versions: [version], content: new Map([['shared', 'first']]) });
+    const deps = createTestDependencies(port);
+    const { result, rerender } = renderHook(
+      (fileRef: VersionManagerFileRef) => useVersionManager(deps, { fileRef, currentContent: null, onRestored: vi.fn() }),
+      { initialProps: FILE_REF },
+    );
+    await waitFor(() => expect(result.current.restoreDisabled).toBe(false));
+    let finish!: (versions: VersionRecord[]) => void;
+    vi.mocked(port.listVersions).mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    vi.mocked(port.fetchVersionContent).mockResolvedValue('second');
+    rerender({ ...FILE_REF, name: 'second.html' });
+    expect(result.current.restoreDisabled).toBe(true);
+    expect(result.current.previewDocument).toBe('');
+    await act(async () => { await result.current.restore(); });
+    expect(port.restoreVersion).not.toHaveBeenCalled();
+    await act(async () => { finish([version]); });
+    expect(result.current.selectedContent).toBe('second');
+  });
+
+  it('isolates in-flight previews when scopes reuse a version id', async () => {
+    const version = makeVersion({ id: 'shared', version: 1 });
+    const port = createTestPort({ versions: [version], content: new Map([['shared', 'second']]) });
+    let finish!: (content: string) => void;
+    vi.mocked(port.fetchVersionContent).mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    const deps = createTestDependencies(port);
+    const { result, rerender } = renderHook(
+      (fileRef: VersionManagerFileRef) => useVersionManager(deps, { fileRef, currentContent: null, onRestored: vi.fn() }),
+      { initialProps: FILE_REF },
+    );
+    await waitFor(() => expect(result.current.loadingContent).toBe(true));
+    rerender({ ...FILE_REF, scopeId: 'other' });
+    await act(async () => { finish('first'); });
+    expect(result.current.selectedContent).toBe('second');
+    expect(result.current.previewDocument).toBe('<doc>second</doc>');
+  });
+});

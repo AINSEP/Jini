@@ -20,6 +20,16 @@ const PENDING_DISCOVERY_RETRY_LIMIT = 10;
 // catalog's full lifetime). Retrying fresh past that deadline is cheap and bounded by the window, so
 // a daemon restart is noticed within seconds instead of after the cache expires.
 const CATALOG_RECHECK_MS = 5_000;
+// How often a visible pane checks daemon health once it is known to be there. A host's health check may
+// read the whole agent list, so this is deliberately slow; focus and visibility cover the person's return.
+const HEALTH_POLL_MS = 60_000;
+// While the daemon reads as offline, check this often so a restart is picked up quickly.
+const OFFLINE_POLL_MS = 5_000;
+// The slow fallback re-read, for a pane that stays in front and never regains focus: a newly installed
+// agent still shows up without a reload.
+const FALLBACK_REFRESH_MS = 5 * 60_000;
+// Focus and visibility fire together and can flap; one read this recent already answers them.
+const FOCUS_REFRESH_GAP_MS = 10_000;
 // Browser timers coerce out-of-range delays to immediate or near-immediate timeouts.
 const MAX_TIMEOUT_MS = 2 ** 31 - 1;
 
@@ -78,15 +88,18 @@ export interface UseChatPaneRuntimeInventoryResult {
  * with agents still awaiting, `catalogStalled` is exposed until a later answer clears it.
  *
  * Health polling runs only while the tab is visible (hidden tabs made no-op status calls every
- * `pollIntervalMs` forever), and never overlaps a status call still in flight. Once discovery
- * settles, online ticks also pick up replaced or expired model lists without blocking the picker.
+ * `pollIntervalMs` forever), and never overlaps a status call still in flight. It runs every
+ * `pollIntervalMs` (a minute by default), and every five seconds at most while the daemon is offline.
+ * Once discovery settles, online ticks also pick up replaced or expired model lists without blocking
+ * the picker. The inventory itself is re-read on open, on focus or becoming visible, when the host
+ * passes a new `access`, after a daemon restart, and every five minutes as a fallback.
  *
  * @complexity Time: O(n) per inventory response; space: O(n) for the snapshot.
  */
 export function useChatPaneRuntimeInventory({
   access,
   initialAgents = EMPTY_AGENTS,
-  pollIntervalMs = 5_000,
+  pollIntervalMs = HEALTH_POLL_MS,
   retryDelaysMs = DEFAULT_RETRY_DELAYS_MS,
 }: UseChatPaneRuntimeInventoryOptions): UseChatPaneRuntimeInventoryResult {
   const [agents, setAgents] = useState<readonly ChatPaneAgent[]>(initialAgents);
@@ -104,6 +117,7 @@ export function useChatPaneRuntimeInventory({
   // Only a settled list can be refreshed by health ticks. In-flight reads and pending
   // discovery own their own schedule, including the stop at the end of the retry window.
   const settled = useRef<SettledInventory | null>(null);
+  const reads = useRef({ startedAt: 0, inFlight: 0 });
 
   useEffect(() => {
     if (access !== undefined) return;
@@ -125,6 +139,8 @@ export function useChatPaneRuntimeInventory({
     if (rescan) retry.restart();
     setScanningAgents(Boolean(rescan) || !retry.hasAnswer());
     setRuntimeInventoryError(null);
+    reads.current.startedAt = Date.now();
+    reads.current.inFlight += 1;
     await inventory.run({ body: async (token) => {
       const nextAgents = await (rescan ? access.rescanAgents() : fresh ? access.listAgents({ fresh: true }) : access.listAgents());
       token.ensureCurrent();
@@ -161,27 +177,12 @@ export function useChatPaneRuntimeInventory({
       }
       setRuntimeInventoryError(error);
       setScanningAgents(false);
-    } });
+    } }).finally(() => { reads.current.inFlight -= 1; });
   }, [access, inventory, retry]);
 
-  /** A fresh attempt now, with the backoff restarted — only while nothing has answered yet. */
-  const reloadIfUnanswered = useCallback((): void => {
-    if (retry.hasAnswer()) return;
-    retry.restart();
-    void loadAgents({});
-  }, [loadAgents, retry]);
+  const { refreshIfOlderThan, reloadIfUnansweredOrStalled } = useInventoryReloads({ retry, reads, loadAgents });
 
-  /** Focus/visibility: an unanswered load retries as before; a stalled catalog retries once, fresh. */
-  const reloadIfUnansweredOrStalled = useCallback((): void => {
-    if (retry.isStalled()) {
-      // No restart: the window stays spent, so this is one fresh attempt, not a new sweep.
-      void loadAgents({ fresh: true });
-      return;
-    }
-    reloadIfUnanswered();
-  }, [loadAgents, reloadIfUnanswered, retry]);
-
-  const { daemonOnline, health, refreshStatus } = useInventoryHealth({ access, retry, settled, loadAgents });
+  const { daemonOnline, health, refreshStatus } = useInventoryHealth({ access, retry, settled, loadAgents, refreshIfOlderThan });
 
   useInventoryLifecycle({ access, pollIntervalMs, retry, inventory, health, loadAgents, refreshStatus });
 
@@ -218,12 +219,53 @@ function scheduleCatalogRetry(retry: InventoryRetry, refreshAt: number | undefin
   });
 }
 
+/**
+ * Why it exists: the "should this trigger re-read now?" rules for health ticks and focus, kept out of
+ * `useChatPaneRuntimeInventory` so that hook stays under the function-size ratchet.
+ */
+function useInventoryReloads({ retry, reads, loadAgents }: {
+  retry: InventoryRetry;
+  reads: { readonly current: { startedAt: number; inFlight: number } };
+  loadAgents: (input: InventoryLoad) => Promise<void>;
+}, _options = {}) {
+  /** Re-reads an answered, idle inventory once the last read is at least `maxAgeMs` old. A pending
+   *  discovery window keeps its own schedule. */
+  const refreshIfOlderThan = useCallback((maxAgeMs: number): void => {
+    const { startedAt, inFlight } = reads.current;
+    if (!retry.hasAnswer() || retry.hasPendingWindow() || inFlight > 0) return;
+    if (Date.now() - startedAt < maxAgeMs) return;
+    void loadAgents({ fresh: true });
+  }, [loadAgents, retry]);
+
+  /** A fresh attempt now, with the backoff restarted — only while nothing has answered yet. */
+  const reloadIfUnanswered = useCallback((): void => {
+    if (retry.hasAnswer()) return;
+    retry.restart();
+    void loadAgents({});
+  }, [loadAgents, retry]);
+
+  /** Focus/visibility: an unanswered load retries as before; a stalled catalog retries once, fresh;
+   *  an answered one is re-read so an agent installed meanwhile appears. */
+  const reloadIfUnansweredOrStalled = useCallback((): void => {
+    if (retry.isStalled()) {
+      // No restart: the window stays spent, so this is one fresh attempt, not a new sweep.
+      void loadAgents({ fresh: true });
+      return;
+    }
+    reloadIfUnanswered();
+    refreshIfOlderThan(FOCUS_REFRESH_GAP_MS);
+  }, [loadAgents, refreshIfOlderThan, reloadIfUnanswered, retry]);
+
+  return { refreshIfOlderThan, reloadIfUnansweredOrStalled };
+}
+
 /** Health and inventory have independent lifetimes. A slow inventory read must not block health checks. */
-function useInventoryHealth({ access, retry, settled, loadAgents }: {
+function useInventoryHealth({ access, retry, settled, loadAgents, refreshIfOlderThan }: {
   access: ChatPaneRuntimeAccess | undefined;
   retry: InventoryRetry;
   settled: { readonly current: SettledInventory | null };
   loadAgents: (input: InventoryLoad) => Promise<void>;
+  refreshIfOlderThan: (maxAgeMs: number) => void;
 }, _options = {}) {
   const [daemonOnline, setDaemonOnline] = useState(false);
   const health = useLatestOperation({});
@@ -242,15 +284,20 @@ function useInventoryHealth({ access, retry, settled, loadAgents }: {
         return;
       }
       const refreshAt = access.getAgentsRefreshAt?.();
-      if (!settled.current || refreshAt === undefined) return;
-      // A different unexpired deadline means another view replaced the shared snapshot.
-      const due = refreshAt <= Date.now();
-      if (due || refreshAt !== settled.current.refreshAt) void loadAgents({ fresh: due });
+      if (settled.current && refreshAt !== undefined) {
+        // A different unexpired deadline means another view replaced the shared snapshot.
+        const due = refreshAt <= Date.now();
+        if (due || refreshAt !== settled.current.refreshAt) {
+          void loadAgents({ fresh: due });
+          return;
+        }
+      }
+      refreshIfOlderThan(FALLBACK_REFRESH_MS);
     }, onError: () => {
       retry.observeOnline(false);
       setDaemonOnline(false);
     } });
-  }, [access, health, loadAgents, retry, settled]);
+  }, [access, health, loadAgents, refreshIfOlderThan, retry, settled]);
   return { daemonOnline, health, refreshStatus };
 }
 
@@ -283,8 +330,18 @@ function useInventoryLifecycle({ access, pollIntervalMs, retry, inventory, healt
         statusInFlight = false;
       });
     };
+    // The timer ticks at the offline cadence and skips ticks while the daemon is there.
+    const tickMs = Math.min(pollIntervalMs, OFFLINE_POLL_MS);
+    const ticksPerPoll = Math.ceil(pollIntervalMs / tickMs);
+    let ticks = 0;
+    const tick = (): void => {
+      ticks += 1;
+      if (ticks < ticksPerPoll && !retry.isOffline()) return;
+      ticks = 0;
+      pollStatus();
+    };
     const startPolling = (): void => {
-      if (timer === undefined) timer = window.setInterval(pollStatus, pollIntervalMs);
+      if (timer === undefined) timer = window.setInterval(tick, tickMs);
     };
     const stopPolling = (): void => {
       window.clearInterval(timer);
@@ -365,6 +422,8 @@ interface InventoryRetry {
   reset(): void;
   /** Records a health result and returns the previous one, null on the first check. */
   observeOnline(online: boolean): boolean | null;
+  /** True once a health check has read the daemon as offline and none has read it online since. */
+  isOffline(): boolean;
 }
 
 /**
@@ -433,6 +492,7 @@ function useInventoryRetry(delaysMs: readonly number[]): InventoryRetry {
         answeredRef.current = false;
         lastOnlineRef.current = null;
       },
+      isOffline: () => lastOnlineRef.current === false,
       observeOnline: (online) => {
         const previous = lastOnlineRef.current;
         lastOnlineRef.current = online;

@@ -33,6 +33,8 @@ without an occurrenceStart. Never substitute a series edit for a single exceptio
 
 The event source is read-only. See [source fields](references/event-source.md).
 
+Use `calendar_get_page_state` to read the open calendar view, visible dates, selection or filters.
+
 Use `calendar_control_page` when the user asks to navigate the open calendar,
 choose a view, select an item or show or hide a source. Go to the item's date
 before selecting it when its date is outside the shown range. A successful

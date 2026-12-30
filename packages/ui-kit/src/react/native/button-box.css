@@ -1,0 +1,13 @@
+/* Box defaults, so a button nobody else styles is not small and square. The variant classes in
+   styles.css only set colours. The lowest layer (`host-base`, see plugin-layers) plus `:where` means that
+   any host or screen rule wins, layered or not. Kept in its own file because jsdom cannot parse `@layer`:
+   inline, it would leave a host's tests with no stylesheet at all. No `display` here, which would beat
+   the browser's `[hidden]` rule. */
+@layer host-base.jini-kit {
+  :where(.jini-btn) {
+    padding: var(--jini-space-2, .5rem) var(--jini-space-3, .75rem);
+    border-radius: var(--jini-radius-sm, 6px);
+    font: inherit;
+    cursor: pointer;
+  }
+}

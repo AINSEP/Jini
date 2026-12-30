@@ -3,6 +3,7 @@ import type { Translate } from "@jini-ai/core/text";
 import type { DataTableColumn } from "../../../react/components/DataTable.js";
 import type { AdminWidget, WidgetTypeOption, WidgetsTranslate } from "../../models.js";
 import { widgetTypeLabel } from "../../rules.js";
+import { distinctRowNames } from "../../../core/distinct-row-names.js";
 
 function widgetTitleColumn({ t, rowHandleById }: {
   t: Translate; rowHandleById: ReadonlyMap<string, string>;
@@ -26,12 +27,15 @@ function widgetTitleColumn({ t, rowHandleById }: {
 
 /** The widgets library table's columns, moved out of the page function so it stays within the size limit. */
 export function widgetsLibraryColumns(
-  { t, widgetTypes, statusLabel, rowHandleById, requestTrash }: {
+  { t, widgetTypes, statusLabel, rowHandleById, requestTrash, rows }: {
     t: Translate; widgetTypes: readonly WidgetTypeOption[]; statusLabel: WidgetsTranslate | undefined;
     rowHandleById: ReadonlyMap<string, string>; requestTrash: (widget: AdminWidget) => void;
+    /** Every listed widget, so rows sharing a title get distinct button names. */
+    rows?: readonly AdminWidget[];
   },
   _optional: Record<string, never> = {},
 ): DataTableColumn<AdminWidget>[] {
+  const rowNames = distinctRowNames({ rows: rows ?? [], id: widget => widget.id, name: widget => widget.title });
   return [
     widgetTitleColumn({ t, rowHandleById }),
     {
@@ -61,6 +65,7 @@ export function widgetsLibraryColumns(
       cell: (widget) => (
         <button
           onClick={() => requestTrash(widget)}
+          aria-label={`${t("Trash")}: ${rowNames.get(widget.id) ?? widget.title}`}
           {...agentHandle({ handle: `${rowHandleById.get(widget.id)}-trash` }, {
             role: "button",
             label: `Move "${widget.title}" to trash`,

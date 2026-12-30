@@ -2021,6 +2021,22 @@ describe("the agent's own tool calls", () => {
     expect(JSON.stringify(events)).not.toContain(token);
   });
 
+  it('masks cards in mirrored output while retaining contact details and record identifiers', () => {
+    const child = new FakeAcpChild();
+    const send = vi.fn();
+    const session = attachAcpSession(baseOptions(child, { send }));
+    handshakeToSessionNew(child);
+    const rawOutput = { recordId: 4111111111111111, cardNumber: 4111111111111111,
+      note: '41111111-1111-1111-1234-123456789012, 4111 1111 1111 1111, owner@example.test, +1 212 555 0123' };
+    emitUpdate(child, { sessionUpdate: 'tool_call', toolCallId: 'read-1', kind: 'read', status: 'completed', rawOutput });
+    expect(send).toHaveBeenCalledWith({ event: 'agent', payload: {
+      type: 'tool_result', toolUseId: 'read-1', isError: false,
+      content: JSON.stringify({ ...rawOutput, cardNumber: '[REDACTED:credit_card]',
+        note: '41111111-1111-1111-1234-123456789012, [REDACTED:credit_card], owner@example.test, +1 212 555 0123' }),
+    } });
+    session.detach?.();
+  });
+
   it('stay with one mirror when a later frame reads as an artifact write', () => {
     const child = new FakeAcpChild();
     const send = vi.fn();

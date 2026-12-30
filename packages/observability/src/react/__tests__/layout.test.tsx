@@ -1,13 +1,18 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from '@testing-library/react';
-import { afterEach, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { timingColumns } from '../columns.js';
 import { TabRow } from '../tabs.js';
 
+const css = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../styles.css'), 'utf8');
+const items = [{ id: 'a', label: 'First' }, { id: 'b', label: 'Middle' }, { id: 'c', label: 'Last' }];
+
 afterEach(() => {
   cleanup();
-  vi.restoreAllMocks();
-  delete (HTMLElement.prototype as { scrollLeft?: number }).scrollLeft;
+  document.head.replaceChildren();
 });
 
 it('lets a timing table put away every figure but the name and the slow time', () => {
@@ -17,17 +22,55 @@ it('lets a timing table put away every figure but the name and the slow time', (
   expect(kept).toEqual(['Route', 'Requests', 'Failed', 'Slow']);
 });
 
-it('keeps the selected tab clear of the fade at the end of the row', () => {
-  const box = (left: number, right: number) => ({ left, right }) as DOMRect;
-  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-    return this.getAttribute('role') === 'tablist' ? box(0, 200) : box(150, 200);
+describe('tab rows', () => {
+  /** The stylesheet, after a host's global theme that keeps every tab list on one line. */
+  function renderRow(second: boolean) {
+    const style = document.createElement('style');
+    style.textContent = `[role='tablist'] { flex-wrap: nowrap; }\n${css}`;
+    document.head.appendChild(style);
+    const row = <TabRow second={second} items={items} selected="b" label="Views" idPrefix="tab" panelId="panel" onSelect={() => {}} />;
+    render(<div className="jini-obs">{second ? row : <div className="jini-obs-bar-row">{row}</div>}</div>);
+    return getComputedStyle(screen.getByRole('tablist'));
+  }
+
+  it('keeps the selected tab visible without moving the row', () => {
+    // jsdom lays nothing out, so the scroll position is a plain field here.
+    const style = renderRow(false);
+    const row = screen.getByRole('tablist');
+    expect(screen.getByRole('tab', { selected: true })).toBe(screen.getByRole('tab', { name: 'Middle' }));
+    expect(style.flexWrap).toBe('wrap');
+    expect(style.overflow).toBe('visible');
+    expect(row.scrollLeft).toBe(0);
   });
-  vi.spyOn(window, 'getComputedStyle').mockReturnValue({ paddingRight: '24px' } as CSSStyleDeclaration);
-  // jsdom lays nothing out, so the scroll position is a plain field here.
-  Object.defineProperty(HTMLElement.prototype, 'scrollLeft', { configurable: true, writable: true, value: 0 });
-  const items = [{ id: 'a', label: 'First' }, { id: 'b', label: 'Last' }];
 
-  render(<TabRow items={items} selected="b" label="Views" idPrefix="tab" panelId="panel" onSelect={() => {}} />);
+  it.each([['main', false], ['second', true]])('wraps the %s row instead of scrolling it, so no tab is cut off', (_name, second) => {
+    const style = renderRow(second);
 
-  expect(screen.getByRole('tablist').scrollLeft).toBe(24);
+    expect(style.flexWrap).toBe('wrap');
+    expect(style.overflow).toBe('visible');
+    expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['First', 'Middle', 'Last']);
+  });
+
+  it('leaves the same room below the main divider for whatever follows', () => {
+    renderRow(false);
+
+    expect(getComputedStyle(screen.getByRole('tablist').parentElement!).marginBlockEnd).toBe('1rem');
+  });
+
+  it('adds no room of its own above the second row', () => {
+    expect(renderRow(true).marginTop).toBe('0px');
+  });
+
+  it.each([['Home', 'a', 'First'], ['End', 'c', 'Last'], ['ArrowLeft', 'a', 'First'], ['ArrowRight', 'c', 'Last']])(
+    'moves with %s, choosing and focusing the tab',
+    (key, id, label) => {
+      const onSelect = vi.fn();
+      render(<TabRow items={items} selected="b" label="Views" idPrefix="tab" panelId="panel" onSelect={onSelect} />);
+
+      fireEvent.keyDown(screen.getByRole('tab', { name: 'Middle' }), { key });
+
+      expect(onSelect).toHaveBeenCalledExactlyOnceWith(id);
+      expect(document.activeElement).toBe(screen.getByRole('tab', { name: label }));
+    },
+  );
 });

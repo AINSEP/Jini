@@ -68,9 +68,11 @@ function Heading({ shape, column }: { shape: Shape; column: number }) {
   );
 }
 
-function figure(shape: Shape, value: TableCell, column: number): ReactNode {
+/** `why` says why there is no figure, in place of "not known". */
+function figure(shape: Shape, value: TableCell, column: number, why?: string): ReactNode {
   const text = formatCell({ value, scale: shape.scales[column]!, locale: shape.locale });
-  return text ?? <span title={shape.translate('not known')} aria-label={shape.translate('not known')}>{UNKNOWN}</span>;
+  const unknown = why ?? shape.translate('not known');
+  return text ?? <span title={unknown} aria-label={unknown}>{UNKNOWN}</span>;
 }
 
 const toneClass = (tone: string | undefined) => tone !== undefined && `jini-obs-${tone}`;
@@ -82,8 +84,10 @@ export function Flag({ value, tone, translate }: { value: unknown; tone: string 
 }
 
 /** The value, with the short text a narrow screen shows in its place when there is one. */
-function content(shape: Shape, { row, column, short }: { row: number; column: number; short?: string | undefined }): ReactNode {
-  const full = figure(shape, shape.data.rows[row]![column]!, column);
+function content(shape: Shape, { row, column, short, why }: {
+  row: number; column: number; short?: string | undefined; why?: string | undefined;
+}): ReactNode {
+  const full = figure(shape, shape.data.rows[row]![column]!, column, why);
   return short === undefined ? full : <><span className="jini-obs-wide">{full}</span><span className="jini-obs-narrow">{short}</span></>;
 }
 
@@ -92,18 +96,23 @@ function Cell({ shape, row, column }: { shape: Shape; row: number; column: numbe
   return (
     <td className={classes(cellClass(shape, column), toneClass(mark?.tone))} title={mark?.hint}>
       {mark?.share === undefined ? null
-        : <span aria-hidden="true" className="jini-obs-bar" style={{ inlineSize: `${Math.max(0.25, mark.share * 3).toFixed(2)}rem` }} />}
+        : <span aria-hidden="true" title={shape.translate('Compared with the largest in this column')} className="jini-obs-bar" style={{ inlineSize: `${Math.max(0.25, mark.share * 3).toFixed(2)}rem` }} />}
       <Flag value={shape.data.rows[row]![column]} tone={mark?.tone} translate={shape.translate} />
-      {content(shape, { row, column, short: mark?.short })}
+      {content(shape, { row, column, short: mark?.short, why: mark?.tone === 'muted' ? mark.hint : undefined })}
     </td>
   );
+}
+
+/** The recorded id of a reworded name comes first; else a cut name is given whole. */
+function nameTitle(shape: Shape, row: number, oneLine: boolean): string | undefined {
+  return shape.mark?.(row, 0)?.hint ?? (oneLine ? String(shape.data.rows[row]![0] ?? '') || undefined : undefined);
 }
 
 function Name({ shape, row, open, onToggle }: { shape: Shape; row: number; open: boolean; onToggle: () => void }) {
   const text = figure(shape, shape.data.rows[row]![0]!, 0);
   const { onOpenRow } = shape;
   const oneLine = useContext(OneLineNames);
-  const whole = oneLine ? String(shape.data.rows[row]![0] ?? '') || undefined : undefined;
+  const whole = nameTitle(shape, row, oneLine);
   return (
     <th scope="row" className={classes(oneLine && 'jini-obs-long')}>
       <span className="jini-obs-name">

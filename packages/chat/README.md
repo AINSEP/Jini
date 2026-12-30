@@ -604,7 +604,8 @@ For one release, `{ transport: 'gen-ui' }` in `AssistantTransportOptions` explic
 `getAgUiEnabled: () => false` also preserves the old host switch during that window; the explicit
 `transport` option takes precedence. Remove the legacy option once your AG-UI endpoint is mounted.
 
-`planMessageFork` prepares a transcript prefix through the selected message.
+`planMessageFork` prepares a transcript prefix through the selected message. Pass
+`boundedScan: true` when message text loads on access, so no later message is read.
 `useForkFromMessage` creates a conversation, saves its seed, and then selects it
 through host ports. Supply `summarize` to use a host model. AssistantDock uses the
 shared client's default fork handler when the host does not provide an override.

@@ -98,6 +98,28 @@ uses `taskkill /T /F`. A kill-on-close Job Object remains a follow-up for
 stronger Windows guarantees. Reserve `detached: 'user'` for independent apps
 such as an editor. They get no registry, parent watch or group kill.
 
+### Restarting a helper process
+
+Use `createHelperProcessSupervisor` from `@jini-ai/platform/process` when a helper
+should restart after an unexpected exit. Provide a `start` callback that returns a
+`launchChild` handle or an equivalent handle with `exited` and `stop`. The supervisor
+calls `start` each time, so the host can obtain fresh credentials before each launch.
+
+Supply a monotonic `now` clock and a `scheduler.schedule({ delayMs, callback })`
+that returns a cancellation function. The supervisor starts in `stopped`.
+Call `await supervisor.restart()` to start it, replace the current child, or reset
+the retry budget after failure. `onLost` reports an unexpected exit or a failed
+start. `onRestarted` receives the child after every successful start, including
+the first one. A failure inside either callback, or a rejected `restart` or
+`stop`, goes to the optional `logger` port with the original error. Without that
+port it goes to the console, which names the error's class and code only.
+
+Automatic restarts default to three attempts per rolling 60-second window, with a
+250 ms delay that doubles up to 30 seconds. Configure these using `restartLimit`,
+`windowMs` and `initialDelayMs`. Read `supervisor.state.status` for `running`,
+`restarting`, `failed` or `stopped`. The failed state includes recovery guidance.
+Await `supervisor.stop()` to cancel pending retries and stop the owned child.
+
 ### Bundling a host
 
 Keep the supervisor as a separate Node entry point when bundling the host into one file.

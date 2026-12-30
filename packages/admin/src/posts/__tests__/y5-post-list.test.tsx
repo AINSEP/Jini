@@ -216,3 +216,18 @@ test("an empty list offers the create action inside the empty state", async () =
   fireEvent.click(container.querySelector(".empty-state button")!);
   expect(createPost).toHaveBeenCalledOnce();
 });
+
+test("distinguishes post actions for the same title", async () => {
+  const { PostsColumns } = await import("../PostsColumns.js");
+  const { render, screen } = await import("../../__tests__/fetch-query-support.js");
+  render(<PostsColumns posts={[post, { ...post, id: "two", slug: "two" }]}
+    creating={false} createPost={vi.fn()} error={null} rowMenuHandleById={new Map([["one", "one"], ["two", "two"]])}
+    togglePostPublish={vi.fn()} setPendingDelete={vi.fn()} locale="en" t={key => key}
+    sort={{ column: "updated", direction: "desc" }} setSort={vi.fn()}
+    kit={{ ServerLabel: ({ value }) => <>{value}</>, PublishSectionButton: () => null }}
+    deps={{ sorting, translate: ({ key }) => key, siteUrl: ({ path }) => path,
+      postAdminPath: ({ slug }) => slug, postEditorRoute: ({ slug }) => slug,
+      navigate: vi.fn(), postRowMenuItems: () => [], viewerTimeZone: "UTC" }} />);
+  expect(screen.getByRole("button", { name: 'Actions for "One (1)"' })).toBeVisible();
+  expect(screen.getByRole("button", { name: 'Actions for "One (2)"' })).toBeVisible();
+});

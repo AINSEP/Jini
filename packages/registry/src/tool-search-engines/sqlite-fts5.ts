@@ -72,9 +72,10 @@ function probeQuery(db: ToolSearchFts5Db, table: string, size: number, terms: re
 }
 
 function keepRelevantHits(hits: ToolSearchEngineHit[], common: ReadonlySet<string>): ToolSearchEngineHit[] {
-  const hasSpecificMatch = hits.some(({ matchedTerms }) => matchedTerms.some(term => !common.has(term)));
+  const isRelevant = ({ matchedTerms }: ToolSearchEngineHit) => matchedTerms.length > 1 || !common.has(matchedTerms[0]!);
+  const relevant = hits.filter(isRelevant);
   // Keep common-only searches usable, and keep corroborating matches on more than one term.
-  return hasSpecificMatch ? hits.filter(({ matchedTerms }) => matchedTerms.length > 1 || !common.has(matchedTerms[0]!)) : hits;
+  return relevant.length > 0 ? relevant : hits;
 }
 
 export function createSqliteFts5ToolSearchEngine({ db }: { db: ToolSearchFts5Db }, _optional: Record<string, never> = {}): ToolSearchEngine {

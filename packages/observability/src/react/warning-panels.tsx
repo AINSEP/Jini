@@ -62,7 +62,7 @@ export function Warnings(context: Context & ReadHooked) {
   const state = useReadHook(() => context.data.readWarnings!(timeQuery(context.scope)), context.scope);
   return <RowList state={state} context={context} specs={warningColumns(columnContext(context))}
     rowKey={row => `${row.role}/${row.cause}/${row.callKind}/${row.name}/${row.since}/${row.at}`}
-    text={{ caption: 'Warnings', empty: 'Nothing has kept running or growing in this time range.' }} />;
+    text={{ caption: 'Warnings', empty: 'No memory growth or freezes recorded' }} />;
 }
 
 /** Absent unless a warning is still going on; a read that fails is shown by the list, not here. */

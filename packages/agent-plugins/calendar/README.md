@@ -122,6 +122,10 @@ publishes no changes: refresh an open page afterwards.
    true after drawing and false if the page is closed, the item is missing
    from the displayed range or the draw is superseded. Use the existing
    `onChange` callback to save display changes.
+   To let the assistant read the open page through `calendar_get_page_state`,
+   supply `readPageState({signal})` on the same workspace context. Return the
+   latest drawn state reported by `onChange` for the authorized page, or
+   `undefined` if that page is closed or has yet to draw.
    The page is in English or Spanish, following the language of `locale`, and
    times and list dates are written that language's way. Pass `messages` to
    replace any text, by the keys in `ui/copy.mjs`; keys that take a value (such

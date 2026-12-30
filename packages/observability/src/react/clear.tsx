@@ -37,7 +37,7 @@ export function ClearRecorded({ data, slots, onCleared }: {
     <div className="jini-obs-actions">
       {state.failure === undefined ? null : <Failure failure={state.failure} retry={() => void clear()} translate={translate} />}
       {state.removed === undefined ? null : <p role="status" className="jini-obs-status">{translate('Recorded data was cleared.')}</p>}
-      <button type="button" className="jini-obs-button" disabled={state.busy} onClick={() => void clear()}>{translate('Clear recorded data')}</button>
+      <button type="button" className="jini-obs-button jini-obs-button--danger" disabled={state.busy} onClick={() => void clear()}>{translate('Clear recorded data')}</button>
     </div>
   );
 }
