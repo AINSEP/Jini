@@ -507,3 +507,18 @@ test("isBlobUnreferenced pages through a repo that has no hash lookup", async ()
   assert.equal(await isBlobUnreferenced({ deps: { mediaRepo }, input: { workspaceId: WORKSPACE_ID, sha256: "b" } }), false);
   assert.equal(await isBlobUnreferenced({ deps: { mediaRepo }, input: { workspaceId: WORKSPACE_ID, sha256: "c" } }), true);
 });
+
+test("the cleanup pass cannot treat an upload's bytes as unused before its media row is saved", async () => {
+  const { deps } = makeDeps();
+  let cleanup: Promise<{ tombstoned: boolean }> | undefined;
+  const save = deps.mediaRepo.save.bind(deps.mediaRepo);
+  deps.mediaRepo.save = async (record) => {
+    const sha256 = record.source.sha256;
+    cleanup = tombstoneBlobIfUnreferenced({ deps, input: { workspaceId: WORKSPACE_ID, sha256 } });
+    // Give an unlocked pass every chance to run before the row lands.
+    await new Promise<void>((resolve) => setTimeout(resolve, 10));
+    await save(record);
+  };
+  await uploadOne(deps, "fresh");
+  assert.equal((await cleanup!).tombstoned, false);
+});
