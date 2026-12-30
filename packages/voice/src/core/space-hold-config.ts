@@ -12,8 +12,10 @@
  * normal space keystroke can never trip it, short enough that the operator is not waiting on the
  * gesture before every utterance. Named, and referenced from exactly one place, so it can be
  * retuned here alone.
+ *
+ * A host can set another duration with `holdMs`. The microphone is never opened before it elapses.
  */
-export const SPACE_HOLD_TO_TALK_MS = 450;
+export const SPACE_HOLD_TO_TALK_MS = 300;
 
 /** The composer key the gesture is bound to. */
 export const SPACE_KEY = " ";

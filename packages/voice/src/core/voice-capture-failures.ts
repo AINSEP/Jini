@@ -8,6 +8,8 @@ export const VOICE_CAPTURE_FAILURES = {
   "empty-recording": "No audio was captured. Hold the microphone button while speaking.",
   "invalid-recording-limits": "Use positive whole-number recording limits within the browser timer range.",
   "microphone-access-denied": "Microphone access was denied. Allow microphone access and try again.",
+  "microphone-did-not-start": "The microphone did not start. Check which microphone your browser is using, and that the browser is allowed to use it in your computer's privacy settings.",
+  "microphone-start-timeout": "The microphone did not open. Check which microphone your browser is using, and that the browser is allowed to use it in your computer's privacy settings.",
   "recognition-service-denied": "The browser blocked the selected speech recognition service.",
   "recording-failed": "The browser could not record from this microphone. Check microphone access and try again.",
   "recording-too-large": "The microphone recording is too large. Try a shorter recording.",
@@ -15,6 +17,13 @@ export const VOICE_CAPTURE_FAILURES = {
 } as const;
 
 type VoiceCaptureFailureCode = keyof typeof VOICE_CAPTURE_FAILURES;
+
+export class VoiceCaptureError extends Error {
+  constructor(readonly code: keyof typeof VOICE_CAPTURE_FAILURES, options: ErrorOptions = {}) {
+    super(VOICE_CAPTURE_FAILURES[code], options);
+    this.name = "VoiceCaptureError";
+  }
+}
 
 /** Trust only known codes and fixed copy, even when errors cross a realm or an adapter. */
 export function voiceCaptureFailureCode(error: unknown): VoiceCaptureFailureCode | undefined {

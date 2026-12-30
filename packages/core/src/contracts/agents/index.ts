@@ -12,3 +12,4 @@ export { shortAgentVersion } from './agent-version.js';
 export { assertMcpServerName } from './mcp-server-name.js';
 export { isRetiredAgentId } from './retired.js';
 export * from './agent-harness.js';
+export type * from './questions.js';

@@ -294,6 +294,7 @@
       "./admin-http/routes/skills/install": "universal",
       "./admin-http/routes/skills/set-enabled": "universal",
       "./admin-http/routes/skills/uninstall": "universal",
+      "./admin-http/routes/skills/update": "universal",
       "./admin-http/routes/skills/guidance": "universal",
       "./admin-http/routes/fs-files/custom-root": "universal",
       "./admin-http/routes/fs-files/folder-picker": "universal",

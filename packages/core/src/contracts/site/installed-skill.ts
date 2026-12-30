@@ -10,3 +10,23 @@ export interface InstalledSkill<Source = "uploaded" | { githubUrl: string; commi
   enabled: boolean;
   source: Source;
 }
+
+/** One file that differs between the installed copy of a skill and its source. */
+export interface SkillFileChange {
+  path: string;
+  change: "added" | "removed" | "changed";
+  /** Unified text diff from the installed copy to the source; absent for a file that is not text. */
+  diff?: string;
+  binary?: true;
+}
+
+/** What checking an installed skill's recorded source found. Applying it names `commit`. */
+export interface SkillUpdateCheck {
+  updateAvailable: boolean;
+  /** The newest commit that changed the skill's folder, on the ref it was installed from. */
+  commit: string;
+  installedCommit: string;
+  /** The installed copy no longer matches what was installed; applying an update replaces it. */
+  locallyEdited: boolean;
+  changes: SkillFileChange[];
+}

@@ -47,7 +47,7 @@ export function useMediaPage(props: MediaPageProps, _optional: Record<string, ne
     else invalidate({ key: MEDIA_QUERY_KEYS.root });
   }, [mediaApi, library.controller, invalidate]);
   useEffect(() => props.description.visible ? mediaEvents?.subscribe({ onRefresh: refresh }) : undefined, [props.description.visible, mediaEvents, refresh]);
-  useContentRefreshSubscription({ resource: "media", onRefresh: useCallback(() => { if (props.description.visible) refresh(); }, [props.description.visible, refresh]) });
+  useContentRefreshSubscription({ resource: "media", onRefresh: useCallback(() => { if (props.description.visible) refresh(); }, [props.description.visible, refresh]) }, { enabled: !mediaEvents });
   useEffect(() => { settleFromCache({ controller: library.controller, query: cached.query }); }, [library.controller, cached.query.data, cached.query.error]);
   /* An unavailable read is not evidence of a zero catalogue. */
   const providerCount = providers.query.data?.length ?? null;

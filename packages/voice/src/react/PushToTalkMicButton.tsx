@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useId, useRef, type KeyboardEvent, type PointerEvent, type ReactElement, type RefObject } from "react";
+import { createComposerPreview } from "./composer-preview.js";
 import { useMicButtonView, type MicButtonView } from "./mic-button-view.hooks.js";
 import { pointerInput, primaryPointerHoldHandlers } from "./primary-pointer-hold.js";
 import type { HoldActions } from "./push-to-talk-session.js";
 import { usePushToTalk, type UsePushToTalkOptions } from "./use-push-to-talk.hooks.js";
-import { useSpaceHoldToTalk, type SpaceHoldBindings } from "./use-space-hold-to-talk.hooks.js";
+import { findComposerTextarea, useSpaceHoldToTalk, type SpaceHoldBindings } from "./use-space-hold-to-talk.hooks.js";
 import type { VoiceUnavailabilityOptions } from "./voice-unavailability.js";
 
 /**
- * A composer leading accessory. A pointer hold or a hold of Space in the empty owning
+ * A composer leading accessory. A pointer hold or a hold of Space in the owning
  * textarea uses the same controller. Hosts import `@jini-ai/voice/react/styles.css` explicitly.
  */
 type TranslateVoiceCopy = (text: string) => string;
@@ -125,7 +126,7 @@ function useKeyboardHold({ buttonRef, enabled, startHold, endHold, cancelHold }:
 }
 
 export function PushToTalkMicButton({
-  source, onTranscript, notice, keepHoldOutside, appName, describeUnavailable, resolveTextarea,
+  source, onTranscript, startTimeoutMs, onHoldTiming, notice, keepHoldOutside, appName, describeUnavailable, resolveTextarea, holdMs,
   useTHook = useIdentityTranslation,
   usePushToTalkHook = usePushToTalk,
   useMicButtonViewHook = useMicButtonView,
@@ -136,11 +137,15 @@ export function PushToTalkMicButton({
   const buttonRef = useRef<HTMLButtonElement | null>(null);
   const noticeId = useId();
   const { available, unavailableReason, indicator, startHold, endHold, cancelHold } =
-    usePushToTalkHook({ source, onTranscript }, { appName, describeUnavailable });
+    usePushToTalkHook({ source, onTranscript, startTimeoutMs, onHoldTiming }, {
+      appName,
+      describeUnavailable,
+      createPreview: () => createComposerPreview(() => (resolveTextarea ?? findComposerTextarea)({ anchor: buttonRef.current })),
+    });
   const view = useMicButtonViewHook({ available, indicator, unavailableReason });
   useSpaceHoldToTalkHook(
     { anchorRef: buttonRef, enabled: available === true, onEngage: startHold, onRelease: endHold, onCancel: cancelHold },
-    { resolveTextarea },
+    { resolveTextarea, holdMs },
   );
 
   const keyboard = useKeyboardHoldHook({ buttonRef, enabled: available === true, startHold, endHold, cancelHold });

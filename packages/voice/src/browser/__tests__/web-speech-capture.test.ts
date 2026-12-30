@@ -30,7 +30,7 @@ it("probes without starting and delivers accumulated final speech on release", a
   await starting;
   expect(recognition.lang).toBe("fr-FR");
   expect(recognition.continuous).toBe(true);
-  expect(recognition.interimResults).toBe(false);
+  expect(recognition.interimResults).toBe(true);
   expect(recognition.start).toHaveBeenCalledTimes(1);
   const result = capture.stopAndTranscribe();
   expect(recognition.stop).toHaveBeenCalledTimes(1);
@@ -39,7 +39,7 @@ it("probes without starting and delivers accumulated final speech on release", a
     { isFinal: false, 0: { transcript: "partial" } },
   ] });
   recognition.onend();
-  expect((await result).text).toBe("bonjour");
+  expect((await result).text).toBe("bonjour partial");
 });
 
 it("aborts a pending start and rejects its capture as cancelled", async () => {
@@ -96,4 +96,48 @@ it.each([
   expect(recognition.processLocally).toBe(true);
   recognition.onerror({ error });
   await starting;
+});
+
+it("blames the microphone, not the person, when recognition ends before it started", async () => {
+  const { recognition } = installRecognizer();
+  const capture = createWebSpeechVoiceSource().createCapture();
+  const starting = expect(capture.start()).rejects.toMatchObject({
+    code: "microphone-did-not-start",
+    message: "The microphone did not start. Check which microphone your browser is using, and that the browser is allowed to use it in your computer's privacy settings.",
+  });
+  recognition.onend();
+  await starting;
+});
+
+it("previews final and interim words once each, and keeps words still interim at release", async () => {
+  const { recognition } = installRecognizer();
+  const capture = createWebSpeechVoiceSource().createCapture();
+  const onPreview = vi.fn((_text: string) => { throw new Error("host callback"); });
+  const starting = capture.start({ onPreview });
+  recognition.onstart();
+  await starting;
+  expect(recognition.interimResults).toBe(true);
+  recognition.onresult({ results: [
+    { isFinal: true, 0: { transcript: " good  morning " } },
+    { isFinal: false, 0: { transcript: " to" } },
+    { isFinal: false, 0: { transcript: " you" } },
+  ] });
+  expect(onPreview).toHaveBeenLastCalledWith("good morning to you");
+  const result = capture.stopAndTranscribe();
+  // Some engines drop the unfinished entries on stop instead of finalizing them.
+  recognition.onresult({ results: [{ isFinal: true, 0: { transcript: "good morning" } }] });
+  recognition.onend();
+  expect((await result).text).toBe("good morning to you");
+});
+
+it("bounds the preview length", async () => {
+  const { recognition } = installRecognizer();
+  const capture = createWebSpeechVoiceSource().createCapture();
+  const onPreview = vi.fn();
+  const starting = capture.start({ onPreview });
+  recognition.onstart();
+  await starting;
+  recognition.onresult({ results: [{ isFinal: false, 0: { transcript: "a".repeat(30_000) } }] });
+  expect(onPreview.mock.calls[0]![0]).toHaveLength(20_000);
+  await capture.cancel();
 });

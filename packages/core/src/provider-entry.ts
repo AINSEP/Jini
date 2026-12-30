@@ -1,6 +1,6 @@
 /** Universal module contracts. The registry definition owns the id. */
 export {
-  checkMethods, defineProviderEntry, providerEntryValidator, MissingProviderPeerError, ProviderRejection,
+  abortable, checkMethods, defineProviderEntry, providerEntryValidator, MissingProviderPeerError, ProviderRejection,
   type ProviderEntry, type ProviderLoadOptions,
 } from './provider-entry/entry.js';
 export { selectProvider, type SelectProviderOptions } from './provider-entry/select.js';

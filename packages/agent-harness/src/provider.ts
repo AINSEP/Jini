@@ -1,10 +1,11 @@
-import { InMemoryCredentialStore, lazyStream, normalizeContext, type Model } from '@earendil-works/pi-ai';
+import { getCurrentTools, InMemoryCredentialStore, lazyStream, normalizeContext, type Model } from '@earendil-works/pi-ai';
 import {
   anthropicMessagesApi, googleGenerativeAIApi, openAICompletionsApi, openAIResponsesApi,
 } from '@earendil-works/pi-ai/compat';
+import type { ModelThinkingLevel as ThinkingLevel } from '@earendil-works/pi-ai';
 import { ModelRuntime } from '@earendil-works/pi-coding-agent';
 import { safeResponse } from './transport.js';
-import type { AgentHarnessOptions } from './contracts.js';
+import type { AgentHarnessOptions, AgentHarnessModelCost } from './contracts.js';
 import { scrubProviderEvents } from './stream-redaction.js';
 
 const providers = {
@@ -61,37 +62,68 @@ export function selectProvider(options: AgentHarnessOptions) {
 
 type SelectedProvider = ReturnType<typeof selectProvider>;
 
-function selectedModel(runtime: ModelRuntime, options: AgentHarnessOptions, selected: SelectedProvider): Model<SelectedProvider['api']> {
+function imageInputs({ imageInput: declared }: AgentHarnessOptions, known: Model<SelectedProvider['api']>['input']): Model<SelectedProvider['api']>['input'] {
+  if (declared === undefined) return known;
+  return declared ? ['text', 'image'] : ['text'];
+}
+
+function catalogModel(runtime: ModelRuntime, options: AgentHarnessOptions) {
   const provider = options.provider === 'openai-compatible' ? 'openai' : options.provider;
-  const metadata = runtime.getModel(provider, options.model) ?? {
+  return { provider, known: runtime.getModel(provider, options.model) };
+}
+
+function selectedModel(runtime: ModelRuntime, options: AgentHarnessOptions, selected: SelectedProvider): Model<SelectedProvider['api']> {
+  const { provider, known } = catalogModel(runtime, options);
+  const metadata = known ?? {
     name: options.model, input: ['text' as const], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
     reasoning: false, api: selected.api, contextWindow: 128_000, maxTokens: 16_384,
   };
-  const { name, input, cost, contextWindow, maxTokens } = metadata;
-  return {
+  const { name, cost, contextWindow, maxTokens } = metadata;
+  const input = imageInputs(options, metadata.input);
+  return withEffort({
     id: options.model, name, provider, api: selected.api, baseUrl: selected.baseUrl,
     input, cost, contextWindow, maxTokens, reasoning: metadata.api === selected.api && metadata.reasoning,
-  };
+    ...(metadata.api === selected.api && known?.thinkingLevelMap ? { thinkingLevelMap: known.thinkingLevelMap } : {}),
+  }, options.reasoningEffort);
 }
 
-function sessionStream(model: Model<SelectedProvider['api']>, selected: SelectedProvider, apiKey: string): ModelRuntime['streamSimple'] {
+/** Pi's name for an effort value. */
+export const thinkingLevel = (effort: string) => (effort === 'none' ? 'off' : effort) as ThinkingLevel;
+
+/** A chosen effort is sent even for a model the catalog does not know to reason. */
+function withEffort(model: Model<SelectedProvider['api']>, effort: string | undefined): Model<SelectedProvider['api']> {
+  if (!effort) return model;
+  const level = thinkingLevel(effort);
+  return { ...model, reasoning: true, thinkingLevelMap: { ...model.thinkingLevelMap, [level]: model.thinkingLevelMap?.[level] ?? effort } };
+}
+
+/** Why the next step must not be requested, if it must not. */
+type StepGate = () => string | undefined;
+
+function sessionStream(model: Model<SelectedProvider['api']>, selected: SelectedProvider, apiKey: string, gate: StepGate): ModelRuntime['streamSimple'] {
   const api = apis[selected.api]();
   // Some Pi providers are hard-wired to a particular API. Select the protocol explicitly
   // and keep the session's extensions from replacing the configured model or provider URL.
   return (_model, context, request) => lazyStream(model, async () => {
+    // Summaries and titles carry no tools and are not steps of the turn.
+    const prepared = normalizeContext(context);
+    // Summaries and titles carry no tools and are not steps of the turn.
+    const refusal = getCurrentTools(prepared.messages).length ? gate() : undefined;
+    if (refusal) throw new Error(refusal);
     const { transformHeaders, ...rest } = request ?? {};
     const headers = await transformHeaders?.(rest.headers ?? {}) ?? rest.headers;
-    const stream = api.streamSimple(model, normalizeContext(context), {
+    const stream = api.streamSimple(model, prepared, {
       ...rest, ...(headers ? { headers } : {}), fetch: selected.fetch, apiKey: placeholder, transport: 'sse',
     });
     return scrubProviderEvents(stream, apiKey);
   }, undefined, request?.signal);
 }
 
-export async function createProviderRuntime(options: AgentHarnessOptions, selected: SelectedProvider) {
+export async function createProviderRuntime(options: AgentHarnessOptions, selected: SelectedProvider, gate: StepGate) {
   const runtime = await ModelRuntime.create({ credentials: new InMemoryCredentialStore(), modelsPath: null, refreshOnCreate: false });
   const model = selectedModel(runtime, options, selected);
   await runtime.setRuntimeApiKey(model.provider, placeholder);
-  runtime.streamSimple = sessionStream(model, selected, options.apiKey);
-  return { runtime, model };
+  runtime.streamSimple = sessionStream(model, selected, options.apiKey, gate);
+  const price: AgentHarnessModelCost | undefined = options.modelCost ?? catalogModel(runtime, options).known?.cost;
+  return { runtime, model, price };
 }

@@ -5,7 +5,7 @@ whether voice input is available and where transcription runs. Web Audio and Med
 
 | Import | Purpose |
 | --- | --- |
-| `@jini-ai/voice` | Framework-free capture and transcription contracts, `voiceCaptureFailureCopy`, push-to-talk state and indicators, and Space-hold rules (450 ms by default). |
+| `@jini-ai/voice` | Framework-free capture and transcription contracts, `voiceCaptureFailureCopy`, push-to-talk state and indicators, and Space-hold rules (300 ms by default). |
 | `@jini-ai/voice/react` | Mic control, `microphoneFailure`, and hooks for capture, composer insertion, and Space-hold. Supply a `VoiceInputSource` or `null`. |
 | `@jini-ai/voice/react/styles.css` | Opt-in mic styles, including live recording and reduced-motion presentation. |
 | `@jini-ai/voice/browser` | Web Audio mono PCM capture for a `SpeechBridge`, or bounded MediaRecorder capture for a host-provided encoded-audio transcriber. Use `createWebSpeechVoiceSource()` to opt in to browser-managed recognition. |
@@ -40,9 +40,56 @@ override and point it to the packaged asset. In each host preload, call
 Set `binaryPath` to a nominal helper path in a writable directory outside ASAR. The port inserts
 a Swift source hash directory before the executable filename, including when `binaryPath` is overridden.
 
+A Mac without Apple's developer tools has no `swiftc`, so a packaged app should ship the helper.
+While packaging, on a Mac with those tools, run:
+
+```sh
+jini-voice-build-speech-helper ./build/speech-helper
+```
+
+It compiles the published Swift source for arm64 and x86_64 (macOS 11 or newer) into one universal
+file; `buildUniversalSpeechHelper({ outputPath })` from `/macos` does the same. Jini ships no binary,
+so sign the file with the app. Pass its path, outside ASAR, as `prebuiltBinaryPath`. It is used as
+it is, never compiled or written to. If it is missing or not executable, the port reports
+`prebuilt-helper-missing` or `prebuilt-helper-not-executable` and does not fall back to compiling.
+
+A hold gives up if the microphone has not opened after 15 seconds (`startTimeoutMs`; `Infinity`
+waits without limit), shows the `microphone-start-timeout` sentence, and leaves the next hold free.
+Where the Permissions API reports the browser's permission question as unanswered, that time is not
+counted. Where the API is missing or does not know `microphone`, the limit counts from the start.
+Releasing cancels the pending capture, and one that opens after the limit is cancelled again, so a
+custom `PushToTalkCapture.cancel` must cover a pending acquisition and tolerate a second call.
+
+Pass `onHoldTiming` to find a slow start. Each engaged hold reports `pressToEngageMs`,
+`engageToRecordingMs` (when it recorded) and an `outcome` code, and nothing else. It is reported when
+the microphone opens or fails, or when the hold ends first (`released-before-recording`).
+
+While a hold lasts, `PushToTalkMicButton` shows the words heard so far in the composer textarea
+(the one `resolveTextarea` finds), at the end of the draft, and removes them just before the
+transcript is inserted. A host writes no code for this. A custom `PushToTalkCapture` takes part by
+calling `onPreview(text)` from `start`'s options; the Web Speech sources do, and the recorded-audio
+sources cannot. Cancel removes the preview; a failed or empty transcription keeps it as ordinary
+text. If the person types, deletes or sends during the hold, previewing stops and their text is left
+alone: if at least half of the shown words are still in the box only the later words are inserted,
+otherwise the whole transcript is. Undo does not step through the preview writes.
+
+While a hold lasts, `PushToTalkMicButton` shows the words heard so far in the composer textarea
+(the one `resolveTextarea` finds), at the end of the draft, and removes them just before the
+transcript is inserted. A host writes no code for this. A custom `PushToTalkCapture` takes part by
+calling `onPreview(text)` from `start`'s options; the Web Speech sources do, and the recorded-audio
+sources cannot. Cancel removes the preview; a failed or empty transcription keeps it as ordinary
+text. If the person types, deletes or sends during the hold, previewing stops and their text is left
+alone: if at least half of the shown words are still in the box only the later words are inserted,
+otherwise the whole transcript is. Undo does not step through the preview writes.
+
 The composer hook needs only a structural `insertText` handle. The owning composer bounds the
-Space gesture to its own textarea. A quick tap still types a space, and the gesture never arms on
-a nonempty draft or during IME composition.
+Space gesture to its own textarea. A quick tap still types a space, anywhere in the text. A hold
+works with text already in the box: when it engages, the draft and selection are put back as they
+were before the keystroke, and the transcript is appended through the insertion handle. If anything
+else changed the text meanwhile, the hold does not engage, and any other key pressed before it engages (a modifier on
+its own included) cancels it. It never arms during IME composition.
+Set `holdMs` on `PushToTalkMicButton`, or in `useSpaceHoldToTalk`'s second argument, to change how
+long Space must be held. The microphone does not open before then.
 
 ## Host migration
 
@@ -91,3 +138,40 @@ transcript mismatch, or invalid timing. It can run in an app test or CI without
 opening a microphone. The repository suite uses a 100 ms, 440 Hz mono PCM tone
 and a byte-checking fake provider to verify the pipeline. Use a speech fixture
 with your real provider to check recognition.
+
+## Testing voice without a person
+
+`@jini-ai/voice/testing` also has two helpers for browser and component tests. Do not import it
+from production code.
+
+- `createFakeVoiceSource({ transcript, previews, previewIntervalMs, openDelayMs, neverOpens,
+  failWith })` is a `VoiceInputSource` that opens no microphone. `previews` are reported in order
+  as words heard while the key is down, so a test can read them from the textarea mid-hold.
+- `performSpaceHold({ textarea }, { holdMs, repeats, wait })` sends keydown, key repeats and keyup,
+  and types the space a real keyboard would have typed. Pass `wait` to drive fake timers.
+
+To exercise real capture in Chrome or Chromium, launch it with its fake media flags and drive real
+key events. The WAV file takes the place of the microphone:
+
+```ts
+const browser = await chromium.launch({ args: [
+  "--use-fake-ui-for-media-stream",              // answers the permission question
+  "--use-fake-device-for-media-stream",
+  "--use-file-for-fake-audio-capture=/path/to/speech.wav", // 16-bit PCM WAV, repeated
+] });
+const page = await browser.newPage();
+await page.goto("http://localhost:3000");        // capture needs https or localhost
+await page.getByRole("button", { name: "Hold to talk" }).waitFor();
+await page.locator("textarea").click();
+await page.keyboard.down(" ");
+await page.waitForTimeout(150);
+for (let i = 0; i < 10; i += 1) {                // further downs arrive as key repeats
+  await page.keyboard.down(" ");
+  await page.waitForTimeout(100);
+}
+await page.keyboard.up(" ");
+```
+
+Give the page a source that uses the microphone (`createMediaRecorderVoiceSource` or
+`createPcmVoiceSource`) with a test transcriber. Browser speech recognition
+(`createWebSpeechVoiceSource`) uses a recognition service that these flags do not replace.

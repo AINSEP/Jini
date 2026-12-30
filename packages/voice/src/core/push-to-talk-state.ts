@@ -7,7 +7,7 @@
  * stops) — never a keybinding on the composer's own textarea. Space is an ordinary character in a
  * text box; scoping the gesture to a button element outside the textarea means normal typing is
  * never at risk of being hijacked, regardless of composer focus or content.
- * The separate, opt-in Space gesture now preserves this behavior by arming only on empty drafts.
+ * The separate, opt-in Space gesture preserves this by typing a tap normally and undoing only its own keystroke.
  */
 
 /** A released pending permission request may settle or be superseded by a fresh hold. */
