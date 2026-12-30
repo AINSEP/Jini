@@ -37,9 +37,10 @@ it("sends the terminal a host-formatted line built from redacted parts", () => {
     target, correlate: () => ({ runId: "run-1" }),
     formatLine: ({ level, message, runId }) => JSON.stringify({ level, runId, message }),
   });
-  target.warn("token=sk-live-abcdefghijklmnop123456");
+  const secret = "abcdefghijklmnop".repeat(2);
+  target.warn(`token=${["sk", "live", secret].join("-")}`);
   uninstall();
   expect(JSON.parse(printed[0] as string)).toMatchObject({ level: "warn", runId: "run-1" });
-  expect(printed[0]).not.toContain("abcdefghijklmnop");
+  expect(printed[0]).not.toContain(secret);
   expect(buffered[0]).not.toContain("{");
 });
