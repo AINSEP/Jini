@@ -170,6 +170,15 @@ describe("Created / Updated column", () => {
 });
 
 describe("More column", () => {
+  it("distinguishes actions for forms with the same name", async () => {
+    const data = [ACTIVE_FORM, { ...DISABLED_FORM, name: ACTIVE_FORM.name }];
+    fetchMock.mockImplementation(routeFetch([{ match: "/forms", handler: () => Promise.resolve(jsonResponse({ data })) }]));
+    renderScreen(<FormsList />);
+
+    expect(await screen.findByRole("button", { name: 'Actions for form "Contact (1)"' })).toBeVisible();
+    expect(screen.getByRole("button", { name: 'Actions for form "Contact (2)"' })).toBeVisible();
+  });
+
   it("renders a More header and one RowMenu trigger per row", async () => {
     fetchMock.mockImplementation(routeFetch([{ match: "/forms", handler: () => Promise.resolve(jsonResponse({ data: [ACTIVE_FORM, DISABLED_FORM] })) }]));
     renderScreen(<FormsList />);

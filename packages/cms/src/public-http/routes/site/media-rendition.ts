@@ -189,9 +189,10 @@ function sendRenditionFailure({ deps, res, err }: { deps: Parameters<typeof medi
  * This URL is meant to sit in a `<video src>` on a public page: the route uses visitor entitlement
  * and serves a scrubbed copy while the authenticated admin route can still read the stored video.
  *
- * Video/audio and sanitized SVG share this path. Raster images still use
- * {@link registerMediaRenditionRoute}'s re-encode. Video tags and SVG are sanitized even for
- * legacy blobs; unknown bytes and HTML stay 404. Range handling and the member gate keep
+ * Video/audio and sanitized SVG share this original-byte path. Raster pictures are refused here:
+ * pictures are public only as processed copies ({@link registerMediaRenditionRoute}'s re-encode),
+ * because stored originals can carry location and camera data. Video tags and SVG are sanitized even
+ * for legacy blobs; unknown bytes and HTML stay 404. Range handling and the member gate keep
  * their existing owners.
  *
  * ADR-030 §4 gate (2026-09-03 sweep): {@link resolveMediaAccessDecision} runs before the blob is

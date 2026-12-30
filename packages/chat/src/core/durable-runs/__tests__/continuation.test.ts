@@ -1,5 +1,5 @@
 import { describe, expect, it, test } from "vitest";
-import { canonicalToolInput, continuationRequest, hasUnknownToolCall } from "../continuation.js";
+import { canonicalToolInput, continuationRequest, hasUnknownToolCall, toolReplay } from "../continuation.js";
 import type { DurableRun } from "../ports.js";
 import type { AgentPluginChatState } from "../../agent-plugin-chat-state.js";
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
@@ -123,6 +123,17 @@ test("continuationRequest lists tool calls with results, unwrapping delegated ca
   ];
   const prompt = String(contextOf(durableRun({ message: { id: "m1", role: "assistant", content: "", events } })).prompt);
   expect(prompt).toContain(`Saved tool calls and results:\n${JSON.stringify({ call: { toolId: "save", input: { a: 1 } }, result: events[1] })}\n${JSON.stringify({ call: { toolId: "plain", input: null }, result: "OUTCOME UNKNOWN: verify state before repeating" })}`);
+});
+
+test("continuation masks payment cards while preserving result details", () => {
+  const events: AgentEvent[] = [
+    { kind: "tool_use", id: "u1", name: "lookup", input: null },
+    { kind: "tool_result", toolUseId: "u1", content: 'Card 4111-1111-1111-1111, contact person@example.com', isError: false },
+  ];
+  const prompt = String(contextOf(durableRun({ message: { id: "m1", role: "assistant", content: "", events } })).prompt);
+  const content = "Card [REDACTED:credit_card], contact person@example.com";
+  expect(prompt).toContain(JSON.stringify({ call: { toolId: "lookup", input: null }, result: { ...events[1], content } }));
+  expect(toolReplay({ events })).toContain(`outcome=ok result=${JSON.stringify(content)}`);
 });
 
 test("continuationRequest flags a call whose saved result has an unknown outcome", () => {

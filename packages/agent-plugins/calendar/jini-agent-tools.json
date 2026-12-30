@@ -811,6 +811,31 @@
       }
     },
     {
+      "name": "calendar_get_page_state",
+      "description": "Read the state of the open calendar page.\nUse when: The user asks which dates, view, selection or filters are shown.\nDon't use when: You need event details. Use the calendar event tools.\nArguments: None.\nReturns: The drawn view, date, range, selection when present, hidden sources and hidden kinds.\nSide effects: None.\nFails when: The host has no open page accessible to this workspace (CALENDAR_PAGE_UNAVAILABLE).",
+      "effect": "read",
+      "module": "tools/get-page-state.mjs",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "examples": [
+          {}
+        ]
+      },
+      "purpose": "Read the current display state of the open calendar page.",
+      "metadata": {
+        "title": "Read calendar page state",
+        "search": {
+          "keywords": "calendar page state current visible range selected filters",
+          "queries": [
+            "What dates is my calendar showing?",
+            "Which item is selected on my calendar?",
+            "What is the current view and visible range on the open calendar page?"
+          ]
+        }
+      }
+    },
+    {
       "name": "calendar_get_source_visibility",
       "description": "Read calendar source display preferences.\nUse when: You need to know which calendar sources are visible or find the ID to show or hide.\nDon't use when: You need details of events. Use List calendar events.\nArguments: None.\nReturns: Source IDs, names, optional colours and visibility, including the workspace calendar.\nSide effects: Reads saved display preferences.\nFails when: The workspace host does not supply calendar display preferences (SOURCE_PREFERENCES_UNAVAILABLE).",
       "effect": "read",

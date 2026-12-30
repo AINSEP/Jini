@@ -14,6 +14,8 @@ import { interpolate } from '@jini-ai/core/text';
 export function QueueActionsCell({ useQueueActionsCellHook = useQueueActionsCell, ...props }: {
   useQueueActionsCellHook?: typeof useQueueActionsCell;
   comment: AdminComment;
+  /** This row's distinct name: the author, numbered when they have several comments listed. */
+  rowName?: string | undefined;
   agentHandleBase: string;
   permissions: readonly string[];
   status: CommentStatus;
@@ -28,7 +30,7 @@ export function QueueActionsCell({ useQueueActionsCellHook = useQueueActionsCell
       {menuItems.length > 0 ? (
         <RowMenu
           triggerLabel={interpolate({ template: props.t('Actions for the comment by "{author}"'), vars: {
-            author: props.comment.authorName,
+            author: props.rowName ?? props.comment.authorName,
           } })}
           agentHandle={`${props.agentHandleBase}-menu`}
           items={menuItems}

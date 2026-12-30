@@ -40,7 +40,7 @@
  * `task-store.ts` for the reference behavior this mirrors.
  */
 import type { SqliteSyncOpener } from '@jini-ai/core/contracts/storage';
-import { loadMediaSqliteOpener } from './sqlite-driver.adapter.js';
+import { closeFailedMediaSqliteOpen, loadMediaSqliteOpener } from './sqlite-driver.adapter.js';
 import type {
   MediaTask,
   MediaTaskCreateInput,
@@ -135,16 +135,20 @@ export async function createSqliteMediaTaskStore(
   const dbPath = typeof required === 'string' ? required : required.dbPath;
   const open = (typeof required === 'string' ? undefined : required.open) ?? options.open ?? await loadMediaSqliteOpener({});
   const db = open(dbPath, {});
-  db.pragma('journal_mode = WAL');
-  // These rows track paid provider jobs, so a commit must survive power loss; WAL alone runs at NORMAL.
-  db.pragma('synchronous = FULL');
+  try {
+    db.pragma('journal_mode = WAL');
+    // These rows track paid provider jobs, so a commit must survive power loss; WAL alone runs at NORMAL.
+    db.pragma('synchronous = FULL');
 
-  initializeMediaTaskSchema(db);
-  const statements = prepareMediaTaskStatements(db);
-  const writeRow = createMediaTaskRowWriter(statements);
-  const transactions = createMediaTaskWriteTransactions({ db, statements, writeRow });
-  const reconcileTxn = createMediaTaskReconcileTransaction({ db, statements, writeRow });
-  return createMediaTaskMethods({ db, statements, transactions: { ...transactions, reconcileTxn } });
+    initializeMediaTaskSchema(db);
+    const statements = prepareMediaTaskStatements(db);
+    const writeRow = createMediaTaskRowWriter(statements);
+    const transactions = createMediaTaskWriteTransactions({ db, statements, writeRow });
+    const reconcileTxn = createMediaTaskReconcileTransaction({ db, statements, writeRow });
+    return createMediaTaskMethods({ db, statements, transactions: { ...transactions, reconcileTxn } });
+  } catch (error) {
+    return closeFailedMediaSqliteOpen({ db, error });
+  }
 }
 
 function initializeMediaTaskSchema(db: ReturnType<SqliteSyncOpener>) {

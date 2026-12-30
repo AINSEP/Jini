@@ -37,7 +37,7 @@ export type { Daemon, DaemonConfig, DaemonOptions } from './daemon.js';
 export { createDaemon } from './daemon.js';
 export type { PackDisposalFailure } from './pack-lifecycle.js';
 export { disposePacks, registerPackTools } from './pack-lifecycle.js';
-export { redactSecrets, redactCardNumbers, redactValue, redactSecretsWithCounts } from './redact.js';
+export { redactSecrets, redactCardNumbers, redactStandaloneCardNumbers, redactValue, redactSecretsWithCounts } from './redact.js';
 export { redactSecretsInTurns, redactValueInTurns, type TurnedRedactionOptions } from './redaction-turns.js';
 export * from './failure-record.js';
 export {

@@ -6,6 +6,8 @@ export interface Span {
   end: number;
   category: string;
   suffix?: string | undefined;
+  /** Quote the replacement for a numeric value in serialized JSON. */
+  quote?: string | undefined;
 }
 
 /** Records a span; empty ranges are dropped. */
@@ -35,7 +37,7 @@ export function mergeSpans(spans: readonly Span[], { keepAdjacent = false } = {}
     const span = spans[rank]!;
     const last = merged.at(-1);
     if (!last || startsSeparateSpan({ start: span.start, end: last.end, keepAdjacent })) {
-      merged.push({ start: span.start, end: span.end, category: span.category, suffix: span.suffix, rank, categoryLength: span.end - span.start });
+      merged.push({ start: span.start, end: span.end, category: span.category, suffix: span.suffix, quote: span.quote, rank, categoryLength: span.end - span.start });
       continue;
     }
     absorbSpan(last, span, rank);
@@ -47,11 +49,18 @@ export function mergeSpans(spans: readonly Span[], { keepAdjacent = false } = {}
  * the earlier rule. Positional arguments: an object per span would add to the churn the sort avoids. */
 function absorbSpan(run: MergedSpan, span: Span, rank: number): void {
   const length = span.end - span.start;
+  // Quoting is valid only when the merged range still covers exactly the JSON value.
+  if (span.end > run.end) run.quote = undefined;
+  if (span.start === run.start && span.end === run.end) run.quote ??= span.quote;
   if (span.end >= run.end) run.suffix = span.suffix;
   run.end = Math.max(run.end, span.end);
   if (length > run.categoryLength || (length === run.categoryLength && rank < run.rank)) {
     Object.assign(run, { category: span.category, rank, categoryLength: length });
   }
+}
+
+export function maskedSpanText({ category, suffix = '', quote = '' }: Span): string {
+  return `${quote}[REDACTED:${category}]${quote}${suffix}`;
 }
 
 /** Literal-only replacements preserve adjacent occurrences as distinct markers and counts. */

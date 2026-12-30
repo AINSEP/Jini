@@ -1,5 +1,4 @@
 import type { AgentHarness, AgentHarnessOptions } from './contracts.js';
-import { createAgentHarness as createOpenCodeAgent } from './opencode.js';
 
 export type {
   AgentHarness, AgentHarnessBinding, AgentHarnessCredentials, AgentHarnessEngine, AgentHarnessEvent,
@@ -7,8 +6,13 @@ export type {
   AgentHarnessResult, AgentHarnessTool, AgentHarnessTurn,
 } from './contracts.js';
 
-/** The root installs and loads only the default engine. Use the Pi subpath for its opt-in peers. */
+/**
+ * The root loads no engine: both engines' packages are optional, so the engine subpath is the opt-in.
+ * @throws Always, naming the subpath to import and the packages to install for the selected engine.
+ */
 export function createAgentHarness(options: AgentHarnessOptions): AgentHarness {
-  if (options.engine === 'pi') throw new Error('Import @jini-ai/agent-harness/pi to select Pi.');
-  return createOpenCodeAgent(options);
+  if (options.engine === 'pi') {
+    throw new Error('Import @jini-ai/agent-harness/pi to select Pi, and install @earendil-works/pi-ai and @earendil-works/pi-coding-agent.');
+  }
+  throw new Error('Import @jini-ai/agent-harness/opencode to select OpenCode, and install @opencode-ai/sdk, @opencode-ai/plugin and opencode-ai.');
 }

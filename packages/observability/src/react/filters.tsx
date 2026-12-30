@@ -12,6 +12,19 @@ export function unnarrowed<Row>(state: ReadState<{ readonly rows: readonly Row[]
   return narrowed || state.loading ? undefined : state.value?.rows;
 }
 
+/** Whether a list is worth narrowing: it has had rows, or is narrowed. Then kept, so that a reload
+ * does not take a filter from under the keyboard. */
+export function useWorthFiltering(state: ReadState<{ readonly rows: readonly unknown[] }>, narrowed: boolean): boolean {
+  const worth = useRef(false);
+  worth.current ||= narrowed || (state.value?.rows.length ?? 0) > 0;
+  return worth.current;
+}
+
+/** A panel takes the hook as a prop, so that a test can supply its own. */
+export interface WorthFilteringHooked {
+  useWorthFilteringHook?: typeof useWorthFiltering | undefined;
+}
+
 /** One choice among the values the rows hold. Offered only when there is something to choose between,
  * and then kept, so that a reload does not take it from under the keyboard. */
 export function Choice({ label, all, picked, pick, found, translate, text = value => value }: {

@@ -101,16 +101,17 @@
  */
 import { isSafeUploadRelativePath, UNSAFE_UPLOAD_PATH_MESSAGE } from '@jini-ai/core/text';
 import { markOwnedRouteAnswer } from '@jini-ai/core/contracts/server';
-import { open, rm, type FileHandle } from 'node:fs/promises';
+import { open, readFile, rm, writeFile, type FileHandle } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
-import { basename, extname, resolve } from 'node:path';
+import { basename, dirname, extname, resolve } from 'node:path';
+import { hasAvifSignature } from '@jini-ai/core/primitives';
 import { createApiError, createApiErrorResponse, type ApiError } from '@jini-ai/protocol';
 import { jsonResponse, readJsonBody, readQuery, statusForError } from '@jini-ai/core/contracts/server';
 import type { DaemonRouteHost } from './route-host.js';
 import { AttachmentRejectedError, type AttachmentRejectionReason } from './attachment-types.js';
 import type { StoredAttachment, AttachmentStore } from '@jini-ai/core/contracts/site/daemon-http';
 import { detectAttachmentKind } from './attachment-signatures.js';
-import { attachmentBodyChunks, writeBoundedAttachmentBody } from './attachment-body.js';
+import { attachmentBodyChunks, attachmentTooLarge, writeBoundedAttachmentBody } from './attachment-body.js';
 
 /** The subset of `AttachmentRejectionReason` a caller is allowed to see a real message for. */
 const REJECTION_STATUS: Readonly<Record<AttachmentRejectionReason, number>> = {
@@ -184,6 +185,13 @@ export interface AttachmentsHttpDeps {
   readonly maxAttachmentBytesFor?: (file: { readonly name: string }) => number;
   /** Capability ids one DELETE may name. Defaults to 10, matching the store batch cap. */
   readonly maxCleanupPaths?: number;
+  /**
+   * Turns an AVIF upload into a picture models accept; pass
+   * `@jini-ai/file-processor/metadata/image`'s `convertImageForModels` (needs `sharp`). An upload it
+   * cannot convert is refused with a message the person can act on. Without a converter the AVIF is
+   * stored as uploaded, and `prepareMessageAttachments` says the assistant cannot open it.
+   */
+  readonly convertImage?: (required: { readonly bytes: Uint8Array }) => Promise<{ bytes: Uint8Array; extension: '.jpg' | '.png' }>;
   /**
    * Rejects a request whose `Origin`/`Host` is not the local daemon's, as every other mutating
    * route in this package does. Defaults to `true`; a host whose browser sits on a *different*
@@ -295,12 +303,39 @@ async function openAttachmentUpload(
   }
 }
 
+const AVIF_REFUSED_MESSAGE = 'This AVIF picture could not be converted to a format the assistant can open. Attach it as a JPEG or PNG instead.';
+
+/**
+ * Replaces an AVIF upload with a JPEG or PNG copy, because models cannot open AVIF. Other files, and every
+ * file when the host passes no converter, are returned as they are. Removes the AVIF file whether the conversion succeeds or throws.
+ * @complexity O(n) time and space in the picture's size.
+ */
+async function toModelReadableUpload(
+  { path, name, signature, size, convertImage }: { readonly path: string; readonly name: string; readonly signature: Uint8Array; readonly size: number; readonly convertImage: AttachmentsHttpDeps['convertImage'] },
+  _optional: Record<string, never> = {},
+): Promise<{ path: string; name: string; signature: Uint8Array; size: number }> {
+  if (!convertImage || !hasAvifSignature({ body: signature })) return { path, name, signature, size };
+  try {
+    const converted = await convertImage({ bytes: await readFile(path) });
+    const convertedPath = resolve(dirname(path), `${randomUUID()}${converted.extension}`);
+    await writeFile(convertedPath, converted.bytes, { flag: 'wx', mode: 0o600 });
+    return {
+      path: convertedPath,
+      name: `${name.slice(0, name.length - extname(name).length)}${converted.extension}`,
+      signature: converted.bytes,
+      size: converted.bytes.byteLength,
+    };
+  } finally {
+    await rm(path, { force: true });
+  }
+}
+
 /**
  * The body of one admitted upload: prune, batch directory, bounded stream to disk, signature sniff,
  * register, answer. Throws for the caller to map; the caller owns the slot and the `finally` tidy.
  */
 async function storeAttachmentUpload(
-  { request, locals, deps, batchId, name, relativePath, maxAttachmentBytes }: { readonly request: Request & { readonly body: ReadableStream<Uint8Array> }; readonly locals: Record<string, unknown>; readonly deps: AttachmentsHttpDeps; readonly batchId: string; readonly name: string; readonly relativePath: string | undefined; readonly maxAttachmentBytes: number },
+  { request, locals, deps, host, batchId, name, relativePath, maxAttachmentBytes }: { readonly request: Request & { readonly body: ReadableStream<Uint8Array> }; readonly locals: Record<string, unknown>; readonly deps: AttachmentsHttpDeps; readonly host: DaemonRouteHost; readonly batchId: string; readonly name: string; readonly relativePath: string | undefined; readonly maxAttachmentBytes: number },
   _optional: Record<string, never> = {},
 ): Promise<Response> {
   await deps.store.pruneExpired({});
@@ -313,14 +348,27 @@ async function storeAttachmentUpload(
     await rm(path, { force: true });
     return failureAnswer({ status: 400, error: createApiError({ code: 'BAD_REQUEST', message: 'Attachment is empty' }) });
   }
+  let stored;
+  try {
+    stored = await toModelReadableUpload({ path, name, signature: upload.signature, size: upload.size, convertImage: deps.convertImage });
+  } catch (error) {
+    // Logged for the operator (a missing codec is a server setup problem); the person gets the way forward.
+    reportInternalError({ host, source: 'attachment-upload', error, batchId });
+    return failureAnswer({ status: 400, error: createApiError({ code: 'BAD_REQUEST', message: AVIF_REFUSED_MESSAGE }) });
+  }
+  // A converted copy can be larger than the upload, so the per-file cap applies to what is stored.
+  if (stored.size > maxAttachmentBytes) {
+    await rm(stored.path, { force: true });
+    throw attachmentTooLarge({ maxBytes: maxAttachmentBytes });
+  }
   const ownerId = deps.resolveOwnerId?.({ request, locals });
   const attachment = await deps.store.register({
     input: {
       batchId,
-      path,
-      name,
-      kind: detectAttachmentKind({ body: upload.signature }),
-      size: upload.size,
+      path: stored.path,
+      name: stored.name,
+      kind: detectAttachmentKind({ body: stored.signature }),
+      size: stored.size,
       ...(ownerId === undefined ? {} : { ownerId }),
       ...(relativePath === undefined ? {} : { relativePath }),
     }
@@ -359,7 +407,7 @@ export async function handleAttachmentUpload(
   }
   state.activeUploads += 1;
   try {
-    return await storeAttachmentUpload({ request: request as Request & { readonly body: ReadableStream<Uint8Array> }, locals, deps, batchId, name, relativePath, maxAttachmentBytes });
+    return await storeAttachmentUpload({ request: request as Request & { readonly body: ReadableStream<Uint8Array> }, locals, deps, host, batchId, name, relativePath, maxAttachmentBytes });
   } catch (error) {
     return respondToUploadFailure({ host, error, batchId, source: 'attachment-upload' });
   } finally {

@@ -1,9 +1,8 @@
-import { ESLint } from 'eslint';
-import parser from '@typescript-eslint/parser';
-import sonarjs from 'eslint-plugin-sonarjs';
+import type { ESLint } from 'eslint';
 import { actionableDiagnostic, createSourceProgram, projectRoot } from './compiler.js';
 import { signatureFindings, cycleFindings } from './structure.js';
 import { sourceMap } from './sources.js';
+import { loadEslint, loadSonarjs, loadTypeScriptEslintParser } from '../checker-libraries.js';
 
 export type GeneratedAppFinding = {
   path: string;
@@ -13,7 +12,10 @@ export type GeneratedAppFinding = {
 };
 
 async function lintFindings(files: ReadonlyMap<string, string>): Promise<GeneratedAppFinding[]> {
-  const lint = new ESLint({
+  const eslint = loadEslint('Generated-app checks');
+  const parser = loadTypeScriptEslintParser('Generated-app checks');
+  const sonarjs = loadSonarjs('Generated-app checks');
+  const lint = new eslint.ESLint({
     ignore: false, overrideConfigFile: true, allowInlineConfig: false,
     overrideConfig: [{
       files: ['**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}'],

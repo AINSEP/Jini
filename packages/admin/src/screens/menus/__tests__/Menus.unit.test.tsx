@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { publishContentRefresh } from "../../../shell/lib/content-refresh-bus.js";
 import { act, render, renderHook, screen, waitFor, within } from "../../../__tests__/fetch-query-support.js";
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
@@ -187,4 +188,26 @@ it("keeps the newer confirmed trash busy when an older trash finishes first", as
   expect(result.current.trashing).toBe(false);
   await waitFor(() => expect(result.current.menus).toEqual([]));
   expect((await port.getMenu({ id: "footer-id" })).menu.status).toBe("trash");
+});
+
+
+it("distinguishes trash buttons for menus with the same title", async () => {
+  mount(portFor([footer, { ...MENU, title: footer.title }]));
+  expect(await screen.findByRole("button", { name: "Trash: Site footer (1)" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Trash: Site footer (2)" })).toBeVisible();
+});
+
+
+it("refreshes the menu list through the shell bus after an external trash", async () => {
+  const port = portFor();
+  mount(port);
+  expect(await screen.findByRole("link", { name: footer.title })).toBeVisible();
+
+  await port.trash({ id: footer.id });
+  await act(async () => publishContentRefresh({ resources: ["forms"] }));
+  expect(port.listMenus).toHaveBeenCalledTimes(1);
+
+  await act(async () => publishContentRefresh({ resources: ["menus"] }));
+  await waitFor(() => expect(screen.queryByRole("link", { name: footer.title })).toBeNull());
+  expect(screen.getByRole("link", { name: MENU.title })).toBeVisible();
 });

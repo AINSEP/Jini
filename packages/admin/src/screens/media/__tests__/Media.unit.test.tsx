@@ -419,3 +419,13 @@ it("trashes only ticked items the current grid shows", async () => {
   await user.click(screen.getByRole("button", { name: "Move to Trash" }));
   expect(trashMany).toHaveBeenCalledExactlyOnceWith([clip]);
 });
+
+it("distinguishes media actions and previews for the same title", () => {
+  const { view } = setup({ media: [beach, { ...beach, id: "other-beach" }] });
+  render(view());
+  for (const name of ["Beach (1)", "Beach (2)"]) {
+    expect(screen.getByRole("button", { name: `Actions for "${name}"` })).toBeVisible();
+    expect(screen.getByRole("button", { name: `Edit "${name}"` })).toBeVisible();
+    expect(screen.getByRole("button", { name: `View "${name}" larger` })).toBeVisible();
+  }
+});

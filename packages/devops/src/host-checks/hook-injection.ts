@@ -1,6 +1,9 @@
-import ts from 'typescript'
+import type TS from 'typescript'
 import { calleeName, fingerprint, locate, parseGuardSource, walk } from './guard-ast.js'
 import type { GuardFinding } from './finding-ratchet.js'
+import { deferredTypeScript } from '../checker-libraries.js'
+
+const ts = deferredTypeScript('Host checks')
 
 const builtins: ReadonlySet<string> = new Set([
   'useState', 'useEffect', 'useRef', 'useMemo', 'useCallback', 'useContext', 'useId', 'useReducer',
@@ -10,15 +13,15 @@ const builtins: ReadonlySet<string> = new Set([
 const wrappers: ReadonlySet<string> = new Set(['memo', 'forwardRef'])
 const componentName = /^[A-Z][A-Za-z0-9]+$/
 const hookName = /^use[A-Z]/
-type Body = ts.ArrowFunction | ts.FunctionExpression | ts.FunctionDeclaration
+type Body = TS.ArrowFunction | TS.FunctionExpression | TS.FunctionDeclaration
 type Component = { name: string; fn: Body }
 
-function unwrap(node: ts.Expression): ts.Expression {
+function unwrap(node: TS.Expression): TS.Expression {
   while (ts.isParenthesizedExpression(node) || ts.isAsExpression(node)) node = node.expression
   return node
 }
 
-function componentFunction(initializer: ts.Expression): Body | undefined {
+function componentFunction(initializer: TS.Expression): Body | undefined {
   let node = unwrap(initializer)
   while (ts.isCallExpression(node) && wrappers.has(calleeName(node.expression) ?? '') && node.arguments[0]) {
     node = unwrap(node.arguments[0])
@@ -26,14 +29,14 @@ function componentFunction(initializer: ts.Expression): Body | undefined {
   return ts.isArrowFunction(node) || ts.isFunctionExpression(node) ? node : undefined
 }
 
-function declaredComponent(node: ts.Node): Component | undefined {
+function declaredComponent(node: TS.Node): Component | undefined {
   if (ts.isFunctionDeclaration(node) && node.name && node.body) return { name: node.name.text, fn: node }
   if (!ts.isVariableDeclaration(node) || !ts.isIdentifier(node.name) || !node.initializer) return
   const fn = componentFunction(node.initializer)
   return fn && { name: node.name.text, fn }
 }
 
-function checkerFor(source: ts.SourceFile): ts.TypeChecker {
+function checkerFor(source: TS.SourceFile): TS.TypeChecker {
   // Binding a single in-memory file gives real lexical shadowing without resolving imports or touching disk.
   const options = { noLib: true, noResolve: true, jsx: ts.JsxEmit.Preserve, allowJs: true }
   const host = ts.createCompilerHost(options)
@@ -41,7 +44,7 @@ function checkerFor(source: ts.SourceFile): ts.TypeChecker {
   return ts.createProgram([source.fileName], options, host).getTypeChecker()
 }
 
-function constAlias(node: ts.Node): ts.Expression | undefined {
+function constAlias(node: TS.Node): TS.Expression | undefined {
   let owner = node
   while (ts.isBindingElement(owner)) owner = owner.parent.parent
   if (!ts.isVariableDeclaration(owner) || !ts.isVariableDeclarationList(owner.parent)) return
@@ -50,12 +53,12 @@ function constAlias(node: ts.Node): ts.Expression | undefined {
   return owner.initializer
 }
 
-function parameterOwner(node: ts.Node): ts.Node | undefined {
+function parameterOwner(node: TS.Node): TS.Node | undefined {
   while (ts.isBindingElement(node)) node = node.parent.parent
   return ts.isParameter(node) ? node.parent : undefined
 }
 
-function supplied(expression: ts.Expression, fn: Body, checker: ts.TypeChecker, seen: Set<ts.Node>): boolean {
+function supplied(expression: TS.Expression, fn: Body, checker: TS.TypeChecker, seen: Set<TS.Node>): boolean {
   const node = unwrap(expression)
   if (ts.isPropertyAccessExpression(node)) return supplied(node.expression, fn, checker, seen)
   if (!ts.isIdentifier(node)) return false
@@ -68,15 +71,15 @@ function supplied(expression: ts.Expression, fn: Body, checker: ts.TypeChecker, 
   return alias !== undefined && supplied(alias, fn, checker, seen)
 }
 
-function reactModule(node: ts.Node): boolean {
-  for (let at: ts.Node | undefined = node; at; at = at.parent) {
+function reactModule(node: TS.Node): boolean {
+  for (let at: TS.Node | undefined = node; at; at = at.parent) {
     if (!ts.isImportDeclaration(at)) continue
     return ts.isStringLiteral(at.moduleSpecifier) && ['react', 'react-dom'].includes(at.moduleSpecifier.text)
   }
   return false
 }
 
-function reactBuiltin(callee: ts.Expression, checker: ts.TypeChecker): boolean {
+function reactBuiltin(callee: TS.Expression, checker: TS.TypeChecker): boolean {
   const receiver = ts.isPropertyAccessExpression(callee) ? callee.expression : callee
   const declaration = checker.getSymbolAtLocation(receiver)?.declarations?.[0]
   if (!declaration || !reactModule(declaration)) return false
@@ -84,10 +87,10 @@ function reactBuiltin(callee: ts.Expression, checker: ts.TypeChecker): boolean {
   return ts.isPropertyAccessExpression(callee) && builtins.has(callee.name.text)
 }
 
-function inspectCalls(component: Component, sf: ts.SourceFile, checker: ts.TypeChecker, components: ReadonlySet<ts.Node>) {
+function inspectCalls(component: Component, sf: TS.SourceFile, checker: TS.TypeChecker, components: ReadonlySet<TS.Node>) {
   const { fn, name } = component
   const findings: GuardFinding[] = []
-  function visit(node: ts.Node): void {
+  function visit(node: TS.Node): void {
     // A nested component gets its own prop scope and finding identity.
     if (node !== fn && components.has(node)) return
     if (ts.isCallExpression(node)) {

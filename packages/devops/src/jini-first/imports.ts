@@ -1,6 +1,9 @@
-import ts from 'typescript';
+import type TS from 'typescript';
+import { loadTypeScript } from '../checker-libraries.js';
 
-function moduleLiteral(node: ts.Node): ts.Node | undefined {
+const ts = loadTypeScript('Jini-first checks');
+
+function moduleLiteral(node: TS.Node): TS.Node | undefined {
   if (ts.isImportDeclaration(node)) return node.moduleSpecifier;
   if (ts.isExternalModuleReference(node)) return node.expression;
   if (!ts.isCallExpression(node)) return undefined;
@@ -12,7 +15,7 @@ function moduleLiteral(node: ts.Node): ts.Node | undefined {
 
 export function actualImports(path: string, content: string): Set<string> {
   const imports = new Set<string>();
-  function visit(node: ts.Node): void {
+  function visit(node: TS.Node): void {
     const module = moduleLiteral(node);
     if (module && ts.isStringLiteralLike(module)) imports.add(module.text);
     ts.forEachChild(node, visit);
@@ -22,30 +25,30 @@ export function actualImports(path: string, content: string): Set<string> {
 }
 
 
-function bindingNames(name: ts.BindingName): string[] {
+function bindingNames(name: TS.BindingName): string[] {
   if (ts.isIdentifier(name)) return [name.text];
   // Exported destructuring declares each leaf binding.
   return name.elements.flatMap(element => ts.isBindingElement(element) ? bindingNames(element.name) : []);
 }
 
-function declaredExports(node: ts.Statement): string[] {
+function declaredExports(node: TS.Statement): string[] {
   const modifiers = ts.canHaveModifiers(node) ? ts.getModifiers(node) : undefined;
   if (!modifiers?.some(modifier => modifier.kind === ts.SyntaxKind.ExportKeyword)) return [];
   if (ts.isVariableStatement(node)) {
     return node.declarationList.declarations.flatMap(declaration => bindingNames(declaration.name));
   }
-  const name = (node as ts.DeclarationStatement).name;
+  const name = (node as TS.DeclarationStatement).name;
   return name && ts.isIdentifier(name) ? [name.text] : [];
 }
 
-function isSharedReexport(node: ts.ExportDeclaration, specifier: ts.ExportSpecifier, shared?: ReadonlyMap<string, string>): boolean {
+function isSharedReexport(node: TS.ExportDeclaration, specifier: TS.ExportSpecifier, shared?: ReadonlyMap<string, string>): boolean {
   const module = node.moduleSpecifier;
   const original = specifier.propertyName ?? specifier.name;
   return Boolean(module && ts.isStringLiteralLike(module) && original.text === specifier.name.text
     && shared?.get(original.text) === module.text);
 }
 
-function statementExports(node: ts.Statement, shared?: ReadonlyMap<string, string>): string[] {
+function statementExports(node: TS.Statement, shared?: ReadonlyMap<string, string>): string[] {
   if (ts.isExportDeclaration(node)) {
     const clause = node.exportClause;
     if (!clause) return [];
@@ -58,7 +61,7 @@ function statementExports(node: ts.Statement, shared?: ReadonlyMap<string, strin
   return declaredExports(node);
 }
 
-function commonJsExports(node: ts.Statement): string[] {
+function commonJsExports(node: TS.Statement): string[] {
   if (!ts.isExpressionStatement(node) || !ts.isBinaryExpression(node.expression)) return [];
   const { left, operatorToken, right } = node.expression;
   if (operatorToken.kind !== ts.SyntaxKind.EqualsToken) return [];

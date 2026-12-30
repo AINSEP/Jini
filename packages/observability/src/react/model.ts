@@ -172,6 +172,8 @@ export interface ColumnSpec<Row> extends ObservabilityColumn {
   readonly muted?: (row: Row) => string | undefined;
   /** A shorter text for a narrow screen. */
   readonly short?: (row: Row) => string;
+  /** The recorded text behind a reworded one, for its `title`. */
+  readonly raw?: (row: Row) => string;
 }
 
 export interface Sort {
@@ -219,13 +221,37 @@ function emphasisMark<Row>(spec: ColumnSpec<Row>, value: TableCell, largest: num
   return spec.emphasis === 'slow' && value > 0 && largest > 0 ? { share: value / largest } : undefined;
 }
 
-function markOf<Row>(spec: ColumnSpec<Row>, { row, value, largest }: { row: Row; value: TableCell; largest: number }): ObservabilityCellMark | undefined {
+function markOf<Row>(spec: ColumnSpec<Row>, facts: { row: Row; value: TableCell; largest: number }): ObservabilityCellMark | undefined {
+  const mark = ownMark(spec, facts);
+  const raw = spec.raw?.(facts.row);
+  return raw === undefined || raw === facts.value ? mark : { ...mark, hint: raw };
+}
+
+function ownMark<Row>(spec: ColumnSpec<Row>, { row, value, largest }: { row: Row; value: TableCell; largest: number }): ObservabilityCellMark | undefined {
   const reason = spec.muted?.(row);
   if (reason !== undefined) return { tone: 'muted', hint: reason };
   const tone = spec.tone?.(row);
   if (tone !== undefined) return { tone };
   if (spec.short !== undefined) return { short: spec.short(row), hint: String(value) };
   return emphasisMark(spec, value, largest);
+}
+
+const blank = (value: TableCell) => value === null || value === '' || value === '\u2014';
+
+/** Leaves out columns that say nothing: every value empty or a dash, with no reason to give for it.
+ * `repeated` also leaves out a description that is the same on every row, where the list is a
+ * summary. The name, the first column, always stays. */
+export function informative<Row>(
+  rows: readonly Row[], specs: readonly ColumnSpec<Row>[], { repeated = false }: { repeated?: boolean | undefined } = {},
+): readonly ColumnSpec<Row>[] {
+  if (rows.length === 0) return specs;
+  return specs.filter((spec, column) => {
+    if (column === 0) return true;
+    const values = rows.map(spec.value);
+    if (values.every(blank)) return rows.some(row => spec.muted?.(row) !== undefined);
+    const describes = spec.unit === undefined && spec.order === undefined && spec.primary !== true;
+    return !(repeated && describes && rows.length > 1 && new Set(values).size === 1);
+  });
 }
 
 export interface TableView {

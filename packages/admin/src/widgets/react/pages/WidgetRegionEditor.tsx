@@ -6,6 +6,7 @@ import { useWidgetsOptions } from '../hooks/WidgetsPorts.hooks.js';
 
 import { agentHandle } from "@jini-ai/core/agent-handles";
 import { useWiredWidgetRegionEditor } from "../hooks/use-widget-region-editor.hooks.js";
+import { distinctRowNames } from "../../../core/distinct-row-names.js";
 
 /**
  * @file `RegionPlacementEditorScreen` + `RegionPlacementList` (`ui.spec.md` §2.5/§2.6/§3.7/§3.8/
@@ -37,6 +38,7 @@ export default function WidgetRegionEditor({ regionKey, useWidgetRegionEditorHoo
   if (loading) return <div className="notice">{t("Loading region…")}</div>;
   if (!area) return null;
 
+  const rowNames = distinctRowNames({ rows: placements, id: placement => placement.placementId, name: placement => placement.widgetTitle ?? t("Untitled") });
   return (
     <div className="page">
       <WidgetRegionEditorHeader t={t} regionKey={regionKey} message={message} error={error} saving={saving} onSave={save} />
@@ -53,6 +55,7 @@ export default function WidgetRegionEditor({ regionKey, useWidgetRegionEditorHoo
             <RegionPlacementRow
               key={placement.placementId}
               placement={placement}
+              rowName={rowNames.get(placement.placementId)!}
               handle={placementHandles[i]}
               widgetTypes={widgetTypes}
               t={t}

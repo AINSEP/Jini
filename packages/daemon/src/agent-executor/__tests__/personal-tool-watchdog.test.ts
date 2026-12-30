@@ -44,6 +44,7 @@ it('pauses the slow-run notice for a delete card until the wait ends', async () 
   const { staged } = sessionBinding({ scope, input,
     launch: {} as Parameters<typeof sessionBinding>[0]['launch'],
     staged: { prepared: { admitted: { input }, resources: {} } } as Parameters<typeof sessionBinding>[0]['staged'] });
+  expect(staged.allowDeleteWithoutApproval).toBe(false);
   const controller = new AbortController();
   const pending = staged.nativeDeleteApproval!.requestApproval({ mode: 'targets', targets: [] },
     { turnId: 'run', workspaceRoot: '.', signal: controller.signal });

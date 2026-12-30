@@ -174,7 +174,7 @@ function capabilityRows(vm: ReturnType<typeof useChatSettingsView>, tab: ReturnT
 function renderCapability(item: ReturnType<typeof useChatSettingsView>['capabilities'][number], handle?: string) {
   return <SettingSwitch key={item.key} handle={handle} label={item.control.label} checked={item.control.checked}
     disabled={item.control.disabled} onChange={checked => item.control.onCheckedChange({ checked })}
-    description={item.description} descriptionId={item.descriptionId} />;
+    description={item.description} descriptionId={item.descriptionId} tooltip={item.tooltip} />;
 }
 
 /** Host rows moved out of Agent permissions, with the permission port's status so a failed save

@@ -1,8 +1,11 @@
-import ts from 'typescript';
+import type TS from 'typescript';
 import { projectRoot } from './compiler.js';
 import type { GeneratedAppFinding } from './index.js';
+import { deferredTypeScript } from '../checker-libraries.js';
 
-function isObjectParameter(checker: ts.TypeChecker, parameter: ts.ParameterDeclaration): boolean {
+const ts = deferredTypeScript('Generated-app checks');
+
+function isObjectParameter(checker: TS.TypeChecker, parameter: TS.ParameterDeclaration): boolean {
   if (parameter.dotDotDotToken || ts.isArrayBindingPattern(parameter.name)) return false;
   if (ts.isObjectBindingPattern(parameter.name)) return true;
   const type = checker.getNonNullableType(checker.getTypeAtLocation(parameter));
@@ -10,7 +13,7 @@ function isObjectParameter(checker: ts.TypeChecker, parameter: ts.ParameterDecla
     !checker.isTupleType(type) && type.getCallSignatures().length === 0;
 }
 
-function unwrapExpression(node: ts.Node): ts.Node {
+function unwrapExpression(node: TS.Node): TS.Node {
   // Parentheses and type wrappers do not change the exported function's calling convention.
   while (ts.isParenthesizedExpression(node) || ts.isAsExpression(node) ||
          ts.isTypeAssertionExpression(node) || ts.isSatisfiesExpression(node) ||
@@ -20,9 +23,9 @@ function unwrapExpression(node: ts.Node): ts.Node {
   return node;
 }
 
-function functionDeclaration(checker: ts.TypeChecker, exported: ts.Symbol) {
+function functionDeclaration(checker: TS.TypeChecker, exported: TS.Symbol) {
   const symbol = exported.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(exported) : exported;
-  let node: ts.Node | undefined = symbol.valueDeclaration;
+  let node: TS.Node | undefined = symbol.valueDeclaration;
   if (node && ts.isVariableDeclaration(node)) node = node.initializer;
   if (node && ts.isExportAssignment(node)) node = node.expression;
   if (!node) return undefined;
@@ -31,13 +34,13 @@ function functionDeclaration(checker: ts.TypeChecker, exported: ts.Symbol) {
   return undefined;
 }
 
-function validParameters(checker: ts.TypeChecker, parameters: readonly ts.ParameterDeclaration[]): boolean {
+function validParameters(checker: TS.TypeChecker, parameters: readonly TS.ParameterDeclaration[]): boolean {
   const optional = parameters[1];
   return parameters.length <= 2 && parameters.every(parameter => isObjectParameter(checker, parameter)) &&
     (!optional || Boolean(optional.initializer ?? optional.questionToken));
 }
 
-function signatureFinding(fn: ts.FunctionLikeDeclaration): GeneratedAppFinding {
+function signatureFinding(fn: TS.FunctionLikeDeclaration): GeneratedAppFinding {
   const source = fn.getSourceFile();
   return {
     path: source.fileName.slice(projectRoot.length), line: source.getLineAndCharacterOfPosition(fn.getStart()).line + 1,
@@ -45,7 +48,7 @@ function signatureFinding(fn: ts.FunctionLikeDeclaration): GeneratedAppFinding {
   };
 }
 
-function exportedFunctions(checker: ts.TypeChecker, file: ts.SourceFile): ts.FunctionLikeDeclaration[] {
+function exportedFunctions(checker: TS.TypeChecker, file: TS.SourceFile): TS.FunctionLikeDeclaration[] {
   const namespace = checker.getSymbolAtLocation(file);
   if (!namespace) return [];
   return checker.getExportsOfModule(namespace).flatMap(symbol => {
@@ -54,14 +57,14 @@ function exportedFunctions(checker: ts.TypeChecker, file: ts.SourceFile): ts.Fun
   });
 }
 
-export function signatureFindings(program: ts.Program, files: readonly ts.SourceFile[]): GeneratedAppFinding[] {
+export function signatureFindings(program: TS.Program, files: readonly TS.SourceFile[]): GeneratedAppFinding[] {
   const checker = program.getTypeChecker();
   // Re-exports share the same function and should only be reported at its declaration.
   const functions = new Set(files.flatMap(file => exportedFunctions(checker, file)));
   return [...functions].filter(fn => !validParameters(checker, fn.parameters)).map(signatureFinding);
 }
 
-function localEdges(file: ts.SourceFile, checker: ts.TypeChecker): string[] {
+function localEdges(file: TS.SourceFile, checker: TS.TypeChecker): string[] {
   const imports = ts.preProcessFile(file.text, true, true).importedFiles;
   return imports.flatMap(item => {
     const node = nodeAt(file, item.pos);
@@ -70,14 +73,14 @@ function localEdges(file: ts.SourceFile, checker: ts.TypeChecker): string[] {
   });
 }
 
-function nodeAt(node: ts.Node, position: number): ts.Node | undefined {
+function nodeAt(node: TS.Node, position: number): TS.Node | undefined {
   return ts.forEachChild(node, child => {
     if (child.getStart() > position || child.end <= position) return undefined;
     return ts.isStringLiteralLike(child) ? child : nodeAt(child, position);
   });
 }
 
-export function cycleFindings(program: ts.Program, files: readonly ts.SourceFile[]): GeneratedAppFinding[] {
+export function cycleFindings(program: TS.Program, files: readonly TS.SourceFile[]): GeneratedAppFinding[] {
   const checker = program.getTypeChecker();
   const edges = new Map(files.map(file => [file.fileName, localEdges(file, checker)]));
   const active = new Set<string>();

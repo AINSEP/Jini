@@ -8,7 +8,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import ts from 'typescript';
 import { tsImport } from 'tsx/esm/api';
-const { functionRanges } = await tsImport('../packages/devops/src/host-checks/analyzer.ts', import.meta.url);
+const { functionRanges } = await tsImport('../packages/devops/src/host-checks/function-ranges.ts', import.meta.url);
 const { complexityScore } = await tsImport('../packages/devops/src/host-checks/complexity.ts', import.meta.url);
 export { functionRanges };
 import { debtAtBase } from './lib/debt-base.mjs';

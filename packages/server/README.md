@@ -109,7 +109,8 @@ entries — the host binds them with `@jini-ai/node-adapters`' builders (`nodeSp
 `nodeCommandShell`) over `@jini-ai/platform`'s functions and `createSystemClock()`).
 `createLocalNodeDaemon` takes the same `osPorts` and writes its discovery record with
 `osPorts.writer`; the server imports no `@jini-ai/platform/fs`, `/process`, `/system` or
-`@jini-ai/node-adapters` implementation.
+`@jini-ai/node-adapters` implementation. The server does not install `@jini-ai/node-adapters` for
+you: add it to your own dependencies to build these ports.
 
 ## Wiring (shutdown)
 
