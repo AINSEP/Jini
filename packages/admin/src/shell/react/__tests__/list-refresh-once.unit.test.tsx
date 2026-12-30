@@ -29,17 +29,18 @@ const listen = (listener: () => void) => { listeners.add(listener); return () =>
 const events = { subscribe: ({ onRefresh }: { onRefresh: () => void }) => listen(onRefresh) };
 type Port = typeof events | undefined;
 
-interface Screen { name: string; mount: (port: Port) => ReturnType<typeof vi.fn> }
+interface Reads { mock: { calls: unknown[] } }
+interface Screen { name: string; mount: (port: Port) => Reads }
 
 function query({ children }: { children: ReactNode }) {
   return <FetchQueryProvider>{children}</FetchQueryProvider>;
 }
-function media(port: Port, use: () => unknown) {
+function media(port: Port, use: () => unknown): Reads {
   const api = createMemoryMediaApi({ assets: [] });
   const read = vi.spyOn(api, 'list');
   renderHook(use, { wrapper: ({ children }: { children: ReactNode }) => query({ children:
     <MediaPortsContext.Provider value={{ embedPolicy: realEmbedPolicy, mediaApi: api, ...(port ? { mediaEvents: port } : {}) }}>{children}</MediaPortsContext.Provider> }) });
-  return read as unknown as ReturnType<typeof vi.fn>;
+  return read;
 }
 const withEvents = <T,>(port: T | undefined) => (port ? { events: port } : {});
 const t = (key: string) => key;
@@ -92,7 +93,7 @@ describe.each(screens)('$name', ({ mount }) => {
   it.each([['with', events], ['without', undefined]] as const)('reads once per change %s a host events port', async (_label, port) => {
     listeners.clear();
     const read = mount(port);
-    await waitFor(() => expect(read).toHaveBeenCalled());
+    await waitFor(() => expect(read.mock.calls.length).toBeGreaterThan(0));
     await settle();
     const before = read.mock.calls.length;
 
