@@ -28,7 +28,7 @@ describe("integrationsDeliveriesRoute", () => {
 
   const limits: [unknown, number][] = [
     [undefined, 50], ["Infinity", 50], ["0", 50], ["-1", 50], ["abc", 50], ["", 50], [["1", "2"], 50], [{ a: "1" }, 50],
-    ["1", 1], ["2.9", 2], ["200", 200], ["201", 200], ["999", 200],
+    ["0.5", 1], ["1", 1], ["2.9", 2], ["200", 200], ["201", 200], ["999", 200],
   ];
   for (const [rawLimit, expected] of limits) {
     it(`clamps ?limit=${JSON.stringify(rawLimit)} to ${expected}`, () => {

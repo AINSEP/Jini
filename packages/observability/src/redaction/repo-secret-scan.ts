@@ -93,6 +93,8 @@ export function scanTrackedRepo({ ports, policy }: {
   return violations;
 }
 
+const HISTORY_BATCH_SIZE = 200;
+
 export function scanRepoHistory({ ports, policy }: {
   ports: {
     historicalPaths: () => readonly string[];
@@ -106,12 +108,14 @@ export function scanRepoHistory({ ports, policy }: {
   const blobs = ports.historicalBlobs().filter(
     (b) => policy.selectPath({ file: b.path }),
   );
-  const contents = ports.readBlobContents({ shas: blobs.map((b) => b.sha) });
-
-  for (const { path: relPath, sha } of blobs) {
-    const content = toScannableBlob({ text: contents.get(sha), policy });
-    if (!content) continue;
-    violations.push(...scanContentForViolations({ file: relPath, content, policy }));
+  // A whole history does not fit in memory or one string, so read and scan a batch at a time.
+  for (let start = 0; start < blobs.length; start += HISTORY_BATCH_SIZE) {
+    const batch = blobs.slice(start, start + HISTORY_BATCH_SIZE);
+    const contents = ports.readBlobContents({ shas: batch.map((b) => b.sha) });
+    for (const { path: relPath, sha } of batch) {
+      const content = toScannableBlob({ text: contents.get(sha), policy });
+      if (content) violations.push(...scanContentForViolations({ file: relPath, content, policy }));
+    }
   }
   return violations;
 }

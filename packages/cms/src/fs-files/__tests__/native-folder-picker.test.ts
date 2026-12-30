@@ -109,3 +109,17 @@ test("with the real default probe and runner, an unsupported or headless platfor
     await assert.rejects(picker.pick(), new Error("no native folder chooser on this machine"));
   }
 });
+
+test("the caller can turn the time limit off and cancel the dialog itself", async () => {
+  const calls: { timeout: number; signal?: AbortSignal | undefined }[] = [];
+  const controller = new AbortController();
+  const picker = createNativeFolderPicker({ platform: "darwin", env: {} }, { exists: everyFileExists, timeoutMs: false,
+    execFile: async (_file, _args, options) => {
+      calls.push(options);
+      controller.abort();
+      throw Object.assign(new Error("aborted"), { name: "AbortError", code: "ABORT_ERR" });
+    } });
+  assert.equal(await picker.pick({}, { signal: controller.signal }), null);
+  assert.equal(calls[0]!.timeout, 0);
+  assert.equal(calls[0]!.signal, controller.signal);
+});

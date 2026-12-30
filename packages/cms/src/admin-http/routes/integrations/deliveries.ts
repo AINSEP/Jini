@@ -27,7 +27,7 @@ const MAX_DELIVERIES_PAGE_SIZE = 200;
 function resolvePageSize({ rawLimit }: { rawLimit: unknown }, _optional = {}): number {
   const parsed = Number(rawLimit);
   if (!Number.isFinite(parsed) || parsed <= 0) return DEFAULT_DELIVERIES_PAGE_SIZE;
-  return Math.min(Math.floor(parsed), MAX_DELIVERIES_PAGE_SIZE);
+  return Math.min(Math.max(1, Math.floor(parsed)), MAX_DELIVERIES_PAGE_SIZE);
 }
 
 /**
