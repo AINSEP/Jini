@@ -7,7 +7,7 @@ import { useSpaceHoldToTalk, type SpaceHoldBindings } from "./use-space-hold-to-
 import type { VoiceUnavailabilityOptions } from "./voice-unavailability.js";
 
 /**
- * A composer leading accessory. A pointer hold or a hold of Space in the empty owning
+ * A composer leading accessory. A pointer hold or a hold of Space in the owning
  * textarea uses the same controller. Hosts import `@jini-ai/voice/react/styles.css` explicitly.
  */
 type TranslateVoiceCopy = (text: string) => string;
@@ -125,7 +125,7 @@ function useKeyboardHold({ buttonRef, enabled, startHold, endHold, cancelHold }:
 }
 
 export function PushToTalkMicButton({
-  source, onTranscript, notice, keepHoldOutside, appName, describeUnavailable, resolveTextarea,
+  source, onTranscript, startTimeoutMs, onHoldTiming, notice, keepHoldOutside, appName, describeUnavailable, resolveTextarea, holdMs,
   useTHook = useIdentityTranslation,
   usePushToTalkHook = usePushToTalk,
   useMicButtonViewHook = useMicButtonView,
@@ -136,11 +136,11 @@ export function PushToTalkMicButton({
   const buttonRef = useRef<HTMLButtonElement | null>(null);
   const noticeId = useId();
   const { available, unavailableReason, indicator, startHold, endHold, cancelHold } =
-    usePushToTalkHook({ source, onTranscript }, { appName, describeUnavailable });
+    usePushToTalkHook({ source, onTranscript, startTimeoutMs, onHoldTiming }, { appName, describeUnavailable });
   const view = useMicButtonViewHook({ available, indicator, unavailableReason });
   useSpaceHoldToTalkHook(
     { anchorRef: buttonRef, enabled: available === true, onEngage: startHold, onRelease: endHold, onCancel: cancelHold },
-    { resolveTextarea },
+    { resolveTextarea, holdMs },
   );
 
   const keyboard = useKeyboardHoldHook({ buttonRef, enabled: available === true, startHold, endHold, cancelHold });

@@ -25,7 +25,8 @@ export function useRedirects(
   const invalidate = useInvalidate();
   const invalidateList = useCallback(() => invalidate({ key: KEYS.list }), [invalidate]);
   useEffect(() => events?.subscribe(invalidateList), [events, invalidateList]);
-  useContentRefreshSubscription({ resource: REDIRECTS_RESOURCE, onRefresh: invalidateList });
+  // A host's events port replaces the shell bus; hearing both would read the list twice.
+  useContentRefreshSubscription({ resource: REDIRECTS_RESOURCE, onRefresh: invalidateList }, { enabled: !events });
   // Writes name their cache rather than calling a loader. Other views of the key refresh too,
   // and background reads keep the last successful table on screen.
   const createRule = useFetchMutation({ run: ({ input: form }: { input: FormData }) => api.createRedirect(buildCreateRedirectPayload({ form })) }, { invalidates: [KEYS.list] });

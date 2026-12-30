@@ -58,6 +58,8 @@ function reasonCopy(appName: string | undefined): ReadonlyArray<readonly [prefix
     ["no-recognizer-for-locale", "macOS has no on-device recognizer for this language."],
     ["swiftc-not-found", "Voice input needs Xcode command line tools (no Swift toolchain found)."],
     ["swiftc-failed", "The speech helper failed to build on this machine."],
+    ["prebuilt-helper-missing", `The speech helper that ships with ${appName ?? "this app"} is missing. Reinstall the app.`],
+    ["prebuilt-helper-not-executable", `The speech helper that ships with ${appName ?? "this app"} cannot be run. Reinstall the app.`],
   ];
 }
 

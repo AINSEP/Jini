@@ -11,8 +11,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 interface UseNativeFolderPickerInput {
   /** Receives the chosen absolute path. Not called on Cancel. */
   readonly onPicked: (path: string) => void;
-  /** Called once when the dialog could not be opened; the button hides itself at the same time. */
-  readonly onFailed: () => void;
+  /** Called once when the dialog could not be opened, with the rejection; the button hides itself at
+   *  the same time. */
+  readonly onFailed: (error?: unknown) => void;
 }
 
 export interface UseNativeFolderPickerDeps {
@@ -61,7 +62,7 @@ export function useNativeFolderPicker(input: UseNativeFolderPickerInput, deps: U
       // 409: a dialog is already open (another tab). It is still usable; nothing failed here.
       if (!mountedRef.current || isDialogAlreadyOpen(error)) return;
       setAvailable(false);
-      onFailed();
+      onFailed(error);
     }).finally(() => {
       pickingRef.current = false;
       if (mountedRef.current) setPicking(false);

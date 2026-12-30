@@ -23,17 +23,15 @@ describe("resolveSpaceHoldKeyDown", () => {
     expect(resolveSpaceHoldKeyDown(keyDown())).toBe("arm");
   });
 
-  it.each([" ", "  \n ", "\t"])("does not arm on pre-existing whitespace %j", (draft) => {
-    expect(resolveSpaceHoldKeyDown(keyDown({ draft }))).toBe("ignore");
+  // Superseded, and now asserted the other way: a tap still types its space, since the keydown is
+  // not prevented. The old rule's reason was:
+    // The single most important negative case: with text in the box, space is just a space.
+  it.each([" ", "  \n ", "\t", "half a sentence"])("arms with %j already in the draft", (draft) => {
+    expect(resolveSpaceHoldKeyDown(keyDown({ draft }))).toBe("arm");
   });
 
   it("tolerates the space typed by a keydown that already armed the hold", () => {
     expect(resolveSpaceHoldKeyDown(keyDown({ phase: "armed", draft: " " }))).toBe("suppress");
-  });
-
-  it("ignores the keystroke entirely once the draft has real text", () => {
-    // The single most important negative case: with text in the box, space is just a space.
-    expect(resolveSpaceHoldKeyDown(keyDown({ draft: "half a sentence" }))).toBe("ignore");
   });
 
   it("honours whichever key the host binds", () => {
@@ -57,7 +55,7 @@ describe("resolveSpaceHoldKeyDown", () => {
   });
 
   it("suppresses a repeat even after the operator's draft changed mid-hold", () => {
-    // Phase wins over emptiness here: once a hold is in flight, no space keystroke belonging to it
+    // Phase wins here: once a hold is in flight, no space keystroke belonging to it
     // may reach the textarea, whatever the draft has become in the meantime.
     expect(resolveSpaceHoldKeyDown(keyDown({ phase: "engaged", draft: "typed while holding" }))).toBe("suppress");
   });

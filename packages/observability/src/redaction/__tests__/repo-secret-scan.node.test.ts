@@ -117,3 +117,23 @@ it("reports a clean repository when a tracked file disappeared from the working 
   expect(stderr.mock.calls).toEqual([]);
   expect(readFileSync.mock.calls).toEqual([["/synthetic/safe.txt"]]);
 });
+
+it("reads history in smaller batches when one Git reply is too long for a string, with the same findings", () => {
+  const secret = "ghp_" + "D".repeat(36);
+  const shas = Array.from({ length: 450 }, (_, index) => `sha${index}`);
+  const blobs: Record<string, string> = { sha1: secret, sha449: secret };
+  const runner: Parameters<typeof scanGitHistoryForSecrets>[0]["runner"] = (args, options) => {
+    if (args[0] === "log") return "";
+    if (args[0] === "rev-list") return shas.map(sha => `${sha} ${sha}.txt\n`).join("");
+    if (args[1] === "-s") return "2048\n";
+    if (args[1] !== "--batch") return shas.map(sha => `${sha} blob\n`).join("");
+    const asked = (options.input ?? "").split("\n").filter(Boolean);
+    // sha0 stands for a blob that alone cannot be read; it is also over the scan cap.
+    if (asked.length > 3 || asked.includes("sha0")) throw Object.assign(new Error("too long"), { code: "ERR_STRING_TOO_LONG" });
+    return asked.map(sha => `${sha} blob ${(blobs[sha] ?? "safe").length}\n${blobs[sha] ?? "safe"}\n`).join("");
+  };
+  const found = scanGitHistoryForSecrets({ repoRoot: "/synthetic", runner,
+    policy: { selectPath: () => true, maxScanBytes: 1024, isAllowlisted: () => false },
+  });
+  expect(found.map(({ file }) => file)).toEqual(["sha1.txt", "sha449.txt"]);
+});

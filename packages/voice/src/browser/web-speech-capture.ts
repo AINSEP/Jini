@@ -79,7 +79,8 @@ function startRecognition(recognition: BrowserSpeechRecognition, onDurationLimit
     clearTimeout(timer);
     recognition.onstart = recognition.onend = recognition.onerror = recognition.onresult = null;
     // A browser can end or report an error before the microphone start event.
-    ready.resolve("error" in outcome ? outcome.error : new VoiceCaptureError("empty-recording"));
+    // Still unresolved only if the engine never started, which is not the person's doing.
+    ready.resolve("error" in outcome ? outcome.error : new VoiceCaptureError("microphone-did-not-start"));
     finished.resolve(outcome);
   }
 

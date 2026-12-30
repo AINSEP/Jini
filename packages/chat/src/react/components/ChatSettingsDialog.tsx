@@ -54,6 +54,8 @@ export function ChatSettingsDialog({ useChatSettingsViewHook = useChatSettingsVi
   alwaysOn?: ChatAlwaysOnPort;
   /** "Use multiple agents" under Agent behavior, with an info tip; absent hides the switch (agents without subagents). */
   multipleAgents?: ChatMultipleAgentsPort;
+  /** Shows a `subagents` permission row as the host wrote it, instead of as "Use multiple agents". */
+  keepSubagentsRow?: boolean;
   /** The host's history compaction setting; absent hides the switch. Its info tip carries `HISTORY_COMPACTION_INFO`. */
   historyCompaction?: ChatHistoryCompactionPort;
   // The stop-on-close label now reads "Stop the AI when I close the chat."

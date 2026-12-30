@@ -16,6 +16,9 @@ export interface SkillFilesystemPort {
   lstat(required: { path: string }): Promise<{ kind: "file" | "directory" | "symlink" | "other"; size: number }>;
   rename(required: { from: string; to: string }): Promise<void>;
   remove(required: { path: string }, optional?: { recursive?: boolean; force?: boolean }): Promise<void>;
+  /** The entry names of one directory. Checking and applying a skill update reads the installed copy
+   *  with it; an adapter without it installs as before. */
+  readdir?(required: { path: string }): Promise<readonly string[]>;
 }
 /** Adapters must expose lstat semantics: symlinks are never classified as regular files/directories. */
 export interface SkillToolSource {

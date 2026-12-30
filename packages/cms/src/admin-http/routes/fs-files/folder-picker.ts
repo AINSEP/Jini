@@ -91,13 +91,13 @@ export function createFsFolderPickerRoutes(
     method: "post",
     path: BASE_PATH,
     parse: () => ok({ value: {} }),
-    handle: async ({ deps, authorize }) => {
+    handle: async ({ deps, authorize }, optional = {}) => {
       const refused = await refusal({ deps, authorize });
       if (refused) return ok({ value: refused });
       if (picking) return ok({ value: routeReply({ status: 409, body: { reasonCode: "busy" } }) });
       picking = true;
       try {
-        return ok({ value: { path: await deps.folderPicker.pick() } });
+        return ok({ value: { path: await deps.folderPicker.pick({}, { signal: optional.signal }) } });
       } finally {
         picking = false;
       }

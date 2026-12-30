@@ -15,7 +15,7 @@ import { promisify } from "node:util";
  */
 
 const PROMPT = "Choose a folder to insert its path";
-/** A dialog left open this long is closed (the child is killed) and read as a cancel. */
+/** By default a dialog left open this long is closed (the child is killed) and read as a cancel. */
 const PICK_TIMEOUT_MS = 10 * 60_000;
 
 /** The parts of a rejected `execFile` this module reads. `code` is the exit code, or a spawn error
@@ -105,24 +105,27 @@ export function chosenFolderPath({ stdout }: { stdout: string }): string | null 
   return printed.length > 1 && printed.endsWith("/") ? printed.slice(0, -1) : printed;
 }
 
-type ExecFilePort = (file: string, args: readonly string[], options: { timeout: number; maxBuffer: number; encoding: "utf8" }) =>
+type ExecFilePort = (file: string, args: readonly string[], options: { timeout: number; maxBuffer: number; encoding: "utf8"; signal?: AbortSignal }) =>
   Promise<{ stdout: string; stderr: string }>;
 
 export interface NativeFolderPicker {
   /** Whether this machine has a chooser at all. Fixed for the process's life. */
   readonly available: boolean;
-  /** Shows the dialog and resolves with the chosen absolute path, or `null` on cancel/timeout.
-   *  Rejects when the chooser itself fails. */
-  pick(): Promise<string | null>;
+  /** Shows the dialog and resolves with the chosen absolute path, or `null` on cancel/timeout or
+   *  when `signal` aborts (which closes the dialog). Rejects when the chooser itself fails. */
+  pick(required?: Record<string, never>, optional?: { signal?: AbortSignal | undefined }): Promise<string | null>;
 }
 
-async function runChooser({ command, execFile }: { command: FolderChooserCommand; execFile: ExecFilePort }): Promise<string | null> {
+async function runChooser(
+  { command, execFile, timeout }: { command: FolderChooserCommand; execFile: ExecFilePort; timeout: number },
+  { signal }: { signal?: AbortSignal | undefined } = {},
+): Promise<string | null> {
   try {
-    const { stdout } = await execFile(command.file, command.args, { timeout: PICK_TIMEOUT_MS, maxBuffer: 64 * 1024, encoding: "utf8" });
+    const { stdout } = await execFile(command.file, command.args, { timeout, maxBuffer: 64 * 1024, encoding: "utf8", ...(signal ? { signal } : {}) });
     return chosenFolderPath({ stdout });
   } catch (error) {
     const failure = error as ChooserFailure;
-    if (failure.killed === true || command.cancelled({ failure })) return null;
+    if (signal?.aborted || failure.killed === true || command.cancelled({ failure })) return null;
     throw error;
   }
 }
@@ -134,8 +137,10 @@ async function runChooser({ command, execFile }: { command: FolderChooserCommand
  *   may read `process`, so the host passes it in.
  * @param required.env The host's environment map (`SystemRoot` on Windows; `DISPLAY`/`WAYLAND_DISPLAY`
  *   on Linux). Only a declared process entry may read `process.env`, so the host passes it in.
- * @param optional Test seams; every real caller passes none. `execFile` is the only thing that
- *   ever spawns, so tests inject a fake and never show a dialog.
+ * @param optional.timeoutMs How long a dialog may stay open (default 10 minutes); `false` leaves it
+ *   open until the person answers or the caller aborts.
+ * @param optional.exists Test seam, as is `execFile`: it is the only thing that ever spawns, so
+ *   tests inject a fake and never show a dialog.
  * @complexity O(1) to create; `pick` waits on the user.
  */
 export function createNativeFolderPicker(
@@ -143,6 +148,7 @@ export function createNativeFolderPicker(
   optional: {
     exists?: (file: string) => boolean;
     execFile?: ExecFilePort;
+    timeoutMs?: number | false;
   } = {},
 ): NativeFolderPicker {
   const command = folderChooserCommand(
@@ -150,10 +156,12 @@ export function createNativeFolderPicker(
     optional.exists ? { exists: optional.exists } : {},
   );
   const execFile = optional.execFile ?? (promisify(execFileCallback) as unknown as ExecFilePort);
+  // `execFile` reads a zero timeout as no limit.
+  const timeout = optional.timeoutMs === false ? 0 : optional.timeoutMs ?? PICK_TIMEOUT_MS;
   return {
     available: command !== null,
-    pick: () => command
-      ? runChooser({ command, execFile })
+    pick: (_required, call = {}) => command
+      ? runChooser({ command, execFile, timeout }, call)
       : Promise.reject(new Error("no native folder chooser on this machine")),
   };
 }

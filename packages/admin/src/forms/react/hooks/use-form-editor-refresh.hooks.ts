@@ -19,7 +19,8 @@ import type { FormsEventsPort } from "../../ports.js";
  */
 
 type StateController = ReturnType<typeof createFormEditorController> | null;
-export interface FormReadTag { readonly formId: string; readonly token: symbol }
+/** `order` counts read starts, so a read that lands after a later one is known to be the older. */
+export interface FormReadTag { readonly formId: string; readonly token: symbol; readonly order: number }
 export interface TaggedFormRead { readonly data: AdminFormDefinition; readonly read: FormReadTag }
 type FormReadResult = NonNullable<ReturnType<typeof import("./use-form-editor-parts.hooks.js").useFormEditorQueries>["list"]["data"]>;
 interface RouteState { readonly formId: string; token: symbol; writes: number }
@@ -34,8 +35,13 @@ export function useFormEditorGeneration({ formId }: { formId: string }, _optiona
   // Reset during render, before the new key's read can start, so nothing begun for an earlier
   // route (or an earlier visit to this same route) can carry the current route's identity.
   if (ref.current.formId !== formId) ref.current = { formId, token: Symbol(), writes: 0 };
+  const started = useRef(0);
   return useMemo(() => ({
-    readTag: (): FormReadTag => ({ formId: ref.current.formId, token: ref.current.token }),
+    readTag: (): FormReadTag => {
+      started.current += 1;
+      return { formId: ref.current.formId, token: ref.current.token, order: started.current };
+    },
+    isLatestRead: ({ read }: { read: FormReadTag }) => read.order === started.current,
     isCurrentRead: ({ read }: { read: FormReadTag }) => read.token === ref.current.token && read.formId === ref.current.formId,
     busy: () => ref.current.writes > 0,
     beginWrite: (): object => { const route = ref.current; route.writes += 1; route.token = Symbol(); return route; },
@@ -70,6 +76,8 @@ function consumeRead({ tagged, formId, generation, refs, requestRead, applyIncom
 }) {
   if (tagged.read.formId !== formId) return;
   if (!generation.isCurrentRead(tagged)) { requestRead(); return; }
+  // Only the latest read may win; a newer one is already out or applied, so nothing is re-read.
+  if (!generation.isLatestRead(tagged)) return;
   if (generation.busy()) { refs.pendingRefresh.current = true; return; }
   const force = refs.forceToken.current === tagged.read.token;
   if (force) { refs.forceToken.current = null; setReload(r => ({ ...r, pending: false })); }

@@ -21,6 +21,7 @@ import type { ChatAttachment, ChatMessage, ChatRunStatus } from '../../core/inde
 import { assistantContentFromEvents, isTerminalRunStatus } from '../../core/index.js';
 import type { ChatTransport, DuplicateRunSettlement, RunContext } from '../../core/index.js';
 import { availableMessageId } from './available-message-id.js';
+import { mergeSavedHistory, mergeSavedMessages, type OwnTurns } from './saved-history.js';
 import { preparedQueueText } from './prepared-queue-text.js';
 import { restoreDuplicateAttempt, type ConversationAttempt } from './conversation-attempt.js';
 import { useRunStream, type StartRunOptions, type UseRunStreamResult } from './useRunStream.js';
@@ -44,7 +45,8 @@ export interface UseConversationOptions extends UserTextRedactionOptions {
   refreshSignal?: {
     loadMessages: () => Promise<ChatMessage[]>; visibility: EventTarget & { readonly visibilityState: string }; focus: EventTarget;
     /** Calls `onChange` when saved messages may have changed and returns the unsubscribe. A host that
-     *  can announce changes replaces the five-second idle poll with this. */
+     *  can announce changes replaces the five-second idle poll with this. Each call refreshes the
+     *  whole saved history, for every agent. */
     subscribe?: (required: { onChange: () => void }) => () => void;
   };
   conversationId?: string | null;
@@ -177,6 +179,7 @@ interface ConversationSession {
   attemptRef: { current: ConversationAttempt | null };
   requestContexts: Map<string, RunContext>;
   refusedInputRef: { current: ChatMessage | null };
+  ownTurnIds: Set<string>;
   setMessagesState: Dispatch<SetStateAction<ChatMessage[]>>;
   setScrollIntent: Dispatch<SetStateAction<boolean>>;
   setRefusal: Dispatch<SetStateAction<'send' | 'retry' | null>>;
@@ -193,6 +196,7 @@ export function useConversation(options: UseConversationOptions): UseConversatio
   const attemptRef = useRef<ConversationAttempt | null>(null);
   const requestContexts = useRef(new Map<string, RunContext>()).current;
   const refusedInputRef = useRef<ChatMessage | null>(null);
+  const ownTurnIds = useRef(new Set<string>()).current;
   const messagesRef = useRef(messages);
   messagesRef.current = messages;
   const onDuplicate = useCallback((settlement: DuplicateRunSettlement) => settleConversationDuplicate({
@@ -200,8 +204,10 @@ export function useConversation(options: UseConversationOptions): UseConversatio
   }), []);
   const run = useRunStreamHook({ transport }, { report: options.report, onDuplicate, pane: options.pane, conversationId });
   const session: ConversationSession = { options, run, createMessageId: options.createMessageId ?? defaultMessageId,
-    messagesRef, activeAssistantIdRef, attemptRef, requestContexts, refusedInputRef, setMessagesState, setScrollIntent, setRefusal };
+    messagesRef, activeAssistantIdRef, attemptRef, requestContexts, refusedInputRef, ownTurnIds, setMessagesState, setScrollIntent, setRefusal };
   useEffect(() => subscribeConversationRefresh({ session }), [options.refreshSignal, options.agentId, run.isStreaming, options.report]);
+  // Apart from the idle refresh: an announcement made during a local turn is not made again.
+  useEffect(() => subscribeHostHistory({ session }), [options.refreshSignal, options.report]);
   // Initial messages are read once. Hosts remount the pane on conversation switch. The initial reopen can hydrate the unbound pane below.
   const initialMessagesRef = useRef(options.initialMessages);
   useEffect(() => { reattachConversation({ session, initialMessages: initialMessagesRef.current }); }, []);
@@ -245,25 +251,18 @@ function isPeerMessage(message: ChatMessage): boolean {
   return message.events?.some(event => event.kind === 'ext' && event.name === 'peer_message') === true;
 }
 
-function subscribeConversationRefresh({ session }: { session: ConversationSession }, _options = {}): (() => void) | undefined {
-  const { options, run, setMessagesState } = session;
-  const source = options.refreshSignal;
-  if (!source || run.isStreaming) return undefined;
-  let disposed = false, pending = false, announced = false, timer: ReturnType<typeof setTimeout>;
-  const refresh = async ({ peersOnly = false } = {}) => {
+/** One read at a time. `apply` decides what a loaded history changes; `settled` runs after each read. */
+function savedHistoryReader({ session, apply }: {
+  session: ConversationSession; apply: (saved: ChatMessage[], previous: ChatMessage[]) => ChatMessage[];
+}, { settled }: { settled?: () => void } = {}) {
+  const { options, setMessagesState } = session;
+  let disposed = false, pending = false;
+  const read = async (): Promise<void> => {
     if (pending) return;
     pending = true;
     try {
-      const saved = await source.loadMessages();
-      if (!disposed) setMessagesState(previous => {
-        if (!peersOnly) return mergeSavedMessages({ previous, saved });
-        // An older history snapshot must never overwrite local owner turns.
-        const peers = saved.filter(isPeerMessage);
-        if (!peers.length) return previous;
-        const contents = new Map(previous.map(message => [message.id, message.content]));
-        const changed = peers.filter(message => contents.get(message.id) !== message.content);
-        return changed.length ? mergeSavedMessages({ previous, saved: changed }) : previous;
-      });
+      const saved = await options.refreshSignal!.loadMessages();
+      if (!disposed) setMessagesState(previous => apply(saved, previous));
     } catch (error) {
       if (!disposed) {
         const logger = options.report ?? createConsoleLogger({ prefix: '' });
@@ -271,30 +270,69 @@ function subscribeConversationRefresh({ session }: { session: ConversationSessio
       }
     } finally {
       pending = false;
-      // A poll comes round again; an announcement does not, so one made during a read is read now.
-      if (announced && !disposed) onChange();
+      if (!disposed) settled?.();
     }
   };
-  const onChange = () => {
+  return { read, isPending: () => pending, dispose: () => { disposed = true; } };
+}
+
+/** A host's announcement refreshes the whole saved history, whatever agent answers, also mid-turn. */
+function subscribeHostHistory({ session }: { session: ConversationSession }, _options = {}): (() => void) | undefined {
+  const source = session.options.refreshSignal;
+  if (!source?.subscribe) return undefined;
+  let announced = false;
+  const reader = savedHistoryReader({ session, apply: (saved, previous) =>
+    mergeSavedHistory({ previous, saved, own: ownTurns(session) }) },
+  // A poll comes round again; an announcement does not, so one made during a read is read now.
+  { settled: () => { if (announced) onChange(); } });
+  const onChange = (): void => {
     announced = source.visibility.visibilityState === 'visible';
-    if (!announced || pending) return;
+    if (!announced || reader.isPending()) return;
     announced = false;
-    void refresh({ peersOnly: true });
+    void reader.read();
+  };
+  const unsubscribe = source.subscribe({ onChange });
+  return () => { reader.dispose(); unsubscribe(); };
+}
+
+function ownTurns({ ownTurnIds, activeAssistantIdRef, attemptRef }: ConversationSession): OwnTurns {
+  return { ids: ownTurnIds, activeId: activeAssistantIdRef.current,
+    replacedIds: new Set(attemptRef.current?.replaced.map(message => message.id)) };
+}
+
+function subscribeConversationRefresh({ session }: { session: ConversationSession }, _options = {}): (() => void) | undefined {
+  const { options, run } = session;
+  const source = options.refreshSignal;
+  if (!source || run.isStreaming) return undefined;
+  let peersOnly = false;
+  let timer: ReturnType<typeof setTimeout>;
+  const reader = savedHistoryReader({ session, apply: (saved, previous) => {
+    if (!peersOnly) return mergeSavedHistory({ previous, saved, own: ownTurns(session) });
+    // An older history snapshot must never overwrite local owner turns.
+    const peers = saved.filter(isPeerMessage);
+    if (!peers.length) return previous;
+    const contents = new Map(previous.map(message => [message.id, message.content]));
+    const changed = peers.filter(message => contents.get(message.id) !== message.content);
+    return changed.length ? mergeSavedMessages({ previous, saved: changed }) : previous;
+  } });
+  const refresh = (mode: { peersOnly: boolean }) => {
+    if (reader.isPending()) return;
+    peersOnly = mode.peersOnly;
+    void reader.read();
   };
   const schedule = () => {
     clearTimeout(timer);
-    if (source.visibility.visibilityState === 'visible') timer = setTimeout(() => { void refresh(); }, 500);
+    if (source.visibility.visibilityState === 'visible') timer = setTimeout(() => { refresh({ peersOnly: false }); }, 500);
   };
   // An idle CLI can receive messages while the tab stays focused.
   const receivesPeers = !options.agentId || options.agentId === 'claude';
-  const unsubscribe = receivesPeers ? source.subscribe?.({ onChange }) : undefined;
   const poll = !receivesPeers || source.subscribe ? undefined : setInterval(() => {
-    if (source.visibility.visibilityState === 'visible') void refresh({ peersOnly: true });
+    if (source.visibility.visibilityState === 'visible') refresh({ peersOnly: true });
   }, 5_000);
   const events: [EventTarget, string][] = [[source.visibility, 'visibilitychange'], [source.focus, 'focus']];
   for (const [target, event] of events) target.addEventListener(event, schedule);
   // Fence late reads after switch/unmount or a new local run, preserving local transcript updates.
-  return () => { disposed = true; unsubscribe?.(); clearTimeout(timer); clearInterval(poll); for (const [target, event] of events) target.removeEventListener(event, schedule); };
+  return () => { reader.dispose(); clearTimeout(timer); clearInterval(poll); for (const [target, event] of events) target.removeEventListener(event, schedule); };
 }
 
 function reattachConversation({ session, initialMessages }: {
@@ -307,6 +345,7 @@ function reattachConversation({ session, initialMessages }: {
   if (isTerminalRunStatus({ status: last.runStatus })) return;
   // Install ownership before subscribing; a transport can emit synchronously during reattachment.
   session.activeAssistantIdRef.current = last.id;
+  session.ownTurnIds.add(last.id);
   void session.run.reattach(last.runId, last.events);
 }
 
@@ -376,6 +415,7 @@ async function sendConversationMessage({ session, content, sendOptions }: {
   const attempt: ConversationAttempt = { assistantId: assistantMessage.id, replaced: [], duplicate: false };
   attemptRef.current = attempt;
   activeAssistantIdRef.current = assistantMessage.id;
+  session.ownTurnIds.add(userMessage.id).add(assistantMessage.id);
   setRefusal(null);
   const history = currentSendHistory({ previous: messagesRef.current, userMessage, sendOptions }, options);
   // Functional updates preserve a terminal reconciliation queued in this same commit.
@@ -447,6 +487,7 @@ async function retryConversationMessage({ session, assistantMessageId }: {
   const attempt: ConversationAttempt = { assistantId: resetAssistant.id, replaced: messagesRef.current.slice(idx), duplicate: false };
   attemptRef.current = attempt;
   activeAssistantIdRef.current = resetAssistant.id;
+  session.ownTurnIds.add(priorUser.id).add(resetAssistant.id);
   session.setRefusal(null);
   setMessagesState(previous => {
     const at = previous.findIndex(message => message.id === assistantMessageId);
@@ -490,10 +531,6 @@ function cancellationOutcome(message: ChatMessage, terminal: ReturnType<NonNulla
     endedAt: completionTime(terminal?.endedAt, message.endedAt),
     ...(terminal?.runId ? { runId: terminal.runId } : {}),
   } as const;
-}
-
-function mergeSavedMessages({ previous, saved }: { previous: ChatMessage[]; saved: ChatMessage[] }): ChatMessage[] {
-  return [...new Map([...previous, ...saved].map(message => [message.id, message])).values()];
 }
 
 function sameStagedInput({ prior, sendOptions }: { prior: ChatMessage; sendOptions: SendMessageOptions }, _optional = {}): boolean {
