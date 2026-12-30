@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { nextConfigForPresetSelect } from '../rules.js';
 import type { ByokConfig, ProviderPreset } from '@jini-ai/core/contracts/execution';
 
-const preset = (id: string) => ({ id, label: id, protocol: 'openai', baseUrl: `https://${id}.test` }) as ProviderPreset;
+const preset = (id: string): ProviderPreset => ({ id, title: id, protocol: 'openai', baseUrl: `https://${id}.test`, preferredModels: [] });
 const config: ByokConfig = { protocol: 'openai', providerId: 'one', baseUrl: 'https://one.test', model: 'm', apiKey: '' };
 
 it('does not turn a token limit the form never held into a cleared one', () => {
