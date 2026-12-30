@@ -1,6 +1,6 @@
 import { Buffer } from 'node:buffer';
 
-import { decodeAvif } from './adapters/avif-decoder.js';
+import { decodeAvif } from './attachment-avif.adapter.js';
 
 export interface MessageAttachmentImage {
   readonly mimeType: string;
@@ -25,18 +25,6 @@ export function isNativeMessageImage({ mimeType }: { mimeType: string }, _option
   return mimeType === AVIF_MIME_TYPE || NATIVE_IMAGE_MIME_TYPES.has(mimeType);
 }
 
-/** Whether the runtime's own file tools can reach the source. */
-function hasFilePath({ source, fileAccess }: { source: MessageAttachmentSource; fileAccess: boolean }): boolean {
-  return fileAccess && Boolean(source.path);
-}
-
-/** The notice for an AVIF picture that neither image input nor file tools can get at. */
-function unopenableAvifNotice({ source, fileAccess }: { source: MessageAttachmentSource; fileAccess: boolean }): string {
-  // Models cannot open AVIF, so naming the path alone would send the assistant after an unreadable file.
-  const where = hasFilePath({ source, fileAccess }) ? ` The file is at ${source.path}.` : '';
-  return `${source.name}: this AVIF picture cannot be opened. Tell the person to attach it as a JPEG or PNG.${where}`;
-}
-
 /** The notice for an attachment that is not delivered as a native image. */
 function fileNotice({ source, fileAccess }: { source: MessageAttachmentSource; fileAccess: boolean }): string {
   const video = source.mimeType.startsWith('video/');
@@ -53,9 +41,10 @@ interface PreparedAttachment {
 }
 
 async function prepareAvif({ source, fileAccess, imageAccess }: { source: MessageAttachmentSource; fileAccess: boolean; imageAccess: boolean }): Promise<PreparedAttachment> {
+  if (!imageAccess) return { notice: fileNotice({ source, fileAccess }) };
   // A path to the source still contains AVIF, so retain it only as a regular file-access fallback.
-  const notice = hasFilePath({ source, fileAccess }) ? fileNotice({ source, fileAccess }) : undefined;
-  if (!imageAccess) return { notice: notice ?? unopenableAvifNotice({ source, fileAccess }) };
+  const path = fileAccess ? source.path : undefined;
+  const notice = path ? fileNotice({ source, fileAccess }) : undefined;
   try {
     const png = await decodeAvif({ bytes: source.bytes });
     return { image: { mimeType: 'image/png', data: Buffer.from(png).toString('base64') }, notice };
@@ -63,8 +52,9 @@ async function prepareAvif({ source, fileAccess, imageAccess }: { source: Messag
     // The diagnostic stays with the attachment. Decoder errors can contain private input details.
     const unavailable = error instanceof Error && 'code' in error && error.code === 'ERR_MODULE_NOT_FOUND';
     const detail = unavailable ? 'the AVIF decoder is unavailable.' : 'the image attachment could not be decoded.';
-    // A source that did not decode is not one to read, so the person is asked for another format.
-    return { notice: notice ? unopenableAvifNotice({ source, fileAccess }) : `${source.name}: ${detail}` };
+    // Models cannot open AVIF, so once decoding has failed a bare path would send the assistant after an unreadable file.
+    if (path) return { notice: `${source.name}: this AVIF picture cannot be opened. Tell the person to attach it as a JPEG or PNG. The file is at ${path}.` };
+    return { notice: `${source.name}: ${detail}` };
   }
 }
 

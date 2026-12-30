@@ -830,7 +830,7 @@
           "queries": [
             "What dates is my calendar showing?",
             "Which item is selected on my calendar?",
-            "Which view and filters are open on the calendar page?"
+            "What is the current view and visible range on the open calendar page?"
           ]
         }
       }
