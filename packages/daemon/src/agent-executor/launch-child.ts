@@ -215,7 +215,11 @@ async function acquireLiveTurn(admission: Parameters<NonNullable<ExecutorScope['
 
 /** Whether a delete card is expected before this run deletes: the host passed a port for one. A host
  * that passed no approval port at all counts too when the run states full CLI access with the person's
- * own MCP servers on: nothing else would ask before those delete. */
+ * own MCP servers on: nothing else would ask before those delete.
+ * This comment was written for a single check of whether deletes could be held:
+ * > whether this run's agent could hold its deletes for a card the host asked for. a host that passed
+ * > no approval port at all counts too when the run states full CLI access with the person's own MCP
+ * > servers on: nothing else would ask before those delete. Such a run is refused without the card. */
 function expectsDeleteCard(scope: ExecutorScope, { prepared }: StagedLaunch) {
   if (scope.options.nativeDeleteApproval) return true;
   const { input } = prepared.admitted;
@@ -252,7 +256,7 @@ function requireDeleteCardBeforeLaunch(scope: ExecutorScope, staged: StagedLaunc
 /** An agent with no way to ask does not start a run that could delete with its own tools. */
 function requireDeleteHook(scope: ExecutorScope, staged: StagedLaunch) {
   const { input, def } = staged.prepared.admitted;
-  if (!lacksDeleteHook(scope, staged) || !expectsDeleteCard(scope, staged)) return;
+  if (!expectsDeleteCard(scope, staged) || !lacksDeleteHook(scope, staged)) return;
   if (cannotDeleteNatively(input) || waivesDeleteCard(input)) return;
   const cause = scope.options.nativeDeleteApproval ? 'this agent has no way to ask before it deletes' : 'this app passed no delete approval port';
   throw new LiveChatLaunchError(deleteCardRefusalMessage({ agentName: def.name, cause }), 'DELETE_APPROVAL_UNAVAILABLE');
@@ -285,7 +289,9 @@ function requireBrowserHook(scope: ExecutorScope, staged: StagedLaunch) {
   if (browser) throw new Error('Native approval requires a working tool hook.');
 }
 
-/** A run that expected a delete card but started without one says that nothing holds its deletes. */
+/** A run that expected a delete card but started without one says that nothing holds its deletes.
+ * This widens the earlier rule:
+ * > a one-shot run of an agent that could have held its deletes says that nothing holds them now. */
 async function reportUnaskedDeletes({ scope, staged, turn }: { scope: ExecutorScope; staged: StagedLaunch; turn: LiveTurn | undefined }) {
   const { input: { runId } } = staged.prepared.admitted;
   // A live turn holds deletes only when the host gave it a delete approval port.

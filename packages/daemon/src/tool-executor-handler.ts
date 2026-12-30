@@ -195,6 +195,11 @@ function durableChangeReporter(descriptor: ToolDescriptor) {
 
 const CARD_CLOSED_NOTE = 'This approval card is closed. Do not ask the person to press a button on it.';
 
+/** What the person chose for this call, passed to the handler only when present. */
+function personContext({ assistantApproval, deletesWithoutAsking }: AdmittedCall) {
+  return { ...(assistantApproval && { assistantApproval }), ...(deletesWithoutAsking && { deletesWithoutAsking }) };
+}
+
 /** Adds the answered card to what the model reads: a field on an object result, a text block on a
  * content result, a line on a text result. Other shapes and unfinished calls stay as they are. */
 function approvalCardReporter() {
@@ -257,8 +262,7 @@ export function createExecutionRunHandler({ wantsGuidance, prepareGuidanceSafely
       // `options.emitSurface` and get a truthful answer about whether a surface it emits would actually
       // reach anybody. An always-present no-op would read as "yes" and let a handler park forever.
       const work = handler({
-        ...change.context, ...card.context, executionId, ...(call.assistantApproval && { assistantApproval: call.assistantApproval }),
-        ...(call.deletesWithoutAsking && { deletesWithoutAsking: call.deletesWithoutAsking }), ...(operationId === undefined ? {} : { operationId }),
+        ...change.context, ...card.context, executionId, ...personContext(call), ...(operationId === undefined ? {} : { operationId }),
         principal,
         run,
         input,

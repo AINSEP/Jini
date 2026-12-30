@@ -38,6 +38,24 @@ async function answeredByDeleteSetting({ ctx, spec }: { ctx: ToolExecutionContex
   return await ctx.deletesWithoutAsking?.(spec.deletes ? { cardDeletes: true } : {}) ?? false;
 }
 
+/** Whether this is an unattended delete the setting answers; any other unattended call is refused.
+ * @throws {ToolInputError} when nobody is watching and the setting does not answer the card. */
+async function admitUnattendedDelete({ ctx, spec }: { ctx: ToolExecutionContext; spec: HumanConfirmSpec }): Promise<boolean> {
+  // A headless run cannot receive a new human decision through an exchange. Only the person's delete
+  // setting, chosen ahead of time, can answer it.
+  if (ctx.run.unattended !== true) return false;
+  if (await answeredByDeleteSetting({ ctx, spec })) return true;
+  throw new ToolInputError({ message: 'Nobody is watching this run. Use this tool from a chat where someone can approve the action.' });
+}
+
+/** Whether the schedule or the delete setting already answered, so no card is shown. */
+async function answeredAhead({ ctx, spec, unattendedDelete }: { ctx: ToolExecutionContext; spec: HumanConfirmSpec; unattendedDelete: boolean }): Promise<boolean> {
+  const scheduled = answeredBySchedule({ ctx, spec });
+  if (!scheduled && (unattendedDelete || await answeredByDeleteSetting({ ctx, spec }))) return true;
+  recordConfirmationPolicy({ ctx, toolId: spec.toolId, scheduled });
+  return scheduled;
+}
+
 /** Carries the chosen alternative only when the card really offered it. O(alternatives). */
 function confirmedOutcome({ answer, spec }: { answer: Extract<SurfaceMessage, { status: "received" }>; spec: HumanConfirmSpec }): HumanConfirmOutcome {
   // The exchange marks agent responses explicitly and uses the signed-in person as its default.
@@ -61,16 +79,10 @@ export async function requireHumanConfirm(
   { ctx, surfaces, spec, requireDeleteGrant, render }: { ctx: ToolExecutionContext; surfaces: HumanConfirmSurfaceDeps; spec: HumanConfirmSpec; requireDeleteGrant: (required: { surfaces: ChatDeleteSurfaceDeps; toolId: string; principalId: string }) => Promise<void>; render: (required: { spec: HumanConfirmSpec; exchange: ReturnType<ChatDeleteSurfaceDeps["surfaceExchanges"]["open"]>; alternatives: readonly HumanConfirmAlternative[] }) => UIResource },
   { emitSurface }: ToolExecutionOptions = {},
 ): Promise<HumanConfirmOutcome> {
-  // A headless run cannot receive a new human decision through an exchange. Only the person's delete
-  // setting, chosen ahead of time, can answer it.
-  const unattendedDelete = ctx.run.unattended === true && await answeredByDeleteSetting({ ctx, spec });
-  if (ctx.run.unattended && !unattendedDelete) throw new ToolInputError({ message: 'Nobody is watching this run. Use this tool from a chat where someone can approve the action.' });
+  const unattendedDelete = await admitUnattendedDelete({ ctx, spec });
   await requireDeleteGrant({ surfaces, toolId: spec.toolId, principalId: ctx.principal.id });
   await requireAccessApprover({ surfaces, principalId: ctx.principal.id, toolId: spec.toolId, access: spec.access });
-  const scheduled = answeredBySchedule({ ctx, spec });
-  if (!scheduled && (unattendedDelete || await answeredByDeleteSetting({ ctx, spec }))) return { confirmed: true };
-  recordConfirmationPolicy({ ctx, toolId: spec.toolId, scheduled });
-  if (scheduled) return { confirmed: true };
+  if (await answeredAhead({ ctx, spec, unattendedDelete })) return { confirmed: true };
   if (!emitSurface) {
     throw new ToolInputError({ message: `${spec.errorCode}_NO_CONFIRMATION_CHANNEL: ${spec.toolId}: this execution context has no interactive ` +
         "confirmation channel (no emitSurface), so a human cannot approve this action here. Nothing was changed." });

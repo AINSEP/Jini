@@ -8,6 +8,8 @@ import type { AdmittedCall, AllowedInvocation, CreateToolExecutorOptions, Execut
 import { commandApproval, commandKey, type createCommandInvocation } from './command-lifecycle.js';
 import { commandFailure } from './tool-command-validation.js';
 import { approvedWithSchedule } from './routines/action-gate.js';
+import { orFallback } from '@jini-ai/core/errors/idioms';
+import { createConsoleLogger } from '@jini-ai/core/primitives';
 import { authorizeScheduledSpend, needsSpendApproval } from './tool-executor-spending.js';
 
 function needsConfirmation({ descriptor, requireConfirmation }: {
@@ -24,11 +26,8 @@ export function bindDeleteSetting({ port, call }: {
   const { principal, run, descriptor } = call;
   return async ({ cardDeletes }) => {
     if (!(cardDeletes || isDeleteApproval({ approval: descriptor.metadata?.approval }))) return false;
-    try {
-      return await port({ principal, run }) === true;
-    } catch {
-      return false;
-    }
+    return orFallback({ work: async () => await port({ principal, run }) === true, fallback: false, step: 'read delete without asking' },
+      { observe: ({ error, step }) => createConsoleLogger({ prefix: '' }).warn({ message: step }, { error }) });
   };
 }
 
@@ -38,6 +37,11 @@ function approvalCopyOption({ assistantApproval }: { assistantApproval?: unknown
 }
 
 type Confirmation = { confirmGate: ReturnType<typeof createExecutionConfirmGate>; appendEvent: ReturnType<typeof createExecutionAppendEvent> };
+
+/** The delete setting that may answer this call, when one applies to it. */
+function deleteSettingFor({ controller, deletesWithoutAsking }: AdmittedCall, mustAsk: true | undefined): AdmittedCall['deletesWithoutAsking'] {
+  return controller.signal.aborted || mustAsk ? undefined : deletesWithoutAsking;
+}
 
 /** Ask the person, unless they approved this exact call together with the schedule that is running it. */
 async function confirmCall({ call, confirmGate, appendEvent }: Confirmation & { call: AdmittedCall },
@@ -51,7 +55,8 @@ async function confirmCall({ call, confirmGate, appendEvent }: Confirmation & { 
     return undefined;
   }
   // A confirmation the host added to this one call still asks.
-  if (!controller.signal.aborted && !mustAsk && call.deletesWithoutAsking && await call.deletesWithoutAsking({})) {
+  const askSetting = deleteSettingFor(call, mustAsk);
+  if (askSetting && await askSetting({})) {
     appendEvent(executionId, 'confirmed', 'deletes without asking');
     // A cancellation during the read still goes to the gate below, which records it.
     if (!controller.signal.aborted) return undefined;
