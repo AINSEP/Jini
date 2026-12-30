@@ -5,7 +5,7 @@ import type { AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
 import type {
   ErrorOrigin, FatalCrashReporter, ImportedCrash, ObservabilitySignalSink,
 } from '@jini-ai/core/contracts/observability-module';
-import type { ObservabilityPort } from '@jini-ai/core/contracts/observability';
+import type { ObservabilityPort, TraceSqliteSynchronous } from '@jini-ai/core/contracts/observability';
 import type { PluginProviderResource } from '@jini-ai/core/contracts/plugin-sdk';
 import { adaptTraceDriver, checkPendingWal, enableTraceWal } from './node-database.js';
 import type { OpenSqliteTraceDatabase } from './contract.js';
@@ -31,6 +31,8 @@ export interface OpenSqliteTraceSettings {
   repeatedQueryThreshold?: number;
   maxAgeMs?: number;
   maxBytes?: number;
+  /** SQLite commit durability. The bundled driver defaults to normal. */
+  synchronous?: TraceSqliteSynchronous;
 }
 
 export interface OpenSqliteTraceOptions {

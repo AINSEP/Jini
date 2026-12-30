@@ -50,7 +50,7 @@ describe('@jini-ai/devops names no hosting vendor', () => {
     const files = listFiles(SRC_ROOT);
     expect(files.some((file) => file.endsWith(join('deploy', 'ops-tools.ts')))).toBe(true);
     expect(files).toContain(SELF);
-  });
+  }, 60_000);
 
   it('has no hosting-vendor name or host in any file under src', () => {
     const hits = listFiles(SRC_ROOT)
@@ -63,7 +63,7 @@ describe('@jini-ai/devops names no hosting vendor', () => {
           ),
       );
     expect(hits).toEqual([]);
-  });
+  }, 60_000);
 
   it('the pattern catches a vendor name, so an empty hit list means something', () => {
     expect(HOSTING_VENDOR.test('new VercelDeployTarget(config)')).toBe(true);

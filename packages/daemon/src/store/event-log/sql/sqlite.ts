@@ -34,7 +34,7 @@ import type {
 import {
   resolveMaxEntriesPerRun, assertValidReplayCursor, existingAppendResult,
   replayResult, replayLimit, rowToEntry, SQLITE_EVENT_LOG_SCHEMA, type SqliteEventLogReplayOptions,
-  MEASURE_STORED_RUNS, DELETE_FINISHED_RUN_ENTRIES, RUN_END_EVENT, type RunRow, type EntryRow, type SqliteEventLogOptions, type SqliteEventLogWithReceipts,
+  MEASURE_STORED_RUNS, DELETE_FINISHED_RUN_ENTRIES, resolveTerminalEvents, type RunRow, type EntryRow, type SqliteEventLogOptions, type SqliteEventLogWithReceipts,
   type SqliteEventLogAppendOptions, type SqliteEventLogAppendResult,
 } from './sqlite-policy.js';
 export { DEFAULT_MAX_ENTRIES_PER_RUN, SQLITE_EVENT_LOG_SCHEMA } from './sqlite-policy.js';
@@ -134,7 +134,7 @@ function prepareEventLogStatements(db: SqliteDb) {
   const selectRunIdsToRestoreStmt = db.prepare<[string, number], { run_id: string }>(`
     SELECT r.run_id FROM jini_event_log_runs r
     LEFT JOIN jini_event_log_entries e ON e.run_id = r.run_id AND e.cursor = r.next_cursor - 1
-    WHERE e.cursor IS NULL OR e.event <> ? OR e.recorded_at >= ?
+    WHERE e.cursor IS NULL OR e.event NOT IN (SELECT value FROM json_each(?)) OR e.recorded_at >= ?
     ORDER BY r.run_id ASC
   `);
   const deleteRunEntriesStmt = db.prepare<[string]>(
@@ -214,9 +214,10 @@ function bindSqliteEventLog(db: SqliteDb, clock: Clock, options: SqliteEventLogO
     deleteRunStmt.run(runId);
   });
 
-  const deleteFinished = db.prepare<[string, string, number]>(DELETE_FINISHED_RUN_ENTRIES);
+  const terminalEvents = JSON.stringify(resolveTerminalEvents(options));
+  const deleteFinished = db.prepare<[string, string, string, number]>(DELETE_FINISHED_RUN_ENTRIES);
   const dropFinishedTxn = db.transaction((runId: string, endedBefore: number) => {
-    if (deleteFinished.run(runId, runId, endedBefore).changes === 0) return false;
+    if (deleteFinished.run(runId, runId, terminalEvents, endedBefore).changes === 0) return false;
     deleteRunStmt.run(runId);
     return true;
   });
@@ -250,10 +251,10 @@ function bindSqliteEventLog(db: SqliteDb, clock: Clock, options: SqliteEventLogO
       return selectRunIdsStmt.all().map((row) => row.run_id);
     },
     async listRunIdsToRestore({ endedBefore }: { endedBefore: number }): Promise<readonly string[]> {
-      return statements.selectRunIdsToRestoreStmt.all(RUN_END_EVENT, endedBefore).map((row) => row.run_id);
+      return statements.selectRunIdsToRestoreStmt.all(terminalEvents, endedBefore).map((row) => row.run_id);
     },
     async measureStoredRuns() {
-      return db.prepare<[], StoredRunSize>(MEASURE_STORED_RUNS).all();
+      return db.prepare<[string], StoredRunSize>(MEASURE_STORED_RUNS).all(terminalEvents);
     },
     async dropFinishedRun({ runId, endedBefore }) {
       return dropFinishedTxn(runId, endedBefore);

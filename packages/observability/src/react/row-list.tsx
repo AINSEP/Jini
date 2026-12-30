@@ -2,7 +2,7 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { ObservabilityPanelContext, ObservabilityRows } from '@jini-ai/core/contracts/observability-module';
 import type { ColumnContext } from './columns.js';
-import { firstSort, nextSort, tableView, type ColumnSpec, type ReadFailure, type Sort } from './model.js';
+import { firstSort, informative, nextSort, tableView, type ColumnSpec, type ReadFailure, type Sort } from './model.js';
 import type { ReadState } from './use-read.js';
 
 export type Context = ObservabilityPanelContext<ReactNode>;
@@ -48,13 +48,15 @@ export interface ListText {
   readonly caption: string;
   /** When nothing happened in the time range. */
   readonly empty: string;
+  readonly recording?: { readonly on: string; readonly off: string };
 }
 
 /** One quiet line under a table: whether it was recorded, and whether all of it is here. */
-function statusOf({ recording, truncated }: { recording?: boolean | undefined; truncated: boolean }, translate: (key: string) => string): string {
+function statusOf({ recording, truncated, pageTimingHistoryOnly }: Omit<ObservabilityRows<unknown>, 'rows'>, translate: (key: string) => string, labels?: ListText['recording']): string {
   const notes = [
-    ...(recording === undefined ? [] : [translate(recording ? 'Recording is on.' : 'Recording is off.')]),
+    ...(recording === undefined ? [] : [translate(recording ? labels?.on ?? 'Recording is on.' : labels?.off ?? 'Recording is off.')]),
     ...(truncated ? [translate('There are more rows than are shown here.')] : []),
+    ...(pageTimingHistoryOnly ? [translate('Some page timing history has no recorded views and is excluded from the view count.')] : []),
   ];
   return notes.join(' ');
 }
@@ -70,7 +72,41 @@ function withCoverage<Row>(rows: readonly Row[], specs: readonly ColumnSpec<Row>
     value: row => isSampled(row) ? translate('Based on the newest sample') : '' }];
 }
 
-export function RowList<Row>({ state, specs, rowKey, text, context, onOpenRow }: {
+/** An empty screen is one line: the empty text, which also says when recording is off. A table with
+ * its own recording wording keeps the note, the only place that says it. */
+function footnote(value: ObservabilityRows<unknown>, translate: (key: string) => string, labels: ListText['recording']): string {
+  return value.rows.length === 0 && !value.truncated && labels === undefined ? '' : statusOf(value, translate, labels);
+}
+
+/** The table's view of the rows. `sort` counts over every column, so that it holds while one is left
+ * out; `shownSort` counts over those shown, as the table takes it. */
+function viewOf<Row>({ value, specs, sort, rowKey, translate, repeated }: {
+  value: ObservabilityRows<Row>; specs: readonly ColumnSpec<Row>[]; sort: Sort | undefined;
+  rowKey: ((row: Row) => string) | undefined; translate: (key: string) => string; repeated: boolean | undefined;
+}) {
+  const all = withCoverage(value.rows, specs, translate);
+  const shown = informative(value.rows, all, { repeated });
+  const at = sort === undefined ? -1 : shown.indexOf(all[sort.column]!);
+  const shownSort = at < 0 ? undefined : { column: at, descending: sort!.descending };
+  const view = tableView({ rows: value.rows, specs: shown, translate, truncated: value.truncated }, { sort: shownSort, rowKey });
+  /** The column pressed in the table, counted over every column again. */
+  const pressed = (column: number) => ({ column: all.indexOf(shown[column]!), all });
+  return { view, shownSort, pressed };
+}
+
+/** The table's open handler, only when the host opens rows and each row has a key to find it by. */
+function openRowProps<Row>(
+  { rows, rowKeys }: { rows: readonly Row[]; rowKeys: readonly string[] | undefined },
+  { rowKey, onOpenRow }: { rowKey: ((row: Row) => string) | undefined; onOpenRow: ((row: Row) => void) | undefined },
+) {
+  if (onOpenRow === undefined || rowKey === undefined) return {};
+  return { onOpenRow: (index: number) => {
+    const row = rows.find(candidate => rowKey(candidate) === rowKeys![index]);
+    if (row !== undefined) onOpenRow(row);
+  } };
+}
+
+export function RowList<Row>({ state, specs, rowKey, text, context, onOpenRow, dropRepeated }: {
   state: ReadState<ObservabilityRows<Row>>;
   specs: readonly ColumnSpec<Row>[];
   rowKey?: (row: Row) => string;
@@ -78,14 +114,16 @@ export function RowList<Row>({ state, specs, rowKey, text, context, onOpenRow }:
   context: Context;
   /** Gives every row's name a button. */
   onOpenRow?: (row: Row) => void;
+  /** For a summary list: also leave out a description that every row repeats. */
+  dropRepeated?: boolean | undefined;
 }) {
   const { translate, Table } = context.slots;
   const [sort, setSort] = useState<Sort | undefined>(() => firstSort(specs));
   const { value, error, loading, retry } = state;
   if (error !== undefined) return <Failure failure={error} retry={retry} translate={translate} />;
   if (value === undefined) return <p role="status" className="jini-obs-empty">{translate('Loading')}</p>;
-  const view = tableView({ rows: value.rows, specs: withCoverage(value.rows, specs, translate), translate, truncated: value.truncated }, { sort, rowKey });
-  const status = statusOf(value, translate);
+  const { view, shownSort, pressed } = viewOf({ value, specs, sort, rowKey, translate, repeated: dropRepeated });
+  const status = footnote(value, translate, text.recording);
   return (
     <div aria-busy={loading}>
       <Table
@@ -93,22 +131,23 @@ export function RowList<Row>({ state, specs, rowKey, text, context, onOpenRow }:
         data={view.data}
         columns={view.columns}
         {...(view.rowKeys === undefined ? {} : { rowKeys: view.rowKeys })}
-        {...(onOpenRow === undefined || rowKey === undefined ? {} : { onOpenRow: (index: number) => {
-          const row = value.rows.find(candidate => rowKey(candidate) === view.rowKeys![index]);
-          if (row !== undefined) onOpenRow(row);
-        } })}
+        {...openRowProps({ rows: value.rows, rowKeys: view.rowKeys }, { rowKey, onOpenRow })}
         mark={view.mark}
-        emptyText={translate(value.recording === false ? 'Nothing was recorded, because recording is off.' : text.empty)}
+        emptyText={translate(value.recording === false && text.recording === undefined ? 'Nothing was recorded, because recording is off.' : text.empty)}
         {...(context.locale === undefined ? {} : { locale: context.locale })}
-        {...(sort === undefined ? {} : { sort })}
-        onSort={column => setSort(current => nextSort(current, column, specs))}
+        {...(shownSort === undefined ? {} : { sort: shownSort })}
+        onSort={column => {
+          const full = pressed(column);
+          setSort(current => nextSort(current, full.column, full.all));
+        }}
       />
       {status === '' ? null : <p className="jini-obs-status">{status}</p>}
     </div>
   );
 }
 
-export const columnContext = ({ slots, locale }: Context): ColumnContext => ({ translate: slots.translate, locale });
+export const columnContext = ({ slots, locale }: Context, errorTitle?: ColumnContext['errorTitle']): ColumnContext =>
+  ({ translate: slots.translate, locale, errorTitle });
 const ROWS = 200;
 
 export function timeQuery({ since, until, appVersion }: Context['scope']) {

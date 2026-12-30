@@ -142,7 +142,8 @@ async function* readSseFrames({ body }: { body: ReadableStream<Uint8Array> }): A
       yield frame.data;
     }
   } finally {
-    if (!ended) await reader.cancel().catch(() => undefined);
+    // Cancellation starts synchronously. Transport cleanup may outlive the terminal event.
+    if (!ended) void reader.cancel().catch(() => undefined);
     reader.releaseLock();
   }
 }

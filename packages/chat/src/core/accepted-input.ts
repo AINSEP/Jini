@@ -30,27 +30,43 @@ export interface AcceptedChatInput extends ChatInputProvenance {
  * The earlier in-run receipt owns the bubble when an unconsumed fallback also became a user row.
  * @param messages The already loaded transcript; never fetched or mutated here.
  * @returns Display rows with queued fallback copies removed by accepted id and aliases, never text.
+ * With `throughId`, the scan stops after the message that yields that row; later messages are not read.
  * @complexity O(m + e + i + a) time/space for messages, receipt events, inputs and aliases; no I/O.
  * @example projectAcceptedInputMessages({ messages });
  */
-export function projectAcceptedInputMessages({ messages }: { messages: readonly ChatMessage[] }, _options = {}): ChatMessage[] {
+export function projectAcceptedInputMessages(
+  { messages }: { messages: readonly ChatMessage[] }, { throughId }: { throughId?: string | undefined } = {},
+): ChatMessage[] {
   const seen = new Set<string>();
-  return messages.flatMap(message => {
-    if (message.role !== 'user') {
-      for (const input of inputsFromMessage({ message })) claimAcceptedInput({ input, seen });
-      return [message];
-    }
-    return expandUserInputMessage({ message, seen });
-  });
+  const rows: ChatMessage[] = [];
+  for (let index = 0; index < messages.length; index += 1) {
+    // A transcript can be sparse (rows a host has not filled in); a hole is not a message.
+    if (!(index in messages)) continue;
+    const added = projectMessage({ message: messages[index]!, seen });
+    rows.push(...added);
+    if (throughId !== undefined && added.some(row => row.id === throughId)) break;
+  }
+  return rows;
+}
+
+/** One message's display rows; claims its accepted identities so later copies are recognised.
+ * @complexity O(e + i + a) time/space for the message's events, inputs and aliases.
+ */
+function projectMessage({ message, seen }: { message: ChatMessage; seen: Set<string> }, _options = {}): ChatMessage[] {
+  if (message.role === 'user') return expandUserInputMessage({ message, seen });
+  for (const input of inputsFromMessage({ message })) claimAcceptedInput({ input, seen });
+  return [message];
 }
 
 /** Keep the original row fields and per-input files when splitting a batched fallback.
  * @complexity O(e + i) time/space for the row's events and accepted inputs; no effects.
  */
 function expandUserInputMessage({ message, seen }: { message: ChatMessage; seen: Set<string> }, _options = {}): ChatMessage[] {
+  // A row without events can only stand for itself, so its words are not read to identify it.
+  if (!message.events?.length) return claimAcceptedInput({ input: { id: message.id }, seen }) ? [message] : [];
   const inputs = inputsFromMessage({ message: { ...message, inputPending: false } });
   // Ordinary user rows have no receipt metadata to split.
-  if (!(message.events ?? []).some(event => acceptedInputEvent({ event }))) {
+  if (!message.events.some(event => acceptedInputEvent({ event }))) {
     return claimAcceptedInput({ input: inputs[0]!, seen }) ? [message] : [];
   }
   return inputs.flatMap((input, index) => {
@@ -79,7 +95,7 @@ function userInputRow({ message, input, legacyFiles }: {
  * @returns Whether this is the first occurrence; mutates only the projection's local identity set.
  * @complexity O(a) time/space for one input's aliases.
  */
-function claimAcceptedInput({ input, seen }: { input: AcceptedChatInput; seen: Set<string> }, _options = {}): boolean {
+function claimAcceptedInput({ input, seen }: { input: Pick<AcceptedChatInput, 'id' | 'aliases'>; seen: Set<string> }, _options = {}): boolean {
   const ids = [input.id, ...(input.aliases ?? [])];
   const duplicate = ids.some(id => seen.has(id));
   for (const id of ids) seen.add(id);

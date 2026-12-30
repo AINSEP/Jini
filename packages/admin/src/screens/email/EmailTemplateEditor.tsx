@@ -10,7 +10,8 @@ import { t } from "./email-i18n.js";
 import { Chip, Loaded } from "./EmailParts.js";
 import type { EmailTemplateEditorController } from "./hooks/use-email-template-editor.hooks.js";
 import type { useEmailTemplateView, EmailTemplateTab, EmailTemplateViewState } from "./hooks/use-email-template-view.hooks.js";
-import "./email.css";
+// Keep this runtime stylesheet import out of emitted declarations.
+import {} from "./email.css";
 
 /**
  * @file One email template's editor page (`/admin/email/templates/:id`), laid out like the Pages

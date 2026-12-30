@@ -32,9 +32,11 @@ export function Drill<Row>({ list, detail, find, scope, useWantedRowHook = useWa
 }
 
 /** One opened row: the way back takes focus, so a keyboard user lands where the list was. */
-export function DetailView({ back, title, note = null, close, translate, children }: {
+export function DetailView({ back, title, raw, note = null, close, translate, children }: {
   back: string;
   title: string;
+  /** The recorded text behind a reworded title. */
+  raw?: string | undefined;
   note?: string | null;
   close: () => void;
   translate: (key: string) => string;
@@ -45,7 +47,7 @@ export function DetailView({ back, title, note = null, close, translate, childre
   return (
     <section className="jini-obs-occurrences">
       <button ref={button} type="button" className="jini-obs-button" onClick={close}>{translate(back)}</button>
-      <h3 className="jini-obs-heading">{title}</h3>
+      <h3 className="jini-obs-heading" title={raw}>{title}</h3>
       {note === null ? null : <p className="jini-obs-note">{note}</p>}
       {children}
     </section>

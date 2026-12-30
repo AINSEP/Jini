@@ -85,6 +85,21 @@ function handshakeToSessionNew(child: FakeAcpChild, sessionResult: Record<string
   emitResult(child, 2, sessionResult);
 }
 
+it.each([true, false])('sends a prompt only when the required native delete hook is ready (%s)', ready => {
+  const child = new FakeAcpChild();
+  const options = baseOptions(child, { nativeDeleteReady: () => ready });
+  const session = attachAcpSession(options);
+  handshakeToSessionNew(child);
+  const methods = writesOf(child).map(({ method }) => method);
+  expect(methods).toEqual(ready ? ['initialize', 'session/new', 'session/prompt'] : ['initialize', 'session/new']);
+  expect(session.hasFatalError()).toBe(!ready);
+  expect(child.killed).toBe(!ready);
+  if (!ready) expect(options.send).toHaveBeenCalledWith({
+    event: 'error', payload: expect.objectContaining({ error: expect.objectContaining({ code: 'DELETE_APPROVAL_UNAVAILABLE' }) }),
+  });
+  session.detach?.();
+});
+
 it('uses one ACP handshake and session across prompts, including a cancelled turn', () => {
   const child = new FakeAcpChild();
   const onTurnEnd = vi.fn();
@@ -2004,6 +2019,22 @@ describe("the agent's own tool calls", () => {
     const events = send.mock.calls.map(call => call[0].payload).filter(payload => String(payload.type).startsWith('tool_'));
     expect(events).toMatchObject([{ type: 'tool_use', id: 'sh-1', name: 'Bash' }, { type: 'tool_result', toolUseId: 'sh-1', isError: false }]);
     expect(JSON.stringify(events)).not.toContain(token);
+  });
+
+  it('masks cards in mirrored output while retaining contact details and record identifiers', () => {
+    const child = new FakeAcpChild();
+    const send = vi.fn();
+    const session = attachAcpSession(baseOptions(child, { send }));
+    handshakeToSessionNew(child);
+    const rawOutput = { recordId: 4111111111111111, cardNumber: 4111111111111111,
+      note: '41111111-1111-1111-1234-123456789012, 4111 1111 1111 1111, owner@example.test, +1 212 555 0123' };
+    emitUpdate(child, { sessionUpdate: 'tool_call', toolCallId: 'read-1', kind: 'read', status: 'completed', rawOutput });
+    expect(send).toHaveBeenCalledWith({ event: 'agent', payload: {
+      type: 'tool_result', toolUseId: 'read-1', isError: false,
+      content: JSON.stringify({ ...rawOutput, cardNumber: '[REDACTED:credit_card]',
+        note: '41111111-1111-1111-1234-123456789012, [REDACTED:credit_card], owner@example.test, +1 212 555 0123' }),
+    } });
+    session.detach?.();
   });
 
   it('stay with one mirror when a later frame reads as an artifact write', () => {

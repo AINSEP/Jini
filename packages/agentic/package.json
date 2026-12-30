@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/agentic",
-  "version": "0.7.62",
+  "version": "0.7.64",
   "description": "Framework-free agent-control layer: page-capability vocabulary and manifests, the data-agent-* markup convention, AG-UI projection, generative-UI streams, and A2UI.",
   "license": "Apache-2.0",
   "repository": {
@@ -146,7 +146,7 @@
     "registry": "https://registry.npmjs.org"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json && tsc -p tsconfig.dom.json && tsc -p tsconfig.react.json",
+    "build": "tsrs -p tsconfig.json && tsrs -p tsconfig.dom.json && tsrs -p tsconfig.react.json",
     "typecheck": "node ../../scripts/run-checks.mjs \"tsrs -p tsconfig.json --noEmit ::: tsrs -p tsconfig.dom.json --noEmit ::: tsrs -p tsconfig.react.json --noEmit\"",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage"

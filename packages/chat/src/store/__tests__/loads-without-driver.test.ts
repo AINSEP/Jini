@@ -12,7 +12,6 @@ import { fileURLToPath } from 'node:url';
 import { beforeAll, afterAll, expect, it } from 'vitest';
 const packageRoot=fileURLToPath(new URL('../../../',import.meta.url));
 const dbRoot=join(packageRoot,'../db');
-const localRequire=createRequire(join(packageRoot,'package.json'));
 function copyPackage(name:string,source:string,dir:string){
  const dest=join(dir,'node_modules',name);mkdirSync(dirname(dest),{recursive:true});const root=realpathSync(source);cpSync(root,dest,{recursive:true,filter:path=>!relative(root,path).split(sep).includes('node_modules')});
 }
@@ -91,7 +90,8 @@ it('neutral store and core work with no database, SQL or React packages installe
 });
 it('neutral declarations typecheck without installing any optional peer',()=>{
  const dir=dirs.store!;writeFileSync(join(dir,'consumer.ts'),`import { ChatStoreError, type ChatHistoryStore, type ChatStore } from '@jini-ai/chat/store'; const error: Error = new ChatStoreError({ code: 'invalid-input' }); declare const s: ChatStore; const old: ChatHistoryStore=s; void [error,old];`);
- const result=spawnSync(process.execPath,[localRequire.resolve('typescript/bin/tsc'),'--noEmit','--strict','--module','NodeNext','--moduleResolution','NodeNext','--target','ES2022','consumer.ts'],{cwd:dir,encoding:'utf8'});
+ const compiler=join(packageRoot,'../../node_modules/tsrs/bin/tsrs');
+ const result=spawnSync(process.execPath,[compiler,'--noEmit','--strict','--module','NodeNext','--moduleResolution','NodeNext','--target','ES2022','consumer.ts'],{cwd:dir,encoding:'utf8'});
  expect(result.stdout+result.stderr).toBe('');expect(result.status).toBe(0);
 });
 it.each(['sqlite','pglite','postgres'])('%s entry loads with core, observability, db and Kysely, validates invocation, and leaves neutral store usable',name=>{

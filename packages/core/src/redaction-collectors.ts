@@ -1,34 +1,12 @@
+import { collectStrictCardSpans, isLuhnValid } from './redaction-cards.js';
 import { SECRET_SHAPE_PATTERNS } from './secret-shapes.js';
-import { PATTERNS, CATEGORY, CARD_CANDIDATE, API_KEY_HEADER, API_KEY_QUERY, SHORT_BEARER_RE, NON_BEARER_AUTH_RE, CUSTOM_AUTH_HEADER_RE, COOKIE_HEADER_RE, LONGER_COOKIE_HEADER_RE, PROVIDER_API_KEY_QUERY, URL_CREDENTIALS_RE, HTTP_URL_PATH_RE, URL_PATH_CREDENTIAL_RE, SIGNED_QUERY_RE, URL_SECRET_PARAM_RE, LABELED_URL_PARAM_NAME_RE, OPAQUE_TOKEN_RE, NON_SECRET_TOKEN_RE, EPOCH_TIME_RE, NO_AREA_CODE_RE, ENCODED_URL_CREDENTIALS_RE, CLOSED_STRING_RE, BARE_DELIMITER_RE, COMPLETE_HOST_RE, COMPLETE_AUTHORITY_RE, USER_AND_PORT_RE, PORT_RE, HOST_PREFIX_RE, HOST_WITH_PORT_RE, isMaskedValue, type SecretRedactionPattern, type SecretRedactionOptions } from './redaction-patterns.js';
+import { PATTERNS, CATEGORY, CARD_CANDIDATE, RECORD_ID_FIELD, UUID_TOKEN, API_KEY_HEADER, API_KEY_QUERY, SHORT_BEARER_RE, NON_BEARER_AUTH_RE, CUSTOM_AUTH_HEADER_RE, COOKIE_HEADER_RE, LONGER_COOKIE_HEADER_RE, PROVIDER_API_KEY_QUERY, URL_CREDENTIALS_RE, HTTP_URL_PATH_RE, URL_PATH_CREDENTIAL_RE, SIGNED_QUERY_RE, URL_SECRET_PARAM_RE, LABELED_URL_PARAM_NAME_RE, OPAQUE_TOKEN_RE, NON_SECRET_TOKEN_RE, EPOCH_TIME_RE, NO_AREA_CODE_RE, ENCODED_URL_CREDENTIALS_RE, CLOSED_STRING_RE, BARE_DELIMITER_RE, COMPLETE_HOST_RE, COMPLETE_AUTHORITY_RE, USER_AND_PORT_RE, PORT_RE, HOST_PREFIX_RE, HOST_WITH_PORT_RE, isMaskedValue, type SecretRedactionPattern, type SecretRedactionOptions } from './redaction-patterns.js';
 import { secretNamePosition } from './redaction-label-names.js';
 import { collectMatches, trailingValue, type Span, type AddSpan, type SpanPass } from './redaction-spans.js';
 import { collectLabeledSecrets, collectEmptyQuotedAssignments } from './redaction-labels.js';
 import { collectExactSecrets } from './redaction-exact-secrets.js';
 import { collectCookiePairs } from './redaction-containers.js';
 import { JSON_ESCAPED_RE, unescapeJsonText } from './redaction-escaped.js';
-
-// The length guard and the per-digit `d < 0 || d > 9` guard from the origin
-// were both dropped here (a documented deviation from the otherwise-verbatim
-// port — see archived provenance ledger): `isLuhnValid` is private with exactly one call
-// site (the `CARD_CANDIDATE.replace` callbacks below), and `CARD_CANDIDATE`'s
-// own regex (`\b(?:\d[ -]?){12,18}\d\b`) already guarantees any string
-// reaching here is 13-19 characters, and the preceding `match.replace(/\D/g,
-// '')` strip guarantees every character is an ASCII digit — so both guards
-// were provably unreachable, not speculative.
-function isLuhnValid(digits: string): boolean {
-  let sum = 0;
-  let alt = false;
-  for (let i = digits.length - 1; i >= 0; i -= 1) {
-    let d = digits.charCodeAt(i) - 48;
-    if (alt) {
-      d *= 2;
-      if (d > 9) d -= 9;
-    }
-    sum += d;
-    alt = !alt;
-  }
-  return sum % 10 === 0;
-}
 
 type CollectOptions = SecretRedactionOptions & {
   wholeTokensOnly?: boolean;
@@ -41,7 +19,11 @@ const MAX_ESCAPE_DEPTH = 3;
 
 /** Every rule's spans over the original text, in rule-precedence order (see {@link mergeSpans}). */
 export function collectSpans({ text }: { text: string }, options: CollectOptions): Span[] {
-  return collectEveryView({ text, depth: MAX_ESCAPE_DEPTH, escaped: options.escaped }, options);
+  const spans = collectEveryView({ text, depth: MAX_ESCAPE_DEPTH, escaped: options.escaped }, options);
+  if (options.redactCards === true && options.policy !== 'exact-only' && !options.containersOnly) {
+    for (const span of collectStrictCardSpans(text)) spans.push(span);
+  }
+  return spans;
 }
 
 /** The text as written, then, for JSON-escaped text, the same rules over its unescaped reading. */
@@ -84,7 +66,7 @@ function collectViewSpans({ text }: { text: string }, options: CollectOptions): 
   collectKeyedCredentials({ text, add, hints });
   collectLabeledSecrets({ text, add, hints, earlier: spans });
   if (options.policy === 'aggressive') collectOpaqueTokens({ text, add }, new Set(options.diagnosticToolIds));
-  if (options.redactPii !== false) collectPii({ text, add }, spans);
+  collectPiiForPolicy({ text, add }, spans, options);
   return spans;
 }
 
@@ -349,10 +331,19 @@ function collectOpaqueTokens({ text, add }: SpanPass, trustedIds: ReadonlySet<st
   }
 }
 
+function collectPiiForPolicy(pass: SpanPass, earlier: readonly Span[], { redactPii, redactCards }: SecretRedactionOptions): void {
+  if (redactPii === false) return;
+  if (redactPii === 'cards-only') {
+    collectCardNumberMatches({ pass, keepRecordIds: true });
+    return;
+  }
+  collectPii(pass, earlier, redactCards === undefined);
+}
+
 /** Email/IPv4/phone rules, then Luhn-checked card candidates. The email rule retains alphabetic TLDs so versioned paths stay readable. An "email" whose `@` ends URL userinfo
  * (`scheme://user:pw@host`) is skipped: its local part is already the credential span, and
  * merging it would mask the host, which stays readable for debugging. */
-function collectPii(pass: SpanPass, earlier: readonly Span[]): void {
+function collectPii(pass: SpanPass, earlier: readonly Span[], legacyCards: boolean): void {
   const userinfoEnds = new Set(earlier.filter(({ category }) => category === CATEGORY.urlCredentials).map(({ end }) => end));
   for (const { name, regex } of PII_PATTERNS) {
     collectMatches({
@@ -361,7 +352,7 @@ function collectPii(pass: SpanPass, earlier: readonly Span[]): void {
         : { start: index - (match.groups?.local?.length ?? 0), end: index + match[0].length, category: name },
     });
   }
-  collectCardNumberMatches({ pass });
+  if (legacyCards) collectCardNumberMatches({ pass });
 }
 
 /** A timestamp rather than a phone or card number. A leading `+` marks the digits as a phone. */
@@ -383,13 +374,29 @@ function isBinarySize({ digits }: { digits: string }): boolean {
   return value % 1_048_576 === 0 || (value + 1) % 1_048_576 === 0;
 }
 
-function collectCardNumberMatches({ pass }: { pass: SpanPass }): void {
+function collectCardNumberMatches({ pass, keepRecordIds }: { pass: SpanPass; keepRecordIds?: boolean }): void {
+  // Block UUID digits from joining a card candidate while preserving offsets and word boundaries.
+  const text = pass.text.replace(UUID_TOKEN, uuid => 'x'.repeat(uuid.length));
+  // The candidate already guarantees the length and ASCII digit input needed by Luhn.
   collectMatches({
-    pass, regex: CARD_CANDIDATE,
+    pass: { ...pass, text }, regex: CARD_CANDIDATE,
     spanOf: (match, index) =>
-      !isEpochTime({ match, index }) && isLuhnValid(match[0].replace(/\D/g, ''))
+      !isEpochTime({ match, index }) && !(keepRecordIds && isJsonRecordId({ match, index }))
+      && isLuhnValid(match[0].replace(/\D/g, ''))
         ? { start: index, end: index + match[0].length, category: CATEGORY.creditCard } : undefined,
   });
+}
+
+// Some runtimes serialize records before emitting a receipt. Protect explicitly named numeric
+// identifiers there too, even if the digits happen to pass Luhn.
+function isJsonRecordId({ match, index }: { match: RegExpMatchArray; index: number }): boolean {
+  if (!/^\d+$/.test(match[0])) return false;
+  const text = match.input ?? '';
+  const before = text.slice(Math.max(0, index - 128), index);
+  const after = text.slice(index + match[0].length, index + match[0].length + 128);
+  const field = /"([\w.-]+)"\s*:\s*("?)$/.exec(before);
+  if (!field || !RECORD_ID_FIELD.test(field[1]!)) return false;
+  return (field[2] === '"' ? /^"\s*[,}]/ : /^\s*[,}]/).test(after);
 }
 
 /** Card-number spans alone, for a caller that must leave everything else readable. */
@@ -400,8 +407,8 @@ export function collectCardSpans({ text }: { text: string }): Span[] {
 }
 
 /** Find PII in a numeric leaf without applying credential or caller-supplied rules. */
-export function firstPiiCategory(text: string): string | undefined {
+export function firstPiiCategory(text: string, legacyCards: boolean): string | undefined {
   let category: string | undefined;
-  collectPii({ text, add: (_start, _end, name) => { category ??= name; } }, []);
+  collectPii({ text, add: (_start, _end, name) => { category ??= name; } }, [], legacyCards);
   return category;
 }

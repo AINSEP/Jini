@@ -167,8 +167,8 @@ function hostEntry({ text, event, index, active, movable, place, view }) {
   </div>`;
 }
 
-function dayChips({ text, entries, hosted, current, pressed, canMove, wall, hidden, view }) {
-  return [
+function dayChips({ text, entries, hosted, current, pressed, canMove, wall, hidden, view }, /** @type {Set<string> | undefined} */ hiddenKinds) {
+  const chips = [
     ...entries.map((event, index) => ({
       event, source: 'workspace', html: (place) => entry({ text, event, index, active: current === event, place, view }),
     })),
@@ -178,6 +178,7 @@ function dayChips({ text, entries, hosted, current, pressed, canMove, wall, hidd
       return { event, source: item.source, html: (place) => hostEntry({ text, event, index, place, view, ...flags }) };
     }),
   ].filter(({ source }) => !hidden.has(source));
+  return hiddenKinds ? chips.filter(({ event }) => !hiddenKinds.has(event.kindId)) : chips;
 }
 
 // The calendar's own events are the "workspace" source; a host entry with that id renames or colours it.
@@ -304,6 +305,21 @@ function dayContent({ text, view, day, chips }) {
 }
 
 /**
+ * Derive workspace kind IDs from the original occurrences before using the displayed times.
+ * @param {Pick<import('../lib/types.js').CalendarDisplayOptions, 'hiddenKinds' | 'classifyWorkspaceEvent'> & {
+ *   events: import('../lib/types.js').CalendarOccurrence[], wall: ReturnType<typeof wallClock>
+ * }} config
+ */
+function workspaceEntries({ events, wall, hiddenKinds, classifyWorkspaceEvent }) {
+  const entries = events.map((event) => displayEvent(event, wall));
+  const hiddenKindIds = hiddenKinds?.length ? new Set(hiddenKinds) : undefined;
+  if (hiddenKindIds && classifyWorkspaceEvent) {
+    entries.forEach((entry, index) => { entry.kindId = classifyWorkspaceEvent(events[index]); });
+  }
+  return { entries, hiddenKindIds };
+}
+
+/**
  * @param {import('../lib/types.js').CalendarDisplayOptions & {
  *   today: string, selected?: string, view?: import('../lib/types.js').CalendarView,
  *   events?: import('../lib/types.js').CalendarOccurrence[], date?: string, pending?: boolean,
@@ -320,12 +336,12 @@ function dayContent({ text, view, day, chips }) {
 export function renderCalendarFragment({
   today, selected, view = 'month', events = [], timeZone, date = today, locale = calendarLocale(),
   weekStart, pending, truncated, mode, scope, master, originalStart, draftDate, draft, viewLabels, translateView, hostEvents = [], messages,
-  hostSelected, canOpenHost, canMoveHost, sources, hiddenSources,
+  hostSelected, canOpenHost, canMoveHost, sources, hiddenSources, hiddenKinds, classifyWorkspaceEvent,
   days = visibleRange({ date, view, timeZone, locale, weekStart }).days,
 }) {
   const text = calendarText(locale, messages);
   const wall = wallClock({ timeZone });
-  const entries = events.map((event) => displayEvent(event, wall));
+  const { entries, hiddenKindIds } = workspaceEntries({ events, wall, hiddenKinds, classifyWorkspaceEvent });
   const selectedIndex = events.findIndex((event) =>
     event.id === selected && (!originalStart || originalStart === event.originalStart));
   const current = entries[selectedIndex];
@@ -335,7 +351,8 @@ export function renderCalendarFragment({
   const monthDay = new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric', timeZone: 'UTC' });
   const dayNumber = new Intl.NumberFormat(locale, { useGrouping: false });
   const hidden = new Set(hiddenSources);
-  const all = dayChips({ text, entries, hosted: hostEvents, current, pressed: hostSelected, canMove: canMoveHost, wall, hidden, view });
+  const all = dayChips({ text, entries, hosted: hostEvents, current, pressed: hostSelected, canMove: canMoveHost, wall, hidden, view },
+    hiddenKindIds);
   const listDay = new Intl.DateTimeFormat(locale, {
     weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC',
   });

@@ -27,14 +27,15 @@ type ExternalMcpAccessRecord = ExternalMcpAdmissionSource & Omit<ExternalMcpAcce
 const MAX_GRANT_LIST_BYTES = 64 * 1024;
 /** Decode stored list columns; strict grant readers refuse malformed state. O(n) JSON bytes. */
 /** @agent-note Pure decode of a saved JSON list column. Strict mode throws `ToolInputError` (model-facing, neutral wording); non-strict fails closed to `[]`. */
-export function parseExternalMcpJsonArray({ raw }: { raw: string | null }, { strict = false }: { strict?: boolean | undefined } = {}): string[] {
+export function parseExternalMcpJsonArray({ raw }: { raw: unknown }, options: { strict?: boolean | undefined } = {}): string[] {
   if (raw === null) return [];
   try {
-    const parsed: unknown = JSON.parse(raw);
-    if (strict && (!Array.isArray(parsed) || !parsed.every(v => typeof v === "string"))) throw new Error("malformed");
+    const parsed: unknown = typeof raw === "string" ? JSON.parse(raw) : raw;
+    // Inline on purpose: built-in calls only keeps this a pure parse, so the refusal needs no cause.
+    if (options.strict && (!Array.isArray(parsed) || !parsed.every(v => typeof v === "string"))) throw new Error("malformed");
     return Array.isArray(parsed) ? parsed.filter((v): v is string => typeof v === "string") : [];
   } catch {
-    if (strict) throw new ToolInputError({ message: "The plugin connection has an unreadable tool list. Save its tool list again before enabling it." });
+    if (options.strict) throw new ToolInputError({ message: "The plugin connection has an unreadable tool list. Save its tool list again before enabling it." });
     return [];
   }
 }
@@ -104,9 +105,14 @@ export function externalMcpAccessSnapshot({ record }: { record: ExternalMcpAcces
     provisionedByPluginId: record.provisionedByPluginId };
 }
 
-// The old store always serialized empty arrays as "[]". A distinct valid JSON encoding lets
-// deliberate clears survive the legacy default without a new column on each host's schema.
-const EXPLICIT_EMPTY_ALLOWLIST = "[ ]";
+// The old store always serialized empty arrays as "[]". A distinct value lets deliberate clears
+// survive the legacy default without a new column on each host's schema. The difference has to be in
+// the parsed value, not its spelling: a jsonb column returns "[ ]" as "[]". The empty string is no
+// tool's name, so a reader that does not know the marker still grants nothing.
+const NO_TOOL_MARKER = "";
+const EXPLICIT_EMPTY_ALLOWLIST = JSON.stringify([NO_TOOL_MARKER]);
+/** The spelling-only marker rows were saved with before. It still reads as no tools. */
+const SPELLED_EMPTY_ALLOWLIST = "[ ]";
 
 export function serializeExternalMcpGrants({ allowedToolNames, writeAllowedToolNames }: {
   allowedToolNames: readonly string[]; writeAllowedToolNames: readonly string[];
@@ -117,9 +123,21 @@ export function serializeExternalMcpGrants({ allowedToolNames, writeAllowedToolN
   };
 }
 
-function isLegacyEmptyList(raw: string | null): boolean {
+/** The columns a save that names no grants writes back, with an old "[ ]" rewritten so that it
+ * still means no tools after a JSON round trip. @complexity O(1). */
+export function carryExternalMcpGrantColumns({ allowedToolNames, writeAllowedToolNames }: {
+  allowedToolNames: string | null; writeAllowedToolNames: string | null;
+}): { allowedToolNames: string | null; writeAllowedToolNames: string | null } {
+  return {
+    allowedToolNames: allowedToolNames === SPELLED_EMPTY_ALLOWLIST ? EXPLICIT_EMPTY_ALLOWLIST : allowedToolNames,
+    writeAllowedToolNames,
+  };
+}
+
+function isLegacyEmptyList(raw: unknown): boolean {
   // Match only the old writer's values, so malformed rows never gain access.
-  return raw === null || raw === "[]";
+  // JSONB drivers may return the decoded form of the same list.
+  return raw === null || raw === "[]" || (Array.isArray(raw) && raw.length === 0);
 }
 
 /** Parses a row's two grant lists the same way {@link resolveExternalMcpConfig} does — shared so
@@ -130,17 +148,16 @@ function isLegacyEmptyList(raw: string | null): boolean {
  *  @complexity O(n) in the size of the two JSON blobs. */
 /** @agent-note Pure. Admission and the per-call gate must both use this function so a malformed list means the same thing to both. */
 export function readExternalMcpToolGrants(
-  record: Pick<ExternalMcpAccessSnapshot, "allowedToolNames" | "writeAllowedToolNames">,
+  record: { allowedToolNames: unknown; writeAllowedToolNames: unknown },
   options: { strict?: boolean } = {},
 ): { allowedToolNames: string[]; writeAllowedToolNames: string[] } {
   // Legacy rows with no grants used the same representation for default and deliberate empties.
   if (isLegacyEmptyList(record.allowedToolNames) && isLegacyEmptyList(record.writeAllowedToolNames)) {
     return { allowedToolNames: ["*"], writeAllowedToolNames: ["*"] };
   }
-  return {
-    allowedToolNames: parseExternalMcpJsonArray({ raw: record.allowedToolNames }, { strict: options.strict }),
-    writeAllowedToolNames: parseExternalMcpJsonArray({ raw: record.writeAllowedToolNames }, { strict: options.strict }),
-  };
+  const names = (raw: unknown) => parseExternalMcpJsonArray({ raw }, { strict: options.strict })
+    .filter(name => name !== NO_TOOL_MARKER);
+  return { allowedToolNames: names(record.allowedToolNames), writeAllowedToolNames: names(record.writeAllowedToolNames) };
 }
 
 function assertGrantListSize(bytes: number, field: string): void {

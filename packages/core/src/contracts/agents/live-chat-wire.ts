@@ -30,6 +30,10 @@ export interface LiveTurn<Platform extends LiveSessionPlatform> {
     finish(settle: () => Promise<void>, sessionId?: string | null): void;
     nextRequestId(): number;
     cancel(interrupt: () => void): void;
+    /** Observe native hook readiness at the final prompt boundary. */
+    onPromptReady?(): void;
+    /** When supplied, the native delete hook must be ready before a prompt is sent. */
+    nativeDeleteReady?(): boolean;
   };
   readonly promptInputFormat?: 'stream-json';
   /** `supported` when this turn asks before the person's own tools act. Absent means it does not. */
@@ -76,7 +80,10 @@ export type LiveBinding = {
     home?: { path: string; retain(): () => Promise<void> };
     /** Set when the host wants a card before the person's own tools spend, post, send or delete. */
     personalTools?: PersonalToolBinding | undefined;
-    nativeDeleteApproval?: import('./delete-approval.js').DeleteApprovalPort };
+    nativeDeleteApproval?: import('./delete-approval.js').DeleteApprovalPort;
+    /** The host resolved the owner's permission to proceed if delete approval is unavailable. */
+    allowDeleteWithoutApproval?: boolean;
+  };
 };
 
 /** Process and persistence effects delegated back to the daemon that owns them. */
@@ -119,6 +126,8 @@ export interface RuntimeLiveSession<Platform extends LiveSessionPlatform> {
   /** Resolves once no owner turn holds the process (or it stopped). */
   whenIdle(): Promise<void>;
   compatible(input: Pick<LiveBinding, 'launch' | 'input'>): boolean;
+  /** Stage effects for a new child, after the registry has decided this session will own it. */
+  prepareEnvironment?(input: { env: Record<string, string | undefined>; staged: LiveBinding['staged'] }): Promise<Record<string, string | undefined> | undefined>;
   start(input: ChildRun<Platform> & { release(): void }): void;
   bind(input: LiveBinding): Promise<BoundLiveTurn<Platform> | undefined>;
   stop(exited?: boolean): Promise<void>;
@@ -132,8 +141,9 @@ export interface RuntimeLiveChatWire<Platform extends LiveSessionPlatform> {
   readonly launchStaging?: 'run-home';
   /** `supported` when its sessions ask before the person's own tools act, with no extra launch configuration. */
   readonly personalToolApproval?: PersonalToolApprovalSupport;
+  // Live-only hooks follow the existing transport choice and do not require a live child.
   /** `supported` when its sessions hold a native delete until the person answers its card. */
-  readonly nativeDeleteApproval?: 'supported';
+  readonly nativeDeleteApproval?: 'supported' | 'live-only';
   readonly accepts: (input: { format: string; prompt: string | undefined }) => boolean;
   readonly createSession: RuntimeLiveSessionFactory<Platform>;
 }

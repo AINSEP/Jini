@@ -1,6 +1,6 @@
 import type { Clock } from '@jini-ai/core/primitives';
 import { describeErrorForLog } from '@jini-ai/core';
-import { redactThrownText } from '@jini-ai/core/redaction';
+import { orFallbackSync } from '@jini-ai/core/errors/idioms';
 import type { InstancePresencePort } from './instance-presence.js';
 import { decideFinalQuit, decideRestartClick, electUpdaterOwner, shouldCheckNow, FIRST_CHECK_DELAY_MS, UPDATER_TICK_MS, UPDATE_CHECK_INTERVAL_MS, PRESENCE_STALE_MS } from './update-policy.js';
 
@@ -44,19 +44,13 @@ export interface UpdateTiming {
   staleMs: number;
   stageTimeoutMs: number;
 }
-/** A failure as a log line may say it: `message` is the fixed class and code, `errorMessage` the
- * error's own text with secrets and user folders masked, when it has one. */
-export interface UpdateFailure {
-  message: string;
-  errorMessage?: string | undefined;
-}
 /** Host-replaceable copy formatters let the host own its wording and branding. */
 export interface UpdateMessages {
   downloaded: (args: { version: string }) => string;
-  error: (args: UpdateFailure) => string;
-  promptFailed: (args: UpdateFailure) => string;
-  checkFailed: (args: UpdateFailure) => string;
-  presenceWriteFailed: (args: UpdateFailure) => string;
+  error: (args: { message: string }) => string;
+  promptFailed: (args: { message: string }) => string;
+  checkFailed: (args: { message: string }) => string;
+  presenceWriteFailed: (args: { message: string }) => string;
   /** Optional, like `installTimedOut`: a host table without it gets the default copy. */
   installStarted?: (args: { version: string }) => string;
   installTimedOut?: (args: { version: string; ms: number }) => string;
@@ -73,7 +67,7 @@ export interface AutoUpdateControllerEffects {
   promptUpdateReady: (args: { version: string }) => Promise<boolean>;
   explainOthersOpen: (args: { count: number }) => void;
   quit: () => void;
-  log: (args: { message: string; errorMessage?: string | undefined }) => void;
+  log: (args: { message: string }) => void;
 }
 /** New hosts share a core Clock. The old callback is accepted until compatibility glue is removed. */
 export type AutoUpdateControllerDeps = AutoUpdateControllerEffects & (
@@ -84,6 +78,8 @@ export interface AutoUpdateControllerOptions {
   timers?: UpdateTimersPort;
   timing?: Partial<UpdateTiming>;
   messages?: UpdateMessages;
+  /** Receives the original failure and returns safe, redacted log copy. */
+  describeErrorForLog?: (args: { error: unknown }) => string;
 }
 
 /** Default update copy is replaceable as a whole by the host. */
@@ -178,20 +174,34 @@ interface UpdateCtx {
   readonly timers: UpdateTimersPort;
   readonly timing: Readonly<UpdateTiming>;
   readonly messages: UpdateMessages;
+  readonly describeErrorForLog: NonNullable<AutoUpdateControllerOptions['describeErrorForLog']>;
   readonly startedAt: number;
   readonly handles: UpdateTimer[];
   readonly state: UpdateState;
 }
 
+function resolveUpdateErrorDescriber(
+  describeForHost: AutoUpdateControllerOptions['describeErrorForLog'],
+  { log }: Pick<AutoUpdateControllerDeps, 'log'>,
+): UpdateCtx['describeErrorForLog'] {
+  // The host's describer failing must not hide the update failure; report it, then describe by class.
+  const observe = ({ error, step }: { error: unknown; step: string }) =>
+    log({ message: `${step} failed: ${describeErrorForLog({ err: error })}` });
+  return ({ error }) => {
+    const description = describeForHost && orFallbackSync({
+      work: () => describeForHost({ error }), fallback: undefined, step: 'Describe automatic update failure',
+    }, { observe });
+    return description ?? describeErrorForLog({ err: error });
+  };
+}
+
 function logError({ ctx, build, error }: {
   ctx: UpdateCtx;
-  build: (required: UpdateFailure) => string;
+  build: (required: { message: string }) => string;
   error: unknown;
 }): void {
-  // The class alone cannot say why an update failed; the text goes along only once masked.
-  const { message: text } = redactThrownText({ error }, { causes: false });
-  const detail = text === null ? {} : { errorMessage: text };
-  ctx.deps.log({ message: build({ message: describeErrorForLog({ err: error }), ...detail }), ...detail });
+  const { describeErrorForLog } = ctx;
+  ctx.deps.log({ message: build({ message: describeErrorForLog({ error }) }) });
 }
 
 /** Request a restart only before staging; a second quit could interrupt Squirrel's handoff.
@@ -334,6 +344,7 @@ export function createAutoUpdateController(deps: AutoUpdateControllerDeps, optio
     timers: options.timers ?? deps.timers ?? createNodeUpdateTimers(),
     timing: { ...defaultUpdateTiming, ...deps.timing, ...options.timing },
     messages: options.messages ?? deps.messages ?? defaultUpdateMessages,
+    describeErrorForLog: resolveUpdateErrorDescriber(options.describeErrorForLog, deps),
     startedAt: now(),
     handles: [],
     state: { started: false, stopped: false, lastCheckAt: null, checking: false, readyVersion: null, promptedVersion: null, restartRequested: false, installStarted: false },

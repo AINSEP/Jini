@@ -601,3 +601,29 @@ tool of such a server, and the port decides which calls need a card. Limits:
 Cursor and Antigravity are not supported: their own tools run under their own permissions, and the
 run is reported as unable to ask. In both modes, the transcript and any
 configured AI trace include observed native and MCP tool calls that the CLI reports on its stream.
+
+### Live CLI fixtures for host integration tests
+
+`@jini-ai/agent-runtime/testing` locates Node executables for Claude stream-JSON and
+Codex app-server tests. They implement the live handshakes and let the same process
+serve multiple owner turns.
+
+```ts
+import { liveAgentFixture } from '@jini-ai/agent-runtime/testing';
+
+const fixture = liveAgentFixture({
+  engine: 'codex',
+  replies: [{
+    text: 'Finished the test turn.',
+    operations: [{ kind: 'delete', path: 'disposable.txt', via: 'native' }],
+  }],
+});
+
+// Supply fixture.path as the CLI executable override and merge fixture.env into
+// the fixture host's child environment. A portable custom spawn adapter can
+// invoke fixture.command with [...fixture.args, ...daemonArgs].
+```
+
+Use a disposable working directory. The fixtures emulate ordinary commands and
+only unlink a scripted workspace file after the daemon accepts its approval
+request. Neither fixture calls a model or requires credentials.

@@ -17,6 +17,8 @@ export interface ResourceSamplerOptions {
   readonly now?: (() => number) | undefined;
   /** Defaults to `process.memoryUsage()` where a Node process exists; a renderer injects its own. */
   readonly readMemory?: (() => ProcessMemoryReading | undefined) | undefined;
+  /** Processor time per elapsed second for the sampled process. */
+  readonly readCpuCores?: (() => number | null | undefined) | undefined;
   readonly readMachineLoad1?: (() => number | undefined) | undefined;
   readonly readSqliteMemory?: (() => number | undefined) | undefined;
   readonly readEventLogRetainedBytes?: (() => number | undefined) | undefined;
@@ -116,6 +118,9 @@ function meterBindings(options: ResourceSamplerOptions) {
     readMemory: optionalFunction<() => ProcessMemoryReading | undefined>({
       value: options.readMemory, name: 'resourceSampling.readMemory',
     }) ?? defaultReadMemory,
+    readCpuCores: optionalFunction<ResourceSamplerOptions['readCpuCores']>({
+      value: options.readCpuCores, name: 'resourceSampling.readCpuCores',
+    }),
     readMachineLoad1: optionalFunction<() => number | undefined>({
       value: options.readMachineLoad1, name: 'resourceSampling.readMachineLoad1',
     }),
@@ -151,7 +156,7 @@ export function optionalProcessMemory(memory: ProcessMemoryReading): Omit<Proces
 
 function bindSampleReader(
   required: ResourceSamplerOptions,
-  { now, readMemory, readMachineLoad1, readSqliteMemory, readEventLogRetainedBytes }: ReturnType<typeof meterBindings>,
+  { now, readMemory, readCpuCores, readMachineLoad1, readSqliteMemory, readEventLogRetainedBytes }: ReturnType<typeof meterBindings>,
   pid: number,
   report: (input: { readonly error: unknown }) => void,
 ) {
@@ -162,12 +167,14 @@ function bindSampleReader(
     const ts = trySample('reading the sampling clock', now, report);
     // A missing timestamp cannot identify a resource sample.
     if (ts === undefined) return undefined;
+    const cpuCores = trySample('reading processor time', () => readCpuCores?.(), report);
     const machineLoad1 = trySample('reading machine load', () => readMachineLoad1?.(), report);
     const sqliteMemoryUsed = trySample('reading SQLite memory', () => readSqliteMemory?.(), report);
     const eventLogRetainedBytes = trySample('reading retained event-log bytes', () => readEventLogRetainedBytes?.(), report);
     return {
       ts, role: required.role, pid, rss: memory.rss,
       ...optionalProcessMemory(memory),
+      ...(cpuCores == null ? {} : { cpuCores }),
       ...(machineLoad1 === undefined ? {} : { machineLoad1 }),
       ...(sqliteMemoryUsed === undefined ? {} : { sqliteMemoryUsed }),
       ...(eventLogRetainedBytes === undefined ? {} : { eventLogRetainedBytes }),

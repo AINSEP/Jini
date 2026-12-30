@@ -1,6 +1,9 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { ServerLogFilters } from '@jini-ai/core/contracts/site/platform-server-logs';
+import { createLogBuffer } from '../../log-buffer.js';
+import { readServerLogs } from '../../server-logs/read-server-logs.js';
 import { ObservabilityPage } from '../page.js';
 
 afterEach(cleanup);
@@ -50,6 +53,28 @@ describe('one trace', () => {
     expect(readTraceSpans).toHaveBeenCalledWith({ traceId: 't1', limit: 500 });
   });
 
+  it.each([50, 51])('keeps the newest linked lines and reports omissions across %i distinct records', async count => {
+    const buffer = createLogBuffer({ now: () => new Date(2) });
+    for (let i = 1; i <= count; i++) {
+      buffer.append({ source: 'server', level: 'error', message: `record ${i}`,
+        ...(i > 1 ? { errorId: occurrence.errorId } : {}),
+        ...(i <= 2 ? { traceId: occurrence.traceId } : {}) });
+    }
+    const logs = { read: () => ({ capturing: true, entries: buffer.entries().map(entry => ({ ...entry, source: 'server' as const })) }) };
+    const data = {
+      readErrorGroups: answer([group]), readErrorOccurrences: answer([occurrence]),
+      readServerLogs: async (filters?: ServerLogFilters) => readServerLogs({ logs }, filters),
+    };
+    render(<ObservabilityPage data={data} defaultTab="errors" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'TypeError' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Show logs' }));
+    expect(await screen.findByText(`record ${count}`)).toBeDefined();
+    expect(screen.getAllByText(/^record \d+$/)).toHaveLength(50);
+    expect.soft(screen.queryByText('There are more rows than are shown here.') !== null).toBe(count > 50);
+    expect(screen.getAllByText('record 2')).toHaveLength(1);
+    expect(screen.queryByText('record 1') !== null).toBe(count === 50);
+  });
+
   it('opens from an error the log lines around it, said to be only that', async () => {
     const line = { seq: 1, at: '1970-01-01T00:00:01.000Z', level: 'error' as const, source: 'server' as const, message: 'pool closed' };
     const readServerLogs = vi.fn(async (filters: { sinceIso?: string | undefined } = {}) => {
@@ -74,6 +99,24 @@ describe('one trace', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Show steps' }));
     expect(await screen.findByText('load account')).toBeDefined();
     expect(readExamples).toHaveBeenCalledWith(expect.objectContaining({ kind: 'http.request', name: 'GET /account' }));
+  });
+
+  it('expands only the chosen slow example and reads only its trace', async () => {
+    const readTimings = answer([{ kind: 'http.request', name: 'GET /account', count: 2, failed: 0,
+      p50Ms: 15, p90Ms: 40, p95Ms: 40, p99Ms: 40, totalMs: 55, maxMs: 40, lastSeenAt: 6 }]);
+    const readExamples = async () => [
+      { at: 5, durationMs: 40, outcome: null, failed: false, attributes: {}, traceId: 'slower' },
+      { at: 6, durationMs: 15, outcome: null, failed: false, attributes: {}, traceId: 'faster' },
+    ];
+    const readTraceSpans = vi.fn(spans);
+    render(<ObservabilityPage data={{ readTimings, readExamples, readTraceSpans }} activeTab="server" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'GET /account' }));
+    const [slower, faster] = await screen.findAllByRole('button', { name: 'Show steps' });
+    fireEvent.click(slower!);
+    await screen.findByText('load account');
+    expect(slower?.getAttribute('aria-expanded')).toBe('true');
+    expect(faster?.getAttribute('aria-expanded')).toBe('false');
+    expect(readTraceSpans.mock.calls).toEqual([[{ traceId: 'slower', limit: 500 }]]);
   });
 
   it('opens from an AI run, with what is not known said so', async () => {

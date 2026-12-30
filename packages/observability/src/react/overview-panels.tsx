@@ -1,10 +1,11 @@
 /** @file The first tab: one count per area, the slowest operations and the latest errors, each only
  * when the reader has it. A count added up from listed rows says when the list was cut. Records that
  * were lost get a card of their own once there are any. */
-import type { ReactElement, ReactNode } from 'react';
+import { useContext, type ReactElement, type ReactNode } from 'react';
 import type { ObservabilityCardProps, ObservabilityPageData, ObservabilityRows } from '@jini-ai/core/contracts/observability-module';
 import { errorColumns, slowestColumns } from './columns.js';
 import { ErrorList } from './error-panels.js';
+import { ErrorTitleContext } from './error-title.js';
 import { ENOUGH_SAMPLES } from './model.js';
 import { Failure, columnContext, timeQuery, type Context } from './row-list.js';
 import { TimingList } from './timing-examples.js';
@@ -21,7 +22,7 @@ interface Counted { readonly bad: number; readonly of?: number; readonly cut: bo
 /** How many went wrong, out of how many, and whether there is more than was counted. */
 function shownAs({ bad, of, cut }: Counted, { translate, locale }: Words): Shown {
   const notes = [
-    ...(of === undefined ? [] : [`${translate('of')} ${new Intl.NumberFormat(locale).format(of)}`]),
+    ...(!of ? [] : [`${translate('of')} ${new Intl.NumberFormat(locale).format(of)}`]),
     ...(cut ? [translate('At least this many.')] : []),
   ];
   return {
@@ -52,8 +53,12 @@ function countCard<Value extends { readonly recording?: boolean }>({ title, load
     const { value, error, retry } = useReadHook(() => load(context), context.scope);
     if (error !== undefined) return <FailedCard title={title} failure={error} retry={retry} translate={translate} />;
     const words = { translate, locale: context.locale };
-    return <Card title={translate(title)} {...(value === undefined ? { note: translate('Loading') }
-      : value.recording === false ? NOT_RECORDED(translate) : shownAs(count(value), words))} />;
+    if (value === undefined) return <Card title={translate(title)} note={translate('Loading')} />;
+    if (value.recording === false) return <Card title={translate(title)} {...NOT_RECORDED(translate)} />;
+    const counted = count(value);
+    // Nothing went wrong and nothing was left out: the area takes no room.
+    if (counted.bad === 0 && !counted.cut) return null;
+    return <Card title={translate(title)} {...shownAs(counted, words)} />;
   };
 }
 
@@ -148,16 +153,22 @@ export const OVERVIEW_READS: readonly (keyof ObservabilityPageData)[] = CARDS.ma
 
 export function OverviewCounts(context: Context) {
   return (
-    <div className="jini-obs-cards">
-      {[...CARDS, ...LOSS_CARDS].filter(card => context.data[card.read] !== undefined)
-        .map(card => <card.Card key={card.id ?? card.read} {...context} />)}
-    </div>
+    <>
+      <div className="jini-obs-cards">
+        {[...CARDS, ...LOSS_CARDS].filter(card => context.data[card.read] !== undefined)
+          .map(card => <card.Card key={card.id ?? card.read} {...context} />)}
+      </div>
+      {/* The stylesheet shows this only when every card above has put itself away. */}
+      <p className="jini-obs-note jini-obs-none">{context.slots.translate('No failures in this time range.')}</p>
+    </>
   );
 }
 
 function Heading({ text, translate }: { text: string; translate: (key: string) => string }) {
   return <h3 className="jini-obs-heading">{translate(text)}</h3>;
 }
+
+const FIGURES_MEANING = 'Typical: half of the calls were faster. Slow: 19 in 20 calls were faster. A bar compares a slow time with the longest one.';
 
 /** The slowest of those called often enough to have a slow figure at all. */
 export function Slowest(context: Context & ReadHooked) {
@@ -172,8 +183,9 @@ export function Slowest(context: Context & ReadHooked) {
   return (
     <>
       <Heading text="Slowest operations" translate={context.slots.translate} />
-      <TimingList state={state} context={context} specs={slowestColumns(columnContext(context))}
+      <TimingList state={state} context={context} specs={slowestColumns(columnContext(context))} dropRepeated
         text={{ caption: 'Slowest operations', empty: `Nothing was called ${ENOUGH_SAMPLES} times in this time range.` }} />
+      {state.value?.rows.length ? <p className="jini-obs-note">{context.slots.translate(FIGURES_MEANING)}</p> : null}
     </>
   );
 }
@@ -185,10 +197,11 @@ export function LatestErrors(context: Context & ReadHooked) {
     // The list is the latest few by design, so a cut one is not news.
     return { ...report, truncated: false };
   }, context.scope);
+  const errorTitle = useContext(ErrorTitleContext);
   return (
     <>
       <Heading text="Latest errors" translate={context.slots.translate} />
-      <ErrorList state={state} context={context} specs={errorColumns(columnContext(context), { origin: true })}
+      <ErrorList state={state} context={context} specs={errorColumns(columnContext(context, errorTitle), { origin: true })} dropRepeated
         text={{ caption: 'Latest errors', empty: 'No errors in this time range.' }} />
     </>
   );

@@ -149,6 +149,25 @@ describe("PushToTalkMicButton", () => {
     }
   });
 
+  it("keeps a key hold that starts before the effects of the render enabling the button have run", async () => {
+    const capture = fakeCapture();
+    const { container } = render(<PushToTalkMicButton onTranscript={vi.fn()} source={fakeSource({ createCapture: () => capture })} />);
+    // A mutation observer runs after React commits the button and before that commit's passive effects.
+    await new Promise<void>((resolve) => {
+      new MutationObserver((_records, observer) => {
+        const button = container.querySelector("button");
+        if (button === null) return;
+        observer.disconnect();
+        fireEvent.keyDown(button, { key: " " });
+        resolve();
+      }).observe(container, { childList: true });
+    });
+    await act(async () => {});
+
+    expect(screen.getByRole("button")).toHaveAttribute("aria-pressed", "true");
+    expect(capture.cancel).not.toHaveBeenCalled();
+  });
+
   it("pointerleave stops a recording just like pointerup — a drag off the button never leaves the mic live", async () => {
     const capture = fakeCapture();
     render(<PushToTalkMicButton onTranscript={vi.fn()} source={fakeSource({ createCapture: () => capture })} />);

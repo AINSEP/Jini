@@ -11,7 +11,7 @@ import type { AgentExecutorRunInput } from '../contracts.js';
 import type { ExecutorScope } from '../launch.js';
 
 /** Human decision time does not count toward the slow run notice. */
-export async function duringApprovalWait<T>(scope: ExecutorScope, runId: string, signal: AbortSignal, work: () => Promise<T>): Promise<T> {
+export async function duringApprovalWait<T>(scope: Pick<ExecutorScope, 'lifecycle'>, runId: string, signal: AbortSignal, work: () => Promise<T>): Promise<T> {
   scope.lifecycle.suspendSlowRunNotice({ runId });
   const id = randomUUID();
   // A request that is already withdrawn adds no wait events to the run log.

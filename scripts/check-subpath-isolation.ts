@@ -283,10 +283,14 @@ function moduleEffects(source: ts.SourceFile): string[] {
  * Caches live for one audit so edits and missing sources are checked again on the next call.
  * O(entries × reachable edges), O(source files + edges + closure output) space. No modules execute.
  * Files and bare dependencies are retained as evidence for the report and install rule.
+ * A package-specific audit still resolves imports against every workspace package.
  */
 export function auditSubpathIsolation(
   required: { repoRoot: string } = { repoRoot: REPO_ROOT },
-  _optional: Record<string, never> = {},
+  { packageName: selectedPackage, includeEntry }: {
+    readonly packageName?: string;
+    readonly includeEntry?: (entry: Pick<SubpathClosure, 'package' | 'subpath'>) => boolean;
+  } = {},
 ): SubpathIsolationAudit {
   const root = required.repoRoot;
   const packages = loadPackages(root);
@@ -463,9 +467,13 @@ export function auditSubpathIsolation(
   }
 
   for (const pkg of packages) {
+    if (selectedPackage !== undefined && pkg.manifest.name !== selectedPackage) continue;
     checkOptionalPeers(pkg);
     if (!pkg.entries.length) continue;
-    for (const entry of pkg.entries) auditEntry(pkg, entry);
+    for (const entry of pkg.entries) {
+      // Keep every package in the resolver even when the caller only needs a few root closures.
+      if (includeEntry?.({ package: pkg.manifest.name, subpath: entry.subpath }) !== false) auditEntry(pkg, entry);
+    }
     if (pkg.manifest.sideEffects !== false) add(pkg, '(all)', 'c', join(pkg.directory, 'package.json'),
       Array.isArray(pkg.manifest.sideEffects) ? `sideEffects is an asset allowlist (${pkg.manifest.sideEffects.join(', ')}); retain CSS effects, JS must stay isolated`
         : 'missing sideEffects: false; inspect module initialization before marking JS side-effect free');

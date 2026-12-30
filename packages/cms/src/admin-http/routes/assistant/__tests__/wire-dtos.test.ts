@@ -31,7 +31,7 @@ describe("assistant wire DTOs", () => {
   });
 
   it("keeps Core's restated unions identical to the detected-agent fields they mirror", () => {
-    // Core cannot import CMS, so it restates these unions; a drift on either side fails `tsc` here.
+    // Core cannot import CMS, so it restates these unions; a drift on either side fails `tsrs` here.
     const parity: [
       Same<ExecutionDetectedAgent["modelsSource"], AssistantExecutionTabAgentDto["modelsSource"]>,
       Same<ExecutionDetectedAgent["authStatus"], AssistantExecutionTabAgentDto["authStatus"]>,

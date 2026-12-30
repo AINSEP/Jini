@@ -359,6 +359,22 @@ describe('@jini-ai/http-kit — sse — createSseChannel', () => {
   });
 
   describe('write failures', () => {
+    it('still closes and releases subscriptions when the write error reporter throws', () => {
+      const res = makeRes();
+      const failure = new Error('write failed');
+      res.write.mockImplementationOnce(() => { throw failure; });
+      const onWriteError = vi.fn(() => { throw new Error('report failed'); });
+      const channel = createSseChannel<TestEvent>({ res: asResponse(res) }, { onWriteError });
+      const release = vi.fn();
+      channel.onClose({ callback: release });
+      channel.open();
+      expect(() => channel.enqueue({ event: event('1') })).not.toThrow();
+      expect(onWriteError).toHaveBeenCalledWith({ error: failure });
+      expect(channel.isClosed()).toBe(true);
+      expect(release).toHaveBeenCalledOnce();
+      expect(res.end).toHaveBeenCalledOnce();
+    });
+
     it('ends the channel and calls onWriteError when res.write throws', () => {
       const res = makeRes();
       const boom = new Error('socket hang up');

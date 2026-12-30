@@ -24,7 +24,7 @@ export { ApprovalChangedError, type ApprovalPrecondition, type ApprovalPrecondit
 export {
   askPersonalToolApproval, PERSONAL_TOOL_APPROVAL_TIMEOUT_MS,
   type PersonalToolAnnotations, type PersonalToolApprovalPort, type PersonalToolApprovalSupport, type PersonalToolBinding,
-  type PersonalToolCall, type PersonalToolContext, type PersonalToolDecision,
+  type PersonalToolCall, type PersonalToolContext, type PersonalToolDecision, type PersonalToolResult,
 } from './personal-tool-approval.js';
 export { commandInputIssue, commandInputRecovery, commandIssueSummary, commandRecoveryText, commandValueAt, describeCommandInput, readCommandInputRecovery,
   type CommandInputIssue, type CommandInputRecovery } from './tool-command-contract.js';
@@ -37,7 +37,7 @@ export type { Daemon, DaemonConfig, DaemonOptions } from './daemon.js';
 export { createDaemon } from './daemon.js';
 export type { PackDisposalFailure } from './pack-lifecycle.js';
 export { disposePacks, registerPackTools } from './pack-lifecycle.js';
-export { redactSecrets, redactCardNumbers, redactValue, redactSecretsWithCounts } from './redact.js';
+export { redactSecrets, redactCardNumbers, redactStandaloneCardNumbers, redactValue, redactSecretsWithCounts } from './redact.js';
 export { redactSecretsInTurns, redactValueInTurns, type TurnedRedactionOptions } from './redaction-turns.js';
 export * from './failure-record.js';
 export {

@@ -3,6 +3,7 @@ import type { createRenditionAccess } from "../../../media/site/rendition-access
 import { guardMediaRenditionRepo, resolveMediaRendition, sniffContentType, lookupMediaOriginalBlob, PRIVATE_NO_STORE, REVALIDATING_PUBLIC, resolveRenditionTransformSpec, ifNoneMatchSatisfied, renditionCacheControl, decideMediaOriginalReply, inlineOriginalType, SVG_CONTENT_SECURITY_POLICY, type MediaRecord } from '../../../media/index.js';
 import type { RenditionAccess } from '../../../media/site/rendition-access.js';
 import type { sanitizeOriginalBytes } from '../../../media/original-response.js';
+import { stripPublicVideoMetadata } from '../../../media/public-video-metadata.js';
 
 const CACHE_CONTROL_HEADER = 'Cache-Control';
 
@@ -177,21 +178,21 @@ function sendRenditionFailure({ deps, res, err }: { deps: Parameters<typeof medi
  * pointing a `<video>` tag's `src` at that same URL would hand raw video bytes to `sharp`, which
  * cannot process them. Extending `TransformFormat`/`imageTransformer` to understand video would
  * mean teaching the ADR-027 §4 "frozen" contract a passthrough format it was never designed for,
- * for a media kind (video) that has no resize/re-encode step to apply in the first place — video
- * is served byte-identical to how it was uploaded, same as every image's own `"original"`
- * passthrough rendition row already is, just without a transform-definition lookup gating it.
+ * for a media kind (video) that has no resize/re-encode step. Public video clears container tags
+ * without reshaping the media or requiring a transform-definition lookup.
  *
  * So this route bypasses the transform system entirely: `lookupMediaOriginalBlob` +
  * `decideMediaOriginalReply` (written by `writeMediaOriginalReply`) are the SAME functions `host src/server/inbound/admin-http/routes/media/original.ts`'s
  * authenticated admin-preview route already uses (content-type sniffed fresh from bytes, SVG sanitized, HTML
  * forced to `application/octet-stream` + `attachment`, `nosniff`/CSP/CORP headers, `Range` support
- * for video seeking) — reused, not reimplemented, so the two routes' security posture can't drift
- * apart. The one behavioral difference from the admin route: no `requireAdminSession`/`media.read`
- * gate, since this URL is meant to sit in a `<video src>` on a public page.
+ * for video seeking) — reused, not reimplemented, so the shared response protections stay in sync.
+ * This URL is meant to sit in a `<video src>` on a public page: the route uses visitor entitlement
+ * and serves a scrubbed copy while the authenticated admin route can still read the stored video.
  *
- * Video/audio and sanitized SVG share this original-byte path. Raster images still use
- * {@link registerMediaRenditionRoute}'s re-encode. SVG is sanitized before serving even for
- * legacy blobs; unknown bytes and HTML stay 404. Range handling and the member gate keep
+ * Video/audio and sanitized SVG share this original-byte path. Raster pictures are refused here:
+ * pictures are public only as processed copies ({@link registerMediaRenditionRoute}'s re-encode),
+ * because stored originals can carry location and camera data. Video tags and SVG are sanitized even
+ * for legacy blobs; unknown bytes and HTML stay 404. Range handling and the member gate keep
  * their existing owners.
  *
  * ADR-030 §4 gate (2026-09-03 sweep): {@link resolveMediaAccessDecision} runs before the blob is
@@ -201,8 +202,7 @@ function sendRenditionFailure({ deps, res, err }: { deps: Parameters<typeof medi
  * needed on the ALLOW path here: `decideMediaOriginalReply` already sends `private, no-store`
  * unconditionally for every successful response, gated or not.
  *
- * @complexity O(1) plus the byte copy for a partial range (inherited from
- * `decideMediaOriginalReply`), plus {@link resolveMediaAccessDecision}'s own O(p) cost.
+ * @complexity O(n) over the source bytes plus {@link resolveMediaAccessDecision}'s own O(p) cost.
  */
 export async function mediaOriginalVideoRoute({ deps, facts, res }: Parameters<typeof mediaRenditionRoute>[0], _optional = {}): Promise<void> {
   const { assetId } = facts;
@@ -241,11 +241,19 @@ export async function mediaOriginalVideoRoute({ deps, facts, res }: Parameters<t
       }
 
       // Reuse ingest sanitization for legacy blobs before applying byte ranges.
-      const bytes = await deps.sanitizeOriginalBytes({ sniffed, sourceBytes });
+      // Strip video metadata at the same point: a range can target the tags alone.
+      const bytes = await publicOriginalBytes({ deps, sniffed, sourceBytes });
       deps.writeMediaOriginalReply(decideMediaOriginalReply({ deps: { parseRangeHeader: deps.parseRangeHeader }, bytes, rangeHeader: facts.range(), type: inlineOriginalType({ sniffed }) }));
     } catch {
       res.status(500).json({ error: "internal error" });
     }
+}
+
+async function publicOriginalBytes({ deps, sniffed, sourceBytes }: {
+  deps: Parameters<typeof mediaOriginalVideoRoute>[0]['deps']; sniffed: ReturnType<typeof sniffContentType>; sourceBytes: Uint8Array;
+}) {
+  const bytes = await deps.sanitizeOriginalBytes({ sniffed, sourceBytes });
+  return sniffed.startsWith('video/') ? stripPublicVideoMetadata({ contentType: sniffed, bytes }) : bytes;
 }
 
 async function sendResolvedRendition(

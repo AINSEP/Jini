@@ -4,6 +4,7 @@ import { useContext } from 'react';
 import type { FailureFacts, TraceTimingRow } from '@jini-ai/core/contracts/observability';
 import type { AiTotalsRow, JobFailuresRow } from '@jini-ai/core/contracts/observability-module';
 import { aiTotalsKey, aiTotalsName } from './ai-totals.js';
+import { readableName } from './error-title.js';
 import { jobFailureKey } from './job-failures.js';
 import { Flag } from './kit.js';
 import { failureOf, formatTime, type ReadFailure } from './model.js';
@@ -24,6 +25,9 @@ export interface FailingNow {
   readonly scope: Context['scope'];
   readonly row: TraceTimingRow | AiTotalsRow | JobFailuresRow;
 }
+
+/** Job names are dotted ids; routes, statements and addresses are left as they are. */
+const readableFailing = ({ list, name }: FailingNow) => (list === 'jobs/counts' ? readableName(name) : name);
 
 const stillFailing = <Row extends FailingNow['row'] & { failure?: FailureFacts | undefined }>(
   rows: readonly Row[], scope: Context['scope'], entry: (row: Row) => Omit<FailingNow, 'lastFailedAt' | 'row' | 'scope'>,
@@ -113,7 +117,7 @@ export function FailingNowList({ useReadHook = useRead, ...context }: Context & 
         {rows.slice(0, LISTED).map(entry => (
           <li key={`${entry.list}/${entry.key}`}>
             <Flag value={1} tone="problem" translate={translate} />
-            <button type="button" className="jini-obs-button" onClick={() => open(entry)}>{entry.name}</button>
+            <button type="button" className="jini-obs-link" title={entry.name} onClick={() => open(entry)}>{readableFailing(entry)}</button>
             <span className="jini-obs-note">
               {`${translate(entry.area)}, ${translate('Last failed')} ${formatTime({ at: entry.lastFailedAt, locale: context.locale })}`}
             </span>

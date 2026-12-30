@@ -56,6 +56,8 @@ export const toolMetadata = {
     approval: { class: 'edit', confirmation: 'direct' },
   },
   "newsletter_create_subscription": {
+    title: "Approve this newsletter subscription",
+    summary: "This can send a subscription confirmation email to the selected member.",
     search: {
       keywords: "add subscribe someone member to a list mailing list sign up manually",
       queries: [
@@ -66,7 +68,7 @@ export const toolMetadata = {
         "How do I sign up an existing member for a specific list?",
       ],
     },
-    approval: { class: 'edit', confirmation: 'direct' },
+    approval: { class: 'publish', confirmation: 'policy' },
   },
   "newsletter_import_subscriptions": {
     title: "Approve newsletter subscription import",
@@ -166,6 +168,8 @@ export const toolMetadata = {
     approval: { class: 'edit', confirmation: 'direct' },
   },
   "newsletter_resend_confirmation": {
+    title: 'Resend the confirmation email',
+    summary: 'This emails a new confirmation link to the pending subscriber and turns off earlier links.',
     search: {
       keywords: "resend confirmation email opt-in link subscribe again didn't get the email",
       queries: [
@@ -176,7 +180,7 @@ export const toolMetadata = {
         "Can you re-trigger the opt-in email for someone who lost it?",
       ],
     },
-    approval: { class: 'edit', confirmation: 'direct' },
+    approval: { class: 'publish', confirmation: 'plan' },
   },
   "newsletter_resume_campaign": {
     title: 'Resume this email campaign',
@@ -224,6 +228,8 @@ export const toolMetadata = {
     approval: { class: 'publish', confirmation: 'plan' },
   },
   "newsletter_send_test": {
+    title: 'Send a test newsletter',
+    summary: 'This sends a real test email to the site owner.',
     search: {
       keywords: "newsletter email campaign test preview send myself site owner only proof inbox",
       queries: [
@@ -234,7 +240,7 @@ export const toolMetadata = {
         "Can I check the newsletter in my own inbox first?",
       ],
     },
-    approval: { class: 'edit', confirmation: 'direct' },
+    approval: { class: 'publish', confirmation: 'plan' },
   },
   "newsletter_update_campaign": {
     search: {

@@ -122,7 +122,7 @@ export function buildDeploymentsRegistrations(routeDeps: DeploymentsToolDeps): T
   // Explicit destructuring, not `(opts) => routeDeps.exportSiteBound(opts)` — `ExportEngine`'s
   // own options object always carries a `routeDeps` field (`export-run.ts`), and forwarding it
   // wholesale would let that narrow `DeploymentsToolDeps` value reach `exportSiteBound` under a
-  // `routeDeps` key nobody asked for (its own type has no such parameter, so `tsc` would not
+  // `routeDeps` key nobody asked for (its own type has no such parameter, so `tsrs` would not
   // catch the excess property on this non-literal argument). Picking only the three fields
   // `exportSiteBound` actually declares means the narrow deps here never travel at all — see
   // `DeploymentsToolDeps`'s own doc above and this file's regression test.

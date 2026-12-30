@@ -1,6 +1,6 @@
 /** Redaction and secret-pattern vocabulary without the core composition/tool barrel. */
 export { createStreamingRedactor, type StreamingRedactor, type StreamingRedactionOptions } from './redaction-stream.js';
-export { redactSecrets, redactSecretsWithCounts, redactValue, redactCardNumbers, redactCreditCardsWithCounts } from './redact.js';
+export { redactSecrets, redactSecretsWithCounts, redactValue, redactCardNumbers, redactCreditCardsWithCounts, redactStandaloneCardNumbers } from './redact.js';
 export { redactSecretsInTurns, redactValueInTurns, type TurnedRedactionOptions } from './redaction-turns.js';
 export {
   SECRET_SHAPE_PATTERNS, PEM_PATTERN_NAME, createPrivateKeyLineRedactor,

@@ -21,7 +21,7 @@ export const DEFAULT_NOTIFICATION_PREFERENCES: NotificationPreferences = Object.
  * @complexity O(1).
  */
 export function normalizeNotificationPreferencesValue(required: { value: NotificationPreferencesValue }): NotificationPreferencesValue {
-  const inbox = required.value.inbox;
+  const inbox = required.value?.inbox;
   if (!inbox || typeof inbox !== 'object' || typeof inbox.unreadOnly !== 'boolean') {
     throw new NotificationInputError({ message: 'preferences.inbox.unreadOnly must be a boolean' });
   }

@@ -2,7 +2,7 @@
  * the AI's tool calls. They differ only in the kind asked for and the words used. */
 import { useState } from 'react';
 import { timingColumns, type TimingWords } from './columns.js';
-import { NOTHING_MATCHES, Search } from './filters.js';
+import { NOTHING_MATCHES, Search, useWorthFiltering } from './filters.js';
 import { columnContext, timeQuery, type Context, type ListText } from './row-list.js';
 import { TimingList } from './timing-examples.js';
 import { useRead, type ReadHooked } from './use-read.js';
@@ -15,9 +15,10 @@ function timingPanel({ kind, list, words, text }: { kind: string; list: string; 
     const state = useReadHook(() => context.data.readTimings!(
       { ...timeQuery(context.scope), kinds: [kind], ...(name === '' ? {} : { nameContains: name }) },
     ), context.scope, name);
+    const worth = useWorthFiltering(state, name !== '');
     return <TimingList state={state} context={context} list={list} specs={timingColumns(columnContext(context), words)}
       text={name === '' ? text : { ...text, empty: NOTHING_MATCHES }}
-      filters={<div className="jini-obs-filters"><Search label={context.slots.translate('Search by name')} search={setName} /></div>} />;
+      filters={worth ? <div className="jini-obs-filters"><Search label={context.slots.translate('Search by name')} search={setName} /></div> : null} />;
   };
 }
 

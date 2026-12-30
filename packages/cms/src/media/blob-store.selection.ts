@@ -6,7 +6,11 @@
  * Fails LOUD, not silently: an unknown env value or an incomplete remote env config throws here,
  * synchronously at boot — an operator who typos the opt-in must see a startup error, not have the
  * install quietly write local files nobody expected (which would look like "media works" until the
- * next deploy wipes the ephemeral disk). A setting choice that cannot be honoured (provider not
+ * next deploy wipes the ephemeral disk).
+ *
+ * The site setting applies live: every media operation reads it (and, for a remote provider, the
+ * saved connection) again, so a change needs no restart. Nothing is copied between providers — a
+ * file stays where it was written and is found again only when that provider is selected. A setting choice that cannot be honoured (provider not
  * installed, credential missing) rejects every media call with the reason, for the same reason: it
  * never falls back to local disk.
  *
@@ -45,7 +49,7 @@ export interface LoadedMediaStoreRegistry<H> {
   readonly refusals: readonly string[];
 }
 
-/** Late-bound boot ports: read on first media use, after the composition root has built them. */
+/** Late-bound boot ports: read on media use, after the composition root has built them. */
 export interface MediaObjectStorePorts<H> {
   readonly host: H;
   /** Bundled-source providers for the env override (no activation gate). */
@@ -95,13 +99,14 @@ export function readMediaStoreEnvChoice(required: { readonly env: Readonly<Recor
 
 /**
  * Builds the media blob store. Synchronous so boot can fail loud before any background work starts;
- * the provider itself is resolved on first media use through `ports()`.
+ * the provider itself is resolved on media use through `ports()`: once for an env-remote choice,
+ * and per operation for a setting choice (see {@link followSiteSetting}).
  * @returns The store; whether media is known remote at boot (`mediaIsRemoteByEnv`, env override
  *   only); and `isMediaRemote`, the EFFECTIVE answer (env override, else the site setting) read
  *   when asked — backups use it so a setting-selected remote provider never makes them walk the
  *   unused local folder and omit the "media is not in this backup" note.
  * @throws {Error} See {@link readMediaStoreEnvChoice}.
- * @complexity O(1) now; first media call does one setting read and at most one registry load.
+ * @complexity O(1) now; see {@link followSiteSetting} for each media call.
  */
 export function selectMediaBlobStore<H>(
   required: {
@@ -114,11 +119,74 @@ export function selectMediaBlobStore<H>(
   },
   optional: ReadMediaStoreEnvOptions = {}
 ): { readonly blobStore: BlobStorePort; readonly mediaIsRemoteByEnv: boolean; readonly isMediaRemote: () => Promise<boolean> } {
-  const { local, settingName } = required;
+  const { local, settingName, ports } = required;
   const choice = readMediaStoreEnvChoice({ env: required.env, envName: required.envName }, optional);
-  const store = choice.kind === "local" ? local() : deferObjectStore({ load: () => loadMediaObjectStore({ choice, ports: required.ports(), local, settingName }) });
-  const isMediaRemote = async () => (choice.kind === "unset" ? (await settingProviderId({ ports: required.ports() })) !== "local" : choice.kind === "remote");
-  return { blobStore: blobStoreFromObjectStore({ store }), mediaIsRemoteByEnv: choice.kind === "remote", isMediaRemote };
+  let blobStore: BlobStorePort;
+  if (choice.kind === "unset") blobStore = blobStorePerOperation({ current: followSiteSetting({ ports, local, settingName }) });
+  else {
+    const store = choice.kind === "local" ? local() : deferObjectStore({ load: () => loadEnvObjectStore({ choice, ports: ports() }) });
+    blobStore = blobStoreFromObjectStore({ store });
+  }
+  const isMediaRemote = async () => (choice.kind === "unset" ? (await settingProviderId({ ports: ports() })) !== "local" : choice.kind === "remote");
+  return { blobStore, mediaIsRemoteByEnv: choice.kind === "remote", isMediaRemote };
+}
+
+/**
+ * A `BlobStorePort` that picks its object store once per port operation. Choosing here rather than
+ * per object-store call keeps a multi-step operation (`putIfAbsent`: write, size check, repair) on
+ * one provider even if the setting changes while it runs. A staged writer stays bound to the store
+ * it was resolved from.
+ * @complexity One `current()` per operation, plus that operation's own store calls.
+ */
+function blobStorePerOperation(required: { readonly current: () => Promise<ObjectStore> }): BlobStorePort {
+  const view = async () => blobStoreFromObjectStore({ store: await required.current() });
+  return {
+    resolveStagedWriter: async (input, options) => (await view()).resolveStagedWriter!(input, options),
+    put: async input => (await view()).put(input),
+    putIfAbsent: async input => (await view()).putIfAbsent(input),
+    get: async input => (await view()).get(input),
+    // Optional on the port only for custom adapters; blobStoreFromObjectStore always defines it.
+    sizeOf: async input => (await view()).sizeOf!(input),
+    exists: async input => (await view()).exists(input),
+    remove: async input => (await view()).remove(input),
+  };
+}
+
+/**
+ * The store the site setting names now. One store is kept per provider and rebuilt when its saved
+ * connection differs from the one it was built with. The connection is read, and the private-bucket
+ * rule applied, on every call, so a connection that stops passing is never served from the cache.
+ * A failed load is retried by the next call ({@link deferObjectStore}). The cache key holds the
+ * secret in memory only; it is never logged or put in an error.
+ * @throws {Error} Missing connection, refused bucket, or an unavailable or refusing provider.
+ * @complexity Per call: one setting read and, for a remote provider, one credential read; a registry
+ *   load only when a store has to be built.
+ */
+function followSiteSetting<H>(required: { readonly ports: () => MediaObjectStorePorts<H>; readonly local: () => ObjectStore; readonly settingName: string }): () => Promise<ObjectStore> {
+  const localStore = deferObjectStore({ load: async () => required.local() });
+  const remoteStores = new Map<string, { readonly connection: string; readonly store: ObjectStore }>();
+  return async () => {
+    const ports = required.ports();
+    const providerId = await settingProviderId({ ports });
+    if (providerId === "local") return localStore;
+    const credential = await ports.resolveSharedCredential({ providerId });
+    if (!credential) throw new Error(`Media storage '${providerId}' has no saved connection — connect it first, or clear ${required.settingName}.`);
+    const bucket = privateMediaBucket({ providerId, credential });
+    const connection = connectionKey({ credential });
+    // No await between this lookup and the insert, so concurrent first calls share one store.
+    const cached = remoteStores.get(providerId);
+    if (cached?.connection === connection) return cached.store;
+    const settings = { bucket, keyPrefix: credential.fields.mediaKeyPrefix };
+    const store = deferObjectStore({ load: async () => createFrom({ loaded: await ports.loadSiteRegistry(), providerId, settings, credential, host: ports.host }) });
+    remoteStores.set(providerId, { connection, store });
+    return store;
+  };
+}
+
+/** Equal for equal connections whatever order the host lists the fields in. Contains the secret. @complexity O(f log f) in the field count. */
+function connectionKey(required: { readonly credential: MediaStoreCredential }): string {
+  const { fields, secret } = required.credential;
+  return JSON.stringify([Object.keys(fields).sort().map(name => [name, fields[name]]), secret]);
 }
 
 /** The site setting's provider id, blank meaning the registry default `local`. @complexity One setting read. */
@@ -127,21 +195,13 @@ async function settingProviderId<H>(required: { readonly ports: MediaObjectStore
 }
 
 /**
- * Resolves the provider for an env-remote or setting-driven choice.
+ * Builds the env override's provider from the bundled registry.
  * @throws {Error} The chosen provider is not available or refused its configuration.
- * @complexity One setting read, at most one registry load and one credential read.
+ * @complexity One registry load.
  */
-async function loadMediaObjectStore<H>(required: { readonly choice: Exclude<MediaStoreEnvChoice, { kind: "local" }>; readonly ports: MediaObjectStorePorts<H>; readonly local: () => ObjectStore; readonly settingName: string }): Promise<ObjectStore> {
+async function loadEnvObjectStore<H>(required: { readonly choice: Extract<MediaStoreEnvChoice, { kind: "remote" }>; readonly ports: MediaObjectStorePorts<H> }): Promise<ObjectStore> {
   const { choice, ports } = required;
-  if (choice.kind === "remote") {
-    return createFrom({ loaded: await ports.loadBundledRegistry(), providerId: choice.providerId, settings: choice.settings, credential: choice.credential, host: ports.host });
-  }
-  const providerId = await settingProviderId({ ports });
-  if (providerId === "local") return required.local();
-  const credential = await ports.resolveSharedCredential({ providerId });
-  if (!credential) throw new Error(`Media storage '${providerId}' has no saved connection — connect it first, or clear ${required.settingName}.`);
-  const bucket = privateMediaBucket({ providerId, credential });
-  return createFrom({ loaded: await ports.loadSiteRegistry(), providerId, settings: { bucket, keyPrefix: credential.fields.mediaKeyPrefix }, credential, host: ports.host });
+  return createFrom({ loaded: await ports.loadBundledRegistry(), providerId: choice.providerId, settings: choice.settings, credential: choice.credential, host: ports.host });
 }
 
 /**

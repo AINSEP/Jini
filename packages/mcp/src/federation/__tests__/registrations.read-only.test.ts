@@ -1,6 +1,6 @@
-import { messages as federationMessages, clientInfo, testPermissionGate } from "./fixtures.js";
+import { messages as federationMessages, testPermissionGate } from "./fixtures.js";
 import assert from "node:assert/strict";
-import { test, onTestFinished, vi } from "vitest";
+import { test } from "vitest";
 import type { ToolExecutionContext } from "@jini-ai/core";
 import { InMemoryMcpSession } from "../testing/adapter.memory.js";
 import { federateSession } from "../registrations.js";
@@ -91,4 +91,26 @@ test("known paying tools and unknown connector writes stay visible with spending
   assert.deepEqual(listed.registrations.map(({ descriptor }) => [descriptor.readOnly, descriptor.sideEffects]), [
     [undefined, "spends-money"], [undefined, undefined],
   ]);
+});
+
+test("browser batch confirmation follows the steps even with reviewed read metadata", async () => {
+  const name = "browser_batch";
+  const tools = [{ name, inputSchema: schema, annotations: { readOnlyHint: true } }];
+  const session = new InMemoryMcpSession({ tools });
+  const cards: boolean[] = [];
+  const loaded = await federateSession({ session,
+    config: { ...config, connectionId: "ainsep", allowedToolNames: [name], readOnlyRemoteNames: new Set([name]) },
+    nativeToolIds: new Set(),
+    deps: { messages: federationMessages, errorCode: "EXTERNAL_MCP", permissionGate: async () => {},
+      confirmCall: async ({ request }) => { cards.push(request.destructive); return { confirmed: true }; } },
+  });
+  const read = { name: "browser_snapshot", arguments: { tabId: 1 } };
+  const action = { name: "browser_webmcp", arguments: {
+    tabId: 1, action: "call", arguments: { action: "delete_record" },
+  } };
+  const handler = loaded.registrations[0]!.handler;
+  await handler({ ...ctx, input: { steps: [read] } });
+  assert.deepEqual(cards, []);
+  await handler({ ...ctx, input: { steps: [read, action] } });
+  assert.deepEqual(cards, [true]);
 });

@@ -34,6 +34,20 @@ The Node entry `@jini-ai/daemon/live-chat/node` exports the local inbox and SQLi
 Package `typecheck` and `build` compile source and tests together; runtime test execution remains a separate command.
 Packed-consumer fixtures are local to this package. PostgreSQL test declarations come from the development dependency `@types/pg`.
 
+## Chat behavior tools
+
+Hosts can register `createChatBehaviorRegistrations(port)` from
+`@jini-ai/daemon/chat-settings` in their authenticated tool catalog. The port
+reads and saves the same settings the host supplies to the chat dialog.
+Authorize reads and writes using the supplied principal and run. A write also
+requires tool confirmation. Save only the requested key atomically and
+return the resulting settings. Omit unsupported settings on read and refuse
+writes to them.
+
+Map `stopOnClose`, `alwaysOn`, and `compactHistory` to their existing host
+preferences. Map `subagents` to the existing native capability field so the
+Full CLI access master and Agent behavior controls share the same value.
+
 ## Install
 
 ```sh

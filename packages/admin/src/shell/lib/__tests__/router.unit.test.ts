@@ -70,6 +70,52 @@ describe("redirectLegacyHashUrl", () => {
   });
 });
 
+describe("redirectLegacyHashUrl for a host mounted at the site root", () => {
+  it("rewrites onto the root instead of the default base", () => {
+    at("/#/dashboard");
+    expect(redirectLegacyHashUrl({ base: "" })).toBe(true);
+    expect(window.location.pathname).toBe("/dashboard");
+    expect(window.location.hash).toBe("");
+  });
+
+  it("keeps the query when rewriting", () => {
+    at("/#/section/settings?tab=general");
+    expect(redirectLegacyHashUrl({ base: "" })).toBe(true);
+    expect(window.location.pathname).toBe("/settings");
+    expect(window.location.search).toBe("?tab=general");
+  });
+
+  it("does not rewrite when the path already names a route", () => {
+    at("/posts/abc#/section/seo");
+    expect(redirectLegacyHashUrl({ base: "" })).toBe(false);
+    expect(window.location.pathname).toBe("/posts/abc");
+    expect(window.location.hash).toBe("#/section/seo");
+  });
+});
+
+describe("redirectLegacyHashUrl with fromAnyPath", () => {
+  it("replaces a deep path with the hash route and its query", () => {
+    at("/posts/abc#/section/settings?tab=general");
+    expect(redirectLegacyHashUrl({ base: "", fromAnyPath: true })).toBe(true);
+    expect(window.location.pathname).toBe("/settings");
+    expect(window.location.search).toBe("?tab=general");
+    expect(window.location.hash).toBe("");
+  });
+
+  it("leaves the same deep path alone without the option", () => {
+    at("/posts/abc#/section/settings?tab=general");
+    expect(redirectLegacyHashUrl({ base: "", fromAnyPath: false })).toBe(false);
+    expect(window.location.pathname).toBe("/posts/abc");
+    expect(window.location.hash).toBe("#/section/settings?tab=general");
+  });
+
+  it("still ignores an ordinary in-page fragment", () => {
+    at("/posts/abc#seo-defaults");
+    expect(redirectLegacyHashUrl({ base: "", fromAnyPath: true })).toBe(false);
+    expect(window.location.pathname).toBe("/posts/abc");
+  });
+});
+
 describe("navigate does not stack duplicate history entries", () => {
   it("no-ops when the target is the current URL", () => {
     at("/admin/settings");

@@ -42,7 +42,7 @@ describe("media wire DTOs", () => {
   });
 
   it("keeps Core's restated unions identical to the media record types they mirror", () => {
-    // Core cannot import CMS, so it restates these unions; a drift on either side fails `tsc` here.
+    // Core cannot import CMS, so it restates these unions; a drift on either side fails `tsrs` here.
     const parity: [Same<AdminMediaDto["status"], "active" | "trashed">, Same<AdminMediaDto["kind"], MediaKind>, Same<AdminMediaDto["status"], MediaStatus>] = [true, true, true];
     expect(parity).toEqual([true, true, true]);
   });

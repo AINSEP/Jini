@@ -135,6 +135,8 @@ export const GENERATED_MARKER_RE = new RegExp(GENERATED_MARKER, 'g');
 // non-card numbers (timestamps, IDs, hashes). We isolate the candidate
 // then run a Luhn check before redacting.
 export const CARD_CANDIDATE = /\b(?:\d[ -]?){12,18}\d\b/g;
+export const RECORD_ID_FIELD = /^(?:id|ID|[A-Za-z][\w.-]*(?:Id|ID|_id))$/;
+export const UUID_TOKEN = /\b[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}\b/gi;
 // Inspect/JSON credentials can contain spaces and escaped quotes; consume the entire value.
 export const QUOTED_SECRET_VALUE = String.raw`"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'`;
 /** Brackets, spaces and line breaks that may stand between a separator and a quoted value
@@ -148,8 +150,12 @@ export const API_KEY_QUERY = /([?&](?:key|api_key|api-key)=)[^&#\s,;"']+/gi;
 
 /** Optional caller-owned secrets and named lexical rules, without ambient credential lookup. */
 export interface SecretRedactionOptions {
-  /** Diagnostic text can retain addresses/numbers while using the same credential rules. Default true. */
-  redactPii?: boolean;
+  /** Diagnostic text can retain addresses/numbers while using the same credential rules. Default true.
+   * Use cards-only for tool results that must retain contact information. */
+  redactPii?: boolean | 'cards-only';
+  /** Enable network- and Luhn-checked payment-card masking independently of other PII.
+   * False disables card matching. Omit to use the default PII policy. Exact-only ignores this. */
+  redactCards?: boolean;
   /** Apply text PII patterns to unlabeled JSON numbers. Default false because timestamps,
    * counters and IDs can resemble phones or Luhn-valid cards. */
   redactUnlabeledNumbers?: boolean;

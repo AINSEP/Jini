@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/server",
-  "version": "0.7.62",
+  "version": "0.7.64",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
@@ -117,7 +117,7 @@
     "registry": "https://registry.npmjs.org"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.tests.json && tsc -p tsconfig.json",
+    "build": "tsrs -p tsconfig.tests.json && tsrs -p tsconfig.json",
     "typecheck": "node ../../scripts/run-checks.mjs \"tsrs -p tsconfig.tests.json ::: tsrs -p tsconfig.json --noEmit\"",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage"

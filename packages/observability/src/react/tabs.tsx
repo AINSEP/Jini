@@ -1,29 +1,23 @@
-/** @file One row of tabs that scrolls sideways when narrow, moved through with the arrow keys. The
- * selected tab is kept in view. */
-import { useEffect, useRef } from 'react';
+/** @file One row of tabs, moved through with the arrow keys. A row that does not fit wraps onto more
+ * lines instead of scrolling sideways, so that no tab is cut off or hidden.
+ *
+ * Previously: One row of tabs that scrolls sideways when narrow, moved through with the arrow keys. The
+ * selected tab is kept in view.
+ * The old scroll behavior had a page-position constraint: Scrolls the row alone: `scrollIntoView` would also scroll the page to the tabs. The row fades out
+ * over its end padding, so the selected tab is kept clear of that as well.
+ * Wrapping satisfies both visibility and page-position constraints without adjusting scroll. */
 
 export interface TabItem {
   readonly id: string;
   readonly label: string;
   readonly description?: string;
+  /** How many rows are behind the tab. */
+  readonly count?: string | undefined;
 }
 
 function destination(key: string, index: number, count: number): number | undefined {
   const destinations: Record<string, number> = { ArrowLeft: (index - 1 + count) % count, ArrowRight: (index + 1) % count, Home: 0, End: count - 1 };
   return Object.prototype.hasOwnProperty.call(destinations, key) ? destinations[key] : undefined;
-}
-
-/** Scrolls the row alone: `scrollIntoView` would also scroll the page to the tabs. The row fades out
- * over its end padding, so the selected tab is kept clear of that as well. */
-function showSelected(list: HTMLElement | null): void {
-  const tab = list?.querySelector('[aria-selected="true"]');
-  if (!list || !tab) return;
-  const outer = list.getBoundingClientRect();
-  const inner = tab.getBoundingClientRect();
-  const fade = Number.parseFloat(list.ownerDocument.defaultView?.getComputedStyle(list).paddingRight ?? '') || 0;
-  const end = outer.right - fade;
-  if (inner.left < outer.left) list.scrollLeft -= outer.left - inner.left;
-  else if (inner.right > end) list.scrollLeft += inner.right - end;
 }
 
 export function TabRow({ items, selected, label, idPrefix, panelId, onSelect, second = false }: {
@@ -36,10 +30,8 @@ export function TabRow({ items, selected, label, idPrefix, panelId, onSelect, se
   /** The lighter row inside a tab. */
   second?: boolean;
 }) {
-  const list = useRef<HTMLDivElement>(null);
-  useEffect(() => { showSelected(list.current); }, [selected]);
   return (
-    <div ref={list} role="tablist" aria-label={label} className={second ? 'jini-obs-tabs jini-obs-tabs--second' : 'jini-obs-tabs'}>
+    <div role="tablist" aria-label={label} className={second ? 'jini-obs-tabs jini-obs-tabs--second' : 'jini-obs-tabs'}>
       {items.map((item, index) => (
         <button
           key={item.id}
@@ -60,6 +52,7 @@ export function TabRow({ items, selected, label, idPrefix, panelId, onSelect, se
           }}
         >
           {item.label}
+          {item.count === undefined ? null : <> <span className="jini-obs-count">{item.count}</span></>}
         </button>
       ))}
     </div>

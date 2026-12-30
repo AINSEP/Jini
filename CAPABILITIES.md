@@ -104,6 +104,13 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Format single-line run and bridge diagnostics | `@jini-ai/daemon` | `formatRunLogLine` |
 | Let the owner list redacted native tool use and tool gaps through the shared audit reader. | `@jini-ai/observability/tool-audit/tool-registrations` | `buildToolGapsRegistrations`, `toolGapsAgentToolCatalog`, `toolGapsDerivedRisk` |
 | Keep saving and finalize an assistant run after the client disconnects. | `@jini-ai/chat/server/run-finalizer` | `createAssistantRunFinalizer`, `assistantRunFinalizerFor` |
+| Run host integration tests without installed agent CLIs | `@jini-ai/agent-runtime/testing` | `liveAgentFixture` returns invocation options and scripted replies for either live protocol |
+| Start a live Claude stream-JSON fixture | `@jini-ai/agent-runtime/testing/claude` | Node CLI entry supporting the daemon's control frames and delete approvals |
+| Start a live Codex app-server fixture | `@jini-ai/agent-runtime/testing/codex` | Node CLI entry supporting the daemon's JSON-RPC turns and delete approvals |
+| Run a tool-using BYOK harness in a Node host | `@jini-ai/agent-harness` | `createAgentHarness` with the bundled OpenCode server |
+| Embed OpenCode in a Node host | `@jini-ai/agent-harness/opencode` | `createAgentHarness` with isolated configuration, a provider relay, and a managed server |
+| Embed Pi in a Node host | `@jini-ai/agent-harness/pi` | `createAgentHarness` with optional Pi peers and in-memory sessions |
+| Reuse live delete policy and Pi event mapping in an agent harness | `@jini-ai/agent-runtime/harness-hooks` | `NativeDeleteTurn`, `classifyDeleteShell`, `mapPiRpcEvent` |
 | Start the scripted MCP fixture as a Node subprocess. | `@jini-ai/agent-runtime/eval/fake-mcp-cli` | Resolve this entry and pass it to Node to start the stdio fixture. |
 | Run a scripted stdio MCP fixture and read its tool-call log. | `@jini-ai/agent-runtime/eval/fake-mcp` | `runFakeMcpServer`, `fakeMcpCalls` |
 | Generate or inspect GenerateContent fixture responses. | `@jini-ai/agent-runtime/eval/fake-model/generate-content` | `googleTurnSse`, `generateContentWire` |
@@ -186,6 +193,7 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Load and validate app plugin manifests | `@jini-ai/plugins/host` | `validateManifest`, `createHookRegistry`. Search for extension hooks, plugin lifecycle, manifest validation. |
 | Add an inbox for notifications in a React Native app | `@jini-ai/rn-app-modules/notifications` | `NotificationsInboxView`. Search for mobile notifications, notification center. |
 | Supervise a daemon process across restarts and shutdown | `@jini-ai/sidecar/supervisor` | `createDaemonSupervisor`. Search for child lifecycle, sidecar, daemon restart. |
+| Restart a helper child process with backoff and a rolling retry limit | `@jini-ai/platform/process` | `createHelperProcessSupervisor` with a fresh start callback, lifecycle hooks, clock and scheduler. |
 | Teach the assistant how your app works and where each request goes | `@jini-ai/agent-plugins` README, "App playbook plugin (template)" | An always-loaded plugin your app owns; your host reads alwaysLoaded and adds the skill to its prompt overlay. |
 | Replace better-sqlite3 with Node's built-in SQLite | `@jini-ai/db/kernel/sqlite` | `openNodeSqliteClient`: raw/pluck rows, Buffer blobs, `SQLITE_*` codes, serialize, read-only snapshots. No safeIntegers, aggregate or loadExtension. |
 | Add a command palette, tabbed dialog, or resource board | `@jini-ai/ui` | `CommandPalette`, `TabbedDialog`, `ResourceBoard`. Search for keyboard commands, modal tabs, item boards. |

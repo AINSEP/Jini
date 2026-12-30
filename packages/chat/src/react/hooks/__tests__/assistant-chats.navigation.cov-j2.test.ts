@@ -329,3 +329,27 @@ describe('rename', () => {
     expect(result.current.conversations[0]).toMatchObject({ title: 'two' });
   });
 });
+
+describe('failed background conversation reads', () => {
+  it('keeps the confirmed title and other rows when refreshing after a rename fails', async () => {
+    const { port } = createFakePort({ conversations: [conv('a', 'old'), conv('b', 'other')] });
+    const { result } = await mount(port);
+    port.listConversations.mockRejectedValueOnce(new TypeError('offline'));
+    await act(async () => { await result.current.rename({ id: 'a', title: 'new' }); });
+    await settle();
+    expect(result.current.conversations).toMatchObject([{ id: 'a', title: 'new' }, { id: 'b', title: 'other' }]);
+  });
+
+  it('removes only the deleted row and opens the remaining transcript if the refresh fails', async () => {
+    const { port } = createFakePort({ conversations: [conv('a'), conv('b')], messages: { b: [userTurn('ub')] } });
+    const { result } = await mount(port);
+    act(() => result.current.select({ id: 'a' }));
+    await settle();
+    port.listConversations.mockRejectedValueOnce(new TypeError('offline'));
+    await act(async () => { await result.current.remove({ id: 'a' }); });
+    await settle();
+    expect(result.current.conversations.map(row => row.id)).toEqual(['b']);
+    expect(result.current.activeId).toBe('b');
+    expect(result.current.initialMessages.map(message => message.id)).toEqual(['ub']);
+  });
+});

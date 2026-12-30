@@ -5,7 +5,7 @@ import type { AiRunOutcome, AiTraceSink } from '../ai-trace/index.js';
 import type {
   LocalTraceOpenOptions, ObservabilityPort, ProductAnalyticsPort, TraceClearRequest, TraceClearResult, TraceSpans, TraceTimingsReader,
 } from '../observability.js';
-import type { ObservabilityBaselineWriter, VersionComparison, VersionComparisonQuery } from './version-comparison.js';
+import type { ObservabilityBaselineWriter, RecordedVersion, VersionComparison, VersionComparisonQuery } from './version-comparison.js';
 import type { TestRunEvidence, TestRunQuery } from './test-run-evidence.js';
 import type { FatalCrashReporter } from './fatal.js';
 import type {
@@ -91,6 +91,8 @@ export interface ObservabilityRows<Row> {
   readonly truncated: boolean;
   /** `false` when recording is off: the empty rows mean nothing was measured. */
   readonly recording?: boolean;
+  /** This range contains page timing samples from launches that recorded no page views. */
+  readonly pageTimingHistoryOnly?: true;
 }
 
 /** Reads one kind of row. */
@@ -102,6 +104,8 @@ export type ObservabilityRead<Query, Row> = (query?: Query) => Promise<Observabi
  * which the routes answer as a bad request. */
 export interface ObservabilityReader extends TraceTimingsReader {
   readonly readTestRun?: (query: TestRunQuery) => Promise<TestRunEvidence>;
+  /** Distinct launch versions, most recent first. Defaults to all retained launches. */
+  readonly readVersions?: ObservabilityRead<Pick<ObservabilityQuery, 'since' | 'until' | 'limit'>, RecordedVersion>;
   readonly readVersionComparison?: (query: VersionComparisonQuery) => Promise<VersionComparison>;
   readonly readAiRuns?: ObservabilityRead<AiRunsQuery, AiRunRow>;
   readonly readAiTotals?: ObservabilityRead<AiRunsQuery, AiTotalsRow>;

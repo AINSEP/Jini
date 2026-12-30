@@ -8,6 +8,7 @@ import {
   type AssistantTransportPorts,
 } from '@jini-ai/chat/transports/http';
 import type { RunStartContext } from '@jini-ai/daemon/http';
+import type { RunAgentPayload } from '@jini-ai/protocol';
 import { createLocalNodeDaemon } from '../create-local-node-daemon.js';
 import { hostEgressPorts } from './fixtures/host-egress-ports.js';
 import { nodeOsPorts } from './fixtures/node-os-ports.js';
@@ -26,7 +27,7 @@ type Turn = { text: string; ended: 'done' | 'silent' };
 
 const openSqlite = (file: string, settings: Database.Options = {}) => new Database(file, settings);
 
-const FIRST_TURNS = [
+const FIRST_TURNS: RunAgentPayload[][] = [
   [{ type: 'text_delta', delta: '<question-form id="q">{"questions":[{"id":"a","label":"Which?","type":"text"}]}</question-form>' }],
   [{ type: 'tool_use', id: 'card', name: 'request_approval', input: {} }, { type: 'tool_result', toolUseId: 'card', content: 'approved' }],
   [{ type: 'text_delta', delta: 'ready' }],
@@ -39,7 +40,7 @@ function scriptedAgent() {
   let runs = 0;
   return async ({ request, run, lifecycle }: RunStartContext) => {
     const index = runs++;
-    const events = FIRST_TURNS[Number(request.agentId?.split('-')[1])] ?? [{ type: 'text_delta', delta: 'answer' }];
+    const events: RunAgentPayload[] = FIRST_TURNS[Number(request.agentId?.split('-')[1])] ?? [{ type: 'text_delta', delta: 'answer' }];
     const drive = async () => {
       for (const data of events) {
         await pause(index % 4);

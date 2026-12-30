@@ -17,8 +17,6 @@ export interface HistoryTabProps {
   loading?: boolean;
   error?: string | null;
   publishHref: string;
-  /** Set by a host that can already deploy, so the empty state does not say nothing can be deployed. */
-  canDeploy?: boolean;
   agentHandle: (
     required: { handle: string }, optional?: AgentHandleOptions,
   ) => AgentHandleProps;
@@ -49,11 +47,6 @@ function HistoryRun({ run, text }: { run: HistoryTabRun; text: (key: string) => 
       {href && <p><a href={href}>{run.url}</a></p>}
     </li>
   );
-}
-
-function emptyBody({ canDeploy }: HistoryTabProps): string {
-  if (canDeploy) return "Once a host is wired up, every build and deploy will be listed here with its outcome.";
-  return "Nothing has been deployed from this screen — and nothing can be yet. Once a host is wired up, every build and deploy will be listed here with its outcome.";
 }
 
 function SuppliedHistory({ runs, loading, error, classes, text }: HistoryTabProps & { text: (key: string) => string }) {
@@ -98,8 +91,9 @@ function SuppliedHistory({ runs, loading, error, classes, text }: HistoryTabProp
  * thing: it will not fill up by itself. An empty state for a durable condition has to do more than
  * say "nothing here", or it reads as an unfinished screen rather than an honest one.
  *
- * So: a mark, a title, one sentence saying what WOULD appear here, and a real next step pointing at
- * the thing that does exist today. What it deliberately does NOT do is draw an empty table header,
+ * So: a mark, a title, one sentence about history availability, and a real next step pointing at
+ * the publish screen. Publishing and history retrieval are independent host capabilities. What
+ * the fallback deliberately does NOT do is draw an empty table header,
  * a filter bar, or a set of placeholder rows — scaffolding for data that has never existed would
  * imply a capability this instance does not have.
  */
@@ -109,15 +103,14 @@ export function HistoryTab(props: HistoryTabProps) {
   if (props.runs !== undefined || props.loading || props.error) {
     return <SuppliedHistory {...props} text={key => t({ locale, key })} />;
   }
+  const historyUnavailable = t({ locale, key: "Publishing history is unavailable." });
   return (
     <div className={classes.tab}>
       <div
         className={classes.card}
         {...agentHandle({ handle: "deployment-history-empty" }, {
           role: "region",
-          label: props.canDeploy
-            ? "No deploys yet — no publishing history is supplied to this screen"
-            : "No deploys yet — history has nothing to show because no host is wired up to deploy from",
+          label: historyUnavailable,
         })}
       >
         <div className={classes.empty}>
@@ -129,8 +122,10 @@ export function HistoryTab(props: HistoryTabProps) {
               structure entirely (confirmed live — this tab's heading list was `H1` and nothing
               else). `.deployment-empty-title` supplies the size, so the element choice is free to
               be the semantically correct one. */}
-          <h2 className={classes.title}>{t({ locale: locale, key: "No deploys yet" })}</h2>
-          <p className={classes.body}>{t({ locale, key: emptyBody(props) })}</p>
+          <h2 className={classes.title}>{t({ locale, key: "Publishing history" })}</h2>
+          <p className={classes.body}>
+            {historyUnavailable}
+          </p>
           <a
             className={classes.secondaryButton}
             href={publishHref}

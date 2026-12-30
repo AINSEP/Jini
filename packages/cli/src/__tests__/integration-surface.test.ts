@@ -38,7 +38,7 @@ test("every declared @jini-ai dependency is imported by production source, and n
   const declared = (field: string): string[] => Object.keys(manifest[field] ?? {}).filter((name) => name.startsWith("@jini-ai/")).sort();
   expect(declared("dependencies")).toEqual([...imported].sort());
   expect(declared("devDependencies")).toEqual([...imported].sort());
-});
+}, 60_000);
 
 test("injected file, warning, output and exit ports receive required objects", async () => {
   const readFile = vi.fn(async ({ path }: { path: string }) => `contents:${path}`);

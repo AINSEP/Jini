@@ -73,6 +73,25 @@ test("an ordinary write stays a change even when its remote hint says read-only"
   expect(classifyToolCallApproval({ toolName: "create_record", args: {}, annotations: { readOnlyHint: true }, settings }).reason).toBe("toolChanges");
 });
 
+test.each([
+  ["delete", "deletion", "confirm-destructive"],
+  ["delete_record", "deletion", "confirm-destructive"],
+  ["purchase", "spending", "confirm"],
+  ["place_order", "spending", "confirm"],
+])("a read-only hint does not override the %s action argument", (action, reason, confirmation) => {
+  expect(classifyToolCallApproval({
+    toolName: "manage_records", args: { action }, annotations: { readOnlyHint: true },
+  })).toMatchObject({ reason, confirmation });
+});
+
+test.each([
+  { toolName: "manage_records", args: { action: "get_record" } },
+  { toolName: "list_records", args: { action: "delete_record" } },
+  { toolName: "query_database", args: { sql: "SELECT * FROM records", action: "delete_record" } },
+])("read inputs stay direct for $toolName", call => {
+  expect(classifyToolCallApproval({ ...call, annotations: { readOnlyHint: true } }).confirmation).toBe("none");
+});
+
 test("deep SQL still detects deletion and read-only SQL stays direct", () => {
   let args: Record<string, unknown> = { sql: "DELETE FROM records" };
   for (let i = 0; i < 8; i++) args = { next: args };
@@ -155,4 +174,12 @@ test.each(["restore_from_trash", "list_trash", "open_trash", "view_bin", "trash_
 
 test("cancelling a media job is a deletion, not a purchase", () => {
   expect(classifyToolCallApproval({ toolName: "cancel_text_to_video", args: {} })).toMatchObject({ reason: "deletion", spends: false });
+});
+
+test.each(["wire_money", "wire_funds", "wireCash", "stripe_wire_money", "get_and_wire_funds"])("%s asks as spending", toolName => {
+  expect(classifyToolCallApproval({ toolName, args: {} })).toMatchObject({ confirmation: "confirm", reason: "spending" });
+});
+
+test.each(["wire_component", "wire_up_webhook", "get_wire_money_status", "list_wire_funds", "draft_money_wire"])("%s raises no card", toolName => {
+  expect(classifyToolCallApproval({ toolName, args: {} })).toMatchObject({ confirmation: "none", reason: null });
 });

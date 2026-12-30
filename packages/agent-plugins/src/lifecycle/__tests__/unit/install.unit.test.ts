@@ -815,7 +815,7 @@ test("CLOSED: a layout literal stitching workspace A's `packages` onto workspace
     // absent here. This never calls `installAgentPlugin` -- it only constructs (and immediately
     // discards) a same-shaped argument object, purely so `@ts-expect-error` has something concrete to
     // check. If `install.ts`'s signature ever regressed back to accepting a bare workspace layout,
-    // this line would stop producing a type error and `tsc --noEmit` would fail on the now-unused
+    // this line would stop producing a type error and `tsrs --noEmit` would fail on the now-unused
     // `@ts-expect-error` directive itself -- the proof is self-checking, not just a comment.
     void ((): InstallAgentPluginRequired => ({
       archive,

@@ -10,7 +10,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createSqliteMediaTaskStore } from '../sqlite-task-store.js';
 import type { SqliteMediaTaskStore } from '../sqlite-task-store.js';
 import { loadMediaSqliteOpener } from '../sqlite-driver.adapter.js';
@@ -341,4 +341,19 @@ describe('createSqliteMediaTaskStore — rows with an unknown stored status', ()
     await corruptStatus('a', 'bogus');
     expect((await store.listByOwner('o')).map((t) => t.id)).toEqual(['a']);
   });
+});
+
+it('closes the database when initialization after open fails', async () => {
+  const open = await loadMediaSqliteOpener({});
+  const db = open(':memory:', {});
+  const close = vi.spyOn(db, 'close');
+  const failure = new Error('Initialization failed');
+  vi.spyOn(db, 'pragma').mockImplementation(() => { throw failure; });
+
+  try {
+    await expect(createSqliteMediaTaskStore({ dbPath: ':memory:', open: () => db })).rejects.toBe(failure);
+    expect(close).toHaveBeenCalledOnce();
+  } finally {
+    if (!close.mock.calls.length) db.close();
+  }
 });

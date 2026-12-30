@@ -1,3 +1,15 @@
+## 0.7.64
+
+- A tool list with every tool switched off stays off on a host that stores it as a JSON column. It is now saved as `[""]`; rows saved as `[ ]` still read as none.
+
+## 0.7.63
+
+- The Skills screen and the external tool server settings offer "Try again" after a failed read. The add-server form says when an ID cannot be used.
+
+- A removed or replaced external MCP connection that fails to close now keeps the original error: `refreshFrozenFederationGrants` returns it in `closeFailures`, and the reload coordinator logs it.
+
+- `installOwnedJsonAgent` and `applyJsonInstall` accept an optional `isOwnEntry` predicate, so a host can recognise connector entries it wrote itself.
+
 ## 0.7.62
 
 - Approval card rows name arguments in words ("Reply to", "Draft › Body text") instead of raw keys. `approvalFieldLabel` and `approvalPathLabel` are exported from `@jini-ai/core`. A tool's schema titles still take precedence.

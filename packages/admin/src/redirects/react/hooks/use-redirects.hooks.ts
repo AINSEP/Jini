@@ -10,8 +10,9 @@ import { createRedirectsController } from '../../controllers/redirects.controlle
 import type { RedirectsActions } from '../../controllers/redirects.controller.js';
 import type { RedirectsTranslate } from '../../models.js';
 import type { RedirectsEventsPort } from '../../ports.js';
-import { KEYS, buildCreateRedirectPayload, nextRedirectStatus, firstWriteError, isAnyWritePending, visibleRedirectsError } from '../../rules.js';
+import { REDIRECTS_RESOURCE, KEYS, buildCreateRedirectPayload, nextRedirectStatus, firstWriteError, isAnyWritePending, visibleRedirectsError } from '../../rules.js';
 import { translateRedirectsEn } from '../../messages.en.js';
+import { useContentRefreshSubscription } from "../../../shell/hooks/use-content-refresh-subscription.hooks.js";
 /** Preserve the fetch-query pilot's cache/invalidation lifecycle and first-load-only screen guard.
  * One list read, three independent writes, the same error precedence and no form reset on failure.
  * Localization arrives once from the host, preventing N independent settings reads per table row.
@@ -24,6 +25,7 @@ export function useRedirects(
   const invalidate = useInvalidate();
   const invalidateList = useCallback(() => invalidate({ key: KEYS.list }), [invalidate]);
   useEffect(() => events?.subscribe(invalidateList), [events, invalidateList]);
+  useContentRefreshSubscription({ resource: REDIRECTS_RESOURCE, onRefresh: invalidateList });
   // Writes name their cache rather than calling a loader. Other views of the key refresh too,
   // and background reads keep the last successful table on screen.
   const createRule = useFetchMutation({ run: ({ input: form }: { input: FormData }) => api.createRedirect(buildCreateRedirectPayload({ form })) }, { invalidates: [KEYS.list] });

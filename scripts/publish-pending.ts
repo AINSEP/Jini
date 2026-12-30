@@ -134,7 +134,7 @@ function checkPublishArchive(tarball: string, name: string, version: string | un
   assertPackedExports({ manifest, packedPaths: paths });
   const maps = paths.filter((path) => path.endsWith('.map'));
   if (maps.length > 0) throw new Error(`${name}: tarball contains source maps, e.g. ${maps[0]}`);
-  // tsc emits every test under src/ into dist/; each package's "files" must negate them.
+  // tsrs emits every test under src/ into dist/; each package's "files" must negate them.
   const tests = paths.filter((path) => /\/__tests__\/|\.test\.[^/]+$/.test(path));
   if (tests.length > 0) throw new Error(`${name}: tarball contains compiled tests, e.g. ${tests[0]}`);
 }
@@ -168,6 +168,11 @@ function writeSummary(rows: ReadonlyArray<readonly [string, string]>): void {
   const file = process.env.GITHUB_STEP_SUMMARY;
   if (!file) return;
   const lines = ['## npm publish', '', '| Package | Result |', '| --- | --- |', ...rows.map(([pkg, result]) => `| \`${pkg}\` | ${result} |`)];
+  lines.push(
+    '',
+    'Package versions in this table are from the release workspace. Skipped packages keep their registry versions.',
+    'Upgrade each `@jini-ai/*` package to its own npm `latest` version and keep one resolved copy of each package in your lockfile.',
+  );
   appendFileSync(file, `${lines.join('\n')}\n`);
 }
 

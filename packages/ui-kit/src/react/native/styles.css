@@ -1,4 +1,6 @@
 /* Hosts opt into these native defaults by importing this stylesheet. */
+@import './button-box.css';
+
 [data-jini-part][hidden] { display: none; }
 
 .jini-spinner {

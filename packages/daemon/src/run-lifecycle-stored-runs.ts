@@ -74,7 +74,7 @@ const yieldToEventLoop = (): Promise<void> => new Promise((resolve) => { setTime
 
 /**
  * Builds `RunLifecycle.dropStoredRuns`. A run counts as finished only when its newest stored event is
- * its `'end'`, so a running, interrupted or approval-waiting run is never a candidate. A run still in
+ * a recognized terminal event, so a running, interrupted or approval-waiting run is never a candidate. A run still in
  * memory is skipped too: it can be resumed or streamed. The limit is held to the retention window
  * for the same reason.
  * @complexity SQLite size mode scans retained rows and sorts eligible runs; age mode uses indexed terminal lookups.

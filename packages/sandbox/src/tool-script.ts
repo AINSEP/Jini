@@ -1,4 +1,4 @@
-import type { QuickJSContext, QuickJSHandle, QuickJSRuntime, QuickJSWASMModule } from 'quickjs-emscripten';
+import type { QuickJSContext, QuickJSHandle, QuickJSRuntime } from 'quickjs-emscripten';
 
 /** JSON messages cross the isolate one at a time. Guest code receives no host function handles. */
 export interface ScriptToolCall {
@@ -141,23 +141,13 @@ async function runInContext(vm: QuickJSContext, budget: ReturnType<typeof config
   }
 }
 
-let shared: Promise<QuickJSWASMModule> | undefined;
-
-/** One WebAssembly module serves every run until an engine fault leaves its stack unusable. */
-function loadQuickJs(): Promise<QuickJSWASMModule> {
-  shared ??= import('quickjs-emscripten').then(({ newQuickJSWASMModule }) => newQuickJSWASMModule()).catch(error => {
-    shared = undefined;
-    throw error;
-  });
-  return shared;
-}
-
 /** Run one generator body in a fresh QuickJS WebAssembly runtime. Child failures stop the script. */
 export async function runToolScript(required: ScriptInvocation, _optional: Record<string, never> = {}): Promise<unknown> {
   checkedSize(required.source, MAX_SOURCE_BYTES);
   required.signal.throwIfAborted();
-  const loading = loadQuickJs();
-  const module = await loading;
+  // A module per run (a few milliseconds): an engine fault leaves its stack unusable, and nothing shares it.
+  const { newQuickJSWASMModule } = await import('quickjs-emscripten');
+  const module = await newQuickJSWASMModule();
   required.signal.throwIfAborted();
   const engine: Engine = { broken: false };
   const runtime = module.newRuntime();
@@ -171,7 +161,5 @@ export async function runToolScript(required: ScriptInvocation, _optional: Recor
     }
   } finally {
     if (!engine.broken) runtime.dispose();
-    // Drop the faulted module whole, unless a concurrent run has already replaced it.
-    else if (shared === loading) shared = undefined;
   }
 }

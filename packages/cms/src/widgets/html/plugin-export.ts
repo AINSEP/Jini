@@ -184,8 +184,7 @@ export async function resolvePluginExportEmbeds(
 }
 
 /** Plugin markers always retain the author wrapper. Only structured, validated output may stamp
- * canonical identity; a missing result keeps authored fallback and removes the marker.
- * The authored inner content is a fallback only, so a rendered export replaces it.
+ * canonical identity and replace the fallback; a missing result keeps authored fallback and removes the marker.
  * Consent lives inside the fragment (held frames) and in the host's script tags, so no stamp here.
  */
 export function substitutePluginExport(

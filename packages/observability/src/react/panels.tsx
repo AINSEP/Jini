@@ -1,6 +1,6 @@
 /** @file The module's tabs, and the AI and errors panels. Each panel has the shape a host's panel
  * has, and shows only what the reader returns. */
-import { useState, type ReactNode } from 'react';
+import { useContext, useState, type ReactNode } from 'react';
 import type { ObservabilityPageData, ObservabilityPanel } from '@jini-ai/core/contracts/observability-module';
 import type { ErrorOrigin } from '@jini-ai/core/contracts/observability';
 import { AiRuns } from './ai-run-panels.js';
@@ -18,6 +18,8 @@ import { WarningSettingsPanel } from './warning-settings.js';
 import { ProductUsage } from './product-usage.js';
 import { Pages, PageViews } from './page-panels.js';
 import { ErrorList, FindError } from './error-panels.js';
+import { ErrorTitleContext } from './error-title.js';
+import type { PanelCount, PanelCounter } from './tab-counts.js';
 import { ExportStatus } from './export-panels.js';
 import { ExportSettingsPanel } from './export-settings.js';
 import { ProcessChoice, roleQuery } from './process-choice.js';
@@ -30,14 +32,21 @@ const Models = (context: Context) => <AiTotals {...context} list="ai/models" spe
 const Tokens = (context: Context) => <AiTotals {...context} specs={tokenColumns} caption="Tokens by model" />;
 
 /** Errors thrown in the app's own pages. Every other origin, or none, is the server's side. */
-const BROWSER_ORIGINS: readonly ErrorOrigin[] = ['page', 'window'];
+const BROWSER_ORIGINS: readonly ErrorOrigin[] = ['page', 'window', 'browser'];
+
+const side = (browser: boolean) => (browser ? { origins: BROWSER_ORIGINS } : { excludeOrigins: BROWSER_ORIGINS });
+
+const listed = ({ rows, truncated }: { rows: readonly unknown[]; truncated: boolean }): PanelCount => ({ rows: rows.length, truncated });
+const countErrors = (browser: boolean): PanelCounter =>
+  async ({ data, scope }) => listed(await data.readErrorGroups!({ ...timeQuery(scope), ...side(browser) }));
+const countCrashes: PanelCounter = async ({ data, scope }) => listed(await data.readCrashes!(timeQuery(scope)));
 
 /** Each list asks for its own side, so the row limit and "there are more rows" are about that list. */
 function Errors({ context, browser, useReadHook = useRead }: ReadHooked & { context: Context; browser: boolean }) {
-  const side = browser ? { origins: BROWSER_ORIGINS } : { excludeOrigins: BROWSER_ORIGINS };
-  const state = useReadHook(() => context.data.readErrorGroups!({ ...timeQuery(context.scope), ...side }), context.scope);
+  const errorTitle = useContext(ErrorTitleContext);
+  const state = useReadHook(() => context.data.readErrorGroups!({ ...timeQuery(context.scope), ...side(browser) }), context.scope);
   return <ErrorList state={state} context={context}
-    specs={errorColumns(columnContext(context), { origin: !browser })}
+    specs={errorColumns(columnContext(context, errorTitle), { origin: !browser })}
     text={{ caption: browser ? 'Browser errors' : 'Server errors', empty: browser ? 'No browser errors in this time range.' : 'No server errors in this time range.' }} />;
 }
 
@@ -47,13 +56,14 @@ const ServerErrors = (context: Context) => <Errors context={context} browser={fa
 function Crashes(context: Context & ReadHooked) {
   const { useReadHook = useRead } = context;
   const [role, setRole] = useState('');
+  const errorTitle = useContext(ErrorTitleContext);
   const state = useReadHook(() => context.data.readCrashes!({ ...timeQuery(context.scope), ...roleQuery(role) }),
     context.scope, role);
   const ended = state.value?.rows.some(row => row.reason === ENDED_UNEXPECTEDLY) ?? false;
   return (
     <>
       <ProcessChoice role={role} pick={setRole} state={state} translate={context.slots.translate} />
-      <RowList state={state} context={context} specs={crashColumns(columnContext(context))} rowKey={row => row.crashId}
+      <RowList state={state} context={context} specs={crashColumns(columnContext(context, errorTitle))} rowKey={row => row.crashId}
         text={{ caption: 'Crashes', empty: role === '' ? 'No crashes in this time range.' : NOTHING_MATCHES }} />
       {ended ? <p className="jini-obs-note">{context.slots.translate('A forced quit or a killed development server also counts as ended unexpectedly.')}</p> : null}
     </>
@@ -63,7 +73,13 @@ function Crashes(context: Context & ReadHooked) {
 interface ModulePanel extends ObservabilityPanel<ReactNode> {
   /** Absent for a panel that reads nothing. */
   readonly read?: keyof ObservabilityPageData | undefined;
+  /** The page's controls that change what this panel shows. Absent is all of them. */
+  readonly controls?: readonly PageControl[] | undefined;
+  /** How many rows it has, for its second-row tab. */
+  readonly count?: PanelCounter | undefined;
 }
+
+export type PageControl = 'range' | 'version' | 'refresh';
 
 interface ModuleTab {
   readonly id: string;
@@ -84,8 +100,10 @@ export function moduleTabs({ data, translate, settings = false, warningLimits = 
   /** The host offers warning settings. */
   warningLimits?: boolean;
 }): readonly PageTab<ReactNode>[] {
-  const panel = (id: string, title: string, read: keyof ObservabilityPageData, Panel: ObservabilityPanel<ReactNode>['Panel']): ModulePanel =>
-    ({ id, title: translate(title), read, Panel });
+  const panel = (
+    id: string, title: string, read: keyof ObservabilityPageData, Panel: ObservabilityPanel<ReactNode>['Panel'],
+    extra: Pick<ModulePanel, 'controls' | 'count'> = {},
+  ): ModulePanel => ({ id, title: translate(title), read, Panel, ...extra });
   const areas = OVERVIEW_READS.filter(read => data[read] !== undefined);
   // An overview of one area would only repeat that area's tab, except that only it shows lost records.
   const overview = areas.length < 2 && data.readLosses === undefined ? [] : [
@@ -97,7 +115,8 @@ export function moduleTabs({ data, translate, settings = false, warningLimits = 
   const tabs: readonly ModuleTab[] = [
     { id: 'overview', label: translate('Overview'), description: 'See recent failures, slow operations and how much was recorded.', panels: overview },
     { id: 'comparison', label: translate('Compare releases'), description: 'Compare timings and errors across releases.', panels: [
-      panel('releases', 'Compare releases', 'readVersionComparison', CompareVersions),
+      // A comparison names its own versions.
+      panel('releases', 'Compare releases', 'readVersionComparison', CompareVersions, { controls: ['range', 'refresh'] }),
     ] },
     { id: 'pages', label: translate('Pages'), description: 'See how quickly pages load and respond.', panels: [
       panel('speed', 'Speed', 'readPagePaintTotals', Pages),
@@ -122,25 +141,27 @@ export function moduleTabs({ data, translate, settings = false, warningLimits = 
       panel('runs', 'Runs', 'readJobs', JobRuns),
     ] },
     { id: 'errors', label: translate('Errors'), description: 'Investigate recorded errors and crashes.', split: true, panels: [
-      panel('browser', 'Browser', 'readErrorGroups', BrowserErrors),
-      panel('server', 'Server', 'readErrorGroups', ServerErrors),
-      panel('crashes', 'Crashes', 'readCrashes', Crashes),
-      panel('find', 'Find by id', 'readError', FindError),
+      panel('browser', 'Browser', 'readErrorGroups', BrowserErrors, { count: countErrors(true) }),
+      panel('server', 'Server', 'readErrorGroups', ServerErrors, { count: countErrors(false) }),
+      panel('crashes', 'Crashes', 'readCrashes', Crashes, { count: countCrashes }),
+      // One error by its id, from any time and version.
+      panel('find', 'Find by id', 'readError', FindError, { controls: ['refresh'] }),
     ] },
     { id: 'resources', label: translate('Resources'), description: 'Check for high memory use, freezes and other resource problems.', split: true, panels: [
       panel('warnings', 'Warnings', 'readWarnings', Warnings),
       panel('memory', 'Memory', 'readResourceSeries', Memory),
       panel('growth', 'Memory growth', 'readProcessMemory', MemoryGrowth),
       panel('freezes', 'Freezes', 'readFreezes', Freezes),
-      ...(warningLimits ? [{ id: 'limits', title: translate('Warning limits'), Panel: WarningSettingsPanel }] : []),
+      ...(warningLimits ? [{ id: 'limits', title: translate('Warning limits'), Panel: WarningSettingsPanel, controls: [] }] : []),
     ] },
     { id: 'startup', label: translate('Start-up'), description: 'See which start-up steps took time or failed.', panels: [panel('steps', 'Steps', 'readStartupSteps', Startup)] },
     { id: 'product-usage', label: translate('Product usage'), description: 'See recorded product event counts.', panels: [
       panel('events', 'Events', 'readProductUsage', ProductUsage),
     ] },
     { id: 'export', label: translate('Export'), description: 'Review how recorded data is sent to other services.', panels: [
-      ...(settings ? [{ id: 'settings', title: translate('Settings'), Panel: ExportSettingsPanel }] : []),
-      panel('status', 'Status', 'readExportStatus', ExportStatus),
+      ...(settings ? [{ id: 'settings', title: translate('Settings'), Panel: ExportSettingsPanel, controls: [] }] : []),
+      // How sending goes now: no time range applies.
+      panel('status', 'Status', 'readExportStatus', ExportStatus, { controls: ['refresh'] }),
     ] },
   ];
   const offered = (read: keyof ObservabilityPageData) => data[read] !== undefined;

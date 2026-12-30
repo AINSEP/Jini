@@ -18,7 +18,7 @@
     "function": "useChatPaneRuntimeInventory",
     "line": 75,
     "rule": "max-lines-per-function",
-    "value": 92
+    "value": 84
   },
   {
     "file": "packages/chat/src/react/features/chat-pane/hooks/useChatPaneWorkingDirectory.hooks.ts",

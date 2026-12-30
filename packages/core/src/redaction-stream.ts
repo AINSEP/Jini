@@ -69,7 +69,7 @@ function validateVendorMode(options: StreamingRedactionOptions): void {
 
 function validateRules(options: StreamingRedactionOptions): void {
   const { redactPii, diagnosticToolIds, exactSecrets, extraPatterns } = options;
-  if (redactPii !== undefined && typeof redactPii !== 'boolean') invalidOption('redactPii must be a boolean');
+  validatePiiPolicy(redactPii);
   if (diagnosticToolIds !== undefined && !isRuleList(diagnosticToolIds, value => typeof value === 'string')) {
     invalidOption('diagnosticToolIds must be an array of strings');
   }
@@ -79,6 +79,11 @@ function validateRules(options: StreamingRedactionOptions): void {
   if (extraPatterns !== undefined && !isRuleList(extraPatterns, isNamedPattern)) {
     invalidOption('extraPatterns must be an array of named regular expressions');
   }
+}
+
+function validatePiiPolicy(policy: SecretRedactionOptions['redactPii']): void {
+  if (policy === undefined || typeof policy === 'boolean' || policy === 'cards-only') return;
+  invalidOption('redactPii must be a boolean or cards-only');
 }
 
 function isRuleList(value: unknown, valid: (element: unknown) => boolean): boolean {

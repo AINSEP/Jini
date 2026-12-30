@@ -40,7 +40,7 @@ const unchecked = 'The old cursor held only a UID, so it could not be checked fo
 function resumeFrom(cursor, epoch, last) {
   if (cursor === undefined) return { first: 1 };
   // An earlier cursor form was the UID alone. It is read once against the current epoch.
-  if (!cursor.includes(':')) {
+  if (typeof cursor === 'number' || !cursor.includes(':')) {
     const uid = Number(cursor);
     // UIDs never go down within an epoch, so a higher one proves the mailbox was rebuilt.
     if (uid > last) return { first: 1, notice: unchecked + ' It is above the newest UID, so reading started again.' };
@@ -108,6 +108,9 @@ export async function readEmailInbox({ client, deadline, config, cursor, parseMi
   return { updates, checkpoint: epoch + ':' + scanned, problem: false, ...(notice ? { notice } : {}) };
 }
 
+export const maxLegacyUid = 9_999_999_999;
+
 export function validCursor(cursor) {
+  if (typeof cursor === 'number') return Number.isInteger(cursor) && cursor >= 0 && cursor <= maxLegacyUid;
   return cursor === undefined || (typeof cursor === 'string' && /^(?:\d{1,20}:)?\d{1,10}$/u.test(cursor));
 }

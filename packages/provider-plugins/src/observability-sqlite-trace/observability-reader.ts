@@ -13,7 +13,7 @@ import {
 import { readProductUsage } from './product-events.js';
 import { readWarnings } from './observability-reads-warnings.js';
 import { readTestRun } from './test-run-evidence.js';
-import { compareVersions } from './version-comparison.js';
+import { compareVersions, readVersions } from './version-comparison.js';
 import { createTraceTimingsReader } from './timings.js';
 
 export type { TraceObservabilitySource } from './observability-read-context.js';
@@ -26,6 +26,7 @@ export function createTraceObservabilityReader(source: TraceObservabilitySource)
   return {
     ...timings,
     readTestRun: reading(readTestRun),
+    readVersions: reading(readVersions),
     readVersionComparison: query => compareVersions(source, query),
     readAiRuns: reading(readAiRuns),
     readAiTotals: reading(readAiTotals),

@@ -43,10 +43,10 @@ import { createObservabilityServer } from '@jini-ai/observability/server';
 import { openDefaultLocalTrace } from '@jini-ai/provider-plugins/observability-sqlite-trace/default';
 
 const observability = createObservabilityServer(
-  { appName, dataDir, openStore: openDefaultLocalTrace },
+  { appName, openStore: openDefaultLocalTrace },
   // `capture` left out is 'metadata': no prompts or results are saved. Errors keep their masked
   // message and stack; add `errorText: 'type'` to keep neither message.
-  { role: 'main', store: { appVersion } },
+  { role: 'main', store: { appVersion, commit } },
 );
 
 // Record through `observability.recorder`. Call `await observability.close()` on the way out.
@@ -56,6 +56,57 @@ const observability = createObservabilityServer(
 when it could not; the app runs on. The server's `role` option lets the "ended unexpectedly"
 notice tell processes apart.
 An app that exits without `close()`, including one restarted by killing it, gets a crash record.
+
+### Host checklist
+
+- Use the same stable `appName` in desktop and browser-serving modes. With `openDefaultLocalTrace`,
+  omitting `dataDir` uses the same trace file under the user's home directory in both modes. An existing
+  host can point both modes at the existing file with `store.path`. Separate files are not automatically combined.
+- Supply the actual build version and commit, and a meaningful process `role`. Close the server on
+  graceful shutdown. Report fatal exceptions with `fatal.reportFatal` from the host's crash handler.
+  For every supervised agent that dies unexpectedly, send a `process_crash` with a stable crash ID,
+  timestamp, role, exit code or signal, and the crashed process's launch ID and build when known.
+- Mount the reader and browser ingress with the host's access policy and same-origin check. Install
+  `recordPage` and `createBrowserObservabilityPort` in the browser, bind paint recording to the port,
+  and call `moved` on in-app navigation. Use `readPagePaintTotals` or `readPagePaints` for visit counts.
+  Historical page timing spans measure loads or transitions and may have no corresponding view.
+- Pass `recorder.observability` through HTTP middleware, database access and outbound calls. Pass
+  `recorder.aiTraceSink` to the AI trace recorder, including model usage, tool outcomes and run IDs.
+  Send job lifecycle and application start-up step signals through `recorder.record`. Supply
+  `sampling.agentProcesses` for child-process memory and CPU.
+- Mount `readError` and attach the matching client for saved error IDs. Handle `found`, `expired`
+  and `unknown`. A host that also stores other reports supplies its own reader for those IDs.
+- Persist retention preferences in the host and give the saved values to `store.retention` when
+  opening the store. Mount and authorize `clear` if the app offers cleanup. Bind server logs, tool-gap
+  reads, and warning or export settings to host stores if those features are offered.
+
+### Product usage
+
+The standard server records one anonymous `page_view` product event for each completed browser view it
+receives. No external provider is required. Mount the browser ingress and use the page recorder as
+above. The SQLite trace saves the fixed event label and timestamp with its build metadata. It discards
+user IDs, event properties and identity calls. To record a host action, call
+`recorder.productAnalytics?.capture({ name: 'document_opened', userId: 'anonymous' })` using a fixed label.
+
+Give the page a client with `readProductUsage`. The tab reads retained counts for the selected time
+range and release. `store.localProductAnalytics: false` pauses new counts and preserves existing ones
+until retention or cleanup removes them. The host's diagnostics footer describes the general store.
+Direct callers of `openDefaultLocalTrace` opt in with `localProductAnalytics: true` and supply their own
+event capture. Remote product analytics is a separate integration with its own consent.
+
+### Agent process samples
+
+To include agent processes in resource reads, supply `sampling.agentProcesses` to
+`createObservabilityServer`. The callback returns a promise of live readings with `pid`,
+`rssBytes` and cumulative `cpuSeconds`. The watcher saves each process under `cli-child` and
+computes processor use from successive readings.
+
+A Node host using the Jini kernel can wrap its `osPorts.spawn` binding to register the returned
+child PID, then remove it when the child emits `close`. When the host supplies an agent executor
+runtime, wrap that runtime's `spawn` binding. Call `listProcessUsage()` from `@jini-ai/platform`
+in `agentProcesses` and select the registered roots and any agent descendants. Descendant lookup
+covers launches that run under a supervisor. A host using a separate agent service can supply
+that service's process inventory.
 
 ### How long data is kept
 

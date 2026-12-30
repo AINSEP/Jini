@@ -215,9 +215,84 @@ it('reads stored captions by slug and serves the requested range based on sniffe
   ], body: new TextEncoder().encode('WEBVTT') });
 });
 
+function videoBox(type: string, payload: Buffer): Buffer {
+  const header = Buffer.alloc(8);
+  header.writeUInt32BE(header.length + payload.length);
+  header.write(type, 4, 'latin1');
+  return Buffer.concat([header, payload]);
+}
+
+it.each(['isom', 'qt  ', 'M4V '])('clears public %j container location tags without shifting the sample data', async brand => {
+  const f = mediaFixture();
+  const location = '+37.4219-122.0840/';
+  const tags = videoBox('udta', videoBox('©xyz', Buffer.from(location)));
+  const samples = videoBox('mdat', Buffer.of(4, 8, 15, 16, 23, 42));
+  const header = videoBox('ftyp', Buffer.concat([Buffer.from(brand), Buffer.alloc(4), Buffer.from(brand)]));
+  const bytes = Buffer.concat([header, videoBox('moov', tags), samples]);
+  await f.storeOriginal(bytes);
+  const { res } = responseFixture();
+  await mediaOriginalVideoRoute({ deps: f.deps, facts: f.facts, res });
+  const reply = f.writeMediaOriginalReply.mock.calls[0]?.[0];
+  expect(reply?.status).toBe(200);
+  const body = Buffer.from(reply?.body ?? []);
+  expect(body.length).toBe(bytes.length);
+  expect(body.subarray(-samples.length)).toEqual(samples);
+  expect(body.includes(Buffer.from(location))).toBe(false);
+  expect(bytes.includes(Buffer.from(location))).toBe(true);
+
+  const start = bytes.indexOf(location);
+  const end = start + location.length - 1;
+  f.parseRangeHeader.mockReturnValueOnce({ kind: 'range', start, end });
+  await mediaOriginalVideoRoute({ deps: f.deps, facts: { ...f.facts, range: () => `bytes=${start}-${end}` }, res });
+  expect(f.writeMediaOriginalReply.mock.calls[1]?.[0]).toMatchObject({ status: 206, body: new Uint8Array(location.length) });
+});
+
+function webmElement(id: string, payload: Buffer): Buffer {
+  return Buffer.concat([Buffer.from(id, 'hex'), Buffer.of(0x80 + payload.length), payload]);
+}
+
+it('clears WebM tags after a streaming cluster without shifting the following cues', async () => {
+  const f = mediaFixture();
+  const location = Buffer.from('+37.4219-122.0840/');
+  const ebmlHeader = Buffer.from('1a45dfa3874282847765626d', 'hex');
+  const unknownSegmentAndCluster = Buffer.from('18538067ff1f43b675ffe78100', 'hex');
+  const name = webmElement('45a3', Buffer.from('LOCATION'));
+  const value = webmElement('4487', location);
+  const tag = webmElement('7373', Buffer.concat([webmElement('63c0', Buffer.alloc(0)), webmElement('67c8', Buffer.concat([name, value]))]));
+  const tags = webmElement('1254c367', tag);
+  const cues = Buffer.from('1c53bb6b80', 'hex');
+  const source = Buffer.concat([ebmlHeader, unknownSegmentAndCluster, tags, cues]);
+  await f.storeOriginal(source);
+  const { res } = responseFixture();
+  await mediaOriginalVideoRoute({ deps: f.deps, facts: f.facts, res });
+  const reply = f.writeMediaOriginalReply.mock.calls[0]?.[0];
+  expect(reply?.status).toBe(200);
+  const body = Buffer.from(reply?.body ?? []);
+  expect(body.length).toBe(source.length);
+  expect(body.subarray(-cues.length)).toEqual(cues);
+  expect(body.includes(location)).toBe(false);
+  expect(source.includes(location)).toBe(true);
+});
+
 it('does not serve a public original for unsupported bytes even if the media record exists', async () => {
   const f = mediaFixture();
   await f.storeOriginal(new TextEncoder().encode('not a supported inline format'));
+  const { result, res } = responseFixture();
+  await mediaOriginalVideoRoute({ deps: f.deps, facts: f.facts, res });
+  expect(result).toEqual({ status: 404, headers: { 'Cache-Control': 'private, no-store' },
+    body: { error: 'video rendition not found' }, ended: false });
+  expect(f.writeMediaOriginalReply).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['image/jpeg', [0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46]],
+  ['image/png', [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]],
+  ['image/gif', [...new TextEncoder().encode('GIF89a')]],
+  ['image/webp', [...new TextEncoder().encode('RIFF\0\0\0\0WEBPVP8 ')]],
+  ['image/avif', [0, 0, 0, 0x1c, ...new TextEncoder().encode('ftypavif')]],
+])('answers 404 for a stored %s original, which is public only as a processed copy', async (_contentType, signature) => {
+  const f = mediaFixture();
+  await f.storeOriginal(Uint8Array.from(signature));
   const { result, res } = responseFixture();
   await mediaOriginalVideoRoute({ deps: f.deps, facts: f.facts, res });
   expect(result).toEqual({ status: 404, headers: { 'Cache-Control': 'private, no-store' },

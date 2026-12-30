@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/plugins",
-  "version": "0.7.62",
+  "version": "0.7.64",
   "description": "Host-independent extension glue and site-plugin runtime with injected SDK, trust, archive and storage ports.",
   "license": "Apache-2.0",
   "repository": {
@@ -230,7 +230,7 @@
     "!dist/**/*.map"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsrs -p tsconfig.json",
     "typecheck": "tsrs -p tsconfig.json --noEmit",
     "test": "vitest run"
   },

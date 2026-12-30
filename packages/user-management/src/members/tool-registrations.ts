@@ -1,4 +1,6 @@
 import type { ToolContributor } from "@jini-ai/core";
+import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
+import type { MailDeliveryToolCollaborators } from "../mail/status/delivery-tool-registrations.js";
 import { orFallbackSync } from "@jini-ai/core/errors/idioms";
 import type { Tracker } from "@jini-ai/core/contracts/site/diagnostics-observability";
 import { trashMember } from "@jini-ai/user-management/members/trash-member";
@@ -97,6 +99,8 @@ export interface MembersToolDeps {
   /** The site's system-email From resolver — see `MembersWriteServiceDeps.senderIdentity`. */
   mailSenderIdentity?: MembersWriteServiceDeps["senderIdentity"];
   magicLinkPerEmailLimiter: MagicLinkRateLimiter;
+  /** The host's confirmation card. Without it `members_request_magic_link` refuses rather than send unasked. */
+  approvalToolHandler?: MailDeliveryToolCollaborators["approvalToolHandler"];
 }
 
 /** Host-owned vocabulary and mail delivery are bound once at composition time. */
@@ -107,10 +111,10 @@ export type MembersToolRuntimeDeps = Omit<MembersToolDeps, keyof MembersToolHost
 export function createMembersToolContributor(
   requiredArgs: MembersToolHostBindings,
   _optionalArgs: Record<string, never> = {},
-): ToolContributor<MembersToolRuntimeDeps, unknown> {
+): ToolContributor<MembersToolRuntimeDeps, AssistantSurfaceDeps | undefined> {
   return {
     domain: "members",
-    build: (deps) => buildMembersRegistrations({ ...deps, ...requiredArgs }),
+    build: (deps, surfaces) => buildMembersRegistrations({ ...deps, ...requiredArgs }, surfaces),
     risk: membersDerivedRisk,
   };
 }
@@ -284,56 +288,92 @@ function memberRemovalHandlers(deps: MembersToolDeps): Record<string, ToolHandle
   };
 }
 
-function memberSignInHandlers(deps: MembersToolDeps): Record<string, ToolHandler> {
-  return {
-    members_request_magic_link: async (ctx) => {
-      const input = requireInputRecord({ input: ctx.input });
-      const email = requireString({ input: input, key: "email" });
+type PreparedSignIn = { email: string; redirectPath: string | undefined };
 
-      await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: deps.authorize }), workspaceId: deps.workspaceId, principalId: ctx.principal.id, permission: MEMBER_MANAGE_PERMISSION }, { entityType: "member" });
+async function requireSignInPermission(deps: MembersToolDeps, principalId: string): Promise<void> {
+  await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: deps.authorize }), workspaceId: deps.workspaceId, principalId, permission: MEMBER_MANAGE_PERMISSION }, { entityType: "member" });
+}
 
-      // INV-NEW-03: the shared per-email rate limit is consulted strictly AFTER authorize() —
-      // mirrors `request-magic-link.ts`'s own ordering, so an unauthorized caller can never spend
-      // rate-limit budget for a target email as a side channel.
-      const emailKey = email.trim().toLowerCase();
-      // Preserve model-facing validation instead of passing an empty key to the limiter.
-      if (!emailKey) throw new MemberValidationError(`'${email}' is not a valid email address`);
-      const rateLimitResult = await deps.magicLinkPerEmailLimiter.check({ key: emailKey });
-      if (!rateLimitResult.allowed) {
-        // A `ToolInputError`, not a bare `Error`: that marker is the ONLY thing `@jini-ai/daemon`'s
-        // `ToolExecutor` reads to keep a rejection out of the `errorKind: 'internal'` bucket the
-        // delegated-tool transport SEC-005-redacts, and "you are rate limited, retry after Ns" is
-        // precisely the reason a model needs in order to back off instead of hammering the same
-        // call. Thrown directly rather than routed through `MEMBERS_MODEL_FACING_ERRORS` because
-        // this is THIS wiring layer's own check against an injected limiter, not a domain error
-        // class `write-service.ts` raises — the same shape the Forms submission tools use
-        // for their own strict limit check.
-        throw new ToolInputError({ message: `MEMBERS_RATE_LIMITED: too many sign-in requests for '${email}' — retry after ${rateLimitResult.retryAfterSeconds}s` });
-      }
-
-      await deps.settleMailer?.();
-      const result = await requestSignInLink({
-        deps: buildMembersWriteServiceDeps({ deps: { ...deps, orFallbackSync, mailTransport: deps.mailTransport } }),
-        input: {
-          workspaceId: deps.workspaceId,
-          email,
-          ...(typeof input.redirectPath === "string" ? { redirectPath: input.redirectPath } : {}),
-        },
-      });
-      // requestSignInLink refuses (MEMBERS_SIGN_IN_UNAVAILABLE) when mail is off, so reaching
-      // here means delivery is available; the privileged operator gets the actual send result.
-      return { delivered: result.delivered, mailDeliveryAvailable: true };
-    },
+/** Validates what the card shows; nothing is sent or counted here. */
+function prepareSignInLink(deps: MembersToolDeps) {
+  return async ({ ctx }: { ctx: Parameters<ToolHandler>[0] }): Promise<PreparedSignIn> => {
+    const input = requireInputRecord({ input: ctx.input });
+    const email = requireString({ input: input, key: "email" });
+    await requireSignInPermission(deps, ctx.principal.id);
+    // Preserve model-facing validation instead of passing an empty key to the limiter.
+    if (!email.trim()) throw new MemberValidationError(`'${email}' is not a valid email address`);
+    return { email, redirectPath: typeof input.redirectPath === "string" ? input.redirectPath : undefined };
   };
 }
 
-export function buildMembersRegistrations(deps: MembersToolDeps): ToolRegistration[] {
+function describeSignInLink({ prepared }: { prepared: PreparedSignIn }) {
+  const redirect = prepared.redirectPath === undefined ? [] : [{ label: "After sign-in", value: prepared.redirectPath }];
+  return { toolId: "members_request_magic_link", errorCode: "MEMBERS", title: `Send a sign-in link to ${prepared.email}?`,
+    details: [{ label: "To", value: prepared.email }, ...redirect], confirmLabel: "Send sign-in link" };
+}
+
+async function sendSignInLink(deps: MembersToolDeps, principalId: string, { email, redirectPath }: PreparedSignIn) {
+  // The grant may be revoked while the human reads the card.
+  await requireSignInPermission(deps, principalId);
+  // INV-NEW-03: the shared per-email rate limit is consulted strictly AFTER authorize() —
+  // mirrors `request-magic-link.ts`'s own ordering, so an unauthorized caller can never spend
+  // rate-limit budget for a target email as a side channel. A declined card spends none either.
+  const rateLimitResult = await deps.magicLinkPerEmailLimiter.check({ key: email.trim().toLowerCase() });
+  if (!rateLimitResult.allowed) {
+    // A `ToolInputError`, not a bare `Error`: that marker is the ONLY thing `@jini-ai/daemon`'s
+    // `ToolExecutor` reads to keep a rejection out of the `errorKind: 'internal'` bucket the
+    // delegated-tool transport SEC-005-redacts, and "you are rate limited, retry after Ns" is
+    // precisely the reason a model needs in order to back off instead of hammering the same
+    // call. Thrown directly rather than routed through `MEMBERS_MODEL_FACING_ERRORS` because
+    // this is THIS wiring layer's own check against an injected limiter, not a domain error
+    // class `write-service.ts` raises — the same shape the Forms submission tools use
+    // for their own strict limit check.
+    throw new ToolInputError({ message: `MEMBERS_RATE_LIMITED: too many sign-in requests for '${email}' — retry after ${rateLimitResult.retryAfterSeconds}s` });
+  }
+
+  await deps.settleMailer?.();
+  const result = await requestSignInLink({
+    deps: buildMembersWriteServiceDeps({ deps: { ...deps, orFallbackSync, mailTransport: deps.mailTransport } }),
+    input: {
+      workspaceId: deps.workspaceId,
+      email,
+      ...(redirectPath === undefined ? {} : { redirectPath }),
+    },
+  });
+  // requestSignInLink refuses (MEMBERS_SIGN_IN_UNAVAILABLE) when mail is off, so reaching
+  // here means delivery is available; the privileged operator gets the actual send result.
+  return { delivered: result.delivered, mailDeliveryAvailable: true };
+}
+
+function memberSignInHandlers(deps: MembersToolDeps, surfaces: AssistantSurfaceDeps | undefined): Record<string, ToolHandler> {
+  if (!deps.approvalToolHandler || !surfaces) {
+    return { members_request_magic_link: async () => {
+      throw new ToolInputError({ message: "MEMBERS_NO_CONFIRMATION_CHANNEL: members_request_magic_link: this host has not set up an approval card for this tool. Nothing was sent." });
+    } };
+  }
+  return {
+    members_request_magic_link: deps.approvalToolHandler<PreparedSignIn>({ surfaces, prepare: prepareSignInLink(deps), describe: describeSignInLink,
+      run: ({ ctx, prepared }) => sendSignInLink(deps, ctx.principal.id, prepared),
+    }, { flag: "delivered" }),
+  };
+}
+
+const MEMBER_ACCESS_TOOLS: ReadonlySet<string> = new Set(['members_delete', 'members_disable', 'members_enable']);
+
+function guardMemberAccess(registration: ToolRegistration): ToolRegistration {
+  const { descriptor } = registration;
+  return MEMBER_ACCESS_TOOLS.has(descriptor.id)
+    ? { ...registration, descriptor: { ...descriptor, requiresConfirmation: true } }
+    : registration;
+}
+
+export function buildMembersRegistrations(deps: MembersToolDeps, surfaces?: AssistantSurfaceDeps): ToolRegistration[] {
   const CATALOG_BY_ID = indexCatalogById({ catalog: resolveHostReadRefs({ value: deps.catalog }, { hostReads: deps.hostReads }) });
   const handlers: Record<string, ToolHandler> = {
     ...memberProfileHandlers(deps),
     ...memberReadHandlers(deps),
     ...memberRemovalHandlers(deps),
-    ...memberSignInHandlers(deps),
+    ...memberSignInHandlers(deps, surfaces),
   };
 
   // No `unwiredToolIds`: Members wires its ENTIRE catalog, same tripwire discipline as Forms.
@@ -345,7 +385,7 @@ export function buildMembersRegistrations(deps: MembersToolDeps): ToolRegistrati
     // `withModelFacingErrors`' own doc for why a per-call-site reshape is the defect this avoids.
     handlers: withModelFacingErrors({ handlers: handlers, rules: MEMBERS_MODEL_FACING_ERRORS }),
     derivedRisk: membersDerivedRisk,
-  });
+  }).map(guardMemberAccess);
 }
 
 /**
@@ -356,6 +396,6 @@ export function buildMembersRegistrations(deps: MembersToolDeps): ToolRegistrati
  * rollout — no sibling domain still statically wired through `assistant` imports `members`, so this
  * one-directional `members -> assistant` call closes no new cycle).
  */
-export function contributeMembersTools(_optional: Record<string, never> = {}): ToolContributor<MembersToolDeps, unknown> {
+export function contributeMembersTools(_optional: Record<string, never> = {}): ToolContributor<MembersToolDeps, AssistantSurfaceDeps | undefined> {
   return { domain: "members", build: buildMembersRegistrations, risk: membersDerivedRisk };
 }
