@@ -131,4 +131,6 @@ export interface CommandSurfaceHost<Ctx = undefined> {
   /** Optional authenticated caller key shared by that caller’s legacy runs. Used for the paging quota. */
   readonly resultOwner?: (context: Ctx) => string;
   readonly observe?: (event: CommandObservation<Ctx>) => void | Promise<void>;
+  /** Also offer `wait_for`, so the agent can pause for a background job without a shell. Off by default. */
+  readonly includeWaitTool?: boolean;
 }
