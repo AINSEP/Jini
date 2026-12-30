@@ -26,3 +26,9 @@ describe('AgentPluginRow', () => {
   it('omits empty detail sections and hides collapsed details', () => { const { container } = render(<AgentPluginRow row={rowView({ hasSkills: false, hasServers: false, hasKeywords: false })} />); expect(container.querySelectorAll('section')).toHaveLength(0); expect(container.querySelector('div[hidden]')).not.toBeNull(); });
   it('wires the details button to the details section', () => { const expand = vi.fn(); const { container } = render(<AgentPluginRow row={rowView({ expand })} />); const button = screen.getByRole('button', { name: 'Expand UI UX Design' }); fireEvent.click(button); expect(expand).toHaveBeenCalledTimes(1); expect(container.querySelector(`#${CSS.escape(button.getAttribute('aria-controls')!)}`)).not.toBeNull(); });
 });
+describe('AgentPluginRow publisher notice', () => {
+  it('says who the publisher changed from and to', () => {
+    render(<AgentPluginRow row={rowView({ publisherNotice: 'The plugin publisher changed from alpha to beta.' })} />);
+    expect(screen.getByRole('status').textContent).toBe('The plugin publisher changed from alpha to beta.');
+  });
+});

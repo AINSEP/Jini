@@ -1,3 +1,4 @@
+import type { PluginPublisherChange } from "@jini-ai/core/contracts/site/host-node";
 import type { AdminAgentPluginLifecycleDto } from "@jini-ai/core/contracts/site/cms-agent-plugins";
 
 /**
@@ -30,6 +31,7 @@ export interface AgentPluginRowCandidate extends AgentPluginLifecycleCandidate {
   readonly description?: string | undefined;
   readonly keywords: readonly string[];
   readonly enabled: boolean;
+  readonly publisherChange?: PluginPublisherChange | undefined;
   readonly skills: readonly unknown[];
   readonly mcpServerIds: readonly string[];
 }
@@ -87,6 +89,7 @@ export function agentPluginRowFields<C extends AgentPluginRowCandidate>({ candid
     description: candidate.description ?? null,
     keywords: candidate.keywords,
     ...agentPluginLifecycleFields({ candidate }),
+    ...(candidate.publisherChange ? { publisherChange: candidate.publisherChange } : {}),
     skills: candidate.skills,
     mcpServerIds: candidate.mcpServerIds,
   };

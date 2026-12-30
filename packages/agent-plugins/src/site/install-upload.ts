@@ -3,6 +3,8 @@ import { toObjectArgArchiveReader, toZeroArgArchiveReader } from './archive-read
 export { toObjectArgArchiveReader, toZeroArgArchiveReader } from './archive-reader-abi.js';
 import type { AgentPluginMcpProvisioningPort } from "@jini-ai/agent-plugins/lifecycle";
 import { planAgentPluginUpdate } from "../core/update-plan.js";
+import { findAgentPluginPublisherChange } from "../lifecycle/publisher-change.js";
+import type { PluginPublisherChange } from "@jini-ai/core/contracts/site/host-node";
 import { AgentPluginUpdateError } from "../core/update-error.js";
 import type { readInstalledAgentPluginIdentity } from "@jini-ai/agent-plugins/lifecycle/host-tools";
 import type { PluginHostPort, AgentPluginLayout } from "@jini-ai/core/contracts/headless/plugin-host";
@@ -171,6 +173,8 @@ export interface InstalledUploadedAgentPlugin {
   readonly enabled?: boolean;
   readonly warnings?: readonly string[];
   readonly upgradeFrom?: readonly string[];
+  /** Set when this package replaced one from another publisher. A notice only. */
+  readonly publisherChange?: PluginPublisherChange;
 }
 
 /** An explicit update's result: the lifecycle owner's `updateAgentPlugin` always reports the
@@ -236,7 +240,8 @@ async function publishUpload(
   const { assertOwnedPluginPath, contain: containAgentPluginStatePath } = optional;
   const layout = optional.layout;
   if (required.update) {
-    return updateUploadedAgentPlugin({ ...required, archive, update: required.update, expectedSha256: digest, archiveReader, candidateId: pluginId }, optional);
+    const updated = await updateUploadedAgentPlugin({ ...required, archive, update: required.update, expectedSha256: digest, archiveReader, candidateId: pluginId }, optional);
+    return { ...updated, ...noticeOf(updated.plugin) };
   }
   const workspaceLayout = layout.forWorkspace({ workspaceId });
   let alreadyInstalled = false;
@@ -254,7 +259,11 @@ async function publishUpload(
     },
   });
   const warnings = await provisionNewUpload({ workspaceId, plugin, alreadyInstalled, upgradeFrom, mcpProvisioning: optional.mcpProvisioning });
-  return { plugin, alreadyInstalled, ...(upgradeFrom.length > 0 ? { upgradeFrom } : {}), ...(warnings.length ? { warnings } : {}) };
+  return { plugin, alreadyInstalled, ...noticeOf(plugin), ...(upgradeFrom.length > 0 ? { upgradeFrom } : {}), ...(warnings.length ? { warnings } : {}) };
+}
+
+function noticeOf({ publisherChange }: InstalledAgentPlugin): Pick<InstalledUploadedAgentPlugin, "publisherChange"> {
+  return publisherChange ? { publisherChange } : {};
 }
 
 async function provisionNewUpload({ workspaceId, plugin, alreadyInstalled, upgradeFrom, mcpProvisioning }: {
@@ -331,6 +340,7 @@ export interface AgentPluginUploadPreview {
   readonly digest: string;
   readonly skills: readonly string[];
   readonly upgradeFrom?: readonly string[];
+  readonly publisherChange?: PluginPublisherChange;
   readonly warning: string;
 }
 
@@ -351,8 +361,12 @@ async function previewUpload(
     archiveReader, layout, workspaceId: required.workspaceId }, { previewOnly: true });
   const existing = await checkExisting({ workspaceRoot: layout.forWorkspace({ workspaceId: required.workspaceId }).root, pluginId, digest: plugin.archiveDigest, replace: required.replace === true, candidate: plugin, lifecycle: optional.lifecycle });
   const upgradeFrom = existing.filter(entry => entry.archiveDigest !== plugin.archiveDigest).flatMap(entry => entry.version ? [entry.version] : []);
+  // Identical bytes are not a replacement; report what the installed copy already records.
+  const installed = existing.find(entry => entry.archiveDigest === plugin.archiveDigest);
+  const publisherChange = installed ? installed.publisherChange : findAgentPluginPublisherChange({ previous: existing, next: plugin });
   return { pluginId, ...(plugin.version ? { version: plugin.version } : {}), digest: plugin.archiveDigest,
     skills: plugin.skills.map(skill => skill.name), ...(upgradeFrom.length > 0 ? { upgradeFrom } : {}),
+    ...(publisherChange ? { publisherChange } : {}),
     warning: UPLOADED_AGENT_PLUGIN_TRUST_WARNING,
   };
 }

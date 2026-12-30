@@ -4,6 +4,7 @@ import { createUninstallModule } from "./uninstall.js";
 import { AgentPluginInstallError } from "../core/install-errors.js";
 import { createInstalledIndexCache } from "./installed-index-cache.js";
 import { createInstalledPackageIndex } from "./installed-package-index.js";
+import { decidePublisherNotice, publisherReceiptPath, writePublisherReceipt } from "./publisher-change.js";
 import { readPluginIdentity, assertPluginIdentityAvailable } from "@jini-ai/core/plugin-directory";
 /**
  * @file `installAgentPlugin()` — content-addressed, adversarially-hardened extraction of one Agent
@@ -245,6 +246,7 @@ async function pruneSupersededRevisions({ ports, workspaceRoot, installed }: {
       try {
         const staged = await removal.stageForRemoval(path.dirname(root.packageRoot), root.packageRoot);
         await removal.removeFrozenPackageTree(staged.quarantined);
+        await ports.filesystem.rm(publisherReceiptPath({ packagesDir: path.dirname(root.packageRoot), archiveDigest: root.archiveDigest }), { force: true });
       } catch {
         ports.onEvent?.({ event: 'agent-plugin-revision-prune-warning', message: `Plugin '${installed.pluginId}': a superseded revision could not be pruned.` });
       }
@@ -273,6 +275,8 @@ interface InstallScope {
   readonly extractionRoot: string;
   readonly executablePaths: Awaited<ReturnType<typeof extractEntries>>;
   published: InstalledAgentPlugin | undefined;
+  /** Decided before publication, while the revisions being replaced are still in place. */
+  publisherNotice?: Awaited<ReturnType<typeof decidePublisherNotice>>;
   /** A batch's admission, which reuses one read; absent uses the host's per-install admission. */
   admit?: AgentPluginLifecyclePorts['identityAdmission'];
 }
@@ -320,6 +324,8 @@ async function publishPackage(scope: InstallScope): Promise<InstalledAgentPlugin
   await createPersistentStateModule(ports).assertOwnedPath({ workspaceRoot: workspaceLayout.root, entryPath: path.relative(workspaceLayout.root, packagesDir) });
   await ports.filesystem.mkdir(packagesDir, { recursive: true, mode: 0o700 });
   const finalRoot = await createPackagePathsModule(ports).assertContainedOnDisk(packagesDir, digest);
+  const notice = scope.publisherNotice;
+  if (notice?.keep === false) await writePublisherReceipt({ ports, packagesDir, archiveDigest: digest, change: notice.change });
   await ensurePluginOwnedDirs({ ports, workspaceLayout, pluginId });
   if (await reuseOrSetAsideExisting(ports, { packagesDir, finalRoot, extractionRoot, pluginId })) {
     scope.published = await indexInstalledRoot({ ports, packageRoot: finalRoot, archiveDigest: digest });
@@ -327,7 +333,7 @@ async function publishPackage(scope: InstallScope): Promise<InstalledAgentPlugin
   }
   await publish({ ports, extractionRoot, finalRoot });
   // Record the identity as soon as the revision is on disk, even if freezing later fails.
-  scope.published = { ...indexed, packageRoot: finalRoot };
+  scope.published = { ...indexed, packageRoot: finalRoot, ...(notice?.keep === false && notice.change ? { publisherChange: notice.change } : {}) };
   createInstalledIndexCache(ports).forget(digest);
   await freezeTree({ ports, root: finalRoot, executables: executablePaths });
   return scope.published;
@@ -357,6 +363,9 @@ function publishWithinPluginLock(scope: InstallScope) {
     // old revision beside whatever this install published.
     // The journal lives under the layout this install was given, the one it publishes into.
     await settleAgentPluginUpdateJournal({ store: createAgentPluginUpdateStore({ ports: { ...ports, layout: required.layout }, workspaceId: required.workspaceId, pluginId: indexed.pluginId }) });
+    scope.publisherNotice = await decidePublisherNotice({ ports, workspaceRoot: workspaceLayout.root, candidate: indexed,
+      // Quiet: the replaced revision's manifest warnings were reported when it was installed.
+      index: root => indexInstalledRoot({ ports: { ...ports, onEvent: () => {} }, ...root }) });
     const installed = await (optional.publishGuard ? optional.publishGuard({ plugin: indexed, publish: () => publishPackage(scope) }, {}) : publishPackage(scope));
     if (scope.published && optional.pruneSupersededRevisions !== false) await pruneSupersededRevisions({ ports, workspaceRoot: workspaceLayout.root, installed: scope.published });
     return installed;

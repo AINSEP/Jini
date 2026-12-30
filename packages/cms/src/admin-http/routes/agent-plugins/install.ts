@@ -1,3 +1,4 @@
+import type { PluginPublisherChange } from "@jini-ai/core/contracts/site/host-node";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import type { JsonRouteAuthorize, RawRouteInputContext, RouteBodyRefusal } from "@jini-ai/core/contracts/server";
 
@@ -56,6 +57,8 @@ interface AgentPluginInstallOutcome {
   readonly pluginId: string;
   readonly alreadyInstalled: boolean;
   readonly warnings?: readonly string[];
+  /** Set when this upload replaced a plugin from another publisher; sent on to the screen. */
+  readonly publisherChange?: PluginPublisherChange;
 }
 
 /** The host collaborators the install/update spec needs. */
@@ -149,7 +152,7 @@ async function handleInstall(
     const agentPlugin = await deps.installedRow({ pluginId: result.pluginId });
     // An update replaces an existing row, so it is never 201.
     const status = result.alreadyInstalled || target.update ? 200 : 201;
-    return jsonReply({ status, body: { alreadyInstalled: result.alreadyInstalled, warnings: result.warnings ?? [], agentPlugin } });
+    return jsonReply({ status, body: { alreadyInstalled: result.alreadyInstalled, warnings: result.warnings ?? [], agentPlugin, ...(result.publisherChange ? { publisherChange: result.publisherChange } : {}) } });
   } catch (error) {
     // A 500 is redacted for the client, so the operator's log is the only place its cause survives:
     // the mount's failure path logs it (secret-redacted) under the errorId the reply carries

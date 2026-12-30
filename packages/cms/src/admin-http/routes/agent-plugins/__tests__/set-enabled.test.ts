@@ -122,3 +122,11 @@ it("keeps actual display metadata when toggling one plugin and fills only missin
     pluginId: "acme", enabled: true, displayName: null, version: null, summary: "Team events", description: "Read calendars",
   } } });
 });
+
+describe("agentPluginSetEnabledRoute after a replacement from another publisher", () => {
+  it("answers with the old and new publisher", async () => {
+    const publisherChange = { previousPublisher: "alpha", newPublisher: "beta" };
+    const result = await run(deps([], { setEnabled: async () => ({ enabled: true, publisherChange }) }));
+    expect(result.ok && result.value).toMatchObject({ publisherChange });
+  });
+});

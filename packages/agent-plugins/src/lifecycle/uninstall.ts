@@ -107,6 +107,7 @@
  */
 /** Prefix for a staged (renamed-aside) package root. Leading dot plus a random suffix: never a
  *  valid installed-digest directory name, never colliding with a concurrent uninstall. */
+import { publisherReceiptPath } from './publisher-change.js';
 import { createPersistentStateModule } from "./persistent-state.js";
 /** Extracted from the host plugin lifecycle. Effects are supplied per host context. */
 import type { Dirent } from "node:fs";
@@ -229,6 +230,9 @@ async function uninstallAgentPluginUnlocked({ ports, required }: {
     await removeFrozenPackageTree({ ports, root: tree.quarantined });
   }
 
+  for (const plugin of matches) {
+    await ports.filesystem.rm(publisherReceiptPath({ packagesDir, archiveDigest: plugin.archiveDigest }), { force: true });
+  }
   await removeEmptyPackageAncestors(ports, { packagesDir });
   if (optional.deleteMemory) await deletePersistentMemory(ports, { ...required, workspaceRoot });
   return { pluginId: required.pluginId, removedDigests: matches.map((plugin) => plugin.archiveDigest) };

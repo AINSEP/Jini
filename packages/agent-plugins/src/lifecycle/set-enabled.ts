@@ -147,7 +147,8 @@ function buildModule(ports: AgentPluginLifecyclePorts) {
 
     notifyActivationChange({ ports, input, previous, enabled });
 
-    return { pluginId: input.pluginId, enabled, ...(warnings.length ? { warnings } : {}) };
+    const publisherChange = enabled ? installed.find(revision => revision.pluginId === input.pluginId && revision.publisherChange)?.publisherChange : undefined;
+    return { pluginId: input.pluginId, enabled, ...(warnings.length ? { warnings } : {}), ...(publisherChange ? { publisherChange } : {}) };
   }
 
   /**

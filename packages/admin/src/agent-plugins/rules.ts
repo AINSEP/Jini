@@ -11,7 +11,8 @@ export function humanizeAgentPluginId({ pluginId }: { pluginId: string }, _optio
 }
 /** Only wire metadata enters snapshots; never leak lifecycle paths or extra server properties. */
 export function agentPluginSummary({ row }: { row: AgentPluginSummary }, _optional = {}): AgentPluginSummary {
-  return Object.freeze({ pluginId: row.pluginId, version: row.version ?? null, description: row.description ?? null, keywords: Object.freeze([...row.keywords]), skills: Object.freeze(row.skills.map(s => Object.freeze({ name: s.name, summary: s.summary }))), mcpServerIds: Object.freeze([...row.mcpServerIds]), enabled: row.enabled });
+  return Object.freeze({ pluginId: row.pluginId, version: row.version ?? null, description: row.description ?? null, keywords: Object.freeze([...row.keywords]), skills: Object.freeze(row.skills.map(s => Object.freeze({ name: s.name, summary: s.summary }))), mcpServerIds: Object.freeze([...row.mcpServerIds]), enabled: row.enabled,
+    ...(row.publisherChange ? { publisherChange: Object.freeze({ previousPublisher: row.publisherChange.previousPublisher, newPublisher: row.publisherChange.newPublisher }) } : {}) });
 }
 export function agentPluginFilesSnapshot({ listing }: { listing: AgentPluginFiles }, _optional = {}): AgentPluginFiles {
   return Object.freeze({ pluginId: listing.pluginId, files: Object.freeze(listing.files.map(f => Object.freeze({ relativePath: f.relativePath, sizeBytes: f.sizeBytes, content: f.content, omitted: f.omitted }))), truncated: listing.truncated, limits: Object.freeze({ maxFiles: listing.limits.maxFiles, maxEntries: listing.limits.maxEntries, maxFileBytes: listing.limits.maxFileBytes, maxTotalBytes: listing.limits.maxTotalBytes }) });
