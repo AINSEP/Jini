@@ -51,3 +51,13 @@ export async function uninstallSkill(input: SkillSiteContext & { workspaceId: st
   await installer(input).uninstallSkill(input);
   input.skillLayout.host.reportLifecycleEvent({ event: { kind: "removed", workspaceId: input.workspaceId, toolId: input.toolId } });
 }
+/** `fetchImpl` is the test seam; without it the installer's own transport is used. */
+const updateTransport = ({ fetchImpl }: { fetchImpl?: typeof fetch | undefined }) => (fetchImpl ? { fetch: createSkillFetchAdapter({ fetch: fetchImpl }) } : {});
+export const checkSkillUpdate = (input: SkillSiteContext & { workspaceId: string; toolId: string }, optional: { fetchImpl?: typeof fetch } = {}) =>
+  installer(input).checkSkillUpdate(input, updateTransport(optional));
+export async function applySkillUpdate(input: SkillSiteContext & { workspaceId: string; toolId: string; commit: string }, optional: { fetchImpl?: typeof fetch } = {}) {
+  const result = await installer(input).applySkillUpdate(input, updateTransport(optional));
+  // An update is reported as an install of the new content, so hosts need no new event kind.
+  input.skillLayout.host.reportLifecycleEvent({ event: { kind: "installed", workspaceId: input.workspaceId, toolId: input.toolId } });
+  return result;
+}

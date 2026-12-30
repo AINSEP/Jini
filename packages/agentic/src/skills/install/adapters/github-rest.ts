@@ -13,13 +13,21 @@ export function gitHubRepoApiBase({ owner, repo }: { owner: string; repo: string
 
 /** One JSON endpoint reader sharing the redirect policy, accept header and deadline. */
 export function createGitHubJsonReader({ fetch: fetchImpl, signal }: { fetch: SkillFetchPort; signal: AbortSignal }, _optional: Record<string, never> = {}): GitHubJson {
+  const read = createGitHubValueReader({ fetch: fetchImpl, signal });
+  return async endpoint => {
+    const result = await read(endpoint);
+    if (!result || typeof result !== "object" || Array.isArray(result)) throw new SkillInputError({ message: "GitHub returned an invalid skill response." });
+    return result as Record<string, unknown>;
+  };
+}
+
+/** The same reader for endpoints that answer with a list. */
+export function createGitHubValueReader({ fetch: fetchImpl, signal }: { fetch: SkillFetchPort; signal: AbortSignal }, _optional: Record<string, never> = {}): (endpoint: string) => Promise<unknown> {
   return async endpoint => {
     const response = await fetchImpl({ url: endpoint }, { redirect: "error", signal, headers: { Accept: "application/vnd.github+json" } });
     if (!response.ok) throw new SkillInputError({ message: `GitHub could not fetch this skill (HTTP ${response.status}). Use a public repository URL.` });
     if (!response.body) throw new SkillInputError({ message: "GitHub returned an empty response." });
-    const result: unknown = JSON.parse((await readBoundedBody({ body: response.body })).toString("utf8"));
-    if (!result || typeof result !== "object" || Array.isArray(result)) throw new SkillInputError({ message: "GitHub returned an invalid skill response." });
-    return result as Record<string, unknown>;
+    return JSON.parse((await readBoundedBody({ body: response.body })).toString("utf8")) as unknown;
   };
 }
 

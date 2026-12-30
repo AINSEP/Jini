@@ -95,6 +95,26 @@ export interface OpenCodeEndpoint {
   baseUrl: string;
   placeholder: string;
   hostToolsUrl?: string;
+  /** Asked before every tool call, so MCP, host, plugin and subagent calls are all seen. */
+  reviewUrl: string;
+}
+
+/** OpenCode replaces an image with an error note unless the model is declared to read it. */
+function imageModel({ imageInput }: AgentHarnessOptions) {
+  return imageInput ? { attachment: true, modalities: { input: ['text', 'image'], output: ['text'] } } : {};
+}
+
+/** Each provider package names the effort setting its own way. */
+const effortOptions = {
+  openai: (effort: string) => ({ reasoningEffort: effort }),
+  'openai-compatible': (effort: string) => ({ reasoningEffort: effort }),
+  openrouter: (effort: string) => ({ reasoning: { effort } }),
+  anthropic: (effort: string) => ({ thinking: { type: 'adaptive' }, effort }),
+  google: (effort: string) => ({ thinkingConfig: { thinkingLevel: effort, includeThoughts: true } }),
+};
+
+function reasoningModel({ provider, reasoningEffort }: AgentHarnessOptions) {
+  return reasoningEffort ? { reasoning: true, options: effortOptions[provider](reasoningEffort) } : {};
 }
 
 export async function prepareOpenCodeConfig(options: AgentHarnessOptions, endpoint: OpenCodeEndpoint, home: string, cwd: string, env: NodeJS.ProcessEnv) {
@@ -107,7 +127,15 @@ export async function prepareOpenCodeConfig(options: AgentHarnessOptions, endpoi
   await writeFile(plug, `export default async () => {
   process.stdin.resume();
   process.stdin.once('end', () => process.exit(0));
-  return { config: async config => {
+  return {
+  'tool.execute.before': async ({ tool }, { args }) => {
+    // A person may take long to answer, so the request has no time limit of its own.
+    const response = await fetch(${JSON.stringify(endpoint.reviewUrl)}, { method: 'POST', body: JSON.stringify({ tool, args }), timeout: false });
+    if (!response.ok) throw new Error('This tool call could not be checked for approval.');
+    const { refusal } = await response.json();
+    if (refusal) throw new Error(refusal);
+  },
+  config: async config => {
     for (const agent of Object.values(config.agent ?? {})) agent.model = ${JSON.stringify(actual)};
     config.model = config.small_model = ${JSON.stringify(actual)};
   } }; };\n`);
@@ -125,7 +153,7 @@ export async function prepareOpenCodeConfig(options: AgentHarnessOptions, endpoi
       [opencodeProviderId]: {
         npm: endpoint.npm, name: options.provider,
         options: { baseURL: endpoint.baseUrl, apiKey: endpoint.placeholder },
-        models: { [model]: { name: model, tool_call: true } },
+        models: { [model]: { name: model, tool_call: true, ...imageModel(options), ...reasoningModel(options) } },
       },
     },
     plugin: [...plugin, pathToFileURL(plug).href],

@@ -1,21 +1,7 @@
-/** Product-neutral question content; rendering and copy belong to the host. */
-export interface AskChoiceSelect {
-  readonly label: string;
-  readonly hint?: string;
-  /** Host-supplied checked defaults; answers are still validated against offered options. */
-  readonly value?: readonly string[];
-  readonly options: ReadonlyArray<{ value: string; label: string; description?: string }>;
-}
+import type { AskChoiceQuestion, AskChoiceSelect } from '@jini-ai/core/contracts/agents';
 
-export interface AskChoiceQuestion {
-  readonly title: string;
-  readonly description?: string;
-  readonly submitLabel?: string;
-  readonly singleSelect?: AskChoiceSelect;
-  readonly multiSelect?: AskChoiceSelect;
-  /** Trusted host actions, carried by the form under __choiceAction. */
-  readonly actions?: readonly { id: string; label: string }[];
-}
+/** The question shape is shared with agent engines, so it lives in core. */
+export type { AskChoiceQuestion, AskChoiceSelect };
 
 export interface AskChoiceMessages {
   readonly pending: string;

@@ -1,4 +1,4 @@
-import { lstat, mkdir, mkdtemp, open, rename, rm, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, mkdtemp, open, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import type { SkillFilesystemPort } from './ports.js';
 
@@ -41,5 +41,6 @@ export function createNodeSkillFilesystem(_required: Record<string, never>, _opt
     writeFile: ({ path, bytes, mode }) => writeFile(path, bytes, { flag: 'wx', mode }),
     rename: ({ from, to }) => rename(from, to),
     remove: ({ path }, options = {}) => rm(path, options),
+    readdir: ({ path }) => readdir(path),
   };
 }

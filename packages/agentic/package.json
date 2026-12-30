@@ -171,6 +171,7 @@
     }
   },
   "dependencies": {
-    "@jini-ai/protocol": "workspace:^"
+    "@jini-ai/protocol": "workspace:^",
+    "diff": "^8.0.4"
   }
 }
