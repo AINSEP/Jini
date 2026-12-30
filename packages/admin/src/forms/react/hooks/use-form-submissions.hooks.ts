@@ -175,8 +175,8 @@ export function useFormSubmissions(props: { formId: string; port: AdminFormsPort
     resetMorePages();
     invalidate({ key: KEYS.submissionsList(props.formId) });
   }, [resetMorePages, invalidate, props.formId]);
-  useContentRefreshSubscription({ resource: FORMS_LIST_RESOURCE, onRefresh: refresh });
-  // A host that binds its own events port is heard as well.
+  // A host's events port replaces the shell bus; hearing both would read the list twice.
+  useContentRefreshSubscription({ resource: FORMS_LIST_RESOURCE, onRefresh: refresh }, { enabled: !events });
   useEffect(() => events?.subscribe({ onRefresh: refresh }), [events, refresh]);
 
   const submissions = firstPage.data ? [...firstPage.data.data, ...morePages] : null;
