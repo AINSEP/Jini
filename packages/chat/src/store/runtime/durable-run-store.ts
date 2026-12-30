@@ -6,15 +6,13 @@ import type { ChatKernel, ChatDatabase } from "./kernel.js";
 import {
   casAdvanceProjection, conversationTranscript, deleteSession, insertAttempt, pollProjection, probeRun, saveAgentSession,
   selectAttempt, selectBinding, selectRunRow, slotOccupied, writeAttemptMetadata, writeToolEvent,
-  type Metadata, type ReadOptions, type RunKernel, type RunMatch, type RunRow,
+  type Metadata, type ReadOptions, type RunMatch, type RunRow,
 } from "./durable-run-queries.js";
 import { chatKernelTables } from "../sql/boundary.js";
 import { hasUnknownToolCall, CONTINUATION_DIVIDER, lastIndexWhere, savedWork } from "../../core/durable-runs/continuation.js";
 import { RECOVERY_WINDOW_MS } from "../../core/durable-runs/policies.js";
 import type { DurableRun, DurableRunHead, DurableRunStore } from "../../core/durable-runs/ports.js";
-import type { RunRef } from "../../core/durable-runs/ledger-contracts.js";
 import type { ChatStore } from "../ports.js";
-import { createChatHistoryStore } from "./chat-history-store.js";
 import { runLockKey } from "../../core/durable-runs/run-lock.js";
 import { runContentFromEvents } from "../../core/run-events/entry.js";
 import { toMessage } from "../sql/store.js";

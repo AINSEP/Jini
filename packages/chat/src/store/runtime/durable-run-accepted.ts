@@ -113,7 +113,8 @@ export function maskedRequest({ request }: { request: DurableRun["request"] }, _
   const receiptsChanged = JSON.stringify(receipts.events) !== JSON.stringify(context.userMessage?.events);
   if (!hasMaskedRequestChange({ content, prompt, receiptsChanged })) return request;
   // Recovery/replay must use the same sanitized receipts as the accepted user's chat row.
-  const { events: _events, ...userMessage } = context.userMessage ?? {};
+  const userMessage: Partial<ChatMessage> = { ...context.userMessage };
+  delete userMessage.events;
   return { ...request, contextRef: JSON.stringify({ ...context,
     ...maskedUserMessageFields({ context, userMessage, receipts, content }),
     ...(prompt ? { prompt: prompt.text } : {}) }) };
@@ -140,14 +141,18 @@ export async function lockOwnedConversation(
   return await history.get({ id: required.conversationId }) ? history : null;
 }
 
+/** The parts of a user message that make it a different question. */
+function askedMessage({ user }: { user: ChatMessage }, _optional = {}): unknown[] {
+  const { id, content, attachments = [], folders = [] } = user;
+  return [id, content, attachments.map(item => item.path), folders, acceptedReceiptFields({ message: user }).events ?? []];
+}
+
 /** What the person asked, not how the launch was assembled: a retry rebuilds prompts, bind tokens
  * and page context, but sends the same user message. Older clients send only a prompt. */
 function askedInput({ request }: { request: DurableRun["request"] }, _optional = {}) {
   const context = JSON.parse(maskedRequest({ request }, {}).contextRef) as { userMessage?: ChatMessage; prompt?: unknown };
   const user = context.userMessage;
-  const input = user
-    ? [user.id, user.content, user.attachments?.map(item => item.path) ?? [], user.folders ?? [], acceptedReceiptFields({ message: user }).events ?? []]
-    : [typeof context.prompt === "string" ? context.prompt : request.contextRef];
+  const input = user ? askedMessage({ user }) : [typeof context.prompt === "string" ? context.prompt : request.contextRef];
   return { hasUser: user !== undefined, key: JSON.stringify([request.agentId ?? null, ...input]) };
 }
 
