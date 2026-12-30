@@ -19,6 +19,8 @@ interface AutoUpdateControllerDeps {
   quit: () => void;
   log: (required: { message: string }) => void;
   stageTimeoutMs?: number;
+  /** Receives the original failure and returns safe, redacted log copy. */
+  describeErrorForLog?: (required: { error: unknown }) => string;
 }
 
 /** Keep host callbacks stable and inject the host's presence and clock.
@@ -41,7 +43,10 @@ function createAutoUpdateController(deps: AutoUpdateControllerDeps): AutoUpdateC
     explainOthersOpen: ({ count }) => deps.explainOthersOpen({ count }),
     quit: deps.quit,
     log: ({ message }) => deps.log({ message }),
-  }, deps.stageTimeoutMs === undefined ? {} : { timing: { stageTimeoutMs: deps.stageTimeoutMs } });
+  }, {
+    ...(deps.stageTimeoutMs === undefined ? {} : { timing: { stageTimeoutMs: deps.stageTimeoutMs } }),
+    ...(deps.describeErrorForLog === undefined ? {} : { describeErrorForLog: deps.describeErrorForLog }),
+  });
 }
 
 export { createAutoUpdateController };
