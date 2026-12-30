@@ -44,8 +44,8 @@ A hold gives up if the microphone has not opened after 15 seconds (`startTimeout
 waits without limit), shows the `microphone-start-timeout` sentence, and leaves the next hold free.
 Where the Permissions API reports the browser's permission question as unanswered, that time is not
 counted. Where the API is missing or does not know `microphone`, the limit counts from the start.
-A microphone that opens after the limit or after release is cancelled at once; a custom
-`PushToTalkCapture.cancel` must tolerate being called again then.
+Releasing cancels the pending capture, and one that opens after the limit is cancelled again, so a
+custom `PushToTalkCapture.cancel` must cover a pending acquisition and tolerate a second call.
 
 The composer hook needs only a structural `insertText` handle. The owning composer bounds the
 Space gesture to its own textarea. A quick tap still types a space, anywhere in the text. A hold

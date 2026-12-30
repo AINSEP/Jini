@@ -137,8 +137,9 @@ function startCapture({ attempt, onDurationLimit, timeoutMs }: StartCaptureInput
     // The async wrapper turns a host capture's synchronous throw into a rejection.
     void (async () => attempt.capture.start({ onDurationLimit }))().then(() => {
       stopLimit();
-      // A microphone that opens after the person let go, or after the limit, must not stay on.
-      if (attempt.cancelled) void cancelCapture(attempt.capture);
+      // A microphone that opens after the limit must not stay on. Releasing needs no second call:
+      // `cancel` already covers a pending acquisition.
+      if (expired) void cancelCapture(attempt.capture);
       resolve({ type: "mic-granted" });
     }, (error: unknown) => {
       stopLimit();

@@ -62,12 +62,13 @@ describe("microphone start limit", () => {
     expect(result.current.indicator.label).toBe(COPY);
   });
 
-  it("stops a microphone that opens after the person let go", async () => {
+  it("cancels a pending microphone as soon as the person lets go, with no later error", async () => {
     const opened = deferred<void>();
     const { capture, result } = await holding(() => opened.promise);
     await act(async () => { result.current.endHold(); });
+    expect(capture.cancel).toHaveBeenCalledTimes(1);
+    await wait(20_000);
     await act(async () => { opened.resolve(); });
-    expect(capture.cancel).toHaveBeenCalledTimes(2);
     expect(result.current.indicator.label).toBe("Hold to talk");
   });
 
