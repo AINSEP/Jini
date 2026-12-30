@@ -119,3 +119,39 @@ transcript mismatch, or invalid timing. It can run in an app test or CI without
 opening a microphone. The repository suite uses a 100 ms, 440 Hz mono PCM tone
 and a byte-checking fake provider to verify the pipeline. Use a speech fixture
 with your real provider to check recognition.
+
+## Testing voice without a person
+
+`@jini-ai/voice/testing` also has two helpers for browser and component tests. Do not import it
+from production code.
+
+- `createFakeVoiceSource({ transcript, openDelayMs, neverOpens, failWith })` is a
+  `VoiceInputSource` that opens no microphone.
+- `performSpaceHold({ textarea }, { holdMs, repeats, wait })` sends keydown, key repeats and keyup,
+  and types the space a real keyboard would have typed. Pass `wait` to drive fake timers.
+
+To exercise real capture in Chrome or Chromium, launch it with its fake media flags and drive real
+key events. The WAV file takes the place of the microphone:
+
+```ts
+const browser = await chromium.launch({ args: [
+  "--use-fake-ui-for-media-stream",              // answers the permission question
+  "--use-fake-device-for-media-stream",
+  "--use-file-for-fake-audio-capture=/path/to/speech.wav", // 16-bit PCM WAV, repeated
+] });
+const page = await browser.newPage();
+await page.goto("http://localhost:3000");        // capture needs https or localhost
+await page.getByRole("button", { name: "Hold to talk" }).waitFor();
+await page.locator("textarea").click();
+await page.keyboard.down(" ");
+await page.waitForTimeout(150);
+for (let i = 0; i < 10; i += 1) {                // further downs arrive as key repeats
+  await page.keyboard.down(" ");
+  await page.waitForTimeout(100);
+}
+await page.keyboard.up(" ");
+```
+
+Give the page a source that uses the microphone (`createMediaRecorderVoiceSource` or
+`createPcmVoiceSource`) with a test transcriber. Browser speech recognition
+(`createWebSpeechVoiceSource`) uses a recognition service that these flags do not replace.
