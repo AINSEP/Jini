@@ -117,10 +117,10 @@ function isOversizedReply(error: unknown): boolean {
   return code === "ERR_STRING_TOO_LONG" || code === "ENOBUFS";
 }
 
-/** Reads the listed blobs with `git cat-file --batch`, latin1-decoded (same binary-preserving
- *  technique `scanRepoForSecrets` uses; see file header). Keyed by blob SHA. A reply too large to
- *  hold is read again as two halves; a single blob that large is skipped only when the size cap
- *  would have skipped it anyway. */
+/** Reads every listed blob's content in one `git cat-file --batch` pass, latin1-decoded (same
+ *  binary-preserving technique `scanRepoForSecrets` uses; see file header). Keyed by blob SHA.
+ *  A reply too large to hold is read again as two halves; a single blob that large is skipped only
+ *  when the size cap would have skipped it anyway. */
 function readBlobContents(
   { repoRoot, shas, runner, maxScanBytes }: { repoRoot: string; shas: readonly string[]; runner: Parameters<typeof scanRepoForSecrets>[0]["runner"]; maxScanBytes: number },
   _optional = {}
