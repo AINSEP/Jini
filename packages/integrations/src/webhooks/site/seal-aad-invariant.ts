@@ -38,15 +38,14 @@ export function findSealCallsInSource(
 
 /** Finds the `aad` property among a `.seal()` call's object-literal properties. Returns
  *  `"unresolved"` when a spread makes it impossible to statically know whether `aad` is
- *  included (fail-closed — see file header), or `null` when no `aad` property is present. */
+ *  included (fail-closed — see file header), or `null` when no `aad` property is present.
+ *  A spread anywhere in the argument does so: before the property it may supply one, after it
+ *  it may override it. */
 function findAadProperty(
   { properties, ast }: { properties: ts.NodeArray<ts.ObjectLiteralElementLike>; ast: typeof ts },
 ): ts.ObjectLiteralElementLike | "unresolved" | null {
-  for (const prop of properties) {
-    if (ast.isSpreadAssignment(prop)) return "unresolved";
-    if (prop.name && ast.isIdentifier(prop.name) && prop.name.text === "aad") return prop;
-  }
-  return null;
+  if (properties.some(prop => ast.isSpreadAssignment(prop))) return "unresolved";
+  return properties.find(prop => prop.name && ast.isIdentifier(prop.name) && prop.name.text === "aad") ?? null;
 }
 
 function isLiterallyUndefined({ prop, ast }: { prop: ts.ObjectLiteralElementLike; ast: typeof ts }): boolean {

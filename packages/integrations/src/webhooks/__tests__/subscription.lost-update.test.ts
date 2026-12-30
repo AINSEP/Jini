@@ -78,3 +78,21 @@ test("webhook update without expectedVersion rejects a pause committed between i
   assert.equal(current?.status, "paused");
   assert.equal(current?.label, "Original");
 });
+
+test("webhook pause stops before writing when cancelled while the subscription is read", async () => {
+  const repo = new InMemoryWebhookSubscriptionRepo();
+  const deps = { repo, clock: { nowMs: () => 0 }, idGenerator: { newId: () => "sub" }, isAllowedTarget: async () => true };
+  const { subscription } = await createSubscription({ deps, input: {
+    workspaceId: "ws", ownerPrincipalId: "owner", createdByPrincipalId: "owner",
+    label: "Original", targetUrl: "https://example.com/hook", topics: ["post.created"],
+  } });
+  const controller = new AbortController();
+  const findById = repo.findById.bind(repo);
+  repo.findById = async (required) => {
+    const found = await findById(required);
+    controller.abort();
+    return found;
+  };
+  await assert.rejects(pauseSubscription({ deps, input: { workspaceId: "ws", id: subscription.id } }, { signal: controller.signal }), { name: "AbortError" });
+  assert.equal((await findById({ workspaceId: "ws", id: subscription.id }))?.status, "active");
+});
