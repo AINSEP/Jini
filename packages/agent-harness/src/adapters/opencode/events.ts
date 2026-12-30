@@ -23,7 +23,10 @@ export function openCodeEvents(turn: AgentHarnessTurn, key: string) {
     let callID = calls.get(part.id);
     if (callID === undefined) {
       callID = part.callID;
-      while (emittedIds.has(callID)) callID = part.callID + ':' + nextSuffix++;
+      while (emittedIds.has(callID)) {
+        callID = part.callID + ':' + nextSuffix;
+        nextSuffix += 1;
+      }
       calls.set(part.id, callID);
       emittedIds.add(callID);
       send({ type: 'tool_use', id: callID, name: part.tool, input: state.input });
