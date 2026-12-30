@@ -2,6 +2,14 @@
   "version": 1,
   "allow": [
     {
+      "id": "b41b3a394be8",
+      "reason": "Obsolete: it described chat's own copy of search's SHA-256. The copies are merged into core primitives, whose header and round-loop comment keep the reasons."
+    },
+    {
+      "id": "55b441422534",
+      "reason": "Obsolete: it documented the removed sha256Hex(text) signature. The shared function in core primitives documents sha256Hex({ text })."
+    },
+    {
       "id": "952b1d9d593d",
       "reason": "Rewritten in place: an unset Codex policy now permits ordinary work, so 'unknown policies cannot' is no longer true; the new comment states what still cannot."
     },
