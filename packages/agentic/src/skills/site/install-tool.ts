@@ -13,6 +13,7 @@ import {
 import type { ToolContributor } from "@jini-ai/core";
 import { SkillInputError } from "../install/index.js";
 import { commitSkillInstall, listManagedSkills, prepareSkillInstall } from "./install-service.js";
+import { updateCatalog, updateDerivedRisk, updateHandlers } from "./update-tool.js";
 
 /**
  * @file `skills_install` — installs a standalone Agent Skill from a public GitHub URL, through the
@@ -72,6 +73,7 @@ export const derivedRisk: ReadonlyMap<string, AgentToolSideEffect> = new Map([
   //    under <site>/skills/ws/<workspaceId>/. Durable file writes; no code runs. The admin Skills
   //    screen's Remove is the inverse.
   [SKILLS_INSTALL_TOOL_ID, "mutates-durable-state"],
+  ...updateDerivedRisk,
 ]);
 
 /** Service refusals are input problems the model can relay; anything else propagates. */
@@ -88,7 +90,7 @@ export function buildRegistrations(deps: SkillsInstallToolDeps): ToolRegistratio
   return buildDomainRegistrations({ metadata: toolMetadata,
     domain: "skills-install",
     catalogModule: "features/skills/install-tool.ts",
-    catalog: indexCatalogById({ catalog }),
+    catalog: indexCatalogById({ catalog: [...catalog, ...updateCatalog] }),
     derivedRisk,
     handlers: {
       [SKILLS_INSTALL_TOOL_ID]: async (ctx) => {
@@ -106,6 +108,7 @@ export function buildRegistrations(deps: SkillsInstallToolDeps): ToolRegistratio
         const skill = await asToolInput({ work: () => commitSkillInstall({ ...deps, workspaceId: deps.workspaceId, prepared }) });
         return { installed: true, skill, note: `Installed the ${skill.name} skill; it is on. Its tool ${skill.toolId} is picked up by the next search_tools call.` };
       },
+      ...updateHandlers(deps),
     },
   });
 }

@@ -3,6 +3,9 @@ import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { ToolInputError } from "@jini-ai/core";
+import { buildRegistrations } from "../install-tool.js";
+import { SKILLS_CHECK_UPDATE_TOOL_ID, SKILLS_UPDATE_TOOL_ID } from "../update-tool.js";
 import { createNodeSkillFilesystem, type SkillFilesystemPort } from "../../install/index.js";
 import { resolveSkillLayout, type SkillSiteHost } from "../layout.js";
 import { applySkillUpdate, checkSkillUpdate, installSkill, listManagedSkills, setSkillEnabled } from "../install-service.js";
@@ -113,5 +116,18 @@ describe("skill update from GitHub", () => {
     await expect(applySkillUpdate({ ...f.target, commit: NEW }, f)).rejects.toThrow("disk full");
     await expect(read(f.installed, "references/gone.md")).resolves.toBe("old\n");
     await expect(readdir(path.join(f.context.skillLayout.root, ".staging"))).resolves.toEqual([]);
+  });
+});
+
+describe("skill update tools", () => {
+  it("check then update through the registered tools", async () => {
+    const f = await site();
+    f.repo.head = NEW;
+    const registrations = buildRegistrations({ ...f.context, authorize: async () => ({ allowed: true, reason: "test" }), skillFetch: f.fetchImpl });
+    const run = (id: string, input: unknown) => registrations.find(entry => entry.descriptor.id === id)!.handler(
+      { executionId: "e", principal: { id: "p" }, run: { id: "r" }, input, signal: new AbortController().signal });
+    await expect(run(SKILLS_CHECK_UPDATE_TOOL_ID, { toolId: f.target.toolId })).resolves.toMatchObject({ updateAvailable: true, commit: NEW });
+    await expect(run(SKILLS_UPDATE_TOOL_ID, { toolId: f.target.toolId })).rejects.toBeInstanceOf(ToolInputError);
+    await expect(run(SKILLS_UPDATE_TOOL_ID, { toolId: f.target.toolId, commit: NEW })).resolves.toMatchObject({ updated: true });
   });
 });
