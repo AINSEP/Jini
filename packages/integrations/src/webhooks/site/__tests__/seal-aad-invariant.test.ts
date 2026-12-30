@@ -23,3 +23,10 @@ it('literal undefined is distinct from shorthand aad', () => {
     { line: 1, reason: 'aad-literally-undefined' }, { line: 3, reason: 'unresolved-argument-shape' },
   ]);
 });
+
+it('a spread after aad can override it, so the whole argument is inspected', () => {
+  const result = findSealCallsInSource({ sourceText: 'sealer.seal({ aad, ...input });\nsealer.seal({ aad: id, value, ...input });', displayPath: 'input.ts', ast: ts, isExempt: () => false });
+  expect(result.map(({ line, reason }) => ({ line, reason }))).toEqual([
+    { line: 1, reason: 'unresolved-argument-shape' }, { line: 2, reason: 'unresolved-argument-shape' },
+  ]);
+});
