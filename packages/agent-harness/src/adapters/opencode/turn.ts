@@ -8,6 +8,7 @@ import type { AgentHarnessOptions, AgentHarnessResult, AgentHarnessTurn } from '
 import { splitAttachments } from '../../attachments.js';
 import { answerQuestions } from '../../questions.js';
 import { reviewToolCall } from '../../approvals.js';
+import { getModelInfo } from '../../models.js';
 import { scrubValue } from '../../stream-redaction.js';
 import { unattendedDelete } from '../../shell-policy.js';
 import { opencodeProviderId } from './config.js';
@@ -208,11 +209,19 @@ function limited(turn: AgentHarnessTurn, budget: TurnBudget, result: AgentHarnes
   return { reason: 'error', limit };
 }
 
+/** The host's price, else the shared catalog's. Read only when a cost limit needs it. */
+async function modelPrice({ options, turn }: OpenCodeTurn) {
+  if (options.modelCost || turn.limits?.maxCostUsd === undefined) return options.modelCost;
+  // An unreadable catalog leaves the price unknown, which the budget reports.
+  return orFallback({ work: async () => (await getModelInfo(options.provider, options.model))?.cost, fallback: undefined,
+    step: 'read the model price' }, { observe: () => {} });
+}
+
 export async function runOpenCodeTurn(input: OpenCodeTurn): Promise<AgentHarnessResult> {
   const lifetime = new AbortController();
   const signal = input.turn.signal ? AbortSignal.any([lifetime.signal, input.turn.signal]) : lifetime.signal;
   if (signal.aborted) return { reason: 'cancelled' };
-  const budget = turnBudget(input.turn.limits, input.options.modelCost);
+  const budget = turnBudget(input.turn.limits, await modelPrice(input));
   const sessionID = await openSession(input, signal);
   let done = false;
   const turnId = input.turn.runId ?? randomUUID();

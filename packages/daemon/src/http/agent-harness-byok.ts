@@ -32,6 +32,7 @@ export interface AgentHarnessByokRequest {
     imageInput?: boolean;
     /** The model's price, for a cost limit. */
     modelCost?: AgentHarnessModelCost;
+    reasoningEffort?: string;
   };
   messages: NonNullable<AgentHarnessTurn['history']>;
   runId: string;
@@ -106,12 +107,13 @@ function observeTurn(options: AgentHarnessByokOptions, engine: AgentHarnessEngin
 }
 
 async function bindAgent(options: AgentHarnessByokOptions, engine: AgentHarnessEngine, request: AgentHarnessByokRequest) {
-  const { model, apiKey, baseUrl, protocol, imageInput, modelCost } = request.byok;
+  const { model, apiKey, baseUrl, protocol, imageInput, modelCost, reasoningEffort } = request.byok;
   return options.createAgent({
     provider: protocol, model, apiKey, engine, cwd: request.cwd,
     ...(baseUrl ? { baseUrl } : {}),
     ...(imageInput === undefined ? {} : { imageInput }),
     ...(modelCost ? { modelCost } : {}),
+    ...(reasoningEffort ? { reasoningEffort } : {}),
     ...(options.loadUserConfig === undefined ? {} : { loadUserConfig: options.loadUserConfig }),
     ...(options.sessionDirectory ? { sessionDirectory: options.sessionDirectory } : {}),
     ...await cardPorts(options, request),

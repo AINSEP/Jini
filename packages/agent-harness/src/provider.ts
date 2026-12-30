@@ -2,6 +2,7 @@ import { getCurrentTools, InMemoryCredentialStore, lazyStream, normalizeContext,
 import {
   anthropicMessagesApi, googleGenerativeAIApi, openAICompletionsApi, openAIResponsesApi,
 } from '@earendil-works/pi-ai/compat';
+import type { ModelThinkingLevel as ThinkingLevel } from '@earendil-works/pi-ai';
 import { ModelRuntime } from '@earendil-works/pi-coding-agent';
 import { safeResponse } from './transport.js';
 import type { AgentHarnessOptions, AgentHarnessModelCost } from './contracts.js';
@@ -79,10 +80,21 @@ function selectedModel(runtime: ModelRuntime, options: AgentHarnessOptions, sele
   };
   const { name, cost, contextWindow, maxTokens } = metadata;
   const input = imageInputs(options.imageInput, metadata.input);
-  return {
+  return withEffort({
     id: options.model, name, provider, api: selected.api, baseUrl: selected.baseUrl,
     input, cost, contextWindow, maxTokens, reasoning: metadata.api === selected.api && metadata.reasoning,
-  };
+    ...(metadata.api === selected.api && known?.thinkingLevelMap ? { thinkingLevelMap: known.thinkingLevelMap } : {}),
+  }, options.reasoningEffort);
+}
+
+/** Pi's name for an effort value. */
+export const thinkingLevel = (effort: string) => (effort === 'none' ? 'off' : effort) as ThinkingLevel;
+
+/** A chosen effort is sent even for a model the catalog does not know to reason. */
+function withEffort(model: Model<SelectedProvider['api']>, effort: string | undefined): Model<SelectedProvider['api']> {
+  if (!effort) return model;
+  const level = thinkingLevel(effort);
+  return { ...model, reasoning: true, thinkingLevelMap: { ...model.thinkingLevelMap, [level]: model.thinkingLevelMap?.[level] ?? effort } };
 }
 
 /** Why the next step must not be requested, if it must not. */

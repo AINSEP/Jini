@@ -14,6 +14,8 @@ export interface AgentHarnessCredentials {
   baseUrl?: string;
   /** Set when the model can read images, or cannot. Unset leaves it to the engine's model catalog, if it has one. */
   imageInput?: boolean;
+  /** Sent to the provider as the model's reasoning effort. Unset keeps the engine's default. */
+  reasoningEffort?: string;
 }
 
 /** US dollars per million tokens. */

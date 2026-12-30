@@ -8,7 +8,7 @@ import type { AgentHarness, AgentHarnessEvent, AgentHarnessOptions, AgentHarness
 import { splitAttachments } from './attachments.js';
 import { answerQuestions, questionParameters, type AgentQuestion } from './questions.js';
 import { turnBudget, type TurnBudget } from './limits.js';
-import { createProviderRuntime, selectProvider } from './provider.js';
+import { createProviderRuntime, selectProvider, thinkingLevel } from './provider.js';
 import { reviewToolCall, type ApprovalContext } from './approvals.js';
 import { loadResources, type ToolReview } from './resources.js';
 import { inChatSession, type ChatSession } from './sessions.js';
@@ -167,7 +167,9 @@ async function openPiSession(options: AgentHarnessOptions, workspace: ReturnType
   const { cwd, deletes, turnId } = workspace;
   const review = toolReview(options, { turnId, cwd, signal: workspace.signal });
   const { resources, settings } = await loadResources(options, cwd, getAgentDir(), scratch, review);
+  const effort = options.reasoningEffort;
   return createAgentSession({
+    ...(effort ? { thinkingLevel: thinkingLevel(effort) } : {}),
     cwd, model: provider.model, modelRuntime: provider.runtime,
     sessionManager: manager, resourceLoader: resources, settingsManager: settings,
     customTools: [...(options.tools ?? []).map(piTool), questionTool(options, turnId), ...shellTools(cwd, settings, deletes, options.apiKey)],

@@ -104,6 +104,19 @@ function imageModel(imageInput: boolean | undefined) {
   return imageInput ? { attachment: true, modalities: { input: ['text', 'image'], output: ['text'] } } : {};
 }
 
+/** Each provider package names the effort setting its own way. */
+const effortOptions = {
+  openai: (effort: string) => ({ reasoningEffort: effort }),
+  'openai-compatible': (effort: string) => ({ reasoningEffort: effort }),
+  openrouter: (effort: string) => ({ reasoning: { effort } }),
+  anthropic: (effort: string) => ({ thinking: { type: 'adaptive' }, effort }),
+  google: (effort: string) => ({ thinkingConfig: { thinkingLevel: effort, includeThoughts: true } }),
+};
+
+function reasoningModel({ provider, reasoningEffort }: AgentHarnessOptions) {
+  return reasoningEffort ? { reasoning: true, options: effortOptions[provider](reasoningEffort) } : {};
+}
+
 export async function prepareOpenCodeConfig(options: AgentHarnessOptions, endpoint: OpenCodeEndpoint, home: string, cwd: string, env: NodeJS.ProcessEnv) {
   const fromUser = options.loadUserConfig === false ? {} : await userConfig(cwd, env);
   const model = options.model;
@@ -140,7 +153,7 @@ export async function prepareOpenCodeConfig(options: AgentHarnessOptions, endpoi
       [opencodeProviderId]: {
         npm: endpoint.npm, name: options.provider,
         options: { baseURL: endpoint.baseUrl, apiKey: endpoint.placeholder },
-        models: { [model]: { name: model, tool_call: true, ...imageModel(options.imageInput) } },
+        models: { [model]: { name: model, tool_call: true, ...imageModel(options.imageInput), ...reasoningModel(options) } },
       },
     },
     plugin: [...plugin, pathToFileURL(plug).href],
