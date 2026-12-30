@@ -9,6 +9,8 @@ import { scrubValue } from '../../stream-redaction.js';
 import { unattendedDelete } from '../../shell-policy.js';
 import { opencodeProviderId } from './config.js';
 import { openCodeEvents } from './events.js';
+import type { ChatSession } from '../../sessions.js';
+import { exportSession, importSession, type OpenCodeImport, type OpenCodeSnapshot } from './session.js';
 
 const permissions = [
   { permission: '*', pattern: '*', action: 'allow' as const },
@@ -38,8 +40,9 @@ async function decide(permission: EventPermissionAsked['properties'], cwd: strin
   return undefined;
 }
 
-function replayPrompt(turn: AgentHarnessTurn, key: string) {
-  const history = turn.history?.map(({ role, content }) => `<${role}>\n${content}\n</${role}>`).join('\n');
+function replayPrompt({ turn, chat }: OpenCodeTurn, key: string) {
+  // A resumed session already holds the earlier messages.
+  const history = chat?.data ? undefined : turn.history?.map(({ role, content }) => `<${role}>\n${content}\n</${role}>`).join('\n');
   const prompt = history ? `<conversation_history>\n${history}\n</conversation_history>\n\n${turn.prompt}` : turn.prompt;
   return scrubValue(prompt, key);
 }
@@ -49,6 +52,8 @@ interface OpenCodeTurn {
   cwd: string;
   options: AgentHarnessOptions;
   turn: AgentHarnessTurn;
+  target: OpenCodeImport;
+  chat: ChatSession<OpenCodeSnapshot> | undefined;
 }
 
 function rememberWorkdir(event: Event, workdirs: Map<string, string>) {
@@ -57,7 +62,8 @@ function rememberWorkdir(event: Event, workdirs: Map<string, string>) {
   if ('workdir' in state.input && typeof state.input.workdir === 'string') workdirs.set(callID, state.input.workdir);
 }
 
-async function consume({ client, cwd, options, turn }: OpenCodeTurn, sessionID: string, signal: AbortSignal) {
+async function consume(input: OpenCodeTurn, sessionID: string, signal: AbortSignal) {
+  const { client, cwd, options, turn } = input;
   const events = openCodeEvents(turn, options.apiKey);
   const deleteTurn = new NativeDeleteTurn(options.deleteApproval ?? unattendedDelete, turn.runId ?? randomUUID(), cwd);
   const workdirs = new Map<string, string>();
@@ -70,7 +76,7 @@ async function consume({ client, cwd, options, turn }: OpenCodeTurn, sessionID: 
         prompted = true;
         events.send({ type: 'status', label: 'model', model: `${options.provider}/${options.model}` });
         await client.session.promptAsync({
-          sessionID, model, agent: 'build', parts: [{ type: 'text', text: replayPrompt(turn, options.apiKey) }],
+          sessionID, model, agent: 'build', parts: [{ type: 'text', text: replayPrompt(input, options.apiKey) }],
         }, { signal, throwOnError: true });
         break;
       case 'permission.asked': {
@@ -103,7 +109,7 @@ async function consume({ client, cwd, options, turn }: OpenCodeTurn, sessionID: 
   }
 }
 
-async function closeSession({ client, options, turn }: OpenCodeTurn, sessionID: string) {
+async function closeSession({ client, options, turn, chat }: OpenCodeTurn, sessionID: string, done: boolean) {
   const observe = ({ error, step }: { error: unknown; step: string }) => {
     const detail = error instanceof Error ? `: ${error.message}` : '';
     const message = scrubValue(`Could not ${step}${detail}.`, options.apiKey);
@@ -115,22 +121,37 @@ async function closeSession({ client, options, turn }: OpenCodeTurn, sessionID: 
       fallback: undefined, step: 'abort the OpenCode session',
     }, { observe });
   }
+  if (chat) {
+    await orFallback({
+      work: async () => chat.save(await exportSession(client, sessionID), done),
+      fallback: undefined, step: 'store the OpenCode session',
+    }, { observe });
+  }
+  // The stored copy is the only record kept. The server's own copy goes after every turn.
   await orFallback({
     work: () => client.session.delete({ sessionID }, { signal: AbortSignal.timeout(3_000), throwOnError: true }),
     fallback: undefined, step: 'remove the OpenCode session',
   }, { observe });
 }
 
+async function openSession({ client, target, chat }: OpenCodeTurn, signal: AbortSignal) {
+  if (chat?.data) return importSession(target, chat.data, signal);
+  const { data } = await client.session.create({ permission: permissions }, { throwOnError: true, signal });
+  return data.id;
+}
+
 export async function runOpenCodeTurn(input: OpenCodeTurn): Promise<AgentHarnessResult> {
-  const { client, turn } = input;
   const lifetime = new AbortController();
-  const signal = turn.signal ? AbortSignal.any([lifetime.signal, turn.signal]) : lifetime.signal;
+  const signal = input.turn.signal ? AbortSignal.any([lifetime.signal, input.turn.signal]) : lifetime.signal;
   if (signal.aborted) return { reason: 'cancelled' };
-  const { data: session } = await client.session.create({ permission: permissions }, { throwOnError: true, signal });
+  const sessionID = await openSession(input, signal);
+  let done = false;
   try {
-    return await consume(input, session.id, signal);
+    const result = await consume(input, sessionID, signal);
+    done = result.reason === 'done';
+    return result;
   } finally {
     lifetime.abort();
-    await closeSession(input, session.id);
+    await closeSession(input, sessionID, done);
   }
 }

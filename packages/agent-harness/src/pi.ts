@@ -7,6 +7,7 @@ import { mapPiRpcEvent, NativeDeleteTurn } from '@jini-ai/agent-runtime/harness-
 import type { AgentHarness, AgentHarnessEvent, AgentHarnessOptions, AgentHarnessResult, AgentHarnessTool, AgentHarnessTurn } from './contracts.js';
 import { createProviderRuntime, selectProvider } from './provider.js';
 import { loadResources } from './resources.js';
+import { inChatSession, type ChatSession } from './sessions.js';
 import { shellTools } from './shell.js';
 import { unattendedDelete } from './shell-policy.js';
 import { scrubValue } from './stream-redaction.js';
@@ -16,6 +17,22 @@ export type {
   AgentHarnessFactory, AgentHarnessMcpServer, AgentHarnessOptions, AgentHarnessProvider,
   AgentHarnessResult, AgentHarnessTool, AgentHarnessTurn,
 } from './contracts.js';
+export { deleteAgentHarnessSession } from './sessions.js';
+
+/** Pi's session header and entries, enough to rebuild the session in memory. */
+type PiSnapshot = NonNullable<Parameters<typeof SessionManager.inMemory>[2]>;
+
+function openManager(cwd: string, turn: AgentHarnessTurn, model: AgentSession['model'], chat: ChatSession<PiSnapshot> | undefined) {
+  if (chat?.data) return SessionManager.inMemory(cwd, undefined, chat.data);
+  const manager = SessionManager.inMemory(cwd);
+  addHistory(manager, turn, model);
+  return manager;
+}
+
+function snapshot(manager: SessionManager): PiSnapshot {
+  const header = manager.getHeader();
+  return [...(header ? [header] : []), ...manager.getEntries()];
+}
 
 function turnEvents(turn: AgentHarnessTurn, key: string) {
   const ctx = { runStartedAt: Date.now(), sentFirstToken: { value: false } };
@@ -92,12 +109,10 @@ function turnWorkspace(options: AgentHarnessOptions, turn: AgentHarnessTurn) {
   return { cwd, deletes };
 }
 
-async function openPiSession(options: AgentHarnessOptions, turn: AgentHarnessTurn, workspace: ReturnType<typeof turnWorkspace>,
-  provider: Awaited<ReturnType<typeof createProviderRuntime>>, scratch: string) {
+async function openPiSession(options: AgentHarnessOptions, workspace: ReturnType<typeof turnWorkspace>,
+  provider: Awaited<ReturnType<typeof createProviderRuntime>>, scratch: string, manager: SessionManager) {
   const { cwd, deletes } = workspace;
   const { resources, settings } = await loadResources(options, cwd, getAgentDir(), scratch);
-  const manager = SessionManager.inMemory(cwd);
-  addHistory(manager, turn, provider.model);
   return createAgentSession({
     cwd, model: provider.model, modelRuntime: provider.runtime,
     sessionManager: manager, resourceLoader: resources, settingsManager: settings,
@@ -118,7 +133,8 @@ function failedTurn(turn: AgentHarnessTurn, events: ReturnType<typeof turnEvents
   return result;
 }
 
-async function runPi(options: AgentHarnessOptions, selected: ReturnType<typeof selectProvider>, turn: AgentHarnessTurn): Promise<AgentHarnessResult> {
+async function runPi(options: AgentHarnessOptions, selected: ReturnType<typeof selectProvider>, turn: AgentHarnessTurn,
+  chat: ChatSession<PiSnapshot> | undefined): Promise<AgentHarnessResult> {
   const workspace = turnWorkspace(options, turn);
   const events = turnEvents(turn, options.apiKey);
   if (turn.signal?.aborted) return { reason: 'cancelled' };
@@ -128,9 +144,12 @@ async function runPi(options: AgentHarnessOptions, selected: ReturnType<typeof s
   try {
     const provider = await createProviderRuntime(options, selected);
     disposeRuntime = () => provider.runtime.dispose();
-    ({ session } = await openPiSession(options, turn, workspace, provider, scratch));
+    const manager = openManager(workspace.cwd, turn, provider.model, chat);
+    ({ session } = await openPiSession(options, workspace, provider, scratch, manager));
     await prompt(session, turn, events);
-    return turnResult(turn, events.failed());
+    const result = turnResult(turn, events.failed());
+    await chat?.save(snapshot(manager), result.reason === 'done');
+    return result;
   } catch (error) {
     return failedTurn(turn, events, error);
   } finally {
@@ -144,5 +163,8 @@ async function runPi(options: AgentHarnessOptions, selected: ReturnType<typeof s
 export function createAgentHarness(options: AgentHarnessOptions): AgentHarness {
   const settings = { ...options };
   const selected = selectProvider(settings);
-  return { run: turn => runPi(settings, selected, turn) };
+  return {
+    run: turn => inChatSession<PiSnapshot>({ options: settings, engine: 'pi', turn },
+      (current, chat) => runPi(settings, selected, current, chat)),
+  };
 }

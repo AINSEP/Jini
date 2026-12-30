@@ -16,6 +16,8 @@ export interface AgentHarnessBinding extends AgentHarnessCredentials {
   cwd?: string;
   loadUserConfig?: boolean;
   deleteApproval?: DeleteApprovalPort;
+  /** Where stored chat sessions live. A turn resumes one only when this and its `chatId` are set. */
+  sessionDirectory?: string;
 }
 
 export interface AgentHarnessEvent {
@@ -25,6 +27,9 @@ export interface AgentHarnessEvent {
 
 export interface AgentHarnessTurn {
   prompt: string;
+  /** Keep one engine session for this chat, so later turns still see its tool calls and results. */
+  chatId?: string;
+  /** Earlier messages. With a chat id they only seed a new or out-of-date session. */
   history?: readonly { role: 'user' | 'assistant'; content: string }[];
   runId?: string;
   signal?: AbortSignal;

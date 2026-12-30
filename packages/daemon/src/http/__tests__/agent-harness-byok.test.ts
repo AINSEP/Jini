@@ -43,6 +43,14 @@ describe('agent harness BYOK turns', () => {
     expect(JSON.stringify(input.send.mock.calls)).not.toContain(apiKey);
   });
 
+  it('passes the chat id and session directory to the agent each request creates', async () => {
+    const run = vi.fn(async (_turn: AgentHarnessTurn) => ({ reason: 'done' as const }));
+    const createAgent = vi.fn<AgentHarnessFactory>(() => ({ run }));
+    await createAgentHarnessByokTurn({ createAgent, sessionDirectory: '/data/sessions' })({ ...request(), chatId: 'chat-1' });
+    expect(createAgent.mock.calls[0]?.[0].sessionDirectory).toBe('/data/sessions');
+    expect(run.mock.calls[0]?.[0].chatId).toBe('chat-1');
+  });
+
   it('uses an interactive card ahead of the saved waiver and refuses to pass either to unattended runs', async () => {
     const requestApproval = vi.fn(async () => ({ approved: false, reason: 'declined' }));
     const nativeDeleteApproval: DeleteApprovalPort = { requestApproval };

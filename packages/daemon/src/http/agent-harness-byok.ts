@@ -10,6 +10,8 @@ export interface AgentHarnessByokOptions {
   createAgent: AgentHarnessFactory;
   engine?: AgentHarnessEngine;
   loadUserConfig?: boolean;
+  /** Where stored chat sessions live. Requests with a `chatId` then keep one engine session per chat. */
+  sessionDirectory?: string;
   readAgentBehavior?: (input: { runId: string }) => Promise<Pick<AgentBehaviorSettings, 'allowDeleteWithoutApproval'>>;
   nativeDeleteApproval?: DeleteApprovalPort;
   traceSink?: AiTraceSink;
@@ -25,6 +27,7 @@ export interface AgentHarnessByokRequest {
   };
   messages: NonNullable<AgentHarnessTurn['history']>;
   runId: string;
+  chatId?: string;
   cwd: string;
   signal?: AbortSignal;
   approvals?: 'unattended' | DeleteApprovalPort;
@@ -74,6 +77,7 @@ async function bindAgent(options: AgentHarnessByokOptions, engine: AgentHarnessE
     provider: protocol, model, apiKey, engine, cwd: request.cwd,
     ...(baseUrl ? { baseUrl } : {}),
     ...(options.loadUserConfig === undefined ? {} : { loadUserConfig: options.loadUserConfig }),
+    ...(options.sessionDirectory ? { sessionDirectory: options.sessionDirectory } : {}),
     ...(deleteApproval ? { deleteApproval } : {}),
   });
 }
@@ -83,6 +87,7 @@ function bindTurn(request: AgentHarnessByokRequest, prompt: ByokPrompt | undefin
   return {
     prompt: prompt.content, history: request.messages.slice(0, -1), runId: request.runId,
     ...(request.signal ? { signal: request.signal } : {}),
+    ...(request.chatId ? { chatId: request.chatId } : {}),
     onEvent: ({ event, payload }) => report(event, payload),
   };
 }

@@ -7,6 +7,8 @@ import { prepareOpenCodeConfig } from './adapters/opencode/config.js';
 import { createOpenCodeHome, startOpenCode } from './adapters/opencode/process.js';
 import { relayProvider, startRelay } from './adapters/opencode/relay.js';
 import { runOpenCodeTurn } from './adapters/opencode/turn.js';
+import { inChatSession } from './sessions.js';
+import type { OpenCodeSnapshot } from './adapters/opencode/session.js';
 import { scrubValue } from './stream-redaction.js';
 
 export type {
@@ -14,6 +16,7 @@ export type {
   AgentHarnessFactory, AgentHarnessMcpServer, AgentHarnessOptions, AgentHarnessProvider,
   AgentHarnessResult, AgentHarnessTool, AgentHarnessTurn,
 } from './contracts.js';
+export { deleteAgentHarnessSession } from './sessions.js';
 
 async function startEngine(options: AgentHarnessOptions, cwd: string, provider: ReturnType<typeof relayProvider>, env = readProcessEnvironment()) {
   const home = await createOpenCodeHome();
@@ -60,7 +63,9 @@ export function createAgentHarness(input: AgentHarnessOptions): AgentHarness {
         active = undefined;
       }
       active ??= await startEngine(options, cwd, provider);
-      return await runOpenCodeTurn({ client: active.client, options, cwd, turn: { ...turn, signal } });
+      const { client, target } = active;
+      return await inChatSession<OpenCodeSnapshot>({ options, engine: 'opencode', turn: { ...turn, signal } },
+        (current, chat) => runOpenCodeTurn({ client, target, options, cwd, turn: current, chat }));
     } catch (error) {
       if (signal.aborted) return { reason: 'cancelled' };
       const message = error instanceof Error ? error.message : 'OpenCode harness run failed.';

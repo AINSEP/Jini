@@ -5,6 +5,7 @@ export type {
   AgentHarnessFactory, AgentHarnessMcpServer, AgentHarnessOptions, AgentHarnessProvider,
   AgentHarnessResult, AgentHarnessTool, AgentHarnessTurn,
 } from './contracts.js';
+export { deleteAgentHarnessSession } from './sessions.js';
 
 /**
  * The root loads no engine: both engines' packages are optional, so the engine subpath is the opt-in.

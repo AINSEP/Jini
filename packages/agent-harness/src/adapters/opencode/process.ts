@@ -114,10 +114,7 @@ export async function startOpenCode(options: OpenCodeProcessOptions) {
   const env = Object.fromEntries(Object.entries(options.env).filter(
     ([name, value]) => !name.startsWith('OPENCODE_') && !name.includes(options.apiKey) && !value?.includes(options.apiKey),
   ));
-  const launched = launchChild({
-    command: binary, args: ['serve', '--hostname', '127.0.0.1', '--port', '0'],
-    cwd: options.cwd, stdio: ['pipe', 'pipe', 'pipe'],
-    env: {
+  const serverEnv = {
       ...env,
       XDG_CONFIG_HOME: join(options.home, 'config'), XDG_DATA_HOME: join(options.home, 'data'),
       XDG_CACHE_HOME: join(options.home, 'cache'), XDG_STATE_HOME: join(options.home, 'state'),
@@ -125,7 +122,10 @@ export async function startOpenCode(options: OpenCodeProcessOptions) {
       OPENCODE_SERVER_PASSWORD: secret, OPENCODE_CONFIG_CONTENT: JSON.stringify(options.config),
       OPENCODE_DISABLE_AUTOUPDATE: 'true', OPENCODE_DISABLE_DEFAULT_PLUGINS: 'true', OPENCODE_DISABLE_MODELS_FETCH: 'true',
       OPENCODE_DISABLE_PROJECT_CONFIG: 'true',
-    },
+  };
+  const launched = launchChild({
+    command: binary, args: ['serve', '--hostname', '127.0.0.1', '--port', '0'],
+    cwd: options.cwd, stdio: ['pipe', 'pipe', 'pipe'], env: serverEnv,
   }, { wrapper: 'sibling' });
   const child = launched.child as ChildProcessByStdio<Writable, Readable, Readable>;
   const stop = async () => {
@@ -141,7 +141,8 @@ export async function startOpenCode(options: OpenCodeProcessOptions) {
       headers: { Authorization: `Basic ${Buffer.from(`opencode:${secret}`).toString('base64')}` },
     });
     child.stdout.resume();
-    return { client, stop, alive: () => child.exitCode === null && child.signalCode === null };
+    const target = { binary, env: serverEnv, cwd: options.cwd, home: options.home };
+    return { client, stop, target, alive: () => child.exitCode === null && child.signalCode === null };
   } catch (error) {
     await stop();
     throw error;
