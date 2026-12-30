@@ -1554,6 +1554,7 @@ connector-catalog · [README](packages/connectors/README.md)
 | `@jini-ai/mcp` and `@jini-ai/daemon/host` | Route commands through authenticated native run dispatch and scope saved results to tenant, principal, and run. | `createCommandSurface`, `CommandSurfaceHost.commandInvocation`, `MountRunCommandSurface`, `RunCommandSurfaceBinding` |
 | `@jini-ai/mcp` | Discover, describe, and invoke registered commands across callers, with unavailable status included in discovery. | `createCommandSurface` |
 | `@jini-ai/devops/dns` | Replace a domain's nameservers through a registrar adapter, or give the manual steps. | `planNameserverChange`, `applyNameserverChange`, `DnsRegistrar` |
+| `@jini-ai/chat/store/runtime` | Import a host's finished runs into the durable run store without launching them. | `createDurableRunImport` |
 | `@jini-ai/mcp/federated-tool-id` | Recognize a federated tool id in browser code without loading Node modules. | `FEDERATED_TOOL_ID_PREFIX` |
 | `@jini-ai/mcp` | Let a command-surface chat pause for a background job instead of sleeping in a shell. | `waitTool`, `CommandSurfaceHost.includeWaitTool` |
 | `@jini-ai/mcp/federation` | Bound federated catalog listing and HTTP response reads, and cancel in-flight listing requests at the deadline. | `createFetchMcpHttpExchange`, `McpSessionPort.listTools` |
