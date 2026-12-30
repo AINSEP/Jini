@@ -46,6 +46,8 @@ test('each extracted subpath has matching declarations, ESM and runtime metadata
   expect(manifest.jini.entries['./backup/push-jobs']).toBe('universal');
   // devops loads typescript itself, only when a source check runs, and names it when it is missing.
   // Importing a subpath must not need it, so it is an optional peer and never an install-time dependency.
+  // This replaces the earlier rule:
+  // > devops loads typescript itself, so it installs it rather than asking the host to.
   expect(manifest.dependencies.typescript).toBeUndefined();
   expect(manifest.peerDependencies.typescript).toBe('^5.6.0 || ^6.0.0');
   expect(manifest.peerDependenciesMeta.typescript).toEqual({ optional: true });
