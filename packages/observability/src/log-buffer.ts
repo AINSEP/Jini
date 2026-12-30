@@ -145,18 +145,25 @@ export function cutToFit<T>(
   return at(low);
 }
 
-/** One record as a line of at most `maxBytes`. One that is too big loses its `fields` first, then the
- * end of its message. */
+/** One record as a line of at most `maxBytes`. One that is too big loses its `fields` and the host's
+ * `extraKeys` first, then the end of its message. */
 export function fitLogEntry<T extends LogEntry & { readonly fields?: unknown }>(
-  record: T, maxBytes: number,
+  record: T, maxBytes: number, { extraKeys = [] }: { extraKeys?: readonly string[] } = {},
 ): FittedLogRecord<T> | undefined {
   const fitted = (next: T, cut: boolean) => ({ record: next, cut, ...encodeLogEntry(next) });
   const whole = fitted(record, false);
   if (whole.bytes <= maxBytes) return whole;
-  const bare = record.fields === undefined ? record : { ...record, fields: CUT_MARKER.trim() };
+  const bare = withoutHostValues(record, extraKeys);
   const shorter = fitted(bare, true);
   if (bare !== record && shorter.bytes <= maxBytes) return shorter;
   return cutToFit({ text: record.message, maxBytes, encode: message => fitted({ ...bare, message }, true) });
+}
+
+function withoutHostValues<T extends { readonly fields?: unknown }>(record: T, extraKeys: readonly string[]): T {
+  if (record.fields === undefined && extraKeys.length === 0) return record;
+  const bare = record.fields === undefined ? { ...record } : { ...record, fields: CUT_MARKER.trim() };
+  for (const key of extraKeys) Reflect.deleteProperty(bare, key);
+  return bare;
 }
 
 /** The console tee can pass a record it has redacted straight to both destinations. */
