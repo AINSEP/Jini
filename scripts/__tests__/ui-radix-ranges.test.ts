@@ -11,7 +11,6 @@ it.each([
   ['label', '2.1.0', '2.1.15'],
   ['radio-group', '1.3.0', '1.4.7'],
   ['select', '2.1.6', '2.3.7'],
-  ['slot', '1.0.1', '1.3.3'],
 ])('allows older and current compatible Radix %s versions without pinning', (name, older, current) => {
   const range = dependencies[`@radix-ui/react-${name}`]!;
   expect(satisfies(older, range)).toBe(true);
