@@ -8,7 +8,7 @@ import type { AgentHarnessOptions } from './contracts.js';
 import { unattendedDelete } from './shell-policy.js';
 import { scrubValue } from './stream-redaction.js';
 
-export interface ToolCall {
+interface ToolCall {
   /** The tool's own name, without the engine's server or host prefix. */
   name: string;
   /** The MCP server the tool came from, or the engine or host that offers it. */

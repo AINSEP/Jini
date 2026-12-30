@@ -98,7 +98,7 @@ function withEffort(model: Model<SelectedProvider['api']>, effort: string | unde
 }
 
 /** Why the next step must not be requested, if it must not. */
-export type StepGate = () => string | undefined;
+type StepGate = () => string | undefined;
 
 function sessionStream(model: Model<SelectedProvider['api']>, selected: SelectedProvider, apiKey: string, gate: StepGate): ModelRuntime['streamSimple'] {
   const api = apis[selected.api]();

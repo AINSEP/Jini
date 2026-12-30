@@ -124,7 +124,7 @@ function outboundHeaders(req: IncomingMessage, header: string, key: string) {
 type RelayProvider = ReturnType<typeof relayProvider>;
 
 /** What the running turn decides for the server. One turn runs at a time on a harness instance. */
-export interface TurnHooks {
+interface TurnHooks {
   /** Why the next step must not be requested, if it must not. */
   admit(): Promise<string | undefined>;
   /** Why a tool call must not run, after any card it needs. */

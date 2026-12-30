@@ -1,6 +1,6 @@
 import type { AgentHarnessModelCost, AgentHarnessResult, AgentHarnessTurn } from './contracts.js';
 
-export type TurnLimit = NonNullable<AgentHarnessResult['limit']>;
+type TurnLimit = NonNullable<AgentHarnessResult['limit']>;
 
 export interface TokenCounts { input: number; output: number; cacheRead: number; cacheWrite: number }
 
