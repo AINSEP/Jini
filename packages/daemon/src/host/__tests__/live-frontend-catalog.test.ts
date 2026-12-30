@@ -41,3 +41,32 @@ it('updates frontend discovery when the bound surface changes its available acti
     expect(catalog!.describe({ id: 'page.screenshot' })?.metadata).toMatchObject({ mcpGatewayOnly: true });
   } finally { await views.close({}); }
 });
+
+it('publishes the live argument contract in the run registry and catalog, leaving others as registered', async () => {
+  const localRegistry = createToolRegistry({});
+  for (const id of ['page.batch', 'page.context']) {
+    localRegistry.register({ descriptor: { ...descriptor(id), inputExample: {} }, policy: { authorize: () => 'allow' }, handler: async () => ({}) });
+  }
+  const narrowed = { type: 'object' as const, properties: { only: { type: 'string' as const } } };
+  const views = createRunToolViews({
+    localRegistry,
+    localExecutor: {
+      execute: async () => { throw new Error('Discovery must not run a tool'); },
+      resumeConfirmation: () => {}, cancel: () => {}, getAuditRecord: () => null,
+    },
+    catalogFor: () => ({ search: () => [], describe: ({ id }) => ({ id, description: id, source: 'run', inputSchema: { type: 'object' } }) }),
+    liveFrontend: () => true,
+    liveContract: ({ toolId }) => toolId === 'page.batch' ? { inputSchema: narrowed } : undefined,
+  });
+  try {
+    await views.prepare({ runId: 'a', scope: null, principal });
+    const { registry, catalog } = views.get({ runId: 'a' })!;
+    const listed = registry.list({});
+    expect(listed.map(({ id, inputSchema, inputExample }) => ({ id, inputSchema, inputExample }))).toEqual([
+      { id: 'page.batch', inputSchema: narrowed, inputExample: undefined },
+      { id: 'page.context', inputSchema: { type: 'object' }, inputExample: {} },
+    ]);
+    expect(catalog!.describe({ id: 'page.batch' })?.inputSchema).toEqual(narrowed);
+    expect(catalog!.search({ query: 'page.batch' })[0]?.inputSignature).toContain('only');
+  } finally { await views.close({}); }
+});

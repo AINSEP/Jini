@@ -3,7 +3,8 @@
  *
  * `ToolPolicy.authorize` answers only `'allow'` or `'deny'`, so a refusal for a reason that is not
  * a permission (no tab attached) reads as "denied by policy". The explanation travels on the
- * descriptor, so it follows a host's copy of it.
+ * descriptor, so it follows a host's copy of it. The same way, a tool whose arguments name other
+ * tools can say what discovery should publish of them for one run.
  */
 import type { RunRef, ToolDescriptor } from '@jini-ai/core';
 
@@ -32,4 +33,20 @@ export function hasDenialExplanation({ descriptor }: { descriptor: ToolDescripto
 
 export function explainDenial({ descriptor, run }: { descriptor: ToolDescriptor; run: RunRef }, _optional = {}): DenialExplanation | undefined {
   return (Reflect.get(descriptor, EXPLAIN) as Explain | undefined)?.({ run });
+}
+
+/** The argument contract discovery publishes for one run, in place of the registered one. */
+export type LiveContract = Pick<ToolDescriptor, 'inputSchema' | 'inputExample'>;
+
+type Publish = (required: { run: RunRef }) => LiveContract;
+
+const PUBLISH = Symbol.for('jini.liveContract');
+
+/** Discovery only: execution still validates against the registered schema. */
+export function setLiveContract({ descriptor, publish }: { descriptor: ToolDescriptor; publish: Publish }, _optional = {}): void {
+  Object.defineProperty(descriptor, PUBLISH, { value: publish, enumerable: true, configurable: true, writable: true });
+}
+
+export function liveContract({ descriptor, run }: { descriptor: ToolDescriptor; run: RunRef }, _optional = {}): LiveContract | undefined {
+  return (Reflect.get(descriptor, PUBLISH) as Publish | undefined)?.({ run });
 }
