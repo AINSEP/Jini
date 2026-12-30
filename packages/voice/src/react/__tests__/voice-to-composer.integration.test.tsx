@@ -247,25 +247,37 @@ describe("holding space in the composer", () => {
     expect(textarea).toHaveValue("one utterance");
   });
 
-  it("does not engage while the draft has text — the space types normally instead", async () => {
+  it.each(["half a sentence", ""])("dictates onto %j, then again onto the result", async (draft) => {
     const onSend = vi.fn();
-    render(<VoiceComposerHarness onSend={onSend} transcript="never spoken" />);
+    render(<VoiceComposerHarness onSend={onSend} transcript="and more" />);
+    await findMicButton();
+    const textarea = composerTextarea();
+    fireEvent.change(textarea, { target: { value: draft } });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    await user.click(textarea);
+
+    for (const expected of [`${draft} and more`.trim(), `${draft} and more and more`.trim()]) {
+      await user.keyboard("[Space>]");
+      act(() => vi.advanceTimersByTime(SPACE_HOLD_TO_TALK_MS));
+      await flush();
+      await user.keyboard("[/Space]");
+      await flush();
+      expect(textarea).toHaveValue(expected);
+    }
+    expect(onSend).not.toHaveBeenCalled();
+  });
+
+  it("types exactly one space for a quick tap in existing text and never records", async () => {
+    render(<VoiceComposerHarness onSend={vi.fn()} transcript="never spoken" />);
     await findMicButton();
     const textarea = composerTextarea();
     fireEvent.change(textarea, { target: { value: "half a sentence" } });
-
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     await user.click(textarea);
-    const event = fireEvent.keyDown(textarea, { key: " " });
     await user.keyboard(" ");
-    act(() => {
-      vi.advanceTimersByTime(SPACE_HOLD_TO_TALK_MS * 4);
-    });
+    expect(textarea).toHaveValue("half a sentence ");
+    act(() => vi.advanceTimersByTime(SPACE_HOLD_TO_TALK_MS * 4));
     await flush();
-
-    // `fireEvent` returns false when a handler called preventDefault: the browser must be left to
-    // type this space, since there IS text here the gesture would otherwise be typing over.
-    expect(event).toBe(true);
     expect(screen.getByRole("button", { name: "Hold to talk" })).toBeInTheDocument();
     expect(textarea).toHaveValue("half a sentence ");
   });

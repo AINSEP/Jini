@@ -41,8 +41,10 @@ Set `binaryPath` to a nominal helper path in a writable directory outside ASAR. 
 a Swift source hash directory before the executable filename, including when `binaryPath` is overridden.
 
 The composer hook needs only a structural `insertText` handle. The owning composer bounds the
-Space gesture to its own textarea. A quick tap still types a space, and the gesture never arms on
-a nonempty draft or during IME composition.
+Space gesture to its own textarea. A quick tap still types a space, anywhere in the text. A hold
+works with text already in the box: when it engages, the draft and selection are put back as they
+were before the keystroke, and the transcript is appended through the insertion handle. If anything
+else changed the text meanwhile, the hold does not engage. It never arms during IME composition.
 
 ## Host migration
 

@@ -7,7 +7,7 @@ import { useSpaceHoldToTalk, type SpaceHoldBindings } from "./use-space-hold-to-
 import type { VoiceUnavailabilityOptions } from "./voice-unavailability.js";
 
 /**
- * A composer leading accessory. A pointer hold or a hold of Space in the empty owning
+ * A composer leading accessory. A pointer hold or a hold of Space in the owning
  * textarea uses the same controller. Hosts import `@jini-ai/voice/react/styles.css` explicitly.
  */
 type TranslateVoiceCopy = (text: string) => string;

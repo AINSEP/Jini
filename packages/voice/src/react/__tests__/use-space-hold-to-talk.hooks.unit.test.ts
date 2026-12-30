@@ -83,19 +83,12 @@ describe("findComposerTextarea", () => {
 });
 
 describe("useSpaceHoldToTalk", () => {
-  it("leaves an existing space alone but tolerates the space typed by its own keydown", () => {
+  it("removes the space typed by its own keydown, with one input event, and suppresses repeats", () => {
     const { anchor, textarea } = mountComposerLikeDom();
     const onEngage = vi.fn();
     const onRelease = vi.fn();
     renderGesture({ anchor, onEngage, onRelease });
 
-    textarea.value = " ";
-    expect(pressSpace(textarea)).toBe(true);
-    act(() => vi.advanceTimersByTime(SPACE_HOLD_TO_TALK_MS));
-    expect(onEngage).not.toHaveBeenCalled();
-    releaseSpace(textarea);
-
-    textarea.value = "";
     expect(pressSpace(textarea)).toBe(true);
     // jsdom does not perform keydown's native text insertion.
     textarea.value = " ";
@@ -108,6 +101,61 @@ describe("useSpaceHoldToTalk", () => {
     expect(input).toHaveBeenCalledTimes(1);
     releaseSpace(textarea);
     expect(onRelease).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["at the end", "hello", [5, 5], "hello "],
+    ["in the middle", "hello world", [5, 5], "hello  world"],
+    ["over a selection", "hello world", [6, 11], "hello  "],
+    ["after a space the system turned into a full stop", "hello ", [6, 6], "hello. "],
+    ["after existing whitespace", " ", [1, 1], "  "],
+    ["when the keystroke typed nothing", "full", [4, 4], "full"],
+  ] as const)("engages with text in the box %s and undoes only its own keystroke", (_name, before, [start, end], typed) => {
+    const { anchor, textarea } = mountComposerLikeDom();
+    const onEngage = vi.fn();
+    renderGesture({ anchor, onEngage, onRelease: vi.fn() });
+    textarea.value = before;
+    textarea.setSelectionRange(start, end);
+
+    expect(pressSpace(textarea)).toBe(true);
+    textarea.value = typed;
+    act(() => vi.advanceTimersByTime(SPACE_HOLD_TO_TALK_MS));
+
+    expect(onEngage).toHaveBeenCalledTimes(1);
+    expect(textarea.value).toBe(before);
+    expect([textarea.selectionStart, textarea.selectionEnd]).toEqual([start, end]);
+  });
+
+  it.each(["hello x", "hello  world", "hello. "])("keeps %j, typed by someone else, and does not engage", (changed) => {
+    const { anchor, textarea } = mountComposerLikeDom();
+    const onEngage = vi.fn();
+    renderGesture({ anchor, onEngage, onRelease: vi.fn() });
+    textarea.value = "hello";
+    textarea.setSelectionRange(5, 5);
+
+    pressSpace(textarea);
+    textarea.value = changed;
+    act(() => vi.advanceTimersByTime(SPACE_HOLD_TO_TALK_MS));
+
+    expect(onEngage).not.toHaveBeenCalled();
+    expect(textarea.value).toBe(changed);
+  });
+
+  it.each(["textarea", "window"])("undoes only its own space when the %s blurs while armed", (target) => {
+    const { anchor, textarea } = mountComposerLikeDom();
+    const onEngage = vi.fn();
+    renderGesture({ anchor, onEngage, onRelease: vi.fn() });
+    textarea.value = "hello world";
+    textarea.setSelectionRange(6, 11);
+
+    pressSpace(textarea);
+    textarea.value = "hello  ";
+    (target === "textarea" ? textarea : window).dispatchEvent(new FocusEvent("blur"));
+    act(() => vi.advanceTimersByTime(SPACE_HOLD_TO_TALK_MS));
+
+    expect(textarea.value).toBe("hello world");
+    expect([textarea.selectionStart, textarea.selectionEnd]).toEqual([6, 11]);
+    expect(onEngage).not.toHaveBeenCalled();
   });
 
   it("disarms an in-flight hold when IME composition starts", () => {
@@ -361,15 +409,14 @@ describe("useSpaceHoldToTalk", () => {
     const onEngage = vi.fn();
     renderGesture({ anchor, onEngage, onRelease: vi.fn() });
 
-    // Bound while empty, then the operator types. The gesture must now stand down.
+    // Bound while empty, then the operator types. The hold must restore what they see now.
     textarea.value = "already writing something";
-    const notPrevented = pressSpace(textarea);
-    act(() => {
-      vi.advanceTimersByTime(SPACE_HOLD_TO_TALK_MS * 2);
-    });
+    expect(pressSpace(textarea)).toBe(true);
+    textarea.value = "already writing something ";
+    act(() => vi.advanceTimersByTime(SPACE_HOLD_TO_TALK_MS));
 
-    expect(notPrevented).toBe(true);
-    expect(onEngage).not.toHaveBeenCalled();
+    expect(onEngage).toHaveBeenCalledTimes(1);
+    expect(textarea.value).toBe("already writing something");
   });
 });
 

@@ -3,14 +3,15 @@
  * listeners, timer, and microphone cleanup. The default uses Jini's composer classes, since its
  * slot exposes no direct ref to the textarea. Hosts with different markup can supply a resolver.
  *
- * Reading textarea.value rather than a mirrored draft is deliberate: the emptiness gate then
- * agrees with what the operator is looking at. A draft that already contains only whitespace
- * is still a draft and cannot arm a hold. The first Space on an empty draft is allowed to type
- * normally while its hold is armed.
+ * Reading textarea.value rather than a mirrored draft is deliberate: what is saved and restored
+ * then agrees with what the operator is looking at. The first Space is allowed to type normally
+ * while its hold is armed. Its value and selection are saved on keydown, and put back when the
+ * hold engages, so a selection the space replaced comes back and the caret does not move.
  */
 import { useEffect, useRef, type RefObject } from "react";
 import { SPACE_HOLD_TO_TALK_MS, SPACE_KEY } from "../core/space-hold-config.js";
 import {
+  isOnlyHoldKeystroke,
   resolveSpaceHoldKeyDown,
   resolveSpaceHoldKeyUp,
   type SpaceHoldPhase,
@@ -75,40 +76,54 @@ function createHoldTimer(onEngage: () => boolean): HoldTimer {
   };
 }
 
-function onHoldKeyDown({ event, timer, textarea }: { event: KeyboardEvent; timer: HoldTimer; textarea: HTMLTextAreaElement }): void {
+type Draft = ReturnType<typeof readDraft>;
+
+function readDraft({ value, selectionStart, selectionEnd, selectionDirection }: HTMLTextAreaElement) {
+  return { value, selectionStart, selectionEnd, selectionDirection };
+}
+
+function onHoldKeyDown({ event, timer, arm }: { event: KeyboardEvent; timer: HoldTimer; arm: () => void }): void {
   if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
   const action = resolveSpaceHoldKeyDown({
     key: event.key,
     holdKey: SPACE_KEY,
     isComposing: event.isComposing,
     phase: timer.phase(),
-    draft: textarea.value,
   });
   if (action === "suppress") event.preventDefault();
-  // A repeat from a disarmed gesture is not a new press, even when the draft is empty.
-  if (action === "arm" && !event.repeat) timer.arm();
+  // A repeat from a disarmed gesture is not a new press.
+  if (action === "arm" && !event.repeat) arm();
 }
 
-function clearHoldSpace(textarea: HTMLTextAreaElement): void {
-  // An armed gesture starts on an empty draft. Preserve any other text typed since then.
-  if (textarea.value !== SPACE_KEY) return;
-  textarea.setRangeText("", 0, 1, "end");
+/** Undo only what the hold's own keystroke typed. Returns false, changing nothing, otherwise. */
+function restoreDraft(textarea: HTMLTextAreaElement, before: Draft): boolean {
+  const current = textarea.value;
+  if (!isOnlyHoldKeystroke({ before, current })) return false;
+  if (current === before.value) return true;
+  // setRangeText bypasses React's value tracking, so the input event below reaches onChange.
+  textarea.setRangeText(before.value, 0, current.length);
+  textarea.setSelectionRange(before.selectionStart, before.selectionEnd, before.selectionDirection);
   textarea.dispatchEvent(new Event("input", { bubbles: true }));
+  return true;
 }
 
 /** Keep timer behavior independent from binding and cleanup of the DOM listeners. */
 function bindHoldListeners(textarea: HTMLTextAreaElement, getCallbacks: () => HoldCallbacks): (reason?: "replace") => void {
   let composing = false;
+  let before = readDraft(textarea);
   const timer = createHoldTimer(() => {
-    if (textarea.value !== "" && textarea.value !== SPACE_KEY) return false;
-    clearHoldSpace(textarea);
+    if (!restoreDraft(textarea, before)) return false;
     getCallbacks().onEngage(SPACE_TRIGGER);
     return true;
   });
   const view = textarea.ownerDocument.defaultView;
 
+  function arm(): void {
+    before = readDraft(textarea);
+    timer.arm();
+  }
   function keyDown(event: KeyboardEvent): void {
-    if (!composing) onHoldKeyDown({ event, timer, textarea });
+    if (!composing) onHoldKeyDown({ event, timer, arm });
   }
   function keyUp(event: KeyboardEvent): void {
     const action = resolveSpaceHoldKeyUp({ key: event.key, holdKey: SPACE_KEY, phase: timer.phase() });
@@ -120,7 +135,7 @@ function bindHoldListeners(textarea: HTMLTextAreaElement, getCallbacks: () => Ho
   function blur(): void {
     composing = false;
     // A focus change abandons the pending gesture rather than committing a quick tap.
-    if (timer.phase() === "armed") clearHoldSpace(textarea);
+    if (timer.phase() === "armed") restoreDraft(textarea, before);
     if (timer.disarm()) getCallbacks().onRelease(SPACE_TRIGGER);
   }
   function compositionStart(): void {
