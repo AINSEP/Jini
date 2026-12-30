@@ -7,6 +7,9 @@
  * Where the API is missing or rejects the `"microphone"` name, nothing here can tell a question
  * apart from a stuck device, so the limit counts from the start of the hold.
  */
+import { orFallback } from "@jini-ai/core/errors/idioms";
+import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
+import { createConsoleLogger } from "@jini-ai/core/primitives";
 
 /** Default wait for the microphone to open. */
 export const MICROPHONE_START_TIMEOUT_MS = 15_000;
@@ -22,13 +25,19 @@ export function checkedStartTimeout({ startTimeoutMs }: { startTimeoutMs: number
   return startTimeoutMs === Infinity ? startTimeoutMs : Math.min(startTimeoutMs, MAX_BROWSER_TIMER_MS);
 }
 
-async function microphonePermission(): Promise<PermissionStatus | undefined> {
-  try {
-    return await globalThis.navigator?.permissions?.query({ name: "microphone" as PermissionName });
-  } catch {
-    // Some browsers reject the name. That is the documented "cannot tell" case above.
-    return undefined;
-  }
+const logger = createConsoleLogger({ prefix: "[voice]" });
+
+function logUnreadable({ error, step }: { error: unknown; step: string }): void {
+  logger.warn({ message: `Could not ${step}` }, { meta: { failureClass: describeErrorForLog({ err: error }) } });
+}
+
+// Some browsers reject the name. That is the documented "cannot tell" case above.
+function microphonePermission(): Promise<PermissionStatus | undefined> {
+  return orFallback<PermissionStatus | undefined>({
+    work: () => globalThis.navigator?.permissions?.query({ name: "microphone" as PermissionName }),
+    fallback: undefined,
+    step: "read the microphone permission",
+  }, { observe: logUnreadable });
 }
 
 /** Starts the clock. Call the returned function once the microphone opened or the hold ended. */

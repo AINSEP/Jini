@@ -34,6 +34,9 @@ import os from "node:os";
 import crypto from "node:crypto";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
+import { orFallback } from "@jini-ai/core/errors/idioms";
+import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
+import { createConsoleLogger } from "@jini-ai/core/primitives";
 import {
   createMacOnDeviceTranscriptionPort as createMacPort,
   type MacTranscriberDeps, type MacTranscriberMessages,
@@ -128,10 +131,19 @@ function realDependencies({ binaryPath, sourcePath, messages, tempFilePrefix }: 
   };
 }
 
+const logger = createConsoleLogger({ prefix: "[voice]" });
+
+/** The reason code reaches the person; the class of failure is kept for whoever packaged the app. */
+function logHelperProblem({ error, step }: { error: unknown; step: string }): void {
+  logger.warn({ message: `Could not ${step}` }, { meta: { failureClass: describeErrorForLog({ err: error }) } });
+}
+
 async function prebuiltHelperProblem({ fs, file }: { fs: typeof import("node:fs"); file: string }) {
-  const found = await fs.promises.stat(file).catch(() => undefined);
+  const found = await orFallback({ work: () => fs.promises.stat(file), fallback: undefined, step: "find the prebuilt speech helper" }, { observe: logHelperProblem });
   if (!found?.isFile()) return "prebuilt-helper-missing";
-  const runnable = await fs.promises.access(file, fs.constants.X_OK).then(() => true, () => false);
+  const runnable = await orFallback({
+    work: () => fs.promises.access(file, fs.constants.X_OK).then(() => true), fallback: false, step: "run the prebuilt speech helper",
+  }, { observe: logHelperProblem });
   return runnable ? undefined : "prebuilt-helper-not-executable";
 }
 

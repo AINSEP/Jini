@@ -23,6 +23,9 @@ describe("resolveSpaceHoldKeyDown", () => {
     expect(resolveSpaceHoldKeyDown(keyDown())).toBe("arm");
   });
 
+  // Superseded, and now asserted the other way: a tap still types its space, since the keydown is
+  // not prevented. The old rule's reason was:
+    // The single most important negative case: with text in the box, space is just a space.
   it.each([" ", "  \n ", "\t", "half a sentence"])("arms with %j already in the draft", (draft) => {
     expect(resolveSpaceHoldKeyDown(keyDown({ draft }))).toBe("arm");
   });

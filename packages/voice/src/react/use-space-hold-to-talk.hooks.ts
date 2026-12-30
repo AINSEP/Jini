@@ -3,10 +3,14 @@
  * listeners, timer, and microphone cleanup. The default uses Jini's composer classes, since its
  * slot exposes no direct ref to the textarea. Hosts with different markup can supply a resolver.
  *
- * Reading textarea.value rather than a mirrored draft is deliberate: what is saved and restored
- * then agrees with what the operator is looking at. The first Space is allowed to type normally
- * while its hold is armed. Its value and selection are saved on keydown, and put back when the
- * hold engages, so a selection the space replaced comes back and the caret does not move.
+ * Reading textarea.value rather than a mirrored draft is deliberate: the emptiness gate then
+ * agrees with what the operator is looking at. A draft that already contains only whitespace
+ * is still a draft and cannot arm a hold. The first Space on an empty draft is allowed to type
+ * normally while its hold is armed.
+ *
+ * Superseded in part: a hold now arms on any draft. The value and selection are saved on keydown,
+ * and put back when the hold engages, so a selection the space replaced comes back and the caret
+ * does not move.
  */
 import { useEffect, useRef, type RefObject } from "react";
 import { SPACE_HOLD_TO_TALK_MS, SPACE_KEY } from "../core/space-hold-config.js";
@@ -103,11 +107,13 @@ function onHoldKeyDown({ event, timer, arm }: { event: KeyboardEvent; timer: Hol
     phase: timer.phase(),
   });
   if (action === "suppress") event.preventDefault();
-  // A repeat from a disarmed gesture is not a new press.
+  // A repeat from a disarmed gesture is not a new press, even when the draft is empty.
   if (action === "arm" && !event.repeat) arm();
 }
 
 /** Undo only what the hold's own keystroke typed. Returns false, changing nothing, otherwise. */
+// Superseded first sentence, surviving second:
+// An armed gesture starts on an empty draft. Preserve any other text typed since then.
 function restoreDraft(textarea: HTMLTextAreaElement, before: Draft): boolean {
   const current = textarea.value;
   if (!isOnlyHoldKeystroke({ before, current })) return false;

@@ -274,6 +274,11 @@ describe("holding space in the composer", () => {
     fireEvent.change(textarea, { target: { value: "half a sentence" } });
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     await user.click(textarea);
+    // A tap is still never prevented, whatever the hold later does. As first written:
+    // `fireEvent` returns false when a handler called preventDefault: the browser must be left to
+    // type this space, since there IS text here the gesture would otherwise be typing over.
+    expect(fireEvent.keyDown(textarea, { key: " " })).toBe(true);
+    fireEvent.keyUp(textarea, { key: " " });
     await user.keyboard(" ");
     expect(textarea).toHaveValue("half a sentence ");
     act(() => vi.advanceTimersByTime(SPACE_HOLD_TO_TALK_MS * 4));

@@ -409,7 +409,8 @@ describe("useSpaceHoldToTalk", () => {
     const onEngage = vi.fn();
     renderGesture({ anchor, onEngage, onRelease: vi.fn() });
 
-    // Bound while empty, then the operator types. The hold must restore what they see now.
+    // Superseded expectation, now "restore what they see" instead:
+    // Bound while empty, then the operator types. The gesture must now stand down.
     textarea.value = "already writing something";
     expect(pressSpace(textarea)).toBe(true);
     textarea.value = "already writing something ";
