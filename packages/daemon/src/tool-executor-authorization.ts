@@ -7,7 +7,6 @@ import { authorizeToolInvocation, type ToolInvocationAuthorization } from '@jini
 import type { CommandInspection } from '@jini-ai/core/tool-command-validation';
 import type { createExecutionFailureResult, createExecutionOperationalFailure, createExecutionTerminal } from './tool-executor-output.js';
 import type { createExecutionAppendEvent } from './tool-executor-audit.js';
-import type { createExecutionApprovalRefusal } from './tool-executor-approval.js';
 
 
 /** Match the existing transport message contract without relying on a local error subclass. */
@@ -48,7 +47,7 @@ export function createExecutionAuthorizationFailure({ failureResult, operational
   };
 }
 
-export function createExecutionAdmitAuthorized({ terminal, appendEvent, approvalRefusal }: { terminal: ReturnType<typeof createExecutionTerminal>; appendEvent: ReturnType<typeof createExecutionAppendEvent>; approvalRefusal: ReturnType<typeof createExecutionApprovalRefusal> }) {
+export function createExecutionAdmitAuthorized({ terminal, appendEvent }: { terminal: ReturnType<typeof createExecutionTerminal>; appendEvent: ReturnType<typeof createExecutionAppendEvent> }) {
   /**
    * Acts on the authorization outcome synchronously: `{ refusal }` if the call ends here
    * (cancelled meanwhile, or denied), otherwise records `authorized` and returns `{ allowed }`.
@@ -67,9 +66,6 @@ export function createExecutionAdmitAuthorized({ terminal, appendEvent, approval
     }
     const { normalizationNotes } = resolved;
     appendEvent(executionId, 'authorized', formatNormalizationNotes(normalizationNotes));
-    // Check after authorization awaits: an approval may have opened while this policy was pending.
-    const refusal = approvalRefusal({ executionId, run, descriptor: resolved.descriptor });
-    if (refusal) return { refusal };
     return { allowed: resolved };
   }
   return admitAuthorized;

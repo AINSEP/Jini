@@ -53,6 +53,7 @@ import { createExecutionTerminal, createExecutionOperationalFailure, createExecu
 import { createExecutionPrepareGuidanceSafely, createExecutionWantsGuidance, createExecutionNestedFailureMessage, createExecutionNestedInvoker, createExecutionRunHandler } from './tool-executor-handler.js';
 import { createCommandInvocation } from './command-lifecycle.js';
 import { createExecutionExecute } from './tool-executor-invocation.js';
+import { createToolCallOrder } from './tool-executor-order.js';
 
 
 /**
@@ -80,10 +81,15 @@ export function createToolExecutor(requiredArgs: Pick<CreateToolExecutorOptions,
     reportIgnoredCommandExample({ inspection, reporter: options.failureReporting?.reporter });
     return inspection;
   } });
-  const approvalStateChange = createExecutionApprovalStateChange({ approvalWaits, onApprovalWait: options.onApprovalWait });
+  const order = createToolCallOrder();
+  const recordApprovalState = createExecutionApprovalStateChange({ approvalWaits, onApprovalWait: options.onApprovalWait });
+  const approvalStateChange: typeof recordApprovalState = change => {
+    if (change.pending) order.asked({ runId: change.run.id, executionId: change.executionId });
+    recordApprovalState(change);
+  };
   const retireAudit = createExecutionRetireAudit({ finishedAudits, maxAuditRecords, audits });
   const appendEvent = createExecutionAppendEvent({ audits, now, retireAudit });
-  const approvalRefusal = createExecutionApprovalRefusal({ approvalWaits, appendEvent });
+  const approvalRefusal = createExecutionApprovalRefusal({ approvalWaits, order, appendEvent });
   const openAudit = createExecutionOpenAudit({ audits, appendEvent });
   const authorize = createExecutionAuthorize({ delegate });
   const failureReporting = options.failureReporting && { ...options.failureReporting, ownershipOf: (executionId: string) => audits.get(executionId) };
@@ -94,7 +100,7 @@ export function createToolExecutor(requiredArgs: Pick<CreateToolExecutorOptions,
   const cancel = createExecutionCancel({ activeControllers });
   const watchTransportAbort = createExecutionWatchTransportAbort({ cancel });
   const authorizationFailure = createExecutionAuthorizationFailure({ failureResult, operationalFailure });
-  const admitAuthorized = createExecutionAdmitAuthorized({ terminal, appendEvent, approvalRefusal });
+  const admitAuthorized = createExecutionAdmitAuthorized({ terminal, appendEvent });
   const confirmGate = createExecutionConfirmGate({ approvalStateChange, delegate, pendingConfirmations, operationalFailure, appendEvent, terminal });
   const prepareGuidanceSafely = createExecutionPrepareGuidanceSafely({ options });
   const wantsGuidance = createExecutionWantsGuidance({ options });
@@ -104,7 +110,7 @@ export function createToolExecutor(requiredArgs: Pick<CreateToolExecutorOptions,
   const runHandler = createExecutionRunHandler({ wantsGuidance, prepareGuidanceSafely, terminal, approvalRefusal, approvalStateChange, appendEvent, nestedInvoker, settleOutput, failureResult });
   // Legacy handlers retain their established execution path when the host has no journal.
   const commandInvocation = options.commandLifecycle && createCommandInvocation(options.commandLifecycle);
-  const execute = createExecutionExecute({ commandInvocation, registry, openAudit, terminal, appendEvent, activeControllers, watchTransportAbort, authorize, authorizationFailure, admitAuthorized, confirmGate, runHandler, failureResult });
+  const execute = createExecutionExecute({ order, commandInvocation, registry, openAudit, terminal, appendEvent, activeControllers, watchTransportAbort, authorize, authorizationFailure, admitAuthorized, confirmGate, runHandler, failureResult });
   const getAuditRecord: ToolExecutor['getAuditRecord'] = ({ executionId }) => audits.get(executionId) ?? null;
   return { execute, resumeConfirmation, cancel, getAuditRecord };
 }

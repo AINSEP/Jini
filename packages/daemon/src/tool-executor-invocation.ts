@@ -4,6 +4,7 @@ import type { createExecutionFailureResult, createExecutionTerminal } from './to
 import type { createExecutionWatchTransportAbort, createExecutionConfirmGate } from './tool-executor-approval.js';
 import { type createExecutionAuthorize, type createExecutionAuthorizationFailure, type createExecutionAdmitAuthorized, assertKnownTool } from './tool-executor-authorization.js';
 import type { createExecutionRunHandler } from './tool-executor-handler.js';
+import type { ToolCallOrder } from './tool-executor-order.js';
 import type { AdmittedCall, AllowedInvocation, ExecutorExecute, ToolExecutionResult, ToolExecutor } from './tool-executor-types.js';
 import { commandApproval, commandKey, type createCommandInvocation } from './command-lifecycle.js';
 import { commandFailure } from './tool-command-validation.js';
@@ -275,8 +276,8 @@ function useRegisteredSchema(commandInvocation: CommandInvocation | undefined, t
   return commandInvocation?.handles(toolId) ? true : requested;
 }
 
-export function createExecutionExecute({ commandInvocation, registry, openAudit, terminal, appendEvent, activeControllers, watchTransportAbort, authorize, authorizationFailure, admitAuthorized, confirmGate, runHandler, failureResult }: { commandInvocation: CommandInvocation | undefined; registry: ToolRegistry; openAudit: ReturnType<typeof createExecutionOpenAudit>; terminal: ReturnType<typeof createExecutionTerminal>; appendEvent: ReturnType<typeof createExecutionAppendEvent>; activeControllers: Map<string, AbortController>; watchTransportAbort: ReturnType<typeof createExecutionWatchTransportAbort>; authorize: ReturnType<typeof createExecutionAuthorize>; authorizationFailure: ReturnType<typeof createExecutionAuthorizationFailure>; admitAuthorized: ReturnType<typeof createExecutionAdmitAuthorized>; confirmGate: ReturnType<typeof createExecutionConfirmGate>; runHandler: ReturnType<typeof createExecutionRunHandler>; failureResult: ReturnType<typeof createExecutionFailureResult> }): ExecutorExecute {
-  async function execute(invocation: Parameters<ToolExecutor['execute']>[0], { signal, emitSurface, invocationRegistry = registry, requireConfirmation, validateCommandInput: requestedValidation, commandContract, nestedReadScope }: NonNullable<Parameters<ExecutorExecute>[1]> = {}
+export function createExecutionExecute({ order, commandInvocation, registry, openAudit, terminal, appendEvent, activeControllers, watchTransportAbort, authorize, authorizationFailure, admitAuthorized, confirmGate, runHandler, failureResult }: { order: ToolCallOrder; commandInvocation: CommandInvocation | undefined; registry: ToolRegistry; openAudit: ReturnType<typeof createExecutionOpenAudit>; terminal: ReturnType<typeof createExecutionTerminal>; appendEvent: ReturnType<typeof createExecutionAppendEvent>; activeControllers: Map<string, AbortController>; watchTransportAbort: ReturnType<typeof createExecutionWatchTransportAbort>; authorize: ReturnType<typeof createExecutionAuthorize>; authorizationFailure: ReturnType<typeof createExecutionAuthorizationFailure>; admitAuthorized: ReturnType<typeof createExecutionAdmitAuthorized>; confirmGate: ReturnType<typeof createExecutionConfirmGate>; runHandler: ReturnType<typeof createExecutionRunHandler>; failureResult: ReturnType<typeof createExecutionFailureResult> }): ExecutorExecute {
+  async function execute(invocation: Parameters<ToolExecutor['execute']>[0], { signal, emitSurface, invocationRegistry = registry, requireConfirmation, validateCommandInput: requestedValidation, commandContract, nestedReadScope, ancestorExecutionIds = [] }: NonNullable<Parameters<ExecutorExecute>[1]> = {}
   ): Promise<ToolExecutionResult> {
     const { principal, run, toolId, input, operationId, commandScope } = invocation;
     // Existence is checked separately from — and before — authorization so the audit record can
@@ -354,11 +355,29 @@ export function createExecutionExecute({ commandInvocation, registry, openAudit,
       cleanupCancellation();
       return prepared.failure;
     }
+    const place = order.join({ runId: run.id, executionId, toolId, input: prepared.input, descriptor: admitted.descriptor, ancestorExecutionIds, signal: controller.signal,
+      mayAsk: needsConfirmation({ descriptor: admitted.descriptor, requireConfirmation }) || needsAttendedApproval(admitted.descriptor) || Boolean(commandInvocation?.handles(toolId)) });
     const call: AdmittedCall = { ...approval, executionId, controller, principal, run, toolId, input: prepared.input, descriptor: admitted.descriptor, handler: admitted.handler,
-        summarizeApproval: admitted.summarizeApproval, describeApproval: admitted.describeApproval, quote: admitted.quote, normalizationNotes: admitted.normalizationNotes, invocationRegistry, operationId, nestedReadScope };
-    return dispatchAdmitted({
+        summarizeApproval: admitted.summarizeApproval, describeApproval: admitted.describeApproval, quote: admitted.quote, normalizationNotes: admitted.normalizationNotes, invocationRegistry, operationId, nestedReadScope,
+        ancestorExecutionIds, ...(place && { turn: () => place.turn() }) };
+    const dispatch = () => dispatchAdmitted({
       call, commandInvocation, commandScope, confirmGate, appendEvent, cleanupCancellation, failureResult, runHandler,
     }, { requireConfirmation, emitSurface });
+    if (!place) return dispatch();
+    try {
+      // Before the card: two approvals for one item are shown, and run, in arrival order.
+      const wait = place.turn();
+      if (wait) {
+        await wait;
+        if (controller.signal.aborted) {
+          cleanupCancellation();
+          return await settleEarlyRefusal(commandInvocation, invocation, terminal({ executionId, status: 'cancelled' }));
+        }
+      }
+      return await dispatch();
+    } finally {
+      place.leave();
+    }
   }
   return execute;
 }

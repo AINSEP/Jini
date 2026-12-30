@@ -162,10 +162,10 @@ function nestedInvocationOptions({ toolId, principal, invocationRegistry, nested
 export function createExecutionNestedInvoker(
   { getExecute, nestedFailureMessage }: { getExecute: () => ExecutorExecute; nestedFailureMessage: NestedFailureMessage },
   { settleNestedFailure }: { settleNestedFailure?: CreateToolExecutorOptions['settleNestedFailure'] } = {},
-): (required: { principal: Principal; run: RunRef; toolId: string; invocationRegistry: ToolRegistry; signal: AbortSignal; nestedReadScope?: NestedReadScope | undefined }, optional: { emitSurface?: SurfaceEmitter | undefined }) => NonNullable<ToolExecutionOptions['invokeTool']> {
+): (required: { principal: Principal; run: RunRef; toolId: string; invocationRegistry: ToolRegistry; signal: AbortSignal; nestedReadScope?: NestedReadScope | undefined; ancestorExecutionIds: readonly string[] }, optional: { emitSurface?: SurfaceEmitter | undefined }) => NonNullable<ToolExecutionOptions['invokeTool']> {
   /** The handler's `invokeTool` port: a nested call through this same executor and its gates. */
   function nestedInvoker(
-    { principal, run, toolId, invocationRegistry, signal, nestedReadScope }: { principal: Principal; run: RunRef; toolId: string; invocationRegistry: ToolRegistry; signal: AbortSignal; nestedReadScope?: NestedReadScope | undefined },
+    { principal, run, toolId, invocationRegistry, signal, nestedReadScope, ancestorExecutionIds }: { principal: Principal; run: RunRef; toolId: string; invocationRegistry: ToolRegistry; signal: AbortSignal; nestedReadScope?: NestedReadScope | undefined; ancestorExecutionIds: readonly string[] },
     { emitSurface }: { emitSurface?: SurfaceEmitter | undefined },
   ): NonNullable<ToolExecutionOptions['invokeTool']> {
     return async ({ toolId: nestedToolId, input: nestedInput }, { registry: nestedRegistry = invocationRegistry, batchItem, requireReadOnly } = {}) => {
@@ -173,7 +173,7 @@ export function createExecutionNestedInvoker(
         toolId: nestedToolId, principal, invocationRegistry, nestedRegistry, parentToolId: toolId, requireReadOnly, nestedReadScope,
       });
       const result = await getExecute()({ principal, run, toolId: nestedToolId, input: nestedInput }, {
-        ...(options instanceof Promise ? await options : options), signal, ...surfaceOption(batchItemEmitter({ emitSurface, batchItem })),
+        ...(options instanceof Promise ? await options : options), signal, ancestorExecutionIds, ...surfaceOption(batchItemEmitter({ emitSurface, batchItem })),
       });
       if (result.status === 'completed') return result.output;
       const failure = settleNestedFailure?.({ result, toolId: nestedToolId, runId: run.id }) ?? result;
@@ -229,7 +229,12 @@ export function createExecutionRunHandler({ wantsGuidance, prepareGuidanceSafely
     if (controller.signal.aborted) {
       return terminal({ executionId, status: 'cancelled' });
     }
-    // Guidance may await I/O after admission; another call can open a confirmation in that gap.
+    // Guidance may await I/O after admission; an earlier write to this item can open a confirmation in that gap.
+    const wait = call.turn?.();
+    if (wait) {
+      await wait;
+      if (controller.signal.aborted) return terminal({ executionId, status: 'cancelled' });
+    }
     const refusal = approvalRefusal({ executionId, run, descriptor });
     if (refusal) return refusal;
     const timeout = startTimeout(controller, descriptor.timeoutMs);
@@ -242,7 +247,7 @@ export function createExecutionRunHandler({ wantsGuidance, prepareGuidanceSafely
     // returns normally; nothing here can throw a *second* exception past
     // the catch). Repeating one call avoided leaving an uncoverable branch
     // behind instead of writing a contrived test or suppressing it.
-    // The approval listener and pending write block now share the timer's lifetime.
+    // The approval listener and recorded approval wait share the timer's lifetime.
     // Release all three on every exit, including a throw during settlement.
 
     // A prompt can outlive its transport. Only interrupt a parked approval, never detach a running write.
@@ -274,7 +279,8 @@ export function createExecutionRunHandler({ wantsGuidance, prepareGuidanceSafely
           timeout.approval({ pending });
           approvalStateChange({ run, executionId, toolId: call.toolId, pending });
         },
-        invokeTool: nestedInvoker({ principal, run, toolId: call.toolId, invocationRegistry: call.invocationRegistry, signal: controller.signal, nestedReadScope: call.nestedReadScope }, { emitSurface }),
+        invokeTool: nestedInvoker({ principal, run, toolId: call.toolId, invocationRegistry: call.invocationRegistry, signal: controller.signal, nestedReadScope: call.nestedReadScope,
+          ancestorExecutionIds: [...(call.ancestorExecutionIds ?? []), executionId] }, { emitSurface }),
       });
       const rawOutput = await Promise.race([work, abandoned]);
       if (timeout.approvalTimedOut()) return terminal({ executionId, status: 'timed-out', approvalTimedOut: true });

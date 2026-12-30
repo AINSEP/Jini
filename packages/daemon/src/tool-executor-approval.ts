@@ -1,4 +1,5 @@
-import { describeToolApprovalAsync, type ToolApprovalDescriber, APPROVAL_WAIT_TIMEOUT_MS, type RunRef, type ToolDescriptor, isReadOnlyTool } from '@jini-ai/core';
+import { describeToolApprovalAsync, type ToolApprovalDescriber, APPROVAL_WAIT_TIMEOUT_MS, type RunRef, type ToolDescriptor } from '@jini-ai/core';
+import type { ToolCallOrder } from './tool-executor-order.js';
 import type { createExecutionAppendEvent } from './tool-executor-audit.js';
 import type { ToolExecutionResult, ExecutionDelegate, ConfirmationDecision, ToolConfirmationRequest } from './tool-executor-types.js';
 import type { createExecutionOperationalFailure, createExecutionTerminal } from './tool-executor-output.js';
@@ -15,7 +16,7 @@ export function createExecutionApprovalStateChange({ approvalWaits, onApprovalWa
   function observeWait(args: { runId: string; id: string; pending: boolean }): void {
     try { onApprovalWait?.(args); } catch { /* Timing never decides an approval. */ }
   }
-  /** Records only actual human waits; terminal decisions and aborts release the run's write block.
+  /** Records only actual human waits; terminal decisions and aborts clear them.
    * @complexity O(1) time/space per pending execution; empty run entries are removed. */
   function approvalStateChange(
     { run, executionId, toolId, pending }: { run: RunRef; executionId: string; toolId: string; pending: boolean },
@@ -37,19 +38,21 @@ export function createExecutionApprovalStateChange({ approvalWaits, onApprovalWa
   return approvalStateChange;
 }
 
-export function createExecutionApprovalRefusal({ approvalWaits, appendEvent }: { approvalWaits: Map<string, Map<string, string>>; appendEvent: ReturnType<typeof createExecutionAppendEvent> }) {
-  /** Refuses writes using the registered read-only contract, never a model's claim.
+export function createExecutionApprovalRefusal({ approvalWaits, order, appendEvent }: { approvalWaits: Map<string, Map<string, string>>; order: ToolCallOrder; appendEvent: ReturnType<typeof createExecutionAppendEvent> }) {
+  /** Refuses a nested write that would overtake a waiting approval on the same item. Top-level
+   * calls queue instead (see `tool-executor-order.ts`); a nested one cannot without deadlocking.
    * The validation result reaches every delegated transport as an actionable error, without
-   * resolving or approving the original call. @complexity O(1) time/space. */
+   * resolving or approving the original call. @complexity O(c * k) in the run's open writes. */
   function approvalRefusal(
     { executionId, run, descriptor }: { executionId: string; run: RunRef; descriptor: ToolDescriptor },
     _optional = {},
   ): ToolExecutionResult | undefined {
-    const pendingToolId = approvalWaits.get(run.id)?.values().next().value;
-    if (pendingToolId === undefined || isReadOnlyTool({ descriptor })) return undefined;
+    const waiting = approvalWaits.get(run.id);
+    const pendingToolId = waiting && order.waitingOn({ runId: run.id, executionId, waiting });
+    if (pendingToolId === undefined) return undefined;
     const error = JSON.stringify({
       status: 'awaiting_approval', started: false, toolId: descriptor.id, pendingToolId,
-      message: 'Another action is waiting for human confirmation and has not started. This write was refused. Reads may continue. Never say an action has started until its tool result explicitly says it started.',
+      message: 'Another action on the same item is waiting for human confirmation and has not started. This write was refused. Reads and writes to other items may continue. Never say an action has started until its tool result explicitly says it started.',
     });
     appendEvent(executionId, 'failed', error);
     return { executionId, status: 'failed', errorKind: 'validation', error };
