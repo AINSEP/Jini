@@ -562,14 +562,14 @@ function callDecisions(call: Call, parts: readonly string[], nested: readonly { 
   if (declared) decisions.push(declared);
   for (const { decisions: actions } of nested) decisions.push(...actions);
   // Browser hints come from summaries or target labels. Unrecognized text is still an ordinary browser action.
-  for (const hint of call.browser?.actionHints ?? []) decisions.push(...hintDecisions(nameParts(hint), call.freeMediaGeneration));
+  for (const hint of call.browser?.actionHints ?? []) decisions.push(...hintDecisions(nameParts(hint), call));
   const ownChatSend = call.toolName === OWN_CHAT_SEND && call.connectedTool !== true;
   return decisions.filter(decision => stillCharged(decision, call) && (!ownChatSend || decision.reason !== "outbound"));
 }
 
 /** A button can be on any site, a social one too, so publishing by label is never only the own site's. */
-function hintDecisions(parts: readonly string[], freeMediaGeneration: boolean | undefined): Decision[] {
-  const decisions = nameDecisions(parts, {}, false, freeMediaGeneration);
+function hintDecisions(parts: readonly string[], call: Call): Decision[] {
+  const decisions = nameDecisions(parts, {}, false, call.freeMediaGeneration);
   if (parts.includes("publish") && publishesSiteContent(parts)) decisions.push(card("outbound"));
   return decisions;
 }
