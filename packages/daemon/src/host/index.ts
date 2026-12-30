@@ -11,7 +11,7 @@ import { createRunLifecycle } from '../run-lifecycle.js';
 import { createDaemonRunServices, type DaemonRunServices } from '../run-services.js';
 import { ClientFacingError } from '@jini-ai/core/contracts/server';
 import { createRunToolViews } from './run-tools.js';
-import { explainDenial, hasDenialExplanation } from '../denial-explanations.js';
+import { explainDenial, hasDenialExplanation, liveContract } from '../denial-explanations.js';
 import type { ToolDescriptor } from '@jini-ai/core';
 import { listenForBridge, validateBridgeUrl, type BridgeHelpers } from './bridge.js';
 import type { AssistantBridgeAppPort, AssistantHost, AssistantHostRequired, Pad, ScopeLookup } from './ports.js';
@@ -142,6 +142,10 @@ function prepareToolServices<Scope, Signals, Message>(
         liveFrontend: ({ runId, toolId }) => {
           const descriptor = liveFrontendTools.get(toolId);
           return descriptor && explainDenial({ descriptor, run: { id: runId } }) === undefined;
+        },
+        liveContract: ({ runId, toolId }) => {
+          const descriptor = liveFrontendTools.get(toolId);
+          return descriptor && liveContract({ descriptor, run: { id: runId } });
         },
         ...(tools.attemptAudit ? { attemptAudit: { ...tools.attemptAudit, workspaceId: identity.auditWorkspaceId } } : {}),
         ...(tools.prepareRun ? { prepareRun: tools.prepareRun } : {}),

@@ -12,6 +12,7 @@ import { createRunToolCatalog, type RunToolCatalog, type RunToolCatalogFor } fro
 import { approveUnclassifiedTool, prepareFederatedApproval, type ReviewFederatedToolApproval } from './run-tool-approval.js';
 import { auditRunCatalog, auditRunExecutor, type RunToolAttemptAudit } from './tool-attempt-audit.js';
 import type { Pad } from './ports.js';
+import type { LiveContract } from '../denial-explanations.js';
 
 type RunViewInput<Scope> = { runId: string; scope: Scope | null; principal: Principal };
 
@@ -48,6 +49,8 @@ type Required<Scope> = {
   catalogFor?: RunToolCatalogFor<Scope>;
   /** Undefined for tools whose availability is independent of a live frontend. */
   liveFrontend?: (required: { runId: string; toolId: string }) => boolean | undefined;
+  /** The arguments discovery publishes now, for a frontend tool whose arguments name other tools. */
+  liveContract?: (required: { runId: string; toolId: string }) => LiveContract | undefined;
   reviewFederatedApproval?: ReviewFederatedToolApproval<Scope>;
 };
 
@@ -160,20 +163,31 @@ async function prepareCatalog<Scope>(
   }, _optional: Pad = {},
 ): Promise<RunToolCatalog | undefined> {
   const liveFrontend = (id: string) => deps.liveFrontend?.({ runId: args.runId, toolId: id });
+  const liveContract = (id: string) => deps.liveContract?.({ runId: args.runId, toolId: id });
   if (deps.catalogFor) {
     const catalog = await deps.catalogFor({ ...args, registry });
-    return createRunToolCatalog({ registry, catalog }, { authoritative: true, liveFrontend });
+    return createRunToolCatalog({ registry, catalog }, { authoritative: true, liveFrontend, liveContract });
   }
-  return deps.catalog ? createRunToolCatalog({ registry, catalog: deps.catalog({ registry }) }, { liveFrontend }) : undefined;
+  return deps.catalog ? createRunToolCatalog({ registry, catalog: deps.catalog({ registry }) }, { liveFrontend, liveContract }) : undefined;
 }
 
-function liveDiscoveryRegistry({ registry, runId, liveFrontend }: {
+/** The descriptor as discovery shows it now: the live contract replaces the registered one. */
+function publishedDescriptor({ descriptor, contract }: { descriptor: ToolDescriptor; contract: LiveContract | undefined }): ToolDescriptor {
+  if (!contract) return descriptor;
+  const published = { ...descriptor };
+  delete published.inputExample;
+  return { ...published, ...contract };
+}
+
+function liveDiscoveryRegistry({ registry, runId, liveFrontend, liveContract }: {
   registry: RunToolView['registry']; runId: string; liveFrontend: Required<unknown>['liveFrontend'];
+  liveContract: Required<unknown>['liveContract'];
 }): RunToolView['registry'] {
   if (!liveFrontend) return registry;
   const isVisible = (toolId: string) => liveFrontend({ runId, toolId }) !== false;
   return Object.freeze({
-    list: (required: Pad) => registry.list(required).filter(({ id }) => isVisible(id)),
+    list: (required: Pad) => registry.list(required).filter(({ id }) => isVisible(id))
+      .map(descriptor => publishedDescriptor({ descriptor, contract: liveContract?.({ runId, toolId: descriptor.id }) })),
     has: ({ toolId }: { toolId: string }) => registry.has({ toolId }) && isVisible(toolId),
   });
 }
@@ -202,7 +216,7 @@ async function makeView<Scope>(
   const routed = prepared ? createRoutingToolExecutor({ local: localExecutor, remote: prepared.executor, isLocal: ({ toolId }) => localIds.has(toolId) }) : localExecutor;
   const executor = auditRunExecutor({ inner: scopedExecutor({ entry, routed, registry, unclassified, catalog: runCatalog, localIds, localExecutor }), audit: deps.attemptAudit });
   const catalog = auditRunCatalog({ catalog: runCatalog, audit: deps.attemptAudit, runId: args.runId, principalId: args.principal.id });
-  const discovery = liveDiscoveryRegistry({ registry, runId: args.runId, liveFrontend: deps.liveFrontend });
+  const discovery = liveDiscoveryRegistry({ registry, runId: args.runId, liveFrontend: deps.liveFrontend, liveContract: deps.liveContract });
   return Object.freeze({ registry: discovery, executor,
     ...(catalog ? { catalog } : {}),
   });

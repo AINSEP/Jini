@@ -41,7 +41,12 @@ export interface UseConversationOptions extends UserTextRedactionOptions {
   /** Hydrate an initially unkeyed pane when the host reopens its remembered chat. */
   hydrateInitialMessages?: boolean;
   /** Optional host loader and browser ports, e.g. `{ loadMessages, visibility: document, focus: window }`; refresh stays passive. */
-  refreshSignal?: { loadMessages: () => Promise<ChatMessage[]>; visibility: EventTarget & { readonly visibilityState: string }; focus: EventTarget };
+  refreshSignal?: {
+    loadMessages: () => Promise<ChatMessage[]>; visibility: EventTarget & { readonly visibilityState: string }; focus: EventTarget;
+    /** Calls `onChange` when saved messages may have changed and returns the unsubscribe. A host that
+     *  can announce changes replaces the five-second idle poll with this. */
+    subscribe?: (required: { onChange: () => void }) => () => void;
+  };
   conversationId?: string | null;
   agentId?: string;
   /** Defaults to a `crypto.randomUUID()`-based id generator when available, else decimal entropy. */
@@ -244,7 +249,7 @@ function subscribeConversationRefresh({ session }: { session: ConversationSessio
   const { options, run, setMessagesState } = session;
   const source = options.refreshSignal;
   if (!source || run.isStreaming) return undefined;
-  let disposed = false, pending = false, timer: ReturnType<typeof setTimeout>;
+  let disposed = false, pending = false, announced = false, timer: ReturnType<typeof setTimeout>;
   const refresh = async ({ peersOnly = false } = {}) => {
     if (pending) return;
     pending = true;
@@ -264,20 +269,32 @@ function subscribeConversationRefresh({ session }: { session: ConversationSessio
         const logger = options.report ?? createConsoleLogger({ prefix: '' });
         logger.error({ message: '[chat] conversation refresh failed' }, { error });
       }
-    } finally { pending = false; }
+    } finally {
+      pending = false;
+      // A poll comes round again; an announcement does not, so one made during a read is read now.
+      if (announced && !disposed) onChange();
+    }
+  };
+  const onChange = () => {
+    announced = source.visibility.visibilityState === 'visible';
+    if (!announced || pending) return;
+    announced = false;
+    void refresh({ peersOnly: true });
   };
   const schedule = () => {
     clearTimeout(timer);
     if (source.visibility.visibilityState === 'visible') timer = setTimeout(() => { void refresh(); }, 500);
   };
   // An idle CLI can receive messages while the tab stays focused.
-  const poll = options.agentId && options.agentId !== 'claude' ? undefined : setInterval(() => {
+  const receivesPeers = !options.agentId || options.agentId === 'claude';
+  const unsubscribe = receivesPeers ? source.subscribe?.({ onChange }) : undefined;
+  const poll = !receivesPeers || source.subscribe ? undefined : setInterval(() => {
     if (source.visibility.visibilityState === 'visible') void refresh({ peersOnly: true });
   }, 5_000);
   const events: [EventTarget, string][] = [[source.visibility, 'visibilitychange'], [source.focus, 'focus']];
   for (const [target, event] of events) target.addEventListener(event, schedule);
   // Fence late reads after switch/unmount or a new local run, preserving local transcript updates.
-  return () => { disposed = true; clearTimeout(timer); clearInterval(poll); for (const [target, event] of events) target.removeEventListener(event, schedule); };
+  return () => { disposed = true; unsubscribe?.(); clearTimeout(timer); clearInterval(poll); for (const [target, event] of events) target.removeEventListener(event, schedule); };
 }
 
 function reattachConversation({ session, initialMessages }: {
