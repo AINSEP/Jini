@@ -522,3 +522,16 @@ test("the cleanup pass cannot treat an upload's bytes as unused before its media
   await uploadOne(deps, "fresh");
   assert.equal((await cleanup!).tombstoned, false);
 });
+
+test("runBlobGcUnlinkPass carries on past a failing file removal and reports it", async () => {
+  const { deps } = makeDeps();
+  for (const id of ["bad", "good"]) {
+    await deps.journalRepo.save({ id, workspaceId: WORKSPACE_ID, sha256: id, storageKey: id, journaledAt: "2026-07-10T00:00:00.000Z" });
+  }
+  deps.blobStore.remove = async ({ storageKey }) => { if (storageKey === "bad") throw new Error("disk is read-only"); };
+  const result = await runBlobGcUnlinkPass({ deps, input: { workspaceId: WORKSPACE_ID } });
+  assert.deepEqual(result.unlinked, ["good"]);
+  assert.deepEqual(result.failed.map(({ sha256 }) => sha256), ["bad"]);
+  assert.match(result.failed[0]!.error, /disk is read-only/);
+  assert.deepEqual((await deps.journalRepo.list({ workspaceId: WORKSPACE_ID })).map(entry => entry.id), ["bad"]);
+});

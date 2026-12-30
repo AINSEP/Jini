@@ -49,7 +49,7 @@ import { nowIso as kernelNowIso } from "@jini-ai/core/primitives";
  * See docs/decisions/DR-004-journaled-blob-gc.md.
  */
 import type { ListPage } from "@jini-ai/core/list-page";
-import type { Clock, IdGenerator, UUID } from "@jini-ai/core/primitives";
+import { errorMessageOf, type Clock, type IdGenerator, type UUID } from "@jini-ai/core/primitives";
 import type { AssetBlobRepoPort, BlobGcJournalRepoPort, BlobStorePort, MediaRepoPort } from "./ports.js";
 import type { MediaRecord } from "./types.js";
 import { withSha256Lock } from "./blob-gc-lock.js";
@@ -310,6 +310,13 @@ export interface RunBlobGcUnlinkPassDeps {
   blobStore: BlobStorePort;
 }
 
+/** A journal entry the unlink-pass could not finish; it stays journaled. */
+export interface BlobUnlinkFailure {
+  sha256: string;
+  storageKey: string;
+  error: string;
+}
+
 export interface RunBlobGcUnlinkPassRequired {
   deps: RunBlobGcUnlinkPassDeps;
   input: { workspaceId: UUID };
@@ -334,17 +341,21 @@ export interface RunBlobGcUnlinkPassRequired {
  * build (see `blob-gc-lock.ts`'s file header for the serialization story this
  * relies on).
  *
+ * One entry's failure does not end the pass: its journal entry stays for the next run and the
+ * failure is returned with its error text.
+ *
  * @complexity O(j) in the number of pending journal entries for the
  * workspace, each doing O(1) repo/store work.
  * @overallScore 100
  */
 export async function runBlobGcUnlinkPass(
   required: RunBlobGcUnlinkPassRequired
-): Promise<{ unlinked: string[]; skipped: string[] }> {
+): Promise<{ unlinked: string[]; skipped: string[]; failed: BlobUnlinkFailure[] }> {
   const { deps, input } = required;
   const entries = await deps.journalRepo.list(input);
   const unlinked: string[] = [];
   const skipped: string[] = [];
+  const failed: BlobUnlinkFailure[] = [];
 
   for (const entry of entries) {
     await withSha256Lock({ key: entry.sha256, criticalSection: async () => {
@@ -359,10 +370,12 @@ export async function runBlobGcUnlinkPass(
         unlinked.push(entry.sha256);
       }
       await deps.journalRepo.remove({ workspaceId: entry.workspaceId, id: entry.id });
-    } });
+    } }).catch((error: unknown) => {
+      failed.push({ sha256: entry.sha256, storageKey: entry.storageKey, error: errorMessageOf({ error }) });
+    });
   }
 
-  return { unlinked, skipped };
+  return { unlinked, skipped, failed };
 }
 
 // ---------------------------------------------------------------------------
@@ -394,7 +407,7 @@ export interface RunBlobGcCycleRequired {
  */
 export async function runBlobGcCycle(
   required: RunBlobGcCycleRequired
-): Promise<{ deletedShas: string[]; unlinked: string[]; skipped: string[] }> {
+): Promise<{ deletedShas: string[]; unlinked: string[]; skipped: string[]; failed: BlobUnlinkFailure[] }> {
   const { deps, input } = required;
   const rows = await deps.blobRepo.list(input);
   const tombstonedRows = rows.filter((row) => row.status === "tombstoned");
@@ -405,8 +418,8 @@ export async function runBlobGcCycle(
     if (result.deleted) deletedShas.push(row.sha256);
   }
 
-  const { unlinked, skipped } = await runBlobGcUnlinkPass({ deps, input });
-  return { deletedShas, unlinked, skipped };
+  const { unlinked, skipped, failed } = await runBlobGcUnlinkPass({ deps, input });
+  return { deletedShas, unlinked, skipped, failed };
 }
 
 // ---------------------------------------------------------------------------
