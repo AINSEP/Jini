@@ -1,4 +1,4 @@
-import type { QuickJSContext, QuickJSHandle, QuickJSRuntime } from 'quickjs-emscripten';
+import type { QuickJSContext, QuickJSHandle, QuickJSRuntime, QuickJSWASMModule } from 'quickjs-emscripten';
 
 /** JSON messages cross the isolate one at a time. Guest code receives no host function handles. */
 export interface ScriptToolCall {
@@ -102,7 +102,10 @@ async function runSteps(vm: QuickJSContext, next: QuickJSHandle, { invoke, signa
   throw new ToolScriptError('The script exceeded its tool call limit.');
 }
 
-function configureRuntime(runtime: QuickJSRuntime, signal: AbortSignal) {
+/** `broken` marks an engine fault, after which no handle of that runtime can safely be released. */
+type Engine = { broken: boolean };
+
+function configureRuntime(runtime: QuickJSRuntime, signal: AbortSignal, engine: Engine) {
   runtime.setMemoryLimit(16 * 1024 * 1024);
   runtime.setMaxStackSize(512 * 1024);
   let remaining = GUEST_CPU_MS;
@@ -114,6 +117,11 @@ function configureRuntime(runtime: QuickJSRuntime, signal: AbortSignal) {
     try {
       if (remaining <= 0) throw new ToolScriptError('The script exceeded its compute limit.');
       return work();
+    } catch (error) {
+      if (error instanceof ToolScriptError) throw error;
+      // Deep guest recursion can exhaust the native stack before QuickJS reaches its own limit.
+      engine.broken = true;
+      throw new ToolScriptError('The script used too much stack. Reduce recursion or data nesting.', { cause: error });
     } finally {
       // Count guest work only. Tool latency does not spend the guest's compute budget.
       remaining -= performance.now() - start;
@@ -121,7 +129,7 @@ function configureRuntime(runtime: QuickJSRuntime, signal: AbortSignal) {
   };
 }
 
-async function runInContext(vm: QuickJSContext, budget: ReturnType<typeof configureRuntime>, invocation: ScriptInvocation): Promise<unknown> {
+async function runInContext(vm: QuickJSContext, budget: ReturnType<typeof configureRuntime>, invocation: ScriptInvocation, engine: Engine): Promise<unknown> {
   const driver = budget(() => guestValue(vm.evalCode(DRIVER, 'driver.js', { type: 'global' })));
   const next = driver.consume(handle => vm.newString(invocation.source).consume(source =>
     vm.newString(jsonMessage(invocation.input)).consume(input =>
@@ -129,27 +137,41 @@ async function runInContext(vm: QuickJSContext, budget: ReturnType<typeof config
   try {
     return await runSteps(vm, next, invocation, budget);
   } finally {
-    next.dispose();
+    if (!engine.broken) next.dispose();
   }
+}
+
+let shared: Promise<QuickJSWASMModule> | undefined;
+
+/** One WebAssembly module serves every run until an engine fault leaves its stack unusable. */
+function loadQuickJs(): Promise<QuickJSWASMModule> {
+  shared ??= import('quickjs-emscripten').then(({ newQuickJSWASMModule }) => newQuickJSWASMModule()).catch(error => {
+    shared = undefined;
+    throw error;
+  });
+  return shared;
 }
 
 /** Run one generator body in a fresh QuickJS WebAssembly runtime. Child failures stop the script. */
 export async function runToolScript(required: ScriptInvocation, _optional: Record<string, never> = {}): Promise<unknown> {
   checkedSize(required.source, MAX_SOURCE_BYTES);
   required.signal.throwIfAborted();
-  const { getQuickJS } = await import('quickjs-emscripten');
-  const module = await getQuickJS();
+  const loading = loadQuickJs();
+  const module = await loading;
   required.signal.throwIfAborted();
+  const engine: Engine = { broken: false };
   const runtime = module.newRuntime();
   try {
-    const budget = configureRuntime(runtime, required.signal);
+    const budget = configureRuntime(runtime, required.signal, engine);
     const vm = runtime.newContext();
     try {
-      return await runInContext(vm, budget, required);
+      return await runInContext(vm, budget, required, engine);
     } finally {
-      vm.dispose();
+      if (!engine.broken) vm.dispose();
     }
   } finally {
-    runtime.dispose();
+    if (!engine.broken) runtime.dispose();
+    // Drop the faulted module whole, unless a concurrent run has already replaced it.
+    else if (shared === loading) shared = undefined;
   }
 }
