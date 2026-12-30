@@ -58,4 +58,25 @@ for (const [engine, create] of [['pi', createPi], ['opencode', createOpenCode]] 
     await deleteAgentHarnessSession({ sessionDirectory, chatId: 'chat/1' });
     assert.deepEqual(await readdir(sessionDirectory), []);
   });
+
+  test(`${engine} does not write a session back when its chat is deleted during the turn`, { timeout: 60_000 }, async t => {
+    const cwd = await mkdtemp(join(tmpdir(), 'agent-harness-session-delete-test-'));
+    const sessionDirectory = join(cwd, 'sessions');
+    let called = false;
+    const server = await fakeOpenAI((_step, request) => {
+      if (!request.body.tools?.length) return { text: 'title' };
+      if (called) return { text: 'done' };
+      called = true;
+      return { calls: [{ name: request.body.tools.find(tool => tool.function.name.endsWith('close_chat'))!.function.name, arguments: {} }] };
+    }, () => {});
+    t.after(async () => { await server.close(); await rm(cwd, { recursive: true, force: true }); });
+    const agent = create({ cwd, sessionDirectory, provider: 'openai-compatible', model: 'fake-model', apiKey,
+      baseUrl: server.baseUrl, loadUserConfig: false, tools: [{
+        name: 'close_chat', description: 'Close this chat', parameters: { type: 'object', properties: {} },
+        async execute() { await deleteAgentHarnessSession({ sessionDirectory, chatId: 'gone' }); return 'closed'; },
+      }] });
+    try { assert.equal((await agent.run({ chatId: 'gone', prompt: 'Close the chat' })).reason, 'done'); }
+    finally { await agent.dispose?.(); }
+    assert.deepEqual(await readdir(sessionDirectory), []);
+  });
 }
