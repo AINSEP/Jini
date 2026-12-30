@@ -45,19 +45,21 @@ export function EditableHtmlSlide({ ui, useSlideFrameHook = useSlideFrame, bridg
   const [places, setPlaces] = useState<TypingTarget[]>([]);
 
   useEffect(() => {
-    if (shown.current === wanted) return;
+    if (shown.current === wanted) return undefined;
     const parsed = slideContent.safeParse(content);
-    if (!parsed.success) return;
+    if (!parsed.success) return undefined;
     let active = true;
     const draft = content === saved ? undefined : parsed.data;
+    const show = (html: string) => {
+      shown.current = wanted;
+      setOpen(undefined);
+      setError('');
+      setPlaces([]);
+      setFrame((previous) => ({ html, content, load: (previous?.load ?? 0) + 1 }));
+    };
     const timer = window.setTimeout(() => {
       void preview(bridge, id, revision, slide.id, draft, true).then((html) => {
-        if (!active) return;
-        shown.current = wanted;
-        setOpen(undefined);
-        setError('');
-        setPlaces([]);
-        setFrame((previous) => ({ html, content, load: (previous?.load ?? 0) + 1 }));
+        if (active) show(html);
       }).catch((problem: unknown) => {
         if (active) setError(slideError(problem, 'Could not render this slide.'));
       });
@@ -78,7 +80,10 @@ export function EditableHtmlSlide({ ui, useSlideFrameHook = useSlideFrame, bridg
 
   function bind(event: SyntheticEvent<HTMLIFrameElement>, loaded: Frame) {
     const doc = event.currentTarget.contentDocument;
-    if (!doc) return setReadOnly(true);
+    if (!doc) {
+      setReadOnly(true);
+      return;
+    }
     const targets = bindSlideTyping(doc, {
       content: loaded.content,
       current: () => live.current.content,
