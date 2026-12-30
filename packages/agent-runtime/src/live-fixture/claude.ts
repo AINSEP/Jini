@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
-import type { LiveFixtureOperation, LiveFixtureReply } from './index.js';
+import type { LiveFixtureOperation, LiveFixtureReply } from './types.js';
 import { applyOperation, asFrame, cliProbe, fixtureCommand, fixtureReplies, readStdio, send, type Frame } from './stdio.js';
 
 const model = 'claude-sonnet-4-6';
@@ -71,7 +71,7 @@ class ClaudeFixture {
     this.turn.index++;
     this.advance();
   }
-  async receive(frame: Frame) {
+  async receive(frame: Frame): Promise<void> {
     if (frame.type === 'control_request') { this.control(frame); return; }
     if (frame.type === 'control_response') return this.completeTool(frame);
     if (frame.type !== 'user' || this.turn) return;

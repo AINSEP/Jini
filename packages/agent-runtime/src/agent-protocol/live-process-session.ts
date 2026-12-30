@@ -56,7 +56,7 @@ class LiveProcessSession implements Session {
   constructor(private readonly ports: Ports, private readonly format: Rpc['format'] | 'stream-json',
     private readonly openCode = false) {}
 
-  async prepareEnvironment({ env, staged }: Parameters<NonNullable<Session['prepareEnvironment']>>[0]) {
+  async prepareEnvironment({ env, staged }: Parameters<NonNullable<Session['prepareEnvironment']>>[0]): Promise<NodeJS.ProcessEnv | undefined> {
     if (!this.openCode || !staged.nativeDeleteApproval) return;
     this.deleteHook = createOpenCodeDeleteHook();
     return this.deleteHook.prepare(env);

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { pathToFileURL } from 'node:url';
-import { runCodexFixture } from '../testing/codex.js';
+import { runCodexFixture } from '../live-fixture/codex.js';
 
 const entry = process.argv[1];
 const isMainModule = entry && import.meta.url === pathToFileURL(entry).href;
