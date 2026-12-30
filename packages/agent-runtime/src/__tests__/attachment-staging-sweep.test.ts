@@ -75,7 +75,7 @@ it('never follows a link, whether it stands for a folder or sits inside one', as
   expect(await readdir(directory)).toEqual([linked]);
 });
 
-it('sweeps a directory the first time this process stages into it', async () => {
+it('sweeps the directory when this process stages into it', async () => {
   const name = await folderNameFor(exitedPid());
   await leftBehind(name);
   const staged = await stageCliAttachments({ attachments }, { directory });

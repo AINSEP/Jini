@@ -50,7 +50,7 @@ export interface SweptCliAttachments {
  * Removes attachment folders that a killed process left in `directory`. A folder goes only when its
  * name shows this module created it on this host, its owner process has exited, it belongs to this
  * user and it is at least a day old. Links are never followed. Call at host startup; staging also
- * does it once per directory. Never throws.
+ * does it before each new folder. Never throws.
  * @complexity O(n) in the directory's entry count.
  */
 export async function sweepStaleCliAttachments(
@@ -79,15 +79,12 @@ export async function sweepStaleCliAttachments(
   return { removed, failures };
 }
 
-const swept = new Map<string, Promise<SweptCliAttachments>>();
-
 /** Stage binary attachments for a local CLI. Keep the handle alive until the CLI has finished. */
 export async function stageCliAttachments({ attachments }: {
   attachments: readonly { bytes: Uint8Array; mime: string }[];
 }, { directory = tmpdir() }: { directory?: string } = {}) {
   // Leftovers never block staging: the sweep collects its own failures instead of throwing.
-  if (!swept.has(directory)) swept.set(directory, sweepStaleCliAttachments({}, { directory }));
-  await swept.get(directory);
+  await sweepStaleCliAttachments({}, { directory });
   const stagingDirectory = await mkdtemp(join(directory, `${PREFIX}${processScope()}-${process.pid}-`));
   const dispose = () => rm(stagingDirectory, { recursive: true, force: true });
   const files: { path: string; mime: string }[] = [];
