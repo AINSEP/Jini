@@ -19,7 +19,7 @@ const MAX_BROWSER_TIMER_MS = 2 ** 31 - 1;
 
 /** `Infinity` turns the limit off, keeping the unbounded wait available to a host that needs it. */
 export function checkedStartTimeout({ startTimeoutMs }: { startTimeoutMs: number }): number {
-  if (!(startTimeoutMs > 0)) {
+  if (Number.isNaN(startTimeoutMs) || startTimeoutMs <= 0) {
     throw new RangeError(`startTimeoutMs must be a positive number of milliseconds, not ${startTimeoutMs}.`);
   }
   return startTimeoutMs === Infinity ? startTimeoutMs : Math.min(startTimeoutMs, MAX_BROWSER_TIMER_MS);
