@@ -184,8 +184,9 @@ export function buildNewsletterRegistrations(deps: NewsletterToolDeps, surfaces?
   };
 
   // No `unwiredToolIds`: Newsletter wires its ENTIRE catalog, same tripwire discipline as Forms.
-  // Both subscription paths can send confirmation mail; their declared approval policy asks. They set
-  // no `requiresConfirmation`, because an executor with no delegate could never answer that prompt.
+  // Both subscription paths can send confirmation mail through saveSubscription.
+  // Their declared approval policy asks. They set no `requiresConfirmation`, because an executor with
+  // no delegate could never answer that prompt.
   return buildDomainRegistrations({ metadata: toolMetadata,
     domain: "newsletter",
     catalogModule: "newsletter/agent-tools.ts",

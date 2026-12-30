@@ -141,9 +141,10 @@ export async function messageById({ ctx, conversationId, messageId }: { ctx: Sql
 }
 
 /** SQLite's connection/external-commit counters avoid reading message rows at all. PG uses
- * the conversation's `messages_version` counter (see `messages-version-ddl.ts`). An unmigrated PG
- * database has no counter and falls back to MVCC versions from this conversation's message metadata.
- * @complexity O(1) SQLite and migrated PG; O(n) message metadata unmigrated; O(1) returned bytes.
+ * MVCC versions from only this conversation's indexed metadata, never large event columns.
+ * @complexity O(1) SQLite; O(n) PG message metadata for n messages; O(1) returned bytes.
+ * A migrated PG database (see `messages-version-ddl.ts`) reads the conversation's `messages_version`
+ * counter instead, in O(1); the MVCC versions above are the fallback when there is no counter.
  */
 export async function messagesVersion({ ctx, conversationId }: { ctx: SqlStoreContext; conversationId: string }) {
   const { kernel } = ctx;

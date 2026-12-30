@@ -157,7 +157,7 @@ async function hasMediaReference(mediaRepo: MediaRepoPort, { workspaceId, sha256
  * sibling-scan-and-immediately-delete shortcut with. Normative definition:
  * no media entry in the workspace in any non-purged state
  * (active or trashed — purged rows are physically removed by `purgeMedia`,
- * so no repo read can return them) references this
+ * so `mediaRepo.list` already excludes them by construction) references this
  * sha256, AND no live `entry_refs` targets it, AND no retained snapshot
  * references it. The last two conjuncts are evaluated by `deps.referenceProbes`
  * when a host supplies them, otherwise by the disclosed stubs above.
@@ -166,9 +166,15 @@ async function hasMediaReference(mediaRepo: MediaRepoPort, { workspaceId, sha256
  * sha256 — this function only reads, it does not lock itself, so its result
  * is only trustworthy for as long as the caller's own lock is held.
  *
- * @complexity One hash lookup when the repo offers `listBySha256`; otherwise O(n) in the
- * workspace's media row count.
+ * @complexity O(n) in the workspace's media row count (same disclosed
+ * tradeoff `purgeMedia`'s prior sibling-scan already carried — see
+ * `media-service.ts`'s findings note on that function). One hash lookup instead when the repo
+ * offers `listBySha256`.
  * @overallScore 90
+ * @findings Medium: O(n) `mediaRepo.list` + `.some` scan per call, same
+ * known tradeoff as the code this replaces. A real `asset_blobs` reference
+ * count column would make this O(1); not worth adding for an in-memory
+ * walking-skeleton repo. Applies to a repo without `listBySha256`.
  */
 export async function isBlobUnreferenced(required: IsBlobUnreferencedRequired): Promise<boolean> {
   const { deps, input } = required;
