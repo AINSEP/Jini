@@ -18,6 +18,7 @@ import type { RuntimeEnv } from '@jini-ai/core/contracts/agents';
 import {
   copyProviderEnvironment, createProviderEnvPolicy, createProviderEnvResolver, withoutCredentialEnv,
   type CliProviderKeys, type LoginShellEnvReader, type ProviderEnvPolicy, type ProviderEnvResolver, type ProviderEnvSource,
+  type SavedProviderKeySource,
 } from './provider-env.js';
 
 /** Per-CLI provider keys for a native runtime; see `@jini-ai/agent-runtime/provider-env`. */
@@ -29,6 +30,11 @@ export interface NativeProviderEnvOptions {
   readonly loginShell: LoginShellEnvReader | null;
   /** The private map from `holdProviderEnvironment`; defaults to a private copy of the allowed names in `env`. */
   readonly source?: ProviderEnvSource;
+  /** The keys a person saved for each CLI; they need no `cliProviderKeys` entry and win over other sources. */
+  readonly savedKeys?: SavedProviderKeySource;
+  /** The policy for saved names; `policy` by default. */
+  readonly savedKeyPolicy?: ProviderEnvPolicy;
+  readonly savedKeyTimeoutMs?: number;
 }
 
 export interface NativeAgentRuntime {
@@ -56,12 +62,19 @@ function hostDriver({ hostEnv, launchEnv, options }: { hostEnv: RuntimeEnv; laun
   return driverEnabled(launchEnv, options, hostEnv) ? createDriver(launchEnv, options.externalDriverTimeoutMs) : undefined;
 }
 
+function savedKeyOptions({ options: { savedKeys, savedKeyPolicy, savedKeyTimeoutMs } }: { options: NativeProviderEnvOptions }) {
+  return {
+    ...(savedKeys ? { savedKeys } : {}), ...(savedKeyPolicy ? { savedKeyPolicy } : {}),
+    ...(savedKeyTimeoutMs === undefined ? {} : { savedKeyTimeoutMs }),
+  };
+}
+
 /** Credential-free host env plus the resolver that gives each CLI back only its opted-in names. */
 function nativeProviderEnv({ env, options }: { env: RuntimeEnv; options: NativeProviderEnvOptions }): { hostEnv: RuntimeEnv; providerEnv: ProviderEnvResolver } {
   const policy = options.policy ?? createProviderEnvPolicy();
   const hostEnv = withoutCredentialEnv({ env }, { policy });
   const providerEnv = createProviderEnvResolver({ cliProviderKeys: options.cliProviderKeys, baseEnv: hostEnv, loginShell: options.loginShell }, {
-    policy, source: options.source ?? copyProviderEnvironment({ env }, { policy }),
+    ...savedKeyOptions({ options }), policy, source: options.source ?? copyProviderEnvironment({ env }, { policy }),
     isKnownAgent: ({ agentId }) => getAgentDef({ id: agentId }) !== null,
   });
   return { hostEnv, providerEnv };
@@ -109,9 +122,9 @@ export function createNativeAgentRuntime(
   const { hostEnv, providerEnv } = runtimeHostEnv({ env, options: providerOptions });
   const driver = hostDriver({ hostEnv: env, launchEnv: hostEnv, options });
   /** Opted-in values under each agent's configured env; the caller's explicit entries win. */
-  async function withProviderEnv(configured: Record<string, Record<string, string>> | undefined) {
+  async function withProviderEnv(configured: Record<string, Record<string, string>> | undefined, resolveOptions: { agentIds?: readonly string[] } = {}) {
     if (!providerEnv) return configured;
-    const { values } = await providerEnv.resolve({});
+    const { values } = await providerEnv.resolve({}, resolveOptions);
     const merged: Record<string, Record<string, string>> = {};
     for (const id of new Set([...Object.keys(values), ...Object.keys(configured ?? {})])) merged[id] = { ...values[id], ...configured?.[id] };
     return merged;
@@ -155,7 +168,7 @@ export function createNativeAgentRuntime(
       })();
     }),
     probeAgentModels: (required, optional = {}) => track(async () => {
-      const configured = await withProviderEnv(optional.configuredEnv ? { [required.def.id]: optional.configuredEnv } : undefined);
+      const configured = await withProviderEnv(optional.configuredEnv ? { [required.def.id]: optional.configuredEnv } : undefined, { agentIds: [required.def.id] });
       const configuredEnv = configured?.[required.def.id];
       return probeAgentModels(required, { ...optional, state, env: hostEnv, ...(configuredEnv ? { configuredEnv } : {}) });
     }),
