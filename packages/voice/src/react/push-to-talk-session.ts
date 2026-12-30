@@ -10,6 +10,7 @@ import {
   type PushToTalkState,
 } from "../core/push-to-talk-state.js";
 import { VOICE_CAPTURE_FAILURES, voiceCaptureFailureCode, voiceCaptureFailureCopy } from "../core/voice-capture-failures.js";
+import { MICROPHONE_START_TIMEOUT_MS, startMicrophoneLimit } from "./microphone-start-limit.js";
 import { NO_VOICE_SOURCE_REASON } from "./voice-unavailability.js";
 
 export interface PushToTalkSnapshot {
@@ -40,6 +41,7 @@ interface Attempt {
   trigger?: string | undefined;
   pointerId?: number | undefined;
   stopWaiting?: () => void;
+  stopStartLimit?: () => void;
 }
 
 const logger = createConsoleLogger({ prefix: "[voice]" });
@@ -95,9 +97,14 @@ async function checkAvailability(source: VoiceInputSource): Promise<Transcriptio
 async function discard(attempt: Attempt): Promise<void> {
   if (attempt.cancelled) return;
   attempt.cancelled = true;
+  attempt.stopStartLimit?.();
   attempt.stopWaiting?.();
+  await cancelCapture(attempt.capture);
+}
+
+async function cancelCapture(capture: PushToTalkCapture): Promise<void> {
   try {
-    await attempt.capture.cancel();
+    await capture.cancel();
   } catch (error) {
     logVoiceFailure({ message: "Could not discard voice capture", error });
   }
@@ -113,13 +120,32 @@ function micOpenFailed(error: unknown): Extract<PushToTalkEvent, { type: "mic-de
   return { type: "mic-denied", reason: microphoneFailure(error), micFailure: denied ? "permission-denied" : "open-failed" };
 }
 
-async function startCapture({ capture, onDurationLimit }: { capture: PushToTalkCapture; onDurationLimit: () => void }): Promise<StartOutcome> {
-  try {
-    await capture.start({ onDurationLimit });
-    return { type: "mic-granted" };
-  } catch (error) {
-    return micOpenFailed(error);
-  }
+interface StartCaptureInput {
+  attempt: Attempt;
+  onDurationLimit: () => void;
+  timeoutMs: number;
+}
+
+function startCapture({ attempt, onDurationLimit, timeoutMs }: StartCaptureInput): Promise<StartOutcome> {
+  return new Promise((resolve) => {
+    let expired = false;
+    const stopLimit = startMicrophoneLimit({ ms: timeoutMs, onExpire: () => {
+      expired = true;
+      resolve(micOpenFailed({ code: "microphone-start-timeout" }));
+    } });
+    attempt.stopStartLimit = stopLimit;
+    // The async wrapper turns a host capture's synchronous throw into a rejection.
+    void (async () => attempt.capture.start({ onDurationLimit }))().then(() => {
+      stopLimit();
+      // A microphone that opens after the person let go, or after the limit, must not stay on.
+      if (attempt.cancelled) void cancelCapture(attempt.capture);
+      resolve({ type: "mic-granted" });
+    }, (error: unknown) => {
+      stopLimit();
+      // The limit already reported this attempt; its late rejection is the cancellation we asked for.
+      if (!expired) resolve(micOpenFailed(error));
+    });
+  });
 }
 
 type FinishOutcome =
@@ -176,6 +202,8 @@ interface SessionInput {
   source: VoiceInputSource | null;
   publish: (snapshot: PushToTalkSnapshot) => void;
   deliver: (text: string) => void;
+  /** Read at each hold. Defaults to {@link MICROPHONE_START_TIMEOUT_MS}. */
+  startTimeoutMs?: () => number;
 }
 
 type ReleaseAttempt = Pick<HoldActions, "endHold" | "cancelHold">;
@@ -212,9 +240,10 @@ interface SessionInputForStart {
   memory: SessionMemory;
   source: VoiceInputSource | null;
   endHold: HoldActions["endHold"];
+  startTimeoutMs: () => number;
 }
 
-function createStarter({ memory, source, endHold }: SessionInputForStart): HoldActions["startHold"] {
+function createStarter({ memory, source, endHold, startTimeoutMs }: SessionInputForStart): HoldActions["startHold"] {
   const { getSnapshot, transition, getAttempt, setAttempt } = memory;
 
   async function settleStart(attempt: Attempt): Promise<void> {
@@ -222,7 +251,7 @@ function createStarter({ memory, source, endHold }: SessionInputForStart): HoldA
     const onDurationLimit = (): void => {
       if (getAttempt() === attempt && getSnapshot().state.status === "recording") endHold();
     };
-    const outcome = await startCapture({ capture: attempt.capture, onDurationLimit });
+    const outcome = await startCapture({ attempt, onDurationLimit, timeoutMs: startTimeoutMs() });
     if (getAttempt() !== attempt) return;
     transition(outcome);
     // A hold released while permission was open landed in cancelling, not recording. The
@@ -303,10 +332,12 @@ function createReleaser({ memory, deliver }: { memory: SessionMemory; deliver: S
 }
 
 /** One session per committed source. Its probe, start and release can settle independently. */
-export function createPushToTalkSession({ source, publish, deliver }: SessionInput): Session {
+export function createPushToTalkSession(
+  { source, publish, deliver, startTimeoutMs = () => MICROPHONE_START_TIMEOUT_MS }: SessionInput,
+): Session {
   const memory = createSessionMemory({ source, publish });
   const releaser = createReleaser({ memory, deliver });
-  const startHold = createStarter({ memory, source, endHold: releaser.endHold });
+  const startHold = createStarter({ memory, source, endHold: releaser.endHold, startTimeoutMs });
   let disposed = false;
 
   async function probe(): Promise<void> {

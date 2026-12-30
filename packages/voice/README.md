@@ -40,6 +40,13 @@ override and point it to the packaged asset. In each host preload, call
 Set `binaryPath` to a nominal helper path in a writable directory outside ASAR. The port inserts
 a Swift source hash directory before the executable filename, including when `binaryPath` is overridden.
 
+A hold gives up if the microphone has not opened after 15 seconds (`startTimeoutMs`; `Infinity`
+waits without limit), shows the `microphone-start-timeout` sentence, and leaves the next hold free.
+Where the Permissions API reports the browser's permission question as unanswered, that time is not
+counted. Where the API is missing or does not know `microphone`, the limit counts from the start.
+A microphone that opens after the limit or after release is cancelled at once; a custom
+`PushToTalkCapture.cancel` must tolerate being called again then.
+
 The composer hook needs only a structural `insertText` handle. The owning composer bounds the
 Space gesture to its own textarea. A quick tap still types a space, anywhere in the text. A hold
 works with text already in the box: when it engages, the draft and selection are put back as they
