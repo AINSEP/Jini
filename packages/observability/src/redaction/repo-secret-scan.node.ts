@@ -111,22 +111,44 @@ function listHistoricalBlobs({ repoRoot, runner }: { repoRoot: string; runner: P
   return filterBlobShas({ typeCheckOut, pathBySha });
 }
 
-/** Reads every listed blob's content in one `git cat-file --batch` pass, latin1-decoded (same
- *  binary-preserving technique `scanRepoForSecrets` uses; see file header). Keyed by blob SHA. */
+/** True when a reply could not be held: past the runner's buffer or the engine's string length. */
+function isOversizedReply(error: unknown): boolean {
+  const code = (error as { code?: unknown } | null)?.code;
+  return code === "ERR_STRING_TOO_LONG" || code === "ENOBUFS";
+}
+
+/** Reads the listed blobs with `git cat-file --batch`, latin1-decoded (same binary-preserving
+ *  technique `scanRepoForSecrets` uses; see file header). Keyed by blob SHA. A reply too large to
+ *  hold is read again as two halves; a single blob that large is skipped only when the size cap
+ *  would have skipped it anyway. */
 function readBlobContents(
-  { repoRoot, shas, runner }: { repoRoot: string; shas: readonly string[]; runner: Parameters<typeof scanRepoForSecrets>[0]["runner"] },
+  { repoRoot, shas, runner, maxScanBytes }: { repoRoot: string; shas: readonly string[]; runner: Parameters<typeof scanRepoForSecrets>[0]["runner"]; maxScanBytes: number },
   _optional = {}
 ): Map<string, string> {
+  if (shas.length === 0) return new Map();
+  try {
+    const out = runner(["cat-file", "--batch"], {
+      cwd: repoRoot,
+      input: shas.join("\n") + "\n",
+      encoding: "latin1",
+      maxBuffer: 512 * 1024 * 1024,
+    });
+    return parseBatchRecords({ out });
+  } catch (error) {
+    if (!isOversizedReply(error)) throw error;
+    if (shas.length === 1) {
+      const size = Number(runner(["cat-file", "-s", shas[0]!], { cwd: repoRoot, encoding: "utf8" }));
+      if (size > maxScanBytes) return new Map();
+      throw error;
+    }
+    const middle = Math.ceil(shas.length / 2);
+    const read = (part: readonly string[]) => readBlobContents({ repoRoot, shas: part, runner, maxScanBytes });
+    return new Map([...read(shas.slice(0, middle)), ...read(shas.slice(middle))]);
+  }
+}
+
+function parseBatchRecords({ out }: { out: string }, _optional = {}): Map<string, string> {
   const contents = new Map<string, string>();
-  if (shas.length === 0) return contents;
-
-  const out = runner(["cat-file", "--batch"], {
-    cwd: repoRoot,
-    input: shas.join("\n") + "\n",
-    encoding: "latin1",
-    maxBuffer: 512 * 1024 * 1024,
-  });
-
   let offset = 0;
   while (offset < out.length) {
     const headerEnd = out.indexOf("\n", offset);
@@ -165,7 +187,7 @@ export function scanGitHistoryForSecrets({ repoRoot, runner, policy }: Pick<Para
     ports: {
       historicalPaths: () => listHistoricalPaths({ repoRoot, runner }),
       historicalBlobs: () => listHistoricalBlobs({ repoRoot, runner }),
-      readBlobContents: ({ shas }) => readBlobContents({ repoRoot, shas, runner }),
+      readBlobContents: ({ shas }) => readBlobContents({ repoRoot, shas, runner, maxScanBytes: policy.maxScanBytes }),
     },
     policy,
   });
