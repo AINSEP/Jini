@@ -72,3 +72,12 @@ describe('createDispatchedRuns', () => {
     expect(await lifecycle.resume({ runId })).toMatchObject({ resumed: true });
   });
 });
+
+it('still records shutdown at the deadline when a stop callback throws', async () => {
+  const { lifecycle, runs, runId } = await dispatchedRun({ onCancel: 'ignores' });
+  const error = new Error('Stop failed');
+  lifecycle.onCancelRequested({ runId, listener: () => { throw error; } });
+  await expect(runs.end({ signal: AbortSignal.abort() })).rejects.toBe(error);
+  expect(await lifecycle.get({ runId })).toMatchObject({ state: 'failed' });
+  expect(await lifecycle.resume({ runId })).toMatchObject({ resumed: true });
+});

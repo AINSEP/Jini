@@ -35,6 +35,7 @@ export interface RunRecord {
   terminalWaiters: Array<(status: RunStatus) => void>;
   terminalEndEntry: EventLogEntry | undefined;
   watchdog: RunWatchdog | undefined;
+  rearmWatchdog?: () => void;
   watchdogExpiry?: import('./run-watchdog.js').RunWatchdogExpiry;
   /**
    * Separate, non-terminating timer for the slow-run notice — reuses the same reset-on-activity

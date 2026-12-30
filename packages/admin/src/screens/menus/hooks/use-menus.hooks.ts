@@ -1,3 +1,4 @@
+import { useContentRefreshSubscription } from "../../../shell/hooks/use-content-refresh-subscription.hooks.js";
 import { loadFailureReason } from "../../../react/components/load-failure-reason.js";
 import { useFetchQuery, useFetchMutation, useInvalidate } from "../../../react/kit.js";
 import { useCallback, useState } from "react";
@@ -88,6 +89,8 @@ export function useMenus({ port, t, kit }: MenusDependencies, _optional: Record<
   const query = useFetchQuery({ key: ["menus", "list"], fetch: queryFetch }, { staleTime: 0 });
   const menus = query.data ?? null;
   const invalidate = useInvalidate();
+  const refresh = useCallback(() => invalidate({ key: ["menus"] }), [invalidate]);
+  useContentRefreshSubscription({ resource: "menus", onRefresh: refresh });
   const trash = useFetchMutation({ run: ({ input }: { input: string }) => port.trash({ id: input }) }, { invalidates: [["menus"]] });
   const [actionError, setError] = useState<string | null>(null);
   const error = actionError ?? (query.error ? loadFailureReason({ error: query.error, fallback: query.error.message }) : null);
@@ -116,7 +119,7 @@ export function useMenus({ port, t, kit }: MenusDependencies, _optional: Record<
     } catch (e) {
       const { alreadyGone, message } = describeMenuTrashError({ e: e, fallback: "delete failed", translate: t, kit });
       if (alreadyGone) {
-        invalidate({ key: ["menus"] });
+        refresh();
       } else {
         setError(message);
       }

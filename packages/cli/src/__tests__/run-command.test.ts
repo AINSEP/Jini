@@ -607,6 +607,29 @@ describe('shared SSE framing in run watch', () => {
     expect(body.locked).toBe(false);
   });
 
+  it('finishes on end even while the transport is still cancelling', async () => {
+    const deps = makeDeps();
+    let finish!: () => void;
+    const cleanup = new Promise<void>(resolve => { finish = resolve; });
+    const cancel = vi.fn(() => cleanup);
+    const body = new ReadableStream<Uint8Array>({
+      start(c) { c.enqueue(new TextEncoder().encode('data: {"kind":"end"}\n\n')); },
+      cancel,
+    });
+    const fetchImpl = vi.fn(async () => ({ ok: true, body } as Response));
+    const watching = watchRunEvents({ baseUrl: 'http://d.example', runId: 'run-1', args: [] }, { ...deps, fetchImpl });
+    try {
+      await new Promise<void>(resolve => setImmediate(resolve));
+      expect(cancel).toHaveBeenCalledOnce();
+      expect(await Promise.race([watching, 'pending'])).toBeUndefined();
+      expect(body.locked).toBe(false);
+      expect(deps.written).toEqual(['{"kind":"end"}\n']);
+    } finally {
+      finish();
+      await watching;
+    }
+  });
+
   it('cancels and unlocks the response body after a terminal early return', async () => {
     const deps = makeDeps();
     const cancel = vi.fn();

@@ -44,11 +44,13 @@ function MediaCardMetadata(props: { useMediaCardMetadataHook: typeof useMediaCar
  * loaded shape feeds two places: how the picture fits, and the "1440×900 · 0:38" part of the card's
  * second info row (owner design, 2026-11-01 — they were badges on the picture).
  */
-export function MediaCard({ item, showTrashCountdown, handle, onExpand, menu, selection, t, useMediaPreviewHook, useMediaCardMetadataHook, kit, deps }: {
+export function MediaCard({ item, rowName = item.title, showTrashCountdown, handle, onExpand, menu, selection, t, useMediaPreviewHook, useMediaCardMetadataHook, kit, deps }: {
   selection?: { checked: boolean; pending: boolean; toggle: () => void };
   useMediaPreviewHook: MediaProps["hooks"]["useMediaPreviewHook"]; useMediaCardMetadataHook: typeof useMediaCardMetadata;
-  item: MediaGridPage["media"][number]; showTrashCountdown: boolean; handle: string | undefined; onExpand: () => void; menu: MediaCardMenuProps; t: (key: string) => string;
-} & Pick<MediaProps, "kit" | "deps">, _optional = {}) {
+  item: MediaGridPage["media"][number];
+  /** The title, numbered when another listed asset shares it; names this card's buttons. */
+  rowName?: string; showTrashCountdown: boolean; handle: string | undefined; onExpand: () => void; menu: MediaCardMenuProps; t: (key: string) => string;
+} & Pick<MediaProps, "kit" | "deps">) {
   const { RowMenu, ServerLabel, ChromePlaybackNote } = kit;
   const { mediaTranslate } = deps;
   const preview = useMediaPreviewHook(item, t);
@@ -57,6 +59,7 @@ export function MediaCard({ item, showTrashCountdown, handle, onExpand, menu, se
       <div className="media-card-preview">
         <MediaPreview kit={kit}
           item={item}
+          buttonName={rowName}
           onExpand={onExpand}
           agentExpandHandle={`${handle}-expand`}
           edit={{ onEdit: () => menu.onToggleEdit(item), agentHandle: `${handle}-edit` }}
@@ -67,9 +70,9 @@ export function MediaCard({ item, showTrashCountdown, handle, onExpand, menu, se
       <div className="media-card-body">
         <div className="media-card-meta">
           {selection && <input type="checkbox" checked={selection.checked} disabled={selection.pending}
-            aria-label={t("Select {title}").replace("{title}", () => deps.mediaFileName({ title: item.title, contentType: item.contentType }))}
+            aria-label={t("Select {title}").replace("{title}", () => deps.mediaFileName({ title: rowName, contentType: item.contentType }))}
             onChange={selection.toggle} />}
-          <MediaCardTitle kit={kit} mediaFileName={deps.mediaFileName} item={item} isPhone={menu.isPhone} onOpenDetails={menu.onOpenDetails} t={t} />
+          <MediaCardTitle kit={kit} mediaFileName={deps.mediaFileName} rowName={rowName} item={item} isPhone={menu.isPhone} onOpenDetails={menu.onOpenDetails} t={t} />
           {item.status !== "active" && <span className={`status status-${item.status}`}><ServerLabel value={item.status} /></span>}
           {/* Restore stays one visible click on the Trash tab; the irreversible delete stays in the menu. */}
           {item.status === "trashed" ? (
@@ -77,13 +80,13 @@ export function MediaCard({ item, showTrashCountdown, handle, onExpand, menu, se
               type="button"
               className="btn-secondary media-card-restore"
               disabled={menu.rowSavingId === item.id}
-              aria-label={`${t("Restore")}: ${item.title}`}
+              aria-label={`${t("Restore")}: ${rowName}`}
               onClick={() => menu.onRestore(item)}
               {...agentHandle({ handle: `${handle}-restore` }, { role: "button", label: "Restore this trashed asset to the library" })}
             >{t("Restore")}</button>
           ) : null}
           <RowMenu
-            triggerLabel={t('Actions for "{title}"').replace("{title}", () => item.title)}
+            triggerLabel={t('Actions for "{title}"').replace("{title}", () => rowName)}
             agentHandle={`${handle}-menu`}
             items={mediaRowMenuItems({ item, editingId: menu.editingId, handlers: { onToggleEdit: menu.onToggleEdit, onTrash: menu.onTrash, onRequestPurge: menu.onRequestPurge }, locale: menu.locale, translate: mediaTranslate })}
           />
@@ -101,10 +104,10 @@ export function MediaCard({ item, showTrashCountdown, handle, onExpand, menu, se
  * stays visible. Desktop hover/focus shows the full name in the shared InfoTip bubble; on a phone the
  * name is the details button, whose label carries the full name.
  */
-function MediaCardTitle({ item, isPhone, onOpenDetails, t, kit, mediaFileName }: {
-  item: AdminMedia; isPhone: boolean; onOpenDetails: (item: AdminMedia) => void; t: (key: string) => string;
+function MediaCardTitle({ item, rowName, isPhone, onOpenDetails, t, kit, mediaFileName }: {
+  item: AdminMedia; rowName: string; isPhone: boolean; onOpenDetails: (item: AdminMedia) => void; t: (key: string) => string;
   mediaFileName: MediaProps["deps"]["mediaFileName"];
-} & Pick<MediaProps, "kit">, _optional = {}) {
+} & Pick<MediaProps, "kit">) {
   const { InfoTip, MiddleTruncate } = kit;
   const fileName = mediaFileName({ title: item.title, contentType: item.contentType });
   return (
@@ -112,7 +115,7 @@ function MediaCardTitle({ item, isPhone, onOpenDetails, t, kit, mediaFileName }:
       {isPhone ? <button
         type="button"
         className="media-card-details"
-        aria-label={`${t("Edit metadata")}: ${fileName}`}
+        aria-label={`${t("Edit metadata")}: ${mediaFileName({ title: rowName, contentType: item.contentType })}`}
         onClick={() => onOpenDetails(item)}
       ><MiddleTruncate text={fileName} /></button> : <InfoTip label={fileName} icon={<MiddleTruncate text={fileName} />} />}
     </p>

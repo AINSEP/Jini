@@ -164,10 +164,10 @@ export function translateToolResultEvent({ rawEvent }: { readonly rawEvent: Reco
     payload: {
       type: 'tool_result',
       toolUseId: asString({ value: rawEvent.toolUseId }),
-      content: String(redactValue({ value: asString({ value: rawEvent.content }) }, { redactPii: false })),
+      content: String(redactValue({ value: asString({ value: rawEvent.content }) }, { redactPii: 'cards-only' })),
       ...(delegatedToolUseId !== undefined ? { delegatedToolUseId } : {}),
       ...(isError !== undefined ? { isError } : {}),
-      ...(errorMessage ? { errorMessage: String(redactValue({ value: errorMessage }, { redactPii: false })) } : {}),
+      ...(errorMessage ? { errorMessage: String(redactValue({ value: errorMessage }, { redactPii: 'cards-only' })) } : {}),
       // Parsers move a result's images here (see agent-runtime's `splitMcpResultImages`); dropping
       // the field would lose the screenshot, since it is no longer inside `content`.
       ...(Array.isArray(rawEvent.media) && rawEvent.media.length > 0 ? { media: rawEvent.media } : {}),

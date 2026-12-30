@@ -1,6 +1,9 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { ServerLogFilters } from '@jini-ai/core/contracts/site/platform-server-logs';
+import { createLogBuffer } from '../../log-buffer.js';
+import { readServerLogs } from '../../server-logs/read-server-logs.js';
 import { ObservabilityPage } from '../page.js';
 
 afterEach(cleanup);
@@ -48,6 +51,28 @@ describe('one trace', () => {
     await screen.findByText('load account');
     expect(texts(container, '.jini-obs-step-name')).toEqual(['GET /account Database query', 'load account Database query']);
     expect(readTraceSpans).toHaveBeenCalledWith({ traceId: 't1', limit: 500 });
+  });
+
+  it.each([50, 51])('keeps the newest linked lines and reports omissions across %i distinct records', async count => {
+    const buffer = createLogBuffer({ now: () => new Date(2) });
+    for (let i = 1; i <= count; i++) {
+      buffer.append({ source: 'server', level: 'error', message: `record ${i}`,
+        ...(i > 1 ? { errorId: occurrence.errorId } : {}),
+        ...(i <= 2 ? { traceId: occurrence.traceId } : {}) });
+    }
+    const logs = { read: () => ({ capturing: true, entries: buffer.entries().map(entry => ({ ...entry, source: 'server' as const })) }) };
+    const data = {
+      readErrorGroups: answer([group]), readErrorOccurrences: answer([occurrence]),
+      readServerLogs: async (filters?: ServerLogFilters) => readServerLogs({ logs }, filters),
+    };
+    render(<ObservabilityPage data={data} defaultTab="errors" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'TypeError' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Show logs' }));
+    expect(await screen.findByText(`record ${count}`)).toBeDefined();
+    expect(screen.getAllByText(/^record \d+$/)).toHaveLength(50);
+    expect.soft(screen.queryByText('There are more rows than are shown here.') !== null).toBe(count > 50);
+    expect(screen.getAllByText('record 2')).toHaveLength(1);
+    expect(screen.queryByText('record 1') !== null).toBe(count === 50);
   });
 
   it('opens from an error the log lines around it, said to be only that', async () => {

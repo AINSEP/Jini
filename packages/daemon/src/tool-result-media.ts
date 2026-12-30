@@ -127,12 +127,12 @@ export function resultContent({ result }: { readonly result: ToolExecutionResult
 }
 
 /**
- * Masks credentials in a tool result before it is recorded. Personal data such as email addresses
+ * Masks credentials and card numbers in a tool result before it is recorded. Personal data such as email addresses
  * stays, because it is what many tools are asked to return.
  */
 async function redactToolOutput({ output }: { readonly output: unknown }): Promise<unknown> {
   // In turns: a result can hold thousands of records, and the host's event loop waits on this.
-  return output === undefined ? output : redactValueInTurns({ value: output }, { redactPii: false, turn });
+  return output === undefined ? output : redactValueInTurns({ value: output }, { redactPii: 'cards-only', turn });
 }
 
 function turn(): Promise<void> {
@@ -155,11 +155,18 @@ function isFailedResult({ result }: { result: ToolExecutionResult }): boolean {
 export async function projectToolResultEvent({ result }: { result: ToolExecutionResult }, _options = {}): Promise<{ content: string; isError?: true; media?: readonly ToolResultMediaBlock[]; failureStage?: ToolInputFailureStage; errorMessage?: string }> {
   const { remainder, media } = extractResultMedia({ output: result.output });
   const isError = isFailedResult({ result });
+  const error = await recordedToolError(result);
   return {
-    content: resultContent({ result: { ...result, output: await redactToolOutput({ output: remainder }) } }),
+    content: resultContent({ result: { ...result, ...(error === undefined ? {} : { error }),
+      output: await redactToolOutput({ output: remainder }) } }),
     ...(isError ? { isError: true } : {}),
-    ...(result.status !== 'completed' && result.error ? { errorMessage: result.error } : {}),
+    ...(error ? { errorMessage: error } : {}),
     ...(isError && result.failureStage ? { failureStage: result.failureStage } : {}),
     ...(media.length > 0 ? { media } : {}),
   };
+}
+
+async function recordedToolError({ status, error }: ToolExecutionResult): Promise<string | undefined> {
+  if (status === 'completed' || !error) return;
+  return String(await redactToolOutput({ output: error }));
 }

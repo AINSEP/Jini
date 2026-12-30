@@ -13,6 +13,11 @@ function chunkBuffer(chunk: unknown): Buffer {
   return Buffer.from(String(chunk));
 }
 
+/** The refusal for one attachment over its byte cap, whether the bytes were streamed in or converted. */
+export function attachmentTooLarge({ maxBytes }: { readonly maxBytes: number }): AttachmentRejectedError {
+  return new AttachmentRejectedError({ reason: 'attachment-too-large', message: `Each attachment must be ${formatByteLimit({ bytes: maxBytes })} or smaller` });
+}
+
 /** Iterates with the reader API shared by DOM and Node streams. */
 export async function* attachmentBodyChunks({ body }: { readonly body: ReadableStream<Uint8Array> }): AsyncGenerator<Uint8Array> {
   const reader = body.getReader();
@@ -52,8 +57,7 @@ export async function writeBoundedAttachmentBody(requiredArgs: { request: AsyncI
       const buffer = chunkBuffer(chunk);
       total += buffer.byteLength;
       if (total > maxBytes) {
-        throw new AttachmentRejectedError({ reason: 'attachment-too-large', message: `Each attachment must be ${formatByteLimit({ bytes: maxBytes })} or smaller` }
-        );
+        throw attachmentTooLarge({ maxBytes });
       }
       if (signature.byteLength < SIGNATURE_BYTES) {
         signature = Buffer.concat(

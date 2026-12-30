@@ -106,7 +106,6 @@ function createSharedSignInAccess(required: Parameters<typeof createSharedExtern
   const { owner, bindings, attachments, siteId } = shared;
   const unavailable = () => new ApiConnectionError({ code: 'connection-not-found', message: ports.copy.sharedUnavailable });
   const invalidState = () => ports.errors.oauth({ code: 'OAUTH_INVALID_STATE', message: 'This shared sign-in was stopped or replaced.', operatorAction: ports.copy.actions.restartShared });
-  const refreshers = new Map<string, ReturnType<HostedMcpSignInPorts['flow']['createTokenRefresher']>>();
   const deviceKeyFor = (serverId: string, credentialId: string, generation: number) => JSON.stringify(['shared', siteId, serverId, credentialId, generation]);
   const bindingFor = ({ serverId }: { serverId: string }) => bindings.read({ consumerId: consumerId(serverId) });
   async function contextFor(credentialId: string): Promise<SharedMcpContext> {
@@ -122,7 +121,7 @@ function createSharedSignInAccess(required: Parameters<typeof createSharedExtern
       record: { ...input.record, status: 'reconnect-required', revision: input.record.revision + 1 } });
   }
   return { deps, shared, configure, resolveProvider, ports, owner, bindings, attachments, siteId,
-    unavailable, invalidState, refreshers, deviceKeyFor, bindingFor, contextFor, assertOwner, markReconnectRequired };
+    unavailable, invalidState, deviceKeyFor, bindingFor, contextFor, assertOwner, markReconnectRequired };
 }
 
 function createSharedMcpTarget(access: ReturnType<typeof createSharedSignInAccess>) {
@@ -152,10 +151,9 @@ function createSharedMcpTarget(access: ReturnType<typeof createSharedSignInAcces
 }
 
 function createSharedMcpConsumer(access: ReturnType<typeof createSharedSignInAccess>) {
-  const { deps, ports, owner, bindings, attachments, unavailable, refreshers, contextFor, markReconnectRequired } = access;
-  async function refreshFor(credentialId: string) {
-    const cached = refreshers.get(credentialId);
-    if (cached) return cached;
+  const { deps, ports, owner, bindings, attachments, unavailable, contextFor, markReconnectRequired } = access;
+  const inFlight = new Map<string, Promise<string>>();
+  async function refreshAccessToken(credentialId: string) {
     const context = await contextFor(credentialId);
     const tokens = owner.tokensFor({ context });
     const refresher = ports.flow.createTokenRefresher({ clock: deps.clock, sleep: ({ ms }) => new Promise(resolve => setTimeout(resolve, ms)), port: {
@@ -163,8 +161,15 @@ function createSharedMcpConsumer(access: ReturnType<typeof createSharedSignInAcc
       refresh: ({ refreshToken }) => ports.flow.refreshAccessToken({ ...deps.httpPorts, clock: deps.clock, tokenEndpoint: context.identity.tokenEndpoint,
         client: context.client, refreshToken }, { scopes: context.mcp.scopes, ...resourceOption({ resource: context.identity.resource }), timeoutMs: CONNECT_TIMEOUT_MS }),
     } });
-    refreshers.set(credentialId, refresher);
-    return refresher;
+    return refresher.getAccessToken({ key: credentialId });
+  }
+  function refreshFor(credentialId: string, generation: number) {
+    const key = JSON.stringify([credentialId, generation]);
+    const existing = inFlight.get(key);
+    if (existing) return existing;
+    const operation = refreshAccessToken(credentialId).finally(() => { inFlight.delete(key); });
+    inFlight.set(key, operation);
+    return operation;
   }
   async function sealedAccessToken(input: { credentialId: string; expectedGeneration: number }): Promise<{ token: string } | null> {
     const binding = await owner.fencedGrantForRefresh?.(input);
@@ -183,7 +188,7 @@ function createSharedMcpConsumer(access: ReturnType<typeof createSharedSignInAcc
       const sealedToken = await sealedAccessToken({ credentialId, expectedGeneration });
       // A fenced refusal propagates. Only a legacy binding reaches the old refresher.
       if (sealedToken !== null) return sealedToken.token;
-      try { return await (await refreshFor(credentialId)).getAccessToken({ key: credentialId }); }
+      try { return await refreshFor(credentialId, expectedGeneration); }
       catch (error) {
         if (ports.errors.isOAuthError(error) && error.code === 'OAUTH_INVALID_GRANT') {
           await markReconnectRequired({ key: credentialId, record });

@@ -54,7 +54,9 @@ function toolHistory(events: readonly AgentEvent[]): string {
   const results = settledResults({ events }, {});
   return events.filter((event) => event.kind === "tool_use").map((event) => {
     const result = results.get(event.id);
-    return JSON.stringify({ call: delegatedCall(event), result: result ?? "OUTCOME UNKNOWN: verify state before repeating" });
+    return JSON.stringify(redactValue({
+      value: { call: delegatedCall(event), result: result ?? "OUTCOME UNKNOWN: verify state before repeating" },
+    }, { redactPii: false, redactCards: true }));
   }).join("\n");
 }
 
@@ -64,7 +66,7 @@ const REPLAY_HEADER = "Record of tool calls from earlier turns (most recent last
 
 /** Redact the whole value before cutting it, so a cut can never split a credential out of its pattern. */
 function replayField({ value }: { value: unknown }, _optional = {}): string {
-  const masked = redactValue({ value: value ?? null }, { redactPii: false });
+  const masked = redactValue({ value: value ?? null }, { redactPii: false, redactCards: true });
   const { text } = redactUserText({ text: JSON.stringify(masked) });
   return text.length > REPLAY_MAX_FIELD_CHARS ? `${text.slice(0, REPLAY_MAX_FIELD_CHARS)}[cut]` : text;
 }

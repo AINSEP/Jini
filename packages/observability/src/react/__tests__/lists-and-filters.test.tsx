@@ -18,10 +18,21 @@ describe('the host\'s own reads', () => {
     expect(rows).toEqual({ rows: [gap('a', '2026-01-02T00:00:00Z', 'no tool to resize')], truncated: false });
   });
 
-  it('asks the log reader for the level picked, and says when nothing matches', async () => {
-    const readServerLogs = vi.fn(async () => ({ entries: [], matched: 0, buffered: 0, truncated: false, capturing: true }));
+  it('says when there are no logs in the time range', async () => {
+    const readServerLogs = async () => ({ entries: [], matched: 0, buffered: 0, truncated: false, capturing: true });
     render(<ObservabilityPage data={{ readServerLogs }} />);
-    await screen.findByText('No server logs in this time range.');
+    expect(await screen.findByText('No server logs in this time range.')).toBeDefined();
+    expect(screen.queryByRole('combobox', { name: 'Level' })).toBeNull();
+  });
+
+  it('asks the log reader for the level picked, and says when nothing matches', async () => {
+    const line = { seq: 1, at: '2026-01-01T00:00:00Z', level: 'info' as const, source: 'server' as const, message: 'started' };
+    const readServerLogs = vi.fn(async (filters: { level?: string | undefined } = {}) => {
+      const entries = filters.level === undefined ? [line] : [];
+      return { entries, matched: entries.length, buffered: 1, truncated: false, capturing: true };
+    });
+    render(<ObservabilityPage data={{ readServerLogs }} />);
+    await screen.findByText('started');
     fireEvent.change(screen.getByRole('combobox', { name: 'Level' }), { target: { value: 'error' } });
     expect(await screen.findByText('Nothing matches this filter in this time range.')).toBeDefined();
     expect(readServerLogs).toHaveBeenLastCalledWith(expect.objectContaining({ level: 'error' }));

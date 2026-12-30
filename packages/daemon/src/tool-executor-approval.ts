@@ -131,8 +131,9 @@ export function createExecutionConfirmGate({ approvalStateChange, delegate, pend
     timer.unref?.();
     let abandon!: () => void;
     try {
-      observe({ ...coordinates, phase: 'policy', outcome: 'required' });
+      // Reserve the wait before queuing evidence so the open wait is visible at handoff.
       approvalStateChange({ ...state, pending: true });
+      observe({ ...coordinates, phase: 'policy', outcome: 'required' });
       const confirmation = await new Promise<ConfirmationDecision>((resolve, reject) => {
         abandon = () => {
           pendingConfirmations.delete(executionId);

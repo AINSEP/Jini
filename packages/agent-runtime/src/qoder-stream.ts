@@ -9,6 +9,7 @@
 
 import { createBoundedLineStream } from './core/bounded-line-stream.js';
 import { Buffer } from 'node:buffer';
+import { StringDecoder } from 'node:string_decoder';
 import { stringifyContent } from './json-event-stream-shared.js';
 
 type JsonRecord = Record<string, unknown>;
@@ -171,6 +172,7 @@ function translateObject({ obj, rawLine, state, onEvent }: { obj: unknown; rawLi
 }
 
 export function createQoderStreamHandler({ onEvent }: { onEvent: QoderEventSink }, _optional: Record<string, never> = {}) {
+  const decoder = new StringDecoder('utf8');
   const lines = createBoundedLineStream({
     onLine: line => { const trimmed = line.trim(); if (trimmed) handleLine(trimmed); },
     onOverflow: error => onEvent({ type: 'error', message: error.message, raw: '' }),
@@ -186,10 +188,11 @@ export function createQoderStreamHandler({ onEvent }: { onEvent: QoderEventSink 
   }
 
   function feed({ chunk }: { chunk: unknown }) {
-    lines.feed({ chunk: Buffer.isBuffer(chunk) ? chunk.toString('utf8') : stringifyContent({ value: chunk }) });
+    lines.feed({ chunk: Buffer.isBuffer(chunk) ? decoder.write(chunk) : decoder.end() + stringifyContent({ value: chunk }) });
   }
 
   function flush() {
+    lines.feed({ chunk: decoder.end() });
     lines.flush();
   }
 

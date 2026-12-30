@@ -129,6 +129,13 @@ describe("QueueSection — actions column for one row", () => {
   const ALL = ["comments.read", "comments.moderate", "comments.delete", "comments.delete.force"];
   const menuLabels = () => screen.getAllByRole("menuitem").map((item) => item.textContent);
 
+  it("distinguishes action buttons for comments by the same author", () => {
+    const controller = fakeController({ items: [COMMENT, { ...COMMENT, id: "other" }] });
+    render(<QueueSection permissions={ALL} locale="en" useCommentQueueHook={() => controller} />);
+    expect(screen.getByRole("button", { name: 'Actions for the comment by "Fake Author (1)"' })).toBeVisible();
+    expect(screen.getByRole("button", { name: 'Actions for the comment by "Fake Author (2)"' })).toBeVisible();
+  });
+
   it("shows Approve, Spam, Trash for a pending comment and sends the chosen action with the row's comment", async () => {
     const user = userEvent.setup();
     const controller = fakeController();

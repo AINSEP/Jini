@@ -1,10 +1,11 @@
 /** @file An error table, the stored errors of the group opened from it, each with its stack, and one
  * error found by its id. */
-import { useState, type FormEvent } from 'react';
+import { useContext, useState, type FormEvent } from 'react';
 import type { ErrorGroupRow, ErrorOccurrenceRow, ObservabilityRows } from '@jini-ai/core/contracts/observability-module';
 import { place, titleOf } from './columns.js';
 import { DetailView, Drill } from './drill.js';
 import { LogsToggle } from './error-logs.js';
+import { ErrorTitleContext, errorName } from './error-title.js';
 import { OneLineNames } from './kit.js';
 import { formatTime, type ColumnSpec } from './model.js';
 import { ReportActions } from './report-actions.js';
@@ -15,17 +16,18 @@ import { useRead, type ReadHooked, type ReadState } from './use-read.js';
 
 const LISTED = 20;
 
-export function ErrorList({ context, state, specs, text }: {
+export function ErrorList({ context, state, specs, text, dropRepeated }: {
   context: Context;
   state: ReadState<ObservabilityRows<ErrorGroupRow>>;
   specs: readonly ColumnSpec<ErrorGroupRow>[];
   text: ListText;
+  dropRepeated?: boolean | undefined;
 }) {
   return (
     <Drill<ErrorGroupRow>
       list={open => (
         <OneLineNames.Provider value>
-          <RowList state={state} context={context} specs={specs} rowKey={row => row.groupId} text={text}
+          <RowList state={state} context={context} specs={specs} rowKey={row => row.groupId} text={text} dropRepeated={dropRepeated}
             {...(context.data.readErrorOccurrences === undefined ? {} : { onOpenRow: open })} />
         </OneLineNames.Provider>
       )}
@@ -36,12 +38,14 @@ export function ErrorList({ context, state, specs, text }: {
 
 function Occurrences({ context, group, close, useReadHook = useRead }: ReadHooked & { context: Context; group: ErrorGroupRow; close: () => void }) {
   const { translate } = context.slots;
+  const errorTitle = useContext(ErrorTitleContext);
   const state = useReadHook(
     () => context.data.readErrorOccurrences!({ ...timeQuery(context.scope), limit: LISTED, groupId: group.groupId }),
     context.scope,
   );
   return (
-    <DetailView back="Back to errors" title={titleOf(group.type, group.message)} note={place(group.location)} close={close}
+    <DetailView back="Back to errors" title={titleOf(errorName(group.type, errorTitle), group.message)}
+      raw={titleOf(group.type, group.message)} note={place(group.location)} close={close}
       translate={translate}>
       <OccurrenceList state={state} context={context} group={group} />
     </DetailView>
@@ -60,16 +64,37 @@ function OccurrenceList({ state, context, group }: {
   return (
     <>
       <ReportActions context={context} report={errorReportOf({ group, latest, appVersion: context.scope.appVersion, translate })} />
-      {value.rows.map((row, index) => <Occurrence key={row.errorId} row={row} context={context} open={index === 0} />)}
+      {value.rows.map((row, index) => <Occurrence key={row.errorId} row={row} context={context} open={index === 0} said={group.message} />)}
       {value.truncated ? <p className="jini-obs-status">{translate('There are more rows than are shown here.')}</p> : null}
     </>
   );
 }
 
-function Occurrence({ row, context, open }: { row: ErrorOccurrenceRow; context: Context; open: boolean }) {
+/** The stack without the message the heading already says, when its first line says it. */
+function unsaid(stack: string, said: string | null): string {
+  const at = said ? stack.indexOf(said) : -1;
+  if (at < 0 || stack.slice(0, at).includes('\n')) return stack;
+  return stack.slice(at + said!.length).replace(/^\s*\n/, '');
+}
+
+/** Left out where the heading above or the stack below already says it. */
+function ownMessage({ message, stack }: ErrorOccurrenceRow, said: string | null): string | null {
+  return message === said || (message !== null && stack?.includes(message) === true) ? null : message;
+}
+
+function Stack({ stack, said, translate }: { stack: string | null; said: string | null; translate: (key: string) => string }) {
+  if (stack === null) return <p>{translate('No stack was stored.')}</p>;
+  const rest = unsaid(stack, said);
+  return rest === '' ? null : <pre tabIndex={0}>{rest}</pre>;
+}
+
+/** `said` is the message the heading above already shows. */
+function Occurrence({ row, context, open, said = null }: {
+  row: ErrorOccurrenceRow; context: Context; open: boolean; said?: string | null;
+}) {
   const { translate } = context.slots;
   // A stack usually opens with the message; saying it twice helps nobody.
-  const message = row.message !== null && row.stack?.includes(row.message) === true ? null : row.message;
+  const message = ownMessage(row, said);
   return (
     <details className="jini-obs-occurrence" open={open}>
       <summary>
@@ -77,7 +102,7 @@ function Occurrence({ row, context, open }: { row: ErrorOccurrenceRow; context: 
         {row.appVersion === null ? null : <span>{`${translate('Version')} ${row.appVersion}`}</span>}
       </summary>
       {message === null ? null : <p>{message}</p>}
-      {row.stack === null ? <p>{translate('No stack was stored.')}</p> : <pre tabIndex={0}>{row.stack}</pre>}
+      <Stack stack={row.stack} said={said} translate={translate} />
       <Facts row={row} translate={translate} />
       {row.details ? <pre tabIndex={0}>{row.details}</pre> : null}
       <StepsToggle context={context} traceId={row.traceId} />
@@ -114,7 +139,7 @@ export function FindError(context: Context) {
       <form className="jini-obs-filters" onSubmit={find}>
         <input type="search" className="jini-obs-id" aria-label={translate('Error id')} placeholder={translate('Error id')} value={typed}
           onChange={event => setTyped(event.target.value)} />
-        <button type="submit" className="jini-obs-button">{translate('Find')}</button>
+        <button type="submit" className="jini-obs-button jini-obs-button--primary">{translate('Find')}</button>
       </form>
       {errorId === '' ? null : <Found key={errorId} context={context} errorId={errorId} />}
     </>

@@ -22,3 +22,16 @@ export async function assertImageDecodes({ bytes }: { bytes: Uint8Array }, _opti
   const { default: sharp } = await loadEngine(() => import('sharp'), 'sharp');
   await sharp(bytes, { animated: true, failOn: 'warning', limitInputPixels: MAX_PIXELS }).raw().toBuffer();
 }
+
+/** Decode a still picture (AVIF included) and re-encode it as JPEG, or PNG when it has transparency,
+ * applying its orientation and dropping ancillary metadata. An animation keeps its first frame.
+ * @throws If the codec is missing or cannot decode the picture.
+ */
+export async function convertImageForModels({ bytes }: { bytes: Uint8Array }, _optional = {}): Promise<{ bytes: Uint8Array; extension: '.jpg' | '.png' }> {
+  const { default: sharp } = await loadEngine(() => import('sharp'), 'sharp');
+  const image = sharp(bytes, { limitInputPixels: 32_000_000 }).autoOrient();
+  const { hasAlpha } = await image.metadata();
+  return hasAlpha
+    ? { bytes: await image.png().toBuffer(), extension: '.png' }
+    : { bytes: await image.jpeg({ quality: 90 }).toBuffer(), extension: '.jpg' };
+}

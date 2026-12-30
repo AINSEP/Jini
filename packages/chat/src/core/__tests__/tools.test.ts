@@ -20,8 +20,8 @@ describe('tools: deriveToolStatus / toRenderProps', () => {
     expect(deriveToolStatus({ result: undefined, runStreaming: true })).toBe('executing');
   });
 
-  it('reports "complete" for a stored turn missing its trailing tool_result on a run that succeeded', () => {
-    expect(deriveToolStatus({ result: undefined, runStreaming: false }, { runSucceeded: true })).toBe('complete');
+  it('reports "unknown" for a stored turn missing its trailing tool_result on a run that succeeded', () => {
+    expect(deriveToolStatus({ result: undefined, runStreaming: false }, { runSucceeded: true })).toBe('unknown');
   });
 
   it('reports "error" for no result after a run that did not succeed', () => {
