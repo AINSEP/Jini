@@ -1,5 +1,6 @@
 import { Buffer } from 'node:buffer';
-import { decodeAvif } from './adapters/avif-sharp.js';
+
+import { decodeAvif } from './attachment-avif.adapter.js';
 
 export interface MessageAttachmentImage {
   readonly mimeType: string;
