@@ -58,7 +58,7 @@ apps, unpack the native OpenCode executable and `@opencode-ai/plugin` with its r
 dependencies from ASAR. If the app places the executable elsewhere, pass its path as
 `openCodeBinaryPath`.
 
-Pi runs in process with in-memory sessions. Both engines load user extensions and MCP
+Pi runs in process. Both engines load user extensions and MCP
 configuration by default. Set `loadUserConfig: false` to skip that discovery. Pass
 `tools` and `mcpServers` to add host tools and servers. Extensions and host tools execute
 with the privileges of their engine process.
@@ -67,6 +67,58 @@ Supply the existing `DeleteApprovalPort` as `deleteApproval` for interactive del
 Recognized deletes are refused without a port. The shared detector inspects commands
 and known native delete operations. It cannot infer the effects of an opaque external
 script or tool.
+
+## Chat sessions
+
+Set `sessionDirectory` on the agent and `chatId` on a turn to keep one engine session per chat.
+The next message resumes it with its tool calls and results, also from a new instance or after a
+restart. `history` only seeds a new or missing session. If it no longer matches the stored one,
+because an earlier message was edited or regenerated, the session starts again from `history`.
+Call `deleteAgentHarnessSession({ sessionDirectory, chatId })` when the chat is deleted.
+
+Only the session is stored: one JSON file per chat and engine, readable by its owner, with the API
+key replaced. Generated configuration stays in the temporary directory. While OpenCode runs a
+turn, its own database in that temporary directory can hold what a tool read, as before.
+Without a chat id each turn is a new session.
+
+## Attachments, limits and questions
+
+A turn takes `attachments` (`name`, `mediaType`, base64 `data`). Text files are sent as text.
+PNG, JPEG, GIF and WebP images need a model that reads images: set `imageInput` on the agent
+(Pi otherwise asks its own model catalog). Other types, PDF included, fail the turn and name
+the file.
+
+`limits: { maxSteps, maxCostUsd }` are both unset by default. A step is one model reply. A turn that
+needs another step past a limit ends with `{ reason: 'error', limit }`. The cost limit needs a
+price: `modelCost` (dollars per million tokens), else Pi's catalog, or the models.dev catalog for
+OpenCode. A turn with an unknown price fails when a cost limit is set.
+
+Set `questions` to an `AgentQuestionPort` to show the agent's questions to a person. Without it the
+agent is told that nobody can answer.
+
+## Models and reasoning
+
+`reasoningEffort` is passed to the provider by both engines. Before an agent exists, the root entry
+answers what a settings screen needs, without either engine installed:
+
+```ts
+import { getModelInfo, listModels } from '@jini-ai/agent-harness';
+
+const { models } = await listModels('anthropic', userApiKey);
+const info = await getModelInfo('anthropic', 'claude-sonnet-4-5'); // reasoning, effortLevels, imageInput, cost
+```
+
+`getModelInfo` downloads the models.dev catalog once per process. Pass `loadCatalog` to use a copy.
+
+## Approval cards
+
+A card is asked for deleting and for paying or sending money, and follows the `deletion` and
+`spending` switches of the host's `approvalCards` settings. Shell and patch deletes use
+`deleteApproval`, as do host, MCP and plugin tools that delete. Payments use `spendApproval`
+(`ToolSpendApproval`). Without the port the call is refused. A host tool can declare
+`sideEffects`. Other tools are read by their name and input with the repository's approval
+classifier, so these are not detected: a payment made by a shell command or script, a delete or
+payment inside an opaque tool whose name and input do not say so, and MCP annotations.
 
 ## Chat BYOK
 
@@ -78,7 +130,9 @@ it creates the handler.
 
 Reuse the host's native delete card port and `readAgentBehavior` to apply the
 existing missing-card setting for interactive turns. Pass `approvals: 'unattended'`
-for unattended work. A `traceSink` records status, tools, usage and errors through
+for unattended work. Set `sessionDirectory` on the handler and `chatId` on each request to keep
+sessions. A request also takes `attachments`, `limits`, `questions` and `spendApproval`, and the
+handler takes `readApprovalCards`. A `traceSink` records status, tools, usage and errors through
 the daemon's AI trace recorder.
 
 ## First publish
