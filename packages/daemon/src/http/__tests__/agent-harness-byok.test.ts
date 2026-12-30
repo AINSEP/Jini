@@ -88,6 +88,22 @@ describe('agent harness BYOK turns', () => {
     expect(createAgent.mock.calls[1]?.[0].spendApproval).toBeUndefined();
   });
 
+  it('passes the host system prompt to the turn', async () => {
+    const run = vi.fn(async (_turn: AgentHarnessTurn) => ({ reason: 'done' as const }));
+    await createAgentHarnessByokTurn({ createAgent: () => ({ run }) })({ ...request(), systemPrompt: 'Host instructions' });
+    expect(run.mock.calls[0]?.[0].systemPrompt).toBe('Host instructions');
+  });
+
+  it('passes the card for messages to other people to interactive turns only', async () => {
+    const approve = vi.fn(async () => ({ approved: true as const }));
+    const createAgent = vi.fn<AgentHarnessFactory>(() => ({ run: async () => ({ reason: 'done' }) }));
+    const handle = createAgentHarnessByokTurn({ createAgent, personalToolApproval: { approve } });
+    await handle({ ...request(), principalId: 'owner-1' });
+    await handle({ ...request(), approvals: 'unattended' });
+    expect(createAgent.mock.calls[0]?.[0]).toMatchObject({ personalToolApproval: { approve }, principalId: 'owner-1' });
+    expect(createAgent.mock.calls[1]?.[0].personalToolApproval).toBeUndefined();
+  });
+
   it('honors the existing missing-card setting on interactive requests', async () => {
     const createAgent = vi.fn<AgentHarnessFactory>(() => ({ run: async () => ({ reason: 'done' }) }));
     const handle = createAgentHarnessByokTurn({

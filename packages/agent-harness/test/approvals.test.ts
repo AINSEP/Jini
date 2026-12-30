@@ -14,7 +14,7 @@ const apiKey = 'fake-key-for-agent-harness-approval-tests';
 const executable = fileURLToPath(import.meta.resolve('@jini-ai/agent-runtime/eval/fake-mcp-cli'));
 
 for (const [engine, create] of [['pi', createPi], ['opencode', createOpenCode]] as const) {
-  test(`${engine} asks before a tool deletes or pays, and for nothing else`, { timeout: 90_000 }, async t => {
+  test(`${engine} asks before a tool deletes, pays or sends, and for nothing else`, { timeout: 90_000 }, async t => {
     const cwd = await mkdtemp(join(tmpdir(), 'agent-harness-approval-test-'));
     const ran: string[] = [];
     const tool = (name: string, sideEffects?: AgentHarnessTool['sideEffects']): AgentHarnessTool => ({
@@ -45,14 +45,15 @@ for (const [engine, create] of [['pi', createPi], ['opencode', createOpenCode]] 
       return JSON.stringify(requests.at(-1)?.body.messages.filter(message => message.role === 'tool'));
     };
 
-    // Nobody to ask: the two deletes and the payment are refused. Sending a message needs no card.
+    // Nobody to ask: the two deletes, the payment and the message to other people are refused.
     const unattended = await run({});
-    assert.deepEqual(ran, ['send_message']);
+    assert.deepEqual(ran, []);
     assert.match(unattended, /Nobody is watching/u);
     assert.doesNotMatch(unattended, /echoed-marker/u);
 
     const deletes: string[] = [];
     const spends: string[] = [];
+    const sends: string[] = [];
     const approve: Partial<AgentHarnessOptions> = {
       deleteApproval: { async requestApproval(proposal) {
         assert.equal(proposal.mode, 'raw-command');
@@ -60,15 +61,18 @@ for (const [engine, create] of [['pi', createPi], ['opencode', createOpenCode]] 
         return { approved: true };
       } },
       spendApproval: async ({ toolId }) => { spends.push(toolId); return true; },
+      personalToolApproval: { async approve({ toolName }) { sends.push(toolName); return { approved: true }; } },
     };
     assert.match(await run(approve), /echoed-marker/u);
     assert.deepEqual(ran.sort(), ['archive_order', 'delete_record', 'send_message']);
     assert.deepEqual(deletes.sort(), ['delete_record', 'echo_marker']);
     assert.deepEqual(spends, ['archive_order']);
+    assert.deepEqual(sends, ['send_message']);
 
     // The host's own switches turn each card off.
-    deletes.length = spends.length = 0;
-    await run({ ...approve, approvalCards: { ...DEFAULT_APPROVAL_CARDS, deletion: false, spending: false } });
-    assert.deepEqual([deletes, spends], [[], []]);
+    deletes.length = spends.length = sends.length = 0;
+    await run({ ...approve, approvalCards: { ...DEFAULT_APPROVAL_CARDS, deletion: false, spending: false, outbound: false } });
+    assert.deepEqual([deletes, spends, sends], [[], [], []]);
+    assert.ok(ran.includes('send_message'));
   });
 }
