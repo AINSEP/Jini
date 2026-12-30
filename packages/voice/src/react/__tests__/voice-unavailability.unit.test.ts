@@ -72,3 +72,10 @@ describe("describeVoiceUnavailability", () => {
     );
   });
 });
+
+it.each([
+  ["prebuilt-helper-missing", "The speech helper that ships with this app is missing. Reinstall the app."],
+  ["prebuilt-helper-not-executable", "The speech helper that ships with this app cannot be run. Reinstall the app."],
+])("names the cause for %s", (reason, copy) => {
+  expect(describeVoiceUnavailability({ reason })).toBe(copy);
+});

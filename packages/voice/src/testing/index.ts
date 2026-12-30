@@ -25,3 +25,6 @@ export async function assertTranscriptionFixture(
   }
   return result;
 }
+
+export { createFakeVoiceSource, type FakeVoiceSourceOptions } from "./fake-voice-source.js";
+export { performSpaceHold, type SpaceHoldOptions } from "./space-hold.js";

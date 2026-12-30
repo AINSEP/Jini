@@ -73,8 +73,10 @@ export function bundledOpenCode() {
   throw new Error('No executable OpenCode platform package is available for this host. Set openCodeBinaryPath to the unpacked executable.');
 }
 
-function readiness(child: ChildProcessByStdio<Writable, Readable, Readable>, diagnostics: () => string) {
+function readiness(child: ChildProcessByStdio<Writable, Readable, Readable>, diagnostics: () => string, signal?: AbortSignal) {
   return new Promise<string>((resolve, reject) => {
+    // A turn stopped while its engine starts must not wait for the server.
+    const aborted = () => failed(signal!.reason);
     if (!child.stdout) {
       reject(new Error('OpenCode did not provide a readiness stream.'));
       return;
@@ -86,6 +88,7 @@ function readiness(child: ChildProcessByStdio<Writable, Readable, Readable>, dia
       lines.close();
       child.off('exit', exited);
       child.off('error', failed);
+      signal?.removeEventListener('abort', aborted);
     };
     const failed = (error: Error) => { clean(); reject(error); };
     const exited = () => failed(new Error(diagnostics() || 'OpenCode exited before becoming ready.'));
@@ -97,6 +100,8 @@ function readiness(child: ChildProcessByStdio<Writable, Readable, Readable>, dia
       clean();
       resolve(endpoint);
     });
+    signal?.addEventListener('abort', aborted, { once: true });
+    if (signal?.aborted) aborted();
   });
 }
 
@@ -107,6 +112,8 @@ export interface OpenCodeProcessOptions {
   env: NodeJS.ProcessEnv;
   apiKey: string;
   config: Record<string, unknown>;
+  /** Abandons a server that is not ready yet. */
+  signal?: AbortSignal;
 }
 
 export async function startOpenCode(options: OpenCodeProcessOptions) {
@@ -117,10 +124,7 @@ export async function startOpenCode(options: OpenCodeProcessOptions) {
   const env = Object.fromEntries(Object.entries(options.env).filter(
     ([name, value]) => !name.startsWith('OPENCODE_') && !name.includes(options.apiKey) && !value?.includes(options.apiKey),
   ));
-  const launched = launchChild({
-    command: binary, args: ['serve', '--hostname', '127.0.0.1', '--port', '0'],
-    cwd: options.cwd, stdio: ['pipe', 'pipe', 'pipe'],
-    env: {
+  const serverEnv = {
       ...env,
       XDG_CONFIG_HOME: join(options.home, 'config'), XDG_DATA_HOME: join(options.home, 'data'),
       XDG_CACHE_HOME: join(options.home, 'cache'), XDG_STATE_HOME: join(options.home, 'state'),
@@ -128,7 +132,11 @@ export async function startOpenCode(options: OpenCodeProcessOptions) {
       OPENCODE_SERVER_PASSWORD: secret, OPENCODE_CONFIG_CONTENT: JSON.stringify(options.config),
       OPENCODE_DISABLE_AUTOUPDATE: 'true', OPENCODE_DISABLE_DEFAULT_PLUGINS: 'true', OPENCODE_DISABLE_MODELS_FETCH: 'true',
       OPENCODE_DISABLE_PROJECT_CONFIG: 'true',
-    },
+  };
+  options.signal?.throwIfAborted();
+  const launched = launchChild({
+    command: binary, args: ['serve', '--hostname', '127.0.0.1', '--port', '0'],
+    cwd: options.cwd, stdio: ['pipe', 'pipe', 'pipe'], env: serverEnv,
   }, { wrapper: 'sibling' });
   const child = launched.child as ChildProcessByStdio<Writable, Readable, Readable>;
   const stop = async () => {
@@ -138,14 +146,15 @@ export async function startOpenCode(options: OpenCodeProcessOptions) {
   let stderr = '';
   child.stderr.on('data', chunk => { stderr = (stderr + String(chunk)).slice(-4096); });
   try {
-    const baseUrl = await readiness(child, () => scrubValue(stderr, options.apiKey));
+    const baseUrl = await readiness(child, () => scrubValue(stderr, options.apiKey), options.signal);
     const basic = Buffer.from(`opencode:${secret}`).toString('base64');
     const client = createOpencodeClient({
       baseUrl, directory: options.cwd,
       headers: { Authorization: `Basic ${basic}` },
     });
     child.stdout.resume();
-    return { client, stop, alive: () => child.exitCode === null && child.signalCode === null };
+    const target = { binary, env: serverEnv, cwd: options.cwd, home: options.home };
+    return { client, stop, target, alive: () => child.exitCode === null && child.signalCode === null };
   } catch (error) {
     await stop();
     throw error;

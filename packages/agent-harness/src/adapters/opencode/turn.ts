@@ -5,10 +5,19 @@ import type { Event, EventPermissionAsked, OpencodeClient } from '@opencode-ai/s
 import { classifyDeleteShell, NativeDeleteTurn } from '@jini-ai/agent-runtime/harness-hooks';
 import { orFallback } from '@jini-ai/core/errors/idioms';
 import type { AgentHarnessOptions, AgentHarnessResult, AgentHarnessTurn } from '../../contracts.js';
+import { splitAttachments } from '../../attachments.js';
+import { answerQuestions } from '../../questions.js';
+import { reviewToolCall } from '../../approvals.js';
+import { getModelInfo } from '../../catalog.js';
 import { scrubValue } from '../../stream-redaction.js';
 import { unattendedDelete } from '../../shell-policy.js';
 import { opencodeProviderId } from './config.js';
 import { openCodeEvents } from './events.js';
+import { turnBudget, type TurnBudget } from '../../limits.js';
+import { sessionReplies } from './usage.js';
+import type { TurnSlot } from './relay.js';
+import type { ChatSession } from '../../sessions.js';
+import { exportSession, importSession, type OpenCodeImport, type OpenCodeSnapshot } from './session.js';
 
 const permissions = [
   { permission: '*', pattern: '*', action: 'allow' as const },
@@ -38,8 +47,9 @@ async function decide(permission: EventPermissionAsked['properties'], cwd: strin
   return undefined;
 }
 
-function replayPrompt(turn: AgentHarnessTurn, key: string) {
-  const history = turn.history?.map(({ role, content }) => `<${role}>\n${content}\n</${role}>`).join('\n');
+function replayPrompt({ turn, chat }: OpenCodeTurn, key: string) {
+  // A resumed session already holds the earlier messages.
+  const history = chat?.data ? undefined : turn.history?.map(({ role, content }) => `<${role}>\n${content}\n</${role}>`).join('\n');
   const prompt = history ? `<conversation_history>\n${history}\n</conversation_history>\n\n${turn.prompt}` : turn.prompt;
   return scrubValue(prompt, key);
 }
@@ -49,6 +59,20 @@ interface OpenCodeTurn {
   cwd: string;
   options: AgentHarnessOptions;
   turn: AgentHarnessTurn;
+  target: OpenCodeImport;
+  slot: TurnSlot;
+  chat: ChatSession<OpenCodeSnapshot> | undefined;
+}
+
+function promptParts(input: OpenCodeTurn) {
+  const { options, turn } = input;
+  const files = splitAttachments(turn.attachments, options.imageInput === true);
+  return [
+    { type: 'text' as const, text: replayPrompt(input, options.apiKey) + scrubValue(files.text, options.apiKey) },
+    ...files.images.map(({ name, mediaType, data }) => ({
+      type: 'file' as const, mime: mediaType, filename: name, url: `data:${mediaType};base64,${data}`,
+    })),
+  ];
 }
 
 function rememberWorkdir(event: Event, workdirs: Map<string, string>) {
@@ -57,21 +81,33 @@ function rememberWorkdir(event: Event, workdirs: Map<string, string>) {
   if ('workdir' in state.input && typeof state.input.workdir === 'string') workdirs.set(callID, state.input.workdir);
 }
 
-async function consume({ client, cwd, options, turn }: OpenCodeTurn, sessionID: string, signal: AbortSignal) {
-  const events = openCodeEvents(turn, options.apiKey);
-  const deleteTurn = new NativeDeleteTurn(options.deleteApproval ?? unattendedDelete, turn.runId ?? randomUUID(), cwd);
+/** An error raised before the model loop starts is never followed by an idle event. */
+async function stopped(client: OpencodeClient, event: Event, sessionID: string, signal: AbortSignal) {
+  if (event.type !== 'session.error') return false;
+  const { data } = await client.session.status({}, { signal, throwOnError: true });
+  return (data[sessionID]?.type ?? 'idle') === 'idle';
+}
+
+async function consume(input: OpenCodeTurn, sessionID: string, signal: AbortSignal, budget: TurnBudget, turnId: string) {
+  const { client, cwd, options, turn } = input;
+  // A refused step surfaces as a provider error. The turn reports the limit once, at the end.
+  const events = openCodeEvents({ ...turn, onEvent(event) {
+    if (event.payload.type !== 'error' || !budget.hit()) turn.onEvent?.(event);
+  } }, options.apiKey);
+  const deleteTurn = new NativeDeleteTurn(options.deleteApproval ?? unattendedDelete, turnId, cwd);
   const workdirs = new Map<string, string>();
   const model = { providerID: opencodeProviderId, modelID: options.model };
   let prompted = false;
+  // Built before the first event, so a file the model cannot take fails without a model request.
+  const parts = promptParts(input);
   async function handle(event: Event) {
     switch (event.type) {
       case 'server.connected':
         if (prompted) break;
         prompted = true;
         events.send({ type: 'status', label: 'model', model: `${options.provider}/${options.model}` });
-        await client.session.promptAsync({
-          sessionID, model, agent: 'build', parts: [{ type: 'text', text: replayPrompt(turn, options.apiKey) }],
-        }, { signal, throwOnError: true });
+        await client.session.promptAsync({ sessionID, model, agent: 'build', parts,
+          ...(turn.systemPrompt ? { system: scrubValue(turn.systemPrompt, options.apiKey) } : {}) }, { signal, throwOnError: true });
         break;
       case 'permission.asked': {
         const reason = await decide(event.properties, cwd, deleteTurn, signal, workdirs);
@@ -80,7 +116,8 @@ async function consume({ client, cwd, options, turn }: OpenCodeTurn, sessionID: 
         break;
       }
       case 'question.asked':
-        await client.question.reply({ requestID: event.properties.id, answers: event.properties.questions.map(() => []) },
+        await client.question.reply({ requestID: event.properties.id,
+          answers: await answerQuestions(options.questions, event.properties.questions, { turnId, signal }) },
           { signal, throwOnError: true });
         break;
       default:
@@ -95,6 +132,7 @@ async function consume({ client, cwd, options, turn }: OpenCodeTurn, sessionID: 
         return { reason: events.failed() ? 'error' as const : 'done' as const };
       }
       await handle(event);
+      if (await stopped(client, event, sessionID, signal)) return { reason: 'error' as const };
     }
     if (signal.aborted) return { reason: 'cancelled' as const };
     throw new Error('OpenCode closed the event stream.');
@@ -103,7 +141,7 @@ async function consume({ client, cwd, options, turn }: OpenCodeTurn, sessionID: 
   }
 }
 
-async function closeSession({ client, options, turn }: OpenCodeTurn, sessionID: string) {
+async function closeSession({ client, options, turn, chat }: OpenCodeTurn, sessionID: string, done: boolean) {
   const observe = ({ error, step }: { error: unknown; step: string }) => {
     const detail = error instanceof Error ? `: ${error.message}` : '';
     const message = scrubValue(`Could not ${step}${detail}.`, options.apiKey);
@@ -115,22 +153,88 @@ async function closeSession({ client, options, turn }: OpenCodeTurn, sessionID: 
       fallback: undefined, step: 'abort the OpenCode session',
     }, { observe });
   }
+  if (chat) {
+    await orFallback({
+      work: async () => chat.save(await exportSession(client, sessionID), done),
+      fallback: undefined, step: 'store the OpenCode session',
+    }, { observe });
+  }
+  // The stored copy is the only record kept. The server's own copy goes after every turn.
   await orFallback({
     work: () => client.session.delete({ sessionID }, { signal: AbortSignal.timeout(3_000), throwOnError: true }),
     fallback: undefined, step: 'remove the OpenCode session',
   }, { observe });
 }
 
+async function openSession({ client, target, chat }: OpenCodeTurn, signal: AbortSignal) {
+  if (chat?.data) return importSession(target, chat.data, signal);
+  const { data } = await client.session.create({ permission: permissions }, { throwOnError: true, signal });
+  return data.id;
+}
+
+const serverPrefix = (name: string) => `${name.replace(/[^\w-]/gu, '_')}_`;
+
+/** OpenCode names a server's tool `<server>_<tool>`. The review reads the tool's own name. */
+async function ownName(client: OpencodeClient, tool: string) {
+  const { data } = await client.mcp.status({}, { throwOnError: true });
+  const server = Object.keys(data).find(candidate => tool.startsWith(serverPrefix(candidate)));
+  return server ? { server, name: tool.slice(serverPrefix(server).length) } : { server: 'opencode', name: tool };
+}
+
+function toolReview({ client, options, cwd, turn }: OpenCodeTurn, context: { turnId: string; signal: AbortSignal }) {
+  return async (tool: string, args: unknown) => {
+    // Shell commands are asked about through OpenCode's permission events.
+    if (tool === 'bash') return undefined;
+    const { server, name } = await ownName(client, tool);
+    const sideEffects = tool.startsWith('jini_host_') ? options.tools?.find(candidate => candidate.name === name)?.sideEffects : undefined;
+    return reviewToolCall({ name, server, args, sideEffects }, options, { ...context, chatId: turn.chatId, cwd });
+  };
+}
+
+/** The server's own record is complete before it asks for the next step. Its events can lag. */
+function turnHooks(input: OpenCodeTurn, sessionID: string, budget: TurnBudget, context: { turnId: string; signal: AbortSignal }) {
+  const resumed = new Set(input.chat?.data?.messages.map(message => message.info.id));
+  return {
+    review: toolReview(input, context),
+    async admit() {
+      if (!budget.limited) return undefined;
+      budget.recount(await sessionReplies(input.client, sessionID, resumed));
+      return budget.refusal();
+    },
+  };
+}
+
+function limited(turn: AgentHarnessTurn, budget: TurnBudget, result: AgentHarnessResult): AgentHarnessResult {
+  const limit = budget.hit();
+  if (!limit || result.reason === 'cancelled') return result;
+  turn.onEvent?.({ event: 'agent', payload: { type: 'error', message: budget.message(), limit } });
+  return { reason: 'error', limit };
+}
+
+/** The host's price, else the shared catalog's. Read only when a cost limit needs it. */
+async function modelPrice({ options, turn }: OpenCodeTurn) {
+  if (options.modelCost || turn.limits?.maxCostUsd === undefined) return options.modelCost;
+  // An unreadable catalog leaves the price unknown, which the budget reports.
+  return orFallback({ work: async () => (await getModelInfo(options.provider, options.model))?.cost, fallback: undefined,
+    step: 'read the model price' }, { observe: () => {} });
+}
+
 export async function runOpenCodeTurn(input: OpenCodeTurn): Promise<AgentHarnessResult> {
-  const { client, turn } = input;
   const lifetime = new AbortController();
-  const signal = turn.signal ? AbortSignal.any([lifetime.signal, turn.signal]) : lifetime.signal;
+  const signal = input.turn.signal ? AbortSignal.any([lifetime.signal, input.turn.signal]) : lifetime.signal;
   if (signal.aborted) return { reason: 'cancelled' };
-  const { data: session } = await client.session.create({ permission: permissions }, { throwOnError: true, signal });
+  const budget = turnBudget(input.turn.limits, await modelPrice(input));
+  const sessionID = await openSession(input, signal);
+  let done = false;
+  const turnId = input.turn.runId ?? randomUUID();
+  input.slot.current = turnHooks(input, sessionID, budget, { turnId, signal });
   try {
-    return await consume(input, session.id, signal);
+    const result = limited(input.turn, budget, await consume(input, sessionID, signal, budget, turnId));
+    done = result.reason === 'done';
+    return result;
   } finally {
+    delete input.slot.current;
     lifetime.abort();
-    await closeSession(input, session.id);
+    await closeSession(input, sessionID, done);
   }
 }

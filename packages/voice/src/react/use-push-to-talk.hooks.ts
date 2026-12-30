@@ -2,7 +2,9 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import type { VoiceInputSource } from "../contracts/capture.js";
 import type { TranscriptionAvailability } from "../contracts/speech-transcription.js";
 import { describePushToTalkIndicator, type MicFailure, type PushToTalkIndicator } from "../core/push-to-talk-state.js";
+import type { VoiceHoldTiming } from "./hold-timing.js";
 import { createPushToTalkSession, initialPushToTalkSnapshot, type HoldActions, type HoldInput } from "./push-to-talk-session.js";
+import { checkedStartTimeout, MICROPHONE_START_TIMEOUT_MS } from "./microphone-start-limit.js";
 import {
   describeVoiceUnavailability,
   type VoiceUnavailabilityOptions,
@@ -18,6 +20,13 @@ export interface UsePushToTalkOptions {
   source: VoiceInputSource | null;
   /** Receives the non-empty transcript without sending or replacing the composer's draft. */
   onTranscript: (text: string) => void;
+  /**
+   * How long a hold waits for the microphone to open. Defaults to 15 seconds; `Infinity` waits
+   * without limit. Time spent on the browser's permission question is not counted.
+   */
+  startTimeoutMs?: number | undefined;
+  /** Called once per engaged hold, when its start settles or the hold ends first. */
+  onHoldTiming?: ((timing: VoiceHoldTiming) => void) | undefined;
 }
 
 interface AvailabilityView {
@@ -52,7 +61,7 @@ const useSessionCommitEffect = typeof document === "undefined" ? useEffect : use
 
 /** Memoize the source (for example, a source built from a bridge) so rerenders retain the active hold. */
 export function usePushToTalk(
-  { source, onTranscript }: UsePushToTalkOptions,
+  { source, onTranscript, onHoldTiming, startTimeoutMs = MICROPHONE_START_TIMEOUT_MS }: UsePushToTalkOptions,
   options: VoiceUnavailabilityOptions = {},
 ): PushToTalkController {
   // Hold the complete probe record so the unavailable affordance can say WHY it is off.
@@ -60,9 +69,19 @@ export function usePushToTalk(
   const active = useRef<ReturnType<typeof createPushToTalkSession> | null>(null);
   const transcript = useRef(onTranscript);
 
+  // Read at each hold, so changing it never tears down a live session.
+  const startLimit = useRef(startTimeoutMs);
+  const checked = checkedStartTimeout({ startTimeoutMs });
+
   useSessionCommitEffect(() => { transcript.current = onTranscript; }, [onTranscript]);
+  useSessionCommitEffect(() => { startLimit.current = checked; }, [checked]);
+  const timing = useRef(onHoldTiming);
+  useSessionCommitEffect(() => { timing.current = onHoldTiming; }, [onHoldTiming]);
   useSessionCommitEffect(() => {
-    const session = createPushToTalkSession({ source, publish: setSnapshot, deliver: (text) => transcript.current(text) });
+    const session = createPushToTalkSession({
+      source, publish: setSnapshot, deliver: (text) => transcript.current(text), startTimeoutMs: () => startLimit.current,
+      onHoldTiming: (measured) => timing.current?.(measured),
+    });
     active.current = session;
     void session.probe();
     // Closing or moving the dock runs no pointer handler, so teardown discards any mic capture.

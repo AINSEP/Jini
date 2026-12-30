@@ -123,6 +123,23 @@ function outboundHeaders(req: IncomingMessage, header: string, key: string) {
 
 type RelayProvider = ReturnType<typeof relayProvider>;
 
+/** What the running turn decides for the server. One turn runs at a time on a harness instance. */
+interface TurnHooks {
+  /** Why the next step must not be requested, if it must not. */
+  admit(): Promise<string | undefined>;
+  /** Why a tool call must not run, after any card it needs. */
+  review(tool: string, args: unknown): Promise<string | undefined>;
+}
+
+export interface TurnSlot { current?: TurnHooks }
+
+/** Titles and summaries carry no tools and are not steps of the turn. */
+async function refusedStep(body: Buffer, slot: TurnSlot) {
+  if (!slot.current) return undefined;
+  const { tools } = JSON.parse(body.toString()) as { tools?: unknown[] };
+  return tools?.length ? slot.current.admit() : undefined;
+}
+
 function relayTarget(spec: RelayProvider, incoming: URL, path: string) {
   if (typeof spec.path === 'string' ? path !== spec.path : !spec.path.test(path)) return undefined;
   const target = new URL(spec.endpoint);
@@ -131,11 +148,13 @@ function relayTarget(spec: RelayProvider, incoming: URL, path: string) {
   return target;
 }
 
-export async function startRelay(options: AgentHarnessOptions, cwd: string, spec: RelayProvider, fetchProvider = globalThis.fetch) {
+export async function startRelay(options: AgentHarnessOptions, cwd: string, spec: RelayProvider, fetchProvider = globalThis.fetch,
+  slot: TurnSlot = {}) {
   const placeholder = randomUUID();
   const relayAuthorization = spec.header === 'authorization' ? `Bearer ${placeholder}` : placeholder;
   const prefix = '/' + randomUUID();
   const hostToolsPath = prefix + '/tools';
+  const reviewPath = prefix + '/review';
   const server = createServer((req, res) => {
     const lifetime = new AbortController();
     res.on('close', () => lifetime.abort());
@@ -146,18 +165,26 @@ export async function startRelay(options: AgentHarnessOptions, cwd: string, spec
       sendJson(res, malformed ? 400 : 502, { error: { message } });
     });
   });
+  /** The routes OpenCode calls on the host itself, reachable only through the random prefix. */
+  async function hostRoute(req: IncomingMessage, res: ServerResponse, path: string, signal: AbortSignal) {
+    if (path === reviewPath) {
+      const { tool, args } = JSON.parse((await readBody(req)).toString()) as { tool: string; args: unknown };
+      sendJson(res, 200, { refusal: await slot.current?.review(tool, args) });
+      return true;
+    }
+    if (path !== hostToolsPath || !options.tools?.length) return false;
+    const reply = await toolReply(options, cwd, await readBody(req), signal);
+    if (reply) sendJson(res, 200, scrubValue(reply, options.apiKey));
+    else res.writeHead(202).end();
+    return true;
+  }
   async function handle(req: IncomingMessage, res: ServerResponse, signal: AbortSignal) {
     const incoming = new URL(req.url ?? '/', 'http://localhost');
     if (req.method !== 'POST') {
       sendJson(res, 405, { error: 'Expected POST' });
       return;
     }
-    if (incoming.pathname === hostToolsPath && options.tools?.length) {
-      const reply = await toolReply(options, cwd, await readBody(req), signal);
-      if (reply) sendJson(res, 200, scrubValue(reply, options.apiKey));
-      else res.writeHead(202).end();
-      return;
-    }
+    if (await hostRoute(req, res, incoming.pathname, signal)) return;
     if (!incoming.pathname.startsWith(prefix + '/') || req.headers[spec.header] !== relayAuthorization) {
       sendJson(res, 401, { error: 'Unknown relay request' });
       return;
@@ -168,6 +195,11 @@ export async function startRelay(options: AgentHarnessOptions, cwd: string, spec
       return;
     }
     const body = await readBody(req);
+    const refusal = await refusedStep(body, slot);
+    if (refusal) {
+      sendJson(res, 400, { error: { message: refusal } });
+      return;
+    }
     const response = await fetchProvider(target, {
       method: 'POST', body, headers: outboundHeaders(req, spec.header, options.apiKey), signal, redirect: 'error',
     });
@@ -177,7 +209,7 @@ export async function startRelay(options: AgentHarnessOptions, cwd: string, spec
   await once(server, 'listening');
   const baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}${prefix}`;
   return {
-    config: { npm: spec.npm, baseUrl, placeholder, ...(options.tools?.length ? { hostToolsUrl: baseUrl + '/tools' } : {}) },
+    config: { npm: spec.npm, baseUrl, placeholder, reviewUrl: baseUrl + '/review', ...(options.tools?.length ? { hostToolsUrl: baseUrl + '/tools' } : {}) },
     close: async () => {
       server.closeAllConnections();
       await new Promise<void>(resolve => server.close(() => resolve()));

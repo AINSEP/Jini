@@ -10,7 +10,7 @@ import {
 
 describe("framework-free voice entry", () => {
   it("exports both the default Space gesture and the push-to-talk machine", () => {
-    expect(SPACE_HOLD_TO_TALK_MS).toBe(450);
+    expect(SPACE_HOLD_TO_TALK_MS).toBe(300);
     expect(resolveSpaceHoldKeyDown({
       key: " ", holdKey: SPACE_KEY, isComposing: false, phase: "released", draft: "",
     })).toBe("arm");

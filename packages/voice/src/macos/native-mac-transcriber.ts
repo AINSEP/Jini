@@ -34,6 +34,9 @@ import os from "node:os";
 import crypto from "node:crypto";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
+import { orFallback } from "@jini-ai/core/errors/idioms";
+import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
+import { createConsoleLogger } from "@jini-ai/core/primitives";
 import {
   createMacOnDeviceTranscriptionPort as createMacPort,
   type MacTranscriberDeps, type MacTranscriberMessages,
@@ -47,6 +50,12 @@ export interface NativeMacTranscriberConfig {
   /** Nominal path for the compiled helper. Jini inserts a cache directory keyed by the
    * Swift source hash so source changes select a new binary. */
   binaryPath: string;
+  /**
+   * A helper the app built and signed while packaging. Used as it is: never compiled and never
+   * written to. If it is missing or not executable the port is unavailable, with the reason
+   * `prebuilt-helper-missing` or `prebuilt-helper-not-executable`.
+   */
+  prebuiltBinaryPath?: string | undefined;
   messages: MacTranscriberMessages;
   /** Basename prefix of each temporary WAV under `os.tmpdir()`, before a random UUID. */
   tempFilePrefix: string;
@@ -122,6 +131,36 @@ function realDependencies({ binaryPath, sourcePath, messages, tempFilePrefix }: 
   };
 }
 
+const logger = createConsoleLogger({ prefix: "[voice]" });
+
+/** The reason code reaches the person; the class of failure is kept for whoever packaged the app. */
+function logHelperProblem({ error, step }: { error: unknown; step: string }): void {
+  logger.warn({ message: `Could not ${step}` }, { meta: { failureClass: describeErrorForLog({ err: error }) } });
+}
+
+async function prebuiltHelperProblem({ fs, file }: { fs: typeof import("node:fs"); file: string }) {
+  const found = await orFallback({ work: () => fs.promises.stat(file), fallback: undefined, step: "find the prebuilt speech helper" }, { observe: logHelperProblem });
+  if (!found?.isFile()) return "prebuilt-helper-missing";
+  const runnable = await orFallback({
+    work: () => fs.promises.access(file, fs.constants.X_OK).then(() => true), fallback: false, step: "run the prebuilt speech helper",
+  }, { observe: logHelperProblem });
+  return runnable ? undefined : "prebuilt-helper-not-executable";
+}
+
+/** Run the app's own binary. Reporting it as already present keeps the compiler from ever running. */
+function prebuiltPort({ deps, file }: { deps: MacTranscriberDeps; file: string }): TranscriptionPort {
+  return createMacPort({
+    ...deps,
+    binaryPath: file,
+    fs: {
+      existsSync: () => true,
+      mkdirSync: (args, options) => deps.fs.mkdirSync(args, options),
+      writeFileSync: (args) => deps.fs.writeFileSync(args),
+      rmSync: (args, options) => deps.fs.rmSync(args, options),
+    },
+  });
+}
+
 /**
  * Construct on-device recognition with host policy and optional injected ports.
  * Keep realDependencies separate so a caller can override only the few ports it needs
@@ -136,6 +175,12 @@ export function createNativeMacTranscriptionPort(config: NativeMacTranscriberCon
   const deps = { ...realDependencies({ ...config, sourcePath, binaryPath }, fs), ...overrides };
 
   async function cachedPort(): Promise<TranscriptionPort> {
+    const prebuilt = config.prebuiltBinaryPath;
+    if (prebuilt !== undefined) {
+      const reason = await prebuiltHelperProblem({ fs, file: prebuilt });
+      if (reason === undefined) return prebuiltPort({ deps, file: prebuilt });
+      return unavailablePort({ reason, message: (input) => deps.messages.cannotTranscribe(input) });
+    }
     let source: Buffer;
     try {
       source = await fs.promises.readFile(sourcePath);
