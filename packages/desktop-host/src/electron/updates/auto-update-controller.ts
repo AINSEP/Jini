@@ -1,5 +1,6 @@
 import type { Clock } from '@jini-ai/core/primitives';
 import { describeErrorForLog } from '@jini-ai/core';
+import { redactThrownText } from '@jini-ai/core/redaction';
 import type { InstancePresencePort } from './instance-presence.js';
 import { decideFinalQuit, decideRestartClick, electUpdaterOwner, shouldCheckNow, FIRST_CHECK_DELAY_MS, UPDATER_TICK_MS, UPDATE_CHECK_INTERVAL_MS, PRESENCE_STALE_MS } from './update-policy.js';
 
@@ -43,13 +44,19 @@ export interface UpdateTiming {
   staleMs: number;
   stageTimeoutMs: number;
 }
+/** A failure as a log line may say it: `message` is the fixed class and code, `errorMessage` the
+ * error's own text with secrets and user folders masked, when it has one. */
+export interface UpdateFailure {
+  message: string;
+  errorMessage?: string | undefined;
+}
 /** Host-replaceable copy formatters let the host own its wording and branding. */
 export interface UpdateMessages {
   downloaded: (args: { version: string }) => string;
-  error: (args: { message: string }) => string;
-  promptFailed: (args: { message: string }) => string;
-  checkFailed: (args: { message: string }) => string;
-  presenceWriteFailed: (args: { message: string }) => string;
+  error: (args: UpdateFailure) => string;
+  promptFailed: (args: UpdateFailure) => string;
+  checkFailed: (args: UpdateFailure) => string;
+  presenceWriteFailed: (args: UpdateFailure) => string;
   /** Optional, like `installTimedOut`: a host table without it gets the default copy. */
   installStarted?: (args: { version: string }) => string;
   installTimedOut?: (args: { version: string; ms: number }) => string;
@@ -66,7 +73,7 @@ export interface AutoUpdateControllerEffects {
   promptUpdateReady: (args: { version: string }) => Promise<boolean>;
   explainOthersOpen: (args: { count: number }) => void;
   quit: () => void;
-  log: (args: { message: string }) => void;
+  log: (args: { message: string; errorMessage?: string | undefined }) => void;
 }
 /** New hosts share a core Clock. The old callback is accepted until compatibility glue is removed. */
 export type AutoUpdateControllerDeps = AutoUpdateControllerEffects & (
@@ -178,10 +185,13 @@ interface UpdateCtx {
 
 function logError({ ctx, build, error }: {
   ctx: UpdateCtx;
-  build: (required: { message: string }) => string;
+  build: (required: UpdateFailure) => string;
   error: unknown;
 }): void {
-  ctx.deps.log({ message: build({ message: describeErrorForLog({ err: error }) }) });
+  // The class alone cannot say why an update failed; the text goes along only once masked.
+  const { message: text } = redactThrownText({ error }, { causes: false });
+  const detail = text === null ? {} : { errorMessage: text };
+  ctx.deps.log({ message: build({ message: describeErrorForLog({ err: error }), ...detail }), ...detail });
 }
 
 /** Request a restart only before staging; a second quit could interrupt Squirrel's handoff.

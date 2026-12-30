@@ -16,7 +16,7 @@ function nativeUpdater(check: () => Promise<null> = async () => null) {
   return { updater, installs, emitter };
 }
 
-function host(updater: ElectronUpdater, overrides: { write?: () => void; prompt?: () => Promise<boolean> } = {}) {
+function host(updater: ElectronUpdater, overrides: { write?: () => void; prompt?: () => Promise<boolean>; log?: (entry: { message: string; errorMessage?: string | undefined }) => void } = {}) {
   const logs: string[] = [];
   const events: string[] = [];
   const records: unknown[] = [];
@@ -29,7 +29,7 @@ function host(updater: ElectronUpdater, overrides: { write?: () => void; prompt?
     },
     promptUpdateReady: overrides.prompt ?? (async () => true),
     explainOthersOpen: ({ count }) => { events.push(`others ${count}`); }, quit: () => { events.push('quit'); },
-    log: ({ message }) => { logs.push(message); },
+    log: overrides.log ?? (({ message }) => { logs.push(message); }),
   }, { timers: { setTimeout: () => ({}), setInterval: () => ({}), clear: () => {} } });
   return { controller, logs, events, records };
 }
@@ -125,4 +125,15 @@ it('the Electron adapter forwards every mutable flag both ways and error listene
   adapted.on('error', error => { errors.push(error.message); });
   native.emitter.emit('error', new Error('signature mismatch'));
   expect(errors).toEqual(['signature mismatch']);
+});
+
+it('keeps the masked error message beside the class when an update fails', () => {
+  const native = nativeUpdater();
+  const reports: { message: string; errorMessage?: string | undefined }[] = [];
+  host(native.updater, { log: entry => { reports.push(entry); } });
+  native.emitter.emit('error', new Error('signature mismatch api_key=SECRETSECRETSECRETSECRET'));
+  expect(reports).toHaveLength(1);
+  expect(reports[0]!.message).toBe('auto-update: Error');
+  expect(reports[0]!.errorMessage).toContain('signature mismatch');
+  expect(reports[0]!.errorMessage).not.toContain('SECRETSECRET');
 });
