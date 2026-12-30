@@ -2,8 +2,8 @@
  * @file The `dns_plan`, `dns_instructions` and `dns_verify` agent tools (domains & DNS lots D1–D3).
  *
  * Same contributor domain as the three read-only diagnostics in `tools.ts` (`domain-dns`), which
- * are wired separately; {@link contributeDomainDnsAndChangeTools} builds both sets. No tool here writes
- * DNS: there is no apply engine in v1, so `dns_instructions` hands a person copyable rows and
+ * are wired separately; {@link contributeDomainDnsAndChangeTools} builds both sets. No tool in this file
+ * writes DNS (nameserver replacement is in `nameserver-tools.ts`): there is no record apply engine in v1, so `dns_instructions` hands a person copyable rows and
  * `dns_verify` checks the zone's authoritative nameservers afterwards.
  */
 import type { AgentToolDefinition as SharedAgentToolDefinition } from "@jini-ai/core";
@@ -17,6 +17,8 @@ import type { DnsRequirementInclude } from "./mail-requirements.js";
 import { buildDomainDnsRegistrations, domainDnsDerivedRisk, toolInputPublicNames, type DomainDnsToolDeps, type PublicNameValidators } from "./tools.js";
 import { mailDnsRecordStatus } from "./mail-dns-status.js";
 import { buildMailDnsRegistrations, mailDnsDerivedRisk } from "./mail-dns-tools.js";
+import { buildNameserverRegistrations, nameserverDerivedRisk } from "./nameserver-tools.js";
+import type { ChatDeleteSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 
 import type { DnsChangeToolDeps } from "./tool-deps.js";
 import { authorizeDnsTool } from "./tool-permission.js";
@@ -242,12 +244,13 @@ export function contributeDomainDnsAndChangeTools<TDeps>({ createDeps, createDns
 }, _optional: Record<string, never> = {}): ToolContributor<TDeps, unknown> {
   return {
     domain: "domain-dns",
-    build: routeDeps => {
+    build: (routeDeps, surfaces) => {
       const dnsDeps = createDnsDeps(routeDeps);
       const domainDeps = createDeps(routeDeps);
       // The change tools validate hostnames with the same injected validators as the read diagnostics.
-      return [...buildDomainDnsRegistrations(domainDeps), ...buildDnsChangeRegistrations({ ...dnsDeps, publicNames: domainDeps.publicNames }), ...buildMailDnsRegistrations(dnsDeps)];
+      return [...buildDomainDnsRegistrations(domainDeps), ...buildDnsChangeRegistrations({ ...dnsDeps, publicNames: domainDeps.publicNames }), ...buildMailDnsRegistrations(dnsDeps),
+        ...buildNameserverRegistrations({ ...dnsDeps, publicNames: domainDeps.publicNames }, { surfaces: surfaces as ChatDeleteSurfaceDeps | undefined })];
     },
-    risk: new Map([...domainDnsDerivedRisk, ...dnsChangeDerivedRisk, ...mailDnsDerivedRisk]),
+    risk: new Map([...domainDnsDerivedRisk, ...dnsChangeDerivedRisk, ...mailDnsDerivedRisk, ...nameserverDerivedRisk]),
   };
 }

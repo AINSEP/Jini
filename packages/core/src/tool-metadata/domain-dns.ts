@@ -84,6 +84,19 @@ export const toolMetadata = {
     },
     approval: { class: 'edit', confirmation: 'direct' },
   },
+  "dns_replace_nameservers": {
+    title: "Replace a domain's nameservers",
+    summary: "This changes which DNS host answers for the whole domain, including its website and email.",
+    search: {
+      keywords: "change replace nameservers NS registrar delegate delegation move DNS host domain",
+      queries: [
+        "Change the nameservers for my domain.",
+        "Point my domain at new nameservers through the registrar.",
+        "Move my domain's DNS to another host.",
+      ],
+    },
+    approval: { class: 'publish', confirmation: 'plan' },
+  },
   "mail_dns_status": {
     title: "Check email DNS status",
     search: {
