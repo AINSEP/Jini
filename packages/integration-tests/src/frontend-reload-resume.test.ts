@@ -13,7 +13,7 @@ afterEach(() => { vi.unstubAllGlobals(); });
 
 function daemon() {
   const registry = createFrontendSessionRegistry({});
-  const { server, fetch } = createInMemoryServer();
+  const { server, fetch: serve } = createInMemoryServer();
   const host = {
     context: createTestRouteHost(),
     reportInternalError: () => ({ code: 'INTERNAL_ERROR', message: 'failed', requestId: 'req-1' }),
@@ -29,7 +29,7 @@ function daemon() {
   const urls: string[] = [];
   const send: typeof globalThis.fetch = (input, init) => {
     urls.push(String(input));
-    return fetch(new Request(new URL(String(input), 'http://local'), init));
+    return serve(new Request(new URL(String(input), 'http://local'), init));
   };
   return { registry, send, urls, owner: { workspaceId: 'w', principalId: 'p', tabId: 'tab-1' } };
 }

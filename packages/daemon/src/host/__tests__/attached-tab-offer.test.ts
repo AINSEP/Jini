@@ -8,6 +8,7 @@ import { fakeDaemonRouteHost } from '../../http/__tests__/fakes/route-host.js';
 import { readFrames } from '../../http/__tests__/fakes/sse-reader.js';
 import { createFrontendControl } from '../../http/frontend-control.js';
 import { boot, credential, finish, fixture, gate, stubExecutor } from './fixture.js';
+import { loopbackGet } from './loopback-fetch.js';
 import { nodeApp } from './node-app.js';
 
 const owner = { workspaceId: 'w', principalId: 'owner', tabId: 't' };
@@ -37,18 +38,19 @@ it('offers only the page tools the attached tab serves, and keeps tools served e
     frontend.bindRequest({ runId, bindToken, owner, signal: tab.signal });
 
     const headers = { authorization: `Bearer ${await credential(make)({ runId })}`, 'content-type': 'application/json' };
-    const found = await (await fetch(`${host.daemonUrl}/api/tools/search?q=screenshot&limit=20`, { headers })).json() as { tools?: { id: string }[]; hits?: { id: string }[] };
+    const get = (path: string) => loopbackGet({ daemonUrl: host.daemonUrl, path }, { headers });
+    const found = await (await get('/api/tools/search?q=screenshot&limit=20')).json() as { tools?: { id: string }[]; hits?: { id: string }[] };
     const offered = JSON.stringify(found);
     expect(offered).toContain('page.find_elements');
     expect(offered).not.toContain('page.screenshot');
     expect(offered).not.toContain('admin.capture_screenshot');
     for (const id of ['page.screenshot', 'admin.capture_screenshot']) {
-      expect((await fetch(`${host.daemonUrl}/api/tools/${id}`, { headers })).status).toBe(404);
+      expect((await get(`/api/tools/${id}`)).status).toBe(404);
     }
-    const batch = await (await fetch(`${host.daemonUrl}/api/tools/page.batch`, { headers })).text();
+    const batch = await (await get('/api/tools/page.batch')).text();
     expect(batch).toContain('page.find_elements');
     expect(batch).not.toContain('page.screenshot');
-    expect((await fetch(`${host.daemonUrl}/api/tools/scope_probe`, { headers })).status).toBe(200);
+    expect((await get('/api/tools/scope_probe')).status).toBe(200);
   } finally {
     tab.abort();
     held.release();
