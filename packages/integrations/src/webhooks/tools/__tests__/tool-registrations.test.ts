@@ -204,8 +204,8 @@ test("get_deliveries: the limit is defaulted, floored and capped, and an unknown
   const limits: number[] = [];
   fixture.deliveries.listBySubscription = async (required) => { limits.push(required.limit); return []; };
   const call = caller(fixture);
-  for (const limit of [undefined, 0, -5, 7.9, 999]) await call("webhooks_get_deliveries", { subscriptionId: "sub-1", ...(limit === undefined ? {} : { limit }) });
-  assert.deepEqual(limits, [50, 50, 50, 7, 200]);
+  for (const limit of [undefined, 0, -5, 0.5, 7.9, 999]) await call("webhooks_get_deliveries", { subscriptionId: "sub-1", ...(limit === undefined ? {} : { limit }) });
+  assert.deepEqual(limits, [50, 50, 50, 1, 7, 200]);
   await assert.rejects(call("webhooks_get_deliveries", { subscriptionId: "nope" }), /WEBHOOKS_SUBSCRIPTION_NOT_FOUND: webhook subscription 'nope' was not found/);
 });
 
