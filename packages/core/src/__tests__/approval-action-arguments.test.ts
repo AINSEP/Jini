@@ -63,6 +63,55 @@ describe("a delete or payment named only in the arguments", () => {
   });
 });
 
+describe("an argument value that deletes nothing", () => {
+  const none = { confirmation: "none", reason: null, spends: false };
+  const deletion = { confirmation: "confirm-destructive", reason: "deletion" };
+
+  test.each([
+    { operation: "cancel", id: "row-1" }, { action: "Cancel" }, { actions: ["cancel"] },
+    { operations: [{ op: "insert" }, { op: "cancel" }] },
+  ])("a bare cancel stays card-free: %j", args => {
+    expect(table(args)).toMatchObject(none);
+  });
+
+  test.each([
+    "remove_permission", "remove_permissions", "revoke_permission", "revoke_permissions", "remove_access",
+    "revoke_access", "removePermission", "RevokeAccess", "remove-permissions", "revoke.permission",
+    "remove:access", "REVOKE_PERMISSIONS",
+  ])("taking access away stays card-free: %s", operation => {
+    expect(table({ operation })).toMatchObject(none);
+  });
+
+  test.each([
+    "delete", "purge", "destroy", "remove", "erase", "wipe", "truncate", "cancel_booking",
+    "remove_account", "remove_role", "remove_user",
+  ])("%s keeps the delete card", operation => {
+    expect(table({ operation })).toMatchObject(deletion);
+  });
+
+  test.each([
+    { actions: ["cancel", "delete"] }, { operations: [{ op: "revoke_access" }, { op: "delete" }] },
+    { method: "DELETE" }, { operation: "cancel", method: "DELETE" },
+  ])("a delete beside them keeps the delete card: %j", args => {
+    expect(table(args)).toMatchObject(deletion);
+  });
+
+  test.each(["cancel_booking", "remove_permission", "revoke_access"])("a tool named %s keeps its card", toolName => {
+    expect(classifyToolCallApproval({ toolName, args: {} }).confirmation).toBe("confirm-destructive");
+  });
+
+  test.each(["cancel", "remove_permission", "revoke_access"])("a generic executor naming %s keeps its card", action => {
+    expect(classifyToolCallApproval({ toolName: "execute_tool", args: { action } }))
+      .toMatchObject({ confirmation: "confirm-destructive", actions: [action] });
+  });
+
+  test.each([{ annotations: { destructiveHint: true } }, { effect: "destructive" as const }])(
+    "a declared destructive cancel keeps the delete card: %j", declared => {
+      expect(classifyToolCallApproval({ toolName: "table_operation", args: { operation: "cancel" }, ...declared }))
+        .toMatchObject(deletion);
+    });
+});
+
 describe("generate_media", () => {
   test.each(["generate_media", "generateMedia", "generate_media_batch"])("%s shows the spending card", toolName => {
     expect(classifyToolCallApproval({ toolName, args: {} })).toMatchObject({ confirmation: "confirm", reason: "spending" });
