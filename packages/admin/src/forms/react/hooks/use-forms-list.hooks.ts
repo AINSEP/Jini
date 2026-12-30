@@ -7,7 +7,8 @@ import { createFormsDraftStore } from "../../controllers/draft-store.js";
 import { useCallback, useEffect, useMemo } from "react";
 import type { AdminFormDefinition } from "../../models.js";
 import { useFetchMutation, useFetchQuery, useInvalidate } from "../../../react/kit.js";
-import { KEYS, describeTrashError, formDatesLines, formsListError, newestUpdatedForms, type FormDateLine } from "../../rules.js";
+import { FORMS_LIST_RESOURCE, KEYS, describeTrashError, formDatesLines, formsListError, newestUpdatedForms, type FormDateLine } from "../../rules.js";
+import { useContentRefreshSubscription } from "../../../shell/hooks/use-content-refresh-subscription.hooks.js";
 
 interface FormsListState {
   rowSavingId: string | null;
@@ -96,6 +97,8 @@ export function useFormsList(
   // here would resubscribe the scoped formsEvents subscription on every render for no benefit.
   const invalidateList = useCallback(() => invalidate({ key: KEYS.list }), [invalidate]);
   useEffect(() => events?.subscribe({ onRefresh: invalidateList }), [events, invalidateList]);
+  // Subscribed here as well, so a host that passes no events port still gets a fresh list.
+  useContentRefreshSubscription({ resource: FORMS_LIST_RESOURCE, onRefresh: invalidateList });
   const { controller: stateController, snapshot: stateSnapshot } = useFormsController({ create: () => createFormsDraftStore({ initial: initialFormsListState({}) }), dependencies: [] });
   const state = stateSnapshot ?? initialFormsListState({});
   const { rowSavingId, pendingDelete } = state;

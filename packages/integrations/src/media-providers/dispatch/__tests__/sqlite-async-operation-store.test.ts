@@ -11,7 +11,8 @@ import { partitionArgs } from '../../../args.js';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { loadMediaSqliteOpener } from '../../sqlite-driver.adapter.js';
 
 import { CREDENTIAL_IN_STATE_MESSAGE } from '../async-operation-store.js';
 import { createSqliteAsyncOperationStore } from '../sqlite-async-operation-store.js';
@@ -254,4 +255,19 @@ it('cleans settled operations while keeping live and unknown outcomes', async ()
   expect(await store.get({ id: 'finished' })).toBeNull();
   expect((await store.get({ id: 'waiting' }))?.status).toBe('submitted');
   expect((await store.get({ id: 'unknown' }))?.status).toBe('unknown');
+});
+
+it('closes the database when initialization after open fails', async () => {
+  const open = await loadMediaSqliteOpener({});
+  const db = open(':memory:', {});
+  const close = vi.spyOn(db, 'close');
+  const failure = new Error('Initialization failed');
+  vi.spyOn(db, 'pragma').mockImplementation(() => { throw failure; });
+
+  try {
+    await expect(createSqliteAsyncOperationStore({ dbPath: ':memory:', open: () => db })).rejects.toBe(failure);
+    expect(close).toHaveBeenCalledOnce();
+  } finally {
+    if (!close.mock.calls.length) db.close();
+  }
 });

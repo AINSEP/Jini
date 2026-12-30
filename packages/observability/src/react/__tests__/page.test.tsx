@@ -94,8 +94,11 @@ describe('ObservabilityPage', () => {
 
   it('gives no slow-end figure for fewer than 20 runs', async () => {
     render(<ObservabilityPage data={{ readAiTotals: answer([totals('rare', 19)]) }} />);
-    expect(await screen.findAllByText('too few to tell')).toHaveLength(2);
+    // A dash that says why, in both the first-reply and the wait columns.
+    const dashes = await screen.findAllByLabelText('At least 20 samples are needed.');
+    expect(dashes.map(dash => dash.textContent)).toEqual(['\u2014', '\u2014']);
     expect(screen.queryByText('200')).toBeNull();
+    expect(screen.queryByText('400')).toBeNull();
   });
 
   it('shows a failed request with its text, code and error id, and asks again on Retry', async () => {
@@ -279,7 +282,8 @@ describe('ObservabilityPage', () => {
     render(<ObservabilityPage data={{ readJobTotals: totals, readJobs: answer([]) }} locale="en-US" />);
     expect(await screen.findByText('1,204')).toBeDefined();
     expect(screen.getByText('Waiting')).toBeDefined();
-    expect(screen.getByText('\u2014')).toBeDefined();
+    // Zero and unknown figures take no room.
+    for (const empty of ['Running', 'Stuck', 'Succeeded', 'Canceled', 'Interrupted']) expect(screen.queryByText(empty)).toBeNull();
   });
 
   it('adds up memory readings by process, weighted by how many each point holds', async () => {
@@ -317,7 +321,7 @@ describe('ObservabilityPage', () => {
     render(<ObservabilityPage data={{ readPagePaintTotals: answer([row]) }} locale="en-US" />);
     expect(await screen.findByText('/documents/:id')).toBeDefined();
     expect(screen.getByText('2,400')).toBeDefined();
-    expect(screen.getByText('too few to tell')).toBeDefined();
+    expect(screen.getByLabelText('At least 20 samples are needed.').textContent).toBe('\u2014');
     expect(screen.queryByText('999')).toBeNull();
   });
 

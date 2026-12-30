@@ -54,6 +54,21 @@ describe("widgets pages render from their injected hooks", () => {
     expect(requestTrash).toHaveBeenCalledWith(widget);
   });
 
+  it("names each trash button when widgets share a title", () => {
+    const first = { id: "w1", title: "Notice", slug: "notice", widgetType: "rich-text", status: "draft" } as NonNullable<ReturnType<typeof useWidgetsLibraryView>["widgets"]>[number];
+    const second = { ...first, id: "w2", slug: "other-notice" };
+    const requestTrash = vi.fn();
+    const view = fake<typeof useWidgetsLibraryView>({
+      widgets: [first, second], error: null, skippedCount: 0, skippedIds: [],
+      createType: "rich-text", pendingTrash: null, trashing: false, t, requestTrash,
+      rowHandleById: new Map([["w1", "row-0"], ["w2", "row-1"]]),
+    });
+    render(<WidgetsLibrary useWidgetsLibraryViewHook={view} useWidgetsOptionsHook={options} />);
+    fireEvent.click(screen.getByRole("button", { name: "FAKE:Trash: Notice (1)" }));
+    fireEvent.click(screen.getByRole("button", { name: "FAKE:Trash: Notice (2)" }));
+    expect(requestTrash.mock.calls).toEqual([[first], [second]]);
+  });
+
   it("WidgetInstanceEditor shows the title, save state and config slot of the fakes", () => {
     const save = vi.fn();
     const view = fake<typeof useWidgetInstanceEditorView>({
@@ -80,9 +95,9 @@ describe("widgets pages render from their injected hooks", () => {
     render(<WidgetRegionEditor regionKey="footer" useWidgetRegionEditorViewHook={view} useWidgetsOptionsHook={options} />);
     expect(screen.getByText("FAKE-PLACED")).toBeTruthy();
     expect(screen.getByText("FAKE-ADD-CONTROL")).toBeTruthy();
-    fireEvent.click(screen.getByLabelText("FAKE:Move down"));
+    fireEvent.click(screen.getByLabelText("FAKE:Move down: FAKE-PLACED"));
     expect(moveAt).toHaveBeenCalledWith(0, 1);
-    fireEvent.click(screen.getByLabelText("FAKE:Remove"));
+    fireEvent.click(screen.getByLabelText("FAKE:Remove: FAKE-PLACED"));
     expect(removeAt).toHaveBeenCalledWith("p1");
   });
 });

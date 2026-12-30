@@ -20,15 +20,16 @@ type Options = {
   code?: string | undefined;
   runId?: string | undefined;
   exactSecrets?: readonly (string | null | undefined)[] | undefined;
+  redactCards?: boolean | undefined;
 };
 const LIMIT = 2048;
 const BODY_BYTES = 16 * 1024;
 
-function clean(value: unknown, options: Options): string {
+function clean(value: unknown, options: Options, redactCards = options.redactCards === true): string {
   if (typeof value !== 'string') return '';
   const input = stripControlSequences({ text: value }).trim();
   return redactSecrets({ input }, {
-    exactSecrets: options.exactSecrets ?? [], redactPii: false,
+    exactSecrets: options.exactSecrets ?? [], redactPii: false, redactCards,
     extraPatterns: [
       { name: 'daemon_token', regex: /JINI_DAEMON_TOKEN\s*=\s*\S+/gi },
       { name: 'credential', regex: /\bcredential\s*[:=]\s*(?:"[^"\n]*"|'[^'\n]*'|\S+)/gi },
@@ -62,7 +63,7 @@ function messageOf(source: unknown): unknown {
 
 function nativeFacts(source: unknown, options: Options): Partial<FailureRecord> {
   const type = clean(field(source, 'nativeEventType'), options);
-  const thread = clean(field(source, 'nativeThreadId'), options);
+  const thread = clean(field(source, 'nativeThreadId'), options, false);
   const text = keepTextStart({ text: clean(field(source, 'nativeEventText'), options), max: 512 });
   return {
     ...(/^[a-z][a-z0-9_.-]{0,63}$/.test(type) && { nativeEventType: type }),
@@ -74,7 +75,7 @@ function nativeFacts(source: unknown, options: Options): Partial<FailureRecord> 
 function record(source: unknown, options: Options): FailureRecord {
   const code = label(field(source, 'code')) || options.code || 'UNKNOWN_ERROR';
   const status = field(source, 'status') ?? field(source, 'statusCode');
-  const runId = clean(options.runId ?? field(source, 'runId'), options).slice(0, 256);
+  const runId = clean(options.runId ?? field(source, 'runId'), options, false).slice(0, 256);
   const message = messageOf(source);
   const vendorMessage = keepTextStart({ text: clean(message, options), max: LIMIT });
   return {

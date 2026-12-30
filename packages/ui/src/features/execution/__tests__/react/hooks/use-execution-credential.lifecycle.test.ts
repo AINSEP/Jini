@@ -152,6 +152,21 @@ describe('useExecutionCredential saveSettings', () => {
     expect(result.current.saveState).toEqual({ status: 'idle' });
   });
 
+  it('sends a clear for a limit emptied before any stored row has one', async () => {
+    const stableEffects = makeEffects(createRefreshBus());
+    const patches: ExecutionCredentialPatch[] = [];
+    const port: ExecutionCredentialPort<ExecutionCredentialView> = {
+      loadAdminExecutionCredential: async () => empty,
+      saveAdminExecutionCredential: async ({ patch }) => { patches.push(patch); return storedView; },
+    };
+    const { result, rerender } = renderHook((byok) => useExecutionCredential({ byok, onByokChange: () => {}, port, effects: stableEffects }, {}),
+      { initialProps: { ...baseByok, maxTokens: 2048 } as ByokConfig });
+    await act(async () => {});
+    rerender({ ...baseByok, maxTokens: undefined });
+    await act(async () => { await result.current.saveSettings(); });
+    expect(patches).toEqual([{ protocol: 'openai', providerId: null, baseUrl: 'https://example.test', model: 'model-a', clearMaxTokens: true }]);
+  });
+
   it('explicitly clears a stored token limit when the settings field is blank', async () => {
     const effects = makeEffects(createRefreshBus());
     let stored = { ...storedView, maxTokens: 2048 as number | null };

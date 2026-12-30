@@ -130,6 +130,24 @@ describe("useWorkspace — onSave", () => {
     expect(port.current).toEqual({ ...WORKSPACE, name: "Renamed Site", slug: "renamed-site" });
   });
 
+  it("adopts the canonical name and slug returned by a save", async () => {
+    const { port, view } = await loaded();
+    const update = port.updateWorkspace;
+    port.updateWorkspace = ({ patch }) => update({
+      patch: { name: patch.name!.trim(), slug: patch.slug!.toLowerCase() },
+    });
+    act(() => {
+      view.result.current.setName("Updated Site ");
+      view.result.current.setSlug("UPDATED-SITE");
+    });
+
+    await act(async () => view.result.current.onSave(fakeSubmitEvent()));
+
+    expect(view.result.current.name).toBe("Updated Site");
+    expect(view.result.current.slug).toBe("updated-site");
+    expect(view.result.current.workspace).toMatchObject({ name: "Updated Site", slug: "updated-site" });
+  });
+
   it("sets saving=true for the duration of the port call, false once it settles", async () => {
     const { port, view } = await loaded();
     let resolveUpdate!: (v: { workspace: AdminWorkspace }) => void;
@@ -255,5 +273,56 @@ describe("workspace cache and form drafts", () => {
     expect(result.current.slug).toBe(WORKSPACE.slug);
     expect(result.current.workspace).toBeNull();
     expect(result.current.error).toBeNull();
+  });
+});
+
+describe("useWorkspace — values the server rewrites on save", () => {
+  /** A port that stores the trimmed name and lowercased slug, holding each save until released. */
+  function normalizingPort(): WorkspacePort & { release: () => void } {
+    const port = createFakePort({ workspace: WORKSPACE });
+    let release = (): void => {};
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const update = port.updateWorkspace.bind(port);
+    return Object.assign(port, {
+      release: () => release(),
+      async updateWorkspace({ patch }: Parameters<WorkspacePort["updateWorkspace"]>[0]) {
+        await gate;
+        return update({ patch: { name: patch.name!.trim(), slug: patch.slug!.toLowerCase() } });
+      },
+    });
+  }
+
+  async function loadedHook(port: WorkspacePort) {
+    const rendered = renderHook(() => useWorkspace(deps(port)));
+    await waitFor(() => expect(rendered.result.current.workspace).not.toBeNull());
+    return rendered;
+  }
+
+  it("writes the stored values back into the form, so it is no longer unsaved", async () => {
+    const port = normalizingPort();
+    const { result } = await loadedHook(port);
+    act(() => { result.current.setName("  New name  "); result.current.setSlug("New-Slug"); });
+
+    let save!: Promise<void>;
+    act(() => { save = result.current.onSave(fakeSubmitEvent()) as unknown as Promise<void>; });
+    await act(async () => { port.release(); await save; });
+
+    expect(result.current.name).toBe("New name");
+    expect(result.current.slug).toBe("new-slug");
+    await waitFor(() => expect(result.current.workspace?.slug).toBe("new-slug"));
+  });
+
+  it("keeps what the person typed while the save was running", async () => {
+    const port = normalizingPort();
+    const { result } = await loadedHook(port);
+    act(() => { result.current.setName("  New name  "); result.current.setSlug("New-Slug"); });
+
+    let save!: Promise<void>;
+    act(() => { save = result.current.onSave(fakeSubmitEvent()) as unknown as Promise<void>; });
+    act(() => result.current.setName("Newer name"));
+    await act(async () => { port.release(); await save; });
+
+    expect(result.current.name).toBe("Newer name");
+    expect(result.current.slug).toBe("new-slug");
   });
 });

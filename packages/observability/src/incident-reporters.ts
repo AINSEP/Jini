@@ -1,7 +1,7 @@
 import { createNoopObservabilityPort } from "@jini-ai/core/contracts/observability";
 import { createErrorCatalog } from "@jini-ai/core/errors/catalog";
 import { mintToolErrorId } from "@jini-ai/core/errors/error-id";
-import { createErrorReporter, type ErrorReporter, type ErrorReporterOptions } from "@jini-ai/core/errors/reporter";
+import { createErrorReporter, type ActionFailureReporter, type ErrorReporter, type ErrorReporterOptions } from "@jini-ai/core/errors/reporter";
 import { createConsoleLogger } from "@jini-ai/core/primitives";
 
 function webRandomHex({ bytes }: { bytes: number }): string {
@@ -38,14 +38,19 @@ export function createLocalIncidentReporter(
 type IncidentRecorder = Pick<ErrorReporter, "record">;
 
 /**
- * A `record` port for bindings made at module load, before the process has its reporter. `record`
- * goes to the reporter bound at the time of the failure and throws while none is bound.
+ * `record` and `describe` ports for bindings made at module load, before the process has its
+ * reporter. Each call goes to the reporter bound at the time of the failure and throws while none is
+ * bound. A host may bind a record-only reporter; `describe` then throws.
  */
-export function createForwardingIncidentReporter(_required: Record<string, never> = {}): IncidentRecorder & {
+export function createForwardingIncidentReporter(_required: Record<string, never> = {}): IncidentRecorder & Pick<ErrorReporter, "describe"> & {
   /** Returns the previous reporter, so a test can restore it. */
-  bind(required: { reporter: IncidentRecorder | undefined }): IncidentRecorder | undefined;
+  bind(required: { reporter: ActionFailureReporter | undefined }): ActionFailureReporter | undefined;
 } {
-  let bound: IncidentRecorder | undefined;
+  let bound: ActionFailureReporter | undefined;
+  const current = (): ActionFailureReporter => {
+    if (!bound) throw new Error("No incident reporter is bound for this process.");
+    return bound;
+  };
   return {
     bind({ reporter }) {
       const previous = bound;
@@ -53,8 +58,12 @@ export function createForwardingIncidentReporter(_required: Record<string, never
       return previous;
     },
     record(input, options) {
-      if (!bound) throw new Error("No incident reporter is bound for this process.");
-      return bound.record(input, options);
+      return current().record(input, options);
+    },
+    describe(input, options) {
+      const reporter = current();
+      if (!reporter.describe) throw new Error("The bound incident reporter cannot describe failures.");
+      return reporter.describe(input, options);
     },
   };
 }

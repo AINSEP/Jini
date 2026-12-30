@@ -451,6 +451,22 @@ test("the dock forwards behavior settings and uses Stop only on an enabled close
   expect(stopRun).toHaveBeenCalledOnce();
 });
 
+test("the pane hands the existing subagents capability to settings and hides its header indicator", () => {
+  const { result } = renderHook(() => useAssistantDockState(input));
+  const header = vi.fn((_props: ComponentProps<typeof paneInput.kit.DockCleanupHeader>) => null);
+  const dialog = vi.fn((_props: ComponentProps<typeof paneInput.kit.ChatSettingsDialog>) => null);
+  const Pane = bindDockChatPane({ ...paneInput, kit: { ...paneInput.kit, DockCleanupHeader: header, ChatSettingsDialog: dialog } });
+  const capabilities = [{ key: "subagents", label: "Use subagents", description: "Split work up.", enabled: false }];
+  const dock = {
+    ...result.current,
+    ChatPaneView: ({ header }: KitChatPaneProps) => <>{header}</>,
+    agentPermissions: { ...result.current.agentPermissions, capabilities },
+  };
+  render(<Pane dock={dock} />);
+  expect(dialog.mock.calls[0]![0].permissions.capabilities).toEqual(capabilities);
+  expect(header.mock.calls[0]![0].hideSubagentsIndicator).toBe(true);
+});
+
 test("the pane shows a translated page-activation error and gives the settings dialog the dock translator", () => {
   const { result } = renderHook(() => useAssistantDockState(input));
   const dialog = vi.fn((_props: ComponentProps<typeof paneInput.kit.ChatSettingsDialog>) => null);

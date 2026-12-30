@@ -1,5 +1,6 @@
 import { promises as fs } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { dirname } from 'node:path';
+import { describe, expect, it, vi } from 'vitest';
 import { preparePromptFileForAgent } from '../prompt-file.js';
 import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 
@@ -67,4 +68,24 @@ describe('preparePromptFileForAgent', () => {
     await prepared!.cleanup();
     await expect(prepared!.cleanup()).resolves.toBeUndefined();
   });
+});
+
+it('removes the staging directory after a failed prompt write', async () => {
+  const failure = new Error('Prompt write failed');
+  const write = vi.spyOn(fs, 'writeFile').mockRejectedValueOnce(failure);
+  let stagedDirectory: string | undefined;
+  try {
+    await expect(preparePromptFileForAgent({
+      def: makeDef({ promptViaFile: true }),
+      prompt: 'test prompt',
+      label: 'test',
+    })).rejects.toBe(failure);
+    const [filePath] = write.mock.calls[0]!;
+    expect(typeof filePath).toBe('string');
+    stagedDirectory = dirname(String(filePath));
+    await expect(fs.access(stagedDirectory)).rejects.toMatchObject({ code: 'ENOENT' });
+  } finally {
+    write.mockRestore();
+    if (stagedDirectory) await fs.rm(stagedDirectory, { recursive: true, force: true });
+  }
 });

@@ -76,8 +76,17 @@ describe('createJsonConsoleLogger', () => {
     expect(first).toMatchObject({ level: 'error', event: 'server.boot', errorCode: null, message: '[host] failed' });
     expect(first.error).not.toContain('private detail');
     expect(diagnostics).toHaveBeenCalledWith({ level: 'error', message: '[host] failed', error });
-    expect(JSON.parse(String(printed.mock.calls[1]?.[0]))).toMatchObject({ event: 'diagnostics.sink' });
+    expect(JSON.parse(String(printed.mock.calls[1]?.[0]))).toMatchObject({ event: 'diagnostics.sink', errorCode: null });
   });
+
+  it.each([['ECONNREFUSED', 'ECONNREFUSED'], ['SINK_DOWN', null]])(
+    'writes a readable sink failure line carrying only an approved code (%s)', (code, errorCode) => {
+      const printed = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const diagnostics = () => { throw Object.assign(new Error('sink'), { code }); };
+      createJsonConsoleLogger({ event: 'server.boot' }, { diagnostics }).error({ message: 'failed' });
+      expect(readStructuredLogRecord({ message: String(printed.mock.calls[1]?.[0]), level: 'error' }))
+        .toMatchObject({ event: 'diagnostics.sink', errorCode });
+    });
 });
 
 describe('incident reporters', () => {
@@ -98,5 +107,18 @@ describe('incident reporters', () => {
     expect(forwarding.bind({ reporter: { record } as never })).toBeUndefined();
     expect(forwarding.record(input)).toEqual({ errorId: 'ERR-1' });
     expect(record).toHaveBeenCalledWith(input, undefined);
+  });
+
+  it('forwards describe to the bound reporter and refuses one that cannot describe', () => {
+    const forwarding = createForwardingIncidentReporter();
+    const input = { error: new Error('boom'), step: 'Read', scope: 'host', fallback: { message: 'm', action: 'a' },
+      operation: 'host.read', tracker: {} as never };
+    expect(() => forwarding.describe(input)).toThrow('No incident reporter');
+    forwarding.bind({ reporter: { record: () => ({ errorId: 'ERR-1' }) } });
+    expect(() => forwarding.describe(input)).toThrow('cannot describe');
+    const describeFailure = vi.fn(() => ({ kind: 'incident' }));
+    forwarding.bind({ reporter: { record: () => ({ errorId: 'ERR-2' }), describe: describeFailure as never } });
+    expect(forwarding.describe(input, { audience: 'authorized' })).toEqual({ kind: 'incident' });
+    expect(describeFailure).toHaveBeenCalledWith(input, { audience: 'authorized' });
   });
 });

@@ -60,7 +60,7 @@ function inputOf(call: AcpNativeToolCall): unknown {
   const path = call.path ? { file_path: call.path } : {};
   const input = { ...path, ...call.rawInput };
   const value = Object.keys(input).length > 0 ? input : { description: call.title ?? '' };
-  return redactValue({ value }, { redactPii: false });
+  return redactValue({ value }, { redactPii: false, redactCards: true });
 }
 
 function resultContent(call: AcpNativeToolCall): string {

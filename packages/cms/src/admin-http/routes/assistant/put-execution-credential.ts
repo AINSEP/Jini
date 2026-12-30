@@ -8,7 +8,7 @@ import {
 /** The 400 code for a malformed execution-credential body (this route's own and the host's validation rung). */
 export const EXECUTION_CREDENTIAL_VALIDATION_CODE = "EXECUTION_CREDENTIAL_VALIDATION_ERROR";
 
-/** The PUT fields, each optional: `undefined` means "leave alone"; `providerId: null` clears it. */
+/** The PUT fields, each optional: `undefined` means "leave alone"; `providerId: null` and `maxTokens: null` clear them. */
 interface ExecutionCredentialWriteInput {
   workspaceId: string;
   principalId: string;

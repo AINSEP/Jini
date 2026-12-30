@@ -4,7 +4,7 @@ import type { ObservabilityCardProps, JobTotals } from '@jini-ai/core/contracts/
 import { useState, type ReactNode } from 'react';
 import type { JobRunState } from '@jini-ai/core/contracts/observability-module';
 import { jobColumns } from './columns-system.js';
-import { Choice, NOTHING_MATCHES } from './filters.js';
+import { Choice, NOTHING_MATCHES, useWorthFiltering, type WorthFilteringHooked } from './filters.js';
 import { JobFailures } from './job-failures.js';
 import { formatTime } from './model.js';
 import { Failure, RowList, columnContext, timeQuery, type Context } from './row-list.js';
@@ -36,6 +36,11 @@ function statusOf({ recording, truncated, endedSampled }: JobTotals, translate: 
   ].join(' ');
 }
 
+/** Nothing to count, nothing to say about the counts and no failing name. */
+function nothingCounted({ failures, failuresTruncated }: JobTotals, cards: readonly Card[], status: string): boolean {
+  return cards.length === 0 && status === '' && !failures?.length && !failuresTruncated;
+}
+
 const NO_JOB_FAILURES: NonNullable<JobTotals['failures']> = [];
 
 export function JobCounts(context: Context & ReadHooked) {
@@ -47,9 +52,15 @@ export function JobCounts(context: Context & ReadHooked) {
   if (error !== undefined) return <Failure failure={error} retry={retry} translate={translate} />;
   if (value === undefined) return <p role="status" className="jini-obs-empty">{translate('Loading')}</p>;
   const status = statusOf(value, translate);
+  // An empty figure says nothing: zero, or a count the store cannot tell.
+  const cards = cardsOf(value, context).filter(card => Boolean(card.figure?.value));
+  // With the list below, its own empty line is the one line this screen needs.
+  if (nothingCounted(value, cards, status)) {
+    return context.data.readJobs === undefined ? <p className="jini-obs-empty">{translate('No jobs in this time range.')}</p> : null;
+  }
   return (
     <>
-      <div className="jini-obs-cards">{cardsOf(value, context).map(card => <Card key={card.title} {...card} />)}</div>
+      <div className="jini-obs-cards">{cards.map(card => <Card key={card.title} {...card} />)}</div>
       {status === '' ? null : <p className="jini-obs-status">{status}</p>}
       <JobFailures context={context} rows={value.failures ?? NO_JOB_FAILURES} retry={retry} loading={loading} truncated={value.failuresTruncated === true} />
     </>
@@ -61,18 +72,19 @@ const JOB_STATES = Object.keys({
   queued: true, running: true, succeeded: true, failed: true, canceled: true, interrupted: true,
 } satisfies Record<JobRunState, true>);
 
-export function JobRuns(context: Context & ReadHooked) {
-  const { useReadHook = useRead } = context;
+export function JobRuns(context: Context & ReadHooked & WorthFilteringHooked) {
+  const { useReadHook = useRead, useWorthFilteringHook = useWorthFiltering } = context;
   const { translate } = context.slots;
   const [picked, setPicked] = useState('');
   const state = useReadHook(() => context.data.readJobs!(
     { ...timeQuery(context.scope), ...(picked === '' ? {} : { states: [picked as JobRunState] }) },
   ), context.scope, picked);
+  const worth = useWorthFilteringHook(state, picked !== '');
   return (
     <>
       <div className="jini-obs-filters">
-        <Choice label="State" all="All states" picked={picked} pick={setPicked} found={JOB_STATES}
-          translate={translate} text={translate} />
+        {worth ? <Choice label="State" all="All states" picked={picked} pick={setPicked} found={JOB_STATES}
+          translate={translate} text={translate} /> : null}
       </div>
       <RowList state={state} context={context} specs={jobColumns(columnContext(context))} rowKey={row => `${row.jobId}/${row.attempt}`}
         text={{ caption: 'Jobs', empty: picked === '' ? 'No jobs in this time range.' : NOTHING_MATCHES }} />

@@ -16,6 +16,8 @@ const DAY = 86_400_000;
 // Readings are grouped by role alone, so a row can cover more than one process.
 const SHARED_ROLE = 'A row covers every process with that name, including ones from before a restart. It is not their total.';
 
+const NO_GROWTH_OR_FREEZES = 'No memory growth or freezes recorded';
+
 const GROWTH_MEANING = 'Growth is the lowest reading near the end less the lowest near the start. A process also grows while it starts, so a short time says little.';
 
 /** About sixty points over the range. Everything has no known length, so it starts at a day a point;
@@ -71,7 +73,7 @@ export function MemoryGrowth(context: Context & ReadHooked) {
       {state.value?.rows.length ? <p className="jini-obs-note">{context.slots.translate(GROWTH_MEANING)}</p> : null}
       <RowList state={state} context={context} specs={memoryGrowthColumns(columnContext(context))}
         rowKey={row => `${row.launchId}/${row.role}/${row.pid}`}
-        text={{ caption: 'Memory growth by process', empty: role === '' ? 'No memory readings in this time range.' : NOTHING_MATCHES }} />
+        text={{ caption: 'Memory growth by process', empty: role === '' ? NO_GROWTH_OR_FREEZES : NOTHING_MATCHES }} />
     </>
   );
 }
@@ -86,7 +88,7 @@ export function Freezes(context: Context & ReadHooked) {
       <ProcessChoice role={role} pick={setRole} state={state} translate={context.slots.translate} />
       <RowList state={state} context={context} specs={freezeColumns(columnContext(context))}
         rowKey={row => `${row.role}/${row.at}`}
-        text={{ caption: 'Freezes', empty: role === '' ? 'No freezes in this time range.' : NOTHING_MATCHES }} />
+        text={{ caption: 'Freezes', empty: role === '' ? NO_GROWTH_OR_FREEZES : NOTHING_MATCHES }} />
     </>
   );
 }

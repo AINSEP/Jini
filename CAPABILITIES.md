@@ -194,6 +194,7 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Load and validate app plugin manifests | `@jini-ai/plugins/host` | `validateManifest`, `createHookRegistry`. Search for extension hooks, plugin lifecycle, manifest validation. |
 | Add an inbox for notifications in a React Native app | `@jini-ai/rn-app-modules/notifications` | `NotificationsInboxView`. Search for mobile notifications, notification center. |
 | Supervise a daemon process across restarts and shutdown | `@jini-ai/sidecar/supervisor` | `createDaemonSupervisor`. Search for child lifecycle, sidecar, daemon restart. |
+| Restart a helper child process with backoff and a rolling retry limit | `@jini-ai/platform/process` | `createHelperProcessSupervisor` with a fresh start callback, lifecycle hooks, clock and scheduler. |
 | Teach the assistant how your app works and where each request goes | `@jini-ai/agent-plugins` README, "App playbook plugin (template)" | An always-loaded plugin your app owns; your host reads alwaysLoaded and adds the skill to its prompt overlay. |
 | Replace better-sqlite3 with Node's built-in SQLite | `@jini-ai/db/kernel/sqlite` | `openNodeSqliteClient`: raw/pluck rows, Buffer blobs, `SQLITE_*` codes, serialize, read-only snapshots. No safeIntegers, aggregate or loadExtension. |
 | Add a command palette, tabbed dialog, or resource board | `@jini-ai/ui` | `CommandPalette`, `TabbedDialog`, `ResourceBoard`. Search for keyboard commands, modal tabs, item boards. |

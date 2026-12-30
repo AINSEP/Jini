@@ -153,6 +153,9 @@ export interface SecretRedactionOptions {
   /** Diagnostic text can retain addresses/numbers while using the same credential rules. Default true.
    * Use cards-only for tool results that must retain contact information. */
   redactPii?: boolean | 'cards-only';
+  /** Enable network- and Luhn-checked payment-card masking independently of other PII.
+   * False disables card matching. Omit to use the default PII policy. Exact-only ignores this. */
+  redactCards?: boolean;
   /** Apply text PII patterns to unlabeled JSON numbers. Default false because timestamps,
    * counters and IDs can resemble phones or Luhn-valid cards. */
   redactUnlabeledNumbers?: boolean;

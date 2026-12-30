@@ -1,10 +1,11 @@
-import { useRef, useState } from "react";
+import { useRef, useState, useCallback } from "react";
 import type { AdminPolicyPermission, AdminRole, AdminPolicy } from "@jini-ai/core/contracts/site/user-management-react";
 import { useFetchQuery } from "../../react/kit.js";
 import { KEYS } from "../rules.js";
 import { describeApiError } from "../rules.js";
 import { t } from "../roles-i18n.js";
 import type { useRoles, PendingPermissionRemove } from "./use-roles.hooks.js";
+import { useContentRefreshSubscription } from "../../shell/hooks/use-content-refresh-subscription.hooks.js";
 
 type RowKind = "role" | "policy" | "permission";
 
@@ -51,6 +52,11 @@ export function useRolesState(
       return { roles: r.roles, policies: p.policies };
     },
   });
+  // `refetch` changes identity on every render; the subscription only needs the latest one.
+  const refetch = useRef(list.refetch);
+  refetch.current = list.refetch;
+  const refresh = useCallback(() => { void refetch.current(); }, []);
+  useContentRefreshSubscription({ resource: "roles", onRefresh: refresh });
   const roles = list.data?.roles ?? null;
   const policies = list.data?.policies ?? null;
   const error = list.error ? describeApiError({ e: list.error, fallback: t({ locale: locale, key: "failed to load roles/policies" }), locale, errors }) : null;

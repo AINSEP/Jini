@@ -14,6 +14,7 @@ import { useWiredCommentQueue } from './use-comment-queue.hooks.js';
 import { useCommentsTranslation } from './CommentsPorts.hooks.js';
 
 import { formatTimestamp } from '@jini-ai/core/text';
+import { distinctRowNames } from "../../../core/distinct-row-names.js";
 export function useQueueSection(props: QueueSectionProps, _optional: Record<string, never> = {}) {
   const contextT = useCommentsTranslation();
   const useQueue = props.useCommentQueueHook ?? useWiredCommentQueue;
@@ -36,6 +37,8 @@ export function queueColumns(props: {
   onModerate: (comment: AdminComment, action: CommentModerationAction) => void;
   onRequestPurge: (comment: AdminComment) => void;
   handleForRow: (commentId: string) => string;
+  /** The author name each row's menu uses, numbered when one author has several comments. */
+  nameForRow?: (commentId: string) => string;
   /** IANA zone the Created column renders in; resolved by the browser-side hook, never inside core. */
   viewerTimeZone: string;
 }, _optional: Record<string, never> = {}): DataTableColumn<AdminComment>[] {
@@ -53,7 +56,7 @@ export function queueColumns(props: {
       key: "actions",
       header: props.t("More"),
       cell: (comment) => createElement(QueueActionsCell, {
-        comment, agentHandleBase: props.handleForRow(comment.id), permissions: props.permissions,
+        comment, rowName: props.nameForRow?.(comment.id), agentHandleBase: props.handleForRow(comment.id), permissions: props.permissions,
         status: props.status, rowState: props.stateFor(comment.id), t: props.t,
         onModerate: props.onModerate, onRequestPurge: props.onRequestPurge,
       }),
@@ -74,5 +77,6 @@ export function useQueueTable(props: {
 
   // The browser is the host boundary for viewer-local time: core's formatTimestamp takes the zone explicitly.
   const viewerTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  return { columns: queueColumns({ ...props, handleForRow: commentId => handleById.get(commentId)!, viewerTimeZone }) };
+  const nameById = distinctRowNames({ rows: props.items, id: comment => comment.id, name: comment => comment.authorName });
+  return { columns: queueColumns({ ...props, handleForRow: commentId => handleById.get(commentId)!, nameForRow: commentId => nameById.get(commentId)!, viewerTimeZone }) };
 }

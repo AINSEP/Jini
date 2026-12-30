@@ -30,7 +30,7 @@ import type { RequiredArgs, OptionalArgs } from '../../args.js';
  * writing this file.
  */
 import type { SqliteSyncOpener } from '@jini-ai/core/contracts/storage';
-import { loadMediaSqliteOpener } from '../sqlite-driver.adapter.js';
+import { closeFailedMediaSqliteOpen, loadMediaSqliteOpener } from '../sqlite-driver.adapter.js';
 
 import {
   ASYNC_OPERATION_SCHEMA_VERSION,
@@ -135,15 +135,19 @@ export async function createSqliteAsyncOperationStore(
 ): Promise<SqliteAsyncOperationStore> {
   const open = injectedOpen ?? options.open ?? await loadMediaSqliteOpener({});
   const db = open(dbPath, {});
-  db.pragma('journal_mode = WAL');
-  // These rows track paid provider jobs, so a commit must survive power loss; WAL alone runs at NORMAL.
-  db.pragma('synchronous = FULL');
-  initializeAsyncOperationSchema(db);
-  const statements = prepareAsyncOperationStatements(db);
-  const leases = prepareAsyncOperationLeaseStatements(db);
-  const writes = createAsyncOperationWriteTransactions(db, statements);
-  const polling = createAsyncOperationPollingTransactions(db, leases);
-  return createAsyncOperationMethods(db, { ...statements, ...leases }, { ...writes, ...polling });
+  try {
+    db.pragma('journal_mode = WAL');
+    // These rows track paid provider jobs, so a commit must survive power loss; WAL alone runs at NORMAL.
+    db.pragma('synchronous = FULL');
+    initializeAsyncOperationSchema(db);
+    const statements = prepareAsyncOperationStatements(db);
+    const leases = prepareAsyncOperationLeaseStatements(db);
+    const writes = createAsyncOperationWriteTransactions(db, statements);
+    const polling = createAsyncOperationPollingTransactions(db, leases);
+    return createAsyncOperationMethods(db, { ...statements, ...leases }, { ...writes, ...polling });
+  } catch (error) {
+    return closeFailedMediaSqliteOpen({ db, error });
+  }
 }
 
 function initializeAsyncOperationSchema(db: ReturnType<SqliteSyncOpener>) {

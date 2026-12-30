@@ -36,7 +36,8 @@ import type { JsonValue } from './primitives/json.js';
 import { CATEGORY, RECORD_ID_FIELD, looksLikeKeySecret, type SecretRedactionOptions } from './redaction-patterns.js';
 import { isOrdinaryValue, isPlainTokenName, secretFieldLabel } from './redaction-label-names.js';
 import { collectCardSpans, collectSpans, firstPiiCategory } from './redaction-collectors.js';
-import { mergeSpans } from './redaction-spans.js';
+import { collectStrictCardSpans, isCardField, isCardNumber, isIdField } from './redaction-cards.js';
+import { maskedSpanText, mergeSpans } from './redaction-spans.js';
 import { EXACT_SECRET_MARKER } from './redaction-exact-secrets.js';
 
 /**
@@ -78,6 +79,18 @@ export function redactCreditCardsWithCounts({ input }: { input: string }, _optio
   };
 }
 
+/** The strict form for recorded results: masks only standalone numbers that pass both the card network
+ * and Luhn checks, so ids and other long digit runs stay readable. */
+export function redactStandaloneCardNumbers({ input }: { input: string }): string {
+  let redacted = '';
+  let cursor = 0;
+  for (const span of collectStrictCardSpans(input)) {
+    redacted += input.slice(cursor, span.start) + maskedSpanText(span);
+    cursor = span.end;
+  }
+  return redacted + input.slice(cursor);
+}
+
 /** Scrub keys and strings in the value's JSON form, including the output of toJSON. */
 export function redactValue({ value }: { value: unknown }, options: SecretRedactionOptions = {}): JsonValue {
   try {
@@ -115,20 +128,22 @@ const LABELED_MASK = `[REDACTED:${CATEGORY.labeledSecret}]`;
 const AUTHORIZATION_SETTINGS: ReadonlySet<string> = new Set(['permission']);
 const COOKIE_SETTINGS: ReadonlySet<string> = new Set(['name', 'maxAge', 'sameSite', 'path', 'domain', 'secure', 'httpOnly', 'expires']);
 
-const CARD_NUMBER_FIELD = /^(?:(?:credit|debit)[_-]?)?card(?:[_-]?number)?s?$/i;
-
 // A timestamp or counter can have the same digits as a phone or a Luhn-valid card.
 // By default, only a field naming that kind of PII gives a JSON number the necessary context.
 function redactNumber(value: number, key: string, options: SecretRedactionOptions): JsonValue {
-  if (options.redactPii === false || options.policy === 'exact-only') return value;
-  if (options.redactPii === 'cards-only') {
-    return CARD_NUMBER_FIELD.test(key) ? redactNumericCard(value) : value;
-  }
+  if (options.policy === 'exact-only') return value;
+  if (options.redactCards === true && isCardField(key) && isCardNumber(String(value))) return `[REDACTED:${CATEGORY.creditCard}]`;
+  if (options.redactPii === false) return value;
+  if (options.redactPii === 'cards-only') return isCardField(key) ? redactNumericCard(value) : value;
+  return redactPiiNumber(value, key, options);
+}
+
+function redactPiiNumber(value: number, key: string, options: SecretRedactionOptions): JsonValue {
   if (/^(?:(?:mobile|home|work|cell)[_-]?)?(?:phone|tel|telephone|mobile)(?:[_-]?number)?s?$/i.test(key)) return '[REDACTED:phone]';
-  if (CARD_NUMBER_FIELD.test(key)) return `[REDACTED:${CATEGORY.creditCard}]`;
+  if (options.redactCards === undefined && isCardField(key)) return `[REDACTED:${CATEGORY.creditCard}]`;
   if (/^(?:ssn|social[_-]?security(?:[_-]?number)?)s?$/i.test(key)) return `[REDACTED:${CATEGORY.ssn}]`;
   // A numeric leaf has no surrounding prose to preserve, so mask the entire value on a match.
-  const category = options.redactUnlabeledNumbers ? firstPiiCategory(String(value)) : undefined;
+  const category = options.redactUnlabeledNumbers ? firstPiiCategory(String(value), options.redactCards === undefined) : undefined;
   if (category !== undefined) return `[REDACTED:${category}]`;
   return value;
 }
@@ -140,10 +155,19 @@ function redactNumericCard(value: number): JsonValue {
 }
 
 /** Options for walking a value; `masked` holds texts already masked under these same options. */
-type WalkOptions = SecretRedactionOptions & { masked?: ReadonlyMap<string, string> };
+type WalkOptions = SecretRedactionOptions & {
+  masked?: ReadonlyMap<string, string>;
+  maskedIds?: ReadonlyMap<string, string>;
+};
 
 function maskText(input: string, options: WalkOptions): string {
   return options.masked?.get(input) ?? redactSecrets({ input }, options);
+}
+
+function maskString(input: string, key: string, options: WalkOptions): string {
+  if (options.redactCards !== true || !isIdField(key)) return maskText(input, options);
+  // Identifier fields still get credential and exact-secret rules.
+  return options.maskedIds?.get(input) ?? redactSecrets({ input }, { ...options, redactCards: false });
 }
 
 /** Masks parsed data; `labeled` is true under a field whose name marks its whole value secret. */
@@ -162,7 +186,7 @@ function redactJsonString(input: string, options: WalkOptions, labeled: boolean,
   if (options.redactPii === 'cards-only' && RECORD_ID_FIELD.test(key) && /^\d{13,19}$/.test(input)) {
     return redactSecrets({ input }, { ...options, redactPii: false });
   }
-  return maskText(input, options);
+  return maskString(input, key, options);
 }
 
 function redactJsonObject(input: Record<string, JsonValue>, options: WalkOptions, labeled: boolean): JsonValue {
@@ -238,10 +262,11 @@ export function redactSecretsWithCounts({ input }: { input: string }, options: S
   const spans = mergeSpans(collectSpans({ text: input }, options), { keepAdjacent: options.policy === 'exact-only' });
   let redacted = '';
   let cursor = 0;
-  for (const { start, end, category, suffix } of spans) {
-    counts[category] = (counts[category] ?? 0) + 1;
-    redacted += input.slice(cursor, start) + (options.policy === 'exact-only' ? options.marker ?? EXACT_SECRET_MARKER : `[REDACTED:${category}]`) + (suffix ?? '');
-    cursor = end;
+  for (const span of spans) {
+    counts[span.category] = (counts[span.category] ?? 0) + 1;
+    const marker = options.policy === 'exact-only' ? options.marker ?? EXACT_SECRET_MARKER : maskedSpanText(span);
+    redacted += input.slice(cursor, span.start) + marker;
+    cursor = span.end;
   }
   return { redacted: redacted + input.slice(cursor), counts };
 }

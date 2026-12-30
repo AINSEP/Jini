@@ -15,7 +15,7 @@ export interface WidgetRegionsController {
   /** Reads it again. */
   reload?: (() => unknown) | undefined;
 }
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useCallback } from 'react';
 import { useWidgetsController } from './WidgetsPorts.hooks.js';
 import { createWidgetRegionsController, type WidgetRegionsState } from '../../controllers/regions.controller.js';
 import type { AdminWidgetsPort, WidgetsEventsPort } from '../../ports.js';
@@ -23,6 +23,7 @@ import { widgetsEnglish } from '../../messages.en.js';
 import { WIDGETS_REGIONS_RESOURCE } from '../../rules.js';
 import { useWidgetsPorts, useWidgetsOptions } from './WidgetsPorts.hooks.js';
 import { useWidgetsNavigate } from './navigation.hooks.js';
+import { useContentRefreshSubscription } from "../../../shell/hooks/use-content-refresh-subscription.hooks.js";
 export function useWidgetRegions({ api }: { api: AdminWidgetsPort }, { t = widgetsEnglish, events, navigate, useQuery = useWidgetRegionsQuery }: { useQuery?: typeof useWidgetRegionsQuery; t?: Translate | undefined; events?: WidgetsEventsPort | undefined; navigate?: ((path: string) => void) | undefined } = {}): WidgetRegionsController {
   const cached = useQuery({ api });
   const invalidate = useInvalidate();
@@ -30,6 +31,8 @@ export function useWidgetRegions({ api }: { api: AdminWidgetsPort }, { t = widge
   const { controller, snapshot } = useWidgetsController({ create: () => createWidgetRegionsController({ api: cached.api }, { t: key => latest.current.t(key), navigate: path => latest.current.navigate?.(path) }), dependencies: [cached.api] }, { start: ({ controller }) => { void controller.load(); } });
   useEffect(() => { if (!controller) return undefined;
     return events?.subscribe({ resource: WIDGETS_REGIONS_RESOURCE, onRefresh: () => invalidate({ key: WIDGET_QUERY_KEYS.regions }) }); }, [controller, events, invalidate]);
+  const refresh = useCallback(() => invalidate({ key: WIDGET_QUERY_KEYS.regions }), [invalidate]);
+  useContentRefreshSubscription({ resource: WIDGETS_REGIONS_RESOURCE, onRefresh: refresh });
   const reload = () => { void controller?.load(); void cached.query.refetch(); };
   return { reload, ...mergeRegionsState({ snapshot, data: cached.query.data, queryError: cached.query.error }), setNewRegionKey: value => controller?.setNewRegionKey({ value }), bind: async () => { await controller?.bind(); }, t };
 }

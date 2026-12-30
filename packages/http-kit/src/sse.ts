@@ -21,6 +21,7 @@
  * invented-from-scratch design.
  */
 import type { ServerResponse } from 'node:http';
+import { settleTracker } from '@jini-ai/core/errors/idioms';
 import { DEFAULT_MAX_QUEUED_SSE_EVENTS, type SseEvent } from '@jini-ai/core/contracts/server';
 import { createApiErrorResponse, type ApiError } from '@jini-ai/protocol';
 
@@ -274,7 +275,8 @@ function writeNextSseEvent<E extends SseEvent>(
   } catch (error) {
     // A dead/broken transport must never throw back through whatever is producing events —
     // stop this channel only.
-    options.onWriteError?.({ error });
+    // A failing diagnostic must not prevent response and subscription cleanup.
+    settleTracker({ end: () => options.onWriteError?.({ error }) });
     finish();
     return false;
   }

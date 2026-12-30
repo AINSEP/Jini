@@ -100,12 +100,25 @@ describe("shared sign-in through the hosted MCP service", () => {
     await expect(rig.service.pollDeviceAuthorization({ serverId: "srv" })).rejects.toBe(denied);
     await expect(rig.service.pollDeviceAuthorization({ serverId: "srv" })).rejects.toThrow("This shared sign-in was stopped or replaced.");
   });
-  it("resolves a bound server's token through one cached shared refresher keyed by the credential", async () => {
-    const { owner, rig } = sharedRig({ flow: { refreshAccessToken: async () => TOKENS } });
+  it("shares an active refresh by credential and releases it after completion", async () => {
+    const token = vi.fn(async (key: string) => {
+      // Keep the refresh pending while both token resolver paths finish their owner checks.
+      await new Promise<void>(resolve => setImmediate(resolve));
+      return `tok:${key}`;
+    });
+    const { owner, rig } = sharedRig({ flow: { refreshAccessToken: async () => TOKENS }, token });
     const credentialId = await connectShared(rig, owner);
-    expect(await rig.service.tokenResolver.resolveAccessToken({ serverId: "srv" })).toBe(`tok:${credentialId}`);
-    expect(await rig.service.tokenResolver.resolveSharedAccessToken?.({ serverId: "srv" })).toBe(`tok:${credentialId}`);
+    const expected = `tok:${credentialId}`;
+    expect(await Promise.all([
+      rig.service.tokenResolver.resolveAccessToken({ serverId: "srv" }),
+      rig.service.tokenResolver.resolveSharedAccessToken?.({ serverId: "srv" }),
+    ])).toEqual([expected, expected]);
+    expect(token).toHaveBeenCalledExactlyOnceWith(credentialId);
     expect(rig.refresherDeps).toHaveLength(2);
+
+    expect(await rig.service.tokenResolver.resolveSharedAccessToken?.({ serverId: "srv" })).toBe(expected);
+    expect(token).toHaveBeenCalledTimes(2);
+    expect(rig.refresherDeps).toHaveLength(3);
     expect(await rig.refresherDeps[1]?.port.refresh({ key: credentialId, refreshToken: "rt-0" })).toBe(TOKENS);
     const call = rig.h.flowCalls.find(c => c.name === "refreshAccessToken");
     expect(call?.args[0]).toMatchObject({ tokenEndpoint: "https://as.test/token", client: { clientId: "c1" }, refreshToken: "rt-0" });
