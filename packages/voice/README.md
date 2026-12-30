@@ -5,7 +5,7 @@ whether voice input is available and where transcription runs. Web Audio and Med
 
 | Import | Purpose |
 | --- | --- |
-| `@jini-ai/voice` | Framework-free capture and transcription contracts, `voiceCaptureFailureCopy`, push-to-talk state and indicators, and Space-hold rules (450 ms by default). |
+| `@jini-ai/voice` | Framework-free capture and transcription contracts, `voiceCaptureFailureCopy`, push-to-talk state and indicators, and Space-hold rules (300 ms by default). |
 | `@jini-ai/voice/react` | Mic control, `microphoneFailure`, and hooks for capture, composer insertion, and Space-hold. Supply a `VoiceInputSource` or `null`. |
 | `@jini-ai/voice/react/styles.css` | Opt-in mic styles, including live recording and reduced-motion presentation. |
 | `@jini-ai/voice/browser` | Web Audio mono PCM capture for a `SpeechBridge`, or bounded MediaRecorder capture for a host-provided encoded-audio transcriber. Use `createWebSpeechVoiceSource()` to opt in to browser-managed recognition. |
@@ -45,6 +45,8 @@ Space gesture to its own textarea. A quick tap still types a space, anywhere in 
 works with text already in the box: when it engages, the draft and selection are put back as they
 were before the keystroke, and the transcript is appended through the insertion handle. If anything
 else changed the text meanwhile, the hold does not engage. It never arms during IME composition.
+Set `holdMs` on `PushToTalkMicButton`, or in `useSpaceHoldToTalk`'s second argument, to change how
+long Space must be held. The microphone does not open before then.
 
 ## Host migration
 

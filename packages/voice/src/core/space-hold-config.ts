@@ -6,14 +6,13 @@
  */
 
 /**
- * How long space must be held before the microphone opens.
+ * How long space must be held before the microphone opens, unless the host sets `holdMs`.
  *
  * Tuned to the low end of ordinary push-to-talk engagement (a few hundred ms): long enough that a
- * normal space keystroke can never trip it, short enough that the operator is not waiting on the
- * gesture before every utterance. Named, and referenced from exactly one place, so it can be
- * retuned here alone.
+ * normal space keystroke does not trip it, short enough that the operator is not waiting on the
+ * gesture before every utterance. The microphone is never opened before this elapses.
  */
-export const SPACE_HOLD_TO_TALK_MS = 450;
+export const SPACE_HOLD_TO_TALK_MS = 300;
 
 /** The composer key the gesture is bound to. */
 export const SPACE_KEY = " ";

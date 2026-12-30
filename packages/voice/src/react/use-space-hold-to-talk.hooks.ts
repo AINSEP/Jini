@@ -42,6 +42,18 @@ export interface UseSpaceHoldToTalkOptions {
 
 export interface SpaceHoldBindings {
   resolveTextarea?: ComposerTextareaResolver | undefined;
+  /** How long Space must be held before the hold engages. Defaults to `SPACE_HOLD_TO_TALK_MS`. */
+  holdMs?: number | undefined;
+}
+
+// A longer delay overflows the browser timer and fires at once, turning a tap into a recording.
+const MAX_BROWSER_TIMER_MS = 2 ** 31 - 1;
+
+function checkedHoldMs(holdMs: number): number {
+  if (!Number.isFinite(holdMs) || holdMs <= 0) {
+    throw new RangeError(`holdMs must be a positive, finite number of milliseconds, not ${holdMs}.`);
+  }
+  return Math.min(holdMs, MAX_BROWSER_TIMER_MS);
 }
 
 type HoldCallbacks = Pick<UseSpaceHoldToTalkOptions, "onEngage" | "onRelease" | "onCancel">;
@@ -52,7 +64,7 @@ interface HoldTimer {
   disarm(): boolean;
 }
 
-function createHoldTimer(onEngage: () => boolean): HoldTimer {
+function createHoldTimer(onEngage: () => boolean, holdMs: () => number): HoldTimer {
   let phase: SpaceHoldPhase = "released";
   let timeout: ReturnType<typeof setTimeout> | undefined;
   return {
@@ -64,7 +76,7 @@ function createHoldTimer(onEngage: () => boolean): HoldTimer {
         phase = "engaged";
         // The draft may have changed since the original keydown.
         if (!onEngage()) phase = "released";
-      }, SPACE_HOLD_TO_TALK_MS);
+      }, holdMs());
     },
     disarm: () => {
       const wasEngaged = phase === "engaged";
@@ -108,14 +120,14 @@ function restoreDraft(textarea: HTMLTextAreaElement, before: Draft): boolean {
 }
 
 /** Keep timer behavior independent from binding and cleanup of the DOM listeners. */
-function bindHoldListeners(textarea: HTMLTextAreaElement, getCallbacks: () => HoldCallbacks): (reason?: "replace") => void {
+function bindHoldListeners(textarea: HTMLTextAreaElement, getCallbacks: () => HoldCallbacks & { holdMs: number }): (reason?: "replace") => void {
   let composing = false;
   let before = readDraft(textarea);
   const timer = createHoldTimer(() => {
     if (!restoreDraft(textarea, before)) return false;
     getCallbacks().onEngage(SPACE_TRIGGER);
     return true;
-  });
+  }, () => getCallbacks().holdMs);
   const view = textarea.ownerDocument.defaultView;
 
   function arm(): void {
@@ -173,14 +185,16 @@ function bindHoldListeners(textarea: HTMLTextAreaElement, getCallbacks: () => Ho
 /** A focus loss releases a hold. Unbinding can cancel it through the host callback. */
 export function useSpaceHoldToTalk(
   { anchorRef, enabled, onEngage, onRelease, onCancel }: UseSpaceHoldToTalkOptions,
-  { resolveTextarea = findComposerTextarea }: SpaceHoldBindings = {},
+  { resolveTextarea = findComposerTextarea, holdMs = SPACE_HOLD_TO_TALK_MS }: SpaceHoldBindings = {},
 ): void {
+  // Checked during render, so a bad setting is reported where it was passed.
+  const duration = checkedHoldMs(holdMs);
   // Read callbacks at fire time; a rerender doesn't replace the listeners or reset a pending timer.
-  const callbacks = useRef({ onEngage, onRelease, onCancel, resolveTextarea });
+  const callbacks = useRef({ onEngage, onRelease, onCancel, resolveTextarea, holdMs: duration });
   const binding = useRef<{ textarea: HTMLTextAreaElement; unbind: ReturnType<typeof bindHoldListeners> } | null>(null);
 
   useEffect(() => {
-    callbacks.current = { onEngage, onRelease, onCancel, resolveTextarea };
+    callbacks.current = { onEngage, onRelease, onCancel, resolveTextarea, holdMs: duration };
     const anchor = anchorRef.current;
     const root = anchor?.closest(COMPOSER_ROOT_SELECTOR) ?? anchor?.parentElement;
     const rebind = () => {

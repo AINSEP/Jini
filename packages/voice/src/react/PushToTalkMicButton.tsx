@@ -125,7 +125,7 @@ function useKeyboardHold({ buttonRef, enabled, startHold, endHold, cancelHold }:
 }
 
 export function PushToTalkMicButton({
-  source, onTranscript, notice, keepHoldOutside, appName, describeUnavailable, resolveTextarea,
+  source, onTranscript, notice, keepHoldOutside, appName, describeUnavailable, resolveTextarea, holdMs,
   useTHook = useIdentityTranslation,
   usePushToTalkHook = usePushToTalk,
   useMicButtonViewHook = useMicButtonView,
@@ -140,7 +140,7 @@ export function PushToTalkMicButton({
   const view = useMicButtonViewHook({ available, indicator, unavailableReason });
   useSpaceHoldToTalkHook(
     { anchorRef: buttonRef, enabled: available === true, onEngage: startHold, onRelease: endHold, onCancel: cancelHold },
-    { resolveTextarea },
+    { resolveTextarea, holdMs },
   );
 
   const keyboard = useKeyboardHoldHook({ buttonRef, enabled: available === true, startHold, endHold, cancelHold });

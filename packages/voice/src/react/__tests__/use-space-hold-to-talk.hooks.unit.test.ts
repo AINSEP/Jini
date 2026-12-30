@@ -456,3 +456,35 @@ it("releases an engaged hold on unmount when no cancellation callback was suppli
   unmount();
   expect(onRelease).toHaveBeenCalledTimes(1);
 });
+
+it("engages after the host's holdMs, not before", () => {
+  const { anchor, textarea } = mountComposerLikeDom();
+  const anchorRef = { current: anchor };
+  const onEngage = vi.fn();
+  renderHook(() => useSpaceHoldToTalk({ anchorRef, enabled: true, onEngage, onRelease: vi.fn() }, { holdMs: 800 }));
+  pressSpace(textarea);
+  act(() => vi.advanceTimersByTime(799));
+  expect(onEngage).not.toHaveBeenCalled();
+  act(() => vi.advanceTimersByTime(1));
+  expect(onEngage).toHaveBeenCalledTimes(1);
+});
+
+it.each([0, -1, Number.NaN, Number.POSITIVE_INFINITY])("rejects holdMs %s with a specific error", (holdMs) => {
+  const anchorRef = { current: null };
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  expect(() => renderHook(() => useSpaceHoldToTalk(
+    { anchorRef, enabled: true, onEngage: vi.fn(), onRelease: vi.fn() }, { holdMs },
+  ))).toThrow("holdMs must be a positive, finite number of milliseconds");
+  vi.restoreAllMocks();
+});
+
+it("waits out a holdMs longer than a browser timer can hold instead of engaging at once", () => {
+  const { anchor, textarea } = mountComposerLikeDom();
+  const anchorRef = { current: anchor };
+  const onEngage = vi.fn();
+  const timers = vi.spyOn(globalThis, "setTimeout");
+  renderHook(() => useSpaceHoldToTalk({ anchorRef, enabled: true, onEngage, onRelease: vi.fn() }, { holdMs: 1e12 }));
+  pressSpace(textarea);
+  expect(timers.mock.calls.at(-1)?.[1]).toBe(2 ** 31 - 1);
+  timers.mockRestore();
+});
