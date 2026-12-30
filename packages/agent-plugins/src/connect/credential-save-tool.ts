@@ -18,13 +18,15 @@ export interface CredentialSaveAdapters {
   readonly pluginProvider: ToolHandler;
   /** A provider plugin's settings card (`saveKind: "provider-settings"`); absent where no settings store is wired. */
   readonly providerSettings?: ToolHandler;
+  /** A provider API key for a chat CLI, target "<cli id>/<provider id>"; see `createCliProviderKeySaveAdapter`. */
+  readonly cliProviderKey?: ToolHandler;
 }
 
 /** @agent-note The host supplies its exact product description, including examples and tool navigation. No default description is selected here.
  * The catalog only appends shared guidance on choosing the credential kind. */
 export interface CredentialSaveMessages { readonly description: string; readonly oauthRefusal: string }
 
-const KINDS = ['api', 'media-provider', 'source-control', 'publish-host', 'agent-plugin-token', 'plugin-provider', 'provider-settings'] as const;
+const KINDS = ['api', 'media-provider', 'source-control', 'publish-host', 'agent-plugin-token', 'plugin-provider', 'provider-settings', 'cli-provider-key'] as const;
 type CredentialKind = typeof KINDS[number];
 
 // A plugin card fixes its row on the server, so no label, base URL or category may ride along.
@@ -37,6 +39,7 @@ const SAVE_FIELDS = {
   'agent-plugin-token': ['target'],
   'plugin-provider': ['target'],
   'provider-settings': ['target'],
+  'cli-provider-key': ['target'],
 } as const satisfies Record<CredentialKind | 'api rotation', readonly string[]>;
 
 const SAVE_FIELD_GUIDANCE = Object.entries(SAVE_FIELDS)
@@ -53,12 +56,12 @@ function buildCredentialSaveCatalog({ toolId, categories, description }: { toolI
   name: toolId,
   purpose: 'Open a secure human form to save or rotate a workspace credential by domain kind.',
   description: `${description}
-Use when: Saving a new credential, rotating an existing API credential, or updating provider settings in the owning domain’s human form. The human enters any secrets directly in that form.
+Use when: Saving a new credential, rotating an existing API credential, saving (or replacing) a provider API key for a chat CLI, or updating provider settings in the owning domain’s human form. The human enters any secrets directly in that form.
 Don't use when: You need browser sign-in for an installed plugin (agent_plugin_connect), OAuth for an external MCP server (external_mcp_oauth_connect), or external MCP server configuration (external_mcp_save). To reuse an existing project key, use credential_copy_from_project if available.
-Arguments: Choose kind first ('api' | 'media-provider' | 'source-control' | 'publish-host' | 'agent-plugin-token' | 'plugin-provider' | 'provider-settings'). Allowed non-secret metadata by kind (api with target rotates): ${SAVE_FIELD_GUIDANCE}. Omit target for kind 'api' creation; for 'publish-host', prefill must be a string-valued object without a target key.
+Arguments: Choose kind first ('api' | 'media-provider' | 'source-control' | 'publish-host' | 'agent-plugin-token' | 'plugin-provider' | 'provider-settings' | 'cli-provider-key'). For 'cli-provider-key', target is "<cli id>/<provider id>", for example "opencode/google"; the CLI, and the commands it runs, can read the saved key. Allowed non-secret metadata by kind (api with target rotates): ${SAVE_FIELD_GUIDANCE}. Omit target for kind 'api' creation; for 'publish-host', prefill must be a string-valued object without a target key.
 Returns: The owning adapter’s result, with any transformation from the host’s savedResult hook. Fields depend on the selected kind and host.
 Side effects: Delegates to the credential or settings owner, which runs its human form and handles any save or rotation.
-Fails when: ToolInputError for malformed input, a missing or unknown kind, disallowed fields, publish-host prefill that is not an object or includes target, unavailable provider settings or card authorization, or a plugin card that requires OAuth. Domain adapter and host result-hook failures propagate.
+Fails when: ToolInputError for malformed input, a missing or unknown kind, disallowed fields, publish-host prefill that is not an object or includes target, unavailable provider settings, CLI provider keys or card authorization, an unknown CLI or provider (the message lists the valid targets), or a plugin card that requires OAuth. Domain adapter and host result-hook failures propagate.
 Keywords: save key, replace token, provider setup
 Example requests: "Save my API key for this provider.", "Replace the access token for my installed plugin."`,
   sideEffects: 'mutates-durable-state',
@@ -67,7 +70,7 @@ Example requests: "Save my API key for this provider.", "Replace the access toke
     type: 'object', additionalProperties: false, required: ['kind'],
     properties: {
       kind: { type: 'string', enum: [...KINDS], description: 'Credential domain. Determines the accepted fields and whether a target is needed.' },
-      target: { type: 'string', minLength: 1, description: 'Existing API credential label to rotate, media/source-control/publish/plugin provider ID, or installed plugin ID, according to kind. For kind api, omit target to create a credential.' },
+      target: { type: 'string', minLength: 1, description: 'Existing API credential label to rotate, media/source-control/publish/plugin provider ID, or installed plugin ID, or "<cli id>/<provider id>" for a CLI provider key, according to kind. For kind api, omit target to create a credential.' },
       label: { type: 'string', description: 'Optional new API or source-control credential label; never a secret.' },
       baseUrl: { type: 'string', description: 'API creation only: non-secret base URL prefill.' },
       worksFor: { type: "array", items: { type: "string" }, description: "API creation only: explicit host or vendor IDs to preselect in the secure form." },
@@ -87,7 +90,7 @@ Example requests: "Save my API key for this provider.", "Replace the access toke
  */
 function selectSave({ input, adapters, toolId }: { input: Record<string, unknown>; adapters: CredentialSaveAdapters; toolId: string }, _optional = {}): { handler: ToolHandler; input: Record<string, unknown> } {
   const kind = requireString({ input, key: 'kind' });
-  if (!KINDS.includes(kind as CredentialKind)) throw new ToolInputError({ message: 'Unknown credential kind. Use api, media-provider, source-control, publish-host, agent-plugin-token, plugin-provider or provider-settings.' });
+  if (!KINDS.includes(kind as CredentialKind)) throw new ToolInputError({ message: 'Unknown credential kind. Use api, media-provider, source-control, publish-host, agent-plugin-token, plugin-provider, provider-settings or cli-provider-key.' });
   const selectedKind = kind as CredentialKind;
   const { kind: _kind, ...metadata } = input;
   validateSaveFields({ selectedKind, metadata, toolId });
@@ -123,6 +126,7 @@ function routeSave({ selectedKind, metadata, adapters }: {
     case 'publish-host': return selectPublishSave({ metadata, adapters });
     case 'provider-settings': return selectProviderSettingsSave({ adapters, target: metadata.target });
     case 'plugin-provider': return { handler: adapters.pluginProvider, input: { provider: metadata.target } };
+    case 'cli-provider-key': return selectCliProviderKeySave({ adapters, target: metadata.target });
     // selectSave validates KINDS; adding a kind must also add its route here.
     default: return selectedKind satisfies never;
   }
@@ -131,6 +135,11 @@ function routeSave({ selectedKind, metadata, adapters }: {
 function selectProviderSettingsSave({ adapters, target }: { adapters: CredentialSaveAdapters; target: unknown }, _options = {}): { handler: ToolHandler; input: Record<string, unknown> } {
   if (!adapters.providerSettings) throw new ToolInputError({ message: 'Provider settings are not available here.' });
   return { handler: adapters.providerSettings, input: { pluginId: target } };
+}
+
+function selectCliProviderKeySave({ adapters, target }: { adapters: CredentialSaveAdapters; target: unknown }, _options = {}): { handler: ToolHandler; input: Record<string, unknown> } {
+  if (!adapters.cliProviderKey) throw new ToolInputError({ message: 'CLI provider keys are not available here.' });
+  return { handler: adapters.cliProviderKey, input: { target } };
 }
 
 /** Forward a provider target to its existing domain, retaining that domain's validation. */
