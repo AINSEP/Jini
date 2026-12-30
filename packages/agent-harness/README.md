@@ -64,7 +64,8 @@ configuration by default. Set `loadUserConfig: false` to skip that discovery. Pa
 with the privileges of their engine process.
 
 Supply the existing `DeleteApprovalPort` as `deleteApproval` for interactive deletes.
-Recognized deletes are refused without a port. The shared detector inspects commands
+Recognized deletes are refused without a port, and so are sends and posts without a
+`personalToolApproval` port unless the host's `outbound` card setting is off. The shared detector inspects commands
 and known native delete operations. It cannot infer the effects of an opaque external
 script or tool.
 
