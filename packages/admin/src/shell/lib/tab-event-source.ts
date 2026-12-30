@@ -4,6 +4,7 @@
  */
 import { startBrowserStream, type BrowserStreamPorts } from "./browser-stream.js";
 import { adminStreamActivity, type StreamActivity } from "./stream-activity.js";
+import { reportShellFailure } from "./shell-failure-log.js";
 import { decodeSseFrames } from "@jini-ai/core/primitives";
 
 type Source = Pick<EventSource, "addEventListener" | "close" | "readyState">;
@@ -37,7 +38,9 @@ async function* chunks(body: ReadableStream<Uint8Array>): AsyncGenerator<Uint8Ar
     }
   } finally {
     // A failed stream can reconnect without waiting for upstream cleanup.
-    void reader.cancel().catch(() => undefined);
+    void reader.cancel().catch((error: unknown) => {
+      reportShellFailure({ message: "[tab-event-source] the finished stream could not be cancelled", error });
+    });
     reader.releaseLock();
   }
 }
@@ -71,8 +74,9 @@ async function attempt(connection: Connection): Promise<boolean> {
     connection.retryMs = RETRY_MS;
     connection.events.dispatchEvent(new Event("open"));
     await deliver({ connection, body: response.body });
-  } catch {
-    // Reported by the single value-free `error` event, like a native source.
+  } catch (error) {
+    // Closing the source aborts the read; that is not a failure.
+    if (!connection.signal.aborted) reportShellFailure({ message: "[tab-event-source] the stream failed; reconnecting", error });
   }
   return true;
 }
