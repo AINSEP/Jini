@@ -17,6 +17,8 @@ export interface HistoryTabProps {
   loading?: boolean;
   error?: string | null;
   publishHref: string;
+  /** Set by a host that can already deploy, so the empty state does not say nothing can be deployed. */
+  canDeploy?: boolean;
   agentHandle: (
     required: { handle: string }, optional?: AgentHandleOptions,
   ) => AgentHandleProps;
@@ -47,6 +49,11 @@ function HistoryRun({ run, text }: { run: HistoryTabRun; text: (key: string) => 
       {href && <p><a href={href}>{run.url}</a></p>}
     </li>
   );
+}
+
+function emptyBody({ canDeploy }: HistoryTabProps): string {
+  if (canDeploy) return "Once a host is wired up, every build and deploy will be listed here with its outcome.";
+  return "Nothing has been deployed from this screen — and nothing can be yet. Once a host is wired up, every build and deploy will be listed here with its outcome.";
 }
 
 function SuppliedHistory({ runs, loading, error, classes, text }: HistoryTabProps & { text: (key: string) => string }) {
@@ -108,7 +115,9 @@ export function HistoryTab(props: HistoryTabProps) {
         className={classes.card}
         {...agentHandle({ handle: "deployment-history-empty" }, {
           role: "region",
-          label: "No deploys yet — history has nothing to show because no host is wired up to deploy from",
+          label: props.canDeploy
+            ? "No deploys yet — no publishing history is supplied to this screen"
+            : "No deploys yet — history has nothing to show because no host is wired up to deploy from",
         })}
       >
         <div className={classes.empty}>
@@ -121,9 +130,7 @@ export function HistoryTab(props: HistoryTabProps) {
               else). `.deployment-empty-title` supplies the size, so the element choice is free to
               be the semantically correct one. */}
           <h2 className={classes.title}>{t({ locale: locale, key: "No deploys yet" })}</h2>
-          <p className={classes.body}>
-            {t({ locale: locale, key: "Nothing has been deployed from this screen — and nothing can be yet. Once a host is wired up, every build and deploy will be listed here with its outcome." })}
-          </p>
+          <p className={classes.body}>{t({ locale, key: emptyBody(props) })}</p>
           <a
             className={classes.secondaryButton}
             href={publishHref}

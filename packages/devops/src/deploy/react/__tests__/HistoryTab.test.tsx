@@ -78,3 +78,10 @@ describe("host-supplied history", () => {
     expect(renderToStaticMarkup(<HistoryTab {...props} error="History unavailable" />)).toMatch(/role="alert"[^>]*>History unavailable/);
   });
 });
+
+it("does not claim deploying is impossible when the host can deploy", () => {
+  const classes = { tab: "tab", card: "card", empty: "empty", mark: "mark", title: "title", body: "body", secondaryButton: "button" };
+  const html = renderToStaticMarkup(<HistoryTab canDeploy classes={classes} useAdminLocaleHook={() => "en"} t={({ key }) => key} historyIcon="+" publishHref="/publish" agentHandle={agentHandle} />);
+  expect(html).toContain("Once a host is wired up, every build and deploy will be listed here with its outcome.");
+  expect(html).not.toMatch(/nothing can be|no host is wired up/);
+});
