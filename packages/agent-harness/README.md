@@ -113,13 +113,23 @@ const info = await getModelInfo('anthropic', 'claude-sonnet-4-5'); // reasoning,
 
 ## Approval cards
 
-A card is asked for deleting and for paying or sending money, and follows the `deletion` and
-`spending` switches of the host's `approvalCards` settings. Shell and patch deletes use
+A card is asked for deleting, for paying or sending money, and for sending or posting to other
+people, and follows the `deletion`, `spending` and `outbound` switches of the host's
+`approvalCards` settings. Shell and patch deletes use
 `deleteApproval`, as do host, MCP and plugin tools that delete. Payments use `spendApproval`
-(`ToolSpendApproval`). Without the port the call is refused. A host tool can declare
+(`ToolSpendApproval`). Sends and posts use `personalToolApproval` (`PersonalToolApprovalPort`,
+for example from `createAgentPermissionApprovals`), with `principalId` naming who is asked.
+Without the port the call is refused. A host tool can declare
 `sideEffects`. Other tools are read by their name and input with the repository's approval
 classifier, so these are not detected: a payment made by a shell command or script, a delete or
 payment inside an opaque tool whose name and input do not say so, and MCP annotations.
+
+## Instructions, stopping and environment
+
+A turn's `systemPrompt` is added to the engine's own system prompt, with the API key removed.
+Stopping a turn, or `dispose()`, also ends an OpenCode server that is still starting. `env` gives
+the OpenCode server process an explicit environment instead of the host process's own. Pi runs
+inside the host process.
 
 ## Chat BYOK
 
@@ -132,8 +142,8 @@ it creates the handler.
 Reuse the host's native delete card port and `readAgentBehavior` to apply the
 existing missing-card setting for interactive turns. Pass `approvals: 'unattended'`
 for unattended work. Set `sessionDirectory` on the handler and `chatId` on each request to keep
-sessions. A request also takes `attachments`, `limits`, `questions` and `spendApproval`, and the
-handler takes `readApprovalCards`. A `traceSink` records status, tools, usage and errors through
+sessions. A request also takes `systemPrompt`, `principalId`, `attachments`, `limits`, `questions`
+and `spendApproval`, and the handler takes `readApprovalCards` and `personalToolApproval`. A `traceSink` records status, tools, usage and errors through
 the daemon's AI trace recorder.
 
 ## First publish

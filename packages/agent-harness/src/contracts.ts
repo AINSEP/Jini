@@ -26,4 +26,6 @@ export interface AgentHarnessOptions extends AgentHarnessBinding {
   mcpServers?: Readonly<Record<string, AgentHarnessMcpServer>>;
   /** Native OpenCode executable, unpacked when an Electron host uses ASAR. */
   openCodeBinaryPath?: string;
+  /** The OpenCode process environment, instead of the host process's own. Pi runs inside the host process. */
+  env?: NodeJS.ProcessEnv;
 }

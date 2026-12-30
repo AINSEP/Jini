@@ -2,7 +2,7 @@ import { defaultAgentHarnessEngine, type AgentHarness, type AgentHarnessFactory,
 import type { DeleteApprovalPort } from '@jini-ai/core/contracts/agents/live-chat-session';
 import { createAiTraceRecorder, type AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
 import { redactSecrets, redactValue } from '@jini-ai/core/redaction';
-import type { ToolSpendApproval } from '@jini-ai/core';
+import type { PersonalToolApprovalPort, ToolSpendApproval } from '@jini-ai/core';
 import type { AgentBehaviorSettings, ApprovalCardsSettings } from '@jini-ai/core/settings';
 import { deleteApprovalBinding } from '../agent-executor/live-chat/binding.js';
 import { duringApprovalWait } from '../agent-executor/live-chat/personal-tools.js';
@@ -16,7 +16,9 @@ export interface AgentHarnessByokOptions {
   sessionDirectory?: string;
   readAgentBehavior?: (input: { runId: string }) => Promise<Pick<AgentBehaviorSettings, 'allowDeleteWithoutApproval'>>;
   nativeDeleteApproval?: DeleteApprovalPort;
-  /** The host's approval card settings, for its delete and payment switches. */
+  /** The card for messages and posts to other people. Not used by unattended runs, which are refused. */
+  personalToolApproval?: PersonalToolApprovalPort;
+  /** The host's approval card settings, for its delete, payment and send switches. */
   readApprovalCards?: (input: { runId: string }) => Promise<ApprovalCardsSettings>;
   traceSink?: AiTraceSink;
 }
@@ -37,6 +39,10 @@ export interface AgentHarnessByokRequest {
   messages: NonNullable<AgentHarnessTurn['history']>;
   runId: string;
   chatId?: string;
+  /** The host's instructions for the model. */
+  systemPrompt?: string;
+  /** Who is asked about a send. */
+  principalId?: string;
   /** Files sent with the latest user message. */
   attachments?: AgentHarnessTurn['attachments'];
   cwd: string;
@@ -70,6 +76,8 @@ async function cardPorts(options: AgentHarnessByokOptions, request: AgentHarness
   const approvalCards = await options.readApprovalCards?.({ runId: request.runId });
   return {
     ...(deleteApproval ? { deleteApproval } : {}),
+    ...(attended && options.personalToolApproval ? { personalToolApproval: sendBinding(options.personalToolApproval, request) } : {}),
+    ...(request.principalId ? { principalId: request.principalId } : {}),
     ...(approvalCards ? { approvalCards } : {}),
     ...(attended && request.spendApproval ? { spendApproval: spendBinding(request.spendApproval, request) } : {}),
     ...(attended && request.questions ? { questions: request.questions } : {}),
@@ -80,6 +88,12 @@ async function cardPorts(options: AgentHarnessByokOptions, request: AgentHarness
 function spendBinding(ask: ToolSpendApproval, { lifecycle, runId }: AgentHarnessByokRequest): ToolSpendApproval {
   if (!lifecycle) return ask;
   return input => duringApprovalWait({ lifecycle }, runId, input.signal, () => ask(input));
+}
+
+/** The run shows as waiting for approval while the send card is open. */
+function sendBinding(port: PersonalToolApprovalPort, { lifecycle, runId }: AgentHarnessByokRequest): PersonalToolApprovalPort {
+  if (!lifecycle) return port;
+  return { approve: (call, context) => duringApprovalWait({ lifecycle }, runId, context.signal, () => port.approve(call, context)) };
 }
 
 type ByokReason = 'stop' | 'error' | 'cancelled';
@@ -127,6 +141,7 @@ function bindTurn(request: AgentHarnessByokRequest, prompt: ByokPrompt | undefin
     prompt: prompt.content, history: request.messages.slice(0, -1), runId: request.runId,
     ...(request.signal ? { signal: request.signal } : {}),
     ...(request.chatId ? { chatId: request.chatId } : {}),
+    ...(request.systemPrompt ? { systemPrompt: request.systemPrompt } : {}),
     ...(request.attachments ? { attachments: request.attachments } : {}),
     ...(request.limits ? { limits: request.limits } : {}),
     onEvent: ({ event, payload }) => report(event, payload),

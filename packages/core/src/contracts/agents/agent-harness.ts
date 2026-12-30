@@ -1,5 +1,6 @@
 import type { DeleteApprovalPort } from './delete-approval.js';
 import type { AgentQuestionPort } from './questions.js';
+import type { PersonalToolApprovalPort } from '../../personal-tool-approval.js';
 import type { ToolSpendApproval } from '../../agent-tools.js';
 import type { ApprovalCardsSettings } from '../../tool-call-approval.js';
 
@@ -35,7 +36,11 @@ export interface AgentHarnessBinding extends AgentHarnessCredentials {
   deleteApproval?: DeleteApprovalPort;
   /** Asked before a tool call that pays or sends money. Without it such a call is refused. */
   spendApproval?: ToolSpendApproval;
-  /** The host's approval card settings. Only the delete and payment switches apply here. */
+  /** Asked before a tool call that sends or posts to other people. Without it such a call is refused. */
+  personalToolApproval?: PersonalToolApprovalPort;
+  /** Who is asked about a send. */
+  principalId?: string;
+  /** The host's approval card settings. Only the delete, payment and send switches apply here. */
   approvalCards?: ApprovalCardsSettings;
   /** Answers the agent's questions. Without it the agent is told that nobody can answer. */
   questions?: AgentQuestionPort;
@@ -57,6 +62,8 @@ export interface AgentHarnessAttachment {
 
 export interface AgentHarnessTurn {
   prompt: string;
+  /** The host's instructions, added to the engine's own system prompt. */
+  systemPrompt?: string;
   /** Keep one engine session for this chat, so later turns still see its tool calls and results. */
   chatId?: string;
   /** Earlier messages. With a chat id they only seed a new or out-of-date session. */

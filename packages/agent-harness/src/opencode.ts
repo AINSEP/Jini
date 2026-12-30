@@ -18,7 +18,8 @@ export type {
 } from './contracts.js';
 export { deleteAgentHarnessSession } from './sessions.js';
 
-async function startEngine(options: AgentHarnessOptions, cwd: string, provider: ReturnType<typeof relayProvider>, env = readProcessEnvironment()) {
+async function startEngine(options: AgentHarnessOptions, cwd: string, provider: ReturnType<typeof relayProvider>, signal: AbortSignal) {
+  const env = options.env ?? readProcessEnvironment();
   const home = await createOpenCodeHome();
   const slot: TurnSlot = {};
   const relay = await startRelay(options, cwd, provider, undefined, slot).catch(async error => {
@@ -28,7 +29,7 @@ async function startEngine(options: AgentHarnessOptions, cwd: string, provider: 
   try {
     const config = await prepareOpenCodeConfig(options, relay.config, home, cwd, env);
     const child = await startOpenCode({
-      config, cwd, home, env, apiKey: options.apiKey,
+      config, cwd, home, env, apiKey: options.apiKey, signal,
       ...(options.openCodeBinaryPath ? { binary: options.openCodeBinaryPath } : {}),
     });
     return {
@@ -64,7 +65,7 @@ export function createAgentHarness(input: AgentHarnessOptions): AgentHarness {
         await active.dispose();
         active = undefined;
       }
-      active ??= await startEngine(options, cwd, provider);
+      active ??= await startEngine(options, cwd, provider, signal);
       const { client, target, slot } = active;
       return await inChatSession<OpenCodeSnapshot>({ options, engine: 'opencode', turn: { ...turn, signal } },
         (current, chat) => runOpenCodeTurn({ client, target, slot, options, cwd, turn: current, chat }));

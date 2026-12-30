@@ -106,7 +106,8 @@ async function consume(input: OpenCodeTurn, sessionID: string, signal: AbortSign
         if (prompted) break;
         prompted = true;
         events.send({ type: 'status', label: 'model', model: `${options.provider}/${options.model}` });
-        await client.session.promptAsync({ sessionID, model, agent: 'build', parts }, { signal, throwOnError: true });
+        await client.session.promptAsync({ sessionID, model, agent: 'build', parts,
+          ...(turn.systemPrompt ? { system: scrubValue(turn.systemPrompt, options.apiKey) } : {}) }, { signal, throwOnError: true });
         break;
       case 'permission.asked': {
         const reason = await decide(event.properties, cwd, deleteTurn, signal, workdirs);
@@ -176,17 +177,17 @@ const serverPrefix = (name: string) => `${name.replace(/[^\w-]/gu, '_')}_`;
 /** OpenCode names a server's tool `<server>_<tool>`. The review reads the tool's own name. */
 async function ownName(client: OpencodeClient, tool: string) {
   const { data } = await client.mcp.status({}, { throwOnError: true });
-  const prefix = Object.keys(data).map(serverPrefix).find(candidate => tool.startsWith(candidate));
-  return prefix ? tool.slice(prefix.length) : tool;
+  const server = Object.keys(data).find(candidate => tool.startsWith(serverPrefix(candidate)));
+  return server ? { server, name: tool.slice(serverPrefix(server).length) } : { server: 'opencode', name: tool };
 }
 
-function toolReview({ client, options, cwd }: OpenCodeTurn, context: { turnId: string; signal: AbortSignal }) {
+function toolReview({ client, options, cwd, turn }: OpenCodeTurn, context: { turnId: string; signal: AbortSignal }) {
   return async (tool: string, args: unknown) => {
     // Shell commands are asked about through OpenCode's permission events.
     if (tool === 'bash') return undefined;
-    const name = await ownName(client, tool);
+    const { server, name } = await ownName(client, tool);
     const sideEffects = tool.startsWith('jini_host_') ? options.tools?.find(candidate => candidate.name === name)?.sideEffects : undefined;
-    return reviewToolCall({ name, args, sideEffects }, options, { ...context, cwd });
+    return reviewToolCall({ name, server, args, sideEffects }, options, { ...context, chatId: turn.chatId, cwd });
   };
 }
 

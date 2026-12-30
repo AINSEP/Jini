@@ -135,9 +135,9 @@ function piTool(tool: AgentHarnessTool): ToolDefinition {
 function toolReview(options: AgentHarnessOptions, context: ApprovalContext): ToolReview {
   return async (toolName, args) => {
     if (toolName === 'bash' || toolName === 'powershell') return undefined;
-    const name = toolName.replace(/^mcp__.+?__/u, '');
-    const sideEffects = options.tools?.find(tool => tool.name === toolName)?.sideEffects;
-    return reviewToolCall({ name, args, sideEffects }, options, context);
+    const [, server, name = toolName] = /^mcp__(.+?)__(.*)$/u.exec(toolName) ?? [];
+    const hostTool = options.tools?.find(tool => tool.name === toolName);
+    return reviewToolCall({ name, server: server ?? (hostTool ? 'host' : 'pi'), args, sideEffects: hostTool?.sideEffects }, options, context);
   };
 }
 
@@ -159,14 +159,15 @@ function turnWorkspace(options: AgentHarnessOptions, turn: AgentHarnessTurn) {
   const cwd = resolve(options.cwd ?? process.cwd());
   const turnId = turn.runId ?? randomUUID();
   const deletes = new NativeDeleteTurn(options.deleteApproval ?? unattendedDelete, turnId, cwd);
-  return { cwd, deletes, turnId, signal: turn.signal ?? new AbortController().signal };
+  const systemPrompt = turn.systemPrompt && scrubValue(turn.systemPrompt, options.apiKey);
+  return { cwd, deletes, turnId, systemPrompt, chatId: turn.chatId, signal: turn.signal ?? new AbortController().signal };
 }
 
 async function openPiSession(options: AgentHarnessOptions, workspace: ReturnType<typeof turnWorkspace>,
   provider: Awaited<ReturnType<typeof createProviderRuntime>>, scratch: string, manager: SessionManager) {
-  const { cwd, deletes, turnId } = workspace;
-  const review = toolReview(options, { turnId, cwd, signal: workspace.signal });
-  const { resources, settings } = await loadResources(options, cwd, getAgentDir(), scratch, review);
+  const { cwd, deletes, turnId, chatId, systemPrompt } = workspace;
+  const review = toolReview(options, { turnId, chatId, cwd, signal: workspace.signal });
+  const { resources, settings } = await loadResources({ options, cwd, agentDir: getAgentDir(), scratch, review }, { systemPrompt });
   const effort = options.reasoningEffort;
   return createAgentSession({
     ...(effort ? { thinkingLevel: thinkingLevel(effort) } : {}),
