@@ -37,6 +37,12 @@ export const opencodeAgentDef = {
     id: 'opencode',
     validateLaunchModel: verifyOpenCodeLaunchModel,
     supportsIsolatedNativeToolAccess: true,
+    // OpenCode 1.19.6's own provider data lists GEMINI_API_KEY for `google`, but its Google SDK reads the
+    // key from GOOGLE_GENERATIVE_AI_API_KEY only. GOOGLE_API_KEY is deliberately not mapped.
+    providerKeys: [{
+      providerId: 'google', envName: 'GOOGLE_GENERATIVE_AI_API_KEY', label: 'Google Gemini',
+      helpUrl: 'https://aistudio.google.com/apikey', alsoReadFrom: ['GEMINI_API_KEY'],
+    }],
     name: 'OpenCode',
     bin: 'opencode-cli',
     fallbackBins: ['opencode'],
