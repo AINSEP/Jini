@@ -60,11 +60,13 @@ it("ignores a second click while the dialog is open", async () => {
 });
 
 it("a failed dialog hides the button and reports it; a busy answer (another tab) does neither", async () => {
-  const pick = vi.fn().mockRejectedValueOnce(new ApiError({ message: "busy", status: 409 })).mockRejectedValueOnce(new ApiError({ message: "picker-failed", status: 500 }));
+  const failure = new ApiError({ message: "picker-failed", status: 500 });
+  const pick = vi.fn().mockRejectedValueOnce(new ApiError({ message: "busy", status: 409 })).mockRejectedValueOnce(failure);
   const { result, onFailed } = setup({ probe: async () => ({ available: true }), pick });
   await waitFor(() => expect(result.current.available).toBe(true));
   await act(async () => { result.current.pickFolder(); });
   expect([result.current.available, onFailed.mock.calls.length]).toEqual([true, 0]);
   await act(async () => { result.current.pickFolder(); });
   expect([result.current.available, onFailed.mock.calls.length]).toEqual([false, 1]);
+  expect(onFailed).toHaveBeenCalledWith(failure);
 });

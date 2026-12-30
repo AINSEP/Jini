@@ -51,13 +51,16 @@ import { contentRefreshApplies, subscribeToContentRefresh, type ContentRefreshSc
  *   arguments and expected to ignore its return value — this hook does not await it, matching every
  *   existing call site's own fire-and-forget reload (`invalidate()`, or a `.then(setState)` promise
  *   chain neither `use-posts.hooks.ts` nor `use-pages.hooks.ts` awaits on remount either).
+ * @param optional.enabled - `false` leaves the bus alone, for a screen whose host passed its own events
+ *   port: hearing both reads the list twice for one change.
  * @complexity O(1) to subscribe/unsubscribe; the notification fan-out cost is
  *   `publishContentRefresh`'s, not this hook's.
  */
-export function useContentRefreshSubscription({ resource, onRefresh }: { resource: string; onRefresh: () => void }, _options = {}): void {
+export function useContentRefreshSubscription({ resource, onRefresh }: { resource: string; onRefresh: () => void }, { enabled = true }: { enabled?: boolean } = {}): void {
   useEffect(() => {
+    if (!enabled) return undefined;
     return subscribeToContentRefresh({ listener: (scope: ContentRefreshScope) => {
       if (contentRefreshApplies({ scope, resource })) onRefresh();
     } });
-  }, [resource, onRefresh]);
+  }, [resource, onRefresh, enabled]);
 }

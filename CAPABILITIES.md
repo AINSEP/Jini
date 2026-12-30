@@ -128,7 +128,7 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Let outside agents drive your app, with approvals | `@jini-ai/agent-door` | `mountAgentDoor`, `createApprovalRegistry`, `createRunObserver` |
 | Expose page controls to an agent (WebMCP) | `@jini-ai/agentic` | `toWebMcpTools`, `executePageCapability` |
 | Translate copy outside React | `@jini-ai/core/text` | `createStandaloneTranslate` reads the current locale, falls back per key and interpolates values |
-| Install skills into a workspace or publish them to a host registry | `@jini-ai/agentic/skills/install` | `createSkillInstaller` with optional registry publishing, source catalog and compatibility policy |
+| Install skills into a workspace or publish them to a host registry | `@jini-ai/agentic/skills/install` | `createSkillInstaller` with optional registry publishing, source catalog and compatibility policy. A workspace installer can also check and apply updates of a skill installed from GitHub. |
 | Install, activate and remove plugins | `@jini-ai/agent-plugins/lifecycle` | `createAgentPluginLifecycle` |
 | Install a plugin catalog with one installed-identity read | `@jini-ai/agent-plugins/lifecycle` | `createAgentPluginLifecycle`: call installAgentPluginBatch; bind identityAdmissionBatch to the plugin host's withInstallIdentityBatch |
 | Read a plugin package's id and version without extracting it | `@jini-ai/agent-plugins/lifecycle` | `createAgentPluginLifecycle`: call readAgentPluginArchiveIdentity; `AgentPluginArchiveIdentity` |
@@ -646,7 +646,7 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 | `@jini-ai/voice/providers/elevenlabs` | Voice catalog client, with injected transport and credentials. | `createElevenLabsVoiceClient` |
 | `@jini-ai/voice/providers/openai` | Transcribe encoded audio with a host-provided credential and HTTP transport. | `createOpenAITranscriptionProvider` |
 | `@jini-ai/voice/react` | Host-bound mic and composer controls with immediate hold acceptance, bounded transcription, incident references, and an IME-aware Space hold that follows textarea replacements. Includes opt-in `/react/styles.css`. | `PushToTalkMicButton`, `useComposerVoiceInput` |
-| `@jini-ai/voice/testing` | Check a provider against a WAV and known transcript without a microphone. | `assertTranscriptionFixture` |
+| `@jini-ai/voice/testing` | Test voice without a person: a fake voice source, a real-shaped Space hold, and a provider check against a WAV and known transcript. | `createFakeVoiceSource`, `performSpaceHold`, `assertTranscriptionFixture` |
 | `@jini-ai/voice/android` | Report Android transcription as unsupported while the native adapter is pending. | `createAndroidTranscriptionPort` |
 | `@jini-ai/voice/ios` | Report iOS transcription as unsupported while the native adapter is pending. | `createIosTranscriptionPort` |
 | `@jini-ai/voice/macos/desktop` | Bind validated speech IPC in Electron main. | `registerNativeSpeechIpc`, `encodeMonoWav` |
@@ -1149,7 +1149,7 @@ Bind `createCustomViews` to a `CustomViewStore` for revision-checked writes. Ass
 |`admin-http/routes/recovery`|`deep-link` `disclosure` `restore` `restore-points` `status`|
 |`admin-http/routes/redirects`|`create` `get-by-id` `hits` `import` `list` `shared` `tombstone` `update`|
 |`admin-http/routes/settings`|`clear` `events` `get-effective` `get-raw` `list-definitions` `preview-feed-access` `protected-namespaces` `register-definitions` `reset` `set` `shared`|
-|`admin-http/routes/skills`|`files` `guidance` `install` `list` `set-enabled` `uninstall`|
+|`admin-http/routes/skills`|`files` `guidance` `install` `list` `set-enabled` `uninstall` `update`|
 |`admin-http/routes/system`|`assistant-daemon` `assistant-owner-grant` `assistant-permanent-deletes` `assistant-subagents` `browser-telemetry` `credential-copy` `custom-credentials` `deployment-overview` `dockerfile-source` `export-site`|
 |`admin-http/routes/system`|`mail-activity` `mail-dns` `mail-providers` `mail-status` `mail-test-send` `module-status` `observability-status` `server-logs` `site-backups` `site-imports` `site-share-password` `site-shares` `sites`|
 |`admin-http/routes/system`|`source-control-credentials` `tool-gaps` `timings`|

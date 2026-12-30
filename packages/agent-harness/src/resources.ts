@@ -55,7 +55,13 @@ function createSettings(cwd: string, agentDir: string, enabled: boolean) {
   return manager;
 }
 
-export async function loadResources(options: AgentHarnessOptions, cwd: string, agentDir: string, scratch: string) {
+/** Why a tool call must not run, if it must not. */
+export type ToolReview = (toolName: string, args: unknown) => Promise<string | undefined>;
+
+export async function loadResources(
+  { options, cwd, agentDir, scratch, review }: { options: AgentHarnessOptions; cwd: string; agentDir: string; scratch: string; review: ToolReview },
+  { systemPrompt }: { systemPrompt?: string | undefined } = {},
+) {
   const enabled = options.loadUserConfig !== false;
   const settings = createSettings(cwd, agentDir, enabled);
   const mcp = createMcpExtension({
@@ -67,9 +73,18 @@ export async function loadResources(options: AgentHarnessOptions, cwd: string, a
   const resources = new DefaultResourceLoader({
     cwd, agentDir: enabled ? agentDir : scratch, settingsManager: settings, noExtensions: !enabled,
     packageCommandOutput: 'capture',
+    // Appended after whatever the user's own files add, so neither replaces the other.
+    ...(systemPrompt ? { appendSystemPromptOverride: (base: string[]) => [...base, systemPrompt] } : {}),
     extensionFactories: [
       createCodemodeExtension({ mode: 'on' }),
       createToolSearchExtension(),
+      // Pi runs nested calls from scripts and MCP through this hook too.
+      pi => {
+        pi.on('tool_call', async event => {
+          const reason = await review(event.toolName, event.input);
+          return reason ? { block: true, reason } : undefined;
+        });
+      },
       pi => {
         for (const [name, config] of Object.entries(options.mcpServers ?? {})) {
           pi.registerMcpServer(name, { exposure: 'direct', ...config });

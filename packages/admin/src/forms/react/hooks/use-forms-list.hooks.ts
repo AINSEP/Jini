@@ -98,7 +98,8 @@ export function useFormsList(
   const invalidateList = useCallback(() => invalidate({ key: KEYS.list }), [invalidate]);
   useEffect(() => events?.subscribe({ onRefresh: invalidateList }), [events, invalidateList]);
   // Subscribed here as well, so a host that passes no events port still gets a fresh list.
-  useContentRefreshSubscription({ resource: FORMS_LIST_RESOURCE, onRefresh: invalidateList });
+  // Only then: with a port, hearing both would read the list twice.
+  useContentRefreshSubscription({ resource: FORMS_LIST_RESOURCE, onRefresh: invalidateList }, { enabled: !events });
   const { controller: stateController, snapshot: stateSnapshot } = useFormsController({ create: () => createFormsDraftStore({ initial: initialFormsListState({}) }), dependencies: [] });
   const state = stateSnapshot ?? initialFormsListState({});
   const { rowSavingId, pendingDelete } = state;

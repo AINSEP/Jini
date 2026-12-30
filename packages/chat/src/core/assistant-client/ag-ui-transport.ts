@@ -1,6 +1,7 @@
 import { frontendBinding } from "./transport-prompt.js";
 import { guardTerminalOutcome, segmentResult } from "./terminal-outcome.js";
-import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
+import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
+import { recordStreamFailure, serverErrorId, withErrorReference } from "../error-reference.js";
 /**
  * @module assistant-transport-ag-ui
  * ADR-059: a host-injected official HttpAgent owns HTTP, SSE framing and event validation for a
@@ -362,7 +363,9 @@ function subscribeRun(
 
 function streamFrameError(frame: AgUiEvent): Error | undefined {
   if (frame.type !== EventType.RUN_ERROR || frame.code === "abort") return undefined;
-  const error = new Error(frame.message || "AG-UI run failed");
+  const errorId = serverErrorId(frame);
+  const error = new Error(withErrorReference({ message: frame.message || "AG-UI run failed", errorId }));
+  if (errorId !== undefined) Object.assign(error, { errorId });
   return carriesApprovalDeliveryUnknown({ value: frame }) ? Object.assign(error, { code: APPROVAL_DELIVERY_UNKNOWN_CODE }) : error;
 }
 
@@ -420,11 +423,11 @@ function receiveFrame(
 
 function runStreamError({ failure }: { failure: unknown }, { reporter }: { reporter?: Pick<ErrorReporter, 'record'> | undefined } = {}): Error {
   if (failure instanceof AgUiFetchFailure) return failure;
-  const message = recordFailureCopy({ error: failure, step: "Read assistant response", operation: "chat.stream",
+  const message = recordStreamFailure({ error: failure,
     message: "The assistant connection stopped. Send the message again." }, { reporter });
   const status = failure instanceof Error && "status" in failure && typeof failure.status === "number" ? failure.status : undefined;
-  // The public copy replaces the private failure, but its status and delivery code must survive.
-  if (status === undefined && !carriesApprovalDeliveryUnknown({ value: failure })) return new Error(message);
+  // The public copy replaces the private failure, but its status, incident id and delivery code must survive.
+  if (status === undefined && serverErrorId(failure) === undefined && !carriesApprovalDeliveryUnknown({ value: failure })) return new Error(message);
   return new AgUiFetchFailure({ message, status }, { source: failure });
 }
 

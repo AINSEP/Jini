@@ -43,7 +43,8 @@ export function useWidgetsLibrary({ api }: { api: AdminWidgetsPort }, { t = widg
   useEffect(() => { if (!controller) return undefined;
     return events?.subscribe({ resource: WIDGETS_LIBRARY_RESOURCE, onRefresh: () => invalidate({ key: WIDGET_QUERY_KEYS.library }) }); }, [controller, events, invalidate]);
   const refresh = useCallback(() => invalidate({ key: WIDGET_QUERY_KEYS.library }), [invalidate]);
-  useContentRefreshSubscription({ resource: WIDGETS_LIBRARY_RESOURCE, onRefresh: refresh });
+  // A host's events port replaces the shell bus; hearing both would read the list twice.
+  useContentRefreshSubscription({ resource: WIDGETS_LIBRARY_RESOURCE, onRefresh: refresh }, { enabled: !events });
   const reload = () => { void controller?.load(); void cached.query.refetch(); };
   return { reload, ...mergeLibraryState({ snapshot, data: cached.query.data, queryError: cached.query.error }),
     setCreateType: type => controller?.setCreateType({ type }), requestTrash: widget => controller?.requestTrash({ widget }),

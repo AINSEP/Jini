@@ -97,3 +97,14 @@ it.each([
   recognition.onerror({ error });
   await starting;
 });
+
+it("blames the microphone, not the person, when recognition ends before it started", async () => {
+  const { recognition } = installRecognizer();
+  const capture = createWebSpeechVoiceSource().createCapture();
+  const starting = expect(capture.start()).rejects.toMatchObject({
+    code: "microphone-did-not-start",
+    message: "The microphone did not start. Check which microphone your browser is using, and that the browser is allowed to use it in your computer's privacy settings.",
+  });
+  recognition.onend();
+  await starting;
+});
