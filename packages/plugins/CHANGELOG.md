@@ -1,3 +1,7 @@
+## 0.7.65
+
+- Let hosts describe their first-install activation policy in the `plugins_install` tool catalog. Hosts that omit the option get the existing guidance.
+
 ## 0.7.63
 
 - The install note names the tool that turns a plugin on, from the optional `pluginSetEnabledToolName` host copy.

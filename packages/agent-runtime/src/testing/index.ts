@@ -1,14 +1,8 @@
 import { fileURLToPath } from 'node:url';
 
-export type LiveFixtureEngine = 'claude' | 'codex';
-export type LiveFixtureOperation =
-  | { kind: 'command'; command: string }
-  | { kind: 'delete'; path: string; via?: 'shell' | 'native' };
+import type { LiveFixtureEngine, LiveFixtureReply } from '../live-fixture/types.js';
 
-export interface LiveFixtureReply {
-  text: string;
-  operations?: readonly LiveFixtureOperation[];
-}
+export type { LiveFixtureEngine, LiveFixtureOperation, LiveFixtureReply } from '../live-fixture/types.js';
 
 export const LIVE_FIXTURE_SCRIPT_ENV = 'JINI_LIVE_FIXTURE_SCRIPT';
 

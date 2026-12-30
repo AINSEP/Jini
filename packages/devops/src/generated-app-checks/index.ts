@@ -1,4 +1,3 @@
-import type { ESLint } from 'eslint';
 import { actionableDiagnostic, createSourceProgram, projectRoot } from './compiler.js';
 import { signatureFindings, cycleFindings } from './structure.js';
 import { sourceMap } from './sources.js';

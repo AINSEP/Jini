@@ -90,10 +90,22 @@ async function structuredBody(content: SlideContent, assets: SlideAssets, editab
       (content.layout === 'title' ? `<p class="mt-4 text-2xl text-muted"${field('subtitle')}>${escapeHtml(content.subtitle)}</p>` : '') + '</main>';
   }
   let detail = '';
-  if (content.layout === 'bullets') detail = `<ul class="grid list-disc gap-3 pl-7 text-2xl">${content.bullets.map((item, index) => `<li${field(`bullets.${index}`)}>${escapeHtml(item)}</li>`).join('')}</ul>`;
-  if (content.layout === 'two-column') detail = `<div class="grid grid-cols-2 gap-10">${(['left', 'right'] as const).map((side) =>
-    `<section class="border-t border-line pt-4"><h2 class="mb-3 text-2xl font-semibold"${field(`${side}.heading`)}>${escapeHtml(content[side].heading)}</h2>` +
-    `<p class="whitespace-pre-line text-lg text-muted"${field(`${side}.text`)}>${escapeHtml(content[side].text)}</p></section>`).join('')}</div>`;
+  if (content.layout === 'bullets') {
+    const bullet = (item: string, index: number) => {
+      const name: TextField = `bullets.${index}`;
+      return `<li${field(name)}>${escapeHtml(item)}</li>`;
+    };
+    detail = `<ul class="grid list-disc gap-3 pl-7 text-2xl">${content.bullets.map(bullet).join('')}</ul>`;
+  }
+  if (content.layout === 'two-column') {
+    const column = (side: 'left' | 'right') => {
+      const headingName: TextField = `${side}.heading`;
+      const textName: TextField = `${side}.text`;
+      return `<section class="border-t border-line pt-4"><h2 class="mb-3 text-2xl font-semibold"${field(headingName)}>${escapeHtml(content[side].heading)}</h2>` +
+        `<p class="whitespace-pre-line text-lg text-muted"${field(textName)}>${escapeHtml(content[side].text)}</p></section>`;
+    };
+    detail = `<div class="grid grid-cols-2 gap-10">${(['left', 'right'] as const).map(column).join('')}</div>`;
+  }
   if (content.layout === 'image' && content.image) detail = `<img class="h-[340px] w-full object-contain" src="${content.image.reference}" alt="${escapeHtml(content.image.alt)}">`;
   if (content.layout === 'chart') detail = await chartDetail(content, assets);
   return `<main class="px-16 py-14"><h1 class="mb-6 font-display text-4xl font-semibold tracking-tight"${field('title')}>${title}</h1>${detail}</main>`;

@@ -70,6 +70,8 @@ import { revocationReasonForToolRefusal } from "./approvals/revocation-reason.js
  * See docs/decisions/DR-003-trusted-federation-composition.md.
  */
 
+const SPENDS_MONEY = 'spends-money' as const;
+
 /** What `federate` needs from a composition root. A narrow slice of `RouteDeps`, deliberately —
  * federation touches no repo, no clock, no id generator, and asking for the whole bag would imply
  * otherwise. */
@@ -304,7 +306,7 @@ function scheduledSpendMetadata({ spends, remoteName, readOnly }: {
   spends: FederatedMcpConnectionConfig['spends']; remoteName: string; readOnly: boolean;
 }): Pick<ToolRegistration['descriptor'], 'sideEffects' | 'scheduledSpendApproval' | 'readOnly'> {
   // Trusted connector configuration overrides a server's read-only claim for a known payment tool.
-  if (configuredPayment(spends, remoteName)) return { sideEffects: 'spends-money' };
+  if (configuredPayment(spends, remoteName)) return { sideEffects: SPENDS_MONEY };
   if (readOnly) return { readOnly: true };
   // Unverified writes stay visible and require a payment approval when invoked unattended.
   if (spends === undefined || spends === 'unknown') return { scheduledSpendApproval: true };
@@ -365,12 +367,12 @@ export function buildFederatedMcpRegistrations(params: {
       remoteName: tool.remoteName,
       declaredAnnotations: tool.declaredAnnotations,
       origin: config.origin,
-      requiresWriteGrant: descriptor.sideEffects === 'spends-money' || federatedToolRequiresWriteGrant({ remoteName: tool.remoteName, annotations: tool.declaredAnnotations },
+      requiresWriteGrant: descriptor.sideEffects === SPENDS_MONEY || federatedToolRequiresWriteGrant({ remoteName: tool.remoteName, annotations: tool.declaredAnnotations },
         { readList: config.readOnlyRemoteNames, reviewedReadsOnly }),
     };
 
     // Payment metadata is operator-owned and applies even if the server calls the tool read-only.
-    const effect = descriptor.sideEffects === "spends-money" ? "spends-money" : descriptor.readOnly ? "read" : undefined;
+    const effect = descriptor.sideEffects === SPENDS_MONEY ? SPENDS_MONEY : descriptor.readOnly ? "read" : undefined;
     const priorUnknownApproval = reviewedReadsOnly && call.requiresWriteGrant && !browser ? "all" : undefined;
     return {
       descriptor,
@@ -490,7 +492,7 @@ function federationApprovalRisk({ config, tool, args, effect, browser, priorUnkn
   if (references) {
     // A blanket write hint does not identify deletion. Admission and grants still receive the original hint.
     return classifyBrowserCompanionCall({ toolName: tool.remoteName, args, references, freeMediaGeneration,
-      effect: effect === "spends-money" ? effect : undefined, settings });
+      effect: effect === SPENDS_MONEY ? effect : undefined, settings });
   }
   return classifyToolCallApproval({ toolName: tool.remoteName, annotations, args, effect, freeMediaGeneration,
     browser: browser ? {} : undefined, settings,

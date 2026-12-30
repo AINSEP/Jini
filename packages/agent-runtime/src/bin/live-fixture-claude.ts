@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { pathToFileURL } from 'node:url';
-import { runClaudeFixture } from '../testing/claude.js';
+import { runClaudeFixture } from '../live-fixture/claude.js';
 
 const entry = process.argv[1];
 const isMainModule = entry && import.meta.url === pathToFileURL(entry).href;

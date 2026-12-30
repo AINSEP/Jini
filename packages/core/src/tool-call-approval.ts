@@ -117,6 +117,9 @@ const BIN_NAMES: ReadonlySet<string> = new Set(TRASH_BIN_NAMES);
 const BIN_IN_NAME = new RegExp(`(?:^|_)(?:${TRASH_BIN_NAMES.join("|")})(?:_|$)`);
 const BIN_QUALIFIERS = words("the recycle");
 const BIN_REVERSALS = words("undo restore recover");
+/** As an argument value, these delete nothing: a cancelled record stays, and the others only take
+ * access away. Tool names and executor actions that say the same keep their cards. */
+const KEEPS_RECORD_ACTIONS = words("cancel remove_permission remove_permissions revoke_permission revoke_permissions remove_access revoke_access");
 
 function nameParts(name: string): string[] {
   return name
@@ -385,8 +388,9 @@ function argumentDecisions(call: Call, parts: readonly string[]): Decision[] {
   // On the table dispatcher, operation names the action. The remote's generic hint cannot
   // override it. An independently verified read remains a read.
   if (isReadCall(call, parts, false)) return [];
-  return argumentActions(withoutAuditEventFilter(call, name)).flatMap(action =>
-    nameDecisions(nameParts(action), {}, false, call.freeMediaGeneration).flatMap(protectedArgumentDecision));
+  return argumentActions(withoutAuditEventFilter(call, name)).map(nameParts)
+    .filter(action => !KEEPS_RECORD_ACTIONS.has(action.join("_")))
+    .flatMap(action => nameDecisions(action, {}, false, call.freeMediaGeneration).flatMap(protectedArgumentDecision));
 }
 
 function effectDecision(effect: Effect | undefined): Decision | undefined {

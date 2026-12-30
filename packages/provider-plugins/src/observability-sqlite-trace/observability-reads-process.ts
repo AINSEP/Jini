@@ -265,9 +265,10 @@ function paintsNewestFirst(context: ReadContext, query: ObservabilityQuery, limi
 /** Timing spans from older recorders can describe a load or a transition without a saved view. */
 function pageTimingHistory(context: ReadContext, query: ObservabilityQuery): { pageTimingHistoryOnly?: true } {
   const where = all([within('s.started_at', query, context), ofVersion('s.launch_id', query, context)]);
+  const launch = context.hasLaunches ? 's.launch_id' : 'NULL';
   const paints = context.tables.has('page_paints') ? `AND NOT EXISTS (SELECT 1 FROM page_paints p
     WHERE p.app = s.app AND p.scenario = s.scenario AND p."commit" = s."commit"
-      AND p.launch_id IS ${context.hasLaunches ? 's.launch_id' : 'NULL'})` : '';
+      AND p.launch_id IS ${launch})` : '';
   const rows = context.query(`SELECT 1 FROM spans s WHERE ${where.sql} AND s.kind IN ('page', 'view') ${paints} LIMIT 1`, where.params);
   return rows.length === 0 ? {} : { pageTimingHistoryOnly: true };
 }

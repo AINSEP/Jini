@@ -49,7 +49,6 @@ const styles = `[contenteditable],[${runMarker}]{cursor:text}
 
 const ink = /[^\t\n\f\r ]/u;
 const leadingSpace = /^[\t\n\f\r ]*/u;
-const trailingSpace = /[\t\n\f\r ]*$/u;
 const lineBreaks = /[\r\n]+/gu;
 
 type Field = { element: HTMLElement; value: string; multiline: boolean; write(typed: string): boolean };
@@ -61,13 +60,28 @@ type Run = {
 type Edges = { lead: string; tail: string };
 
 const isTextNode = (node: Node) => node.nodeType === 3;
+
+/** The white space the text ends with, found from the end so a long run inside the text is not rescanned. */
+function trailingSpaceOf(text: string) {
+  let start = text.length;
+  while (start > 0 && '\t\n\f\r '.includes(text[start - 1]!)) start -= 1;
+  return text.slice(start);
+}
+
 const edges = (text: string, multiline: boolean): Edges => multiline ? { lead: '', tail: '' }
-  : { lead: leadingSpace.exec(text)![0], tail: trailingSpace.exec(text)![0] };
+  : { lead: leadingSpace.exec(text)![0], tail: trailingSpaceOf(text) };
+
+function trimSpace(text: string) {
+  const led = text.replace(leadingSpace, '');
+  return led.slice(0, led.length - trailingSpaceOf(led).length);
+}
 
 /** The element's text as typed. Browsers add a trailing line break to hold the caret, which is not part of it. */
 function readText(element: Node) {
-  const read = (node: Node): string => isTextNode(node) ? node.nodeValue ?? ''
-    : node.nodeName.toUpperCase() === 'BR' ? '\n' : [...node.childNodes].map(read).join('');
+  const read = (node: Node): string => {
+    if (isTextNode(node)) return node.nodeValue ?? '';
+    return node.nodeName.toUpperCase() === 'BR' ? '\n' : [...node.childNodes].map(read).join('');
+  };
   const text = read(element);
   return text.endsWith('\n') ? text.slice(0, -1) : text;
 }
@@ -119,7 +133,8 @@ function fontOf(element: Element): TypingRun['font'] {
 
 /** Whether the mark names a range of this source that reads as exactly this text. */
 function holds(doc: Document, source: string, [start, end]: [number, number], text: string) {
-  if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || start >= end || end > source.length) return false;
+  if (!Number.isInteger(start) || !Number.isInteger(end)) return false;
+  if (start < 0 || start >= end || end > source.length) return false;
   const read = doc.createElement('template');
   read.innerHTML = source.slice(start, end);
   return read.content.textContent === text;
@@ -210,7 +225,7 @@ function collectMarkedText(doc: Document, writer: SlideWriter, fields: Map<Eleme
     if (element.childNodes.length === 1 && !element.closest('svg')) {
       const run = own[0]!;
       const multiline = run.multiline;
-      addField(fields, { element, multiline, write: (typed) => writer.writeRun(run, multiline ? typed : typed.replace(leadingSpace, '').replace(trailingSpace, '')) });
+      addField(fields, { element, multiline, write: (typed) => writer.writeRun(run, multiline ? typed : trimSpace(typed)) });
     }
     else mixed.set(element, own);
   }
@@ -253,12 +268,18 @@ function wholeField(entry: Field): TypingRun {
   };
 }
 
+/** 4 is `Node.DOCUMENT_POSITION_FOLLOWING`. */
+function documentOrder(a: Element, b: Element) {
+  if (a === b) return 0;
+  return a.compareDocumentPosition(b) & 4 ? -1 : 1;
+}
+
 function overlayPlaces(writer: SlideWriter, fields: Map<Element, Field>, mixed: Map<Element, Run[]>) {
   // In the order the slide reads, so that tabbing through the places follows it.
   const places = [
     ...[...fields.values()].map((entry) => ({ element: entry.element as Element, rect: () => plainRect(entry.element.getBoundingClientRect?.()), run: () => wholeField(entry) })),
     ...[...mixed.values()].flat().map((run) => ({ element: run.element, rect: () => rectOf(run), run: () => typingRun(writer, run) })),
-  ].sort((a, b) => a.element === b.element ? 0 : a.element.compareDocumentPosition(b.element) & 4 ? -1 : 1);
+  ].sort((a, b) => documentOrder(a.element, b.element));
   return (): TypingTarget[] => places.map(({ rect, run }, index) => ({ key: `place:${index}`, rect: rect(), run }));
 }
 
@@ -314,7 +335,9 @@ function listenForOpening(doc: Document, fields: Map<Element, Field>, mixed: Map
         event.preventDefault();
         element.blur?.();
       }
-    } else if ((key === 'Enter' || key === ' ') && mixed.has(element)) {
+      return;
+    }
+    if ((key === 'Enter' || key === ' ') && mixed.has(element)) {
       event.preventDefault();
       open(element);
     }

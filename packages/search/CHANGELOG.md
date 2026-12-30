@@ -1,3 +1,7 @@
+## 0.7.65
+
+- `@jini-ai/core/primitives` exports `sha256Hex`, and chat and search use it instead of their own copies. Digests are unchanged.
+
 ## 0.7.49
 
 - Recheck paused agent publications in public search when the host supplies an agent hold reader. Held posts become searchable when the hold ends without rebuilding the index.

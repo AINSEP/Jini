@@ -1,3 +1,13 @@
+## 0.7.65
+
+- Payment card numbers are now masked in recorded tool results, run failures, native tool events and saved tool history, while email addresses, phone numbers and ids stay readable. A card is also masked when its expiry date or security code follows it, and very long JSON results no longer overflow the card scan. New: `redactStandaloneCardNumbers` for this stricter card check (`redactCardNumbers` behaves as before), the `redactCards` redaction option, and `createHelperProcessSupervisor` to restart a helper process with backoff and a retry limit.
+
+- `typescript` is no longer listed as an optional peer of `integrations`, nor `tsx` of `platform`, so packagers that copy optional libraries leave them out. Nothing to add: the source check in `./webhooks/site/seal-aad-invariant` takes the TypeScript module from the caller, and `tsx` is used only when `platform` runs from its own TypeScript source.
+
+- Stop the child processes of a timed-out or cancelled metadata probe, including helpers started by probes that share the host's process group.
+
+- `@jini-ai/core/primitives` exports `exponentialBackoffMs`, used by the retry delays in these packages. Delays are unchanged.
+
 ## 0.7.62
 
 - Add `@jini-ai/platform/fs/guarded-reader/windows`. Windows has no no-follow open flag, so descriptor reads were always refused there. Pass `createWindowsGuardedReaderFilesystem` as the reader's filesystem to enable them.

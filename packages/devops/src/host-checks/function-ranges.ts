@@ -21,9 +21,8 @@ function functionLabel(node: TS.FunctionLikeDeclaration, source: TS.SourceFile):
 
 function containerLabel(node: TS.Node, source: TS.SourceFile): string | undefined {
   if (ts.isClassDeclaration(node) || ts.isClassExpression(node)) return node.name?.getText(source)
-  if (ts.isVariableDeclaration(node) || ts.isPropertyAssignment(node)) {
-    if (node.initializer && ts.isObjectLiteralExpression(node.initializer)) return node.name.getText(source)
-  }
+  if ((ts.isVariableDeclaration(node) || ts.isPropertyAssignment(node))
+    && node.initializer && ts.isObjectLiteralExpression(node.initializer)) return node.name.getText(source)
 }
 
 function addRange(ranges: FunctionRange[], node: TS.Node, source: TS.SourceFile, name: string, start = node): void {

@@ -111,7 +111,8 @@ export function useVersionList<TVersion extends VersionRecord>({
     async (preferredId?: string | null) => {
       setLoading(true);
       setError(null);
-      const generation = ++request.current;
+      request.current += 1;
+      const generation = request.current;
       const result = await port.listVersions(fileRef);
       if (generation !== request.current) return;
       if (!result) {

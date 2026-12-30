@@ -50,8 +50,8 @@ export function browserSteps(name: string, args: Arguments): Step[] {
 }
 
 function activatesTarget({ name, args }: Step): boolean {
-  return name === "browser_click" || (name === "browser_type" && args.enter === true)
-    || (name === "browser_press" && args.key === "Enter");
+  if (name === "browser_click") return true;
+  return (name === "browser_type" && args.enter === true) || (name === "browser_press" && args.key === "Enter");
 }
 
 function selectorLabels(args: Arguments): string[] {

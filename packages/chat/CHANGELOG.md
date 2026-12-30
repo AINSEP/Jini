@@ -1,3 +1,29 @@
+## 0.7.65
+
+- A host that can announce conversation changes (`refreshSignal.subscribe`, or `subscribeMessages` on the admin chats port) now replaces the five-second idle reload of the open chat.
+
+- Payment card numbers are now masked in recorded tool results, run failures, native tool events and saved tool history, while email addresses, phone numbers and ids stay readable. A card is also masked when its expiry date or security code follows it, and very long JSON results no longer overflow the card scan. New: `redactStandaloneCardNumbers` for this stricter card check (`redactCardNumbers` behaves as before), the `redactCards` redaction option, and `createHelperProcessSupervisor` to restart a helper process with backoff and a retry limit.
+
+- The shared tab stream now sends the headers a frontend session bridge asks for, so page tools reconnect after a reload. Pass the bridge's `openStream` arguments to `openTabEventSource` unchanged.
+
+- - `createForwardingIncidentReporter` now forwards `describe` as well as `record`. A record-only
+    reporter can still be bound; `describe` then throws.
+  - The line `createJsonConsoleLogger` writes for a failed diagnostics sink now has `errorCode`, so it
+    reads back as a structured log record.
+  - `planMessageFork` takes an opt-in `boundedScan`: it stops at the selected message and never reads a
+    later one. `projectAcceptedInputMessages` takes `throughId` for the same early stop, and no longer
+    reads the text of a user row that has no events.
+
+- `@jini-ai/core/primitives` exports `exponentialBackoffMs`, used by the retry delays in these packages. Delays are unchanged.
+
+- `@jini-ai/core/primitives` exports `sha256Hex`, and chat and search use it instead of their own copies. Digests are unchanged.
+
+- The chat pane no longer asks the host for status every five seconds. It checks once a minute (every five seconds while the daemon is offline), re-reads the agent list on open and on focus, and every five minutes as a fallback.
+
+- A tool call with no result is no longer reported as done after a successful run. `deriveToolStatus` returns `unknown` for it, matching the card's "Outcome unknown" badge; after a run that did not succeed it still reads as interrupted.
+
+- Projecting or forking a sparse transcript skips its holes again instead of failing.
+
 ## 0.7.64
 
 - Decode CommonMark destination escapes before validating chat links. Derive conversation titles from the first sentence while preserving internal punctuation and dotted names.

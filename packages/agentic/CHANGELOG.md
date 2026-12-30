@@ -1,3 +1,7 @@
+## 0.7.65
+
+- Drop dependencies no shipped code imports: `zod` from agentic.
+
 ## 0.7.63
 
 - Copied error details now say when the error happened.

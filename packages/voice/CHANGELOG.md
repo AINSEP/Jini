@@ -1,3 +1,7 @@
+## 0.7.65
+
+- Update the workspace Electron runtime to 45.8.2 and require that version or a compatible newer version for the optional desktop adapters.
+
 ## 0.7.64
 
 - A Space or Enter hold started just as the mic button becomes available is no longer cancelled right away.
