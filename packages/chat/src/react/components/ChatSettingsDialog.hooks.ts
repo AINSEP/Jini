@@ -55,8 +55,9 @@ export interface ChatStopOnExitPort {
 /**
  * The "Use multiple agents" switch. The host saves the value and applies it to the next run with
  * `resolveMultipleAgents` (`@jini-ai/agent-runtime`), which turns the saved choice into the run's
- * subagent permission and the instruction to use it. Without this port, a host's `subagents`
- * permission row becomes the switch; with it, the port is the switch and the row stays the host's.
+ * subagent permission and the instruction to use it. Hosts that already supply the subagents
+ * permission row use that same permission for the switch.
+ * That holds while this port is absent: a passed port is the switch, and the row stays the host's.
  */
 export interface ChatMultipleAgentsPort {
   on: boolean; busy?: boolean; error?: string | null;

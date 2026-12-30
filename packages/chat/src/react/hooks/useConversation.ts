@@ -44,8 +44,9 @@ export interface UseConversationOptions extends UserTextRedactionOptions {
   /** Optional host loader and browser ports, e.g. `{ loadMessages, visibility: document, focus: window }`; refresh stays passive. */
   refreshSignal?: {
     loadMessages: () => Promise<ChatMessage[]>; visibility: EventTarget & { readonly visibilityState: string }; focus: EventTarget;
-    /** Calls `onChange` when saved messages may have changed and returns the unsubscribe. Each call
-     *  refreshes the whole saved history, for every agent, and replaces the five-second idle poll. */
+    /** Calls `onChange` when saved messages may have changed and returns the unsubscribe. A host that
+     *  can announce changes replaces the five-second idle poll with this. Each call refreshes the
+     *  whole saved history, for every agent. */
     subscribe?: (required: { onChange: () => void }) => () => void;
   };
   conversationId?: string | null;
