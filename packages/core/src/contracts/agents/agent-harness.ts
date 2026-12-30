@@ -1,4 +1,5 @@
 import type { DeleteApprovalPort } from './delete-approval.js';
+import type { AgentQuestionPort } from './questions.js';
 
 export type AgentHarnessEngine = 'pi' | 'opencode';
 export const defaultAgentHarnessEngine: AgentHarnessEngine = 'opencode';
@@ -28,6 +29,8 @@ export interface AgentHarnessBinding extends AgentHarnessCredentials {
   cwd?: string;
   loadUserConfig?: boolean;
   deleteApproval?: DeleteApprovalPort;
+  /** Answers the agent's questions. Without it the agent is told that nobody can answer. */
+  questions?: AgentQuestionPort;
   /** Where stored chat sessions live. A turn resumes one only when this and its `chatId` are set. */
   sessionDirectory?: string;
 }

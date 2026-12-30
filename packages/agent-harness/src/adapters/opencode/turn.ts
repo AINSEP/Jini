@@ -6,6 +6,7 @@ import { classifyDeleteShell, NativeDeleteTurn } from '@jini-ai/agent-runtime/ha
 import { orFallback } from '@jini-ai/core/errors/idioms';
 import type { AgentHarnessOptions, AgentHarnessResult, AgentHarnessTurn } from '../../contracts.js';
 import { splitAttachments } from '../../attachments.js';
+import { answerQuestions } from '../../questions.js';
 import { scrubValue } from '../../stream-redaction.js';
 import { unattendedDelete } from '../../shell-policy.js';
 import { opencodeProviderId } from './config.js';
@@ -89,7 +90,8 @@ async function consume(input: OpenCodeTurn, sessionID: string, signal: AbortSign
   const events = openCodeEvents({ ...turn, onEvent(event) {
     if (event.payload.type !== 'error' || !budget.hit()) turn.onEvent?.(event);
   } }, options.apiKey);
-  const deleteTurn = new NativeDeleteTurn(options.deleteApproval ?? unattendedDelete, turn.runId ?? randomUUID(), cwd);
+  const turnId = turn.runId ?? randomUUID();
+  const deleteTurn = new NativeDeleteTurn(options.deleteApproval ?? unattendedDelete, turnId, cwd);
   const workdirs = new Map<string, string>();
   const model = { providerID: opencodeProviderId, modelID: options.model };
   let prompted = false;
@@ -110,7 +112,8 @@ async function consume(input: OpenCodeTurn, sessionID: string, signal: AbortSign
         break;
       }
       case 'question.asked':
-        await client.question.reply({ requestID: event.properties.id, answers: event.properties.questions.map(() => []) },
+        await client.question.reply({ requestID: event.properties.id,
+          answers: await answerQuestions(options.questions, event.properties.questions, { turnId, signal }) },
           { signal, throwOnError: true });
         break;
       default:

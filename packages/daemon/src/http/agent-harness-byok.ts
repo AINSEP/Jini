@@ -1,4 +1,4 @@
-import { defaultAgentHarnessEngine, type AgentHarness, type AgentHarnessFactory, type AgentHarnessEngine, type AgentHarnessProvider, type AgentHarnessModelCost, type AgentHarnessTurn } from '@jini-ai/core/contracts/agents';
+import { defaultAgentHarnessEngine, type AgentHarness, type AgentHarnessFactory, type AgentHarnessEngine, type AgentHarnessProvider, type AgentHarnessModelCost, type AgentQuestionPort, type AgentHarnessTurn } from '@jini-ai/core/contracts/agents';
 import type { DeleteApprovalPort } from '@jini-ai/core/contracts/agents/live-chat-session';
 import { createAiTraceRecorder, type AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
 import { redactSecrets, redactValue } from '@jini-ai/core/redaction';
@@ -39,6 +39,8 @@ export interface AgentHarnessByokRequest {
   limits?: AgentHarnessTurn['limits'];
   signal?: AbortSignal;
   approvals?: 'unattended' | DeleteApprovalPort;
+  /** Shows the agent's questions to the user. Not used by unattended runs. */
+  questions?: AgentQuestionPort;
   /** Supply when this turn is already registered with a daemon run lifecycle. */
   lifecycle?: RunLifecycle;
   /** Write the same event name and data as the chat's existing BYOK SSE stream. */
@@ -89,6 +91,7 @@ async function bindAgent(options: AgentHarnessByokOptions, engine: AgentHarnessE
     ...(options.loadUserConfig === undefined ? {} : { loadUserConfig: options.loadUserConfig }),
     ...(options.sessionDirectory ? { sessionDirectory: options.sessionDirectory } : {}),
     ...(deleteApproval ? { deleteApproval } : {}),
+    ...(request.questions && request.approvals !== 'unattended' ? { questions: request.questions } : {}),
   });
 }
 

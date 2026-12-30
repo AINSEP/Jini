@@ -6,6 +6,7 @@ import { createAgentSession, getAgentDir, resizeImage, SessionManager, type Agen
 import { mapPiRpcEvent, NativeDeleteTurn } from '@jini-ai/agent-runtime/harness-hooks';
 import type { AgentHarness, AgentHarnessEvent, AgentHarnessOptions, AgentHarnessResult, AgentHarnessTool, AgentHarnessTurn } from './contracts.js';
 import { splitAttachments } from './attachments.js';
+import { answerQuestions, questionParameters, type AgentQuestion } from './questions.js';
 import { turnBudget, type TurnBudget } from './limits.js';
 import { createProviderRuntime, selectProvider } from './provider.js';
 import { loadResources } from './resources.js';
@@ -129,20 +130,35 @@ function piTool(tool: AgentHarnessTool): ToolDefinition {
   };
 }
 
+/** OpenCode has a question tool of its own. Pi gets one with the same input. */
+function questionTool(options: AgentHarnessOptions, turnId: string): ToolDefinition {
+  return {
+    name: 'question', label: 'Question', description: 'Ask the user questions and wait for the answers.',
+    parameters: questionParameters as unknown as ToolDefinition['parameters'],
+    async execute(_id, args, signal) {
+      const { questions } = args as { questions: AgentQuestion[] };
+      const answers = await answerQuestions(options.questions, questions, { turnId, signal: signal ?? new AbortController().signal });
+      const text = questions.map(({ question }, index) => `${question}\n${answers[index]!.join(', ')}`).join('\n\n');
+      return { content: [{ type: 'text', text }], details: undefined };
+    },
+  };
+}
+
 function turnWorkspace(options: AgentHarnessOptions, turn: AgentHarnessTurn) {
   const cwd = resolve(options.cwd ?? process.cwd());
-  const deletes = new NativeDeleteTurn(options.deleteApproval ?? unattendedDelete, turn.runId ?? randomUUID(), cwd);
-  return { cwd, deletes };
+  const turnId = turn.runId ?? randomUUID();
+  const deletes = new NativeDeleteTurn(options.deleteApproval ?? unattendedDelete, turnId, cwd);
+  return { cwd, deletes, turnId };
 }
 
 async function openPiSession(options: AgentHarnessOptions, workspace: ReturnType<typeof turnWorkspace>,
   provider: Awaited<ReturnType<typeof createProviderRuntime>>, scratch: string, manager: SessionManager) {
-  const { cwd, deletes } = workspace;
+  const { cwd, deletes, turnId } = workspace;
   const { resources, settings } = await loadResources(options, cwd, getAgentDir(), scratch);
   return createAgentSession({
     cwd, model: provider.model, modelRuntime: provider.runtime,
     sessionManager: manager, resourceLoader: resources, settingsManager: settings,
-    customTools: [...(options.tools ?? []).map(piTool), ...shellTools(cwd, settings, deletes, options.apiKey)],
+    customTools: [...(options.tools ?? []).map(piTool), questionTool(options, turnId), ...shellTools(cwd, settings, deletes, options.apiKey)],
   });
 }
 
