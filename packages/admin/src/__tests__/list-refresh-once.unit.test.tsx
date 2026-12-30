@@ -1,23 +1,24 @@
+// @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
 import { FetchQueryProvider } from '@jini-ai/ui/fetch-query';
-import { act, cleanup, renderHook, waitFor } from '../../../__tests__/fetch-query-support.js';
-import { publishContentRefresh, resetContentRefreshBus } from '../../lib/content-refresh-bus.js';
-import { createMemoryFormsApi } from '../../../forms/adapters/memory.js';
-import { useFormsList } from '../../../forms/react/hooks/use-forms-list.hooks.js';
-import { useFormSubmissions } from '../../../forms/react/hooks/use-form-submissions.hooks.js';
-import { createMemoryRedirectsApi } from '../../../redirects/adapters/memory.js';
-import { useRedirects } from '../../../redirects/react/hooks/use-redirects.hooks.js';
-import { memoryCommentsApi } from '../../../comments/__tests__/fakes/comment-repo.js';
-import { useCommentQueue } from '../../../comments/react/hooks/use-comment-queue.hooks.js';
-import { createMemoryWidgetsApi } from '../../../widgets/adapters/memory.js';
-import { useWidgetsLibrary } from '../../../widgets/react/hooks/use-widgets-library.hooks.js';
-import { useWidgetRegions } from '../../../widgets/react/hooks/use-widget-regions.hooks.js';
-import { createMemoryMediaApi } from '../../../media/adapters/memory.js';
-import { MediaPortsContext } from '../../../media/react/hooks/MediaPorts.hooks.js';
-import { useMediaPage, type MediaPageProps } from '../../../media/react/hooks/MediaPage.hooks.js';
-import { useLibraryTab } from '../../../media/react/hooks/LibraryTab.hooks.js';
-import { realEmbedPolicy } from '../../../media/__tests__/fakes/embed-policy.js';
+import { act, cleanup, renderHook, waitFor } from './fetch-query-support.js';
+import { publishContentRefresh, resetContentRefreshBus } from '../shell/lib/content-refresh-bus.js';
+import { createMemoryFormsApi } from '../forms/adapters/memory.js';
+import { useFormsList } from '../forms/react/hooks/use-forms-list.hooks.js';
+import { useFormSubmissions } from '../forms/react/hooks/use-form-submissions.hooks.js';
+import { createMemoryRedirectsApi } from '../redirects/adapters/memory.js';
+import { useRedirects } from '../redirects/react/hooks/use-redirects.hooks.js';
+import { memoryCommentsApi } from '../comments/__tests__/fakes/comment-repo.js';
+import { useCommentQueue } from '../comments/react/hooks/use-comment-queue.hooks.js';
+import { createMemoryWidgetsApi } from '../widgets/adapters/memory.js';
+import { useWidgetsLibrary } from '../widgets/react/hooks/use-widgets-library.hooks.js';
+import { useWidgetRegions } from '../widgets/react/hooks/use-widget-regions.hooks.js';
+import { createMemoryMediaApi } from '../media/adapters/memory.js';
+import { MediaPortsContext } from '../media/react/hooks/MediaPorts.hooks.js';
+import { useMediaPage, type MediaPageProps } from '../media/react/hooks/MediaPage.hooks.js';
+import { useLibraryTab } from '../media/react/hooks/LibraryTab.hooks.js';
+import { realEmbedPolicy } from '../media/__tests__/fakes/embed-policy.js';
 
 /** A change reaches a screen once, whether it arrives through the host's events port or, when the
  *  host passes none, through the shell's content refresh bus. */
