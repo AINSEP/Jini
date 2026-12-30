@@ -147,6 +147,7 @@ export interface PauseSubscriptionRequired {
 export interface PauseSubscriptionOptional {
   paused?: boolean;
   expectedVersion?: number;
+  signal?: AbortSignal;
 }
 
 /** Pause or resume a subscription; disabled subscriptions cannot resume. */
@@ -170,6 +171,8 @@ export async function pauseSubscription(
     version: existing.version + 1,
   };
 
+  // The read above can outlast the run that asked; a stopped run must not write.
+  optional.signal?.throwIfAborted();
   await deps.repo.save(subscription, { expectedVersion: optional.expectedVersion ?? existing.version });
   return { subscription };
 }

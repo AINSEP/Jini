@@ -153,7 +153,7 @@ export const webhooksPauseSubscriptionHandler = ({ deps }: WebhookHandlerArgs, _
       deps: subscriptionServiceDeps(deps),
       input: { workspaceId: deps.workspaceId, id: subscriptionId },
     },
-    { paused: optionalBoolean({ input, key: "paused" }) ?? true },
+    { paused: optionalBoolean({ input, key: "paused" }) ?? true, signal: ctx.signal },
   );
   return { subscription: toSubscriptionToolView({ subscription, lastDelivery: null }) };
 };
