@@ -102,7 +102,10 @@ function ReleaseField({ label, value, onChange, versions, translate }: {
     <label>{translate(label)}
       {listed ? (
         <select value={value} required onChange={event => {
-          if (event.target.value !== OTHER) return onChange(event.target.value);
+          if (event.target.value !== OTHER) {
+            onChange(event.target.value);
+            return;
+          }
           setTyping(true);
           onChange('');
         }}>
