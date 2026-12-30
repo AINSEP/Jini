@@ -47,4 +47,3 @@ export function findAgentPluginPublisherChange(
   }
   return undefined;
 }
-

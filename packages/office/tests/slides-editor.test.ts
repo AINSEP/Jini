@@ -1273,4 +1273,3 @@ it('keeps one Undo step when a keystroke in the middle of it changes nothing', a
   await act(async () => { await api.current!.actions.undo(); });
   expect(api.current!.draft).toBeUndefined();
 });
-
