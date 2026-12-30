@@ -1,3 +1,4 @@
+import type { PluginPublisherChange } from "@jini-ai/core/contracts/site/host-node";
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 import type { AdminAgentPluginSetEnabledEnvelope } from "@jini-ai/core/contracts/site/cms-agent-plugins";
@@ -9,7 +10,7 @@ import {
 } from "./shared.js";
 
 /** The host's shared lifecycle owner: verifies the id is installed here, then writes the activation record. */
-type SetAgentPluginEnabledFn = (required: { pluginId: string; enabled: boolean; actor: string }) => Promise<{ readonly enabled: boolean; readonly warnings?: readonly string[] | undefined }>;
+type SetAgentPluginEnabledFn = (required: { pluginId: string; enabled: boolean; actor: string }) => Promise<{ readonly enabled: boolean; readonly warnings?: readonly string[] | undefined; readonly publisherChange?: PluginPublisherChange | undefined }>;
 
 /** The deps this route reads. Every host collaborator is injected and bound by the registrar. */
 interface AgentPluginSetEnabledRouteDeps {
@@ -157,6 +158,7 @@ export const agentPluginSetEnabledRoute = defineJsonRoute<AgentPluginSetEnabledI
       const { enabled: committedEnabled, warnings = [] } = written;
       return ok({ value: {
         warnings,
+        ...(written.publisherChange ? { publisherChange: written.publisherChange } : {}),
         agentPlugin: {
           id: candidate.id,
           provides: candidate.provides,

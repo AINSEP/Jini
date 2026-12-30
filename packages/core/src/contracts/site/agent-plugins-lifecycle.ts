@@ -4,6 +4,7 @@
  * `layout.ts`, `exports.ts`, `../manifest.ts`) used to declare. That package imports them from here
  * and keeps its runtime values.
  */
+import type { PluginPublisherChange } from './host-node.js';
 import type { AgentPluginExport } from "./agent-plugins-manifest.js";
 
 /** One author entry of a plugin manifest. */
@@ -25,6 +26,8 @@ export interface InstalledAgentPluginSkill {
 }
 
 export interface InstalledAgentPlugin extends AgentPluginExportMetadata {
+  /** Set when this revision replaced one from another publisher. A notice only. */
+  readonly publisherChange?: PluginPublisherChange | undefined;
   readonly id?: string | undefined;
   readonly provides?: readonly string[] | undefined;
   readonly requires?: readonly string[] | undefined;
@@ -72,6 +75,8 @@ export interface SetAgentPluginEnabledResult {
   /** As actually written and read back, not as requested. */
   readonly enabled: boolean;
   readonly warnings?: readonly string[];
+  /** Set when enabling a plugin that replaced one from another publisher. */
+  readonly publisherChange?: PluginPublisherChange;
 }
 
 export interface AgentPluginWorkspaceLayout {

@@ -190,8 +190,10 @@ it("a setting change applies to the next operation, local to remote and back, wi
 
   site.setting = "example_store";
   expect(await isMediaRemote()).toBe(true);
-  expect(await blobStore.exists({ storageKey })).toBe(false);
-  await expect(blobStore.get({ storageKey })).rejects.toThrow(`blob '${storageKey}' was not found`);
+  // The file stored before the change is still read from where it is, and is not copied.
+  expect(await blobStore.exists({ storageKey })).toBe(true);
+  expect(await blobStore.get({ storageKey })).toEqual(payload);
+  expect(await bucket("vault-a").get({ key: storageKey })).toBeNull();
   await blobStore.put({ ...put, bytes: Uint8Array.from([1]) });
   expect(await bucket("vault-a").get({ key: storageKey })).toEqual(Uint8Array.from([1]));
   expect(await local.get({ key: storageKey })).toEqual(payload);
@@ -295,4 +297,38 @@ it("offers a staged writer only while the selected provider has one, and the wri
   const openChunks = async function* () { yield payload; };
   expect(await write?.({ workspaceId: "west", sha256: digest, byteLength: payload.byteLength, openChunks })).toEqual({ storageKey });
   expect(written).toEqual([storageKey]);
+});
+
+it("files stored with an earlier remote provider stay readable after a restart, and can be deleted", async () => {
+  const first = liveSite();
+  first.site.connections.set("other_store", { fields: { mediaBucket: "vault-c" }, secret: "other-secret" });
+  first.site.setting = "other_store";
+  await first.blobStore.put(put);
+
+  for (const setting of ["example_store", ""]) {
+    // A new selection over the same buckets: nothing is remembered from before.
+    const create = vi.fn<ObjectStoreProvider<null>["create"]>(({ settings }) => providerOk({ value: first.bucket(settings.bucket as string) }));
+    const registry = createObjectStoreRegistry<null>({}, { seed: [{ id: "example_store", provider: { create } }, { id: "other_store", provider: { create } }] });
+    const { blobStore } = selectMediaBlobStore({
+      ...required, env: {}, local: () => first.local, ports: () => ({
+        host: null, loadBundledRegistry: async () => { throw new Error("wrong registry"); },
+        loadSiteRegistry: async () => ({ registry, refusals: [] }), readSetting: async () => setting,
+        resolveSharedCredential: async ({ providerId }) => first.site.connections.get(providerId),
+      }),
+    });
+    expect(await blobStore.get({ storageKey })).toEqual(payload);
+    expect(await blobStore.sizeOf?.({ storageKey })).toBe(payload.byteLength);
+  }
+
+  first.site.setting = "";
+  await first.blobStore.remove({ storageKey });
+  expect(await first.bucket("vault-c").get({ key: storageKey })).toBeNull();
+  expect(await first.blobStore.exists({ storageKey })).toBe(false);
+});
+
+it("an earlier provider that cannot be reached is reported by a read that found nothing", async () => {
+  const { blobStore, loadSiteRegistry } = liveSite();
+  loadSiteRegistry.mockRejectedValue(new Error("registry not ready"));
+  await expect(blobStore.get({ storageKey })).rejects.toThrow("an earlier storage provider could not be checked");
+  expect(await blobStore.exists({ storageKey })).toBe(false);
 });

@@ -1,3 +1,4 @@
+import { interpolate } from '@jini-ai/core/text';
 import type { TabViewProps } from '@jini-ai/core/contracts/admin-module';
 import { agentPluginsMessagesEn as m } from '../../messages.en.js';
 import type { AgentPluginSummary, AgentPluginsState } from '../../models.js';
@@ -49,6 +50,8 @@ function agentPluginRowView({ plugin, busy, expanded, controller, mode, canWrite
   return {
     id: plugin.pluginId, name, version: plugin.version, description: plugin.description,
     glyph: glyphs[agentPluginGlyphKind({ plugin })], enabled: plugin.enabled, stateLabel: plugin.enabled ? 'Enabled' : 'Disabled',
+    ...(plugin.publisherChange ? { publisherNotice: interpolate({ template: m.publisherChanged,
+      vars: { previousPublisher: plugin.publisherChange.previousPublisher, newPublisher: plugin.publisherChange.newPublisher } }) } : {}),
     busy, expanded, mode, canWrite, toggleLabel: `${plugin.enabled ? 'Disable' : 'Enable'} ${name}`,
     actionLabel: `${verb} ${name}`, actionText: verb,
     skills: plugin.skills, keywords: plugin.keywords, servers: plugin.mcpServerIds,

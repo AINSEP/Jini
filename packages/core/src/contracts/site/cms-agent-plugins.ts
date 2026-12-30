@@ -13,6 +13,7 @@
  * file entry, the reader's caps) are opaque here: the host's read model decides them, and the
  * route only re-shapes what that read model returned.
  */
+import type { PluginPublisherChange } from './host-node.js';
 
 /** The lifecycle fields every Agent Plugin row carries (list, set-enabled, the host's install/update). */
 export interface AdminAgentPluginLifecycleDto {
@@ -43,6 +44,8 @@ export interface AdminAgentPluginDto extends AdminAgentPluginLifecycleDto {
   readonly enabled: boolean;
   /** The host's account state for this plugin; present only on list rows the host reported. */
   readonly connectionStatus?: unknown;
+  /** Set when this revision replaced one from another publisher. */
+  readonly publisherChange?: PluginPublisherChange;
   readonly skills: readonly unknown[];
   readonly mcpServerIds: readonly string[];
 }
@@ -70,6 +73,7 @@ export interface AdminAgentPluginRow<
   maturity?: Maturity;
   /** The provider plugin whose switch this plugin follows; it has no switch of its own. */
   providerPlugin?: string;
+  publisherChange?: PluginPublisherChange;
   provides?: string[];
   origin?: Origin;
   hostOk?: boolean;
@@ -100,6 +104,8 @@ export interface AdminAgentPluginsListEnvelope {
 export interface AdminAgentPluginSetEnabledEnvelope {
   readonly warnings: readonly string[];
   readonly agentPlugin: AdminAgentPluginDto;
+  /** Set when enabling a plugin that replaced one from another publisher. */
+  readonly publisherChange?: PluginPublisherChange;
 }
 
 /** `GET …/agent-plugins/:pluginId/files`: one plugin's package files, as the host's reader listed them. */

@@ -67,6 +67,14 @@ async function withOtherPlugins({ workspaceRoot, pluginId, target, listInstalled
   return { installed: [...others, ...target.installed], plugin: target.plugin };
 }
 
+/** The toggle's answer; enabling a plugin that replaced another publisher's says so. */
+function activationResult({ pluginId, enabled, warnings, installed }: {
+  readonly pluginId: string; readonly enabled: boolean; readonly warnings: readonly string[]; readonly installed: readonly InstalledAgentPlugin[];
+}): SetAgentPluginEnabledResult {
+  const publisherChange = enabled ? installed.find(revision => revision.pluginId === pluginId && revision.publisherChange)?.publisherChange : undefined;
+  return { pluginId, enabled, ...(warnings.length ? { warnings } : {}), ...(publisherChange ? { publisherChange } : {}) };
+}
+
 function buildModule(ports: AgentPluginLifecyclePorts) {
   const { setAgentPluginActivation, readAgentPluginActivations, resolveAgentPluginActivation, enableBundledAgentPluginUnlessOperatorDisabled, isAgentPluginDisabledByOperator } = createActivationModule(ports);
   const { listInstalledPlugins } = createResolveAgentPluginRefsModule(ports);
@@ -147,7 +155,7 @@ function buildModule(ports: AgentPluginLifecyclePorts) {
 
     notifyActivationChange({ ports, input, previous, enabled });
 
-    return { pluginId: input.pluginId, enabled, ...(warnings.length ? { warnings } : {}) };
+    return activationResult({ pluginId: input.pluginId, enabled, warnings, installed });
   }
 
   /**

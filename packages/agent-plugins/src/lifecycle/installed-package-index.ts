@@ -5,6 +5,7 @@ import { AgentPluginInstallError } from "../core/install-errors.js";
 import { parseAgentPluginManifest as parseAgentPluginManifestValue, type AgentPluginManifest } from "./manifest.js";
 import type { AgentPluginLifecyclePorts } from "./ports.js";
 import type { InstalledAgentPlugin, InstalledAgentPluginSkill } from "@jini-ai/core/contracts/site/agent-plugins-lifecycle";
+import { readPublisherReceipt } from './publisher-change.js';
 
 /** Keep undeclared metadata absent, including for older packages. No extra manifest read. */
 function indexedMetadata({ manifest }: { readonly manifest: InstalledAgentPluginMetadata }, _optional = {}) {
@@ -121,8 +122,11 @@ export function createInstalledPackageIndex(required: { readonly ports: AgentPlu
     const parsed = await readInstalledManifest({ packageRoot });
     for (const message of parsed.warnings) ports.onEvent?.({ event: 'agent-plugin-identity-warning', message, pluginId: parsed.manifest.name });
     const { files, skills } = await walkPackageTree(readdir, { packageRoot });
+    const publisherChange = await readPublisherReceipt({ ports, packageRoot,
+      plugin: { id: parsed.manifest.id, author: parsed.manifest.author, archiveDigest } });
 
     return {
+      ...(publisherChange ? { publisherChange } : {}),
       pluginId: parsed.manifest.name,
       id: parsed.manifest.id,
       provides: parsed.manifest.provides,

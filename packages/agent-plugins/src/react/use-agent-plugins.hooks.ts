@@ -1,9 +1,10 @@
+import type { PluginPublisherChange } from '@jini-ai/core/contracts/site/host-node';
 import type { AdminHttpError } from "@jini-ai/core/admin-runtime";
 import type { AdminSurfaceAction } from "@jini-ai/core/contracts/site/agent-plugins-admin-surfaces";
 import type { FetchQueryAdapter } from "@jini-ai/core/fetch";
 import { useCallback, useMemo, useRef, useState } from "react";
 
-import { type Translate } from '@jini-ai/core/text';
+import { interpolate, type Translate } from '@jini-ai/core/text';
 /**
  * @file State for the Agent Plugins screen, so `AgentPlugins.tsx` is only markup — same split as
  * this directory's own `use-plugins.hooks.ts` (`Plugins.tsx`'s hook).
@@ -62,6 +63,8 @@ export interface AgentPluginListRow extends AgentPluginSummary {
   missingRequires?: string[];
   requiredBy?: string[];
   archiveDigest?: string;
+  /** Set when this revision replaced one from another publisher. */
+  publisherChange?: PluginPublisherChange;
   /** `plugin.json`'s `extensions.jini.displayName`; `null` (or absent, from a server predating the
    *  field) means title-case `pluginId` instead. */
   displayName?: string | null;
@@ -95,7 +98,7 @@ export interface AgentPluginsDependencies {
   isApiError: (error: unknown) => error is AdminHttpError;
   port: {
     listAgentPlugins(): Promise<{ agentPlugins: AgentPluginListRow[] }>;
-    setAgentPluginEnabled(required: { pluginId: string; input: { enabled: boolean } }, optional?: Record<string, never>): Promise<{ agentPlugin: AgentPluginListRow }>;
+    setAgentPluginEnabled(required: { pluginId: string; input: { enabled: boolean } }, optional?: Record<string, never>): Promise<{ agentPlugin: AgentPluginListRow; publisherChange?: PluginPublisherChange }>;
     getAgentPluginFiles(required: { pluginId: string }, optional?: Record<string, never>): Promise<{
       readonly pluginId: string;
       readonly files: readonly { readonly relativePath: string; readonly sizeBytes: number; readonly content: string | null; readonly omitted: null | "binary" | "too-large" | "symlink" | "unreadable" }[];
@@ -114,6 +117,8 @@ export interface AgentPluginsController {
   /** The last failed toggle's message, or `null`. Separate from `error` (which means "the list
    *  itself could not load"), so a refused toggle does not blank the list the operator is reading. */
   toggleError: string | null;
+  /** Says who the publisher changed from and to, after enabling a replaced plugin; else `null`. */
+  publisherNotice: string | null;
   /** Plugin ids with an enable/disable request in flight right now. A `Set` rather than the sibling
    *  screen's single `rowSavingId` — see {@link useAgentPlugins}'s `@tradeoffs`. */
   togglingIds: ReadonlySet<string>;
@@ -199,6 +204,7 @@ export function useAgentPlugins({ port, locale, t, useFetchQuery, useFetchMutati
   const toggle = useFetchMutation({ run: ({ input }: { input: AgentPluginListRow }) => port.setAgentPluginEnabled({ pluginId: input.pluginId, input: { enabled: !input.enabled } }) }, { invalidates: [["agent-plugins"]] });
   const error = query.error?.message ?? null;
   const [toggleError, setToggleError] = useState<string | null>(null);
+  const [publisherNotice, setPublisherNotice] = useState<string | null>(null);
   const inFlightToggleIds = useRef(new Set<string>());
   const [togglingIds, setTogglingIds] = useState<ReadonlySet<string>>(new Set());
   const [expandedIds, setExpandedIds] = useState<ReadonlySet<string>>(new Set());
@@ -217,9 +223,12 @@ export function useAgentPlugins({ port, locale, t, useFetchQuery, useFetchMutati
     inFlightToggleIds.current.add(plugin.pluginId);
     setTogglingIds((ids) => withId({ ids, pluginId: plugin.pluginId, present: true }));
     setToggleError(null);
+    setPublisherNotice(null);
     try {
-      const { agentPlugin } = await toggle.mutate({ input: plugin });
+      const { agentPlugin, publisherChange } = await toggle.mutate({ input: plugin });
       setAgentPlugins({ update: (current) => withToggledRow({ rows: current, plugin: agentPlugin }) });
+      if (publisherChange) setPublisherNotice(interpolate({ template: t("The plugin publisher changed from {previousPublisher} to {newPublisher}."),
+        vars: { previousPublisher: publisherChange.previousPublisher, newPublisher: publisherChange.newPublisher } }));
     } catch (e) {
       // Lifecycle refusals by name (409), in the operator's language rather than the server's English.
       const known = isApiError(e) && e.code ? toggleRefusalKeys[e.code] : undefined;
@@ -237,6 +246,7 @@ export function useAgentPlugins({ port, locale, t, useFetchQuery, useFetchMutati
     agentPlugins,
     error,
     toggleError,
+    publisherNotice,
     togglingIds,
     onToggleEnabled,
     onInstalled: (plugin: AgentPluginListRow) => {
