@@ -73,7 +73,10 @@ class ClaudeFixture {
   }
   async receive(frame: Frame): Promise<void> {
     if (frame.type === 'control_request') { this.control(frame); return; }
-    if (frame.type === 'control_response') return this.completeTool(frame);
+    if (frame.type === 'control_response') {
+      await this.completeTool(frame);
+      return;
+    }
     if (frame.type !== 'user' || this.turn) return;
     send({ ...frame, session_id: this.sessionId, isReplay: true });
     this.turn = { reply: this.nextReply(), index: 0 };

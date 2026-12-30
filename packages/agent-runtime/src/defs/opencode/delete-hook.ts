@@ -81,7 +81,10 @@ async function decide(request: IncomingMessage, response: ServerResponse, turn: 
   response.once('close', () => signal.abort());
   try {
     const call = await readDeleteRequest(request);
-    if (!call) return emptyResponse(response, 400);
+    if (!call) {
+      emptyResponse(response, 400);
+      return;
+    }
     const reason = await turn.decide(call.id, call.operation, signal.signal);
     response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ approved: reason === undefined, reason }));
   } catch (error) {

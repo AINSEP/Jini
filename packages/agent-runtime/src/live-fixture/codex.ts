@@ -79,7 +79,10 @@ class CodexFixture {
 
   async receive(frame: Frame): Promise<void> {
     const method = frame.method;
-    if (method === undefined) return this.completeTool(frame);
+    if (method === undefined) {
+      await this.completeTool(frame);
+      return;
+    }
     if (typeof method !== 'string' || method === 'initialized') return;
     this.receiveMethod(frame, method);
   }
