@@ -2,9 +2,8 @@
  * @file A voice source that needs no microphone and no person, for tests of what a host does with
  * one. Imported only from `@jini-ai/voice/testing`; no production entry reaches it.
  */
-import { VoiceCaptureError } from "../browser/capture-support.js";
 import type { PushToTalkCapture, VoiceInputSource } from "../contracts/capture.js";
-import type { VOICE_CAPTURE_FAILURES } from "../core/voice-capture-failures.js";
+import { VoiceCaptureError, type VOICE_CAPTURE_FAILURES } from "../core/voice-capture-failures.js";
 
 export interface FakeVoiceSourceOptions {
   /** Returned by every released recording. */

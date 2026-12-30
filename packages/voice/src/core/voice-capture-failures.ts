@@ -18,6 +18,13 @@ export const VOICE_CAPTURE_FAILURES = {
 
 type VoiceCaptureFailureCode = keyof typeof VOICE_CAPTURE_FAILURES;
 
+export class VoiceCaptureError extends Error {
+  constructor(readonly code: keyof typeof VOICE_CAPTURE_FAILURES, options: ErrorOptions = {}) {
+    super(VOICE_CAPTURE_FAILURES[code], options);
+    this.name = "VoiceCaptureError";
+  }
+}
+
 /** Trust only known codes and fixed copy, even when errors cross a realm or an adapter. */
 export function voiceCaptureFailureCode(error: unknown): VoiceCaptureFailureCode | undefined {
   if (error === null || typeof error !== "object" || !("code" in error)) return undefined;
