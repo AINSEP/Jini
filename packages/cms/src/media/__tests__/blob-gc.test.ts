@@ -535,3 +535,14 @@ test("runBlobGcUnlinkPass carries on past a failing file removal and reports it"
   assert.match(result.failed[0]!.error, /disk is read-only/);
   assert.deepEqual((await deps.journalRepo.list({ workspaceId: WORKSPACE_ID })).map(entry => entry.id), ["bad"]);
 });
+
+test("purgeMedia keeps a file a host probe says is still used elsewhere", async () => {
+  const { deps } = makeDeps();
+  const { media } = await uploadOne(deps, "shared");
+  await trashMedia({ deps, input: { workspaceId: WORKSPACE_ID, id: media.id } });
+  await purgeMedia({
+    deps: { ...deps, referenceCheck: { findReferences: async () => [] }, referenceProbes: { hasLiveEntryRefs: () => true } },
+    input: { workspaceId: WORKSPACE_ID, id: media.id },
+  });
+  assert.equal((await deps.blobRepo.findByHash({ workspaceId: WORKSPACE_ID, sha256: media.source.sha256 }))?.status, "active");
+});
