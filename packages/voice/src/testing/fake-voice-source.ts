@@ -36,7 +36,10 @@ function createFakeCapture({ transcript, previews, previewIntervalMs, openDelayM
     start: ({ onPreview } = {}) => new Promise<void>((resolve, reject) => {
       if (neverOpens) return;
       timer = setTimeout(() => {
-        if (failWith) return reject(new VoiceCaptureError(failWith));
+        if (failWith) {
+          reject(new VoiceCaptureError(failWith));
+          return;
+        }
         resolve();
         hear(onPreview);
       }, openDelayMs);
