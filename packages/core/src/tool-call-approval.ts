@@ -91,6 +91,8 @@ const OUTBOUND_OBJECT_QUALIFIERS = words("address addresses field template templ
 const ORDERING = words("place submit create confirm make");
 /** Verbs that change the person's own copy of a comment or message, so nothing reaches anyone else. */
 const OWN_ITEM = words("approve unapprove moderate reject resolve hide unhide spam trash restore pin unpin flag unflag label labels tag untag star unstar mark read unread draft archive unarchive mute snooze");
+/** On a held email or message these can release or answer it. On a comment they only moderate it. */
+const RELEASING = words("approve unapprove reject resolve moderate");
 const CONNECTORS = words("to from as the a an");
 /** Saving a reply or forward as a draft sends nothing. */
 const DRAFTABLE = words("reply forward");
@@ -332,6 +334,7 @@ function postsADraft(parts: readonly string[]): boolean {
 function actsOnOwnItemAt(parts: readonly string[], index: number): boolean {
   // `label_and_email` and `post_comment_draft` still send.
   if (parts.some(part => CONJUNCTION.has(part)) || postsADraft(parts)) return false;
+  if (parts[index] !== "comment" && parts.some(part => RELEASING.has(part))) return false;
   let before = index - 1;
   while (CONNECTORS.has(parts[before]!)) before -= 1;
   // After the noun only a final word counts: `email_unread_summary` may well send one.
@@ -559,9 +562,16 @@ function callDecisions(call: Call, parts: readonly string[], nested: readonly { 
   if (declared) decisions.push(declared);
   for (const { decisions: actions } of nested) decisions.push(...actions);
   // Browser hints come from summaries or target labels. Unrecognized text is still an ordinary browser action.
-  for (const hint of call.browser?.actionHints ?? []) decisions.push(...nameDecisions(nameParts(hint), {}, false, call.freeMediaGeneration));
+  for (const hint of call.browser?.actionHints ?? []) decisions.push(...hintDecisions(nameParts(hint), call.freeMediaGeneration));
   const ownChatSend = call.toolName === OWN_CHAT_SEND && call.connectedTool !== true;
   return decisions.filter(decision => stillCharged(decision, call) && (!ownChatSend || decision.reason !== "outbound"));
+}
+
+/** A button can be on any site, a social one too, so publishing by label is never only the own site's. */
+function hintDecisions(parts: readonly string[], freeMediaGeneration: boolean | undefined): Decision[] {
+  const decisions = nameDecisions(parts, {}, false, freeMediaGeneration);
+  if (parts.includes("publish") && publishesSiteContent(parts)) decisions.push(card("outbound"));
+  return decisions;
 }
 
 function priorDepthApproval(call: Call, executor: boolean): boolean {

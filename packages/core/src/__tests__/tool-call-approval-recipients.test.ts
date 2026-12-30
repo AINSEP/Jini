@@ -70,3 +70,48 @@ test.each(["cancel_auto_renew", "cancel_subscription_renewal", "cancel_auto_rene
   "%s only turns a renewal off", toolName => {
     expect(ask(toolName)).toMatchObject({ reason: null });
   });
+
+test.each([
+  "approve_email", "unapprove_email", "reject_email", "resolve_email", "moderate_email",
+  "approve_message", "unapprove_message", "reject_message", "resolve_message", "moderate_message",
+  "approve_dm", "unapprove_dm", "reject_dm", "resolve_dm", "moderate_dm",
+  "email_approve", "message_reject", "approve_the_message", "gmail_approve_email",
+  "approve_draft_email", "reject_draft_message",
+])("%s can release or answer a held message, so it asks", toolName => {
+  expect(ask(toolName)).toMatchObject({ confirmation: "confirm", reason: "outbound" });
+});
+
+test("an executor that names a held message approval asks too", () => {
+  expect(ask("execute_tool", { args: { tool: "approve_email" } })).toMatchObject({ reason: "outbound" });
+});
+
+test.each(["approve_comment", "unapprove_comment", "reject_comment", "resolve_comment", "moderate_comment", "comment_approve"])(
+  "%s moderates a comment on the person's own content, so it shows no card", toolName => {
+    expect(ask(toolName)).toMatchObject({ confirmation: "none", reason: null });
+  });
+
+const ownCopy = ["hide", "pin", "flag", "tag", "label", "star", "archive", "mute", "snooze", "restore", "draft"];
+test.each(["email", "message", "dm"].flatMap(item =>
+  [...ownCopy.map(verb => `${verb}_${item}`), `mark_${item}_read`, `mark_${item}_unread`]))(
+  "%s only changes the person's own copy, so it shows no card", toolName => {
+    expect(ask(toolName)).toMatchObject({ confirmation: "none", reason: null });
+  });
+
+const clickLabel = (label: string) => ask("browser_click", { browser: { actionHints: [label] } });
+
+test.each([
+  "Publish page", "Publish post", "Publish", "Publish theme", "Publish draft page", "Publish content post",
+  "Approve message", "Reject email",
+])("a button labelled %s can reach other people on any site, so it asks", label => {
+  expect(clickLabel(label)).toMatchObject({ confirmation: "confirm", reason: "outbound" });
+});
+
+test.each(["Approve comment", "Archive message", "Save draft", "Open page", "View publish history"])(
+  "a button labelled %s shows no card", label => {
+    expect(clickLabel(label)).toMatchObject({ confirmation: "none", reason: null });
+  });
+
+test.each(["publish_page", "pages_publish", "publish_entry", "publish_theme", "content_post_publish"])(
+  "the %s tool publishes the site's own content, so it shows no card", toolName => {
+    expect(ask(toolName)).toMatchObject({ confirmation: "none", reason: null });
+  });
