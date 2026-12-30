@@ -74,7 +74,11 @@ function appendTextSpans(spans: Span[], text: string, offset: number): void {
 
 // Keep offsets and the original spelling when a tool provides serialized JSON rather
 // than an object. In particular, do not round unrelated numeric values by reserializing.
-const JSON_CARD_TOKEN = /"((?:[^"\\]|\\[\s\S])*)"(\s*:)?|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|[[\]{}]/g;
+const JSON_STRING_TOKEN = /"((?:[^"\\]|\\[\s\S])*)"(\s*:)?/;
+const JSON_NUMBER_TOKEN = /-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/;
+const JSON_PUNCTUATION_TOKEN = /[[\]{}]/;
+const JSON_CARD_TOKEN = new RegExp(
+  [JSON_STRING_TOKEN.source, JSON_NUMBER_TOKEN.source, JSON_PUNCTUATION_TOKEN.source].join('|'), 'g');
 
 // The token pattern above overflows the regex stack on strings of about 12 million characters,
 // so longer text gets the plain text scan.
@@ -98,7 +102,9 @@ function jsonValueSpans(spans: Span[], token: RegExpMatchArray, key: string): vo
   const [value, quoted] = token;
   if (quoted !== undefined) {
     if (!isIdField(key)) appendJsonStringSpans(spans, quoted, token.index! + 1);
-  } else if (isCardField(key) && isCardNumber(value!)) {
+    return;
+  }
+  if (isCardField(key) && isCardNumber(value!)) {
     // The marker must be quoted to keep the result valid JSON.
     spans.push({ start: token.index!, end: token.index! + value!.length, category: CATEGORY.creditCard, quote: '"' });
   }

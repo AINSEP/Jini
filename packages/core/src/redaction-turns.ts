@@ -61,7 +61,10 @@ export async function redactSecretsInTurns(
   for (const part of windows) {
     if (part.start > 0) await turn();
     for (const span of ownSpans(reading, part)) open.push(span);
-    while (nextCard < cards.length && cards[nextCard]!.start < part.end) open.push(cards[nextCard++]!);
+    while (nextCard < cards.length && cards[nextCard]!.start < part.end) {
+      open.push(cards[nextCard]!);
+      nextCard += 1;
+    }
     open = output.settle(open, part.end);
   }
   output.settle(open, Number.POSITIVE_INFINITY);
