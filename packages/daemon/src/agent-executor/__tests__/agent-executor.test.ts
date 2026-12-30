@@ -401,7 +401,8 @@ interface SpawnCall {
 
 interface HarnessOptions {
   /** This host passes no delete approval port, so every launch states the user's own waiver for the card
-   * unless a test turns it off. */
+   * unless a test turns it off. The earlier wording:
+   * > this host passes no delete approval port, so it states the user's own waiver for the card. */
   readonly waiveDeleteCard?: boolean;
   reporter?: Pick<ErrorReporter, 'record'>;
   /** The host env the executor is given (it never reads the ambient process env). Default: empty. */

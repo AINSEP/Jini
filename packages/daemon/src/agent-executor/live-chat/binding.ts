@@ -58,7 +58,9 @@ export function cannotDeleteNatively({ nativeCapabilities }: Pick<MutableRunInpu
 }
 
 /** Whether this run may go without a delete card. The setting for a card that cannot be shown is for
- * someone at the chat, so an unattended run does not use it. */
+ * someone at the chat, so an unattended run does not use it. "Delete without asking" is separate.
+ * The earlier wording:
+ * > an unattended run never uses the setting that lets an interactive user waive a missing card. */
 export function waivesDeleteCard(input: DeleteSettings) {
   return deletesWithoutAsking(input)
     || (input.approvals !== 'unattended' && input.agentBehavior?.allowDeleteWithoutApproval === true);
