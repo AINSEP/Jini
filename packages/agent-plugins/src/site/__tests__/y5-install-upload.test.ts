@@ -1,3 +1,4 @@
+import { uploadFixture } from "./upload-test-support.js";
 import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { installUploadedAgentPlugin, previewUploadedAgentPlugin, bindAgentPluginUpload, toObjectArgArchiveReader, toZeroArgArchiveReader, type InstallUploadedAgentPluginOptional } from "../install-upload.js";
@@ -156,4 +157,11 @@ it('checks size before hashing or enumerating the archive', async () => {
   });
   expect(sha256.mock.calls).toEqual([]);
   expect(entries.mock.calls).toEqual([]);
+});
+
+it('shows the old and new publisher when previewing a replacement from someone else', async () => {
+  const previous = { pluginId: 'demo', id: 'other/demo', version: '1.0.0', archiveDigest: 'b'.repeat(64), packageRoot: '/packages/demo/old', files: ['plugin.json'], skills: [] };
+  const fixture = uploadFixture({ initial: [previous] });
+  const preview = await previewUploadedAgentPlugin({ ...fixture.input, replace: true }, fixture.options);
+  expect(preview.publisherChange).toEqual({ previousPublisher: 'other', newPublisher: 'publisher' });
 });

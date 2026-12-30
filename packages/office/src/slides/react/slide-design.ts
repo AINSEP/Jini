@@ -1,5 +1,6 @@
 import type { ChartData, ChartType, DeckTheme, SlideContent } from '../../slides.js';
 import { drawnChartType, pieSlices, valueScale } from '../chart-layout.js';
+import { readField, type TextField } from '../typed-text.js';
 
 export const slideWidth = 1280;
 export const slideHeight = 720;
@@ -82,10 +83,31 @@ function rect(scene: Scene, bounds: Box, color: string) {
   scene.graphics.push({ type: 'rect', ...bounds, color });
 }
 
-function titleSlide(scene: Scene, slide: Extract<SlideContent, { layout: 'title' }>, theme: Theme) {
-  rect(scene, box(88, 146, 116, 9), theme.accent);
-  text(scene, slide.title, box(88, 190, 1104, 243), { color: theme.ink, size: 84, bold: true });
-  text(scene, slide.subtitle, box(92, 447, 992, 168), { color: theme.secondary, size: 36 });
+export type SlideField = { field: TextField; value: string; box: Box; style: TextStyle };
+
+/** Where a structured layout draws each of its text fields, so the same places can be typed on. */
+export function textFields(slide: SlideContent, key: DeckTheme): SlideField[] {
+  const theme = themes[key];
+  const at = (field: TextField, bounds: Box, style: TextStyle) => ({ field, value: readField(slide, field) ?? '', box: bounds, style });
+  if (slide.layout === 'title') return [
+    at('title', box(88, 190, 1104, 243), { color: theme.ink, size: 84, bold: true }),
+    at('subtitle', box(92, 447, 992, 168), { color: theme.secondary, size: 36 }),
+  ];
+  const title = at('title', box(88, 60, 1104, 88), { color: theme.ink, size: 57, bold: true });
+  if (slide.layout === 'bullets') {
+    const spacing = Math.min(106, 486 / Math.max(1, slide.bullets.length));
+    return [title, ...slide.bullets.map((_, index) => at(`bullets.${index}`, box(125, 180 + index * spacing, 1055, spacing - 8), { color: theme.ink, size: 38 }))];
+  }
+  if (slide.layout === 'two-column') return [title, ...(['left', 'right'] as const).flatMap((side, index) => {
+    const x = 88 + index * 586;
+    return [at(`${side}.heading`, box(x, 180, 518, 72), { color: theme.accent, size: 35, bold: true }),
+      at(`${side}.text`, box(x, 266, 518, 369), { color: theme.ink, size: 32 })];
+  })];
+  return [title];
+}
+
+function drawField(scene: Scene, { value, box: bounds, style }: SlideField) {
+  text(scene, value, bounds, style);
 }
 
 function placeImage(scene: Scene, image: HTMLImageElement, bounds: Box) {
@@ -148,7 +170,7 @@ function drawChart(scene: Scene, type: ChartType, { series, points }: ChartData,
   else axisChart(scene, drawn, points, theme);
 }
 
-function slideBody(scene: Scene, slide: Exclude<SlideContent, { layout: 'title' }>, theme: Theme, asset: SlideAsset) {
+function slideBody(scene: Scene, slide: Exclude<SlideContent, { layout: 'title' }>, theme: Theme, asset: SlideAsset, fields: SlideField[]) {
   switch (slide.layout) {
     case 'image':
       if (asset.image) placeImage(scene, asset.image, box(88, 164, 1104, 500));
@@ -156,34 +178,31 @@ function slideBody(scene: Scene, slide: Exclude<SlideContent, { layout: 'title' 
     case 'chart':
       if (asset.chart) drawChart(scene, slide.chartType ?? 'bar', asset.chart, theme);
       break;
-    case 'bullets': {
-      const spacing = Math.min(106, 486 / Math.max(1, slide.bullets.length));
-      slide.bullets.forEach((item, index) => {
-        if (!item.trim()) return;
-        const y = 180 + index * spacing;
-        rect(scene, box(94, y + 15, 11, 11), theme.accent);
-        text(scene, item, box(125, y, 1055, spacing - 8), { color: theme.ink, size: 38 });
-      });
+    case 'bullets':
+      for (const field of fields) {
+        if (!field.value.trim()) continue;
+        rect(scene, box(94, field.box.y + 15, 11, 11), theme.accent);
+        drawField(scene, field);
+      }
       break;
-    }
     case 'two-column':
       rect(scene, box(638, 184, 2, 444), theme.line);
-      [slide.left, slide.right].forEach(({ heading, text: body }, index) => {
-        const x = 88 + index * 586;
-        text(scene, heading, box(x, 180, 518, 72), { color: theme.accent, size: 35, bold: true });
-        text(scene, body, box(x, 266, 518, 369), { color: theme.ink, size: 32 });
-      });
+      fields.forEach((field) => drawField(scene, field));
   }
 }
 
 export function makeScene(context: CanvasRenderingContext2D, slide: SlideContent, key: DeckTheme, asset: SlideAsset) {
   const theme = themes[key];
   const scene: Scene = { background: theme.background, graphics: [], context };
-  if (slide.layout === 'title') titleSlide(scene, slide, theme);
-  else {
-    text(scene, slide.title, box(88, 60, 1104, 88), { color: theme.ink, size: 57, bold: true });
+  const fields = textFields(slide, key);
+  if (slide.layout === 'title') {
+    rect(scene, box(88, 146, 116, 9), theme.accent);
+    fields.forEach((field) => drawField(scene, field));
+  } else {
+    const [title, ...body] = fields;
+    drawField(scene, title!);
     rect(scene, box(88, 148, 1104, 2), theme.line);
-    slideBody(scene, slide, theme, asset);
+    slideBody(scene, slide, theme, asset, body);
   }
   return scene;
 }

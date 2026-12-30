@@ -143,9 +143,27 @@ at fault. An invalid or overly long key is identified by position. Resolved URLs
 (absent → idle handle) and a REQUIRED unref'd timer `scheduler` (`{ every, after }`; the webhook worker's
 `nodeWebhookDeliveryScheduler` fits structurally). Start it only in the process that serves the site.
 
+## Libraries the source checks need
+
+The source checks use large libraries that nothing else in this package needs.
+They are optional peers, so add the ones your checks use. A missing library is
+reported by name when the check loads.
+
+| You use | Also install |
+|---|---|
+| `jini-first check` and `jini-first hook` | `typescript` |
+| `./host-checks/ast` | `typescript` |
+| Complexity checks in `./host-checks` and `jini-host-checks` | `typescript`, `eslint`, `@typescript-eslint/parser`, `eslint-plugin-sonarjs` |
+| `./generated-app-checks` and `./generated-app-checks/oxlint` | `typescript`, `eslint`, `@typescript-eslint/parser`, `eslint-plugin-sonarjs` |
+
+The package is tested with `typescript@5.9.3`, `eslint@10.15.0`,
+`@typescript-eslint/parser@8.73.0` and `eslint-plugin-sonarjs@4.2.3`.
+An app that imports one of these entries at run time, not only in CI, needs the
+libraries in `dependencies`.
+
 ## Jini first
 
-Install `@jini-ai/devops` as an app dev dependency. Use `jini-first search "what
+Install `@jini-ai/devops` and `typescript` as app dev dependencies. Use `jini-first search "what
 you need"` before planning reusable code. Search prints up to five entry points
 and their imports from the capability manifest shipped with this package.
 
@@ -209,7 +227,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm install --prefix "$RUNNER_TEMP/jini-first" --ignore-scripts "@jini-ai/devops@<published-version>"
+      - run: npm install --prefix "$RUNNER_TEMP/jini-first" --ignore-scripts "@jini-ai/devops@<published-version>" typescript@5.9.3
       - uses: AINSEP/Jini/packages/devops/jini-first-action@<release-commit>
         with:
           base: ${{ github.event.pull_request.base.sha }}
@@ -282,7 +300,8 @@ the Jini guard verifies the checked-in manifest against the generator.
 
 Import rationale and debt checks from `@jini-ai/devops/host-checks`. Import
 the hook and error scanners from `@jini-ai/devops/host-checks/ast` with the
-optional TypeScript peer installed. The host chooses
+optional TypeScript peer installed. Complexity checks also need the other
+[source-check libraries](#libraries-the-source-checks-need). The host chooses
 paths, refs, file contents, policy and when to write baseline updates.
 
 | Task | Entry point |

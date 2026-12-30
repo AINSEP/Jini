@@ -34,11 +34,11 @@
  * envelope that host already uses — `contextRef` is an opaque host blob precisely so hosts can put
  * their own metadata in it. The engine stays neutral and the host keeps one place to look.
  */
-import { NO_TAB_DENIAL, setDenialExplanation } from '../denial-explanations.js';
+import { NO_TAB_DENIAL, setDenialExplanation, setLiveContract } from '../denial-explanations.js';
 import { createConsoleLogger } from '@jini-ai/core/primitives';
 import { coversCapability, type FrontendInvocationDelivery, type FrontendSessionOwner, type FrontendSessionRegistry } from '../frontend-session-registry.js';
 import type { FrontendSessionsHttpDeps } from './frontend-sessions.js';
-import type { ToolPolicy, ToolRegistration } from '@jini-ai/core';
+import type { ToolDescriptor, ToolPolicy, ToolRegistration } from '@jini-ai/core';
 import {
   createFrontendCapabilityRegistrations,
   createFrontendSessionRegistry,
@@ -237,13 +237,37 @@ function createFrontendToolAvailability(registry: FrontendSessionRegistry, capab
 
 const NOT_OFFERED = 'The attached browser tab does not offer this page action. This is not a permission refusal: ask the person to open the page that has it, or use another tool.';
 
+/**
+ * The batch contract discovery shows one run: only step tools its surface can serve. An example
+ * naming another tool is left out, so discovery never offers what a step would be refused for.
+ * @complexity O(n) in step ids.
+ */
+function pageBatchContract(
+  { descriptor, offers }: { descriptor: ToolDescriptor; offers: (required: { toolId: string }) => boolean },
+  _optional = {},
+): Pick<ToolDescriptor, 'inputSchema' | 'inputExample'> {
+  const schema = structuredClone(descriptor.inputSchema) as { properties: { steps: { items: { properties: { toolId: { enum: string[] } } } } } };
+  const toolId = schema.properties.steps.items.properties.toolId;
+  toolId.enum = toolId.enum.filter(id => offers({ toolId: id }));
+  const example = descriptor.inputExample as { steps: { toolId: string }[] } | undefined;
+  return {
+    inputSchema: schema,
+    ...(example?.steps.every(step => offers({ toolId: step.toolId })) ? { inputExample: descriptor.inputExample! } : {}),
+  };
+}
+
 /** A policy denial only says `'deny'`; say when the real reason is a missing tab or action. */
 function explainUnavailableTools(
   { toolRegistrations, advertisesTool, hasAttachedSession }:
   Pick<FrontendControl, 'toolRegistrations' | 'advertisesTool' | 'hasAttachedSession'>,
-  _optional = {},
+  { capabilities }: Partial<Pick<CreateFrontendControlOptions, 'capabilities'>> = {},
 ): void {
   for (const { descriptor } of toolRegistrations) {
+    // Only the batch this package adds names other tools in its arguments.
+    if (descriptor.id === 'page.batch' && !capabilities?.some(({ id }) => id === descriptor.id)) {
+      setLiveContract({ descriptor, publish: ({ run }) => pageBatchContract({ descriptor,
+        offers: ({ toolId }) => advertisesTool({ runId: run.id, toolId }) }) });
+    }
     setDenialExplanation({ descriptor, explain: ({ run }) => advertisesTool({ runId: run.id, toolId: descriptor.id })
       ? undefined
       : { errorCode: 'TOOL_OPERATION_DENIED', error: hasAttachedSession({ runId: run.id }) ? NOT_OFFERED : NO_TAB_DENIAL } });
@@ -287,6 +311,6 @@ export function createFrontendControl(requiredArgs: Omit<CreateFrontendControlOp
   // The registry's own liveness rule: a run's binding exists only while the surface serving it is
   // attached, so asking for the bound session is asking whether one is live.
   const hasAttachedSession: FrontendControl['hasAttachedSession'] = ({ runId }) => registry.sessionFor({ runId }) !== undefined;
-  explainUnavailableTools({ toolRegistrations, advertisesTool, hasAttachedSession });
+  explainUnavailableTools({ toolRegistrations, advertisesTool, hasAttachedSession }, { capabilities: options.capabilities });
   return { routes, toolRegistrations, bindOnStarted, bindRequest, begin: registry.begin, hasAttachedSession, advertisesTool };
 }

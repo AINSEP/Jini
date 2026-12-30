@@ -9,7 +9,7 @@ import { imageMimeType, readBackdrop, type ThemeBackdrop } from '../images.js';
 import { checkThemePackage, exportPackage, toBase64, type CheckedPackage, type ExportedTheme, type LookOptions } from '../package.js';
 import { applyTokenPatch } from './token-overrides.js';
 import { decodeFonts, decodeImages, readFonts, readImages } from './font-data.js';
-import { appearanceState, awaitThemeReads, effectiveOverrides, fontAllowed, fontKey, imageKey, readSettings, refuse, layeredLayout, settingsKey, themeExists, themeFileKeys,
+import { appearanceState, awaitThemeReads, damagedKey, effectiveOverrides, fontAllowed, fontKey, imageKey, readSettings, refuse, layeredLayout, settingsKey, themeExists, themeFileKeys,
   type AppearanceStore, type StoreContext, type Stored } from './storage.js';
 
 export { createAppearanceFileStore } from './file-store.js';
@@ -269,7 +269,9 @@ type Change = (stored: Stored) => void | Promise<void | Rollback>;
 
 async function saveSettings(context: StoreContext, stored: Stored, rollback: void | Rollback): Promise<void> {
   try {
-    const { modeUnset, overrides, ...settings } = stored;
+    const { modeUnset, damaged, overrides, ...settings } = stored;
+    // If this copy fails, the save fails too, so the only copy is never overwritten.
+    if (damaged) await context.store.write(damagedKey(damaged), damaged);
     const saved = modeUnset && context.options.keepModeUnset ? { ...settings, mode: undefined } : settings;
     await context.store.write(settingsKey, new TextEncoder().encode(JSON.stringify({ ...saved, overrides: Object.fromEntries(overrides) })));
   } catch (error) {

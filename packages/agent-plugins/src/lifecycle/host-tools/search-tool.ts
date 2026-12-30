@@ -444,6 +444,7 @@ async function buildSearchCandidate(
   return {
     pluginId: plugin.pluginId,
     ...displayFields,
+    ...(plugin.publisherChange ? { publisherChange: plugin.publisherChange } : {}),
     id: identity.id,
     ...(maturity ? { maturity } : {}),
     ...(identity.providerPlugin ? { providerPlugin: identity.providerPlugin } : {}),

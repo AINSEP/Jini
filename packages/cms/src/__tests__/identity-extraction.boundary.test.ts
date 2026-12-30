@@ -32,16 +32,22 @@ test("CMS removes identity entry points while preserving the media import subpat
   expect(Object.hasOwn(manifest.exports, "./media/import")).toBe(true);
   // Core was an optional peer because media/import has no runtime kernel dependency;
   // folded CMS services now call the shared core owner, so the package depends on it directly.
-  // deaf9cc: the document-text extractors' libraries are required, never optional peers (packages/README.md;
-  // scripts/__tests__/optional-peer-contract.test.ts pins cms → mammoth/unpdf as production deps).
+  // The document-text libraries are optional peers: only their adapter subpaths load them, when a
+  // file is read, and a missing one is reported by name. This replaces the earlier rule:
+  // > deaf9cc: the document-text extractors' libraries are required, never optional peers (packages/README.md;
+  // > scripts/__tests__/optional-peer-contract.test.ts pins cms → mammoth/unpdf as production deps).
   // f7ab5e9e: parse5 is required too — forms/sql, forms/html and forms/express load it at import.
   // P9 C-platform-html-1: @sindresorhus/slugify is required — ./html/site/slug transliterates with it at import.
   // The theme file routes are universal, so they hash file versions with @noble/hashes instead of node:crypto.
   // Media adapters own SVG sanitization and image-operation schema validation.
   expect(manifest.dependencies).toEqual({
     "@jini-ai/core": "workspace:^", "@noble/hashes": "^2.4.0", "@sindresorhus/slugify": "^3.0.1", parse5: "8.1.1",
-    unpdf: "^1.8.1", mammoth: "^1.12.3", dompurify: "^3.5.0", "@cfworker/json-schema": "^4.1.1",
+    dompurify: "^3.5.0", "@cfworker/json-schema": "^4.1.1",
   });
+  for (const [library, range] of [["mammoth", "^1.12.3"], ["unpdf", "^1.8.1"]] as const) {
+    expect(manifest.peerDependencies[library]).toBe(range);
+    expect(manifest.peerDependenciesMeta[library]).toEqual({ optional: true });
+  }
   expect(Object.hasOwn(manifest.peerDependencies, "@jini-ai/core")).toBe(false);
   expect(Object.hasOwn(manifest.peerDependenciesMeta, "@jini-ai/core")).toBe(false);
   expect(manifest.peerDependenciesMeta.jsdom).toEqual({ optional: true });

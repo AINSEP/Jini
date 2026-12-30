@@ -19,6 +19,13 @@ It preserves an absent media slice and never mutates the operation's port bag.
 `bindMediaPublishContributor` remains available for hosts using the existing factory wrapper.
 The existing Node subpath export and runtime metadata cover both factories.
 
+## Document text extraction
+
+The Word adapter (`/media/plugins/document-text/mammoth`) needs `mammoth` and the PDF adapter
+(`/media/plugins/document-text/unpdf`) needs `unpdf`. Both are optional peers, so install the ones
+whose adapter you use: `npm install mammoth@^1.12.3 unpdf@^1.8.1`. Without one, extraction fails with
+`DOCUMENT_TEXT_UNAVAILABLE` and `extraction unavailable — install <package>`.
+
 ## Forms transport refusals
 
 The host owns parser refusal responses. `@jini-ai/cms/forms/express` provides the bounded

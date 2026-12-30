@@ -31,10 +31,11 @@ test("retains published subpaths, installs HTML libraries, and keeps SQL and the
     expect(manifest.dependencies["@jini-ai/core"]).toBe("workspace:^");
     expect(manifest.dependencies.undici).toMatch(/^\^7\./);
     expect(manifest.devDependencies.undici).toBe(manifest.dependencies.undici);
-    expect(manifest.peerDependencies).toEqual({ kysely: "^0.29.6", tsx: "^4.19.0" });
-    expect(manifest.peerDependenciesMeta).toEqual({ kysely: { optional: true }, tsx: { optional: true } });
-    expect(manifest.jini.optionalPeers.tsx).toMatch(/^opt-in: .* — Install tsx/);
-    expect(manifest.devDependencies.tsx).toBe(manifest.peerDependencies.tsx);
+    expect(manifest.peerDependencies).toEqual({ kysely: "^0.29.6" });
+    expect(manifest.peerDependenciesMeta).toEqual({ kysely: { optional: true } });
+    // tsx only runs the supervisor from a source checkout, so apps are never offered it.
+    expect(manifest.jini.optionalPeers.tsx).toBeUndefined();
+    expect(manifest.devDependencies.tsx).toBe("^4.19.0");
     expect(manifest.devDependencies.kysely).toBe("^0.29.6");
 });
 

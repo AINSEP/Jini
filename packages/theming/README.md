@@ -215,6 +215,12 @@ Picture addresses are written into a `<style>` element, so a content security po
 them (`data:` for the ones `service.backdrop` returns). The panels turn solid, and the picture is dropped, when the
 reader asks for reduced transparency or more contrast, or the browser cannot blur behind a panel.
 
+## Damaged settings
+
+If `appearance.json` cannot be read, the service shows the defaults. Before the next save it copies
+the unreadable file to `appearance.damaged-<sha256>.json` through the same store, so a custom store
+must accept that key. If the copy fails, the save fails and the original stays.
+
 ## Wire a host
 
 ```ts

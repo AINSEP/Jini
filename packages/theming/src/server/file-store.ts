@@ -16,7 +16,7 @@ async function statIfPresent(path: string) {
 }
 
 function storageSegments(key: string): string[] {
-  if (key === 'appearance.json') return [key];
+  if (key === 'appearance.json' || /^appearance\.damaged-[0-9a-f]{64}\.json(?![\s\S])/u.test(key)) return [key];
   const segments = key.split('/');
   const [folder, theme, name] = segments as [string, string, string];
   const validTheme = /^custom-[\w-]{1,40}(?![\s\S])/u.test(theme);

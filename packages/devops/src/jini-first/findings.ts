@@ -1,8 +1,11 @@
-import ts from 'typescript';
+import type TS from 'typescript';
 import { basename } from 'node:path';
 import { tokens } from './bm25.js';
 import { actualExports } from './imports.js';
 import type { Capability, CapabilityMatcher } from './index.js';
+import { loadTypeScript } from '../checker-libraries.js';
+
+const ts = loadTypeScript('Jini-first checks');
 
 export interface Finding {
   path: string;
@@ -84,7 +87,7 @@ function delegatesTo(capability: Capability, content: string, modules: string[])
       part.trim().replace(/^type\s+/, '').split(/\s+/)[0] === named));
 }
 
-function guardedToken(scanner: ts.Scanner, token: ts.SyntaxKind, signal: string): boolean {
+function guardedToken(scanner: TS.Scanner, token: TS.SyntaxKind, signal: string): boolean {
   // Identifier signals describe calls; URL signals describe embedded literals.
   if (!signal.includes('://')) return token === ts.SyntaxKind.Identifier && scanner.getTokenText() === signal
     && /^\s*\(/.test(scanner.getText().slice(scanner.getTextPos()));
@@ -103,7 +106,7 @@ export function signalFindings(path: string, content: string, matcher: Capabilit
 function templateContinuations(path: string, content: string): Set<number> {
   const positions = new Set<number>();
   const source = ts.createSourceFile(path, content, ts.ScriptTarget.Latest);
-  function visit(node: ts.Node): void {
+  function visit(node: TS.Node): void {
     // The parser distinguishes substitution braces from braces in nested code and regexes.
     if (ts.isTemplateSpan(node)) positions.add(node.literal.getStart(source));
     ts.forEachChild(node, visit);

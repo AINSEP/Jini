@@ -6,6 +6,7 @@ import type {
   RunRetryStrategy,
   RunRetrySuppressedReason,
 } from './failure-taxonomy.js';
+import { exponentialBackoffMs } from '@jini-ai/core/primitives';
 
 /** @module run/core/retry — Retry backoff constants and policy decision logic for safe run retries. */
 
@@ -53,8 +54,7 @@ function backoffBaseDelayMs({ category }: { category: RunFailureCategory | undef
 export function computeRetryBackoffMs({ attemptIndex, category }: { readonly attemptIndex: number; readonly category: RunFailureCategory | undefined }, { random = Math.random }: { readonly random?: () => number } = {}
 ): number {
   const exponent = Math.max(0, Math.floor(attemptIndex) - 1);
-  const raw = backoffBaseDelayMs({ category }) * RETRY_BACKOFF_MULTIPLIER ** exponent;
-  const capped = Math.min(raw, MAX_RETRY_BACKOFF_DELAY_MS);
+  const capped = exponentialBackoffMs({ baseMs: backoffBaseDelayMs({ category }), step: exponent }, { factor: RETRY_BACKOFF_MULTIPLIER, maxMs: MAX_RETRY_BACKOFF_DELAY_MS });
   const half = capped / 2;
   const sample = random();
   const jitter = Number.isFinite(sample) ? Math.min(1, Math.max(0, sample)) : 0;

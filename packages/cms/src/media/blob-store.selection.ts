@@ -10,7 +10,8 @@
  *
  * The site setting applies live: every media operation reads it (and, for a remote provider, the
  * saved connection) again, so a change needs no restart. Nothing is copied between providers — a
- * file stays where it was written and is found again only when that provider is selected. A setting choice that cannot be honoured (provider not
+ * file stays where it was written, and a read the selected provider cannot answer is looked for in
+ * the others (see {@link readingEarlierStores}). New writes go only to the selected one. A setting choice that cannot be honoured (provider not
  * installed, credential missing) rejects every media call with the reason, for the same reason: it
  * never falls back to local disk.
  *
@@ -153,33 +154,113 @@ function blobStorePerOperation(required: { readonly current: () => Promise<Objec
 }
 
 /**
- * The store the site setting names now. One store is kept per provider and rebuilt when its saved
- * connection differs from the one it was built with. The connection is read, and the private-bucket
- * rule applied, on every call, so a connection that stops passing is never served from the cache.
- * A failed load is retried by the next call ({@link deferObjectStore}). The cache key holds the
- * secret in memory only; it is never logged or put in an error.
- * @throws {Error} Missing connection, refused bucket, or an unavailable or refusing provider.
+ * The store the site setting names now, which also reads files an earlier choice left behind. One
+ * store is kept per provider and rebuilt when its saved connection differs from the one it was built
+ * with. The connection is read, and the private-bucket rule applied, on every call, so a connection
+ * that stops passing is never served from the cache. A failed load is retried by the next call
+ * ({@link deferObjectStore}). The cache key holds the secret in memory only; it is never logged or
+ * put in an error.
+ *
+ * Earlier stores are local disk and every other registered provider with a saved connection that
+ * passes the private-bucket rule, so they are found again after a restart. A provider whose saved
+ * connection was removed, or a bucket the same provider no longer names, is not read.
+ * @throws {Error} For the selected provider: missing connection, refused bucket, or an unavailable or
+ *   refusing provider.
  * @complexity Per call: one setting read and, for a remote provider, one credential read; a registry
- *   load only when a store has to be built.
+ *   load only when a store has to be built. A miss adds one registry load and one credential read per
+ *   other registered provider.
  */
 function followSiteSetting<H>(required: { readonly ports: () => MediaObjectStorePorts<H>; readonly local: () => ObjectStore; readonly settingName: string }): () => Promise<ObjectStore> {
   const localStore = deferObjectStore({ load: async () => required.local() });
   const remoteStores = new Map<string, { readonly connection: string; readonly store: ObjectStore }>();
-  return async () => {
-    const ports = required.ports();
-    const providerId = await settingProviderId({ ports });
-    if (providerId === "local") return localStore;
-    const credential = await ports.resolveSharedCredential({ providerId });
-    if (!credential) throw new Error(`Media storage '${providerId}' has no saved connection — connect it first, or clear ${required.settingName}.`);
-    const bucket = privateMediaBucket({ providerId, credential });
+  const remoteStore = ({ providerId, credential, bucket }: { providerId: string; credential: MediaStoreCredential; bucket: string }): ObjectStore => {
     const connection = connectionKey({ credential });
     // No await between this lookup and the insert, so concurrent first calls share one store.
     const cached = remoteStores.get(providerId);
     if (cached?.connection === connection) return cached.store;
+    const ports = required.ports();
     const settings = { bucket, keyPrefix: credential.fields.mediaKeyPrefix };
     const store = deferObjectStore({ load: async () => createFrom({ loaded: await ports.loadSiteRegistry(), providerId, settings, credential, host: ports.host }) });
     remoteStores.set(providerId, { connection, store });
     return store;
+  };
+  const selectedStore = async (providerId: string): Promise<ObjectStore> => {
+    if (providerId === "local") return localStore;
+    const credential = await required.ports().resolveSharedCredential({ providerId });
+    if (!credential) throw new Error(`Media storage '${providerId}' has no saved connection — connect it first, or clear ${required.settingName}.`);
+    return remoteStore({ providerId, credential, bucket: privateMediaBucket({ providerId, credential }) });
+  };
+  async function* earlierStores(selected: string): AsyncGenerator<() => Promise<ObjectStore | undefined>> {
+    if (selected !== "local") yield async () => localStore;
+    const ports = required.ports();
+    for (const { id } of (await ports.loadSiteRegistry()).registry.list()) {
+      if (id === selected) continue;
+      yield async () => {
+        const credential = await ports.resolveSharedCredential({ providerId: id });
+        const bucket = credential && mediaBucketOf({ credential });
+        return credential && bucket ? remoteStore({ providerId: id, credential, bucket }) : undefined;
+      };
+    }
+  }
+  return async () => {
+    const providerId = await settingProviderId({ ports: required.ports() });
+    return readingEarlierStores({ current: await selectedStore(providerId), earlier: () => earlierStores(providerId) });
+  };
+}
+
+/** What a look through the earlier stores found; `failure` is the first one that could not be asked. */
+interface EarlierLookup<T> { readonly found?: { readonly store: ObjectStore; readonly value: T }; readonly failure?: unknown }
+
+/** Asks each earlier store in turn. One that cannot be asked does not hide the ones after it. @complexity O(providers). */
+async function findEarlier<T>(
+  required: { readonly earlier: () => AsyncIterable<() => Promise<ObjectStore | undefined>>; readonly read: (store: ObjectStore) => Promise<T | null> },
+  _optional: Record<string, never> = {},
+): Promise<EarlierLookup<T>> {
+  let failure: unknown;
+  try {
+    for await (const open of required.earlier()) {
+      try {
+        const store = await open();
+        const value = store ? await required.read(store) : null;
+        if (store && value !== null) return { found: { store, value } };
+      } catch (error) {
+        failure ??= error;
+      }
+    }
+  } catch (error) {
+    failure ??= error;
+  }
+  return { failure };
+}
+
+/**
+ * `current`, plus read access to files that stayed with an earlier provider. Writes go to `current`
+ * only. A delete removes the selected provider's copy; only when it holds none is the file removed
+ * from the earlier provider it is read from.
+ * @throws {Error} A `get` that found nothing while an earlier provider could not be checked.
+ * @complexity One `current` call; a miss asks each earlier store once.
+ */
+function readingEarlierStores(required: { readonly current: ObjectStore; readonly earlier: () => AsyncIterable<() => Promise<ObjectStore | undefined>> }, _optional: Record<string, never> = {}): ObjectStore {
+  const { current, earlier } = required;
+  return {
+    resolveStagedWriter: async (input, options) => current.resolveStagedWriter?.(input, options),
+    put: (input, options) => current.put(input, options),
+    async get(input) {
+      const bytes = await current.get(input);
+      if (bytes !== null) return bytes;
+      const { found, failure } = await findEarlier({ earlier, read: store => store.get(input) });
+      if (found) return found.value;
+      if (failure !== undefined) throw new Error(`blob '${input.key}' was not found, and an earlier storage provider could not be checked`, { cause: failure });
+      return null;
+    },
+    async head(input) {
+      return (await current.head(input)) ?? (await findEarlier({ earlier, read: store => store.head(input) })).found?.value ?? null;
+    },
+    async delete(input) {
+      if (await current.head(input) !== null) return current.delete(input);
+      const { found } = await findEarlier({ earlier, read: store => store.head(input) });
+      await (found?.store ?? current).delete(input);
+    },
   };
 }
 
@@ -215,12 +296,16 @@ async function loadEnvObjectStore<H>(required: { readonly choice: Extract<MediaS
  */
 function privateMediaBucket(required: { readonly providerId: string; readonly credential: MediaStoreCredential }): string {
   const { providerId, credential } = required;
-  const bucket = credential.fields.mediaBucket?.trim();
-  if (!bucket) throw new Error(`Media storage '${providerId}' needs the connection's 'mediaBucket' field (a private bucket) — the publish bucket is public and is never used for media.`);
-  if (bucket.toLowerCase() === credential.fields.bucket?.trim().toLowerCase()) {
-    throw new Error(`Media storage '${providerId}' needs a 'mediaBucket' different from the connection's public 'bucket' — media (drafts included) must live in a private bucket.`);
-  }
-  return bucket;
+  const bucket = mediaBucketOf({ credential });
+  if (bucket) return bucket;
+  if (!credential.fields.mediaBucket?.trim()) throw new Error(`Media storage '${providerId}' needs the connection's 'mediaBucket' field (a private bucket) — the publish bucket is public and is never used for media.`);
+  throw new Error(`Media storage '${providerId}' needs a 'mediaBucket' different from the connection's public 'bucket' — media (drafts included) must live in a private bucket.`);
+}
+
+/** The connection's usable private media bucket (trimmed), or `undefined`; see {@link privateMediaBucket}. @complexity O(name length). */
+function mediaBucketOf(required: { readonly credential: MediaStoreCredential }, _optional: Record<string, never> = {}): string | undefined {
+  const bucket = required.credential.fields.mediaBucket?.trim();
+  return bucket && bucket.toLowerCase() !== required.credential.fields.bucket?.trim().toLowerCase() ? bucket : undefined;
 }
 
 /**

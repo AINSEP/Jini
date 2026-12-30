@@ -1,4 +1,5 @@
-import type { QuickJSContext, QuickJSHandle, QuickJSRuntime } from 'quickjs-emscripten';
+import { newQuickJSWASMModuleFromVariant } from 'quickjs-emscripten-core';
+import type { QuickJSContext, QuickJSHandle, QuickJSRuntime } from 'quickjs-emscripten-core';
 
 /** JSON messages cross the isolate one at a time. Guest code receives no host function handles. */
 export interface ScriptToolCall {
@@ -146,8 +147,7 @@ export async function runToolScript(required: ScriptInvocation, _optional: Recor
   checkedSize(required.source, MAX_SOURCE_BYTES);
   required.signal.throwIfAborted();
   // A module per run (a few milliseconds): an engine fault leaves its stack unusable, and nothing shares it.
-  const { newQuickJSWASMModule } = await import('quickjs-emscripten');
-  const module = await newQuickJSWASMModule();
+  const module = await newQuickJSWASMModuleFromVariant(import('@jitl/quickjs-wasmfile-release-sync'));
   required.signal.throwIfAborted();
   const engine: Engine = { broken: false };
   const runtime = module.newRuntime();

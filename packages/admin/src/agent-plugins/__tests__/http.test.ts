@@ -12,3 +12,9 @@ it('uses real workspace routes, encoded plugin ids, envelopes and activation-onl
   expect(calls).toEqual([{ path: '/api/admin/v1/workspaces/w/agent-plugins', method: 'GET', signal: abort.signal }, { path: '/api/admin/v1/workspaces/w/agent-plugins/a%2Fb%20%3F', method: 'PATCH', body: { enabled: false }, signal: abort.signal }, { path: '/api/admin/v1/workspaces/w/agent-plugins/a%2Fb%20%3F/files', method: 'GET', signal: abort.signal }]);
 });
 it('refuses pre-aborted reads/writes before transport and preserves failures', async () => { let calls = 0; const error = Object.assign(new Error('Forbidden'), { code: 'FORBIDDEN' }); const transport: AgentPluginsTransportPort = { async request() { calls++; throw error; } }; const api = createHttpAgentPluginsApi({ transport, workspacePath: '/workspace' }); const abort = new AbortController(); abort.abort(); await expect(api.list({}, { signal: abort.signal })).rejects.toThrow(abort.signal.reason.message); await expect(api.setEnabled({ pluginId: 'a', enabled: false }, { signal: abort.signal })).rejects.toThrow(abort.signal.reason.message); await expect(api.files({ pluginId: 'a' }, { signal: abort.signal })).rejects.toThrow(abort.signal.reason.message); expect(calls).toBe(0); await expect(api.list({})).rejects.toBe(error); expect(calls).toBe(1); });
+it('keeps the publisher change an activation reports on the updated row', async () => {
+  const publisherChange = { previousPublisher: 'alpha', newPublisher: 'beta' };
+  const transport: AgentPluginsTransportPort = { async request<T>() { return { agentPlugin: row, publisherChange } as T; } };
+  const api = createHttpAgentPluginsApi({ transport, workspacePath: '/workspace' });
+  expect(await api.setEnabled({ pluginId: row.pluginId, enabled: true })).toEqual({ ...row, publisherChange });
+});
