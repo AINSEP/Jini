@@ -31,7 +31,7 @@ export function createSiteBackupToolMetadata({ archiveLabel }: { archiveLabel: s
     title: "Revoke the export link and delete the ZIP",
     summary: "This disables the download link and deletes the stored export.",
     search: { keywords: "revoke remove delete site export share link" },
-    approval: { class: 'delete', confirmation: 'plan' },
+    approval: { class: 'delete', confirmation: 'policy' },
   },
 } as const satisfies ToolMetadataById<ToolApprovalPolicy>;
 }

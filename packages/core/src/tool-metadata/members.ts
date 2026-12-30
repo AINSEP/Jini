@@ -30,7 +30,7 @@ export const toolMetadata = {
         "What happens if I disable a member who's already disabled?",
       ],
     },
-    approval: { class: 'escalation', confirmation: 'plan' },
+    approval: { class: 'escalation', confirmation: 'policy' },
   },
   "members_enable": {
     title: "Restore member access",
@@ -45,7 +45,7 @@ export const toolMetadata = {
         "Please reactivate this member's account.",
       ],
     },
-    approval: { class: 'escalation', confirmation: 'plan' },
+    approval: { class: 'escalation', confirmation: 'policy' },
   },
   "members_get_by_id": {
     search: {

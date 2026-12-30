@@ -358,15 +358,6 @@ function memberSignInHandlers(deps: MembersToolDeps, surfaces: AssistantSurfaceD
   };
 }
 
-const MEMBER_ACCESS_TOOLS: ReadonlySet<string> = new Set(['members_delete', 'members_disable', 'members_enable']);
-
-function guardMemberAccess(registration: ToolRegistration): ToolRegistration {
-  const { descriptor } = registration;
-  return MEMBER_ACCESS_TOOLS.has(descriptor.id)
-    ? { ...registration, descriptor: { ...descriptor, requiresConfirmation: true } }
-    : registration;
-}
-
 export function buildMembersRegistrations(deps: MembersToolDeps, surfaces?: AssistantSurfaceDeps): ToolRegistration[] {
   const CATALOG_BY_ID = indexCatalogById({ catalog: resolveHostReadRefs({ value: deps.catalog }, { hostReads: deps.hostReads }) });
   const handlers: Record<string, ToolHandler> = {
@@ -377,6 +368,8 @@ export function buildMembersRegistrations(deps: MembersToolDeps, surfaces?: Assi
   };
 
   // No `unwiredToolIds`: Members wires its ENTIRE catalog, same tripwire discipline as Forms.
+  // No `requiresConfirmation` here: hosts run these through an executor with no delegate, so the
+  // executor's own prompt could never be answered. The declared approval policy is what asks.
   return buildDomainRegistrations({ metadata: toolMetadata,
     domain: "members",
     catalogModule: "members/agent-tools.ts",
@@ -385,7 +378,7 @@ export function buildMembersRegistrations(deps: MembersToolDeps, surfaces?: Assi
     // `withModelFacingErrors`' own doc for why a per-call-site reshape is the defect this avoids.
     handlers: withModelFacingErrors({ handlers: handlers, rules: MEMBERS_MODEL_FACING_ERRORS }),
     derivedRisk: membersDerivedRisk,
-  }).map(guardMemberAccess);
+  });
 }
 
 /**

@@ -2837,6 +2837,9 @@ importers:
       '@jini-ai/cms':
         specifier: workspace:*
         version: link:../cms
+      '@jini-ai/daemon':
+        specifier: workspace:^
+        version: link:../daemon
       '@jini-ai/db':
         specifier: workspace:*
         version: link:../db

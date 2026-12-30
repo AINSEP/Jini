@@ -184,7 +184,9 @@ export function buildNewsletterRegistrations(deps: NewsletterToolDeps, surfaces?
   };
 
   // No `unwiredToolIds`: Newsletter wires its ENTIRE catalog, same tripwire discipline as Forms.
-  const registrations = buildDomainRegistrations({ metadata: toolMetadata,
+  // Both subscription paths can send confirmation mail; their declared approval policy asks. They set
+  // no `requiresConfirmation`, because an executor with no delegate could never answer that prompt.
+  return buildDomainRegistrations({ metadata: toolMetadata,
     domain: "newsletter",
     catalogModule: "newsletter/agent-tools.ts",
     catalog: CATALOG_BY_ID,
@@ -192,12 +194,6 @@ export function buildNewsletterRegistrations(deps: NewsletterToolDeps, surfaces?
     // `withModelFacingErrors`' own doc for why a per-call-site reshape is the defect this avoids.
     handlers: withModelFacingErrors({ handlers, rules: NEWSLETTER_MODEL_FACING_ERRORS }),
     derivedRisk: newsletterDerivedRisk,
-  });
-  return registrations.map(registration => {
-    const { descriptor } = registration;
-    // Both subscription paths can send confirmation mail through saveSubscription.
-    if (descriptor.id !== "newsletter_create_subscription" && descriptor.id !== "newsletter_import_subscriptions") return registration;
-    return { ...registration, descriptor: { ...descriptor, requiresConfirmation: true } };
   });
 }
 

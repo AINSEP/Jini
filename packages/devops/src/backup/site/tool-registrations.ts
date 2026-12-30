@@ -312,10 +312,7 @@ export function bindSiteBackupTools<THost, TRequest extends SiteBackupToolDeps>(
       site_share_revoke: ctx => handleShare({ deps: required.resolveDeps({ deps: mountedDeps, ctx }, {}), ctx, action: "revoke", parseStaticExportInput: required.parseStaticExportInput }),
     };
     return buildDomainRegistrations({ metadata: required.toolMetadata, domain: DOMAIN, catalogModule: required.catalogModule, catalog,
-      handlers: withModelFacingErrors({ handlers, rules: required.modelFacingErrors }), derivedRisk: siteBackupDerivedRisk }).map(registration => {
-      const { descriptor } = registration;
-      return descriptor.id === 'site_share_revoke' ? { ...registration, descriptor: { ...descriptor, requiresConfirmation: true } } : registration;
-    });
+      handlers: withModelFacingErrors({ handlers, rules: required.modelFacingErrors }), derivedRisk: siteBackupDerivedRisk });
   };
   return {
     siteBackupAgentToolCatalog, buildSiteBackupRegistrations,
