@@ -1,0 +1,46 @@
+import { expect, test } from "vitest";
+import { classifyToolCallApproval } from "../tool-call-approval.js";
+
+const ask = (toolName: string, extra: Partial<Parameters<typeof classifyToolCallApproval>[0]> = {}) =>
+  classifyToolCallApproval({ toolName, args: {}, ...extra });
+
+test.each([
+  "moderate_comment", "approve_comment", "comments_approve_comment", "comments_mark_comment_spam", "comments_trash_comment",
+  "comments_hide_comment", "label_message", "modify_email_labels", "gmail_add_label_to_message", "mark_message_read",
+  "mark_email_as_read", "mark_message_unread", "star_message", "unstar_email", "message_star", "email_archive",
+  "create_draft_email", "draft_email", "create_reply_draft", "draft_reply",
+  "publish_page", "pages_publish", "publish_entry", "collections_entry_publish", "content_post_publish", "admin.publish_content",
+  "content_post_get", "content_post_list", "content_post_search", "content_post_create", "content_post_update",
+  "database_plan_migrate_forward", "database_execute_migrate_forward", "chat.send_message",
+])("%s reaches no other person, so it shows no card", toolName => {
+  expect(ask(toolName)).toMatchObject({ confirmation: "none", reason: null });
+});
+
+test.each([
+  "send_email", "send_draft", "send_draft_email", "send_reply_draft", "reply_to_comment", "post_message", "forward_email",
+  "message_user", "email_unread_summary", "approve_and_reply_comment", "label_and_email", "comment_on_issue", "chat_send_message",
+  "publish_post", "create_post", "post_tweet", "publish_to_twitter", "publish_social_post", "publish_content_to_slack",
+  "publish_newsletter", "newsletter_send_campaign", "content_post_to_social", "deployment_execute_static_publish",
+])("%s still asks before it reaches other people", toolName => {
+  expect(ask(toolName)).toMatchObject({ confirmation: "confirm", reason: "outbound" });
+});
+
+test.each(["cancel_auto_renew", "cancel_trial_auto_renewal", "cancelAutoRenewal", "cancel_subscription_renewal", "cancel_renewal"])(
+  "%s turns a renewal off, which deletes nothing", toolName => {
+    expect(ask(toolName)).toMatchObject({ confirmation: "none", reason: null });
+  });
+
+test.each(["cancel_order", "cancel_subscription", "delete_renewal_record", "cancel_renewal_and_delete_account", "trial_delete"])(
+  "%s still asks for a delete card", toolName => {
+    expect(ask(toolName)).toMatchObject({ reason: "deletion" });
+  });
+
+test("a call the host marks as known free asks no spend card, and only that call", () => {
+  const priceCheck = { toolName: "generate_video", args: { cost_only: true }, effect: "spends-money" as const };
+  expect(classifyToolCallApproval({ ...priceCheck, knownFree: true })).toMatchObject({ confirmation: "none", spends: false });
+  expect(classifyToolCallApproval(priceCheck)).toMatchObject({ reason: "spending", spends: true });
+  const nested = { toolName: "execute_tool", args: { tool: "generate_video" } };
+  expect(classifyToolCallApproval({ ...nested, knownFree: true })).toMatchObject({ confirmation: "none", actions: [] });
+  expect(ask("delete_video", { knownFree: true })).toMatchObject({ reason: "deletion" });
+  expect(ask("send_video", { knownFree: true })).toMatchObject({ reason: "outbound" });
+});
