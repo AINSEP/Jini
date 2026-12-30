@@ -41,7 +41,8 @@ const MAX_DELIVERIES_LIMIT = 200;
 
 function clampDeliveriesLimit({ requested }: { requested: number | undefined }, _optional = {}): number {
   if (requested === undefined || !Number.isFinite(requested) || requested <= 0) return DEFAULT_DELIVERIES_LIMIT;
-  return Math.min(Math.floor(requested), MAX_DELIVERIES_LIMIT);
+  // A fraction below one must not floor to an empty page.
+  return Math.min(Math.max(1, Math.floor(requested)), MAX_DELIVERIES_LIMIT);
 }
 
 /** What every tool handler factory is given: the route deps and the confirmation surface store. */
@@ -153,7 +154,7 @@ export const webhooksPauseSubscriptionHandler = ({ deps }: WebhookHandlerArgs, _
       deps: subscriptionServiceDeps(deps),
       input: { workspaceId: deps.workspaceId, id: subscriptionId },
     },
-    { paused: optionalBoolean({ input, key: "paused" }) ?? true },
+    { paused: optionalBoolean({ input, key: "paused" }) ?? true, signal: ctx.signal },
   );
   return { subscription: toSubscriptionToolView({ subscription, lastDelivery: null }) };
 };
