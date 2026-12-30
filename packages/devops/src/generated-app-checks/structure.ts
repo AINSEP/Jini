@@ -1,9 +1,9 @@
 import type TS from 'typescript';
 import { projectRoot } from './compiler.js';
 import type { GeneratedAppFinding } from './index.js';
-import { loadTypeScript } from '../checker-libraries.js';
+import { deferredTypeScript } from '../checker-libraries.js';
 
-const ts = loadTypeScript('Generated-app checks');
+const ts = deferredTypeScript('Generated-app checks');
 
 function isObjectParameter(checker: TS.TypeChecker, parameter: TS.ParameterDeclaration): boolean {
   if (parameter.dotDotDotToken || ts.isArrayBindingPattern(parameter.name)) return false;

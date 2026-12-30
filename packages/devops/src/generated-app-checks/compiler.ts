@@ -1,17 +1,17 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join, posix } from 'node:path';
 import type TS from 'typescript';
-import { loadTypeScript } from '../checker-libraries.js';
+import { deferredTypeScript } from '../checker-libraries.js';
 
-const ts = loadTypeScript('Generated-app checks');
+const ts = deferredTypeScript('Generated-app checks');
 
 export const projectRoot = '/source/';
 const libraryRoot = '/stdlib/';
-const libraryDirectory = dirname(ts.getDefaultLibFilePath({}));
 
 function libraries(browser: boolean): Map<string, string> {
   const names = new Set(browser ? ['es2022', 'dom', 'dom.iterable'] : ['es2022']);
   const files = new Map<string, string>();
+  const libraryDirectory = dirname(ts.getDefaultLibFilePath({}));
   for (const name of names) {
     const filename = `lib.${name}.d.ts`;
     const text = readFileSync(join(libraryDirectory, filename), 'utf8');

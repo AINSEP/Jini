@@ -13,6 +13,18 @@ export function loadTypeScript(feature: string): typeof import('typescript') {
   return loadOptionalPeer({ feature, dependency: 'typescript', load: () => require('typescript') as typeof import('typescript') });
 }
 
+/**
+ * TypeScript for a published check module: importing the module must succeed without the library, so
+ * it loads on first use.
+ * @throws From the first property read, an error naming `typescript` when it is not installed.
+ */
+export function deferredTypeScript(feature: string): typeof import('typescript') {
+  let library: typeof import('typescript') | undefined;
+  return new Proxy({} as typeof import('typescript'), {
+    get: (_, key) => Reflect.get(library ??= loadTypeScript(feature), key) as unknown,
+  });
+}
+
 /** @throws An error naming `eslint` when it is not installed. */
 export function loadEslint(feature: string): typeof import('eslint') {
   return loadOptionalPeer({ feature, dependency: 'eslint', load: () => require('eslint') as typeof import('eslint') });

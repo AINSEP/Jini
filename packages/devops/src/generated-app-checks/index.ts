@@ -4,10 +4,6 @@ import { signatureFindings, cycleFindings } from './structure.js';
 import { sourceMap } from './sources.js';
 import { loadEslint, loadSonarjs, loadTypeScriptEslintParser } from '../checker-libraries.js';
 
-const eslint = loadEslint('Generated-app checks');
-const parser = loadTypeScriptEslintParser('Generated-app checks');
-const sonarjs = loadSonarjs('Generated-app checks');
-
 export type GeneratedAppFinding = {
   path: string;
   line: number;
@@ -16,6 +12,9 @@ export type GeneratedAppFinding = {
 };
 
 async function lintFindings(files: ReadonlyMap<string, string>): Promise<GeneratedAppFinding[]> {
+  const eslint = loadEslint('Generated-app checks');
+  const parser = loadTypeScriptEslintParser('Generated-app checks');
+  const sonarjs = loadSonarjs('Generated-app checks');
   const lint = new eslint.ESLint({
     ignore: false, overrideConfigFile: true, allowInlineConfig: false,
     overrideConfig: [{

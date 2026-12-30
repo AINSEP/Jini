@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto'
 import type TS from 'typescript'
-import { loadTypeScript } from '../checker-libraries.js'
+import { deferredTypeScript } from '../checker-libraries.js'
 
-const ts = loadTypeScript('Host checks')
+const ts = deferredTypeScript('Host checks')
 
 export function fingerprint(text: string): string {
   return createHash('sha256').update(text.trim().replace(/\s+/gu, ' ')).digest('hex').slice(0, 20)
