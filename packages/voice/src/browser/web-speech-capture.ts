@@ -1,3 +1,4 @@
+import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { createConsoleLogger } from "@jini-ai/core/primitives";
 import type { PushToTalkCapture, VoiceInputSource } from "../contracts/capture.js";
 import type { TranscriptionAvailability, TranscriptionResult } from "../contracts/speech-transcription.js";
@@ -44,8 +45,8 @@ function browserRecognizer(): Recognizer | undefined {
 const MAX_PREVIEW_CHARS = 20_000;
 
 function heardText(results: ArrayLike<RecognitionResult>): string {
-  // The browser reports the accumulated results. Rebuild from them all to avoid duplicates. Final
-  // entries replace their interim ones, and an entry still interim holds words only it has.
+  // The browser reports the accumulated results. Rebuild from final entries to avoid duplicates.
+  // An entry still interim has no final one yet and holds words only it has, so it is read too.
   return Array.from(results, result => result[0]?.transcript ?? "").join(" ").replace(/\s+/g, " ").trim();
 }
 
@@ -53,9 +54,9 @@ function heardText(results: ArrayLike<RecognitionResult>): string {
 function reportPreview(onPreview: ((text: string) => void) | undefined, text: string): void {
   try {
     onPreview?.(text.slice(0, MAX_PREVIEW_CHARS));
-  } catch {
-    // The thrown value can quote the words, which are never logged.
-    logger.error({ message: "The voice preview callback failed" }, {});
+  } catch (error) {
+    // The thrown value can quote the words, so only its class is logged.
+    logger.error({ message: "The voice preview callback failed" }, { meta: { failureClass: describeErrorForLog({ err: error }) } });
   }
 }
 
