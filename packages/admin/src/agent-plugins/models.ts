@@ -3,6 +3,7 @@
  * Restated from the plugin lifecycle's `InstalledAgentPlugin` (only the fields the screen reads) so admin owns its
  * plugin-list port; `__tests__/installed-plugin-fit.typecheck.ts` fails to compile when the lifecycle's types drift.
  */
+import type { PluginPublisherChange } from '@jini-ai/core/contracts/site/host-node';
 export interface AgentPluginSummary {
   readonly pluginId: string;
   readonly version: string | null;
@@ -11,6 +12,8 @@ export interface AgentPluginSummary {
   readonly skills: readonly { readonly name: string; readonly summary: string }[];
   readonly mcpServerIds: readonly string[];
   readonly enabled: boolean;
+  /** Set when this revision replaced one from another publisher. */
+  readonly publisherChange?: PluginPublisherChange;
 }
 /** One row of `GET .../agent-plugins` as the host's screen reads it: {@link AgentPluginSummary} plus the optional
  *  host-owned lifecycle/account fields. `version`/`description` are nullable, not optional-absent: the wire always

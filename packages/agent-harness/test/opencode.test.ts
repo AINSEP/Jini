@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { createHttpClient, createNodeGuardedHttpPorts } from '@jini-ai/platform/http/guarded';
 import { relayProvider, startRelay } from '../src/adapters/opencode/relay.js';
-import { createAgentHarness, type AgentHarnessEvent } from '../src/index.js';
+import { createAgentHarness, type AgentHarnessEvent } from '../src/opencode.js';
 import { fakeOpenAI, type ModelRequest } from './fake-openai.js';
 
 const apiKey = 'fake-agent-harness-opencode-key-in-memory';

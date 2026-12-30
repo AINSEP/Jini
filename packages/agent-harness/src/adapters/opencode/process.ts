@@ -8,9 +8,9 @@ import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import type { Readable, Writable } from 'node:stream';
-import { createOpencodeClient } from '@opencode-ai/sdk/v2';
 import { launchChild } from '@jini-ai/platform/process';
 import { scrubValue } from '../../stream-redaction.js';
+import { loadOpenCodePackage } from './packages.js';
 
 function unpackedPath(path: string) {
   return path.replace(/([/\\])app\.asar(?=[/\\])/u, '$1app.asar.unpacked');
@@ -20,7 +20,7 @@ async function seedPluginDependency(home: string) {
   // OpenCode waits for its config directory's plugin dependency before loading local plugins.
   // Link the matching installed SDK package so a fresh profile does not need a registry call.
   const packageName = '@opencode-ai/plugin';
-  const pluginEntry = fileURLToPath(import.meta.resolve('@opencode-ai/plugin'));
+  const pluginEntry = fileURLToPath(loadOpenCodePackage(packageName, () => import.meta.resolve('@opencode-ai/plugin')));
   const root = unpackedPath(dirname(dirname(pluginEntry)));
   const { version } = JSON.parse(await readFile(join(root, 'package.json'), 'utf8')) as { version: string };
   const config = join(home, 'config', 'opencode');
@@ -58,8 +58,8 @@ function platformNames() {
 }
 
 export function bundledOpenCode() {
-  const resolve = createRequire(import.meta.url);
-  const vendor = createRequire(resolve.resolve('opencode-ai/package.json'));
+  const manifest = loadOpenCodePackage('opencode-ai', () => import.meta.resolve('opencode-ai/package.json'));
+  const vendor = createRequire(manifest);
   const filename = process.platform === 'win32' ? 'opencode.exe' : 'opencode';
   for (const name of platformNames()) {
     try {
@@ -107,6 +107,8 @@ export interface OpenCodeProcessOptions {
 }
 
 export async function startOpenCode(options: OpenCodeProcessOptions) {
+  // Load the SDK before spawning, so a missing package never leaves a server behind.
+  const { createOpencodeClient } = await loadOpenCodePackage('@opencode-ai/sdk', () => import('@opencode-ai/sdk/v2'));
   const binary = options.binary ?? bundledOpenCode();
   const secret = randomUUID();
   const env = Object.fromEntries(Object.entries(options.env).filter(

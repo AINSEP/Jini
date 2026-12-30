@@ -169,6 +169,8 @@ export const slidesEs = {
   'Right heading': 'Encabezado derecho',
   'Left text': 'Texto izquierdo',
   'Right text': 'Texto derecho',
+  'Slide text': 'Texto de la diapositiva',
+  'Bullet': 'Viñeta',
   'Rename deck': 'Renombrar presentación',
   'Enter a deck title between 1 and 120 characters.': 'Introduce un título de entre 1 y 120 caracteres.',
   'Could not save the deck title.': 'No se pudo guardar el título de la presentación.',

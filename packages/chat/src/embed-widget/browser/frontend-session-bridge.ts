@@ -92,6 +92,11 @@ export interface FrontendSessionBridgeArgs {
   readonly baseUrl: string;
   readonly endpointPrefix?: string;
   readonly headers?: () => Record<string, string>;
+  /**
+   * Opens the stream. When `headers` are present the transport must send them (a native EventSource
+   * cannot). The bridge updates that same object on each attach, so a transport that reopens by
+   * itself sends the current resume proof by reading it again.
+   */
   readonly openStream: (args: { url: string; headers?: Record<string, string> }) => Pick<EventSource, 'addEventListener' | 'close'>;
   /** Overrides the browser fetch default; request takes precedence over fetch. */
   readonly fetch?: typeof globalThis.fetch;
@@ -430,9 +435,12 @@ function createReloadProof({ base, endpointPrefix, headers, reloadProof }: {
   const store = base === '' && headers ? reloadProof : undefined;
   let token = store?.take({ key });
   const stopWatching = store?.onLeave({ listener: () => { if (token) store.save({ key, token }); } });
+  const current = () => ({ ...headers?.(), ...(token ? { [FRONTEND_SESSION_HEADERS.bindToken]: token } : {}) });
+  /** The object the live stream was opened with; kept current so its own reopen is not stale. */
+  let streamed: Record<string, string> = {};
   return {
-    headers: () => ({ ...headers?.(), ...(token ? { [FRONTEND_SESSION_HEADERS.bindToken]: token } : {}) }),
-    adopt: (bindToken: string) => { if (store) token = bindToken; },
+    streamHeaders: () => (streamed = current()),
+    adopt: (bindToken: string) => { if (store) { token = bindToken; Object.assign(streamed, current()); } },
     close: () => stopWatching?.(),
   };
 }
@@ -464,7 +472,7 @@ function createFrontendStreamConnection({
   };
 
   function connect(): void {
-    const current = openStream({ url: `${base}${endpointPrefix}/stream?${query}`, ...(headers ? { headers: proof.headers() } : {}) });
+    const current = openStream({ url: `${base}${endpointPrefix}/stream?${query}`, ...(headers ? { headers: proof.streamHeaders() } : {}) });
     source = current;
     watchStream({ current, isCurrent: () => source === current, handlers: {
       message: (data) => applyFrame({ frame: readFrame(data), pending: core.pending, actions }),

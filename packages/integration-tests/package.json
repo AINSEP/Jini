@@ -14,7 +14,10 @@
     "typecheck": "tsrs -p tsconfig.json --noEmit"
   },
   "devDependencies": {
+    "@jini-ai/admin": "workspace:*",
+    "@jini-ai/chat": "workspace:*",
     "@jini-ai/core": "workspace:*",
+    "@jini-ai/daemon": "workspace:*",
     "@jini-ai/http-kit": "workspace:*",
     "@jini-ai/observability": "workspace:*",
     "@jini-ai/platform": "workspace:*",

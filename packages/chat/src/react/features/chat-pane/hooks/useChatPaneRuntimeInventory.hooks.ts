@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLatestOperation, type LatestOperation } from '../../../hooks/useLatestOperation.js';
 import { agentAwaitsCatalog } from '../readiness.js';
 import type { ChatPaneAgent, ChatPaneRuntimeAccess } from '../types.js';
+import { exponentialBackoffMs } from '@jini-ai/core/primitives';
 
 const EMPTY_AGENTS: readonly ChatPaneAgent[] = [];
 
@@ -527,7 +528,7 @@ function pendingRetryDelayMs({ delaysMs, step, now, deadline, nextRefreshAt }: {
 }): number | null {
   const lastDelay = delaysMs[delaysMs.length - 1];
   if (lastDelay === undefined || step >= PENDING_DISCOVERY_RETRY_LIMIT || now >= deadline) return null;
-  const delay = delaysMs[step] ?? lastDelay * 2 ** (step - delaysMs.length + 1);
+  const delay = delaysMs[step] ?? exponentialBackoffMs({ baseMs: lastDelay, step: step - delaysMs.length + 1 });
   const refreshAt = Math.max(nextRefreshAt, Math.min(now + delay, deadline));
   return refreshAt > deadline ? null : refreshAt - now;
 }

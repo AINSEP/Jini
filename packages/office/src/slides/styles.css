@@ -369,6 +369,17 @@
   border-radius: var(--jini-office-slides-r-xs, var(--jini-radius-sm, .375rem)); background: var(--jini-office-slides-surface, var(--jini-bg, Canvas)); box-shadow: var(--jini-office-slides-shadow-sm, none);
 }
 .jini-office-slide-html iframe { position: absolute; inset: 0 auto auto 0; border: 0; transform-origin: top left; pointer-events: none; }
+.jini-office-slide-html.is-typing iframe { pointer-events: auto; }
+.jini-office-slide-typing-canvas { position: relative; container-type: inline-size; }
+.jini-office-slide-typing-target { position: absolute; margin: 0; padding: 0; border: 2px dashed transparent; border-radius: 3px; background: transparent; cursor: text; }
+.jini-office-slide-typing-target:hover:not(:disabled), .jini-office-slide-typing-target:focus-visible { border-color: #3b82f6; }
+.jini-office-slide-typing-target:disabled { cursor: default; }
+.jini-office-slide-typing-canvas .jini-office-slide-typing-field { padding: 0; overflow: hidden; }
+.jini-office-slide-typing-error { position: absolute; inset: auto 0 0 0; padding: 4px 8px; background: var(--jini-office-slides-surface, var(--jini-bg, Canvas)); }
+.jini-office-slide-typing-field {
+  position: absolute; box-sizing: border-box; max-width: 100%; margin: 0; padding: 0 4px; resize: none;
+  border: 2px solid #3b82f6; border-radius: 3px; background: Canvas; color: CanvasText; font-family: inherit; line-height: 1.23;
+}
 .jini-office-slide-html-status { display: grid; place-content: center; height: 100%; padding: 4px; color: var(--jini-office-slides-muted, var(--jini-muted, GrayText)); text-align: center; }
 .jini-office-slide-thumbnail .jini-office-slide-html-status { font-size: var(--jini-office-slides-text-2xs, var(--jini-font-size-2xs, .6875rem)); overflow: hidden; overflow-wrap: anywhere; }
 .jini-office-slide-code { font-family: var(--jini-office-font-mono, var(--jini-font-mono, monospace)); font-size: var(--jini-office-slides-text-xs, var(--jini-font-size-xs, .75rem)); overflow: auto; overflow-wrap: normal; white-space: pre; }

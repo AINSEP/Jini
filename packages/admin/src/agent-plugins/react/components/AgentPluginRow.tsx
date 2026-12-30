@@ -7,6 +7,7 @@ export function AgentPluginRow({ row, useAgentPluginRowHook = useAgentPluginRow 
   return <li data-jini-part="agent-plugins.row"><span aria-hidden>{vm.glyph}</span><h3>{vm.name} {vm.version && <small>{vm.version}</small>}</h3>
     {vm.description && <p>{vm.description}</p>}
     <Badge>{vm.stateLabel}</Badge>
+    {vm.publisherNotice && <p role="status">{vm.publisherNotice}</p>}
     <AgentPluginRowActivation vm={vm} />
     <Button attrs={vm.expandAttrs} onPress={vm.expand}>Details</Button><IconButton label={vm.inspectLabel} attrs={vm.inspectAttrs} onPress={vm.inspect}>Inspect</IconButton>
     <IconButton label={vm.uninstallLabel} attrs={vm.uninstallAttrs} disabled>Uninstall</IconButton>

@@ -9,7 +9,7 @@ export function createHttpAgentPluginsApi({ transport, workspacePath }: { transp
   }
   return {
     async list(_required, options = {}) { const r = await request<{ agentPlugins: readonly AgentPluginSummary[] }>('', 'GET', options); return Object.freeze(r.agentPlugins.map(row => agentPluginSummary({ row }))); },
-    async setEnabled({ pluginId, enabled }, options = {}) { const r = await request<{ agentPlugin: AgentPluginSummary }>(`/${encodeURIComponent(pluginId)}`, 'PATCH', options, { enabled }); return agentPluginSummary({ row: r.agentPlugin }); },
+    async setEnabled({ pluginId, enabled }, options = {}) { const r = await request<{ agentPlugin: AgentPluginSummary; publisherChange?: AgentPluginSummary['publisherChange'] }>(`/${encodeURIComponent(pluginId)}`, 'PATCH', options, { enabled }); return agentPluginSummary({ row: { ...r.agentPlugin, ...(r.publisherChange ? { publisherChange: r.publisherChange } : {}) } }); },
     async files({ pluginId }, options = {}) { const r = await request<AgentPluginFiles>(`/${encodeURIComponent(pluginId)}/files`, 'GET', options); return agentPluginFilesSnapshot({ listing: r }); },
   };
 }

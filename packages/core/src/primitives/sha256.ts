@@ -1,9 +1,7 @@
 /**
- * @file SHA-256 (FIPS 180-4) over a string's UTF-8 bytes, synchronous and dependency-free, so the
- * universal `core` entry needs neither `node:crypto` nor the async WebCrypto API. Copied from
- * `@jini-ai/search` (`src/digest.ts`), which chat does not depend on, with the round loop on plain
- * locals because a tool input can be several MB. Used for the fingerprint a cut tool input keeps
- * (not for secrets).
+ * @file SHA-256 (FIPS 180-4) over a string's UTF-8 bytes, synchronous and dependency-free, so
+ * universal entry points need neither `node:crypto` nor the async WebCrypto API. Used for index
+ * names and content fingerprints (not for secrets).
  */
 
 const K = Uint32Array.from([
@@ -37,6 +35,7 @@ function compress(h: Uint32Array, view: DataView, offset: number, w: Uint32Array
     const s1 = rotr(w[t - 2]!, 17) ^ rotr(w[t - 2]!, 19) ^ (w[t - 2]! >>> 10);
     w[t] = (w[t - 16]! + s0 + w[t - 7]! + s1) >>> 0;
   }
+  // Plain locals in the round loop: an input can be several MB.
   let a = h[0]!, b = h[1]!, c = h[2]!, d = h[3]!, e = h[4]!, f = h[5]!, g = h[6]!, hh = h[7]!;
   for (let t = 0; t < 64; t += 1) {
     const t1 = (hh + (rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25)) + ((e & f) ^ (~e & g)) + K[t]! + w[t]!) >>> 0;
@@ -48,12 +47,12 @@ function compress(h: Uint32Array, view: DataView, offset: number, w: Uint32Array
 }
 
 /**
- * Lower-case hex SHA-256 of `text`'s UTF-8 encoding.
+ * Lower-case hex SHA-256 of `required.text`'s UTF-8 encoding.
  * @complexity O(text length).
  */
-export function sha256Hex(text: string): string {
+export function sha256Hex(required: { readonly text: string }, _optional: Record<string, never> = {}): string {
   const h = Uint32Array.from([0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19]);
-  const view = pad(new TextEncoder().encode(text));
+  const view = pad(new TextEncoder().encode(required.text));
   const w = new Uint32Array(64);
   for (let offset = 0; offset < view.byteLength; offset += 64) compress(h, view, offset, w);
   return [...h].map(word => word.toString(16).padStart(8, '0')).join('');

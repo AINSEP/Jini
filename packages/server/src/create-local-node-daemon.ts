@@ -42,7 +42,7 @@ import { bindQueueRetention, type QueueRetentionConfig } from './queue-retention
 import type { ApprovalCardPorts, ApprovalCardsAdapter, BoundApprovalCards } from './approval-cards-port.js';
 
 import express, { type Express } from 'express';
-import type { DetectedAgent } from '@jini-ai/agent-runtime';
+import { sweepStaleCliAttachments, type DetectedAgent } from '@jini-ai/agent-runtime';
 import type { Bindings, Principal, ToolRegistration } from '@jini-ai/core';
 import type { AnyPack, MissingTokenIds } from '@jini-ai/core/composition';
 import type { ResolveRunInput, RunLifecycle } from '@jini-ai/daemon';
@@ -625,6 +625,11 @@ export async function createLocalNodeDaemon(
       runStopTimeoutMs: config.runStopTimeoutMs ?? DEFAULT_RUN_STOP_TIMEOUT_MS,
     });
   }
+
+  // Attachment folders a killed daemon left behind. Not awaited: startup never waits on cleanup.
+  void sweepStaleCliAttachments().then(({ failures }) => {
+    for (const error of failures) errors.reporter.record({ error, step: 'attachment-staging-sweep', operation: 'daemon.start' });
+  });
 
   const activeFeatures = kernel.activation.active.map((record) => record.id);
 

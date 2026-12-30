@@ -1,4 +1,5 @@
-import type { QuickJSContext, QuickJSHandle, QuickJSRuntime } from 'quickjs-emscripten';
+import { memoizePromiseFactory, newQuickJSWASMModuleFromVariant } from 'quickjs-emscripten-core';
+import type { QuickJSContext, QuickJSHandle, QuickJSRuntime } from 'quickjs-emscripten-core';
 
 /** JSON messages cross the isolate one at a time. Guest code receives no host function handles. */
 export interface ScriptToolCall {
@@ -133,12 +134,15 @@ async function runInContext(vm: QuickJSContext, budget: ReturnType<typeof config
   }
 }
 
+/** Only the synchronous release build is installed. Loaded on first use, then shared by every run. */
+const loadQuickJs = memoizePromiseFactory(() =>
+  newQuickJSWASMModuleFromVariant(import('@jitl/quickjs-wasmfile-release-sync')));
+
 /** Run one generator body in a fresh QuickJS WebAssembly runtime. Child failures stop the script. */
 export async function runToolScript(required: ScriptInvocation, _optional: Record<string, never> = {}): Promise<unknown> {
   checkedSize(required.source, MAX_SOURCE_BYTES);
   required.signal.throwIfAborted();
-  const { getQuickJS } = await import('quickjs-emscripten');
-  const module = await getQuickJS();
+  const module = await loadQuickJs();
   required.signal.throwIfAborted();
   const runtime = module.newRuntime();
   try {
