@@ -3,7 +3,7 @@ import { toObjectArgArchiveReader, toZeroArgArchiveReader } from './archive-read
 export { toObjectArgArchiveReader, toZeroArgArchiveReader } from './archive-reader-abi.js';
 import type { AgentPluginMcpProvisioningPort } from "@jini-ai/agent-plugins/lifecycle";
 import { planAgentPluginUpdate } from "../core/update-plan.js";
-import { findAgentPluginPublisherChange } from "../lifecycle/publisher-change.js";
+import { findAgentPluginPublisherChange } from "../core/publisher-compare.js";
 import type { PluginPublisherChange } from "@jini-ai/core/contracts/site/host-node";
 import { AgentPluginUpdateError } from "../core/update-error.js";
 import type { readInstalledAgentPluginIdentity } from "@jini-ai/agent-plugins/lifecycle/host-tools";
