@@ -73,7 +73,7 @@ export function resolveSpaceHoldKeyDown(input: SpaceHoldKeyDownInput, _optional 
   return "arm";
 }
 
-export interface HoldKeystrokeInput {
+interface HoldKeystrokeInput {
   /** The draft and selection as the first keydown saw them, before the browser inserted anything. */
   before: { value: string; selectionStart: number; selectionEnd: number };
   /** The draft when the hold engages or is abandoned. */
