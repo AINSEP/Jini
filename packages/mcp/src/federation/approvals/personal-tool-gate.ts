@@ -53,10 +53,10 @@ function requiresFreshApproval(browser: boolean, risk: ReturnType<typeof classif
   return browser || risk.spends || risk.unreadable || risk.reason === "unknown";
 }
 
-function personalToolRisk(call: PersonalToolCall, browser: boolean, settings: ApprovalCardsSettings | undefined, knownFree: boolean | undefined) {
+function personalToolRisk(call: PersonalToolCall, browser: boolean, settings: ApprovalCardsSettings | undefined, isKnownFreeCall: KnownFreeCallPort | undefined) {
   const { toolName, input: args, annotations, browserAction: evidence } = call;
   return classifyToolCallApproval({
-    toolName, args, annotations, settings, knownFree,
+    toolName, args, annotations, settings, knownFree: isKnownFreeCall?.(call), connectedTool: true,
     effect: evidence?.readOnly ? "read" : undefined,
     browser: browser ? { actionHints: evidence?.actionHints } : undefined,
     priorUnknownApproval: browser ? undefined : "executor-depth",
@@ -72,7 +72,7 @@ function approvalRisk(call: PersonalToolCall, { references, settings, isKnownFre
   // This protocol applies the destructive hint to every write, including typing and clicks.
   const risk = companion
     ? classifyBrowserCompanionCall({ toolName, args, references, settings, actionHints: evidence?.actionHints })
-    : personalToolRisk(call, browser, settings, isKnownFreeCall?.(call));
+    : personalToolRisk(call, browser, settings, isKnownFreeCall);
   return { risk, fresh: requiresFreshApproval(browser, risk), missingBrowserEvidence: browser && !companion && evidence === undefined };
 }
 

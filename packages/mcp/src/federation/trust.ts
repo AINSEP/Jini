@@ -420,7 +420,7 @@ const READ_ACTION = /^(?:get|list|read|search|describe)_/;
  */
 export function federatedCallConfirmationForAction({ remoteName, annotations, args }: { remoteName: string; annotations: RemoteToolDescriptorAnnotations; args: Readonly<Record<string, unknown>> }
 ): FederatedCallConfirmation {
-  return classifyToolCallApproval({ toolName: remoteName, annotations, args }).confirmation;
+  return classifyToolCallApproval({ toolName: remoteName, annotations, args, connectedTool: true }).confirmation;
 }
 
 /** The snake_cased remote name the R3 action rules match against. @complexity O(n) in the name length. */

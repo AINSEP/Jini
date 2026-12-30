@@ -44,3 +44,29 @@ test("a call the host marks as known free asks no spend card, and only that call
   expect(ask("delete_video", { knownFree: true })).toMatchObject({ reason: "deletion" });
   expect(ask("send_video", { knownFree: true })).toMatchObject({ reason: "outbound" });
 });
+
+test.each([
+  "post_draft_reply", "post_reply_draft", "post_draft_comment", "post_comment_draft", "post_draft_message",
+  "post_forward_draft", "social_content_post", "linkedin_content_post", "create_social_content_post",
+  "content_post_twitter", "publish_page_posts",
+])("%s posts to other people, so it asks", toolName => {
+  expect(ask(toolName)).toMatchObject({ confirmation: "confirm", reason: "outbound" });
+});
+
+test.each(["admin.content_post_get", "content_post_get_by_id", "publish_content_post", "publish_content_posts"])(
+  "%s stays on the site's own content", toolName => {
+    expect(ask(toolName)).toMatchObject({ confirmation: "none", reason: null });
+  });
+
+test("a connected server's chat.send_message asks, unlike the chat pane's own", () => {
+  expect(ask("chat.send_message", { connectedTool: true })).toMatchObject({ confirmation: "confirm", reason: "outbound" });
+});
+
+test.each(["cancel_renewal_reminder", "cancel_auto_renewal_notice"])("%s removes something, so it asks as a delete", toolName => {
+  expect(ask(toolName)).toMatchObject({ reason: "deletion" });
+});
+
+test.each(["cancel_auto_renew", "cancel_subscription_renewal", "cancel_auto_renewal_for_domain"])(
+  "%s only turns a renewal off", toolName => {
+    expect(ask(toolName)).toMatchObject({ reason: null });
+  });

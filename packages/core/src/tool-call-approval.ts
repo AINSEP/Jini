@@ -39,6 +39,8 @@ interface Call {
   /** The host verified that this exact call buys nothing (a price check), so no payment card. Delete,
    * send and access cards are unaffected. */
   readonly knownFree?: boolean | undefined;
+  /** The tool belongs to a connected server, so a name matching the chat pane's own send is not it. */
+  readonly connectedTool?: boolean | undefined;
   /** Keep an unknown-effect card only when this call path previously required one. */
   readonly priorUnknownApproval?: "all" | "executor-depth" | undefined;
   /** Browser adapters may supply a summary or a previously observed label for the action target. */
@@ -95,10 +97,14 @@ const DRAFTABLE = words("reply forward");
 /** Publishing these can be undone by unpublishing. A bare `post` is not one: it may be a social post. */
 const SITE_ITEMS = words("page pages entry entries content collection collections theme menu");
 const SITE_PUBLISH_WORDS = words("publish admin cms site draft record post posts the a");
+const CONTENT_POST_NEIGHBORS = words("admin cms site publish delete by id draft status");
 /** The chat pane's own send: it hands text to the assistant, not to a person. */
 const OWN_CHAT_SEND = "chat.send_message";
 const RENEWALS = words("renew renewal renewals autorenew autorenewal autorenewals");
 const RENEWAL_QUALIFIERS = words("the a an auto automatic trial trials s subscription plan domain");
+/** What may follow the renewal word while it is still the renewal that is cancelled. A reminder or
+ * notice about a renewal is a thing of its own. */
+const RENEWAL_TAIL: ReadonlySet<string> = new Set([...RENEWAL_QUALIFIERS, "for", "of", "on", "id"]);
 /** A read verb does not excuse a name that also does something else (`get_and_send`). */
 const CONJUNCTION = words("and or then");
 const EXECUTOR = words("execute run invoke call dispatch perform use proxy");
@@ -207,7 +213,7 @@ function cancelsRenewalAt(parts: readonly string[], index: number): boolean {
   if (parts[index] !== "cancel") return false;
   let next = index + 1;
   while (RENEWAL_QUALIFIERS.has(parts[next]!)) next += 1;
-  return RENEWALS.has(parts[next]!);
+  return RENEWALS.has(parts[next]!) && parts.slice(next + 1).every(part => RENEWAL_TAIL.has(part));
 }
 
 function deletesAt(parts: readonly string[], index: number): boolean {
@@ -226,13 +232,19 @@ function binsAt(parts: readonly string[], index: number): boolean {
 }
 
 function publishesSiteContent(parts: readonly string[]): boolean {
-  return parts.some(part => SITE_ITEMS.has(part)) &&
-    parts.every(part => SITE_ITEMS.has(part) || SITE_PUBLISH_WORDS.has(part));
+  return parts.some(part => SITE_ITEMS.has(part)) && parts.every((part, index) =>
+    // Plural posts are only the site's own after "content": `publish_page_posts` is a social page.
+    part === "posts" ? parts[index - 1] === "content" : SITE_ITEMS.has(part) || SITE_PUBLISH_WORDS.has(part));
 }
 
-/** `content_post_get` names a kind of page, where `post` sends nothing anywhere. */
+function ownContentWord(part: string | undefined): boolean {
+  return part === undefined || READ.has(part) || ORDINARY_WRITE.has(part) || CONTENT_POST_NEIGHBORS.has(part);
+}
+
+/** `content_post_get` names a kind of page, where `post` sends nothing anywhere. A channel beside it
+ * (`social_content_post`, `content_post_twitter`) makes it a post to other people. */
 function namesContentPost(parts: readonly string[], index: number): boolean {
-  return parts[index - 1] === "content" && parts[index + 1] !== "to";
+  return parts[index - 1] === "content" && ownContentWord(parts[index - 2]) && ownContentWord(parts[index + 1]);
 }
 
 function postsAt(parts: readonly string[], index: number): boolean {
@@ -310,10 +322,16 @@ function accessAt(parts: readonly string[], index: number): boolean {
   const target = parts.slice(index + 1);
   return target.some(part => ACCESS_OBJECTS.has(part)) || /(?:^|_)(?:api_key|protected_settings)(?:_|$)/.test(target.join("_"));
 }
+/** In `post_draft_reply` the leading "post" is the action and the draft is what gets posted. */
+function postsADraft(parts: readonly string[]): boolean {
+  const post = parts.indexOf("post");
+  return post !== -1 && post < parts.indexOf("draft") && parts[post - 1] !== "content";
+}
+
 /** `mark_message_read`, `approve_comment`, `message_star`: the message or comment is only the object. */
 function actsOnOwnItemAt(parts: readonly string[], index: number): boolean {
-  // `label_and_email` still sends.
-  if (parts.some(part => CONJUNCTION.has(part))) return false;
+  // `label_and_email` and `post_comment_draft` still send.
+  if (parts.some(part => CONJUNCTION.has(part)) || postsADraft(parts)) return false;
   let before = index - 1;
   while (CONNECTORS.has(parts[before]!)) before -= 1;
   // After the noun only a final word counts: `email_unread_summary` may well send one.
@@ -324,7 +342,7 @@ function actsOnOwnItemAt(parts: readonly string[], index: number): boolean {
 function deliversNothingAt(parts: readonly string[], index: number): boolean {
   const part = parts[index]!;
   if (part === "forward" && parts[index - 1] === "migrate") return true;
-  return DRAFTABLE.has(part) && (parts[index - 1] === "draft" || parts[index + 1] === "draft");
+  return DRAFTABLE.has(part) && (parts[index - 1] === "draft" || parts[index + 1] === "draft") && !postsADraft(parts);
 }
 
 function outwardAt(parts: readonly string[], index: number): boolean {
@@ -542,7 +560,8 @@ function callDecisions(call: Call, parts: readonly string[], nested: readonly { 
   for (const { decisions: actions } of nested) decisions.push(...actions);
   // Browser hints come from summaries or target labels. Unrecognized text is still an ordinary browser action.
   for (const hint of call.browser?.actionHints ?? []) decisions.push(...nameDecisions(nameParts(hint), {}, false, call.freeMediaGeneration));
-  return decisions.filter(decision => stillCharged(decision, call) && (call.toolName !== OWN_CHAT_SEND || decision.reason !== "outbound"));
+  const ownChatSend = call.toolName === OWN_CHAT_SEND && call.connectedTool !== true;
+  return decisions.filter(decision => stillCharged(decision, call) && (!ownChatSend || decision.reason !== "outbound"));
 }
 
 function priorDepthApproval(call: Call, executor: boolean): boolean {

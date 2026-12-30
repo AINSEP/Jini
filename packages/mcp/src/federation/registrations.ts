@@ -477,8 +477,8 @@ function companionTool(config: FederatedMcpConnectionConfig, toolName: string): 
     || isBrowserCompanionTool(config.provisionedByPluginId ?? "", toolName);
 }
 
-function federationApprovalRisk({ config, tool, args, effect, browser, priorUnknownApproval, references, settings, knownFree }: {
-  knownFree: boolean | undefined;
+function federationApprovalRisk({ config, tool, args, effect, browser, priorUnknownApproval, references, settings, isKnownFreeCall }: {
+  isKnownFreeCall: KnownFreeCallPort | undefined;
   config: FederatedMcpConnectionConfig;
   tool: AdmittedFederatedTool;
   args: Readonly<Record<string, unknown>>;
@@ -495,7 +495,8 @@ function federationApprovalRisk({ config, tool, args, effect, browser, priorUnkn
     return classifyBrowserCompanionCall({ toolName: tool.remoteName, args, references, freeMediaGeneration,
       effect: effect === "spends-money" ? effect : undefined, settings });
   }
-  return classifyToolCallApproval({ toolName: tool.remoteName, annotations, args, effect, freeMediaGeneration, knownFree,
+  return classifyToolCallApproval({ toolName: tool.remoteName, annotations, args, effect, freeMediaGeneration, connectedTool: true,
+    knownFree: isKnownFreeCall?.({ toolName: tool.remoteName, input: args, serverName: config.connectionId }),
     browser: browser ? {} : undefined, settings,
     // Outside executors still ask when the nested action is beyond the inspection limit.
     priorUnknownApproval: priorUnknownApproval ?? "executor-depth" });
@@ -567,7 +568,7 @@ async function askBeforeCall({ ctx, deps, config, tool, args, call, effect, brow
 }): Promise<Record<string, unknown> | null> {
   const risk = federationApprovalRisk({ config, tool, args, effect, browser, priorUnknownApproval, references,
     settings: await deps.readApprovalCards?.({ principalId: ctx.principal.id }),
-    knownFree: deps.isKnownFreeCall?.({ toolName: tool.remoteName, input: args, serverName: config.connectionId }),
+    isKnownFreeCall: deps.isKnownFreeCall,
   });
   const changedHints = await enablementHintsChanged(deps, config, tool);
   const confirmation = strongestFederatedConfirmation({

@@ -64,6 +64,12 @@ for (const [name, args, hints] of [
   assert.deepEqual(result.result, {federated: {connectionId: "service", tool: name}, ran: false, cancelled: true});
 });
 
+test("n06: a connected server's chat.send_message stays gated", async () => {
+  const result = await run("chat.send_message", {text: "hello"}, {readOnlyHint: false});
+  assert.deepEqual(result.cards, ["chat.send_message"]);
+  assert.equal(result.session.calls.length, 0);
+});
+
 test("n06: ordinary writes still enforce authorization", async () => {
   await assert.rejects(run("create_project", {}, {readOnlyHint: false}, false), /not authorized/);
 });
