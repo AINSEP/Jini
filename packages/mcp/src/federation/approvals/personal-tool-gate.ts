@@ -3,7 +3,7 @@
  * Builds the `PersonalToolApprovalPort` an agent adapter asks, from the same card and remembered
  * approval ports federated tools use.
  */
-import { classifyToolCallApproval, type PersonalToolApprovalPort, type PersonalToolCall, type PersonalToolContext, type PersonalToolDecision } from "@jini-ai/core";
+import { classifyToolCallApproval, type KnownFreeCallPort, type PersonalToolApprovalPort, type PersonalToolCall, type PersonalToolContext, type PersonalToolDecision } from "@jini-ai/core";
 import type { ApprovalCardsSettings, ReadApprovalCards } from "@jini-ai/core/settings";
 import type { FederatedCallConfirmationOutcome, FederatedCallConfirmationRequest } from "../ports.js";
 import type { PersonalToolRisk } from "../personal-tool-risk.js";
@@ -18,6 +18,8 @@ export interface PersonalToolGateRequired<Context extends FederatedConfirmationC
   /** The host's execution context for the card: who is asked and in which run. */
   readonly readApprovalCards?: ReadApprovalCards | undefined;
   contextFor(input: { call: PersonalToolCall; context: PersonalToolContext }): Context | Promise<Context>;
+  /** Calls the host knows to be free, such as a paid tool's price check. */
+  readonly isKnownFreeCall?: KnownFreeCallPort | undefined;
 }
 
 function confirmationRequest(call: PersonalToolCall, risk: PersonalToolRisk): FederatedCallConfirmationRequest {
@@ -51,24 +53,26 @@ function requiresFreshApproval(browser: boolean, risk: ReturnType<typeof classif
   return browser || risk.spends || risk.unreadable || risk.reason === "unknown";
 }
 
-function personalToolRisk(call: PersonalToolCall, browser: boolean, settings: ApprovalCardsSettings | undefined) {
+function personalToolRisk(call: PersonalToolCall, browser: boolean, settings: ApprovalCardsSettings | undefined, knownFree: boolean | undefined) {
   const { toolName, input: args, annotations, browserAction: evidence } = call;
   return classifyToolCallApproval({
-    toolName, args, annotations, settings,
+    toolName, args, annotations, settings, knownFree,
     effect: evidence?.readOnly ? "read" : undefined,
     browser: browser ? { actionHints: evidence?.actionHints } : undefined,
     priorUnknownApproval: browser ? undefined : "executor-depth",
   });
 }
 
-function approvalRisk(call: PersonalToolCall, references?: BrowserCompanionReferences, settings?: ApprovalCardsSettings) {
+function approvalRisk(call: PersonalToolCall, { references, settings, isKnownFreeCall }: {
+  references?: BrowserCompanionReferences | undefined; settings?: ApprovalCardsSettings | undefined; isKnownFreeCall?: KnownFreeCallPort | undefined;
+}) {
   const { toolName, input: args, browserAction: evidence } = call;
   const companion = isBrowserCompanionTool(call.serverName, toolName);
   const browser = companion || call.browserOrigin !== undefined || evidence !== undefined;
   // This protocol applies the destructive hint to every write, including typing and clicks.
   const risk = companion
     ? classifyBrowserCompanionCall({ toolName, args, references, settings, actionHints: evidence?.actionHints })
-    : personalToolRisk(call, browser, settings);
+    : personalToolRisk(call, browser, settings, isKnownFreeCall?.(call));
   return { risk, fresh: requiresFreshApproval(browser, risk), missingBrowserEvidence: browser && !companion && evidence === undefined };
 }
 
@@ -95,7 +99,7 @@ export function createPersonalToolApprovalGate<Context extends FederatedConfirma
       references.observe(toolName, input, result);
     },
     async approveUnattended(call) {
-      const { risk, missingBrowserEvidence } = approvalRisk(call, referencesFor(call));
+      const { risk, missingBrowserEvidence } = approvalRisk(call, { references: referencesFor(call), isKnownFreeCall: required.isKnownFreeCall });
       // Without target evidence, a legacy browser adapter cannot classify the proposed action.
       if (missingBrowserEvidence || risk.confirmation !== "none") {
         return { approved: false, reason: "Nobody is watching this run. Use this tool from a chat where someone can approve the action." };
@@ -104,7 +108,7 @@ export function createPersonalToolApprovalGate<Context extends FederatedConfirma
     },
     async approve(call, context) {
       const settings = await required.readApprovalCards?.({ principalId: context.principalId });
-      const { risk, fresh } = approvalRisk(call, referencesFor(call), settings);
+      const { risk, fresh } = approvalRisk(call, { references: referencesFor(call), settings, isKnownFreeCall: required.isKnownFreeCall });
       // A schedule's approval is only consulted when a card would otherwise show.
       if (risk.confirmation === "none" || (!fresh && context.preapproved?.())) return { approved: true };
       // Only the adapter knows which site and turn the person approved.
