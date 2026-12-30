@@ -130,7 +130,10 @@ const readers: readonly {
   { mimeType: 'image/webp', matches: hasWebpSignature, read: readWebpDimensions },
 ];
 
-/** Read leading PNG, JPEG, GIF or WebP dimensions within the scan budget without decoding pixels. */
+/**
+ * Read leading PNG or JPEG dimensions within the scan budget without decoding pixels.
+ * GIF and WebP dimensions use the same header-only scan budget.
+ */
 export function readImageHeader(
   { body }: { body: Uint8Array },
   { maxScanBytes = DEFAULT_SCAN_BYTES }: { maxScanBytes?: number } = {},
