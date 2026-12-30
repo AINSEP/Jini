@@ -48,8 +48,10 @@ import { nowIso as kernelNowIso } from "@jini-ai/core/primitives";
  * (in-memory repo), so that gap is inherited, not new.
  * See docs/decisions/DR-004-journaled-blob-gc.md.
  */
+import type { ListPage } from "@jini-ai/core/list-page";
 import type { Clock, IdGenerator, UUID } from "@jini-ai/core/primitives";
 import type { AssetBlobRepoPort, BlobGcJournalRepoPort, BlobStorePort, MediaRepoPort } from "./ports.js";
+import type { MediaRecord } from "./types.js";
 import { withSha256Lock } from "./blob-gc-lock.js";
 
 /** Default retention window before a tombstoned blob's delete-pass may run. */
@@ -135,12 +137,27 @@ export interface IsBlobUnreferencedRequired {
   input: { workspaceId: UUID; sha256: string };
 }
 
+/** Whether any media row still points at these bytes, without listing the whole workspace when the
+ * repo offers a narrower read (a capped store refuses the whole listing). */
+async function hasMediaReference(mediaRepo: MediaRepoPort, { workspaceId, sha256 }: { workspaceId: UUID; sha256: string }): Promise<boolean> {
+  if (mediaRepo.listBySha256) return (await mediaRepo.listBySha256({ workspaceId, sha256 })).length > 0;
+  const matches = (row: { source: { sha256: string } }) => row.source.sha256 === sha256;
+  if (!mediaRepo.listPage) return (await mediaRepo.list({ workspaceId })).some(matches);
+  let cursor: string | null = null;
+  do {
+    const page: ListPage<MediaRecord> = await mediaRepo.listPage({ workspaceId }, { cursor });
+    if (page.items.some(matches)) return true;
+    cursor = page.nextCursor;
+  } while (cursor !== null);
+  return false;
+}
+
 /**
  * The real "unreferenced" check this file replaces `purgeMedia`'s old
  * sibling-scan-and-immediately-delete shortcut with. Normative definition:
  * no media entry in the workspace in any non-purged state
  * (active or trashed — purged rows are physically removed by `purgeMedia`,
- * so `mediaRepo.list` already excludes them by construction) references this
+ * so no repo read can return them) references this
  * sha256, AND no live `entry_refs` targets it, AND no retained snapshot
  * references it. The last two conjuncts are evaluated by `deps.referenceProbes`
  * when a host supplies them, otherwise by the disclosed stubs above.
@@ -149,20 +166,13 @@ export interface IsBlobUnreferencedRequired {
  * sha256 — this function only reads, it does not lock itself, so its result
  * is only trustworthy for as long as the caller's own lock is held.
  *
- * @complexity O(n) in the workspace's media row count (same disclosed
- * tradeoff `purgeMedia`'s prior sibling-scan already carried — see
- * `media-service.ts`'s findings note on that function).
+ * @complexity One hash lookup when the repo offers `listBySha256`; otherwise O(n) in the
+ * workspace's media row count.
  * @overallScore 90
- * @findings Medium: O(n) `mediaRepo.list` + `.some` scan per call, same
- * known tradeoff as the code this replaces. A real `asset_blobs` reference
- * count column would make this O(1); not worth adding for an in-memory
- * walking-skeleton repo.
  */
 export async function isBlobUnreferenced(required: IsBlobUnreferencedRequired): Promise<boolean> {
   const { deps, input } = required;
-  const rows = await deps.mediaRepo.list({ workspaceId: input.workspaceId });
-  const hasMediaReference = rows.some((row) => row.source.sha256 === input.sha256);
-  if (hasMediaReference) return false;
+  if (await hasMediaReference(deps.mediaRepo, input)) return false;
   const probes = deps.referenceProbes ?? {};
   if (await (probes.hasLiveEntryRefs ?? hasLiveEntryRefs)(input)) return false;
   if (await (probes.hasRetainedSnapshot ?? hasRetainedSnapshot)(input)) return false;

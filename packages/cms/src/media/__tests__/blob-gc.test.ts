@@ -478,3 +478,32 @@ test("the monthly orphan sweep is a named no-op seam: it reports unimplemented a
   }, {});
   assert.deepEqual(result, { implemented: false });
 });
+
+// ---------------------------------------------------------------------------
+// A store that caps its listing
+// ---------------------------------------------------------------------------
+
+/** Refuses the whole-workspace listing, like a store that caps how many rows one read may return. */
+class CappedMediaRepo extends InMemoryMediaRepo {
+  override async list(_required: { workspaceId: string }): Promise<never> {
+    throw new Error("listing is capped");
+  }
+}
+
+test("isBlobUnreferenced looks rows up by hash instead of listing the whole workspace", async () => {
+  const mediaRepo = new CappedMediaRepo({});
+  await mediaRepo.save({ id: "m1", workspaceId: WORKSPACE_ID, source: { sha256: "used" } } as never);
+  assert.equal(await isBlobUnreferenced({ deps: { mediaRepo }, input: { workspaceId: WORKSPACE_ID, sha256: "used" } }), false);
+  assert.equal(await isBlobUnreferenced({ deps: { mediaRepo }, input: { workspaceId: WORKSPACE_ID, sha256: "free" } }), true);
+});
+
+test("isBlobUnreferenced pages through a repo that has no hash lookup", async () => {
+  const rows = [{ source: { sha256: "a" } }, { source: { sha256: "b" } }];
+  const mediaRepo = Object.assign(new CappedMediaRepo({}), {
+    listBySha256: undefined,
+    listPage: async (_required: { workspaceId: string }, { cursor }: { cursor?: string | null } = {}) =>
+      ({ items: [rows[Number(cursor ?? 0)]!] as never[], nextCursor: cursor ? null : "1" }),
+  });
+  assert.equal(await isBlobUnreferenced({ deps: { mediaRepo }, input: { workspaceId: WORKSPACE_ID, sha256: "b" } }), false);
+  assert.equal(await isBlobUnreferenced({ deps: { mediaRepo }, input: { workspaceId: WORKSPACE_ID, sha256: "c" } }), true);
+});
