@@ -44,9 +44,11 @@ test('each extracted subpath has matching declarations, ESM and runtime metadata
   // push-jobs imports nothing from node, so it ships as a universal entry.
   expect(manifest.exports['./backup/push-jobs']).toEqual({ types: './dist/backup/push-jobs.d.ts', import: './dist/backup/push-jobs.js', default: './dist/backup/push-jobs.js' });
   expect(manifest.jini.entries['./backup/push-jobs']).toBe('universal');
-  // devops loads typescript itself, so it installs it rather than asking the host to.
-  expect(manifest.dependencies.typescript).toBe('5.9.3');
-  expect(manifest.peerDependencies.typescript).toBeUndefined();
+  // devops loads typescript itself, only when a source check runs, and names it when it is missing.
+  // Importing a subpath must not need it, so it is an optional peer and never an install-time dependency.
+  expect(manifest.dependencies.typescript).toBeUndefined();
+  expect(manifest.peerDependencies.typescript).toBe('^5.6.0 || ^6.0.0');
+  expect(manifest.peerDependenciesMeta.typescript).toEqual({ optional: true });
 });
 
 test('public entry points expose orchestration', () => {
