@@ -105,3 +105,14 @@ describe("createFsFolderPickerRoutes", () => {
     expect(await f.run("post")).toEqual(ok({ value: { path: "/again" } }));
   });
 });
+
+describe("folder picker cancellation", () => {
+  it("hands the request's signal to the dialog, so a dropped request closes it", async () => {
+    const received: (AbortSignal | undefined)[] = [];
+    const deps = { workspaceId: WORKSPACE_ID, localHost: true, managePermission: MANAGE_PERMISSION, sessionRequiredMessage: SIGN_IN,
+      folderPicker: { available: true, pick: async (_required?: Record<string, never>, optional?: { signal?: AbortSignal | undefined }) => { received.push(optional?.signal); return null; } },
+      isLocalRequest: () => true, isSessionCredential: () => true };
+    await createFsFolderPickerRoutes().post.handle({ input: {}, deps, context: PRINCIPAL, authorize: recordingAuthorize().authorize as never }, { signal });
+    expect(received).toEqual([signal]);
+  });
+});
