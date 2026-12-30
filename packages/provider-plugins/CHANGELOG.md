@@ -1,3 +1,9 @@
+## 0.7.65
+
+- Record anonymous page-view counts locally in the standard observability server. Use a shared per-user trace location when a host omits its data directory. Report when retained page timings cannot supply a view count, and populate the version selector from retained versions.
+
+- Deliver browser crashes and failed work ahead of routine events, preserve recent errors and failed jobs under trace size pressure, and let hosts set SQLite trace durability.
+
 ## 0.7.64
 
 - Keep the browser origin and current route pattern on recorded window errors. Recognize retained window errors whose recorder only saved the operation. Join tool failure reports to their AI trace receipts, retain the tool name, and omit recorder-generated stacks. List different recorded error messages in distinct groups.

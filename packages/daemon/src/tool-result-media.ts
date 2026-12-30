@@ -167,6 +167,6 @@ export async function projectToolResultEvent({ result }: { result: ToolExecution
 }
 
 async function recordedToolError({ status, error }: ToolExecutionResult): Promise<string | undefined> {
-  if (status === 'completed' || !error) return;
+  if (status === 'completed' || !error) return undefined;
   return String(await redactToolOutput({ output: error }));
 }

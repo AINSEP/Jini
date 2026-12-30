@@ -1,5 +1,9 @@
 # @jini-ai/commerce
 
+## 0.7.65
+
+- `@jini-ai/core/primitives` exports `exponentialBackoffMs`, used by the retry delays in these packages. Delays are unchanged.
+
 ## 0.7.49
 
 - The external checkout script now includes the helper that reads a refused request, so it shows the shop's own message and offers a new order when a saved order is unavailable.

@@ -62,3 +62,14 @@ it('masks credentials in every free-text row of a command delete card', async ()
   expect(spec.details).toHaveLength(3);
   expect(JSON.stringify(spec.details)).not.toContain('fixture-secret-value');
 });
+
+it('shows no spend card for a personal call the host marks as known free', async () => {
+  const ask = vi.fn(async () => ({ confirmed: false as const, result: {} }));
+  const { personalToolApproval } = createAgentPermissionApprovals({ humanConfirm: { ask }, surfaceExchanges: undefined, contextFor: () => context },
+    { isKnownFreeCall: ({ input }) => input.cost_only === true });
+  const call = { callId: '1', serverName: 'media', toolName: 'generate_video' };
+  await expect(personalToolApproval.approve({ ...call, input: { cost_only: true } }, personal)).resolves.toEqual({ approved: true });
+  await expect(personalToolApproval.approveUnattended!({ ...call, input: { cost_only: true } })).resolves.toEqual({ approved: true });
+  expect(ask).not.toHaveBeenCalled();
+  await expect(personalToolApproval.approve({ ...call, input: {} }, personal)).resolves.toMatchObject({ approved: false });
+});

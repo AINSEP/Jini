@@ -1,3 +1,21 @@
+## 0.7.65
+
+- Replacing an Agent Plugin with one from another publisher now shows who it changed from and to, at upload preview, install, update and activation. The publisher is the declared publisher id when both revisions declare one, otherwise the manifest `author`. It is a notice only: what is admitted is unchanged.
+
+- `mammoth` and `unpdf` are now optional peers. Apps that use the Word or PDF text extractors (`@jini-ai/cms/media/plugins/document-text/mammoth` and `.../unpdf`) must add the matching package themselves; without it extraction fails with `extraction unavailable — install <package>`.
+
+- Changing the media storage setting no longer hides files already stored: reads the selected provider cannot answer are looked for in local disk and in other providers that still have a saved connection. New writes go only to the selected provider, and nothing is copied.
+
+- Clear embedded container tags from public MP4, MOV, M4V, and WebM video responses. Playback tracks and range offsets are preserved, and the stored original remains available to authorized editors.
+
+- The newsletter resend-confirmation route now says why it sent nothing: `{ delivered: false, reason }` with `reason` one of `not_pending`, `no_contact` or `provider_refused` (plus the provider's `refusal` code when the host reports it).
+
+- Show authored plugin fallback content only when the plugin cannot render.
+
+- `@jini-ai/core/primitives` exports `exponentialBackoffMs`, used by the retry delays in these packages. Delays are unchanged.
+
+- Clearing the max-tokens limit in model settings now saves `maxTokens: null`, which the execution-credential route accepts and passes to the host writer. Hosts must clear the stored limit on `null` and leave it alone only when the field is omitted.
+
 ## 0.7.64
 
 - The admin "resend confirmation" route answers `delivered: false` when the subscriber has no directory contact, so nothing was sent. A change to the media storage setting (or its saved connection) now applies to the next media operation without a restart. Files already stored with the previous provider are not migrated.

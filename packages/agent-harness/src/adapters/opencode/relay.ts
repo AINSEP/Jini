@@ -93,18 +93,20 @@ async function toolReply(options: AgentHarnessOptions, cwd: string, input: Buffe
   }
 }
 
+async function copyBody(body: NonNullable<Response['body']>, res: ServerResponse, signal: AbortSignal) {
+  const reader = body.getReader();
+  try {
+    while (!signal.aborted) {
+      const item = await reader.read();
+      if (item.done) break;
+      if (!res.write(item.value)) await once(res, 'drain', { signal });
+    }
+  } finally { reader.releaseLock(); }
+}
+
 async function streamResponse(res: ServerResponse, response: Response, signal: AbortSignal) {
   res.writeHead(response.status, Object.fromEntries(response.headers));
-  if (response.body) {
-    const reader = response.body.getReader();
-    try {
-      while (!signal.aborted) {
-        const item = await reader.read();
-        if (item.done) break;
-        if (!res.write(item.value)) await once(res, 'drain', { signal });
-      }
-    } finally { reader.releaseLock(); }
-  }
+  if (response.body) await copyBody(response.body, res, signal);
   res.end();
 }
 
@@ -181,10 +183,14 @@ export async function startRelay(options: AgentHarnessOptions, cwd: string, spec
     if (req.method !== 'POST') return sendJson(res, 405, { error: 'Expected POST' });
     if (await hostRoute(req, res, incoming.pathname, signal)) return;
     if (!incoming.pathname.startsWith(prefix + '/') || req.headers[spec.header] !== relayAuthorization) {
-      return sendJson(res, 401, { error: 'Unknown relay request' });
+      sendJson(res, 401, { error: 'Unknown relay request' });
+      return;
     }
     const target = relayTarget(spec, incoming, incoming.pathname.slice(prefix.length));
-    if (!target) return sendJson(res, 404, { error: 'Unknown model endpoint' });
+    if (!target) {
+      sendJson(res, 404, { error: 'Unknown model endpoint' });
+      return;
+    }
     const body = await readBody(req);
     const refusal = await refusedStep(body, slot);
     if (refusal) return sendJson(res, 400, { error: { message: refusal } });

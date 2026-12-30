@@ -5,7 +5,7 @@ import { slideError } from './live-decks.js';
 
 const previews = new WeakMap<DecksBridge, Map<string, Promise<string>>>();
 
-export function preview(bridge: DecksBridge, id: string, revision: number, slideId: string, draft?: SlideContent | undefined, editable?: boolean) {
+export function preview(bridge: DecksBridge, id: string, revision: number, slideId: string, draft?: SlideContent | undefined, editable = false) {
   const request = () => bridge.request({ type: 'preview', id, revision, slideId, draft, ...(editable && { editable }) });
   if (draft) return request();
   const key = `${id}:${revision}:${slideId}${editable ? ':editable' : ''}`;

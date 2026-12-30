@@ -1,3 +1,35 @@
+## 0.7.65
+
+- Replacing an Agent Plugin with one from another publisher now shows who it changed from and to, at upload preview, install, update and activation. The publisher is the declared publisher id when both revisions declare one, otherwise the manifest `author`. It is a notice only: what is admitted is unchanged.
+
+- Preserve saved tool grants. Ask before sending subscription confirmations, managing member access, and deleting shared exports.
+
+- `readImageHeader` now reads GIF and WebP dimensions as well as PNG and JPEG.
+
+- Payment card numbers are now masked in recorded tool results, run failures, native tool events and saved tool history, while email addresses, phone numbers and ids stay readable. A card is also masked when its expiry date or security code follows it, and very long JSON results no longer overflow the card scan. New: `redactStandaloneCardNumbers` for this stricter card check (`redactCardNumbers` behaves as before), the `redactCards` redaction option, and `createHelperProcessSupervisor` to restart a helper process with backoff and a retry limit.
+
+- Record anonymous page-view counts locally in the standard observability server. Use a shared per-user trace location when a host omits its data directory. Report when retained page timings cannot supply a view count, and populate the version selector from retained versions.
+
+- Deliver browser crashes and failed work ahead of routine events, preserve recent errors and failed jobs under trace size pressure, and let hosts set SQLite trace durability.
+
+- Route native OpenCode shell and patch deletes in ACP sessions and standalone runs through the existing delete approval card. Other tool calls continue under OpenCode's configured permissions. Require the delete approval hook to be ready before a managed chat turn starts.
+
+- - `createForwardingIncidentReporter` now forwards `describe` as well as `record`. A record-only
+    reporter can still be bound; `describe` then throws.
+  - The line `createJsonConsoleLogger` writes for a failed diagnostics sink now has `errorCode`, so it
+    reads back as a structured log record.
+  - `planMessageFork` takes an opt-in `boundedScan`: it stops at the selected message and never reads a
+    later one. `projectAcceptedInputMessages` takes `throughId` for the same early stop, and no longer
+    reads the text of a user row that has no events.
+
+- `@jini-ai/core/primitives` exports `exponentialBackoffMs`, used by the retry delays in these packages. Delays are unchanged.
+
+- `@jini-ai/core/primitives` exports `sha256Hex`, and chat and search use it instead of their own copies. Digests are unchanged.
+
+- Clearing the max-tokens limit in model settings now saves `maxTokens: null`, which the execution-credential route accepts and passes to the host writer. Hosts must clear the stored limit on `null` and leave it alone only when the field is omitted.
+
+- Use call arguments and browser steps when evaluating tool approval cards.
+
 ## 0.7.64
 
 - A call that deletes and also changes access still asks while the Delete card is on, with the access card off.

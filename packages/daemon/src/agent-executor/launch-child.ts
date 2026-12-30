@@ -13,7 +13,7 @@ import { prepareNativeDeleteProcess } from './native-delete-process.js';
 import { dispatchPrompt, wireRunInput } from './launch-dispatch.js';
 import { privateBridgeConfigPath } from './launch-mcp.js';
 import { measureChildSpawn } from './startup-timing.js';
-import { waivesDeleteCard } from './live-chat/binding.js';
+import { waivesDeleteCard } from './live-chat/delete-approval.js';
 import { withProbeCause } from './live-chat/delete-card-cause.js';
 import { LiveChatLaunchError } from './live-chat/errors.js';
 import type { LiveTurn } from './live-chat/session.js';

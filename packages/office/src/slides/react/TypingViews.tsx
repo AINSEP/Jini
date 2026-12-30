@@ -13,7 +13,9 @@ export function TypingFrame({ t, frame, width, label, overlaid, error, onLoad }:
   t: Translate; frame: Frame | undefined; width: number; label: string; overlaid: boolean; error: string;
   onLoad(event: SyntheticEvent<HTMLIFrameElement>, loaded: Frame): void;
 }) {
-  if (!frame || !(width > 0)) return <span className="jini-office-slide-html-status" role={error ? 'alert' : 'status'}>{error ? t(error) : t('Rendering slide…')}</span>;
+  // Kept as "greater than", so a width that is not a number draws nothing either.
+  const drawable = width > 0;
+  if (!frame || !drawable) return <span className="jini-office-slide-html-status" role={error ? 'alert' : 'status'}>{error ? t(error) : t('Rendering slide…')}</span>;
   return <iframe key={`frame:${frame.load}`} sandbox="allow-same-origin" title={label} srcDoc={frame.html} onLoad={(event) => onLoad(event, frame)}
     inert={overlaid} style={{ width: slideSize.width, height: slideSize.height,
       ...(overlaid ? { transform: `scale(${width / slideSize.width})` } : { zoom: width / slideSize.width }) }} />;
