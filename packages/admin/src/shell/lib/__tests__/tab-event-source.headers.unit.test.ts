@@ -90,4 +90,3 @@ it("does not report or retry once a listener closes it", async () => {
   expect(seen).toEqual(["a"]);
   expect(requests).toHaveLength(1);
 });
-
