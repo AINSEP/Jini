@@ -211,6 +211,21 @@ function followSiteSetting<H>(required: { readonly ports: () => MediaObjectStore
 /** What a look through the earlier stores found; `failure` is the first one that could not be asked. */
 interface EarlierLookup<T> { readonly found?: { readonly store: ObjectStore; readonly value: T }; readonly failure?: unknown }
 
+/** One earlier provider's answer. Its failure is returned, so the remaining providers are still asked. @complexity One open and at most one read. */
+async function tryEarlier<T>(
+  required: { readonly open: () => Promise<ObjectStore | undefined>; readonly read: (store: ObjectStore) => Promise<T | null> },
+  _optional: Record<string, never> = {},
+): Promise<EarlierLookup<T>> {
+  try {
+    const store = await required.open();
+    if (!store) return {};
+    const value = await required.read(store);
+    return value === null ? {} : { found: { store, value } };
+  } catch (error) {
+    return { failure: error };
+  }
+}
+
 /** Asks each earlier store in turn. One that cannot be asked does not hide the ones after it. @complexity O(providers). */
 async function findEarlier<T>(
   required: { readonly earlier: () => AsyncIterable<() => Promise<ObjectStore | undefined>>; readonly read: (store: ObjectStore) => Promise<T | null> },
@@ -219,13 +234,9 @@ async function findEarlier<T>(
   let failure: unknown;
   try {
     for await (const open of required.earlier()) {
-      try {
-        const store = await open();
-        const value = store ? await required.read(store) : null;
-        if (store && value !== null) return { found: { store, value } };
-      } catch (error) {
-        failure ??= error;
-      }
+      const attempt = await tryEarlier({ open, read: required.read });
+      if (attempt.found) return { found: attempt.found };
+      failure ??= attempt.failure;
     }
   } catch (error) {
     failure ??= error;
@@ -256,7 +267,7 @@ function readingEarlierStores(required: { readonly current: ObjectStore; readonl
     async head(input) {
       return (await current.head(input)) ?? (await findEarlier({ earlier, read: store => store.head(input) })).found?.value ?? null;
     },
-    async delete(input) {
+    async delete(input): Promise<void> {
       if (await current.head(input) !== null) return current.delete(input);
       const { found } = await findEarlier({ earlier, read: store => store.head(input) });
       await (found?.store ?? current).delete(input);

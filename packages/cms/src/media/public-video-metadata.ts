@@ -5,7 +5,8 @@ function movieBox(view: DataView, start: number, limit: number): Span | undefine
   const size = view.getUint32(start);
   if (size === 1 && start + 16 > limit) return undefined;
   const payload = start + (size === 1 ? 16 : 8);
-  const end = size === 0 ? limit : start + (size === 1 ? Number(view.getBigUint64(start + 8)) : size);
+  const declared = size === 1 ? Number(view.getBigUint64(start + 8)) : size;
+  const end = size === 0 ? limit : start + declared;
   if (end < payload || end > limit) return undefined;
   return { start, payload, end };
 }
@@ -24,8 +25,11 @@ function isMovieMetadata(view: DataView, box: Span, type: number): boolean {
 function scrubMovieBoxes(view: DataView, start: number, limit: number, level: number, replace: (box: Span) => void): void {
   for (let box = movieBox(view, start, limit); box; box = movieBox(view, box.end, limit)) {
     const type = view.getUint32(box.start + 4);
-    if (isMovieMetadata(view, box, type)) replace(box);
-    else if (MOVIE_CHILDREN.get(type) === level) scrubMovieBoxes(view, box.payload, box.end, level + 1, replace);
+    if (isMovieMetadata(view, box, type)) {
+      replace(box);
+      continue;
+    }
+    if (MOVIE_CHILDREN.get(type) === level) scrubMovieBoxes(view, box.payload, box.end, level + 1, replace);
   }
 }
 
