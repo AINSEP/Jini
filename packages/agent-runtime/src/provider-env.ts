@@ -361,8 +361,8 @@ function savedKeysFrom(
   const values: Record<string, string> = {};
   const withheld = new Set<string>();
   const diagnostics: ProviderEnvDiagnostic[] = [];
-  for (const { envName: name, alsoReadFrom = [] } of table) {
-    if (found && found[name] === undefined) continue;
+  // A store that answered and has no key for a name leaves that name to the other sources.
+  for (const { envName: name, alsoReadFrom = [] } of table.filter(item => !found || found[item.envName] !== undefined)) {
     const entry = found ? savedEntry({ raw: found[name], name, policy }) : { code: 'PROVIDER_ENV_SAVED_KEY_UNREADABLE' as const };
     if ('value' in entry) { values[name] = entry.value; continue; }
     // Another name's value would be a different key from the one the person saved.
