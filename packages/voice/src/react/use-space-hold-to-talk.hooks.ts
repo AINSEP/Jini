@@ -123,15 +123,17 @@ function restoreDraft(textarea: HTMLTextAreaElement, before: Draft): boolean {
 function bindHoldListeners(textarea: HTMLTextAreaElement, getCallbacks: () => HoldCallbacks & { holdMs: number }): (reason?: "replace") => void {
   let composing = false;
   let before = readDraft(textarea);
+  let pressedAt = 0;
   const timer = createHoldTimer(() => {
     if (!restoreDraft(textarea, before)) return false;
-    getCallbacks().onEngage(SPACE_TRIGGER);
+    getCallbacks().onEngage({ ...SPACE_TRIGGER, pressedAt });
     return true;
   }, () => getCallbacks().holdMs);
   const view = textarea.ownerDocument.defaultView;
 
   function arm(): void {
     before = readDraft(textarea);
+    pressedAt = performance.now();
     timer.arm();
   }
   function keyDown(event: KeyboardEvent): void {

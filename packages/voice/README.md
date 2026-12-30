@@ -47,6 +47,10 @@ counted. Where the API is missing or does not know `microphone`, the limit count
 Releasing cancels the pending capture, and one that opens after the limit is cancelled again, so a
 custom `PushToTalkCapture.cancel` must cover a pending acquisition and tolerate a second call.
 
+Pass `onHoldTiming` to find a slow start. Each engaged hold reports `pressToEngageMs`,
+`engageToRecordingMs` (when it recorded) and an `outcome` code, and nothing else. It is reported when
+the microphone opens or fails, or when the hold ends first (`released-before-recording`).
+
 The composer hook needs only a structural `insertText` handle. The owning composer bounds the
 Space gesture to its own textarea. A quick tap still types a space, anywhere in the text. A hold
 works with text already in the box: when it engages, the draft and selection are put back as they
