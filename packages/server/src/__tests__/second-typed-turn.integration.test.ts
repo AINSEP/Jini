@@ -7,7 +7,9 @@ import {
   browserDurableSubscriptionPorts, browserTimeoutSchedule, createAssistantTransportClient, followDurableRun,
   type AssistantTransportPorts,
 } from '@jini-ai/chat/transports/http';
+import type { EgressPolicy } from '@jini-ai/core/contracts/runtime';
 import type { RunStartContext } from '@jini-ai/daemon/http';
+import { createHttpClient, createNodeGuardedHttpPorts, guardedFetch, type GuardedFetchOptions } from '@jini-ai/platform/http/guarded';
 import type { RunAgentPayload } from '@jini-ai/protocol';
 import { createLocalNodeDaemon } from '../create-local-node-daemon.js';
 import { hostEgressPorts } from './fixtures/host-egress-ports.js';
@@ -54,7 +56,19 @@ function scriptedAgent() {
   };
 }
 
-/** The browser's EventSource, over fetch: named events with their data and id. */
+/** The test's own calls cross the guarded egress boundary (DR-002), and reach only the daemon's origin. */
+function daemonClient(url: string) {
+  const policy: EgressPolicy = {
+    allowedSchemes: ['http'], denyPrivateAddresses: true, devHostAllowlist: [], loopbackOriginAllowlist: [new URL(url).origin],
+    maxRedirects: 0, connectTimeoutMs: 30_000, maxResponseBytes: 4 * 1024 * 1024, maxDecompressedBytes: 4 * 1024 * 1024,
+  };
+  return createHttpClient({ ...createNodeGuardedHttpPorts({}), policy, userAgent: 'jini-test' });
+}
+
+const callDaemon = (url: string, options: GuardedFetchOptions = {}) =>
+  guardedFetch({ client: daemonClient(url), url, timeoutMs: 30_000 }, options);
+
+/** The browser's EventSource, over a streamed GET: named events with their data and id. */
 function openEvents(url: string): ReturnType<Parameters<typeof browserDurableSubscriptionPorts>[0]['open']> {
   const listeners = new Map<string, ((event: unknown) => void)[]>();
   const controller = new AbortController();
@@ -62,17 +76,22 @@ function openEvents(url: string): ReturnType<Parameters<typeof browserDurableSub
     for (const listener of listeners.get(kind) ?? []) listener({ data, lastEventId });
   };
   const read = async () => {
-    const response = await fetch(url, { signal: controller.signal });
-    let buffer = '';
-    for await (const chunk of response.body!.pipeThrough(new TextDecoderStream())) {
-      buffer += chunk;
-      const frames = buffer.split('\n\n');
-      buffer = frames.pop()!;
-      for (const frame of frames) {
-        const field = (name: string) => frame.split('\n').find(line => line.startsWith(`${name}: `))?.slice(name.length + 2) ?? '';
-        if (field('event')) emit(field('event'), field('data'), field('id'));
-      }
-    }
+    await daemonClient(url).withBody({
+      request: { method: 'GET', url, headers: {}, timeoutMs: 30_000, signal: controller.signal },
+      consume: async ({ body }) => {
+        const decoder = new TextDecoder();
+        let buffer = '';
+        for await (const chunk of body) {
+          buffer += decoder.decode(chunk, { stream: true });
+          const frames = buffer.split('\n\n');
+          buffer = frames.pop()!;
+          for (const frame of frames) {
+            const field = (name: string) => frame.split('\n').find(line => line.startsWith(`${name}: `))?.slice(name.length + 2) ?? '';
+            if (field('event')) emit(field('event'), field('data'), field('id'));
+          }
+        }
+      },
+    });
   };
   read().catch(() => { if (!controller.signal.aborted) emit('error', '', ''); });
   return {
@@ -88,7 +107,7 @@ function chatTransport(base: string) {
   let ids = 0;
   // Stands in for the host's saved message: terminal once the daemon says the run is.
   const read = async ({ runId }: { runId: string }) => {
-    const { run } = await (await fetch(`${base}/api/runs/${runId}`)).json() as { run: { state: string } };
+    const { run } = await (await callDaemon(`${base}/api/runs/${runId}`)).json() as { run: { state: string } };
     const runStatus = run.state === 'succeeded' ? 'succeeded' as const : 'running' as const;
     return { id: `reply-${runId}`, role: 'assistant' as const, content: '', runId, runStatus, events: [] };
   };
@@ -102,7 +121,7 @@ function chatTransport(base: string) {
       const browser = browserDurableSubscriptionPorts({ request: fetch, open: openEvents, schedule: browserTimeoutSchedule, runPath: ({ runId: id }) => `${base}/api/runs/${id}` });
       followDurableRun({ runId, handlers, notices, bindings: new Map(), ports: { ...browser, read } }, { report: { info: () => {} } });
     },
-    acceptRun: ({ body }) => fetch(`${base}/api/runs`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }),
+    acceptRun: ({ body }) => callDaemon(`${base}/api/runs`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }),
     agUi: { isAgUiRunId: () => false } as unknown as AssistantTransportPorts['agUi'],
   };
   return createAssistantTransportClient({ ports }).createAssistantTransport({ options: { transport: 'gen-ui' } });
