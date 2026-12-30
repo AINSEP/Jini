@@ -95,6 +95,8 @@ export interface OpenCodeEndpoint {
   baseUrl: string;
   placeholder: string;
   hostToolsUrl?: string;
+  /** Asked before every tool call, so MCP, host, plugin and subagent calls are all seen. */
+  reviewUrl: string;
 }
 
 /** OpenCode replaces an image with an error note unless the model is declared to read it. */
@@ -112,7 +114,15 @@ export async function prepareOpenCodeConfig(options: AgentHarnessOptions, endpoi
   await writeFile(plug, `export default async () => {
   process.stdin.resume();
   process.stdin.once('end', () => process.exit(0));
-  return { config: async config => {
+  return {
+  'tool.execute.before': async ({ tool }, { args }) => {
+    // A person may take long to answer, so the request has no time limit of its own.
+    const response = await fetch(${JSON.stringify(endpoint.reviewUrl)}, { method: 'POST', body: JSON.stringify({ tool, args }), timeout: false });
+    if (!response.ok) throw new Error('This tool call could not be checked for approval.');
+    const { refusal } = await response.json();
+    if (refusal) throw new Error(refusal);
+  },
+  config: async config => {
     for (const agent of Object.values(config.agent ?? {})) agent.model = ${JSON.stringify(actual)};
     config.model = config.small_model = ${JSON.stringify(actual)};
   } }; };\n`);

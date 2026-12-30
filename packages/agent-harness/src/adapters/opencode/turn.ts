@@ -7,6 +7,7 @@ import { orFallback } from '@jini-ai/core/errors/idioms';
 import type { AgentHarnessOptions, AgentHarnessResult, AgentHarnessTurn } from '../../contracts.js';
 import { splitAttachments } from '../../attachments.js';
 import { answerQuestions } from '../../questions.js';
+import { reviewToolCall } from '../../approvals.js';
 import { scrubValue } from '../../stream-redaction.js';
 import { unattendedDelete } from '../../shell-policy.js';
 import { opencodeProviderId } from './config.js';
@@ -84,13 +85,12 @@ async function stopped(client: OpencodeClient, sessionID: string, signal: AbortS
   return (data[sessionID]?.type ?? 'idle') === 'idle';
 }
 
-async function consume(input: OpenCodeTurn, sessionID: string, signal: AbortSignal, budget: TurnBudget) {
+async function consume(input: OpenCodeTurn, sessionID: string, signal: AbortSignal, budget: TurnBudget, turnId: string) {
   const { client, cwd, options, turn } = input;
   // A refused step surfaces as a provider error. The turn reports the limit once, at the end.
   const events = openCodeEvents({ ...turn, onEvent(event) {
     if (event.payload.type !== 'error' || !budget.hit()) turn.onEvent?.(event);
   } }, options.apiKey);
-  const turnId = turn.runId ?? randomUUID();
   const deleteTurn = new NativeDeleteTurn(options.deleteApproval ?? unattendedDelete, turnId, cwd);
   const workdirs = new Map<string, string>();
   const model = { providerID: opencodeProviderId, modelID: options.model };
@@ -169,10 +169,30 @@ async function openSession({ client, target, chat }: OpenCodeTurn, signal: Abort
   return data.id;
 }
 
+const serverPrefix = (name: string) => `${name.replace(/[^\w-]/gu, '_')}_`;
+
+/** OpenCode names a server's tool `<server>_<tool>`. The review reads the tool's own name. */
+async function ownName(client: OpencodeClient, tool: string) {
+  const { data } = await client.mcp.status({}, { throwOnError: true });
+  const prefix = Object.keys(data).map(serverPrefix).find(candidate => tool.startsWith(candidate));
+  return prefix ? tool.slice(prefix.length) : tool;
+}
+
+function toolReview({ client, options, cwd }: OpenCodeTurn, context: { turnId: string; signal: AbortSignal }) {
+  return async (tool: string, args: unknown) => {
+    // Shell commands are asked about through OpenCode's permission events.
+    if (tool === 'bash') return undefined;
+    const name = await ownName(client, tool);
+    const sideEffects = tool.startsWith('jini_host_') ? options.tools?.find(candidate => candidate.name === name)?.sideEffects : undefined;
+    return reviewToolCall({ name, args, sideEffects }, options, { ...context, cwd });
+  };
+}
+
 /** The server's own record is complete before it asks for the next step. Its events can lag. */
-function limitHooks(input: OpenCodeTurn, sessionID: string, budget: TurnBudget) {
+function turnHooks(input: OpenCodeTurn, sessionID: string, budget: TurnBudget, context: { turnId: string; signal: AbortSignal }) {
   const resumed = new Set(input.chat?.data?.messages.map(message => message.info.id));
   return {
+    review: toolReview(input, context),
     async admit() {
       if (!budget.limited) return undefined;
       budget.recount(await sessionReplies(input.client, sessionID, resumed));
@@ -195,9 +215,10 @@ export async function runOpenCodeTurn(input: OpenCodeTurn): Promise<AgentHarness
   const budget = turnBudget(input.turn.limits, input.options.modelCost);
   const sessionID = await openSession(input, signal);
   let done = false;
-  input.slot.current = limitHooks(input, sessionID, budget);
+  const turnId = input.turn.runId ?? randomUUID();
+  input.slot.current = turnHooks(input, sessionID, budget, { turnId, signal });
   try {
-    const result = limited(input.turn, budget, await consume(input, sessionID, signal, budget));
+    const result = limited(input.turn, budget, await consume(input, sessionID, signal, budget, turnId));
     done = result.reason === 'done';
     return result;
   } finally {

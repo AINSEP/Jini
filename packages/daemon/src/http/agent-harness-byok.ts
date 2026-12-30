@@ -2,8 +2,10 @@ import { defaultAgentHarnessEngine, type AgentHarness, type AgentHarnessFactory,
 import type { DeleteApprovalPort } from '@jini-ai/core/contracts/agents/live-chat-session';
 import { createAiTraceRecorder, type AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
 import { redactSecrets, redactValue } from '@jini-ai/core/redaction';
-import type { AgentBehaviorSettings } from '@jini-ai/core/settings';
+import type { ToolSpendApproval } from '@jini-ai/core';
+import type { AgentBehaviorSettings, ApprovalCardsSettings } from '@jini-ai/core/settings';
 import { deleteApprovalBinding } from '../agent-executor/live-chat/binding.js';
+import { duringApprovalWait } from '../agent-executor/live-chat/personal-tools.js';
 import type { RunLifecycle } from '../run-lifecycle.js';
 
 export interface AgentHarnessByokOptions {
@@ -14,6 +16,8 @@ export interface AgentHarnessByokOptions {
   sessionDirectory?: string;
   readAgentBehavior?: (input: { runId: string }) => Promise<Pick<AgentBehaviorSettings, 'allowDeleteWithoutApproval'>>;
   nativeDeleteApproval?: DeleteApprovalPort;
+  /** The host's approval card settings, for its delete and payment switches. */
+  readApprovalCards?: (input: { runId: string }) => Promise<ApprovalCardsSettings>;
   traceSink?: AiTraceSink;
 }
 
@@ -39,6 +43,8 @@ export interface AgentHarnessByokRequest {
   limits?: AgentHarnessTurn['limits'];
   signal?: AbortSignal;
   approvals?: 'unattended' | DeleteApprovalPort;
+  /** Asked before a tool call that pays or sends money. Not used by unattended runs, which are refused. */
+  spendApproval?: ToolSpendApproval;
   /** Shows the agent's questions to the user. Not used by unattended runs. */
   questions?: AgentQuestionPort;
   /** Supply when this turn is already registered with a daemon run lifecycle. */
@@ -54,6 +60,25 @@ async function approvalPort(options: AgentHarnessByokOptions, request: AgentHarn
   const behavior = await options.readAgentBehavior?.({ runId: request.runId });
   if (behavior?.allowDeleteWithoutApproval) return { requestApproval: async () => ({ approved: true }) };
   return undefined;
+}
+
+/** An unattended run has nobody to answer a card or a question. */
+async function cardPorts(options: AgentHarnessByokOptions, request: AgentHarnessByokRequest) {
+  const attended = request.approvals !== 'unattended';
+  const deleteApproval = await approvalPort(options, request);
+  const approvalCards = await options.readApprovalCards?.({ runId: request.runId });
+  return {
+    ...(deleteApproval ? { deleteApproval } : {}),
+    ...(approvalCards ? { approvalCards } : {}),
+    ...(attended && request.spendApproval ? { spendApproval: spendBinding(request.spendApproval, request) } : {}),
+    ...(attended && request.questions ? { questions: request.questions } : {}),
+  };
+}
+
+/** The run shows as waiting for approval while the payment card is open. */
+function spendBinding(ask: ToolSpendApproval, { lifecycle, runId }: AgentHarnessByokRequest): ToolSpendApproval {
+  if (!lifecycle) return ask;
+  return input => duringApprovalWait({ lifecycle }, runId, input.signal, () => ask(input));
 }
 
 type ByokReason = 'stop' | 'error' | 'cancelled';
@@ -82,7 +107,6 @@ function observeTurn(options: AgentHarnessByokOptions, engine: AgentHarnessEngin
 
 async function bindAgent(options: AgentHarnessByokOptions, engine: AgentHarnessEngine, request: AgentHarnessByokRequest) {
   const { model, apiKey, baseUrl, protocol, imageInput, modelCost } = request.byok;
-  const deleteApproval = await approvalPort(options, request);
   return options.createAgent({
     provider: protocol, model, apiKey, engine, cwd: request.cwd,
     ...(baseUrl ? { baseUrl } : {}),
@@ -90,8 +114,7 @@ async function bindAgent(options: AgentHarnessByokOptions, engine: AgentHarnessE
     ...(modelCost ? { modelCost } : {}),
     ...(options.loadUserConfig === undefined ? {} : { loadUserConfig: options.loadUserConfig }),
     ...(options.sessionDirectory ? { sessionDirectory: options.sessionDirectory } : {}),
-    ...(deleteApproval ? { deleteApproval } : {}),
-    ...(request.questions && request.approvals !== 'unattended' ? { questions: request.questions } : {}),
+    ...await cardPorts(options, request),
   });
 }
 

@@ -9,7 +9,8 @@ import { splitAttachments } from './attachments.js';
 import { answerQuestions, questionParameters, type AgentQuestion } from './questions.js';
 import { turnBudget, type TurnBudget } from './limits.js';
 import { createProviderRuntime, selectProvider } from './provider.js';
-import { loadResources } from './resources.js';
+import { reviewToolCall, type ApprovalContext } from './approvals.js';
+import { loadResources, type ToolReview } from './resources.js';
 import { inChatSession, type ChatSession } from './sessions.js';
 import { shellTools } from './shell.js';
 import { unattendedDelete } from './shell-policy.js';
@@ -130,6 +131,16 @@ function piTool(tool: AgentHarnessTool): ToolDefinition {
   };
 }
 
+/** Shell tools ask through their own operations. MCP tools are reviewed under their own names. */
+function toolReview(options: AgentHarnessOptions, context: ApprovalContext): ToolReview {
+  return async (toolName, args) => {
+    if (toolName === 'bash' || toolName === 'powershell') return undefined;
+    const name = toolName.replace(/^mcp__.+?__/u, '');
+    const sideEffects = options.tools?.find(tool => tool.name === toolName)?.sideEffects;
+    return reviewToolCall({ name, args, sideEffects }, options, context);
+  };
+}
+
 /** OpenCode has a question tool of its own. Pi gets one with the same input. */
 function questionTool(options: AgentHarnessOptions, turnId: string): ToolDefinition {
   return {
@@ -148,13 +159,14 @@ function turnWorkspace(options: AgentHarnessOptions, turn: AgentHarnessTurn) {
   const cwd = resolve(options.cwd ?? process.cwd());
   const turnId = turn.runId ?? randomUUID();
   const deletes = new NativeDeleteTurn(options.deleteApproval ?? unattendedDelete, turnId, cwd);
-  return { cwd, deletes, turnId };
+  return { cwd, deletes, turnId, signal: turn.signal ?? new AbortController().signal };
 }
 
 async function openPiSession(options: AgentHarnessOptions, workspace: ReturnType<typeof turnWorkspace>,
   provider: Awaited<ReturnType<typeof createProviderRuntime>>, scratch: string, manager: SessionManager) {
   const { cwd, deletes, turnId } = workspace;
-  const { resources, settings } = await loadResources(options, cwd, getAgentDir(), scratch);
+  const review = toolReview(options, { turnId, cwd, signal: workspace.signal });
+  const { resources, settings } = await loadResources(options, cwd, getAgentDir(), scratch, review);
   return createAgentSession({
     cwd, model: provider.model, modelRuntime: provider.runtime,
     sessionManager: manager, resourceLoader: resources, settingsManager: settings,

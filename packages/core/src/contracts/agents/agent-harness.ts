@@ -1,5 +1,7 @@
 import type { DeleteApprovalPort } from './delete-approval.js';
 import type { AgentQuestionPort } from './questions.js';
+import type { ToolSpendApproval } from '../../agent-tools.js';
+import type { ApprovalCardsSettings } from '../../tool-call-approval.js';
 
 export type AgentHarnessEngine = 'pi' | 'opencode';
 export const defaultAgentHarnessEngine: AgentHarnessEngine = 'opencode';
@@ -29,6 +31,10 @@ export interface AgentHarnessBinding extends AgentHarnessCredentials {
   cwd?: string;
   loadUserConfig?: boolean;
   deleteApproval?: DeleteApprovalPort;
+  /** Asked before a tool call that pays or sends money. Without it such a call is refused. */
+  spendApproval?: ToolSpendApproval;
+  /** The host's approval card settings. Only the delete and payment switches apply here. */
+  approvalCards?: ApprovalCardsSettings;
   /** Answers the agent's questions. Without it the agent is told that nobody can answer. */
   questions?: AgentQuestionPort;
   /** Where stored chat sessions live. A turn resumes one only when this and its `chatId` are set. */

@@ -1,3 +1,4 @@
+import type { AgentToolSideEffect } from '@jini-ai/core';
 import type { AgentHarnessBinding } from '@jini-ai/core/contracts/agents';
 
 export type {
@@ -15,6 +16,8 @@ export interface AgentHarnessTool {
   name: string;
   description: string;
   parameters: Record<string, unknown>;
+  /** `deletes-durable-state` and `spends-money` ask for a card. Otherwise the name and input decide. */
+  sideEffects?: AgentToolSideEffect;
   execute(input: Record<string, unknown>, context: { cwd: string; signal?: AbortSignal }): Promise<string>;
 }
 

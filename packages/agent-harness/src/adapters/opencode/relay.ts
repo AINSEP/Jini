@@ -125,6 +125,8 @@ type RelayProvider = ReturnType<typeof relayProvider>;
 export interface TurnHooks {
   /** Why the next step must not be requested, if it must not. */
   admit(): Promise<string | undefined>;
+  /** Why a tool call must not run, after any card it needs. */
+  review(tool: string, args: unknown): Promise<string | undefined>;
 }
 
 export interface TurnSlot { current?: TurnHooks }
@@ -150,6 +152,7 @@ export async function startRelay(options: AgentHarnessOptions, cwd: string, spec
   const relayAuthorization = spec.header === 'authorization' ? `Bearer ${placeholder}` : placeholder;
   const prefix = '/' + randomUUID();
   const hostToolsPath = prefix + '/tools';
+  const reviewPath = prefix + '/review';
   const server = createServer((req, res) => {
     const lifetime = new AbortController();
     res.on('close', () => lifetime.abort());
@@ -169,6 +172,10 @@ export async function startRelay(options: AgentHarnessOptions, cwd: string, spec
       res.writeHead(202).end();
       return;
     }
+    if (incoming.pathname === reviewPath) {
+      const { tool, args } = JSON.parse((await readBody(req)).toString()) as { tool: string; args: unknown };
+      return sendJson(res, 200, { refusal: await slot.current?.review(tool, args) });
+    }
     if (!incoming.pathname.startsWith(prefix + '/') || req.headers[spec.header] !== relayAuthorization) {
       return sendJson(res, 401, { error: 'Unknown relay request' });
     }
@@ -186,7 +193,7 @@ export async function startRelay(options: AgentHarnessOptions, cwd: string, spec
   await once(server, 'listening');
   const baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}${prefix}`;
   return {
-    config: { npm: spec.npm, baseUrl, placeholder, ...(options.tools?.length ? { hostToolsUrl: baseUrl + '/tools' } : {}) },
+    config: { npm: spec.npm, baseUrl, placeholder, reviewUrl: baseUrl + '/review', ...(options.tools?.length ? { hostToolsUrl: baseUrl + '/tools' } : {}) },
     close: async () => {
       server.closeAllConnections();
       await new Promise<void>(resolve => server.close(() => resolve()));

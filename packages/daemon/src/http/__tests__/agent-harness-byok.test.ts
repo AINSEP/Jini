@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { AgentHarnessFactory, AgentHarnessTurn } from '@jini-ai/core/contracts/agents';
 import type { AiTraceEvent } from '@jini-ai/core/contracts/ai-trace';
 import type { DeleteApprovalPort } from '@jini-ai/core/contracts/agents/live-chat-session';
+import { DEFAULT_APPROVAL_CARDS } from '@jini-ai/core/settings';
 import { createAgentHarnessByokTurn, type AgentHarnessByokRequest } from '../agent-harness-byok.js';
 
 const apiKey = 'fake-key-for-agent-harness-daemon-tests';
@@ -74,6 +75,17 @@ describe('agent harness BYOK turns', () => {
     expect(requestApproval).toHaveBeenCalledWith(proposal, context);
     expect(createAgent.mock.calls[1]?.[0].deleteApproval).toBeUndefined();
     expect(readAgentBehavior).not.toHaveBeenCalled();
+  });
+
+  it('passes the payment card and card settings to interactive turns only', async () => {
+    const spendApproval = vi.fn(async () => true);
+    const approvalCards = { ...DEFAULT_APPROVAL_CARDS, spending: false };
+    const createAgent = vi.fn<AgentHarnessFactory>(() => ({ run: async () => ({ reason: 'done' }) }));
+    const handle = createAgentHarnessByokTurn({ createAgent, readApprovalCards: async () => approvalCards });
+    await handle({ ...request(), spendApproval });
+    await handle({ ...request(), spendApproval, approvals: 'unattended' });
+    expect(createAgent.mock.calls[0]?.[0]).toMatchObject({ spendApproval, approvalCards });
+    expect(createAgent.mock.calls[1]?.[0].spendApproval).toBeUndefined();
   });
 
   it('honors the existing missing-card setting on interactive requests', async () => {
