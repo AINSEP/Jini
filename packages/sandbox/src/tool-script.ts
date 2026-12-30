@@ -146,8 +146,9 @@ async function runInContext(vm: QuickJSContext, budget: ReturnType<typeof config
 export async function runToolScript(required: ScriptInvocation, _optional: Record<string, never> = {}): Promise<unknown> {
   checkedSize(required.source, MAX_SOURCE_BYTES);
   required.signal.throwIfAborted();
-  // Only the synchronous release build is installed. Loaded on first use, then instantiated afresh for every run.
-  // A module per run (a few milliseconds): an engine fault leaves its stack unusable, and nothing shares it.
+  // Only the synchronous release build is installed. Loaded on first use, then shared by every run.
+  // Each run instantiates its own module from that build (a few milliseconds): an engine fault leaves
+  // its stack unusable, and nothing shares the instance.
   const module = await newQuickJSWASMModuleFromVariant(import('@jitl/quickjs-wasmfile-release-sync'));
   required.signal.throwIfAborted();
   const engine: Engine = { broken: false };
