@@ -50,14 +50,21 @@ async function readInstalledFiles<Source extends object>({ env, directory, recor
     for (const name of await filesystem.readdir!({ path: path.join(directory, folder) })) {
       const relative = folder ? `${folder}/${name}` : name;
       if (records.includes(relative) || /^\.skill-state-.*\.tmp$/.test(relative)) continue;
-      const info = await filesystem.lstat({ path: path.join(directory, relative) });
+      const file = path.join(directory, relative);
+      const info = await filesystem.lstat({ path: file });
       if (info.kind === "directory") await walk(relative);
-      else files.set(relative, info.kind === "file" && info.size <= MAX_SKILL_FILE_BYTES
-        ? await filesystem.readFile({ path: path.join(directory, relative), maxBytes: MAX_SKILL_FILE_BYTES }) : null);
+      else files.set(relative, await regularFileBytes({ env, file, info }));
     }
   };
   await walk("");
   return files;
+}
+
+async function regularFileBytes<Source extends object>({ env, file, info }: {
+  env: InstallerEnv<Source>; file: string; info: { kind: string; size: number };
+}): Promise<Uint8Array | null> {
+  if (info.kind !== "file" || info.size > MAX_SKILL_FILE_BYTES) return null;
+  return env.deps.filesystem.readFile({ path: file, maxBytes: MAX_SKILL_FILE_BYTES });
 }
 
 function sameFiles(a: Files, b: Files): boolean {

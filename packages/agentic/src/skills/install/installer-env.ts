@@ -33,7 +33,8 @@ export async function locked<Source extends object, T>({ env, workspaceId, work 
   work: () => Promise<T>;
 }): Promise<T> {
   const key = layoutFor({ env, workspaceId }).workspaceRoot;
-  const result = (env.queues.get(key) ?? Promise.resolve()).catch(() => {}).then(work);
+  // A failed earlier mutation answered its own caller; the next one runs either way.
+  const result = (env.queues.get(key) ?? Promise.resolve()).then(work, work);
   env.queues.set(key, result);
   try { return await result; }
   finally { if (env.queues.get(key) === result) env.queues.delete(key); }
