@@ -26,3 +26,11 @@ export function walk(node: TS.Node, visit: (node: TS.Node) => void): void {
   visit(node)
   ts.forEachChild(node, child => walk(child, visit))
 }
+
+export function checkerFor(source: TS.SourceFile): TS.TypeChecker {
+  // Binding a single in-memory file gives real lexical shadowing without resolving imports or touching disk.
+  const options = { noLib: true, noResolve: true, jsx: ts.JsxEmit.Preserve, allowJs: true }
+  const host = ts.createCompilerHost(options)
+  host.getSourceFile = file => file === source.fileName ? source : undefined
+  return ts.createProgram([source.fileName], options, host).getTypeChecker()
+}

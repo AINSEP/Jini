@@ -1313,7 +1313,7 @@ Bind `createCustomViews` to a `CustomViewStore` for revision-checked writes. Ass
 |---|---|
 |`.`|`agent-jobs` `deploy` `dns` `local-dev` `local-dev/dev-proxy-upstream` `react/site-share-expiry` `source-control` `static-export`|
 |`backup`|`plan-store` `push-jobs` `upload`|
-|`backup/site`|`archive-extensions` `archive-manifest` `archive-media` `backup-service` `bundled-export-file-policy` `credential-warnings` `import-backend` `import-backend-steps` `import-database` `import-keep-off` `import-plugin-state`|
+|`backup/site`|`archive-extensions` `archive-manifest` `archive-media` `backup-service` `bundled-export-file-policy` `credential-warnings` `digest` `import-backend` `import-backend-steps` `import-database` `import-keep-off` `import-plugin-state`|
 |`backup/site`|`import-registry` `import-restore` `import-restore-placement` `import-verifier` `import-verifier-inventory` `import-verifier-projection` `owned-temp-root` `package-file-inventory` `push-content` `react/ShowMoreImports`|
 |`backup/site`|`saved-keys` `saved-keys-port` `service-bindings` `share-backend` `share-database/projection` `share-expiry` `share-export-failure` `share-file-policy` `share-hosting` `share-preparation` `share-preparation-steps`|
 |`backup/site`|`share-refusal` `share-registry` `share-retention` `share-service` `share-zip` `sources` `static-copy` `static-download-html` `static-download-landing` `static-download-layout` `static-export-selection`|

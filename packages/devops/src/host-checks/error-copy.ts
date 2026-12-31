@@ -1,5 +1,5 @@
 import type TS from 'typescript'
-import { calleeName, fingerprint, locate, parseGuardSource, walk } from './guard-ast.js'
+import { checkerFor, calleeName, fingerprint, locate, parseGuardSource, walk } from './guard-ast.js'
 import type { GuardFinding } from './finding-ratchet.js'
 import { deferredTypeScript } from '../checker-libraries.js'
 
@@ -60,8 +60,31 @@ function usedIn(node: TS.Node, names: ReadonlySet<string>): boolean {
   return Boolean(ts.forEachChild(node, child => usedIn(child, names) || undefined))
 }
 
-function sourcedCopy(node: TS.Node, caught: ReadonlySet<string>, policy: Required<ErrorCopyPolicy>): boolean {
-  if (ts.isCallExpression(node) && policy.isTrustedCall(node.expression.getText())) return true
+type BoundPolicy = Required<ErrorCopyPolicy> & { trusted: (node: TS.Expression) => boolean }
+
+function formatterName(node: TS.Expression, checker: TS.TypeChecker, seen = new Set<TS.Node>()): string | undefined {
+  if (seen.has(node)) return
+  seen.add(node)
+  if (ts.isPropertyAccessExpression(node)) {
+    const receiver = formatterName(node.expression, checker, seen)
+    return receiver && receiver + '.' + node.name.text
+  }
+  if (!ts.isIdentifier(node)) return
+  const declaration = checker.getSymbolAtLocation(node)?.declarations?.[0]
+  if (!declaration) return node.text
+  if (ts.isImportSpecifier(declaration)) return (declaration.propertyName ?? declaration.name).text
+  if (ts.isNamespaceImport(declaration) || ts.isImportClause(declaration)) return node.text
+  if (ts.isVariableDeclaration(declaration)) return constFormatter(declaration, checker, seen)
+  return
+}
+
+function constFormatter(node: TS.VariableDeclaration, checker: TS.TypeChecker, seen: Set<TS.Node>) {
+  if (!node.initializer || !(node.parent.flags & ts.NodeFlags.Const)) return
+  return formatterName(node.initializer, checker, seen)
+}
+
+function sourcedCopy(node: TS.Node, caught: ReadonlySet<string>, policy: BoundPolicy): boolean {
+  if (ts.isCallExpression(node) && policy.trusted(node.expression)) return true
   if (ts.isStringLiteralLike(node) || ts.isTemplateExpression(node)) return false
   if (ts.isIdentifier(node) && caught.has(node.text)) return false
   if (ts.isPropertyAccessExpression(node)) return sourcedCopy(node.expression, caught, policy)
@@ -75,7 +98,7 @@ function thrownCopy(node: TS.Node): TS.Expression | undefined {
   if (errorConstructors.has(calleeName(node.expression.expression) ?? '')) return node.expression.arguments?.[0]
 }
 
-function printedCopy(node: TS.Node, caught: ReadonlySet<string>, policy: Required<ErrorCopyPolicy>) {
+function printedCopy(node: TS.Node, caught: ReadonlySet<string>, policy: BoundPolicy) {
   if (ts.isThrowStatement(node)) return thrownCopy(node)
   if (ts.isPropertyAssignment(node) && policy.isCopyProperty(node.name.getText().replace(/^['"]|['"]$/gu, ''))) return node.initializer
   if (ts.isCallExpression(node) && policy.isCopySink(calleeName(node.expression) ?? '')) {
@@ -118,7 +141,7 @@ function symbolAt(node: TS.Node): string {
 
 type Emit = (rule: string, node: TS.Node, message: string) => void
 
-function inspectCatch(node: TS.Node, body: TS.Node, binding: TS.BindingName | undefined, emit: Emit, policy: Required<ErrorCopyPolicy>) {
+function inspectCatch(node: TS.Node, body: TS.Node, binding: TS.BindingName | undefined, emit: Emit, policy: BoundPolicy) {
   const names = new Set(bindingNames(binding))
   if (!names.size || !usedIn(body, names)) emit('catch-uses-error', node, 'Use the caught error to handle, classify or report the failure.')
   walk(body, candidate => {
@@ -129,7 +152,12 @@ function inspectCatch(node: TS.Node, body: TS.Node, binding: TS.BindingName | un
 
 export function scanErrorSource(file: string, source: string, overrides: ErrorCopyPolicy = {}): GuardFinding[] {
   const ast = parseGuardSource(file, source)
-  const policy = { ...defaultErrorCopyPolicy, ...overrides }
+  const config = { ...defaultErrorCopyPolicy, ...overrides }
+  let checker: TS.TypeChecker | undefined
+  const policy: BoundPolicy = { ...config, trusted(node) {
+    const name = formatterName(node, checker ??= checkerFor(ast))
+    return name !== undefined && config.isTrustedCall(name)
+  } }
   const findings: GuardFinding[] = []
   const emit: Emit = (rule, node, message) => {
     const symbol = symbolAt(node)

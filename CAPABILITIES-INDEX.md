@@ -3163,7 +3163,7 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | Entry point | Key exports / assets | Runtime | Consumer imports |
 |---|---|---|---|
 | `@jini-ai/devops` | none (domain marker) | node | — |
-| `@jini-ai/devops/host-checks` | `buildCorpus`, `containment`, `deletedBlocks`, `findLostBlocks`, `findSurvivors`, `parseWhyCommentsDiff`, `CorpusText`, `LostCommentBlock`, `RemovedFile`, `CheckId`, `HostProfile`, `Finding`, `CheckResult`, `parseHostProfile`, `runHostChecks`, `shippedToolIds`, `DeclaredTool`, `AllowedDuplicate`, `DuplicateReport`, `findDuplicateTools`, `parseDeclaredTools`, `parseAllowedDuplicates`, `DebtBaseOptions`, `FindingBaseline`, `FindingRow`, `GuardFinding`, `GitRationaleOptions`, `RationaleSources` | node | — |
+| `@jini-ai/devops/host-checks` | `reviewRationale`, `reviewCommittedRationale`, `buildCorpus`, `containment`, `deletedBlocks`, `findLostBlocks`, `findSurvivors`, `parseWhyCommentsDiff`, `CorpusText`, `LostCommentBlock`, `RemovedFile`, `CheckId`, `HostProfile`, `Finding`, `CheckResult`, `parseHostProfile`, `runHostChecks`, `shippedToolIds`, `DeclaredTool`, `AllowedDuplicate`, `DuplicateReport`, `findDuplicateTools`, `parseDeclaredTools`, `parseAllowedDuplicates`, `DebtBaseOptions`, `FindingBaseline`, `FindingRow`, `GuardFinding`, `GitRationaleOptions`, `RationaleSources` | node | — |
 | `@jini-ai/devops/agent-jobs` | `parseCodexRun`, `buildCodexInvocation`, `runAgentJobs`, `AgentJob`, `AgentJobOptions`, `CodexInvocation`, `AgentCliRunnerPort`, `JobFilesystemPort`, `AgentEventDecoderPort`, `ParsedCodexRun`, `AgentJobResult`, `createNodeAgentCliRunner`, `createNodeJobFilesystem`, `PromptDirectoryPort`, `readPromptJobs` | node | — |
 | `@jini-ai/devops/backup/plan-store` | `SiteBackupPlanStore`, `DEFAULT_PLAN_TTL_MS`, `DEFAULT_MAX_PLANS`, `SiteBackupPlan`, `TakeSiteBackupPlanResult`, `DEFAULT_MAX_TOTAL_PLANS` | node | A, D |
 | `@jini-ai/devops/backup/push-jobs` | `SiteBackupPushJobs`, `FINISHED_JOB_TTL_MS`, `SiteBackupPushProgress`, `PushJobKey`, `PushJob`, `PushJobWait` | universal | D |
@@ -3173,6 +3173,7 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | `@jini-ai/devops/backup/site/backup-service` | `createSiteBackupService`, `planSiteBackup`, `pushSiteBackup`, `PLAN_TOOL_ID`, `SITE_BACKUP_PUSH_TOOL_ID`, `PUSH_WAIT_MS`, `SITE_BACKUP_DOMAIN`, `PUSH_PERMISSION`, `SiteBackupCall`, `SiteBackupRequestDeps`, `SiteBackupToolDeps`, `SiteBackupRepositoryPlanContent`, `SiteBackupPlan`, `SiteBackupPushInput`, `PushResult` | universal | A |
 | `@jini-ai/devops/backup/site/bundled-export-file-policy` | `createBundledExportFilePolicy`, `BundledExportFileDisposition`, `ReadBundledExportFile`, `BundledExportFilePolicy`, `ClassifyBundledExportFile`, `BundledExportFilePolicyDeps` | node | A |
 | `@jini-ai/devops/backup/site/credential-warnings` | `warnCredentialContent`, `addCredentialWarning`, `CredentialWarning`, `CredentialRedactor` | universal | A |
+| `@jini-ai/devops/backup/site/digest` | `sha256Hex` | node | unscanned |
 | `@jini-ai/devops/backup/site/import-backend` | `parseSiteImportInput`, `createSiteImportBackend`, `SiteImportBackend`, `SiteImportWorkspace`, `SiteImportSanitizer`, `SiteImportCreateOptions`, `SiteImportCreateSite`, `SiteImportHost`, `SiteImportAuthority`, `SiteImportBackendRequired`, `SiteImportBackendOptional`, `SiteCopyUpdateRequest`, `SiteCopyUpdatePorts` | node | A |
 | `@jini-ai/devops/backup/site/import-backend-steps` | `parseImportInput`, `startImportedSite`, `refusal`, `ImportHttpClient`, `SiteImportCopy`, `SiteImportStepsHost`, `ParsedSiteImportInput`, `requireFreeSpace`, `requireStagingBudget`, `deadlineSignal`, `consumeUpload`, `downloadShareArchive`, `reconcileInterruptedImports`, `importSiteSlug`, `requireOwnerSetup`, `projectExpiredOwnerSetup`, `siteImportView` | node | — |
 | `@jini-ai/devops/backup/site/import-database` | `createImportDatabase`, `importWorkerLaunch`, `rebuildImportDatabase`, `ImportWorkerChild`, `ImportFileLock`, `RebuildImportDatabaseOptions`, `ImportDatabaseHost`, `tidyImportDatabases`, `ImportDatabase` | node | A |
@@ -3333,7 +3334,7 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | `@jini-ai/devops/jini-first` | `createCapabilityMatcher`, `loadCapabilities`, `Capability`, `CapabilityMatcher` | node | unscanned |
 | `@jini-ai/devops/generated-app-checks` | `checkGeneratedApp`, `GeneratedAppFinding` | node | unscanned |
 | `@jini-ai/devops/generated-app-checks/oxlint` | `checkGeneratedAppWithOxlint` | node | unscanned |
-| `@jini-ai/devops/host-checks/ast` | `parseErrorBaseline`, `scanHookSource`, `defaultErrorCopyPolicy`, `scanErrorSource`, `ErrorCopyPolicy`, `checkErrorRatchet`, `ErrorRatchetOptions` | node | unscanned |
+| `@jini-ai/devops/host-checks/ast` | `checkOxlintHooks`, `parseErrorBaseline`, `scanHookSource`, `defaultErrorCopyPolicy`, `scanErrorSource`, `ErrorCopyPolicy`, `checkErrorRatchet`, `ErrorRatchetOptions` | node | unscanned |
 
 </details>
 

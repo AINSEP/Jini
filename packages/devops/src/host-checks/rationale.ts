@@ -84,3 +84,53 @@ function committedCorpus(root: string, commit: string, include: (path: string) =
     /^100(?:644|755)$/.test(entry.mode) && sourceExtension.test(path) && include(path)).map(([path]) => path)
   return tree.readMany(paths).map(([path, text]) => ({ path, text }))
 }
+
+interface RemovedRationale {
+  file: string
+  line: number
+  id: string
+  normalized: string
+}
+
+function blocks(files: readonly CorpusText[]): RemovedRationale[] {
+  return files.filter(file => sourceExtension.test(file.path)).flatMap(file =>
+    rationale(file.text).map(block => ({ file: file.path, ...block })))
+}
+
+/** Each committed pair links normalized block ids. A replacement must still be
+ * present in a source comment, independently of the ledger itself. */
+export function reviewRationale({ changedBase, current }: RationaleSources, {
+  rewordings = [],
+}: { rewordings?: readonly { from: string; to: string }[] } = {}) {
+  const present = new Set(blocks(current).map(block => block.id))
+  const removed = blocks(changedBase).filter(block => !present.has(block.id))
+  const lost = new Set(removed.map(block => block.id))
+  const matched = new Set<string>()
+  const stale = rewordings.filter(({ from, to }) => {
+    if (!lost.has(from) || !present.has(to) || matched.has(from)) return true
+    matched.add(from)
+    return false
+  })
+  return { removed, missing: removed.filter(block => !matched.has(block.id)), stale }
+}
+
+/** Read the ledger and maintained source from the same committed tree.
+ * Ledger format is a JSON array of {from, to} block ids for the selected range. */
+export function reviewCommittedRationale(options: GitRationaleOptions & { targetRef: string; rewordingsPath: string }) {
+  const root = canonicalRoot(options.root)
+  verifyRepository(root)
+  const base = resolveCommit(root, options.baseRef)
+  const target = resolveCommit(root, options.targetRef)
+  const paths = basePaths(changedPaths(root, base, { renames: 'similar', target }), options.includeBase ?? options.include)
+  const changedBase = snapshot(root, base).readMany(paths).map(([path, text]) => ({ path, text }))
+  const current = committedCorpus(root, target, options.include)
+  const rewordings: unknown = JSON.parse(snapshot(root, target).read(options.rewordingsPath))
+  if (!Array.isArray(rewordings) || !rewordings.every(isRewording)) throw new TypeError('Expected rationale id pairs')
+  return reviewRationale({ changedBase, current }, { rewordings })
+}
+
+function isRewording(value: unknown): value is { from: string; to: string } {
+  if (!value || typeof value !== 'object' || !('from' in value) || !('to' in value)) return false
+  const id = /^[a-f0-9]{12}$/u
+  return typeof value.from === 'string' && id.test(value.from) && typeof value.to === 'string' && id.test(value.to)
+}

@@ -120,4 +120,4 @@ export {
   normalizeText, parseWhyCommentsDiff, type CorpusText, type LostCommentBlock, type RemovedFile,
 } from './why-comments.js'
 export { extractComments } from './why-comments-lexer.js'
-export { scanGitRationale, scanRationale, type GitRationaleOptions, type RationaleSources } from './rationale.js'
+export { reviewRationale, reviewCommittedRationale, scanGitRationale, scanRationale, type GitRationaleOptions, type RationaleSources } from './rationale.js'
