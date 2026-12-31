@@ -1,3 +1,4 @@
+import type { McpClientCapabilities } from "./ports.js";
 import { decodeSseFrames } from "@jini-ai/core/primitives";
 import type { McpBearerTokenSupplier } from "./adapter.http.js";
 import type { FederationMessages } from "./messages.js";
@@ -11,6 +12,7 @@ interface SseConnection {
   readonly spec: McpHttpLaunchSpec;
   readonly fetch: typeof fetch;
   readonly clientInfo: McpClientInfo;
+  readonly clientCapabilities?: McpClientCapabilities | undefined;
   readonly messages: FederationMessages;
   readonly requestTimeoutMs: number;
   readonly bearerToken?: McpBearerTokenSupplier;
@@ -189,5 +191,5 @@ export async function connectMcpSseSession(deps: SseConnection, _options = {}): 
   const authorization = headers.get("authorization");
   const secretValues = [...Object.values(deps.spec.headers), ...headers.values()];
   if (authorization) secretValues.push(authorization.replace(/^\S+\s+/, ""));
-  return connectMcpStdioSession({ channel, requestTimeoutMs: deps.requestTimeoutMs, clientInfo: deps.clientInfo, messages: deps.messages, secretValues, scrubDiscovery: true });
+  return connectMcpStdioSession({ channel, requestTimeoutMs: deps.requestTimeoutMs, clientInfo: deps.clientInfo, clientCapabilities: deps.clientCapabilities, messages: deps.messages, secretValues, scrubDiscovery: true });
 }
