@@ -38,3 +38,31 @@ export function dispatchScreenAction({ action, send, openLink }: {
   const url = URL.parse(action.url);
   if (url && ['https:', 'http:'].includes(url.protocol)) openLink(url.href);
 }
+
+export interface ScreenEntry extends Pick<ScreenEngine, 'id' | 'version'> {
+  load(): Promise<ScreenEngine>;
+}
+
+export interface ScreenRegistry {
+  current: ScreenEntry | undefined;
+  find(key: Pick<ScreenEntry, 'id' | 'version'>): ScreenEntry | undefined;
+}
+
+/** First entry draws new replies. Older versions remain addressable for replay. */
+export function createScreenRegistry({ entries }: { entries: readonly ScreenEntry[] }): ScreenRegistry {
+  const cached = entries.map(entry => {
+    let pending: Promise<ScreenEngine> | undefined;
+    return {
+      id: entry.id,
+      version: entry.version,
+      load: () => pending ??= Promise.resolve().then(() => entry.load()).then(engine => {
+        if (engine.id !== entry.id || engine.version !== entry.version) throw new Error('Screen version mismatch');
+        return engine;
+      }),
+    };
+  });
+  return {
+    current: cached[0],
+    find: ({ id, version }) => cached.find(entry => entry.id === id && entry.version === version),
+  };
+}
