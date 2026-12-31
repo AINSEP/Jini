@@ -10,7 +10,7 @@ import { readFile } from 'node:fs/promises';
 import { parseSettingsJson } from '../../model-discovery-config-types.js';
 import { agentFiles } from './config-directories.js';
 import { OPENCODE_CONFIG_ENV } from './constants.js';
-import { configPaths, readDocument } from './personal-approval.js';
+import { configPaths, readDocument } from './config-documents.js';
 
 /** OpenCode matches `*` in a rule's key, so these match `bash`, `shell` and `edit` (which also covers
  * writes and patches) without being a key a person writes. */
