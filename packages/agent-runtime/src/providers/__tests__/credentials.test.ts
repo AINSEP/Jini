@@ -42,3 +42,12 @@ describe('provider credentials', () => {
     }
   });
 });
+
+test('Responses credentials work on requests and in storage', async () => {
+  const protocol = 'openai-responses';
+  const requestBody = { ...complete, protocol };
+  const request = createRequestSuppliedExecutionCredentialPort();
+  const saved = createStoredExecutionCredentialPort({ readStored: async () => stored({ protocol }) });
+  expect(await request.resolve({ requestBody, ...ids })).toEqual(requestBody);
+  expect(await saved.resolve({ requestBody: {}, ...ids })).toMatchObject({ protocol });
+});

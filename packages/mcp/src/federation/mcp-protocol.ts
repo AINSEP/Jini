@@ -1,3 +1,4 @@
+import type { McpClientCapabilities } from "./ports.js";
 import type { RemoteToolDescriptor, RemoteToolResult, McpClientInfo } from "./ports.js";
 
 /**
@@ -98,8 +99,8 @@ export function asRecord({ value }: { value: unknown }): Record<string, unknown>
 /** Builds the `initialize` params. One function so both transports negotiate identically — a
  *  capability advertised on one and not the other would mean a remote could ask one of host app's two
  *  clients for something the other refuses. */
-export function buildInitializeParams({ clientInfo }: { clientInfo: McpClientInfo }): Record<string, unknown> {
-  return { protocolVersion: CLIENT_PROTOCOL_VERSION, capabilities: {}, clientInfo };
+export function buildInitializeParams({ clientInfo, clientCapabilities }: { clientInfo: McpClientInfo; clientCapabilities?: McpClientCapabilities | undefined }): Record<string, unknown> {
+  return { protocolVersion: CLIENT_PROTOCOL_VERSION, capabilities: clientCapabilities ?? {}, clientInfo };
 }
 
 /** Narrows an `initialize` result into the server's self-reported identity. */

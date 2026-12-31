@@ -1,3 +1,4 @@
+import { schemaFailure } from './tool-output-schema.js';
 import { readTrackerValue } from '@jini-ai/core/errors/idioms';
 import { isAbortError } from '@jini-ai/core/text';
 import { errorMessageOf } from '@jini-ai/core/primitives';
@@ -185,10 +186,11 @@ function validationRecordIds(error: unknown): Pick<ToolExecutionResult, 'recordI
   return error instanceof ToolInputError && error.recordIds ? { recordIds: error.recordIds } : {};
 }
 
+type InjectedValidation = Exclude<ToolOutputValidation, { mode: 'json-schema' }>;
 const UNEXPECTED_RESULT = 'The tool returned an unexpected result.';
 
 /** A throwing validator counts as a failed check, so its message or error tree can never escape. */
-function outputMatches({ validation, schema, value }: { validation: ToolOutputValidation; schema: unknown; value: unknown }): boolean {
+function outputMatches({ validation, schema, value }: { validation: InjectedValidation; schema: unknown; value: unknown }): boolean {
   try {
     return validation.validator.validate({ schema, value }, {}) === true;
   } catch {
@@ -197,7 +199,7 @@ function outputMatches({ validation, schema, value }: { validation: ToolOutputVa
 }
 
 /** A failing diagnostic sink must not turn a report-mode call into a failure. */
-function reportSafely({ validation, toolId }: { validation: ToolOutputValidation; toolId: string }): void {
+function reportSafely({ validation, toolId }: { validation: InjectedValidation; toolId: string }): void {
   try {
     validation.reportMismatch({ toolId, code: 'TOOL_OUTPUT_SCHEMA_MISMATCH' });
   } catch {
@@ -209,7 +211,7 @@ function reportSafely({ validation, toolId }: { validation: ToolOutputValidation
  * Whether the raw output may settle as `completed`. Tools without a declared schema, and executors
  * without a validator, always may. A report-mode mismatch reports and still settles.
  */
-function acceptsDeclaredOutput({ descriptor, rawOutput }: { descriptor: ToolDescriptor; rawOutput: unknown }, { validation }: { validation?: ToolOutputValidation | undefined } = {}): boolean {
+function acceptsDeclaredOutput({ descriptor, rawOutput }: { descriptor: ToolDescriptor; rawOutput: unknown }, { validation }: { validation?: InjectedValidation | undefined } = {}): boolean {
   if (!validation || descriptor.outputSchema === undefined) return true;
   if (outputMatches({ validation, schema: descriptor.outputSchema, value: rawOutput })) return true;
   if (validation.mode === 'enforce') return false;
@@ -227,7 +229,7 @@ export function createExecutionSettleOutput(
    * already reached when the handler resolved after it.
    */
   function settleOutput(
-    { executionId, rawOutput, descriptor, timedOut, aborted }: { executionId: string; rawOutput: unknown; descriptor: ToolDescriptor; timedOut: boolean; aborted: boolean },
+    { executionId, rawOutput, descriptor, timedOut, aborted, committed }: { committed: boolean; executionId: string; rawOutput: unknown; descriptor: ToolDescriptor; timedOut: boolean; aborted: boolean },
     { guidance, normalizationNotes }: { guidance: string; normalizationNotes: readonly string[] },
   ): ToolExecutionResult {
     // A handler is not OBLIGED to honour `signal` — it is handed one, not policed by one. A
@@ -242,7 +244,13 @@ export function createExecutionSettleOutput(
     }
     // Bad tool output is a server contract problem, not bad caller input.
     // The RAW value is checked, before guidance or truncation decorate it. Notes stay separate.
-    if (!acceptsDeclaredOutput({ descriptor, rawOutput }, { validation: outputValidation })) {
+    if (outputValidation?.mode === 'json-schema') {
+      const mismatch = schemaFailure({ descriptor, rawOutput, executionId, committed }, outputValidation);
+      if (mismatch) {
+        appendEvent(executionId, 'failed', mismatch.error);
+        return mismatch;
+      }
+    } else if (!acceptsDeclaredOutput({ descriptor, rawOutput }, { validation: outputValidation })) {
       return failureResult({ executionId, err: new Error(UNEXPECTED_RESULT), timedOut, aborted }, { guidance, normalizationNotes });
     }
     const { output, truncated } = truncateOutput(attachToolGuidance({ output: rawOutput, guidance }), descriptor.maxOutputBytes);

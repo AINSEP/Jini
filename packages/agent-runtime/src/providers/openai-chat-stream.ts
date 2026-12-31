@@ -75,3 +75,19 @@ export { parseSseJsonRecord as parseOpenAiSseData } from './sse-decode.js';
 export function handleOpenAiTextContentDelta({ state, content, onEvent }: { state: OpenAiStreamState; content: string; onEvent: (event: OpenAiTurnEvent) => void }, _optional: Record<string, never> = {}): 'continue' | 'break' {
   return emitGuardedTextDelta({ state, text: content, onEvent });
 }
+
+export function responseUsage(data: Record<string, unknown>): Record<string, unknown> {
+  return data.type === 'response.completed' && isRecord(data.response) ? data.response : {};
+}
+
+// Act only on finalized calls in the completed response. Argument deltas are provisional.
+export function responsesChoice(data: Record<string, unknown>): Record<string, unknown> | null {
+  if (data.type === 'response.output_text.delta' || data.type === 'response.refusal.delta') {
+    return { delta: { content: data.delta } };
+  }
+  if (data.type !== 'response.completed' || !isRecord(data.response)) return null;
+  const output: unknown[] = Array.isArray(data.response.output) ? data.response.output : [];
+  const calls = output.filter(isRecord).filter(item => item.type === 'function_call');
+  const tools = calls.map((item, index) => ({ index, id: item.call_id, function: item }));
+  return { finish_reason: tools.length ? 'tool_calls' : 'stop', delta: { tool_calls: tools } };
+}

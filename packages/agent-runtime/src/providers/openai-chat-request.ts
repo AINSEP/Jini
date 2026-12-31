@@ -7,7 +7,7 @@ import { parseSseJsonRecord } from './sse-decode.js';
 import { decodeSseStream, type DecodedSseEvent } from '@jini-ai/core/primitives';
 import { omitKeys } from '@jini-ai/core/records';
 import { type OpenAiCompatibleRequestInit, type OpenAiStreamState, type OpenAiTurnEvent, type OpenAiCompatibleRequestOutcome } from './openai-chat-types.js';
-import { applyOpenAiStreamUsage, firstOpenAiChoice, handleOpenAiChoiceDelta, resolveOpenAiToolCalls } from './openai-chat-stream.js';
+import { responseUsage, responsesChoice, applyOpenAiStreamUsage, firstOpenAiChoice, handleOpenAiChoiceDelta, resolveOpenAiToolCalls } from './openai-chat-stream.js';
 import { watchStreamBreak, streamBreakMessage } from './stream-break.js';
 const DONE_SENTINEL = '[DONE]';
 
@@ -102,14 +102,14 @@ export type OpenAiFrameResult = 'continue' | 'done' | 'contaminated';
  * turns what would be four sequential, nesting-penalized `if`s into a single function call plus
  * one outcome check — see `runOpenAiCompatibleRequest`'s loop below.
  */
-export function processOpenAiStreamFrame({ state, frame, onEvent }: { state: OpenAiStreamState; frame: DecodedSseEvent; onEvent: (event: OpenAiTurnEvent) => void }, _optional: Record<string, never> = {}): OpenAiFrameResult {
-  if (frame.data === DONE_SENTINEL) return 'done';
+export function processOpenAiStreamFrame({ state, frame, onEvent }: { state: OpenAiStreamState; frame: DecodedSseEvent; onEvent: (event: OpenAiTurnEvent) => void }, { responses = false }: { responses?: boolean } = {}): OpenAiFrameResult {
+  if (!responses && frame.data === DONE_SENTINEL) return 'done';
   const data = parseSseJsonRecord({ raw: frame.data });
   if (!data) return 'continue'; // malformed/empty keep-alive frame, or a non-object payload
 
-  applyOpenAiStreamUsage({ state: state, data: data, onEvent: onEvent });
+  applyOpenAiStreamUsage({ state, data: responses ? responseUsage(data) : data, onEvent });
 
-  const choice = firstOpenAiChoice({ data: data });
+  const choice = responses ? responsesChoice(data) : firstOpenAiChoice({ data: data });
   if (!choice) return 'continue';
 
   return handleOpenAiChoiceDelta({ state: state, choice: choice, onEvent: onEvent }) === 'break' ? 'contaminated' : 'continue';
@@ -167,7 +167,7 @@ async function readOpenAiFrames(
     // its caller and `requestOpenAiCompatibleStream`. `hasEnded()` is still consulted after this loop,
     // to decide whether pending tool_use events should still be emitted (a contaminating delta can
     // arrive on a *later* chunk than the one that set `finish_reason`).
-    const result = processOpenAiStreamFrame({ state, frame, onEvent: init.onEvent });
+    const result = processOpenAiStreamFrame({ state, frame, onEvent: init.onEvent }, { responses: init.responses === true });
     if (result === 'done') return true;
     if (result === 'contaminated') {
       init.emitEnd('contaminated');

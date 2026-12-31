@@ -55,6 +55,7 @@ export interface ChatPaneAgent {
   available?: boolean;
   /** Set to list a retired runtime in the picker, shown with this reason and not selectable. Omit to keep it hidden. */
   retiredReason?: string;
+  includeRetiredAgent?: boolean;
   version?: string | null;
   authStatus?: 'ok' | 'missing' | 'unknown';
   models?: readonly ChatPaneAgentOption[];
