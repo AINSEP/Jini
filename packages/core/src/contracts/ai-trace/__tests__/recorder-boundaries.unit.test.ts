@@ -205,3 +205,20 @@ it.each(['failed', 'succeeded'] as const)('clears recovered failure evidence bef
   expect(end).toMatchObject({ attempts: [{ attempt: 1, code: 'FIRST', recovered: true },
     ...(outcome === 'failed' ? [{ attempt: 2, code: 'LAST', recovered: false }] : [])] });
 });
+
+it('keeps the last attempt separate even when the first supplied only a code and message', () => {
+  const sink = { ...createRecordingAiTraceSink(), keepsErrorText: true };
+  const recorder = createAiTraceRecorder({ sink, runId: 'r', agentId: 'a' });
+  recorder.observe({ type: 'error', message: 'busy', code: 'BUSY' });
+  recorder.finish({ outcome: 'failed' }, { failure: { code: 'OFFLINE', vendorMessage: 'offline' } });
+  expect(sink.events.at(-1)).toMatchObject({ error: { message: 'offline', code: 'OFFLINE' }, attempts: [
+    { attempt: 1, code: 'BUSY', recovered: true }, { attempt: 2, code: 'OFFLINE', recovered: false },
+  ] });
+});
+
+it('does not invent a provider attempt on boot recovery', () => {
+  const sink = createRecordingAiTraceSink();
+  const recorder = createAiTraceRecorder({ sink, runId: 'r', agentId: 'a' });
+  recorder.finish({ outcome: 'failed' }, { failure: { code: 'RUN_INTERRUPTED' } });
+  expect(sink.events.at(-1)).not.toHaveProperty('attempts');
+});
