@@ -72,6 +72,11 @@ function declaredHost(src: string, category: TrackerCategory | undefined): Known
   } catch { return undefined; }
 }
 
+function resolvedCategories(tracker: KnownTracker, declared: TrackerCategory[] | undefined, owner: HostChoice | undefined) {
+  if (owner?.category) return [owner.category];
+  return declared?.length ? declared : [tracker.category];
+}
+
 /** Resolve a listed or declared resource once for delivery and reporting. Explicit categories override declarations. */
 export function resolveTracker({ src, consent }: DeclaredScript, options: TrackerOptions = {}) {
   const declared = consent?.filter((value): value is TrackerCategory => value !== 'necessary');
@@ -79,8 +84,8 @@ export function resolveTracker({ src, consent }: DeclaredScript, options: Tracke
   const tracker = listed ?? declaredHost(src, declared?.[0]);
   if (!tracker) return undefined;
   const owner = ownerChoice(tracker, options.choices);
-  const categories = declared?.length ? declared : [tracker.category];
-  return { tracker, listed: Boolean(listed), explicit: Boolean(owner), decision: owner?.choice ?? 'ask', categories: owner?.category ? [owner.category] : categories };
+  const categories = resolvedCategories(tracker, declared, owner);
+  return { tracker, listed: Boolean(listed), explicit: Boolean(owner), decision: owner?.choice ?? 'ask', categories };
 }
 
 /** Whether a URL must be held, and for which category. `null` means deliver it as authored.
