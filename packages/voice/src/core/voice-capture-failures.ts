@@ -10,6 +10,7 @@ export const VOICE_CAPTURE_FAILURES = {
   "microphone-access-denied": "Microphone access was denied. Allow microphone access and try again.",
   "microphone-did-not-start": "The microphone did not start. Check which microphone your browser is using, and that the browser is allowed to use it in your computer's privacy settings.",
   "microphone-start-timeout": "The microphone did not open. Check which microphone your browser is using, and that the browser is allowed to use it in your computer's privacy settings.",
+  "microphone-unavailable": "No working microphone was found. Connect one, or choose another in your computer's sound settings, then try again.",
   "recognition-service-denied": "The browser blocked the selected speech recognition service.",
   "recording-failed": "The browser could not record from this microphone. Check microphone access and try again.",
   "recording-too-large": "The microphone recording is too large. Try a shorter recording.",
@@ -20,6 +21,7 @@ export const VOICE_CAPTURE_FAILURES = {
   "speech-permission-denied": "Speech recognition is not allowed for this app. Turn it on in System Settings › Privacy & Security › Speech Recognition, then try again.",
   "speech-permission-not-answered": "Speech recognition permission has not been given yet. Answer the macOS permission question, then record again.",
   "speech-permission-restricted": "Speech recognition is restricted on this Mac. Ask whoever manages this Mac to allow it.",
+  "speech-service-unreachable": "The speech service could not be reached. Check your internet connection and try again.",
   "speech-timed-out": "Speech recognition took too long. Try a shorter recording.",
 } as const;
 

@@ -77,7 +77,14 @@ it.each([
   ["not-allowed", "microphone-access-denied"],
   ["service-not-allowed", "recognition-service-denied"],
   ["language-not-supported", "browser-language-unavailable"],
-  ["network", "recording-failed"],
+  // The rest of the specification's error codes. No grammar or phrase list is ever set, so those
+  // two cannot be acted on and stay with the general failure, as does anything unknown.
+  ["network", "speech-service-unreachable"],
+  ["audio-capture", "microphone-unavailable"],
+  ["aborted", "capture-cancelled"],
+  ["bad-grammar", "recording-failed"],
+  ["phrases-not-supported", "recording-failed"],
+  ["something-new", "recording-failed"],
 ])("preserves the browser recognition failure %s", async (error, code) => {
   const { recognition } = installRecognizer();
   const capture = createWebSpeechVoiceSource().createCapture();

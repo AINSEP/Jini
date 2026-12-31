@@ -66,21 +66,24 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
+// Every error code of the Web Speech specification, plus the DOMException name some engines send.
+// "no-speech" is handled before this: silence is an empty transcription. "bad-grammar" and
+// "phrases-not-supported" answer settings never made here, so they stay with the general failure.
+const RECOGNITION_FAILURES: Readonly<Record<string, VoiceCaptureError["code"]>> = {
+  "aborted": "capture-cancelled",
+  "audio-capture": "microphone-unavailable",
+  "bad-grammar": "recording-failed",
+  "language-not-supported": "browser-language-unavailable",
+  "network": "speech-service-unreachable",
+  "not-allowed": "microphone-access-denied",
+  "NotAllowedError": "microphone-access-denied",
+  "phrases-not-supported": "recording-failed",
+  "service-not-allowed": "recognition-service-denied",
+};
+
 function recognitionFailure(error: string): VoiceCaptureError {
-  const cause = { cause: error };
-  switch (error) {
-    case "not-allowed":
-    case "NotAllowedError":
-      return new VoiceCaptureError("microphone-access-denied", cause);
-    case "service-not-allowed":
-      return new VoiceCaptureError("recognition-service-denied", cause);
-    case "language-not-supported":
-      return new VoiceCaptureError("browser-language-unavailable", cause);
-    case "aborted":
-      return new VoiceCaptureError("capture-cancelled", cause);
-    default:
-      return new VoiceCaptureError("recording-failed", cause);
-  }
+  const code = Object.hasOwn(RECOGNITION_FAILURES, error) ? RECOGNITION_FAILURES[error]! : "recording-failed";
+  return new VoiceCaptureError(code, { cause: error });
 }
 
 function startRecognition(recognition: BrowserSpeechRecognition, { onDurationLimit, onPreview }: CaptureCallbacks) {
