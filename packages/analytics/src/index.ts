@@ -13,3 +13,4 @@ export {
 } from "./forwarding.js";
 
 export { selectAnalyticsForwarder } from "./forwarding.js";
+export { createExperiment } from "./experiment.js";
