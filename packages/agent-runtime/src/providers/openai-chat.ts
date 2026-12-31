@@ -66,6 +66,7 @@
  * treating its own tool's output as a brand-new user request instead of a continuation of its own
  * reasoning.
  */
+import { withSafeToolRoots } from './tool-schema.js';
 import { defaultDnsLookup, validateBaseUrlResolved } from './connection-guard.js';
 import { buildOpenAIChatTokenParam } from './token-params.js';
 import { runOpenAiCompatibleLoop } from './openai-chat-loop.js';
@@ -104,7 +105,7 @@ export function openAiRequestBody({ options, messages }: { options: OpenAiTurnOp
     messages,
     ...buildOpenAIChatTokenParam({ model: options.model, maxTokens: effectiveMaxTokens }),
     ...(options.temperature !== undefined ? { temperature: options.temperature } : {}),
-    ...(options.tools && options.tools.length > 0 ? { tools: options.tools } : {}),
+    ...(options.tools && options.tools.length > 0 ? { tools: withSafeToolRoots({ protocol: 'openai', tools: options.tools }) } : {}),
   };
 }
 

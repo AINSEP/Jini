@@ -94,6 +94,7 @@ import { redactSecrets } from '@jini-ai/core/redaction';
  * matching this module's existing single-continuation-turn shape (see `runGoogleToolTurn`'s
  * tool-loop body and its test file's multi-tool-call image test).
  */
+import { withSafeToolRoots } from './tool-schema.js';
 import { createRoleMarkerGuard, flushGuardedText, emitGuardedTextDelta } from '../role-marker-guard.js';
 import { providerErrorDetail } from './response-text.js';
 import { defaultDnsLookup, pinnedFetch, validateBaseUrlResolved, type PinnedFetch } from './connection-guard.js';
@@ -283,7 +284,7 @@ function googleRequestBody(options: GoogleTurnOptions, contents: readonly Google
   return {
     contents,
     ...(options.system !== undefined ? { systemInstruction: { parts: [{ text: options.system }] } } : {}),
-    ...(options.tools && options.tools.length > 0 ? { tools: options.tools } : {}),
+    ...(options.tools && options.tools.length > 0 ? { tools: withSafeToolRoots({ protocol: 'google', tools: options.tools }) } : {}),
     ...(validated ? { toolConfig: { functionCallingConfig: { mode: 'VALIDATED' } } } : {}),
     ...(Object.keys(generationConfig).length > 0 ? { generationConfig } : {}),
   };

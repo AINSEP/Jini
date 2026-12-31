@@ -71,6 +71,7 @@
  * beyond this pointer to avoid the two copies drifting.
  * See docs/decisions/DR-001-provider-native-tool-lifecycle.md.
  */
+import { withSafeToolRoots } from './tool-schema.js';
 import { defaultDnsLookup, validateBaseUrlResolved, type PinnedFetch } from './connection-guard.js';
 import { type DnsLookupFn } from '@jini-ai/core/contracts/agents';
 import { runOpenAiCompatibleRequest } from './openai-chat-request.js';
@@ -156,7 +157,7 @@ function azureRequestBody(
     messages,
     ...tokenParam,
     ...(options.temperature !== undefined ? { temperature: options.temperature } : {}),
-    ...(options.tools && options.tools.length > 0 ? { tools: options.tools } : {}),
+    ...(options.tools && options.tools.length > 0 ? { tools: withSafeToolRoots({ protocol: 'openai', tools: options.tools }) } : {}),
   };
 }
 

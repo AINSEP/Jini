@@ -84,7 +84,6 @@ describe('fallback preserves authoritative contracts', () => {
     { name: 'tuples', schema: closed({ x: { type: 'array', items: [{ type: 'string' }] } }), reason: 'unsupported-schema' },
     { name: 'unknown required properties', schema: closed({}, ['missing']), reason: 'unsupported-schema' },
     { name: 'invalid types', schema: closed({ x: { type: [] } }), reason: 'unsupported-schema' },
-    { name: 'root scalar', schema: { type: 'string' }, reason: 'unsupported-schema' },
   ])('$name reports a value-free reason and preserves input for host validation', ({ schema, reason }) => {
     const result = compileOperationSchema({ schema, protocol: 'openai' }, { strict: true });
     expect(result.strict).toBe(false);
@@ -93,6 +92,15 @@ describe('fallback preserves authoritative contracts', () => {
     const input = { secret: 'raw arguments must never enter diagnostics', optional: null };
     expect(result.decodeInput(input)).toBe(input);
     expect(result.fallbackReason).not.toContain('raw arguments');
+  });
+
+  test('root scalar reports its reason and is sent as an object, which providers require', () => {
+    const result = compileOperationSchema({ schema: { type: 'string' }, protocol: 'openai' }, { strict: true });
+    expect(result.strict).toBe(false);
+    expect(result.fallbackReason).toBe('unsupported-schema');
+    expect(result.schema).toEqual({ type: 'object', properties: {} });
+    const input = { secret: 'raw arguments must never enter diagnostics', optional: null };
+    expect(result.decodeInput(input)).toBe(input);
   });
 
   test('unknown/unsupported endpoint uses host validation and keeps real nulls', () => {

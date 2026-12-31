@@ -10,6 +10,7 @@ import type {
   BrokerLimits, BrokerOptions, BrokerRequest, BrokerTransport, BrokerUpstream, ModelBinding, ModelBrokerPorts,
   ModelLedgerRow, NativeModelProtocol, ProviderWire, TokenEvidence,
 } from './model-broker-types.js';
+import { withSafeToolRoots } from './tool-schema.js';
 
 export type { NativeModelProtocol, ProviderWire, ModelBrokerPorts, ModelBinding, ModelPricing, ModelLedgerRow } from './model-broker-types.js';
 export { parseModelBrokerRequest, type ParsedModelBrokerRequest } from './model-broker-validate.js';
@@ -97,16 +98,23 @@ function redactionSecrets({ request, upstreamKey }: { request: Request; upstream
 }
 
 interface DispatchInput {
-  grant: GrantInput; runtime: Runtime; binding: ModelBinding; wire: ProviderWire; body: unknown;
+  grant: GrantInput; runtime: Runtime; binding: ModelBinding; protocol: NativeModelProtocol; body: unknown;
 }
 
-async function dispatch({ grant, runtime, binding, wire, body }: DispatchInput): Promise<Response> {
+/** A client's own tool list is forwarded, so one union-rooted tool must not fail the whole request. */
+function outboundBody({ protocol, body }: { protocol: NativeModelProtocol; body: unknown }): unknown {
+  const { tools } = body as { tools?: unknown };
+  return tools === undefined ? body : { ...(body as object), tools: withSafeToolRoots({ protocol, tools }) };
+}
+
+async function dispatch({ grant, runtime, binding, protocol, body }: DispatchInput): Promise<Response> {
+  const wire = providerWire[protocol];
   const pinnedAddress = await pinOrigin({ binding, lookup: runtime.lookup, lifetime: grant.lifetime });
   const secret = await resolveKey({ grant, binding });
   const outbound = wire.outbound({ binding, apiKey: secret });
   const request: Parameters<BrokerTransport>[0] = {
     url: outbound.url, pinnedAddress, init: {
-      method: 'POST', redirect: 'error', signal: grant.lifetime.signal, body: JSON.stringify(body),
+      method: 'POST', redirect: 'error', signal: grant.lifetime.signal, body: JSON.stringify(outboundBody({ protocol, body })),
       headers: { ...outbound.headers, 'content-type': 'application/json', accept: 'text/event-stream' },
     },
   };
@@ -135,7 +143,7 @@ async function handle({ input, runtime, ports }: { input: BrokerRequest; runtime
     const body = await readBoundedRequest({ request: input.request, maxBytes: runtime.maxRequestBytes, lifetime });
     const wire = providerWire[protocol];
     if (!wire.validate({ body, binding })) throw new BrokerRefusal({ reason: 'request' });
-    return await dispatch({ grant, runtime, binding, wire, body });
+    return await dispatch({ grant, runtime, binding, protocol, body });
   } catch (error) {
     const safe = publicRefusal({ error, fallback: 'transport' });
     lifetime.abort(safe);
