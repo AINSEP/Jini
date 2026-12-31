@@ -45,8 +45,8 @@ function AddEntry({ taken, field, translate, add }: {
   };
   const named = (text: string): string => translate(text).replace('{field}', field);
   return <>
-    <input type="text" aria-label={named('New name for {field}')} value={name} onChange={event => setName(event.currentTarget.value)}
-      onKeyDown={onEnter(run)} />
+    <input type="text" aria-label={named('New name for {field}')} placeholder={translate('Entry name')} value={name}
+      onChange={event => setName(event.currentTarget.value)} onKeyDown={onEnter(run)} />
     <button type="button" aria-label={named('Add entry to {field}')} disabled={!usable} onClick={run}>{translate('Add entry')}</button>
   </>;
 }

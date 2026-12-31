@@ -124,6 +124,7 @@ describe('SchemaForm controls', () => {
     const view = mount(object({ args: { type: 'object', additionalProperties: {} } }), { args: { city: 'Oslo', flag: true } });
     expect(screen.getByLabelText('args flag').tagName).toBe('TEXTAREA');
     fireEvent.change(screen.getByLabelText('args city'), { target: { value: 'Rome' } });
+    expect(screen.getByLabelText('New name for args')).toHaveAttribute('placeholder', 'Entry name');
     fireEvent.change(screen.getByLabelText('New name for args'), { target: { value: 'limit' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add entry to args' }));
     fireEvent.change(screen.getByLabelText('args limit'), { target: { value: '5' } });
