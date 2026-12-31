@@ -161,3 +161,11 @@ it('combines live plugins with opt-in diagnostics but never reads plugins for an
   input.diagnosticsEnabled.mockResolvedValueOnce(true);
   expect(await documentPlugins({ ...input, live: true })).toEqual([adapter, bridge, diag]);
 });
+
+it('arms automatic document delivery for a plugin declaration and stays empty on a clean site', async () => {
+  const input = { ...documentInput(), scripts: [], readPolicy: async () => ({ ...policy, enabled: false, enabledSource: 'default' as const }) };
+  expect(inspect(await siteConsentDocumentAssets(input)).config).toMatchObject({ banner: 'jini' });
+  const clean = { ...input, readDeclarations: async () => [] };
+  expect(await siteConsentDocumentAssets(clean)).toEqual({ head: '', body: '' });
+  expect(await siteConsentDocumentAssets({ ...clean, static: true })).toEqual({ head: '', body: '' });
+});

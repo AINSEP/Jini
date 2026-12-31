@@ -1239,6 +1239,9 @@ importers:
       '@jini-ai/core':
         specifier: workspace:^
         version: link:../core
+      acorn:
+        specifier: 8.19.0
+        version: 8.19.0
       parse5:
         specifier: 8.1.1
         version: 8.1.1

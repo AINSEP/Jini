@@ -1,6 +1,6 @@
 import { parse, type DefaultTreeAdapterMap } from 'parse5';
 import { describe, expect, it } from 'vitest';
-import { holdTrackerTags } from '../hold-trackers.js';
+import { holdTrackerTags, pageConsentFindings, prepareConsentPage } from '../hold-trackers.js';
 
 type Node = DefaultTreeAdapterMap['childNode'];
 
@@ -68,6 +68,21 @@ describe.each(themes)('made-up theme $name with every category denied', ({ html,
 });
 
 describe('holdTrackerTags', () => {
+  it('leaves a theme comment with a loader URL alone', () => {
+    const html = '<script>/* https://static.hotjar.com/c/example.js */ window.menu = true</script>';
+    expect(holdTrackerTags({ html }).html).toBe(html);
+  });
+
+  it('holds executable script types with whitespace', () => {
+    expect(holdTrackerTags({ html: '<script type=" text/javascript " src="//bat.bing.com/bat.js"></script>' }).held).toHaveLength(1);
+  });
+
+  it('honors removal anywhere in a combined tag', () => {
+    const html = '<script>load("//bat.bing.com/bat.js");load("//static.hotjar.com/c/example.js")</script>';
+    const result = holdTrackerTags({ html }, { choices: { 'hotjar.com': { choice: 'remove' } } });
+    expect(result.html).toContain('data-category=""');
+  });
+
   it('returns a clean page untouched', () => {
     const html = `<html><head>${APP}${STYLE}</head><body>${MENU}${LINKS}${DATA}</body></html>`;
     expect(holdTrackerTags({ html })).toEqual({ html, held: [] });
@@ -92,4 +107,30 @@ describe('holdTrackerTags', () => {
     const html = '<img src="https://s.pinimg.com/photo.jpg"><img src="https://c.bing.com/c.gif">';
     expect(holdTrackerTags({ html })).toEqual({ html, held: [] });
   });
+});
+
+it('reports kept, removed and held sources without exposing page code or queries', () => {
+  const html = holdTrackerTags({ html: GTM + UET }).html;
+  const findings = pageConsentFindings({ html, scripts: [{ src: 'https://static.hotjar.com/c/example.js' }],
+    pluginScripts: [{ src: 'https://stats.example/app.js', consent: ['analytics'] }] },
+  { choices: { 'googletagmanager.com': { choice: 'keep' }, 'bat.bing.com': { choice: 'remove' } } });
+  expect(findings.map(f => [f.vendor, f.source, f.decision])).toEqual([
+    ['Google', 'inline', 'keep'], ['Microsoft', 'script', 'remove'], ['Hotjar', 'declared', 'ask'], ['stats.example', 'plugin', 'ask'],
+  ]);
+  expect(JSON.stringify(findings)).not.toContain('GTM-TEST');
+});
+
+it('arms only for pending resources unless the owner chose on or off', () => {
+  const clean = { html: MENU + APP };
+  expect(prepareConsentPage(clean).enabled).toBe(false);
+  expect(prepareConsentPage({ ...clean, config: { enabled: true } }).enabled).toBe(true);
+  expect(prepareConsentPage({ html: GTM }).enabled).toBe(true);
+  expect(prepareConsentPage({ html: GTM, config: { enabled: false } })).toMatchObject({
+    enabled: false, reason: 'Tracking is paused until you choose Keep or turn the banner on.', html: expect.stringContaining('<template'),
+  });
+  expect(prepareConsentPage({ html: UET, config: { enabled: false, hostChoices: { 'bat.bing.com': { choice: 'keep' } } } }))
+    .toMatchObject({ hasHeldItems: false, html: UET, reason: undefined });
+  expect(prepareConsentPage({ html: '<template data-jini-consent-resource data-category="marketing"><iframe></iframe></template>' }).enabled).toBe(true);
+  expect(prepareConsentPage({ html: '<iframe data-src="/form" data-jini-consent="[&quot;functional&quot;]"></iframe>' }).enabled).toBe(true);
+  expect(prepareConsentPage({ ...clean, scripts: [{ src: '/stats.js', consent: ['analytics'] }] }).enabled).toBe(true);
 });

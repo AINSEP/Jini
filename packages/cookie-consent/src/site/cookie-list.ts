@@ -4,7 +4,23 @@ import { escapeHtml } from '@jini-ai/core/text';
 import { CONSENT_COOKIE, type Category, type ConsentConfig, type DeclaredScript } from '../contract.js';
 import { holdTrackerScripts, validateScripts } from '../contracts/scripts.js';
 import { KNOWN_TRACKERS, matchTracker, trackerHold, type HostChoices, type KnownTracker } from '../contracts/trackers.js';
+import type { TrackerFinding } from './hold-trackers.js';
 import { DEFAULT_COPY } from '../render/banner.js';
+
+export interface CookieListEntry { vendor: string; category: Category; purpose: string; hosts: string[] }
+
+/** Combine inventories from one or more pages. An empty hosts array means first-party storage. */
+export function cookieList({ findings }: { findings: readonly TrackerFinding[] }, _optional = {}): CookieListEntry[] {
+  const groups = new Map<string, CookieListEntry>();
+  for (const { vendor, category, purpose, host, decision } of findings) {
+    if (decision === 'remove') continue;
+    const key = JSON.stringify([vendor, category, purpose]);
+    const entry: CookieListEntry = groups.get(key) ?? { vendor, category, purpose, hosts: [] };
+    if (host && !entry.hosts.includes(host)) entry.hosts.push(host);
+    groups.set(key, entry);
+  }
+  return [{ vendor: 'This site', category: 'necessary', purpose: 'Remember consent choices (' + CONSENT_COOKIE + ')', hosts: [] }, ...groups.values()];
+}
 
 export interface CookieListCopy {
   heading: string; name: string; category: string; loads: string; always: string; afterAllow: string; updated: string;

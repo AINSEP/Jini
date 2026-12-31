@@ -2539,10 +2539,10 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | `@jini-ai/cookie-consent/site/document-assets` | `scriptsDeliveredWhenConsentOff`, `siteConsentDocumentAssets`, `siteConsentExportAssets`, `staticConsentLoaderScript`, `documentPlugins` | universal | — |
 | `@jini-ai/cookie-consent/site/document-state` | `createSiteConsentDocumentOwner`, `documentPolicy`, `briefPendingRead`, `DocumentState`, `refreshDocumentState` | universal | — |
 | `@jini-ai/cookie-consent/site/ensure-privacy-defaults` | `ensureSitePrivacyDefaults`, `PrivacyPageRow`, `PrivacyPageCreateInput`, `PrivacyDefaultsDeps` | universal | A |
-| `@jini-ai/cookie-consent/site/hold-trackers` | `holdTrackerTags`, `HeldTracker` | universal | — |
+| `@jini-ai/cookie-consent/site/hold-trackers` | `holdTrackerTags`, `prepareConsentPage`, `pageConsentFindings`, `TrackerFinding`, `HeldTracker` | universal | — |
 | `@jini-ai/cookie-consent/site/http` | `createSiteConsentHttp`, `readVisitorConsent`, `matchConsentPluginHttp`, `collectorDecision`, `receiptAllowsAnalytics`, `analyticsProof` | universal | — |
 | `@jini-ai/cookie-consent/site/pre-consent-cache` | `hasConsentGatedScripts`, `preConsentCacheControl`, `CACHE_CONTROL_PRE_CONSENT_TRACKING` | universal | A |
-| `@jini-ai/cookie-consent/site/cookie-list` | `cookieListHtml`, `CookieListCopy`, `DEFAULT_COOKIE_LIST_COPY` | universal | — |
+| `@jini-ai/cookie-consent/site/cookie-list` | `cookieListHtml`, `cookieList`, `CookieListEntry`, `CookieListCopy`, `DEFAULT_COOKIE_LIST_COPY` | universal | — |
 | `@jini-ai/cookie-consent/site/privacy-page-template` | `privacyPageTemplate` | universal | — |
 | `@jini-ai/cookie-consent/site/readiness` | `consentDeclarationReadiness`, `ConsentWarning`, `ConsentDeclarationEvidence`, `privacyPlaceholderWarnings` | node | — |
 | `@jini-ai/cookie-consent/site/region-plugins` | `parseConsentContributions`, `toRegionResolvers`, `loadSiteRegionResolvers`, `ConsentContributionDefinition`, `LoadConsentContributions`, `ReportConsentPluginFailure`, `CONSENT_CONTRIBUTIONS_FILENAME`, `loadSiteConsentBridges`, `loadSiteConsentScripts` | universal | A |
@@ -2554,7 +2554,7 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | `@jini-ai/cookie-consent/site/settings` | `createSiteConsentReadiness`, `resolveSiteConsentActivation`, `createSiteConsentConfig`, `SITE_CONSENT_OFF`, `ensureSiteConsentDefinitions`, `SiteConsentPrivacyRepair`, `SiteConsentActivation`, `readSiteConsentAuthoringSettings`, `siteConsentEnabled` | universal | A |
 | `@jini-ai/cookie-consent/site/tool-registrations` | `buildConsentRegistrations`, `consentAgentToolCatalog`, `consentDerivedRisk`, `ConsentToolDeps`, `ConsentApprovalDescription`, `ConsentApprovalToolHandler`, `ConsentToolHost`, `contributeConsentTools` | node | A |
 | `@jini-ai/cookie-consent/site/validation` | `parseConsentConfig`, `consentConfigProblems` | universal | A |
-| `@jini-ai/cookie-consent/trackers` | `KNOWN_TRACKERS`, `matchTracker`, `trackerHold`, `KnownTracker`, `TrackerCategory`, `TrackerHold`, `HostChoice`, `HostChoices` | universal | — |
+| `@jini-ai/cookie-consent/trackers` | `resolveTracker`, `TrackerOptions`, `KNOWN_TRACKERS`, `matchTracker`, `trackerHold`, `KnownTracker`, `TrackerCategory`, `TrackerHold`, `HostChoice`, `HostChoices` | universal | — |
 
 </details>
 
