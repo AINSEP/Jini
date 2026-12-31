@@ -207,11 +207,11 @@ test("registerSpellCheckContextMenu: a misspelling pops the built menu, and its 
   const otherContents = fakeWebContents();
   const otherMenu = fakeMenuBuilder();
   registerSpellCheckContextMenu({ labels, webContents: otherContents, menuBuilder: otherMenu });
-  otherContents.fireContextMenu(params({ misspelledWord: "tovuword", dictionarySuggestions: ["word"] }));
+  otherContents.fireContextMenu(params({ misspelledWord: "acmeword", dictionarySuggestions: ["word"] }));
   const add = otherMenu.templates[0]!.find((entry) => entry.label === "Add to Dictionary");
   assert.equal(typeof add?.click, "function");
   add!.click!();
-  assert.deepEqual(otherContents.calls, [["addWordToSpellCheckerDictionary", "tovuword"]]);
+  assert.deepEqual(otherContents.calls, [["addWordToSpellCheckerDictionary", "acmeword"]]);
   assert.equal(webContents.calls.length, 6, "the first guest's session must not receive the second guest's word");
 });
 

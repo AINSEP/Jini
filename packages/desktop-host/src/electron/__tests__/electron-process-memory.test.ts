@@ -4,9 +4,9 @@ import { applyElectronMemoryReadings } from '../electron-process-memory.js';
 describe('Electron memory estimates', () => {
   it('substitutes private KiB once per PID, preserving RSS for Electron-as-node and other children', () => {
     const processes = [
-      { pid: 1, rssBytes: 900_000, name: 'Tovu' },
-      { pid: 2, rssBytes: 800_000, name: 'Tovu Helper' },
-      { pid: 3, rssBytes: 700_000, name: 'Tovu' },
+      { pid: 1, rssBytes: 900_000, name: 'Acme' },
+      { pid: 2, rssBytes: 800_000, name: 'Acme Helper' },
+      { pid: 3, rssBytes: 700_000, name: 'Acme' },
       { pid: 4, rssBytes: 600_000, name: 'node.exe' },
     ];
     const result = applyElectronMemoryReadings({ processes, electronMetrics: [

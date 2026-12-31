@@ -49,7 +49,7 @@ function fakeUpdater() {
 }
 
 function setup(overrides: Partial<AutoUpdateControllerDeps> = {}) {
-  const presenceDir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "tovu-updater-")), "instances");
+  const presenceDir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "host-updater-")), "instances");
   const { updater, calls } = fakeUpdater();
   const events: string[] = [];
   let clock = 1_000_000;
