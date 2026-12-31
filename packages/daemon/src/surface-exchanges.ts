@@ -79,15 +79,15 @@ export * from './bound-confirmations.js';
 export const DEFAULT_SURFACE_IDLE_TTL_MS = APPROVAL_WAIT_TIMEOUT_MS + 60 * 1000;
 /**
  * Hard ceiling on one exchange's total life, regardless of activity.
- * Applies only without an executor lifetime. The historical paired-transport rationale below
- * describes unleased callers; run-bound cards ignore both deadlines and end with their call.
+ * Applies to unleased exchanges and to run-bound ones opened as `timed`; other run-bound cards
+ * ignore both deadlines and end with their call.
  *
  * Exists because the idle deadline alone is unbounded in aggregate. The defaults sit just beyond
  * core's approval wait so an unleased approval card cannot expire here before its 30-minute human
  * decision window. Transport owners must allow at least the same outer budget.
  *
- * **This, not the idle deadline, is what caps an unleased multi-turn conversation today.** Leased
- * run-bound exchanges instead end with their executor lifetime.
+ * **This, not the idle deadline, is what caps a timed multi-turn conversation.** Untimed run-bound
+ * exchanges instead end with their executor lifetime.
  */
 export const DEFAULT_SURFACE_MAX_LIFETIME_MS = DEFAULT_SURFACE_IDLE_TTL_MS + 30 * 1000;
 interface Registered { binding: SurfaceExchangeBinding; windowDecision: boolean; accept: (params: Record<string, unknown>, respondedBy: NonNullable<SurfaceDeliverySpec['respondedBy']>) => boolean }
@@ -151,17 +151,17 @@ function createApprovalReceipts({ id, observer, runId, principalId }: {
   };
 }
 
-function exchangeDeadlines({ leased, nowMs, maxLifetimeMs, idleTtlMs }: {
-  leased: boolean; nowMs: number; maxLifetimeMs: number; idleTtlMs: number;
+function exchangeDeadlines({ expires, nowMs, maxLifetimeMs, idleTtlMs }: {
+  expires: boolean; nowMs: number; maxLifetimeMs: number; idleTtlMs: number;
 }, _optional = {}): { lifetimeDeadline: number; idleDeadline: number } {
   return {
-    lifetimeDeadline: leased ? Number.POSITIVE_INFINITY : nowMs + maxLifetimeMs,
-    idleDeadline: leased ? Number.POSITIVE_INFINITY : nowMs + idleTtlMs,
+    lifetimeDeadline: expires ? nowMs + maxLifetimeMs : Number.POSITIVE_INFINITY,
+    idleDeadline: expires ? nowMs + idleTtlMs : Number.POSITIVE_INFINITY,
   };
 }
 
 function createSurfaceConversationState(context: SurfaceStoreContext, { binding, emit }: Parameters<SurfaceExchangeStore['open']>[0],
-  { onApprovalReceipt, approvalActivation }: NonNullable<Parameters<SurfaceExchangeStore['open']>[1]> = {}) {
+  { onApprovalReceipt, approvalActivation, timed }: NonNullable<Parameters<SurfaceExchangeStore['open']>[1]> = {}) {
   const { deps, openExchanges, restoration, idleTtlMs, maxLifetimeMs } = context;
   // Waiting without a live emitter is a deadlock; reject before allocating any timers or ID.
   if (typeof emit !== 'function') throw new Error('surface exchange requires an emitter');
@@ -179,16 +179,17 @@ function createSurfaceConversationState(context: SurfaceStoreContext, { binding,
   const inbox: Extract<SurfaceMessage, { status: 'received' }>[] = [];
   const waiters: ((message: SurfaceMessage) => void)[] = [];
   const nowMs = deps.clock.nowMs();
-  // Run-bound cards end with cancellation; plain emitters retain both timed budgets.
-  const { lifetimeDeadline, idleDeadline } = exchangeDeadlines({ leased, nowMs, maxLifetimeMs, idleTtlMs });
-  return { id, lifetime, leased, recovery, receipts, inbox, waiters, approvalActivation, terminal: undefined as SurfaceMessage | undefined,
+  // A run-bound card ends with cancellation unless opened as timed; plain emitters are always timed.
+  const expires = !leased || timed === true;
+  const { lifetimeDeadline, idleDeadline } = exchangeDeadlines({ expires, nowMs, maxLifetimeMs, idleTtlMs });
+  return { id, lifetime, leased, expires, recovery, receipts, inbox, waiters, approvalActivation, terminal: undefined as SurfaceMessage | undefined,
     cancelIdle: undefined as (() => void) | undefined, cancelLifetime: undefined as (() => void) | undefined,
     lifetimeDeadline, idleDeadline, binding, emit };
 }
 
 function createSurfaceConversationLifecycle(context: SurfaceStoreContext, state: ReturnType<typeof createSurfaceConversationState>) {
   const { deps, openExchanges, idleTtlMs, maxLifetimeMs } = context;
-  const { id, lifetime, recovery, waiters, leased, lifetimeDeadline } = state;
+  const { id, lifetime, recovery, waiters, expires, lifetimeDeadline } = state;
   const closeOnAbort = () => end({ status: 'abandoned' });
   function closeOnRevoke(): void {
     // A buffered answer is still outstanding if the plugin has not consumed it.
@@ -212,7 +213,7 @@ function createSurfaceConversationLifecycle(context: SurfaceStoreContext, state:
     if (at >= state.idleDeadline || at >= lifetimeDeadline) end({ status: 'expired' });
   }
   function armIdle(): void {
-    if (state.terminal || leased) return;
+    if (state.terminal || !expires) return;
     state.cancelIdle?.();
     state.idleDeadline = deps.clock.nowMs() + idleTtlMs;
     state.cancelIdle = deps.scheduler.schedule({ delayMs: idleTtlMs, callback: () => end({ status: 'expired' }) });
@@ -220,7 +221,7 @@ function createSurfaceConversationLifecycle(context: SurfaceStoreContext, state:
   /** Install the lifetime and idle timers; a scheduler failure cancels whichever is already live. */
   function installTimers(): void {
     try {
-      if (!leased) state.cancelLifetime = deps.scheduler.schedule({ delayMs: maxLifetimeMs, callback: () => end({ status: 'expired' }) });
+      if (expires) state.cancelLifetime = deps.scheduler.schedule({ delayMs: maxLifetimeMs, callback: () => end({ status: 'expired' }) });
       armIdle();
     } catch (error) {
       // Only the lifetime timer can be live here: `armIdle` is the last statement, and it assigns
@@ -273,7 +274,7 @@ function createSurfaceExchangeOpener(context: SurfaceStoreContext, windowDecisio
   const { openExchanges } = context;
   return function open({ binding, emit }, optional = {}) {
     const state = createSurfaceConversationState(context, { binding, emit }, optional);
-    const { id, recovery, waiters, inbox, leased, lifetime } = state;
+    const { id, recovery, waiters, inbox, lifetime } = state;
     const lifecycle = createSurfaceConversationLifecycle(context, state);
     // Register only after both timers are installed, so scheduler failure leaves no discoverable exchange.
     lifecycle.installTimers();
@@ -300,7 +301,7 @@ function createSurfaceExchangeOpener(context: SurfaceStoreContext, windowDecisio
         return openExchanges.has(id);
       },
     });
-    if (leased) {
+    if (state.leased) {
       lifetime!.signal.addEventListener('abort', lifecycle.closeOnAbort, { once: true });
       if (lifetime!.signal.aborted) lifecycle.closeOnAbort();
     }

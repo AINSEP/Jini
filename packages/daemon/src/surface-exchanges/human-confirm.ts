@@ -194,6 +194,7 @@ function openConfirmation({ ctx, surfaces, spec, emitSurface }: { ctx: ToolExecu
   const emit = withoutRestore(emitSurface);
   return surfaces.surfaceExchanges.open({ binding, emit }, {
     singleAnswer: true,
+    ...(spec.timed && { timed: true as const }),
     onApprovalReceipt(input, options) {
       const { receipt } = input;
       const id = `exchange:${receipt.exchangeId}`;
@@ -247,13 +248,15 @@ export function approvalToolHandler<TPrepared>(
     describe: (required: { ctx: ToolExecutionContext; prepared: TPrepared }) => HumanConfirmSpec | Promise<HumanConfirmSpec>;
     run: (required: { ctx: ToolExecutionContext; prepared: TPrepared; confirmer: HumanConfirmer; choice?: string }, optional: ToolExecutionOptions) => Promise<unknown>;
   },
-  { flag = 'executed', ask = () => true, rememberKey, remembered, declined, batch = false }: {
+  { flag = 'executed', ask = () => true, rememberKey, remembered, declined, batch = false, timed = false }: {
     flag?: string;
     ask?: (required: { prepared: TPrepared }) => boolean;
     rememberKey?: (required: { prepared: TPrepared }) => string | undefined;
     remembered?: RememberedApprovalPort;
     declined?: (required: { reason: 'declined' | 'expired' | 'abandoned'; prepared?: TPrepared }) => unknown;
     batch?: boolean;
+    /** The card expires when idle and at its maximum age, even while its run lives. */
+    timed?: boolean;
   } = {},
 ): ToolHandler {
   const steps: ApprovalSteps<TPrepared, HumanConfirmSpec> = {
@@ -264,7 +267,9 @@ export function approvalToolHandler<TPrepared>(
         ? { kind: 'access', ask: true, description, access: description.access }
         : withRememberKey({ base: { ask: ask({ prepared }), description }, rememberKey: rememberKey?.({ prepared }) });
     },
-    askHuman: ({ ctx, description }, options) => confirm({ ctx, surfaces, spec: description }, options),
+    // Added here, after any batch combining, so a combined card carries them too.
+    askHuman: ({ ctx, description }, options) => confirm({ ctx, surfaces,
+      spec: { ...description, ...(timed && { timed }) } }, options),
     run,
     notConfirmed: declined ?? (({ reason }) => ({ [flag]: false, ...notConfirmedResult({ confirmed: false, reason }) })),
   };

@@ -361,3 +361,66 @@ it.each([
     note: "This approval card is closed. Do not ask the person to press a button on it.",
   } });
 });
+
+/** A run-bound card (its emitter carries the executor's lease) on a hand-driven scheduler. */
+function cardFixture(input: unknown = {}) {
+  const timers: { delayMs: number; callback: () => void }[] = [];
+  let now = 0, nextId = 0;
+  const store = createSurfaceExchangeStore({
+    scheduler: { schedule: (timer) => { timers.push(timer); return () => { timers.splice(timers.indexOf(timer) >>> 0, 1); }; } },
+    clock: { nowMs: () => now }, idGenerator: { newId: () => `card-${++nextId}` }, defaultChannel: "mcp-ui",
+  });
+  const controller = new AbortController();
+  const ctx: ToolExecutionContext = { executionId: "ex", principal: { id: "person" }, run: { id: "r" }, signal: controller.signal, input };
+  const receipt = vi.fn();
+  const surfaces: HumanConfirmSurfaceDeps = { surfaceExchanges: store, approvalReceiptsFor: () => ({ onApprovalReceipt: receipt }) };
+  const rendered: HumanConfirmSpec[] = [];
+  const confirm = (required: { ctx: ToolExecutionContext; surfaces: HumanConfirmSurfaceDeps; spec: HumanConfirmSpec }, options: Parameters<typeof requireHumanConfirm>[1]) =>
+    requireHumanConfirm({ ...required, requireDeleteGrant: async () => {}, render: ({ spec: drawn }) => { rendered.push(drawn); return CARD; } }, options);
+  let shown!: () => void;
+  const opened = new Promise<void>((resolve) => { shown = resolve; });
+  const emitSurface: SurfaceEmitter = Object.assign(async () => { shown(); },
+    { exchangeLifetime: { signal: controller.signal, runId: "r", toolId: "delete", principalId: "person", retry: async () => {} } });
+  const { access: _access, alternatives: _alternatives, ...card } = spec;
+  return { store, ctx, surfaces, rendered, confirm, emitSurface, opened, controller, receipt, timers, card,
+    expire: () => { now += Math.min(...timers.map((timer) => timer.delayMs)); timers.at(-1)!.callback(); },
+    answer: () => store.deliver({ exchangeId: "card-1", principalId: "person", params: { decision: "confirm" } }, { toolId: "delete" }) };
+}
+
+function cardHandler(f: ReturnType<typeof cardFixture>, options: Parameters<typeof approvalToolHandler>[1] = {}) {
+  return approvalToolHandler({
+    surfaces: f.surfaces, confirm: f.confirm, prepare: async ({ ctx }) => ctx.input,
+    describe: () => ({ ...f.card, title: "Delete the page", description: "Host words" }),
+    combineDescriptions: () => ({ ...f.card, title: "Delete two pages", description: "Host words" }),
+    run: async () => "deleted",
+  }, options);
+}
+
+it("expires an idle timed card and reports that in its receipt", async () => {
+  const f = cardFixture();
+  const result = cardHandler(f, { timed: true })(f.ctx, { emitSurface: f.emitSurface });
+  await f.opened;
+  expect(f.timers).toHaveLength(2);
+  await vi.waitFor(() => expect(f.receipt).toHaveBeenCalled());
+  f.expire();
+  expect(await result).toMatchObject({ executed: false, reason: "expired" });
+  expect(f.receipt.mock.calls.map(([{ receipt }]) => [receipt.kind, receipt.reason])).toEqual([["open", undefined], ["ended", "expired"]]);
+});
+
+it("still closes a timed card when its run is cancelled", async () => {
+  const f = cardFixture();
+  const result = cardHandler(f, { timed: true })(f.ctx, { emitSurface: f.emitSurface });
+  await f.opened;
+  f.controller.abort();
+  expect(await result).toMatchObject({ executed: false, reason: "abandoned" });
+  expect(f.store.size()).toBe(0);
+});
+
+it("leaves a default run-bound card waiting with no timers", async () => {
+  const f = cardFixture();
+  const result = cardHandler(f)(f.ctx, { emitSurface: f.emitSurface });
+  await f.opened;
+  expect(f.timers).toEqual([]);
+  expect(f.answer()).toEqual({ ok: true });
+  expect(await result).toBe("deleted");
+});

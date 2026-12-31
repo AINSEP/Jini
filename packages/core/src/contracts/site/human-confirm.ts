@@ -24,6 +24,8 @@ export interface HumanConfirmSpec {
   readonly danger?: boolean;
   /** Require a fresh visible card answered by the person. */
   readonly humanOnly?: boolean;
+  /** Give a run-bound card the idle and maximum lifetimes. Without it the card waits while its run lives. */
+  readonly timed?: boolean;
   readonly confirmLabel: string;
   readonly cancelLabel?: string;
   /**
