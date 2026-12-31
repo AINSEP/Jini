@@ -619,6 +619,7 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 | `@jini-ai/desktop-host/electron/navigation-policy` | Pin navigation to the app or renderer, with an optional development origin and a deny mode for foreign popups, frames and redirects. | `installAppWindowNavigationPolicy`, `installRendererNavigationPolicy` |
 | `@jini-ai/desktop-host/electron/preload` | Accept a preload's message only from the expected window's main frame on an allowed URL. | `isTrustedSender`, `createPreloadSubscriber` |
 | `@jini-ai/desktop-host/electron/memory-sampler` | Batch process memory readings with RSS fallback | `readDesktopMemory`, `groupMemoryMetric` |
+| `@jini-ai/desktop-host/electron` | Allow the microphone, and no camera, for the app's own main frame; other permissions stay with the host's handlers. | `installMicrophonePermissions` |
 | `@jini-ai/desktop-host/electron` | Show desktop notifications as system notifications; a click focuses the window and hands the host the delivery id. | `createSystemNotificationChannel` |
 | `@jini-ai/desktop-host/electron/usability` | Zoom, reload and developer-tools actions on the window, as functions and assistant tools. | `createWindowActionTools`, `zoomInWindow`, `reloadWindow`, `openWindowDevTools` |
 | `@jini-ai/desktop-host/electron/usability` | Center and clamp a window to the selected display work area. | `centeredWindowBounds` |

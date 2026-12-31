@@ -3,7 +3,7 @@ import { createComposerPreview } from "./composer-preview.js";
 import { useMicButtonView, type MicButtonView } from "./mic-button-view.hooks.js";
 import { pointerInput, primaryPointerHoldHandlers } from "./primary-pointer-hold.js";
 import type { HoldActions } from "./push-to-talk-session.js";
-import { usePushToTalk, type UsePushToTalkOptions } from "./use-push-to-talk.hooks.js";
+import { usePushToTalk, type PushToTalkController, type UsePushToTalkOptions } from "./use-push-to-talk.hooks.js";
 import { findComposerTextarea, useSpaceHoldToTalk, type SpaceHoldBindings } from "./use-space-hold-to-talk.hooks.js";
 import type { VoiceUnavailabilityOptions } from "./voice-unavailability.js";
 
@@ -21,6 +21,13 @@ function useIdentityTranslation(): TranslateVoiceCopy {
 export interface PushToTalkMicButtonProps extends UsePushToTalkOptions, VoiceUnavailabilityOptions, SpaceHoldBindings {
   /** An optional host notice, independent of actual availability and recording state. */
   notice?: string;
+  /**
+   * The host's own `usePushToTalk` result, so the button, the Space hold and the host's controls
+   * share one recording. The host owns it: the button never disposes of it. With it, `source`,
+   * `onTranscript`, `startTimeoutMs` and `onHoldTiming` here are not used; they were given to the
+   * host's hook, as is `createPreview` for live words.
+   */
+  controller?: PushToTalkController | undefined;
   /** Keep a primary pointer hold until release, even outside the button. Off: leaving releases it. */
   keepHoldOutside?: boolean;
   useTHook?: () => TranslateVoiceCopy;
@@ -126,7 +133,7 @@ function useKeyboardHold({ buttonRef, enabled, startHold, endHold, cancelHold }:
 }
 
 export function PushToTalkMicButton({
-  source, onTranscript, startTimeoutMs, onHoldTiming, notice, keepHoldOutside, appName, describeUnavailable, resolveTextarea, holdMs,
+  source, onTranscript, startTimeoutMs, onHoldTiming, controller, notice, keepHoldOutside, appName, describeUnavailable, resolveTextarea, holdMs,
   useTHook = useIdentityTranslation,
   usePushToTalkHook = usePushToTalk,
   useMicButtonViewHook = useMicButtonView,
@@ -136,12 +143,13 @@ export function PushToTalkMicButton({
   const t = useTHook();
   const buttonRef = useRef<HTMLButtonElement | null>(null);
   const noticeId = useId();
-  const { available, unavailableReason, indicator, startHold, endHold, cancelHold } =
-    usePushToTalkHook({ source, onTranscript, startTimeoutMs, onHoldTiming }, {
-      appName,
-      describeUnavailable,
-      createPreview: () => createComposerPreview(() => (resolveTextarea ?? findComposerTextarea)({ anchor: buttonRef.current })),
-    });
+  // Hooks cannot be skipped, so beside a host's controller the button's own one has no source.
+  const own = usePushToTalkHook({ source: controller ? null : source, onTranscript, startTimeoutMs, onHoldTiming }, {
+    appName,
+    describeUnavailable,
+    createPreview: () => createComposerPreview(() => (resolveTextarea ?? findComposerTextarea)({ anchor: buttonRef.current })),
+  });
+  const { available, unavailableReason, indicator, startHold, endHold, cancelHold } = controller ?? own;
   const view = useMicButtonViewHook({ available, indicator, unavailableReason });
   useSpaceHoldToTalkHook(
     { anchorRef: buttonRef, enabled: available === true, onEngage: startHold, onRelease: endHold, onCancel: cancelHold },

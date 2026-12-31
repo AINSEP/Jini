@@ -6,8 +6,10 @@
  * checkout without swiftc can report unavailable instead of failing installation.
  */
 import path from "node:path";
+import { speechFailure, speechFailureCode } from "../core/speech-failure.js";
 import type { TranscriptionAvailability, TranscriptionResult } from "../index.js";
-import type { TranscriptionPort } from "../index.js";
+import type { TranscriptionPort, TranscriptionReadiness, TranscriptionStream, TranscriptionStreamRequest } from "../index.js";
+import { openHelperStream, type SpawnHelperStream } from "./speech-stream.js";
 export interface MacTranscriberMessages {
   compilerMissing: string;
   compilerFailed(args: { stderr: string }): string;
@@ -38,6 +40,8 @@ interface CompileDeps {
   binaryPath: string;
   compilerPath: string;
   messages: MacTranscriberMessages;
+  /** Told when the helper starts compiling, and how each wait for it ended. */
+  onReadiness?: ((readiness: TranscriptionReadiness) => void) | undefined;
 }
 
 // The success arm keeps error?: undefined so consumers without strictNullChecks can read
@@ -51,11 +55,14 @@ interface AvailabilityDeps extends CompileDeps {
 interface MacTranscriberDeps extends AvailabilityDeps {
   fs: TranscriberFs;
   tempFilePath: () => string;
+  /** Starts the helper for live recognition. Without it the port only takes finished recordings. */
+  spawnStream?: SpawnHelperStream | undefined;
 }
 
 interface HelperPayload {
   available?: unknown;
   reason?: string | null;
+  permission?: unknown;
   ok?: boolean;
   text?: string;
   elapsedMs?: number;
@@ -93,6 +100,12 @@ async function compileHelper({ fs, execFileAsync, sourcePath, binaryPath, compil
 
 /** Compile once at the caller-supplied source and binary paths; retry after a failed attempt. */
 async function ensureHelperCompiled(deps: CompileDeps, _optionalArgs: Record<string, never> = {}): Promise<CompileResult> {
+  const result = await compileOnce(deps);
+  deps.onReadiness?.(result.ok ? "ready" : "failed");
+  return result;
+}
+
+async function compileOnce(deps: CompileDeps): Promise<CompileResult> {
   let pendingByPath = compilations.get(deps.fs);
   const key = path.resolve(deps.binaryPath);
   const pending = pendingByPath?.get(key);
@@ -104,6 +117,7 @@ async function ensureHelperCompiled(deps: CompileDeps, _optionalArgs: Record<str
     pendingByPath = new Map();
     compilations.set(deps.fs, pendingByPath);
   }
+  deps.onReadiness?.("getting-ready");
   const compiling = compileHelper(deps);
   pendingByPath.set(key, compiling);
   try {
@@ -150,7 +164,16 @@ async function checkAvailability(deps: AvailabilityDeps): Promise<TranscriptionA
 
   const result = await runHelperJson({ execFileAsync: deps.execFileAsync, binaryPath: deps.binaryPath, args: ["check", deps.locale], messages: deps.messages });
   if (typeof result.available !== "boolean" || (result.reason != null && typeof result.reason !== "string")) throw new Error(deps.messages.invalidOutput({ stdout: JSON.stringify(result) }));
-  return { available: result.available, reason: result.reason ?? undefined };
+  return readAvailability({ available: result.available, reason: result.reason ?? undefined, permission: result.permission });
+}
+
+// Helpers built from earlier sources report an unasked permission as unavailable.
+const UNASKED_REASON = "speech-recognition-not-authorized:not-determined";
+
+function readAvailability({ available, reason, permission }: { available: boolean; reason: string | undefined; permission: unknown }): TranscriptionAvailability {
+  if (reason === UNASKED_REASON) return { available: true, reason: undefined, permission: "not-determined" };
+  if (available && permission === "not-determined") return { available, reason, permission };
+  return { available, reason };
 }
 
 function readSuccessfulTranscription({ result, messages }: { result: HelperPayload; messages: MacTranscriberMessages }, _options = {}): TranscriptionResult {
@@ -165,22 +188,39 @@ function readSuccessfulTranscription({ result, messages }: { result: HelperPaylo
 /** Transcribe scratch WAV input and remove the recording on every completion path. */
 async function transcribeWav({ wavBuffer, ...deps }: MacTranscriberDeps & { wavBuffer: Uint8Array }): Promise<TranscriptionResult> {
   const compiled = await ensureHelperCompiled(deps);
-  if (!compiled.ok) throw new Error(deps.messages.cannotTranscribe({ reason: compiled.error }));
+  if (!compiled.ok) {
+    throw speechFailure({ message: deps.messages.cannotTranscribe({ reason: compiled.error }), code: "speech-helper-unavailable" });
+  }
 
   const tempPath = deps.tempFilePath();
   try {
     deps.fs.writeFileSync({ path: tempPath, data: wavBuffer });
     const result = await runHelperJson({ execFileAsync: deps.execFileAsync, binaryPath: deps.binaryPath, args: ["transcribe", tempPath, deps.locale], messages: deps.messages });
-    if (result.ok !== true) throw new Error(deps.messages.recognitionFailed({ reason: result.error ?? "" }));
+    if (result.ok !== true) {
+      const reason = result.error ?? "";
+      throw speechFailure({ message: deps.messages.recognitionFailed({ reason }), code: speechFailureCode(reason) });
+    }
     return readSuccessfulTranscription({ result, messages: deps.messages });
   } finally {
     deps.fs.rmSync({ path: tempPath }, { force: true });
   }
 }
 
+/** Live recognition through the same compiled helper; `undefined` leaves the finished recording. */
+async function openStream(
+  { spawnStream, ...deps }: MacTranscriberDeps & { spawnStream: SpawnHelperStream },
+  { sampleRate, onPartial }: TranscriptionStreamRequest,
+): Promise<TranscriptionStream | undefined> {
+  const compiled = await ensureHelperCompiled(deps);
+  if (!compiled.ok) return undefined;
+  return openHelperStream({ spawn: spawnStream, file: deps.binaryPath, args: ["stream", deps.locale, String(sampleRate)], onPartial });
+}
+
 /** Construct a native port with explicit filesystem, process and temp-file dependencies. */
 function createMacOnDeviceTranscriptionPort(deps: MacTranscriberDeps): TranscriptionPort {
+  const { spawnStream } = deps;
   return {
+    ...(spawnStream ? { openStream: (request: TranscriptionStreamRequest) => openStream({ ...deps, spawnStream }, request) } : {}),
     isAvailable: () => checkAvailability(deps),
     transcribe: ({ wavBuffer }) => transcribeWav({ ...deps, wavBuffer }),
   };

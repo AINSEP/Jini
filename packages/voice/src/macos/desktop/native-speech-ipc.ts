@@ -16,7 +16,9 @@
  * wording, and the transcription port; register once before any window opens.
  */
 // Voice now keeps the default macOS port factory separate: the host must select and pass a port.
+import { registerSpeechStreamIpc, type SpeechStreamLimits } from "./speech-stream-ipc.js";
 import {
+  MAX_TRANSCRIBE_SAMPLES,
   registerSpeechIpc,
   type SpeechIpcEvent, type SpeechIpcMessages, type RegisterSpeechIpcArgs,
 } from "./speech-ipc.js";
@@ -34,20 +36,32 @@ export interface NativeSpeechIpcMain {
   removeHandler?(channel: string): void;
 }
 
-/** Adapt native IPC without changing the renderer's positional payloads. @complexity O(1) to register; O(n) per recording. */
+/**
+ * Adapt native IPC without changing the renderer's positional payloads. A port that can stream also
+ * gets the live-recognition channels. @complexity O(1) to register; O(n) per recording.
+ */
 export function registerNativeSpeechIpc({ ipcMain, isTrustedSender, host, port }: {
   ipcMain: NativeSpeechIpcMain;
   isTrustedSender: RegisterSpeechIpcArgs["isTrustedSender"];
   host: NativeSpeechHost;
   port: TranscriptionPort;
-}, options: SpeechIpcErrorOptions & { maxSamples?: number } = {}): () => void {
+}, options: SpeechIpcErrorOptions & SpeechStreamLimits & { maxSamples?: number } = {}): () => void {
   // Fail before constructing native dependencies when the host forgot its sender policy.
   // Port construction is now host-owned. The registrar refuses before attaching any handlers.
-  return registerSpeechIpc({
+  const dispose = registerSpeechIpc({
     channelNamespace: host.channelNamespace, messages: host.messages, port, isTrustedSender,
     ipcMain: {
       handle: ({ channel, handler }) => ipcMain.handle(channel, (event, samples, sampleRate) => handler({ event, samples, sampleRate })),
       removeHandler: ({ channel }) => ipcMain.removeHandler?.(channel),
     },
   }, options);
+  const openStream = port.openStream?.bind(port);
+  if (!openStream) return dispose;
+  const disposeStreams = registerSpeechStreamIpc({
+    ipcMain, openStream, isTrustedSender, channelNamespace: host.channelNamespace, messages: host.messages,
+  }, { ...options, maxSamples: options.maxSamples ?? MAX_TRANSCRIBE_SAMPLES });
+  return () => {
+    dispose();
+    disposeStreams();
+  };
 }

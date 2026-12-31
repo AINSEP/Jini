@@ -1,4 +1,5 @@
 import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
+import { speechFailureCopy } from "../../core/speech-failure.js";
 
 export interface SpeechIpcErrorOptions {
   reporter?: Pick<ErrorReporter, "record"> | undefined;
@@ -15,6 +16,8 @@ export async function runSpeechIpc<T>(
   try {
     return await work();
   } catch (error) {
-    throw new SpeechIpcInvokeError(recordFailureCopy({ error, step, message, operation: "desktop.ipc.invoke" }, { reporter }));
+    // A known reason gets its own sentence; `message` is for failures nobody has named.
+    const copy = speechFailureCopy(error) ?? message;
+    throw new SpeechIpcInvokeError(recordFailureCopy({ error, step, message: copy, operation: "desktop.ipc.invoke" }, { reporter }));
   }
 }
