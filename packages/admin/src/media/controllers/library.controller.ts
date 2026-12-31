@@ -1,3 +1,4 @@
+import { exponentialBackoffMs } from '@jini-ai/core/primitives';
 import { createControllerStore, describeApiError } from '@jini-ai/core/admin-runtime';
 import { queryMedia, countMediaTabs, canRestoreMedia, canTrashMedia, isRetryableMediaError } from '../rules.js';
 import type { MediaApiPort, MediaFoldersPort } from '../ports.js';
@@ -64,7 +65,7 @@ function failRead({ ctx, error }: { ctx: LibraryCtx; error: unknown }) {
   // Retry reads only, never destructive writes. Keep trying at a capped delay so
   // recovery needs no manual repair, while an offline service isn't hammered.
   if (isRetryableMediaError({ error })) {
-    const delay = Math.min(1000 * 2 ** Math.min(ctx.retryAttempt, 5), 30000);
+    const delay = exponentialBackoffMs({ baseMs: 1000, step: Math.min(ctx.retryAttempt, 5) }, { maxMs: 30000 });
     ctx.retryAttempt += 1;
     ctx.retryTimer = setTimeout(() => { ctx.retryTimer = null; void load({ ctx }); }, delay);
   }

@@ -1,3 +1,4 @@
+import { exponentialBackoffMs } from '@jini-ai/core/primitives';
 import { bestEffort } from '@jini-ai/core/errors/idioms';
 import { errorMessageOf } from '@jini-ai/core/primitives/errors';
 import { createConsoleLogger, type Logger } from '@jini-ai/core/primitives/logger';
@@ -163,7 +164,7 @@ class HelperSupervisor<Child extends HelperChild> implements HelperProcessSuperv
         message: `The helper process ${problem} after reaching its limit of ${restartLimit} automatic restarts within ${windowMs} ms. Check the helper and select Restart to try again.` };
     } else {
       this.current = { status: 'restarting' };
-      this.scheduleRetry(generation, Math.min(MAX_DELAY_MS, initialDelayMs * 2 ** this.attempts.length));
+      this.scheduleRetry(generation, exponentialBackoffMs({ baseMs: initialDelayMs, step: this.attempts.length }, { maxMs: MAX_DELAY_MS }));
     }
     notify({ hook: this.ports.onLost, value: loss, step: 'helper loss observer', logger: this.logger });
   }

@@ -1,4 +1,5 @@
-import { createHash } from "node:crypto";
+import { sha256Hex } from "./digest.js";
+export { sha256Hex };
 import { SiteShareRefusal } from "./share-refusal.js";
 import type { CredentialWarning } from "./credential-warnings.js";
 import { sharePathAlias, type PackageFileInventory, type ShareFilePolicy } from "./share-file-policy.js";
@@ -55,7 +56,6 @@ export interface ImportInventoryHost extends Pick<ShareFilePolicy, "validateShar
 export function refuseArchive({ message }: { message: string }, _optional: Record<string, never> = {}): never { throw new SiteShareRefusal({ code: "INVALID_ARCHIVE", message }); }
 
 /** Hex SHA-256 of a whole buffer. O(bytes). */
-export function sha256Hex({ bytes }: { bytes: Buffer }, _optional: Record<string, never> = {}): string { return createHash("sha256").update(bytes).digest("hex"); }
 
 /**
  * First pass, metadata only: refuses links/special entries and enforces the entry cap, reads only

@@ -1,3 +1,4 @@
+import { readZipEntries } from '@jini-ai/core/primitives';
 import { validatingArchiveReader, type ArchiveBudget, type ValidatingArchiveReader } from './archive-admission.js';
 export { AgentPluginArchiveAdmissionError } from './archive-admission.js';
 export type { ArchiveAdmissionError, ArchiveBudget, ValidatedPluginArchive, ValidatingArchiveReader } from './archive-admission.js';
@@ -101,7 +102,7 @@ return {
     });
 
     try {
-      for await (const entry of zipfile.eachEntry()) yield archiveEntryFor(zipfile, entry, { rejectSpecialUnixEntry });
+      yield* readZipEntries({ zip: zipfile, project: (entry, read) => archiveEntryFor(read, entry, { rejectSpecialUnixEntry }) });
     } finally {
       zipfile.close();
     }
@@ -120,7 +121,7 @@ function readUnixMode(entry: YauzlEntry): number | null {
   return (entry.externalFileAttributes >>> 16) & 0xffff;
 }
 
-function archiveEntryFor(zipfile: YauzlZipFile, entry: YauzlEntry, { rejectSpecialUnixEntry }: { rejectSpecialUnixEntry: ((required: { entry: YauzlEntry; kind: "symlink" | "fifo" | "device" }) => void) | undefined }): AgentPluginArchiveEntry {
+function archiveEntryFor(read: () => AsyncIterable<Uint8Array>, entry: YauzlEntry, { rejectSpecialUnixEntry }: { rejectSpecialUnixEntry: ((required: { entry: YauzlEntry; kind: "symlink" | "fifo" | "device" }) => void) | undefined }): AgentPluginArchiveEntry {
   /**
    * The entry's content (the link target text) is deliberately never read — see this
    * module's header. `install.ts` rejects every symlink entry unconditionally.
@@ -143,13 +144,6 @@ function archiveEntryFor(zipfile: YauzlZipFile, entry: YauzlEntry, { rejectSpeci
     entryPath: entry.fileName,
     declaredSize: entry.uncompressedSize,
     executable: unixMode !== null && (unixMode & EXECUTABLE_MODE_MASK) !== 0,
-    openReadStream: () => streamEntry(zipfile, entry),
+    openReadStream: read,
   };
-}
-
-async function* streamEntry(zipfile: YauzlZipFile, entry: YauzlEntry): AsyncIterable<Uint8Array> {
-  const readStream = await zipfile.openReadStreamPromise(entry);
-  for await (const chunk of readStream as AsyncIterable<Uint8Array>) {
-    yield chunk;
-  }
 }

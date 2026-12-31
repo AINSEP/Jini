@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { sha256Hex } from "./digest.js";
 import path from "node:path";
 import type { DbOpsPort } from "@jini-ai/core/contracts/site/gated-mutations-ports";
 import type { CredentialWarning } from "./credential-warnings.js";
@@ -129,7 +129,7 @@ export function createShareSteps<TSources extends { siteDir: string }, TInclude 
   async function fetchVerifiedBlob(required: { blobStore: ShareBlobStore; media: { storageKey: string; sha256?: string }; size: number }): Promise<Buffer> {
     const { media } = required;
     const content = Buffer.from(await required.blobStore.get({ storageKey: media.storageKey }));
-    if (content.length !== required.size || (media.sha256 && createHash("sha256").update(content).digest("hex") !== media.sha256)) throw new SiteShareRefusal({ code: "MEDIA_CHANGED", message: `Share media '${media.storageKey}' changed or failed its checksum.` });
+    if (content.length !== required.size || (media.sha256 && sha256Hex({ bytes: content }) !== media.sha256)) throw new SiteShareRefusal({ code: "MEDIA_CHANGED", message: `Share media '${media.storageKey}' changed or failed its checksum.` });
     return content;
   }
 

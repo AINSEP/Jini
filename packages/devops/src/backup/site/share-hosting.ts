@@ -1,5 +1,5 @@
 import type { ArtifactStorePort } from "@jini-ai/core/contracts/site/devops-deploy";
-import { createHash } from "node:crypto";
+import { sha256Hex } from "./digest.js";
 import { createConsoleLogger, type HttpClientPort, type HttpResponse, type Logger } from "@jini-ai/core/primitives";
 import { SiteShareRefusal } from "./share-refusal.js";
 
@@ -123,7 +123,7 @@ function createServerShareDeliveries<R extends ShareHostingRegistry, P extends S
       async upload({ key, bytes }, _optional = {}) {
         const { token, file } = parseArtifactKey({ key });
         const existing = await required.registry.findToken({ token, file });
-        if (existing && (existing.site !== required.site || existing.sha256 !== createHash("sha256").update(bytes).digest("hex"))) throw new SiteShareRefusal({ code: "ARTIFACT_CHANGED", message: "This token already names a different artifact." });
+        if (existing && (existing.site !== required.site || existing.sha256 !== sha256Hex({ bytes: bytes }))) throw new SiteShareRefusal({ code: "ARTIFACT_CHANGED", message: "This token already names a different artifact." });
         if (!existing) await deps.receiveArtifact({ registry: required.registry, site: required.site, token, file, archive: Buffer.from(bytes) });
         return { url: `${origin.origin}/${key}` };
       },
