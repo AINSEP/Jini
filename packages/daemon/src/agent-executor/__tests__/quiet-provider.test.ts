@@ -48,6 +48,8 @@ it.each([false, true])('surfaces a silent provider error only while it remains t
     if (retry) writeFileSync(file, line + `\ntimestamp=${timestamp} level=INFO message="retry" session.id=ses_here`);
     await vi.advanceTimersByTimeAsync(9500);
     expect(JSON.stringify(rig.events).includes(reason)).toBe(!retry);
+    // An error frame would end the chat although the child is still running.
+    expect(JSON.stringify(rig.events)).not.toMatch(/"(?:event|kind|type)":"error"/);
     rig.child.emit('close', 0, null);
     await vi.advanceTimersByTimeAsync(0);
   } finally {

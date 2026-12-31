@@ -382,8 +382,9 @@ function watchQuietFailure(ctx: WireChildLifecycleContext, signals: ChildRunSign
       if (!failure) return;
       stop();
       const message = redactSecrets({ input: failure.message.slice(0, 1200) });
-      void afterSettled({ promise: lifecycle.emit({ runId, input: { event: 'error',
-        data: { message, error: { code: failure.code, message } } } }) });
+      // A status, not an error: an error frame would close the chat on a run that can still recover.
+      void afterSettled({ promise: lifecycle.emit({ runId, input: { event: 'agent',
+        data: { type: 'status', label: message } } }) });
     } catch {
       // A diagnostic reader must never take down the executor.
       stop();
