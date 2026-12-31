@@ -95,3 +95,10 @@ it("a missing JSON body cannot supply probe credentials or a model", async () =>
       useStoredCredential: false, useAdminStoredCredential: false, model: "",
     } });
 });
+
+it("passes the provider's HTTP status on a failed probe, and none on a success", async () => {
+  expect(await run(input(), deps({ ok: false, kind: "auth_failed", detail: "invalid x-api-key", status: 401 } as never).deps))
+    .toMatchObject({ value: { ok: false, providerStatus: 401 } });
+  const passed = await run(input(), deps({ ok: true, kind: "success", status: 200 } as never).deps);
+  expect((passed as { value: object }).value).not.toHaveProperty("providerStatus");
+});

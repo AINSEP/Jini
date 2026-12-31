@@ -64,6 +64,7 @@ export const SETTINGS_DIALOG_ZH_TW: TranslationDict = {
   'Copy': '複製',
   'Copy to clipboard': '複製到剪貼簿',
   'Could not load live models: {message}': '無法載入即時模型清單：{message}',
+  '{provider} did not accept this key. Check it and paste it again.': '{provider} 不接受此金鑰。請檢查後重新貼上。',
   'No API key saved. Save one to test the connection.': '尚未儲存 API 金鑰。請先儲存金鑰再測試連線。',
   'No API key saved. Save one to load models.': '尚未儲存 API 金鑰。請先儲存金鑰再載入模型。',
   'Could not reach the daemon: {error}': '無法連上背景程序：{error}',

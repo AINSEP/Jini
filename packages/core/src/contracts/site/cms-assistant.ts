@@ -66,6 +66,8 @@ export interface AssistantDetectAgentsResponseDto {
 export interface AssistantProbeVerdictDto {
   ok: boolean;
   message: string;
+  /** The HTTP status the provider answered, when the probe reached it and was refused. */
+  providerStatus?: number;
 }
 
 /** `POST .../assistant/execution/models`: discovered model ids, plus the probe's message when it gave one. */
@@ -73,6 +75,8 @@ export interface AssistantListModelsResponseDto {
   ok: boolean;
   models: string[];
   message?: string;
+  /** As {@link AssistantProbeVerdictDto.providerStatus}. */
+  providerStatus?: number;
 }
 
 /**

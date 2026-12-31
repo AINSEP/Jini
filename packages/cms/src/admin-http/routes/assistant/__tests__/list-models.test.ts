@@ -5,7 +5,7 @@ import type { ProbeCredentialResolution } from "../stored-credential-probe.js";
 import { PERMISSION, PRINCIPAL, raw, recordingAuthorize, recordingCredential, refusalOf, WORKSPACE_ID } from "./execution-helpers.js";
 
 const NO_KEY = "host: no key saved";
-type Result = { ok: boolean; kind?: string; detail?: string; models?: Array<{ id: string; label?: string }> };
+type Result = { ok: boolean; kind?: string; detail?: string; status?: number; models?: Array<{ id: string; label?: string }> };
 
 function deps(result: Result = { ok: true, models: [{ id: "m1", label: "M1" }] }, resolution?: ProbeCredentialResolution) {
   const credential = recordingCredential(resolution);
@@ -90,5 +90,19 @@ describe("assistantListModelsRoute", () => {
     await expect(run(input(), d)).rejects.toThrow("dns down");
     await expect(assistantListModelsRoute.handle({ input: input(), deps: deps().deps, context: undefined, authorize: recordingAuthorize().authorize }))
       .rejects.toThrow(/no authenticated principal/);
+  });
+});
+
+describe("assistantListModelsRoute provider status", () => {
+  const refused: Result = { ok: false, kind: "auth_failed", detail: "invalid x-api-key", status: 401 };
+
+  it("passes the provider's HTTP status on a refusal", async () => {
+    expect(await run(input(), deps(refused).deps)).toMatchObject({ value: { ok: false, providerStatus: 401 } });
+  });
+
+  it("names no provider status when there was no key to refuse", async () => {
+    const answer = await run(input({ typedKey: "" }), deps(refused, { ok: true, apiKey: "", baseUrl: "https://p.example" } as never).deps);
+    expect(answer).toMatchObject({ value: { ok: false, message: NO_KEY } });
+    expect((answer as { value: object }).value).not.toHaveProperty("providerStatus");
   });
 });

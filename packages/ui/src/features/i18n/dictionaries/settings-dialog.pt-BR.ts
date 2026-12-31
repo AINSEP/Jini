@@ -50,6 +50,7 @@ export const SETTINGS_DIALOG_PT_BR: TranslationDict = {
   'Copy': 'Copiar',
   'Copy to clipboard': 'Copiar para a área de transferência',
   'Could not load live models: {message}': 'Não foi possível carregar os modelos em tempo real: {message}',
+  '{provider} did not accept this key. Check it and paste it again.': '{provider} não aceitou esta chave. Confira-a e cole novamente.',
   'No API key saved. Save one to test the connection.': 'Nenhuma chave de API salva. Salve uma para testar a conexão.',
   'No API key saved. Save one to load models.': 'Nenhuma chave de API salva. Salve uma para carregar os modelos.',
   'Could not reach the daemon: {error}': 'Não foi possível contatar o daemon: {error}',

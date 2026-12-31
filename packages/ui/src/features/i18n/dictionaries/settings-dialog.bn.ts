@@ -50,6 +50,7 @@ export const SETTINGS_DIALOG_BN: TranslationDict = {
   'Copy': 'কপি করুন',
   'Copy to clipboard': 'ক্লিপবোর্ডে কপি করুন',
   'Could not load live models: {message}': 'লাইভ মডেল লোড করা যায়নি: {message}',
+  '{provider} did not accept this key. Check it and paste it again.': '{provider} এই কী গ্রহণ করেনি। কী যাচাই করে আবার পেস্ট করুন।',
   'No API key saved. Save one to test the connection.': 'কোনো API কী সংরক্ষিত নেই। সংযোগ পরীক্ষা করতে একটি কী সংরক্ষণ করুন।',
   'No API key saved. Save one to load models.': 'কোনো API কী সংরক্ষিত নেই। মডেল লোড করতে একটি কী সংরক্ষণ করুন।',
   'Could not reach the daemon: {error}': 'ডিমনে পৌঁছানো যায়নি: {error}',

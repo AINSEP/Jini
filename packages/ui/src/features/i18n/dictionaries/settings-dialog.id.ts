@@ -60,6 +60,7 @@ export const SETTINGS_DIALOG_ID: TranslationDict = {
   'Copy': 'Salin',
   'Copy to clipboard': 'Salin ke clipboard',
   'Could not load live models: {message}': 'Tidak dapat memuat model live: {message}',
+  '{provider} did not accept this key. Check it and paste it again.': '{provider} tidak menerima kunci ini. Periksa lalu tempelkan lagi.',
   'No API key saved. Save one to test the connection.': 'Belum ada kunci API yang disimpan. Simpan kunci untuk menguji koneksi.',
   'No API key saved. Save one to load models.': 'Belum ada kunci API yang disimpan. Simpan kunci untuk memuat model.',
   'Could not reach the daemon: {error}': 'Tidak dapat menjangkau daemon: {error}',

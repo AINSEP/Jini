@@ -50,6 +50,7 @@ export const SETTINGS_DIALOG_FA: TranslationDict = {
   'Copy': 'کپی',
   'Copy to clipboard': 'کپی در کلیپ‌بورد',
   'Could not load live models: {message}': 'بارگذاری مدل‌های زنده ممکن نشد: {message}',
+  '{provider} did not accept this key. Check it and paste it again.': '{provider} این کلید را نپذیرفت. آن را بررسی کنید و دوباره بچسبانید.',
   'No API key saved. Save one to test the connection.': 'هیچ کلید API ذخیره نشده است. برای آزمون اتصال یک کلید ذخیره کنید.',
   'No API key saved. Save one to load models.': 'هیچ کلید API ذخیره نشده است. برای بارگیری مدل‌ها یک کلید ذخیره کنید.',
   'Could not reach the daemon: {error}': 'ارتباط با دیمون برقرار نشد: {error}',

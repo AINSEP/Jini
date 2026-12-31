@@ -61,6 +61,7 @@ export const SETTINGS_DIALOG_ZH_CN: TranslationDict = {
   'Copy': '复制',
   'Copy to clipboard': '复制到剪贴板',
   'Could not load live models: {message}': '无法加载实时模型列表：{message}',
+  '{provider} did not accept this key. Check it and paste it again.': '{provider} 未接受此密钥。请检查后重新粘贴。',
   'No API key saved. Save one to test the connection.': '未保存 API 密钥。请先保存密钥再测试连接。',
   'No API key saved. Save one to load models.': '未保存 API 密钥。请先保存密钥再加载模型。',
   'Could not reach the daemon: {error}': '无法连接到守护进程：{error}',

@@ -8,9 +8,9 @@ import {
 /** Decoded HTTP operations; hosts retain auth, URLs and transport validation. */
 export interface ExecutionProbeTransport {
   detectExecutionAgents(required: Record<string, never>, optional?: { force?: boolean }): Promise<{ data: readonly ExecutionCardAgent[] }>;
-  testExecutionConnection(required: Pick<ByokConfig, "protocol" | "baseUrl" | "apiKey" | "model"> & ExecutionProbeFlags, optional?: Record<string, never>): Promise<{ ok: boolean; message?: string }>;
+  testExecutionConnection(required: Pick<ByokConfig, "protocol" | "baseUrl" | "apiKey" | "model"> & ExecutionProbeFlags, optional?: Record<string, never>): Promise<{ ok: boolean; message?: string; providerStatus?: number }>;
   testExecutionAgent(required: { agentId: string; model?: string }, optional?: Record<string, never>): ReturnType<NonNullable<ExecutionPort["testAgent"]>>;
-  listExecutionModels(required: Pick<ByokConfig, "protocol" | "baseUrl" | "apiKey"> & ExecutionProbeFlags, optional?: Record<string, never>): Promise<{ ok: boolean; models: readonly string[]; message?: string }>;
+  listExecutionModels(required: Pick<ByokConfig, "protocol" | "baseUrl" | "apiKey"> & ExecutionProbeFlags, optional?: Record<string, never>): Promise<{ ok: boolean; models: readonly string[]; message?: string; providerStatus?: number }>;
 }
 interface ExecutionProbeFlags { useStoredCredential?: boolean; useAdminStoredCredential?: boolean }
 /**
@@ -240,7 +240,8 @@ function createExecutionProbes(transport: ExecutionProbeTransport, options: Crea
         // catalog as `ok:false`, so there is no legitimate value to return here.
         // Reject with the server's own message rather than resolving `[]`.
         if (!result.ok) {
-          throw new Error(result.message?.trim() ? result.message : "Model discovery failed");
+          const failure = new Error(result.message?.trim() ? result.message : "Model discovery failed");
+          throw Object.assign(failure, result.providerStatus === undefined ? {} : { providerStatus: result.providerStatus });
         }
         return result.models;
       }

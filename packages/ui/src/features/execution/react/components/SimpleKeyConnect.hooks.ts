@@ -19,7 +19,7 @@ type ConnectStep =
   | { status: 'checking'; byok: ByokConfig }
   | { status: 'saving'; byok: ByokConfig }
   | { status: 'storing'; keyed: boolean }
-  | { status: 'failed'; message: string };
+  | { status: 'failed'; message: string; refusedBy?: string | undefined };
 
 type Tab = Pick<ReturnType<typeof useExecutionTab>, 'connectionTest' | 'modelDiscovery' | 'testConnection' | 'loadModels'>;
 type CommitBaseUrl = (required: { endpoint: Pick<ByokConfig, 'providerId' | 'protocol' | 'baseUrl'> }) => void;
@@ -55,6 +55,14 @@ function readyToConnect({ chosen, draft, address, deployment }: { chosen: Provid
 function withoutKey({ message, apiKey }: { message: string; apiKey: string }): string {
   const key = apiKey.trim();
   return key ? message.split(key).join('[key hidden]') : message;
+}
+
+/** The failed step for a probe the tab reported, naming the provider when it refused the key. */
+function probeFailure({ failure, presets }: {
+  failure: { message: string; refusedKeyProviderId?: string | undefined }; presets: readonly ProviderPreset[];
+}): ConnectStep {
+  const refusedBy = presets.find((preset) => preset.id === failure.refusedKeyProviderId && !preset.custom)?.title;
+  return { status: 'failed', message: failure.message, refusedBy };
 }
 
 function firstModel(discovery: ModelDiscoveryState): string {
@@ -115,7 +123,7 @@ function useListingStep({ step, setStep, input }: { step: ConnectStep; setStep: 
   useEffect(() => {
     if (step.status !== 'listing') return;
     if (tab.modelDiscovery.status === 'error') {
-      setStep({ status: 'failed', message: tab.modelDiscovery.message });
+      setStep(probeFailure({ failure: tab.modelDiscovery, presets: input.presets }));
       return;
     }
     if (tab.modelDiscovery.status !== 'ok') return;
@@ -127,7 +135,7 @@ function useListingStep({ step, setStep, input }: { step: ConnectStep; setStep: 
     const byok = { ...step.byok, model };
     setStep({ status: 'checking', byok });
     tab.testConnection(byok);
-  }, [step, tab, setStep]);
+  }, [step, tab, setStep, input.presets]);
 }
 
 /** The test answered: put the tested config in place, or say what failed. */
@@ -136,13 +144,13 @@ function useCheckingStep({ step, setStep, input }: { step: ConnectStep; setStep:
   useEffect(() => {
     if (step.status !== 'checking') return;
     if (tab.connectionTest.status === 'error') {
-      setStep({ status: 'failed', message: tab.connectionTest.message });
+      setStep(probeFailure({ failure: tab.connectionTest, presets: input.presets }));
       return;
     }
     if (tab.connectionTest.status !== 'ok') return;
     onConfigChange({ ...config, byok: step.byok });
     setStep({ status: 'saving', byok: step.byok });
-  }, [step, tab.connectionTest, config, onConfigChange, setStep]);
+  }, [step, tab.connectionTest, config, onConfigChange, setStep, input.presets]);
 }
 
 /** Once the host renders the tested config, save it through its own Save key and Save settings. */
@@ -278,6 +286,7 @@ export function useSimpleKeyConnect(input: UseSimpleKeyConnectInput, _optional: 
     guess, chosen, pickPreset: setPickedId, needsAddress, sendsTo,
     canConnect, busy, connect,
     error: step.status === 'failed' ? withoutKey({ message: step.message, apiKey: draft }) : null,
+    refusedBy: step.status === 'failed' ? step.refusedBy ?? null : null,
     connected: busy || draft.trim() ? null : connectedPreset({ config, presets, host }),
     remove,
   };

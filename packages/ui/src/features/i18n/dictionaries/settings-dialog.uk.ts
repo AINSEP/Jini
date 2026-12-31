@@ -60,6 +60,7 @@ export const SETTINGS_DIALOG_UK: TranslationDict = {
   'Copy': 'Копіювати',
   'Copy to clipboard': 'Копіювати в буфер обміну',
   'Could not load live models: {message}': 'Не вдалося завантажити актуальні моделі: {message}',
+  '{provider} did not accept this key. Check it and paste it again.': '{provider} не прийняв цей ключ. Перевірте його та вставте ще раз.',
   'No API key saved. Save one to test the connection.': 'API-ключ не збережено. Збережіть ключ, щоб перевірити підключення.',
   'No API key saved. Save one to load models.': 'API-ключ не збережено. Збережіть ключ, щоб завантажити моделі.',
   'Could not reach the daemon: {error}': 'Не вдалося з\'єднатися з демоном: {error}',

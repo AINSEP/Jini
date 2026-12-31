@@ -50,6 +50,7 @@ export const SETTINGS_DIALOG_HU: TranslationDict = {
   'Copy': 'Másolás',
   'Copy to clipboard': 'Másolás vágólapra',
   'Could not load live models: {message}': 'Nem sikerült betölteni az élő modelleket: {message}',
+  '{provider} did not accept this key. Check it and paste it again.': 'A(z) {provider} nem fogadta el ezt a kulcsot. Ellenőrizze, és illessze be újra.',
   'No API key saved. Save one to test the connection.': 'Nincs mentett API-kulcs. Mentsen egyet a kapcsolat teszteléséhez.',
   'No API key saved. Save one to load models.': 'Nincs mentett API-kulcs. Mentsen egyet a modellek betöltéséhez.',
   'Could not reach the daemon: {error}': 'Nem sikerült elérni a démont: {error}',

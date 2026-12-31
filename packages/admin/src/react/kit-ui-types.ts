@@ -59,7 +59,7 @@ export interface ExecutionCredentialController<TStored extends ExecutionCredenti
 export interface ExecutionProbeFlags { useStoredCredential?: boolean; useAdminStoredCredential?: boolean }
 export interface ExecutionProbeTransport {
   detectExecutionAgents(required: Record<string, never>, optional?: { force?: boolean }): Promise<{ data: readonly ExecutionCardAgent[] }>;
-  testExecutionConnection(required: Pick<ByokConfig, 'protocol' | 'baseUrl' | 'apiKey' | 'model'> & ExecutionProbeFlags, optional?: Record<string, never>): Promise<{ ok: boolean; message?: string }>;
+  testExecutionConnection(required: Pick<ByokConfig, 'protocol' | 'baseUrl' | 'apiKey' | 'model'> & ExecutionProbeFlags, optional?: Record<string, never>): Promise<{ ok: boolean; message?: string; providerStatus?: number }>;
   testExecutionAgent(required: { agentId: string; model?: string }, optional?: Record<string, never>): ReturnType<NonNullable<ExecutionPort['testAgent']>>;
   listExecutionModels(required: Pick<ByokConfig, 'protocol' | 'baseUrl' | 'apiKey'> & ExecutionProbeFlags, optional?: Record<string, never>)
     : Promise<{ ok: boolean; models: readonly string[]; message?: string }>;

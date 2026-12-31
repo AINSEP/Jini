@@ -401,3 +401,44 @@ describe('ExecutionTab simpleKeyConnect after a failed Connect', () => {
     expect(await screen.findByText(/^Could not connect:/)).toHaveTextContent('settings refused');
   });
 });
+
+describe('ExecutionTab simpleKeyConnect with a refused key', () => {
+  const refusedLine = 'Anthropic did not accept this key. Check it and paste it again.';
+  /** A probe verdict as the HTTP adapter passes it through: the provider's text and its status. */
+  const verdict = (providerStatus: number) => ({ ok: false, message: 'invalid x-api-key', providerStatus });
+  const rejection = (providerStatus: number) => Object.assign(new Error('invalid x-api-key'), { providerStatus });
+
+  async function connect(overrides: Partial<ExecutionPort>) {
+    render(<Harness port={recordingPort(overrides).port} />);
+    await userEvent.type(keyBox(), ANTHROPIC_KEY);
+    await userEvent.click(connectButton());
+    // The full form below renders alerts of its own; this is Connect's line.
+    await waitFor(() => expect(document.querySelector('.jini-simple-key-error')).not.toBeNull());
+    return document.querySelector('.jini-simple-key-error')!;
+  }
+
+  it.each([
+    ['model list', { listModels: async () => { throw rejection(401); } }],
+    ['connection test', { testConnection: async () => verdict(401) }],
+  ])('says so in plain words when the %s answers 401', async (_probe, overrides) => {
+    const alert = await connect(overrides);
+    expect(alert).toHaveTextContent(refusedLine);
+    expect(alert.textContent).not.toContain('invalid x-api-key');
+    expect(alert.textContent).not.toContain(ANTHROPIC_KEY);
+  });
+
+  it.each([
+    ['a 403', { testConnection: async () => verdict(403) }],
+    ['the host\'s own 401', { listModels: async () => { throw Object.assign(new Error('invalid x-api-key'), { status: 401 }); } }],
+  ])('keeps the specific text for %s', async (_case, overrides) => {
+    expect(await connect(overrides)).toHaveTextContent('Could not connect: invalid x-api-key');
+  });
+
+  it('says it on the full form\'s model line too', async () => {
+    const stored: ExecutionConfig = { ...START, byok: { protocol: 'anthropic', providerId: 'anthropic', apiKey: ANTHROPIC_KEY, baseUrl: 'https://anthropic.example.com', model: '' } };
+    render(<Harness port={recordingPort({ listModels: async () => { throw rejection(401); } }).port} initial={stored} />);
+    await userEvent.click(screen.getByText('Advanced'));
+    expect(await screen.findByText(refusedLine)).toBeInTheDocument();
+    expect(screen.queryByText(/Could not load live models/)).not.toBeInTheDocument();
+  });
+});

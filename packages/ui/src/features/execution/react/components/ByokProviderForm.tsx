@@ -223,7 +223,7 @@ export function ByokProviderForm({
         onTestConnection={onTestConnection}
       />
 
-      <ByokDiscoveryError modelDiscovery={modelDiscovery} awaitingKey={validation.missing.has('apiKey')} />
+      <ByokDiscoveryError modelDiscovery={modelDiscovery} awaitingKey={validation.missing.has('apiKey')} preset={preset} />
 
       <ByokConnectionResult connectionTest={connectionTest} />
 
@@ -529,9 +529,11 @@ function ByokConnectionResult({ connectionTest, useTHook = useT }: {
 /** Discovery failure, as an inline hint below the Model row. Renders nothing otherwise.
  *  While a required key is still missing the person has not done anything wrong yet, so the same
  *  sentence is a plain hint rather than an error. */
-function ByokDiscoveryError({ modelDiscovery, awaitingKey, useTHook = useT }: { modelDiscovery: ModelDiscoveryState; awaitingKey: boolean; useTHook?: typeof useT; }) {
+function ByokDiscoveryError({ modelDiscovery, awaitingKey, preset, useTHook = useT }: { modelDiscovery: ModelDiscoveryState; awaitingKey: boolean; preset: ProviderPreset | null; useTHook?: typeof useT; }) {
   const t = useTHook();
   if (modelDiscovery.status !== 'error') return null;
+  // Named only while the refusing provider is still the one on screen.
+  const refused = preset !== null && !preset.custom && preset.id === modelDiscovery.refusedKeyProviderId ? preset : null;
   return (
     // Non-blocking (the field above stays editable, with the preset's static
     // suggestions) but never silent — a discovery failure is an operator-actionable
@@ -546,7 +548,9 @@ function ByokDiscoveryError({ modelDiscovery, awaitingKey, useTHook = useT }: { 
           "No API key saved. Save one to load models." is a fixed English
           sentence the shipped dictionaries carry. A provider's free-form error is not a key,
           so `t()` returns it verbatim — English output is unchanged either way. */}
-      {t('Could not load live models: {message}', { message: t(modelDiscovery.message) })}
+      {refused
+        ? t('{provider} did not accept this key. Check it and paste it again.', { provider: refused.title })
+        : t('Could not load live models: {message}', { message: t(modelDiscovery.message) })}
     </span>
   );
 }

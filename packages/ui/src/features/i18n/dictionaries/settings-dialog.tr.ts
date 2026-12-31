@@ -60,6 +60,7 @@ export const SETTINGS_DIALOG_TR: TranslationDict = {
   'Copy': 'Kopyala',
   'Copy to clipboard': 'Panoya kopyala',
   'Could not load live models: {message}': 'Canlı modeller yüklenemedi: {message}',
+  '{provider} did not accept this key. Check it and paste it again.': '{provider} bu anahtarı kabul etmedi. Anahtarı kontrol edip yeniden yapıştırın.',
   'No API key saved. Save one to test the connection.': 'Kayıtlı API anahtarı yok. Bağlantıyı test etmek için bir anahtar kaydedin.',
   'No API key saved. Save one to load models.': 'Kayıtlı API anahtarı yok. Modelleri yüklemek için bir anahtar kaydedin.',
   'Could not reach the daemon: {error}': 'Arka plan sürecine ulaşılamadı: {error}',
