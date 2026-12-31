@@ -113,7 +113,10 @@ function createTraceStore(required: Readonly<Record<string, unknown>>, optional:
   const onSignalSink = optionalFunction<(signals: ObservabilitySignalSink) => void>({ bag: optional, name: 'onSignalSink' });
   const minifiedOrigins = optionalStringList({ bag: optional, name: 'minifiedOrigins' }) as readonly ErrorOrigin[] | undefined;
   const resourceSampling = optionalObject<ResourceSamplerOptions>({ bag: optional, name: 'resourceSampling' });
-  const store = createSqliteTraceStore({ open, path, tags: { app, scenario, commit }, capture, errorText, homeDir, appRoot, minifiedOrigins, ...sqliteDurabilityOptions(synchronous), ...(retention === undefined ? {} : { retention }), ...(exactSecrets === undefined ? {} : { exactSecrets }) }, {
+  const store = createSqliteTraceStore({
+    open, path, recordAiCost: required.recordAiCost === true,
+    tags: { app, scenario, commit }, capture, errorText, homeDir, appRoot, minifiedOrigins, ...sqliteDurabilityOptions(synchronous), ...(retention === undefined ? {} : { retention }), ...(exactSecrets === undefined ? {} : { exactSecrets }),
+  }, {
     ...failureObservabilityOptions(optional),
     ...optionalLaunch(optional),
     ...(onFailure === undefined ? {} : { onFailure }),
