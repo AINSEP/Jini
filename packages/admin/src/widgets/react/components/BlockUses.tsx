@@ -1,3 +1,4 @@
+import { isAbortError } from '@jini-ai/core/text';
 import { useState } from 'react';
 import { agentHandle, buildAgentListHandles } from '@jini-ai/core/agent-handles';
 import { useFetchMutation } from '../../../react/kit.js';
@@ -32,15 +33,15 @@ function useBlockUses({ api, id, uses, onBusy, onEmpty }: UsesProps) {
     let failed = false;
     try {
       await mutation.mutate({ input });
-    } catch {
-      failed = true;
+    } catch (error) {
+      failed = !isAbortError({ error });
     }
     try {
       const { whereUsed } = await api.getWidget({ id });
       setUpdated({ original: uses, next: whereUsed });
       if (!whereUsed.count) onEmpty?.();
-    } catch {
-      setUpdated({ original: uses, next: undefined });
+    } catch (error) {
+      if (!isAbortError({ error })) setUpdated({ original: uses, next: undefined });
     } finally {
       setStatus(failed ? 'failed' : 'idle');
       onBusy?.(false);

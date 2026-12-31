@@ -1,3 +1,4 @@
+import { isAbortError } from '@jini-ai/core/text';
 import { useState } from 'react';
 import { agentHandle } from '@jini-ai/core/agent-handles';
 import { Dialog, TextArea, TextField, useFetchMutation } from '../../../react/kit.js';
@@ -46,7 +47,8 @@ function BlockDialog({ api, label, t, html: initial, selected, close, saved, use
     let result;
     try {
       result = await create.mutate({ input: { title: title.trim(), html } });
-    } catch {
+    } catch (error) {
+      if (isAbortError({ error })) create.reset();
       // The mutation exposes its status, but its server message is not display copy.
       return;
     }

@@ -136,3 +136,24 @@ it('keeps the remaining page linked and the block active after separating one co
   expect((await api.getWidget({ id: block.id })).whereUsed).toEqual({ count: 1, references: [faq] });
   expect(api.widgets[0]).toEqual(block);
 });
+
+it('retains the selected block draft through cancellation and a failed save, then retries', async () => {
+  const api = createMemoryWidgetsApi({}, { reusableBlocks: true });
+  api.createBlock = vi.fn(api.createBlock!)
+    .mockRejectedValueOnce(new DOMException('Cancelled', 'AbortError'))
+    .mockRejectedValueOnce(new Error('internal detail'));
+  const user = userEvent.setup();
+  render(<SaveAsReusableBlock api={api} html="<p>Hours</p>" />);
+  await user.click(screen.getByRole('button', { name: 'Save as reusable block' }));
+  await user.type(screen.getByRole('textbox', { name: 'Title' }), 'Hours');
+  const save = screen.getByRole('button', { name: 'Save' });
+  await user.click(save);
+  await waitFor(() => expect(save).toBeEnabled());
+  expect(screen.queryByRole('alert')).toBeNull();
+  await user.click(save);
+  expect(await screen.findByRole('alert')).not.toHaveTextContent('internal detail');
+  expect(screen.getByRole('textbox', { name: 'Title' })).toHaveValue('Hours');
+  await user.click(save);
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(api.widgets).toMatchObject([{ title: 'Hours', config: { html: '<p>Hours</p>' } }]);
+});
