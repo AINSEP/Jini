@@ -7,6 +7,9 @@ export interface PushToTalkCapture {
   start(options?: {
     /** Called if the duration limit stops a started recording. The clip is ready to finish. */
     onDurationLimit?: () => void;
+    /** The words heard so far in this recording, replacing any earlier preview. A capture that
+     *  cannot preview never calls it. */
+    onPreview?: (text: string) => void;
   }): Promise<void>;
   /** Stops capturing, releases the microphone, and transcribes everything buffered since `start`. */
   stopAndTranscribe(): Promise<TranscriptionResult>;

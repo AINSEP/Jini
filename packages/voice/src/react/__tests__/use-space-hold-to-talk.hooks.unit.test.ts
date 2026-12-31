@@ -489,3 +489,23 @@ it("waits out a holdMs longer than a browser timer can hold instead of engaging 
   expect(timers.mock.calls.at(-1)?.[1]).toBe(2 ** 31 - 1);
   timers.mockRestore();
 });
+
+describe("another key while a hold is armed", () => {
+  it.each([
+    ["an arrow key", "ArrowLeft", {}, "abc "],
+    ["Backspace over the space just typed", "Backspace", {}, "abc"],
+    ["a modifier pressed on its own", "Shift", { shiftKey: true }, "abc "],
+  ])("disarms on %s and keeps what was typed", (_name, key, modifiers, left) => {
+    const { anchor, textarea } = mountComposerLikeDom();
+    const onEngage = vi.fn();
+    renderGesture({ anchor, onEngage, onRelease: vi.fn() });
+    textarea.value = "abc";
+    pressSpace(textarea);
+    textarea.value = "abc ";
+    textarea.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...modifiers }));
+    textarea.value = left;
+    act(() => { vi.advanceTimersByTime(SPACE_HOLD_TO_TALK_MS * 2); });
+    expect(onEngage).not.toHaveBeenCalled();
+    expect(textarea.value).toBe(left);
+  });
+});

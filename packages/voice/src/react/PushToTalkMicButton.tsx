@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useId, useRef, type KeyboardEvent, type PointerEvent, type ReactElement, type RefObject } from "react";
+import { createComposerPreview } from "./composer-preview.js";
 import { useMicButtonView, type MicButtonView } from "./mic-button-view.hooks.js";
 import { pointerInput, primaryPointerHoldHandlers } from "./primary-pointer-hold.js";
 import type { HoldActions } from "./push-to-talk-session.js";
 import { usePushToTalk, type UsePushToTalkOptions } from "./use-push-to-talk.hooks.js";
-import { useSpaceHoldToTalk, type SpaceHoldBindings } from "./use-space-hold-to-talk.hooks.js";
+import { findComposerTextarea, useSpaceHoldToTalk, type SpaceHoldBindings } from "./use-space-hold-to-talk.hooks.js";
 import type { VoiceUnavailabilityOptions } from "./voice-unavailability.js";
 
 /**
@@ -136,7 +137,11 @@ export function PushToTalkMicButton({
   const buttonRef = useRef<HTMLButtonElement | null>(null);
   const noticeId = useId();
   const { available, unavailableReason, indicator, startHold, endHold, cancelHold } =
-    usePushToTalkHook({ source, onTranscript, startTimeoutMs, onHoldTiming }, { appName, describeUnavailable });
+    usePushToTalkHook({ source, onTranscript, startTimeoutMs, onHoldTiming }, {
+      appName,
+      describeUnavailable,
+      createPreview: () => createComposerPreview(() => (resolveTextarea ?? findComposerTextarea)({ anchor: buttonRef.current })),
+    });
   const view = useMicButtonViewHook({ available, indicator, unavailableReason });
   useSpaceHoldToTalkHook(
     { anchorRef: buttonRef, enabled: available === true, onEngage: startHold, onRelease: endHold, onCancel: cancelHold },

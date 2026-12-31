@@ -99,6 +99,12 @@ function readDraft({ value, selectionStart, selectionEnd, selectionDirection }: 
 }
 
 function onHoldKeyDown({ event, timer, arm }: { event: KeyboardEvent; timer: HoldTimer; arm: () => void }): void {
+  // Any other key, a modifier on its own included, means the person is editing, not holding.
+  // What those keys typed stays.
+  if (timer.phase() === "armed" && event.key !== SPACE_KEY) {
+    timer.disarm();
+    return;
+  }
   if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
   const action = resolveSpaceHoldKeyDown({
     key: event.key,
