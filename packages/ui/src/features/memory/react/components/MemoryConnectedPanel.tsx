@@ -305,8 +305,8 @@ function MemoryScanHistory({
         <span>{connectorExtractions.length}</span>
       </summary>
       <div className="jini-memory-connector-run-history" aria-label={t('Connected app memory run status')}>
-        {connectorExtractions.slice(0, 4).map((record) => (
-          <MemoryExtractionCard key={record.id} record={record} nowClock={nowClock} onOpenPreview={onOpenPreview} onDelete={onDeleteExtraction} />
+        {connectorExtractions.slice(0, 4).map((record, index) => (
+          <MemoryExtractionCard position={index + 1} key={record.id} record={record} nowClock={nowClock} onOpenPreview={onOpenPreview} onDelete={onDeleteExtraction} />
         ))}
       </div>
     </details>
