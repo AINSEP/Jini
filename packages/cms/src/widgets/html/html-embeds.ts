@@ -352,6 +352,7 @@ function substituteMediaMarker(
 }
 
 /**
+ * Set keepInner to retain authored children beside resolved media and plugins and on empty widget results.
  * Replaces every embed placeholder in `html` with `resolve(ref, occurrence)`'s return value.
  * `resolve` is synchronous and pure from this function's own perspective — the caller is expected
  * to have already batch-resolved every ref it cares about (mirroring how `render.ts`'s
@@ -390,27 +391,56 @@ function substituteMediaMarker(
  */
 export function substituteHtmlEmbeds(
   { html, resolve }: { html: string; resolve: (ref: PageHtmlEmbedRef, occurrence: EmbedOccurrence) => string | PluginExportRender | undefined },
-  _optional: Record<string, never> = {},
-
+  { keepInner = false }: { keepInner?: boolean } = {},
 ): string {
-  return substituteMarkers({ html: normalizeLegacyWidgetMarkers({ html }), resolve: (marker) => {
-    const ref = toEmbedRef({ marker });
-
-    if (ref.type === "plugin") return substitutePluginExport({ marker, resolved: resolve(ref, DEFAULT_OCCURRENCE) });
-    if (ref.type === "media") return substituteMediaMarker({ marker, ref, resolve: (mediaRef, occurrence) => {
-      const output = resolve(mediaRef, occurrence);
-      return typeof output === "string" ? output : undefined;
-    } });
-
-    const output = resolve(ref, DEFAULT_OCCURRENCE);
-    const replacement = typeof output === "string" ? output : undefined;
-    if (replacement === undefined) return undefined;
-    // A missing widget contributes nothing, including its authored wrapper/fallback content.
-    if (ref.type === "widget" && replacement === "") return "";
-    const inner = marker.inner + replacement;
-    // Final output strips marker metadata while retaining the authored wrapper.
-    // Children need their original container, even when the author gave it no attributes.
-    if (WRAPPER_PRESERVING_EMBED_TYPES.has(ref.type) || marker.inner.trim()) return withInnerContentFinal({ marker, inner });
-    return withElementKeptIfAttributed({ marker, inner: replacement });
+  return substituteMarkers({ html: normalizeLegacyWidgetMarkers({ html }), resolve: marker => {
+    try {
+      return resolveMarker(marker, resolve, keepInner);
+    } catch (error) {
+      if (!marker.inner) throw error;
+      return withInnerContentFinal({ marker, inner: marker.inner });
+    }
   } });
+}
+
+function resolveMarker(marker: EmbedMarker, resolve: Parameters<typeof substituteHtmlEmbeds>[0]["resolve"], keepInner: boolean) {
+  const ref = toEmbedRef({ marker });
+
+  if (ref.type === "plugin") {
+    const resolved = resolve(ref, DEFAULT_OCCURRENCE);
+    return substitutePluginExport({ marker, resolved }, { keepInner });
+  }
+  if (ref.type === "media") return substituteMediaMarker({ marker, ref, resolve: (mediaRef, occurrence) => {
+    const output = resolve(mediaRef, occurrence);
+    if (typeof output !== "string") return undefined;
+    return keepInner && SELF_RENDERING_MEDIA_TAGS.has(marker.tag.toLowerCase()) ? marker.inner + output : output;
+  } });
+
+  const output = resolve(ref, DEFAULT_OCCURRENCE);
+  const replacement = typeof output === "string" ? output : undefined;
+  if (replacement === undefined) return undefined;
+  // A missing widget contributes nothing, including its authored wrapper/fallback content.
+  if (ref.type === "widget") {
+    if (!replacement && !keepInner) return "";
+    return renderWidgetMarker(marker, replacement);
+  }
+  const inner = marker.inner + replacement;
+  // Final output strips marker metadata while retaining the authored wrapper.
+  // Children need their original container, even when the author gave it no attributes.
+  if (WRAPPER_PRESERVING_EMBED_TYPES.has(ref.type) || marker.inner.trim()) return withInnerContentFinal({ marker, inner });
+  return withElementKeptIfAttributed({ marker, inner: replacement });
+}
+
+function renderWidgetMarker(marker: EmbedMarker, replacement: string): string {
+  const tag = marker.tag.toLowerCase();
+  if (tag === "form" && /<form[\s>]/i.test(replacement)) return marker.inner + replacement;
+  if (/^\s*<li[\s>]/i.test(replacement)) {
+    if (tag === "li") return withInnerContentFinal({ marker, inner: marker.inner }) + replacement;
+    if (!["ul", "ol", "menu"].includes(tag) && marker.inner.trim()) {
+      return withInnerContentFinal({ marker, inner: marker.inner + "<ul>" + replacement + "</ul>" });
+    }
+  }
+  return marker.inner.trim()
+    ? withInnerContentFinal({ marker, inner: marker.inner + replacement })
+    : withElementKeptIfAttributed({ marker, inner: replacement });
 }

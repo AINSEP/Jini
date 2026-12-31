@@ -189,11 +189,11 @@ export async function resolvePluginExportEmbeds(
  */
 export function substitutePluginExport(
   { marker, resolved }: { marker: EmbedMarker; resolved: string | PluginExportRender | undefined },
-  _optional: Record<string, never> = {},
+  { keepInner = false }: { keepInner?: boolean } = {},
 ): string {
   if (!resolved || typeof resolved === 'string') return withInnerContentFinal({ marker, inner: marker.inner });
   const attrs = parseMarkerAttributes({ marker }).filter(attr => !STAMPS.has(attr.name) && attr.name !== 'data-consent-category');
   const values = [resolved.plugin, resolved.component, String(resolved.version)];
   const stamps = [...STAMPS].map((name, index) => ({ name, value: escapeHtml({ text: values[index]! }) }));
-  return withInnerContentAndAttributes({ marker, attrs: [...attrs, ...stamps], inner: resolved.html });
+  return withInnerContentAndAttributes({ marker, attrs: [...attrs, ...stamps], inner: keepInner ? marker.inner + resolved.html : resolved.html });
 }
