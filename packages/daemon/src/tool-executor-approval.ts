@@ -112,10 +112,14 @@ function confirmationRecord(store: CreateToolExecutorOptions['confirmations'], r
       saved = false;
       if (store && store.take({ executionId }) !== true) controller.abort();
     },
-    discard() {
-      if (!saved) return;
+    discard(cause: unknown) {
+      if (!saved) return cause;
       try { store?.take({ executionId }); }
-      catch { /* Startup recovery closes the remaining wait. */ }
+      catch (cleanupError) {
+        /* Startup recovery closes the remaining wait. */
+        return new AggregateError([cause, cleanupError], 'Confirmation and record cleanup both failed.', { cause });
+      }
+      return cause;
     },
   };
 }
@@ -197,9 +201,9 @@ export function createExecutionConfirmGate({ confirmations, approvalStateChange,
       appendEvent(executionId, 'confirmed');
       return undefined;
     } catch (cause) {
-      record.discard();
+      const failure = record.discard(cause);
       // Same reasoning as the authorization gate: terminal, recorded, and generic.
-      return operationalFailure({ executionId, error: 'confirmation failed', cause });
+      return operationalFailure({ executionId, error: 'confirmation failed', cause: failure });
     } finally {
       clearTimeout(timer);
       signal.removeEventListener('abort', abandon);
