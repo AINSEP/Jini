@@ -16,6 +16,15 @@ function needsConfirmation({ descriptor, requireConfirmation }: {
   return descriptor.requiresConfirmation === true || requireConfirmation === true;
 }
 
+/** A confirmation only a delegate can answer is not asked without one: the wait would never end.
+ * An unattended run keeps the flag, so it is refused before anything happens, as with a delegate. */
+function askableDescriptor({ descriptor, canAsk, run }: { descriptor: AdmittedCall['descriptor']; canAsk: boolean; run: AdmittedCall['run'] }): AdmittedCall['descriptor'] {
+  if (canAsk || !descriptor.confirmationNeedsDelegate || run.unattended) return descriptor;
+  const askable = { ...descriptor };
+  delete askable.requiresConfirmation;
+  return askable;
+}
+
 function approvalCopyOption({ assistantApproval }: { assistantApproval?: unknown }) {
   const copy = readAssistantApprovalCopy({ value: assistantApproval });
   return copy ? { assistantApproval: copy } : {};
@@ -275,7 +284,7 @@ function useRegisteredSchema(commandInvocation: CommandInvocation | undefined, t
   return commandInvocation?.handles(toolId) ? true : requested;
 }
 
-export function createExecutionExecute({ commandInvocation, registry, openAudit, terminal, appendEvent, activeControllers, watchTransportAbort, authorize, authorizationFailure, admitAuthorized, confirmGate, runHandler, failureResult }: { commandInvocation: CommandInvocation | undefined; registry: ToolRegistry; openAudit: ReturnType<typeof createExecutionOpenAudit>; terminal: ReturnType<typeof createExecutionTerminal>; appendEvent: ReturnType<typeof createExecutionAppendEvent>; activeControllers: Map<string, AbortController>; watchTransportAbort: ReturnType<typeof createExecutionWatchTransportAbort>; authorize: ReturnType<typeof createExecutionAuthorize>; authorizationFailure: ReturnType<typeof createExecutionAuthorizationFailure>; admitAuthorized: ReturnType<typeof createExecutionAdmitAuthorized>; confirmGate: ReturnType<typeof createExecutionConfirmGate>; runHandler: ReturnType<typeof createExecutionRunHandler>; failureResult: ReturnType<typeof createExecutionFailureResult> }): ExecutorExecute {
+export function createExecutionExecute({ commandInvocation, registry, openAudit, terminal, appendEvent, activeControllers, watchTransportAbort, authorize, authorizationFailure, admitAuthorized, confirmGate, runHandler, failureResult, canAsk }: { canAsk: boolean; commandInvocation: CommandInvocation | undefined; registry: ToolRegistry; openAudit: ReturnType<typeof createExecutionOpenAudit>; terminal: ReturnType<typeof createExecutionTerminal>; appendEvent: ReturnType<typeof createExecutionAppendEvent>; activeControllers: Map<string, AbortController>; watchTransportAbort: ReturnType<typeof createExecutionWatchTransportAbort>; authorize: ReturnType<typeof createExecutionAuthorize>; authorizationFailure: ReturnType<typeof createExecutionAuthorizationFailure>; admitAuthorized: ReturnType<typeof createExecutionAdmitAuthorized>; confirmGate: ReturnType<typeof createExecutionConfirmGate>; runHandler: ReturnType<typeof createExecutionRunHandler>; failureResult: ReturnType<typeof createExecutionFailureResult> }): ExecutorExecute {
   async function execute(invocation: Parameters<ToolExecutor['execute']>[0], { signal, emitSurface, invocationRegistry = registry, requireConfirmation, validateCommandInput: requestedValidation, commandContract, nestedReadScope }: NonNullable<Parameters<ExecutorExecute>[1]> = {}
   ): Promise<ToolExecutionResult> {
     const { principal, run, toolId, input, operationId, commandScope } = invocation;
@@ -354,7 +363,7 @@ export function createExecutionExecute({ commandInvocation, registry, openAudit,
       cleanupCancellation();
       return prepared.failure;
     }
-    const call: AdmittedCall = { ...approval, executionId, controller, principal, run, toolId, input: prepared.input, descriptor: admitted.descriptor, handler: admitted.handler,
+    const call: AdmittedCall = { ...approval, executionId, controller, principal, run, toolId, input: prepared.input, descriptor: askableDescriptor({ descriptor: admitted.descriptor, canAsk, run }), handler: admitted.handler,
         summarizeApproval: admitted.summarizeApproval, describeApproval: admitted.describeApproval, quote: admitted.quote, normalizationNotes: admitted.normalizationNotes, invocationRegistry, operationId, nestedReadScope };
     return dispatchAdmitted({
       call, commandInvocation, commandScope, confirmGate, appendEvent, cleanupCancellation, failureResult, runHandler,

@@ -35,7 +35,7 @@ test("failed row deletion leaves a journal that unlink drains without removing o
   await assert.rejects(runBlobGcDeletePass(f), /delete offline/);
   assert.equal((await f.deps.journalRepo.list({ workspaceId: "ws-1" })).length, 1);
   assert.deepEqual(await runBlobGcUnlinkPass({ deps: f.deps, input: { workspaceId: "ws-1" } }),
-    { unlinked: [], skipped: ["abcd"] });
+    { unlinked: [], skipped: ["abcd"], failed: [] });
   assert.equal(await f.deps.blobStore.exists({ storageKey: f.storageKey }), true);
   assert.deepEqual(await f.deps.blobRepo.findByHash(f.input), f.row);
   assert.deepEqual(await f.deps.journalRepo.list({ workspaceId: "ws-1" }), []);
@@ -43,7 +43,7 @@ test("failed row deletion leaves a journal that unlink drains without removing o
   assert.deepEqual(await runBlobGcDeletePass(f), { deleted: true, reason: "deleted" });
   assert.equal(await f.deps.blobRepo.findByHash(f.input), null);
   assert.deepEqual(await runBlobGcUnlinkPass({ deps: f.deps, input: { workspaceId: "ws-1" } }),
-    { unlinked: ["abcd"], skipped: [] });
+    { unlinked: ["abcd"], skipped: [], failed: [] });
   assert.equal(await f.deps.blobStore.exists({ storageKey: f.storageKey }), false);
 });
 
@@ -52,7 +52,8 @@ test("failed unlink preserves the pending journal for replay", async () => {
   await runBlobGcDeletePass(f);
   const remove = f.deps.blobStore.remove.bind(f.deps.blobStore);
   f.deps.blobStore.remove = async () => { throw new Error("unlink offline"); };
-  await assert.rejects(runBlobGcUnlinkPass({ deps: f.deps, input: { workspaceId: "ws-1" } }), /unlink offline/);
+  assert.deepEqual((await runBlobGcUnlinkPass({ deps: f.deps, input: { workspaceId: "ws-1" } })).failed,
+    [{ sha256: "abcd", storageKey: f.storageKey, error: "unlink offline" }]);
   assert.equal((await f.deps.journalRepo.list({ workspaceId: "ws-1" })).length, 1);
   assert.equal(await f.deps.blobStore.exists({ storageKey: f.storageKey }), true);
   f.deps.blobStore.remove = remove;
@@ -66,11 +67,12 @@ test("interruption after bytes are removed can replay the still-pending journal 
   await runBlobGcDeletePass(f);
   const remove = f.deps.journalRepo.remove.bind(f.deps.journalRepo);
   f.deps.journalRepo.remove = async () => { throw new Error("journal drain offline"); };
-  await assert.rejects(runBlobGcUnlinkPass({ deps: f.deps, input: { workspaceId: "ws-1" } }), /journal drain offline/);
+  assert.deepEqual((await runBlobGcUnlinkPass({ deps: f.deps, input: { workspaceId: "ws-1" } })).failed,
+    [{ sha256: "abcd", storageKey: f.storageKey, error: "journal drain offline" }]);
   assert.equal(await f.deps.blobStore.exists({ storageKey: f.storageKey }), false);
   assert.equal((await f.deps.journalRepo.list({ workspaceId: "ws-1" })).length, 1);
   f.deps.journalRepo.remove = remove;
   assert.deepEqual(await runBlobGcUnlinkPass({ deps: f.deps, input: { workspaceId: "ws-1" } }),
-    { unlinked: ["abcd"], skipped: [] });
+    { unlinked: ["abcd"], skipped: [], failed: [] });
   assert.deepEqual(await f.deps.journalRepo.list({ workspaceId: "ws-1" }), []);
 });

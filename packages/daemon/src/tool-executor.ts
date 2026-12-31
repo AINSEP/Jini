@@ -104,7 +104,8 @@ export function createToolExecutor(requiredArgs: Pick<CreateToolExecutorOptions,
   const runHandler = createExecutionRunHandler({ wantsGuidance, prepareGuidanceSafely, terminal, approvalRefusal, approvalStateChange, appendEvent, nestedInvoker, settleOutput, failureResult });
   // Legacy handlers retain their established execution path when the host has no journal.
   const commandInvocation = options.commandLifecycle && createCommandInvocation(options.commandLifecycle);
-  const execute = createExecutionExecute({ commandInvocation, registry, openAudit, terminal, appendEvent, activeControllers, watchTransportAbort, authorize, authorizationFailure, admitAuthorized, confirmGate, runHandler, failureResult });
+  const execute = createExecutionExecute({ commandInvocation, registry, openAudit, terminal, appendEvent, activeControllers, watchTransportAbort, authorize, authorizationFailure, admitAuthorized, confirmGate, runHandler, failureResult,
+    canAsk: delegate.onConfirm !== undefined });
   const getAuditRecord: ToolExecutor['getAuditRecord'] = ({ executionId }) => audits.get(executionId) ?? null;
   return { execute, resumeConfirmation, cancel, getAuditRecord };
 }

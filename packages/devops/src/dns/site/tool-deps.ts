@@ -1,5 +1,7 @@
 import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
-import type { AuthoritativeDnsPort, DnsProviderContext, DnsProviderRegistry } from "../index.js";
+import type { ToolHandler } from "@jini-ai/core";
+import type { HumanConfirmToolSteps } from "@jini-ai/core/contracts/site/human-confirm";
+import type { AuthoritativeDnsPort, DnsProviderContext, DnsProviderRegistry, DnsRegistrarConnection } from "../index.js";
 import type { DomainBindingStore } from "./binding.repo.js";
 import type { MailRequirementsPort } from "./mail-requirements.js";
 import type { SenderDomainVerificationPort } from "@jini-ai/core/contracts/mail";
@@ -18,5 +20,9 @@ export interface DnsChangeToolDeps {
   /** The mail provider's own sender-domain verdict, for `mail_dns_status`. Absent: reported as `null`. */
   senderDomainVerification?: SenderDomainVerificationPort;
   now: () => number;
+  /** The saved registrar connection for a domain. Absent or `null`: `dns_replace_nameservers` returns manual steps. */
+  registrarFor?: (required: { domain: string }) => Promise<DnsRegistrarConnection | null>;
+  /** The host's approval card. Without it `dns_replace_nameservers` refuses rather than write unasked. */
+  approvalToolHandler?: <Prepared>(steps: HumanConfirmToolSteps<Prepared>, optional: { flag: string }) => ToolHandler;
 }
 

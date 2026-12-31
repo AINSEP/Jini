@@ -468,7 +468,8 @@
     "vitest": "^3.2.6",
     "@jini-ai/platform": "workspace:*",
     "@jini-ai/db": "workspace:*",
-    "@jini-ai/ui-kit": "workspace:^"
+    "@jini-ai/ui-kit": "workspace:^",
+    "@jini-ai/daemon": "workspace:^"
   },
   "peerDependenciesMeta": {
     "@jini-ai/ui-kit": {

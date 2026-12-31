@@ -88,6 +88,10 @@ export interface ToolDescriptor {
   readonly outputSchema?: unknown;
   /** When true, `ToolExecutor` asks the transport's `ExecutionDelegate.onConfirm` before running, in addition to authorization. */
   readonly requiresConfirmation?: boolean;
+  /** With {@link requiresConfirmation}: only an executor that has an `ExecutionDelegate` asks. One
+   * without would wait with nobody able to answer, so it runs the call and the host's approval policy
+   * is the card; `applyApprovalPolicy` takes the question over for a class the host asks for. */
+  readonly confirmationNeedsDelegate?: true;
   /** Milliseconds before `ToolExecutor` aborts an in-flight call and reports `'timed-out'`. Omit for no timeout. */
   readonly timeoutMs?: number;
   /** Byte/character ceiling `ToolExecutor` truncates string output to. Omit for no truncation. */

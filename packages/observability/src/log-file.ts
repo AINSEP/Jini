@@ -37,11 +37,17 @@ export interface LogFileOptions {
 /** Host values kept beside a record, for example an incident's own identifiers. */
 export type LogFields = Readonly<Record<string, unknown>>;
 
+/** A record's own keys. Host `extra` fields of these names are left out, never written over them. */
+const BUILT_IN_KEYS: ReadonlySet<string> = new Set([
+  "seq", "at", "level", "source", "message", "event", "errorCode", "errorId", "runId", "traceId", "spanId",
+  "release", "environment", "ingressId", "fields",
+]);
+
 export interface LogFileSink {
   /** Redacts the entry before writing. Returns false when the record is dropped. One too big for a file
    * is written cut short, and says so; it is dropped only when not even that fits.
    * `fields` are the host's own values, stored redacted under the record's `fields` key. */
-  write(required: { entry: LogEntry; fields?: LogFields }): boolean;
+  write(required: { entry: LogEntry; fields?: LogFields; extra?: LogFields }): boolean;
   /** A filesystem failure disables this instance. The caller can continue using the ring. */
   isHealthy(): boolean;
   /** How many records were cut to fit. */
@@ -141,9 +147,13 @@ function createLogFileCapture(
     return true;
   }
 
-  const writeEntry = (record: LogEntry & { readonly fields?: unknown }) => writeFitted(fitLogEntry(record, maxBytes));
+  const writeEntry = (record: LogEntry & { readonly fields?: unknown }, extraKeys: readonly string[] = []) =>
+    writeFitted(fitLogEntry(record, maxBytes, { extraKeys }));
   const sink: LogFileSink = {
-    write: ({ entry, fields }) => writeEntry(redactedEntry(entry, fields, mask)),
+    write: ({ entry, fields, extra }) => {
+      const top = redactedExtra(extra);
+      return writeEntry({ ...top, ...redactedEntry(entry, fields, mask) }, Object.keys(top));
+    },
     isHealthy: () => healthy,
     cutCount: () => cuts,
   };
@@ -182,6 +192,18 @@ function redactedFields(fields: LogFields | undefined): object {
 
 function redactedEntry(entry: LogEntry, fields: LogFields | undefined, mask: (text: string) => string): LogEntry & { readonly fields?: unknown } {
   return { ...redactedRecord(entry, mask), ...redactedFields(fields) };
+}
+
+/** Host fields for the record's top level, masked like `fields`. */
+function redactedExtra(extra: LogFields | undefined): LogFields {
+  if (extra === undefined) return {};
+  const own = Object.fromEntries(Object.entries(extra).filter(([key]) => !BUILT_IN_KEYS.has(key)));
+  return redactValue({ value: own }) as LogFields;
+}
+
+/** The host's top-level fields of a record read back from a log file. */
+export function hostLogFields({ record }: { record: object }, _optional: Record<string, never> = {}): LogFields {
+  return Object.fromEntries(Object.entries(record).filter(([key]) => !BUILT_IN_KEYS.has(key)));
 }
 
 export interface TextLogSink {
@@ -223,9 +245,12 @@ export class IncidentWriteError extends Error {
 /** Structured correlation fields supplied by the host that issued the incident. */
 export type IncidentLogMetadata = ServerLogMetadata & Partial<IngressReceipt>;
 
-function encodeIncidentEntry(entry: LogEntry, metadata?: IncidentLogMetadata, fields?: LogFields): EncodedLogEntry {
+function encodeIncidentEntry(
+  entry: LogEntry, metadata?: IncidentLogMetadata, fields?: LogFields, extra?: LogFields,
+): EncodedLogEntry {
   const { ingressId } = metadata ?? {};
   const record = {
+    ...redactedExtra(extra),
     ...redactedRecord(entry),
     ...redactedFields(fields),
     ingressId: ingressId === undefined ? undefined : redactLogText(ingressId),
@@ -237,7 +262,7 @@ function encodeIncidentEntry(entry: LogEntry, metadata?: IncidentLogMetadata, fi
 
 export interface DurableIncidentFileSink {
   /** Resolves only after the record has been flushed. Rejects with IncidentWriteError on failure. */
-  write(input: { entry: LogEntry; metadata?: IncidentLogMetadata; fields?: LogFields }): Promise<void>;
+  write(input: { entry: LogEntry; metadata?: IncidentLogMetadata; fields?: LogFields; extra?: LogFields }): Promise<void>;
 }
 
 async function syncIncidentDirectories(directory: string, firstCreated: string | undefined): Promise<void> {
@@ -287,8 +312,8 @@ export function createDurableIncidentFileSink(
   }
 
   return {
-    async write({ entry, metadata, fields }) {
-      const encoded = encodeIncidentEntry(entry, metadata, fields);
+    async write({ entry, metadata, fields, extra }) {
+      const encoded = encodeIncidentEntry(entry, metadata, fields, extra);
       const result = queue.then(() => persist(encoded));
       // The caller receives the rejection, while subsequent queued writes still settle.
       queue = result.catch(() => {});
@@ -421,7 +446,7 @@ export function readLogFileIncidents(
   return { incidents, skipped };
 }
 
-export interface ConsoleLogFileOptions extends Pick<InstallConsoleTeeOptional, "target" | "source" | "correlate"> {
+export interface ConsoleLogFileOptions extends Pick<InstallConsoleTeeOptional, "target" | "source" | "correlate" | "formatLine"> {
   readonly buffer?: LogBufferOptions;
   readonly file?: LogFileOptions;
 }
@@ -429,7 +454,7 @@ export interface ConsoleLogFileOptions extends Pick<InstallConsoleTeeOptional, "
 /** Installs one tee on the target console and sends each redacted record to both destinations. */
 export function installConsoleLogFile(
   required: { filePath: string },
-  { target, source = "server", correlate, buffer, file }: ConsoleLogFileOptions = {},
+  { target, source = "server", correlate, formatLine, buffer, file }: ConsoleLogFileOptions = {},
 ): { buffer: LogBuffer; file: LogFileSink; uninstall: () => void } {
   const memory = createLogBufferCapture(buffer);
   const disk = createLogFileCapture(required, file);
@@ -443,6 +468,7 @@ export function installConsoleLogFile(
   }, {
     ...(target === undefined ? {} : { target }),
     ...(correlate === undefined ? {} : { correlate }),
+    ...(formatLine === undefined ? {} : { formatLine }),
     source: mask({ text: source }),
     redact: ({ text }) => mask({ text }),
   });

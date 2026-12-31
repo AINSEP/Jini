@@ -34,10 +34,10 @@ export async function deleteDraft(request, input) {
   return { deleted: true, draftId: input.draftId };
 }
 
-export async function attachFile(request, input, { files, signal }) {
+export async function attachFile(request, input, { files, signal, limits }) {
   const { raw, threadId } = await readVersion(request, input, 'raw');
   if (typeof raw !== 'string' || !raw) throw new MailError('The mailbox did not return the draft contents.');
-  const file = await loadFile(files, input, signal);
+  const file = await loadFile(files, input, signal, limits.maxAttachmentBytes);
   const draft = await request({ path: draftPath(input.draftId), method: 'PUT',
     body: { message: { raw: addAttachment(raw, file), ...(threadId ? { threadId } : {}) } } });
   const messageId = draft.message?.id;

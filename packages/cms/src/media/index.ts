@@ -81,6 +81,7 @@ export {
   runBlobGcUnlinkPass,
   runBlobGcCycle,
   runMonthlyOrphanSweepStub,
+  type BlobUnlinkFailure,
 } from "./blob-gc.js";
 
 export { InMemoryBlobStore } from "./blob-store.memory.js";

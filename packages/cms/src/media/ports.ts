@@ -25,6 +25,7 @@
  *
  * Interfaces only — no feature logic.
  */
+import type { ListPage } from "@jini-ai/core/list-page";
 import type { UUID } from "@jini-ai/core/primitives";
 import type { AssetBlobRecord, AssetRenditionRecord, BlobGcJournalEntry, MediaRecord } from "./types.js";
 import type { TransformDefinitionRecord } from "./transform-types.js";
@@ -35,6 +36,11 @@ export interface MediaRepoPort {
    *  rationale. Mirrors `AssetBlobRepoPort.findByHash`'s shape: one indexed field, one row or `null`. */
   findBySlug(required: { workspaceId: UUID; slug: string }): Promise<MediaRecord | null>;
   list(required: { workspaceId: UUID }): Promise<MediaRecord[]>;
+  /** Every row, active or trashed, whose source bytes are `sha256`. Optional: without it the blob GC
+   *  reads {@link listPage} when present, otherwise {@link list}. */
+  listBySha256?(required: { workspaceId: UUID; sha256: string }): Promise<MediaRecord[]>;
+  /** One page of the workspace's rows, for a store that caps {@link list}. */
+  listPage?(required: { workspaceId: UUID }, optional?: { cursor?: string | null }): Promise<ListPage<MediaRecord>>;
   /** Folder-enabled hosts must reject unavailable or cross-scope folder IDs atomically with save. */
   save(record: MediaRecord): Promise<void>;
   /** Hard delete — called by `purgeMedia` after the trash guard passes, and by

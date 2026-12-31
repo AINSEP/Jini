@@ -1,7 +1,6 @@
 import { bestEffort } from "@jini-ai/core/errors/idioms";
 import { createConsoleLogger } from "@jini-ai/core/primitives";
-import { redactSecrets as redactExactSecrets } from "@jini-ai/core";
-import { buildInitializeParams, drainToolsList, type JsonRpcResponse, McpProtocolError, parseCallToolResult } from "./mcp-protocol.js";
+import { buildInitializeParams, drainToolsList, type JsonRpcResponse, McpProtocolError, parseCallToolResult, remoteError } from "./mcp-protocol.js";
 import type { FederationMessages } from "./messages.js";
 import type { McpClientInfo, McpSessionPort, McpStdioChannel, McpToolCallOptions, McpToolCallRequiredArgs, RemoteToolDescriptor, RemoteToolResult } from "./ports.js";
 import { scrubFederatedResponseValue } from "./result-secrets.js";
@@ -181,9 +180,7 @@ class McpStdioSession implements McpSessionPort {
     if (!entry) return;
 
     if (message.error) {
-      entry.reject(new McpProtocolError({ message: redactExactSecrets({
-        input: `mcp-federation: remote returned JSON-RPC error ${message.error.code ?? "?"}: ${message.error.message ?? "(no message)"}`,
-      }, { exactSecrets: this.secretValues, policy: "exact-only" }) }));
+      entry.reject(remoteError({ error: message.error, secrets: this.secretValues }));
       return;
     }
     entry.resolve(message.result);
