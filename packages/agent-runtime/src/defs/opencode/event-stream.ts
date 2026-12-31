@@ -180,6 +180,8 @@ function providerReason(obj: JsonObject): string {
 function handleOpenCodeRetry(obj: JsonObject, onEvent: StreamEventHandler, { opencode }: ParserState): boolean {
   const attempt = obj.attempt;
   // The upstream error can contain provider details. Retry is progress, so retain only the attempt count.
+  // Retries now also show the latest redacted, length-limited reason so the reader can
+  // tell why progress paused even when the next attempt omits the explanation.
   const progress = typeof attempt === 'number' && Number.isSafeInteger(attempt) && attempt > 0
     ? `Attempt ${attempt}`
     : undefined;

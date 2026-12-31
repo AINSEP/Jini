@@ -37,7 +37,9 @@ export function isScheduledAt({ record, nowIso }: { record: SchedulableRecord; n
 
 /** The date a post's date line shows (owner policy): its go-live time when it has one —
  *  so a scheduled post's Preview shows the day it will go live, and the same post shows that date once
- *  live — else `updatedAt`, since `PostRecord` has no separate published-at column. @complexity O(1). */
+ *  live — else `updatedAt`, since `PostRecord` has no separate published-at column. @complexity O(1).
+ *  That rule now applies when the optional editorial date is absent. When present, it takes
+ *  precedence so editing an archived post preserves its original date and position. */
 export function postDisplayDateIso(record: { readonly publishedAt?: string | null; readonly publishAt?: string | null; readonly updatedAt: string }): string {
   return record.publishedAt ?? record.publishAt ?? record.updatedAt;
 }
