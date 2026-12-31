@@ -72,6 +72,11 @@ function importLine(specifier: string, file: string | undefined, name: string | 
   return `import ${typeOnly ? 'type ' : ''}{ ${name} } from '${specifier}';`;
 }
 
+// Keep previously indexed factories searchable when a new factory becomes the example import.
+const additionalIdentifiers = new Map([
+  ['@jini-ai/integrations/credentialed-http/tools', ['createCredentialSaveHandlers', 'createSavedTokenTools']],
+]);
+
 function capabilityEntry(entry: PublicEntry, context: GenerationContext): Omit<Capability, 'guardPhrases'> {
   const rows = context.rows.get(entry.specifier) ?? [];
   const reviewed = rows.find(row => row.guardKeywords.length);
@@ -92,7 +97,7 @@ function capabilityEntry(entry: PublicEntry, context: GenerationContext): Omit<C
     // Some JSON targets are written by the build, so their import line must not depend on the file existing.
     importLine: importLine(entry.specifier, entry.sourceFile ?? entry.target, name, names.find(item => item.name === name)?.typeOnly ?? false),
     guardKeywords: reviewed?.guardKeywords ?? [],
-    guardIdentifiers: name && /^(?:create|use|build|start|register|mount|open|make)[A-Z][a-z]+[A-Z]/.test(name) ? [name] : [],
+    guardIdentifiers: additionalIdentifiers.get(entry.specifier) ?? (name && /^(?:create|use|build|start|register|mount|open|make)[A-Z][a-z]+[A-Z]/.test(name) ? [name] : []),
   };
 }
 
