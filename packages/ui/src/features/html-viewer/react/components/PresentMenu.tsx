@@ -1,3 +1,4 @@
+import { useMenuKeyboard } from '../../../../browser/index.js';
 import { useT } from '../../../i18n/index.js';
 import { usePresentMenu } from './PresentMenu.hooks.js';
 
@@ -15,10 +16,13 @@ export interface PresentMenuProps {
 export function PresentMenu({ disabled, onPresentInline, onPresentFullscreen, onPresentInNewTab, useTHook = useT, usePresentMenuHook = usePresentMenu }: PresentMenuProps) {
   const t = useTHook();
   const { open, setOpen, wrapRef, select } = usePresentMenuHook({});
+  const keys = useMenuKeyboard({ open, onOpen: () => setOpen(true), onClose: () => setOpen(false) });
 
   return (
     <div className="jini-present-menu" ref={wrapRef}>
       <button
+        ref={keys.triggerRef}
+        onKeyDown={keys.onTriggerKeyDown}
         type="button"
         className="jini-present-trigger"
         aria-haspopup="menu"
@@ -29,14 +33,14 @@ export function PresentMenu({ disabled, onPresentInline, onPresentFullscreen, on
         {t('Present')}
       </button>
       {open ? (
-        <div className="jini-present-menu-popover" role="menu">
-          <button type="button" role="menuitem" onClick={() => select(onPresentInline)}>
+        <div className="jini-present-menu-popover" role="menu" ref={keys.menuRef} onKeyDown={keys.onMenuKeyDown}>
+          <button type="button" role="menuitem" tabIndex={-1} onClick={() => select(onPresentInline)}>
             {t('In this tab')}
           </button>
-          <button type="button" role="menuitem" onClick={() => select(onPresentFullscreen)}>
+          <button type="button" role="menuitem" tabIndex={-1} onClick={() => select(onPresentFullscreen)}>
             {t('Fullscreen')}
           </button>
-          <button type="button" role="menuitem" onClick={() => select(onPresentInNewTab)}>
+          <button type="button" role="menuitem" tabIndex={-1} onClick={() => select(onPresentInNewTab)}>
             {t('New tab')}
           </button>
         </div>

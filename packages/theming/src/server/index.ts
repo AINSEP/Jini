@@ -112,12 +112,12 @@ function readAccent(accent: unknown): ReturnType<typeof parseAccent> {
   return parseAccent(accent) ?? refuse('Accent colour must be a hex colour such as #c6de4a.', 'accent-invalid');
 }
 
-function nextThemeId(stored: Stored, context: StoreContext, makeId: () => string): string {
+async function nextThemeId(stored: Stored, context: StoreContext, makeId: () => string): Promise<string> {
   const value = makeId().replace(/[^a-z0-9]/gi, '').slice(0, 8).toLowerCase();
   const stem = 'custom-' + (value || randomUUID().slice(0, 8));
   let suffix = 2;
   let id = stem;
-  while (themeExists(id, stored.imported, context)) id = stem + '-' + suffix++;
+  while (themeExists(id, stored.imported, context) || await context.store.hasThemeFiles?.(id)) id = stem + '-' + suffix++;
   return id;
 }
 
@@ -152,10 +152,10 @@ function pastedRecord(input: Input, stored: Stored, id: string, context: StoreCo
   if (!checked.ok) return refuse(checked.error, 'css-invalid');
   const name = typeof input.name === 'string' ? input.name.trim().slice(0, 60) : '';
   // Pasted CSS is a layer on the active built-in. A whole package uses the host default.
-  return { id, base: activeCustom(stored)?.base ?? stored.theme, name: name || 'Imported theme', css };
+  return { id, layer: true, base: activeCustom(stored)?.base ?? stored.theme, name: name || 'Imported theme', css };
 }
 
-async function persistPackageFiles(store: AppearanceStore, theme: ImportedTheme, { fonts, images, backdrop }: CheckedPackage): Promise<void> {
+async function persistPackageFiles(store: Pick<AppearanceStore, 'write'>, theme: ImportedTheme, { fonts, images, backdrop }: CheckedPackage): Promise<void> {
   for (const [index, font] of fonts.entries()) await store.write(fontKey(theme.id, `fonts/${index}.woff2`), font.data);
   if (!backdrop || !theme.backdrop) return;
   for (const scheme of ['light', 'dark'] as const) {
@@ -328,7 +328,7 @@ function importAction(context: StoreContext, input: Input, makeId: () => string)
   return async (stored): Promise<void | Rollback> => {
     const { maxImportedThemes: limit = maxImportedThemes } = context.options;
     if (stored.imported.length >= limit) return refuse('Remove an imported theme before adding another.', 'theme-limit');
-    const id = nextThemeId(stored, context, makeId);
+    const id = await nextThemeId(stored, context, makeId);
     if (input.package === undefined) {
       const pasted = pastedRecord(input, stored, id, context);
       checkThemeName(stored, pasted.name, context);
@@ -337,6 +337,11 @@ function importAction(context: StoreContext, input: Input, makeId: () => string)
     const checked = uploadedPackage(input.package, context.options);
     checkThemeName(stored, checked.name, context);
     const theme = packageRecord(id, context.defaults.theme, checked);
+    if (context.store.publishTheme && themeFileKeys(theme).length) {
+      const rollback = await context.store.publishTheme(id, stage => persistPackageFiles(stage, theme, checked));
+      registerTheme(stored, theme);
+      return rollback;
+    }
     const rollback = discardCandidateFiles(context.store, theme);
     try {
       await persistPackageFiles(context.store, theme, checked);

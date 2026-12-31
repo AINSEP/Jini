@@ -429,3 +429,12 @@ it("distinguishes media actions and previews for the same title", () => {
     expect(screen.getByRole("button", { name: `View "${name}" larger` })).toBeVisible();
   }
 });
+it("uses host media header text while keeping the translated defaults", () => {
+  const { view } = setup();
+  const page = render(view({ tabId: "all" }));
+  expect(screen.getByText("Content")).toBeVisible();
+  expect(screen.getByText("Upload and manage image and video assets used across the site.")).toBeVisible();
+  page.rerender(view({ tabId: "all", contentLabel: "Library", description: "Manage project files." }));
+  expect(screen.getByText("Library")).toBeVisible();
+  expect(screen.getByText("Manage project files.")).toBeVisible();
+});

@@ -50,7 +50,9 @@ describe("field settings dialog", () => {
     render(<FieldAttributesDialog field={field} fieldIndex={0} onSave={onSave} onCancel={vi.fn()} t={t} />, { wrapper: FormsCatalogScope });
     const values = screen.getAllByLabelText("Value");
     fireEvent.change(values[0]!, { target: { value: "Work email" } });
-    fireEvent.click(screen.getAllByRole("button", { name: "Remove" })[1]!);
+    const remove = screen.getByRole("button", { name: "Remove data-section" });
+    expect(remove.textContent).toBe("Remove");
+    fireEvent.click(remove);
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(onSave).toHaveBeenCalledTimes(1);
     expect(onSave.mock.calls[0]![0].attributes).toEqual({ "aria-label": "Work email" });
@@ -79,4 +81,14 @@ describe("field settings dialog", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(onSave.mock.calls[0]![0].accept).toEqual(["video/*"]);
   });
+});
+
+it("names each removal action with its field or attribute", () => {
+  const field: AdminFormField = { id: "email", label: "Email", type: "email", required: false, attributes: { "aria-label": "Old", "data-section": "contact" } };
+  render(<Host initial={[field, { ...field, id: "phone", label: "Phone" }]} onChange={vi.fn()} />, { wrapper: FormsCatalogScope });
+  expect.soft(screen.queryByRole("button", { name: "Remove Email" })).not.toBeNull();
+  expect.soft(screen.queryByRole("button", { name: "Remove Phone" })).not.toBeNull();
+  render(<FieldAttributesDialog field={field} fieldIndex={0} onSave={vi.fn()} onCancel={vi.fn()} t={t} />, { wrapper: FormsCatalogScope });
+  expect.soft(screen.queryByRole("button", { name: "Remove aria-label" })).not.toBeNull();
+  expect.soft(screen.queryByRole("button", { name: "Remove data-section" })).not.toBeNull();
 });

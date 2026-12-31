@@ -399,3 +399,22 @@ it('renders a custom trigger and item while preserving menu behavior and labels'
   expect(onClick).toHaveBeenCalledOnce();
   expect(screen.queryByRole('menu')).toBeNull();
 });
+
+it('opens from the arrows, skips disabled actions, chooses toggles and returns focus', async () => {
+  const user = userEvent.setup();
+  const choose = vi.fn();
+  render(<HeaderActionsMenu groups={[[action(), action({ id: 'busy', disabled: true }),
+    action({ id: 'toggle', active: true, label: 'Toggle', onClick: choose })]]} label="Options" />);
+  const trigger = screen.getByRole('button', { name: 'Options' });
+  trigger.focus();
+  await user.keyboard('{ArrowUp}');
+  expect(screen.getByRole('menuitemcheckbox')).toHaveFocus();
+  await user.keyboard('{ArrowDown}');
+  expect(screen.getAllByRole('menuitem')[0]).toHaveFocus();
+  await user.keyboard('{End}{Enter}');
+  expect(choose).toHaveBeenCalledOnce();
+  expect(trigger).toHaveFocus();
+  await user.keyboard('{ArrowDown}{Escape}');
+  expect(screen.queryByRole('menu')).toBeNull();
+  expect(trigger).toHaveFocus();
+});

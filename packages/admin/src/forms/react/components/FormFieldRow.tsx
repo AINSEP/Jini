@@ -133,13 +133,14 @@ function FieldSettingsCell({ row: { base, displayName, ref, onAttributes }, t }:
 }
 
 /** Remove, refused once the field is saved. */
-function FieldRemoveCell({ row: { base, isExisting, onRemove }, t }: Cell) {
+function FieldRemoveCell({ row: { base, displayName, isExisting, onRemove }, t }: Cell) {
   return (
       <td className="jini-form-field-remove-cell">
         <button
           type="button"
           disabled={isExisting}
           title={isExisting ? t("Existing fields cannot be removed once created") : undefined}
+          aria-label={`${t("Remove")} ${displayName}`}
           onClick={onRemove}
           {...agentHandle({ handle: `${base}-remove` }, {
             role: "button",

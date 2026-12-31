@@ -14,6 +14,7 @@ import {
   type ReactNode,
 } from 'react';
 
+import { useMenuKeyboard } from '../../browser/useMenuKeyboard.js';
 import { Icon, type IconName } from './Icon.js';
 
 export interface HeaderMenuAction {
@@ -37,6 +38,8 @@ export interface HeaderActionsMenuProps {
     type: 'button';
     className: string;
     onClick: () => void;
+    ref: React.RefObject<HTMLButtonElement | null>;
+    onKeyDown: React.KeyboardEventHandler<HTMLButtonElement>;
     'aria-haspopup': 'menu';
     'aria-expanded': boolean;
     'aria-label': string;
@@ -181,12 +184,15 @@ export function HeaderActionsMenu({
   useHeaderActionsMenu: useHeaderActionsMenuHook = useHeaderActionsMenu,
 }: HeaderActionsMenuProps) {
   const { open, toggle, close, containerRef, visibleGroups } = useHeaderActionsMenuHook(groups);
+  const { menuRef, triggerRef, onTriggerKeyDown, onMenuKeyDown } = useMenuKeyboard({ open, onOpen: toggle, onClose: close });
 
   if (visibleGroups.length === 0) return null;
 
   const triggerProps = {
     type: 'button',
     className: 'jini-header-actions-menu-trigger',
+    ref: triggerRef,
+    onKeyDown: onTriggerKeyDown,
     onClick: toggle,
     'aria-haspopup': 'menu',
     'aria-expanded': open,
@@ -201,7 +207,7 @@ export function HeaderActionsMenu({
         <button {...triggerProps}><Icon name="more-horizontal" size={16} /></button>
       )}
       {open ? (
-        <div className="jini-header-actions-menu-popover" role="menu" aria-label={label}>
+        <div className="jini-header-actions-menu-popover" ref={menuRef} onKeyDown={onMenuKeyDown} role="menu" aria-label={label}>
           {visibleGroups.map((group, groupIndex) => (
             // `visibleGroups` is `groups.filter((g) => g.length > 0)`, so
             // `group[0]` is always defined here.
@@ -211,6 +217,7 @@ export function HeaderActionsMenu({
                 <button
                   key={item.id}
                   type="button"
+                  tabIndex={-1}
                   role={headerMenuItemRole(item.active)}
                   aria-checked={headerMenuItemAriaChecked(item.active)}
                   aria-label={renderItem ? item.label : undefined}

@@ -6,6 +6,7 @@ import {
   useState,
   type MutableRefObject,
 } from 'react';
+import { useMenuKeyboard } from '../../browser/useMenuKeyboard.js';
 import { Icon } from './Icon.js';
 
 // Shape lives in `features/language/types.ts` (plain data, shared with the
@@ -162,6 +163,7 @@ export function LanguageMenu({
   useLanguageMenu: useLanguageMenuHook = useLanguageMenu,
 }: LanguageMenuProps) {
   const { open, toggle, close, containerRef, activeLabel } = useLanguageMenuHook(locales, locale);
+  const { menuRef, triggerRef, onTriggerKeyDown, onMenuKeyDown } = useMenuKeyboard({ open, onOpen: toggle, onClose: close });
 
   return (
     <div className="lang-menu-wrap" ref={containerRef}>
@@ -171,6 +173,8 @@ export function LanguageMenu({
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={compact ? activeLabel : undefined}
+        ref={triggerRef}
+        onKeyDown={onTriggerKeyDown}
         onClick={toggle}
         title={activeLabel}
       >
@@ -183,7 +187,7 @@ export function LanguageMenu({
         )}
       </button>
       {open ? (
-        <div className={languageMenuPopoverClassName({ placement, compact, align })} role="menu">
+        <div className={languageMenuPopoverClassName({ placement, compact, align })} ref={menuRef} onKeyDown={onMenuKeyDown} role="menu">
           {locales.map(({ code, label }) => {
             const active = locale === code;
             return (
@@ -191,6 +195,7 @@ export function LanguageMenu({
                 key={code}
                 type="button"
                 role="menuitemradio"
+                tabIndex={-1}
                 aria-checked={active}
                 className={languageMenuItemClassName(active)}
                 onClick={() => {

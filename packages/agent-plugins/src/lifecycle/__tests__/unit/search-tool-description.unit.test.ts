@@ -32,3 +32,9 @@ test('each host tool name is optional; an absent one drops only its own sentence
   expect(text).toContain('toggle_plugin changes enabled status.');
   expect(text).toContain('You know which plugin you need and want its full instructions.');
 });
+
+test('search guidance excludes Soon plugins from enable offers', () => {
+  for (const text of [description(), description({ messages: { searchHostTools: { setEnabled: 'toggle_plugin' } } })]) {
+    expect(text).toContain('Never offer to enable a plugin marked Soon');
+  }
+});

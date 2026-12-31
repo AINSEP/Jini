@@ -20,7 +20,7 @@
 import type { ToolMetadata } from './tool-metadata-types.js';
 import { stemmer } from 'stemmer';
 import { bm25fToolSearchEngine } from './tool-search-bm25f.js';
-import type { ToolSearchEngine, ToolSearchEngineIndex } from './tool-search-engine.js';
+import type { ToolSearchEngine, ToolSearchEngineHit, ToolSearchEngineIndex } from './tool-search-engine.js';
 
 export interface ToolCatalogProvenance {
   readonly provenance?: 'first-party' | 'plugin' | 'external-mcp';
@@ -292,12 +292,13 @@ function intentBoost(intent: SearchIntent, query: readonly string[], terms: read
 
 function rankHits(
   engineIndex: ToolSearchEngineIndex, documents: readonly (readonly AnalyzedField[])[], query: string,
-  weights: readonly number[], intents: readonly SearchIntent[],
+  weights: readonly number[], intents: readonly SearchIntent[], filterCommon: boolean,
 ): ToolSearchHit[] {
   const terms = parseToolSearchQuery({ query });
   const words = terms.filter(term => !term.exact).map(term => term.text);
   const literal = query.length <= 512 ? splitSearchWords({ text: query }) : [];
-  const hits = engineIndex.search({ terms: terms.map(term => term.text) }).map(({ id, score, matchedTerms }) => {
+  const raw = engineIndex.search({ terms: terms.map(term => term.text) });
+  const hits = raw.map(({ id, score, matchedTerms }) => {
     // A hit matched some term, and exact terms only come from multi-word input, so `words` is nonempty.
     const matchedTermCoverage = matchedTerms.filter(term => words.includes(term)).length / words.length;
     const coverageWeight = words.length > 2 ? (1 + matchedTermCoverage) / 2 : 1;
@@ -306,7 +307,25 @@ function rankHits(
       score: score * proximityBoost(documents[id]!, words) * intentBoost(intents[id]!, literal, words) * coverageWeight,
     };
   });
-  return hits.sort((a, b) => b.score * weights[b.index]! - a.score * weights[a.index]! || a.index - b.index);
+  hits.sort((a, b) => b.score * weights[b.index]! - a.score * weights[a.index]! || a.index - b.index);
+  if (!filterCommon || words.length < 2) return hits;
+  return relevantHits(hits, raw, documents.length);
+}
+
+function relevantHits(hits: ToolSearchHit[], raw: readonly ToolSearchEngineHit[], size: number): ToolSearchHit[] {
+  // Keep common-only searches usable, and keep corroborating matches on more than one term.
+  const complete = hits.some(hit => hit.matchedTermCoverage === 1);
+  if (!complete && raw.some(hit => hit.matchedTerms.length > 1)) return hits;
+  const frequency = new Map<string, number>();
+  const singles = new Map<number, string>();
+  for (const { id, matchedTerms } of raw) {
+    for (const term of matchedTerms) frequency.set(term, (frequency.get(term) ?? 0) + 1);
+    if (matchedTerms.length === 1) singles.set(id, matchedTerms[0]!);
+  }
+  return hits.filter(hit => {
+    const term = singles.get(hit.index);
+    return term === undefined || (frequency.get(term) ?? 0) <= size / 2;
+  });
 }
 
 /** Keep partial matches when no strong answer exists. Remove only a weak tail behind a complete hit. */
@@ -371,6 +390,7 @@ export function createToolSearchIndex(
   const weights = rows.map(provenanceWeight);
   const intents = rows.map(searchIntent);
   const phrases = indexSearchPhrases(rows);
+  const filterCommon = engine === bm25fToolSearchEngine || engine.name === 'sqlite-fts5';
   // Guidance has a designated id namespace. Plugin-contributed action tools are real tools.
   const guidance = new Set(rows.flatMap((row, index) =>
     fieldText(row, { key: 'id', weight: 0 }).startsWith('agent_plugin_') ? [index] : []));
@@ -383,8 +403,8 @@ export function createToolSearchIndex(
     engine: engine.name,
     search({ query }: { query: string }, { limit }: { limit?: number | undefined } = {}) {
       const matches = phrases.get(searchPhraseKey(query));
-      const ranked = rankHits(engineIndex, documents, query, weights, intents);
-      const useful = engine === bm25fToolSearchEngine ? removeWeakTail(ranked, query, documents) : ranked;
+      const ranked = rankHits(engineIndex, documents, query, weights, intents, filterCommon);
+      const useful = filterCommon ? removeWeakTail(ranked, query, documents) : ranked;
       const lexical = guidance.size === 0 ? useful : deferPluginGuidance(useful, guidance);
       const hits = matches === undefined ? lexical : prioritizeSearchPhrases(lexical, matches, weights);
       return limit === undefined ? hits : hits.slice(0, limit);

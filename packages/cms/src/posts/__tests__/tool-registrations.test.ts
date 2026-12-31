@@ -327,3 +327,11 @@ test("the update tool explains how to cancel a schedule created by a future edit
   await update({ publishAt: null });
   expect(await f.postRepo.findById(key)).not.toHaveProperty("publishAt");
 });
+
+test.each(["", "   "])("explicit slug %j uses the same validation on create and update", async slug => {
+  const f = fixture();
+  const refusal = "slug must use lowercase letters, numbers, and dashes";
+  await expect.soft(f.call("content_post_create", { title: "New story", slug })).rejects.toThrow(refusal);
+  await expect.soft(f.call("content_post_update", { id: row.id, slug })).rejects.toThrow(refusal);
+  expect(await f.call("content_post_create", { title: "New story" })).toMatchObject({ post: { slug: "new-story" } });
+});

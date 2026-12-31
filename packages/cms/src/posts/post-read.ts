@@ -120,11 +120,12 @@ export interface ListPublishedPostPreviewsRequired {
  */
 export async function listPublishedPostPreviews(
   required: ListPublishedPostPreviewsRequired,
-  _optional: GetPostOptional = {}
+  _optional: GetPostOptional & { featuredFirst?: boolean } = {}
 ): Promise<{ posts: PublicPostRecord[] }> {
   const posts = await required.deps.repo.listPublishedPreviews({
     workspaceId: required.input.workspaceId,
     limit: required.input.limit,
+    ...(_optional.featuredFirst ? { featuredFirst: true } : {}),
     offset: required.input.offset ?? 0,
     nowIso: _optional.nowIso ?? currentIso(),
   });

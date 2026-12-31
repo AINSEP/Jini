@@ -10,6 +10,8 @@ export { refuse, themeExists } from './storage-rules.js';
 import { previewFromCss } from '../package.js';
 
 export type AppearanceStore = {
+  hasThemeFiles?(id: string): Promise<boolean>;
+  publishTheme?(id: string, write: (stage: Pick<AppearanceStore, 'write'>) => Promise<void>): Promise<() => Promise<void>>;
   read(key: string): Promise<Uint8Array | undefined>;
   /** Atomically replace the value, so a reader sees the old bytes or the new bytes, never a partial write. */
   write(key: string, bytes: Uint8Array): Promise<void>;
@@ -86,7 +88,7 @@ function storedTheme(input: unknown, context: StoreContext): ImportedTheme | und
   const { id, name, base, css } = raw;
   if (typeof id !== 'string' || !customId.test(id) || typeof name !== 'string') return undefined;
   if (!themeExists(base, [], context) || typeof css !== 'string' || !validateThemeCss(css, context.options).ok) return undefined;
-  return { id, name, base, css, ...themeMetadata(raw), ...themeFrame(raw) };
+  return { id, name, base, css, ...(raw.layer === true ? { layer: true } : {}), ...themeMetadata(raw), ...themeFrame(raw) };
 }
 
 function themeFrame(raw: Record<string, unknown>): Pick<ImportedTheme, 'backdrop' | 'layout'> {

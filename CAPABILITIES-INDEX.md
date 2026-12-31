@@ -4262,7 +4262,7 @@ Deprecated: every entry forwards to `@jini-ai/observability`.
 | `@jini-ai/theming/bootstrap` | `appearanceFirstPaintScript`, `firstPaintKey`, `FirstPaintScriptOptions` | universal | — |
 | `@jini-ai/theming/themes` | `classicTheme`, `glideTheme`, `monoTheme` | universal | — |
 | `@jini-ai/theming/fallback` | `createJiniFallbackCss`, `themeBridgeCss`, `createThemeSheet`, `FallbackTheme` | universal | D, E |
-| `@jini-ai/theming/react` | `Appearance`, `AppearanceClient`, `AppearanceProps`, `readThemeUpload`, `defaultAppearanceCopy`, `AppearanceCopy`, `AppearanceCopyOverrides`, `AppearanceHostTab`, `AppearanceTabControl`, `downloadTheme`, `zipTheme` | browser | — |
+| `@jini-ai/theming/react` | `TokenControls`, `Appearance`, `AppearanceClient`, `AppearanceProps`, `readThemeUpload`, `defaultAppearanceCopy`, `AppearanceCopy`, `AppearanceCopyOverrides`, `AppearanceHostTab`, `AppearanceTabControl`, `downloadTheme`, `zipTheme` | browser | — |
 | `@jini-ai/theming/react.css` | CSS asset | browser | — |
 | `@jini-ai/theming/server` | `createAppearance`, `createAppearanceFileStore`, `createAppearanceToolRegistrations`, `AppearanceStore`, `AppearanceOptions`, `AppearanceService` | node | — |
 | `@jini-ai/theming/glass` | `createGlassTheme`, `glassTheme`, `GlassPicture`, `GlassPictures`, `GlassThemeOptions` | universal | — |

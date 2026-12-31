@@ -56,6 +56,7 @@ function FieldAttributeRow({ row, index, t }: { row: ViewRow; index: number; t: 
         <button
           type="button"
           className="btn-secondary"
+          aria-label={`${t("Remove")} ${row.name.trim() || `${t("Attribute")} ${index + 1}`}`}
           onClick={row.onRemove}
           {...agentHandle({ handle: `${row.handle}-remove` }, {
             role: "button",

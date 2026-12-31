@@ -286,9 +286,10 @@ token descriptions and package validation messages are not part of it.
 ## File storage
 
 Use the Node adapter to read and write the existing settings and asset layout in a
-private directory provisioned by the host. The file store uses the settings file
-and asset paths as supplied by the appearance service, so existing files in that
-layout can be opened in place. If multiple processes mutate the same appearance
+private directory provisioned by the host. The store opens existing font and image
+folders in place. For new imports it stages both kinds of asset together, renames
+one directory into place, then saves the settings. The same logical keys work for
+both layouts. If multiple processes mutate the same appearance
 store, pass the same cross-process lock to each service through its `lock` option.
 
 ```ts

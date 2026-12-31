@@ -375,7 +375,8 @@ describe('MemoryConnectedPanel', () => {
     // The summary badge reports the TRUE total (5) even though the visible
     // history is capped at 4 cards.
     expect(screen.getByText('5')).toBeInTheDocument();
-    const deleteButtons = screen.getAllByRole('button', { name: 'Remove' });
+    const deleteButtons = screen.getAllByRole('button', { name: /^Remove No new memories found \([1-4]\)$/ });
+    deleteButtons.forEach((button, index) => expect(button).toHaveAccessibleName(`Remove No new memories found (${index + 1})`));
     expect(deleteButtons).toHaveLength(4);
 
     await userEvent.click(deleteButtons[0]!);

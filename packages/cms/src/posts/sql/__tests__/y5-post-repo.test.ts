@@ -362,3 +362,20 @@ test("older post schemas support ordinary writes and previews before editorial d
     expect(await repo.findById(key)).not.toHaveProperty("publishedAt");
   } finally { await kernel.close(); }
 });
+
+test("featured-first paging sorts before slicing and preserves ordinary ties", async () => {
+  const f = await fixture();
+  try {
+    await f.kernel.execute(sql`ALTER TABLE posts ADD COLUMN featured BOOLEAN NOT NULL DEFAULT FALSE`);
+    for (const repo of [f.repo, f.memory]) {
+      for (const id of ["c", "b", "a", "d"]) {
+        await repo.save({ ...row, id, slug: id, status: "published", featured: id === "d" });
+      }
+      const page = async (offset: number, featuredFirst: boolean) =>
+        (await repo.listPublishedPreviews({ workspaceId: "site", limit: 2, offset, featuredFirst })).map(post => post.id);
+      expect.soft(await page(0, true)).toEqual(["d", "a"]);
+      expect.soft(await page(2, true)).toEqual(["b", "c"]);
+      expect.soft(await page(0, false)).toEqual(["a", "b"]);
+    }
+  } finally { await f.kernel.close(); }
+});

@@ -304,7 +304,7 @@ export interface PostRepoPort {
    * Scheduled rows (`publishAt` after `nowIso`, default now) are excluded in the same query, for
    * the same "never fewer than `limit` real posts" reason.
    */
-  listPublishedPreviews(required: { workspaceId: UUID; limit: number; nowIso?: string; offset?: number }): Promise<PostRecord[]>;
+  listPublishedPreviews(required: { workspaceId: UUID; limit: number; nowIso?: string; offset?: number; featuredFirst?: boolean }): Promise<PostRecord[]>;
   /**
    * Unconditional upsert of one whole row — last write wins, by design.
    *

@@ -11,7 +11,9 @@
  * Export popover is NOT ported here — see `070311a07^:packages/ui/src/renderers/source-map.md`'s
  * `preview-modal-shell` classification section for why.
  */
-import type { ReactElement, ReactNode } from 'react';
+import { PrimaryAction } from './PrimaryAction.js';
+import { useId, type ReactElement, type ReactNode } from 'react';
+import { resolveTabBarTabIndex, useTabBarKeyboard } from '../../../../features/tab-strip/react/components/TabBar.hooks.js';
 import { SrcDocSandbox } from '../../../react/components/SrcDocSandbox.js';
 import type { BuildSrcDocOptions } from '../../../srcdoc/build.js';
 import { useT } from '../../../react/i18n.js';
@@ -92,7 +94,8 @@ export function PreviewModalShell({
 }: PreviewModalShellProps) {
   const t = useTHook();
   const icons = { ...DEFAULT_PREVIEW_MODAL_ICONS, ...iconOverrides };
-  const c = usePreviewModalShellHook({
+  const panelId = usePanelId(views.length);
+  const controller = usePreviewModalShellHook({
     views,
     initialViewId,
     onView,
@@ -102,6 +105,7 @@ export function PreviewModalShell({
     sidebarContentKey: sidebar?.contentKey,
     designWidth,
   });
+  const c = { ...controller, panelId };
 
   return (
     <div
@@ -151,7 +155,7 @@ export function PreviewModalShell({
 
 const chromeButtonSize = 'var(--jini-preview-modal-control-size, var(--jini-space-8, 2rem))';
 
-type ShellController = PreviewModalShellController<PreviewModalView>;
+type ShellController = PreviewModalShellController<PreviewModalView> & { panelId: string | undefined };
 type ShellIcons = Record<PreviewModalIconName, () => ReactElement>;
 
 /** Header chrome; `sidebar` is already `undefined` when the host hid the header toggle via `hideSidebarToggle`. */
@@ -209,6 +213,15 @@ function ShellHeader({
   );
 }
 
+function usePanelId(count: number) {
+  const id = useId();
+  return count > 1 ? id : undefined;
+}
+
+function panelAttributes({ panelId, activeId }: ShellController) {
+  return panelId ? { id: panelId, role: 'tabpanel', 'aria-labelledby': `${panelId}-${activeId}` } : {};
+}
+
 function ShellStage({
   title,
   controller,
@@ -244,7 +257,8 @@ function ShellStage({
           <FullscreenButton controller={controller} icons={icons} onFullscreenClick={onFullscreenClick} />
         </div>
       ) : null}
-      <div style={{ position: 'relative', flex: 1, minWidth: 0, minHeight: 0 }} ref={controller.stageFrameRef} data-preview-modal-stage-frame="">
+      <div {...panelAttributes(controller)}
+        style={{ position: 'relative', flex: 1, minWidth: 0, minHeight: 0 }} ref={controller.stageFrameRef} data-preview-modal-stage-frame="">
         <ContentStage
           status={status}
           view={controller.activeView}
@@ -270,13 +284,18 @@ function ShellStage({
 }
 
 function TabBar({ views, controller }: { views: PreviewModalView[]; controller: ShellController }) {
+  const { activeId, setActiveId, panelId } = controller;
+  const { onKeyDown } = useTabBarKeyboard({ tabs: views, activeId, onChange: setActiveId });
   return (
-    <div role="tablist" style={{ display: 'flex', gap: 4 }} data-preview-modal-tabs="">
+    <div role="tablist" onKeyDown={onKeyDown} style={{ display: 'flex', gap: 4 }} data-preview-modal-tabs="">
       {views.map((v) => (
         <button
           key={v.id}
           type="button"
           role="tab"
+          id={`${panelId}-${v.id}`}
+          aria-controls={panelId}
+          tabIndex={resolveTabBarTabIndex({ tabs: views, activeId, tab: v })}
           aria-selected={controller.activeId === v.id}
           data-preview-modal-tab={controller.activeId === v.id ? 'active' : ''}
           onClick={() => controller.setActiveId(v.id)}
@@ -373,89 +392,6 @@ function SidebarHandle({
     >
       <span aria-hidden="true">{open ? '‹' : '›'}</span>
     </button>
-  );
-}
-
-function PrimaryButton({ action }: { action: PreviewModalPrimaryAction }) {
-  return (
-    <button
-      type="button"
-      onClick={action.onClick}
-      disabled={action.disabled || action.busy}
-      aria-busy={action.busy ? 'true' : undefined}
-      {...(action.testId ? { 'data-testid': action.testId } : {})}
-      data-preview-modal-primary-action=""
-    >
-      {action.busy ? action.busyLabel ?? action.label : action.label}
-    </button>
-  );
-}
-
-function PrimaryAction({
-  action,
-  controller,
-  icons,
-  useTHook = useT,
-}: {
-  action: PreviewModalPrimaryAction;
-  controller: ShellController;
-  icons: ShellIcons;
-  useTHook?: typeof useT;
-}) {
-  const t = useTHook();
-  const menu = action.menu ?? [];
-
-  if (menu.length === 0) return <PrimaryButton action={action} />;
-
-  return (
-    <div ref={controller.primaryMenuRef} style={{ position: 'relative', display: 'flex' }} data-preview-modal-primary-action-group="">
-      <PrimaryButton action={action} />
-      <button
-        type="button"
-        onClick={() => controller.setPrimaryMenuOpen((v) => !v)}
-        disabled={action.disabled || action.busy}
-        aria-haspopup="menu"
-        aria-expanded={controller.primaryMenuOpen}
-        aria-label={t('More ways to {label}', { label: action.label })}
-        {...(action.testId ? { 'data-testid': `${action.testId}-menu` } : {})}
-        data-preview-modal-primary-action-caret=""
-      >
-        {icons['chevron-down']()}
-      </button>
-      {controller.primaryMenuOpen ? <PrimaryActionMenu menu={menu} controller={controller} /> : null}
-    </div>
-  );
-}
-
-function PrimaryActionMenu({
-  menu,
-  controller,
-}: {
-  menu: NonNullable<PreviewModalPrimaryAction['menu']>;
-  controller: ShellController;
-}) {
-  return (
-    <div role="menu" data-preview-modal-primary-action-popover="">
-      {menu.map((item, index) => (
-        <button
-          key={item.testId ?? `${item.label}-${index}`}
-          type="button"
-          role="menuitem"
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={() => {
-            controller.setPrimaryMenuOpen(false);
-            item.onClick();
-          }}
-          {...(item.testId ? { 'data-testid': item.testId } : {})}
-          data-preview-modal-primary-action-option=""
-        >
-          <span data-preview-modal-primary-action-option-label="">{item.label}</span>
-          {item.description ? (
-            <span data-preview-modal-primary-action-option-desc="">{item.description}</span>
-          ) : null}
-        </button>
-      ))}
-    </div>
   );
 }
 

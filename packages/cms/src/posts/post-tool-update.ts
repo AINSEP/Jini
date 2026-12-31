@@ -1,6 +1,6 @@
 import { normalizePostAuthor, normalizeShowPostAuthor } from "@jini-ai/cms/posts/post-write-fields";
 import type { isDeepStrictEqual } from "node:util";
-import { optionalBoolean, ToolInputError } from "@jini-ai/core";
+import { optionalBoolean, optionalString, ToolInputError } from "@jini-ai/core";
 import type { JsonObject } from "@jini-ai/core/primitives";
 import type { PostStatus, PublicPostKind } from "@jini-ai/cms/core";
 import { isPublicPost, PostNotFoundError, type PostRecord, type PublicPostRecord } from "@jini-ai/cms/posts/post";
@@ -30,7 +30,7 @@ interface PostUpdatePatch {
  */
 export function parseUpdatePatch(input: Record<string, unknown>): PostUpdatePatch {
   const title = optionalNonEmptyString({ input, key: "title" });
-  const slug = optionalNonEmptyString({ input, key: "slug" });
+  const slug = optionalString({ input, key: "slug" });
   const bodyJson = optionalBodyJson({ input, key: "bodyJson" });
   const status = optionalPostStatus(input);
   // Tri-state, forwarded as-is: `updatePost` itself keeps the stored value for `undefined`
