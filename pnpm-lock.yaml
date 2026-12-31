@@ -672,6 +672,9 @@ importers:
       unbash:
         specifier: 6.0.6
         version: 6.0.6
+      yaml:
+        specifier: 2.9.0
+        version: 2.9.0
       undici-types:
         specifier: ^7.18.2
         version: 7.18.2

@@ -2,14 +2,22 @@
  * @module personal-approval
  * Makes OpenCode ask, over ACP, before it calls one of the person's own MCP tools. OpenCode asks only
  * where a permission rule says so and the last matching rule wins, and inline rules come after the
- * person's files. So the added rules go in the inline config, and a server that an existing rule
- * already speaks about gets none: no rule of the host or the person is replaced or weakened.
+ * person's files. So the added rules go in the inline config, or in the environment's own permission
+ * variable where that is set, because OpenCode applies it last.
+ * An existing `allow` would skip the card, so a server spoken about is asked about too, by the layer
+ * in `ask-layer`: it replaces no rule and every `deny` still decides.
  */
 import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
+import { parse as parseYaml } from 'yaml';
 import { parseSettingsJson } from '../../model-discovery-config-types.js';
+import { askLayer, mergeRules, type Rule } from './ask-layer.js';
+import { agentFiles, lineage } from './config-directories.js';
 import { OPENCODE_CONFIG_ENV } from './constants.js';
+
+const PERMISSION_ENV = 'OPENCODE_PERMISSION';
+const AGENT_GROUPS = ['agent', 'mode'] as const;
 
 /** One of the person's MCP servers, with the start of the names OpenCode gives its tools. */
 export interface OpenCodePersonalServer {
@@ -23,18 +31,11 @@ export interface OpenCodePersonalApproval {
 }
 
 type Document = Record<string, unknown>;
-type Rule = readonly [key: string, value: unknown];
 type ReadText = (path: string) => Promise<string>;
 
 const record = (value: unknown): Document => value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Document : {};
 const toolPrefix = (serverName: string) => `${serverName.replace(/[^a-zA-Z0-9_-]/g, '_')}_`;
 const documentsIn = (dir: string) => [join(dir, 'opencode.json'), join(dir, 'opencode.jsonc')];
-
-/** The directories from the filesystem root down to `cwd`, so nearer settings come later. */
-export function lineage(cwd: string): string[] {
-  const parent = dirname(cwd);
-  return parent === cwd ? [cwd] : [...lineage(parent), cwd];
-}
 
 function projectPaths(env: NodeJS.ProcessEnv, cwd: string | undefined): string[] {
   if (!cwd || ['true', '1'].includes(env.OPENCODE_DISABLE_PROJECT_CONFIG?.toLowerCase() ?? '')) return [];
@@ -87,31 +88,82 @@ function permissionRecord(document: Document): Document {
 }
 
 /** The older `tools` switches count too: OpenCode turns them into rules ahead of `permission`. */
-function rulesOf(document: Document): Rule[] {
-  const switches = Object.entries(record(document.tools)).map(([key, on]): Rule => [key, on ? 'allow' : 'deny']);
-  return [...switches, ...Object.entries(permissionRecord(document))];
+function switchesOf(document: Document): Document {
+  return Object.fromEntries(Object.entries(record(document.tools)).map(([key, on]) => [key, on ? 'allow' : 'deny']));
 }
 
-const denies = (value: unknown) => value === 'deny' || Object.values(record(value)).includes('deny');
-
-/** Whether an added `ask` for this server could change what an existing rule decides. A catch-all
- * allow or ask is only a default; a catch-all deny must stay. */
-function governs([key, value]: Rule, prefix: string): boolean {
-  if (key === '*') return denies(value);
-  const stem = key.split(/[*?]/)[0]!;
-  return key.startsWith(prefix) || (stem !== key && prefix.startsWith(stem));
+/** The rules every agent starts from. The permission variable is applied after the documents. */
+function globalRules(documents: readonly Document[], variable: Document): Document {
+  return mergeRules([...documents.map(switchesOf), ...documents.map(permissionRecord), variable]);
 }
 
-function withAskRules({ env, inline, servers }: { env: NodeJS.ProcessEnv; inline: Document; servers: readonly OpenCodePersonalServer[] }): NodeJS.ProcessEnv {
-  if (servers.length === 0) return env;
-  const permission = { ...permissionRecord(inline), ...Object.fromEntries(servers.map(server => [`${server.toolPrefix}*`, 'ask'])) };
-  return { ...env, [OPENCODE_CONFIG_ENV]: JSON.stringify({ ...inline, permission }) };
+/** Only the two rule blocks are parsed: other keys often hold text that strict YAML rejects and
+ * OpenCode forgives. */
+function frontmatterRules(text: string): Document {
+  const header = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text)?.[1] ?? '';
+  const blocks = header.replace(/^#.*$/gm, '').split(/\r?\n(?=\S)/).filter(block => /^(permission|tools):/.test(block));
+  try {
+    return record(parseYaml(blocks.join('\n')));
+  } catch {
+    return {};
+  }
+}
+
+/** Markdown agents as config documents, so their rules count like those of a JSON `agent` section. */
+async function markdownDocuments(env: NodeJS.ProcessEnv, cwd: string | undefined, read: ReadText): Promise<Document[] | undefined> {
+  try {
+    const found = await agentFiles(env, cwd);
+    return await Promise.all(found.map(async ({ name, path }) => ({ agent: { [name]: frontmatterRules(await read(path)) } })));
+  } catch {
+    return undefined;
+  }
+}
+
+/** One agent's own rules. OpenCode folds a `mode` entry into the agent after the inline document, so
+ * where there is one the layer goes there. */
+function agentRules(documents: readonly Document[], name: string): { group: typeof AGENT_GROUPS[number]; rules: Document } {
+  const [agent, mode] = AGENT_GROUPS.map(group => mergeRules(documents.map(document => {
+    const entry = record(record(document[group])[name]);
+    return mergeRules([switchesOf(entry), permissionRecord(entry)]);
+  })));
+  return { group: Object.keys(mode!).length ? 'mode' : 'agent', rules: mergeRules([agent!, mode!]) };
+}
+
+const appended = (permission: Document, layer: readonly Rule[]) => ({ ...permission, ...Object.fromEntries(layer) });
+
+/** `inline` with a layer on each agent whose own rules would override the global one. */
+function withAgentLayers(inline: Document, documents: readonly Document[], prefixes: readonly string[]): Document {
+  const names = new Set(documents.flatMap(document => AGENT_GROUPS.flatMap(group => Object.keys(record(document[group])))));
+  return [...names].reduce((config, name) => {
+    const { group, rules } = agentRules(documents, name);
+    const layer = askLayer({ rules, prefixes, everyServer: false });
+    if (!layer.length) return config;
+    const agents = record(config[group]);
+    const entry = record(agents[name]);
+    return { ...config, [group]: { ...agents, [name]: { ...entry, permission: appended(permissionRecord(entry), layer) } } };
+  }, inline);
+}
+
+function withAskRules(
+  { env, inline, documents, prefixes }: { env: NodeJS.ProcessEnv; inline: Document; documents: readonly Document[]; prefixes: readonly string[] },
+): NodeJS.ProcessEnv {
+  // OpenCode skips a variable it can not parse, so such a one holds no rules.
+  const variable = permissionRecord({ permission: parseSettingsJson({ raw: env[PERMISSION_ENV] ?? '' }) ?? {} });
+  const layer = askLayer({ rules: globalRules(documents, variable), prefixes, everyServer: true });
+  const layered = withAgentLayers(inline, documents, prefixes);
+  const inVariable = Object.keys(variable).length > 0;
+  const config = inVariable || !layer.length ? layered : { ...layered, permission: appended(permissionRecord(layered), layer) };
+  return {
+    ...env,
+    ...(config === inline ? {} : { [OPENCODE_CONFIG_ENV]: JSON.stringify(config) }),
+    ...(inVariable && layer.length ? { [PERMISSION_ENV]: JSON.stringify(appended(variable, layer)) } : {}),
+  };
 }
 
 /**
- * The environment with an `ask` rule for each personal server no existing rule speaks about, and the
- * servers whose permission requests belong to the person. Undefined when a config source can not be
- * read or understood: without its rules nothing can be added safely.
+ * The environment with an `ask` rule for each personal server that no `deny` covers as a whole, and
+ * the servers whose permission requests belong to the person. Undefined when a config source can not
+ * be read or understood: without its rules nothing can be added safely.
  */
 export async function openCodePersonalApproval(
   { env, cwd, hostServerName }: { env: NodeJS.ProcessEnv; cwd: string | undefined; hostServerName: string },
@@ -119,10 +171,10 @@ export async function openCodePersonalApproval(
 ): Promise<OpenCodePersonalApproval | undefined> {
   const inline = parseDocument(env[OPENCODE_CONFIG_ENV]);
   const files = await Promise.all(configPaths(env, cwd).map(path => readDocument(path, read)));
-  if (!inline || files.includes(undefined)) return undefined;
-  const documents = [...files as Document[], inline];
-  const servers = personalServers(documents, hostServerName);
-  const rules = documents.flatMap(rulesOf);
-  const unspoken = servers.filter(server => !rules.some(rule => governs(rule, server.toolPrefix)));
-  return { env: withAskRules({ env, inline, servers: unspoken }), servers };
+  const markdown = await markdownDocuments(env, cwd, read);
+  if (!inline || !markdown || files.includes(undefined)) return undefined;
+  const servers = personalServers([...files as Document[], inline], hostServerName);
+  if (!servers.length) return { env, servers };
+  const documents = [...files as Document[], ...markdown, inline];
+  return { env: withAskRules({ env, inline, documents, prefixes: servers.map(server => server.toolPrefix) }), servers };
 }
