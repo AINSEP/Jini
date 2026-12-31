@@ -42,13 +42,13 @@ function recordingPort(overrides: Partial<ExecutionPort> = {}) {
 }
 
 /** A host with a working credential controller: Save key and Save settings settle `saved`. */
-function Harness({ port, initial = START, onSaved, presets = PRESETS }: {
-  port: ExecutionPort; initial?: ExecutionConfig; onSaved?: (patch: ByokConfig) => void; presets?: ProviderPreset[];
+function Harness({ port, initial = START, onSaved, presets = PRESETS, storedKey = false }: {
+  port: ExecutionPort; initial?: ExecutionConfig; onSaved?: (patch: ByokConfig) => void; presets?: ProviderPreset[]; storedKey?: boolean;
 }) {
   const [config, setConfig] = useState(initial);
   const [saveState, setSaveState] = useState<ExecutionCredentialSaveState>({ status: 'idle' });
   const [settingsSaveState, setSettingsSaveState] = useState<ExecutionCredentialSaveState>({ status: 'idle' });
-  const [isSet, setIsSet] = useState(false);
+  const [isSet, setIsSet] = useState(storedKey);
   const host: SimpleKeyConnectHost = {
     stored: { isSet, masked: isSet ? '••••0000' : '', baseUrl: config.byok.baseUrl },
     storedKeyIsForOtherEndpoint: false,
@@ -220,6 +220,23 @@ describe('ExecutionTab simpleKeyConnect', () => {
     expect(withForm.mock.calls).toEqual(without.mock.calls);
     expect(screen.getByText(/Connected to OpenRouter/)).toHaveTextContent('saved-model');
     expect(container.querySelector('details.jini-byok-more')).not.toHaveAttribute('open');
+  });
+
+  it('says the key is saved, not that it is connected, while a stored key has no model chosen', () => {
+    const { port } = recordingPort();
+    const anthropic: ExecutionConfig = { ...START, byok: { ...START.byok, protocol: 'anthropic', providerId: 'anthropic', baseUrl: 'https://anthropic.example.com', model: '' } };
+    render(<Harness port={port} initial={anthropic} storedKey />);
+    expect(screen.getByText(/Key saved for Anthropic/)).toHaveTextContent('Key saved for Anthropic · no model chosen');
+    expect(screen.queryByText(/Connected to/)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Change model' })).toBeInTheDocument();
+  });
+
+  it('says it is connected once a model is chosen for the stored key', () => {
+    const { port } = recordingPort();
+    const anthropic: ExecutionConfig = { ...START, byok: { ...START.byok, protocol: 'anthropic', providerId: 'anthropic', baseUrl: 'https://anthropic.example.com', model: 'chosen-model' } };
+    render(<Harness port={port} initial={anthropic} storedKey />);
+    expect(screen.getByText(/Connected to Anthropic/)).toHaveTextContent('Connected to Anthropic · chosen-model');
+    expect(screen.queryByText(/Key saved for/)).not.toBeInTheDocument();
   });
 
   it('keeps every existing control under a closed Advanced, and Change model opens it', async () => {

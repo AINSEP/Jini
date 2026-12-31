@@ -131,18 +131,24 @@ function AddressField({ flow, t }: { flow: Flow; t: T }) {
   );
 }
 
-/** "Connected to X · model", with Change model and (when the host can) Remove key. */
+/**
+ * What the saved state says. With a model it reads "Connected to X · model". With none, nothing has been
+ * tested (a test needs a model), so it says only that the key is saved and that no model is chosen.
+ */
+function connectedText({ provider, model, t }: { provider: string; model: string; t: T }): string {
+  const chosen = model.trim();
+  if (!chosen) return t('Key saved for {provider} · no model chosen', { provider });
+  return `${t('Connected to {provider}', { provider })} · ${chosen}`;
+}
+
+/** The saved-state line, with Change model and (when the host can) Remove key. */
 function ConnectedLine({ flow, preset, model, onChangeModel, agentHandle, t }: {
   flow: Flow; preset: ProviderPreset; model: string; onChangeModel: () => void; agentHandle: string | undefined; t: T;
 }) {
   const { remove } = flow;
   return (
     <div className="jini-simple-key-connected" role="status">
-      <span className="jini-simple-key-connected-text">
-        {t('Connected to {provider}', { provider: preset.title })}
-        {' · '}
-        {model.trim() || t('no model chosen')}
-      </span>
+      <span className="jini-simple-key-connected-text">{connectedText({ provider: preset.title, model, t })}</span>
       <span className="jini-simple-key-actions">
         <button type="button" className="jini-btn" onClick={onChangeModel}
           {...agentHandleProps({}, { base: agentHandle, action: 'simple-change-model', role: 'button', label: t('Change model') })}>
