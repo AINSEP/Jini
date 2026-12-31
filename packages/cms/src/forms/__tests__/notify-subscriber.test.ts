@@ -299,9 +299,9 @@ test("durable planning can route without defaults and stores no answers in the q
     outbox: { enqueue: async event => { queued.push(event); } },
   });
   await publishSubmissionEvent(bus, "missing");
-  assert.deepEqual(queued, []);
+  assert.deepEqual<typeof queued>(queued, []);
   await publishSubmissionEvent(bus, "sub-1");
-  assert.deepEqual(mailer.calls, []);
+  assert.deepEqual<typeof mailer.calls>(mailer.calls, []);
   assert.deepEqual(queued.map(job => job.payload), [{
     workspaceId: WORKSPACE_ID, formDefinitionId: "def-1", submissionId: "sub-1", recipient: "team@example.org",
   }]);
