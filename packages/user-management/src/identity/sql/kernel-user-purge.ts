@@ -11,7 +11,7 @@ import { SqlUserPurge, type UserPurgeSqlPorts } from "../user-purge.js";
  * `principal_policies`, `sessions`, `api_keys`, `setting_values_user`, `secrets_vault`, `policies`,
  * `policy_permissions`; `role_policies` is only read) plus the host's
  * `outbox_events`; the host supplies only the kernel and its outbox row encoder (`eventValues`).
- * Moved from the the host host's `features/identity/user-purge.ts` (merge-25).
+ * Moved from the CMS host's `features/identity/user-purge.ts` (merge-25).
  */
 
 /** The one column every purged table is scoped by, plus the owner column the counted tables share. */
