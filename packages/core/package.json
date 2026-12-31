@@ -47,6 +47,7 @@
       "./keyset-cursor": "universal",
       "./primitives": "universal",
       "./primitives/trim-chars": "universal",
+      "./primitives/incoming": "node",
       "./primitives/errors": "universal",
       "./primitives/logger": "universal",
       "./fetch": "universal",
@@ -347,6 +348,7 @@
       "entries": {
         "./primitives": "core",
         "./primitives/trim-chars": "core",
+        "./primitives/incoming": "core",
         "./primitives/errors": "core",
         "./primitives/logger": "core",
         "./fetch": "fetch",
@@ -681,6 +683,11 @@
       "types": "./plugin-directory.d.ts",
       "import": "./plugin-directory.js",
       "default": "./plugin-directory.js"
+    },
+    "./primitives/incoming": {
+      "types": "./dist/primitives/incoming.d.ts",
+      "import": "./dist/primitives/incoming.js",
+      "default": "./dist/primitives/incoming.js"
     },
     "./primitives/errors": {
       "types": "./dist/primitives/errors.d.ts",

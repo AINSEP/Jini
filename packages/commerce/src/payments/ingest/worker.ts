@@ -28,7 +28,7 @@ import { applyPaymentEvidence, type ApplyResult } from "../accounting/apply-evid
 import { LedgerConstraintError, type LedgerTx, type PaymentsLedger } from "../ledger/repo.js";
 import type { EvidenceSource, InboxRecord, PaymentRecord } from "../ledger/row-records.js";
 import type { KernelProviderRegistry, ProviderContextPort } from "../provider-registry.js";
-import { incomingRetry, runIncomingTransaction } from "@jini-ai/integrations/webhooks";
+import { incomingRetry, runIncomingTransaction } from "@jini-ai/core/primitives/incoming";
 
 export interface InboxWorkerDeps {
   readonly ledger: PaymentsLedger;

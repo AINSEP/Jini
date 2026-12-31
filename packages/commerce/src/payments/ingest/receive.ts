@@ -15,7 +15,7 @@
  * fact (counted as received): a later redelivery is how a provider-side or transient failure heals.
  * The raw body is never stored, only the verified fact and the body's sha256.
  */
-import { receiveIncomingEvents, type IncomingInbox } from "@jini-ai/integrations/webhooks";
+import { receiveIncomingEvents, type IncomingInbox } from "@jini-ai/core/primitives/incoming";
 import type { PaymentProvider, ProviderContext } from "../contract/provider.js";
 import { scopeProblem, type PaymentScope } from "../contract/scope.js";
 import type { WebhookFact } from "../contract/evidence.js";

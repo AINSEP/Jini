@@ -1126,9 +1126,6 @@ importers:
       '@jini-ai/core':
         specifier: workspace:^
         version: link:../core
-      '@jini-ai/integrations':
-        specifier: workspace:^
-        version: link:../integrations
     devDependencies:
       '@cfworker/json-schema':
         specifier: ^4.1.1
