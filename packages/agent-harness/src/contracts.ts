@@ -21,7 +21,20 @@ export interface AgentHarnessTool {
   execute(input: Record<string, unknown>, context: { cwd: string; signal?: AbortSignal }): Promise<string>;
 }
 
+export type AgentHarnessApprovalCard = 'delete' | 'spend' | 'send';
+
+/**
+ * The host's own approval rules, asked for calls Jini would run directly. Return a card to ask for one,
+ * or `undefined` for none. It can only add a card: a call Jini already asks about is not passed here.
+ * Shell and patch commands keep their own delete check.
+ */
+export type AgentHarnessApprovalPolicy = (
+  required: { name: string; server: string; args: unknown; sideEffects?: AgentToolSideEffect | undefined },
+  optional: { turnId: string; chatId?: string | undefined; cwd: string },
+) => AgentHarnessApprovalCard | undefined | Promise<AgentHarnessApprovalCard | undefined>;
+
 export interface AgentHarnessOptions extends AgentHarnessBinding {
+  approvalPolicy?: AgentHarnessApprovalPolicy;
   tools?: readonly AgentHarnessTool[];
   mcpServers?: Readonly<Record<string, AgentHarnessMcpServer>>;
   /** Native OpenCode executable, unpacked when an Electron host uses ASAR. */

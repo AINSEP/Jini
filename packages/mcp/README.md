@@ -470,6 +470,19 @@ See [API.md](https://github.com/AINSEP/Jini/blob/main/packages/mcp/API.md) for c
 
 All test, compiler, build, and pack verification is deferred under the owner directive.
 
+### Host approval rules
+
+`buildFederatedMcpRegistrations` takes `deps.hostConfirmation`, which can add a card (or make one
+danger-styled) and never remove one. For a browser companion call it also gets `controlNames`, the
+on-screen names behind the call's element references when they are known:
+
+```ts
+hostConfirmation: ({ remoteName, controlNames }) =>
+  remoteName === "browser_click" && controlNames?.includes("Publish") ? "confirm" : "none",
+```
+
+The names are page content: match on them to add a card, never to skip one.
+
 ## Design decisions
 
 - [Remote annotations can narrow authority but cannot grant it](docs/decisions/DR-001-federation-admission.md).

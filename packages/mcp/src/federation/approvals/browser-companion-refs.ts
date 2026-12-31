@@ -167,3 +167,12 @@ export class BrowserCompanionReferences {
     if (this.tabs.size > MAX_TABS) this.tabs.delete(this.tabs.keys().next().value!);
   }
 }
+
+/** The known on-screen names behind a call's element references, batch steps included. */
+export function referencedControlNames({ toolName, args, references }: {
+  toolName: string; args: Fields; references: BrowserCompanionReferences | undefined;
+}): { controlNames?: readonly string[] } {
+  if (!references) return {};
+  const names = browserSteps(toolName, args).flatMap(step => references.nameFor(step.args.tabId ?? args.tabId, step.args.ref) ?? []);
+  return names.length > 0 ? { controlNames: names } : {};
+}

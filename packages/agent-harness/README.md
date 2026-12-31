@@ -125,6 +125,15 @@ Without the port the call is refused. A host tool can declare
 classifier, so these are not detected: a payment made by a shell command or script, a delete or
 payment inside an opaque tool whose name and input do not say so, and MCP annotations.
 
+A host with rules of its own (publishing, say) passes `approvalPolicy`. It is asked only for calls Jini
+would run directly, and can only add a card:
+
+```ts
+createAgentHarness({ ...options, approvalPolicy: ({ name, args }) => (name === 'publish_page' ? 'send' : undefined) });
+```
+
+It may be async. If it throws, the call is refused. Shell and patch commands keep their own delete check.
+
 ## Instructions, stopping and environment
 
 A turn's `systemPrompt` is added to the engine's own system prompt, with the API key removed.
