@@ -36,6 +36,19 @@ describe('SchemaForm controls', () => {
     expect(view.changed).toHaveBeenLastCalledWith(expect.anything(), { path: ['kind'] });
   });
 
+  it('shows each choice by its own name, and the value itself where it has none', () => {
+    const view = mount(object({
+      action: { oneOf: [{ const: 'view.zoomIn', title: 'Zoom in' }, { const: 'view.zoomOut', title: 'Zoom out' }], default: 'view.zoomOut' },
+      mark: { anyOf: [{ const: 'bar', title: 'Bars' }, { const: 'line' }] },
+    }), {});
+    expect([...screen.getByLabelText('action').querySelectorAll('option')].map(option => option.textContent))
+      .toEqual(['Default (Zoom out)', 'Zoom in', 'Zoom out']);
+    expect([...screen.getByLabelText('mark').querySelectorAll('option')].map(option => option.textContent))
+      .toEqual(['Not set', 'Bars', 'line']);
+    fireEvent.change(screen.getByLabelText('action'), { target: { value: '0' } });
+    expect(view.latest()).toEqual({ action: 'view.zoomIn' });
+  });
+
   it('edits multiline text without losing line breaks in the saved value', () => {
     const view = mount(object({ notes: { type: 'string' } }), { notes: 'First\nSecond' });
     const notes = screen.getByRole('textbox', { name: 'notes' });
