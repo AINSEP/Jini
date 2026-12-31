@@ -111,3 +111,19 @@ it.each([
   expect(events.filter(e => e.type === 'end')).toEqual([{ type: 'end', reason: 'error' }]);
   expect(events.filter(e => e.type === 'tool_result')).toEqual([]);
 }, 3000);
+
+it.each([
+  ['google', frame({ error: { message } })],
+  ['ollama', JSON.stringify({ error: message })],
+] as const)('explains %s provider failures before the first token', async (protocol, body) => {
+  expectFailure(await stream(protocol, body), 'Quota exhausted');
+});
+
+it('keeps the Responses output limit after partial text', async () => {
+  const body = frame({ type: 'response.output_text.delta', delta: 'Draft' })
+    + frame({ type: 'response.incomplete', response: { incomplete_details: { reason: 'max_output_tokens' } } });
+  const events = await stream('openai-responses', body);
+  expect(events.filter(e => e.type === 'text_delta')).toEqual([{ type: 'text_delta', delta: 'Draft' }]);
+  expect(events.filter(e => e.type === 'error')).toEqual([]);
+  expect(events.filter(e => e.type === 'end')).toEqual([{ type: 'end', reason: 'output_limit', status: 'succeeded' }]);
+});

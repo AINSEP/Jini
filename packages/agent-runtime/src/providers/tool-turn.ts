@@ -222,6 +222,10 @@ type AdapterLoopEvent = Parameters<Parameters<ProviderTurnAdapters['anthropic']>
   | Parameters<Parameters<ProviderTurnAdapters['openai']>[0]['onEvent']>[0]
   | Parameters<Parameters<ProviderTurnAdapters['google']>[0]['onEvent']>[0];
 
+function hasAnswer(event: AdapterLoopEvent): boolean {
+  return event.type === 'tool_use' || (event.type === 'text_delta' && Boolean(event.delta.trim()));
+}
+
 /** Projects adapter events and retains the adapter end reason, which overrides the raw stop code. */
 function forwardAdapterEvents(
   { input, projection }: { input: InternalTurnInput; projection: ReturnType<typeof createToolProjection> },
@@ -232,7 +236,7 @@ function forwardAdapterEvents(
   let needsAnswer = input.protocol !== 'google';
   const onEvent = (event: AdapterLoopEvent): void => {
     if (event.type === 'fabricated_role_marker') return;
-    if (event.type === 'tool_use' || (event.type === 'text_delta' && event.delta.trim())) needsAnswer = false;
+    if (hasAnswer(event)) needsAnswer = false;
     if (event.type === 'end') {
       if (needsAnswer && event.reason === 'stop') {
         projection.onEvent({ type: 'error', message: 'Provider returned no text or tool calls' });

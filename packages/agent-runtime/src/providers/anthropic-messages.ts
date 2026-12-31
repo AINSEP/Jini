@@ -703,10 +703,9 @@ export async function runAnthropicToolTurn(requiredArgs: Pick<AnthropicTurnOptio
   while (true) {
     const outcome = await runSingleAnthropicRequest(options, messages, emitEnd, retry);
     lastStopReason = outcome.stopReason;
-    if (!endGuard.hasEnded() && outcome.stopReason === null) {
+    endGuard.checkCompletion(outcome.stopReason, () => {
       options.onEvent({ type: 'error', message: 'Anthropic stream ended before a stop reason' });
-      emitEnd('error');
-    }
+    });
     const verdict = toolLoopVerdict({ ended: endGuard.hasEnded(), hasExecutor: Boolean(executeTool), exitReason: () => providerToolLoopExitReason({ requestsTools: outcome.stopReason === 'tool_use', toolCallCount: outcome.toolCalls.length, toolTurns: toolTurns, maxToolTurns: maxToolTurns }, { finishReason: outcome.stopReason }) });
     if (verdict.stop || !executeTool) {
       // A completed provider request still reports its calls at the host tool-step limit.

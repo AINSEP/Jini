@@ -1,3 +1,5 @@
+import { abortable } from '@jini-ai/core/provider-entry';
+
 /**
  * @module providers/turn-end-guard
  *
@@ -33,11 +35,10 @@ export function providerEndEvent(reason: TurnEndReason): { readonly type: 'end';
   return { type: 'end', reason, ...(reason === 'output_limit' ? { status: 'succeeded' } : {}) };
 }
 
-import { abortable } from '@jini-ai/core/provider-entry';
-
 type Executor<C, R> = ((call: C) => Promise<R>) & { prepareMessage?: (calls: readonly C[]) => Promise<void> };
 
 interface TurnEndGuard {
+  checkCompletion(reason: string | null, report: () => void): void;
   runTools<C, R, T>(signal: AbortSignal | undefined, execute: Executor<C, R>,
     batch: (guarded: Executor<C, R>) => Promise<T>): Promise<T | undefined>;
   /** Emits the end event via `onEvent` on the first call; every subsequent call (any reason) is a silent no-op. */
@@ -57,6 +58,11 @@ export function createTurnEndGuard<Event>(
       if (ended) return;
       ended = true;
       onEvent(makeEndEvent(reason));
+    },
+    checkCompletion(reason, report) {
+      if (ended || reason !== null) return;
+      report();
+      this.emitEnd('error');
     },
     async runTools<C, R, T>(signal: AbortSignal | undefined, execute: Executor<C, R>,
       batch: (guarded: Executor<C, R>) => Promise<T>) {

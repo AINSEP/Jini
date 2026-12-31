@@ -96,7 +96,7 @@ import { redactSecrets } from '@jini-ai/core/redaction';
  */
 import { withSafeToolRoots } from '@jini-ai/core/provider-tool-schema';
 import { createRoleMarkerGuard, flushGuardedText, emitGuardedTextDelta } from '../role-marker-guard.js';
-import { providerErrorDetail } from './response-text.js';
+import { extractParsedProviderErrorDetail, providerErrorDetail } from './response-text.js';
 import { defaultDnsLookup, pinnedFetch, validateBaseUrlResolved, type PinnedFetch } from './connection-guard.js';
 import { type DnsLookupFn } from '@jini-ai/core/contracts/agents';
 import { googleCredentialHeaders, googleStreamGenerateContentUrl } from './google.js';
@@ -530,7 +530,7 @@ async function runSingleGoogleRequest(
     for await (const frame of decodeSseStream({ source: watched.chunks })) {
       const data = parseSseJsonRecord({ raw: frame.data });
       // A malformed/empty keep-alive frame, or a non-object payload, carries nothing to process.
-      const outcome = data ? processGoogleFrame({ state, data, onEvent: onFrameEvent }, { deferUsage: true }) : null;
+      const outcome = data ? reduceGoogleFrame(state, data, onFrameEvent, options.apiKey) : null;
       if (outcome?.action === 'end') {
         earlyEnd = outcome.reason;
         break;
@@ -548,6 +548,14 @@ async function runSingleGoogleRequest(
     emitEnd('error');
   }
   return { finishReason: state.finishReason, toolCalls: state.toolCalls, text: state.fullText };
+}
+
+function reduceGoogleFrame(state: GoogleStreamState, data: Record<string, unknown>,
+  onEvent: (event: GoogleTurnEvent) => void, apiKey: string): GoogleFrameOutcome {
+  if (!data.error) return processGoogleFrame({ state, data, onEvent }, { deferUsage: true });
+  const detail = extractParsedProviderErrorDetail({ data, rawText: 'Google reported a stream error' });
+  onEvent({ type: 'error', message: redactSecrets({ input: detail }, { exactSecrets: [apiKey] }).slice(0, 500) });
+  return { action: 'end', reason: 'error' };
 }
 
 const GOOGLE_ALLOWED_IMAGE_MIME_TYPES: ReadonlySet<string> = new Set([

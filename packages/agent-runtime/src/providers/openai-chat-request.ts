@@ -122,6 +122,11 @@ export function processOpenAiStreamFrame({ state, frame, onEvent }: { state: Ope
 
   const error = streamError(data);
   if (error) return { error };
+  return processChoice(state, data, responses, onEvent);
+}
+
+function processChoice(state: OpenAiStreamState, data: Record<string, unknown>, responses: boolean,
+  onEvent: (event: OpenAiTurnEvent) => void): OpenAiFrameResult {
   applyOpenAiStreamUsage({ state, data: responses ? responseUsage(data) : data, onEvent });
 
   const choice = responses ? responsesChoice(data) : firstOpenAiChoice({ data: data });
