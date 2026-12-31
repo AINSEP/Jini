@@ -13,8 +13,13 @@ type App = Target & { surface: 'app' };
 type Browser = Target & { surface: 'browser'; hints?: readonly string[] } &
   Omit<Parameters<typeof classifyToolCallApproval>[0], 'browser' | 'args'> & { args?: unknown };
 
-function appDecision(label: string) {
-  const reason = approvalTerms.find(([, terms]) => terms.test(label))?.[0] ?? null;
+function appToolReason(toolName: string) {
+  const { reason } = classifyToolCallApproval({ toolName, args: {} });
+  return reason === 'deletion' || reason === 'outbound' || reason === 'spending' ? reason : null;
+}
+
+function appDecision(toolName: string, label: string) {
+  const reason = approvalTerms.find(([, terms]) => terms.test(label))?.[0] ?? appToolReason(toolName);
   const confirmation = reason === 'deletion' ? 'confirm-destructive' : reason ? 'confirm' : 'none';
   return { reason, confirmation } as const;
 }
@@ -25,7 +30,7 @@ export function classifyControlAction(action: App): ReturnType<typeof appDecisio
 export function classifyControlAction(action: Browser): ReturnType<typeof classifyToolCallApproval>;
 export function classifyControlAction(action: App | Browser) {
   const labels = [action.name, action.text].filter((value): value is string => !!value);
-  if (action.surface === 'app') return appDecision(labels.join(' ').normalize('NFKC'));
+  if (action.surface === 'app') return appDecision(action.toolName, labels.join(' ').normalize('NFKC'));
   return classifyToolCallApproval({
     ...action, args: action.args ?? {}, browser: { actionHints: [...labels, ...action.hints ?? []] },
   });
