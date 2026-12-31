@@ -3415,7 +3415,7 @@ Deprecated: every entry forwards to `@jini-ai/observability`.
 | `@jini-ai/file-processor/write/pdf` | `flattenPdf` makes field values permanent on each page and removes interactive widgets. `pdfExporter`, `mergePdfs`, `PdfText`, `PdfGraphic`, `PdfPage`, `PdfExportDocument`, `PdfMergeInput`, `PdfEditError`, `PdfPageRange`, `PdfFormValue`, `TextPdfInput`, `PdfPageChange`, `PdfSignInput`, `PdfSignatureAppearance`, `PdfSigningField` | node | — |
 | `@jini-ai/file-processor/write/pptx` | `pptxExporter`, `PptxGraphic`, `PptxSlide`, `PptxDocument`, `PptxDeck` | node | — |
 | `@jini-ai/file-processor/write/xlsx` | `xlsxExporter`, `SpreadsheetError`, `SpreadsheetValue`, `XlsxCell`, `XlsxSheet`, `XlsxExportDocument`, `XlsxWriteOptions` | node | — |
-| `@jini-ai/file-processor/metadata/image` | `stripImageMetadata`, `convertImageForModels`, `stripImageMetadataLosslessly`, `LosslessImageMetadataOptions`, `ImageMetadataLeftover`, `CAPTURE_EXIF_TAGS`, `findImageMetadataLeftovers`, `ExifDirectory` | node | unscanned |
+| `@jini-ai/file-processor/metadata/image` | `stripImageMetadata`, `convertImageForModels`, `stripImageMetadataLosslessly`, `ImageMetadataScrubError`, `MalformedExifError`, `LosslessImageMetadataOptions`, `ImageMetadataLeftover`, `CAPTURE_EXIF_TAGS`, `findImageMetadataLeftovers`, `ExifDirectory` | node | unscanned |
 | `@jini-ai/file-processor/metadata/pdf` | `stripPdfMetadata` | node | unscanned |
 | `@jini-ai/file-processor/write/pdf/html` | `pdfHtmlExporter`, `RichPageSetup`, `PdfHtmlDocument` | node | unscanned |
 | `@jini-ai/file-processor/write/pdf/browser` | `pdfExporter`, `PdfExportDocument`, `PdfGraphic`, `PdfPage`, `PdfText` | browser | unscanned |
