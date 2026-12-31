@@ -1,7 +1,7 @@
 import { forwardRef } from "react";
 import { agentHandle, agentHandleSegment } from "@jini-ai/core/agent-handles";
 import { type Translate } from "@jini-ai/core/text";
-import { removeDialogLastRowNote } from "../security-i18n.js";
+import { removeDialogLastRowNote } from "../security-copy.js";
 import { accessTokenRowElementId, type AccessTokenRowCategoryId, type AccessTokenRow } from "../access-token-rows.js";
 import { invalidAdditionalHosts } from "../credential-forms.rules.js";
 import { type AccessTokenProviderInfo } from "../access-token-providers.js";

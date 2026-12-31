@@ -122,3 +122,14 @@ describe('archive identity', () => {
     expect(item.opened).toEqual([]);
   });
 });
+
+it('single installs reuse unchanged admitted manifests and still see their publisher ids', async () => {
+  const { layout, api, manifestReads } = await fixture();
+  const first = await api.installAgentPlugin({ layout, workspaceId, ...packageOf('one', { id: 'acme/one' }) });
+  await api.installAgentPlugin({ layout, workspaceId, ...packageOf('two') });
+  manifestReads.length = 0;
+  await api.installAgentPlugin({ layout, workspaceId, ...packageOf('three') });
+  await expect(api.installAgentPlugin({ layout, workspaceId, ...packageOf('copy', { id: 'acme/one' }) }))
+    .rejects.toMatchObject({ code: 'PLUGIN_ID_CONFLICT' });
+  expect(manifestReads).not.toContain(path.join(first.packageRoot, 'plugin.json'));
+});

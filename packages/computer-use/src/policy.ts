@@ -1,4 +1,4 @@
-import { TRASH_BIN_NAMES } from '@jini-ai/core';
+import { classifyToolCallApproval, TRASH_BIN_NAMES } from '@jini-ai/core';
 import type { ComputerElement, ComputerProviderApp, ComputerSnapshot } from './contracts.js';
 
 // Deletion words can name ordinary windows and text. Action labels and confirmation prompts use approvalTerms.
@@ -98,4 +98,15 @@ export function targetElement({ snapshot, id, operation, app }: {
   const element = snapshot.elements.find((node) => node.id === id);
   if (!element || element.enabled !== true || !acceptedRoles[operation]?.(element)) return;
   if (operation !== 'click' || !clickRefusal({ snapshot, element, app })) return element;
+}
+
+/** Check an action and the control it activates. Pass the control's name, never typed content.
+ * @complexity O(n) in tool and control name length. */
+export function needsActionApproval(
+  { toolName, targetName }: { toolName: string; targetName?: string },
+  _options: Record<string, never> = {},
+): boolean {
+  const label = words(targetName);
+  const { reason } = classifyToolCallApproval({ toolName, args: {}, browser: { actionHints: [label] } });
+  return reason === 'deletion' || reason === 'spending' || reason === 'outbound' || approvalReason(label) !== undefined;
 }

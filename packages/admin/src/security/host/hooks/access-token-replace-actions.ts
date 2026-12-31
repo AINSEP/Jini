@@ -1,6 +1,6 @@
 import { withoutUndefined } from "@jini-ai/core/records";
 import { customCredentialReplaceReadyToSave, accessTokenWorksForChanged, buildCustomCredentialUpdatePatch, customCredentialNameTaken } from "../../custom-credential-forms.js";
-import { accessTokenDuplicateNameMessage } from "../../security-i18n.js";
+import { accessTokenDuplicateNameMessage } from "../../security-copy.js";
 import { accessTokenNameTaken, type AccessTokenRow } from "../../access-token-rows.js";
 import { type AccessTokenFormFields, type AccessTokenProviderInfo, accessTokenProviderInfo, accessTokenRowProviderInfo } from "../../access-token-providers.js";
 import type { AccessTokenActionContext } from "./access-token-actions.js";
