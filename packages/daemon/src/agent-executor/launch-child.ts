@@ -163,7 +163,7 @@ export async function handoffLaunch({ scope, staged }: { scope: ExecutorScope; s
   let refusal: string | undefined;
   if (scope.warm) {
     try {
-      warm = await acquireLiveTurn({ scope, staged, refuse: cause => { refusal = cause; }, spawn: (live, env = childEnv) => {
+      warm = await acquireLiveTurn({ scope, staged, refuse: cause => { refusal ??= cause; }, spawn: (live, env = childEnv) => {
         // A live launch carries the CLI's own arguments, which its session reads. A Windows shim
         // is wrapped only here, at spawn.
         const result = spawn(live.windowsVerbatimArguments ? live

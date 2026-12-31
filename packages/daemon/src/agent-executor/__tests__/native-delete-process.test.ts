@@ -45,3 +45,17 @@ it('reports an unavailable hook and refuses the standalone launch when staging f
   expect(warn).toHaveBeenCalledWith({ message: expect.stringContaining('NATIVE_DELETE_HOOK_UNAVAILABLE') });
   expect(hook.begin).not.toHaveBeenCalled();
 });
+
+it.each([
+  ['a run with the card available', {}, true],
+  ['only the shell off', { nativeCapabilities: { shell: false } }, true],
+  ['a run with neither the shell nor file writes', { nativeCapabilities: { shell: false, fileWrite: false } }, false],
+  ['a waived card', { agentBehavior: { allowDeleteWithoutApproval: true } }, false],
+  ['a waiver on an unattended run', { agentBehavior: { allowDeleteWithoutApproval: true }, approvals: 'unattended' }, true],
+])('asks the hook to hold the native tools only when it must be ready: %s', async (_name, settings, held) => {
+  const { hook, scope, staged } = fixture();
+  Object.assign(staged.prepared.admitted.input, { cwd: '/workspace', ...settings });
+  const prepared = await prepareNativeDeleteProcess({ scope, staged });
+  expect(hook.prepare).toHaveBeenCalledWith({ EXISTING: 'value' }, held ? { holdUntilReady: { cwd: '/workspace' } } : {});
+  expect(prepared?.readiness?.()).toBe(held ? true : undefined);
+});
