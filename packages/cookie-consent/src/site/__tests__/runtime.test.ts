@@ -5,7 +5,7 @@ import type { Reply } from './runtime-fixture.js';
 import { CONSENT_COOKIE } from '../../contract.js';
 import { app, fixture, policy, reply, request, registration, type Deps } from './runtime-fixture.js';
 
-// Moved from Tovu's site-cookie-consent.regressions.unit.test.ts: this invariant belongs
+// Moved from the CMS host's site-cookie-consent.regressions.unit.test.ts: this invariant belongs
 // to the consent lifecycle and needs no Express or filesystem adapter.
 it('two app mounts share one pending refresh and off-mode assets never read visitor cookies', async () => {
   const f = fixture({}); let release!: () => void;
