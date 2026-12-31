@@ -344,3 +344,62 @@ test('strict retention removes older failed jobs and incidents before routine jo
   expect(await count('job_runs')).toBe(1);
   expect(await count('errors')).toBe(0);
 });
+
+test('table limits override age and bound payload before the overall file budget applies', async () => {
+  for (const statement of createSignalTable('process_samples')) await db.run(statement);
+  await db.run({ sql: `INSERT INTO process_samples (app, scenario, "commit", at, role)
+    VALUES ('test', 'pruning', 'one', 60, 'daemon'), ('test', 'pruning', 'one', 95, 'daemon')` });
+  await errors(2, { bytes: 500 });
+  const policy = { process_samples: { maxAgeMs: 20 }, errors: { maxAgeMs: 200, maxBytes: 1500 } };
+  await pruneHeld({ ...retention(), tableLimits: policy });
+  expect(await db.query({ sql: 'SELECT at FROM process_samples' })).toEqual([{ at: 95 }]);
+  expect(await db.query({ sql: 'SELECT error_id FROM errors' })).toEqual([{ error_id: '2' }]);
+});
+
+test('under the overall cap samples go before older job history regardless of setting order', async () => {
+  for (const table of ['job_runs', 'process_samples'] as const) {
+    for (const statement of createSignalTable(table)) await db.run(statement);
+  }
+  await db.run({ sql: `INSERT INTO process_samples (app, scenario, "commit", at, role)
+    VALUES ('test', 'pruning', 'one', 95, 'daemon')` });
+  await db.run({ sql: `INSERT INTO job_runs (app, scenario, "commit", job_id, attempt, name, state, at)
+    VALUES ('test', 'pruning', 'one', 'one', 1, 'sync', 'succeeded', 60)` });
+  let measures = 0;
+  await pruneHeld({ ...retention(), tableLimits: { job_runs: { maxAgeMs: 100 }, process_samples: { maxAgeMs: 100 } },
+    usedBytes: async () => measures++ === 0 ? 2_000_000 : 0 });
+  expect(await count('process_samples')).toBe(0);
+  expect(await count('job_runs')).toBe(1);
+});
+
+test('ordered retention protects the current launch and treats crash records separately', async () => {
+  const { currentLaunchId } = await import('../launch.js');
+  await db.exec({ sql: `CREATE TABLE launches (app, scenario, "commit", launch_id, stopped_at, last_seen_at);
+    CREATE TABLE crashes (app, scenario, "commit", occurred_at);
+    INSERT INTO crashes VALUES ('test','pruning','one',60), ('test','pruning','one',95);
+    INSERT INTO launches VALUES ('test','pruning','one','past',60,60)` });
+  await db.run({ sql: "INSERT INTO launches VALUES ('test','pruning','one',?,NULL,1)", params: [currentLaunchId()] });
+  await pruneHeld({ ...retention(), tableLimits: { crashes: { maxAgeMs: 10 }, launches: { maxAgeMs: 20 } } });
+  expect(await db.query({ sql: 'SELECT occurred_at FROM crashes' })).toEqual([{ occurred_at: 95 }]);
+  expect(await db.query({ sql: 'SELECT launch_id FROM launches' })).toEqual([{ launch_id: currentLaunchId() }]);
+});
+
+test('validates every provider table limit before retention starts', async () => {
+  const { readSqliteTraceConfiguration } = await import('../configuration.js');
+  const settings = { path: ':memory:', tableLimits: { errors: { maxAgeMs: 100 } } };
+  expect(readSqliteTraceConfiguration({ settings }).retention?.tableLimits).toEqual(settings.tableLimits);
+  for (const tableLimits of [{ unknown: { maxBytes: 1 } }, { errors: { maxAgeMs: -1 } }]) {
+    expect(() => readSqliteTraceConfiguration({ settings: { ...settings, tableLimits } })).toThrow();
+  }
+});
+
+test('can enforce a table byte cap on a driver without dbstat', async () => {
+  await errors(2, { bytes: 500, occurredAt: 60 });
+  const query = db.query;
+  db.query = request => {
+    if (request.sql.includes('pragma_module_list')) return [];
+    if (request.sql.includes('FROM dbstat')) throw new Error('no such table: dbstat');
+    return query(request);
+  };
+  await pruneHeld({ ...retention(), tableLimits: { errors: { maxBytes: 1500 } } });
+  expect(await db.query({ sql: 'SELECT error_id FROM errors' })).toEqual([{ error_id: '2' }]);
+});

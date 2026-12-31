@@ -5,6 +5,7 @@ import { redactSecrets } from '@jini-ai/core/redaction';
 import type { BrowserActivity, BrowserActivityStep } from './browser-activity.js';
 import { browserAttributes } from './browser-attributes.js';
 import { browserErrorOf, type BrowserError } from './browser-error.js';
+import { errorProperty } from './local-error.js';
 import { errorType, redactLabel } from './otel.js';
 
 import { browserObservabilityBatchBytes, browserObservabilityBatchSize } from '@jini-ai/core/contracts/observability';
@@ -29,7 +30,7 @@ export type BrowserObservabilityEvent =
   | { type: 'operation'; input: OperationTrackingInput; outcome: OperationTrackingOutcome; timing: BrowserTiming }
   | { type: 'request'; input: RequestTrackingInput; outcome: RequestTrackingOutcome; requestId?: string; timing: BrowserTiming }
   | { type: 'db'; input: DbQueryTrackingInput; outcome: Omit<DbQueryTrackingOutcome, 'error'> & { error?: string }; timing: BrowserTiming }
-  | { type: 'outbound'; input: OutboundCallTrackingInput; spanContext?: string; outcome: Omit<OutboundCallTrackingOutcome, 'error'> & { error?: string }; timing: BrowserTiming }
+  | { type: 'outbound'; input: OutboundCallTrackingInput; spanContext?: string; outcome: Omit<OutboundCallTrackingOutcome, 'error'> & { error?: string; reason?: string }; timing: BrowserTiming }
   | { type: 'agent'; input: AgentRunTrackingInput; options: Pick<AgentRunTrackingOptions, 'traceparent' | 'agentName'>; outcome: Omit<AgentRunTrackingOutcome, 'error'> & { error?: string }; timing: BrowserTiming }
   | { type: 'finished'; input: Pick<FinishedOperation, 'kind' | 'name' | 'attributes' | 'traceparent'>; outcome: Pick<FinishedOperation, 'outcome' | 'failed'>; timing: BrowserTiming }
   | { type: 'error'; error: BrowserError; activity?: readonly BrowserActivityStep[]; context: Omit<ErrorReport['context'], 'exactSecrets'> }
@@ -190,6 +191,8 @@ function outboundTarget(url: string, secrets: readonly string[]) {
   let target: URL;
   try { target = new URL(url, globalThis.location?.href); }
   catch { return { origin: 'unknown', hostname: 'unknown' }; /* Malformed input must never cross the wire as raw text. */ }
+  // The IP mask is not a valid authority. Preserve loopback without publishing an address.
+  if ((target.username || target.password) && isLoopbackHostname({ hostname: target.hostname })) target.hostname = 'localhost';
   const { origin, hostname, protocol } = target;
   const local = (protocol === 'http:' || protocol === 'https:') && isLoopbackHostname({ hostname })
     && !secrets.some(secret => secret.length > 0 && origin.includes(secret));
@@ -202,6 +205,13 @@ function outboundFailure(hostname: string, status: number | undefined, error: un
   const kind = errorType({ error });
   const reason = /^(TypeError|TimeoutError|AbortError|NetworkError|ECONNRESET|ETIMEDOUT|ENOTFOUND)$/.test(kind) ? kind : 'Unclassified outbound call error';
   return { error: hostname + ': ' + reason };
+}
+
+// Browser errors can echo the entire request. Send only a known diagnostic, never its suffix.
+function networkReason(error: unknown): string | undefined {
+  const message = errorProperty(error, 'message');
+  if (typeof message !== 'string') return undefined;
+  return /^(Failed to fetch|Load failed|Network request failed|NetworkError|Connection refused|Connection reset|Request timed out|The operation was aborted|fetch failed)\b/i.exec(message)?.[1];
 }
 
 function browserError({ error, context }: ErrorReport, secrets: readonly string[],
@@ -347,10 +357,12 @@ export function createBrowserObservabilityPort(
     return {
       run: work => outboundScope.run(scope, work),
       end: ({ statusCode, error }) => {
+        const reason = networkReason(error);
         const { origin, hostname } = outboundTarget(url, exactSecrets);
         enqueue({ type: 'outbound', input: { method: label(method), url: origin },
           ...scope, outcome: {
           ...(statusCode === undefined ? {} : { statusCode }), ...outboundFailure(hostname, statusCode, error),
+          ...(reason && { reason: label(reason) }),
         }, timing: elapsed() });
       },
     };

@@ -557,6 +557,22 @@ the same fields to `sqlite.trace.incident` spans and incident reports, and to
 uses the writer's latest failure. Use an independent host observability sink
 that can report when this SQLite file is unavailable.
 
+Programmatic callers can also pass `tableLimits` in provider settings, or inside
+`retention` when opening an app trace. For example,
+`{ process_samples: { maxAgeMs: 3600000 }, errors: { maxBytes: 1048576 } }`
+allows one hour of process samples and one MiB of error row payload.
+The age replaces the file age for that table. Table size uses SQLite's
+`dbstat` aggregate payload when available. Other drivers sum value lengths in bytes. The overall
+file budget includes indexes. Open work stays protected and children of a run
+are removed with their owner. Error facts follow the error.
+
+With table limits set, pruning checks expiry first, then individual byte
+limits, then overall pressure. Within each step the order is resource samples,
+process samples, page paints, product events, startup steps, run timings,
+retries, spans, turns, tool calls, runs, jobs, freezes, runaway warnings,
+launches, errors and crashes. Under overall pressure failed jobs wait until
+ordinary telemetry is gone. Omit table limits to keep the existing policy.
+
 Set `maxAgeMs` or `maxBytes` in provider settings to enable retention. An omitted
 age limit defaults to seven days and an omitted byte limit to 50 MiB. Retention
 runs after the first committed batch and hourly while the connection is open.

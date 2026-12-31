@@ -39,7 +39,7 @@ export const TIMING_TABS = [
   { id: 'database', label: 'Database', subtitle: 'How long database queries take, slowest first.', kinds: ['db.query'] },
   { id: 'ai', label: 'AI', subtitle: 'How long the assistant and its tools take, and where it fell back.', kinds: ['turn', 'run', 'agent.run', 'tool_call'] },
   { id: 'outside', label: 'Outside services', subtitle: 'How long calls to other services take, slowest first.', kinds: ['http.outbound'] },
-  { id: 'jobs', label: 'Background jobs', subtitle: 'How long background work takes, slowest first.', kinds: ['operation'] },
+  { id: 'jobs', label: 'Background jobs', subtitle: 'How long background work takes, slowest first.', kinds: ['job'] },
 ] as const;
 
 export type TimingColumn = 'name' | 'kind' | 'count' | 'failed' | 'p50Ms' | 'p90Ms' | 'p95Ms' | 'p99Ms' | 'maxMs';

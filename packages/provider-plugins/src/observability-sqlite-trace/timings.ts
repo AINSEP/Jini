@@ -40,7 +40,7 @@ const MAX_SAMPLES = 200_000;
 /** Bound index reads before a selective route or version filter can scan the whole file. */
 const MAX_SOURCE_ROWS = 50_000;
 const TIMING_TABLES = ['spans', 'tool_calls', 'turns', 'runs'] as const;
-type TimingTable = typeof TIMING_TABLES[number];
+type TimingTable = typeof TIMING_TABLES[number] | 'job_runs';
 
 /** One read-only connection. `better-sqlite3` and `node:sqlite` connections both fit as they are. */
 export interface TraceReadConnection {
@@ -94,11 +94,12 @@ export const TIMING_SPAN_NAME = `CASE WHEN kind = 'http.request' THEN
 const IN_WINDOW = 'started_at BETWEEN (SELECT since FROM bounds) AND (SELECT until FROM bounds)';
 
 interface FileShape {
-  hasAbandoned: boolean; hasLaunches: boolean; hasAiDiagnostics: boolean;
+  hasJobs: boolean; hasAbandoned: boolean; hasLaunches: boolean; hasAiDiagnostics: boolean;
   indexedStarts: ReadonlySet<string>;
 }
 
-function boundedCandidates(indexedStarts: ReadonlySet<string>, only: string) {
+function boundedCandidates({ indexedStarts, hasJobs }: FileShape, only: string) {
+  const tables: readonly TimingTable[] = hasJobs ? [...TIMING_TABLES, 'job_runs'] : TIMING_TABLES;
   const scan = (table: TimingTable) => {
     // Old trace files lack some time indexes. Walking rowids avoids a full sort on those files.
     // Apply the release filter before the scan limit so unrelated releases cannot fill the sample.
@@ -107,9 +108,9 @@ function boundedCandidates(indexedStarts: ReadonlySet<string>, only: string) {
     return `scan_${table}(id) AS (SELECT rowid FROM ${table} ${window} LIMIT ${MAX_SOURCE_ROWS + 1})`;
   };
   return {
-    definitions: TIMING_TABLES.map(scan).join(', ') + ', ',
+    definitions: tables.map(scan).join(', ') + ', ',
     contains: (table: TimingTable) => ` AND rowid IN (SELECT id FROM scan_${table})`,
-    cut: TIMING_TABLES.map(table => `(SELECT count(*) > ${MAX_SOURCE_ROWS} FROM scan_${table})`).join(' OR '),
+    cut: tables.map(table => `(SELECT count(*) > ${MAX_SOURCE_ROWS} FROM scan_${table})`).join(' OR '),
   };
 }
 
@@ -146,7 +147,7 @@ function timingReleaseFilter(query: TraceTimingsQuery & { commit?: string }, sha
 
 /** Every finished, timed piece of work in the window. A budget row marks a cut, not work, so it has no
  * duration. Binds the window's two ends first, then the launch filter's values. */
-function samples({ hasAbandoned, hasLaunches, hasAiDiagnostics }: FileShape, launches: { cte: string; only: string },
+function samples({ hasJobs, hasAbandoned, hasLaunches, hasAiDiagnostics }: FileShape, launches: { cte: string; only: string },
   candidates?: ReturnType<typeof boundedCandidates>,
 ): string {
   const finished = `${IN_WINDOW} AND ended_at IS NOT NULL${launches.only}`;
@@ -158,9 +159,13 @@ function samples({ hasAbandoned, hasLaunches, hasAiDiagnostics }: FileShape, lau
   // A folded span stands for `calls` calls that spent `spent` milliseconds in all.
   const repeated = (path: string, single: string) => `coalesce(json_extract(${ATTRIBUTES}, '$."${path}"'), ${single})`;
   const elapsed = 'max(ended_at - started_at, 0)';
+  const jobs = hasJobs ? `UNION ALL SELECT 'job', name, started_at, ${elapsed}, state = 'failed', state, '{}',
+      trace_id, nullif(error_code, ''), ${launch}, ended_at, app, scenario, "commit", 'job_runs:' || rowid, 1, ${elapsed}
+      FROM job_runs WHERE ${selected('job_runs')} AND state NOT IN ('queued', 'running')` : '';
   return `bounds(since, until) AS (VALUES (?, ?)), ${launches.cte}${candidates?.definitions ?? ''}samples(kind, name, started_at, duration, failed, outcome, attributes, trace_id, reason, launch_id, settled_at, app, scenario, "commit", sample_id, calls, spent) AS (
     SELECT kind, ${TIMING_SPAN_NAME}, started_at, ${elapsed}, ${SPAN_FAILED}, outcome, attributes, trace_id,
-      coalesce(nullif(error_message, ''), nullif(error_type, '')), ${launch}, started_at, app, scenario, "commit", 'spans:' || span_id,
+      coalesce(nullif(error_message, ''), nullif(error_type, ''), CASE WHEN kind = 'http.outbound' THEN
+        coalesce(nullif(outcome, 'failed'), json_extract(${ATTRIBUTES}, '$."error.type"')) END), ${launch}, started_at, app, scenario, "commit", 'spans:' || span_id,
       ${repeated('repeat.count', '1')}, ${repeated('repeat.total_ms', elapsed)}
       FROM spans WHERE ${selected('spans')} AND kind <> 'budget'
     UNION ALL SELECT 'tool_call', name, started_at, max(ended_at - started_at, 0), is_error, NULL, '{}', trace_id, ${toolReason}, ${launch}, started_at, app, scenario, "commit", 'tool_calls:' || tool_call_id, 1, ${elapsed}
@@ -169,6 +174,7 @@ function samples({ hasAbandoned, hasLaunches, hasAiDiagnostics }: FileShape, lau
       error_code IS NOT NULL OR error_message IS NOT NULL, stop_reason, '{}', trace_id, ${modelReason}, ${launch}, started_at, app, scenario, "commit", 'turns:' || turn_id, 1, ${elapsed} FROM turns WHERE ${selected('turns')}
     UNION ALL SELECT 'run', coalesce(nullif(agent_id, ''), nullif(model, ''), 'run'), started_at, max(ended_at - started_at, 0),
       coalesce(outcome = 'failed', 0), outcome, '{}', trace_id, ${modelReason}, ${launch}, ${aiSettlement}, app, scenario, "commit", 'runs:' || trace_id, 1, ${elapsed} FROM runs WHERE ${selected('runs')}
+    ${jobs}
   )`;
 }
 
@@ -223,10 +229,11 @@ export async function withTraceFile<T>(
     const query: Query = (sql, params = []) => sqlite.prepare(sql).all(...params) as SqliteTraceRow[];
     const columns = query(`SELECT name FROM pragma_table_info('tool_calls')`).map(row => row.name);
     if (!columns.length) throw new TraceTimingError('sqlite_trace_not_a_trace_file', `File holds no trace tables: ${basename(path)}`);
+    const hasJobs = query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'job_runs'").length > 0;
     const hasLaunches = query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'launches'").length > 0;
     const indexedStarts = new Set(query("SELECT name FROM sqlite_schema WHERE type = 'index' AND name GLOB '*_by_started'")
       .map(row => String(row.name)));
-    return await work(protectEvidenceSnapshot(query), { indexedStarts, hasAbandoned: columns.includes('abandoned'), hasLaunches, hasAiDiagnostics: columns.includes('diagnostic_message') });
+    return await work(protectEvidenceSnapshot(query), { indexedStarts, hasJobs, hasAbandoned: columns.includes('abandoned'), hasLaunches, hasAiDiagnostics: columns.includes('diagnostic_message') });
   } finally {
     sqlite.close();
   }
@@ -293,7 +300,7 @@ export function timingReportInSnapshot(
   const where = conditions(query);
   const window = windowOf(query, now);
   const launches = timingReleaseFilter(query, shape);
-  const candidates = boundedCandidates(shape.indexedStarts, launches.only);
+  const candidates = boundedCandidates(shape, launches.only);
   const common = samples(shape, launches, candidates);
   const found = run(`WITH ${common}, eligible AS (SELECT * FROM samples ${where.sql}),
   ${groups.newest} recent AS (

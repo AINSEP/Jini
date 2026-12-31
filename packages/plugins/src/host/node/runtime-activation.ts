@@ -172,7 +172,7 @@ function resolveRuntimeImporter<E, O>({ state, target, record }: { state: Runtim
   // tier-2 package invalid (the worker is no sandbox yet). Workers use the host-registered
   // entry and package root; site execution stays behind the host's snapshot importer.
   return target.manifest.tier === "tier-2"
-    ? withRegisteredPackageRoot({ importModule: createTier2ImportSeam({ ...state.runtimeBinding, manifest: target.manifest, runCall: state.required.tier2CallRunner }), packageRoot: target.packageRoot })
+    ? withRegisteredPackageRoot({ importModule: createTier2ImportSeam({ ...state.runtimeBinding, manifest: target.manifest, observability: state.required.observability, runCall: state.required.tier2CallRunner }), packageRoot: target.packageRoot })
     : state.required.createModuleImporter({ manifest: target.manifest, source: record.source }, {
         legacyManifestFilenames: state.runtimeBinding.legacyManifestFilenames,
         ...(target.importModule === undefined ? {} : { importModule: target.importModule }),

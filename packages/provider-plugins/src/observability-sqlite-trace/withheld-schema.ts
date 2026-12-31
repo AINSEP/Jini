@@ -20,6 +20,12 @@ const TABLE = `CREATE TABLE IF NOT EXISTS ${WITHHELD} (
 export async function ensureWithheldSchema(db: SqliteTraceDatabase, maxAgeMs?: number): Promise<void> {
   await db.transaction({ work: async () => {
     await db.exec({ sql: TABLE });
+    const columns = new Set((await db.query({ sql: `PRAGMA table_info(${WITHHELD})` })).map(row => row.name));
+    if (!columns.has('pending_rule')) await db.exec({ sql: `ALTER TABLE ${WITHHELD} ADD COLUMN pending_rule BLOB` });
+    for (const table of Object.keys(TEXT_COLUMNS)) {
+      const name = 'through_' + table;
+      if (!columns.has(name)) await db.exec({ sql: `ALTER TABLE ${WITHHELD} ADD COLUMN ${name} INTEGER` });
+    }
     const fields = await db.query({ sql: "SELECT 1 FROM pragma_table_info('errors') WHERE name = 'run_failure'" });
     if (fields.length === 0) await db.exec({ sql: 'ALTER TABLE errors ADD COLUMN run_failure INTEGER NOT NULL DEFAULT 0' });
     if (maxAgeMs !== undefined && maxAgeMs > WITHHELD_MIN_AGE) await db.run({

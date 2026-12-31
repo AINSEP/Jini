@@ -188,3 +188,29 @@ it('recognizes legacy refusals in timing reports and individual spans', async ()
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+it('groups finished job attempts by name and shows their results without routing spans', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'job-timings-'));
+  const path = join(directory, 'trace.sqlite');
+  const store = createSqliteTraceStore({
+    path, tags: { app: 'test', scenario: 'default', commit: 'unknown' }, open: () => openTestTraceDatabase(path).db,
+  });
+  try {
+    const port = createSqliteTraceObservabilityPort({ store });
+    port.recordFinished!({ kind: 'operation', name: 'routing', startedAt: 1, durationMs: 50, failed: false, outcome: 'ok' });
+    const job = { kind: 'job_run', name: 'sync', queue: null, attempt: 1, maxAttempts: null, enqueuedAt: 1,
+      startedAt: 10, endedAt: 30, at: 30, errorCode: null } as const;
+    store.signals.record({ ...job, jobId: 'one', state: 'succeeded' });
+    store.signals.record({ ...job, jobId: 'two', state: 'failed', errorCode: 'timeout', endedAt: 40, at: 40 });
+    await store.flush({});
+    const source = { path, now: () => 100 };
+    expect.soft((await readTraceTimings(source, { kinds: ['job'] })).rows).toMatchObject([
+      { kind: 'job', name: 'sync', count: 2, failed: 1, maxMs: 30, failure: { reasons: [{ text: 'timeout' }] } },
+    ]);
+    expect((await readTraceTimingExamples(source, { kind: 'job', name: 'sync' })).map(row => row.outcome))
+      .toEqual(['failed', 'succeeded']);
+  } finally {
+    await store.close({});
+    await rm(directory, { recursive: true, force: true });
+  }
+});

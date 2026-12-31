@@ -159,3 +159,14 @@ test("a built-in worker uses its host-registered entry and package root", async 
   assert.equal(requests[0]!.plugin.entryPath, "/app/built-ins/analyzer/index.mjs");
   assert.equal(requests[0]!.plugin.packageRoot, "/app/built-ins/analyzer");
 });
+
+test("copies only a valid current parent on each isolated request", async () => {
+  const { requests, runCall } = fakeRunner([{ ok: true, kind: "probe", hooks: [] }, { ok: true, kind: "probe", hooks: [] }]);
+  let parent = '00-' + '1'.repeat(32) + '-' + '2'.repeat(16) + '-01';
+  const seam = createTier2ImportSeam({ manifest, runCall, observability: { activeTraceparent: () => parent } });
+  await seam('entry');
+  assert.equal(requests[0]?.traceparent, parent);
+  parent = 'invalid';
+  await seam('entry');
+  assert.equal(Object.hasOwn(requests[1]!, 'traceparent'), false);
+});
