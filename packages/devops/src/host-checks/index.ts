@@ -121,3 +121,4 @@ export {
 } from './why-comments.js'
 export { extractComments } from './why-comments-lexer.js'
 export { scanGitRationale, scanRationale, type GitRationaleOptions, type RationaleSources } from './rationale.js'
+export { reviewFileRewordings } from './file-rewordings.js'
