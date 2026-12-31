@@ -104,6 +104,13 @@
       ]
     },
     "optionalPeerEntries": {
+      "parse5": [
+        "./mail/email-template-tool-registrations",
+        "./mail/email-template",
+        "./mail/email-template-operations",
+        "./web",
+        "./web/tool-registrations"
+      ],
       "mdast-util-gfm-table": ["./web"],
       "mdast-util-to-markdown": ["./web"],
       "hast-util-to-mdast": ["./web"],
@@ -111,6 +118,7 @@
       "kysely": ["./mail/sql"]
     },
     "optionalPeers": {
+      "parse5": "opt-in: HTML processing — Install parse5 to enable HTML processing.",
       "mdast-util-gfm-table": "opt-in: web Markdown conversion — Install mdast-util-gfm-table to enable web Markdown conversion.",
       "mdast-util-to-markdown": "opt-in: web Markdown conversion — Install mdast-util-to-markdown to enable web Markdown conversion.",
       "hast-util-to-mdast": "opt-in: web Markdown conversion — Install hast-util-to-mdast to enable web Markdown conversion.",
@@ -444,8 +452,7 @@
   ],
   "dependencies": {
     "@jini-ai/core": "workspace:^",
-    "undici": "^7.30.1",
-    "parse5": "8.1.1"
+    "undici": "^7.30.1"
   },
   "publishConfig": {
     "access": "public",
@@ -459,6 +466,7 @@
     "test:properties": "vitest run src/net/__tests__/unit/address.property.unit.test.ts"
   },
   "devDependencies": {
+    "parse5": "8.1.1",
     "mdast-util-gfm-table": "2.0.0",
     "mdast-util-to-markdown": "2.1.2",
     "hast-util-to-mdast": "^10.1.2",
@@ -470,6 +478,7 @@
     "kysely": "^0.29.6"
   },
   "peerDependencies": {
+    "parse5": "8.1.1",
     "mdast-util-gfm-table": "2.0.0",
     "mdast-util-to-markdown": "2.1.2",
     "hast-util-to-mdast": "^10.1.2",
@@ -477,6 +486,7 @@
     "kysely": "^0.29.6"
   },
   "peerDependenciesMeta": {
+    "parse5": {"optional": true},
     "mdast-util-gfm-table": {"optional": true},
     "mdast-util-to-markdown": {"optional": true},
     "hast-util-to-mdast": {"optional": true},

@@ -1451,6 +1451,67 @@
       }
     },
     "optionalPeerEntries": {
+      "@cfworker/json-schema": [
+        "./media/site-transform/image-ops",
+        "./media/site-transform/tool",
+        "./posts/agent-tools"
+      ],
+      "@sindresorhus/slugify": [
+        "./html/site/slug",
+        "./pages/tool-registrations",
+        "./posts/agent-tools",
+        "./posts/post-create",
+        "./posts/post-retire",
+        "./posts/post-slugs",
+        "./posts/post-tool-duplicate",
+        "./posts/post-update",
+        "./posts/publish-content",
+        "./posts/slug",
+        "./posts/tool-registrations",
+        "./public-http/http/site/render/content-html",
+        "./public-http/http/site/render/doc/doc-nodes",
+        "./public-http/http/site/render/page-body",
+        "./public-http/http/site/render/widgets/post-content",
+        "./public-http/http/site/render/widgets/social-entries",
+        "./react/posts/editor/notices/PostEditorNotices",
+        "./react/posts/post-editor-rules",
+        "./seo/content-analysis",
+        "./seo/content-analyzer-plugin/plugin"
+      ],
+      "@noble/hashes": [
+        "./admin-http/routes/themes/explore-file-get",
+        "./admin-http/routes/themes/explore-file-put",
+        "./admin-http/routes/themes/explore-file-reset"
+      ],
+      "parse5": [
+        "./admin-http/routes/posts/template-preview-embeds",
+        "./admin-http/routes/seo/get-entry",
+        "./admin-http/routes/seo/get-entry-analyze",
+        "./admin-http/routes/seo/put-entry",
+        "./forms/express",
+        "./forms/html",
+        "./forms/site/publish-content",
+        "./forms/sql",
+        "./html/site/export-html-policy",
+        "./html/site/source-edits",
+        "./media/cover-image",
+        "./navigation/node",
+        "./navigation/site/import-menu",
+        "./navigation/site/publish-content",
+        "./pages/authoring-html",
+        "./pages/tool-registrations",
+        "./public-http/http/site/form-label-inspection",
+        "./public-http/http/site/render/blocks",
+        "./public-http/http/site/render/components/entry-lists",
+        "./public-http/http/site/render/page-body",
+        "./public-http/http/site/render/post-body",
+        "./public-http/http/site/render/template-render-data",
+        "./seo/cover-image",
+        "./seo/site/page-head-contributor",
+        "./widgets/html",
+        "./widgets/html/html-embeds",
+        "./widgets/html/media-html"
+      ],
       "dompurify": ["./media"],
       "jsdom": [
         "./media"
@@ -1513,6 +1574,10 @@
       ]
     },
     "optionalPeers": {
+      "@cfworker/json-schema": "opt-in: tool schema validation — Install @cfworker/json-schema to enable tool schema validation.",
+      "@sindresorhus/slugify": "opt-in: content slugs — Install @sindresorhus/slugify to enable content slugs.",
+      "@noble/hashes": "opt-in: theme file digests — Install @noble/hashes to enable theme file digests.",
+      "parse5": "opt-in: HTML processing — Install parse5 to enable HTML processing.",
       "dompurify": "opt-in: SVG sanitization — Install dompurify to enable SVG sanitization.",
       "jsdom": "opt-in: server-side html and svg processing; import @jini-ai/cms/media — Server-side HTML and SVG processing could not load jsdom. Install jsdom to enable this feature, or check its installed version and native binaries.",
       "react": "opt-in: react cms ui; import @jini-ai/cms/publish/content/ui/PublishContentReportRow, import @jini-ai/cms/react/collections/CollectionEntryEditor, import @jini-ai/cms/react/media/ExternalProvidersPanel, import @jini-ai/cms/react/media/MediaEditDialog/MediaEditDialog, import @jini-ai/cms/react/media/MediaLoadMore, import @jini-ai/cms/react/media/MediaPickerDialog/*, import @jini-ai/cms/react/media/chrome-playback-note, import @jini-ai/cms/react/media/media-icons, import @jini-ai/cms/react/pages/PageExternalChangeBanner, import @jini-ai/cms/react/posts/PostCoverImage, import @jini-ai/cms/react/posts/editor/*, import @jini-ai/cms/react/posts/hooks/use-post-featured-image.hooks, import @jini-ai/cms/react/posts/hooks/use-post-url-dialog.hooks, import @jini-ai/cms/react/publish-content/PublishContentDialog, import @jini-ai/cms/react/publish-content/PublishSectionButton, import @jini-ai/cms/react/publish-content/hooks/use-publish-content-confirm.hooks, import @jini-ai/cms/react/widgets/EmbedInsertControl/*, import @jini-ai/cms/react/widgets/WidgetConfigFields/HtmlAttributeRows, import @jini-ai/cms/react/widgets/WidgetConfigFields/MediaContentEditor, import @jini-ai/cms/react/widgets/WidgetConfigFields/WidgetConfigFields, import @jini-ai/cms/react/widgets/WidgetPickerDialog/WidgetPickerDialog, import @jini-ai/cms/react/media — React CMS UI could not load react. Install react to enable this feature, or check its installed version.",
@@ -2409,6 +2474,9 @@
     "test:properties": "vitest run src/forms/__tests__/unit/submission.property.unit.test.ts"
   },
   "devDependencies": {
+    "@cfworker/json-schema": "^4.1.1",
+    "@sindresorhus/slugify": "^3.0.1",
+    "@noble/hashes": "^2.4.0",
     "dompurify": "^3.5.0",
     "@electric-sql/pglite": "0.5.8",
     "@jini-ai/core": "workspace:*",
@@ -2441,13 +2509,13 @@
     "vitest": "^3.2.6"
   },
   "dependencies": {
-    "@jini-ai/core": "workspace:^",
-    "@noble/hashes": "^2.4.0",
-    "@sindresorhus/slugify": "^3.0.1",
-    "parse5": "8.1.1",
-    "@cfworker/json-schema": "^4.1.1"
+    "@jini-ai/core": "workspace:^"
   },
   "peerDependencies": {
+    "@cfworker/json-schema": "^4.1.1",
+    "@sindresorhus/slugify": "^3.0.1",
+    "@noble/hashes": "^2.4.0",
+    "parse5": "8.1.1",
     "dompurify": "^3.5.0",
     "react": "^18.3.0 || ^19.0.0",
     "react-dom": "^18.3.0 || ^19.0.0",
@@ -2460,6 +2528,10 @@
     "unpdf": "^1.8.1"
   },
   "peerDependenciesMeta": {
+    "@cfworker/json-schema": {"optional": true},
+    "@sindresorhus/slugify": {"optional": true},
+    "@noble/hashes": {"optional": true},
+    "parse5": {"optional": true},
     "dompurify": {"optional": true},
     "jsdom": {
       "optional": true
