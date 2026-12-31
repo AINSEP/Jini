@@ -9,7 +9,6 @@ import { errorCodeOf } from './errno.js';
 
 const marker = '.jini-owner.json';
 const launchName = /^jini-(?:(?:claude-config|codex-home|system-prompt-overlay)-[A-Za-z0-9_-]+-|(?:claude-mcp|cli-app|opencode|opencode-delete)-)?[A-Za-z0-9]{6}$/;
-const execute = promisify(execFile);
 const system = platform();
 const host = hostname();
 // A PID only identifies a process within its namespace, even on a shared temporary volume.
@@ -39,6 +38,7 @@ async function linuxStart(pid: number) {
 
 async function processStart(pid: number): Promise<string | undefined> {
   if (system === 'linux') return linuxStart(pid);
+  const execute = promisify(execFile);
   if (system === 'win32') {
     const command = '(Get-Process -Id ' + pid + ' -ErrorAction Stop).StartTime.ToUniversalTime().Ticks';
     const { stdout } = await execute(windowsPowerShell(), [...powershell, command], commandOptions);
@@ -108,7 +108,7 @@ async function ours(path: string, info: Stats) {
   if (system !== 'win32') return info.uid === process.getuid?.();
   // Node's Windows uid is always zero. Compare the actual ACL owner to our account SID.
   const command = '(Get-Acl -LiteralPath $env:LAUNCH_PATH).GetOwner([System.Security.Principal.SecurityIdentifier]).Value -eq [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value';
-  const { stdout } = await execute(windowsPowerShell(), [...powershell, command],
+  const { stdout } = await promisify(execFile)(windowsPowerShell(), [...powershell, command],
     { ...commandOptions, env: { ...readProcessEnvironment(), LAUNCH_PATH: path } });
   return stdout.trim() === 'True';
 }
