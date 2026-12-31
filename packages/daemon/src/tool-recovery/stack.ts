@@ -49,7 +49,7 @@
  * arguments and constructs no policy, sink, or registry of its own.
  */
 import { createToolExecutor } from '../tool-executor.js';
-import { type ToolExecutor, type ToolExecutionResult, type PrepareToolGuidance, type ToolOutputValidation } from '../tool-executor-types.js';
+import { type ExecutionDelegate, type ToolExecutor, type ToolExecutionResult, type PrepareToolGuidance, type ToolOutputValidation } from '../tool-executor-types.js';
 import type { ToolRegistry } from "@jini-ai/core";
 import { isNoopObservabilityPort, type ObservabilityPort } from "@jini-ai/core/contracts/observability";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
@@ -65,6 +65,7 @@ import { withSurfaceExchangeLifetime } from './surface-lifetime.js';
 import { settleReportedNestedFailure, toolCallLabel, withToolCallObservability, type IsRegisteredTool } from "./observability.js";
 
 export interface AssistantToolExecutorDeps extends Omit<ToolFailureRecoveryDeps, "registry"> {
+  readonly delegate?: ExecutionDelegate;
   readonly registry: ToolRegistry;
   readonly prepareGuidance?: PrepareToolGuidance;
   /** Host-bound output validator and mode; omitted leaves every output unchecked. */
@@ -100,6 +101,8 @@ function redactAndReportNested({ result, toolId, runId, deps, isRegisteredTool }
 export function createAssistantToolExecutor(deps: AssistantToolExecutorDeps, _optional = {}): ToolExecutor {
   const isRegisteredTool: IsRegisteredTool = ({ toolId }) => deps.registry.has({ toolId });
   const guarded = withReadOnlyToolConstraint({ inner: createToolExecutor({ registry: deps.registry }, {
+    ...(deps.delegate ? { delegate: deps.delegate } : {}),
+    requireConfirmationDelegate: true,
     ...(deps.prepareGuidance ? { prepareGuidance: deps.prepareGuidance } : {}),
     ...(deps.outputValidation ? { outputValidation: deps.outputValidation } : {}),
     settleNestedFailure: ({ result, toolId, runId }) => redactAndReportNested({ result, toolId, runId, deps, isRegisteredTool }),
