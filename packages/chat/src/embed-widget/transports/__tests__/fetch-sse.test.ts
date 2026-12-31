@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, it } from "vitest";
 import type { ChatMessage } from "@jini-ai/chat/core";
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
 import type { ChatTransport, RunHandlers, StartRunInput } from "@jini-ai/chat/react";
+import { browserLikeFetch } from '@jini-ai/core/contracts/runtime/testing';
 
 import { decodeSseStream } from '@jini-ai/core/primitives';
 import { createFetchSseTransport, buildJsonChatRequest, mapJsonChatSseFrame } from '../fetch-sse.js';
@@ -134,6 +135,21 @@ it('reports one typed outcome, and incomplete when the stream closes without an 
   await transport.startRun(baseInput([userMessage('hi')]), handlers);
   await donePromise;
   assert.deepEqual(outcomes, ['incomplete']);
+});
+
+it('posts with a host-passed browser fetch', async () => {
+  const transport = createFetchSseTransport({ endpoint: CHAT_URL, agentId: 'agent',
+    fetch: browserLikeFetch({ respond: () => streamResponse([sseFrame('text', { delta: 'hello' }), sseFrame('end', {})]) }),
+    ids: () => 'browser-run', decode: decodeSseStream, requestBuilder: buildJsonChatRequest,
+    frameMapper: ({ frame }) => mapJsonChatSseFrame({ frame, directiveEventName: 'page', streamError: 'failure' }),
+    maxHistoryMessages: 2, maxHistoryMessageChars: 10,
+    copy: { noUserMessage: 'none', missingBody: 'none', requestFailed: () => 'none' },
+  });
+  const { handlers, donePromise, events, errors } = makeHandlers();
+  await transport.startRun(baseInput([userMessage('hi')]), handlers);
+  await donePromise;
+  assert.deepEqual(errors, []);
+  assert.deepEqual(events, [{ kind: 'text', text: 'hello' }]);
 });
 
 describe("createTransport", () => {
