@@ -75,3 +75,27 @@ it('explains blocked pictures even with a permissive host', async () => {
   expect(await screen.findAllByText('Image blocked.')).toHaveLength(4);
   expect(screen.queryByRole('img')).toBeNull();
 });
+
+it('builds titled sandboxed YouTube players and controlled file videos', async () => {
+  const { instructions } = await openUI.load();
+  const id = 'aBcd-1234_x';
+  const { container } = await draw(['root = Stack([a,b,c,d,e,f,g])',
+    `a = YouTube("https://youtube.com/watch?v=${id}&autoplay=1","Watch")`,
+    `b = YouTube("https://www.youtube.com/shorts/${id}","Short")`,
+    `c = YouTube("https://youtu.be/${id}","Link")`,
+    'd = Video("https://example.org/file.mp4")', 'e = Video("/media/clip")',
+    'f = YouTube("https://youtu.be/bad","Invalid")', 'g = Video("file:///clip")'].join('\n'));
+  expect(instructions).toContain('YouTube(url: string, title: string)');
+  expect(instructions).toContain('Video(src: string)');
+  await screen.findByTitle('Watch');
+  const frames = [...container.querySelectorAll('iframe')];
+  expect(frames.map(frame => frame.title)).toEqual(['Watch','Short','Link']);
+  for (const frame of frames) {
+    expect(frame.src).toBe('https://www.youtube-nocookie.com/embed/' + id);
+    expect(frame.getAttribute('sandbox')).toBe('allow-scripts allow-same-origin');
+    expect(frame.getAttribute('allow')).not.toBe('autoplay');
+  }
+  const videos = [...container.querySelectorAll('video')];
+  expect(videos.map(video => video.getAttribute('src'))).toEqual(['https://example.org/file.mp4','/media/clip']);
+  expect(videos.every(video => video.controls && !video.autoplay)).toBe(true);
+});

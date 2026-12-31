@@ -6,6 +6,10 @@ import type { ScreenHost, ScreenProps } from '../screens.js';
 
 import { mediaSource } from './media.js';
 
+import { players } from './video.js';
+
+const extended = openuiLibrary.extend!({ components: { add: players } });
+
 interface Policy {
   resolve: ScreenHost['resolveImage'];
   admitted: WeakSet<object>;
@@ -50,7 +54,7 @@ function Pictures({ props, children }: { props: Fields; children(props: Fields):
 }
 
 function guarded(name: string) {
-  const definition = openuiLibrary.components[name]!;
+  const definition = extended.components[name]!;
   const View = definition.component;
   function Component(input: ComponentRenderProps) {
     const resolver = useContext(ImagePolicy);
@@ -64,10 +68,10 @@ function guarded(name: string) {
 }
 
 // The general library uses Stack as root and excludes the HTML and video views.
-const names = Object.keys(openuiLibrary.components).filter(name => !/html|video/i.test(name));
-const library = { ...openuiLibrary, components: Object.fromEntries(names.map(name => [name, guarded(name)])) };
+const names = Object.keys(extended.components).filter(name => name === 'Video' || !/html|video|iframe/i.test(name));
+const library = { ...extended, components: Object.fromEntries(names.map(name => [name, guarded(name)])) };
 
-const guide = openuiLibrary.prompt({
+const guide = extended.prompt({
   preamble: 'Inside a screen fence use OpenUI Lang.',
   bindings: true,
   toolCalls: false,

@@ -42,3 +42,10 @@ removing redundant descriptions and 25,172 after, retaining all 82 signatures.
 A minified esbuild 0.28.1 browser ESM build with splitting and external React
 and React DOM produced a 1,669,665-byte engine chunk (430,537 bytes gzip).
 All emitted JS including on-demand icon and language chunks totaled 4,853,711 bytes.
+
+Use Image("Description", "https://example.org/photo.jpg") or a host media
+path such as /media/photo.jpg. The optional resolveImage callback applies
+to pictures and video files. It can narrow sources or map library references
+to HTTPS, root-relative URLs or blob URLs. Return null to decline.
+Use Video("/media/movie.mp4") for a file or YouTube(url, title) for a
+watch, shorts or youtu.be link. Playback requires user interaction.
