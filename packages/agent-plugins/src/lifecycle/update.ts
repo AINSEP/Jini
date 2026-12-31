@@ -86,7 +86,8 @@ async function updateLocked({ scope, required, candidate, publish }: {
   if (plan.action === 'none') return { plugin: target.previous, enabled: target.enabled, alreadyInstalled: true, warnings: [] };
   const refusal = PLAN_REFUSALS[plan.action];
   if (refusal) throw new AgentPluginUpdateError(refusal);
-  const warnings = admissionWarnings({ target, candidate, planWarnings: plan.warnings });
+  const reviewed = await warningInputs(scope, required, target, candidate);
+  const warnings = admissionWarnings({ target: reviewed, candidate, planWarnings: plan.warnings });
   const plugin = await performUpdate({ scope, transaction: { required, store, target, candidate, publish } });
   return { plugin, enabled: target.enabled, alreadyInstalled: false, warnings };
 }
@@ -97,7 +98,7 @@ async function readTarget({ scope, required }: {
   required: UpdateAgentPluginRequired;
 }): Promise<UpdateTarget> {
   const workspaceRoot = scope.ports.layout.forWorkspace({ workspaceId: required.workspaceId }).root;
-  const installed = await scope.refs.listInstalledPlugins(workspaceRoot);
+  const installed = await scope.refs.listInstalledPlugins(workspaceRoot, { pluginId: required.pluginId });
   const matches = installed.filter(plugin => plugin.pluginId === required.pluginId);
   if (matches.length !== 1 || matches[0]!.archiveDigest !== required.expectedOldDigest) {
     throw new AgentPluginUpdateError({ code: 'PLUGIN_CHANGED', message: 'The installed plugin changed; preview it again.' });
@@ -110,6 +111,14 @@ async function readTarget({ scope, required }: {
   if (verdict.verdict === 'undetermined') throw new AgentPluginUpdateError({ code: 'PLUGIN_ACTIVATION_UNKNOWN', message: 'Repair this plugin scope.activation record before updating.' });
   const activations = await scope.activation.readAgentPluginActivations(workspaceRoot);
   return { previous, installed, activations, enabled: verdict.verdict === 'active' };
+}
+
+async function warningInputs(scope: UpdateScope, required: UpdateAgentPluginRequired, target: UpdateTarget, candidate: InstalledAgentPlugin) {
+  const losesCapability = target.previous.provides?.some(id => !candidate.provides?.includes(id));
+  if (!losesCapability && !candidate.requires?.length) return target;
+  const workspaceRoot = scope.ports.layout.forWorkspace({ workspaceId: required.workspaceId }).root;
+  const others = await scope.refs.listInstalledPlugins(workspaceRoot, { include: id => id !== required.pluginId });
+  return { ...target, installed: [...target.installed, ...others] };
 }
 
 /** An enabled plugin must stay host-compatible; requirement and dependent losses only warn. */
