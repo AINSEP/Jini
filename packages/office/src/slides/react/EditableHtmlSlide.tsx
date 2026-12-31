@@ -1,15 +1,20 @@
-import type { DocumentsUi } from './ports.js';
+import type { DocumentsUi, SlideBoxGestures } from './ports.js';
+import { BoxSelection, BoxTargets } from './BoxViews.js';
 import { useEffect, useLayoutEffect, useRef, useState, type SyntheticEvent } from 'react';
 import { slideContent, slideSize, type DecksBridge, type SlideContent, type SlideDeck } from '../../slides.js';
 import { HtmlSlideFrame, preview, useSlideFrame } from './HtmlSlide.js';
 import { slideError } from './live-decks.js';
 import { bindSlideTyping, type TypingRun, type TypingTarget } from './slide-typing.js';
+import { createSlideWriter, type SlideStep } from './slide-writer.js';
+import { useSlideBoxes } from './useSlideBoxes.js';
 import { OpenTypingField, TypingFrame, TypingPlaces, type Frame, type OpenRun } from './TypingViews.js';
 
 export type SlideTyping = {
-  edit(content: SlideContent): void;
+  edit(content: SlideContent, step?: SlideStep): void;
   /** Keeps the slide as it is while an action is pending or the draft can no longer be saved. */
   disabled: boolean;
+  /** Opt-in: moving and resizing the slide's absolutely positioned boxes. */
+  boxes?: SlideBoxGestures;
 };
 
 
@@ -56,6 +61,11 @@ export function EditableHtmlSlide({ ui, useSlideFrameHook = useSlideFrame, bridg
   // Set once the frame turns out not to take typing itself.
   const [overlay, setOverlay] = useState<{ targets(): TypingTarget[] }>();
   const [places, setPlaces] = useState<TypingTarget[]>([]);
+  const boxes = useSlideBoxes({ gestures: typing.boxes, width, onChanged: () => {
+    setOpen(undefined);
+    // The words may have moved, so the places over them are read again.
+    setOverlay((previous) => previous && { ...previous });
+  } });
 
   useEffect(() => {
     if (shown.current === wanted) return undefined;
@@ -70,7 +80,8 @@ export function EditableHtmlSlide({ ui, useSlideFrameHook = useSlideFrame, bridg
       setFrame((previous) => ({ html, content, load: (previous?.load ?? 0) + 1 }));
     };
     const fail = (problem: unknown) => setError(slideError(problem, 'Could not render this slide.'));
-    return drawAfter(draft ? 300 : 0, () => preview(bridge, id, revision, slide.id, draft, true), { show, fail });
+    const marks = { editable: true, boxes: Boolean(live.current.typing.boxes) };
+    return drawAfter(draft ? 300 : 0, () => preview(bridge, id, revision, slide.id, draft, marks), { show, fail });
   }, [bridge, id, revision, slide.id, wanted, content, saved]);
 
   // Read after the frame is drawn at its final size, or the places would be wrong.
@@ -90,23 +101,29 @@ export function EditableHtmlSlide({ ui, useSlideFrameHook = useSlideFrame, bridg
       setReadOnly(true);
       return;
     }
-    const targets = bindSlideTyping(doc, {
+    const host = {
       content: loaded.content,
       current: () => live.current.content,
-      // CSS zoom has to reach inside the frame so it keeps its own 960px layout.
-      zoomed: !overlay && Math.abs(doc.documentElement.clientWidth - slideSize.width) <= 1,
       canType: () => !live.current.typing.disabled && shown.current === live.current.wanted,
-      commit: (next) => {
+      commit: (next: SlideContent, step?: SlideStep) => {
         const { deck: held, index: at } = live.current;
         shown.current = live.current.wanted = drawing(held, at, next);
         live.current.content = next;
-        live.current.typing.edit(next);
+        live.current.typing.edit(next, step);
       },
+    };
+    // Typing and boxes write through one writer, so that neither's change leaves the other's offsets behind.
+    const writer = createSlideWriter(host);
+    const targets = bindSlideTyping(doc, {
+      ...host, writer,
+      // CSS zoom has to reach inside the frame so it keeps its own 960px layout.
+      zoomed: !overlay && Math.abs(doc.documentElement.clientWidth - slideSize.width) <= 1,
       openRun: (run) => {
         const drawn = doc.querySelector('.jini-office-slide')?.getBoundingClientRect?.().width || slideSize.width;
         openRun(run, live.current.width / drawn);
       },
     });
+    boxes.bind(doc, writer, host.canType);
     setOverlay(targets && { targets });
   }
 
@@ -119,10 +136,15 @@ export function EditableHtmlSlide({ ui, useSlideFrameHook = useSlideFrame, bridg
 
   if (readOnly) return <HtmlSlideFrame ui={ui} bridge={bridge} deck={deck} index={index} draft={content === saved ? undefined : content} />;
   const label = content.title || t('Untitled slide');
-  return <span ref={box} className="jini-office-slide-html is-typing" role="group" aria-label={label}>
+  const scale = width / slideSize.width;
+  return <span ref={box} className="jini-office-slide-html is-typing" role="group" aria-label={label}
+    onClick={(event) => { if (event.target === event.currentTarget) boxes.clear(); }}>
     <TypingFrame t={t} frame={frame} width={width} label={label} overlaid={Boolean(overlay)} error={error} onLoad={bind} />
     {frame && error && <span className="jini-office-slide-typing-error" role="alert">{t(error)}</span>}
-    <TypingPlaces t={t} places={places} scale={width / slideSize.width} disabled={typing.disabled} onOpen={openRun} />
+    <BoxTargets t={t} boxes={boxes.boxes} scale={scale} overlaid={Boolean(overlay)} onPick={boxes.pick} onClear={boxes.clear} />
+    <TypingPlaces t={t} places={places} scale={scale} disabled={typing.disabled} onOpen={openRun} onPick={boxes.pickAt} />
+    {boxes.selected && <BoxSelection key={`${boxes.selected.index}:${boxes.selected.bare}`} t={t} box={boxes.selected} scale={scale}
+      disabled={typing.disabled} attach={boxes.attach} onNudge={boxes.nudge} onClear={boxes.clear} />}
     <OpenTypingField t={t} field={field} onType={typeInField} onClose={() => setOpen(undefined)} />
   </span>;
 }

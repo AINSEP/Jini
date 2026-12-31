@@ -1,6 +1,6 @@
 import { parseFragment, serialize, type DefaultTreeAdapterTypes } from 'parse5';
 import { clean } from './static-html.js';
-import { textStampAttribute } from './typed-text.js';
+import { boxStampAttribute, textStampAttribute } from './typed-text.js';
 
 type Parent = DefaultTreeAdapterTypes.ParentNode;
 type Child = DefaultTreeAdapterTypes.ChildNode;
@@ -39,22 +39,40 @@ function textRuns({ tagName, childNodes }: Element, source: string) {
   return runs.join(' ');
 }
 
+const svg = 'http://www.w3.org/2000/svg';
+
+/** Where the element's start tag sits, or `''` for one the parser added. A drawing moves as a whole, not by its parts. */
+function startTag({ tagName, namespaceURI, sourceCodeLocation }: Element) {
+  if (namespaceURI === svg && tagName !== 'svg') return '';
+  const tag = sourceCodeLocation?.startTag;
+  return tag ? `${tag.startOffset}:${tag.endOffset}` : '';
+}
+
+type Marks = { source?: string; boxes?: boolean };
+
+function stamp(node: Element, { source, boxes }: Marks) {
+  if (source === undefined) return;
+  const runs = textRuns(node, source);
+  if (runs) node.attrs.push({ name: textStampAttribute, value: runs });
+  const tag = boxes ? startTag(node) : '';
+  if (tag) node.attrs.push({ name: boxStampAttribute, value: tag });
+}
+
 /** Drops any editor attributes the source brought with it, then adds our own when `source` is given. */
-function restamp(parent: Parent, source?: string) {
+function restamp(parent: Parent, marks: Marks = {}) {
   for (const node of parent.childNodes) {
     if (!('tagName' in node)) continue;
     node.attrs = node.attrs.filter(({ name }) => !name.startsWith('data-jini-'));
-    const runs = source === undefined ? '' : textRuns(node, source);
-    if (runs) node.attrs.push({ name: textStampAttribute, value: runs });
-    restamp(node, source);
+    stamp(node, marks);
+    restamp(node, marks);
   }
 }
 
-/** A slide's HTML, sanitized, with each element's text marked by its offsets in `source`. */
-export function editableSlideHtml(source: string) {
+/** A slide's HTML, sanitized, with each element's text, and with `boxes` its start tag, marked by offsets in `source`. */
+export function editableSlideHtml(source: string, { boxes = false }: { boxes?: boolean } = {}) {
   const fragment = parseFragment(source, { sourceCodeLocationInfo: true });
   clean(fragment);
-  restamp(fragment, source);
+  restamp(fragment, { source, boxes });
   return serialize(fragment).trim();
 }
 

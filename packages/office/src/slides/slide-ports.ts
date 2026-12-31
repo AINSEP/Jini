@@ -14,8 +14,11 @@ export type SlideAssets = {
    */
   authorize?(reference: string, kind: SlideReferenceKind, caller: CommandCaller): void;
 };
-/** `editable` marks the slide's own text so the editor can write typing back. A renderer that ignores it shows a read-only slide. */
-export type SlideDocuments = (deck: SlideDeck, index: number, draft?: SlideContent, options?: { editable?: boolean }) => Promise<string>;
+/**
+ * `editable` marks the slide's own text so the editor can write typing back, and `boxes` with it marks each
+ * element so the editor can move and resize it. A renderer that ignores them shows a slide without those.
+ */
+export type SlideDocuments = (deck: SlideDeck, index: number, draft?: SlideContent, options?: { editable?: boolean; boxes?: boolean }) => Promise<string>;
 export type SlideCapture = {
   load(html: string): Promise<void>;
   captureScreenshot(...args: Parameters<CapturePageScreenshot>): Promise<Extract<PageScreenshotCapture, { bytes: Uint8Array }>>;

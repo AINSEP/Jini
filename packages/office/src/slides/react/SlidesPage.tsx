@@ -141,11 +141,13 @@ function useLeaveSaves(bridge?: OfficeBridge) {
   return { failure, bridge: observed };
 }
 
-export default function SlidesPage({ ui, bridge: hostBridge, itemId, onRequestDelete, editor, headingLevel, useLeaveSavesHook = useLeaveSaves }: {
+export default function SlidesPage({ ui, bridge: hostBridge, itemId, onRequestDelete, editor, headingLevel, boxGestures, useLeaveSavesHook = useLeaveSaves }: {
   bridge?: OfficeBridge; itemId?: string; ui: DocumentsUi;
   /** Replaces the editor layout, like `DeckEditor` children. */
   editor?: ReactNode;
   headingLevel?: ComponentProps<typeof DeckEditor>["headingLevel"];
+  /** Opt-in: see `DeckEditor`. */
+  boxGestures?: ComponentProps<typeof DeckEditor>["boxGestures"];
   useLeaveSavesHook?: typeof useLeaveSaves;
 } & Pick<DeckDeleteControls, 'onRequestDelete'>) {
   const { useT, usePageHash } = ui;
@@ -155,7 +157,7 @@ export default function SlidesPage({ ui, bridge: hostBridge, itemId, onRequestDe
   if (!bridge) return <p role="status">{t('Slides are unavailable.')}</p>;
   const routedId = deckIdFromHash(hash);
   const item = itemId ?? routedId;
-  const page = item ? <DeckEditor ui={ui} headingLevel={headingLevel} key={item} bridge={bridge} id={item} routeHash={itemId === undefined ? hash : undefined} onRequestDelete={onRequestDelete} presentation={item === routedId ? presentationFromHash(hash) : undefined}>{editor}</DeckEditor>
+  const page = item ? <DeckEditor ui={ui} headingLevel={headingLevel} key={item} bridge={bridge} id={item} routeHash={itemId === undefined ? hash : undefined} onRequestDelete={onRequestDelete} presentation={item === routedId ? presentationFromHash(hash) : undefined} boxGestures={boxGestures}>{editor}</DeckEditor>
     : <DeckList ui={ui} bridge={bridge} />;
   return <>
     {failure && <p role="alert">{leaveSaveText({ ...failure, t })}</p>}

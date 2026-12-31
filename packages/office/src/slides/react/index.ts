@@ -18,3 +18,4 @@ export { slidesEs } from './slides-i18n.js';
 export * from './chat-deck.js';
 export type { DocumentsUi, SlideAssetReader, SlideExportControls, SlideSorterProps } from './ports.js';
 export type { OfficeBridge } from './ports.js';
+export type { SlideBoxEdge, SlideBoxGestureHandlers, SlideBoxGestures } from './ports.js';
