@@ -43,6 +43,7 @@ export {
   presetsForProtocol,
   reasoningModelGroupFor,
   reasoningModelGroups,
+  recognizeKeyProvider,
   resolveSelectedPreset,
   selectedAgentModel,
   selectedAgentReasoning,
@@ -63,6 +64,9 @@ export { LocalCliAgentCard } from './react/components/LocalCliAgentCard.js';
 export type { LocalCliAgentCardProps } from './react/components/LocalCliAgentCard.js';
 export { ProviderChipGroup } from './react/components/ProviderChipGroup.js';
 export type { ProviderChipGroupProps } from './react/components/ProviderChipGroup.js';
+export { SimpleKeyConnect } from './react/components/SimpleKeyConnect.js';
+export type { SimpleKeyConnectProps } from './react/components/SimpleKeyConnect.js';
+export type { SimpleKeyConnectHost } from './react/components/SimpleKeyConnect.hooks.js';
 export { AgentDiagnosticRow } from './react/components/AgentDiagnosticRow.js';
 export type { AgentDiagnosticRowProps, AgentDiagnosticRowHandlers } from './react/components/AgentDiagnosticRow.js';
 export { AgentCliEnvFields } from './react/components/AgentCliEnvFields.js';

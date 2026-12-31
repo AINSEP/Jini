@@ -2,6 +2,7 @@ import { isStaleChunkError } from '@jini-ai/core/stale-chunk';
 import { useRef, useState } from 'react';
 import { blankSlide, type SlideContent, type SlideDeck, type SlideLayout } from '../../slides.js';
 import { slideError } from './live-decks.js';
+import type { SlideStep } from './slide-writer.js';
 
 type Draft = {
   revision: number; id: string; base: SlideContent; content: SlideContent;
@@ -68,8 +69,9 @@ function rebaseSlide(draft: Draft | undefined, deck: SlideDeck) {
 }
 
 /** The draft after one more change. Typing on in the same place extends the current undo step. */
-function nextDraft({ revision, id, base, steps, place: last }: Draft, previous: SlideContent, content: SlideContent): Draft {
-  const place = changedPlace(previous, content);
+function nextDraft({ revision, id, base, steps, place: last }: Draft, previous: SlideContent, content: SlideContent, step?: SlideStep): Draft {
+  // A moved box says which step it belongs to: by its source alone, moving it reads like typing in it.
+  const place = step ? step.place : changedPlace(previous, content);
   const merged = place !== undefined && place === last;
   return { revision, id, base, content, steps: merged ? steps : [...steps, previous], place };
 }
@@ -86,7 +88,7 @@ export function useSlideDraft(deck: SlideDeck) {
   // A removed slide gives way to the first one; hold that one by id too.
   if (!draft && slide.id !== selected) select(slide.id);
   const isStale = draft !== undefined && draft.revision !== deck.revision;
-  const edit = (content: SlideContent) => {
+  const edit = (content: SlideContent, step?: SlideStep) => {
     if (!isStale && JSON.stringify(slide.content) === JSON.stringify(content)) {
       setDraft(undefined);
       return;
@@ -94,7 +96,7 @@ export function useSlideDraft(deck: SlideDeck) {
     const previous = draft?.content ?? slide.content;
     // A space typed at the end of HTML text changes nothing yet, and must not end the step it belongs to.
     if (JSON.stringify(previous) === JSON.stringify(content)) return;
-    setDraft(nextDraft(draft ?? { revision: deck.revision, id: slide.id, base: slide.content, content: slide.content, steps: [], place: undefined }, previous, content));
+    setDraft(nextDraft(draft ?? { revision: deck.revision, id: slide.id, base: slide.content, content: slide.content, steps: [], place: undefined }, previous, content, step));
   };
   const undo = () => {
     if (!draft) return;

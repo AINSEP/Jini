@@ -2,7 +2,8 @@ import { createContext, useContext } from 'react';
 import type { DeckEditRequest, DeckTheme, SlideContent, SlideDeck, SlideLayout } from '../../slides.js';
 import type { DeckActionId } from './deck-actions.js';
 import type { DeckDeleteControls } from './deck-delete.js';
-import type { DocumentsUi, OfficeBridge, Translate } from './ports.js';
+import type { DocumentsUi, OfficeBridge, SlideBoxGestures, Translate } from './ports.js';
+import type { SlideStep } from './slide-writer.js';
 import type { DetailsPanel } from './useDetailsPanel.js';
 
 export interface DeckEditorApi {
@@ -24,7 +25,8 @@ export interface DeckEditorApi {
   /** Moves a slide to a 1-based position and selects it. Ignored while pending, with a draft, or in place. */
   moveSlideTo(slideId: string, position: number): Promise<void>;
   /** Starts or changes the draft. Ignored while an action is pending. */
-  editSlide(content: SlideContent): void;
+  /** `step` groups the change for Undo; without it, changes to the same text undo together. */
+  editSlide(content: SlideContent, step?: SlideStep): void;
   /**
    * Puts the draft in another layout. What the slide held in that layout earlier in this session comes back,
    * otherwise it starts blank. The title and speaker notes stay.
@@ -52,6 +54,7 @@ export interface DeckInternals extends Pick<DeckDeleteControls, 'deleteDeck' | '
   run(work: () => Promise<unknown>): Promise<void>;
   openTool(tool: DeckTool): void;
   details: DetailsPanel;
+  boxGestures?: SlideBoxGestures | undefined;
   view: {
     filmstrip: boolean;
     setFilmstrip(shown: boolean): void;

@@ -289,6 +289,8 @@ a.jini-obs-button { display: inline-flex; align-items: center; text-decoration: 
   /* Number columns too, or one long heading pushes the table off the screen. */
   .jini-obs-table thead th,
   .jini-obs-table thead .jini-obs-num { white-space: normal; }
+  /* As text, not a box of its own, the sort arrow stays on the line with the word beside it. */
+  .jini-obs-arrow { display: inline; }
   .jini-obs .jini-obs-more { display: inline-block; }
   .jini-obs-detail { display: table-row; }
   .jini-obs-detail .jini-obs-phone-item { display: block; }

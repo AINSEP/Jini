@@ -44,6 +44,7 @@
       "./slides/compatibility": "universal",
       "./slides/styles.css": "universal",
       "./slides/react": "universal",
+      "./slides/interact": "browser",
       "./pdf/pdfjs-browser": "browser",
       "./pdf/pdfjs-node": "node",
       "./pdf/pdf-lib": "universal",
@@ -339,6 +340,9 @@
         "./docs",
         "./docs/docx",
         "./docs/print"
+      ],
+      "interactjs": [
+        "./slides/interact"
       ]
     },
     "optionalPeers": {
@@ -421,7 +425,8 @@
       "linkedom": "opt-in: documents; import @jini-ai/office/docs, import @jini-ai/office/docs/docx, import @jini-ai/office/docs/print — Install linkedom to use the document entry points.",
       "marked": "opt-in: documents; import @jini-ai/office/docs, import @jini-ai/office/docs/docx, import @jini-ai/office/docs/print — Install marked to use the document entry points.",
       "sanitize-html": "opt-in: documents; import @jini-ai/office/docs, import @jini-ai/office/docs/docx, import @jini-ai/office/docs/print — Install sanitize-html to use the document entry points.",
-      "turndown": "opt-in: documents; import @jini-ai/office/docs, import @jini-ai/office/docs/docx, import @jini-ai/office/docs/print — Install turndown to use the document entry points."
+      "turndown": "opt-in: documents; import @jini-ai/office/docs, import @jini-ai/office/docs/docx, import @jini-ai/office/docs/print — Install turndown to use the document entry points.",
+      "interactjs": "opt-in: import @jini-ai/office/slides/interact — Install interactjs to move and resize boxes on slides."
     }
   },
   "type": "module",
@@ -578,6 +583,11 @@
       "types": "./dist/slides/react/index.d.ts",
       "import": "./dist/slides/react/index.js",
       "default": "./dist/slides/react/index.js"
+    },
+    "./slides/interact": {
+      "types": "./dist/slides/interact.d.ts",
+      "import": "./dist/slides/interact.js",
+      "default": "./dist/slides/interact.js"
     },
     "./pdf/pdfjs-browser": {
       "types": "./dist/pdf/adapters/browser.d.ts",
@@ -763,7 +773,8 @@
     "linkedom": "^0.18.15",
     "marked": "^17.0.6",
     "sanitize-html": "^2.18.2",
-    "turndown": "^7.2.5"
+    "turndown": "^7.2.5",
+    "interactjs": "^1.10.29"
   },
   "peerDependencies": {
     "@tiptap/core": "3.35.1",
@@ -845,7 +856,8 @@
     "linkedom": "^0.18.15",
     "marked": "^17.0.6",
     "sanitize-html": "^2.18.2",
-    "turndown": "^7.2.5"
+    "turndown": "^7.2.5",
+    "interactjs": "^1.10.29"
   },
   "peerDependenciesMeta": {
     "@tiptap/core": {
@@ -1086,6 +1098,9 @@
       "optional": true
     },
     "turndown": {
+      "optional": true
+    },
+    "interactjs": {
       "optional": true
     }
   }

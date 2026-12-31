@@ -21,11 +21,11 @@ export function TypingFrame({ t, frame, width, label, overlaid, error, onLoad }:
       ...(overlaid ? { transform: `scale(${width / slideSize.width})` } : { zoom: width / slideSize.width }) }} />;
 }
 
-export function TypingPlaces({ t, places, scale, disabled, onOpen }: {
-  t: Translate; places: TypingTarget[]; scale: number; disabled: boolean; onOpen(run: TypingRun, scale: number): void;
+export function TypingPlaces({ t, places, scale, disabled, onOpen, onPick }: {
+  t: Translate; places: TypingTarget[]; scale: number; disabled: boolean; onOpen(run: TypingRun, scale: number): void; onPick(element: Element): void;
 }) {
-  return places.map(({ key, rect, run }) => <button key={key} type="button" className="jini-office-slide-typing-target" aria-label={`${t('Edit')} ${t('Slide text')}`}
-    disabled={disabled} onClick={() => onOpen(run(), scale)}
+  return places.map(({ key, element, rect, run }) => <button key={key} type="button" className="jini-office-slide-typing-target" aria-label={`${t('Edit')} ${t('Slide text')}`}
+    disabled={disabled} onClick={() => { onPick(element); onOpen(run(), scale); }}
     style={{ left: rect.x * scale, top: rect.y * scale, width: Math.max(24, rect.width * scale), height: Math.max(16, rect.height * scale) }} />);
 }
 
