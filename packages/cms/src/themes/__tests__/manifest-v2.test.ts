@@ -124,3 +124,15 @@ test("compiled builds require a real source directory and hashes, and report hos
   assert.deepEqual(validate({ build: { source: "compiled", sourceDir: "src/editor", artifactHashes: { "main.js": "hash" } } }, containsReserved), []);
   assert.deepEqual(seen, ["src/generated", "src/editor"]);
 });
+
+test("validateManifestV2 accepts optional vendor folder names as metadata", () => {
+  const validate = (allowedVendorFolders: unknown) => validateManifestV2({
+    validateScripts: () => ({ problems: [] }),
+    isSourceDirGeneratedConflict: () => false,
+    raw: { apiVersion: 2, id: "t", name: "T", version: "1.0.0", allowedVendorFolders },
+  }).map(issue => issue.ruleId);
+  for (const names of [[], ["charts", "ui-kit.v2", "@library"]]) assert.deepEqual(validate(names), []);
+  for (const invalid of ["charts", [null], [""], [".."], ["a/b"], ["a\\b"], ["."], [" "], ["a\0b"]]) {
+    assert.deepEqual(validate(invalid), ["v2-allowed-vendor-folders"]);
+  }
+});
