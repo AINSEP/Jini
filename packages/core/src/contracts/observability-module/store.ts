@@ -1,7 +1,7 @@
 /** @file The port a store implements and the port everything else reads through.
  * Draft, see `./index.ts`. Both extend what the local trace store already returns, so today's
  * stores and readers fit as they are: every new member is optional. */
-import type { AiRunOutcome, AiTraceSink } from '../ai-trace/index.js';
+import type { AiRunOutcome, AiTraceSink } from '../ai-trace/types.js';
 import type {
   LocalTraceOpenOptions, ObservabilityPort, ProductAnalyticsPort, TraceClearRequest, TraceClearResult, TraceSpans, TraceTimingsReader,
 } from './ports.js';
