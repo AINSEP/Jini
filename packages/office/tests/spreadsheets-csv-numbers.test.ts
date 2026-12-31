@@ -64,3 +64,12 @@ describe('CSV numeric cells', () => {
     });
   });
 });
+
+it.each([';', '|', '\t'])('keeps one column when a label contains %j', separator => {
+  const label = 'North' + separator + 'West';
+  const bytes = encode('Region\n"' + label + '"\n');
+  const sheet = readCsv({ bytes }, detectCsvDelimiter);
+  const saved = saveCsv({ bytes, edits: [{ sheet: 'Sheet1', row: 0, column: 0, value: 'Area' }] }, detectCsvDelimiter);
+  expect(read(decode(saved))).toEqual(read('Area\n"' + label + '"\n'));
+  expect(read(decode(exportCsv(sheet)))).toEqual(sheet);
+});
