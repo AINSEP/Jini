@@ -2165,7 +2165,7 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | `@jini-ai/cms/public-http/routes/site/feed` | `feedRoute`, `FeedRouteDeps` | universal | A |
 | `@jini-ai/cms/public-http/routes/site/llms` | `llmsTxtRoute`, `LlmsTxtRouteDeps` | universal | A |
 | `@jini-ai/cms/public-http/routes/site/media-rendition` | `createPublicMediaHandlers`, `mediaRenditionRoute`, `mediaOriginalVideoRoute` | node | — |
-| `@jini-ai/cms/public-http/routes/site/media-serving-binding` | `createPublicMediaRouteBinding`, `PublicMediaBindingDeps` | node | A |
+| `@jini-ai/cms/public-http/routes/site/media-serving-binding` | `createPublicMediaRouteBinding`, `PublicMediaBindingDeps`, `publicVideoCopy` | node | A |
 | `@jini-ai/cms/public-http/routes/site/member-pages` | `makeMemberPagePost`, `createMemberPages`, `memberPageRoute`, `serveMemberPage` | universal | A |
 | `@jini-ai/cms/public-http/routes/site/pages/extra-head` | `buildExtraHead` | universal | A |
 | `@jini-ai/cms/public-http/routes/site/pages/handlers/home` | `serveHomePage` | universal | A |

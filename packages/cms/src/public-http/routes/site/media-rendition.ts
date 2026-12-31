@@ -3,7 +3,7 @@ import type { createRenditionAccess } from "../../../media/site/rendition-access
 import { guardMediaRenditionRepo, resolveMediaRendition, sniffContentType, lookupMediaOriginalBlob, PRIVATE_NO_STORE, REVALIDATING_PUBLIC, resolveRenditionTransformSpec, ifNoneMatchSatisfied, renditionCacheControl, decideMediaOriginalReply, inlineOriginalType, SVG_CONTENT_SECURITY_POLICY, type MediaRecord } from '../../../media/index.js';
 import type { RenditionAccess } from '../../../media/site/rendition-access.js';
 import type { sanitizeOriginalBytes } from '../../../media/original-response.js';
-import { stripPublicVideoMetadata } from '../../../media/public-video-metadata.js';
+import { publicVideoCopy } from '../../../media/public-video-copy.js';
 
 const CACHE_CONTROL_HEADER = 'Cache-Control';
 
@@ -18,6 +18,9 @@ export async function mediaRenditionRoute({ deps, facts, res }: {
     blobStore: Parameters<typeof resolveMediaRendition>[0]['deps']['blobStore'];
     resolveMediaRendition: typeof resolveMediaRendition;
     sanitizeOriginalBytes: typeof sanitizeOriginalBytes;
+    videoCopy?: NonNullable<Parameters<typeof publicVideoCopy>[1]> & {
+      report?(result: { assetId: string; status: 'stripped' | 'unavailable' | 'failed' }): void;
+    } | undefined;
     parseRangeHeader: Parameters<typeof decideMediaOriginalReply>[0]['deps']['parseRangeHeader'];
     hash: (required: { identity: string; bytes?: Uint8Array }) => string;
     ImageTransformUnavailableError: abstract new (...args: never[]) => Error;
@@ -242,18 +245,22 @@ export async function mediaOriginalVideoRoute({ deps, facts, res }: Parameters<t
 
       // Reuse ingest sanitization for legacy blobs before applying byte ranges.
       // Strip video metadata at the same point: a range can target the tags alone.
-      const bytes = await publicOriginalBytes({ deps, sniffed, sourceBytes });
+      const bytes = await publicOriginalBytes({ deps, assetId, sniffed, sourceBytes });
       deps.writeMediaOriginalReply(decideMediaOriginalReply({ deps: { parseRangeHeader: deps.parseRangeHeader }, bytes, rangeHeader: facts.range(), type: inlineOriginalType({ sniffed }) }));
     } catch {
       res.status(500).json({ error: "internal error" });
     }
 }
 
-async function publicOriginalBytes({ deps, sniffed, sourceBytes }: {
+async function publicOriginalBytes({ deps, assetId, sniffed, sourceBytes }: {
+  assetId: string;
   deps: Parameters<typeof mediaOriginalVideoRoute>[0]['deps']; sniffed: ReturnType<typeof sniffContentType>; sourceBytes: Uint8Array;
 }) {
   const bytes = await deps.sanitizeOriginalBytes({ sniffed, sourceBytes });
-  return sniffed.startsWith('video/') ? stripPublicVideoMetadata({ contentType: sniffed, bytes }) : bytes;
+  if (!sniffed.startsWith('video/')) return bytes;
+  const copy = await publicVideoCopy({ contentType: sniffed, bytes }, deps.videoCopy);
+  deps.videoCopy?.report?.({ assetId, status: copy.status });
+  return copy.bytes;
 }
 
 async function sendResolvedRendition(
@@ -341,6 +348,7 @@ function resolveMediaAccessDecision<TContext, TAccess, TRequest, TResponse>({ po
     get original() { return ports.deps.original; },
     get blobStore() { return ports.deps.blobStore; },
     resolveMediaRendition: ports.deps.resolveMediaRendition, sanitizeOriginalBytes: ports.deps.sanitizeOriginalBytes,
+    videoCopy: ports.deps.videoCopy,
     parseRangeHeader: ports.deps.parseRangeHeader, hash: ports.deps.hash,
     ImageTransformUnavailableError: ports.deps.ImageTransformUnavailableError, ImageSourceCorruptError: ports.deps.ImageSourceCorruptError,
     sendMediaOriginalTrashed: () => ports.sendMediaOriginalTrashed({ response }), writeMediaOriginalReply: reply => ports.writeMediaOriginalReply({ response, reply }),

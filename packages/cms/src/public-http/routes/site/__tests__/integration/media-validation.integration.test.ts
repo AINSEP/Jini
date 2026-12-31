@@ -355,3 +355,19 @@ it('binds the member check and adapted rendition writer to the current request',
   expect(decide).toHaveBeenCalledExactlyOnceWith({ access: memberAccess, context });
   expect(result).toEqual({ status: 200, headers: { 'Cache-Control': 'private, no-store', 'Content-Type': 'image/webp' }, body: bytes, ended: false });
 });
+
+it.each(['stripped', 'unavailable', 'failed'] as const)('reports the public video copy result %s to the host', async status => {
+  const f = mediaFixture();
+  const header = videoBox('ftyp', Buffer.from('isom0000isom'));
+  const bytes = Buffer.concat([header, videoBox('mdat', Buffer.of(1))]);
+  const copy = Buffer.concat([header, videoBox('mdat', Buffer.of(2))]);
+  await f.storeOriginal(bytes);
+  const report = vi.fn();
+  f.deps.videoCopy = { report, strip: async () => {
+    if (status === 'failed') throw new Error('remux failed');
+    return status === 'stripped' ? { status, bytes: copy } : { status };
+  } };
+  await mediaOriginalVideoRoute({ deps: f.deps, facts: f.facts, res: responseFixture().res });
+  expect(report).toHaveBeenCalledWith({ assetId: f.facts.assetId, status });
+  expect(Buffer.from(f.writeMediaOriginalReply.mock.calls[0]![0].body!)).toEqual(status === 'stripped' ? copy : bytes);
+});
