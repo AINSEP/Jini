@@ -4,7 +4,7 @@ import { createUpdatePreload, createUpdateRow } from '../../../app-version/index
 import { setupDesktopUpdates, type CheckableUpdater } from '../index.js';
 import type { SenderEvent } from '../../preload/trusted-sender.js';
 
-function fixture(supported = true) {
+function fixture(supported = true, source?: { selectFeed(): Promise<boolean> }) {
   const handlers = new Map<string, (event: SenderEvent) => unknown>();
   const mainFrame = { url: 'app://settings' };
   const messages = new EventEmitter();
@@ -26,7 +26,7 @@ function fixture(supported = true) {
       presence: { readLive: () => [{ pid: 1, startedAt: 0, heartbeatAt: Date.now() }], write: vi.fn(), remove: vi.fn() },
     },
     othersOpen: () => 'Close other windows', describeFailure: ({ error }) => (error as Error).message,
-  }, { beforeRestart });
+  }, { beforeRestart, ...(source && { source }) });
   const updater = createUpdatePreload({ ipcRenderer: {
     invoke: async channel => handlers.get(channel)!(event),
     on: messages.on.bind(messages), removeListener: messages.removeListener.bind(messages),
@@ -97,4 +97,15 @@ it('releases renderer, IPC and native listeners on shutdown', () => {
   expect(messages.eventNames()).toEqual([]);
   expect(handlers.size).toBe(0);
   expect(native.eventNames()).toEqual([]);
+});
+
+it('never falls through to a previously configured feed on a miss or lookup failure', async () => {
+  const selectFeed = vi.fn(async () => false).mockRejectedValueOnce(new Error('Release list offline'));
+  const { row, main, native } = fixture(true, { selectFeed });
+  await row.check();
+  expect(row.getSnapshot()).toEqual({ state: 'failed', reason: 'Release list offline' });
+  await row.check();
+  expect(row.getSnapshot()).toEqual({ state: 'up-to-date' });
+  expect(native.checkForUpdates).not.toHaveBeenCalled();
+  main.willQuit();
 });

@@ -7,3 +7,4 @@ export * from './update-check-now.js';
 export * from './desktop-updater.js';
 export * from './native-notices.js';
 export * from './setup-updates.js';
+export * from './release-source.js';

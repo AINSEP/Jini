@@ -1,3 +1,4 @@
+import type { DesktopReleaseSource } from './release-source.js';
 import { createStore } from '../../app-version/store.js';
 import type { DesktopUpdateState } from '../../bridge.js';
 import { createAutoUpdateController, createElectronUpdaterAdapter, type ElectronUpdater,
@@ -60,7 +61,7 @@ function observeNative(updater: SettingsUpdater, store: Store, fail: (error: unk
 }
 
 /** Manual and scheduled checks share the native download and the same in-flight guard. */
-function transfers(updater: SettingsUpdater, store: Store, fail: (error: unknown) => void) {
+function transfers(updater: SettingsUpdater, store: Store, fail: (error: unknown) => void, source?: DesktopReleaseSource) {
   let pending: Promise<void> | undefined;
   function run(work: () => Promise<void>) {
     pending ??= work().catch(fail).finally(() => { pending = undefined; });
@@ -71,6 +72,10 @@ function transfers(updater: SettingsUpdater, store: Store, fail: (error: unknown
     if ('version' in current && current.state !== 'available') return;
     await run(async () => {
       store.set({ state: 'checking' });
+      if (source && !await source.selectFeed()) {
+        store.set({ state: 'up-to-date' });
+        return;
+      }
       const native: CheckableUpdater = updater;
       const result = await native.checkForUpdates();
       reportResult(store, result);
@@ -88,11 +93,11 @@ function transfers(updater: SettingsUpdater, store: Store, fail: (error: unknown
   return { check, download };
 }
 
-type Options = Pick<AutoUpdateControllerOptions, 'beforeRestart' | 'timers' | 'timing' | 'describeErrorForLog'>;
+type Options = Pick<AutoUpdateControllerOptions, 'beforeRestart' | 'timers' | 'timing' | 'describeErrorForLog'> & { source?: DesktopReleaseSource };
 
 function start(input: DesktopUpdateSetup, updater: SettingsUpdater, store: Store, options: Options) {
   const fail = (error: unknown) => store.set({ state: 'failed', reason: input.describeFailure({ error }) });
-  const { check, download } = transfers(updater, store, fail);
+  const { check, download } = transfers(updater, store, fail, options.source);
   const adapter = createElectronUpdaterAdapter({ updater });
   const cleanup: Array<() => void> = [];
   const register = adapter.on;
