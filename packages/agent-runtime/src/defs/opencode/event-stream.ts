@@ -165,8 +165,9 @@ function handleOpenCodeError(obj: JsonObject, onEvent: StreamEventHandler, { ope
   // further wiring.
   const reason = providerReason(obj);
   const disconnected = /stream (?:was )?(?:disconnected|dropped|closed unexpectedly|terminated prematurely)|StreamDisconnectedError/i.test(reason);
+  const fallback = reason || opencode.providerError || 'OpenCode error';
   const message = disconnected && opencode.providerError ? [reason, opencode.providerError].join(' — ')
-    : reason || opencode.providerError || 'OpenCode error';
+    : fallback;
   onEvent({ type: 'error', message, ...(disconnected ? { code: 'STREAM_DISCONNECTED' } : {}),
     raw: redactSecrets({ input: stringifyContent({ value: obj }) }) });
   return true;
