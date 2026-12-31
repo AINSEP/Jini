@@ -236,8 +236,8 @@ describe('frontendSessionRoutes', () => {
 
   it('expands a prefix claim into the allowed ids it covers and delivers a call to one of them', async () => {
     const registry = createFrontendSessionRegistry({}, { newInvocationId: () => 'inv-1', newBindToken: () => 'bind-1' });
-    const { fetch } = setup({ registry, allowedCapabilities: ['admin.x', 'other.y'] });
-    const frames = readFrames({ response: await fetch(new Request(`${STREAM}?capability=admin.`)) });
+    const { fetch: send } = setup({ registry, allowedCapabilities: ['admin.x', 'other.y'] });
+    const frames = readFrames({ response: await send(new Request(`${STREAM}?capability=admin.`)) });
     await frames.next();
     registry.bindRunByToken({ runId: 'run-1', bindToken: 'bind-1' });
     expect(registry.sessionFor({ runId: 'run-1' })?.capabilities).toEqual(['admin.x']);
@@ -253,8 +253,8 @@ describe('frontendSessionRoutes', () => {
     { query: 'capability=page.&capability=page.approval', granted: ['page.click', 'page.approval'] },
   ])('turns page.approval on only by its exact name ($query)', async ({ query, granted }) => {
     const registry = createFrontendSessionRegistry({}, { newBindToken: () => 'bind-1' });
-    const { fetch } = setup({ registry, allowedCapabilities: ['page.click', 'page.approval'] });
-    const frames = readFrames({ response: await fetch(new Request(`${STREAM}?${query}`)) });
+    const { fetch: send } = setup({ registry, allowedCapabilities: ['page.click', 'page.approval'] });
+    const frames = readFrames({ response: await send(new Request(`${STREAM}?${query}`)) });
     await frames.next();
     registry.bindRunByToken({ runId: 'run-1', bindToken: 'bind-1' });
     expect(registry.sessionFor({ runId: 'run-1' })?.capabilities).toEqual(granted);
@@ -263,8 +263,8 @@ describe('frontendSessionRoutes', () => {
 
   it('drops an exact id the host does not allow, beside an allowed prefix claim', async () => {
     const registry = createFrontendSessionRegistry({}, { newBindToken: () => 'bind-1' });
-    const { fetch } = setup({ registry, allowedCapabilities: ['admin.x', 'other.y'] });
-    const frames = readFrames({ response: await fetch(new Request(`${STREAM}?capability=admin.&capability=other.z`)) });
+    const { fetch: send } = setup({ registry, allowedCapabilities: ['admin.x', 'other.y'] });
+    const frames = readFrames({ response: await send(new Request(`${STREAM}?capability=admin.&capability=other.z`)) });
     await frames.next();
     registry.bindRunByToken({ runId: 'run-1', bindToken: 'bind-1' });
     expect(registry.sessionFor({ runId: 'run-1' })?.capabilities).toEqual(['admin.x']);
