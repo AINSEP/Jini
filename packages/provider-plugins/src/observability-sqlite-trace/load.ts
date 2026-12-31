@@ -27,10 +27,11 @@ export interface OpenSqliteTraceSettings {
   capture?: 'off' | 'metadata' | 'full';
   errorText?: 'type' | 'redacted';
   /** Database queries to record: all (default), failed, or failed and slower than this many ms. */
-  recordDbQueries?: 'all' | 'failed' | number;
+  recordDbQueries?: 'all' | 'failed' | 'every' | number;
   /** Store known model turn and run costs in US dollars. Off by default. */
   recordAiCost?: boolean;
   repeatedQueryThreshold?: number;
+  strictOldestFirst?: boolean;
   maxAgeMs?: number;
   maxBytes?: number;
   /** SQLite commit durability. The bundled driver defaults to normal. */

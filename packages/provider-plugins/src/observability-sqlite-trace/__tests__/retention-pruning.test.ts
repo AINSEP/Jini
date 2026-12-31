@@ -324,3 +324,23 @@ test('retains recent errors when their parent run is removed under byte pressure
   await pruneCompletedTraces({ ...retention(), nowMs: 120 });
   expect(await count('errors')).toBe(0);
 });
+
+test('strict retention removes older failed jobs and incidents before routine jobs', async () => {
+  for (const statement of createSignalTable('job_runs')) await db.run(statement);
+  await db.run({ sql: `INSERT INTO job_runs (app, scenario, "commit", job_id, attempt, name, state, at) VALUES
+    ('test', 'pruning', 'one', 'old-failure', 1, 'build', 'failed', 55),
+    ('test', 'pruning', 'one', 'recent-success', 1, 'build', 'succeeded', 80)` });
+  await db.run({ sql: `INSERT INTO errors (app, scenario, "commit", error_id, operation, message, occurred_at)
+    VALUES ('test', 'pruning', 'one', 'crash', 'process.crash', 'Crashed', 60)` });
+  let measured = 0;
+  expect(await pruneCompletedTraces({ ...retention(), strictOldestFirst: true, usedBytes: async () => measured++ === 0 ? 2_000_000 : 0 }))
+    .toEqual({ removed: 1, overBudget: false });
+  expect(await db.query({ sql: 'SELECT job_id FROM job_runs' })).toEqual([{ job_id: 'recent-success' }]);
+  expect(await db.query({ sql: 'SELECT error_id FROM errors' })).toEqual([{ error_id: 'crash' }]);
+
+  measured = 0;
+  expect(await pruneCompletedTraces({ ...retention(), strictOldestFirst: true, usedBytes: async () => measured++ === 0 ? 2_000_000 : 0 }))
+    .toEqual({ removed: 1, overBudget: false });
+  expect(await count('job_runs')).toBe(1);
+  expect(await count('errors')).toBe(0);
+});

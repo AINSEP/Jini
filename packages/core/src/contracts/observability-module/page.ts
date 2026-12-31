@@ -51,6 +51,8 @@ export interface ObservabilityScope {
   readonly since: number;
   readonly until?: number;
   readonly appVersion?: string;
+  readonly arch?: string;
+  readonly computerFamily?: string;
 }
 
 export interface ObservabilityPanelContext<Node> {
@@ -92,6 +94,8 @@ export interface ObservabilityAddedPanel<Node> extends ObservabilityPanel<Node> 
 
 /** What a host passes to the page. Only `data` and `slots` are needed. */
 export interface ObservabilityPageOptions<Node> {
+  readonly arch?: string;
+  readonly computerFamily?: string;
   readonly data: ObservabilityPageData;
   readonly slots: ObservabilityUiSlots<Node>;
   /** The module's tabs to show, in this order. Absent shows every tab that has something to read. */

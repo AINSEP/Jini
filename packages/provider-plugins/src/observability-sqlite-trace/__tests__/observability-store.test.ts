@@ -799,3 +799,27 @@ it('does not call a known family new when a saved release baseline predates mess
     baselineSavedAt: NOW, newErrors: [],
   });
 });
+
+it('scopes pages and jobs to the launch machine', async () => {
+  const { store, reader } = open(undefined, true);
+  for (const signal of signals) store.signals.record(signal);
+  await store.flush({});
+  using trace = openTestTraceDatabase(path);
+  await trace.db.query({ sql: "UPDATE launches SET computer_model = 'MacBookPro18,3'" });
+  expect.soft((await reader.readPagePaints({ since: 0, computerFamily: 'MacBookPro', arch: process.arch })).rows).toHaveLength(1);
+  expect.soft((await reader.readPagePaints({ since: 0, computerFamily: 'MacMini' })).rows).toEqual([]);
+  expect.soft((await reader.readJobs({ since: 0, arch: 'other' })).rows).toEqual([]);
+});
+
+it('reads crash machine details from the crashed launch', async () => {
+  const { store, reader } = open(undefined, true);
+  await store.flush({});
+  using trace = openTestTraceDatabase(path);
+  const launch = trace.sqlite.prepare('SELECT * FROM launches').get()!;
+  store.signals.record({ kind: 'process_crash', crashId: 'first', at: 1000, role: 'main',
+    launchId: String(launch.launch_id), appVersion: '1', reason: 'oom', exitCode: null });
+  expect((await reader.readCrashes({ since: 0, arch: process.arch })).rows).toMatchObject([{
+    arch: process.arch, os: process.platform, osVersion: launch.os_version, cpuModel: launch.cpu_model,
+    memoryBytes: launch.memory_bytes, nodeVersion: launch.node_version, electronVersion: launch.electron_version,
+  }]);
+});

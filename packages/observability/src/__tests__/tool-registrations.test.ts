@@ -68,6 +68,9 @@ test("the timing tools pass parsed filters to the reader and need system.read", 
   assert.deepEqual(await tool.handler(context({ sinceIso: "2026-01-01T00:00:00Z", sort: "max" })), report);
   assert.deepEqual(queries, [{ since: Date.parse("2026-01-01T00:00:00Z"), sort: "max" }]);
   assert.deepEqual(permissions, ["system.read"]);
+  const machine = { arch: "arm64", computerFamily: "MacBookPro", appVersion: "2.0" };
+  await tool.handler(context(machine));
+  assert.deepEqual(queries[1], machine);
   await assert.rejects(() => tool.handler(context({ sinceIso: "yesterday" })), /observability_invalid_timing_filter/);
 });
 

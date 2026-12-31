@@ -49,6 +49,7 @@ interface Batch {
   /** The one tag tuple this pass may remove rows of; empty when it trims every tuple in the file. */
   scope: string[];
   cutoff: number;
+  strictOldestFirst: boolean;
   pressure: boolean;
   children: readonly string[];
   /** The signal tables the file holds. No run owns their rows, so removing a run leaves them. */
@@ -133,7 +134,7 @@ function windowRanges({ time, rowid, key }: ReturnType<typeof source>, after: Ca
 
 /** Failed jobs share the reserve that protects recent incidents. Apply the age limit to both tiers. */
 function jobEligibility(input: Batch, table: string, reserved: boolean): { sql: string; params: SqlValue[] } {
-  if (table !== 'job_runs' || !input.pressure) return { sql: '1', params: [] };
+  if (input.strictOldestFirst || table !== 'job_runs' || !input.pressure) return { sql: '1', params: [] };
   return reserved
     ? { sql: "local.state = 'failed'", params: [] }
     : { sql: "(local.at < ? OR local.state <> 'failed')", params: [input.cutoff] };
@@ -207,13 +208,13 @@ async function retentionCandidates(input: Batch): Promise<Candidate[]> {
   // The public maintenance API preserves detached rows by default. Provider retention opts in.
   for (const table of ['runs', ...(input.includeStandalone ? detachedTables(input) : [])]) {
     // Expired errors share the age limit. Under byte pressure, ordinary telemetry goes first.
-    const ceiling = table === 'errors' ? Math.min(newest, input.cutoff - 1) : newest;
+    const ceiling = !input.strictOldestFirst && table === 'errors' ? Math.min(newest, input.cutoff - 1) : newest;
     rows = rows.concat(await oldestOf(input, table, ceiling)).sort(oldestFirst).slice(0, BATCH_SIZE);
     // A full batch bounds the next table's walk: nothing newer than its last row can be chosen, so
     // newer rows that a run owns are never visited.
     if (rows.length === BATCH_SIZE) newest = Math.min(newest, rows[BATCH_SIZE - 1]!.at);
   }
-  return includeReserved(input, rows);
+  return input.strictOldestFirst ? rows : includeReserved(input, rows);
 }
 
 async function includeReserved(input: Batch, rows: Candidate[]): Promise<Candidate[]> {
@@ -299,7 +300,7 @@ const ownerKey = (row: SqliteTraceRow): string => JSON.stringify(ownerTags(row))
 
 async function deleteOwnedBatch(input: Batch, table: string, { tags, traces }: { tags: string[]; traces: string[] }, limit: number) {
   // Under size pressure, keep recent errors even when their run is selected.
-  const separate = table === 'errors' && input.includeStandalone && input.pressure;
+  const separate = !input.strictOldestFirst && table === 'errors' && input.includeStandalone && input.pressure;
   const age = separate ? 'AND occurred_at < ?' : '';
   const rows = await input.db.query({
     sql: `SELECT rowid AS id FROM ${table} WHERE ${SAME_TAGS} AND trace_id IN (${marks(traces)}) ${age} LIMIT ?`,
@@ -450,6 +451,7 @@ async function prunePass(pass: Pass) {
 
 type PruneOptions = TraceScope & {
   nowMs: number; maxAgeMs: number; maxBytes: number; usedBytes: () => Promise<number>; includeStandalone?: boolean;
+  strictOldestFirst?: boolean;
   keepGoing?: () => boolean;
 };
 
@@ -465,7 +467,9 @@ export async function pruneHeld(options: PruneOptions & { everyTag?: boolean }):
   checkedNumber(maxBytes, 1);
   // Measured before any query, so a bad measurement fails before the file is read.
   const bytes = checkedNumber(await usedBytes(), 0);
-  return prunePass({ db, scope, cutoff, maxBytes, bytes, usedBytes, includeStandalone, keepGoing, scan: resumeScan(db, scope), ...await prunedTables(db) });
+  const strictOldestFirst = options.strictOldestFirst === true;
+  const scan = resumeScan(db, [String(strictOldestFirst), ...scope]);
+  return prunePass({ db, scope, cutoff, maxBytes, bytes, usedBytes, includeStandalone, keepGoing, strictOldestFirst, scan, ...await prunedTables(db) });
 }
 
 /**

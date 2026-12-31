@@ -13,7 +13,7 @@
  * Honesty rule: a field a provider stream cannot supply is `null`, never estimated in place.
  * Cost a host prices itself is marked `costSource: 'estimated'`.
  */
-import type { TraceIds } from '../observability.js';
+import type { TraceIds } from '../observability-module/trace-context.js';
 
 /** How much prompt/response/tool text leaves the process. `off`: none; `metadata`: char counts only; `full`: redacted text. */
 export type AiContentCapture = 'off' | 'metadata' | 'full';

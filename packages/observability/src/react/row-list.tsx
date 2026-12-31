@@ -150,6 +150,7 @@ export const columnContext = ({ slots, locale }: Context, errorTitle?: ColumnCon
   ({ translate: slots.translate, locale, errorTitle });
 const ROWS = 200;
 
-export function timeQuery({ since, until, appVersion }: Context['scope']) {
-  return { since, limit: ROWS, ...(until === undefined ? {} : { until }), ...(appVersion === undefined ? {} : { appVersion }) };
+export function timeQuery({ since, until, appVersion, arch, computerFamily }: Context['scope']) {
+  return { since, limit: ROWS, ...(until === undefined ? {} : { until }), ...(arch === undefined ? {} : { arch }),
+    ...(computerFamily === undefined ? {} : { computerFamily }), ...(appVersion === undefined ? {} : { appVersion }) };
 }

@@ -64,10 +64,11 @@ function Opened({ context, row, close }: { context: Context; row: TraceTimingRow
 /** The slowest first: a row is mostly opened to find out why it was slow. */
 function Examples({ context, row, useReadHook = useRead }: ReadHooked & { context: Context; row: TraceTimingRow }) {
   const { translate } = context.slots;
-  const { since, until, appVersion } = context.scope;
+  const { since, until, appVersion, arch, computerFamily } = context.scope;
   const { value, error, retry } = useReadHook(() => context.data.readExamples!({
     kind: row.kind, name: row.name, since, limit: LISTED,
-    ...(until === undefined ? {} : { until }), ...(appVersion === undefined ? {} : { appVersion }),
+    ...(until === undefined ? {} : { until }), ...(arch === undefined ? {} : { arch }),
+    ...(computerFamily === undefined ? {} : { computerFamily }), ...(appVersion === undefined ? {} : { appVersion }),
   }), context.scope);
   return (
     <>

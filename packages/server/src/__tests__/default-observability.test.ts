@@ -39,3 +39,20 @@ it('keeps both extra sinks when the optional local SQLite provider is unavailabl
   expect(end).toHaveBeenCalledOnce();
   expect(ai.events).toEqual([expect.objectContaining({ kind: 'run_started', runId: 'fallback-run' })]);
 });
+
+it('stores reported failures separately in the shared local preset', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'server-record-'));
+  const local = createDefaultLocalObservability({ appName: 'fixture', dataDir, openLocalTrace: openDefaultLocalTrace });
+  try {
+    await local.observability.reportError({ error: new Error('Failed password=fixture123'), context: { operation: 'save' } });
+    await local.close();
+    using db = new DatabaseSync(join(dataDir, 'failure-records', 'fixture.sqlite'), { readOnly: true });
+    const errors = db.prepare('SELECT message FROM errors').all();
+    expect(errors).toHaveLength(1);
+    expect(JSON.stringify(errors)).not.toContain('fixture123');
+    expect(db.prepare('SELECT count(*) AS n FROM spans').get()?.n).toBe(0);
+  } finally {
+    await local.close();
+    rmSync(dataDir, { recursive: true, force: true });
+  }
+});

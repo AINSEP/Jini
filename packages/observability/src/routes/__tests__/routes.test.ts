@@ -181,3 +181,12 @@ it('serves one test run behind the read gate and passes its exact id to the stor
   await expect(call(route, `${route.path}?testRunId=${testRunId}`)).resolves.toMatchObject({ body: { testRunId, testName: 'save' } });
   expect(readTestRun).toHaveBeenCalledExactlyOnceWith({ testRunId });
 });
+
+it('explains a comparison failure without exposing the route identifier', async () => {
+  const readVersionComparison = async () => { throw new Error('private detail'); };
+  const route = mount({}, { ...reader, readVersionComparison }).get('version_comparison')!;
+  const { body } = await call(route, '/versions/comparison?releaseKind=version&baseline=1&candidate=2');
+  expect(body).toMatchObject({ error: {
+    message: expect.stringContaining('The releases could not be compared.'), requestId: expect.any(String),
+  } });
+});
