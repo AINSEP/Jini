@@ -52,6 +52,7 @@ async function summarizeAgent({ def, ports }: { def: RuntimeAgentDef; ports: Age
     ...(def.defaultReasoning ? { defaultReasoning: def.defaultReasoning } : {}),
     ...(def.reasoningInModelId ? { reasoningInModelId: def.reasoningInModelId } : {}),
     ...(def.supportsCustomModel === undefined ? {} : { supportsCustomModel: def.supportsCustomModel }),
+    ...(def.keepsSavedModel ? { keepsSavedModel: true } : {}),
     ...(available ? {} : { diagnostic: launch.diagnostic ?? `${def.name} CLI not found on PATH` }),
   };
 }

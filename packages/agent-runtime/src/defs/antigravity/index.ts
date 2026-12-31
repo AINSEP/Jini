@@ -188,6 +188,8 @@ export const antigravityAgentDef = {
   fallbackModelsAssertedAt: '2026-12-22',
   fallbackModels: [DEFAULT_MODEL_OPTION],
   supportsCustomModel: false,
+  // A saved slug stays selectable when a listing drops it: agy refuses an unknown one loudly.
+  keepsSavedModel: true,
   // agy has no `--effort`-shaped flag: reasoning effort is a trailing `-high`/
   // `-medium`/`-low` on the model slug `--model` already carries (see the
   // `fallbackModels` list above, which is `agy models`' real output). So this

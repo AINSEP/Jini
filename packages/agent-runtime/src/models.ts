@@ -7,7 +7,7 @@ import { defaultRuntimeState, type AgentRuntimeState } from './runtime-state.js'
 import type { DetectedAgent } from './types.js';
 import type { RuntimeAgentDef, RuntimeModelOption } from '@jini-ai/core/contracts/agents';
 
-type SelectableAgent = Pick<DetectedAgent, 'supportsCustomModel' | 'id' | 'available' | 'models' | 'modelsSource' | 'reasoningOptions' | 'reasoningInModelId' | 'authStatus' | 'supportsConcreteModelSelection' | 'defaultModelResolution'>;
+type SelectableAgent = Pick<DetectedAgent, 'supportsCustomModel' | 'keepsSavedModel' | 'id' | 'available' | 'models' | 'modelsSource' | 'reasoningOptions' | 'reasoningInModelId' | 'authStatus' | 'supportsConcreteModelSelection' | 'defaultModelResolution'>;
 type SelectionRequest = { agent: SelectableAgent; agentId: string; modelId?: string | undefined; effort?: string | undefined };
 
 /** Refusal for an agent that cannot take this pick at all, before any model lookup. */
@@ -41,7 +41,7 @@ export function validateRuntimeSelection({ agents, agentId, modelId, effort }: {
 }
 
 function acceptsSaved(agent: SelectableAgent, id?: string) {
-  return (agent.supportsCustomModel === true || agent.id === 'antigravity') && !!id && id !== 'default' && sanitizeCustomModel({ id }) === id;
+  return (agent.supportsCustomModel === true || agent.keepsSavedModel === true) && !!id && id !== 'default' && sanitizeCustomModel({ id }) === id;
 }
 
 export const DEFAULT_MODEL_OPTION: RuntimeModelOption = {

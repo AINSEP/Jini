@@ -56,6 +56,7 @@ export function projectDetectedAgent(agent: DetectedAgent): AgentSummary {
     ...(agent.defaultReasoning ? { defaultReasoning: agent.defaultReasoning } : {}),
     modelsSource: agent.modelsSource,
     ...(agent.supportsCustomModel !== undefined ? { supportsCustomModel: agent.supportsCustomModel } : {}),
+    ...(agent.keepsSavedModel ? { keepsSavedModel: true } : {}),
     ...projectAgentDiagnostic({ agent }),
   };
 }

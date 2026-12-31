@@ -376,6 +376,16 @@ describe('launch compatibility and cache recovery', () => {
     // RuntimeAgentDef documents omitted supportsCustomModel as allowing custom input.
     expect((await resolveModelForLaunch({ def: cliPort(), context: launchContext }, { deps: fake.deps })).model).toBe('private/model-2026');
     await expect(resolveModelForLaunch({ def: { ...def, supportsCustomModel: false }, context: launchContext }, { deps: fake.deps })).rejects.toThrow('no concrete model evidence');
+    const kept = { ...def, supportsCustomModel: false, keepsSavedModel: true };
+    expect((await resolveModelForLaunch({ def: kept, context: launchContext }, { deps: fake.deps })).model).toBe('private/model-2026');
+  });
+  it('passes a saved id through a failed probe only when free text or saved ids are allowed', async () => {
+    const fake = fakeDeps(); fake.fail(new Error('offline'));
+    const def = { ...cliPort(), supportsCustomModel: false };
+    const launchContext = { ...context, model: 'saved-v9' };
+    await expect(resolveModelForLaunch({ def, context: launchContext }, { deps: fake.deps })).rejects.toThrow();
+    const kept = { ...def, keepsSavedModel: true };
+    expect((await resolveModelForLaunch({ def: kept, context: launchContext }, { deps: fake.deps })).model).toBe('saved-v9');
   });
   it('uses static host models and the configured default when discovery ports are absent', async () => {
     const fake = fakeDeps();

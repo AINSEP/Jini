@@ -998,6 +998,11 @@ describe('L039a agent diagnostic projection pins', () => {
       expect(projectDetectedAgent(agent)).not.toHaveProperty('diagnostic');
     },
   );
+  it('carries the saved-model declaration, and omits it for a definition without one', () => {
+    const project = (id: string) => projectDetectedAgent({ ...getAgentDef({ id })!, available: true, models: [], modelsSource: 'fallback' });
+    expect(project('antigravity').keepsSavedModel).toBe(true);
+    expect(project('codex')).not.toHaveProperty('keepsSavedModel');
+  });
   it('projects only the first diagnostic message and hides probe details', () => {
     const agent: DetectedAgent = {
       ...getAgentDef({ id: 'codex' })!, available: true, models: [], modelsSource: 'fallback',

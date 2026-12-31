@@ -359,3 +359,20 @@ describe('modelReasoningOptions shared projection', () => {
     expect(validateRuntimeSelection({ agents: [agent], agentId: agent.id, modelId: 'gpt-6-astra', effort: 'turbo' })).toContain('Unknown effort');
   });
 });
+
+describe('a saved id for an agent that offers no free text', () => {
+  const offline = { id: 'closed', available: true, authStatus: 'ok' as const, modelsSource: 'fallback' as const,
+    supportsCustomModel: false, models: [] };
+  const select = (agent: typeof offline & { keepsSavedModel?: boolean }, modelId: string) =>
+    validateRuntimeSelection({ agents: [agent], agentId: 'closed', modelId });
+
+  it('is kept when the definition declares it', () => {
+    expect(select({ ...offline, keepsSavedModel: true }, 'saved-v9')).toBeNull();
+  });
+  it('is refused without the declaration', () => {
+    expect(select(offline, 'saved-v9')).toContain('Live model catalog');
+  });
+  it('is still refused when it could be read as a flag', () => {
+    expect(select({ ...offline, keepsSavedModel: true }, '--saved')).toContain('Live model catalog');
+  });
+});

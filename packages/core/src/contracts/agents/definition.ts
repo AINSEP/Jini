@@ -679,6 +679,12 @@ export type RuntimeAgentDef = Partial<AgentModelDiscoveryPort> & {
   // Defaults to allowing custom input (undefined === true) so most
   // adapters keep today's UX.
   supportsCustomModel?: boolean;
+  /**
+   * When `true`, a saved model id is kept and passed to the CLI although the catalog does not list
+   * it, while `supportsCustomModel: false` still offers no free-text entry. For a CLI that refuses
+   * an unknown model id itself, so a stale saved id fails there with the CLI's own message.
+   */
+  keepsSavedModel?: boolean;
   /** A definition may require scoped catalog evidence before accepting an explicit model. */
   validateLaunchModel?: (required: { model: string; catalog: ModelCatalogSnapshot }) => string | null;
   // When `true`, the caller trusts this adapter's CLI to carry its own
