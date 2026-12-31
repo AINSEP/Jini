@@ -41,6 +41,7 @@ function priorityEvent(event: BrowserObservabilityEvent): boolean {
     case 'error': return event.context.level !== 'warning';
     case 'finished':
     case 'operation': return event.outcome.failed;
+    case 'request': return event.outcome.failed === true;
     case 'agent': return event.outcome.status === 'failed';
     default: return false;
   }
@@ -255,11 +256,11 @@ function requestTracker(enqueue: (event: BrowserObservabilityEvent) => boolean, 
     const elapsed = startTiming();
     return {
       ...(requestId ? { requestId } : {}),
-      end: ({ statusCode, routePattern }) => {
+      end: ({ statusCode, routePattern, failed }) => {
         // Retain the route pattern and omit the original URL, which can contain user data.
         activity?.record({ kind: 'request', label: routePattern });
         const route = label(routePattern.split(/[?#]/, 1)[0]!);
-        enqueue({ type: 'request', input: { method: label(method), path: route }, outcome: { statusCode, routePattern: route }, ...(requestId ? { requestId: label(requestId) } : {}), timing: elapsed() });
+        enqueue({ type: 'request', input: { method: label(method), path: route }, outcome: { statusCode, routePattern: route, ...(failed && { failed }) }, ...(requestId ? { requestId: label(requestId) } : {}), timing: elapsed() });
       },
     };
   };

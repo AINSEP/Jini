@@ -79,11 +79,11 @@ const method = (value: string): string | undefined => (/^[A-Z]{1,16}$/.test(valu
 function requestPort(port: ObservabilityPort, sink: ExportSink): Wrapped['trackRequest'] {
   return (input, options) => {
     const tracker = port.trackRequest(input, options);
-    const span = exported({ port, sink, tracker, skip: leavesNoRecord, settle: ({ statusCode, routePattern, attributes }) => ({
+    const span = exported({ port, sink, tracker, skip: leavesNoRecord, settle: ({ statusCode, routePattern, attributes, failed }) => ({
       ...requestDatabaseWork({ ...attributes }),
       operation: 'http.request',
       name: [method(input.method), safeRoute(routePattern)].filter(Boolean).join(' ') || 'http.request',
-      outcome: String(Number(statusCode)), failed: statusCode >= 500, errorCode: null,
+      outcome: String(Number(statusCode)), failed: failed === true || statusCode >= 500, errorCode: null,
     }) });
     return { ...(tracker.requestId === undefined ? {} : { requestId: tracker.requestId }), run: span.run, end: span.end };
   };

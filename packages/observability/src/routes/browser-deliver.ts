@@ -49,7 +49,7 @@ function target(url: string): Entries {
 
 function request({ input, outcome, requestId }: TimedOf<'request'>): Work {
   const { statusCode, routePattern } = outcome;
-  return { kind: 'http.request', name: `${input.method} ${routePattern}`, outcome: String(statusCode), failed: statusCode >= 500,
+  return { kind: 'http.request', name: `${input.method} ${routePattern}`, outcome: String(statusCode), failed: outcome.failed === true || statusCode >= 500,
     attributes: defined({ 'http.method': input.method, 'http.route': routePattern, 'http.status_code': statusCode, 'http.request_id': requestId }) };
 }
 

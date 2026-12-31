@@ -38,6 +38,8 @@ export function readTestRunHeaders(traceparent: unknown, name: unknown): { trace
 /** The mount-aware pattern is available only after routing; raw paths are known at request start.
  * Use a fixed 'unmatched' label for misses: attacker-controlled paths would make grouping unbounded. */
 export interface RequestTrackingOutcome {
+ /** Mark a client error as a failure while retaining its HTTP status. */
+ failed?: boolean | undefined;
  statusCode: number; routePattern: string; attributes?: RequestSpanAttributes;
  /** Set for a post to the telemetry package's own ingress. See {@link leavesNoRecord}. */
  quietWhenFast?: boolean | undefined;

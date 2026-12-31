@@ -42,7 +42,7 @@ const events = z.array(z.discriminatedUnion('type', [
   z.object({
     type: z.literal('request'),
     input: z.object({ method: label, path: label }),
-    outcome: z.object({ statusCode: z.number().int(), routePattern: label }),
+    outcome: z.object({ statusCode: z.number().int(), routePattern: label, failed: z.boolean().optional() }),
     requestId: label.optional(),
     timing,
   }),

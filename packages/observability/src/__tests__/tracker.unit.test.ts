@@ -351,3 +351,15 @@ it("forwards an operation's structural parent to the provider, never as an attri
     { name: "plain", attributes: { source: "admin" } },
   ]);
 });
+
+it("preserves a host-marked client failure when request handling throws", async () => {
+  const outcomes: unknown[] = [];
+  const tracker = createTracker({ observability: { ...createNoopObservabilityPort({}),
+    trackRequest: () => ({ run: work => work(), end: value => { outcomes.push(value); } }) } });
+  const outcome = { statusCode: 422, routePattern: "/posts", failed: true };
+  await expect(tracker.trace({ name: "request", run: span => {
+    span.setOutcome(outcome);
+    throw new Error("invalid");
+  } }, { request: { method: "POST", path: "/posts" } })).rejects.toThrow("invalid");
+  expect(outcomes).toEqual([outcome]);
+});

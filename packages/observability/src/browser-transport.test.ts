@@ -12,3 +12,12 @@ it.each([['ECONNREFUSED', 'refused'], ['ETIMEDOUT', 'timed out']])('reports only
   expect(body).not.toMatch(/private|hidden/);
   expect(JSON.parse(body)[0].outcome.error).toContain(reason);
 });
+
+it('sends the failure flag with the original client status', async () => {
+  const send = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 204 }));
+  const browser = createBrowserObservabilityPort({ path: '/events' }, { fetch: send });
+  const outcome = { statusCode: 409, routePattern: '/save', failed: true };
+  browser.trackRequest({ method: 'POST', path: '/save' }).end(outcome);
+  await browser.flush();
+  expect(JSON.parse(String(send.mock.calls[0]?.[1]?.body))[0].outcome).toEqual(outcome);
+});

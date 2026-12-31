@@ -10,7 +10,7 @@ type Entries = Readonly<Record<string, string | number | undefined>>;
 export type TimedBrowserEvent =
   | { type: 'operation'; input: { name: string; attributes: OperationAttributes; traceparent?: string | undefined }; outcome: { outcome: string; failed: boolean; attributes: OperationAttributes } }
   | { type: 'finished'; input: { kind: string; name: string; attributes: OperationAttributes; traceparent?: string | undefined }; outcome: { outcome: string; failed: boolean } }
-  | { type: 'request'; input: { method: string }; outcome: { statusCode: number; routePattern: string }; requestId?: string | undefined }
+  | { type: 'request'; input: { method: string }; outcome: { statusCode: number; routePattern: string; failed?: boolean | undefined }; requestId?: string | undefined }
   | { type: 'db'; input: { system: string }; outcome: { operation: string; table?: string | undefined; error?: string | undefined } }
   | { type: 'outbound'; input: { method: string; url: string }; outcome: { statusCode?: number | undefined; error?: string | undefined } }
   | { type: 'agent'; input: { runId: string }; options: { traceparent?: string | undefined; conversationId?: string | undefined; agentName?: string | undefined };
@@ -42,7 +42,7 @@ function target(url: string): Entries {
 
 function request({ input, outcome, requestId }: EventOf<'request'>): Work {
   const { statusCode, routePattern } = outcome;
-  return { kind: 'http.request', name: `${input.method} ${routePattern}`, outcome: String(statusCode), failed: statusCode >= 500,
+  return { kind: 'http.request', name: `${input.method} ${routePattern}`, outcome: String(statusCode), failed: outcome.failed === true || statusCode >= 500,
     attributes: defined({ 'http.method': input.method, 'http.route': routePattern, 'http.status_code': statusCode, 'http.request_id': requestId }) };
 }
 
