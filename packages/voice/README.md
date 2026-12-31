@@ -9,6 +9,7 @@ whether voice input is available and where transcription runs. Web Audio and Med
 | `@jini-ai/voice/react` | Mic control, `microphoneFailure`, and hooks for capture, composer insertion, and Space-hold. Supply a `VoiceInputSource` or `null`. |
 | `@jini-ai/voice/react/styles.css` | Opt-in mic styles, including live recording and reduced-motion presentation. |
 | `@jini-ai/voice/browser` | Web Audio mono PCM capture for a `SpeechBridge`, or bounded MediaRecorder capture for a host-provided encoded-audio transcriber. Use `createWebSpeechVoiceSource()` to opt in to browser-managed recognition. |
+| `@jini-ai/voice/http` | Server side of live words over HTTP: a Fetch API handler over a host's transcription port. |
 | `@jini-ai/voice/desktop` | Channel names, trusted-sender IPC registration, the positional main-process adapter, and PCM-to-WAV encoding. This entry can be imported in plain Node. |
 | `@jini-ai/voice/desktop/preload` | Channel names and a narrow preload bridge. Bundle the host's preload, keep `electron` external, and run it in Electron rather than standalone Node. |
 | `@jini-ai/voice/macos` | Lazy macOS-only port selection and the on-device recognizer. Availability probes do not request speech authorization. |
@@ -109,6 +110,44 @@ custom `PushToTalkCapture.cancel` must cover a pending acquisition and tolerate 
 Pass `onHoldTiming` to find a slow start. Each engaged hold reports `pressToEngageMs`,
 `engageToRecordingMs` (when it recorded) and an `outcome` code, and nothing else. It is reported when
 the microphone opens or fails, or when the hold ends first (`released-before-recording`).
+
+### Live words in a web page
+
+A page served by a server that can recognise speech (for example one running the Mac speech helper)
+gets live words over HTTP. The server mounts `createSpeechStreamHttpHandler`, a Fetch API handler,
+under a path of its choice:
+
+```ts
+import { createSpeechStreamHttpHandler } from "@jini-ai/voice/http";
+
+const speech = createSpeechStreamHttpHandler({
+  port: transcriptionPort,
+  authorize: request => signedInUserMayDictate(request),
+});
+// Route every request under /api/speech/ to speech.handle(request); call speech.dispose() on shutdown.
+```
+
+`authorize` is required and runs before every request. Where the host authenticates with cookies it
+must also refuse cross-site requests. By default at most 8 streams are open at once, each may carry
+five minutes of 48 kHz audio and stay open for six minutes, and one with no audio for 15 seconds is
+dropped. A stream is also dropped when its caller disconnects or cancels.
+
+In the page, the opener is the `openStream` of the host's `SpeechBridge`:
+
+```ts
+import { createHttpSpeechStreamOpener } from "@jini-ai/voice/browser";
+
+const openStream = createHttpSpeechStreamOpener({ url: "/api/speech", fetch: window.fetch.bind(window) });
+const source = createPcmVoiceSource({ ...bridge, openStream });
+```
+
+It resolves `undefined` when there is no stream to be had, so the finished recording is transcribed
+by `bridge.transcribe` as before. This transport carries live words only; `bridge` still says whether
+voice is available and transcribes recordings.
+
+`preferSpeechBridge({ preferred, fallback })` from `@jini-ai/voice` combines two bridges and uses the
+second while the first is unavailable. `transcriptionWaitMs({ recordingMs })`, from the same entry, is
+how long to wait for a recording's transcription.
 
 ### On-device recognition in the browser
 

@@ -8,8 +8,7 @@ export function encodedAudioChannel({ channelNamespace }: { channelNamespace: st
   return `${channelNamespace}:transcribeEncoded`;
 }
 
-/** Most samples one audio message of a live stream carries: over a second at 48 kHz. */
-export const MAX_STREAM_CHUNK_SAMPLES = 65_536;
+export { MAX_STREAM_CHUNK_SAMPLES } from "../../../core/speech-stream-limits.js";
 
 /** The channels of a live stream. `partial` is main to renderer; the others are invoked. */
 export function speechStreamChannels({ channelNamespace }: { channelNamespace: string }): {

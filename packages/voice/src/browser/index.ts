@@ -7,3 +7,4 @@ export {
   type BrowserSpeechSynthesis, type LocalSpeechVoice, type SpeakOptions,
 } from "./speech-synthesis.js";
 export { createBridgeTranscriber } from "./bridge-transcriber.js";
+export { createHttpSpeechStreamOpener, type HttpSpeechStreamOptions } from "./http-speech-stream.js";

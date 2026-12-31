@@ -17,6 +17,7 @@
       "./react": "browser",
       "./react/styles.css": "browser",
       "./browser": "browser",
+      "./http": "universal",
       "./testing": "universal",
       "./desktop": "desktop",
       "./desktop/preload": "desktop",
@@ -78,6 +79,11 @@
       "types": "./dist/browser/index.d.ts",
       "import": "./dist/browser/index.js",
       "default": "./dist/browser/index.js"
+    },
+    "./http": {
+      "types": "./dist/http/index.d.ts",
+      "import": "./dist/http/index.js",
+      "default": "./dist/http/index.js"
     },
     "./testing": {
       "types": "./dist/testing/index.d.ts",

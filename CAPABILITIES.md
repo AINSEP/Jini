@@ -164,6 +164,7 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Full-text search over app content | `@jini-ai/search` | `createSearchService`, `createSearchIndexer` |
 | Push-to-talk voice input | `@jini-ai/voice/react` | `PushToTalkMicButton`, `usePushToTalk`, `useComposerVoiceInput` |
 | On-device browser dictation with a visible language-pack download | `@jini-ai/voice/browser` | `createOnDeviceWebSpeechVoiceSource`, whose readiness can be subscribed to. Search for on-device speech, speech pack, language not available. |
+| Live words while speaking in a web page, from the server's recognizer | `@jini-ai/voice/http`, `@jini-ai/voice/browser` | `createSpeechStreamHttpHandler` on the server, `createHttpSpeechStreamOpener` in the page. Search for streaming transcription, live captions, speech over HTTP, Mac speech helper. |
 | Run untrusted code in a worker | `@jini-ai/sandbox/node-worker` | `runInWorkerSandbox` |
 | Make extra worker calls wait for a slot | `@jini-ai/sandbox/node-worker` | `createQueuedWorkerCapacity` |
 | Sign in with OAuth and PKCE | `@jini-ai/oauth` | `createPkcePair` |
@@ -644,6 +645,9 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 |---|---|---|
 | `@jini-ai/voice` | Transcription and capture contracts, push-to-talk state, and Space-hold rules. | `SpeechBridge`, `VoiceInputSource`, `nextPushToTalkState` |
 | `@jini-ai/voice` | Validate complete mono PCM WAV recordings against caller-selected byte and duration limits. | `validateMonoPcmWav` |
+| `@jini-ai/voice` | Use one transcription source and fall back to another while the first is unavailable, and get the time a host should wait for a transcription. | `preferSpeechBridge`, `transcriptionWaitMs` |
+| `@jini-ai/voice/http` | Serve live words while speaking to a web page, over a host's transcription port, behind a required authorization check. | `createSpeechStreamHttpHandler` |
+| `@jini-ai/voice/browser` | Get live words from that HTTP handler in a web page. | `createHttpSpeechStreamOpener` |
 | `@jini-ai/voice/browser` | Web Audio PCM or bounded MediaRecorder capture for a host-selected transcriber, plus opt-in Web Speech recognition. | `createPcmVoiceSource`, `createMediaRecorderVoiceSource`, `createWebSpeechVoiceSource` |
 | `@jini-ai/voice/desktop` | Compatibility entry for main-process speech IPC and PCM-to-WAV encoding. | `registerNativeSpeechIpc`, `encodeMonoWav` |
 | `@jini-ai/voice/desktop/preload` | Compatibility entry for the Electron speech bridge. | `createSpeechBridge`, `exposeSpeechBridge` |
