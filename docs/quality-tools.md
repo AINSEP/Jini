@@ -19,14 +19,14 @@ verification are recorded below. Other tools have separate execution evidence.
 The Coordinator must update `pnpm-lock.yaml` after these exact manifest versions land,
 then install and build the workspace before first runs. CI uses a frozen lockfile;
 the manifest-only change cannot be merged without that refresh. The version choices
-reuse Tovu's dependency-cruiser release and published Knip/fast-check releases rather
+reuse the CMS host's dependency-cruiser release and published Knip/fast-check releases rather
 than adding floating ranges. Runtime application dependencies are unchanged.
 
 ## Discovery and reuse
 
 The Codebase Memory CLI/index and Graphify output were absent in this scratch clone.
 The available understand-anything graph still names the old `chat-core` tree. Source
-reads and manifests therefore supplied the current contracts. Tovu's dependency-cruiser
+reads and manifests therefore supplied the current contracts. The CMS host's dependency-cruiser
 configuration, Sonar files and secret-pattern catalog were inspected read-only.
 No scanner implementation or secret-pattern catalog was copied: Gitleaks owns scanning,
 and Jini's platform owns IP classification. OAuth properties call that public owner.
@@ -40,9 +40,9 @@ its deprecated contract differs (including authored checkbox behavior).
 
 `development/quality/sonarjs.config.mjs` exports `sonarjsConfig` (plugin, recommended
 settings and chosen rules), `skippedSonarRules` (every exclusion with its reason), and
-source/test globs. Tovu can import that object and apply its own file scope. This is
+source/test globs. The CMS host can import that object and apply its own file scope. This is
 the single policy owner: both the root ESLint config and the isolated Sonar config
-consume it. Existing Tovu rules were inspected as precedent, not copied as a second
+consume it. The CMS host's existing rules were inspected as precedent, not copied as a second
 policy. Codebase Memory/Graphify were unavailable here; the available knowledge graph
 had no current Sonar tooling owner, so current manifests/configs supplied the evidence.
 
@@ -350,7 +350,7 @@ Codebase Memory CLI/index and Graphify were absent here. CAPABILITIES and
 The raw-request exemptions are **exactly** platform's
 `src/http/guarded/transport.fetch.ts` and OAuth's `src/guarded-transport.ts`; no whole
 package/directory is exempt. OAuth's DNS-pinned adapter delegates through injected
-ports. The reviewed Tovu redaction wrapper delegates to Jini diagnostics, so no
+ports. The reviewed CMS host redaction wrapper delegates to Jini diagnostics, so no
 second scanner or redaction implementation was needed. Known taint sanitizers name
 the existing `redactSecrets`, `redactText`, and `redactSecretShapes` owners; arbitrary
 functions containing "redact" in their names do not count.
@@ -429,7 +429,7 @@ defines cycle, orphan and dependency-type matching.
 
 | Rule/report | Purpose and boundary |
 | --- | --- |
-| `no-circular` | All graph cycles, including type edges, following Tovu's canonical rule. These are not all runtime initialization failures. |
+| `no-circular` | All graph cycles, including type edges, following the CMS host's canonical rule. These are not all runtime initialization failures. |
 | `no-cross-package-relative:*` | Cross-package relative edges, including parent/nested package boundaries. Public package imports should be used instead. |
 | `no-private-source-import:*` | Resolved edges from outside a package into files behind its public export targets; includes type-only imports. |
 | `no-unresolved-package-internals` | Bare `@jini-ai/*/src` or `/dist` imports refused by package exports still appear as findings. |
@@ -456,7 +456,7 @@ making any entry blocking. No architecture exception has been approved here.
 exact fixture file and three exact source-line patterns that construct synthetic tokens
 with `.repeat()` at runtime. There is no blanket `__tests__` exclusion and no global
 credential-prefix exemption. New exceptions require a demonstrated false positive and
-the smallest path-plus-pattern match. Tovu's prefix-anchored secret patterns informed
+the smallest path-plus-pattern match. The CMS host's prefix-anchored secret patterns informed
 the review; they do not replace Gitleaks' maintained defaults.
 
 The `secrets-report` job checks out full history (`fetch-depth: 0`) and downloads the

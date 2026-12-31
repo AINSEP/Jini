@@ -32,7 +32,7 @@ alias is a resolver contract; it is not an npm wrapper package.
    catalog record grants no activation authority. Desktop staging follows declared production
    dependencies and required peers; development dependencies and extraneous linked packages stay out.
 
-Tovu's design tool restrictions remain host policy. Stripe retains hosted Checkout, signed webhook
+The CMS host's design tool restrictions remain host policy. Stripe retains hosted Checkout, signed webhook
 and commerce evidence behavior. No stored-site or activation migration is required.
 
 ## Release

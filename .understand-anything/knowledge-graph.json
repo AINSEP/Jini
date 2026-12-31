@@ -3387,15 +3387,15 @@
       "complexity": "moderate"
     },
     {
-      "id": "document:foundry/docs/jini-port/recon/r5-tovu.md",
+      "id": "document:foundry/docs/jini-port/recon/r5-cms-host.md",
       "type": "document",
-      "name": "r5-tovu.md",
-      "filePath": "foundry/docs/jini-port/recon/r5-tovu.md",
-      "summary": "Reconnaissance on Tovu as a potential Jini consumer, analyzing its WordPress-like CMS architecture to determine which @jini/* packages it would consume and what integration surface is needed for a non-OD external adopter.",
+      "name": "r5-cms-host.md",
+      "filePath": "foundry/docs/jini-port/recon/r5-cms-host.md",
+      "summary": "Reconnaissance on the CMS host as a potential Jini consumer, analyzing its WordPress-like CMS architecture to determine which @jini/* packages it would consume and what integration surface is needed for a non-OD external adopter.",
       "tags": [
         "documentation",
         "recon",
-        "tovu",
+        "cms-host",
         "consumer-analysis",
         "external-adoption"
       ],
@@ -3406,7 +3406,7 @@
       "type": "document",
       "name": "r5b-consumers-matrix.md",
       "filePath": "foundry/docs/jini-port/recon/r5b-consumers-matrix.md",
-      "summary": "Consumer compatibility matrix mapping which @jini/* packages each planned consumer (OD, Tovu-Runner, Zana, Open-Marketing) needs, validating that the package decomposition serves all targets without product bias.",
+      "summary": "Consumer compatibility matrix mapping which @jini/* packages each planned consumer (OD, the runner host, the desktop host, the marketing host) needs, validating that the package decomposition serves all targets without product bias.",
       "tags": [
         "documentation",
         "recon",
@@ -41425,7 +41425,7 @@
       "weight": 0.5
     },
     {
-      "source": "document:foundry/docs/jini-port/recon/r5-tovu.md",
+      "source": "document:foundry/docs/jini-port/recon/r5-cms-host.md",
       "target": "document:foundry/docs/jini-port/recon/r5b-consumers-matrix.md",
       "type": "related",
       "direction": "forward",
@@ -81145,7 +81145,7 @@
         "document:foundry/docs/jini-port/recon/r4b-webui-design.md",
         "document:foundry/docs/jini-port/recon/r4c-vite-reference.md",
         "document:foundry/docs/jini-port/recon/r5-components-sweep.md",
-        "document:foundry/docs/jini-port/recon/r5-tovu.md",
+        "document:foundry/docs/jini-port/recon/r5-cms-host.md",
         "document:foundry/docs/jini-port/recon/r5b-consumers-matrix.md",
         "document:foundry/docs/jini-port/recon/r6-god-component-internals.md",
         "document:foundry/docs/jini-port/recon/r6-project-runner.md",
