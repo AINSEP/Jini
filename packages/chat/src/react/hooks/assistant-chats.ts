@@ -1,3 +1,4 @@
+import { useMessageSaveFailures } from './message-save-failures.js';
 import { createChatLocalId } from '../features/chat-pane/hooks/chat-pane-local-id.js';
 import { describeOpeningLoadFailure, openingView, restoreOpeningDraft } from './opening-composer-draft.js';
 import { useBackgroundRunFinish } from './background-run-finish.js';
@@ -943,7 +944,7 @@ function useAssistantChats(
   { port, ports, saveWithRetry }: { port: AssistantChatsPort; ports: AssistantChatsClientPorts; saveWithRetry: SaveWithRetry },
   { lastConversation, pickConversation, onMessageSave, backgroundRuns, keepPaneOnRestore = false }: UseAssistantChatsOptions = {},
 ): UseAssistantChats {
-  const state = useAssistantChatState(port, { ...(lastConversation === undefined ? {} : { lastConversation }) });
+  const state = useAssistantChatState(port, lastConversation === undefined ? {} : { lastConversation });
   const { conversations, activeId, paneKey, initialMessages, activeIdRef, adoptionGenRef, disposedRef } = state;
   // Selection invalidates the old pane before publishing the new id, even before React remounts.
   const paneGeneration = adoptionGenRef.current;
@@ -955,7 +956,10 @@ function useAssistantChats(
   const create = useCreateAssistantChat({ ...state, markListMutated: list.markListMutated });
   const remove = useRemoveAssistantChat({ ...state, refresh: list.refresh, conversationsRef: list.conversationsRef, select });
   const rename = useRenameAssistantChat({ ...state, ...list });
-  const { saveTrackedMessage, failureFor } = useTrackedAssistantMessageSave({ ...state, ports, saveWithRetry, onMessageSave });
+  const { record, messageSaveFailures } = useMessageSaveFailures(activeId);
+  const { saveTrackedMessage, failureFor } = useTrackedAssistantMessageSave({ ...state, ports, saveWithRetry,
+    onMessageSave(report) { record(report); onMessageSave?.(report); },
+  });
   const flush = useFlushAssistantMessages({ ...state, refresh: list.refresh, saveTrackedMessage });
   const persistUserTurn = usePersistAssistantTurn({ ...state, saveTrackedMessage, failureFor });
   const persistRunStub = usePersistAssistantStub({ ...state, ports });
@@ -992,7 +996,7 @@ function useAssistantChats(
       adoptionGenRef.current === paneGeneration && !loadBlocksSend() ? ensureConversationId() : Promise.resolve(null),
     persistUserTurn: ({ conversationId, message }: { conversationId: string; message: ChatMessage }, _options: Record<string, never> = {}) => persistUserTurn(conversationId, message),
   }), [select, create, remove, rename, onMessagesChange, ensureConversationId, persistUserTurn, fork.observeMessages, observeBackgroundRun, activeIdRef, adoptionGenRef, disposedRef, paneGeneration, queueMemory, loadBlocksSend]);
-  return { conversations, activeId, paneKey, initialMessages, queueMemory, ...actions,
+  return { conversations, activeId, paneKey, initialMessages, messageSaveFailures, queueMemory, ...actions,
     ...openingView({ activeId, paneKey, keepPaneOnRestore, selection }),
     onForkFromMessage: fork.onForkFromMessage, forkError: fork.error };
 }
