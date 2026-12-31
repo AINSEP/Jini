@@ -29,7 +29,7 @@ const closing = /^`{3}[ \t]*\r?\n?$/u;
 
 function prose(state: ScreenCheckpoint, line: string): ScreenEvent {
   const text = { kind: 'text' as const, text: line };
-  const marker = /^ {0,3}(`{3,}|~{3,})/u.exec(line)?.[1];
+  const marker = /^ {0,3}(?:(?:[-+*]|\d{1,9}[.)])[ \t]+)?(`{3,}|~{3,})/u.exec(line)?.[1];
   if (!marker) return text;
   if (state.literal) {
     if (marker.startsWith(state.literal) && line.trim() === marker) state.literal = '';
@@ -55,7 +55,7 @@ function consume(state: ScreenCheckpoint, line: string): ScreenEvent {
 
 function possibleMarker(state: ScreenCheckpoint, line: string): boolean {
   if (state.midLine || line.endsWith('\n')) return false;
-  return state.inside ? /^`{1,3}[ \t]*\r?$/u.test(line) : /^ {0,3}(?:[`~]|$)/u.test(line);
+  return state.inside ? /^`{1,3}[ \t]*\r?$/u.test(line) : /^ {0,3}(?:[`~]|$|(?:[-+*]|\d{1,9}[.)]?)(?:[ \t]+(?:[`~]|$)|$))/u.test(line);
 }
 
 /** Offsets count UTF-16 code units in the original reply, including CRLF.

@@ -22,3 +22,29 @@ it('preserves repeated pieces and leaves code examples literal', () => {
   const { events } = streamScreenFences({ chunk: '```screen sample@1\nx\nx\n' });
   expect(events.filter(e => e.kind === 'source').map(e => e.source)).toEqual(['x\n', 'x\n']);
 });
+
+const example = '```screen sample@1\nexample\n```';
+it.each([
+  '````md\n' + example + '\n````',
+  '~~~md\n' + example + '\n~~~',
+  '> ' + example.replaceAll('\n', '\n> '),
+  '- Example\n  ' + example.replaceAll('\n', '\n  '),
+  '1. ' + example.replaceAll('\n', '\n   '),
+])('keeps quoted source as text live and saved, then accepts a separate screen: %s', quoted => {
+  expect(splitScreenFences({ text: quoted })).toEqual([{ kind: 'text', text: quoted }]);
+  const text = quoted + '\n\n```screen sample@1\nlive\n```\n';
+  let { checkpoint } = streamScreenFences({ chunk: '' });
+  const events = [];
+  for (const chunk of text) {
+    const step = streamScreenFences({ chunk, checkpoint });
+    checkpoint = step.checkpoint;
+    events.push(...step.events);
+  }
+  expect.soft(events.filter(event => event.kind === 'text').map(e => e.text).join('')).toBe(quoted + '\n\n');
+  expect.soft(events.filter(event => event.kind === 'source').map(e => e.source).join('')).toBe('live\n');
+  for (const streaming of [true, false]) {
+    expect.soft(splitScreenFences({ text, streaming })).toMatchObject([
+      { kind: 'text', text: quoted + '\n\n' }, { kind: 'screen', source: 'live\n', closed: true },
+    ]);
+  }
+});
