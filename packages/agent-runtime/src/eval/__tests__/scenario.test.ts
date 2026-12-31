@@ -1,3 +1,4 @@
+import { runBrowserEval } from "../browser-driver.js";
 import { describe, expect, it, vi } from "vitest";
 import { ask, askUntilCard, awaitRun, countTurn, freshChat, marker, runEvalFlow, scenario, TURN_CAP, type EvalChatDriver, type ToolAttempt } from "../scenario.js";
 
@@ -116,4 +117,34 @@ it("uses default clock, poll sleep and error hook when the host does not supply 
   } finally {
     vi.useRealTimers();
   }
+});
+
+it.each(["success", "version", "driver", "body", "evidence"])("owns a muted browser through %s", async stage => {
+  const { driver, toolAttempts } = fixture();
+  const page = {};
+  const close = vi.fn(async () => {});
+  const chromium = { launch: vi.fn(async () => ({
+    version: () => stage === "version" ? "old" : "159.0.8154.6", newPage: async () => page, close,
+  })) };
+  const evidence = vi.fn(async () => {
+    expect(close).not.toHaveBeenCalled();
+    if (stage === "evidence") throw new Error(stage);
+  });
+  const run = runBrowserEval({
+    chromium, id: "browser", toolAttempts, setTimeoutMs: vi.fn(), evidence,
+    host: { driver: async current => {
+      expect(current).toBe(page);
+      if (stage === "driver") throw new Error(stage);
+      return driver;
+    } },
+    body: async current => {
+      expect(current.chat).toBe(driver);
+      if (stage === "body") throw new Error(stage);
+    },
+  });
+  if (stage === "success") await run;
+  else await expect(run).rejects.toThrow(stage === "version" ? "Chromium" : stage);
+  expect(chromium.launch).toHaveBeenCalledWith({ args: ["--mute-audio"] });
+  expect(evidence).toHaveBeenCalledTimes(["driver", "version"].includes(stage) ? 0 : 1);
+  expect(close).toHaveBeenCalledOnce();
 });

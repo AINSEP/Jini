@@ -156,6 +156,8 @@ export interface SecretRedactionOptions {
   /** Enable network- and Luhn-checked payment-card masking independently of other PII.
    * False disables card matching. Omit to use the default PII policy. Exact-only ignores this. */
   redactCards?: boolean;
+  /** Restrict cards-only to recognized payment networks when explicitly requested. */
+  cardMatching?: 'network';
   /** Apply text PII patterns to unlabeled JSON numbers. Default false because timestamps,
    * counters and IDs can resemble phones or Luhn-valid cards. */
   redactUnlabeledNumbers?: boolean;
@@ -324,4 +326,9 @@ export const LABELED_URL_PARAM_NAME_RE = new RegExp(`(?:^|[.-])(?:${SECRET_LABEL
 const MASKED_VALUE_RE = new RegExp(`^["']?${GENERATED_MARKER}["']?$`);
 export function isMaskedValue({ value }: { value: string }, _optional: Record<string, never> = {}): boolean {
   return MASKED_VALUE_RE.test(value);
+}
+
+/** Resolve the public card-only setting once, before walking records or splitting text. */
+export function cardPolicy<T extends SecretRedactionOptions>(options: T) {
+  return options.redactPii === 'cards-only' && options.cardMatching === 'network' ? { ...options, redactPii: false, redactCards: true } : options;
 }

@@ -42,7 +42,7 @@ test("CMS removes identity entry points while preserving the media import subpat
   // Media adapters own SVG sanitization and image-operation schema validation.
   expect(manifest.dependencies).toEqual({
     "@jini-ai/core": "workspace:^", "@noble/hashes": "^2.4.0", "@sindresorhus/slugify": "^3.0.1", parse5: "8.1.1",
-    dompurify: "^3.5.0", "@cfworker/json-schema": "^4.1.1",
+    "image-size": "2.3.0", dompurify: "^3.5.0", "@cfworker/json-schema": "^4.1.1",
   });
   for (const [library, range] of [["mammoth", "^1.12.3"], ["unpdf", "^1.8.1"]] as const) {
     expect(manifest.peerDependencies[library]).toBe(range);

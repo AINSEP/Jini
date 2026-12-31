@@ -294,3 +294,21 @@ test('Linux lockdown allows writes only to the scoped output overlay', async () 
   await expect(readFile(stagedFile, 'utf8')).resolves.toBe('read only');
   await expect(readFile(outsideFile, 'utf8')).resolves.toBe('private');
 }, 30_000);
+
+test('programs adds only the resolved helper files to the macOS launch profile', async () => {
+  const helper = join(root, 'helper');
+  const link = join(root, 'alias');
+  await writeFile(helper, '', { mode: 0o755 });
+  await symlink(helper, link);
+  const sandbox = platformSandbox({
+    platform: 'darwin', launcher: process.execPath, programFileOnly: true, programs: [link, helper],
+  });
+  const profile = (await sandbox.wrap(invocation, scope)).args[1]!;
+  const paths = [process.execPath, helper];
+  const literals = (await Promise.all(paths.map(path => realpath(path)))).map(path => '(literal ' + literal(path) + ')').join(' ');
+  expect(profile).toContain('(allow file-read* ' + literals + ')');
+  expect(profile).toContain('(allow process-exec ' + literals + ')');
+  expect(profile).not.toContain('(subpath ' + literal(await realpath(root)) + ')');
+  const invalid = macSandbox({ launcher: process.execPath, programs: ['relative'] });
+  await expect(invalid.wrap(invocation, scope)).rejects.toThrow('absolute');
+});

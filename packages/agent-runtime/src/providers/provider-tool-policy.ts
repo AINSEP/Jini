@@ -6,6 +6,7 @@ export interface ProviderSchemaFallback {
   readonly reason: OperationSchemaFallbackReason;
 }
 export type ProviderProtocol = "anthropic" | "openai" | "azure" | "google";
+export type ProviderEndpoint = ProviderProtocol | "openai-responses";
 
 /** Closed reason codes are safe to observe: no schema, argument values or provider error text. */
 export type OperationSchemaFallbackReason = 'endpoint-unsupported' | 'endpoint-rejected' | 'open-map' | 'recursive-schema' | 'unresolved-reference' | 'unsupported-schema' | 'optional-nullable' | 'schema-limit';

@@ -1,3 +1,4 @@
+import type { McpClientCapabilities } from "./ports.js";
 import type { McpBearerTokenSupplier } from "@jini-ai/core/contracts/hosted-mcp";
 import type { HttpFetchPort } from "@jini-ai/core/contracts/runtime";
 import { redactSecrets } from '@jini-ai/core';
@@ -167,6 +168,7 @@ export interface McpHttpSessionDependencies {
   readonly spec: McpHttpLaunchSpec;
   readonly requestTimeoutMs: number;
   readonly clientInfo: McpClientInfo;
+  readonly clientCapabilities?: McpClientCapabilities | undefined;
   readonly bearerToken: McpBearerTokenSupplier;
   readonly onAuthenticationChallenge?: McpAuthenticationChallengeHook | undefined;
   /** Observer failures use the host's logger; diagnostics never replace an authentication error. */
@@ -239,7 +241,7 @@ class McpHttpSession implements McpSessionPort {
   /** Sends the handshake. Separate from the constructor because it is the one part that can fail,
    *  and a session object that exists must be one that completed it. */
   async initialize(): Promise<void> {
-    const identity = parseInitializeResult({ result: await this.request("initialize", buildInitializeParams({ clientInfo: this.deps.clientInfo })) });
+    const identity = parseInitializeResult({ result: await this.request("initialize", buildInitializeParams(this.deps)) });
     this.serverProtocolVersion = identity.protocolVersion;
     this.serverInfo = identity.info;
     // MCP requires this notification after a successful initialize, and requires that a

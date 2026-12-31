@@ -1013,6 +1013,9 @@ importers:
       dompurify:
         specifier: ^3.5.0
         version: 3.5.1
+      image-size:
+        specifier: 2.3.0
+        version: 2.3.0
       parse5:
         specifier: 8.1.1
         version: 8.1.1
@@ -2227,6 +2230,21 @@ importers:
         specifier: ^13.6.13
         version: 13.6.33
 
+  packages/opencode:
+    dependencies:
+      '@jini-ai/agent-harness':
+        specifier: workspace:^
+        version: link:../agent-harness
+      '@opencode-ai/plugin':
+        specifier: 1.19.6
+        version: 1.19.6
+      '@opencode-ai/sdk':
+        specifier: 1.19.6
+        version: 1.19.6
+      opencode-ai:
+        specifier: 1.19.6
+        version: 1.19.6
+
   packages/platform:
     dependencies:
       '@jini-ai/core':
@@ -2464,7 +2482,13 @@ importers:
       '@jini-ai/protocol':
         specifier: workspace:^
         version: link:../protocol
+      semver:
+        specifier: ^7.8.6
+        version: 7.8.6
     devDependencies:
+      '@types/semver':
+        specifier: ^7.5.8
+        version: 7.8.0
       '@jini-ai/db':
         specifier: workspace:*
         version: link:../db
@@ -2606,6 +2630,9 @@ importers:
       '@jini-ai/sidecar':
         specifier: workspace:^
         version: link:../sidecar
+      semver:
+        specifier: ^7.8.6
+        version: 7.8.6
     devDependencies:
       '@jini-ai/chat':
         specifier: workspace:^
@@ -2628,6 +2655,9 @@ importers:
       '@types/express':
         specifier: ^4.17.21
         version: 4.17.25
+      '@types/semver':
+        specifier: ^7.5.8
+        version: 7.8.0
       '@vitest/coverage-v8':
         specifier: ^3.2.6
         version: 3.2.7(vitest@3.2.7(@types/debug@4.1.13)(@types/node@24.13.3)(jiti@2.7.0)(jsdom@29.1.1(@noble/hashes@2.4.0))(lightningcss@1.33.0)(sass@1.51.0)(tsx@4.23.1)(yaml@2.9.1))
@@ -2790,6 +2820,9 @@ importers:
       jsdom:
         specifier: '>=26 <30'
         version: 26.1.0
+      oxc-parser:
+        specifier: 0.152.0
+        version: 0.152.0
       react:
         specifier: ^19.2.0
         version: 19.2.7

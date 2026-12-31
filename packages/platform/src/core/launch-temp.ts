@@ -4,7 +4,7 @@ import { hostname, platform } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { readProcessEnvironment, windowsPowerShell } from '../windows-system-tools.js';
-import { linuxBootIdentity } from './linux-boot-identity.js';
+import { linuxBootIdentity } from './boot-identity.js';
 import { errorCodeOf } from '../fs/errno.js';
 
 const marker = '.jini-owner.json';
@@ -28,12 +28,12 @@ const commandOptions = { timeout: 3000, windowsHide: true, maxBuffer: 4096 };
 const powershell = ['-NoProfile', '-NonInteractive', '-Command'];
 
 async function linuxStart(pid: number) {
-  const boot = linuxBootIdentity();
+  const boot = await optionalIdentity(async () => linuxBootIdentity()?.id);
   const stat = await fs.readFile('/proc/' + pid + '/stat', 'utf8');
   // The parenthesized command can contain spaces and closing parentheses. Start ticks are field 22.
   const ticks = stat.slice(stat.lastIndexOf(')') + 2).split(' ')[19];
   if (!boot || !ticks || !/^\d+$/.test(ticks)) return undefined;
-  return 'linux:' + boot.id + ':' + ticks;
+  return 'linux:' + boot + ':' + ticks;
 }
 
 async function processStart(pid: number): Promise<string | undefined> {

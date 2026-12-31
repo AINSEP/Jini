@@ -115,6 +115,7 @@ export interface OpenAiCompatibleRequestOutcome {
 
 /** Injected parameters for {@link runOpenAiCompatibleRequest}. Every OpenAI-compatible provider builds its own URL/headers/body (its own auth scheme, its own base-URL default and SSRF validation) and hands the finished request to this shared reducer — see that function's doc for why. */
 export interface OpenAiCompatibleRequestInit {
+  readonly responses?: true;
   readonly url: string;
   readonly headers: Record<string, string>;
   readonly body: Record<string, unknown>;

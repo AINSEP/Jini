@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { Webhook } from "standardwebhooks";
 import { expect, it } from "vitest";
 import { applyIncomingEvent, receiveIncomingEvents, standardWebhookVerifier, type IncomingInbox } from "../incoming.js";
@@ -56,4 +57,19 @@ it.each([0, 1, 2])("settles a due event after %i failures", async attempts => {
   expect(result).toBe(["applied", "parked", "dead"][attempts]);
   expect(writes).toEqual([["applied", expect.objectContaining({ state: "parked", nextAttemptAt: 60_100 }),
     expect.objectContaining({ state: "dead" })][attempts]]);
+});
+
+it("stores the digest of just the bytes passed to the verifier", async () => {
+  const bytes = Uint8Array.of(11, 0, 255, 128, 22).subarray(1, 4);
+  const { inbox } = memoryInbox();
+  const digests: string[] = [];
+  await receiveIncomingEvents({
+    delivery: { rawBody: bytes, headers: {} },
+    verify: async ({ rawBody }) => {
+      expect(rawBody).toEqual(bytes);
+      return { ok: true, facts: [{ providerEventId: "sample", payload: null }] };
+    },
+    inbox: { ...inbox, async insertOnce({ bodySha256 }) { digests.push(bodySha256); return true; } },
+  });
+  expect(digests).toEqual([createHash("sha256").update(bytes).digest("hex")]);
 });

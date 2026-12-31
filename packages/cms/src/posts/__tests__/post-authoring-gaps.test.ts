@@ -214,6 +214,34 @@ it("restores an older document as a new revision and rejects a stale comparison"
   await expect(restorePostDocumentRevision({ deps, input })).rejects.toBeInstanceOf(PostVersionConflictError);
 });
 
+it("pages and restores HTML and extension data even for identical snapshots", async () => {
+  const { listPostVersions, restorePostVersion, readPostVersion, comparePostVersions } = await import("../post-update.js");
+  const row = postRow({ kind: "page", bodyFormat: "html", bodyHtml: "current", status: "published",
+    publishAt: NOW, ext: { plugin: { name: "new" } } });
+  const { deps, repo } = setup([row]);
+  const key = { workspaceId: WORKSPACE, postId: row.id };
+  const saved = await repo.appendRevision({ ...key, actorId: "editor", recordedAt: NOW, op: "update", seq: 2,
+    stateJson: { ...row, version: 2, slug: "previous", bodyHtml: "previous", status: "draft", ext: { plugin: { name: "old" } } } });
+  const input = { ...scope, revisionId: saved.id, expectedVersion: row.version };
+  const restored = await restorePostVersion({ deps, input });
+  expect(restored.post).toMatchObject({ bodyHtml: "previous", version: 5, status: "published", publishAt: NOW,
+    slug: row.slug, ext: { plugin: { name: "old" } } });
+  await expect(restorePostVersion({ deps, input })).rejects.toBeInstanceOf(PostVersionConflictError);
+  await restorePostVersion({ deps, input: { ...input, expectedVersion: 5 } });
+  const page = await listPostVersions({ ...key, repo, limit: 1 });
+  expect(page.items[0]).not.toHaveProperty("stateJson");
+  expect(page.nextBefore).toBe(6);
+  const next = await listPostVersions({ ...key, repo, before: page.nextBefore! });
+  expect(next.items.map(item => item.seq)).toEqual([5, 2]);
+  const read = (revisionId: string) => readPostVersion({ ...key, repo, revisionId }).then(result => result.revision);
+  const revision = await read(saved.id);
+  const dated = (publishedAt: string) => ({ ...revision, stateJson: { ...revision.stateJson, publishedAt } });
+  const original = "2001-01-01T00:00:00Z", modified = "2002-01-01T00:00:00Z";
+  expect(comparePostVersions({ left: dated(original), right: dated(modified) }))
+    .toEqual([{ field: "publishedAt", change: "changed", original, modified }]);
+  expect(comparePostVersions({ left: await read(saved.id), right: await read(restored.revisionId!) }).map(d => d.field)).toContain("slug");
+});
+
 it("keeps an editorial date across edits, clears it, and uses scheduling for future dates", async () => {
   const { deps } = setup();
   const { post } = await createPost({ deps, input: { ...createInput, publishedAt: "2001-04-03T10:00:00+02:00" } });

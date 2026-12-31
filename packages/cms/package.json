@@ -658,6 +658,7 @@
       "./media/site/provider-credential-contracts": "universal",
       "./admin-http/routes/posts/list": "universal",
       "./admin-http/routes/posts/get-by-id": "universal",
+      "./admin-http/routes/posts/versions": "universal",
       "./admin-http/routes/posts/template-preview-embeds": "node",
       "./admin-http/http/widgets": "universal",
       "./admin-http/routes/widgets/list": "universal",
@@ -847,6 +848,8 @@
       "./posts/preview-tool": "universal",
       "./posts/publish-content": "universal",
       "./posts/tool-registrations": "universal",
+      "./posts/version-tools": "universal",
+      "./posts/versions": "universal",
       "./media/site-generation/generation-credentials": "universal",
       "./site/keep-off-content-store": "node",
       "./public-http/routes/site/pages/render-context/media-metadata": "universal",
@@ -1997,8 +2000,8 @@
       "default": "./dist/publish/content/*.js"
     },
     "./publish/content/__tests__/*": null,
-    "./publish/content/peer-vault": null,
     "./publish/content/peer-http": null,
+    "./publish/content/peer-vault": null,
     "./publish/content/sql/__tests__/raw-row-sqlite.test": null,
     "./publish/content/ui": {
       "types": "./dist/publish/content/ui/index.d.ts",
@@ -2445,6 +2448,7 @@
     "@jini-ai/core": "workspace:^",
     "@noble/hashes": "^2.4.0",
     "@sindresorhus/slugify": "^3.0.1",
+    "image-size": "2.3.0",
     "parse5": "8.1.1",
     "dompurify": "^3.5.0",
     "@cfworker/json-schema": "^4.1.1"

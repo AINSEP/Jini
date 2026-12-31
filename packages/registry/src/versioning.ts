@@ -8,7 +8,7 @@
  * package (`static`/`github`/`database`) so version-resolution semantics
  * stay identical across backend kind.
  */
-import { comparePrerelease } from '@jini-ai/core/primitives';
+import maxSatisfying from 'semver/ranges/max-satisfying.js';
 import type { RegistryEntry } from '@jini-ai/protocol';
 
 export interface ParsedRegistrySpecifier {
@@ -152,20 +152,30 @@ function resolveRequestedVersion(entry: RegistryEntry, range: string): string | 
   return resolveVersionRange(entry, range);
 }
 
+/**
+ * npm caret locks the leftmost non-zero component: `^1.2.3` allows
+ * `<2.0.0`, but `^0.2.3` only `<0.3.0` and `^0.0.3` only `<0.0.4`.
+ * Locking major alone wrongly resolves `^0.2.0` to a breaking `0.3.0`.
+ */
 function resolveVersionRange(entry: RegistryEntry, range: string): string | null {
   const base = parseSemver(range.slice(1));
   if (!base) return null;
-  const caret = range.startsWith('^');
   const availableVersions = entry.versions === undefined
     ? [entry.version]
     : entry.versions.filter((version) => !version.yanked).map((version) => version.version);
-  const candidates = availableVersions
-    .filter((version) => {
-      const parsed = parseSemver(version);
-      return parsed !== null && rangeAdmits(parsed, base, caret);
-    })
-    .sort((left, right) => compareSemver(parseSemver(right)!, parseSemver(left)!));
-  return candidates[0] ?? null;
+  // npm excludes prerelease candidates from a range unless the range is
+  // itself a prerelease of the same major.minor.patch tuple (so `^0.2.0`
+  // never matches `0.2.1-beta.1`, but `^0.2.1-beta.1` matches 0.2.1-beta.2).
+  // Keep the first ledger spelling for equal precedence, including build metadata.
+  const originals = new Map<string, string>();
+  for (const version of availableVersions) {
+    const parsed = parseSemver(version);
+    if (parsed && !originals.has(parsed)) originals.set(parsed, version);
+  }
+  // The library now applies this predicate while selecting the highest version.
+  /** True when `parsed` satisfies the `^`/`~` range whose base is `base`. */
+  const winner = maxSatisfying([...originals.keys()], range[0] + base);
+  return winner ? originals.get(winner) ?? null : null;
 }
 
 /**
@@ -187,40 +197,7 @@ function versionExists(versions: NonNullable<RegistryEntry['versions']>, entry: 
   return versions.length === 0 && entry.version === version;
 }
 
-/** True when `parsed` satisfies the `^`/`~` range whose base is `base`. */
-function rangeAdmits(parsed: SemverParts, base: SemverParts, caret: boolean): boolean {
-  // npm excludes prerelease candidates from a range unless the range is
-  // itself a prerelease of the same major.minor.patch tuple (so `^0.2.0`
-  // never matches `0.2.1-beta.1`, but `^0.2.1-beta.1` matches 0.2.1-beta.2).
-  if (parsed.prerelease && !(base.prerelease && sameCore(parsed, base))) return false;
-  const locked = caret ? caretLocked(parsed, base) : parsed.major === base.major && parsed.minor === base.minor;
-  return locked && compareSemver(parsed, base) >= 0;
-}
-
-/**
- * npm caret locks the leftmost non-zero component: `^1.2.3` allows
- * `<2.0.0`, but `^0.2.3` only `<0.3.0` and `^0.0.3` only `<0.0.4`.
- * Locking major alone wrongly resolves `^0.2.0` to a breaking `0.3.0`.
- */
-function caretLocked(parsed: SemverParts, base: SemverParts): boolean {
-  if (parsed.major !== base.major) return false;
-  if (base.major !== 0) return true;
-  if (parsed.minor !== base.minor) return false;
-  return base.minor !== 0 || parsed.patch === base.patch;
-}
-
-function sameCore(left: SemverParts, right: SemverParts): boolean {
-  return left.major === right.major && left.minor === right.minor && left.patch === right.patch;
-}
-
-interface SemverParts {
-  major: number;
-  minor: number;
-  patch: number;
-  prerelease: string | null;
-}
-
-function parseSemver(value: string): SemverParts | null {
+function parseSemver(value: string): string | null {
   // Capture an optional `-prerelease`; `+build` metadata is ignored for
   // precedence (semver §10). The prerelease drives npm's caret/tilde exclusion.
   const match = /^v?(\d+)\.(\d+)\.(\d+)(?:-([^+]*))?(?:\+.*)?$/.exec(value);
@@ -229,16 +206,6 @@ function parseSemver(value: string): SemverParts | null {
   // successful match always populates them — the non-null assertions are
   // TS-required (capture groups type as `string | undefined`) with no real
   // runtime path where they're actually absent.
-  return {
-    major: Number(match[1]!),
-    minor: Number(match[2]!),
-    patch: Number(match[3]!),
-    prerelease: match[4] || null,
-  };
-}
-
-function compareSemver(left: SemverParts, right: SemverParts): number {
-  const core = left.major - right.major || left.minor - right.minor || left.patch - right.patch;
-  if (core !== 0) return core;
-  return comparePrerelease(left.prerelease, right.prerelease);
+  const core = [Number(match[1]!), Number(match[2]!), Number(match[3]!)].join('.');
+  return match[4] ? core + '-' + match[4] : core;
 }

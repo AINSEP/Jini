@@ -9,5 +9,5 @@ export { applyThemeLook, themeLook, type ThemeLook, type ThemeLookInput } from '
 export { checkThemePackage, composeThemeCss, effectiveTokens, exportPackage, previewFromCss, readThemeTokens, resolveToken, toBase64,
   type CheckedPackage, type ExportedTheme, type LookOptions, type ThemePackage, type ThemePackageUpload } from './package.js';
 export { defineBuiltInTheme } from './built-in.js';
-export { templatePackage, type ThemeTemplateOptions } from './template.js';
+export { templatePackage, templatePackage as templateThemePackage, type ThemeTemplateOptions } from './template.js';
 export { maxPackageImageBytes, type ThemePackageLimits } from './package-limits.js';

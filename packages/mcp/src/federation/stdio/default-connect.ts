@@ -1,3 +1,4 @@
+import type { McpClientCapabilities } from "../ports.js";
 import type { FederationMessages } from "../messages.js";
 import { createConsoleLogger, type Logger } from '@jini-ai/core/primitives';
 import { connectMcpHttpSession, createFetchMcpHttpExchange, type McpBearerTokenSupplier, type McpAuthenticationChallengeHook } from "../adapter.http.js";
@@ -10,9 +11,10 @@ import type { McpStdioLaunchResolver, ResolvedStdioLaunch } from "./stdio-launch
  * @complexity O(1) to construct; connection work is bounded by the configured timeouts.
  */
 export function createDefaultConnect(
-  { resolver, clientInfo, messages, bearerToken }: {
+  { resolver, clientInfo, clientCapabilities, messages, bearerToken }: {
     resolver: McpStdioLaunchResolver;
     clientInfo: McpClientInfo;
+    clientCapabilities?: McpClientCapabilities | undefined;
     messages: FederationMessages;
     bearerToken: McpBearerTokenSupplier;
   },
@@ -55,10 +57,11 @@ export function createDefaultConnect(
         // here — that much of the old comment stands, only the bound it fed was wrong.
         requestTimeoutMs: connection.config.callTimeoutMs,
         clientInfo,
+        clientCapabilities,
         bearerToken: connection.bearerToken ?? bearerToken,
       }, { onAuthenticationChallenge, logger });
     }
-    return connectMcpStdioSessionWithSpawnTimeout(connection, connection.launch, loggedResolver, spawnChannel, clientInfo, messages);
+    return connectMcpStdioSessionWithSpawnTimeout(connection, connection.launch, loggedResolver, spawnChannel, clientInfo, clientCapabilities, messages);
   };
 }
 
@@ -84,6 +87,7 @@ async function connectMcpStdioSessionWithSpawnTimeout(
   resolver: McpStdioLaunchResolver,
   spawnChannel: (required: { resolved: ResolvedStdioLaunch }) => McpStdioChannel,
   clientInfo: McpClientInfo,
+  clientCapabilities: McpClientCapabilities | undefined,
   messages: FederationMessages,
 ): Promise<McpSessionPort> {
   const timeoutMs = connection.config.connectTimeoutMs;
@@ -103,7 +107,7 @@ async function connectMcpStdioSessionWithSpawnTimeout(
       channel = spawnChannel({ resolved });
       if (Date.now() >= deadline) throw timeoutError();
       // Only this connection's credentials, never inherited paths or launch settings, are secrets.
-      return connectMcpStdioSession({ channel, requestTimeoutMs: connection.config.callTimeoutMs, clientInfo, messages, secretValues: Object.values(resolved.env) });
+      return connectMcpStdioSession({ channel, requestTimeoutMs: connection.config.callTimeoutMs, clientInfo, clientCapabilities, messages, secretValues: Object.values(resolved.env) });
     }),
     // Not `unref()`ed, for the same reason as `adapter.stdio.ts`'s per-request timer: an unref'd
     // timer would let the loop drain and abandon this race unsettled instead of rejecting. The

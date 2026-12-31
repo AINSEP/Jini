@@ -144,9 +144,12 @@ export default async () => {
   process.stdin.resume();
   process.stdin.once('end', () => process.exit(0));
   return {
-  'tool.execute.before': async ({ tool }, { args }) => {
+  'chat.headers': async ({ sessionID }, { headers }) => {
+    if (${options.subagentToolAllowlist !== undefined}) headers['x-jini-session'] = sessionID;
+  },
+  'tool.execute.before': async ({ tool, sessionID }, { args }) => {
     // A person may take long to answer, so the request has no time limit of its own.
-    const response = await fetch(${JSON.stringify(endpoint.reviewUrl)}, { method: 'POST', body: JSON.stringify({ tool, args }), timeout: false });
+    const response = await fetch(${JSON.stringify(endpoint.reviewUrl)}, { method: 'POST', body: JSON.stringify({ tool, args, sessionID }), timeout: false });
     if (!response.ok) throw new Error('This tool call could not be checked for approval.');
     const { refusal } = await response.json();
     if (refusal) throw new Error(refusal);

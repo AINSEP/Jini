@@ -1,3 +1,4 @@
+import { checkMediaIntake } from "../intake.js";
 import { trimChars } from "@jini-ai/core/text";
 /** Binary URL import; the outbound adapter owns per-hop SSRF controls, while this module enforces caller MIME/byte policy and preserves source provenance. */
 // URL/byte rules are separate from tool permissions and persistence so a fake HTTP port or a byte
@@ -105,7 +106,17 @@ export function validateImageBytes({ source, bytes, bytesTruncated, maxBytes, al
         `Only ${[...allowedContentTypes].join(", ")} can be imported (${isRemote ? 'the served Content-Type header' : 'the file extension'} is deliberately ignored — the bytes decide).`
     });
   }
+  validateIntake(bytes, contentType);
   return contentType;
+}
+
+function validateIntake(bytes: Uint8Array, contentType: string): void {
+  try {
+    checkMediaIntake({ bytes, declared: contentType });
+  } catch (error) {
+    if (!(error instanceof Error)) throw error;
+    throw new MediaImportValidationError({ message: error.message });
+  }
 }
 
 export async function fetchImage(required: FetchImageRequired, { timeoutMs = 20_000 }: FetchImageOptional = {}): Promise<FetchedImage> {

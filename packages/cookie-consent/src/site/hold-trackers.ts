@@ -130,14 +130,17 @@ function placeholder(node: Element): boolean {
 
 function heldElement(node: Element, options: TrackerOptions, findings?: TrackerFinding[]): Found | undefined {
   const location = node.sourceCodeLocation;
-  if (!location) return undefined;
+  if (!location) return;
   const holds = holdsFor(node, options, findings);
-  if (!holds.length) return undefined;
-  return { start: location.startOffset, end: location.endOffset, tag: node.tagName, holds };
+  if (holds.length) return { start: location.startOffset, end: location.endOffset, tag: node.tagName, holds };
 }
 
-function visitTemplate(node: Element, nodes: Node[], findings?: TrackerFinding[]) {
-  if (findings) nodes.push(...reportedTemplate(node) ?? []);
+function recordPlaceholder(node: Element, inventory?: { placeholder: boolean }) {
+  if (inventory) inventory.placeholder ||= placeholder(node);
+}
+
+function templateChildren(node: Element, findings?: TrackerFinding[]) {
+  return findings ? reportedTemplate(node) ?? [] : [];
 }
 
 function findHeld(html: string, options: TrackerOptions, findings?: TrackerFinding[], inventory?: { placeholder: boolean }): Found[] {
@@ -147,13 +150,13 @@ function findHeld(html: string, options: TrackerOptions, findings?: TrackerFindi
     const node = nodes.pop()!;
     // Authored templates are already inert, and their contents live outside `childNodes`.
     if (!('tagName' in node)) continue;
-    if (inventory) inventory.placeholder ||= placeholder(node);
+    recordPlaceholder(node, inventory);
     if (node.tagName === 'template') {
-      visitTemplate(node, nodes, findings);
+      nodes.push(...templateChildren(node, findings));
       continue;
     }
-    const item = heldElement(node, options, findings);
-    if (item) found.push(item);
+    const match = heldElement(node, options, findings);
+    if (match) found.push(match);
     else nodes.push(...node.childNodes.slice().reverse());
   }
   return found.sort((a, b) => a.start - b.start);

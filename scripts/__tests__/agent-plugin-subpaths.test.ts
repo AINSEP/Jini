@@ -68,3 +68,10 @@ test.each([
   expect(isPublishedAgentPluginFile(source)).toBe(false);
   expect(changesAgentPluginPayload(source)).toBe(true);
 });
+
+test('the copied calendar includes its time zone runtime and leaves other build files behind', () => {
+  const path = 'lib/dist/temporal.mjs';
+  expect(isPublishedAgentPluginFile({ pluginId: 'calendar', path })).toBe(true);
+  expect(isPublishedAgentPluginFile({ pluginId: 'calendar', path: path + '.map' })).toBe(false);
+  expect(isPublishedAgentPluginFile({ pluginId: 'office', path })).toBe(false);
+});

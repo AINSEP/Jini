@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.7
+
+- Route builds through EAS first and retry typed capacity refusals locally on macOS.
+
 ## 0.1.5
 
 - The base64 image example in `expo-native-ui` now waits for `File.write`, which returns a promise since Expo 58.

@@ -42,3 +42,8 @@ it('zips a theme that reads back as an upload', async () => {
   const read = await readThemeUpload([new File([new Uint8Array(bytes)], name)]);
   expect(read.ok).toBe(true);
 });
+
+it('publishes the same builder under the theme-specific name', async () => {
+  const api = await import('../index.js');
+  expect(api.templateThemePackage).toBe(templatePackage);
+});

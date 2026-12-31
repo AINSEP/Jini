@@ -112,7 +112,11 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Start a live Claude stream-JSON fixture | `@jini-ai/agent-runtime/testing/claude` | Node CLI entry supporting the daemon's control frames and delete approvals |
 | Start a live Codex app-server fixture | `@jini-ai/agent-runtime/testing/codex` | Node CLI entry supporting the daemon's JSON-RPC turns and delete approvals |
 | Type a tool-using BYOK harness without installing an engine | `@jini-ai/agent-harness` | Shared types; `createAgentHarness` here only throws, naming the engine subpath to import |
+| Bundle OpenCode for own-key chat | `@jini-ai/opencode` | `createBundledOpenCode` supplies the engine and factory for the daemon’s own-key turn handler. |
+| Offer saved API token tools and private entry | `@jini-ai/integrations/credentialed-http/tools` | `createSavedTokenTools` |
+| Attach and detach a glue module | `@jini-ai/server` | `attachGlue` validates the manifest and feature policy, admits contributions and unwinds host cleanup |
 | Embed OpenCode in a Node host | `@jini-ai/agent-harness/opencode` | `createAgentHarness` with isolated configuration, a provider relay, and a managed server; optional OpenCode packages |
+| Supply the OpenCode SDK from a bundled host | `@jini-ai/agent-harness/opencode/host` | `createOpenCodeHarness` accepts the host SDK loader and keeps the same turn and approval ports. |
 | Embed Pi in a Node host | `@jini-ai/agent-harness/pi` | `createAgentHarness` with optional Pi peers and in-memory sessions |
 | Ask once for the tools of a host MCP server that shows its own approval cards | `@jini-ai/agent-harness` | Set hostGated on that entry of mcpServers; the person's own servers are carded as before |
 | Reuse live delete policy and Pi event mapping in an agent harness | `@jini-ai/agent-runtime/harness-hooks` | `NativeDeleteTurn`, `classifyDeleteShell`, `mapPiRpcEvent` |
@@ -679,6 +683,7 @@ After `runProgram` rejects, read the bounded stderr from `stderr` on the origina
 | Entry point | What it does | Key exports |
 |---|---|---|
 | `@jini-ai/platform/installer` | Download SHA-256-pinned HTTPS files and publish checked tar.gz or ZIP installations and clear interrupted ones. | `installPinnedRelease`, `downloadPinnedRelease`, `removeInstallLeftovers`, `ReleaseInstallError` |
+| `@jini-ai/platform/testing/chromium` | Share a muted Chromium instance across tests and close it during teardown. | `createChromiumFixture` |
 | `@jini-ai/platform/sandbox` | Confine locally launched programs and watch their process-tree memory and staged disk use. | `platformSandbox`, `createConfinement`, `runConfined`, `SandboxUnavailable` |
 | `@jini-ai/platform/sandbox/macos` | Build and run a macOS Seatbelt profile for explicitly allowed read and write paths. | `macSandbox`, `macProfile`, `literal` |
 | `@jini-ai/platform/sandbox/linux` | Run local programs in Bubblewrap after verifying namespace and seccomp isolation. | `linuxSandbox`, `lockdownSource` |
@@ -1156,7 +1161,7 @@ Bind `createCustomViews` to a `CustomViewStore` for revision-checked writes. Ass
 |`admin-http/routes/newsletter`|`remove-subscription` `resend-confirmation` `resume-campaign` `schedule-campaign` `send-campaign` `send-test-campaign` `update-campaign`|
 |`admin-http/routes/pages`|`create` `delete` `get-by-id` `list` `update` `update-html`|
 |`admin-http/routes/plugins`|`chart-providers` `files` `install` `list` `preview` `project-key-use` `provider-settings` `set-enabled` `uninstall`|
-|`admin-http/routes/posts`|`autosave` `create` `delete` `get-by-id` `list` `revision-thinning` `template-preview` `template-preview-embeds` `template-preview-render` `update`|
+|`admin-http/routes/posts`|`autosave` `create` `delete` `get-by-id` `list` `revision-thinning` `template-preview` `template-preview-embeds` `template-preview-render` `update` `versions`|
 |`admin-http/routes/publish-content`|`backstop` `blob-get` `blob-put` `blobs-probe` `bundle-create` `capabilities` `destination` `export` `import` `import-errors` `peer-transport` `peers` `route-helpers` `transport-shared`|
 |`admin-http/routes/recovery`|`deep-link` `disclosure` `restore` `restore-points` `status`|
 |`admin-http/routes/redirects`|`create` `get-by-id` `hits` `import` `list` `shared` `tombstone` `update`|
@@ -1199,7 +1204,7 @@ Bind `createCustomViews` to a `CustomViewStore` for revision-checked writes. Ass
 |`posts`|`agent-hold` `agent-tools` `capability-card` `content-stats-tool` `email-template-store` `expected-version` `featured-image` `go-live-sweep` `post` `post-before-save` `post-create` `post-import` `post-publish-ports` `post-read`|
 |`posts`|`post-retire` `post-slugs` `post-tool-delete` `post-tool-deps` `post-tool-duplicate` `post-tool-errors` `post-tool-input` `post-tool-list` `post-tool-policy` `post-tool-schemas` `post-tool-update` `post-tool-views`|
 |`posts`|`post-trash` `post-update` `post-write-effects` `post-write-fields` `preview-tool` `publish-content` `repo.memory` `reverters` `revision-thinning` `search` `search-index.memory` `slug` `sql` `sql/repo` `sql/repo.rows`|
-|`posts`|`sql/revision-refs` `sql/revision-thinning` `tiptap-block-schema` `tiptap-text-schema` `tool-registrations`|
+|`posts`|`sql/revision-refs` `sql/revision-thinning` `tiptap-block-schema` `tiptap-text-schema` `tool-registrations` `version-tools` `versions`|
 |`presentation`|`document-shell` `html` `page-head` `site/active-theme-id` `sql`|
 |`public-http/http`|`content/posts` `shared/post`|
 |`public-http/http/site`|`bare-page` `form-label-inspection` `form-presentation-assets` `form-validation-i18n` `member-auth-script` `render-context` `render-site`|
@@ -1820,7 +1825,7 @@ Deprecated: every entry forwards to [`@jini-ai/observability`](CAPABILITIES-INDE
 
 | Entry point | What it does | Key exports |
 |---|---|---|
-| `@jini-ai/plugins/glue` | Validate and route host attachments. Hosts supply the loader. | `validateGlueManifest`, `resolveCallSiteDispatch`, `buildGlueCapabilityGate` |
+| `@jini-ai/plugins/glue` | Validate and route host attachments with the server’s `attachGlue` lifecycle. | `validateGlueManifest`, `resolveCallSiteDispatch`, `buildGlueCapabilityGate` |
 | `@jini-ai/plugins/host/node/archive-reader` | Bind bounded in-memory ZIP policy and special-entry refusals to an injected streaming reader. | `createPluginArchiveReader`, `PluginArchiveReadPort`, `CreatePluginArchiveReaderRequired` |
 | `@jini-ai/plugins/host/node/archive-reader` | List ZIP metadata and stream selected entries from a path or open handle under caller limits. | `openLazyZip`, `ZipLimitError` |
 

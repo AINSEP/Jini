@@ -24,6 +24,7 @@ export interface ChatSettingsSection {
   }[];
 }
 export interface ChatPermissionsPort {
+  retry?: () => Promise<void>;
   enabled: boolean; canEdit: boolean; busy?: boolean; error?: string | null; unavailableReason?: string;
   capabilities: readonly {
     key: string; label: string; description: string; enabled: boolean;

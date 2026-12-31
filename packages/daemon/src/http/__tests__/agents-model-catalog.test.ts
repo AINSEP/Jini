@@ -23,3 +23,10 @@ describe('/api/agents model catalogs', () => {
     }
   });
 });
+
+it('retains a host-supported retired id across discovery and refresh', async () => {
+  const custom = [{ id: 'gemini', name: 'Custom', includeRetiredAgent: true }];
+  for (const route of [agentListRoute, agentRescanRoute]) {
+    expect(await route.handle({ input: undefined, deps: { listAgents: () => custom } })).toEqual({ ok: true, value: { agents: custom } });
+  }
+});

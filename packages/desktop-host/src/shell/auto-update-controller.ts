@@ -17,7 +17,8 @@ interface AutoUpdateControllerDeps extends Pick<AutoUpdateControllerOptions, "be
   explainOthersOpen: (required: { count: number }) => void;
   /** Normal app.quit(), including the site drain; updater restart must use the same shutdown path. */
   quit: () => void;
-  log: (required: { message: string }) => void;
+  log: (required: { message: string; errorMessage?: string }) => void;
+
   installPolicy?: "on-quit" | "click-only";
   stageTimeoutMs?: number;
   /** Receives the original failure and returns safe, redacted log copy. */
@@ -43,7 +44,7 @@ function createAutoUpdateController(deps: AutoUpdateControllerDeps): AutoUpdateC
     promptUpdateReady: ({ version }) => deps.promptUpdateReady({ version }),
     explainOthersOpen: ({ count }) => deps.explainOthersOpen({ count }),
     quit: deps.quit,
-    log: ({ message }) => deps.log({ message }),
+    log: entry => deps.log(entry),
   }, {
     ...(deps.beforeRestart && { beforeRestart: deps.beforeRestart }),
     ...(deps.onWaiting && { onWaiting: deps.onWaiting }),

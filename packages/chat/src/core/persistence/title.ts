@@ -126,12 +126,25 @@ function trimLatinTitle(input: string): string {
   return words[0]?.includes('.') ? title : title.charAt(0).toUpperCase() + title.slice(1);
 }
 
-function trimCjkTitle(input: string): string {
+function trimCjkTitle(input: string, firstSentence: boolean): string {
   let title = input.trim();
   for (const pattern of LEADING_CJK_FILLER) title = title.replace(pattern, '').trim();
   // Cut at the first sentence-ending punctuation, then drop spacing — CJK titles do not use it.
-  title = title.split(/[，。！？；：,.!?;:]/, 1)[0]!.replace(/\s+/g, '');
+  title = title.split(firstSentence ? /[，。！？；：,.!?;:]/ : /[，；：,;:]/, 1)[0]!.replace(/\s+/g, '');
   return title.slice(0, MAX_CJK_LENGTH);
+}
+
+export interface ConversationTitleOptions {
+  /** Stop at the first sentence boundary. Defaults to true. */
+  firstSentence?: boolean;
+  /** Prefer the text following a label and colon. Defaults to false. */
+  afterColon?: boolean;
+}
+
+function afterLabel(text: string): string {
+  // Keep times and numeric ratios intact.
+  const separator = text.search(/(?<!\d)[:：]|[:：](?!\d)/u);
+  return separator < 0 ? text : text.slice(separator + 1).trim() || text;
 }
 
 /**
@@ -142,14 +155,15 @@ function trimCjkTitle(input: string): string {
  *
  * @complexity O(n) in prompt length; no allocation beyond the intermediate strings.
  */
-export function deriveConversationTitle({ prompt }: { prompt: string }, _optional: Record<string, never> = {}): string {
+export function deriveConversationTitle({ prompt }: { prompt: string }, { firstSentence = true, afterColon = false }: ConversationTitleOptions = {}): string {
   const cleaned = cleanPrompt(prompt);
   if (!cleaned) return '';
   // A period followed by whitespace or the end can close a sentence. Dots inside names and versions stay.
   // `split` always yields a first element, even for a string that starts with a separator.
-  const firstClause = cleaned.split(/[\n\r。！？!?]|\.(?=\s|$)/u, 1)[0]!.trim();
+  const selected = firstSentence ? cleaned.split(/[\n\r。！？!?]|\.(?=\s|$)/u, 1)[0]!.trim() : cleaned;
+  const firstClause = afterColon ? afterLabel(selected) : selected;
   if (!firstClause) return '';
-  const title = CJK_PATTERN.test(firstClause) ? trimCjkTitle(firstClause) : trimLatinTitle(firstClause);
+  const title = CJK_PATTERN.test(firstClause) ? trimCjkTitle(firstClause, firstSentence) : trimLatinTitle(firstClause);
   // Truncated without an ellipsis: this is a working title, not prose, and a `…` would end up stored
   // and shown as if the author wrote it.
   return truncateTitle(title);

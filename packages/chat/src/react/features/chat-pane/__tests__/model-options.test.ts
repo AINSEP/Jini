@@ -193,3 +193,10 @@ describe('a saved model the pane did not list', () => {
     expect(concreteModelOptions(twins).map(row => row.label)).toEqual(['Model 1 (a/model-1)', 'Model 1 (b/model-1)']);
   });
 });
+
+it('accepts a host-supported retired id while respecting availability', () => {
+  const custom = { id: 'gemini', name: 'Custom', includeRetiredAgent: true };
+  const requested = { agentId: custom.id };
+  expect(resolveChatPaneSelection({ agents: [custom, agent], requested }).agentId).toBe(custom.id);
+  expect(resolveChatPaneSelection({ agents: [{ ...custom, available: false }, agent], requested }).agentId).toBe(agent.id);
+});

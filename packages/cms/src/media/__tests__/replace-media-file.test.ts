@@ -199,3 +199,13 @@ test('publishing already-sanitized SVG bytes preserves the reviewed hash after a
   const blob = (await f.deps.assetBlobRepo.findByHash({ workspaceId: f.deps.workspaceId, sha256: expectedSha256 }))!;
   assert.deepEqual(await f.deps.blobStore.get({ storageKey: blob.storageKey }), sanitized);
 });
+
+test('upload and replacement reject conflicting bytes and oversized raster headers', async () => {
+  const f = await fixture();
+  const png = Buffer.from('89504e470d0a1a0a0000000d494844520001000000010000080600000000000000', 'hex');
+  for (const [contentType, reason] of [['image/jpeg', /does not match/], ['image/png', /pixels/]] as const) {
+    await assert.rejects(uploadMedia({ deps: { ...f.deps, blobRepo: f.deps.assetBlobRepo, renditionRepo: new InMemoryAssetRenditionRepo({}) }, input: { workspaceId: f.deps.workspaceId, filename: 'photo.png',
+      bytes: png, contentType, createdByPrincipal: 'creator' } }), reason);
+    await assert.rejects(replaceMediaFile({ deps: f.deps, media: f.media, bytes: png, contentType, principalId: 'owner' }), reason);
+  }
+});

@@ -99,3 +99,4 @@ export {
   installGracefulShutdown,
   normalizeDaemonBindHost,
 } from './host-bootstrap.js';
+export { attachGlue, type GlueAttachmentOptions } from './attach-glue.js';

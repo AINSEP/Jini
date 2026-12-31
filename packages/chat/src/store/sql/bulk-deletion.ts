@@ -1,5 +1,5 @@
 import { chatSlotLockKey } from './store-rows.js';
-import { sql } from 'kysely';
+import { sql } from '../sql/kysely.js';
 import type { ChatKernel } from '../runtime/kernel.js';
 import type { ChatOwnerScope } from '../ports.js';
 import { copyScope } from './boundary.js';

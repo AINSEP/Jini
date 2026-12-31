@@ -560,5 +560,6 @@ export {
   createHelperProcessSupervisor, type HelperChild, type HelperProcessLoss, type HelperProcessState,
   type HelperProcessSupervisor, type HelperProcessSupervisorOptions, type HelperProcessSupervisorPorts,
 } from './process/helper-supervisor.js';
+export { engineLiveness } from "./process/engine-state.js";
 
 export { recordLaunchTempOwner, createLaunchTempDirectory, sweepLaunchTempDirectories } from "./core/launch-temp.js";

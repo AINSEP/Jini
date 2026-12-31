@@ -74,7 +74,11 @@ export async function releaseHost<Scope>(
     const { signal } = deadline;
     await beforeDeadline({ signal, work: Promise.all([state.toolViews?.close({}), drainRuns({ state, starting, signal })]).then(() => {}) });
   });
-  await collectFailure(failures, async () => { await closeChats?.(); });
+  await collectFailure(failures, async () => {
+    if (!closeChats) return;
+    const work = closeChats();
+    await (deadline ? beforeDeadline({ signal: deadline.signal, work }) : work);
+  });
   for (const run of state.runs.values()) forgetRun({ state, run });
   state.starting.clear();
   await collectFailure(failures, () => closeListener({ listener, deadline }));

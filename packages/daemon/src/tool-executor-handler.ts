@@ -188,6 +188,7 @@ function durableChangeReporter(descriptor: ToolDescriptor) {
   let committed = false;
   const writes = descriptor.sideEffects === 'mutates-durable-state' || descriptor.sideEffects === 'deletes-durable-state';
   return {
+    committed: () => committed,
     context: writes ? { noteDurableChange: () => { committed = true; } } : {},
     attach: (result: ToolExecutionResult): ToolExecutionResult => committed ? { ...result, workSaved: true } : result,
   };
@@ -286,7 +287,7 @@ export function createExecutionRunHandler({ wantsGuidance, prepareGuidanceSafely
       });
       const rawOutput = await Promise.race([work, abandoned]);
       if (timeout.approvalTimedOut()) return terminal({ executionId, status: 'timed-out', approvalTimedOut: true });
-      return change.attach(card.attach(settleOutput({ executionId, rawOutput, descriptor, timedOut: timeout.timedOut(), aborted: controller.signal.aborted }, { guidance, normalizationNotes })));
+      return change.attach(card.attach(settleOutput({ committed: change.committed(), executionId, rawOutput, descriptor, timedOut: timeout.timedOut(), aborted: controller.signal.aborted }, { guidance, normalizationNotes })));
     } catch (err) {
       if (timeout.approvalTimedOut()) return terminal({ executionId, status: 'timed-out', approvalTimedOut: true });
       return change.attach(failureResult({ executionId, err, timedOut: timeout.timedOut(), aborted: controller.signal.aborted, abortReason: controller.signal.reason }, { normalizationNotes, guidance }));

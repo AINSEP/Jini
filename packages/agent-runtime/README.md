@@ -243,8 +243,8 @@ const cliProviderKey = createCliProviderKeySaveAdapter({
   toolId: 'credential_save', app, cards, surfaceExchanges, askThenReport,
   clis: () => AGENT_DEFS,
   authorize: ({ ctx }) => requireCredentialPermission(ctx),
-  // Seal it, for example in a `@jini-ai/platform/secrets/credential-sets` row per CLI and name.
-  save: ({ agentId, envName, value }) => keyStore.put({ agentId, envName, value }),
+  // Seal it, for example in a `@jini-ai/platform/secrets/credential-sets` row per CLI, provider and name.
+  save: ({ agentId, providerId, envName, value }) => keyStore.put({ agentId, providerId, envName, value }),
 });
 // Pass it as `adapters.cliProviderKey` to `buildCredentialSaveRegistrations`.
 
@@ -254,15 +254,20 @@ const runtime = createNativeAgentRuntime({ env: process.env }, {
     cliProviderKeys: {},
     loginShell,
     // Omit names with no saved key. Reject when a saved key may exist and cannot be read.
-    savedKeys: ({ agentId, names }, { signal }) => keyStore.read({ agentId, names }, { signal }),
+    savedKeys: (selection, { signal }) => keyStore.read(selection, { signal }),
   },
 });
 
 // 3. Run.
-const { env, diagnostics, fingerprint } = await runtime.providerEnv!.credentialEnv({ agentId: 'opencode' });
+const { env, diagnostics, fingerprint } = await runtime.providerEnv!.credentialEnv(
+  { agentId: 'opencode', providerId: 'google' }, { strict: true },
+);
 await executor.run({ runId, agentId: 'opencode', prompt, cwd }, { credentialEnv: env });
 ```
 
+- **Provider selection.** Pass the selected model’s provider ID to `credentialEnv` or `childEnv`.
+  The store must honor that ID even when providers use the same variable name. Omitting it retains
+  CLI-wide resolution for discovery and existing integrations.
 - **Opt-in and order.** Saving is the opt-in: no `cliProviderKeys` entry is needed. Only the exact names
   in the CLI's table count. For each name the saved key wins, then the login shell, then the held map.
 - **Failures.** A read that rejects, or takes longer than `savedKeyTimeoutMs` (5 seconds), passes no
@@ -718,3 +723,13 @@ const fixture = liveAgentFixture({
 Use a disposable working directory. The fixtures emulate ordinary commands and
 only unlink a scripted workspace file after the daemon accepts its approval
 request. Neither fixture calls a model or requires credentials.
+
+### Responses endpoints
+
+Existing exhaustive maps can continue using `ProviderProtocol`. For Responses,
+use `ProviderEndpoint` and `ProviderToolTurnInput<ProviderEndpoint>` from
+`@jini-ai/agent-runtime/providers/tool-turn`. Extend a label map with
+`const endpoints: Record<ProviderEndpoint, string> = { ...labels, 'openai-responses': 'Responses' }`.
+Pass `{ includeResponses: true }` as the options argument when resolving an
+endpoint or constructing a credential port. Schema and refusal callbacks use
+the OpenAI protocol for both endpoints.

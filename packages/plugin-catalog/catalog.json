@@ -19,7 +19,7 @@
       "dist/access.js": "sha256-511a52c8b5d2beb2acb1d47705bc708a0d7c9923ae17d4a25d7174d2687020d5",
       "dist/chats.d.ts": "sha256-7e7dced141db0d98e8cc93e09a525f73706d9873573fabb9a9decb1c9502aca4",
       "dist/chats.js": "sha256-d80de617b0642c64f39f349c191d02d429d627de03e9821f82972b5e5aa0d775",
-      "dist/dispatch.bundle.mjs": "sha256-f1946dfc196da5c09b690af5c33e543ac75528d433df892bffb0629518ef3925",
+      "dist/dispatch.bundle.mjs": "sha256-2b2c94978f67f8b0c8d0e413c71c109387401a49febefe619fb4b951a212b3b8",
       "dist/dispatch.d.ts": "sha256-fe0b27296beb7899f903558a9ef1c1e7cb4158606836f2ed77770c4d220332d0",
       "dist/dispatch.js": "sha256-8671a325f44a8b050894a311d53a8f47aa6f901f612e7da3b0ba57901678da7d",
       "dist/field-query.d.ts": "sha256-5f8c9f576cce9e5b93dbdd168b5119bc63d6f7c97251cda2200ecee2c2ec88da",
@@ -150,7 +150,7 @@
       "licenses/langfuse-core/package-license.json": "sha256-ddcfec5e1d2d66f0fa8747045c7318fadec83d68721520abfd8c9f45f3a545f5",
       "licenses/mustache/LICENSE": "sha256-e60b280838180a70cbb4b934f825c8119cdcf8912259ff4c6da20b284231c832",
       "licenses/mustache/package-license.json": "sha256-288d7af593a0809e08ead527831b7bd2dff0bd84fef7a5bbb61b0b9c812720ab",
-      "server/index.mjs": "sha256-263a973e53a3ecb73390e1c8665bf7574b8ad4daf766a080a6b34a25f1fcaadd"
+      "server/index.mjs": "sha256-bf995f8e5a7f7195099ccdfef3fcc73b02c3d56748695f6f464ee05dace3399f"
     }
   },
   {
@@ -252,6 +252,7 @@
       "jini-agent-tools.json": "sha256-a69b3776c4f99491952470701542da652d3b8e47f3917cb1d1202bbc7c28f669",
       "jini-calendar-sources.json": "sha256-1fee4b66e5c3accdeefb731ec648cfc22ced77323e8ffda9245ce819b6caec3c",
       "lib/availability.mjs": "sha256-1ea8c93f76283ab04a1dafff8fc2794fa240fb105f45d513062118cc83bc0f59",
+      "lib/dist/temporal.mjs": "sha256-70bae8abd052f4f3916dbd67ab7c22706ed299fd4a5939317d236ebf824fa5d2",
       "lib/event-source.mjs": "sha256-8637c14c7fb15702c38cc32ca0ad2256ba05f767c631331733454de2db7e5b93",
       "lib/export.mjs": "sha256-e14f2b51bcfef0b7e1395576063eef516e8245434a3acf7f2cbeaff584d4c000",
       "lib/host-event-link.mjs": "sha256-e38bbe31dd1943cdf839e9ba7df876ee315f1aa2538fa08ceadd45632fa6e358",
@@ -266,8 +267,7 @@
       "lib/schemas.mjs": "sha256-2f4562ead71e767b3d730ec1f403c7af892ed4a872942890ed65982ec1fc5f81",
       "lib/sqlite-store.d.mts": "sha256-ad0bac7d6b9254985eb66ccb7c134500c9c4e4684b6a793761f64e3366e9cfb0",
       "lib/sqlite-store.mjs": "sha256-741c8287868f813f4a271aea007270565d2c38b189b757ee21519285a80a7608",
-      "lib/store.mjs": "sha256-7c4ab6a30b6105d60ef8a95f6f29b79f0149339277c37b7a005a14b751155355",
-      "lib/temporal.bundle.mjs": "sha256-fa4f629e048c896abd0275fb2316da3d0414382b09ad9b3a518d215dc93d367c",
+      "lib/store.mjs": "sha256-dcd2ff32b64f60c3b467be04feca7bb43c87c11ce3849a9d3e642c88925e3179",
       "lib/timing.mjs": "sha256-e2e01d4efcba6f70e7e3b08ea3225d35687314cbb47c85c47f8b6a3bab2c1f45",
       "lib/types.d.ts": "sha256-de7045499a46fcf14f1209be64d5a5d04e166736caee0f59e29071425f2cefbd",
       "lib/validate.mjs": "sha256-1fe332df26eab959db64b7e884b3b60e075538b7ca18ee9b2eb04fb9740145a3",
@@ -878,7 +878,7 @@
   {
     "kind": "agent",
     "path": "expo-rn",
-    "pluginVersion": "0.1.6",
+    "pluginVersion": "0.1.7",
     "contract": {
       "id": "agent-plugins",
       "version": "1.0.0"
@@ -889,12 +889,12 @@
     "version": "0.7.69",
     "description": "Build, test, debug and release native phone apps with Expo and React Native. The plugin works on its own.",
     "expectedDigests": {
-      "CHANGELOG.md": "sha256-3d9b58bc5f661f9158e61d616301e333723579834c1582dff5d1f63572fbf5e4",
+      "CHANGELOG.md": "sha256-45db2a874c1ebd839b199e1e564f0bb7fff768f78d578875451e685d611b63f6",
       "LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
       "NOTICE": "sha256-e04420b9d7f06503800b53ff86ea3a31218bc0b67a7dae7641134168d8653529",
       "README.md": "sha256-906a68c5e29b0204d4792f9e2a1b052dae846e9d085da88599ffaecf1f2782e8",
       "THIRD_PARTY_NOTICES.md": "sha256-5fcb5aa51b7970df3d09d660778ef58798d1b27783ed2dc69151d2d711542518",
-      "plugin.json": "sha256-2fc252ccca5a1ddd0f83663a8cf60bccd3e833b693aca4e8ecdee7610c0bd877",
+      "plugin.json": "sha256-d85e88cc4abc15b37b677ed308b6a926e5a69c4e42d08e61d12b9723d1639b63",
       "skills/eas-app-stores/SKILL.md": "sha256-d313c7799b893378f490e5e0092baa98851772f723c5136d11c5e1e76ce213ea",
       "skills/eas-app-stores/agents/openai.yaml": "sha256-8dbb55d5571607b73dbe33710d5881c6fde148de3d743451cd22dcf4ab79507a",
       "skills/eas-app-stores/references/app-store-metadata.md": "sha256-49f2c37146e0283c5180920800983dda465a641aa66db64c1ab937d6623876a7",
@@ -948,6 +948,8 @@
       "skills/expo-brownfield/references/feature-integration.md": "sha256-375f163d1a43fcf2acef2f3b0ff6bbd9023263da0d472aa4033dc1cdc876a9ba",
       "skills/expo-brownfield/references/troubleshooting.md": "sha256-291853d91543a99fb603048ae347d277cee9032e59b1e886fd528cb152dbc24d",
       "skills/expo-brownfield/references/version-compatibility.md": "sha256-f8c26d9525d2b1e79bb5a683d6f1c4d41d9be5308c8ad4880b16f4833a75bb6b",
+      "skills/expo-build/SKILL.md": "sha256-a65db7fe4474a9ad51673a9944c54f64358be6e6cd7cfa7d26e62af69fde8b52",
+      "skills/expo-build/build.mjs": "sha256-9e3e0f5138d8eeb47d9874c8d75dd317fc5f9b3f27eb80e2e08bf137144b3dc3",
       "skills/expo-data-fetching/SKILL.md": "sha256-868f06c0254081ceb3bd74e42a4dd7ab8d75cb49e2f708ef31d5b14acce2c624",
       "skills/expo-data-fetching/agents/openai.yaml": "sha256-50254d420a1db8e631ee24aaf8463708a525049059ac391b0d219dce8ce82e0a",
       "skills/expo-data-fetching/references/expo-router-loaders.md": "sha256-3e07880ea5c97a7260c8cdf63cf6160ec46704e17a43a217cf5ef5c02a8d846b",
@@ -986,7 +988,7 @@
       "skills/expo-overview/references/launch-without-dev-menu.md": "sha256-77108a76b757756c96a3457c4fcba41254243e50822fa755a50f910f3d67bbc5",
       "skills/expo-project-structure/SKILL.md": "sha256-1c3650da413cfc57a6a465e5687f1d031632a2954c4012ddbc6f93bec49de0dd",
       "skills/expo-project-structure/agents/openai.yaml": "sha256-cd7a9387766af254f9d8f691c332606e71273b8dd1c99c949f0934ed693878e0",
-      "skills/expo-rn/SKILL.md": "sha256-2770ee27926637b5dd77353da947a9047447785388b076f4c0e012606744d96c",
+      "skills/expo-rn/SKILL.md": "sha256-c9703048aa29df1591d20a4edf76ac6946073a6c52ef6f1329bcba7c54ed93f1",
       "skills/expo-router/SKILL.md": "sha256-876ce36e44c6d8d63faf8ffe20eca460339f0157a78479afdcf8fae1b24dd678",
       "skills/expo-router/agents/openai.yaml": "sha256-7b76d9331a33e06e61504db9af069bccc8ab4a02e2f8be92727e8e0f9ad7941d",
       "skills/expo-router/references/form-sheet.md": "sha256-947de9cf35a15aacf3f02e96e45942b5e4826e536e529570886e5ddbb7ec8591",
@@ -1059,7 +1061,7 @@
       "skills/vercel-react-native-skills/rules/ui-safe-area-scroll.md": "sha256-3dd776caef2344d73529010940b50042861d06d31a192122a4df64bc06aed0e8",
       "skills/vercel-react-native-skills/rules/ui-scrollview-content-inset.md": "sha256-89e4bbe5e9a602660f4155e9d4c0dee09db1adf21c73f47213cd67ec896e5a13",
       "skills/vercel-react-native-skills/rules/ui-styling.md": "sha256-cdef4d8b1a097b844e5992ab78e66a2dc604faf1e90f8d325a0eb116e8ef6a7e",
-      "sources.json": "sha256-9729e72966f0b4d530c52528089ab4865280edf5eab497621b740b2b0f861864"
+      "sources.json": "sha256-ff790e7db2fde02657fb74fc34b90bf4d68df4e22be4720df6fb1e28c26bac5b"
     }
   },
   {
@@ -1665,7 +1667,7 @@
       "licenses/_opentelemetry_sdk-trace-node/package-license.json": "sha256-a9e210dd7a5ae500f89190574449fcfc99d2f9ad8a44bf83e4e81a889841af78",
       "licenses/_opentelemetry_semantic-conventions/LICENSE": "sha256-c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
       "licenses/_opentelemetry_semantic-conventions/package-license.json": "sha256-0ec80485a2d86ac074d8840badc0243f5c4481e542dfb9c3aa5d9dcbed96c386",
-      "server/index.mjs": "sha256-a58ed72cb9a759e1eb9f30bb1a3a1a44554bc0a53f9b65d40c760eb43fae31d5"
+      "server/index.mjs": "sha256-f50109dd72a4e9ebbf2c8cf6e77075f6fff1a3e6f1c90b416e6a11deb51971f9"
     }
   },
   {
@@ -1705,7 +1707,7 @@
       "licenses/_sentry_server-runtime-injection/package-license.json": "sha256-d852acc4b363d34a0127cc6cfe36ec17058f3991d7a6a6dc61f16af156b64f5d",
       "licenses/_sentry_server-utils/LICENSE": "sha256-b6d1586282dc00c1c830bd4c6c4a122e8e8c4b898fd42a5f4ee99870374f2d3d",
       "licenses/_sentry_server-utils/package-license.json": "sha256-f20edcc9654fe79fd7bbcf78e795244eae25e5df8cf9c05989f24774811b4db0",
-      "server/index.mjs": "sha256-4af8fa03568c35e83d8687e00f063a4cdca49148d7d3a76135a02c4df60161b4"
+      "server/index.mjs": "sha256-c9085023b8e4a83ab0bc21feec76b3d07b37f0a667724a64e428ba1ce02d61ed"
     }
   },
   {
@@ -1728,8 +1730,8 @@
       "licenses/_jini-ai_provider-plugins/LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
       "licenses/_jini-ai_provider-plugins/NOTICE": "sha256-41f25c5b9af4c8e8e98e2a7c658b3922253c760686e17e0ef7fa003fae83cb95",
       "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-a298eaed351dd91ae3a377db5bb9ff5737806b83ceca322520ba832a65bd16df",
-      "server/index.mjs": "sha256-ebf171c7705c039a8aba55bdff7886e16793c5b1ee37976ab53ef793fb67ad9d",
-      "trace-run.mjs": "sha256-89be3f10e3480eb4808231d85a398b18b14b8a6d04953d6d8e9957a421dbfc5a"
+      "server/index.mjs": "sha256-34c2b77bc804eccac874eb4b2caa3ff0c1e5391719ff531ae594aed5a76fc8ee",
+      "trace-run.mjs": "sha256-ca127f920fdfd32348ee51697603fdaec53bd16b7ed5ad15ad072c0fc2c51d74"
     }
   },
   {
@@ -2991,7 +2993,7 @@
       "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-a298eaed351dd91ae3a377db5bb9ff5737806b83ceca322520ba832a65bd16df",
       "licenses/zod/LICENSE": "sha256-3f1189b28e3866e0d979968d466b78f813f76827cfdca1fbb124cc0a5c8841f8",
       "licenses/zod/package-license.json": "sha256-1f058089c31eda730028ccdafd8bb40f818b259dbd0c8f204f1eef44976c69fd",
-      "server/index.mjs": "sha256-78d4136798fe446ac35c0d242ba33a8f22e7fced234dea51a73828f115ea1a66"
+      "server/index.mjs": "sha256-8cab4bdd4741d84f32483b9a6368d856f944e56d1823f65b961ab51e0eefb79c"
     }
   }
 ]

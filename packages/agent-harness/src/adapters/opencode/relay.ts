@@ -1,3 +1,4 @@
+import { filterSubagentTools } from './subagent-tools.js';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
@@ -115,7 +116,7 @@ async function streamResponse(res: ServerResponse, response: Response, signal: A
 function outboundHeaders(req: IncomingMessage, header: string, key: string) {
   const headers = new Headers();
   for (const [name, value] of Object.entries(req.headers)) {
-    if (typeof value === 'string' && !['host', 'connection', 'content-length', 'authorization', 'x-api-key', 'x-goog-api-key'].includes(name)) {
+    if (typeof value === 'string' && !['x-jini-session', 'host', 'connection', 'content-length', 'authorization', 'x-api-key', 'x-goog-api-key'].includes(name)) {
       headers.set(name, value);
     }
   }
@@ -127,6 +128,7 @@ type RelayProvider = ReturnType<typeof relayProvider>;
 
 /** What the running turn decides for the server. One turn runs at a time on a harness instance. */
 interface TurnHooks {
+  sessionID: string;
   /** Why the next step must not be requested, if it must not. */
   admit(): Promise<string | undefined>;
   /** Why a tool call must not run, after any card it needs. */
@@ -152,6 +154,8 @@ function relayTarget(spec: RelayProvider, incoming: URL, path: string) {
 
 export async function startRelay(options: AgentHarnessOptions, cwd: string, spec: RelayProvider, fetchProvider = globalThis.fetch,
   slot: TurnSlot = {}) {
+  const allowed = options.subagentToolAllowlist && new Set(options.subagentToolAllowlist);
+  const childTools = (id: string | string[] | undefined) => slot.current && id === slot.current.sessionID ? undefined : allowed;
   const placeholder = randomUUID();
   const relayAuthorization = spec.header === 'authorization' ? `Bearer ${placeholder}` : placeholder;
   const prefix = '/' + randomUUID();
@@ -167,11 +171,19 @@ export async function startRelay(options: AgentHarnessOptions, cwd: string, spec
       sendJson(res, malformed ? 400 : 502, { error: { message } });
     });
   });
+  async function reviewRequest(req: IncomingMessage, res: ServerResponse) {
+    const { tool, args, sessionID } = JSON.parse((await readBody(req)).toString()) as { tool: string; args: unknown; sessionID: string };
+    const tools = childTools(sessionID);
+    if (tools && !tools.has(tool)) {
+      sendJson(res, 200, { refusal: 'This tool is unavailable to subagents.' });
+      return;
+    }
+    sendJson(res, 200, { refusal: await slot.current?.review(tool, args) });
+  }
   /** The routes OpenCode calls on the host itself, reachable only through the random prefix. */
   async function hostRoute(req: IncomingMessage, res: ServerResponse, path: string, signal: AbortSignal) {
     if (path === reviewPath) {
-      const { tool, args } = JSON.parse((await readBody(req)).toString()) as { tool: string; args: unknown };
-      sendJson(res, 200, { refusal: await slot.current?.review(tool, args) });
+      await reviewRequest(req, res);
       return true;
     }
     if (path !== hostToolsPath || !options.tools?.length) return false;
@@ -202,8 +214,10 @@ export async function startRelay(options: AgentHarnessOptions, cwd: string, spec
       sendJson(res, 400, { error: { message: refusal } });
       return;
     }
+    const tools = childTools(req.headers['x-jini-session']);
+    const payload = tools ? filterSubagentTools(body, tools) : body;
     const response = await fetchProvider(target, {
-      method: 'POST', body, headers: outboundHeaders(req, spec.header, options.apiKey), signal, redirect: 'error',
+      method: 'POST', body: payload, headers: outboundHeaders(req, spec.header, options.apiKey), signal, redirect: 'error',
     });
     await streamResponse(res, safeResponse(response, options.apiKey), signal);
   }

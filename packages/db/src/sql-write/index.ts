@@ -46,6 +46,11 @@ export interface SqliteWriteOptions {
   readonly exactSecrets?: readonly string[];
   readonly foreignKeys: boolean;
   readonly approval: SqliteChangeApproval;
+  /** Read the active human approval from trusted host storage for this schedule and database. */
+  readonly readScheduledApproval?: (key: {
+    readonly scheduleId: string;
+    readonly filePath: string;
+  }) => Promise<{ readonly sql: string } | null>;
   readonly snapshotDirectory: string;
   readonly snapshotKeepCount?: number;
   readonly snapshotKeepBytes?: number;
@@ -73,7 +78,7 @@ export interface SqliteRestoreReceipt {
 }
 
 export interface SqliteWriteCommands {
-  write(sql: string, options?: CallOptions): Promise<SqliteWriteReceipt | Cancelled>;
+  write(sql: string, options?: CallOptions & { readonly scheduleId?: string }): Promise<SqliteWriteReceipt | Cancelled>;
   restore(snapshotId: string, options?: CallOptions): Promise<SqliteRestoreReceipt | Cancelled>;
 }
 
@@ -115,6 +120,19 @@ function cancelled(answer: ApprovalAnswer): Cancelled | undefined {
   return { cancelled: true, note: expired ? "Approval expired. Nothing was changed." : "The change did not receive human approval. Nothing was changed." };
 }
 
+function approvalPrompt(approval: SqliteWriteOptions["approval"], approvalTimeoutMs: number) {
+  return async function ask(card: SqliteChangeCard, call: CallOptions): Promise<Cancelled | undefined> {
+    const expiry = AbortSignal.timeout(approvalTimeoutMs);
+    const signal = call.signal ? AbortSignal.any([call.signal, expiry]) : expiry;
+    const start = performance.now();
+    const answer = await resolveApproval({ signal, askHuman: () =>
+      approval.request({ description: card, signal }, { timeoutMs: approvalTimeoutMs }),
+    }, call);
+    if (expiry.aborted || performance.now() - start >= approvalTimeoutMs) return cancelled({ confirmed: false, reason: "expired" });
+    return cancelled(answer);
+  };
+}
+
 /** A host-owned command surface. Even trusted hosts use the human approval path. */
 export function createSqliteWriteCommands(options: SqliteWriteOptions): SqliteWriteCommands {
   requireSqliteWriteRuntime();
@@ -124,7 +142,8 @@ export function createSqliteWriteCommands(options: SqliteWriteOptions): SqliteWr
   const mutation = mutationOptions(options);
   const timeoutMs = positive("timeoutMs", options.timeoutMs ?? 5_000, 0x7fff_ffff);
   const approvalTimeoutMs = positive("approvalTimeoutMs", options.approvalTimeoutMs ?? 120_000, 0x7fff_ffff);
-  const approval = options.approval;
+  const ask = approvalPrompt(options.approval, approvalTimeoutMs);
+  const readScheduledApproval = options.readScheduledApproval;
   const quiesce = options.withDatabaseQuiesced;
 
   function exclusive<T>(work: () => Promise<T>): Promise<T> {
@@ -133,17 +152,6 @@ export function createSqliteWriteCommands(options: SqliteWriteOptions): SqliteWr
 
   function perform<T>(request: SqliteWriteRequest, signal?: AbortSignal): Promise<T> {
     return runSqliteProcess("../sql-write/write-child", request, timeoutMs, signal);
-  }
-
-  async function ask(card: SqliteChangeCard, call: CallOptions): Promise<Cancelled | undefined> {
-    const expiry = AbortSignal.timeout(approvalTimeoutMs);
-    const signal = call.signal ? AbortSignal.any([call.signal, expiry]) : expiry;
-    const start = performance.now();
-    const answer = await resolveApproval({ signal, askHuman: () =>
-      approval.request({ description: card, signal }, { timeoutMs: approvalTimeoutMs }),
-    }, call);
-    if (expiry.aborted || performance.now() - start >= approvalTimeoutMs) return cancelled({ confirmed: false, reason: "expired" });
-    return cancelled(answer);
   }
 
   async function apply<T>(request: Extract<SqliteWriteRequest, { snapshotId: string }>, signal?: AbortSignal): Promise<T> {
@@ -159,10 +167,24 @@ export function createSqliteWriteCommands(options: SqliteWriteOptions): SqliteWr
     }
   }
 
+  async function checkSchedule(scheduleId: string, sql: string): Promise<Cancelled | undefined> {
+    const grant = await readScheduledApproval?.({ scheduleId, filePath: snapshots.filePath });
+    if (grant?.sql === sql) return;
+    return { cancelled: true, note: "This schedule needs human approval for this exact SQL statement. Nothing was changed." };
+  }
+
   return {
     async write(sql, call = {}) {
+      const { scheduleId } = call;
       validateSqlInput(sql, 16 * 1024);
       const preview = await exclusive(() => perform<SqliteWritePreview>({ ...snapshots, ...mutation, action: "preview", sql }, call.signal));
+      if (scheduleId !== undefined) {
+        return exclusive(async () => {
+          const stop = await checkSchedule(scheduleId, sql);
+          if (stop) return stop;
+          return apply<SqliteWriteReceipt>({ ...snapshots, ...mutation, action: "write", sql, preview, snapshotId: newSnapshotId() }, call.signal);
+        });
+      }
       const stop = await ask({
         kind: "sqlite-write",
         title: "Approve this SQLite write",

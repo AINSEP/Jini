@@ -8,12 +8,12 @@
  * A hash only keeps them out of plain text: it is not a secret, and short names are easy to guess.
  */
 import { execFileSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { hash } from 'node:crypto';
 import { lstatSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const hashName = word => createHash('sha256').update(word).digest('hex');
+export const hashName = word => hash('sha256', word, 'hex');
 
 export const NAME_HASHES = new Set([
   '40f7ae17cb244ea6f5feca530d3446c745d7e9d31d8befc11099040bf397fed1',

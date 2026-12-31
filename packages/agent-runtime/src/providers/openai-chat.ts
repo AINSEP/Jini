@@ -76,7 +76,7 @@ import { trimCharsEnd } from '@jini-ai/core/text';
 import { omitKeys } from '@jini-ai/core/records';
 import { type OpenAiTurnOptions, type OpenAiMessageParam, type StrictToolRetryState, type OpenAiTurnEndReason, type OpenAiCompatibleRequestInit, type OpenAiCompatibleRequestOutcome, type OpenAiTurnResult } from './openai-chat-types.js';
 import { runOpenAiCompatibleRequest } from './openai-chat-request.js';
-const DEFAULT_OPENAI_BASE_URL = 'https://api.openai.com';
+export const DEFAULT_OPENAI_BASE_URL = 'https://api.openai.com';
 /** Matches OD's own default (`apps/daemon/src/routes/chat.ts`'s openai/azure handlers both fall back to this when the caller doesn't supply one) — a real, explicit bound is always sent, never an unbounded request. */
 export const DEFAULT_OPENAI_MAX_TOKENS = 8192;
 

@@ -1,5 +1,6 @@
 import type { StorageKernel } from '@jini-ai/core/contracts/storage';
-import { sql, type Kysely } from 'kysely';
+import { sql } from '../sql/kysely.js';
+import type { Kysely } from 'kysely';
 import type { ChatDatabase } from '../sql/tables.js';
 import type { ChatHistoryCompactionResult, ChatHistoryMaintenance } from '../ports.js';
 import { createSqliteChatMaintenance } from '../sqlite/index.js';

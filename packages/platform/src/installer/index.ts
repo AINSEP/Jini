@@ -126,3 +126,4 @@ export async function installPinnedRelease(release: PinnedRelease, options: Inst
     throw isDiskFull(error) ? diskFull(spaceNeeded(release, options.limits), error) : error;
   }
 }
+export { selectOpenCodeFiles } from './opencode.js';

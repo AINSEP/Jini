@@ -226,7 +226,7 @@ function toolChildThreads(c: RecorderCtx, value: unknown): Pick<Extract<AiTraceE
     const text = c.captureOptions.mode === 'full' ? capture({ c, text: facts.nativeEventText })?.text
       : keptErrorText(c, { text: facts.nativeEventText });
     return [{ threadId: safeId, ...(facts.nativeEventType && { nativeEventType: facts.nativeEventType }),
-      ...(text && { nativeEventText: text }), ...(threadStatus(status)) }];
+      ...(text && { nativeEventText: text }), ...threadStatus(status) }];
   });
   return childThreads.length === 0 ? {} : { childThreads };
 }

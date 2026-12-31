@@ -727,3 +727,23 @@ resubmit dependencies. Omit unchanged fields. The preview POST accepts
 the same optional fields in JSON or form data. Mount the form body parser
 and render the supplied post snapshot so its draft values reach the
 template. The preview only renders the snapshot.
+
+### Recording verified users in post revisions
+
+By default a verified user keeps a null recorded kind. The event still carries
+the verified actor. To store `user`, migrate every constrained revision column
+first. For example, in PostgreSQL with a named check constraint, run
+
+```sql
+BEGIN;
+ALTER TABLE post_revisions DROP CONSTRAINT post_revisions_actor_kind_check;
+ALTER TABLE post_revisions ADD CONSTRAINT post_revisions_actor_kind_check
+  CHECK (actor_kind IN ('owner','member','agent','plugin','system','visitor','unknown','user'));
+COMMIT;
+```
+
+Use the actual constraint name and preserve any additional host values. In SQLite,
+rebuild the table with the expanded check, copying all columns unchanged and
+recreating its indexes and triggers in the same migration. Leave historical nulls
+untouched. Then pass `recordUserKind: true` to `bindPostRepoFor` or `SqlPostRepo`.
+Read `revision.userActorKind ?? revision.actorKind` for the expanded vocabulary.

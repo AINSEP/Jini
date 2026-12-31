@@ -1,4 +1,5 @@
 import type { Clock } from '@jini-ai/core/primitives';
+import { sanitizeUntrustedText } from '@jini-ai/core/text';
 import { describeErrorForLog } from '@jini-ai/core';
 import { orFallbackSync } from '@jini-ai/core/errors/idioms';
 import type { InstancePresencePort } from './instance-presence.js';
@@ -67,7 +68,7 @@ export interface AutoUpdateControllerEffects {
   promptUpdateReady: (args: { version: string }) => Promise<boolean>;
   explainOthersOpen: (args: { count: number }) => void;
   quit: () => void;
-  log: (args: { message: string }) => void;
+  log: (args: { message: string; errorMessage?: string }) => void;
 }
 /** New hosts share a core Clock. The old callback is accepted until compatibility glue is removed. */
 export type AutoUpdateControllerDeps = AutoUpdateControllerEffects & (
@@ -206,7 +207,14 @@ function logError({ ctx, build, error }: {
   error: unknown;
 }): void {
   const { describeErrorForLog } = ctx;
-  ctx.deps.log({ message: build({ message: describeErrorForLog({ error }) }) });
+  const detail = orFallbackSync({
+    work: () => error instanceof Error ? sanitizeUntrustedText({ text: error.message }) : undefined,
+    fallback: undefined, step: 'Format update detail',
+  }, { observe: ({ step, error: cause }) => ctx.deps.log({ message: step + ' failed: ' + describeErrorForLog({ error: cause }) }) });
+  ctx.deps.log({
+    message: build({ message: describeErrorForLog({ error }) }),
+    ...(detail ? { errorMessage: detail } : {}),
+  });
 }
 
 /** Request a restart only before staging; a second quit could interrupt Squirrel's handoff.

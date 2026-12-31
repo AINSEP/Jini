@@ -22,10 +22,13 @@ import { defaultDnsLookup, validateBaseUrl, validateBaseUrlResolved } from './co
 import { aihubmixCatalogUrl, aihubmixHeaders, parseAIHubMixCatalog } from './aihubmix.js';
 import { appendVersionedApiPath } from './provider-url.js';
 import { googleProviderModelsUrl, normalizeGoogleModelId } from './google.js';
-import { providerRequest } from './provider-request.js';
+import { type ProviderTimingHook, providerRequest } from './provider-request.js';
 
 /** The core query plus this runtime's transport-only field (an undici dispatcher), which a universal contract cannot name. */
 export interface ProviderModelsInput extends ProviderModelsQuery {
+  /** Fired once per outbound request, before reading the response body. */
+  onTiming?: ProviderTimingHook;
+
   /** Optional full-catalog projection before legacy chat filtering. */
   projectPage?: (data: unknown) => ProviderModelOption[];
   requestInit?: { dispatcher?: Dispatcher | undefined };
@@ -356,7 +359,7 @@ async function fetchCatalogPage(
 ): Promise<CatalogPageResult> {
   const response = await providerRequest(
     { url, init: { method: 'GET', headers: providerModelsHeaders(input.protocol, input.apiKey), signal }, pinnedAddress },
-    { fetchFn: input.fetchFn, requestInit: input.requestInit },
+    { fetchFn: input.fetchFn, requestInit: input.requestInit, onTiming: input.onTiming },
   );
   const latencyMs = Date.now() - start;
   const rawText = await response.text();

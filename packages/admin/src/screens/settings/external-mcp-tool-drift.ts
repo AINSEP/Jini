@@ -110,7 +110,7 @@ function liveOnlyEntries(
   },
   _options = {},
 ): AdmissionDriftEntry[] {
-  if (!hasSavedField) return [];
+  if (!hasSavedField || saved.includes("*")) return [];
   const savedNames = new Set(saved);
   return entry.admitted
     .filter((tool) => !savedNames.has(tool.remoteName))

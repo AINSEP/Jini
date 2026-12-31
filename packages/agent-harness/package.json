@@ -49,6 +49,10 @@
       "types": "./dist/pi.d.ts",
       "node": "./dist/pi.js"
     },
+    "./opencode/host": {
+      "types": "./dist/opencode-host.d.ts",
+      "node": "./dist/opencode-host.js"
+    },
     "./opencode": {
       "types": "./dist/opencode.d.ts",
       "node": "./dist/opencode.js"

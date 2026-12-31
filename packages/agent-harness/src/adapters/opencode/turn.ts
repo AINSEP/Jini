@@ -216,6 +216,7 @@ function toolReview({ client, options, cwd, turn }: OpenCodeTurn, context: { tur
 function turnHooks(input: OpenCodeTurn, sessionID: string, budget: TurnBudget, context: { turnId: string; signal: AbortSignal }) {
   const resumed = new Set(input.chat?.data?.messages.map(message => message.info.id));
   return {
+    sessionID,
     review: toolReview(input, context),
     async admit() {
       if (!budget.limited) return undefined;

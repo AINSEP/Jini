@@ -3,6 +3,12 @@ import { formatIncidentCopy, UNAVAILABLE_ERROR_ID, type ErrorReporter } from '@j
 import { exportSafeName } from '@jini-ai/core/redaction';
 import type { ToolExecutionResult } from '../tool-executor-types.js';
 
+// Keep the rejection off the result, including during serialization and audit inspection.
+export const toolFailureSources = new WeakMap<ToolExecutionResult, {
+  error: unknown;
+  redact?: (required: { text: string }) => { text: string };
+}>();
+
 const toolIncident = Symbol('tool incident');
 const ID_PATTERN = /^ERR-[0-9A-F]{4}(?:-[0-9A-F]{4}){3}$/;
 

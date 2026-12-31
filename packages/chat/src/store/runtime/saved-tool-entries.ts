@@ -1,4 +1,5 @@
-import { sql, type RawBuilder } from "kysely";
+import { sql } from '../sql/kysely.js';
+import type { RawBuilder } from 'kysely';
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
 import type { ChatDatabase, ChatKernel } from "./kernel.js";
 import { savedRunEvents } from "./durable-run-store.js";

@@ -140,11 +140,14 @@ export type { PrepareToolGuidance } from "@jini-ai/core/contracts/site/daemon";
  * normal result. The host picks the mode and supplies the validator; the executor reads no ambient
  * configuration.
  */
-export interface ToolOutputValidation {
+export type ToolOutputValidation = {
+  readonly mode: 'json-schema';
+  readonly reportMismatch: (event: { toolId: string; code: 'TOOL_OUTPUT_SCHEMA_MISMATCH'; field: string }) => void;
+} | {
   readonly mode: 'enforce' | 'report';
   readonly validator: ToolOutputValidator;
   readonly reportMismatch: ToolOutputMismatchReporter;
-}
+};
 
 export interface CreateToolExecutorOptions {
   /** Stable affected resources across tools. Undefined uses common item identifiers. */

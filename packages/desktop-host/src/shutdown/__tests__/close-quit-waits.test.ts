@@ -150,3 +150,56 @@ describe("createCloseQuitWaits", () => {
     expect(beforeClose).not.toHaveBeenCalled();
   });
 });
+
+it("asks before saving or draining and lets a cancelled quit be retried", async () => {
+  const order: string[] = [];
+  const { window } = fakeWindow();
+  let allow = false;
+  const waits = createCloseQuitWaits({ quit: () => { order.push("quit"); } }, {
+    confirmClose: () => { order.push("close?"); return false; },
+    confirmQuit: () => { order.push("quit?"); return allow; },
+    beforeClose: async () => { order.push("save"); },
+    beforeQuit: async () => { order.push("stop"); },
+  });
+  waits.watch({ window });
+  const event = { preventDefault: vi.fn() };
+  window.close();
+  waits.onBeforeQuit({ event });
+  await tick();
+  expect(order).toEqual(["close?", "quit?"]);
+  allow = true;
+  waits.onBeforeQuit({ event });
+  waits.onBeforeQuit({ event });
+  await tick();
+  expect(order).toEqual(["close?", "quit?", "quit?", "save", "stop", "quit"]);
+  expect(event.preventDefault).toHaveBeenCalledTimes(3);
+});
+
+it("honors individual close decisions when no global quit prompt is supplied", async () => {
+  const quit = vi.fn();
+  const beforeClose = vi.fn(async () => {});
+  const first = fakeWindow();
+  const second = fakeWindow();
+  const waits = createCloseQuitWaits({ quit }, {
+    beforeClose, confirmClose: ({ window }) => window === first.window,
+  });
+  waits.watch(first);
+  waits.watch(second);
+  waits.onBeforeQuit({ event: { preventDefault: vi.fn() } });
+  await tick();
+  expect(beforeClose).not.toHaveBeenCalled();
+  expect(quit).not.toHaveBeenCalled();
+});
+
+it("requires a synchronous true from installed prompts", async () => {
+  const quit = vi.fn();
+  const confirm = vi.fn<() => boolean>();
+  const waits = createCloseQuitWaits({ quit }, { confirmClose: confirm, confirmQuit: confirm });
+  const { window, state } = fakeWindow();
+  waits.watch({ window });
+  window.close();
+  waits.onBeforeQuit({ event: { preventDefault: vi.fn() } });
+  await tick();
+  expect(state.destroyed).toBe(false);
+  expect(quit).not.toHaveBeenCalled();
+});

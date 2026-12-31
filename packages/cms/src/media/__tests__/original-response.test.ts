@@ -97,7 +97,10 @@ test("lookup: ok by id and slug, not-found, trashed, and a thrown data-integrity
 test("asset: inline original is sniffed (HTML declared as png becomes a download) and a document is an RFC 5987 attachment", async () => {
   const deps = makeDeps();
   const html = new TextEncoder().encode("<!doctype html><html><body>x</body></html>");
-  const { media } = await upload(deps, html, "evil.png");
+  await assert.rejects(upload(deps, html, "evil.png"), MediaValidationError);
+  // Exercise the read path with a stored object that predates intake validation.
+  const { media } = await upload(deps, new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1]), "a.png");
+  await deps.blobStore.put({ workspaceId: "ws", sha256: media.source.sha256, bytes: html });
   const lookupDeps = { mediaRepo: deps.mediaRepo, assetBlobRepo: deps.blobRepo };
   const found = await lookupMediaOriginalBlob({ deps: lookupDeps, params: { workspaceId: "ws", mediaId: media.id } });
   assert.equal(found.outcome, "ok");

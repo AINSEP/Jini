@@ -38,12 +38,16 @@ export async function checkEffort(options: EffortOptions, signal: AbortSignal, {
   const catalog = await abortable(signal, loadCatalog);
   const entry = catalogEntry(options, catalog);
   const levels = supportedLevels(entry, provider);
-  if ((entry?.reasoning ?? knownReasoning) === false || levels?.length === 0) {
+  if (unsupportedEffort(entry?.reasoning ?? knownReasoning, levels)) {
     throw new Error(`The model ${model} does not support reasoning effort. Leave reasoning effort unset.`);
   }
-  if (levels && !levels.includes(effort)) {
+  if (levels?.includes(effort) === false) {
     throw new Error(`The model ${model} does not support reasoning effort "${effort}". Choose ${levels.join(', ')}.`);
   }
+}
+
+function unsupportedEffort(reasoning: boolean | undefined, levels: readonly string[] | null) {
+  return reasoning === false || levels?.length === 0;
 }
 
 function supportedLevels(entry: ReturnType<typeof catalogEntry>, provider: string) {

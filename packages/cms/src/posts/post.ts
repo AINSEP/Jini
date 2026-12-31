@@ -1,4 +1,4 @@
-import type { MutationActor, RecordedActorKind } from "@jini-ai/core/contracts/events";
+import type { RecordedActorKind } from "@jini-ai/core/contracts/events";
 import type { UUID, JsonObject, CreatorKind } from "@jini-ai/core/primitives";
 import type { PostStatus, PublicPostKind } from "../core/index.js";
 import type { PostKind } from "@jini-ai/core/contracts/site/post-kind";
@@ -249,6 +249,8 @@ export interface PostRevisionInput {
   /** Typed kind of `actorId`, persisted as the row's nullable `actor_kind` when the writer has one.
    *  Absent stays NULL (unknown); never inferred from `actorId` or the delegation fields. */
   actorKind?: RecordedActorKind | null;
+  /** Verified user attribution in an upgraded revision ledger. */
+  userActorKind?: "user";
 }
 
 /** One row read back from `post_revisions` — {@link PostRevisionInput} plus the two fields the
@@ -268,6 +270,8 @@ export interface PostRevisionAppendResult {
 }
 
 export interface PostRepoPort {
+  /** Enable only after the revision ledger accepts user attribution. */
+  readonly recordUserKind?: boolean;
   findById(required: { workspaceId: UUID; id: UUID }): Promise<PostRecord | null>;
   findBySlug(required: { workspaceId: UUID; slug: string }): Promise<PostRecord | null>;
   list(required: { workspaceId: UUID }): Promise<PostRecord[]>;
@@ -445,6 +449,8 @@ export interface PostRepoPort {
    * over what {@link appendRevision} has written; `post_revisions` has no other consumer yet.
    */
   listRevisions(required: { workspaceId: UUID; postId: UUID }): Promise<PostRevisionRecord[]>;
+  versionPage?(input: { workspaceId: string; postId: string; before?: number; limit: number }): Promise<Omit<PostRevisionRecord, "stateJson">[]>;
+  versionById?(input: { workspaceId: string; postId: string; revisionId: string }): Promise<PostRevisionRecord | undefined>;
   /**
    * Runs `fn` with the post write and its revision-ledger append as one atomic unit — either both
    * land or neither does. Needed because `createPost`/`updatePost`/`deletePost` each make TWO
