@@ -1,5 +1,14 @@
 /** @file Reads one audio request: bounded before it is buffered, and checked before it is used. */
+import { orFallback } from "@jini-ai/core/errors/idioms";
+import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
+import { createConsoleLogger } from "@jini-ai/core/primitives";
 import { MAX_STREAM_CHUNK_SAMPLES } from "../core/speech-stream-limits.js";
+
+const logger = createConsoleLogger({ prefix: "[voice]" });
+
+function logProblem({ error, step }: { error: unknown; step: string }): void {
+  logger.warn({ message: `Could not ${step}` }, { meta: { failureClass: describeErrorForLog({ err: error }) } });
+}
 
 const MAX_BYTES = MAX_STREAM_CHUNK_SAMPLES * Float32Array.BYTES_PER_ELEMENT;
 
@@ -19,7 +28,7 @@ async function readBytes(body: ReadableStream<Uint8Array>): Promise<Uint8Array |
     }
   } finally {
     // Stops an oversized upload; after a complete read it does nothing.
-    void reader.cancel().catch(() => undefined);
+    void orFallback({ work: () => reader.cancel(), fallback: undefined, step: "close the audio upload" }, { observe: logProblem });
   }
   const bytes = new Uint8Array(size);
   let offset = 0;
