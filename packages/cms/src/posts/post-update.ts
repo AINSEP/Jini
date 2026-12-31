@@ -179,12 +179,12 @@ function buildUpdatedPost(
   { existing, input, fields, ext, now }: { existing: PublicPostRecord; input: UpdatePostInput; fields: { title: string; slug: string }; ext: JsonObject | undefined; now: string },
   _optional: Record<string, never> = {}
 ): PublicPostRecord {
-  const { ext: _priorExt, publishAt: _priorPublishAt, publishedAt: _priorPublishedAt, featuredMediaId: _priorFeatured, ...carriedOver } = existing;
+  const { ext: _priorExt, publishAt: _priorPublishAt, publishedAt: priorPublishedAt, featuredMediaId: _priorFeatured, ...carriedOver } = existing;
   return {
     ...carriedOver,
     // `undefined` keeps the stored value, `null` clears it — the same tri-state as `templateChoice`.
     ...presentScheduleFields({
-      publishedAt: input.publishedAt === undefined ? existing.publishedAt : normalizePublishAt({ value: input.publishedAt }),
+      publishedAt: input.publishedAt === undefined ? priorPublishedAt : normalizePublishAt({ value: input.publishedAt }),
       publishAt: input.publishAt === undefined ? existing.publishAt : normalizePublishAt({ value: input.publishAt }),
       featuredMediaId: input.featuredMediaId === undefined ? existing.featuredMediaId : normalizeFeaturedMediaId({ value: input.featuredMediaId }),
     }, { now }),
