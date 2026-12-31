@@ -1,7 +1,8 @@
+import { translatePackage } from "../external-layout.js";
 import { planAgentPluginMcpFederation } from '../../connect/federate-mcp.js';
 import { readAgentPluginArchiveIdentity } from '../archive-identity.js';
 import { createHash } from 'node:crypto';
-import { mkdtemp, readFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, symlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { afterEach, expect, it } from 'vitest';
@@ -50,6 +51,9 @@ it('uses a public client ID and reports ignored secrets without revealing them',
   const oauth = { clientId: 'public', clientSecret: 'discard-me' };
   const plugin = await install({ [codex]: JSON.stringify({ name: 'tiny', mcpServers: { remote: { ...server, oauth } } }) });
   const servers = await readInstalledMcpServers(plugin.packageRoot);
+  // Upload provisioning detects connections by this file before asking the lifecycle to read them.
+  expect(plugin.files).toContain("mcp.json");
+  expect(await readFile(path.join(plugin.packageRoot, "mcp.json"), "utf8")).not.toContain("discard-me");
   expect(servers.remote).toMatchObject({ oauthClientId: 'public', authMode: 'oauth' });
   const plan = planAgentPluginMcpFederation({ servers, classifyTrust: () => 'auto-admit',
     messages: { sseTransportUnsupported: () => 'sse', headersUnsupported: () => 'headers' } });
@@ -87,4 +91,23 @@ it('reads the selected identity before extraction regardless of entry order', as
       }
     } } };
   expect(await readAgentPluginArchiveIdentity({ ports, required })).toMatchObject({ pluginId: 'first' });
+});
+
+it('keeps an unrelated root server file and selects the declared one', async () => {
+  const plugin = await install({
+    [claude]: JSON.stringify({ name: 'tiny', mcpServers: './remote.json' }),
+    'mcp.json': '{}', 'remote.json': JSON.stringify({ mcpServers: { remote: server } }),
+  });
+  expect(await readFile(path.join(plugin.packageRoot, 'mcp.json'), 'utf8')).toBe('{}');
+  expect(await readInstalledMcpServers(plugin.packageRoot)).toMatchObject({ remote: { url: server.url } });
+});
+
+it('checks the resolved location of a declared MCP file before reading', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'layout-'));
+  roots.push(dir);
+  const root = path.join(dir, 'plugin');
+  await mkdir(path.join(root, '.codex-plugin'), { recursive: true });
+  await writeFile(path.join(root, codex), JSON.stringify({ name: 'tiny', mcpServers: './linked/config.json' }));
+  await symlink(dir, path.join(root, 'linked'), 'junction');
+  await expect(translatePackage(ports, root, new Set([codex]))).rejects.toThrow(/outside the package root/);
 });

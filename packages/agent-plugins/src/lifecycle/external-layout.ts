@@ -96,7 +96,7 @@ async function checkedFolders(raw: Fields, paths: Paths, root: string, claude: b
 /** Only regular extracted files can supply data. The original package stays intact. */
 export async function translatePackage(ports: AgentPluginLifecyclePorts, root: string, seen: Set<string>) {
   const file = manifestPaths.find(name => seen.has(name));
-  if (!file || file === 'plugin.json') return;
+  if (!file || file === 'plugin.json') return [];
   const paths = createPackagePathsModule(ports);
   const contain = (name: string) => paths.assertContainedOnDisk(root, name);
   const read = async (name: string) => decode(await ports.filesystem.readFile(await contain(name), 'utf8'));
@@ -105,8 +105,23 @@ export async function translatePackage(ports: AgentPluginLifecyclePorts, root: s
   const skills = await checkedFolders(raw, paths, root, file.startsWith('.claude'));
   const fallback = seen.has('.mcp.json') ? '.mcp.json' : undefined;
   const mcp = await servers(raw.mcpServers ?? fallback, read, warnings);
-  const importedLayout = { skills, mcp, warnings };
-  return Buffer.from(JSON.stringify({ ...metadata(raw), extensions: { importedLayout } }));
+  return translatedFiles(raw, { skills, warnings, mcp }, seen);
+}
+
+function translatedFiles(raw: Fields, layout: { skills: string[]; warnings: string[]; mcp: Awaited<ReturnType<typeof servers>> }, seen: Set<string>) {
+  // Some packages also ship an unrelated root mcp.json. Preserve it and pin the declared
+  // servers in the translated manifest in that case. Otherwise use the normal upload path.
+  const { mcp, skills, warnings } = layout;
+  const importedLayout = { skills, warnings, ...(seen.has('mcp.json') ? { mcp } : {}) };
+  const files = [generatedFile('plugin.json', { ...metadata(raw), extensions: { importedLayout } })];
+  if (!seen.has('mcp.json') && Object.keys(mcp.mcpServers).length) files.push(generatedFile('mcp.json', mcp));
+  return files;
+}
+
+function generatedFile(entryPath: string, value: Fields) {
+  const bytes = Buffer.from(JSON.stringify(value));
+  return { kind: 'file' as const, entryPath, declaredSize: bytes.length, executable: false,
+    async *openReadStream() { yield bytes; } };
 }
 
 export function importedLayout(value: unknown) {

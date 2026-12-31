@@ -707,7 +707,7 @@ without a sidebar link.
 Installation checks `plugin.json`, `.claude-plugin/plugin.json`, then `.codex-plugin/plugin.json`.
 The first present manifest wins. A malformed higher priority manifest fails validation.
 The installer keeps the original files, including license and notice files, and adds a portable root manifest in staging.
-The normal size and entry limits include that file.
+When necessary it adds a root `mcp.json` for provisioning. The normal size and entry limits include generated files.
 
 | Source | Supported fields |
 | --- | --- |

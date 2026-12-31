@@ -54,7 +54,7 @@ function createInstalledMcpConfigReader({ readFile, assertContainedOnDisk, parse
     const layout = importedLayout(manifest);
     let parsedJson: unknown;
     try {
-      parsedJson = layout ? layout.mcp : JSON.parse(await readFile(await assertContainedOnDisk(packageRoot, "mcp.json"), "utf8"));
+      parsedJson = layout?.mcp ?? JSON.parse(await readFile(await assertContainedOnDisk(packageRoot, "mcp.json"), "utf8"));
     } catch {
       return null;
     }
