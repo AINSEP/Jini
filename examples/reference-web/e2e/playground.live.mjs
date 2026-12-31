@@ -101,3 +101,16 @@ test('receipt remains available after opening another claim and reloading', asyn
   await handle('lab-nav-expense-receipt').click();
   assert.match(await handle('receipt-list').innerText(), /Atlas Hardware/);
 });
+
+test('a disabled claim submission explains the threshold while editing', async t => {
+  const { handle } = await open(t, 'agent-lab');
+  await handle('link-expense-queue').click();
+  await handle('claim-atlas-hardware-review-button').click();
+  await handle('expense-category-select').selectOption('equipment');
+  await handle('expense-justification-textarea').fill('Too short');
+  assert.equal(await handle('expense-submit-button').isDisabled(), true);
+  assert.match(await handle('expense-errors').innerText(), /at least 20 characters/);
+  await handle('expense-justification-textarea').fill('Replacement work equipment');
+  assert.equal(await handle('expense-errors').innerText(), '');
+  assert.equal(await handle('expense-submit-button').isEnabled(), true);
+});
