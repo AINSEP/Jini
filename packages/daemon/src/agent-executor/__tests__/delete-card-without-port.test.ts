@@ -1,5 +1,5 @@
-/** A host that passes no approval port can show no delete card. With full CLI access and the
- * person's own MCP servers on, such a run is refused unless the user waived the card. */
+/** A host that passes no approval port can show no delete card. With full CLI access, such a run is
+ * refused unless the user waived the card, or its MCP servers, shell and file writes are all off. */
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import type { ChildProcess, spawn as nodeSpawn } from 'node:child_process';
@@ -13,8 +13,9 @@ import { fixtureModelDiscovery } from './model-discovery-fixture.js';
 import { runtimeFixture, agentRuntimeFixture } from './runtime-fixture.js';
 import { readWaivedDeleteCard } from './unheld-deletes-fixture.js';
 
-async function launch({ agentId, userMcp, waived, chat, disableLiveTransport }: {
-  agentId: 'claude' | 'codex' | 'opencode'; userMcp?: boolean; waived: boolean; chat?: boolean; disableLiveTransport?: boolean;
+async function launch({ agentId, userMcp, shell, fileWrite, waived, chat, personalPort, deletePort, disableLiveTransport }: {
+  agentId: 'claude' | 'codex' | 'opencode'; userMcp?: boolean; shell?: boolean; fileWrite?: boolean; waived: boolean;
+  chat?: boolean; personalPort?: boolean; deletePort?: boolean; disableLiveTransport?: boolean;
 }) {
   const eventLog = createInMemoryEventLog({});
   const lifecycle = createRunLifecycle({ eventLog });
@@ -37,15 +38,16 @@ async function launch({ agentId, userMcp, waived, chat, disableLiveTransport }: 
   const executor = createAgentExecutor({ lifecycle, hostEnv: { PATH: '/fake/bin' }, runtime: runtimeFixture({ spawn: spawn as unknown as typeof nodeSpawn }), agentRuntime },
   {
     ...(waived ? { readAgentBehavior: readWaivedDeleteCard } : {}),
-    ...(chat ? { personalToolApproval: { approve: async () => ({ approved: false, reason: 'Fixture denied' }) } } : {}),
-    ...(disableLiveTransport ? {
-      liveChats: { allow: false },
-      nativeDeleteApproval: { requestApproval: async () => ({ approved: false, reason: 'Fixture denied' }) },
-    } : {}),
+    ...(chat || personalPort ? { personalToolApproval: { approve: async () => ({ approved: false, reason: 'Fixture denied' }) } } : {}),
+    ...(disableLiveTransport ? { liveChats: { allow: false } } : {}),
+    ...(deletePort ? { nativeDeleteApproval: { requestApproval: async () => ({ approved: false, reason: 'Fixture denied' }) } } : {}),
   });
   const { run } = await lifecycle.start({ contextRef: 'no-delete-port' });
   const outcome = await executor.run({ runId: run.id, agentId, prompt: 'question', cwd: '/missing-fixture-workspace' },
-    { ...(userMcp === undefined ? {} : { nativeCapabilities: { userMcp } }),
+    { ...([userMcp, shell, fileWrite].every(value => value === undefined) ? {} : { nativeCapabilities: {
+      ...(userMcp === undefined ? {} : { userMcp }), ...(shell === undefined ? {} : { shell }),
+      ...(fileWrite === undefined ? {} : { fileWrite }),
+    } }),
       ...(chat ? { liveChat: { workspaceId: 'workspace', principalId: 'owner', chatId: 'chat' } } : {}) },
   ).then(() => undefined, (error: unknown) => error);
   const events = JSON.stringify((await eventLog.replay({ runId: run.id, afterCursor: null })));
@@ -74,8 +76,43 @@ it.each(['claude', 'codex'] as const)('does not start %s when the run states no 
   expect(result.spawns).toBe(0);
 });
 
-it('runs without a port when personal MCP servers are off', async () => {
-  const result = await launch({ agentId: 'claude', userMcp: false, waived: false });
+const nothingCanDelete = { userMcp: false, shell: false, fileWrite: false };
+
+// Claude only: Codex with personal config off needs a staged CODEX_HOME, which this fixture does not provide.
+describe('claude with no approval port and personal MCP servers off', () => {
+  const agentId = 'claude';
+  it.each([
+    ['the shell and file writes are on', {}],
+    ['only the shell is on', { fileWrite: false }],
+    ['only file writes are on', { shell: false }],
+  ])('is not started when %s', async (_name, capabilities) => {
+    const result = await launch({ agentId, userMcp: false, ...capabilities, waived: false });
+    expect(result.outcome).toMatchObject({ message: expect.stringContaining('(DELETE_APPROVAL_UNAVAILABLE)') });
+    expect(result.spawns).toBe(0);
+  });
+
+  it('runs when the shell and file writes are off too', async () => {
+    const result = await launch({ agentId, ...nothingCanDelete, waived: false });
+    expect(result.outcome).toBeUndefined();
+    expect(result.spawns).toBe(1);
+  });
+
+  it('runs when the user waived the card, and says that nothing asks before a delete', async () => {
+    const result = await launch({ agentId, userMcp: false, waived: true });
+    expect(result.outcome).toBeUndefined();
+    expect(result.spawns).toBe(1);
+    expect(result.events).toContain('native_delete_approval_unsupported');
+  });
+});
+
+it('is not started with the shell and file writes off while personal MCP servers are on', async () => {
+  const result = await launch({ agentId: 'claude', userMcp: true, shell: false, fileWrite: false, waived: false });
+  expect(result.outcome).toMatchObject({ message: expect.stringContaining('(DELETE_APPROVAL_UNAVAILABLE)') });
+  expect(result.spawns).toBe(0);
+});
+
+it('runs with personal MCP servers off when the host passed an approval port', async () => {
+  const result = await launch({ agentId: 'claude', userMcp: false, waived: false, personalPort: true, disableLiveTransport: true });
   expect(result.outcome).toBeUndefined();
   expect(result.spawns).toBe(1);
 });
@@ -87,7 +124,7 @@ it('refuses an OpenCode chat with a personal tool handler but no native delete h
 });
 
 it('refuses a standalone fallback when the OpenCode chat cannot start its required live hook', async () => {
-  const result = await launch({ agentId: 'opencode', userMcp: true, waived: false, chat: true, disableLiveTransport: true });
+  const result = await launch({ agentId: 'opencode', userMcp: true, waived: false, chat: true, deletePort: true, disableLiveTransport: true });
   expect(result.outcome).toMatchObject({ message: expect.stringContaining('(DELETE_APPROVAL_UNAVAILABLE)') });
   expect(result.spawns).toBe(0);
 });
