@@ -154,10 +154,10 @@ export interface SecretRedactionOptions {
    * Use cards-only for tool results that must retain contact information. */
   redactPii?: boolean | 'cards-only';
   /** Enable network- and Luhn-checked payment-card masking independently of other PII.
-  cardMatching?: 'network';
-  /** Restrict cards-only to recognized payment networks when explicitly requested. */
-  cardMatching?: "network";
+   * False disables card matching. Omit to use the default PII policy. Exact-only ignores this. */
   redactCards?: boolean;
+  /** Restrict cards-only to recognized payment networks when explicitly requested. */
+  cardMatching?: 'network';
   /** Apply text PII patterns to unlabeled JSON numbers. Default false because timestamps,
    * counters and IDs can resemble phones or Luhn-valid cards. */
   redactUnlabeledNumbers?: boolean;
