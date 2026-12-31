@@ -31,7 +31,8 @@ function planIsolatedHome(policy: AgentConfigHomePolicy, supported: boolean): tr
     : `An isolated OpenCode configuration with full access can not deny "${selector}". Name whole tools in disallowedTools, or use the restricted permission mode.`;
 }
 
-/** Determine whether a run's policy can be safely applied in a private home before starting launch work. */
+/** Determine whether a restricted policy can be safely applied before starting launch work.
+ * A `bypass` policy is determined here too. */
 export function planConfigHome({ def, policy }: { def: RuntimeAgentDef; policy: AgentConfigHomePolicy }): boolean | string {
   const supported = def.id === 'opencode';
   // An OpenCode allow-list cannot be enforced if ambient settings or plugins can add rules afterward.
