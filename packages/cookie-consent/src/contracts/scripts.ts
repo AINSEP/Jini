@@ -1,6 +1,6 @@
 /** Declared assets are data; no HTML or script body is inspected. */
 import { CATEGORIES, type Category, type ConsentState, type DeclaredScript } from '../contract.js';
-import { matchTracker, trackerHold, type HostChoices, type TrackerOptions } from './trackers.js';
+import { resolveTracker, type HostChoices, type TrackerOptions } from './trackers.js';
 
 const onlyNecessary = (consent: DeclaredScript['consent']) =>
   consent === undefined || (Array.isArray(consent) && consent.length > 0 && consent.every(category => category === 'necessary'));
@@ -10,7 +10,8 @@ export function scriptsDeliveredWhenConsentOff({ scripts, config }: {
   scripts: readonly DeclaredScript[]; config: { heldWhenConsentOff?: boolean | undefined; hostChoices?: HostChoices | undefined };
 }, { trackers }: TrackerOptions = {}): readonly DeclaredScript[] {
   return scripts.filter(({ src, consent }) => {
-    if (matchTracker({ src }, { trackers })) return trackerHold({ src }, { choices: config.hostChoices, trackers }) === null;
+    const resolved = resolveTracker({ src }, { choices: config.hostChoices, trackers });
+    if (resolved) return resolved.decision === 'keep';
     return config.heldWhenConsentOff === false || onlyNecessary(consent);
   });
 }
@@ -20,10 +21,11 @@ export function scriptsDeliveredWhenConsentOff({ scripts, config }: {
  * @complexity O(scripts × listed hosts). */
 export function holdTrackerScripts({ scripts }: { scripts: readonly DeclaredScript[] }, options: TrackerOptions = {}): DeclaredScript[] {
   return scripts.flatMap(script => {
-    const hold = trackerHold({ src: script.src }, options);
-    if (!hold) return [matchTracker({ src: script.src }, options) ? { src: script.src } : script];
-    if (hold.category === '') return [];
-    return [onlyNecessary(script.consent) ? { ...script, consent: [hold.category] } : script];
+    const resolved = resolveTracker(script, options);
+    if (!resolved) return [script];
+    if (resolved.decision === 'keep') return [{ src: script.src }];
+    if (resolved.decision === 'remove') return [];
+    return [{ ...script, consent: resolved.categories }];
   });
 }
 

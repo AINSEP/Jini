@@ -1,5 +1,5 @@
 /** @file Known tracker hosts, held until consent even when nobody declared them. */
-import type { Category } from '../contract.js';
+import type { Category, DeclaredScript } from '../contract.js';
 
 /** Pass a replacement list or [...KNOWN_TRACKERS, ...extra] per site. */
 export interface TrackerOptions { trackers?: readonly KnownTracker[] | undefined; choices?: HostChoices | undefined }
@@ -64,13 +64,20 @@ function ownerChoice(tracker: KnownTracker, choices: HostChoices | undefined) {
   return choices && Object.hasOwn(choices, tracker.host) ? choices[tracker.host] : undefined;
 }
 
+/** Resolve a listed resource once for delivery and reporting. Explicit categories override declarations. */
+export function resolveTracker({ src, consent }: DeclaredScript, options: TrackerOptions = {}) {
+  const tracker = matchTracker({ src }, options);
+  if (!tracker) return undefined;
+  const owner = ownerChoice(tracker, options.choices);
+  const declared = consent?.filter((value): value is TrackerCategory => value !== 'necessary');
+  const categories = declared?.length ? declared : [tracker.category];
+  return { tracker, decision: owner?.choice ?? 'ask', categories: owner?.category ? [owner.category] : categories };
+}
+
 /** Whether a URL must be held, and for which category. `null` means deliver it as authored.
  * @complexity O(listed hosts). */
 export function trackerHold({ src }: { src: string }, { choices, trackers }: TrackerOptions = {}): TrackerHold | null {
-  const tracker = matchTracker({ src }, { trackers });
-  if (!tracker) return null;
-  const owner = ownerChoice(tracker, choices);
-  if (owner?.choice === 'keep') return null;
-  if (owner?.choice === 'remove') return { tracker, category: '' };
-  return { tracker, category: owner?.category ?? tracker.category };
+  const resolved = resolveTracker({ src }, { choices, trackers });
+  if (!resolved || resolved.decision === 'keep') return null;
+  return { tracker: resolved.tracker, category: resolved.decision === 'remove' ? '' : resolved.categories[0]! };
 }

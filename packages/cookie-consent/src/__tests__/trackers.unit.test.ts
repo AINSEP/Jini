@@ -72,6 +72,12 @@ describe('a declared known tracker', () => {
     expect(delivery.scripts).toEqual([ads]);
   });
 
+  it('uses the owner category ahead of the declared purpose', () => {
+    const choices = { 'googletagmanager.com': { choice: 'ask' as const, category: 'functional' as const } };
+    const scripts = [{ ...gtag, consent: ['marketing' as const] }];
+    expect(declaredScriptDelivery({ scripts }, { choices }).scripts).toEqual([{ ...gtag, consent: ['functional'] }]);
+  });
+
   it('is reported with its own code and host so the host can show a card', () => {
     const report = consentDeclarationReadiness({ html: '', scripts: [gtag, { src: '/ads.js', consent: ['marketing'] }], runtimeSlot: true, bannerMode: 'off' });
     expect(report.warnings.map(({ code, host }) => [code, host])).toEqual([
