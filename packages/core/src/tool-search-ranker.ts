@@ -310,10 +310,12 @@ function rankHits(
 }
 
 /** Keep partial matches when no strong answer exists. Remove only a weak tail behind a complete hit. */
-function removeWeakTail(hits: ToolSearchHit[]): ToolSearchHit[] {
+function removeWeakTail(hits: ToolSearchHit[], query: string, rows: readonly object[]): ToolSearchHit[] {
   const best = hits[0];
   if (best?.matchedTermCoverage !== 1) return hits;
-  return hits.filter(hit => hit.matchedTermCoverage >= 0.5 || hit.score >= best.score / 5);
+  const id = fieldText(rows[best.index]!, { key: 'id', weight: 0 });
+  const exactPair = splitSearchWords({ text: id }).length === 2 && searchPhraseKey(id) === searchPhraseKey(query);
+  return hits.filter(hit => hit.matchedTermCoverage >= (exactPair ? 1 : 0.5) || hit.score >= best.score / 5);
 }
 
 /** Retain function words here: dropping them first would turn an exact question into a generic query. */
@@ -376,7 +378,7 @@ export function createToolSearchIndex(
     search({ query }: { query: string }, { limit }: { limit?: number | undefined } = {}) {
       const matches = phrases.get(searchPhraseKey(query));
       const ranked = rankHits(engineIndex, documents, query, weights, intents);
-      const useful = engine === bm25fToolSearchEngine ? removeWeakTail(ranked) : ranked;
+      const useful = engine === bm25fToolSearchEngine ? removeWeakTail(ranked, query, rows) : ranked;
       const lexical = guidance.size === 0 ? useful : deferPluginGuidance(useful, guidance);
       const hits = matches === undefined ? lexical : prioritizeSearchPhrases(lexical, matches, weights);
       return limit === undefined ? hits : hits.slice(0, limit);

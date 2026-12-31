@@ -280,3 +280,12 @@ describe('the swappable engine port', () => {
     expect(index.search({ terms: ['zebra', 'zebra'] }).map(hit => [hit.id, hit.matchedTerms])).toEqual([[0, ['zebra']], [1, ['zebra']]]);
   });
 });
+
+it('drops a weak description-only word behind an exact two-word tool match', () => {
+  const rows = [
+    { id: 'export_ledger', description: 'Export ledger' },
+    { id: 'print_invoice', description: 'Print the invoice after a successful export' },
+  ];
+  expect(ids(rows, 'export ledger')).toEqual(['export_ledger']);
+  expect(ids(rows, 'export')).toContain('print_invoice');
+});
