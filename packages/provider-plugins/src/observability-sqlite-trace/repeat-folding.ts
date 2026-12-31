@@ -105,7 +105,8 @@ function isQuickSuccess(start: SpanStart, end: SpanEnd): boolean {
     && end.endedAt - start.startedAt <= SLOW_WORK_MS;
 }
 
-function isFoldable({ kind, name, testRunName }: SpanStart): boolean {
+function isFoldable({ kind, name, testRunName }: SpanStart, everyQuery = false): boolean {
+  if (everyQuery && kind === 'db.query') return false;
   // Tool calls are part of an AI run's record.
   // Per-test assertions also need individual calls even in a burst of identical work.
   return testRunName === undefined && FOLDED_KINDS.has(kind) && !(kind === 'operation' && name === 'tool.call');
@@ -161,7 +162,7 @@ export function foldRepeatedSpans({ store, mintIds, everyQuery }: { everyQuery?:
       const start = orphaned ? { ...given, parentSpanId: null } : given;
       const parent = start.parentSpanId === null ? undefined : traces.get(start.parentSpanId);
       const scopeId = scopeOf(start, parent);
-      if (!isFoldable(start) || (everyQuery && start.kind === 'db.query')) {
+      if (!isFoldable(start, everyQuery)) {
         if (parent !== undefined) traces.write(parent);
         return store.recordSpan(start);
       }

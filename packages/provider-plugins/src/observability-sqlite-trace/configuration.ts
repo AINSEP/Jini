@@ -57,6 +57,10 @@ class SqliteTraceDbFilterConfigError extends RangeError {
 function recordDbQueriesOf({ value }: { value: unknown }): 'failed' | 'every' | number | undefined {
   if (value === undefined || value === '' || value === 'all') return undefined;
   if (value === 'failed' || value === 'every') return value;
+  return queryDuration(value);
+}
+
+function queryDuration(value: unknown): number {
   const number = typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value;
   if (typeof number === 'number' && Number.isSafeInteger(number) && number >= 1) return number;
   throw new SqliteTraceDbFilterConfigError("recordDbQueries must be 'all', 'every', 'failed' or a positive number of milliseconds.");
