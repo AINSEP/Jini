@@ -1,5 +1,5 @@
 import { withPrivateCause } from '@jini-ai/core/redaction';
-import { messageContext } from './message-context.js';
+import { messageHeaders } from './message-context.js';
 import type { McpBearerTokenSupplier } from "@jini-ai/core/contracts/hosted-mcp";
 import type { HttpFetchPort } from "@jini-ai/core/contracts/runtime";
 import { redactSecrets } from '@jini-ai/core';
@@ -255,8 +255,7 @@ class McpHttpSession implements McpSessionPort {
    *  picked up by the next request without mutating the operator's configured header bag. */
   private baseHeaders(): Record<string, string> {
     return {
-      ...this.deps.spec.headers,
-      ...messageContext(this.deps.activeTraceparent),
+      ...messageHeaders(this.deps.spec.headers, this.deps.activeTraceparent),
       "content-type": "application/json",
       accept: ACCEPT_BOTH,
       // Required from the negotiated version onward, and harmless before it. Sent on every request

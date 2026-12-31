@@ -73,3 +73,20 @@ test("reports a stream that ends after announcing the endpoint", async () => {
     messages: defaultFederationMessages, bearerToken: () => undefined }, { fetch });
   await expect(connect({ connection })).rejects.toThrow("the MCP SSE stream ended");
 });
+
+test('legacy SSE posts carry the context at send time through the write queue', async () => {
+  const { fetch } = fakeServer();
+  let current: string | undefined;
+  const connect = createDefaultConnect({ resolver: IDENTITY_STDIO_LAUNCH_RESOLVER, clientInfo: { name: 'Fixture', version: '1' },
+    messages: defaultFederationMessages, bearerToken: () => undefined }, { fetch, activeTraceparent: () => current });
+  const session = await connect({ connection });
+  try {
+    current = '00-' + '1'.repeat(32) + '-' + '2'.repeat(16) + '-01';
+    const first = session.listTools();
+    const parent = current;
+    current = undefined;
+    await Promise.all([first, session.listTools()]);
+    const posts = fetch.mock.calls.filter(([, init]) => String(init?.body).includes('tools/list'));
+    expect(posts.map(([, init]) => new Headers(init?.headers).get('traceparent'))).toEqual([parent, null]);
+  } finally { await session.close({}); }
+});

@@ -816,3 +816,17 @@ test('private parser text stays out of saved environment evidence', async () => 
     return true;
   });
 });
+
+test('a configured mixed-case trace header never duplicates the current request parent', async () => {
+  const exchange = new ScriptedMcpHttpExchange({ respond: ({ request }) => politeServer()(request) });
+  const parent = '00-' + '4'.repeat(32) + '-' + '5'.repeat(16) + '-01';
+  const spec = { ...SPEC, headers: { ...SPEC.headers, Traceparent: 'old' } };
+  const session = await connectMcpHttpSession({ messages: defaultFederationMessages, clientInfo, bearerToken: () => undefined,
+    exchange, spec, requestTimeoutMs: 1000, activeTraceparent: () => parent });
+  try {
+    await session.listTools();
+    const headers = exchange.lastRequestFor({ method: 'tools/list' })?.headers;
+    assert.equal(new Headers(headers).get('traceparent'), parent);
+    assert.equal(spec.headers.Traceparent, 'old');
+  } finally { await session.close({}); }
+});

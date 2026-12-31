@@ -1,3 +1,4 @@
+import { messageHeaders } from './message-context.js';
 import { decodeSseFrames } from "@jini-ai/core/primitives";
 import type { McpBearerTokenSupplier } from "./adapter.http.js";
 import type { FederationMessages } from "./messages.js";
@@ -8,6 +9,7 @@ const MAX_FRAME_CHARS = 4 * 1024 * 1024;
 const MAX_PENDING_POSTS = 64;
 
 interface SseConnection {
+  readonly activeTraceparent?: (() => string | undefined) | undefined;
   readonly spec: McpHttpLaunchSpec;
   readonly fetch: typeof fetch;
   readonly clientInfo: McpClientInfo;
@@ -66,7 +68,7 @@ async function openReceiveStream(
   { deps, headers, signal }: { deps: SseConnection; headers: Headers; signal: AbortSignal },
   _options = {},
 ): Promise<ReadableStream<Uint8Array>> {
-  const response = await deps.fetch(deps.spec.url, { headers: { ...Object.fromEntries(headers), accept: "text/event-stream" }, signal, redirect: "error" });
+  const response = await deps.fetch(deps.spec.url, { headers: { ...messageHeaders(Object.fromEntries(headers), deps.activeTraceparent), accept: "text/event-stream" }, signal, redirect: "error" });
   // The method and content type are part of the transport contract; never read an arbitrary error body.
   if (!response.ok) {
     void cleanupMcpTransport({ work: () => response.body?.cancel(), step: "Cancel the refused MCP SSE response" });
@@ -132,7 +134,8 @@ function createSseChannel(
       pendingPosts += 1;
       // Launch the initialized notification before the first tools/list request.
       const deadline = AbortSignal.any([controller.signal, AbortSignal.timeout(deps.requestTimeoutMs), ...(signal ? [signal] : [])]);
-      writes = writes.then(() => postMessage({ deps, headers, bearer, endpoint, message, signal: deadline }))
+      const outgoing = messageHeaders(Object.fromEntries(headers), deps.activeTraceparent);
+      writes = writes.then(() => postMessage({ deps, headers: outgoing, bearer, endpoint, message, signal: deadline }))
         .catch(error => {
           // A cancelled call need not close the receive stream for other calls.
           if (!signal?.aborted) close(sseFailureReason(error, "could not send a message to the saved MCP SSE endpoint"));
@@ -156,7 +159,7 @@ function createSseChannel(
 }
 
 async function postMessage(
-  { deps, headers, bearer, endpoint, message, signal }: { deps: SseConnection; headers: Headers; bearer: string | undefined; endpoint: Promise<string>; message: string; signal: AbortSignal },
+  { deps, headers, bearer, endpoint, message, signal }: { deps: SseConnection; headers: Readonly<Record<string, string>>; bearer: string | undefined; endpoint: Promise<string>; message: string; signal: AbortSignal },
   _options = {},
 ): Promise<void> {
   // A call cancelled while queued must never send its payload.
@@ -166,7 +169,7 @@ async function postMessage(
   // A shared credential may have been changed or revoked while the receive stream was open.
   if (current !== bearer) throw new Error("the MCP SSE session credential changed");
   if (signal.aborted) return;
-  const response = await deps.fetch(url, { method: "POST", headers: { ...Object.fromEntries(headers), "content-type": "application/json" }, body: message, signal, redirect: "error" });
+  const response = await deps.fetch(url, { method: "POST", headers: { ...headers, "content-type": "application/json" }, body: message, signal, redirect: "error" });
   // Replies arrive on the receive stream. The POST response body is never needed.
   await response.body?.cancel();
   if (!response.ok) throw new SseStreamError(`the MCP SSE message endpoint returned HTTP ${response.status}`);
