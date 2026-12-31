@@ -149,7 +149,7 @@ function pastedRecord(input: Input, stored: Stored, id: string, context: StoreCo
   return { id, layer: true, base: activeCustom(stored)?.base ?? stored.theme, name: name || 'Imported theme', css };
 }
 
-async function persistPackageFiles(store: AppearanceStore, theme: ImportedTheme, { fonts, images, backdrop }: CheckedPackage): Promise<void> {
+async function persistPackageFiles(store: Pick<AppearanceStore, 'write'>, theme: ImportedTheme, { fonts, images, backdrop }: CheckedPackage): Promise<void> {
   for (const [index, font] of fonts.entries()) await store.write(fontKey(theme.id, `fonts/${index}.woff2`), font.data);
   if (!backdrop || !theme.backdrop) return;
   for (const scheme of ['light', 'dark'] as const) {
@@ -331,7 +331,7 @@ function importAction(context: StoreContext, input: Input, makeId: () => string)
     const checked = uploadedPackage(input.package, context.options);
     checkThemeName(stored, checked.name, context);
     const theme = packageRecord(id, context.defaults.theme, checked);
-    if (context.store.publishTheme) {
+    if (context.store.publishTheme && themeFileKeys(theme).length) {
       const rollback = await context.store.publishTheme(id, stage => persistPackageFiles(stage, theme, checked));
       registerTheme(stored, theme);
       return rollback;

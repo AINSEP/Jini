@@ -28,6 +28,15 @@ function storageSegments(key: string): string[] {
 
 async function filePath(root: string, key: string, create: boolean): Promise<string | undefined> {
   const segments = storageSegments(key);
+  const [folder, id, file] = segments;
+  // Old installations keep separate asset trees. New themes have one directory for both.
+  if (id && file && await statIfPresent(join(root, 'appearance-' + id))) {
+    return ordinaryPath(root, ['appearance-' + id, folder!.slice('appearance-'.length), file], create);
+  }
+  return ordinaryPath(root, segments, create);
+}
+
+async function ordinaryPath(root: string, segments: string[], create: boolean): Promise<string | undefined> {
   const filename = segments.pop()!;
   let parent = root;
   for (const name of segments) {
@@ -77,6 +86,7 @@ const folders = ['appearance-fonts', 'appearance-images'];
 
 async function hasThemeFiles(root: string, id: string): Promise<boolean> {
   storageSegments('appearance-fonts/' + id + '/0.woff2');
+  if (await statIfPresent(join(root, 'appearance-' + id))) return true;
   for (const folder of folders) {
     const parent = join(root, folder);
     const stat = await statIfPresent(parent);
@@ -87,32 +97,29 @@ async function hasThemeFiles(root: string, id: string): Promise<boolean> {
   return false;
 }
 
-// Stage every asset before publishing complete directories. Settings make the group visible last.
-async function publishTheme(root: string, id: string, write: (stage: AppearanceStore) => Promise<void>) {
+// One directory rename publishes every font and image. Settings make the group visible last.
+async function publishTheme(root: string, id: string, write: (stage: Pick<AppearanceStore, 'write'>) => Promise<void>) {
   const directory = await mkdtemp(join(root, '.appearance-'));
-  const published: string[] = [];
-  const rollback = async () => {
-    await Promise.allSettled(published.map(path => rm(path, { recursive: true, force: true })));
-  };
+  const target = join(root, 'appearance-' + id);
   try {
-    await write(await createAppearanceFileStore({ directory }));
+    await write({
+      async write(key, bytes) {
+        const [folder, theme, file] = storageSegments(key);
+        if (theme !== id || !file) throw new Error('Expected an asset for this theme.');
+        const path = await ordinaryPath(directory, [folder!.slice('appearance-'.length), file], true);
+        if (!path) throw new Error('The staging directory changed during the write.');
+        await writeFile(path, bytes, { mode: 0o600 });
+      },
+    });
     if (await hasThemeFiles(root, id)) throw new Error('The theme folder already exists.');
-    for (const folder of folders) {
-      const source = join(directory, folder, id);
-      if (!await statIfPresent(source)) continue;
-      const parent = join(root, folder);
-      await mkdir(parent, { recursive: true, mode: 0o700 });
-      const target = join(parent, id);
-      await rename(source, target);
-      published.push(target);
-    }
-    return rollback;
+    await rename(directory, target);
   } catch (error) {
-    await rollback();
-    throw error;
-  } finally {
     await rm(directory, { recursive: true, force: true });
+    throw error;
   }
+  return async () => {
+    await rm(target, { recursive: true, force: true });
+  };
 }
 
 /** Open the appearance settings and asset layout in an existing private, host-owned directory. */

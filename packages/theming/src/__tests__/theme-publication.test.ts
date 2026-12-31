@@ -59,3 +59,20 @@ it('keeps pending assets out of the live folder and cleans up a failed batch', a
   })).rejects.toThrow('second write failed');
   expect(await readdir(directory)).toEqual([]);
 });
+
+it('publishes fonts and pictures in a single directory entry', async () => {
+  const { store, directory } = await fixture();
+  const font = 'appearance-fonts/' + id + '/0.woff2';
+  const image = 'appearance-images/' + id + '/night.png';
+  const rollback = await store.publishTheme!(id, async stage => {
+    await stage.write(font, Uint8Array.of(1));
+    await stage.write(image, Uint8Array.of(2));
+  });
+  expect.soft(await readdir(directory)).toHaveLength(1);
+  const reopened = await createAppearanceFileStore({ directory });
+  expect(Array.from((await reopened.read(font))!)).toEqual([1]);
+  expect(Array.from((await reopened.read(image))!)).toEqual([2]);
+  expect(await reopened.hasThemeFiles!(id)).toBe(true);
+  await rollback();
+  expect(await readdir(directory)).toEqual([]);
+});
