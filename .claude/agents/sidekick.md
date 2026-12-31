@@ -52,15 +52,7 @@ left. Typical jobs:
 
 ## Searching this codebase
 
-Before `rg`, use the local indexes (they are free, local, and return exact line ranges):
-
-```bash
-HOME=ADS-memory/.local-artifacts/codebase-memory-mcp-home \
-  AI-Dev-Shop/integrations/codebase-memory-mcp/bin/codebase-memory-mcp cli search_graph \
-  '{"project":"Users-la-Programming-Jini","query":"<what you are looking for>","limit":8}'
-```
-
-Then `ADS-memory/reports/graphify-out/graph.json`, then
+Before `rg`, use the local indexes (they are free and local): `ADS-memory/reports/graphify-out/graph.json`, then
 `.understand-anything/knowledge-graph.json`, then `rg` as the always-fresh fallback.
 Indexes are pinned to a commit and may be stale — cross-check any structural claim
 against the actual file before reporting it as fact.
