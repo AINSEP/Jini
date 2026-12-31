@@ -26,6 +26,7 @@ export interface InstalledAgentPluginSkill {
 }
 
 export interface InstalledAgentPlugin extends AgentPluginExportMetadata {
+  readonly warnings?: readonly string[];
   /** Set when this revision replaced one from another publisher. A notice only. */
   readonly publisherChange?: PluginPublisherChange | undefined;
   readonly id?: string | undefined;

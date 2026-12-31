@@ -302,6 +302,7 @@ export interface AgentPluginServerMetadata {
  * their `type` differs, and both are handled by the one remote branch below.
  */
 export interface RemoteMcpServerConfig extends AgentPluginServerMetadata {
+  readonly oauthClientId?: string;
   readonly type: 'streamable-http' | 'sse';
   readonly loginProxy?: boolean | undefined;
   readonly url: string;
@@ -515,7 +516,7 @@ function parseRemoteServerConfig(type: "streamable-http" | "sse", raw: Readonly<
   const metadata = parseServerMetadata(extension ?? {});
   if (headers === null || metadata === null) return null;
 
-  return { type, url: raw.url, ...definedFields({ headers }), ...metadata };
+  return { type, url: raw.url, ...definedFields({ headers, oauthClientId: coerceOptionalString(raw.oauthClientId) }), ...metadata };
 }
 
 /** A remote entry's extension metadata, or `null` when any declared member is malformed. */

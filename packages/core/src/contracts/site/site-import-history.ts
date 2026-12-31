@@ -1,7 +1,7 @@
 import type { SiteCreationAllocation } from './platform-site-dir.js';
 
 export type SiteImportSource = { url: string } | { uploadId: string };
-export type SiteImportStatus = 'verifying' | 'needs-owner' | 'creating' | 'ready' | 'failed';
+export type SiteImportStatus = 'verifying' | 'needs-owner' | 'creating' | 'ready' | 'updated' | 'dropped' | 'failed';
 
 export interface SiteImportRecord {
   importId: string;

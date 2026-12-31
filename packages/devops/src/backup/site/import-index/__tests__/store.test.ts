@@ -118,3 +118,20 @@ it('does not accept a non-verifying first state or reopen a failed record', () =
     expect(beforeWrite.mock.calls).toEqual([[{}, {}], [{}, {}]]);
   });
 });
+
+it.each(['updated', 'dropped'] as const)('keeps %s in indexed history and replay after settlement', status => {
+  withStore((store, native) => {
+    for (const state of ['verifying', 'needs-owner', status] as const) {
+      store.put({ row: { ...indexedRow, status: state }, beforeWrite: () => {} });
+      if (state === 'verifying') {
+        native.prepare("INSERT INTO replay VALUES(?, ?, 'origin', ?, ?, 0, '{}')")
+          .run(indexedRow.principalId, indexedRow.requestId, 'https://share.example', indexedRow.importId);
+      }
+    }
+    expect(store.statusOf(indexedRow)).toBe(status);
+    expect(store.get(indexedRow)).toMatchObject({ status, source: { url: 'https://share.example' } });
+    expect(store.dueOwnerSetups({ now: 1000 })).toEqual([]);
+    expect(native.prepare('SELECT settled_ms FROM imports').get()).toEqual({ settled_ms: 100 });
+    expect(native.prepare("SELECT json_extract(outcome_json, '$.status') AS status FROM replay").get()).toEqual({ status });
+  });
+});

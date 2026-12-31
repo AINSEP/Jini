@@ -1,3 +1,4 @@
+import { manifestPaths, manifestText } from './external-layout.js';
 import type { AgentPluginArchiveEntry, AgentPluginArchiveReaderPort } from '@jini-ai/core/contracts/site/agent-plugins-lifecycle';
 import { crc32 } from 'node:zlib';
 import type { YauzlEntry, YauzlPort, YauzlZipFile } from './yauzl-archive-reader.js';
@@ -63,7 +64,7 @@ interface AdmittedEntry {
 const utf8Flag = 0x800;
 const unicodeName = 0x7075;
 const asiUnix = 0x756e;
-const manifestName = 'plugin.json';
+
 const utf8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 // ZIP APPNOTE defaults to IBM CP437 when the language encoding bit is clear.
 const cp437 = 'ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒáíóúñÑªº¿⌐¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■ ';
@@ -189,7 +190,8 @@ function checkAliases(paths: Map<string, PathState>, entry: AdmittedEntry): void
   const canonical = name.normalize('NFKC');
   checkPath(canonical, false);
   if (canonical.split('/').length !== name.split('/').length) fail('unsafe-entry', 'ZIP contains an ambiguous separator');
-  if (canonical.toLowerCase() === manifestName && (entry.name !== manifestName || entry.directory)) {
+  const manifestName = manifestPaths.find(name => name === canonical.toLowerCase());
+  if (manifestName && (entry.name !== manifestName || entry.directory)) {
     fail('unsafe-entry', 'ZIP contains an ambiguous root manifest');
   }
   const parts = name.split('/');
@@ -203,7 +205,7 @@ function checkAliases(paths: Map<string, PathState>, entry: AdmittedEntry): void
 }
 
 function entryBudget(entry: AdmittedEntry, budget: ArchiveBudget): number {
-  return entry.name === manifestName ? Math.min(budget.maxManifestBytes, budget.maxEntryBytes) : budget.maxEntryBytes;
+  return manifestPaths.includes(entry.name) ? Math.min(budget.maxManifestBytes, budget.maxEntryBytes) : budget.maxEntryBytes;
 }
 
 function declaredSize(entry: AdmittedEntry, budget: ArchiveBudget): number {
@@ -226,7 +228,7 @@ async function indexZip(zip: RawZip, budget: ArchiveBudget, signal?: AbortSignal
     if (total > budget.maxTotalEntryBytes) fail('limit-exceeded', 'ZIP exceeds its total expansion budget');
     index.push(entry);
   }
-  const manifest = index.find(entry => entry.name === manifestName);
+  const manifest = manifestPaths.map(name => index.find(entry => entry.name === name)).find(Boolean);
   if (!manifest) fail('missing-manifest', 'ZIP must contain a regular root plugin.json');
   return { index, manifest };
 }
@@ -314,7 +316,7 @@ function createHandle(bytes: Buffer, zip: RawZip, budget: ArchiveBudget, resourc
       // Validate syntax here so callers can distinguish it from archive filename admission.
       try { JSON.parse(text); }
       catch (cause) { throw new AgentPluginArchiveAdmissionError('invalid-archive', 'Root plugin.json contains invalid JSON', { cause }); }
-      return text;
+      return manifestText(manifest.name, text);
     } catch (error) {
       resources.close();
       return typed(error, signal);

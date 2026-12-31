@@ -81,3 +81,21 @@ it('reuses the admitted bytes and index for installation after manifest prefligh
     await forceRemove(cwd);
   }
 });
+
+it('preflights the preferred nested manifest without changing the uploaded entries', async () => {
+  const { reader } = observedReader();
+  const archive = await buildZipFixture({ entries: [
+    { path: '.codex-plugin/plugin.json', content: '{"name":"secondary"}' },
+    { path: '.claude-plugin/plugin.json', content: '{"name":"preferred"}' },
+  ] });
+  const admitted = await reader.open({ archive });
+  try {
+    expect(JSON.parse(await admitted.readRootManifest())).toMatchObject({ name: 'preferred', $schema: AGENT_PLUGINS_SCHEMA_URL });
+    const source = admitted.installSource();
+    const names = [];
+    for await (const entry of source.archiveReader.entries({ archive: source.archive })) names.push(entry.entryPath);
+    expect(names).toEqual(['.codex-plugin/plugin.json', '.claude-plugin/plugin.json']);
+  } finally {
+    admitted.close();
+  }
+});
