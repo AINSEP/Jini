@@ -24,6 +24,10 @@ import type {
   ReasoningModelGroup,
 } from '@jini-ai/core/contracts/execution';
 
+// The one-box key form's guess lives in its own file to keep this one under the size limit.
+export { recognizeKeyProvider } from './key-provider.js';
+export type { KeyProviderGuess } from './key-provider.js';
+
 /**
  * Pure decision logic for the execution tab. Everything here is total and
  * side-effect free so the React layer stays a thin renderer — same split the
@@ -149,51 +153,6 @@ function foreignKeyOwner(
     }
   }
   return owner;
-}
-
-/** What a pasted key's start says about its provider. See {@link recognizeKeyProvider}. */
-export type KeyProviderGuess =
-  | { kind: 'empty' }
-  | { kind: 'recognised'; preset: ProviderPreset }
-  | { kind: 'shared'; candidates: readonly ProviderPreset[] }
-  | { kind: 'unknown' };
-
-/**
- * Which catalog row a pasted key most likely belongs to, read from the rows' own `apiKeyPrefix`.
- * Only a guess for the person to confirm: nothing here sends the key anywhere or blocks it.
- *
- * The longest matching prefix wins, as in {@link foreignKeyOwner}, when exactly one row has it. The
- * key is `shared`, and the caller must ask which provider it is for, when several rows have that
- * prefix, or when it is the start of a longer prefix in the same catalog (`sk-` under `sk-ant-` and
- * `sk-or-`, so used by several services). `candidates` then lists every row whose prefix fits the
- * key, longest prefix first, so the caller can offer each of them.
- *
- * @complexity O(n²) over the catalog's rows, which are a handful of authored entries.
- */
-export function recognizeKeyProvider(
-  { apiKey, presets }: { apiKey: string; presets: readonly ProviderPreset[] },
-  _optional: Record<string, never> = {},
-): KeyProviderGuess {
-  const key = apiKey.trim();
-  if (!key) return { kind: 'empty' };
-  const prefixLength = (preset: ProviderPreset) => preset.apiKeyPrefix?.length ?? 0;
-  const fits = presets
-    .filter((preset) => !preset.custom && preset.apiKeyPrefix && key.startsWith(preset.apiKeyPrefix))
-    .sort((a, b) => prefixLength(b) - prefixLength(a));
-  const [best, next] = fits;
-  if (!best) return { kind: 'unknown' };
-  const tied = next !== undefined && prefixLength(next) === prefixLength(best);
-  if (tied || prefixIsShared({ preset: best, presets })) return { kind: 'shared', candidates: fits };
-  return { kind: 'recognised', preset: best };
-}
-
-/** Whether another row's prefix starts with this row's, so this prefix alone names no one service. */
-function prefixIsShared({ preset, presets }: { preset: ProviderPreset; presets: readonly ProviderPreset[] }): boolean {
-  const own = preset.apiKeyPrefix ?? '';
-  return presets.some((other) => {
-    const prefix = other.apiKeyPrefix;
-    return other !== preset && !other.custom && prefix !== undefined && prefix.length > own.length && prefix.startsWith(own);
-  });
 }
 
 /**
