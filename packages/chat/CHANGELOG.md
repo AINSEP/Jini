@@ -1,3 +1,9 @@
+## 0.7.67
+
+- `mergeRunEvents` keeps equal `ext` events in one reply. A host that streams content as `ext` events no longer loses a repeated short piece live. Equal ones are matched by occurrence, so a full replay adds nothing and a longer replay of a saved prefix adds only the new ones. Mid-run and peer messages match by their own id, and the run stream's state events match by content, as before. A replay of only the tail needs an `eventId` or a `cursor` on each event.
+
+- The microphone's recording dot shows whole. The composer no longer clips the mic button the way it clips a long label in the same footer slot, and the dot has a ring in the recording colour so it stays visible on light and dark surfaces.
+
 ## 0.7.66
 
 - A browser's own `fetch` now works everywhere a port holds it. It was called as a method of the object that stored it, which browsers reject with `Illegal invocation`: a tab stream opened with headers never attached, and a host passing `window.fetch` to the chat transport, the BYOK turn, the A2UI action poster, the attachment validator or the embed widget's stream transport saw every request fail. `@jini-ai/core/contracts/runtime/testing` adds `browserLikeFetch`, a test `fetch` with that rule.

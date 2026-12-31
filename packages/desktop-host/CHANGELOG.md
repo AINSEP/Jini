@@ -1,3 +1,7 @@
+## 0.7.67
+
+- Add `installMicrophonePermissions` to `@jini-ai/desktop-host/electron`: audio only, for the app main frame only, with the host keeping its handlers for every other permission.
+
 ## 0.7.66
 
 - The `shell/auto-update-controller` wrapper accepts `describeErrorForLog` and passes it to the controller, as the inner controller already allowed.
