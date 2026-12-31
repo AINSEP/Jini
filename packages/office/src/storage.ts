@@ -104,3 +104,4 @@ export {
   historyRetentionNamespace, historyRetentionDefinitions, historyRetentionConfirmation,
   type HistoryRetentionPolicy,
 } from './core/history-retention.js';
+export { deleteTrashedRow } from './core/delete-trashed.js';
