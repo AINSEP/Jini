@@ -88,7 +88,38 @@ describe("skill update from GitHub", () => {
     await expect(applySkillUpdate({ ...f.target, commit: NEW }, f)).resolves.toEqual({ workspaceId: WORKSPACE_ID, toolId: f.target.toolId, commit: NEW, updated: true });
     await expect(read(f.installed, "references/new.md")).resolves.toBe("new\n");
     await expect(read(f.installed, "references/gone.md")).rejects.toThrow("ENOENT");
+    // Nothing was edited, so no copy of the old folder stays behind.
+    await expect(readdir(path.join(f.context.skillLayout.root, ".staging"))).resolves.toEqual([]);
     await expect(listManagedSkills(f.context)).resolves.toMatchObject([{ enabled: false, source: { githubUrl: URL_, commit: NEW } }]);
+  });
+
+  it.each([
+    ["an edited file", (folder: string) => writeFile(path.join(folder, "SKILL.md"), skillMd("My own rule."))],
+    ["a file the person added", (folder: string) => writeFile(path.join(folder, "notes.md"), "mine\n")],
+    ["a file the person deleted", (folder: string) => rm(path.join(folder, "references/gone.md"))],
+  ])("keeps the old copy when it holds %s, outside the scanned folders", async (_name, edit) => {
+    const f = await site();
+    await edit(f.installed);
+    const before = await read(f.installed, "SKILL.md");
+    f.repo.head = NEW;
+    const result = await applySkillUpdate({ ...f.target, commit: NEW }, f);
+    await expect(read(result.previousCopy!, "SKILL.md")).resolves.toBe(before);
+    await expect(read(f.installed, "SKILL.md")).resolves.toBe(skillMd("Check ownership first."));
+    await expect(listManagedSkills(f.context)).resolves.toHaveLength(1);
+    expect(path.relative(f.context.skillLayout.forWorkspace({ workspaceId: WORKSPACE_ID }).root, result.previousCopy!)).toMatch(/^\.\./);
+    // A later update leaves the kept copy where it is.
+    f.repo.head = OLD;
+    await applySkillUpdate({ ...f.target, commit: OLD }, f);
+    await expect(read(result.previousCopy!, "SKILL.md")).resolves.toBe(before);
+  });
+
+  it("keeps the old copy when it cannot be compared with what was installed", async () => {
+    const f = await site();
+    f.repo.head = NEW;
+    const fetchImpl: typeof fetch = async (input, init) => String(input).includes(`git/trees/${OLD}`)
+      ? new Response("gone", { status: 404 }) : f.fetchImpl(input, init);
+    const result = await applySkillUpdate({ ...f.target, commit: NEW }, { fetchImpl });
+    await expect(read(result.previousCopy!, "references/gone.md")).resolves.toBe("old\n");
   });
 
   it.each([

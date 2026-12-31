@@ -6,7 +6,7 @@ import { fetchGitHubSkill, type GitHubSkillSource } from "./github.js";
 import { readSkillState } from "./state.js";
 import type { SkillInstallDeps, SkillPreparationDeps } from "./ports.js";
 import { hasSeparatorOrNul } from "./unsafe-chars.js";
-import { applySkillUpdate, checkSkillUpdate, type SkillUpdateCallOptions, type SkillUpdatePolicy, type SkillUpdateTarget } from "./update-service.js";
+import { applySkillUpdate, checkSkillUpdate, type SkillUpdateCallOptions, type SkillUpdatePolicy, type SkillUpdateResult, type SkillUpdateTarget } from "./update-service.js";
 import type { SkillUpdateCheck } from "@jini-ai/core/contracts/site/installed-skill";
 import { layoutFor, locked, managedDirectory, notifyChanged, writeStagedSkill, containedDirectory, type InstallerEnv, type OnChanged } from "./installer-env.js";
 
@@ -70,8 +70,9 @@ export interface SkillInstaller<Source extends object = GitHubSkillSource> exten
   uninstallSkill(required: { workspaceId: string; toolId: string }): Promise<void>;
   /** What the skill's GitHub source has that the installed copy lacks. Changes nothing. */
   checkSkillUpdate(required: SkillUpdateTarget, optional?: SkillUpdateCallOptions): Promise<SkillUpdateCheck>;
-  /** Replaces the installed copy with the checked `commit`; a failure leaves the copy as it was. */
-  applySkillUpdate(required: SkillUpdateTarget & { commit: string }, optional?: SkillUpdateCallOptions): Promise<SkillUpdateTarget & { commit: string; updated: true }>;
+  /** Replaces the installed copy with the checked `commit`; a failure leaves the copy as it was. An old
+   *  copy the person had changed is kept, and its path returned as `previousCopy`. */
+  applySkillUpdate(required: SkillUpdateTarget & { commit: string }, optional?: SkillUpdateCallOptions): Promise<SkillUpdateResult>;
 }
 
 export interface PublishedSkillInstall<Source extends object = GitHubSkillSource> extends ManagedSkill<Source> {
