@@ -510,7 +510,7 @@ export interface LocalTraceOpenOptions {
  /** SQLite commit durability. Defaults to 'normal' for the bundled driver. */
  synchronous?: TraceSqliteSynchronous;
  /** `false` keeps every record: no age or size pruning. */
- retention?: { maxAgeMs?: number; maxBytes?: number } | false;
+ retention?: { maxAgeMs?: number; maxBytes?: number; strictOldestFirst?: boolean } | false;
  /** Called for every storage failure, so a host's own failure reporter sees them. */
  onFailure?: (failure: { error: Error }) => void;
  /** Tags stored with every record; the store defaults them to `default` and `unknown`. */

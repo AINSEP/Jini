@@ -5,6 +5,7 @@ import { createWithheldMaintenance } from './withheld-maintenance.js';
 import { sqliteUsedBytes } from './used-bytes.js';
 
 export interface TraceRetention {
+  readonly strictOldestFirst?: boolean;
   readonly maxAgeMs: number;
   readonly maxBytes: number;
 }

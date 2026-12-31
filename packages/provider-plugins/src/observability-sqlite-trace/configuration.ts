@@ -83,8 +83,11 @@ export const defaultTraceRetention = {
 
 function readRetention(settings: Readonly<Record<string, unknown>>): TraceRetention | undefined {
   const { maxAgeMs, maxBytes } = settings;
-  if ([maxAgeMs, maxBytes].every(value => value === undefined || value === '')) return;
+  const strict = settings.strictOldestFirst;
+  const strictOldestFirst = strict === true || strict === 'true';
+  if (!strictOldestFirst && [maxAgeMs, maxBytes].every(value => value === undefined || value === '')) return;
   return {
+    ...(strictOldestFirst ? { strictOldestFirst } : {}),
     maxAgeMs: positiveSetting(maxAgeMs, 'maxAgeMs', defaultTraceRetention.maxAgeMs),
     maxBytes: positiveSetting(maxBytes, 'maxBytes', defaultTraceRetention.maxBytes),
   };

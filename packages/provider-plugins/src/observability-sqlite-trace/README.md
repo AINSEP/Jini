@@ -871,3 +871,5 @@ also cover product events. Remote analytics uses its existing consent settings.
 Set `recordAiCost: true` to store and read known US-dollar costs from model
 turns and completed runs. The default leaves these fields out of local writes
 and reads. The setting does not change remote export.
+
+Set `retention.strictOldestFirst: true` on the local opener (or `strictOldestFirst: true` in provider settings) to trim eligible records in time order under byte pressure. By default recent incidents and failed jobs have priority. Open work remains protected.

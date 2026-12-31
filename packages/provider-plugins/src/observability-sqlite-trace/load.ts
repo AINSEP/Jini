@@ -29,6 +29,7 @@ export interface OpenSqliteTraceSettings {
   /** Database queries to record: all (default), failed, or failed and slower than this many ms. */
   recordDbQueries?: 'all' | 'failed' | number;
   repeatedQueryThreshold?: number;
+  strictOldestFirst?: boolean;
   maxAgeMs?: number;
   maxBytes?: number;
   /** SQLite commit durability. The bundled driver defaults to normal. */
