@@ -326,3 +326,18 @@ describe('LanguageMenu with hook override prop', () => {
     expect(mockClose).toHaveBeenCalledTimes(1);
   });
 });
+
+it('moves between locales and restores focus after Escape or selection', async () => {
+  const user = userEvent.setup();
+  const change = vi.fn();
+  render(<LanguageMenu locales={LOCALES} locale="en" onLocaleChange={change} />);
+  const trigger = screen.getByRole('button');
+  trigger.focus();
+  await user.keyboard('{Enter}{ArrowDown}');
+  expect(screen.getAllByRole('menuitemradio')[1]).toHaveFocus();
+  await user.keyboard('{Escape}');
+  expect(trigger).toHaveFocus();
+  await user.keyboard('{ArrowDown}{End}{Enter}');
+  expect(change).toHaveBeenCalledWith(LOCALES.at(-1)!.code);
+  expect(trigger).toHaveFocus();
+});

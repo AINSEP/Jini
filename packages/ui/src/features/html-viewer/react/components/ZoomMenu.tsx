@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { useDismissOnOutsideOrEscape } from '../../../../browser/index.js';
+import { useMenuKeyboard, useDismissOnOutsideOrEscape } from '../../../../browser/index.js';
 import { useT } from '../../../i18n/index.js';
 
 export interface ZoomMenuProps {
@@ -17,12 +17,15 @@ export interface ZoomMenuProps {
 export function ZoomMenu({ zoom, levels, isOpen, onToggle, onClose, onSelect, useTHook = useT, useDismissOnOutsideOrEscapeHook = useDismissOnOutsideOrEscape }: ZoomMenuProps) {
   const t = useTHook();
   const wrapRef = useRef<HTMLDivElement | null>(null);
+  const keys = useMenuKeyboard({ open: isOpen, onOpen: onToggle, onClose });
 
   useDismissOnOutsideOrEscapeHook({ onDismiss: onClose }, { enabled: isOpen, containerRef: wrapRef });
 
   return (
     <div className="jini-zoom-menu" ref={wrapRef}>
       <button
+        ref={keys.triggerRef}
+        onKeyDown={keys.onTriggerKeyDown}
         type="button"
         className="jini-zoom-trigger"
         aria-haspopup="menu"
@@ -33,13 +36,13 @@ export function ZoomMenu({ zoom, levels, isOpen, onToggle, onClose, onSelect, us
         <span style={{ fontVariantNumeric: 'tabular-nums' }}>{zoom}%</span>
       </button>
       {isOpen ? (
-        <div className="jini-zoom-menu-popover" role="menu">
+        <div className="jini-zoom-menu-popover" role="menu" ref={keys.menuRef} onKeyDown={keys.onMenuKeyDown}>
           {levels.map((level) => (
             <button
               key={level}
               type="button"
               className={`jini-zoom-menu-item${zoom === level ? ' active' : ''}`}
-              role="menuitem"
+              role="menuitem" tabIndex={-1}
               onClick={() => onSelect(level)}
             >
               <span style={{ fontVariantNumeric: 'tabular-nums' }}>{level}%</span>
