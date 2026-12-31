@@ -1,3 +1,4 @@
+import { loadClient } from './sdk.adapter.js';
 import {
   bundledOpenCode, createOpenCodeHarness, type AgentHarnessFactory, type AgentHarnessOptions,
 } from '@jini-ai/agent-harness/opencode/host';
@@ -16,6 +17,6 @@ export function createBundledOpenCode(
       ...(mcpServers && { mcpServers }),
       ...(tools && { tools }),
       ...(approvalPolicy && { approvalPolicy }),
-    }, () => import('@opencode-ai/sdk/v2')),
+    }, loadClient),
   };
 }
