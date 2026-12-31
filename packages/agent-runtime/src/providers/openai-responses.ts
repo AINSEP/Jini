@@ -1,6 +1,6 @@
 import { appendVersionedApiPath } from './provider-url.js';
 import { defaultDnsLookup, validateBaseUrlResolved } from './connection-guard.js';
-import { DEFAULT_OPENAI_MAX_TOKENS, openAiHeaders, type runOpenAiToolTurn } from './openai-chat.js';
+import { DEFAULT_OPENAI_BASE_URL, DEFAULT_OPENAI_MAX_TOKENS, openAiHeaders, type runOpenAiToolTurn } from './openai-chat.js';
 import { runOpenAiCompatibleLoop } from './openai-chat-loop.js';
 import { runOpenAiCompatibleRequest } from './openai-chat-request.js';
 import type { OpenAiMessageParam, OpenAiTurnOptions } from './openai-chat-types.js';
@@ -29,7 +29,7 @@ function requestBody(options: OpenAiTurnOptions, messages: readonly OpenAiMessag
 
 export const runResponsesTurn: typeof runOpenAiToolTurn = async (required, optional = {}) => {
   const options = { ...optional, ...required };
-  const baseUrl = options.baseUrl ?? 'https://api.openai.com';
+  const baseUrl = options.baseUrl ?? DEFAULT_OPENAI_BASE_URL;
   return runOpenAiCompatibleLoop({ options, request: async ({ messages, emitEnd, hasEnded }) => {
     const check = await validateBaseUrlResolved({ baseUrl, lookup: options.dnsLookup ?? defaultDnsLookup });
     if (check.error) {

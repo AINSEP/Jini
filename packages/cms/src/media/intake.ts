@@ -5,8 +5,8 @@ import { MediaValidationError } from "./types.js";
 
 // Sharp's existing default input ceiling, checked before handing a raster to a decoder.
 const MAX_PIXELS = 268_402_689;
-const raster = new Set(["image/jpeg", "image/png", "image/gif", "image/webp", "image/avif"]);
-const mp4 = new Set(["video/mp4", "video/x-m4v", "video/quicktime"]);
+const raster: ReadonlySet<string> = new Set(["image/jpeg", "image/png", "image/gif", "image/webp", "image/avif"]);
+const mp4: ReadonlySet<string> = new Set(["video/mp4", "video/x-m4v", "video/quicktime"]);
 
 function dimensions(bytes: Uint8Array, probe: typeof imageSize) {
   try {
