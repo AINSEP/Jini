@@ -1,3 +1,23 @@
+## 0.7.66
+
+- `onHoldTiming` on `usePushToTalk` and `PushToTalkMicButton` reports each hold's press-to-engage and engage-to-recording durations with an outcome code.
+
+- While a hold lasts, `PushToTalkMicButton` shows the words heard so far in the composer textarea and leaves one final copy. `PushToTalkCapture.start` takes an optional `onPreview`, the Web Speech sources call it and now keep words that were still interim at release, and `createFakeVoiceSource` accepts scripted `previews`.
+
+- A microphone that never opens now ends the hold after 15 seconds (`startTimeoutMs`) with the failure code `microphone-start-timeout`, not counting an unanswered permission question. A microphone that opens too late is cancelled at once.
+
+- The macOS port accepts `prebuiltBinaryPath`, and `jini-voice-build-speech-helper` (or `buildUniversalSpeechHelper`) builds the universal helper an app signs and ships.
+
+- When browser speech recognition ends before it ever started, report `microphone-did-not-start` and point at the microphone, instead of `empty-recording`.
+
+- `useSpaceHoldToTalk` and `PushToTalkMicButton` accept `holdMs`. The default hold drops from 450 ms to 300 ms.
+
+- Any other key pressed while a Space hold is still arming, arrows, Backspace and modifiers included, now cancels the hold.
+
+- Holding Space now dictates when the composer already has text. A quick tap still types one space; a hold puts the draft and selection back as they were and appends the transcript.
+
+- `@jini-ai/voice/testing` adds `createFakeVoiceSource` and `performSpaceHold`.
+
 ## 0.7.65
 
 - Update the workspace Electron runtime to 45.8.2 and require that version or a compatible newer version for the optional desktop adapters.

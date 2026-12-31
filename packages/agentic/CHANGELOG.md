@@ -1,3 +1,11 @@
+## 0.7.66
+
+- Updating a GitHub skill keeps the old folder when it differed from what was installed, outside the loaded skills, and returns its path as `previousCopy` (tool result and admin route).
+
+- Skills installed from GitHub can be checked for updates and updated. `checkSkillUpdate` reports the folder's newest commit, the changes file by file with a text diff, and whether the installed copy was edited; `applySkillUpdate` replaces the copy only with the checked commit and puts it back if anything fails. `SkillFilesystemPort` gains an optional `readdir`, which updating needs.
+
+- Adds the `skills_check_update` and `skills_update` assistant tools and the `GET`/`POST` `skills/:toolId/update` admin routes.
+
 ## 0.7.65
 
 - Drop dependencies no shipped code imports: `zod` from agentic.

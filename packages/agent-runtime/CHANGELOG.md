@@ -1,3 +1,11 @@
+## 0.7.66
+
+- Agent harness turns can keep one engine session per chat, carry images and text files, take step and cost limits, send the agent's questions to the host, ask before tools delete, pay, or send or post to other people, take the host's system prompt, and set a reasoning effort. Stopping a turn or disposing the agent also ends an OpenCode server that is still starting, and `env` sets that process's environment. `listModels` and `getModelInfo` describe models before an agent exists. The BYOK turn accepts the new fields. `AskChoiceQuestion` now lives in `@jini-ai/core` and is still exported by `@jini-ai/mcp`. `@jini-ai/agent-runtime/harness-hooks` also exports `listProviderModels`.
+
+- Agent definitions can declare `providerKeys`; OpenCode declares Google Gemini. A forwarded `GEMINI_API_KEY` is also passed to the OpenCode child as `GOOGLE_GENERATIVE_AI_API_KEY`, which it reads.
+
+- `createProviderEnvResolver` and `createNativeAgentRuntime` take `savedKeys`, an asynchronous per-CLI source of keys a person saved, with `savedKeyPolicy` and `savedKeyTimeoutMs`. With it, results carry a per-agent `fingerprint` for live-session and model-probe keys.
+
 ## 0.7.65
 
 - Attachment folders left in the temp directory by a killed process are now removed: at local daemon startup and before each staging. A folder is removed only when this module created it on this host, its owner process has exited, it belongs to the current user and it is at least a day old. Links are never followed. Folders created by earlier releases carry no owner and are left in place. New export: `sweepStaleCliAttachments`.

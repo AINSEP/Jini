@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "agent-memory",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "Recall private notes and repeatable procedures from the host's database.",
   "license": "Apache-2.0",
   "keywords": ["memory", "recall", "notes", "procedures", "preferences"],

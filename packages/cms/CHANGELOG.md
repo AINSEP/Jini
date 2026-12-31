@@ -1,3 +1,17 @@
+## 0.7.66
+
+- The media cleanup pass looks rows up by content hash. `MediaRepoPort` gains two optional methods, `listBySha256` and `listPage`, so a store that caps its whole listing can still run cleanup. Repos that implement neither behave as before.
+
+- `MediaRowCleanupDeps` (purge and upload rollback) accepts optional `referenceProbes`, so a host can keep files that are still used elsewhere.
+
+- One failing file removal no longer ends the unlink pass. `runBlobGcUnlinkPass` and `runBlobGcCycle` now resolve with a `failed` list (hash, storage key, error text) instead of rejecting; failed journal entries stay for the next run. A host that caught the rejection reads `failed` instead.
+
+- `uploadMedia` holds the content-hash lock until the media row is saved, so the cleanup pass cannot treat a fresh upload as unused.
+
+- Updating a GitHub skill keeps the old folder when it differed from what was installed, outside the loaded skills, and returns its path as `previousCopy` (tool result and admin route).
+
+- Adds the `skills_check_update` and `skills_update` assistant tools and the `GET`/`POST` `skills/:toolId/update` admin routes.
+
 ## 0.7.65
 
 - Replacing an Agent Plugin with one from another publisher now shows who it changed from and to, at upload preview, install, update and activation. The publisher is the declared publisher id when both revisions declare one, otherwise the manifest `author`. It is a notice only: what is admitted is unchanged.
