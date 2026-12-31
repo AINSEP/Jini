@@ -27,7 +27,6 @@ export function replyScreens(): ReplyScreens {
     host: {
       colorScheme: style.colorScheme === 'dark' ? 'dark' : 'light',
       theme: { background: style.backgroundColor, foreground: style.color },
-      resolveImage: () => null,
     },
     openLink: url => { window.open(url, '_blank', 'noopener,noreferrer'); },
   };

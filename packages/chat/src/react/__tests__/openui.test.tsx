@@ -52,3 +52,26 @@ it('submits a saved form through the chat row as one ordinary user turn', async 
   expect(send).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/^Save\n.*Paris/));
   expect(screen.getByText('After')).toBeTruthy();
 }, 20000);
+
+async function draw(source: string, host = {}) {
+  const { Screen } = await openUI.load();
+  return render(<Screen source={source} streaming={false} onAction={vi.fn()} onError={vi.fn()}
+    host={{ colorScheme: 'light', theme: {}, ...host }} />);
+}
+
+it('admits web and host pictures by default and explains failed loads', async () => {
+  await draw('root = Stack([a,b])\na = Image("web","https://example.org/a")\nb = Image("local","/media/b")');
+  const pictures = await screen.findAllByRole('img');
+  expect(pictures.map(p => p.getAttribute('src'))).toEqual(['https://example.org/a', '/media/b']);
+  fireEvent.error(pictures[0]!);
+  expect(screen.getByText('Image failed to load.')).toBeTruthy();
+  expect(screen.getAllByRole('img')).toHaveLength(1);
+});
+
+it('explains blocked pictures even with a permissive host', async () => {
+  await draw(['root = Stack([a,b,c,d])', 'a = Image("a","file:///a")', 'b = Image("b","javascript:abc")',
+    'c = Image("c","data:text/html,abc")', 'd = Image("d","https://example.org/d")'].join('\n'),
+    { resolveImage: ({ url }: { url: string }) => url.startsWith('https') ? 'file:///d' : url });
+  expect(await screen.findAllByText('Image blocked.')).toHaveLength(4);
+  expect(screen.queryByRole('img')).toBeNull();
+});

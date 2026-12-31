@@ -3,7 +3,7 @@ import type { ComponentType } from 'react';
 export interface ScreenHost {
   colorScheme: 'light' | 'dark';
   theme: Readonly<Record<string, string>>;
-  resolveImage(input: { url: string }): string | null;
+  resolveImage?(input: { url: string }): string | null;
 }
 
 export type ScreenAction =

@@ -1,15 +1,17 @@
-import { createContext, useContext, useMemo } from 'react';
+import { createContext, useContext, useMemo, useState } from 'react';
 import { BuiltinActionType, Renderer, type ActionEvent, type ComponentRenderProps, type ParseResult } from '@openuidev/react-lang';
 import { openuiLibrary } from '@openuidev/react-ui/genui-lib';
 import { ThemeProvider } from '@openuidev/react-components/theme';
 import type { ScreenHost, ScreenProps } from '../screens.js';
+
+import { mediaSource } from './media.js';
 
 interface Policy {
   resolve: ScreenHost['resolveImage'];
   admitted: WeakSet<object>;
 }
 
-const ImagePolicy = createContext<Policy>({ resolve: () => null, admitted: new WeakSet() });
+const ImagePolicy = createContext<Policy>({ resolve: undefined, admitted: new WeakSet() });
 
 /** Some blocks consume nested item props directly, without rendering their child component. */
 function admit(value: unknown, policy: Policy): unknown {
@@ -19,12 +21,32 @@ function admit(value: unknown, policy: Policy): unknown {
   if (policy.admitted.has(value)) return value;
   const safe = Object.fromEntries(Object.entries(value).map(([key, field]) => {
     if (key === 'src' || key === 'bgImageSrc') {
-      return [key, typeof field === 'string' ? policy.resolve({ url: field }) ?? undefined : undefined];
+      return [key, typeof field === 'string' ? mediaSource(field, policy.resolve) : undefined];
     }
     return [key, admit(field, policy)];
   }));
   policy.admitted.add(safe);
   return safe;
+}
+
+type Fields = Record<string, unknown>;
+
+function Pictures({ props, children }: { props: Fields; children(props: Fields): React.ReactNode }) {
+  const [broken, setBroken] = useState<Set<string>>(new Set());
+  const gallery = Array.isArray(props.images);
+  const pictures: Fields[] = gallery ? props.images as Fields[] : [props];
+  const visible = pictures.filter(({ src }) => typeof src === 'string' && !broken.has(src));
+  return <>
+    {visible.length > 0 && <div onErrorCapture={event => {
+      if (!(event.target instanceof HTMLImageElement)) return;
+      const src = event.target.getAttribute('src');
+      if (src) setBroken(previous => new Set(previous).add(src));
+    }}>{children(gallery ? { ...props, images: visible } : props)}</div>}
+    {pictures.map(({ src }, index) => {
+      if (typeof src === 'string' && !broken.has(src)) return null;
+      return <span key={index}>{src ? 'Image failed to load.' : 'Image blocked.'}</span>;
+    })}
+  </>;
 }
 
 function guarded(name: string) {
@@ -33,9 +55,8 @@ function guarded(name: string) {
   function Component(input: ComponentRenderProps) {
     const resolver = useContext(ImagePolicy);
     const props = admit(input.props, resolver) as Record<string, unknown>;
-    if (name.startsWith('Image') && name !== 'ImageGallery' && !props.src) return null;
-    if (name === 'ImageGallery' && Array.isArray(props.images)) {
-      props.images = props.images.filter(image => image.src);
+    if (name.startsWith('Image')) {
+      return <Pictures props={props}>{safe => <View {...input} props={safe} />}</Pictures>;
     }
     return <View {...input} props={props} />;
   }
