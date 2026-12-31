@@ -19,7 +19,9 @@ const logger = createConsoleLogger({ prefix: "chat" });
 
 /** Bind effects once; the returned hook captures its conversation port at mount.
  * Existing race guards and retry ordering remain in the composed conversation hooks. */
-export function createAssistantChatsClient({ ports }: { ports: AssistantChatsClientPorts }, _options: Record<string, never> = {}): AssistantChatsClient {
+export function createAssistantChatsClient({ ports }: { ports: AssistantChatsClientPorts }, _options: Record<string, never> = {}): Omit<AssistantChatsClient, 'useAssistantChats'> & {
+  useAssistantChats(...args: Parameters<AssistantChatsClient['useAssistantChats']>): ReturnType<typeof useAssistantChats>;
+} {
   const attempts = createAssistantSaveAttempts({ ports });
   return {
     giveUpOutcome: ({ error }: { error: unknown }, _options: Record<string, never> = {}) => attempts.giveUpOutcome(error),
@@ -943,7 +945,7 @@ function useAssistantMessageChanges({ activeIdRef, flush, ensureConversationId, 
 function useAssistantChats(
   { port, ports, saveWithRetry }: { port: AssistantChatsPort; ports: AssistantChatsClientPorts; saveWithRetry: SaveWithRetry },
   { lastConversation, pickConversation, onMessageSave, backgroundRuns, keepPaneOnRestore = false }: UseAssistantChatsOptions = {},
-): UseAssistantChats {
+): UseAssistantChats & Required<Pick<UseAssistantChats, 'messageSaveFailures'>> {
   const state = useAssistantChatState(port, lastConversation === undefined ? {} : { lastConversation });
   const { conversations, activeId, paneKey, initialMessages, activeIdRef, adoptionGenRef, disposedRef } = state;
   // Selection invalidates the old pane before publishing the new id, even before React remounts.

@@ -41,9 +41,9 @@ type WorkspaceAvailability = { range: CalendarBounds; complete: boolean };
 /** What createCalendarStore and createSqliteCalendarStore return. The added methods are for the host, not the assistant. */
 export interface CalendarHostStore extends CalendarStore {
   /** Sorted by instant. An incomplete read cannot establish that a time is free. */
-  listOccurrences(input: WorkspaceRange): Promise<{ events: CalendarOccurrence[]; complete: boolean }>;
-  freeBusy(input: WorkspaceRange): Promise<WorkspaceAvailability & { busy: CalendarSpan[]; free: CalendarSpan[] }>;
-  findTime(input: WorkspaceRange & { durationMinutes: number; limit?: number }): Promise<WorkspaceAvailability & { slots: CalendarSpan[] }>;
+  listOccurrences?(input: WorkspaceRange): Promise<{ events: CalendarOccurrence[]; complete: boolean }>;
+  freeBusy?(input: WorkspaceRange): Promise<WorkspaceAvailability & { busy: CalendarSpan[]; free: CalendarSpan[] }>;
+  findTime?(input: WorkspaceRange & { durationMinutes: number; limit?: number }): Promise<WorkspaceAvailability & { slots: CalendarSpan[] }>;
   delete(input: { id: string; etag: string; signal?: AbortSignal }): Promise<CalendarTombstone>;
   restore(input: { id: string; etag: string; signal?: AbortSignal }): Promise<CalendarEvent>;
   /** Removes an already deleted event for good. */
