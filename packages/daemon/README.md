@@ -475,13 +475,13 @@ Register the read tools through the existing host composition, with `Scope = Ref
 (or adapt the host's richer scope to these two fields):
 
 ```ts
-import { buildConversationReferenceTools } from '@jini-ai/daemon/conversation-references';
+import { buildConversationReferenceTools, type ConversationReferenceToolPorts } from '@jini-ai/daemon/conversation-references';
 
-// Inside createAssistantHost's tools configuration:
-build: ({ scopeOf }) => [
+// Pass build to createAssistantHost in the tools configuration.
+const build = ({ scopeOf }: { scopeOf: ConversationReferenceToolPorts['scopeOfRun'] }) => [
   ...buildConversationReferenceTools({ references, scopeOfRun: scopeOf }),
   ...otherLocalTools,
-],
+];
 ```
 
 Admit `chat_references_list` and `chat_reference_resolve` through the host's existing

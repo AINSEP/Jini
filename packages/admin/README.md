@@ -34,11 +34,12 @@ importing only `/core` is not asked to install them.
 
 ## A panel
 
-```ts
+```tsx
 import type { AdminPanel } from '@jini-ai/admin/core';
 
 export const usersPanel: AdminPanel<() => ReactNode> = {
   id: 'users',
+  description: 'Browse users and open their profiles.',
   render: () => <Users />,
   nav: { label: 'Users', group: 'People', order: 1 },
   requires: ['identity'],          // dropped entirely if no identity port is wired
@@ -241,9 +242,9 @@ hook) and `translateNavLabel` (the host-bound nav-label translator). It has no d
 `@jini-ai/admin/security/react` exports one factory per admin scope. The host injects the module UI
 and every policy value; the module imports no renderer implementation and no host copy.
 
-```ts
+```tsx
 const secrets = security(
-  { ui: reactModuleUi },                       // the host's AdminModuleUi (bindReact + useController)
+  { ui: reactModuleUi, ChipField, clipboard },                       // the host's AdminModuleUi (bindReact + useController)
   {
     t: hostTranslator,                         // optional; default `englishSecurity`
     rootKeyScopeNotice: hostScopeCopy,          // optional; root-key tab `params.scopeNotice`
