@@ -23,3 +23,4 @@ export async function loadCreateCredentialProviders({ routeDeps }: { routeDeps: 
   return providers;
 }
 
+export { createSavedTokenTools, type SavedTokenHost } from './saved-token-tools.js';
