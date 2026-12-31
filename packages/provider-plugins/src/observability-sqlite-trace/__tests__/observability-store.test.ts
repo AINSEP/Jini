@@ -799,3 +799,18 @@ it('does not call a known family new when a saved release baseline predates mess
     baselineSavedAt: NOW, newErrors: [],
   });
 });
+
+it('protects a first incident after a flood while counting every repetition', async () => {
+  const { store, reader } = open();
+  for (let i = 1; i <= 2100; i++) {
+    store.recordError({ errorId: 'common-' + i, operation: 'sync', message: 'busy', occurredAt: i });
+  }
+  expect(store.recordError({ errorId: 'rare', operation: 'sync', message: 'read failed', occurredAt: 2101 })).toBe(true);
+  const groups = await reader.readErrorGroups({ since: 0 });
+  expect(groups.rows).toMatchObject([
+    { message: 'read failed', count: 1, firstSeenAt: 2101, lastSeenAt: 2101 },
+    { message: 'busy', count: 2100, firstSeenAt: 1, lastSeenAt: 2100 },
+  ]);
+  using trace = openTestTraceDatabase(path);
+  expect(trace.sqlite.prepare("SELECT error_id FROM errors WHERE error_id = 'common-1'").get()).toBeDefined();
+});

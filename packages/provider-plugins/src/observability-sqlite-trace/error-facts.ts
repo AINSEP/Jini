@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 /**
  * @file The row of facts kept beside an error: what it is grouped by. The rule itself is core's, which
  * export uses too.
@@ -63,19 +64,21 @@ export function errorFactStatements({ errorId, facts, origin, synthetic, occurre
  * The facts of one reported error, read from the raw value now, before it can change. Nothing is
  * returned for a record that carries neither the value nor an origin.
  */
-export function reportedErrorFacts(input: TraceErrorRecord, settings: ErrorFactSettings): readonly Statement[] {
+export function reportedErrorFacts(input: TraceErrorRecord, settings: ErrorFactSettings, family?: (key: string) => void): readonly Statement[] {
   if (input.origin === undefined && !('thrown' in input)) return [];
   const exactSecrets = [...settings.secrets, ...(input.exactSecrets ?? [])];
   const origin = input.origin === undefined ? null
     : label(maskErrorText({ text: input.origin, secrets: exactSecrets, homeDir: settings.homeDir }));
+  const facts = errorGroupFacts(
+    { error: input.thrown, operation: input.operation, code: input.code, origin: input.origin, label: input.label },
+    { exactSecrets, homeDir: settings.homeDir, appRoot: settings.appRoot, minifiedOrigins: settings.minifiedOrigins },
+  );
+  family?.(errorGroup(facts).groupId);
   return errorFactStatements({
     errorId: input.errorId, origin, synthetic: input.synthetic ?? false,
     occurredAt: input.occurredAt, tags: settings.tags, launchId: settings.launchId,
     keepExisting: input.keepExisting,
-    facts: errorGroupFacts(
-      { error: input.thrown, operation: input.operation, code: input.code, origin: input.origin, label: input.label },
-      { exactSecrets, homeDir: settings.homeDir, appRoot: settings.appRoot, minifiedOrigins: settings.minifiedOrigins },
-    ),
+    facts,
   });
 }
 
@@ -113,6 +116,24 @@ async function reportRule({ db, cache, evidence, tags, input, secrets }: ReportS
     existing === trace ? undefined : await evidence.rule(db, cache, existing));
 }
 
+function occurrenceOf(input: TraceErrorRecord, family: string, isolated: boolean) {
+  if (isolated || input.selfTest || input.synthetic || input.keepExisting) return undefined;
+  const key = createHash('sha256').update(JSON.stringify([family, input.operation, input.code, input.origin,
+    input.message, input.attributes?.['tool.id']])).digest('hex');
+  return { key, id: input.errorId, first: input.occurredAt, last: input.occurredAt, count: 1 };
+}
+
+function summarized(input: TraceErrorRecord, group: QueuedWrite['occurrence']): TraceErrorRecord {
+  const attributes = input.attributes;
+  if (attributes && ('error.first' in attributes || 'error.last' in attributes || 'error.occurrences' in attributes)) {
+    const { 'error.first': _first, 'error.last': _last, 'error.occurrences': _count, ...other } = attributes;
+    input = { ...input, attributes: other };
+  }
+  if (!group || group.count === 1) return input;
+  return { ...input, attributes: { ...input.attributes, 'error.occurrences': group.count,
+    'error.first': group.first, 'error.last': group.last } };
+}
+
 /** Queues one reported error: its row, its facts and the masking of evidence already saved for its trace. */
 export function errorRecorder({ queue, settings, factSettings, evidence }: {
   queue: Pick<ReturnType<typeof createWriteQueue>, 'writeRecord' | 'countCut'>;
@@ -125,16 +146,19 @@ export function errorRecorder({ queue, settings, factSettings, evidence }: {
     const secrets = [...(input.exactSecrets ?? [])].filter(secret => secret && !settings.secrets.includes(secret));
     // Read before queueing: the thrown value may change by the time the batch is written.
     // A self-test's row is never grouped, so it stores no facts.
-    const facts = input.selfTest ? [] : reportedErrorFacts(input, factSettings);
+    let family = '';
+    const facts = input.selfTest ? [] : reportedErrorFacts(input, factSettings, key => { family = key; });
+    const occurrence = occurrenceOf(input, family, secrets.length > 0);
     const superseded = input.keepExisting ? [] : supersededFactStatements({ errorId: input.errorId, tags: settings.tags });
     const write: QueuedWrite = async (db, cache) => {
       const rule = await reportRule({ db, cache, evidence, tags: settings.tags, input, secrets });
-      const row = errorStatement({ input, settings, blank: rule === null });
+      const row = errorStatement({ input: summarized(input, occurrence), settings, blank: rule === null });
       // The facts of a report that must not replace a row look for that row, so they run first.
       const statements = input.keepExisting ? [...facts, row] : [...superseded, row, ...facts];
       await writeEvidence(db, statements, rule);
       if (input.message.length > 8192 || (input.stack?.length ?? 0) > 32768) return queue.countCut;
     };
+    if (occurrence) return queue.writeRecord(Object.assign(write, { occurrence }), true);
     if (secrets.length === 0) return queue.writeRecord(write, true);
     return queue.writeRecord(Object.assign(write, { isolated: true as const }), true);
   };

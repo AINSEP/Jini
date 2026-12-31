@@ -279,3 +279,15 @@ it('counts failed commits separately from shortened evidence', async () => {
   expect(saved.recordingStats()).toMatchObject({ cutShort: 1, failedToSave: 0, lastSavedAt: expect.any(Number) });
   await saved.close({});
 });
+
+it('keeps the first rare failure when repeats fill the incident reserve', async () => {
+  using database = openTestTraceDatabase();
+  const store = createSqliteTraceStore({ open: () => database.db, path: ':memory:', tags });
+  for (let i = 0; i < 1920; i++) store.recordResourceSample(sample(i));
+  for (let i = 0; i < 128; i++) store.recordError({ errorId: String(i), operation: 'save', message: 'busy', occurredAt: i });
+  expect(store.recordError({ errorId: 'rare', operation: 'load', message: 'missing', occurredAt: 129 })).toBe(true);
+  await store.flush({});
+  expect(await database.db.query({ sql: "SELECT error_id FROM errors WHERE error_id IN ('rare','0') ORDER BY error_id" }))
+    .toEqual([{ error_id: '0' }, { error_id: 'rare' }]);
+  await store.close({});
+});

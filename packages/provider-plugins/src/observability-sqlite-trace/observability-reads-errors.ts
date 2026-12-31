@@ -130,19 +130,21 @@ function groupSummaries(context: ReadContext, where: Condition, limit: number): 
   return context.query(`WITH legacy AS MATERIALIZED (SELECT key, value FROM json_each(?)),
     matches AS MATERIALIZED (
       SELECT COALESCE(${known}, legacy.value) AS group_key, ${messageKey(context)} AS message_key,
-        e.rowid AS id, e.occurred_at AS at, e.trace_id, ${version} AS version
+        e.rowid AS id, coalesce(json_extract(CASE WHEN json_valid(e.attributes) THEN e.attributes END, '$."error.last"'), e.occurred_at) AS at,
+        coalesce(json_extract(CASE WHEN json_valid(e.attributes) THEN e.attributes END, '$."error.first"'), e.occurred_at) AS first,
+        coalesce(json_extract(CASE WHEN json_valid(e.attributes) THEN e.attributes END, '$."error.occurrences"'), 1) AS occurrences, e.trace_id, ${version} AS version
       FROM errors e ${factSql(context).join}
       LEFT JOIN legacy ON ${known} IS NULL AND legacy.key = ${legacyKey(context)}
       WHERE ${where.sql}
     ), ranked AS (
       SELECT *, row_number() OVER (PARTITION BY group_key, message_key ORDER BY at DESC, id DESC) AS rank,
-        count(*) OVER (PARTITION BY group_key, message_key) AS count, min(at) OVER (PARTITION BY group_key, message_key) AS first_at,
+        sum(occurrences) OVER (PARTITION BY group_key, message_key) AS count, min(first) OVER (PARTITION BY group_key, message_key) AS first_at,
         first_value(trace_id) OVER (PARTITION BY group_key, message_key ORDER BY trace_id IS NULL, at DESC, id DESC) AS last_trace
       FROM matches
     ), recent AS MATERIALIZED (
       SELECT * FROM ranked WHERE rank = 1 ORDER BY at DESC, id DESC LIMIT ?
     ), versions AS (
-      SELECT matches.group_key, matches.message_key, matches.version, count(*) AS count, max(matches.at) AS newest
+      SELECT matches.group_key, matches.message_key, matches.version, sum(matches.occurrences) AS count, max(matches.at) AS newest
       FROM matches JOIN recent USING (group_key, message_key) GROUP BY matches.group_key, matches.message_key, matches.version
     )
     SELECT recent.at, recent.count, recent.first_at, recent.last_trace, recent.message_key,

@@ -21,7 +21,48 @@ const QUIET_MS = 100;
 type CreateStatements = () => readonly Statement[];
 export type QueuedWrite = ((db: SqliteTraceDatabase, owners: TraceOwners) => Promise<(() => void) | void>) & {
   readonly isolated?: true;
+  readonly occurrence?: { key: string; id: string; first: number; last: number; count: number };
+
 };
+
+// Keep individual receipts through a burst. Beyond one batch, only combine pending
+// occurrences, never a row already handed to SQLite or a privacy rewrite.
+function coalesce(pending: readonly QueuedWrite[], next: QueuedWrite): boolean {
+  const incoming = next.occurrence;
+  if (!incoming || pending.length < BATCH_SIZE) return false;
+  let matches = 0;
+  for (const write of pending) {
+    const group = write.occurrence;
+    if (!group || group.key !== incoming.key || group.id === incoming.id) continue;
+    if (++matches < BATCH_SIZE) continue;
+    group.first = Math.min(group.first, incoming.first);
+    group.last = Math.max(group.last, incoming.last);
+    group.count++;
+    return true;
+  }
+  return false;
+}
+
+// At capacity a new kind can take a repeat's slot, preserving both the first
+// receipt and the number of writes that an earlier flush is waiting for.
+function replaceRepeat(pending: QueuedWrite[], incoming: QueuedWrite): boolean {
+  if (!incoming.occurrence || pending.some(item => item.occurrence?.key === incoming.occurrence?.key)) return false;
+  const first = new Map<string, NonNullable<QueuedWrite['occurrence']>>();
+  for (const [index, write] of pending.entries()) {
+    const repeat = write.occurrence;
+    if (!repeat) continue;
+    const group = first.get(repeat.key);
+    if (!group) first.set(repeat.key, repeat);
+    else if (group.id !== repeat.id) {
+      group.count += repeat.count;
+      group.first = Math.min(group.first, repeat.first);
+      group.last = Math.max(group.last, repeat.last);
+      pending[index] = incoming;
+      return true;
+    }
+  }
+  return false;
+}
 
 function statements(create: CreateStatements): QueuedWrite {
   return async db => { for (const statement of create()) await db.run(statement); };
@@ -290,8 +331,17 @@ export function createWriteQueue(options: WriterOptions) {
     // A record offered after shutdown started is as lost as one refused under load.
     // Include in-flight writes so opening a slow database cannot bypass backpressure.
     if (closing || pending.length + inFlight >= limit) {
+      if (!closing && replaceRepeat(pending, create)) {
+        stats.cutShort++;
+        return true;
+      }
       losses.dropped += 1;
       stats.dropped += 1;
+      return false;
+    }
+    if (coalesce(pending, create)) {
+      stats.cutShort++;
+      // The group was counted, but no receipt exists for this particular ID.
       return false;
     }
     pending.push(create);
