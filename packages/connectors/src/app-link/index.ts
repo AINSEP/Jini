@@ -2,7 +2,7 @@ import { createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypt
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { resolveApproval, type ApprovalAnswer } from '@jini-ai/core';
 import { z } from 'zod';
-import { client, endpoint, json, listen, type AppDaemon } from './http.js';
+import { client, LinkRevoked, endpoint, json, listen, type AppDaemon } from './http.js';
 import { registry, type AppIdentity, type RecordIssue } from './records.js';
 import { pairStore, permissions, type AppStorage } from './vault.js';
 
@@ -52,11 +52,26 @@ export async function setupAppLink(options: AppLinkOptions) {
   const waiting = new Map<string, AbortController>();
   const lifetime = new AbortController();
 
+  async function active(peer: string) {
+    const { grant, revision } = await store.load(peer);
+    if (!grant) return null;
+    try {
+      if (await post(peer, '/status', {}, grant.key) !== true) throw new Error('Invalid link status');
+      return permissions.parse(grant);
+    } catch (error) {
+      if (!(error instanceof LinkRevoked)) throw error;
+      await store.save(peer, revision, null);
+      return null;
+    }
+  }
+
   async function connect(peer: string) {
     if (peer === id || waiting.has(peer)) throw new Error('Invalid app connection');
     const controller = new AbortController();
     waiting.set(peer, controller);
     try {
+      const existing = await active(peer);
+      if (existing) return existing;
       const current = await store.load(peer);
       const key = randomBytes(32).toString('hex');
       pending.set(peer, key);
@@ -125,7 +140,10 @@ export async function setupAppLink(options: AppLinkOptions) {
 
   async function authenticated(peer: string, key: string, req: IncomingMessage, res: ServerResponse) {
     const { grant, revision } = await store.load(peer);
-    if (!grant || !equal(grant.key, key)) throw new Error('Denied');
+    if (!grant || !equal(grant.key, key)) {
+      res.writeHead(401).end();
+      return;
+    }
     if (req.url === '/mcp' && grant.tools) {
       delete req.headers.authorization;
       return mcp(req, res);
@@ -144,9 +162,7 @@ export async function setupAppLink(options: AppLinkOptions) {
     connect, off, offer: transfers.offer, download: transfers.download,
     mcp: (peer: string) => toolSession(id, peer, records, store),
     async connected(peer: string) {
-      const { grant } = await store.load(peer);
-      if (!grant) return false;
-      return await post(peer, '/status', {}, grant.key) === true;
+      return (await active(peer)) !== null;
     },
     async close() {
       if (lifetime.signal.aborted) return;

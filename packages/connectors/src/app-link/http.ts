@@ -47,6 +47,8 @@ export function endpoint(records: Registry, peer: string) {
   return record;
 }
 
+export class LinkRevoked extends Error {}
+
 export function client(records: Registry, id: string) {
   async function send(peer: string, path: string, body: unknown, key?: string, offset = 0) {
     const { port, instance } = endpoint(records, peer);
@@ -64,6 +66,7 @@ export function client(records: Registry, id: string) {
     const response = await send(peer, path, body, key);
     if (response.statusCode !== 200) {
       response.resume();
+      if (response.statusCode === 401) throw new LinkRevoked('App link denied');
       throw new Error('App link denied');
     }
     try { return await json(response); }

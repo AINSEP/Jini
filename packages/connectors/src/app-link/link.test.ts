@@ -175,3 +175,23 @@ it('checks expiry on the sender and refuses a different paired app', async () =>
   } finally { clock.mockRestore(); }
   expect(await a.connected(right.app.id)).toBe(true);
 });
+
+it('reuses the approval when the other side asks', async () => {
+  const { left, right } = fixtures();
+  const a = await start(left);
+  const b = await start(right);
+  await a.connect('b');
+  expect(await b.connect('a')).toEqual({ tools: true, askAI: true });
+  expect(left.askHuman).not.toHaveBeenCalled();
+});
+
+it('notices revocation while the other app was closed', async () => {
+  const { left, right } = fixtures();
+  const a = await start(left);
+  const b = await start(right);
+  await a.connect('b');
+  await b.close();
+  await a.off('b');
+  const rebooted = await start(right);
+  expect(await rebooted.connected('a')).toBe(false);
+});
