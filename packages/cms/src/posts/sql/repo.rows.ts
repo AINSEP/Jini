@@ -68,7 +68,9 @@ interface PostsTable {
 
 export type PostTables = { posts: PostsTable; post_revisions: PostRevisionsTable };
 
-export type PostRow = Selectable<PostTables["posts"]>;
+// Older host rows predate the editorial date column.
+type CompatibleRow<Row extends { published_at: unknown }> = Omit<Row, "published_at"> & { published_at?: Row["published_at"] | undefined };
+export type PostRow = CompatibleRow<Selectable<PostTables["posts"]>>;
 export type PostRevisionRow = Selectable<PostTables["post_revisions"]>;
 
 /** SQL nullable metadata and boolean representations normalized at the row boundary. */
@@ -222,7 +224,7 @@ export function toRow({ record }: { record: PostRecord }, options: { editorialDa
  *
  * @complexity O(1).
  */
-export function updatableColumns({ row }: { row: ReturnType<typeof toRow> }, _optional: Record<string, never> = {}) {
+export function updatableColumns({ row }: { row: CompatibleRow<ReturnType<typeof toRow>> }, _optional: Record<string, never> = {}) {
   return {
     workspace_id: row.workspace_id,
     title: row.title,
