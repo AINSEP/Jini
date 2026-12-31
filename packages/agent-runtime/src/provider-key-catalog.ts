@@ -39,7 +39,7 @@ const SHAPES: Readonly<Record<string, ProviderShape>> = {
   'azure-cognitive-services': { fields: [setting('AZURE_COGNITIVE_SERVICES_RESOURCE_NAME', 'Resource name'), key('AZURE_COGNITIVE_SERVICES_API_KEY')] },
   'cloudflare-ai-gateway': { fields: [
     setting('CLOUDFLARE_ACCOUNT_ID', 'Account ID'), setting('CLOUDFLARE_GATEWAY_ID', 'Gateway ID'),
-    key('CLOUDFLARE_API_TOKEN', 'API token', ['CF_AIG_TOKEN']),
+    key('CLOUDFLARE_API_TOKEN', 'API token'),
   ] },
   'cloudflare-workers-ai': { fields: [setting('CLOUDFLARE_ACCOUNT_ID', 'Account ID'), key('CLOUDFLARE_API_KEY')] },
   databricks: { fields: [setting('DATABRICKS_HOST', 'Workspace host'), key('DATABRICKS_TOKEN', 'Token')] },
@@ -56,7 +56,7 @@ const SHAPES: Readonly<Record<string, ProviderShape>> = {
   ] },
   infomaniak: { fields: [key('INFOMANIAK_API_KEY'), setting('INFOMANIAK_PRODUCT_ID', 'Product ID')] },
   neon: { fields: [setting('NEON_AI_GATEWAY_BASE_URL', 'Gateway base URL'), key('NEON_AI_GATEWAY_TOKEN', 'Token')] },
-  'snowflake-cortex': { fields: [setting('SNOWFLAKE_ACCOUNT', 'Account'), key('SNOWFLAKE_CORTEX_PAT', 'Token', ['SNOWFLAKE_CORTEX_TOKEN'])] },
+  'snowflake-cortex': { fields: [setting('SNOWFLAKE_ACCOUNT', 'Account'), key('SNOWFLAKE_CORTEX_PAT', 'Token')] },
   watsonx: { fields: [key('WATSONX_AI_APIKEY'), setting('WATSONX_AI_PROJECT_ID', 'Project ID')] },
   zenifra: { fields: [key('ZENIFRA_AI_API_KEY', 'API key', ['ZENIFRA_AI_KEY'])] },
 };
