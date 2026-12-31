@@ -185,11 +185,17 @@ export function spawnMcpStdioChannel(resolved: ResolvedStdioLaunch & {
   messages: FederationMessages; processRecorder?: Parameters<typeof startProcessTrace>[0]['port'];
 }): McpStdioChannel {
   const trace = startProcessTrace({ port: resolved.processRecorder, label: 'mcp' }, { reusable: true });
-  const child = spawn(resolved.command, [...resolved.args], {
-    cwd: resolveStdioChildCwd({ resolved: resolved }),
-    env: buildMcpChildEnv({ command: resolved.command, specEnv: resolved.env }, { launchEnv: resolved.launchEnv }),
-    stdio: ["pipe", "pipe", "pipe"],
-  });
+  let child: ChildProcessWithoutNullStreams;
+  try {
+    child = spawn(resolved.command, [...resolved.args], {
+      cwd: resolveStdioChildCwd({ resolved: resolved }),
+      env: buildMcpChildEnv({ command: resolved.command, specEnv: resolved.env }, { launchEnv: resolved.launchEnv }),
+      stdio: ["pipe", "pipe", "pipe"],
+    });
+  } catch (error) {
+    trace?.finish({ started: false, code: null, signal: null, stoppedBy: 'self' });
+    throw error;
+  }
 
   const messageListeners: Array<(required: { message: string }) => void> = [];
   const closeListeners: Array<(required: { reason: string }) => void> = [];

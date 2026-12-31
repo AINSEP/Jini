@@ -461,3 +461,19 @@ it('keeps a masked agent stderr tail without touching the stream data', () => {
   expect(recordFinished.mock.calls[0]?.[0].attributes.stderr).toContain('broken pipe');
   expect(JSON.stringify(recordFinished.mock.calls)).not.toContain('synthetic-private-value');
 });
+
+it('attributes tree cancellation to the host even when the individual child was never signalled directly', async () => {
+  const { terminateChildTreeBestEffort } = await import('../event-cleanup.js');
+  const child = Object.assign(new EventEmitter(), { pid: 123, killed: false });
+  const recordFinished = vi.fn();
+  const result = spawnAgentChildProcess({
+    input: { cwd: '.', childEnv: {}, invocation: { command: 'probe', args: [], windowsVerbatimArguments: false } },
+    deps: { processSupervisor: { wrapper: 'none' }, spawn: () => child as never, processRecorder: { recordFinished } },
+  });
+  if (result.kind !== 'ok') throw result.error;
+  await terminateChildTreeBestEffort({ child: result.child, runId: 'run', phase: 'cancel', onCleanupFailure: vi.fn(),
+    deps: { listProcessSnapshots: async () => [], collectProcessTreePids: () => [123],
+      stopProcesses: async () => ({ alreadyStopped: false, forcedPids: [], matchedPids: [123], remainingPids: [], stoppedPids: [123] }) } });
+  child.emit('close', null, 'SIGTERM');
+  expect(recordFinished.mock.calls[0]?.[0]).toMatchObject({ outcome: 'cancelled', attributes: { stoppedBy: 'host' } });
+});

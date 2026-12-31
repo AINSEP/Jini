@@ -6,6 +6,13 @@ import { rm } from 'node:fs/promises';
 import type { ChildProcess } from 'node:child_process';
 import type { TerminateChildTreeDeps, AgentCleanupFailurePhase, AgentCleanupFailureContext, ClassifyFailure, FailureClassificationContext } from './contracts.js';
 
+// Signalling a process group does not set ChildProcess.killed on its leader.
+const requestedStops = new WeakSet<ChildProcess>();
+
+export function requestedTreeStop(child: ChildProcess): boolean {
+  return requestedStops.has(child);
+}
+
 /** Default sink when a host does not supply `onCleanupFailure`: still observable, never silent. Redacted per SEC-007 (a spawn/permission error can embed paths/host detail). */
 export function defaultCleanupFailureSink(context: AgentCleanupFailureContext): void {
   createConsoleLogger({ prefix: '' }).error({ message: `[@jini-ai/daemon] agent-executor: process-tree cleanup failed for run "${context.runId}" (${context.phase}, pid=${context.pid})` }, { error: context.error });
@@ -160,6 +167,7 @@ export function terminateChildTreeBestEffort(
 ): Promise<void> {
   const pid = child.pid;
   if (pid == null) return Promise.resolve();
+  if (child.exitCode == null && child.signalCode == null) requestedStops.add(child);
   return stopProcessTree({
     pid, processes: deps, requestStop: () => stopLaunchedChild({ child }),
   }).then(

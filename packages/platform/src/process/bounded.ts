@@ -172,7 +172,7 @@ async function executeProgram(request: ProgramRequest, failed: (stderr: string) 
     const timers: NodeJS.Timeout[] = [];
     const later = (ms: number, work: () => void) => timers.push(setTimeout(work, ms));
     let stderr = Buffer.alloc(0);
-    let stopped: { reason: unknown } | undefined;
+    let stopped: { reason: unknown; owner: 'host' | 'timeout' } | undefined;
     let exited = false;
     let finished = false;
 
@@ -182,9 +182,9 @@ async function executeProgram(request: ProgramRequest, failed: (stderr: string) 
       child.stderr.destroy();
     }
 
-    function stop(reason: unknown) {
+    function stop(reason: unknown, owner: 'host' | 'timeout' = 'host') {
       if (stopped || finished) return;
-      stopped = { reason };
+      stopped = { reason, owner };
       signalChild(child, 'SIGTERM');
       later(graceMs, () => signalChild(child, 'SIGKILL'));
       // Once the leader exits, inherited pipes must not keep a timed-out launch pending.
@@ -235,14 +235,14 @@ async function executeProgram(request: ProgramRequest, failed: (stderr: string) 
       if (!stopped) diagnosticOutput?.push(chunk);
     } });
     request.signal.addEventListener('abort', abort, { once: true });
-    later(request.timeout, () => stop(new ProgramRefusal('timeout', request.messages.timeout)));
+    later(request.timeout, () => stop(new ProgramRefusal('timeout', request.messages.timeout), 'timeout'));
     notifyStarted(child, request, stop);
   });
 }
 
-function stopOwner(child: ChildProcess, stopped?: { reason: unknown }) {
+function stopOwner(child: ChildProcess, stopped?: { owner: 'host' | 'timeout' }) {
   if (!stopped || child.pid === undefined) return 'self';
-  return stopped.reason instanceof ProgramRefusal && stopped.reason.reason === 'timeout' ? 'timeout' : 'host';
+  return stopped.owner;
 }
 
 function observe({ child, stop, finish, onExit, push, diagnostic }: {

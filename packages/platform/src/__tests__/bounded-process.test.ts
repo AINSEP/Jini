@@ -199,3 +199,12 @@ test('records a bounded helper once for each exit, including failure to spawn', 
   expect(JSON.stringify(rows)).not.toContain('violet-planet');
   await expect(run("process.stdout.write('ok')", { observability: { recordFinished() { throw new Error('offline'); } } })).resolves.toBe('ok');
 });
+
+test('caller cancellation stays host initiated even with a timeout-shaped reason', async () => {
+  const controller = new AbortController();
+  const reason = new ProgramRefusal('timeout', 'outer timer');
+  const rows: unknown[] = [];
+  await expect(run('setInterval(()=>{},1000)', { signal: controller.signal, started: () => controller.abort(reason),
+    observability: { recordFinished: row => { rows.push(row); } } })).rejects.toBe(reason);
+  expect(rows).toMatchObject([{ outcome: 'cancelled', attributes: { stoppedBy: 'host' } }]);
+});

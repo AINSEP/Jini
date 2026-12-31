@@ -353,3 +353,11 @@ test('uses the current trace for each stdio request', async () => {
     assert.deepEqual(sent.at(-1), { _meta: { traceparent: parent } });
   }
 });
+
+test('reports synchronous launch failures once without replacing the spawn error', () => {
+  const recordFinished = vi.fn((_row: { attributes?: unknown }) => { throw new Error('recorder unavailable'); });
+  assert.throws(() => spawnMcpStdioChannel({ messages: federationMessages, command: '', args: [], env: {}, launchEnv: {},
+    processRecorder: { recordFinished } }), TypeError);
+  assert.equal(recordFinished.mock.calls.length, 1);
+  assert.deepEqual(recordFinished.mock.calls[0]![0].attributes, { started: 0, stoppedBy: 'self' });
+});

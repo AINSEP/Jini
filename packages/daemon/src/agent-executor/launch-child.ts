@@ -1,3 +1,4 @@
+import { requestedTreeStop } from './event-cleanup.js';
 import { launchChild, startProcessTrace } from '@jini-ai/platform/process';
 import type { ChildProcess, StdioOptions } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -46,7 +47,7 @@ function observeAgentExit(child: ChildProcess, trace: NonNullable<ReturnType<typ
     let detail = {};
     try { detail = { stderr: tail.text(), secrets: Object.values(env) }; }
     catch { /* Keep exit evidence if the host masker fails. */ }
-    trace.finish({ started: child.pid !== undefined, code, signal, stoppedBy: child.killed ? 'host' : 'self', ...detail });
+    trace.finish({ started: child.pid !== undefined, code, signal, stoppedBy: child.killed || requestedTreeStop(child) ? 'host' : 'self', ...detail });
   });
 }
 
