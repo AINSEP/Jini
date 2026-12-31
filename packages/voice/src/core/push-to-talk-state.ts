@@ -32,6 +32,7 @@ export type PushToTalkEvent =
   | { type: "cancel" }
   | { type: "transcript-ready" }
   | { type: "transcribe-failed"; reason: string }
+  | { type: "interrupted"; reason: string }
   | { type: "dismiss-error" };
 
 export const INITIAL_PUSH_TO_TALK_STATE: PushToTalkState = { status: "idle" };
@@ -68,6 +69,8 @@ const TRANSITIONS: Partial<Record<TransitionKey, (event: PushToTalkEvent) => Pus
   "recording:stop": () => ({ status: "transcribing" }),
   "transcribing:transcript-ready": () => ({ status: "idle" }),
   "transcribing:transcribe-failed": errorState,
+  // The words were kept; this only says recording ended before the person let go.
+  "idle:interrupted": errorState,
   "error:dismiss-error": () => ({ status: "idle" }),
   "error:start": () => ({ status: "requesting-mic" }),
   // Permission finally settled after the hold already ended. Neither outcome starts a recording

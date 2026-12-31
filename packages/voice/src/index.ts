@@ -1,7 +1,7 @@
 export type { TranscriptionPort, TranscriptionPreparation, TranscriptionReadiness } from "./contracts/wav-transcription.js";
 export type { OpenTranscriptionStream, TranscriptionStream, TranscriptionStreamRequest } from "./contracts/speech-stream.js";
 export type { UnsupportedVoicePlatformError } from "./core/unsupported-platform.js";
-export type { PushToTalkCapture, VoiceInputSource } from "./contracts/capture.js";
+export type { PushToTalkCapture, VoiceInputSource, VoiceReadiness, VoiceReadinessSource } from "./contracts/capture.js";
 export { validateMonoPcmWav } from "./contracts/pcm-wav.js";
 export type {
   EncodedAudioBridge,

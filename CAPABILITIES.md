@@ -163,6 +163,7 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Keep agent notes and memory | `@jini-ai/memory` | `createNoteStore` |
 | Full-text search over app content | `@jini-ai/search` | `createSearchService`, `createSearchIndexer` |
 | Push-to-talk voice input | `@jini-ai/voice/react` | `PushToTalkMicButton`, `usePushToTalk`, `useComposerVoiceInput` |
+| On-device browser dictation with a visible language-pack download | `@jini-ai/voice/browser` | `createOnDeviceWebSpeechVoiceSource`; `source.readiness.subscribe`. Search for on-device speech, speech pack, language not available. |
 | Run untrusted code in a worker | `@jini-ai/sandbox/node-worker` | `runInWorkerSandbox` |
 | Make extra worker calls wait for a slot | `@jini-ai/sandbox/node-worker` | `createQueuedWorkerCapacity` |
 | Sign in with OAuth and PKCE | `@jini-ai/oauth` | `createPkcePair` |
