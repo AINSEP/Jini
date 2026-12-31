@@ -93,7 +93,8 @@ function claudeEffortArgs({ options, caps }: { options: RuntimeBuildOptions; cap
   const reasoning = options.reasoning;
   if (typeof reasoning === 'string' && CLAUDE_EFFORT_LEVELS.has(reasoning)) return ['--effort', reasoning];
   const model = options.model && options.model !== DEFAULT_MODEL_OPTION.id ? options.model : '';
-  if (!model && !reasoning) return [];
+  // Scoped probes leave an unselected model to the CLI. Legacy hosts use the cached default.
+  if (options.capabilities && !model && !reasoning) return [];
   return ['--effort', claudeDefaultEffort({ modelId: model }) ?? CLAUDE_DEFAULT_EFFORT];
 }
 
