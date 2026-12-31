@@ -38,9 +38,11 @@ export interface MediaApiPort {
   trash?(required: { id: string }, optional?: MediaRequestOptions): Promise<MediaAsset>;
   /** Optional reversible recovery. Absence or explicit disable must hide the action. */
   restore?(required: { id: string }, optional?: MediaRequestOptions): Promise<MediaAsset>;
+  /** When present the host presents the sole confirmation. Only explicit acceptance proceeds. */
+  reviewDelete?(item: MediaAsset, options: MediaRequestOptions): Promise<boolean>;
   /** Genuine irreversible purge. With `trash` present it requires a previously trashed asset;
    * without it, it takes any asset. No undo affordance. */
-  delete(required: { id: string }, optional?: MediaRequestOptions): Promise<{ purged: boolean }>;
+  delete(required: { id: string }, optional?: MediaRequestOptions): Promise<{ purged: boolean; cancelled?: boolean }>;
   originalUrl(required: { id: string; version?: number }, optional?: Record<string, never>): string;
 }
 export interface MediaFolderLink { readonly id: string; readonly name: string }

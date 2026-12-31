@@ -318,3 +318,11 @@ describe('memory media api description patch', () => {
     expect((await api.update({ id: created.id, patch: { description: '' } })).description).toBe('');
   });
 });
+
+it('clears an explicitly cancelled purge without a write error', async () => {
+  const { api, item } = await seeded();
+  const controller = createLibraryController({ api: { ...api, delete: async () => ({ purged: false, cancelled: true }) } });
+  controller.requestPurge({ item: { ...item, status: 'trashed' } });
+  expect(await controller.confirmPurge({ confirmed: true })).toBe(false);
+  expect(controller.getSnapshot()).toMatchObject({ pendingPurge: null, error: null });
+});

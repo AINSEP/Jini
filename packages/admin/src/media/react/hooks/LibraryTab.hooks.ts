@@ -238,7 +238,7 @@ export function useLibraryTab(
   const announce: Announce = ({ message, focus }) => { setSuccess(message); setFocusAfterAction(focus); };
   const actions = cardActions({ items, pendingIds, can, controller, announce, onEdit: edit.edit, onReplace: edit.replace, onPreview: setLightboxIndex });
   return {
-    emptyLabel: t[EMPTY_LABELS[filter]],
+    emptyLabel: snapshot?.error ? '' : t[EMPTY_LABELS[filter]],
     canUpload: can.canUpload,
     success,
     gridRef,
@@ -261,7 +261,7 @@ export function useLibraryTab(
     ...queryHandlers({ controller }),
     ...queryView({ snapshot }),
     ...progressView({ snapshot, filter }),
-    purgeDialog: purgeDialogView({ snapshot }),
+    purgeDialog: purgeDialogView({ snapshot: mediaApi.reviewDelete ? null : snapshot }),
     ...libraryWrites({ controller, can, items, gridRef, setSuccess, setFocusAfterPurge }),
     t,
   };
