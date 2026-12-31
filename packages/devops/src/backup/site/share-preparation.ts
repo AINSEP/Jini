@@ -1,7 +1,7 @@
 import path from "node:path";
 import { ensureSiteCopyId } from "./site-copy-id.js";
 
-export { readSiteCopyId } from "./site-copy-id.js";
+export { ensureSiteCopyId, readSiteCopyId } from "./site-copy-id.js";
 import type { DbOpsPort } from "@jini-ai/core/contracts/site/gated-mutations-ports";
 import type { SealedSecret } from "@jini-ai/core/contracts/vault";
 import type { ArchiveMedia } from "./archive-manifest.js";
