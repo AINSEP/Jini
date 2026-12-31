@@ -11,6 +11,8 @@ import { errorCodeOf } from "@jini-ai/core/primitives/errors";
 import { spawn, type ChildProcess, type ChildProcessByStdio, type StdioOptions } from "node:child_process";
 import type { Readable } from "node:stream";
 import { setTimeout as sleep } from "node:timers/promises";
+import { isProcessZombie } from "./process/zombie.js";
+export { isProcessZombie };
 import { windowsPowerShell } from "./windows-system-tools.js";
 
 import type { CommandInvocationRequest } from "@jini-ai/core/contracts/runtime/command";
@@ -261,7 +263,7 @@ export function isProcessAlive(pid: number | null | undefined): boolean {
   if (typeof pid !== "number") return false;
   try {
     process.kill(pid, 0);
-    return true;
+    return !isProcessZombie({ pid });
   } catch (error) {
     return errorCodeOf({ error }) !== "ESRCH";
   }
