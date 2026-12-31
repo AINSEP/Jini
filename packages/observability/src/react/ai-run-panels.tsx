@@ -30,7 +30,7 @@ export function AiRuns(context: Context & ReadHooked) {
             text={{ caption: 'AI runs', empty }} onOpenRow={open} rowDetail={failedCalls} />
         </>
       )}
-      detail={(run, close) => <RunDetail key={run.runId} context={context} run={run} close={close} />}
+      detail={(run, close) => <RunDetail key={run.runId} context={context} run={run} close={close} useReadHook={useReadHook} />}
     />
   );
 }
@@ -54,7 +54,7 @@ function factsOf(run: AiRunRow, { slots: { translate }, locale }: Context): read
   ];
 }
 
-function RunDetail({ context, run, close }: { context: Context; run: AiRunRow; close: () => void }) {
+function RunDetail({ context, run, close, useReadHook }: ReadHooked & { context: Context; run: AiRunRow; close: () => void }) {
   const { translate } = context.slots;
   return (
     <DetailView back="Back to AI runs" title={runName(run)} note={formatTime({ at: run.startedAt, locale: context.locale })}
@@ -65,7 +65,7 @@ function RunDetail({ context, run, close }: { context: Context; run: AiRunRow; c
         ))}
       </dl>
       {context.data.readTraceSpans
-        ? <RunTrace context={context} run={run} />
+        ? <RunTrace context={context} run={run} useReadHook={useReadHook} />
         : run.toolErrors > 0 && <ToolFailures context={context} run={run} />}
     </DetailView>
   );
@@ -76,8 +76,8 @@ function InlineFailures({ context, traceId, useReadHook = useRead }: ReadHooked 
   return <FailedCalls context={context} state={state} inline />;
 }
 
-function RunTrace({ context, run }: { context: Context; run: AiRunRow }) {
-  const state = useRead(() => context.data.readTraceSpans!({
+function RunTrace({ context, run, useReadHook = useRead }: ReadHooked & { context: Context; run: AiRunRow }) {
+  const state = useReadHook(() => context.data.readTraceSpans!({
     traceId: run.traceId, limit: TRACE_STEPS, ...(run.toolErrors > 0 ? { includeFailedCalls: true } : {}),
   }), context.scope, run.traceId);
   return (
