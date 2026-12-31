@@ -53,6 +53,12 @@ function readNote(value: unknown): NoteCardPart {
   return { kind: 'note', title: short(input.title, 80), lines, ...noteAction(input) };
 }
 
+/** The outcome card draws its details above the message, so a suggested reply takes the message's place at the end. */
+function noteText({ lines, suggestedReply }: NoteCardPart): { message: string; description?: string } {
+  if (suggestedReply) return { description: lines.join(' '), message: `You could reply: “${suggestedReply}”` };
+  return lines.length === 2 ? { description: lines[0], message: lines[1] } : { message: lines[0] };
+}
+
 /** Register with the host tool registry. Only the chat gets the rendered resource. */
 export function createNoteCardTool({ port }: { port?: NoteCardPort } = {}): ToolRegistration {
   return {
@@ -72,9 +78,8 @@ export function createNoteCardTool({ port }: { port?: NoteCardPort } = {}): Tool
       if (!emitSurface && !port) throw new ToolInputError({ message: 'This chat cannot show a note.' });
       const surface = buildOutcomeSurface({
         uri: `ui://jini/note/${encodeURIComponent(executionId)}`, title: part.title, state: 'success',
-        message: part.lines.at(-1)!, ...(part.lines.length === 2 ? { description: part.lines[0] } : {}),
+        ...noteText(part),
         ...(part.link ? { openLinkUrl: part.link, openLinkLabel: 'Open link' } : {}),
-        ...(part.suggestedReply ? { details: [{ label: 'Suggested reply', value: part.suggestedReply }] } : {}),
       });
       const resource = { ...surface, resource: { ...surface.resource, _meta: { ...surface.resource._meta, note: part } } };
       await emitSurface?.({ channel: 'mcp-ui', payload: { resource } });

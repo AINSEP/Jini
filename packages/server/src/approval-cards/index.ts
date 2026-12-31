@@ -134,9 +134,11 @@ function combinedSpec(cards: readonly PendingCard[]): FederatedConfirmationSpec 
   if (cards.length === 1) return first;
   const details = cards.flatMap(({ spec }, index) =>
     spec.details.map(row => ({ ...row, label: `${index + 1}. ${row.label}` })));
+  // Any card can carry technical details, not only the first.
+  const disclosure = cards.find(({ spec }) => spec.detailDisclosure)?.spec.detailDisclosure;
   const disclosed = cards.flatMap(({ spec }) => spec.detailDisclosure?.details ?? []);
   return { ...first, title: `${first.title} (${cards.length})`, details,
-    ...(first.detailDisclosure && { detailDisclosure: { ...first.detailDisclosure, details: disclosed } }) };
+    ...(disclosure && { detailDisclosure: { ...disclosure, details: disclosed } }) };
 }
 
 // One event-loop turn closes the list before rendering. No decision is cached or transferable

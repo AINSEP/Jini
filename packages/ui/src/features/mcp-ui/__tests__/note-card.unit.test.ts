@@ -11,7 +11,7 @@ it('emits a display-only note and exposes the original structured part to the ho
   const part = { kind: 'note', ...input };
   expect(show).toHaveBeenCalledWith({ part, executionId: 'one', runId: 'turn' });
   expect(emitSurface).toHaveBeenCalledWith({ channel: 'mcp-ui', payload: { resource: expect.objectContaining({
-    resource: expect.objectContaining({ _meta: expect.objectContaining({ note: part }), text: expect.stringContaining('Remind me') }),
+    resource: expect.objectContaining({ _meta: expect.objectContaining({ note: part }), text: expect.stringMatching(/Tomorrow Before noon[^]*You could reply: “Remind me”/) }),
   }) } });
 });
 it.each([{ lines: [] }, { lines: ['a', 'b', 'c'] }, { link: 'data:,text' }, { link: 'https://example.org', suggestedReply: 'yes' }])('rejects invalid notes', async overrides => {
