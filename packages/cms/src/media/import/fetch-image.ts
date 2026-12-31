@@ -106,13 +106,17 @@ export function validateImageBytes({ source, bytes, bytesTruncated, maxBytes, al
         `Only ${[...allowedContentTypes].join(", ")} can be imported (${isRemote ? 'the served Content-Type header' : 'the file extension'} is deliberately ignored — the bytes decide).`
     });
   }
+  validateIntake(bytes, contentType);
+  return contentType;
+}
+
+function validateIntake(bytes: Uint8Array, contentType: string): void {
   try {
     checkMediaIntake({ bytes, declared: contentType });
   } catch (error) {
     if (!(error instanceof Error)) throw error;
     throw new MediaImportValidationError({ message: error.message });
   }
-  return contentType;
 }
 
 export async function fetchImage(required: FetchImageRequired, { timeoutMs = 20_000 }: FetchImageOptional = {}): Promise<FetchedImage> {

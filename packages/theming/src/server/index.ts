@@ -81,6 +81,10 @@ function updateOverridePreference(stored: Stored, value: unknown, defaults: Appe
   stored.rememberThemeOverrides = value;
 }
 
+function readOverrideFont(font: Input['font'], context: StoreContext) {
+  return fontAllowed(font, context.options) ? font : refuse('Choose a font from the appearance settings.', 'font-not-available');
+}
+
 function patchOverrides(stored: Stored, { font, accent, schemeAccents, resetThemeOverrides }: Input, context: StoreContext): void {
   if (schemeAccents !== undefined) accent = schemeAccents;
   switch (resetThemeOverrides) {
@@ -91,7 +95,7 @@ function patchOverrides(stored: Stored, { font, accent, schemeAccents, resetThem
   }
   if (font === undefined && accent === undefined) return;
   const overrides = effectiveOverrides(stored, context.defaults);
-  if (font !== undefined) overrides.font = fontAllowed(font, context.options) ? font : refuse('Choose a font from the appearance settings.', 'font-not-available');
+  if (font !== undefined) overrides.font = readOverrideFont(font, context);
   if (accent !== undefined) Object.assign(overrides, accentFields(readAccent(accent)));
   if (stored.rememberThemeOverrides) stored.overrides.set(stored.theme, overrides);
   else Object.assign(stored, overrides);

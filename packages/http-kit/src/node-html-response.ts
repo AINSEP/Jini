@@ -1,7 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { promisify } from 'node:util';
 import { brotliCompress, constants, gzip } from 'node:zlib';
-import { encodingPreferences, preferredAssetEncodings, varyAcceptEncoding } from './node-encoding.js';
+import { type AssetEncoding, encodingPreferences, preferredAssetEncodings, varyAcceptEncoding } from './node-encoding.js';
 
 const brotli = promisify(brotliCompress);
 const gzipBytes = promisify(gzip);
@@ -21,12 +21,16 @@ export async function sendHtmlResponse(
     response.writeHead(406, { 'Content-Length': 0 }).end();
     return;
   }
-  const body = encoding === 'br'
-    ? await brotli(bytes, { params: { [constants.BROTLI_PARAM_QUALITY]: 4 } })
-    : encoding === 'gzip' ? await gzipBytes(bytes) : bytes;
+  const body = await encodeHtml(bytes, encoding);
   if (encoding) response.setHeader('Content-Encoding', encoding);
   response.setHeader('Content-Type', 'text/html; charset=utf-8');
   response.setHeader('Content-Length', body.length);
   if (request.method === 'HEAD') response.end();
   else response.end(body);
+}
+
+async function encodeHtml(bytes: Buffer, encoding: AssetEncoding | undefined) {
+  return encoding === 'br'
+    ? await brotli(bytes, { params: { [constants.BROTLI_PARAM_QUALITY]: 4 } })
+    : encoding === 'gzip' ? await gzipBytes(bytes) : bytes;
 }

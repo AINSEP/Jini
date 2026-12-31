@@ -38,7 +38,11 @@ function crashMessage(facts: Parameters<typeof crashSummary>[0], message: string
   if (facts.errorType !== null) return message === summary ? null : message;
   if (message && message !== summary && !message.startsWith(summary + '. Records it had not yet written')) return message;
   const detail = message?.slice(summary.length + 1) ?? '';
-  switch (facts.reason) {
+  return defaultCrashMessage(facts.reason, detail);
+}
+
+function defaultCrashMessage(reason: Parameters<typeof crashSummary>[0]['reason'], detail: string): string {
+  switch (reason) {
     case 'ended_unexpectedly': return 'The process stopped unexpectedly.' + detail;
     case 'oom': return 'The process ran out of memory.';
     case 'killed': return 'The process was forcibly stopped.';

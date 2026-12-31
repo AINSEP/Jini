@@ -17,6 +17,10 @@ async function allowed<Request>(deps: Consent<Request>, request: Request) {
   }
 }
 
+function outcomeCount(count: number, sampleSize: number) {
+  return { count, rate: sampleSize ? count / sampleSize : null };
+}
+
 function summarize(events: readonly Event[], arm: Arm, guardrails: readonly string[]) {
   const exposed = new Set<string>();
   const converted = new Set<string>();
@@ -28,7 +32,7 @@ function summarize(events: readonly Event[], arm: Arm, guardrails: readonly stri
     if (event.outcome === "goal") converted.add(event.subject);
     if (event.outcome === "guardrail") affected.get(event.metric)?.add(event.subject);
   }
-  const count = (subjects: Set<string>) => ({ count: subjects.size, rate: exposed.size ? subjects.size / exposed.size : null });
+  const count = (subjects: Set<string>) => outcomeCount(subjects.size, exposed.size);
   return { arm, sampleSize: exposed.size, goal: count(converted),
     guardrails: Object.fromEntries(Array.from(affected, ([name, subjects]) => [name, count(subjects)])) };
 }

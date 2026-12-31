@@ -40,6 +40,14 @@ function narrowTurn({ event, keepsErrorText, text }: {
   return { ...turn, input: text(event.input), output: text(event.output), reasoning: text(event.reasoning), errorContent: text(event.errorContent), error };
 }
 
+function narrowToolCall({ event, keepsErrorText, text }: {
+  event: Extract<AiTraceEvent, { kind: 'tool_call' }>; keepsErrorText: boolean; text: (content: AiCapturedText | null | undefined) => AiCapturedText | null;
+}): AiTraceEvent {
+  const { errorText, childThreads, ...call } = event;
+  const children = keepsErrorText ? childThreads : childThreads?.map(({ nativeEventText: _text, ...facts }) => facts);
+  return { ...call, ...(children && { childThreads: children }), input: text(event.input), output: text(event.output), ...(keepsErrorText && errorText !== undefined ? { errorText: keepTextStart({ text: errorText, max: ERROR_TEXT_LIMIT }) } : {}) };
+}
+
 /** Preserve each destination's content policy when another sink opts into full capture.
  * No prompt, response, reasoning, tool text or error prose crosses a metadata-only boundary, except
  * error text to a destination that keeps it. @complexity O(1); captured text is never copied. */
@@ -51,9 +59,7 @@ function eventForCapture({ event, mode, keepsErrorText }: { event: AiTraceEvent;
     case 'run_started': return { ...event, input: text(event.input) };
     case 'model_turn': return narrowTurn({ event, keepsErrorText, text });
     case 'tool_call': {
-      const { errorText, childThreads, ...call } = event;
-      const children = keepsErrorText ? childThreads : childThreads?.map(({ nativeEventText: _text, ...facts }) => facts);
-      return { ...call, ...(children && { childThreads: children }), input: text(event.input), output: text(event.output), ...(keepsErrorText && errorText !== undefined ? { errorText: keepTextStart({ text: errorText, max: ERROR_TEXT_LIMIT }) } : {}) };
+      return narrowToolCall({ event, text, keepsErrorText });
     }
     case 'run_finished': return { ...event, error: event.error === null ? null : narrowRunError({ error: event.error, keepsErrorText, content: text(event.error.content) }) };
     default: {

@@ -210,6 +210,10 @@ function abandonedEvidence({ abandoned }: { abandoned?: true }): { abandoned?: t
   return abandoned === true ? { abandoned } : {};
 }
 
+function threadStatus(status: unknown) {
+  return typeof status === 'string' && /^[a-z_]{1,24}$/.test(status) ? { status } : {};
+}
+
 function toolChildThreads(c: RecorderCtx, value: unknown): Pick<Extract<AiTraceEvent, { kind: 'tool_call' }>, 'childThreads'> {
   if (!Array.isArray(value)) return {};
   const childThreads = value.slice(0, 32).flatMap((entry: unknown) => {
@@ -222,7 +226,7 @@ function toolChildThreads(c: RecorderCtx, value: unknown): Pick<Extract<AiTraceE
     const text = c.captureOptions.mode === 'full' ? capture({ c, text: facts.nativeEventText })?.text
       : keptErrorText(c, { text: facts.nativeEventText });
     return [{ threadId: safeId, ...(facts.nativeEventType && { nativeEventType: facts.nativeEventType }),
-      ...(text && { nativeEventText: text }), ...(typeof status === 'string' && /^[a-z_]{1,24}$/.test(status) ? { status } : {}) }];
+      ...(text && { nativeEventText: text }), ...threadStatus(status) }];
   });
   return childThreads.length === 0 ? {} : { childThreads };
 }

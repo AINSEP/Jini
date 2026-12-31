@@ -126,6 +126,13 @@ function placeholder(node: Element): boolean {
   } catch { return false; }
 }
 
+function heldElement(node: Element, options: TrackerOptions, findings?: TrackerFinding[]): Found | undefined {
+  const location = node.sourceCodeLocation;
+  if (!location) return;
+  const holds = holdsFor(node, options, findings);
+  if (holds.length) return { start: location.startOffset, end: location.endOffset, tag: node.tagName, holds };
+}
+
 function findHeld(html: string, options: TrackerOptions, findings?: TrackerFinding[], inventory?: { placeholder: boolean }): Found[] {
   const nodes: Node[] = [...parse(html, { sourceCodeLocationInfo: true }).childNodes.reverse()];
   const found: Found[] = [];
@@ -138,9 +145,8 @@ function findHeld(html: string, options: TrackerOptions, findings?: TrackerFindi
       if (findings) nodes.push(...reportedTemplate(node) ?? []);
       continue;
     }
-    const location = node.sourceCodeLocation;
-    const holds = location ? holdsFor(node, options, findings) : [];
-    if (holds.length) found.push({ start: location!.startOffset, end: location!.endOffset, tag: node.tagName, holds });
+    const match = heldElement(node, options, findings);
+    if (match) found.push(match);
     else nodes.push(...node.childNodes.slice().reverse());
   }
   return found.sort((a, b) => a.start - b.start);
@@ -163,7 +169,8 @@ function wrapTags(html: string, found: Found[]) {
     const category = categories.has('') ? '' : [...categories].join(' ');
     result += `${html.slice(written, start)}<template data-jini-consent-resource data-category="${category}">${html.slice(start, end)}</template>`;
     written = end;
-    if (category) for (const item of holds) {
+    if (!category) continue;
+    for (const item of holds) {
       if (item.category) held.push({ host: item.tracker.host, name: item.tracker.name, category: item.category, tag });
     }
   }

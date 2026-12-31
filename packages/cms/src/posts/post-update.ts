@@ -313,13 +313,15 @@ async function savePost(
   const now = clockNowIso({ clock: deps.clock });
   const post = buildUpdatedPost({ existing: source, input, fields: { title, slug }, ext, now });
 
+  const isUnchanged = () => !snapshot && deps.isDeepStrictEqual(savedPostContent(existing), savedPostContent(post));
+
   // The record write and its revision-ledger append are one atomic unit (see
   // `PostRepoPort.transaction`'s own doc). A conflict rejection from `persistUpdatedPost` (nothing
   // written) still propagates out of this `transaction()` call correctly — its `catch` rolls back
   // (a no-op when nothing landed) and rethrows unchanged, so `PostVersionConflictError`/
   // `PostNotFoundError` reach the caller exactly as they did before this change.
   const write = () => deps.repo.transaction({ fn: async () => {
-    if (!snapshot && deps.isDeepStrictEqual(savedPostContent(existing), savedPostContent(post))) {
+    if (isUnchanged()) {
       const current = await unchangedLiveRow({ repo: deps.repo, input, post, isDeepStrictEqual: deps.isDeepStrictEqual });
       if (current) return { post: current, revisionId: null, previousRevisionId: null };
     }

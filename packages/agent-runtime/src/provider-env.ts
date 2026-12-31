@@ -447,6 +447,11 @@ export function createProviderEnvResolver(
     return { values, diagnostics, ...(optional.savedKeys ? { fingerprints } : {}) };
   }
 
+  function assertCredentials(diagnostics: ProviderEnvDiagnostic[]) {
+    const [first, ...others] = diagnostics;
+    if (first) throw new ProviderEnvError({ diagnostics: [first, ...others] });
+  }
+
   async function credentialEnv({ agentId, providerId }: { agentId: string; providerId?: string }, { strict = false }: { strict?: boolean } = {}) {
     const selected = providerId === undefined ? { tables, keys: keys() } : selectProvider({ agentId, providerId }, tables, keys());
     const resolution = await resolveFor([agentId], selected, providerId);
@@ -456,8 +461,7 @@ export function createProviderEnvResolver(
       const missing = missingKey(agentId, selected.tables, env);
       if (missing) diagnostics.push(missing);
     }
-    const [first, ...others] = diagnostics;
-    if (strict && first) throw new ProviderEnvError({ diagnostics: [first, ...others] });
+    if (strict) assertCredentials(diagnostics);
     const fingerprint = resolution.fingerprints?.[agentId];
     return { env, diagnostics, ...(fingerprint ? { fingerprint } : {}) };
   }

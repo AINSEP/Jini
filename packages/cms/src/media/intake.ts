@@ -27,7 +27,10 @@ export function checkMediaIntake({ bytes, declared }: { bytes: Uint8Array; decla
   if (actual !== declared && !(mp4.has(actual) && mp4.has(declared))) {
     throw new MediaValidationError({ message: `Declared type '${declared}' does not match '${actual}' in the file.` });
   }
-  if (!size) return;
+  if (size) checkPixelCount(size);
+}
+
+function checkPixelCount(size: { width: number; height: number }) {
   if (size.width < 1 || size.height < 1 || size.width * size.height > MAX_PIXELS) {
     throw new MediaValidationError({ message: `Image dimensions ${size.width} × ${size.height} must contain 1 to ${MAX_PIXELS} pixels.` });
   }
