@@ -63,6 +63,9 @@ it('keeps every production source independent of apps and admin/cms/user-managem
     return forbiddenImports(source).map(value => `${path}: ${value}`);
   });
   expect(violations).toEqual([]);
-  // No import may name a consumer app; `imports` returns decoded text, so escapes cannot hide one.
-  assertNoConsumerNames(files.flatMap(path => imports(readFileSync(path, 'utf8'))).join('\n'), 'ui import specifiers');
+  // No import may name a consumer app. The pre-processor returns decoded text, so escapes cannot
+  // hide one, and it is far cheaper than a syntax tree per file, which timed out under coverage.
+  const specifiers = new Set(files.flatMap(path => ts.preProcessFile(readFileSync(path, 'utf8'), true, true)
+    .importedFiles.map(file => file.fileName)));
+  assertNoConsumerNames([...specifiers].join('\n'), 'ui import specifiers');
 });
