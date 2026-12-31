@@ -127,7 +127,10 @@ export interface RoutineRunHandlerStart {
   discardUnstarted?: () => void;
 }
 
+export type RoutineCancelSource = 'user' | 'shutdown' | 'lease_lost' | 'limit';
+
 export interface RoutineRunCompletion {
+  cancelSource?: RoutineCancelSource;
   status: RoutineRunStatus;
   summary?: string;
   error?: string;
