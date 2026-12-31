@@ -4,8 +4,7 @@
  * open for the life of the stream: first {@link StreamStartedLine}, then one line per partial. Closing
  * that response drops the stream. `audio` carries float32 samples as its body.
  */
-export const SPEECH_STREAM_ACTIONS = ["start", "audio", "finish", "cancel"] as const;
-export type SpeechStreamAction = (typeof SPEECH_STREAM_ACTIONS)[number];
+export type SpeechStreamAction = "start" | "audio" | "finish" | "cancel";
 
 export const SPEECH_STREAM_ID_PARAM = "stream";
 export const SPEECH_STREAM_RATE_PARAM = "sampleRate";

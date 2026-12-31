@@ -6,7 +6,7 @@
 import { orFallback } from "@jini-ai/core/errors/idioms";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { createConsoleLogger } from "@jini-ai/core/primitives";
-import { SPEECH_STREAM_ID_PARAM, SPEECH_STREAM_RATE_PARAM, type SpeechStreamAction } from "../contracts/speech-stream-http.js";
+import { SPEECH_STREAM_ID_PARAM, SPEECH_STREAM_RATE_PARAM, type SpeechStreamAction, type StreamAudioReply, type StreamPartialLine, type StreamStartedLine } from "../contracts/speech-stream-http.js";
 import type { OpenTranscriptionStream } from "../contracts/speech-stream.js";
 import type { TranscriptionResult } from "../contracts/transcription-result.js";
 import { createBufferedSpeechStream, type SpeechStreamWire } from "../core/buffered-speech-stream.js";
@@ -51,14 +51,14 @@ async function startStream(post: Post, sampleRate: number, signal: AbortSignal) 
   const response = await post("start", { [SPEECH_STREAM_RATE_PARAM]: String(sampleRate) }, { signal });
   if (!response.ok || !response.body) return undefined;
   const lines = jsonLines(response.body);
-  const id = (await lines.next()).value?.["streamId"];
+  const id = ((await lines.next()).value as Partial<StreamStartedLine> | undefined)?.streamId;
   return typeof id === "string" ? { id, lines } : undefined;
 }
 
 /** Delivers partial words until the server ends the response or the stream is muted. */
 async function listen(lines: AsyncGenerator<Record<string, unknown>>, onPartial: (text: string) => void, muted: () => boolean): Promise<void> {
   for await (const line of lines) {
-    const text = line["partial"];
+    const text = (line as Partial<StreamPartialLine>).partial;
     if (typeof text === "string" && !muted()) onPartial(text);
   }
 }
@@ -69,7 +69,7 @@ function httpWire(post: Post, id: string, { mute, hangUp }: { mute(): void; hang
     async audio(samples) {
       // A copy owns exactly these samples: the caller's view can be part of a larger buffer.
       const response = await post("audio", params, { body: samples.slice().buffer as ArrayBuffer, headers: { "content-type": "application/octet-stream" } });
-      return response.ok && (await response.json() as { accepted?: unknown }).accepted === true;
+      return response.ok && (await response.json() as Partial<StreamAudioReply>).accepted === true;
     },
     async finish() {
       try {

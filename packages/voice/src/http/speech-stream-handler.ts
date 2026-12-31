@@ -7,7 +7,10 @@
 import { orFallback } from "@jini-ai/core/errors/idioms";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { createConsoleLogger } from "@jini-ai/core/primitives";
-import { SPEECH_STREAM_ID_PARAM, SPEECH_STREAM_RATE_PARAM } from "../contracts/speech-stream-http.js";
+import {
+  SPEECH_STREAM_ID_PARAM, SPEECH_STREAM_RATE_PARAM,
+  type SpeechStreamAction, type StreamAudioReply, type StreamPartialLine, type StreamStartedLine,
+} from "../contracts/speech-stream-http.js";
 import type { TranscriptionPort } from "../contracts/wav-transcription.js";
 import { MAX_PARTIAL_CHARS, STREAM_IDLE_TIMEOUT_MS, withinStreamBudget } from "../core/speech-stream-limits.js";
 import { readAudio } from "./speech-stream-audio.js";
@@ -47,7 +50,8 @@ interface Context {
 }
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
-const noStream = () => json({ streamId: null });
+const noStream = () => json({ streamId: null } satisfies StreamStartedLine);
+const audioReply = (accepted: boolean, status?: number) => json({ accepted } satisfies StreamAudioReply, status);
 const streamIdOf = (url: URL) => url.searchParams.get(SPEECH_STREAM_ID_PARAM) ?? "";
 
 /** The response that names the stream, then carries its partial words. */
@@ -88,8 +92,8 @@ async function start(context: Context, request: Request, url: URL): Promise<Resp
   if (!table.add(id, entry)) return noStream();
   // A caller that disconnects takes its stream with it.
   request.signal.addEventListener("abort", () => table.drop(id), { once: true });
-  channel.send({ streamId: id });
-  const onPartial = (text: string) => { if (table.get(id)) channel.send({ partial: text.slice(0, MAX_PARTIAL_CHARS) }); };
+  channel.send({ streamId: id } satisfies StreamStartedLine);
+  const onPartial = (text: string) => { if (table.get(id)) channel.send({ partial: text.slice(0, MAX_PARTIAL_CHARS) } satisfies StreamPartialLine); };
   const stream = await orFallback({ work: () => open({ sampleRate, onPartial }), fallback: undefined, step: "open a live recognizer" }, { observe: logProblem });
   // The caller left, or the stream ran out of time, while the recognizer was starting.
   if (!stream || !table.get(id)) {
@@ -110,22 +114,22 @@ function liveEntry(table: HttpStreamTable, id: string) {
 
 async function audio(context: Context, request: Request, url: URL): Promise<Response> {
   const id = streamIdOf(url);
-  if (!liveEntry(context.table, id)) return json({ accepted: false });
+  if (!liveEntry(context.table, id)) return audioReply(false);
   const read = await readAudio(request);
   if ("status" in read) {
     context.table.drop(id);
-    return json({ accepted: false }, read.status);
+    return audioReply(false, read.status);
   }
   // The stream can have been finished or dropped while the audio was arriving.
   const entry = liveEntry(context.table, id);
-  if (!entry) return json({ accepted: false });
+  if (!entry) return audioReply(false);
   if (!withinStreamBudget(entry, { length: read.samples.length, maxSamples: context.maxSamples, now: context.now() })) {
     context.table.drop(id);
-    return json({ accepted: false });
+    return audioReply(false);
   }
   entry.stream!.write(read.samples);
   context.table.arm(id);
-  return json({ accepted: true });
+  return audioReply(true);
 }
 
 async function finish({ table }: Context, request: Request, url: URL): Promise<Response> {
@@ -149,7 +153,7 @@ async function cancel({ table }: Context, _request: Request, url: URL): Promise<
   return new Response(null, { status: 204 });
 }
 
-const ACTIONS: ReadonlyMap<string, typeof start> = new Map([["start", start], ["audio", audio], ["finish", finish], ["cancel", cancel]]);
+const ACTIONS: ReadonlyMap<string, typeof start> = new Map<SpeechStreamAction, typeof start>([["start", start], ["audio", audio], ["finish", finish], ["cancel", cancel]]);
 
 /**
  * Build the handler. The last path segment names the action, so it can be mounted under any path.

@@ -8,8 +8,6 @@ export function encodedAudioChannel({ channelNamespace }: { channelNamespace: st
   return `${channelNamespace}:transcribeEncoded`;
 }
 
-export { MAX_STREAM_CHUNK_SAMPLES } from "../../../core/speech-stream-limits.js";
-
 /** The channels of a live stream. `partial` is main to renderer; the others are invoked. */
 export function speechStreamChannels({ channelNamespace }: { channelNamespace: string }): {
   start: string; audio: string; finish: string; cancel: string; partial: string;

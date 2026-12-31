@@ -12,7 +12,7 @@ function logProblem({ error, step }: { error: unknown; step: string }): void {
 
 const MAX_BYTES = MAX_STREAM_CHUNK_SAMPLES * Float32Array.BYTES_PER_ELEMENT;
 
-export type AudioBody = { samples: Float32Array } | { status: 400 | 413 };
+type AudioBody = { samples: Float32Array } | { status: 400 | 413 };
 
 async function readBytes(body: ReadableStream<Uint8Array>): Promise<Uint8Array | undefined> {
   const reader = body.getReader();
