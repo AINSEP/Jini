@@ -126,10 +126,11 @@ function withLivePromptInput(def: Parameters<typeof wireRunInput>[0]['def'], tur
   return turn?.promptInputFormat ? { ...def, promptInputFormat: turn.promptInputFormat } : def;
 }
 
-function wireSpawnedInput({ scope, staged, child, warm, scratchSession }: {
+function wireSpawnedInput({ scope, staged, child, warm, scratchSession, nativeDeleteReady }: {
   scope: ExecutorScope; staged: StagedLaunch; child: ChildProcess;
   warm: LiveTurn | undefined;
   scratchSession: boolean;
+  nativeDeleteReady: (() => boolean) | undefined;
 }) {
   const { admitted: { input, def, streamFormat, modelCatalog }, resources, cleanupStagedFiles, mcpBridge } = staged.prepared;
   return wireRunInput({
@@ -137,7 +138,7 @@ function wireSpawnedInput({ scope, staged, child, warm, scratchSession }: {
     writtenMcpJsonPath: resources.writtenMcpJsonPath ?? privateBridgeConfigPath({ resources, mcpBridge }),
     mcpBridge, httpMcp: resources.preparedHttpMcp !== null, newMessageId: randomUUID,
     resolveBridgeProbeEntry: () => bridgeProbeEntryForRun({ scope, mcpBridge }, {}),
-    scratchSession, childEnv: staged.childEnv,
+    scratchSession, childEnv: staged.childEnv, ...(nativeDeleteReady ? { nativeDeleteReady } : {}),
   }, {});
 }
 
@@ -159,9 +160,10 @@ export async function handoffLaunch({ scope, staged }: { scope: ExecutorScope; s
     return failWarmLaunch({ scope, staged, error });
   }
   let warm;
+  let refusal: string | undefined;
   if (scope.warm) {
     try {
-      warm = await acquireLiveTurn({ scope, staged, spawn: (live, env = childEnv) => {
+      warm = await acquireLiveTurn({ scope, staged, refuse: cause => { refusal ??= cause; }, spawn: (live, env = childEnv) => {
         // A live launch carries the CLI's own arguments, which its session reads. A Windows shim
         // is wrapped only here, at spawn.
         const result = spawn(live.windowsVerbatimArguments ? live
@@ -174,7 +176,7 @@ export async function handoffLaunch({ scope, staged }: { scope: ExecutorScope; s
     }
   }
   try {
-    await checkAcquiredTurn({ scope, staged, turn: warm?.turn });
+    await checkAcquiredTurn({ scope, staged, turn: warm?.turn, refusal });
   } catch (error) {
     // The turn already owns the live process, but no run input handler is attached yet.
     await stopUndispatchedTurn({ scope, turn: warm?.turn });
@@ -184,8 +186,10 @@ export async function handoffLaunch({ scope, staged }: { scope: ExecutorScope; s
 }
 
 /** What is checked and said once the turn is known, before anything is dispatched to it. */
-async function checkAcquiredTurn({ scope, staged, turn }: { scope: ExecutorScope; staged: StagedLaunch; turn: LiveTurn | undefined }) {
-  requireLiveOnlyDeleteCard(scope, staged, Boolean(turn && scope.options.nativeDeleteApproval));
+async function checkAcquiredTurn({ scope, staged, turn, refusal }: { scope: ExecutorScope; staged: StagedLaunch; turn: LiveTurn | undefined; refusal: string | undefined }) {
+  // With no live turn, the run can still hold its deletes through the agent's one-run hook.
+  const oneRunHook = Boolean(turn) || Boolean(scope.agentRuntime.strategies.for({ def: staged.prepared.admitted.def }).nativeDeleteProcess);
+  requireLiveOnlyDeleteCard(scope, staged, oneRunHook && Boolean(scope.options.nativeDeleteApproval), refusal);
   await reportUnaskedPersonalTools({ scope, staged, turn });
   await reportUnaskedDeletes({ scope, staged, turn });
 }
@@ -205,7 +209,7 @@ async function acquireLiveTurn(admission: Parameters<NonNullable<ExecutorScope['
   const kept = input.liveChat || input.warmChat ? await warm.acquire(admission) : undefined;
   if (kept || (!scope.options.personalToolApproval && !scope.options.nativeDeleteApproval)) return kept;
   let cause: string | undefined;
-  const turn = await warm.singleTurn({ ...admission, refuse: reason => { cause = reason; } });
+  const turn = await warm.singleTurn({ ...admission, refuse: reason => { cause = reason; admission.refuse?.(reason); } });
   if (!turn) {
     requireDeleteCard(scope, admission.staged, cause);
     requireBrowserHook(scope, admission.staged);
@@ -241,13 +245,17 @@ function requireDeleteCardBeforeLaunch(scope: ExecutorScope, staged: StagedLaunc
   }
 }
 
-function requireLiveOnlyDeleteCard(scope: ExecutorScope, { prepared }: StagedLaunch, available: boolean) {
+/** A kept or warm chat with full CLI access that can delete, and whose person did not waive the card. */
+function asksForLiveDeletes(input: RunInput) {
+  if ((!input.liveChat && !input.warmChat) || !input.cliParity) return false;
+  return !cannotDeleteNatively(input) && !waivesDeleteCard(input);
+}
+
+function requireLiveOnlyDeleteCard(scope: ExecutorScope, { prepared }: StagedLaunch, available: boolean, refusal = 'the live session could not start') {
   const { input, def } = prepared.admitted;
-  if (available || (!input.liveChat && !input.warmChat) || !input.cliParity) return;
-  if (cannotDeleteNatively(input)) return;
-  if (waivesDeleteCard(input)) return;
+  if (available || !asksForLiveDeletes(input)) return;
   if (scope.agentRuntime.strategies.for({ def }).liveChatWire?.nativeDeleteApproval !== 'live-only') return;
-  const cause = scope.options.nativeDeleteApproval ? 'the live session could not start' : 'this app passed no delete approval port';
+  const cause = scope.options.nativeDeleteApproval ? refusal : 'this app passed no delete approval port';
   const message = deleteCardRefusalMessage({ agentName: def.name, cause });
   throw new LiveChatLaunchError(message, 'DELETE_APPROVAL_UNAVAILABLE');
 }
@@ -291,36 +299,39 @@ async function reportUnaskedPersonalTools({ scope, staged, turn }: { scope: Exec
   await scope.lifecycle.emit({ runId, input: { event: 'agent', data: unaskedPersonalToolsStatus({ agentName: def.name, servers: staged.personalServers }) } });
 }
 
-function dispatchStagedPrompt({ scope, staged, child, turn, stdinHandle }: {
+function dispatchStagedPrompt({ scope, staged, child, turn, stdinHandle, nativeDeleteReady }: {
   scope: ExecutorScope; staged: StagedLaunch; child: ChildProcess; turn: LiveTurn | undefined;
   stdinHandle: ReturnType<typeof wireSpawnedInput>;
+  nativeDeleteReady: (() => boolean) | undefined;
 }) {
   const { admitted: { streamFormat, input, def, modelCatalog, imageDelivery, overlay: { overlayDelivery } },
     cleanupStagedFiles, lock: { releaseStagedResources }, mcpBridge } = staged.prepared;
   return dispatchPrompt({ live: turn?.rpc, scope, streamFormat: turn?.rpc?.format ?? streamFormat, input,
     def: withLivePromptInput(def, turn), child, modelCatalog, cleanupStagedFiles, releaseStagedResources,
-    mcpBridge, overlayDelivery, imageDelivery, stdinHandle, liveTurn: turn, personalServers: staged.personalServers });
+    mcpBridge, overlayDelivery, imageDelivery, stdinHandle, liveTurn: turn, personalServers: staged.personalServers,
+    ...(nativeDeleteReady ? { nativeDeleteReady } : {}) });
 }
 
 /** A standalone hook stages before spawning, while dispatch still owns the synchronous spawn boundary. */
-async function dispatchWithNativeDeleteProcess({ spawn, ...launch }: Omit<Parameters<typeof dispatchChild>[0], 'spawn'> & {
+async function dispatchWithNativeDeleteProcess({ spawn, ...launch }: Omit<Parameters<typeof dispatchChild>[0], 'spawn' | 'nativeDeleteReady'> & {
   spawn: (command: CommandInvocation, env?: NodeJS.ProcessEnv) => SpawnAgentChildProcessResult;
 }) {
   let standalone;
   try { standalone = launch.warm ? undefined : await prepareNativeDeleteProcess(launch); }
   catch (error) { return failWarmLaunch({ ...launch, error }); }
-  return dispatchChild({ ...launch, spawn: command => {
+  return dispatchChild({ ...launch, nativeDeleteReady: standalone?.readiness, spawn: command => {
     const result = spawn(command, standalone?.env);
     standalone?.watch(result);
     return result;
   } });
 }
 
-async function dispatchChild({ scope, staged, warm, spawn, scratchSession }: {
+async function dispatchChild({ scope, staged, warm, spawn, scratchSession, nativeDeleteReady }: {
   scope: ExecutorScope; staged: StagedLaunch;
   warm: { child: ChildProcess; turn: LiveTurn } | undefined;
   scratchSession: boolean;
   spawn: (command: CommandInvocation) => SpawnAgentChildProcessResult;
+  nativeDeleteReady?: (() => boolean) | undefined;
 }): Promise<void> {
   const { prepared, invocation } = staged;
   const { admitted: { input, def }, resources, lock } = prepared;
@@ -345,7 +356,7 @@ async function dispatchChild({ scope, staged, warm, spawn, scratchSession }: {
   else child.once('exit', releaseRuntimeLock);
 
   const liveTurn = warm?.turn;
-  const stdinHandle = wireSpawnedInput({ scope, staged, child, warm: liveTurn, scratchSession });
+  const stdinHandle = wireSpawnedInput({ scope, staged, child, warm: liveTurn, scratchSession, nativeDeleteReady });
   const runId = input.runId;
 
   try {
@@ -364,6 +375,6 @@ async function dispatchChild({ scope, staged, warm, spawn, scratchSession }: {
   armHandoffWatcher({ runtimeLockHold: lock.hold, handoffInput: { logFilePath: resources.preparedLogFile?.path, model: selectedModel, processExited: lock.processExited }, release: releaseRuntimeLock }
   );
 
-  await dispatchStagedPrompt({ scope, staged, child, turn: liveTurn, stdinHandle });
+  await dispatchStagedPrompt({ scope, staged, child, turn: liveTurn, stdinHandle, nativeDeleteReady });
   scope.warm?.settlePrompt({ runId, delivered: true });
 }

@@ -137,6 +137,9 @@ export type RuntimeLiveSessionFactory<Platform extends LiveSessionPlatform> = (p
 
 /** A runtime-selected live session transport that can inspect the resolved launch format. */
 export interface RuntimeLiveChatWire<Platform extends LiveSessionPlatform> {
+  /** The CLI reads the host's MCP tools from its spawn environment, so a live launch needs no
+   * private tool configuration file. */
+  readonly hostToolsInEnvironment?: boolean;
   /** Use run-home staging and let the session rotate the next owner's staged configuration. */
   readonly launchStaging?: 'run-home';
   /** `supported` when its sessions ask before the person's own tools act, with no extra launch configuration. */

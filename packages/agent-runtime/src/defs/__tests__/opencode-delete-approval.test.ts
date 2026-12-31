@@ -116,3 +116,22 @@ it('will not send a delete approval credential outside the loopback interface', 
   await expect(nativeDeletePlugin({ directory: 'fixture' }, { endpoint: 'http://localhost.example', credential: 'fixture-credential' }))
     .rejects.toThrow('Delete approval unavailable');
 });
+
+it('holds the native tools until the loaded plugin releases them from the configuration', async () => {
+  const builtModule = new URL('../../../dist/defs/opencode/delete-hook.js', import.meta.url).href;
+  const shipped = await import(/* @vite-ignore */ builtModule) as { createOpenCodeDeleteHook: typeof createOpenCodeDeleteHook };
+  const hook = shipped.createOpenCodeDeleteHook();
+  cleanup.push(() => hook.close());
+  const directory = await mkdtemp(join(tmpdir(), 'opencode-held-'));
+  cleanup.push(() => rm(directory, { recursive: true, force: true }));
+  const permission = { bash: 'allow', edit: 'ask' };
+  const env = await hook.prepare({ HOME: directory, [OPENCODE_CONFIG_ENV]: JSON.stringify({ permission }) },
+    { holdUntilReady: { cwd: directory } });
+  const config = JSON.parse(env[OPENCODE_CONFIG_ENV]!);
+  expect(config.permission).toMatchObject({ 'b**a**s**h': 'deny', 'e**d**i**t': 'deny' });
+  const staged = createRequire(import.meta.url)(fileURLToPath(new URL(config.plugin[0]))) as { default: (input: { directory: string }) => ReturnType<typeof nativeDeletePlugin> };
+  const plugin = await staged.default({ directory });
+  await plugin.config(config);
+  expect(config.permission).toEqual(permission);
+  expect(config.agent.build.permission).toEqual({});
+}, hookTimeout);

@@ -108,7 +108,8 @@ export interface AgentRuntimeStrategies {
   readonly liveChatWire?: LiveChatWire;
   /** A native delete hook that can be staged into a standalone child. */
   readonly nativeDeleteProcess?: () => {
-    prepare(env: NodeJS.ProcessEnv): Promise<NodeJS.ProcessEnv>;
+    /** `holdUntilReady` asks that no native tool can run until the hook has loaded. */
+    prepare(env: NodeJS.ProcessEnv, optional?: { holdUntilReady?: { cwd: string | undefined } }): Promise<NodeJS.ProcessEnv>;
     begin(binding: Pick<LiveBinding, 'input' | 'staged'>): void;
     isReady(): boolean;
     end(): void;

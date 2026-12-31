@@ -14,9 +14,9 @@ import { fixtureModelDiscovery } from './model-discovery-fixture.js';
 import { runtimeFixture, agentRuntimeFixture } from './runtime-fixture.js';
 import { readWaivedDeleteCard } from './unheld-deletes-fixture.js';
 
-async function launch({ agentId, userMcp, shell, fileWrite, waived, chat, personalPort, deletePort, disableLiveTransport }: {
+async function launch({ agentId, userMcp, shell, fileWrite, waived, chat, personalPort, deletePort, disableLiveTransport, withoutOneRunHook }: {
   agentId: 'claude' | 'codex' | 'opencode'; userMcp?: boolean; shell?: boolean; fileWrite?: boolean; waived: boolean;
-  chat?: boolean; personalPort?: boolean; deletePort?: boolean; disableLiveTransport?: boolean;
+  chat?: boolean; personalPort?: boolean; deletePort?: boolean; disableLiveTransport?: boolean; withoutOneRunHook?: boolean;
 }) {
   const eventLog = createInMemoryEventLog({});
   const lifecycle = createRunLifecycle({ eventLog });
@@ -33,7 +33,9 @@ async function launch({ agentId, userMcp, shell, fileWrite, waived, chat, person
     for(required: Parameters<typeof runtime.strategies.for>[0]) {
       // Keep the hook capability visible, but make the live command unavailable for this launch.
       const { liveChatLaunch: _launch, ...strategies } = runtime.strategies.for(required);
-      return strategies;
+      if (!withoutOneRunHook) return strategies;
+      const { nativeDeleteProcess: _hook, ...without } = strategies;
+      return without;
     },
   } } : runtime;
   const executor = createAgentExecutor({ lifecycle, hostEnv: { PATH: '/fake/bin' }, runtime: runtimeFixture({ spawn: spawn as unknown as typeof nodeSpawn }), agentRuntime },
@@ -53,7 +55,11 @@ async function launch({ agentId, userMcp, shell, fileWrite, waived, chat, person
   ).then(() => undefined, (error: unknown) => error);
   const events = JSON.stringify((await eventLog.replay({ runId: run.id, afterCursor: null })));
   if (spawn.mock.calls.length) child.emit('close', 0, null);
-  return { outcome, spawns: spawn.mock.calls.length, events };
+  return { outcome, spawns: spawn.mock.calls.length, events,
+    async finished() {
+      const terminal = await lifecycle.waitForTerminal({ runId: run.id });
+      return { terminal, events: JSON.stringify(await eventLog.replay({ runId: run.id, afterCursor: null })) };
+    } };
 }
 
 describe.each(['claude', 'codex'] as const)('%s with no approval port', agentId => {
@@ -124,8 +130,19 @@ it('refuses an OpenCode chat with a personal tool handler but no native delete h
   expect(result.spawns).toBe(0);
 });
 
-it('refuses a standalone fallback when the OpenCode chat cannot start its required live hook', async () => {
+it('runs an OpenCode chat once with its one-run hook when the live session cannot start', async () => {
   const result = await launch({ agentId: 'opencode', userMcp: true, waived: false, chat: true, deletePort: true, disableLiveTransport: true });
+  expect(result.outcome).toBeUndefined();
+  expect(result.spawns).toBe(1);
+  // The scripted CLI never loads the hook, so its clean exit is still a failed run.
+  const finished = await result.finished();
+  expect(finished.terminal).toMatchObject({ failure: { code: 'DELETE_APPROVAL_UNAVAILABLE' } });
+  expect(finished.events).toContain('DELETE_APPROVAL_UNAVAILABLE');
+});
+
+it('refuses an OpenCode chat when the live session cannot start and there is no one-run hook', async () => {
+  const result = await launch({ agentId: 'opencode', userMcp: true, waived: false, chat: true, deletePort: true, disableLiveTransport: true,
+    withoutOneRunHook: true });
   expect(result.outcome).toMatchObject({ message: expect.stringContaining('(DELETE_APPROVAL_UNAVAILABLE)') });
   expect(result.spawns).toBe(0);
 });
