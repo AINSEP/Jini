@@ -152,7 +152,7 @@ describe('mandatory native launch settings', () => {
       settingSources: ['user', 'project', 'local'],
       settings: JSON.stringify({ autoMemoryEnabled: true, permissions: { additionalDirectories: ['/outside'] },
         sandbox: { enabled: false, allowUnsandboxedCommands: true, excludedCommands: ['python'], filesystem: { disabled: true, allowRead: ['/'] } } }),
-      disallowedTools: ['Bash', 'Read(//**/.tovu/**)'],
+      disallowedTools: ['Bash', 'Read(//**/.host-app/**)'],
     }, runtimeContext: { cwd: site } });
     expect(args).not.toContain('--add-dir');
     // The boundary holds in every permission mode; dontAsk would deny Edit/Write and MCP tools.
@@ -160,7 +160,7 @@ describe('mandatory native launch settings', () => {
     expect(args).not.toContain('*');
     expect(args).not.toContain('--tools'); // Native tool availability is unchanged.
     expect(args).not.toContain('Bash');
-    expect(args).toContain('Read(//**/.tovu/**)');
+    expect(args).toContain('Read(//**/.host-app/**)');
     expect(args).not.toContain('--strict-mcp-config');
     expect(args[args.indexOf('--setting-sources') + 1]).toBe('');
     const settings = JSON.parse(args[args.indexOf('--settings') + 1]!);
