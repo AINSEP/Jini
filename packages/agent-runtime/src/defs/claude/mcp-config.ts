@@ -1,4 +1,4 @@
-import { createLaunchTempDirectory } from '@jini-ai/platform/fs';
+import { createLaunchTempDirectory } from '@jini-ai/platform/process';
 import { promises as fs } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';

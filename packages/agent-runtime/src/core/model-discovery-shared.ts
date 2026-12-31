@@ -197,7 +197,7 @@ function selectedModelId({ agent, modelId }: { agent: Pick<DetectedAgent, 'model
   return resolution?.status === 'resolved' ? resolution.id : undefined;
 }
 
-function canDelegateDefault(agent: Pick<DetectedAgent, 'reasoningInModelId'>, allowCliDefault?: boolean) {
+function canDelegateDefault(agent: Pick<DetectedAgent, 'reasoningInModelId'>, allowCliDefault = false) {
   // Only launch can delegate an unknown default. Picker validation still requires evidence.
   return allowCliDefault && !agent.reasoningInModelId;
 }

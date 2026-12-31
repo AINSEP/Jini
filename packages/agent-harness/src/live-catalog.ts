@@ -1,3 +1,4 @@
+import { reportCatalogFailure } from './catalog-diagnostics.js';
 import type { ByokConfig } from '@jini-ai/core/contracts/execution';
 import { createHash } from 'node:crypto';
 import { isOpenAiChatModelId, listProviderModels } from '@jini-ai/agent-runtime/harness-hooks';
@@ -90,7 +91,10 @@ async function discover(query: Query, apiKey: string, options: Options, metadata
     protocol: listing.protocol, apiKey, baseUrl: query.baseUrl ?? listing.baseUrl,
   }, { ...(options.fetchFn ? { fetchFn: options.fetchFn } : {}), projectPage: data => project(data, rows, listing.protocol === 'google') });
   if (!result.ok) throw new CatalogFailure(result.kind, result.status);
-  const catalog = await metadata().catch((): ModelCatalog => ({}));
+  const catalog = await metadata().catch((error): ModelCatalog => {
+    reportCatalogFailure('metadata', error);
+    return {};
+  });
   const provider = query.provider === 'openai-compatible' ? 'openai' : query.provider;
   const models = (result.models ?? []).map(({ id, label }) => {
     const entry = catalog[provider]?.models?.[id] ?? {};
@@ -162,7 +166,7 @@ export function createModelCatalog(options: Options = {}) {
     }
     const snapshot = structuredClone(saved.snapshot);
     if (fresh(snapshot)) return snapshot;
-    void refresh(query, key, id, fingerprint, saved).catch(() => undefined);
+    void refresh(query, key, id, fingerprint, saved).catch(error => reportCatalogFailure('refresh', error));
     return { ...snapshot, old: true, reason: snapshot.reason ?? 'refreshing' };
   }
   function fresh(snapshot: Snapshot) {
@@ -197,7 +201,10 @@ export function createModelCatalog(options: Options = {}) {
 
 async function readCredential(query: Query) {
   try { return await query.readKey(); }
-  catch { return undefined; }
+  catch (error) {
+    reportCatalogFailure('credential', error);
+    return undefined;
+  }
 }
 
 type ProbeConfig = Pick<ByokConfig, 'protocol' | 'baseUrl' | 'apiKey'> & { providerId?: string | null };

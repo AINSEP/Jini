@@ -46,7 +46,12 @@ function removeInPlace(textarea: HTMLTextAreaElement, { start, segment, tail }: 
 
 const wordsOf = (text: string) => text.split(/\s+/).filter(Boolean);
 
-const comparisonWords = (text: string) => wordsOf(text).map(word => word.replace(/\p{P}+$/u, "") || word);
+function comparisonWord(word: string) {
+  const points = Array.from(word);
+  while (points.length && /\p{P}/u.test(points[points.length - 1]!)) points.pop();
+  return points.join("") || word;
+}
+const comparisonWords = (text: string) => wordsOf(text).map(comparisonWord);
 
 /** How many of the previewed words the box still holds, not counting those the draft already had. */
 function wordsStillThere(shown: Shown, value: string): number {

@@ -163,14 +163,15 @@ describe('writes while an approval is waiting', () => {
     const outcomes: unknown[] = [];
     h.registry.register({ descriptor: { id: 'batch' }, policy: { authorize: () => 'allow' }, handler: async (_context, options) => {
       for (const id of ['a', 'b']) {
-        outcomes.push(await options!.invokeTool!({ toolId: 'update_post', input: { id } }).catch((error: Error) => error.message));
+        outcomes.push(await options!.invokeTool!({ toolId: 'update_post', input: { id } }).catch((error: Error) => error));
       }
       return 'ran';
     } });
     const waiting = h.call('delete_post', { id: 'a' });
     await settle();
     await expect(h.call('batch', {})).resolves.toMatchObject({ status: 'completed' });
-    expect(JSON.parse(outcomes[0] as string)).toMatchObject({ status: 'awaiting_approval', started: false, pendingToolId: 'delete_post' });
+    expect(outcomes[0]).toBeInstanceOf(Error);
+    expect(JSON.parse((outcomes[0] as Error).message)).toMatchObject({ status: 'awaiting_approval', started: false, pendingToolId: 'delete_post' });
     expect(outcomes[1]).toBe('done');
     h.answer(0, 'confirm');
     await waiting;

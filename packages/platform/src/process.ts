@@ -560,3 +560,5 @@ export {
   createHelperProcessSupervisor, type HelperChild, type HelperProcessLoss, type HelperProcessState,
   type HelperProcessSupervisor, type HelperProcessSupervisorOptions, type HelperProcessSupervisorPorts,
 } from './process/helper-supervisor.js';
+
+export { recordLaunchTempOwner, createLaunchTempDirectory, sweepLaunchTempDirectories } from "./fs/launch-temp.js";

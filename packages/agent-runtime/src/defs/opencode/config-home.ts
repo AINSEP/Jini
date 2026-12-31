@@ -1,4 +1,6 @@
-import { createLaunchTempDirectory } from '@jini-ai/platform/fs';
+import { channel } from 'node:diagnostics_channel';
+import { describeErrorForLog } from '@jini-ai/core/model-facing-tool-errors';
+import { createLaunchTempDirectory } from '@jini-ai/platform/process';
 import { existsSync } from 'node:fs';
 import { copyFile, lstat, mkdir } from 'node:fs/promises';
 import { homedir, tmpdir, userInfo } from 'node:os';
@@ -63,7 +65,10 @@ async function stageModelCache(home: string, hostEnv: RuntimeEnv): Promise<void>
     if (!(await lstat(source)).isFile()) return;
     await mkdir(target, { recursive: true, mode: 0o700 });
     await copyFile(source, join(target, 'models.json'));
-  } catch {
+  } catch (error) {
     // A missing or unreadable cache still permits OpenCode's built-in catalog and refresh.
+    if ((error as NodeJS.ErrnoException)?.code !== 'ENOENT') {
+      channel('jini.opencode.cache').publish({ reason: describeErrorForLog({ err: error }) });
+    }
   }
 }

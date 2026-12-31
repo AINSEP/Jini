@@ -1,6 +1,6 @@
 import { describeErrorForLog } from '@jini-ai/core/model-facing-tool-errors';
 import { errorCodeOf } from '@jini-ai/core/primitives';
-import { createLaunchTempDirectory, sweepLaunchTempDirectories } from '@jini-ai/platform/fs';
+import { createLaunchTempDirectory, sweepLaunchTempDirectories } from '@jini-ai/platform/process';
 import { realpathSync } from 'node:fs';
 import { mkdir, realpath } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
@@ -23,9 +23,10 @@ function createPartialIsolationReporter() {
 const warnPartial = createPartialIsolationReporter();
 
 function startSweep(report: (error: unknown) => void) {
+  const unixTemp = process.platform === 'darwin' ? '/private/var/tmp' : '/var/tmp';
   const parents = new Set([tmpdir(), process.platform === 'win32'
     ? join(homedir(), 'AppData', 'Local', 'Temp')
-    : process.platform === 'darwin' ? '/private/var/tmp' : '/var/tmp']);
+    : unixTemp]);
   const pending = new Map<string, Promise<void>>();
   // The sweeper refuses a parent reached through a link, and the macOS temp folder is one (/var), so
   // hand it the real path. A parent that does not resolve has nothing to clean.
