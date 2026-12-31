@@ -3,8 +3,11 @@
  * no input may make the read slow: a regular expression for the same shape backtracks.
  */
 
-/** Where one attribute sits in the text read. `start` is the whitespace before its name. */
-export type Attribute = { start: number; nameStart: number; end: number; name: string; value: string };
+/**
+ * One attribute of a start tag: its name, and its value in whichever quoting it was written. `start`
+ * is where the whitespace before its name begins, and `end` is just past what was written.
+ */
+type Attribute = { start: number; nameStart: number; end: number; name: string; value: string };
 
 const space = /\s/u;
 const nameChar = /[^\s"'<>/=]/u;
