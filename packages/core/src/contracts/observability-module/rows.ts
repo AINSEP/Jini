@@ -285,6 +285,13 @@ export interface PagePaintTotalsRow {
 export interface ProcessCrashRow extends ProcessCrashSignal {
   /** From the associated launch, when the trace could identify its computer model. */
   readonly computerModel?: string | null;
+  readonly os?: string | null;
+  readonly osVersion?: string | null;
+  readonly arch?: string | null;
+  readonly cpuModel?: string | null;
+  readonly memoryBytes?: number | null;
+  readonly nodeVersion?: string | null;
+  readonly electronVersion?: string | null;
   readonly errorType: string | null;
   readonly errorCode: string | null;
   /** Innermost first, a bounded number of them. */
