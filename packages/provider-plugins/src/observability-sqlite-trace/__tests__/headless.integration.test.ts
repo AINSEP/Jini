@@ -8,7 +8,7 @@ import { expect, it, vi } from 'vitest';
 import type { AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
 import { loadPackagedProviderPlugin, loadPackagedProviderPlugins } from '@jini-ai/plugins/host/node';
 import { openSqliteTrace } from '../load.js';
-import { createSqliteTraceProvider } from '../index.js';
+import { createSqliteObservabilityProvider, createSqliteTraceProvider } from '../index.js';
 import { buildProviderPlugin } from '../../../../../scripts/testing/provider-plugin.js';
 
 // Use the README adapter with Node's native module even when Vitest transforms imports.
@@ -211,7 +211,8 @@ it('records costs and short standalone queries together', async () => {
   try {
     const settings = { path: path.join(root, 'trace.sqlite'), recordAiCost: true, recordDbQueries: 'every' as const };
     const trace = await openSqliteTrace({
-      settings, loadProvider: async ({ settings }, { factoryOptions }) => createSqliteTraceProvider(settings, factoryOptions),
+      settings, loadProvider: async ({ contract, settings }, { factoryOptions }) => contract === 'observability'
+        ? createSqliteObservabilityProvider(settings, factoryOptions) : createSqliteTraceProvider(settings, factoryOptions),
     }, { manifestPath: 'unused-by-test-loader' });
     try {
       trace.aiTrace.record({ kind: 'run_started', traceId: 'trace', runId: 'run', at: 123,
