@@ -1,5 +1,4 @@
 import { describeErrorForLog } from '@jini-ai/core/model-facing-tool-errors';
-import { desktopUpdateControls } from './core/update-controls.js';
 import { createStore } from './core/store.js';
 import { createPreloadSubscriber, type PreloadIpcHandler } from './core/preload-subscriber.js';
 import type { DesktopUpdateControls, DesktopUpdateState, JiniHostUpdaterNamespace } from './bridge.js';
@@ -34,9 +33,17 @@ export function createUpdatePreload({ ipcRenderer }: { ipcRenderer: Renderer }, 
   };
 }
 
+// Direct row adapters may receive an unfiltered updater from a host without a global bridge.
+function supportsActions(value: unknown): value is DesktopUpdateControls {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+  const actions: (keyof DesktopUpdateControls)[] = ['read', 'subscribe', 'check', 'download', 'install'];
+  return actions.every(key => typeof (value as Record<string, unknown>)[key] === 'function');
+}
+
 /** Renderer store. Subscribe before reading so a late initial response cannot replace newer progress. */
 export function createUpdateRow({ updater }: { updater: JiniHostUpdaterNamespace | undefined }, _optional = {}) {
-  const controls = desktopUpdateControls({ updater });
+  const extension = updater?.controls;
+  const controls = supportsActions(extension) ? extension : undefined;
   const store = createStore<DesktopUpdateState>({ initial: { state: controls ? 'idle' : 'unsupported' } });
   let revision = 0;
   let disposed = false;
