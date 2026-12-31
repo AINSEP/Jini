@@ -2,14 +2,15 @@
 import type { ConsentState, DeclaredScript } from '../contract.js';
 import { allows, validateScripts } from '../contracts/scripts.js';
 
-export function declaredScripts({ doc, scripts, reload }: { doc: Document; scripts: readonly DeclaredScript[]; reload: () => void }, _optional = {}): (state: ConsentState) => void {
+export function declaredScripts({ doc, scripts, trackerSources, reload }: { doc: Document; trackerSources?: readonly string[] | undefined; scripts: readonly DeclaredScript[]; reload: () => void }, _optional = {}): (state: ConsentState) => void {
+  const trackers = new Set(trackerSources);
   const entries = validateScripts({ scripts }).scripts.map(script => ({ script, started: false, node: null as HTMLScriptElement | null }));
   let loading: HTMLScriptElement | null = null;
   let latest: ConsentState;
   let withdrawn = false;
   function advance(): void {
     if (loading || withdrawn) return;
-    const entry = entries.find(item => !item.started && allows({ state: latest, consent: item.script.consent }));
+    const entry = entries.find(item => !item.started && (latest.action || !trackers.has(item.script.src)) && allows({ state: latest, consent: item.script.consent }));
     if (!entry) return;
     entry.started = true;
     const node = doc.createElement('script');

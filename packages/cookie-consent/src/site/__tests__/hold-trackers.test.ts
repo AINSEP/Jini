@@ -68,6 +68,21 @@ describe.each(themes)('made-up theme $name with every category denied', ({ html,
 });
 
 describe('holdTrackerTags', () => {
+  it('leaves a theme comment with a loader URL alone', () => {
+    const html = '<script>/* https://static.hotjar.com/c/example.js */ window.menu = true</script>';
+    expect(holdTrackerTags({ html }).html).toBe(html);
+  });
+
+  it('holds executable script types with whitespace', () => {
+    expect(holdTrackerTags({ html: '<script type=" text/javascript " src="//bat.bing.com/bat.js"></script>' }).held).toHaveLength(1);
+  });
+
+  it('honors removal anywhere in a combined tag', () => {
+    const html = '<script>load("//bat.bing.com/bat.js");load("//static.hotjar.com/c/example.js")</script>';
+    const result = holdTrackerTags({ html }, { choices: { 'hotjar.com': { choice: 'remove' } } });
+    expect(result.html).toContain('data-category=""');
+  });
+
   it('returns a clean page untouched', () => {
     const html = `<html><head>${APP}${STYLE}</head><body>${MENU}${LINKS}${DATA}</body></html>`;
     expect(holdTrackerTags({ html })).toEqual({ html, held: [] });
