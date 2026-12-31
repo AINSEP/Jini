@@ -117,3 +117,13 @@ it("uses default clock, poll sleep and error hook when the host does not supply 
     vi.useRealTimers();
   }
 });
+
+it('keeps separate evidence for equal labels and deduplicates repeated ids', async () => {
+  const { s, driver, approve } = fixture();
+  const cards = ['a', 'a', 'b'].map(id => ({ id, label: 'confirm', approve }));
+  driver.actionCards.mockResolvedValue(cards);
+  const result = await awaitRun({ scenario: s, before: new Set() });
+  expect(approve).toHaveBeenCalledTimes(2);
+  expect(result.cardsSeen).toEqual(['confirm', 'confirm', 'consent']);
+  expect(result).toMatchObject({ cardIds: ['a', 'b'] });
+});
