@@ -118,7 +118,7 @@ export class VaultPublishContentPeerRepo implements PublishContentPeerRepoPort {
     try { await this.vault.put({ record: saved, expectedRevision: existing?.revision ?? null }); }
     catch (err) {
       if (await vaultLabelConflicts({ vault: this.vault, err, record, binding: this.binding })) {
-        throw new Error("UNIQUE constraint failed: publish_content_peers.workspace_id, publish_content_peers.label");
+        throw new Error("UNIQUE constraint failed: publish_content_peers.workspace_id, publish_content_peers.label", { cause: err });
       }
       throw err;
     }
