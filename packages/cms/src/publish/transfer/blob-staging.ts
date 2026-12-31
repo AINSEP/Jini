@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { sha256Hex as nativeDigest } from '@jini-ai/core/primitives/node';
 
 /**
  * @file Task 6 of the publish-content (Publish Content) feature —
@@ -46,7 +46,7 @@ export function isValidSha256Hex({ value }: { value: string }, _optional = {}): 
  * @complexity O(n) in `bytes.length`.
  */
 export function sha256Hex({ bytes }: { bytes: Uint8Array }, _optional = {}): string {
-  return createHash("sha256").update(bytes).digest("hex");
+  return nativeDigest({ bytes });
 }
 
 /**

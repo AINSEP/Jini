@@ -68,7 +68,8 @@ import { readPluginIdentity, assertPluginIdentityAvailable } from "@jini-ai/core
 import { createPersistentStateModule } from "./persistent-state.js";
 import { createAgentPluginUpdateStore, settleAgentPluginUpdateJournal } from "./update-store.js";
 /** Extracted from the host plugin lifecycle. Effects are supplied per host context. */
-import { createHash, randomUUID } from "node:crypto";
+import { sha256Hex } from '@jini-ai/core/primitives/node';
+import { randomUUID } from "node:crypto";
 import { constants } from "node:fs";
 import path from "node:path";
 import { PackagePathViolation } from "./package-paths.js";
@@ -286,7 +287,7 @@ export function verifyArchiveBytes({ archive, expectedSha256 }: { archive: Uint8
   if (archive.byteLength > LIMITS.maxArchiveBytes) {
     throw new AgentPluginInstallError({ code: "ARCHIVE_TOO_LARGE", message: `archive is ${archive.byteLength} bytes, over the ${LIMITS.maxArchiveBytes}-byte cap` });
   }
-  const digest = sha256(archive);
+  const digest = sha256Hex({ bytes: archive });
   if (!SHA256_HEX_PATTERN.test(expectedSha256) || digest !== expectedSha256.toLowerCase()) {
     throw new AgentPluginInstallError({ code: "DIGEST_MISMATCH", message: `archive SHA-256 '${digest}' does not match the expected '${expectedSha256}' — refusing to extract unverified bytes` });
   }
@@ -771,9 +772,6 @@ async function isRealDirectory({ ports, target }: {
   }
 }
 
-function sha256(value: Uint8Array): string {
-  return createHash("sha256").update(value).digest("hex");
-}
 
 function isErrnoException(error: unknown): error is NodeJS.ErrnoException {
   return typeof error === "object" && error !== null && "code" in error;

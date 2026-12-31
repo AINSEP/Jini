@@ -1,4 +1,4 @@
-import { exponentialBackoffMs, isPausedByAgentSwitch, nowIso } from "@jini-ai/core/primitives";
+import { equalJitterMs, exponentialBackoffMs, isPausedByAgentSwitch, nowIso } from "@jini-ai/core/primitives";
 // Keep transport, signing and persistence behind injected ports: this module owns the
 // enqueue/retry/filter state machine, so its decisions can be inspected independently of I/O adapters.
 import { IntegrationError } from "../argument-error.js";
@@ -35,8 +35,7 @@ export function computeBackoffMs(required: { attempts: number }, optional: { ran
   const { attempts } = required;
   const { random = Math.random } = optional;
   const exponentialStep = exponentialBackoffMs({ baseMs: BASE_BACKOFF_MS, step: attempts - 1 }, { maxMs: MAX_BACKOFF_STEP_MS });
-  const half = exponentialStep / 2;
-  return Math.round(half + random() * half);
+  return equalJitterMs({ cappedMs: exponentialStep, sample: random() });
 }
 
 function addMsToIso(iso: ISODateTime, ms: number): ISODateTime {

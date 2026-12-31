@@ -1,5 +1,5 @@
 import type { OutboxRetryPolicyResolver, OutboxWorkerOptions } from './ports.js';
-import { exponentialBackoffMs } from '@jini-ai/core/primitives';
+import { equalJitterMs, exponentialBackoffMs } from '@jini-ai/core/primitives';
 
 /** Capped delivery attempts before an outbox row is permanently excluded from retry (`"failed"`). */
 export const MAX_OUTBOX_ATTEMPTS = 6;
@@ -47,8 +47,8 @@ export function computeOutboxBackoffMs(required: { attempts: number; random: () 
   if (!Number.isSafeInteger(required.attempts) || required.attempts < 1) throw new RangeError('outbox attempts must be a positive integer');
   const random = required.random();
   if (!Number.isFinite(random) || random < 0 || random > 1) throw new RangeError('outbox random must be between zero and one');
-  const half = exponentialBackoffMs({ baseMs: 30 * 1000, step: required.attempts - 1 }, { maxMs: 30 * 60 * 1000 }) / 2;
-  return Math.round(half + random * half);
+  const cappedMs = exponentialBackoffMs({ baseMs: 30 * 1000, step: required.attempts - 1 }, { maxMs: 30 * 60 * 1000 });
+  return equalJitterMs({ cappedMs, sample: random });
 }
 
 export interface ResolvedPolicy { batchSize: number; deliveryTimeoutMs: number; claimLeaseMs: number; retryPolicyForEvent: OutboxRetryPolicyResolver | undefined }

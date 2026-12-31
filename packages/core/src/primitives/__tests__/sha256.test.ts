@@ -7,3 +7,11 @@ test('sha256Hex agrees with node:crypto across block boundaries and on multi-byt
     expect(sha256Hex({ text })).toBe(createHash('sha256').update(text, 'utf8').digest('hex'));
   }
 });
+
+test('native SHA-256 matches the universal digest for strings and exact byte views', async () => {
+  const { sha256Hex: native } = await import('../node.js');
+  const text = '東京';
+  const bytes = Buffer.from('!' + text + '!').subarray(1, -1);
+  expect(native({ bytes })).toBe(sha256Hex({ text }));
+  expect(native({ bytes: text })).toBe(native({ bytes }));
+});

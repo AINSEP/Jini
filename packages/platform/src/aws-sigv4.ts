@@ -23,7 +23,8 @@
  * Path-style vs virtual-host-style: this signer does not care; the caller
  * chooses by setting `host` + path appropriately.
  */
-import { createHash, createHmac } from 'node:crypto';
+import { sha256Hex } from '@jini-ai/core/primitives/node';
+import { createHmac } from 'node:crypto';
 
 /** AWS credentials used to derive a SigV4 signature. */
 export interface SigV4Credentials {
@@ -72,7 +73,7 @@ export function signSigV4(input: SignSigV4Input): SignSigV4Result {
   const now = input.now ?? new Date();
   const amzDate = formatAmzDate(now);
   const dateStamp = amzDate.slice(0, 8);
-  const contentSha256 = sha256Hex(input.body);
+  const contentSha256 = sha256Hex({ bytes: input.body });
 
   // Normalise the outgoing map FIRST so each header has exactly one (lower-case) spelling: a caller's
   // `X-Amz-Date` left beside the generated `x-amz-date` would let a transport send a value other than
@@ -111,7 +112,7 @@ export function signSigV4(input: SignSigV4Input): SignSigV4Result {
     'AWS4-HMAC-SHA256',
     amzDate,
     credentialScope,
-    sha256Hex(Buffer.from(canonicalRequest, 'utf8')),
+    sha256Hex({ bytes: canonicalRequest }),
   ].join('\n');
 
   // Derive the signing key.
@@ -142,9 +143,6 @@ function normaliseHeaders({ headers }: { headers: Record<string, string> }, _opt
   for (const [key, value] of merged) headers[key] = value;
 }
 
-function sha256Hex(body: Buffer): string {
-  return createHash('sha256').update(body).digest('hex');
-}
 
 function hmac(key: string | Buffer, value: string): Buffer {
   return createHmac('sha256', key).update(value).digest();
