@@ -684,15 +684,15 @@
       "import": "./plugin-directory.js",
       "default": "./plugin-directory.js"
     },
-    "./primitives/incoming": {
-      "types": "./dist/primitives/incoming.d.ts",
-      "import": "./dist/primitives/incoming.js",
-      "default": "./dist/primitives/incoming.js"
-    },
     "./primitives/errors": {
       "types": "./dist/primitives/errors.d.ts",
       "import": "./dist/primitives/errors.js",
       "default": "./dist/primitives/errors.js"
+    },
+    "./primitives/incoming": {
+      "types": "./dist/primitives/incoming.d.ts",
+      "import": "./dist/primitives/incoming.js",
+      "default": "./dist/primitives/incoming.js"
     },
     "./primitives/logger": {
       "types": "./dist/primitives/logger.d.ts",

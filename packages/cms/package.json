@@ -2000,8 +2000,8 @@
       "default": "./dist/publish/content/*.js"
     },
     "./publish/content/__tests__/*": null,
-    "./publish/content/peer-vault": null,
     "./publish/content/peer-http": null,
+    "./publish/content/peer-vault": null,
     "./publish/content/sql/__tests__/raw-row-sqlite.test": null,
     "./publish/content/ui": {
       "types": "./dist/publish/content/ui/index.d.ts",

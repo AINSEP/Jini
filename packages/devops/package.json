@@ -444,8 +444,8 @@
       "default": "./dist/dns/site/*.js"
     },
     "./dns/site/__tests__/*": null,
-    "./dns/site/tool-permission": null,
     "./dns/site/nameserver-tools": null,
+    "./dns/site/tool-permission": null,
     "./generated-app-checks": {
       "types": "./dist/generated-app-checks/index.d.ts",
       "node": "./dist/generated-app-checks/index.js"
