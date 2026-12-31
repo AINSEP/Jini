@@ -135,6 +135,7 @@ export const GENERATED_MARKER_RE = new RegExp(GENERATED_MARKER, 'g');
 // non-card numbers (timestamps, IDs, hashes). We isolate the candidate
 // then run a Luhn check before redacting.
 export const CARD_CANDIDATE = /\b(?:\d[ -]?){12,18}\d\b/g;
+export const RECORD_ID_FIELD = /^(?:id|ID|[A-Za-z][\w.-]*(?:Id|ID|_id))$/;
 export const UUID_TOKEN = /\b[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}\b/gi;
 // Inspect/JSON credentials can contain spaces and escaped quotes; consume the entire value.
 export const QUOTED_SECRET_VALUE = String.raw`"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'`;
@@ -153,8 +154,9 @@ export interface SecretRedactionOptions {
    * Use cards-only for tool results that must retain contact information. */
   redactPii?: boolean | 'cards-only';
   /** Enable network- and Luhn-checked payment-card masking independently of other PII.
-   * False disables card matching. Omit to use the default PII policy. Exact-only ignores this. */
-  /** @deprecated For card-only masking use redactPii: 'cards-only'. */
+  cardMatching?: 'network';
+  /** Restrict cards-only to recognized payment networks when explicitly requested. */
+  cardMatching?: "network";
   redactCards?: boolean;
   /** Apply text PII patterns to unlabeled JSON numbers. Default false because timestamps,
    * counters and IDs can resemble phones or Luhn-valid cards. */
@@ -328,5 +330,5 @@ export function isMaskedValue({ value }: { value: string }, _optional: Record<st
 
 /** Resolve the public card-only setting once, before walking records or splitting text. */
 export function cardPolicy<T extends SecretRedactionOptions>(options: T) {
-  return options.redactPii === 'cards-only' ? { ...options, redactPii: false, redactCards: true } : options;
+  return options.redactPii === 'cards-only' && options.cardMatching === 'network' ? { ...options, redactPii: false, redactCards: true } : options;
 }

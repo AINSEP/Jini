@@ -89,7 +89,7 @@ describe('payment-card redaction', () => {
 });
 
 it('uses the same card-only policy for the alias in text, records and windowed reads', async () => {
-  const policy = { redactPii: 'cards-only' } as const;
+  const policy = { redactPii: 'cards-only', cardMatching: 'network' } as const;
   const value = { externalID: visa, cardNumber: visa, contact, note: '9111111111111110' };
   const input = JSON.stringify(value);
   expect(redactSecrets({ input }, policy)).toBe(redactSecrets({ input }, options));
@@ -97,4 +97,16 @@ it('uses the same card-only policy for the alias in text, records and windowed r
   const turn = async () => {};
   expect(await redactValueInTurns({ value }, { ...policy, turn })).toEqual(redactValue({ value }, options));
   expect(await redactSecretsInTurns({ input }, { ...policy, turn })).toBe(redactSecrets({ input }, options));
+});
+
+it('keeps the existing cards-only matching', async () => {
+  const input = '6200000000000005';
+  const value = { note: input };
+  const policy = { redactPii: 'cards-only' } as const;
+  const turn = async () => {};
+  expect.soft(redactSecrets({ input }, policy)).toBe(mask);
+  expect.soft(redactValue({ value }, policy)).toEqual({ note: mask });
+  expect.soft(await redactSecretsInTurns({ input }, { ...policy, turn, windowChars: 8 })).toBe(mask);
+  expect.soft(await redactValueInTurns({ value }, { ...policy, turn })).toEqual({ note: mask });
+  expect(redactSecrets({ input }, options)).toBe(input);
 });
