@@ -5,6 +5,10 @@ import { type Translate, interpolate } from "@jini-ai/core/text";
 
 type AdminWidget = { id: string; workspaceId: string; slug: string; title: string; status: "active" | "trash" | "purged"; widgetType: AdminWidgetType; config: Record<string, unknown>; updatedAt: string; version: number };
 type WidgetPickerPort = {
+  createBlock?: (input: { title: string; html: string }) => Promise<unknown>;
+  separateBlock?: (input: { id: string; hostEntryId: string; baseVersion: number } & (
+    { placementId: string; occurrence?: never } | { occurrence: number; placementId?: never }
+  )) => Promise<unknown>;
   listWidgets: (required: { widgetType: AdminWidgetType }, optional?: Record<string, never>) => Promise<{ widgets: AdminWidget[] }>;
   createWidget: (required: { widgetType: AdminWidgetType; title: string; config: Record<string, unknown> }, optional?: Record<string, never>) => Promise<{ widget: AdminWidget }>;
 };
@@ -188,6 +192,7 @@ export function useWidgetPickerDialog(
 
   return {
     instances,
+    ...(deps.port.createBlock || deps.port.separateBlock ? { blockLabel: t("Reusable block") } : {}),
     loadError,
     ...draft,
     submitUseExisting,

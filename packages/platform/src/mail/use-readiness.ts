@@ -114,7 +114,9 @@ const CHECKS: Record<MailUseId, (required: { deps: MailUseReadinessDeps }) => Pr
   form_notifications: async ({ deps }) => {
     if (!deps.formDefinitionRepo) throw new Error("forms_unavailable");
     const forms = await deps.formDefinitionRepo.list({ workspaceId: deps.workspaceId });
-    const formsConfigured = forms.filter((form) => form.notify.enabled && form.notify.recipients.length > 0).length;
+    const formsConfigured = forms.filter(({ notify }) =>
+      notify.enabled && (notify.recipients.length > 0 || notify.routes?.some(route => route.recipients.length > 0))
+    ).length;
     if (formsConfigured === 0) return { findings: [{ state: "not_configured", reason: "no_form_notifications" }], sender: null, formsConfigured };
     return { ...(await sharedFindings(deps, SPECS.form_notifications)), formsConfigured };
   },

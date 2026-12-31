@@ -1,4 +1,5 @@
 import { AdminApiError } from '@jini-ai/core/admin-runtime';
+import { isReusableBlock } from '../blocks.js';
 import type { AdminWidgetsPort } from '../ports.js';
 import type { AdminWidget, AdminWidgetArea, AdminWidgetPlacement, AdminWidgetRegionBinding, AdminWidgetWhereUsed } from '../models.js';
 export interface MemoryWidgetsSeed {
@@ -50,7 +51,7 @@ function createMemoryWidgetOperations(
 }
 
 /** JSON-shaped port snapshots are detached; mutable fixture arrays are explicit on the returned adapter. */
-export function createMemoryWidgetsApi({ widgets = [], regions = [], areas = {}, whereUsed = {}, skippedCount, skippedIds }: MemoryWidgetsSeed = {}, { workspaceId = 'fake-ws', now = () => new Date(0).toISOString() }: { workspaceId?: string | undefined; now?: (() => string) | undefined } = {}): AdminWidgetsPort & { readonly widgets: AdminWidget[]; readonly regions: AdminWidgetRegionBinding[] } {
+export function createMemoryWidgetsApi({ widgets = [], regions = [], areas = {}, whereUsed = {}, skippedCount, skippedIds }: MemoryWidgetsSeed = {}, { reusableBlocks, workspaceId = 'fake-ws', now = () => new Date(0).toISOString() }: { reusableBlocks?: boolean; workspaceId?: string | undefined; now?: (() => string) | undefined } = {}): AdminWidgetsPort & { readonly widgets: AdminWidget[]; readonly regions: AdminWidgetRegionBinding[] } {
   const rows = structuredClone(widgets), bindings = structuredClone(regions), regionRows = new Map(Object.entries(structuredClone(areas)));
   const usage = structuredClone(whereUsed);
   let areaSequence = Math.max(bindings.length, regionRows.size);
@@ -65,9 +66,11 @@ export function createMemoryWidgetsApi({ widgets = [], regions = [], areas = {},
     const result = regionRows.get(regionKey);
     return result ?? fail('NOT_FOUND', `fake widget region not found: ${regionKey}`);
   }
+  const operations = createMemoryWidgetOperations(rows, { workspaceId, now, usage, skippedCount, skippedIds }, { instance, fail });
   return {
     widgets: rows, regions: bindings,
-    ...createMemoryWidgetOperations(rows, { workspaceId, now, usage, skippedCount, skippedIds }, { instance, fail }),
+    ...operations,
+    ...(reusableBlocks ? memoryBlocks(rows, usage, operations, instance, fail) : {}),
     async listWidgetRegions(_required, options = {}) { options.signal?.throwIfAborted(); return { regions: structuredClone(bindings) }; },
     async bindWidgetRegion({ regionKey }, options = {}) {
       options.signal?.throwIfAborted();
@@ -94,6 +97,49 @@ export function createMemoryWidgetsApi({ widgets = [], regions = [], areas = {},
       const binding = bindings.find(b => b.regionKey === regionKey);
       if (binding) { binding.placementCount = saved.length; binding.updatedAt = area.updatedAt; }
       return { area: structuredClone(area) };
+    },
+  };
+}
+
+function memoryBlocks(
+  rows: AdminWidget[],
+  usage: Record<string, AdminWidgetWhereUsed>,
+  operations: Pick<AdminWidgetsPort, 'createWidget' | 'trashWidget'>,
+  resolve: (id: string) => { widget: AdminWidget },
+  fail: (code: string, message: string) => never,
+): Pick<AdminWidgetsPort, 'createBlock' | 'separateBlock' | 'trashWidget'> {
+  return {
+    async createBlock({ title, html }, options = {}) {
+      const config = { mode: 'html' as const, html };
+      const { widget } = await operations.createWidget({ widgetType: 'media', title, config }, options);
+      const saved = resolve(widget.id).widget;
+      let slug = `reusable-block-${saved.id}`;
+      while (rows.some(row => row.slug === slug)) slug += '-2';
+      saved.slug = slug;
+      return { instance: { id: saved.id, widgetType: 'media', version: saved.version, config } };
+    },
+    async separateBlock(input, options = {}) {
+      options.signal?.throwIfAborted();
+      const uses = usage[resolve(input.id).widget.id];
+      if (!uses) return fail('NOT_FOUND', 'Unknown use');
+      const index = uses.references.findIndex(ref =>
+        (ref.hostEntryId ?? ref.sourceEntryId) === input.hostEntryId &&
+        (input.placementId !== undefined ? ref.placementId === input.placementId : ref.occurrence === input.occurrence));
+      if (index < 0) return fail('NOT_FOUND', 'Unknown use');
+      if (uses.references[index]!.baseVersion !== input.baseVersion) return fail('WIDGETS_VERSION_CONFLICT', 'Page version conflict');
+      uses.references.splice(index, 1);
+      uses.count -= 1;
+      for (const ref of uses.references) {
+        if ((ref.hostEntryId ?? ref.sourceEntryId) === input.hostEntryId) ref.baseVersion = input.baseVersion + 1;
+      }
+    },
+    async trashWidget(input, options = {}) {
+      options.signal?.throwIfAborted();
+      const { widget } = resolve(input.id);
+      if (isReusableBlock(widget) && usage[widget.id]?.count) {
+        return fail('WIDGET_IN_USE', 'Block in use');
+      }
+      return operations.trashWidget(input, options);
     },
   };
 }

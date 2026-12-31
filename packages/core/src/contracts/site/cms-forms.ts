@@ -126,6 +126,18 @@ export type FieldDescriptor = FormFieldDescriptor<FieldType>;
 export interface NotifyConfig {
   enabled: boolean;
   recipients: string[];
+  /** Omitted for legacy forms. An explicit empty array clears routing. */
+  routes?: Array<{
+    when: {
+      match: "all";
+      rules: Array<{
+        field: string;
+        op: "equals" | "notEquals" | "empty" | "notEmpty";
+        value: string;
+      }>;
+    };
+    recipients: string[];
+  }>;
 }
 
 export interface FormDefinitionRecord {

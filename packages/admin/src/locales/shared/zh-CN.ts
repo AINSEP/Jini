@@ -1,4 +1,5 @@
 export const shared = {
+    "Reusable block": "可复用区块",
     "Dismiss error": "关闭错误提示",
     "Show {label}": "显示{label}",
     "Hide {label}": "隐藏{label}",

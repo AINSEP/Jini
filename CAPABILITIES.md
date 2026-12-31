@@ -908,7 +908,7 @@ After `runProgram` rejects, read the bounded stderr from `stderr` on the origina
 |`screens/email`|`api/mail-status-api.types` `email-api` `email-api.types` `email-i18n` `email.css`|
 |`screens/email/hooks`|`email-load.hooks` `use-email-activity.hooks` `use-email-overview.hooks` `use-email-provider.hooks` `use-email-sender.hooks` `use-email-template-editor.hooks` `use-email-template-view.hooks`|
 |`screens/email/hooks`|`use-email-templates.hooks` `use-email.hooks`|
-|`screens/forms`|`api/forms-api` `api/forms-api.types` `create-forms-dictionary` `forms-attributes-explainer-i18n` `forms-editor-chrome-i18n` `forms-editor-i18n` `forms-field-editor-i18n` `forms-field-settings-i18n`|
+|`screens/forms`|`api/forms-api` `api/forms-api.types` `create-forms-dictionary` `forms-attributes-explainer-i18n` `forms-editor-chrome-i18n` `forms-editor-i18n` `forms-email-i18n` `forms-field-editor-i18n` `forms-field-settings-i18n`|
 |`screens/forms`|`forms-leave-guard-i18n` `forms-list-i18n` `forms-submissions-i18n` `index-aligned-translations`|
 |`screens/fs-files`|`folder-drop-port` `folder-drop.rules` `use-folder-drop.hooks` `use-native-folder-picker.hooks`|
 |`screens/import-export`|`GitBackupCard` `ImportExport` `api/import-export-api` `git-backup-rules` `hooks/git-backup-port.hooks` `hooks/use-git-backup.hooks` `hooks/use-import-export.hooks` `import-export-i18n` `import-export-links`|

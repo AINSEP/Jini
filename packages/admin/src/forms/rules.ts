@@ -289,17 +289,20 @@ export const FORM_TABS = [
   { id: "submissions", label: "Submissions" },
 ] as const;
 
+export const EMAIL_TABS = [FORM_TABS[0], { id: "email", label: "Email" }, FORM_TABS[1]] as const;
+export type FormTab = typeof EMAIL_TABS[number]["id"];
+
 /**
  * Roving-tabindex arrow-key step for the Fields/Submissions tablist — ArrowLeft/ArrowRight cycle
  * between the two tabs, Home/End jump to the first/last.
  *
  * @complexity O(1) — `FORM_TABS` is a fixed 2-item array.
  */
-export function nextTabIndex({ key, currentIndex }: { key: string; currentIndex: number }, _optional: Record<string, never> = {}): number | null {
-  if (key === "ArrowRight") return (currentIndex + 1) % FORM_TABS.length;
-  if (key === "ArrowLeft") return (currentIndex - 1 + FORM_TABS.length) % FORM_TABS.length;
+export function nextTabIndex({ key, currentIndex }: { key: string; currentIndex: number }, { count = FORM_TABS.length }: { count?: number } = {}): number | null {
+  if (key === "ArrowRight") return (currentIndex + 1) % count;
+  if (key === "ArrowLeft") return (currentIndex - 1 + count) % count;
   if (key === "Home") return 0;
-  if (key === "End") return FORM_TABS.length - 1;
+  if (key === "End") return count - 1;
   return null;
 }
 

@@ -1,3 +1,4 @@
+import { isReusableBlock } from '../../blocks.js';
 import { agentHandle } from "@jini-ai/core/agent-handles";
 import type { Translate } from "@jini-ai/core/text";
 import type { DataTableColumn } from "../../../react/components/DataTable.js";
@@ -27,7 +28,8 @@ function widgetTitleColumn({ t, rowHandleById }: {
 
 /** The widgets library table's columns, moved out of the page function so it stays within the size limit. */
 export function widgetsLibraryColumns(
-  { t, widgetTypes, statusLabel, rowHandleById, requestTrash, rows }: {
+  { t, widgetTypes, statusLabel, rowHandleById, requestTrash, rows, blocks }: {
+    blocks?: boolean;
     t: Translate; widgetTypes: readonly WidgetTypeOption[]; statusLabel: WidgetsTranslate | undefined;
     rowHandleById: ReadonlyMap<string, string>; requestTrash: (widget: AdminWidget) => void;
     /** Every listed widget, so rows sharing a title get distinct button names. */
@@ -41,7 +43,7 @@ export function widgetsLibraryColumns(
     {
       key: "type",
       header: t("Type"),
-      cell: (widget) => widgetTypeLabel({ widgetType: widget.widgetType, types: widgetTypes }, { t }),
+      cell: (widget) => blocks && isReusableBlock(widget) ? t("Reusable block") : widgetTypeLabel({ widgetType: widget.widgetType, types: widgetTypes }, { t }),
     },
     {
       key: "slug",

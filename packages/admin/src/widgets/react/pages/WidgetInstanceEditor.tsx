@@ -1,3 +1,7 @@
+import type { AdminWidget, AdminWidgetWhereUsed, WidgetsTranslate } from '../../models.js';
+import type { AdminWidgetsPort } from '../../ports.js';
+import { isReusableBlock } from '../../blocks.js';
+import { BlockUses } from '../components/BlockUses.js';
 import { useWidgetInstanceEditorView } from '../hooks/page-views.hooks.js';
 import { WidgetInstanceEditorHeader } from '../components/WidgetPageHeaders.js';
 import { useWidgetsOptions } from '../hooks/WidgetsPorts.hooks.js';
@@ -32,7 +36,7 @@ export interface WidgetInstanceEditorProps {
 
 export default function WidgetInstanceEditor({ widgetId, widgetType: queryWidgetType, useWidgetInstanceEditorHook = useWiredWidgetInstanceEditor, useWidgetInstanceEditorViewHook = useWidgetInstanceEditorView, useWidgetsOptionsHook = useWidgetsOptions }: WidgetInstanceEditorProps) {
   const { slots: { ConfigFields: WidgetConfigFields }, widgetTypes } = useWidgetsOptionsHook();
-  const { isNew, widget, whereUsed, title, setTitle, config, setConfig, message, error,
+  const { blocks, isNew, widget, whereUsed, title, setTitle, config, setConfig, message, error,
     fieldErrors, saving, inTrash, save, t, gate, onBackClick, reload,
   } = useWidgetInstanceEditorViewHook({ widgetId, widgetType: queryWidgetType, useWidgetInstanceEditorHook, widgetTypes });
 
@@ -41,12 +45,13 @@ export default function WidgetInstanceEditor({ widgetId, widgetType: queryWidget
   // see through that opaque function call; `widgetEditorGate` hands back the narrowed type so the
   // JSX below needs neither a `!` assertion nor a never-taken null check.
   const { widgetType } = gate;
+  const block = widget && isReusableBlock(widget) ? blocks : undefined;
 
   return (
     <div className="page">
       <WidgetInstanceEditorHeader t={t} isNew={isNew} message={message} error={error} saving={saving} inTrash={inTrash} save={save} onBackClick={onBackClick} />
 
-      {widget ? <WhereUsedBanner whereUsed={whereUsed} t={t} /> : null}
+      {widget && <UsageNotice widget={widget} blocks={block} whereUsed={whereUsed} inTrash={inTrash} t={t} />}
 
       {/* Audit finding: placeholder-only, no `<label>` — same fix as `PostEditor.tsx`'s title field
           (see `styles/editor.css`'s `.a11y-label-wrap` comment). */}
@@ -60,7 +65,7 @@ export default function WidgetInstanceEditor({ widgetId, widgetType: queryWidget
           {...agentHandle({ handle: "widget-instance-title" }, { role: "field", label: "This widget's title" })}
         />
       </label>
-      <p className="muted-cell">{t("Type:")} {widgetTypeLabel({ widgetType, types: widgetTypes }, { t })}</p>
+      <p className="muted-cell">{t("Type:")} {block ? t("Reusable block") : widgetTypeLabel({ widgetType, types: widgetTypes }, { t })}</p>
 
       <div className="widget-config-form">
         <WidgetConfigFields widgetType={widgetType} config={config} onChange={setConfig} agentHandle="widget-instance-config" t={t} />
@@ -72,4 +77,18 @@ export default function WidgetInstanceEditor({ widgetId, widgetType: queryWidget
       </div>
     </div>
   );
+}
+
+function UsageNotice({ widget, blocks, whereUsed, inTrash, t }: {
+  widget: AdminWidget;
+  blocks: AdminWidgetsPort | undefined;
+  whereUsed: AdminWidgetWhereUsed;
+  inTrash: boolean | undefined;
+  t: WidgetsTranslate;
+}) {
+  if (!blocks) return <WhereUsedBanner whereUsed={whereUsed} t={t} />;
+  return <div className="notice jini-widget-where-used-banner">
+    <p>{t("Editing this block changes every page that uses it.")}</p>
+    <BlockUses key={widget.id} api={blocks} id={widget.id} uses={whereUsed} disabled={inTrash} t={t} />
+  </div>;
 }

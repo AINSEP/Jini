@@ -1,4 +1,5 @@
 export const shared = {
+    "Reusable block": "재사용 가능한 블록",
     "Dismiss error": "오류 닫기",
     "Show {label}": "{label} 표시",
     "Hide {label}": "{label} 숨기기",

@@ -26,6 +26,7 @@
  */
 import { createDictionaryTranslator } from "@jini-ai/core/text";
 import { mergeLocaleOverlays, type LocaleDictionary } from "@jini-ai/core/text";
+import { WIDGETS_BLOCKS_I18N } from "../widgets-blocks-i18n.js";
 import { WIDGETS_REGIONS_I18N } from "./widgets-regions-i18n.js";
 import { WIDGETS_LIBRARY_I18N } from "./widgets-library-i18n.js";
 import { WIDGETS_EDITORS_I18N } from "./widgets-editors-i18n.js";
@@ -44,7 +45,7 @@ export function createWidgetsDictionary(
 ) {
   const dictionary = mergeLocaleOverlays(
     { base: WIDGETS_REGIONS_I18N },
-    { overlays: [WIDGETS_LIBRARY_I18N, WIDGETS_EDITORS_I18N, WIDGETS_HOOKS_I18N, WIDGETS_PREVIEW_I18N, productEntries] },
+    { overlays: [WIDGETS_LIBRARY_I18N, WIDGETS_EDITORS_I18N, WIDGETS_HOOKS_I18N, WIDGETS_PREVIEW_I18N, WIDGETS_BLOCKS_I18N, productEntries] },
   );
   const t = createDictionaryTranslator({ featureDictionary: dictionary }, { commonDictionary });
   return { dictionary, t };

@@ -617,6 +617,7 @@
       "./screens/forms/forms-field-editor-i18n": "universal",
       "./screens/forms/forms-submissions-i18n": "universal",
       "./screens/forms/forms-editor-i18n": "universal",
+      "./screens/forms/forms-email-i18n": "universal",
       "./screens/forms/forms-attributes-explainer-i18n": "universal",
       "./screens/forms/create-forms-dictionary": "universal",
       "./screens/menus/api/menus-api": "universal",

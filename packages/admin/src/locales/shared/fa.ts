@@ -1,4 +1,5 @@
 export const shared = {
+    "Reusable block": "بلوک قابل استفاده مجدد",
     "Dismiss error": "بستن پیام خطا",
     "Show {label}": "نمایش {label}",
     "Hide {label}": "پنهان کردن {label}",

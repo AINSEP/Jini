@@ -53,3 +53,9 @@ Part A left the host unchanged and supplied exports through out/c1-exports.json.
 ## Part B host integration (2026-10-08)
 
 The package Provider accepts optional live `options` so locale updates preserve editor identity. Editor page accepts existing `formId` or optional `params.formId`; requestedTab stays route-derived. No rendered wrapper is added. Existing `useFormsList` and `useFormEditor` hooks are exported additively from the React barrel for the host request-volume measurement (the existing Redirects measurement precedent); no new entry or dependency is required. The host mounts via its unchanged panel exports and retains dictionary-only tests. Jini source must be rebuilt/published by the Coordinator before release; no runtime or build validation was run here.
+
+## Optional Email tab
+
+Build the module with `forms({ ui }, { emailTab: true })` and register its `.react.module` with the admin instance. Route `/forms/:formId/email` to the same mounted editor with `tab="email"` on the screen panel or `requestedTab="email"` on the bound page. Keep the editor keyed by form id across tab changes. With the option omitted the module retains its original two tabs.
+
+The form definition carries the HTML answer descriptors in `fields`. Pass through `notify.routes` in reads and writes. Omitting it preserves existing routes. An explicit empty array clears them. Each matching route contributes recipients, with a shared address receiving one copy. Default recipients apply when no route matches.

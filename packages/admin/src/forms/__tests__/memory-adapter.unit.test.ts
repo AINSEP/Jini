@@ -272,3 +272,15 @@ it('does not increment a versioned row when no patch fields are supplied', async
   const read = await api.getFormDefinition({ id: 'payroll' });
   expect([read.name, read.fields, read.version]).toEqual([form.name, form.fields, 23]);
 });
+
+it('preserves rules on a legacy defaults edit and clears them on explicit []', async () => {
+  const original = definition('f1', 'contact', { notify: { enabled: true, recipients: [], routes: [{
+    recipients: ['sales@example.org'], when: { match: 'all', rules: [{ field: 'a', op: 'equals', value: 'Sales' }] },
+  }] } });
+  const api = createMemoryFormsApi({}, { forms: [original] });
+  const notify = { enabled: true, recipients: ['desk@example.org'] };
+  const result = await api.updateFormDefinition({ id: 'f1' }, { notify });
+  expect(result.notify).toEqual({ ...notify, routes: original.notify.routes });
+  const cleared = await api.updateFormDefinition({ id: 'f1' }, { notify: { ...notify, routes: [] } });
+  expect(cleared.notify).toEqual({ ...notify, routes: [] });
+});

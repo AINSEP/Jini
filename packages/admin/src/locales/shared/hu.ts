@@ -1,4 +1,5 @@
 export const shared = {
+    "Reusable block": "Újrafelhasználható blokk",
     "Dismiss error": "Hibaüzenet bezárása",
     "Show {label}": "{label} megjelenítése",
     "Hide {label}": "{label} elrejtése",

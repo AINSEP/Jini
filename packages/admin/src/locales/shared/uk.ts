@@ -1,4 +1,5 @@
 export const shared = {
+    "Reusable block": "Блок багаторазового використання",
     "Dismiss error": "Закрити повідомлення про помилку",
     "Show {label}": "Показати: {label}",
     "Hide {label}": "Приховати: {label}",

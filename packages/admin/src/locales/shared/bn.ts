@@ -1,4 +1,5 @@
 export const shared = {
+    "Reusable block": "পুনর্ব্যবহারযোগ্য ব্লক",
     "Dismiss error": "ত্রুটির বার্তা বন্ধ করুন",
     "Show {label}": "{label} দেখান",
     "Hide {label}": "{label} লুকান",

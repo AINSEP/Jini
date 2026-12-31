@@ -5,6 +5,12 @@ import type { AdminWidget, AdminWidgetWhereUsed, AdminWidgetArea, AdminWidgetPla
  * validate configs and placement caps, and enforce baseVersion on writes. No purge or embed-write
  * operation is exposed: the four screens never call one; embeds appear in whereUsed only. */
 export interface AdminWidgetsPort {
+  createBlock?(required: { title: string; html: string }, optional?: WidgetsRequestOptions): Promise<{
+    instance: { id: string; widgetType: 'media'; version: number; config: { mode: 'html'; html: string } };
+  }>;
+  separateBlock?(required: { id: string; hostEntryId: string; baseVersion: number } & (
+    { placementId: string; occurrence?: never } | { occurrence: number; placementId?: never }
+  ), optional?: WidgetsRequestOptions): Promise<unknown>;
   listWidgets(required: { widgetType?: string | undefined; includeInactive?: boolean | undefined }, optional?: WidgetsRequestOptions | undefined): Promise<{ widgets: AdminWidget[]; skippedCount?: number | undefined; skippedIds?: string[] | undefined }>;
   getWidget(required: { id: string }, optional?: WidgetsRequestOptions | undefined): Promise<{ widget: AdminWidget; whereUsed: AdminWidgetWhereUsed }>;
   createWidget(required: { widgetType: AdminWidgetType; title: string; config: Record<string, unknown> }, optional?: WidgetsRequestOptions | undefined): Promise<{ widget: AdminWidget }>;

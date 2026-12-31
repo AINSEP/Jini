@@ -17,7 +17,7 @@ import {
   setFormDefinitionStatus,
   updateFormDefinition,
 } from "../write-service.js";
-import type { FieldDescriptor } from "../types.js";
+import type { FieldDescriptor, NotifyConfig } from "../types.js";
 import { InMemoryChangeSetRepo } from "./change-set.fixture.js";
 import { InMemoryFormDefinitionRepo, InMemoryFormSubmissionRepo } from "./repo.fixture.js";
 
@@ -381,4 +381,32 @@ test("list definitions keeps an HTML form's authoring mode but drops its stored 
 
 test("the registered commands each produce a validated discovery example", () => {
   expectCommandConformance(buildFormsToolRegistrations({ deps: makeFixture().deps }));
+});
+
+test("a duplicate keeps the source's email rules and exposes an isolated copy to the caller", async () => {
+  const fixture = makeFixture();
+  const id = await seedForm(fixture);
+  const source = await fixture.repo.findById({ workspaceId: WORKSPACE_ID, id });
+  assert.ok(source);
+  source.notify.routes = [{
+    recipients: ["sales@example.org"],
+    when: { match: "all", rules: [{ field: "email", op: "notEmpty", value: "" }] },
+  }];
+  await fixture.repo.update(source);
+  const writes: FormsWriteOps = {
+    ...fixture.deps.formWrites,
+    create: ({ deps, input }) => createFormDefinition({
+      deps: { ...deps, permission: "admin.forms.manage", reservedSlugs: new Set(["new"]) }, input,
+    }, { notify: input.notify }),
+  };
+  const copy = await duplicateFormDefinition({ deps: { ...fixture.deps, formWrites: writes },
+    input: { principalId: PRINCIPAL_ID, id, overrides: {} },
+  }) as { definition: { id: string; notify: NotifyConfig } };
+  assert.deepEqual(copy.definition.notify, source.notify);
+  copy.definition.notify.routes![0]!.when.rules.length = 0;
+  for (const formId of [copy.definition.id, id]) {
+    const stored = await fixture.repo.findById({ workspaceId: WORKSPACE_ID, id: formId });
+    assert.deepEqual(stored?.notify, source.notify);
+    assert.equal(stored?.notify.routes?.[0]?.when.rules.length, 1);
+  }
 });

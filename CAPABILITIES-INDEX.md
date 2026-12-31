@@ -309,6 +309,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/admin/screens/forms/forms-attributes-explainer-i18n` | `FORMS_ATTRIBUTES_EXPLAINER_I18N` | universal | — |
 | `@jini-ai/admin/screens/forms/forms-editor-chrome-i18n` | `FORMS_EDITOR_CHROME_I18N` | universal | — |
 | `@jini-ai/admin/screens/forms/forms-editor-i18n` | `FORMS_EDITOR_I18N` | universal | — |
+| `@jini-ai/admin/screens/forms/forms-email-i18n` | `FORMS_EMAIL_I18N` | universal | — |
 | `@jini-ai/admin/screens/forms/forms-field-editor-i18n` | `FORMS_FIELD_EDITOR_I18N` | universal | — |
 | `@jini-ai/admin/screens/forms/forms-field-settings-i18n` | `FIELD_SETTINGS_KEYS`, `FIELD_SETTINGS_TRANSLATIONS`, `FORMS_FIELD_SETTINGS_I18N` | universal | — |
 | `@jini-ai/admin/screens/forms/forms-leave-guard-i18n` | `FORMS_LEAVE_GUARD_KEYS`, `FORMS_LEAVE_GUARD_TRANSLATIONS`, `FORMS_LEAVE_GUARD_I18N` | universal | — |
@@ -838,7 +839,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/admin/widgets/adapters/http` | `createHttpWidgetsApi`, `WidgetsTransportPort` | universal | A |
 | `@jini-ai/admin/widgets/adapters/memory` | `createMemoryWidgetsApi`, `MemoryWidgetsSeed` | universal | — |
 | `@jini-ai/admin/widgets/conformance` | `runWidgetsApiConformance` | universal | — |
-| `@jini-ai/admin/widgets/react` | `useWidgetsPorts`, `useWidgetsOptions`, `widgets`, `WidgetsReactOptions`, `WidgetsSlots`, `WidgetsControllerContext`, `WidgetsLibraryProps`, `WidgetInstanceEditorProps`, `WidgetRegionsProps`, `WidgetRegionEditorProps`, `WidgetsModulePageProps` | browser | A |
+| `@jini-ai/admin/widgets/react` | `SaveAsReusableBlock`, `useWidgetsPorts`, `useWidgetsOptions`, `widgets`, `WidgetsReactOptions`, `WidgetsSlots`, `WidgetsControllerContext`, `WidgetsLibraryProps`, `WidgetInstanceEditorProps`, `WidgetRegionsProps`, `WidgetRegionEditorProps`, `WidgetsModulePageProps` | browser | A |
 | `@jini-ai/admin/widgets/react/widgets-i18n/create-widgets-dictionary` | `createWidgetsDictionary` | universal | A |
 | `@jini-ai/admin/widgets/react/widgets-i18n/widgets-editors-i18n` | `WIDGETS_EDITORS_I18N` | universal | — |
 | `@jini-ai/admin/widgets/react/widgets-i18n/widgets-hooks-i18n` | `WIDGETS_HOOKS_I18N` | universal | — |
