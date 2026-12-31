@@ -839,3 +839,16 @@ it('reads crash machine details from the crashed launch', async () => {
     memoryBytes: launch.memory_bytes, nodeVersion: launch.node_version, electronVersion: launch.electron_version,
   }]);
 });
+
+it('includes failed tools beyond the timeline limit when requested', async () => {
+  const { store, reader } = open();
+  const traceId = 'long-run';
+  for (const [index, isError] of [false, true].entries()) {
+    store.recordAiTrace({ event: { kind: 'tool_call', traceId, toolCallId: String(index), turnId: 'turn',
+      name: isError ? 'late' : 'early', input: null, output: null, isError,
+      errorClass: isError ? 'execution' : null, startedAt: index + 1, endedAt: index + 2 } });
+  }
+  expect(await reader.readTraceSpans({ traceId, limit: 1, includeFailedCalls: true })).toMatchObject({
+    spans: [{ name: 'early' }], truncated: true, failedCalls: [{ name: 'late', failed: true }],
+  });
+});

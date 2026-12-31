@@ -459,10 +459,16 @@ export function traceSpansInSnapshot(run: Query, query: TraceSpansQuery, tags?: 
   const hasDiagnostics = run("SELECT 1 FROM pragma_table_info('tool_calls') WHERE name = 'diagnostic_message'").length > 0;
   const aiSteps = aiStepSql({ hasDiagnostics, scope, inputs });
   const scopedTrace = [query.traceId, ...params];
-  const rows = run(`SELECT span_id, parent_span_id, kind, ${TIMING_SPAN_NAME} AS name, started_at,
+  const steps = `SELECT span_id, parent_span_id, kind, ${TIMING_SPAN_NAME} AS name, started_at,
       ${stopped} AS duration, failed, attributes, NULL AS reason, NULL AS input FROM spans WHERE trace_id = ?${scope}
-    ${aiSteps} ORDER BY started_at, span_id LIMIT ?`, [...scopedTrace, ...scopedTrace, ...scopedTrace, limit + 1]);
-  return { spans: rows.slice(0, limit).map(timedSpan), truncated: rows.length > limit };
+    ${aiSteps}`;
+  const args = [...scopedTrace, ...scopedTrace, ...scopedTrace];
+  const order = 'ORDER BY started_at, span_id LIMIT ?';
+  const rows = run(`${steps} ${order}`, [...args, limit + 1]);
+  const result = { spans: rows.slice(0, limit).map(timedSpan), truncated: rows.length > limit };
+  if (!query.includeFailedCalls || !result.truncated) return result;
+  const failed = run(`SELECT * FROM (${steps}) WHERE kind = 'tool_call' AND failed ${order}`, [...args, limit]);
+  return { ...result, failedCalls: failed.map(timedSpan) };
 }
 
 /**

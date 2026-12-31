@@ -4,7 +4,7 @@ import type { TimedTraceSpan, TraceSpans } from '@jini-ai/core/contracts/observa
 import { KIND_WORDS } from './columns.js';
 import { columnScale, counted, duration, formatCell, type ColumnScale } from './model.js';
 import { Failure, type Context } from './row-list.js';
-import { useRead, type ReadHooked } from './use-read.js';
+import { useRead, type ReadHooked, type ReadState } from './use-read.js';
 
 export const TRACE_STEPS = 500;
 /** Deeper steps keep this indent, so that a long chain still fits a phone. */
@@ -91,10 +91,22 @@ function Step({ step, timeline, context }: { step: TreeStep; timeline: Timeline;
   );
 }
 
-export function TraceSteps({ context, traceId, useReadHook = useRead }: ReadHooked & { context: Context; traceId: string }) {
+type Props = { context: Context } & ({ state: ReadState<TraceSpans> } | (ReadHooked & { traceId: string }));
+
+export function TraceSteps(props: Props) {
+  if ('state' in props) return <Content context={props.context} state={props.state} />;
+  return <ReadTrace {...props} />;
+}
+
+function ReadTrace({ context, traceId, useReadHook = useRead }: ReadHooked & { context: Context; traceId: string }) {
+  const state = useReadHook<TraceSpans>(
+    () => context.data.readTraceSpans!({ traceId, limit: TRACE_STEPS }), context.scope, traceId);
+  return <Content context={context} state={state} />;
+}
+
+function Content({ context, state }: { context: Context; state: ReadState<TraceSpans> }) {
   const { translate } = context.slots;
-  const { value, error, retry } = useReadHook<TraceSpans>(
-    () => context.data.readTraceSpans!({ traceId, limit: TRACE_STEPS }), context.scope);
+  const { value, error, retry } = state;
   if (error !== undefined) return <Failure failure={error} retry={retry} translate={translate} />;
   if (value === undefined) return <p role="status" className="jini-obs-empty">{translate('Loading')}</p>;
   if (value.spans.length === 0) return <p className="jini-obs-note">{translate('No steps were stored for this trace.')}</p>;

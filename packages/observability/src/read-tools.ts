@@ -312,7 +312,7 @@ const ARGUMENT: Partial<Record<QueryKey, string>> = { since: "sinceIso", until: 
 
 // The overview's active-only request is a page filter, outside the assistant tool inputs.
 // The test harness has its own authenticated read route.
-type ToolQueryKey = Exclude<QueryKey, 'activeFailures' | 'testRunId'>;
+type ToolQueryKey = Exclude<QueryKey, 'includeFailedCalls' | 'activeFailures' | 'testRunId'>;
 const SCHEMAS: Readonly<Record<ToolQueryKey, Readonly<Record<string, unknown>>>> = {
   since: dateTime, until: dateTime, limit: { type: "integer", minimum: 1, maximum: 500, clamp: true }, minCount: count, bucketMs: count, stuckAfterMs: count,
   releaseKind: { type: "string", enum: ["version", "commit"] }, baseline: text, candidate: text,
@@ -330,7 +330,7 @@ type ToolReadDefinition = Omit<ReadDefinition, 'keys' | 'required'> & {
   required?: readonly ToolQueryKey[];
 };
 
-const toolQueryKey = (key: QueryKey): key is ToolQueryKey => key !== 'activeFailures' && key !== 'testRunId';
+const toolQueryKey = (key: QueryKey): key is ToolQueryKey => key !== 'includeFailedCalls' && key !== 'activeFailures' && key !== 'testRunId';
 
 function readOf(method: keyof ObservabilityReader): ToolReadDefinition {
   const { keys, required, ...read } = READS.find(candidate => candidate.method === method)!;

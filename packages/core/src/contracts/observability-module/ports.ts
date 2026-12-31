@@ -380,11 +380,14 @@ export interface TraceTimingExample {
 /** The spans stored under one trace id, oldest first. A span whose parent is not in the list is one of
  * its roots; `parentSpanId` rebuilds the tree. */
 export interface TraceSpans {
+ /** Failed tools selected before applying the timeline limit, bounded separately by the same limit. */
+ failedCalls?: readonly TimedTraceSpan[];
  spans: readonly TimedTraceSpan[];
  /** True when the limit cut spans off; the oldest are kept. */
  truncated: boolean;
 }
 export interface TraceSpansQuery {
+ includeFailedCalls?: boolean;
  traceId: string;
  /** Bounded by the reader. */
  limit?: number;

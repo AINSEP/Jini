@@ -26,7 +26,7 @@ export const READS: readonly ReadDefinition[] = [
   { id: 'timings', path: '/timings', method: 'readTimings', keys: [...TIMING, 'sort', 'minCount', 'activeFailures'] },
   { id: 'timing_examples', path: '/timings/examples', method: 'readExamples', keys: [...LAUNCH, 'kind', 'name'], required: ['kind', 'name'], wrap: 'examples' },
   { id: 'timing_slowest', path: '/timings/slowest', method: 'readSlowest', keys: TIMING, wrap: 'traces' },
-  { id: 'trace_spans', path: '/timings/spans', method: 'readTraceSpans', keys: ['traceId', 'limit'], required: ['traceId'] },
+  { id: 'trace_spans', path: '/timings/spans', method: 'readTraceSpans', keys: ['traceId', 'limit', 'includeFailedCalls'], required: ['traceId'] },
   { id: 'launches', path: '/timings/launches', method: 'readLaunches', keys: LAUNCH },
   { id: 'ai_runs', path: '/ai/runs', method: 'readAiRuns', keys: AI },
   { id: 'ai_totals', path: '/ai/totals', method: 'readAiTotals', keys: [...AI, 'activeFailures'] },

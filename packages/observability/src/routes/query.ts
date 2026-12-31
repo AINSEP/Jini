@@ -50,6 +50,7 @@ const PARSERS = {
   until: epoch,
   limit: positive,
   minCount: positive,
+  includeFailedCalls: required => choice(['true', 'false'])(required) === 'true',
   activeFailures: required => choice(['true', 'false'])(required) === 'true',
   bucketMs: positive,
   stuckAfterMs: positive,

@@ -92,3 +92,23 @@ it('opens a failed call under the selected machine filters alongside a host acti
   expect(readTraceSpans).toHaveBeenCalledWith({ traceId: 'trace-scoped', limit: 500 });
   expect(screen.getByRole('button', { name: 'Inspect' }).previousElementSibling).toBe(screen.getByRole('button', { name: 'Refresh' }));
 });
+
+it('shares one partial trace read without claiming a later failure was never stored', async () => {
+  const steps = Array.from({ length: 501 }, (_, i) => span(String(i), 'call', i === 500));
+  const readTraceSpans = vi.fn(async ({ limit }: { limit: number }) =>
+    ({ truncated: limit < steps.length, spans: steps.slice(0, limit) }));
+  render(<ObservabilityPage data={{ readAiRuns: answer([run('long', 1)]), readTraceSpans }} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'long' }));
+  await screen.findByText('There are more steps than are shown here.', {}, { timeout: 5000 });
+  expect.soft(readTraceSpans).toHaveBeenCalledTimes(1);
+  expect(screen.queryByText('No failed tool calls were stored for this trace.')).toBeNull();
+});
+
+it('shows a late failed tool returned separately from the timeline', async () => {
+  const readTraceSpans = vi.fn(async () => ({ truncated: true, spans: [span('1', 'early', false)],
+    failedCalls: [span('2', 'late', true)] }));
+  render(<ObservabilityPage data={{ readAiRuns: answer([run('late failure', 1)]), readTraceSpans }} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'late failure' }));
+  await screen.findByText('late');
+  expect(readTraceSpans.mock.calls).toEqual([[{ traceId: 'trace-late failure', limit: 500, includeFailedCalls: true }]]);
+});
