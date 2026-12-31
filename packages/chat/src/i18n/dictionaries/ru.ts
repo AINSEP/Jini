@@ -278,6 +278,7 @@ export const RU: ChatDictionary = {
   "none": "нет",
   "not configured": "Не настроено",
   "Set up": "Настроить",
+  "Key saved": "Ключ сохранён",
   "offline": "не в сети",
   "required": "обязательно",
   "selected": "выбрано",

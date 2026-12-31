@@ -278,6 +278,7 @@ export const HI: ChatDictionary = {
   "none": "कोई नहीं",
   "not configured": "कॉन्फ़िगर नहीं किया गया",
   "Set up": "सेट अप करें",
+  "Key saved": "कुंजी सहेजी गई",
   "offline": "ऑफ़लाइन",
   "required": "ज़रूरी",
   "selected": "चुना हुआ",

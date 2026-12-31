@@ -278,6 +278,7 @@ export const ID: ChatDictionary = {
   "none": "tidak ada",
   "not configured": "Belum dikonfigurasi",
   "Set up": "Siapkan",
+  "Key saved": "Kunci tersimpan",
   "offline": "luring",
   "required": "wajib",
   "selected": "dipilih",

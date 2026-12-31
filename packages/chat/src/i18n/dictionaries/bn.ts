@@ -278,6 +278,7 @@ export const BN: ChatDictionary = {
   "none": "কিছুই নেই",
   "not configured": "কনফিগার করা হয়নি",
   "Set up": "সেট আপ করুন",
+  "Key saved": "কী সংরক্ষিত",
   "offline": "অফলাইন",
   "required": "আবশ্যিক",
   "selected": "বেছে নেওয়া হয়েছে",

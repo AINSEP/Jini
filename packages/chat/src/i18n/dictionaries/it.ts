@@ -278,6 +278,7 @@ export const IT: ChatDictionary = {
   "none": "nessuno",
   "not configured": "Non configurato",
   "Set up": "Configura",
+  "Key saved": "Chiave salvata",
   "offline": "offline",
   "required": "obbligatorio",
   "selected": "selezionato",

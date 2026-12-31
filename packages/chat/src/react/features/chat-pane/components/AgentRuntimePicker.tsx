@@ -142,6 +142,7 @@ function RuntimePopoverContent({ base, picker, value, onChange, onRescan, scanni
       </div>
       <RuntimeModeButtons base={base} executionMode={executionMode} daemonOnline={daemonOnline}
         apiModeAvailable={apiModeAvailable} onExecutionModeChange={onExecutionModeChange} t={t}
+        keySaved={byokRuntime?.keySaved}
         onConfigureApi={onConfigureApi && (() => {
           picker.closeAfterPick();
           onConfigureApi();

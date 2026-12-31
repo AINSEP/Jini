@@ -278,6 +278,7 @@ export const FR: ChatDictionary = {
   "none": "aucun",
   "not configured": "Non configuré",
   "Set up": "Configurer",
+  "Key saved": "Clé enregistrée",
   "offline": "hors ligne",
   "required": "obligatoire",
   "selected": "sélectionné",

@@ -278,6 +278,7 @@ export const ZH_TW: ChatDictionary = {
   "none": "無",
   "not configured": "尚未設定",
   "Set up": "設定",
+  "Key saved": "金鑰已儲存",
   "offline": "離線",
   "required": "必填",
   "selected": "已選取",

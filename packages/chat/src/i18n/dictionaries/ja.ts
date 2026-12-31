@@ -278,6 +278,7 @@ export const JA: ChatDictionary = {
   "none": "なし",
   "not configured": "未設定",
   "Set up": "設定する",
+  "Key saved": "キー保存済み",
   "offline": "オフライン",
   "required": "必須",
   "selected": "選択済み",

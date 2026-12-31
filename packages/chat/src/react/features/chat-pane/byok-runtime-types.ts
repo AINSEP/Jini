@@ -14,6 +14,11 @@
 export interface ByokRuntimeSummary {
   /** Human-readable provider name, e.g. `'Google Gemini'`. Usually a `ProviderPreset.title`. */
   providerLabel?: string;
+  /**
+   * A provider key is saved. Only matters while API mode is unavailable: a host with no API chat mode
+   * sets it so the API row reads "Key saved" instead of asking for a key it already has.
+   */
+  keySaved?: boolean;
   /** The configured model id, e.g. `'gemini-2.5-flash-lite'`. */
   model?: string;
   /**
