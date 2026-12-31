@@ -281,7 +281,10 @@ function changedLedgerEntries(
  * @overallScore 100
  */
 export function reconcileExecutionConfigRefresh({ current, loaded }: { current: ExecutionConfig; loaded: ExecutionConfig }, _optional: Record<string, never> = {}): ExecutionConfig {
-  return { ...loaded, byok: { ...loaded.byok, apiKey: current.byok.apiKey } };
+  // The ledger omits its unset sentinel. Keep the form's explicit clear until a concrete cap replaces it.
+  const cleared = current.byok.maxTokens === undefined && Object.hasOwn(current.byok, "maxTokens");
+  const pending = cleared && loaded.byok.maxTokens === undefined ? { maxTokens: undefined } : {};
+  return { ...loaded, byok: { ...loaded.byok, ...pending, apiKey: current.byok.apiKey } };
 }
 
 /**
