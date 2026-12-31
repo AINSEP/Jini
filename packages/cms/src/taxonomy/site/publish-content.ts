@@ -94,7 +94,7 @@ export const contributeTermPublish = (required: { createRepoPublishHandler: type
     find: ({ ports: p, workspaceId: _workspaceId, id }) => p.terms.findAnyById({ id }),
     isTrashed: ({ row }) => row.status === TRASH,
     packOrder: parentFirst,
-    fields: { taxonomyId: "transferred", parentId: "transferred", name: "transferred", id: "local", status: "local", updatedAt: "local", version: "local" },
+    fields: { slug: "local", taxonomyId: "transferred", parentId: "transferred", name: "transferred", id: "local", status: "local", updatedAt: "local", version: "local" },
     // Its taxonomy and its parent: a scoped publish of a term brings both.
     references: ({ entity: { state } }) => [
       { entityType: "taxonomy", key: String(state.taxonomyId) },

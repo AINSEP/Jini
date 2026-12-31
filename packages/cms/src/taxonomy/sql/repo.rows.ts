@@ -21,6 +21,7 @@ export interface TaxonomyRow {
 }
 
 export interface TermRow {
+  slug?: string | null;
   id: string;
   workspace_id: string;
   taxonomy_id: string;
@@ -105,6 +106,7 @@ export function toTerm(row: Selectable<TermRow>): Term {
   return {
     id: row.id,
     taxonomyId: row.taxonomy_id,
+    ...(row.slug == null ? {} : { slug: row.slug }),
     parentId: row.parent_id,
     name: row.name,
     status: row.status,
@@ -119,6 +121,7 @@ export function toTermRow({ workspaceId, row }: { workspaceId: string; row: Term
     id: row.id,
     workspace_id: workspaceId,
     taxonomy_id: row.taxonomyId,
+    ...(row.slug === undefined ? {} : { slug: row.slug }),
     parent_id: row.parentId,
     name: row.name,
     status: row.status,

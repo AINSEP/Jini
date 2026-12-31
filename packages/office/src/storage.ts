@@ -104,3 +104,5 @@ export {
   historyRetentionNamespace, historyRetentionDefinitions, historyRetentionConfirmation,
   type HistoryRetentionPolicy,
 } from './core/history-retention.js';
+
+export { withOfficeUndo, type OfficeUndoPort } from './core/undo.js';

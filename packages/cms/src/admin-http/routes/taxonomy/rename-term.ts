@@ -2,7 +2,7 @@ import type { TransactionalRepoPort } from "@jini-ai/core/contracts/events";
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
-import { renameTerm, TermRecordNotFoundError, type ImportableTermRepoPort, type TaxonomyRepoPort, type Term } from "../../../taxonomy/index.js";
+import { InvalidTermSlugError, TermSlugConflictError, renameTerm, TermRecordNotFoundError, type ImportableTermRepoPort, type TaxonomyRepoPort, type Term } from "../../../taxonomy/index.js";
 import {
   FORBIDDEN_REFUSAL,
   postContentTargets,
@@ -22,7 +22,7 @@ interface TaxonomyRenameTermRouteDeps extends TaxonomyWriteRouteDeps {
 }
 
 /** The term to rename and its new name. */
-interface TaxonomyRenameTermInput { termId: string; newName: string }
+interface TaxonomyRenameTermInput { termId: string; newName: string; slug?: string }
 
 /**
  * @file design-spec.md §2.3/§2.8 — `PUT /api/admin/v1/taxonomy/terms/:id` (renames a term,
@@ -32,9 +32,10 @@ export const taxonomyRenameTermRoute = defineJsonRoute<TaxonomyRenameTermInput, 
   method: "put",
   path: "/api/admin/v1/taxonomy/terms/:id",
   parse: (raw) => {
-    const { newName } = (raw.body ?? {}) as Record<string, unknown>;
+    const { newName, slug } = (raw.body ?? {}) as Record<string, unknown>;
     if (typeof newName !== "string") rejectRoute({ status: 400, error: "'newName' (string) is required", code: "VALIDATION_ERROR" });
-    return ok({ value: { termId: String(raw.params.id), newName } });
+    if (slug !== undefined && typeof slug !== "string") rejectRoute({ status: 400, error: "Expected a string slug", code: "INVALID_TERM_SLUG" });
+    return ok({ value: { termId: String(raw.params.id), newName, ...(slug === undefined ? {} : { slug }) } });
   },
   handle: async ({ input, deps, context }) => {
     const principal = taxonomyPrincipal({ context });
@@ -49,10 +50,14 @@ export const taxonomyRenameTermRoute = defineJsonRoute<TaxonomyRenameTermInput, 
         actor: deps.mutationActor?.({ principalId: principal.id }),
         termId: input.termId,
         newName: input.newName,
+        ...(input.slug === undefined ? {} : { slug: input.slug }),
       });
       return ok({ value: { term } });
     } catch (err) {
-      return rejectTaxonomyError({ err, outwardErrorMessage: deps.outwardErrorMessage, refusals: [FORBIDDEN_REFUSAL, { classes: [TermRecordNotFoundError], status: 404, code: "TERM_NOT_FOUND" }] });
+      return rejectTaxonomyError({ err, outwardErrorMessage: deps.outwardErrorMessage, refusals: [FORBIDDEN_REFUSAL,
+        { classes: [InvalidTermSlugError], status: 400, code: "INVALID_TERM_SLUG" },
+        { classes: [TermSlugConflictError], status: 409, code: "TERM_SLUG_CONFLICT" },
+        { classes: [TermRecordNotFoundError], status: 404, code: "TERM_NOT_FOUND" }] });
     }
   },
 });

@@ -1,3 +1,5 @@
+import { TermSlugConflictError } from "../write-validation.js";
+import { isUniqueViolation } from "@jini-ai/core/contracts/storage";
 import type { StorageKernel } from "@jini-ai/core/contracts/storage";
 import type { Kysely } from "kysely";
 import type { TermListPort } from "../list.js";
@@ -64,6 +66,9 @@ export class SqlTermRepo implements TermRepoPort, TermListPort, ImportableTermRe
         .where("id", "=", row.id)
         .where(termIsLive({ tables: this.tables }))
         .execute();
+    }).catch((err: unknown) => {
+      if (row.slug !== undefined && isUniqueViolation({ err }) && /slug/i.test(String(err))) throw new TermSlugConflictError();
+      throw err;
     });
     return row;
   }
