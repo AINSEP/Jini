@@ -45,6 +45,11 @@ On a Mac that has not yet been asked for speech recognition permission, `isAvail
 Only a denied or restricted permission is unavailable. A helper built from an earlier release is
 read the same way.
 
+A failed transcription over the speech IPC says what to do when the helper's reason is one it
+names (permission denied, restricted or not given, no on-device recognition, no recognizer for the
+language, timed out, helper unavailable), and `PushToTalkMicButton` shows that sentence. Any other
+failure keeps the general sentence. Nothing extra to wire.
+
 A Mac without Apple's developer tools has no `swiftc`, so a packaged app should ship the helper.
 While packaging, on a Mac with those tools, run:
 

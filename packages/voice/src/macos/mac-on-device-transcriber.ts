@@ -6,6 +6,7 @@
  * checkout without swiftc can report unavailable instead of failing installation.
  */
 import path from "node:path";
+import { speechFailure, speechFailureCode } from "./speech-failure.js";
 import type { TranscriptionAvailability, TranscriptionResult } from "../index.js";
 import type { TranscriptionPort } from "../index.js";
 export interface MacTranscriberMessages {
@@ -175,13 +176,18 @@ function readSuccessfulTranscription({ result, messages }: { result: HelperPaylo
 /** Transcribe scratch WAV input and remove the recording on every completion path. */
 async function transcribeWav({ wavBuffer, ...deps }: MacTranscriberDeps & { wavBuffer: Uint8Array }): Promise<TranscriptionResult> {
   const compiled = await ensureHelperCompiled(deps);
-  if (!compiled.ok) throw new Error(deps.messages.cannotTranscribe({ reason: compiled.error }));
+  if (!compiled.ok) {
+    throw speechFailure({ message: deps.messages.cannotTranscribe({ reason: compiled.error }), code: "speech-helper-unavailable" });
+  }
 
   const tempPath = deps.tempFilePath();
   try {
     deps.fs.writeFileSync({ path: tempPath, data: wavBuffer });
     const result = await runHelperJson({ execFileAsync: deps.execFileAsync, binaryPath: deps.binaryPath, args: ["transcribe", tempPath, deps.locale], messages: deps.messages });
-    if (result.ok !== true) throw new Error(deps.messages.recognitionFailed({ reason: result.error ?? "" }));
+    if (result.ok !== true) {
+      const reason = result.error ?? "";
+      throw speechFailure({ message: deps.messages.recognitionFailed({ reason }), code: speechFailureCode(reason) });
+    }
     return readSuccessfulTranscription({ result, messages: deps.messages });
   } finally {
     deps.fs.rmSync({ path: tempPath }, { force: true });
