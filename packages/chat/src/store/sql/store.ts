@@ -153,7 +153,7 @@ async function* messageJsonChunks(
 export function createSqlChatStore<DB extends ChatDatabase>(
   { kernel, scope: inputScope, clock }: { kernel: StorageKernel<Kysely<DB>, DB>; scope: ChatOwnerScope; clock: Clock },
   redactionOptions: UserTextRedactionOptions & AssistantReplyRedactionOptions = {},
-): ChatStore {
+): Required<Omit<ChatStore, 'search'>> {
   // The single subset boundary: DB must contain both required table definitions. Extra host tables
   // stay on the exact borrowed kernel; its transaction context is never projected or recreated.
   const ctx: SqlStoreContext = {
