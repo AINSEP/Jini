@@ -266,7 +266,7 @@
       "lib/schemas.mjs": "sha256-2f4562ead71e767b3d730ec1f403c7af892ed4a872942890ed65982ec1fc5f81",
       "lib/sqlite-store.d.mts": "sha256-ad0bac7d6b9254985eb66ccb7c134500c9c4e4684b6a793761f64e3366e9cfb0",
       "lib/sqlite-store.mjs": "sha256-741c8287868f813f4a271aea007270565d2c38b189b757ee21519285a80a7608",
-      "lib/store.mjs": "sha256-974fe9b21fb61112d79b3c5888078cce3fc4d5337d605e3f702f3600fcfb9905",
+      "lib/store.mjs": "sha256-7c4ab6a30b6105d60ef8a95f6f29b79f0149339277c37b7a005a14b751155355",
       "lib/temporal.bundle.mjs": "sha256-fa4f629e048c896abd0275fb2316da3d0414382b09ad9b3a518d215dc93d367c",
       "lib/timing.mjs": "sha256-e2e01d4efcba6f70e7e3b08ea3225d35687314cbb47c85c47f8b6a3bab2c1f45",
       "lib/types.d.ts": "sha256-de7045499a46fcf14f1209be64d5a5d04e166736caee0f59e29071425f2cefbd",
