@@ -1,3 +1,4 @@
+import { reportCatalogFailure } from '../../catalog-diagnostics.js';
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
@@ -117,7 +118,10 @@ const effortOptions = {
 
 async function supportsAdaptiveThinking(model: string): Promise<boolean> {
   // The picker also offers synthetic levels for budgets. Only native effort enables adaptive thinking.
-  const catalog = await fetchModelCatalog().catch(() => undefined);
+  const catalog = await fetchModelCatalog().catch(error => {
+    reportCatalogFailure('effort', error);
+    return undefined;
+  });
   const entry = catalog?.anthropic?.models?.[model];
   if (!entry) return true;
   return entry.reasoning_options?.some(option => option.type === 'effort' && Boolean(option.values?.length)) ?? false;
