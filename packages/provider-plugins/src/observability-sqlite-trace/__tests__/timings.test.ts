@@ -165,3 +165,26 @@ it('takes request failure evidence from the same release and read window', async
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+it('recognizes legacy refusals in timing reports and individual spans', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'trace-timings-'));
+  const path = join(directory, 'trace.sqlite');
+  const store = createSqliteTraceStore({
+    path, tags: { app: 'test', scenario: 'default', commit: 'unknown' }, open: () => openTestTraceDatabase(path).db,
+  });
+  try {
+    store.recordSpan({ spanId: 'legacy', traceId: 'trace', parentSpanId: null, kind: 'http.request', name: 'GET /', attributes: {
+      'http.method': 'GET', 'http.route': '/',
+    }, startedAt: 100 });
+    store.finishSpan({ spanId: 'legacy', endedAt: 200, outcome: '403', failed: false });
+    await store.flush({});
+    const source = { path, now: () => 300 };
+    const refusal = { failed: true, outcome: '403', result: 'refused', reasonCode: 'HTTP_403' };
+    expect.soft((await readTraceTimings(source)).rows[0]).toMatchObject({ failed: 1 });
+    expect.soft((await readTraceSpans(source, { traceId: 'trace' })).spans[0]).toMatchObject(refusal);
+    expect.soft((await readTraceTimingExamples(source, { kind: 'http.request', name: 'GET /' }))[0]).toMatchObject(refusal);
+  } finally {
+    await store.close({});
+    await rm(directory, { recursive: true, force: true });
+  }
+});

@@ -8,12 +8,12 @@ import { errorMessageOf } from '@jini-ai/core/primitives';
  * acp/session-params.
  */
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
-import { observeDiscoveryProcess } from '../../discovery-policy.js';
+import { launchProbe, observeDiscoveryProcess } from '../../discovery-policy.js';
 import { createJsonLineStream } from '../core/json-line-stream.js';
 import type { JsonRpcId, UnknownRecord, TimerHandle } from './types.js';
 import { acpInitializeParams, DEFAULT_TIMEOUT_MS, MODEL_CONFIG_OPTION_IDS, unsupportedAcpProtocolVersionMessage } from './constants.js';
 import { resolveAcpTimeoutMs, asObject } from './json.js';
-import { killProbeTree } from '../../probe-tree.js';
+import { probeStops, killProbeTree } from '../../probe-tree.js';
 import { sendRpc, rpcErrorMessage } from './rpc.js';
 import { buildAcpSessionNewParams } from './session-params.js';
 
@@ -413,13 +413,13 @@ function startProbe({ config, resolve, reject }: {
   reject: ProbeRun['reject'];
 }): void {
   if (config.signal?.aborted) throw new Error('ACP model detection aborted');
-  const child = config.spawnProcess(config.bin, config.args, {
+  const child = launchProbe(config.env, env => config.spawnProcess(config.bin, config.args, {
     cwd: config.cwd,
     stdio: ['pipe', 'pipe', 'pipe'],
-    env: { ...config.env },
+    env: { ...env },
     // Its own process group, so finishing the probe also stops the helpers it started.
     detached: process.platform !== 'win32',
-  });
+  }));
   void observeDiscoveryProcess(child);
   child.stdout.setEncoding('utf8');
   child.stderr.setEncoding('utf8');
@@ -431,6 +431,7 @@ function startProbe({ config, resolve, reject }: {
   wireProbeListeners(run);
   if (config.effectiveTimeoutMs > 0) {
     run.timer = setTimeout(() => {
+      probeStops.set(child, 'timeout');
       failProbe({ run, message: `ACP model detection timed out after ${config.effectiveTimeoutMs}ms` });
     }, config.effectiveTimeoutMs);
   }

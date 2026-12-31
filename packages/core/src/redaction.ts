@@ -23,4 +23,4 @@ export { withoutKey } from './redaction-typed-key.js';
 export {
   redactErrorText, redactThrownText, type ErrorTextRedactionOptions, type RedactedThrownText, type ThrownTextOptions,
 } from './redaction-error-text.js';
-export { errorChain, thrownCauses, thrownMessages, thrownOwnStack, thrownStack, type LinkedError } from './redaction-error-chain.js';
+export { withPrivateCause, errorChain, thrownCauses, thrownMessages, thrownOwnStack, thrownStack, type LinkedError } from './redaction-error-chain.js';

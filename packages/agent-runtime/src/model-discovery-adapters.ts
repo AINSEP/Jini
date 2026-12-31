@@ -1,3 +1,4 @@
+import { recordFallback } from '@jini-ai/core/contracts/observability-module';
 import { claudeModelConfig } from './defs/claude/model-discovery.js';
 import { claudeDefaultEffort } from './defs/claude/effort.js';
 import { defaultRuntimeState, type AgentRuntimeState } from './runtime-state.js';
@@ -14,7 +15,7 @@ import { CLAUDE_CODE_INITIALIZE_ARGS, CLAUDE_CODE_INITIALIZE_REQUEST, initialize
 import { listProviderModels, type ProviderModelsInput } from './providers/model-catalog.js';
 import { killProbeTree } from './probe-tree.js';
 import { ambientCommandShell, execAgentFile, type AmbientCommandShell } from './invocation.js';
-import { observeDiscoveryProcess } from './discovery-policy.js';
+import { launchProbe, observeDiscoveryProcess } from './discovery-policy.js';
 import { scheduleProbeProcess } from './probe-scheduler.js';
 import { probeDroidSdk } from './model-discovery-sdk.js';
 import { readModelConfiguration } from './model-discovery-config.js';
@@ -52,6 +53,7 @@ export async function probeCliSubcommand({ context, config, deps, signal }: { co
     catch (error) {
       // Both listings share one deadline so disk-cache recovery retains its reserved time.
       if (!config.fallbackArgs || active.aborted) throw error;
+      recordFallback({ port: deps.observability, wanted: 'model-metadata', used: 'plain-list', reasonCode: 'LIST_FAILED', error });
       return run(config.fallbackArgs);
     }
   } }, { parent: signal });
@@ -207,16 +209,23 @@ const probeRpc: AgentProbe = (agentId, context, deps, signal) => deps.rpc.probe(
 async function probeClaudeCatalog(agentId: string, context: ModelDiscoveryContext, deps: ModelDiscoveryDeps, signal: AbortSignal): Promise<ModelProbeResult> {
   try {
     return await probeClaudeInitialize({ context, deps, signal });
-  } catch {
+  } catch (error) {
+    recordFallback({ port: deps.observability, wanted: 'model-initialize', used: 'provider-api', reasonCode: 'INITIALIZE_FAILED', error });
     try { return await probeProviderApi({ agentId, context, deps, signal }); }
-    catch { return probeCliCache({ agentId, context, deps, signal }); }
+    catch (cause) {
+      recordFallback({ port: deps.observability, wanted: 'model-list', used: 'disk-cache', reasonCode: 'LIST_FAILED', error: cause });
+      return probeCliCache({ agentId, context, deps, signal });
+    }
   }
 }
 async function probeCodeBuddyCatalog(agentId: string, context: ModelDiscoveryContext, deps: ModelDiscoveryDeps, signal: AbortSignal): Promise<ModelProbeResult> {
   // UNVERIFIED: survey identifies initialize compatibility as a candidate, not a guarantee.
   // Try the same prompt-free metadata category; failed compatibility stays explicitly offline.
   try { return await probeClaudeInitialize({ context, deps, signal }); }
-  catch { return probeCliCache({ agentId, context, deps, signal }); }
+  catch (cause) {
+    recordFallback({ port: deps.observability, wanted: 'model-list', used: 'disk-cache', reasonCode: 'LIST_FAILED', error: cause });
+    return probeCliCache({ agentId, context, deps, signal });
+  }
 }
 /** Agents with a dedicated discovery category, checked before any declared listing command. */
 const AGENT_PROBES: ReadonlyMap<string, AgentProbe> = new Map<string, AgentProbe>([
@@ -236,6 +245,7 @@ async function probeDeclaredListing(agentId: string, context: ModelDiscoveryCont
   try { return await probeCliSubcommand({ context, config: { ...configuration, timeoutMs }, deps, signal }); }
   catch (error) {
     if (!diskCache) throw error;
+    recordFallback({ port: deps.observability, wanted: 'model-list', used: 'disk-cache', reasonCode: 'LIST_FAILED', error });
     try { return await probeCliCache({ agentId, context, deps, signal }); } catch { throw error; }
   }
 }
@@ -256,7 +266,10 @@ async function probeAmrCatalog(context: ModelDiscoveryContext, configuration: Ag
   // Every ACP def uses this category. Vela's documented list command remains a fallback
   // when its ACP version omits the model catalog; launch still confirms explicit selection.
   try { return await probeAmrAcp(context, deps, signal); }
-  catch (error) { if (signal.aborted) throw error; }
+  catch (error) {
+    if (signal.aborted) throw error;
+    recordFallback({ port: deps.observability, wanted: 'acp', used: 'cli', reasonCode: 'CATALOG_UNAVAILABLE', error });
+  }
   return probeAmrList(context, configuration, deps, signal);
 }
 export async function probeAgentCatalog({ agentId, context, configuration, deps, signal }: { agentId: string; context: ModelDiscoveryContext; configuration: AgentDiscoveryConfiguration; deps: ModelDiscoveryDeps; signal: AbortSignal }, _optional: Record<string, never> = {}): Promise<ModelProbeResult> {
@@ -293,7 +306,7 @@ function runProcess(input: Parameters<ModelDiscoveryDeps['process']['run']>[0]):
     // A failed metadata script can leave helpers in its group after it has exited itself.
     // Register before execFile so cancellation can find descendants before the leader is reaped.
     const killTree = () => killProbeTree({ child, signal: 'SIGKILL' });
-    const treeTimer = setTimeout(killTree, input.timeoutMs);
+    const treeTimer = setTimeout(() => killProbeTree({ child, signal: 'SIGKILL' }, { timedOut: true }), input.timeoutMs);
     const stopWatching = () => {
       clearTimeout(treeTimer);
       input.signal.removeEventListener('abort', killTree);
@@ -309,14 +322,14 @@ function runProcess(input: Parameters<ModelDiscoveryDeps['process']['run']>[0]):
     };
     try {
       input.signal.addEventListener('abort', killTree, { once: true });
-      child = execFile(invocation.command, invocation.args, options, (error, stdout, stderr) => {
+      child = launchProbe(env, env => execFile(invocation.command, invocation.args, { ...options, env }, (error, stdout, stderr) => {
         stopWatching();
         if (error) killTree();
         // Wait for a still-running child to close before settling; otherwise settle now.
         const settleOutcome = settle.bind(undefined, error, stdout, stderr);
         if (child?.pid && child.exitCode === null && child.signalCode === null) child.once('close', settleOutcome);
         else settleOutcome();
-      });
+      }));
     } catch (error) {
       stopWatching();
       reject(error);

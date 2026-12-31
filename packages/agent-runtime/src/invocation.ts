@@ -13,7 +13,7 @@
 import { execFile, type ChildProcess, type SpawnOptions } from 'node:child_process';
 import { killProbeTree } from './probe-tree.js';
 import { scheduleProbeProcess } from './probe-scheduler.js';
-import { activeDiscoveryStage, discoverySignal, observeDiscoveryProcess } from './discovery-policy.js';
+import { launchProbe, activeDiscoveryStage, discoverySignal, observeDiscoveryProcess } from './discovery-policy.js';
 import os from 'node:os';
 import { promisify } from 'node:util';
 import { planCommandInvocation, type RuntimePlatform } from '@jini-ai/core/contracts/runtime';
@@ -68,7 +68,7 @@ function armTreeKill({ options, signal, customLauncher }: { options: RuntimeExec
   let child: ChildProcess | undefined;
   const killSignal = (options.killSignal ?? 'SIGKILL') as NodeJS.Signals;
   const killTree = () => killProbeTree({ child, signal: killSignal }, { ownGroup });
-  const timer = options.timeout ? setTimeout(killTree, options.timeout) : undefined;
+  const timer = options.timeout ? setTimeout(() => killProbeTree({ child, signal: killSignal }, { ownGroup, timedOut: true }), options.timeout) : undefined;
   signal?.addEventListener('abort', killTree, { once: true });
   return {
     spawnOptions: probeSpawnOptions({ ownGroup, backstopFor: customLauncher || killSignal === 'SIGKILL' ? undefined : options.timeout }),
@@ -99,10 +99,10 @@ export function execAgentFile({ command, args }: { command: string; args: string
   return scheduleProbeProcess({ work: async () => {
     const tree = armTreeKill({ options, signal, customLauncher: execute !== defaultProbeExec });
     try {
-      const pending = execute({ command: invocation.command, args: invocation.args, options: {
-        killSignal: 'SIGKILL', windowsHide: true, ...options, ...(signal && { signal }), cwd,
+      const pending = launchProbe(options.env, env => execute({ command: invocation.command, args: invocation.args, options: {
+        killSignal: 'SIGKILL', windowsHide: true, ...options, ...(env && { env }), ...(signal && { signal }), cwd,
         ...tree.spawnOptions, ...invocation.options,
-      } }, {});
+      } }, {}));
       tree.watch(pending.child);
       const observedClose = observeDiscoveryProcess(pending.child, scope);
       try { return await pending; }

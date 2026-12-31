@@ -193,6 +193,7 @@ export interface ModelCacheEntry {
 }
 /** All effects belong to ports. Credentials never enter snapshots or diagnostic strings. */
 export interface ModelDiscoveryDeps {
+  observability?: Pick<import('../observability.js').ObservabilityPort, 'reportError' | 'activeTraceparent' | 'recordFinished'>;
   process: { run(input: { context: ModelDiscoveryContext; args: readonly string[]; stdin?: string; signal: AbortSignal; timeoutMs: number; complete?: (stdout: string) => boolean; terminateProcessTree?: boolean }): Promise<{ stdout: string; stderr: string }> };
   fs: { read(path: string, options: { signal: AbortSignal }): Promise<string | null>; projectRoot?(input: { cwd: string; signal: AbortSignal }): Promise<string | null> };
   http: { list(input: ProviderModelsQuery): Promise<ProviderModelsResponse> };

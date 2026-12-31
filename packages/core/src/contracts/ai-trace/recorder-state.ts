@@ -92,6 +92,7 @@ export interface RecorderCtx {
   requestedTurnId: string | null;
   lastBoundary: number;
   runInput: string | null;
+  attempts?: { at: number; code: string }[];
   lastFailure?: FailureRecord;
   lastError: string | null;
   lastErrorCode: string | null;

@@ -235,3 +235,31 @@ it.each([undefined, 'model probe input'])('keeps the launch environment unchange
     await rm(coverage, { recursive: true, force: true });
   }
 });
+
+it('records discovery helpers with the submitting runtime even across queued probes', async () => {
+  const { execAgentFile } = await import('../invocation.js');
+  async function scan(digit: string) {
+    const parent = '00-' + digit.repeat(32) + '-' + '3'.repeat(16) + '-01';
+    const rows: unknown[] = [];
+    const observability = { reportError: vi.fn(), activeTraceparent: () => parent, recordFinished: (row: unknown) => { rows.push(row); } };
+    const runtime = createNativeAgentRuntime({ env: {} }, { observability });
+    let stdout = '';
+    try {
+      await runtime.detectAgents({ agentIds: ['aider'] }, { probeAgent: async ({ def }) => {
+        const env = { PRIVATE: 'synthetic-private-value' };
+        const script = "console.error(process.env.PRIVATE,'test output');process.stdout.write(process.env.TRACEPARENT||'')";
+        stdout = String((await execAgentFile({ command: process.execPath, args: ['-e', script] }, { options: { env } })).stdout);
+        await execAgentFile({ command: process.execPath, args: ['-e', 'setInterval(()=>{}, 1000)'] },
+          { options: { env, timeout: 80 } }).catch(() => {});
+        return { ...def, available: false, models: [], modelsSource: 'fallback' } as DetectedAgent;
+      } });
+      expect.soft(stdout).toBe(parent);
+      expect.soft(rows).toMatchObject([
+        { name: 'helper', traceparent: parent, attributes: { started: 1, exitCode: 0, stderr: expect.stringContaining('test output') } },
+        { name: 'helper', traceparent: parent, attributes: { stoppedBy: 'timeout' } },
+      ]);
+      expect(JSON.stringify(rows)).not.toContain('synthetic-private-value');
+    } finally { await runtime.dispose({}); }
+  }
+  await Promise.all([scan('1'), scan('2')]);
+});

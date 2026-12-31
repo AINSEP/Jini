@@ -189,5 +189,5 @@ export type ObservabilitySignal =
 export interface ObservabilitySignalSink {
   record(signal: ObservabilitySignal): void;
   /** Counts records the caller had to leave out before `record`, so they show as lost. */
-  readonly countLost?: (required: { count: number }) => void;
+  readonly countLost?: (required: { count: number; source?: 'browser' | 'refused' | 'save' }) => void;
 }

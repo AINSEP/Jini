@@ -167,3 +167,21 @@ it('stops reporting recording as active as soon as closing begins', async () => 
   expect(server.recording).toBe(false);
   expect(close).toHaveBeenCalledTimes(1);
 });
+
+it('exposes recorder connections, loss categories and last committed write', async () => {
+  const stats = { dropped: 2, refused: 1, failedToSave: 4, cutShort: 3, lastSavedAt: 500 };
+  const { store } = fakeStore({ recordingStats: () => stats, droppedWrites: () => 7 });
+  const server = createObservabilityServer({ ...app, openStore: () => store }, { sampling: false, freezes: false });
+  server.recorder.countLost?.({ count: 3, source: 'browser' });
+  expect(await server.readLosses()).toMatchObject({ ...stats, browserDropped: 3, notSaved: 10,
+    recorders: { local: 'connected', ai: 'connected', signals: 'connected', export: 'not configured' } });
+  await server.close();
+  expect(await server.readLosses()).toMatchObject({ recorders: { local: 'closed' } });
+});
+
+it('still reports available losses when optional recorder statistics fail', async () => {
+  const { store } = fakeStore({ recordingStats: () => { throw new Error('closed'); }, droppedWrites: () => 2 });
+  const server = createObservabilityServer({ ...app, openStore: () => store }, { sampling: false, freezes: false });
+  expect(await server.readLosses()).toMatchObject({ notSaved: 2, note: expect.stringContaining('statistics unavailable') });
+  await server.close();
+});

@@ -6,7 +6,7 @@ export type BoundedBodyFailure = 'too-large' | 'interrupted' | 'unsupported-type
 
 export type BoundedBodyResult =
   | { readonly ok: true; readonly bytes: Uint8Array<ArrayBuffer> }
-  | { readonly ok: false; readonly reason: BoundedBodyFailure };
+  | { readonly ok: false; readonly cause?: unknown; readonly reason: BoundedBodyFailure };
 
 export interface BoundedBodyOptions {
   readonly maxBytes: number;
@@ -20,7 +20,7 @@ export type BodySource =
 
 export type ByteBodyResult =
   | { ok: true; bytes: Uint8Array<ArrayBuffer> }
-  | { ok: false; reason: 'too-large' | 'interrupted' | 'aborted' | 'timeout' | 'invalid-chunk' | 'unsupported-encoding' };
+  | { ok: false; cause?: unknown; reason: 'too-large' | 'interrupted' | 'aborted' | 'timeout' | 'invalid-chunk' | 'unsupported-encoding' };
 
 type ByteBodyFailure = Extract<ByteBodyResult, { ok: false }>['reason'];
 
@@ -64,7 +64,7 @@ export async function readBoundedBody(
   }
   // Preserve legacy coercion and header policy for existing HTTP callers.
   const result = await collectBody({ stream: incoming, incoming, maxBytes, decodeChunk: legacyChunk });
-  if (result.ok) return result;
+  if (result.ok || result.reason === 'interrupted') return result as BoundedBodyResult;
   return { ok: false, reason: result.reason === 'too-large' ? 'too-large' : 'interrupted' };
 }
 
@@ -162,15 +162,17 @@ function collectBody({ stream, incoming, maxBytes, timeoutMs, signal, decodeChun
     function fail(reason: ByteBodyFailure): void {
       settle({ ok: false, reason });
     }
-    function interrupted(): void {
-      fail('interrupted');
+    function interrupted(cause?: unknown): void {
+      const failure = { ok: false, reason: 'interrupted' } as const;
+      if (cause !== undefined) Object.defineProperty(failure, 'cause', { value: cause });
+      settle(failure);
     }
     function end(): void {
       try {
         settle(completedBody(chunks, size, incoming));
-      } catch {
+      } catch (cause) {
         // The runtime can reject an allocation even when the host cap is a safe integer.
-        interrupted();
+        interrupted(cause);
       }
     }
     function read(): void {
@@ -188,9 +190,9 @@ function collectBody({ stream, incoming, maxBytes, timeoutMs, signal, decodeChun
           chunks.push(new Uint8Array(bytes));
         }
         scheduleRead();
-      } catch {
+      } catch (cause) {
         // A producer or the legacy conversion may throw synchronously.
-        interrupted();
+        interrupted(cause);
       }
     }
     function scheduleRead(): void {
@@ -207,7 +209,7 @@ function collectBody({ stream, incoming, maxBytes, timeoutMs, signal, decodeChun
     stream.once('error', interrupted);
     stream.once('close', interrupted);
     // Events already emitted before ownership was acquired will not be replayed.
-    if (stream.errored) return interrupted();
+    if (stream.errored) return interrupted(stream.errored);
     if (stream.readableEnded) return end();
     if (stream.destroyed) interrupted();
   });

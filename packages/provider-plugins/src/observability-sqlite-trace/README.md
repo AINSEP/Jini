@@ -136,7 +136,7 @@ It returns `undefined` when the store cannot be opened.
 | `scenario`, `commit` | Tags on every record; default `default` and `unknown` |
 | `retention` | `{ maxAgeMs, maxBytes }`, or `false` to keep every record |
 | `onFailure` | Receives `{ error }` for every storage failure; the console warns once |
-| `capture` | `full` (default) or `metadata`: whether prompt, reply and tool text is saved |
+| `capture` | `metadata` (default) or `full`: whether prompt, reply and tool text is saved |
 | `recordDbQueries` | `all` (default), `every` (including short standalone queries and repeats), `failed`, or a number of milliseconds |
 | `repeatedQueryThreshold` | Executions of one SQLite statement shape per request before reporting it (default 10) |
 | `errorText` | `redacted` (default) keeps an error's masked message and stack; `type` keeps only its type, code and location, even in `full`. `capture` does not change it |
@@ -219,7 +219,7 @@ screen does not show "nothing measured" as "nothing slow".
 
 - **On** when `development` is true. Off otherwise, unless `enabled: true`. Off means a
   disabled port, a discarding sink and no file. No environment variable is read.
-- **Capture** is `full` in development and `metadata` otherwise; pass `capture` to choose.
+- **Capture** is `metadata` even in development; pass `capture` to choose.
 - **Launches**: each process start gets one row (see the table below) and every row written
   during it carries its `launch_id`. `dispose` records the clean stop. Pass `appVersion` so
   timings can be compared between builds. On a computer where Windows is not in `C:\Windows`, pass
@@ -466,7 +466,7 @@ const { errorId } = reporter.record({ error, step, operation, tracker });
 
 - `path` (required) — the trace file.
 - `app`, `scenario`, `commit` — tag columns on every row (defaults `jini`, `default`, `unknown`).
-- `capture` — `off`, `metadata` or `full` (default `full`).
+- `capture` — `off`, `metadata` or `full` (default `metadata`).
 - `errorText` — `redacted` (default) or `type`. `type` keeps no message even in `full`. The settings
   form also offers `capture`, which follows the capture level: only `full` keeps error messages.
 - `recordDbQueries` (observability entry) — `all` (default) keeps all queries within a trace and

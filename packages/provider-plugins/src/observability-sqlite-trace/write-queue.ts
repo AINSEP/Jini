@@ -21,7 +21,48 @@ const QUIET_MS = 100;
 type CreateStatements = () => readonly Statement[];
 export type QueuedWrite = ((db: SqliteTraceDatabase, owners: TraceOwners) => Promise<(() => void) | void>) & {
   readonly isolated?: true;
+  readonly occurrence?: { key: string; id: string; first: number; last: number; count: number };
+
 };
+
+// Keep individual receipts through a burst. Beyond one batch, only combine pending
+// occurrences, never a row already handed to SQLite or a privacy rewrite.
+function coalesce(pending: readonly QueuedWrite[], next: QueuedWrite, threshold = BATCH_SIZE): boolean {
+  const incoming = next.occurrence;
+  if (!incoming || pending.length < threshold) return false;
+  let matches = 0;
+  for (const write of pending) {
+    const group = write.occurrence;
+    if (!group || group.key !== incoming.key || group.id === incoming.id) continue;
+    if (++matches < threshold) continue;
+    group.first = Math.min(group.first, incoming.first);
+    group.last = Math.max(group.last, incoming.last);
+    group.count++;
+    return true;
+  }
+  return false;
+}
+
+// At capacity a new kind can take a repeat's slot, preserving both the first
+// receipt and the number of writes that an earlier flush is waiting for.
+function replaceRepeat(pending: QueuedWrite[], incoming: QueuedWrite): boolean {
+  if (!incoming.occurrence || pending.some(item => item.occurrence?.key === incoming.occurrence?.key)) return false;
+  const first = new Map<string, NonNullable<QueuedWrite['occurrence']>>();
+  for (const [index, write] of pending.entries()) {
+    const repeat = write.occurrence;
+    if (!repeat) continue;
+    const group = first.get(repeat.key);
+    if (!group) first.set(repeat.key, repeat);
+    else if (group.id !== repeat.id) {
+      group.count += repeat.count;
+      group.first = Math.min(group.first, repeat.first);
+      group.last = Math.max(group.last, repeat.last);
+      pending[index] = incoming;
+      return true;
+    }
+  }
+  return false;
+}
 
 function statements(create: CreateStatements): QueuedWrite {
   return async db => { for (const statement of create()) await db.run(statement); };
@@ -236,6 +277,7 @@ export function createWriteQueue(options: WriterOptions) {
   let active: Promise<void> | undefined;
   let closing: Promise<void> | undefined;
   let inFlight = 0;
+  const stats = { dropped: 0, refused: 0, cutShort: 0, failedToSave: 0, lastSavedAt: null as number | null };
   const losses: LossCounter = { dropped: 0, persisted: 0 };
   const quiet = createIdleCheckpoint(() => {
     const db = link.current();
@@ -253,6 +295,7 @@ export function createWriteQueue(options: WriterOptions) {
       const opened = link.current() ?? await link.open();
       const written = await options.serialize(() => commitQueued(opened, batch, losses, budgetMs));
       committed = true;
+      if (written) stats.lastSavedAt = Date.now();
       // What did not fit the slice goes back to the front, still in order.
       pending.unshift(...batch.splice(written));
       quiet.saved(written);
@@ -262,6 +305,11 @@ export function createWriteQueue(options: WriterOptions) {
       const lost = await lostRecords(options, { opened: committed ? undefined : link.current(), batch, cause });
       // Added after the wait: records refused at the door meanwhile are counted in `dropped` too.
       losses.dropped += lost;
+      if (!committed) {
+        if (refusesOneRecord(cause)) stats.refused += lost;
+        else stats.failedToSave += lost;
+        if (lost < batch.length) stats.lastSavedAt = Date.now();
+      }
     } finally {
       inFlight = 0;
       barrier.complete(batch.length);
@@ -283,7 +331,20 @@ export function createWriteQueue(options: WriterOptions) {
     // A record offered after shutdown started is as lost as one refused under load.
     // Include in-flight writes so opening a slow database cannot bypass backpressure.
     if (closing || pending.length + inFlight >= limit) {
+      if (!closing && replaceRepeat(pending, create)) {
+        stats.cutShort++;
+        return true;
+      }
+      // A full queue still loses the individual receipt. Retain the observation
+      // on a pending row of the same kind, even after another kind took its slot.
+      if (!closing) coalesce(pending, create, 1);
       losses.dropped += 1;
+      stats.dropped += 1;
+      return false;
+    }
+    if (coalesce(pending, create)) {
+      stats.cutShort++;
+      // The group was counted, but no receipt exists for this particular ID.
       return false;
     }
     pending.push(create);
@@ -309,6 +370,9 @@ export function createWriteQueue(options: WriterOptions) {
     write: (create: () => Statement, incident = false) => enqueue(statements(() => [create()]), incident),
     writeGroup: (create: CreateStatements, incident = false) => enqueue(statements(create), incident),
     writeRecord: enqueue,
+    recordingStats: () => ({ ...stats }),
+    countCut: () => { stats.cutShort += 1; },
+    countRefused: () => { stats.refused += 1; losses.dropped += 1; },
     droppedWrites: () => losses.dropped,
     countLost: (count = 1) => { losses.dropped += count; },
     opened: link.opened,

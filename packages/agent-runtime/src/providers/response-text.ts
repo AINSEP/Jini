@@ -17,8 +17,8 @@ export async function readProviderResponseText(
       if (size > maxBytes) throw new Error('Provider response exceeded the byte limit');
       chunks.push(typeof chunk === 'string' ? Buffer.from(chunk, 'utf8') : Buffer.from(chunk));
     }
-  } catch {
-    throw new Error('Provider response could not be read within the byte limit');
+  } catch (cause) {
+    throw new Error('Provider response could not be read within the byte limit', { cause });
   }
   return Buffer.concat(chunks, size).toString('utf8');
 }

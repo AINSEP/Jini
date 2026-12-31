@@ -1,3 +1,4 @@
+import { recordFallback } from '@jini-ai/core/contracts/observability-module';
 import { randomBytes } from 'node:crypto';
 import { withoutUndefined } from '@jini-ai/core/records';
 import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
@@ -67,8 +68,8 @@ async function stageHttpConfig({ cwd, mcpConfigFile, injection, endpoint, inheri
 }
 
 /** Refuse a host-required transport without exposing listener errors or credentials. */
-function stdioFallback(injection: McpJsonInjectionOptions | undefined, reason: string): null {
-  if (injection?.httpPolicy === 'required') throw new Error(`MCP HTTP is required for this chat, but ${reason}. The assistant could not start its tools; try again or choose an agent supporting HTTP MCP.`);
+function stdioFallback(injection: McpJsonInjectionOptions | undefined, reason: string, options?: ErrorOptions): null {
+  if (injection?.httpPolicy === 'required') throw new Error(`MCP HTTP is required for this chat, but ${reason}. The assistant could not start its tools; try again or choose an agent supporting HTTP MCP.`, options);
   return null;
 }
 
@@ -77,8 +78,9 @@ function stdioFallback(injection: McpJsonInjectionOptions | undefined, reason: s
  * @throws Configuration staging errors after closing the endpoint; never retries dispatched work.
  * @complexity O(config bytes) for Claude; O(1) otherwise, plus the injected host preparation.
  */
-export async function prepareHttpMcpForRun({ runId, cwd, def, lifecycle, injection, mcpConfigFile, inheritUserMcp = true }: {
+export async function prepareHttpMcpForRun({ runId, cwd, def, lifecycle, observability, injection, mcpConfigFile, inheritUserMcp = true }: {
   runId: string; cwd: string; def: RuntimeAgentDef; lifecycle: RunLifecycle; mcpConfigFile?: AgentRuntimeStrategies['mcpConfigFile'];
+  observability?: Parameters<typeof recordFallback>[0]['port'];
   injection: McpJsonInjectionOptions | undefined; inheritUserMcp?: boolean;
 }, { personalServers }: { personalServers?: Readonly<Record<string, unknown>> } = {}): Promise<PreparedHttpMcp | null> {
   if (!injection?.prepareHttp || !def.externalMcpInjection) return stdioFallback(injection, 'HTTP preparation is unavailable');
@@ -91,8 +93,9 @@ export async function prepareHttpMcpForRun({ runId, cwd, def, lifecycle, injecti
   let endpoint: McpHttpEndpoint;
   try {
     endpoint = await injection.prepareHttp({ runId }, launchOptions);
-  } catch {
-    const fallback = stdioFallback(injection, 'the HTTP listener could not start');
+  } catch (cause) {
+    const fallback = stdioFallback(injection, 'the HTTP listener could not start', { cause });
+    recordFallback({ port: observability, wanted: 'mcp-http', used: 'mcp-stdio', reasonCode: 'LISTENER_UNAVAILABLE', error: cause });
     console.warn('[agent-executor] MCP HTTP listener unavailable; using stdio');
     return fallback;
   }

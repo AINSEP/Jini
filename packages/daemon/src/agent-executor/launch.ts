@@ -556,6 +556,7 @@ async function prepareLaunchInputs({ scope, admitted }: { scope: ExecutorScope; 
   // Personal MCP can now be staged here even when there is no host bridge.
   const mcpBridge = await prepareLaunchMcp({ input, def, resources, deps: {
     agentRuntime: scope.agentRuntime, lifecycle: scope.lifecycle, hostEnv: scope.hostEnv, logger: scope.logger,
+    observability: scope.options.processRecorder,
     mcpJsonInjection: scope.options.mcpJsonInjection, cleanupStagedFiles, failBeforeSpawn: scope.failBeforeSpawn,
     mcpServerName: scope.options.mcpServerName,
     fileLock: scope.runtime.fileLock, writer: scope.runtime.writer,
@@ -701,7 +702,7 @@ function createExecutorMessaging({ scope }: { scope: ExecutorScope }, _optional 
  * @complexity `run()`'s own setup is O(1); steady-state cost is the chosen stream parser's.
  * @overallScore 100/100
  */
-export function createAgentExecutor(requiredArgs: Pick<CreateAgentExecutorOptions, "lifecycle" | "runtime" | "hostEnv" | "agentRuntime">, optionalArgs: Pick<CreateAgentExecutorOptions, "readFolderGrants" | "personalToolApproval" | "readAgentBehavior" | "nativeDeleteApproval" | "liveChats" | typeof legacyWarmOption | "probeMcpBridge" | "acpPermissionHandler" | "onCleanupFailure" | "logger" | "reporter" | "journal" | "delegatedResultCorrelation" | "stdoutJournalBlobs" | "continuation" | "classifyFailure" | "mcpJsonInjection" | "mcpServerName" | "cliIsolation" | "processSupervisor" | "claudeConfigDirIsolation" | "claudeConfigDirIsolationEnabled" | "bufferedStdoutMaxBytes" | "promptAugmenter" | "startupSpanSink" | "startupNowMs"> = {}): AgentExecutor {
+export function createAgentExecutor(requiredArgs: Pick<CreateAgentExecutorOptions, "lifecycle" | "runtime" | "hostEnv" | "agentRuntime">, optionalArgs: Pick<CreateAgentExecutorOptions, "readFolderGrants" | "personalToolApproval" | "readAgentBehavior" | "nativeDeleteApproval" | "liveChats" | typeof legacyWarmOption | "probeMcpBridge" | "acpPermissionHandler" | "onCleanupFailure" | "logger" | "reporter" | "journal" | "delegatedResultCorrelation" | "stdoutJournalBlobs" | "continuation" | "classifyFailure" | "mcpJsonInjection" | "mcpServerName" | "cliIsolation" | "processSupervisor" | "claudeConfigDirIsolation" | "claudeConfigDirIsolationEnabled" | "bufferedStdoutMaxBytes" | "promptAugmenter" | "processRecorder" | "startupSpanSink" | "startupNowMs"> = {}): AgentExecutor {
   const options: CreateAgentExecutorOptions = { ...requiredArgs, ...optionalArgs };
   const scope = createExecutorScope({ options });
   const messaging = createExecutorMessaging({ scope });

@@ -2051,3 +2051,18 @@ describe("the agent's own tool calls", () => {
     expect(events).toHaveLength(2);
   });
 });
+
+it('sends a fresh trace parent with each prompt on a reused ACP session', () => {
+  const child = new FakeAcpChild();
+  const live = { state: {}, onTurnEnd: vi.fn(), traceparent: '00-' + '1'.repeat(32) + '-' + '2'.repeat(16) + '-01' };
+  const first = attachAcpSession(baseOptions(child, { live }));
+  handshakeToSessionNew(child);
+  expect.soft(lastWrite(child)).toMatchObject({ params: { _meta: { traceparent: live.traceparent } } });
+  emitResult(child, 3, { stopReason: 'end_turn' });
+  first.detach?.();
+  live.traceparent = '00-' + '4'.repeat(32) + '-' + '5'.repeat(16) + '-01';
+  const second = attachAcpSession(baseOptions(child, { prompt: 'second', live }));
+  expect.soft(lastWrite(child)).toMatchObject({ params: { _meta: { traceparent: live.traceparent } } });
+  emitResult(child, 4, { stopReason: 'end_turn' });
+  second.detach?.();
+});

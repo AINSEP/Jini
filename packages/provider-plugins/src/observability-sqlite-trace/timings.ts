@@ -8,6 +8,7 @@
  * Two libraries do not share their lock bookkeeping, so one closing the file drops the other's
  * locks and the file can be corrupted.
  */
+import { recordedOutcome } from '@jini-ai/core/contracts/observability-module';
 import { protectEvidenceSnapshot } from './withheld-evidence-reads.js';
 import { existsSync } from 'node:fs';
 import { basename } from 'node:path';
@@ -80,6 +81,9 @@ const SORT_COLUMNS: ReadonlyMap<TraceTimingSort, string> = new Map<TraceTimingSo
 const ATTRIBUTES = `CASE WHEN json_valid(attributes) THEN attributes ELSE '{}' END`;
 // A request's stored name holds the raw path, which would make one group per id. Group by the route.
 // Every query is stored under one name, so group them by operation and table instead.
+const SPAN_FAILED = `CASE WHEN kind IN ('http.request','http.outbound')
+  AND outcome GLOB '[45][0-9][0-9]' THEN 1 ELSE failed END`;
+
 export const TIMING_SPAN_NAME = `CASE WHEN kind = 'http.request' THEN
     coalesce(json_extract(${ATTRIBUTES}, '$."http.method"') || ' ', '') || coalesce(json_extract(${ATTRIBUTES}, '$."http.route"'), '(unmatched)')
   WHEN kind = 'db.query' THEN coalesce(nullif(trim(coalesce(json_extract(${ATTRIBUTES}, '$."db.operation"'), '') || ' '
@@ -155,7 +159,7 @@ function samples({ hasAbandoned, hasLaunches, hasAiDiagnostics }: FileShape, lau
   const repeated = (path: string, single: string) => `coalesce(json_extract(${ATTRIBUTES}, '$."${path}"'), ${single})`;
   const elapsed = 'max(ended_at - started_at, 0)';
   return `bounds(since, until) AS (VALUES (?, ?)), ${launches.cte}${candidates?.definitions ?? ''}samples(kind, name, started_at, duration, failed, outcome, attributes, trace_id, reason, launch_id, settled_at, app, scenario, "commit", sample_id, calls, spent) AS (
-    SELECT kind, ${TIMING_SPAN_NAME}, started_at, ${elapsed}, failed, outcome, attributes, trace_id,
+    SELECT kind, ${TIMING_SPAN_NAME}, started_at, ${elapsed}, ${SPAN_FAILED}, outcome, attributes, trace_id,
       coalesce(nullif(error_message, ''), nullif(error_type, '')), ${launch}, started_at, app, scenario, "commit", 'spans:' || span_id,
       ${repeated('repeat.count', '1')}, ${repeated('repeat.total_ms', elapsed)}
       FROM spans WHERE ${selected('spans')} AND kind <> 'budget'
@@ -301,7 +305,7 @@ export function timingReportInSnapshot(
     FROM (SELECT *, CASE WHEN calls = 1 THEN duration ELSE CAST(round(spent * 1.0 / calls) AS INTEGER) END AS typical
       FROM recent ORDER BY ${SAMPLE_ORDER} LIMIT ?)
   ), grouped AS (
-    SELECT kind, name, sum(calls) AS total_count, sum(failed) AS failed_count,
+    SELECT kind, name, sum(calls) AS total_count, sum(failed * calls) AS failed_count,
       ${percentile(50)} AS p50, ${percentile(90)} AS p90, ${percentile(95)} AS p95, ${percentile(99)} AS p99,
       max(duration) AS max_ms, sum(spent) AS total_ms, max(started_at) AS last_seen
     FROM ranked GROUP BY kind, name HAVING sum(calls) >= ?
@@ -333,12 +337,14 @@ function withFailure(row: TraceTimingRow, failures: ReadonlyMap<string, FailureF
 }
 
 const SPAN_COLUMNS = `app, scenario, "commit", trace_id, span_id, parent_span_id, kind, ${TIMING_SPAN_NAME} AS name, started_at,
-  CASE WHEN ended_at IS NULL THEN NULL ELSE max(ended_at - started_at, 0) END AS duration, failed, attributes`;
+  CASE WHEN ended_at IS NULL THEN NULL ELSE max(ended_at - started_at, 0) END AS duration, ${SPAN_FAILED} AS failed, outcome, attributes`;
 
 function timedSpan(row: SqliteTraceRow): TimedTraceSpan {
   const reason = typeof row.reason === 'string' && row.reason !== '' ? { reason: row.reason } : {};
   const input = typeof row.input === 'string' && row.input !== '' ? { input: row.input } : {};
   return {
+    ...recordedOutcome({ outcome: row.outcome, failed: Number(row.failed) === 1, missing: row.duration === null }),
+    outcome: text(row.outcome),
     ...reason, ...input, spanId: String(row.span_id), parentSpanId: row.parent_span_id === null ? null : String(row.parent_span_id),
     kind: String(row.kind), name: String(row.name), startedAt: Number(row.started_at),
     durationMs: row.duration === null ? null : Number(row.duration), failed: Number(row.failed) === 1,
@@ -404,6 +410,7 @@ function attributesOf(text: unknown): OperationAttributes {
 
 function example(row: SqliteTraceRow): TraceTimingExample {
   return {
+    ...recordedOutcome({ outcome: row.outcome, failed: Number(row.failed) === 1 }),
     at: Number(row.started_at), durationMs: Number(row.duration), outcome: row.outcome === null ? null : String(row.outcome),
     failed: Number(row.failed) === 1, attributes: attributesOf(row.attributes),
     traceId: row.trace_id === null ? null : String(row.trace_id),
@@ -439,12 +446,12 @@ function aiStepSql({ hasDiagnostics, scope, inputs }: { hasDiagnostics: boolean;
   return `
     UNION ALL SELECT 'turns:' || rowid, NULL, 'turn', coalesce(nullif(model, ''), 'model'), started_at,
       CASE WHEN ended_at IS NOT NULL THEN max(ended_at - started_at, 0) END,
-      error_code IS NOT NULL OR error_message IS NOT NULL, '{}', coalesce(${diagnostic}error_code, NULL), NULL
+      error_code IS NOT NULL OR error_message IS NOT NULL, stop_reason, '{}', coalesce(${diagnostic}error_code, NULL), NULL
       FROM turns WHERE trace_id = ?${scope}
     UNION ALL SELECT 'tool_calls:' || rowid, 'turns:' || (SELECT t.rowid FROM turns t
       WHERE t.app = tool_calls.app AND t.scenario = tool_calls.scenario AND t."commit" = tool_calls."commit"
         AND t.trace_id = tool_calls.trace_id AND t.turn_id = tool_calls.turn_id), 'tool_call', name, started_at,
-      CASE WHEN ended_at IS NOT NULL THEN max(ended_at - started_at, 0) END, is_error, '{}',
+      CASE WHEN ended_at IS NOT NULL THEN max(ended_at - started_at, 0) END, is_error, NULL, '{}',
       CASE WHEN is_error THEN coalesce(${diagnostic}failure_stage, error_class) END, ${input}
       FROM tool_calls WHERE trace_id = ?${scope}`;
 }
@@ -460,7 +467,7 @@ export function traceSpansInSnapshot(run: Query, query: TraceSpansQuery, tags?: 
   const aiSteps = aiStepSql({ hasDiagnostics, scope, inputs });
   const scopedTrace = [query.traceId, ...params];
   const steps = `SELECT span_id, parent_span_id, kind, ${TIMING_SPAN_NAME} AS name, started_at,
-      ${stopped} AS duration, failed, attributes, NULL AS reason, NULL AS input FROM spans WHERE trace_id = ?${scope}
+      ${stopped} AS duration, ${SPAN_FAILED} AS failed, outcome, attributes, NULL AS reason, NULL AS input FROM spans WHERE trace_id = ?${scope}
     ${aiSteps}`;
   const args = [...scopedTrace, ...scopedTrace, ...scopedTrace];
   const order = 'ORDER BY started_at, span_id LIMIT ?';

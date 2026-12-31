@@ -1,3 +1,4 @@
+import { recordedOutcome } from '@jini-ai/core/contracts/observability-module';
 /**
  * @file AI runs and their totals. Totals are added up from at most `scanLimit` of the newest runs in
  * the range, and say so with `truncated`.
@@ -115,6 +116,7 @@ function runRow(row: SqliteTraceRow): AiRunRow {
     agentId: textOf(row.agent_id) ?? 'unknown', provider: textOf(row.provider), model: textOf(row.model),
     runId: textOf(row.run_id) ?? String(row.trace_id), traceId: String(row.trace_id), launchId: textOf(row.launch_id),
     startedAt: Number(row.started_at), endedAt: numberOf(row.ended_at),
+    ...recordedOutcome({ outcome: row.outcome, code: row.error_code, missing: row.ended_at == null }),
     outcome: OUTCOMES.find(outcome => outcome === row.outcome) ?? null,
     usage: usageOf(row),
     ...canShowCost(row),

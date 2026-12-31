@@ -1,3 +1,4 @@
+import { startProcessTrace } from '@jini-ai/platform/process';
 import type { FederationMessages } from "../messages.js";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import os from "node:os";
@@ -180,12 +181,21 @@ export function describeChildExit({ code, signal, stderrTail, secretValues }: { 
  *
  * @complexity O(n) in bytes received.
  */
-export function spawnMcpStdioChannel(resolved: ResolvedStdioLaunch & { messages: FederationMessages }): McpStdioChannel {
-  const child = spawn(resolved.command, [...resolved.args], {
-    cwd: resolveStdioChildCwd({ resolved: resolved }),
-    env: buildMcpChildEnv({ command: resolved.command, specEnv: resolved.env }, { launchEnv: resolved.launchEnv }),
-    stdio: ["pipe", "pipe", "pipe"],
-  });
+export function spawnMcpStdioChannel(resolved: ResolvedStdioLaunch & {
+  messages: FederationMessages; processRecorder?: Parameters<typeof startProcessTrace>[0]['port'];
+}): McpStdioChannel {
+  const trace = startProcessTrace({ port: resolved.processRecorder, label: 'mcp' }, { reusable: true });
+  let child: ChildProcessWithoutNullStreams;
+  try {
+    child = spawn(resolved.command, [...resolved.args], {
+      cwd: resolveStdioChildCwd({ resolved: resolved }),
+      env: buildMcpChildEnv({ command: resolved.command, specEnv: resolved.env }, { launchEnv: resolved.launchEnv }),
+      stdio: ["pipe", "pipe", "pipe"],
+    });
+  } catch (error) {
+    trace?.finish({ started: false, code: null, signal: null, stoppedBy: 'self' });
+    throw error;
+  }
 
   const messageListeners: Array<(required: { message: string }) => void> = [];
   const closeListeners: Array<(required: { reason: string }) => void> = [];
@@ -207,6 +217,11 @@ export function spawnMcpStdioChannel(resolved: ResolvedStdioLaunch & { messages:
 
   attachStdioDiagnostics(child, { secretValues, stderrTail, emitClose, onExit: () => { exited = true; } });
 
+  let stopped = false;
+  if (trace) child.once('close', (code, signal) => trace.finish({
+    started: child.pid !== undefined, code, signal, stoppedBy: stopped ? 'host' : 'self',
+    stderr: stderrTail.text(), secrets: secretValues,
+  }));
   const stop = createStdioShutdown(child);
   return {
     send({ message }: { message: string }): void {
@@ -220,6 +235,7 @@ export function spawnMcpStdioChannel(resolved: ResolvedStdioLaunch & { messages:
       closeListeners.push(listener);
     },
     close(_required: Record<string, never>): Promise<void> {
+      stopped = !exited;
       emitClose(resolved.messages.closedByHost);
       return stop();
     },

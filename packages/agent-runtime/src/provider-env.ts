@@ -1,3 +1,4 @@
+import { recordFallback } from '@jini-ai/core/contracts/observability-module';
 /**
  * @module provider-env
  * Per-CLI provider-key environment policy. A host names which credential-shaped variables may ever be
@@ -328,8 +329,8 @@ function savedKeysFrom(
 }
 
 /** A failing optional source reads as "unset"; its error is dropped because its text could echo a value. */
-async function guarded<T>({ read }: { read: () => T | Promise<T> }): Promise<T | undefined> {
-  try { return await read(); } catch { return undefined; }
+async function guarded<T>({ read, failed }: { read: () => T | Promise<T>; failed?: (error: unknown) => void }): Promise<T | undefined> {
+  try { return await read(); } catch (error) { failed?.(error); return undefined; }
 }
 
 /** Resolves opted-in names for CLIs. Nothing is cached, so a rotated key is picked up on the next call. */
@@ -361,11 +362,15 @@ function missingKey(agentId: string, tables: ProviderKeyTables, env: ProviderEnv
 }
 
 /** The opted-in names' values: the login shell first, then the map held at boot. */
-async function readOptedIn(names: readonly string[], { loginShell, baseEnv, source }: {
+async function readOptedIn(names: readonly string[], { loginShell, baseEnv, source, observability }: {
+  observability: Parameters<typeof recordFallback>[0]['port'];
   loginShell: LoginShellEnvReader | null; baseEnv: ProviderEnvMap; source: ProviderEnvSource | undefined;
 }) {
   if (!names.length) return { values: {} as Record<string, string>, present: () => false };
-  const login = loginShell ? await guarded({ read: () => loginShell({ baseEnv }) }) : undefined;
+  const login = loginShell ? await guarded({ read: () => loginShell({ baseEnv }),
+    failed: error => recordFallback({ port: observability, wanted: 'login', used: source ? 'held' : 'unset',
+      reasonCode: 'LOGIN_UNAVAILABLE', error }),
+  }) : undefined;
   const found = pickValues({ env: login, names });
   const rest = names.filter(name => !(name in found));
   const held = rest.length && source ? await guarded({ read: () => source({ names: rest }) }) : undefined;
@@ -395,6 +400,7 @@ async function readOptedIn(names: readonly string[], { loginShell, baseEnv, sour
 export function createProviderEnvResolver(
   required: { cliProviderKeys: CliProviderKeys | (() => CliProviderKeys); baseEnv: ProviderEnvMap; loginShell: LoginShellEnvReader | null },
   optional: {
+    observability?: Parameters<typeof recordFallback>[0]['port'];
     policy?: ProviderEnvPolicy; source?: ProviderEnvSource; isKnownAgent?: (required: { agentId: string }) => boolean;
     savedKeys?: SavedProviderKeySource; savedKeyPolicy?: ProviderEnvPolicy; savedKeyTimeoutMs?: number; providerKeys?: ProviderKeyTables;
   } = {},
@@ -434,7 +440,7 @@ export function createProviderEnvResolver(
       const { values, withheld } = saved.get(agentId)!;
       return { agentId, names: (selection.names[agentId] ?? []).filter(name => !(name in values) && !withheld.has(name)) };
     });
-    const opted = await readOptedIn([...new Set(pending.flatMap(entry => entry.names))], { loginShell, baseEnv: required.baseEnv, source: optional.source });
+    const opted = await readOptedIn([...new Set(pending.flatMap(entry => entry.names))], { loginShell, baseEnv: required.baseEnv, source: optional.source, observability: optional.observability });
     const values: Record<string, Record<string, string>> = {};
     const fingerprints: Record<string, string> = {};
     const diagnostics = selection.diagnostics.filter(item => !(item.name && item.name in (saved.get(item.agentId)?.values ?? {})));

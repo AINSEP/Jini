@@ -1,3 +1,4 @@
+import { spanStartStatement } from './observability-rows.js';
 import type {
   AiCapturedText, AiContentCapture, AiTraceEvent, AiTraceModelTurn, AiTracePayloadSizes,
   AiTraceRunFinished, AiTraceRunStarted, AiTraceToolCall, AiTokenUsage,
@@ -223,4 +224,15 @@ export function aiTraceStatement({ event, settings }: { event: AiTraceEvent; set
     case 'tool_call': return toolCall({ event, settings });
     case 'run_finished': return runFinish({ event, settings });
   }
+}
+
+export function attemptStatements(event: AiTraceRunFinished, settings: AiTraceRowSettings): Statement[] {
+  return (event.attempts ?? []).map(({ at, attempt, recovered, code }) => spanStartStatement({
+    settings, input: {
+      spanId: event.traceId + ':attempt:' + attempt, traceId: event.traceId, parentSpanId: null,
+      kind: 'operation', name: 'provider.attempt', startedAt: whole(at),
+      completion: { endedAt: whole(at), failed: true, outcome: 'failed' },
+      attributes: { attempt, code, recovered: Number(recovered) },
+    },
+  }));
 }

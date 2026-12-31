@@ -12,8 +12,8 @@ function address(endpoint: string): URL {
   let url: URL;
   try {
     url = new URL(endpoint);
-  } catch {
-    throw new InvalidObservabilityExportTarget('The export address is not a complete web address.');
+  } catch (cause) {
+    throw new InvalidObservabilityExportTarget('The export address is not a complete web address.', { cause });
   }
   // Where plain http:// stays on this computer. Anywhere else the secret would travel unencrypted.
   const loopback = new Set(['localhost', '127.0.0.1', '[::1]']);

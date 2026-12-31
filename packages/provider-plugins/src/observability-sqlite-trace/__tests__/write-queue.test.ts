@@ -20,6 +20,7 @@ it('bounds ordinary writes and reserves capacity for incident causes', async () 
     store.recordError({ errorId: String(i), operation: 'dispatch', message: 'cause', occurredAt: i });
   }
   expect(store.droppedWrites({})).toBe(132);
+  expect(store.recordingStats()).toMatchObject({ dropped: 132, lastSavedAt: null });
   await store.flush({});
   expect(await db.query({ sql: 'SELECT count(*) AS count FROM resource_samples' })).toEqual([{ count: 1_920 }]);
   expect(await db.query({ sql: 'SELECT count(*) AS count FROM errors' })).toEqual([{ count: 128 }]);
@@ -50,6 +51,7 @@ it('loses only a refused record, not its batch', async () => {
   expect(failures[0]?.error).not.toHaveProperty('cause');
   expect(inspect(failures, { depth: null, showHidden: true })).not.toMatch(/rejected for rollback test|INSERT INTO|CREATE TRIGGER/);
   expect(store.droppedWrites({})).toBe(1);
+  expect(store.recordingStats()).toMatchObject({ refused: 1, failedToSave: 0, lastSavedAt: expect.any(Number) });
   store.recordResourceSample(sample(3));
   await store.flush({});
   expect(await db.query({ sql: 'SELECT ts FROM resource_samples ORDER BY ts' })).toEqual([{ ts: 1 }, { ts: 3 }]);
@@ -262,4 +264,50 @@ it('checkpoints only once enough is saved and the queue has stayed empty', async
   await vi.advanceTimersByTimeAsync(1);
   expect(state.execs).toEqual(['PRAGMA wal_checkpoint(PASSIVE)']);
   await queue.close();
+});
+
+it('counts failed commits separately from shortened evidence', async () => {
+  const store = createSqliteTraceStore({ open: () => { throw new Error('offline'); }, path: ':memory:', tags });
+  store.recordResourceSample(sample(1));
+  await store.flush({});
+  expect(store.recordingStats()).toMatchObject({ failedToSave: 1, lastSavedAt: null });
+  await store.close({});
+  using database = openTestTraceDatabase();
+  const saved = createSqliteTraceStore({ open: () => database.db, path: ':memory:', tags });
+  saved.recordError({ errorId: 'long', operation: 'read', occurredAt: 1, message: 'a'.repeat(9000) });
+  await saved.flush({});
+  expect(saved.recordingStats()).toMatchObject({ cutShort: 1, failedToSave: 0, lastSavedAt: expect.any(Number) });
+  await saved.close({});
+});
+
+it('keeps the first rare failure when repeats fill the incident reserve', async () => {
+  using database = openTestTraceDatabase();
+  const store = createSqliteTraceStore({ open: () => database.db, path: ':memory:', tags });
+  for (let i = 0; i < 1920; i++) store.recordResourceSample(sample(i));
+  for (let i = 0; i < 128; i++) store.recordError({ errorId: String(i), operation: 'save', message: 'busy', occurredAt: i });
+  expect(store.recordError({ errorId: 'rare', operation: 'load', message: 'missing', occurredAt: 129 })).toBe(true);
+  await store.flush({});
+  expect(await database.db.query({ sql: "SELECT error_id FROM errors WHERE error_id IN ('rare','0') ORDER BY error_id" }))
+    .toEqual([{ error_id: '0' }, { error_id: 'rare' }]);
+  await store.close({});
+});
+
+it('counts each shortened record once after commit and separates refused payloads', async () => {
+  using database = openTestTraceDatabase();
+  const store = createSqliteTraceStore({ open: () => database.db, path: ':memory:', tags, capture: 'full' });
+  const attributes = { summary: 'word '.repeat(200), ['field'.repeat(15)]: 2 };
+  const common = { operation: 'check', occurredAt: 1, message: 'ok' };
+  store.recordError({ ...common, errorId: 'small', details: 'unchanged' });
+  store.recordError({ ...common, errorId: 'details', details: 'word '.repeat(4000) });
+  store.recordError({ ...common, errorId: 'attributes', attributes });
+  store.recordSpan({ spanId: 'span', parentSpanId: null, traceId: null, name: 'work', kind: 'operation', startedAt: 2, attributes });
+  store.recordAiTrace({ event: { kind: 'run_started', agentId: 'agent', traceId: 'trace', runId: 'run',
+    at: 3, provider: null, model: null, sessionId: null, tags: [], input: { text: 'part', chars: 100, truncated: true } } });
+  store.recordTurnPayload({ traceId: 'trace', turnId: 'turn', rawBytes: -1 });
+  expect(store.recordingStats().cutShort).toBe(0);
+  await store.flush({});
+  expect.soft(store.recordingStats().cutShort).toBe(4);
+  expect.soft(store.recordingStats().refused).toBe(1);
+  expect.soft(store.droppedWrites({})).toBe(1);
+  await store.close({});
 });

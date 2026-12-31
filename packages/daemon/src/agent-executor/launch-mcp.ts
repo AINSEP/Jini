@@ -22,6 +22,7 @@ interface LaunchMcpDeps extends Pick<AgentExecutorRuntimePorts, 'fileLock' | 'wr
   readonly lifecycle: RunLifecycle;
   readonly hostEnv: NodeJS.ProcessEnv;
   readonly logger: Pick<Logger, 'warn'>;
+  readonly observability?: Parameters<typeof prepareHttpMcpForRun>[0]['observability'];
   readonly mcpJsonInjection: McpJsonInjectionOptions | undefined;
   /** `CreateAgentExecutorOptions.mcpServerName`. */
   readonly mcpServerName?: string | undefined;
@@ -59,7 +60,7 @@ function httpMcpPreparationMessage(injection: McpJsonInjectionOptions | undefine
 async function prepareRunHttpMcp({ input, def, deps }: { input: AgentExecutorRunInput; def: RuntimeAgentDef; deps: LaunchMcpDeps }, options: Parameters<typeof prepareHttpMcpForRun>[1] = {}): Promise<PreparedHttpMcp | null> {
   try {
     return await prepareHttpMcpForRun({
-      runId: input.runId, cwd: input.cwd, def, lifecycle: deps.lifecycle,
+      runId: input.runId, cwd: input.cwd, def, lifecycle: deps.lifecycle, observability: deps.observability,
       mcpConfigFile: deps.agentRuntime.strategies.for({ def }).mcpConfigFile,
       injection: deps.mcpJsonInjection, inheritUserMcp: !personalMcpExplicitlyOff(input),
     }, options);

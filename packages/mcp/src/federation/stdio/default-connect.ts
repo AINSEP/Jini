@@ -7,6 +7,10 @@ import type { ResolvedFederatedConnection } from "../config.js";
 import type { McpSessionPort, McpStdioChannel, McpStdioLaunchSpec, McpClientInfo } from "../ports.js";
 import type { McpStdioLaunchResolver, ResolvedStdioLaunch } from "./stdio-launch-resolver.js";
 
+function traceReader(port: Parameters<typeof spawnMcpStdioChannel>[0]['processRecorder']) {
+  return port?.activeTraceparent?.bind(port);
+}
+
 /** Builds a transport session factory; warning deduplication is local to this instance.
  * @complexity O(1) to construct; connection work is bounded by the configured timeouts.
  */
@@ -18,11 +22,13 @@ export function createDefaultConnect(
     messages: FederationMessages;
     bearerToken: McpBearerTokenSupplier;
   },
-  { spawnChannel = ({ resolved }: { resolved: ResolvedStdioLaunch }) => spawnMcpStdioChannel({ ...resolved, messages }), fetch: fetchImpl = globalThis.fetch,
-    connectHttp = connectMcpHttpSession, onAuthenticationChallenge, trackFetch, logger = createConsoleLogger({ prefix: '' }) }: {
+  { processRecorder, spawnChannel = ({ resolved }: { resolved: ResolvedStdioLaunch }) => spawnMcpStdioChannel({ ...resolved, messages, processRecorder }), fetch: fetchImpl = globalThis.fetch,
+    connectHttp = connectMcpHttpSession, onAuthenticationChallenge, trackFetch, activeTraceparent = traceReader(processRecorder), logger = createConsoleLogger({ prefix: '' }) }: {
     spawnChannel?: ((required: { resolved: ResolvedStdioLaunch }) => McpStdioChannel) | undefined;
     fetch?: typeof fetch | undefined;
     /** Hosted HTTP only. The stdio adapter does not use fetch. */
+    processRecorder?: Parameters<typeof spawnMcpStdioChannel>[0]['processRecorder'];
+    activeTraceparent?: () => string | undefined;
     trackFetch?: (fetch: typeof globalThis.fetch) => typeof globalThis.fetch;
     connectHttp?: typeof connectMcpHttpSession | undefined;
     onAuthenticationChallenge?: McpAuthenticationChallengeHook | undefined;
@@ -47,7 +53,7 @@ export function createDefaultConnect(
       return connectHttp({
         messages,
         exchange: createFetchMcpHttpExchange({ fetch: hostedFetch }),
-        spec: connection.launch,
+        spec: connection.launch, activeTraceparent,
         // Unlike the stdio arm, the hosted adapter has ONE timeout field, and it governs every
         // request the session ever sends (`adapter.http.ts`'s `McpHttpSession.postWithTimeout`),
         // the handshake included but not exclusively — every later `tools/call` reuses it too. So
@@ -61,7 +67,7 @@ export function createDefaultConnect(
         bearerToken: connection.bearerToken ?? bearerToken,
       }, { onAuthenticationChallenge, logger });
     }
-    return connectMcpStdioSessionWithSpawnTimeout(connection, connection.launch, loggedResolver, spawnChannel, clientInfo, clientCapabilities, messages);
+    return connectMcpStdioSessionWithSpawnTimeout(connection, connection.launch, loggedResolver, spawnChannel, clientInfo, clientCapabilities, messages, activeTraceparent);
   };
 }
 
@@ -89,6 +95,7 @@ async function connectMcpStdioSessionWithSpawnTimeout(
   clientInfo: McpClientInfo,
   clientCapabilities: McpClientCapabilities | undefined,
   messages: FederationMessages,
+  activeTraceparent?: () => string | undefined,
 ): Promise<McpSessionPort> {
   const timeoutMs = connection.config.connectTimeoutMs;
   const deadline = Date.now() + timeoutMs;
@@ -107,7 +114,7 @@ async function connectMcpStdioSessionWithSpawnTimeout(
       channel = spawnChannel({ resolved });
       if (Date.now() >= deadline) throw timeoutError();
       // Only this connection's credentials, never inherited paths or launch settings, are secrets.
-      return connectMcpStdioSession({ channel, requestTimeoutMs: connection.config.callTimeoutMs, clientInfo, clientCapabilities, messages, secretValues: Object.values(resolved.env) });
+      return connectMcpStdioSession({ channel, activeTraceparent, requestTimeoutMs: connection.config.callTimeoutMs, clientInfo, clientCapabilities, messages, secretValues: Object.values(resolved.env) });
     }),
     // Not `unref()`ed, for the same reason as `adapter.stdio.ts`'s per-request timer: an unref'd
     // timer would let the loop drain and abandon this race unsettled instead of rejecting. The

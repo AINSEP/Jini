@@ -1,3 +1,4 @@
+import { traceIdsFromTraceparent } from '@jini-ai/core/contracts/observability';
 import type { RunProcessExitCause } from '@jini-ai/protocol';
 import { fromChildExit, fromThrown } from '@jini-ai/core/redaction';
 import { errorMessageOf } from '@jini-ai/core/primitives';
@@ -306,12 +307,14 @@ export function sendPrompt(run: AcpRun): void {
     return failWithPayload({ run, payload: { message, error: { code: 'DELETE_APPROVAL_UNAVAILABLE', message, retryable: false } } });
   }
   const { state } = run;
+  const traceparent = run.options.live?.traceparent;
   state.promptRequestId = state.nextId;
   state.expectedId = state.promptRequestId;
   writeRpc({ run,
     id: state.promptRequestId,
     method: 'session/prompt',
     params: {
+      ...(traceIdsFromTraceparent({ traceparent }) ? { _meta: { traceparent } } : {}),
       sessionId: state.sessionId,
       // Text and resource links are baseline ACP content. No optional image blocks are sent.
       prompt: buildPromptBlocks({ prompt: state.fallbackPrompt ?? run.options.prompt, imagePaths: run.resolved.imagePaths }),

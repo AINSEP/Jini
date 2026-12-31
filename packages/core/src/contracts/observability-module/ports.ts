@@ -1,3 +1,4 @@
+import type { RecordedOutcome } from './outcome.js';
 import type { OperationAttributes, OperationTracker, TraceIds, TraceMessagePort, TrackerScope } from './trace-context.js';
 export type { OperationAttributes, OperationTracker, OperationTrackingInput, OperationTrackingOutcome, TraceIds, TrackerScope } from './trace-context.js';
 export { TEST_RUN_NAME_HEADER, readTestRunHeaders, traceIdsFromTraceparent, validTestRunId, validTestRunName } from './trace-context.js';
@@ -331,7 +332,8 @@ export interface TraceTimingsReport {
  /** `false` from a reader over a trace that is off: the empty rows mean nothing was measured. */
  recording?: boolean;
 }
-export interface TimedTraceSpan {
+export interface TimedTraceSpan extends Partial<RecordedOutcome> {
+ outcome?: string | null;
  spanId: string;
  parentSpanId: string | null;
  kind: string;
@@ -367,7 +369,7 @@ export interface TraceTimingExampleQuery extends TraceLaunchFilter {
   /** Bounded by the reader. */
   limit?: number;
 }
-export interface TraceTimingExample {
+export interface TraceTimingExample extends Partial<RecordedOutcome> {
   /** Start, epoch milliseconds. */
   at: number;
   durationMs: number;
@@ -485,7 +487,7 @@ export interface LocalTraceOpenOptions {
  scenario?: string;
  commit?: string;
  /** `'metadata'` keeps names, times and outcomes but no prompt, result or message text. It does not
-  * govern error messages. The store's default is `'full'`. The host decides; Jini reads no
+  * govern error messages. The store's default is `'metadata'`. The host decides; Jini reads no
   * environment variable for it. */
  capture?: 'full' | 'metadata';
 }

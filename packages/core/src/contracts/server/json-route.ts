@@ -125,7 +125,7 @@ export function routeHandlerReporter(
 export interface RouteErrorPorts {
   readonly reporter: ErrorReporter;
   readonly observability: Pick<ObservabilityPort, 'trackOperation'> &
-    Partial<Pick<ObservabilityPort, 'trackRequest' | 'trackDbQuery' | 'trackAgentRun' | 'activeTraceIds' | 'recordFinished'>>;
+    Partial<Pick<ObservabilityPort, 'trackRequest' | 'trackDbQuery' | 'trackAgentRun' | 'activeTraceIds' | 'activeTraceparent' | 'recordFinished' | 'reportError'>>;
 }
 
 /** Server startup state a route needs to evaluate its same-origin guard and report incidents. */

@@ -1,3 +1,4 @@
+import { recordFallback } from '@jini-ai/core/contracts/observability-module';
 import { createConsoleLogger } from '@jini-ai/core/primitives';
 import { fanOutProductAnalytics, createNoopProductAnalytics, withProductAnalyticsGuards } from '@jini-ai/analytics/product';
 import { noopAiTraceSink, type AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
@@ -35,7 +36,7 @@ interface ObservabilityProviderSelections {
 }
 
 async function initialize(
-  { host, contract, id, selection }: { host: PluginProviderHost; contract: string; id: string; selection: ProviderSelection | undefined },
+  { host, contract, id, selection, failures }: { failures: Map<string, unknown>; host: PluginProviderHost; contract: string; id: string; selection: ProviderSelection | undefined },
   defaults: Readonly<Record<string, unknown>> = {},
 ): Promise<PluginProviderLease | undefined> {
   // The host selects installed providers. Empty selection means local diagnostics only.
@@ -46,6 +47,7 @@ async function initialize(
     // The plugin host may retire a contribution while its factory is initializing.
     if (lease) return lease;
   } catch (error) {
+    failures.set(id, error);
     // Provider inputs and exception text can contain credentials.
     // Report only the approved error class and numeric status.
     const { errorClass = 'Error', statusCode } = describeTelemetryFailure({ error });
@@ -94,17 +96,21 @@ export async function bindDefaultObservabilityProviders(
   selections: ObservabilityProviderSelections = {},
   options: DefaultLocalObservabilityOptions = {},
 ) {
+  const failures = new Map<string, unknown>();
   const [otel, sentry, langfuse, posthog] = await Promise.all([
-    initialize({ host, contract: 'observability', id: 'opentelemetry', selection: selections.opentelemetry }, { scope: createAsyncLocalSpanScope({}) }),
-    initialize({ host, contract: 'observability', id: 'sentry', selection: selections.sentry }),
-    initialize({ host, contract: 'ai_trace', id: 'langfuse', selection: selections.langfuse }),
-    initialize({ host, contract: 'product_analytics', id: 'posthog', selection: selections.posthog }, { describeTelemetryFailure }),
+    initialize({ host, failures, contract: 'observability', id: 'opentelemetry', selection: selections.opentelemetry }, { scope: createAsyncLocalSpanScope({}) }),
+    initialize({ host, failures, contract: 'observability', id: 'sentry', selection: selections.sentry }),
+    initialize({ host, failures, contract: 'ai_trace', id: 'langfuse', selection: selections.langfuse }),
+    initialize({ host, failures, contract: 'product_analytics', id: 'posthog', selection: selections.posthog }, { describeTelemetryFailure }),
   ]);
   const extraSinks = [otel, sentry].flatMap(lease => lease ? [activePort<ObservabilityPort>(lease, { ...createNoopObservabilityPort({}) })] : []);
   const aiTraceSinks = langfuse ? [activePort<AiTraceSink>(langfuse, { ...noopAiTraceSink })] : [];
   const local = createDefaultLocalObservability({ appName, dataDir, openLocalTrace }, {
     ...options, extraSinks: [...extraSinks, ...(options.extraSinks ?? [])], aiTraceSinks: [...aiTraceSinks, ...(options.aiTraceSinks ?? [])],
   });
+  for (const [wanted, error] of failures) {
+    recordFallback({ port: local.observability, wanted, used: 'remaining-sinks', reasonCode: 'PROVIDER_UNAVAILABLE', error });
+  }
   const remoteAnalytics = guardedAnalytics(posthog, selections.posthog);
   const productAnalytics = combineProductAnalytics(local.productAnalytics, remoteAnalytics);
   let closing: Promise<void> | undefined;

@@ -49,3 +49,11 @@ it('keeps the masked message without errorText, whatever the capture, unless the
   expect(await applied({ capture: 'full', errorText: 'type' })).toEqual(dropped);
   expect(await applied({ capture: 'metadata', errorText: 'redacted' })).toEqual(kept);
 });
+
+it('defaults a direct store to metadata and keeps error text independent', async () => {
+  using memory = openTestTraceDatabase();
+  const store = createSqliteTraceStore({ open: () => memory.db, path: ':memory:', tags });
+  try {
+    expect(store).toMatchObject({ capture: 'metadata', errorText: 'redacted' });
+  } finally { await store.close({}); }
+});
