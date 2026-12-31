@@ -211,7 +211,7 @@ async function runPi(options: AgentHarnessOptions, selected: ReturnType<typeof s
   let session: AgentSession | undefined;
   let disposeRuntime: (() => Promise<void>) | undefined;
   try {
-    const provider = await createProviderRuntime(options, selected, () => budget?.refusal());
+    const provider = await createProviderRuntime(options, selected, () => budget?.refusal(), workspace.signal);
     disposeRuntime = () => provider.runtime.dispose();
     budget = turnBudget(turn.limits, provider.price);
     const manager = openManager(workspace.cwd, turn, provider.model, chat);

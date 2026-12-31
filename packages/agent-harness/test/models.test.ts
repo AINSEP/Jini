@@ -15,6 +15,31 @@ import { fakeOpenAI, type ModelRequest } from './fake-openai.js';
 const apiKey = 'fake-key-for-agent-harness-model-tests';
 
 for (const [engine, create] of [['pi', createPi], ['opencode', createOpenCode]] as const) {
+  test(`${engine} refuses unsupported reasoning before contacting the model`, async t => {
+    const requests: ModelRequest[] = [];
+    const server = await fakeOpenAI(() => ({ text: 'unexpected' }), request => requests.push(request));
+    t.after(() => server.close());
+    const loadCatalog = async () => ({ openai: { models: {
+      plain: { reasoning: false },
+      thinker: { reasoning: true, reasoning_options: [{ type: 'effort', values: ['low'] }] },
+    } } });
+    for (const model of ['plain', 'thinker']) {
+      const options = { provider: 'openai' as const, baseUrl: server.baseUrl, model, apiKey, loadCatalog,
+        reasoningEffort: 'high', loadUserConfig: false };
+      const agent = create(options);
+      const errors: unknown[] = [];
+      try {
+        const result = await agent.run({ prompt: 'Think', onEvent: ({ payload }) => {
+          if (payload.type === 'error') errors.push(payload.message);
+        } });
+        assert.equal(result.reason, 'error');
+        assert.match(String(errors[0]), /does not support reasoning effort/u);
+        assert.ok(String(errors[0]).includes(model));
+      } finally { await agent.dispose?.(); }
+    }
+    assert.equal(requests.length, 0);
+  });
+
   test(`${engine} sends the chosen reasoning effort to the provider`, { timeout: 90_000 }, async t => {
     const cwd = await mkdtemp(join(tmpdir(), 'agent-harness-effort-test-'));
     const requests: ModelRequest[] = [];
@@ -25,7 +50,7 @@ for (const [engine, create] of [['pi', createPi], ['opencode', createOpenCode]] 
       { provider: 'openai-compatible' as const, baseUrl: server.baseUrl, model: 'fake-model' },
       { provider: 'anthropic' as const, baseUrl: anthropic.baseUrl, model: 'claude-fake' },
     ]) {
-      const agent = create({ cwd, ...options, apiKey, reasoningEffort: 'high', loadUserConfig: false });
+      const agent = create({ cwd, ...options, apiKey, reasoningEffort: 'high', loadUserConfig: false, loadCatalog: async () => ({}) });
       try { assert.equal((await agent.run({ prompt: 'Think' })).reason, 'done'); }
       finally { await agent.dispose?.(); }
     }

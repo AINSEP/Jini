@@ -34,6 +34,8 @@ export type AgentHarnessApprovalPolicy = (
 ) => AgentHarnessApprovalCard | undefined | Promise<AgentHarnessApprovalCard | undefined>;
 
 export interface AgentHarnessOptions extends AgentHarnessBinding {
+  /** Reuse a host catalog when checking a requested reasoning effort. */
+  loadCatalog?: () => Promise<import('./catalog.js').ModelCatalog>;
   approvalPolicy?: AgentHarnessApprovalPolicy;
   tools?: readonly AgentHarnessTool[];
   mcpServers?: Readonly<Record<string, AgentHarnessMcpServer>>;

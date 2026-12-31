@@ -1,3 +1,4 @@
+import { checkEffort } from './effort.js';
 import { rm } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { afterSettled } from '@jini-ai/core/errors/idioms';
@@ -65,6 +66,7 @@ export function createAgentHarness(input: AgentHarnessOptions): AgentHarness {
         await active.dispose();
         active = undefined;
       }
+      if (!active) await checkEffort(options, signal);
       active ??= await startEngine(options, cwd, provider, signal);
       const { client, target, slot } = active;
       return await inChatSession<OpenCodeSnapshot>({ options, engine: 'opencode', turn: { ...turn, signal } },
