@@ -6,10 +6,16 @@ import { createScreenRegistry } from '../screens.js';
 import { afterEach, expect, it, vi } from 'vitest';
 import { openUI } from '../openui/index.js';
 
+// Finish loading the shared renderer before a timed render can outlive its cleanup.
+const engine = await openUI.load();
+const { Screen, instructions } = engine;
 afterEach(cleanup);
 
+it('loads the version advertised by the lazy entry', () => {
+  expect(engine).toMatchObject({ id: openUI.id, version: openUI.version });
+});
+
 it('renders a button and resolves images through the host once, including nested children', async () => {
-  const { Screen, instructions } = await openUI.load();
   expect(instructions).not.toMatch(/\b(?:HtmlView|VideoEmbed)\(/i);
   const resolveImage = vi.fn(({ url }: { url: string }) => url === 'https://example.org/photo' ? '/approved' : null);
   const onAction = vi.fn();
@@ -54,7 +60,6 @@ it('submits a saved form through the chat row as one ordinary user turn', async 
 }, 20000);
 
 async function draw(source: string, host = {}) {
-  const { Screen } = await openUI.load();
   return render(<Screen source={source} streaming={false} onAction={vi.fn()} onError={vi.fn()}
     host={{ colorScheme: 'light', theme: {}, ...host }} />);
 }
@@ -77,7 +82,6 @@ it('explains blocked pictures even with a permissive host', async () => {
 });
 
 it('builds titled sandboxed YouTube players and controlled file videos', async () => {
-  const { instructions } = await openUI.load();
   const id = 'aBcd-1234_x';
   const { container } = await draw(['root = Stack([a,b,c,d,e,f,g])',
     `a = YouTube("https://youtube.com/watch?v=${id}&autoplay=1","Watch")`,
@@ -104,7 +108,6 @@ it('builds titled sandboxed YouTube players and controlled file videos', async (
 });
 
 it('keeps HTML and arbitrary frame sources out of screens', async () => {
-  const { instructions } = await openUI.load();
   expect(instructions).not.toMatch(/^(?:Html\w*|IFrame|Frame|VideoEmbed)\(/imu);
   const { container } = await draw(['root = Stack([a,b,c,d])',
     'a = TextContent("<iframe src=\'https://example.org\'></iframe><aside>Example</aside>")',
