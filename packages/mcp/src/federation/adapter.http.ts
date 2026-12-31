@@ -1,3 +1,4 @@
+import { withPrivateCause } from '@jini-ai/core/redaction';
 import { messageContext } from './message-context.js';
 import type { McpBearerTokenSupplier } from "@jini-ai/core/contracts/hosted-mcp";
 import type { HttpFetchPort } from "@jini-ai/core/contracts/runtime";
@@ -317,7 +318,8 @@ class McpHttpSession implements McpSessionPort {
         requestTimeoutMs: this.deps.requestTimeoutMs,
       });
       const code = callerSignal?.aborted ? REQUEST_ABORTED_CODE : exchangeFailureCode({ error });
-      throw new McpProtocolError({ message: redactSecrets({ input: failure }, { exactSecrets: secrets, policy: "exact-only" }), code });
+      const message = redactSecrets({ input: failure }, { exactSecrets: secrets, policy: "exact-only" });
+      throw withPrivateCause({ error: new McpProtocolError({ message, code }), cause: error });
     } finally {
       clearTimeout(timer);
       callerSignal?.removeEventListener("abort", onCallerAbort);
@@ -445,8 +447,9 @@ function extractJsonRpcFrame({ method, response, id }: { method: string; respons
     frame = response.contentType.startsWith("text/event-stream")
       ? matchingSseResponse({ body: response.text, id })
       : parseJsonRpcBody(response.text);
-  } catch {
-    throw new McpProtocolError({ message: `mcp-federation: the server's response to '${method}' was not valid JSON` });
+  } catch (cause) {
+    const error = new McpProtocolError({ message: `mcp-federation: the server's response to '${method}' was not valid JSON` });
+    throw withPrivateCause({ error, cause });
   }
   if (frame === null) {
     throw new McpProtocolError({ message: `mcp-federation: the server's response to '${method}' carried no JSON-RPC message` });

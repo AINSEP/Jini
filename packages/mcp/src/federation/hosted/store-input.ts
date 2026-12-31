@@ -1,3 +1,4 @@
+import { withPrivateCause } from '@jini-ai/core/redaction';
 import { ExternalMcpValidationError } from "./validation-error.js";
 import { assertExternalMcpPlainField } from "./store.save.js";
 import type { HostedMcpStorePorts } from "./store-ports.js";
@@ -93,7 +94,7 @@ function assertJsonEnvEntry({ name, value, ports }: { name: string; value: unkno
 
 function parseJsonEnvBlock({ text, ports }: { text: string; ports: CredentialPorts }, _options = {}): Record<string, string> {
   let parsed: unknown;
-  try { parsed = JSON.parse(text); } catch (cause) { throw new ExternalMcpValidationError(ports.credential.messages.env, 'env', { cause }); }
+  try { parsed = JSON.parse(text); } catch (cause) { throw withPrivateCause({ error: new ExternalMcpValidationError(ports.credential.messages.env, 'env'), cause }); }
   // Only the leading-"{" path calls this parser; successful JSON is an object.
   const entries = Object.entries(parsed as Record<string, unknown>);
   if (entries.length > MAX_ENV_VARS) throw new ExternalMcpValidationError(`at most ${MAX_ENV_VARS} environment variables are supported`, 'env');
@@ -167,7 +168,7 @@ export function assertValidExternalMcpServerId(
   try {
     assertValidConnectionId({ connectionId: serverId });
   } catch (err) {
-    throw new ExternalMcpValidationError((err as Error).message, "id");
+    throw new ExternalMcpValidationError((err as Error).message, "id", { cause: err });
   }
 }
 
@@ -222,8 +223,8 @@ function parseRemoteMcpUrl(rawUrl: string, transport: ExternalMcpTransport, port
   let parsed: URL;
   try {
     parsed = new URL(url);
-  } catch {
-    throw new ExternalMcpValidationError(ports.credential.messages.url, "url");
+  } catch (cause) {
+    throw new ExternalMcpValidationError(ports.credential.messages.url, "url", { cause });
   }
   assertExternalMcpPlainField({ value: url, field: "url" }, ports);
   return parsed.toString();

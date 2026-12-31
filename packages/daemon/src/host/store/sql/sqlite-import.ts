@@ -1,3 +1,4 @@
+import { withPrivateCause } from '@jini-ai/core/redaction';
 import type { JsonFileRead } from '@jini-ai/core/contracts/site/fs-durable-json';
 import type {
   ConversationDatabase, LegacyConversation, LegacyConversationImport, LegacyConversationImportResult,
@@ -8,7 +9,7 @@ import { encodeConversationJson, validateLegacySnapshot } from './sqlite-validat
 
 async function readSource({ input }: { input: LegacyConversationImport }, _optional: Pad = {}): Promise<JsonFileRead> {
   try { return await input.readSnapshot({}); }
-  catch { throw new Error('Legacy conversation data could not be read. Nothing was imported.'); }
+  catch (cause) { throw withPrivateCause({ error: new Error('Legacy conversation data could not be read. Nothing was imported.'), cause }); }
 }
 
 async function insertConversation({ db, row }: {

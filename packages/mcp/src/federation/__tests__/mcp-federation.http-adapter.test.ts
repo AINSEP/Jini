@@ -765,3 +765,51 @@ test('uses the current trace on each HTTP request of a reused session', async ()
     assert.equal(exchange.lastRequestFor({ method: 'tools/list' })?.headers.traceparent, parent);
   }
 });
+
+test("the response error keeps the parser cause in memory and excludes body text from evidence", async () => {
+  const { thrownStack } = await import('@jini-ai/core/redaction');
+  const exchange = new ScriptedMcpHttpExchange({
+    respond: ({ request }) => request.message?.method === 'tools/list' ? { body: 'private-response' } : politeServer()(request),
+  });
+  const session = await connect(exchange);
+  await assert.rejects(session.listTools(), error => {
+    assert.ok(error instanceof McpProtocolError && error.cause instanceof SyntaxError);
+    const evidence = thrownStack({ error }) ?? '';
+    assert.match(evidence, /SyntaxError/);
+    assert.doesNotMatch(evidence, /private/);
+    return true;
+  });
+});
+
+test("a failed transport keeps the original error", async () => {
+  const cause = new TypeError('unreachable');
+  const exchange = new ScriptedMcpHttpExchange({
+    respond: ({ request }) => {
+      if (request.message?.method === 'tools/list') throw cause;
+      return politeServer()(request);
+    },
+  });
+  const session = await connect(exchange);
+  await assert.rejects(session.listTools(), error => error instanceof McpProtocolError && error.cause === cause);
+});
+
+test("invalid connection errors keep the validation cause", async () => {
+  const { assertValidExternalMcpServerId } = await import('../hosted/store-input.js');
+  assert.throws(() => assertValidExternalMcpServerId({ serverId: '' }), error => error instanceof Error && error.cause instanceof Error);
+});
+
+test('invalid URL errors keep the validation cause', async () => {
+  const { resolveTransportTarget } = await import('../hosted/store-input.js');
+  assert.throws(() => resolveTransportTarget({ transport: 'http', input: { url: 'invalid' },
+    ports: { credential: { messages: { url: 'invalid url' } } } } as never), error => error instanceof Error && error.cause instanceof TypeError);
+});
+
+test('private parser text stays out of saved environment evidence', async () => {
+  const { parseEnvBlock } = await import('../hosted/store-input.js');
+  const { thrownStack } = await import('@jini-ai/core/redaction');
+  assert.throws(() => parseEnvBlock({ text: '{"x":private}', ports: { credential: { messages: { env: 'invalid' } } } as never }), error => {
+    assert.ok(error instanceof Error && error.cause instanceof SyntaxError);
+    assert.doesNotMatch(thrownStack({ error }) ?? '', /private/);
+    return true;
+  });
+});

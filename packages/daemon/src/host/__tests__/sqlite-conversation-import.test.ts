@@ -139,3 +139,24 @@ it('records an empty successful snapshot so stale source contents cannot reappea
     .toEqual({ status: 'already-imported', conversations: 0, messages: 0, toolGaps: 0 });
   expect(await store.list({})).toEqual([]);
 });
+
+it('retains snapshot read failures without publishing source values', async () => {
+  const { store } = await fixture({});
+  const cause = new Error('private data');
+  await expect(store.importLegacySnapshot({ sourceId: 'legacy', readSnapshot: () => { throw cause; } }))
+    .rejects.toHaveProperty('cause', cause);
+});
+
+it('retains JSON causes without publishing transcript bytes', async () => {
+  const { decodeConversationJson, encodeConversationJson } = await import('../store/sql/sqlite-validation.js');
+  const { thrownStack } = await import('@jini-ai/core/redaction');
+  const cause = new Error('private data');
+  const value = { toJSON() { throw cause; } };
+  const encode = () => encodeConversationJson({ value, failureMessage: 'write failed' });
+  const decode = () => decodeConversationJson({ json: 'private data', kind: 'message' });
+  for (const run of [encode, decode]) {
+    const error = await Promise.resolve().then(run).catch(e => e);
+    expect.soft(error instanceof Error && error.cause).toBeInstanceOf(Error);
+    expect.soft(thrownStack({ error })).not.toContain('private data');
+  }
+});
