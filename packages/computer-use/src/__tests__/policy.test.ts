@@ -92,3 +92,7 @@ describe('screens and apps that are never operated', () => {
     expect(() => assertRestrictedPatterns([/editor/iu])).not.toThrow();
   });
 });
+
+it.each(['Reset', 'Top up', 'Go live', 'Delete', 'Pay', 'Send'])('withholds the app control %s', label => {
+  expect(accepted('click', fakeElement('e', 'AXButton', label))).toBe(false);
+});

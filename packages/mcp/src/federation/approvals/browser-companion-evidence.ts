@@ -1,4 +1,4 @@
-import { classifyToolCallApproval } from "@jini-ai/core";
+import { classifyControlAction, type classifyToolCallApproval } from "@jini-ai/core";
 
 type Arguments = Readonly<Record<string, unknown>>;
 type Step = { name: string; args: Arguments };
@@ -102,8 +102,9 @@ export function classifyBrowserCompanionCall({
   effect?: "spends-money" | undefined;
 }): ReturnType<typeof classifyToolCallApproval> {
   const evidence = browserCompanionEvidence(toolName, args, references);
-  return classifyToolCallApproval({
+  return classifyControlAction({
+    surface: "browser",
     ...options, toolName, args, effect: effect ?? (evidence.readOnly ? "read" : undefined),
-    browser: { actionHints: [...evidence.actionHints, ...actionHints ?? []] },
+    hints: [...evidence.actionHints, ...actionHints ?? []],
   });
 }

@@ -177,3 +177,11 @@ test("gives the host policy the control names behind the referenced elements", a
   expect(asked).toEqual([undefined, ["Publish"], ["Preview", "Publish"], undefined]);
   expect(cards.map(([name]) => name)).toEqual(["browser_click", "browser_batch"]);
 });
+
+test.each([
+  ["Delete item", "deletion"], ["Pay now", "spending"], ["Send message", "outbound"], ["Open details", null],
+])("classifies a resolved click on %s", (label, reason) => {
+  const references = { nameFor: () => label };
+  expect(classifyBrowserCompanionCall({ toolName: "browser_click", args: target, references }).reason).toBe(reason);
+  expect(classifyBrowserCompanionCall({ toolName: "browser_type", args: target, references }).reason).toBeNull();
+});
