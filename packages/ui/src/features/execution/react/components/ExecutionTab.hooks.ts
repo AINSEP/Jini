@@ -49,6 +49,24 @@ function useEndpointApproval({ initial }: { initial: DiscoveryEndpoint }, _optio
   return { isBaseUrlApproved, commitBaseUrl };
 }
 
+/**
+ * Which side of the mode switch is shown. A host can send someone here with `apiKeyFirst` to enter a key while the
+ * saved mode is still Local CLI: the API key side shows, nothing is saved, and the first click on a side of the switch
+ * saves that mode as usual and ends the view. `apiKeyFirst` is read when it turns `true`, so a host may drop it again.
+ */
+export function useApiKeyView({ apiKeyFirst, savedMode, setMode, onModeSwitchClick }: {
+  apiKeyFirst: boolean | undefined; savedMode: ExecutionMode; setMode: (mode: ExecutionMode) => void; onModeSwitchClick: (() => void) | undefined;
+}, _optional = {}) {
+  const [viewingApiKey, setViewingApiKey] = useState(apiKeyFirst === true);
+  useEffect(() => { if (apiKeyFirst) setViewingApiKey(true); }, [apiKeyFirst]);
+  const selectMode = (mode: ExecutionMode) => {
+    setViewingApiKey(false);
+    setMode(mode);
+    onModeSwitchClick?.();
+  };
+  return { shownMode: viewingApiKey ? 'byok' as const : savedMode, selectMode };
+}
+
 /** Wire execution state and preserve the existing model-discovery triggers. */
 export function useExecutionTabView({ config, onConfigChange, port, presets, canDiscoverModels, describeProbeError, credentialReadSettled }: {
   config: ExecutionConfig; onConfigChange: (config: ExecutionConfig) => void; port: ExecutionPort;

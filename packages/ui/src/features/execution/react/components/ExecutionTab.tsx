@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { agentHandleProps, agentSubHandle } from '@jini-ai/core/agent-handles';
 import { useT } from '../../../i18n/index.js';
 import { DEFAULT_AGENT_CLI_ENV_FIELDS } from '../../constants.js';
@@ -15,7 +15,7 @@ import {
 } from '../../rules.js';
 import type { useExecutionTab } from '../hooks/useExecutionTab.js';
 import type { ExecutionCredentialController, ExecutionCredentialView } from '../hooks/use-execution-credential.hooks.js';
-import { useByokPane, useExecutionTabView } from './ExecutionTab.hooks.js';
+import { useApiKeyView, useByokPane, useExecutionTabView } from './ExecutionTab.hooks.js';
 import { ByokProviderForm } from './ByokProviderForm.js';
 import { LocalCliAgentList } from './LocalCliAgentList.js';
 import { ProviderChipGroup } from './ProviderChipGroup.js';
@@ -103,6 +103,7 @@ export interface ExecutionTabProps {
   agentHandle?: string;
   useTHook?: typeof useT;
   useExecutionTabViewHook?: typeof useExecutionTabView;
+  useApiKeyViewHook?: typeof useApiKeyView;
 }
 
 function modelDiscoveryAllowed({ config, presets, hostCanDiscoverModels, credentialRead }: {
@@ -139,7 +140,7 @@ export function ExecutionTab({
   renderAgentIcon,
   localCliScopeLabel,
   ariaLabel,
-  apiKeyFirst = false,
+  apiKeyFirst,
   onModeSwitchClick,
   byokTabLabel,
   apiKeyFooter,
@@ -152,16 +153,15 @@ export function ExecutionTab({
   agentHandle,
   useTHook = useT,
   useExecutionTabViewHook = useExecutionTabView,
+  useApiKeyViewHook = useApiKeyView,
 }: ExecutionTabProps) {
   const t = useTHook();
   const canDiscoverModels = modelDiscoveryAllowed({ config, presets, hostCanDiscoverModels, credentialRead });
   const { tab, selectedPreset, setMode, commitBaseUrl, isBaseUrlApproved } = useExecutionTabViewHook({ config, onConfigChange, port, presets, canDiscoverModels, describeProbeError, credentialReadSettled: credentialRead?.status === 'settled' });
 
   const modes = executionModes({ t }, { byokTabLabel });
-  const [viewingApiKey, setViewingApiKey] = useState(apiKeyFirst);
-  useEffect(() => { if (apiKeyFirst) setViewingApiKey(true); }, [apiKeyFirst]);
   // View only: `config.mode` stays what is saved until the person clicks a side of the switch.
-  const shownMode = viewingApiKey ? 'byok' : config.mode;
+  const { shownMode, selectMode } = useApiKeyViewHook({ apiKeyFirst, savedMode: config.mode, setMode, onModeSwitchClick });
 
   return (
     <div className="jini-settings-execution" aria-label={ariaLabel ?? t('Execution mode')}>
@@ -169,7 +169,7 @@ export function ExecutionTab({
         modes={modes}
         activeMode={shownMode}
         localCliUnavailableReason={localCliUnavailableReason}
-        onSelect={(mode) => { setViewingApiKey(false); setMode(mode); onModeSwitchClick?.(); }}
+        onSelect={selectMode}
         agentHandle={agentHandle}
       />
 
