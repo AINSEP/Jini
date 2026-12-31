@@ -3,7 +3,9 @@
  * changed, reordered or serialized again. The host calls this while building a page; nothing calls it implicitly. */
 import { tokenizer, tokTypes } from 'acorn';
 import { parse, parseFragment, type DefaultTreeAdapterMap } from 'parse5';
-import { validateScripts } from '../contracts/scripts.js';
+import { OPTIONAL, type ConsentConfig } from '../contract.js';
+import { siteConsentEnabled } from './settings.js';
+import { holdTrackerScripts, validateScripts } from '../contracts/scripts.js';
 import type { DeclaredScript } from '../contract.js';
 import { resolveTracker, type HostChoice, type TrackerOptions, type TrackerCategory, type TrackerHold } from '../contracts/trackers.js';
 
@@ -114,13 +116,26 @@ function reportedTemplate(node: Element): Node[] | undefined {
   return attribute(node, 'data-jini-consent-resource') === undefined ? [] : (node as DefaultTreeAdapterMap['template']).content.childNodes.slice().reverse();
 }
 
-function findHeld(html: string, options: TrackerOptions, findings?: TrackerFinding[]): Found[] {
+function placeholder(node: Element): boolean {
+  const category = attribute(node, 'data-consent-category') ?? attribute(node, 'data-category');
+  if (OPTIONAL.some(value => value === category)) {
+    return node.tagName === 'template' || node.tagName === 'iframe' || attribute(node, 'type') === 'text/plain';
+  }
+  if (node.tagName !== 'iframe' || !attribute(node, 'data-src')) return false;
+  try {
+    const purposes: unknown = JSON.parse(attribute(node, 'data-jini-consent') ?? '[]');
+    return Array.isArray(purposes) && purposes.some(value => OPTIONAL.includes(value));
+  } catch { return false; }
+}
+
+function findHeld(html: string, options: TrackerOptions, findings?: TrackerFinding[], inventory?: { placeholder: boolean }): Found[] {
   const nodes: Node[] = [...parse(html, { sourceCodeLocationInfo: true }).childNodes.reverse()];
   const found: Found[] = [];
   while (nodes.length) {
     const node = nodes.pop()!;
     // Authored templates are already inert, and their contents live outside `childNodes`.
     if (!('tagName' in node)) continue;
+    if (inventory) inventory.placeholder ||= placeholder(node);
     if (node.tagName === 'template') {
       if (findings) nodes.push(...reportedTemplate(node) ?? []);
       continue;
@@ -138,7 +153,10 @@ function findHeld(html: string, options: TrackerOptions, findings?: TrackerFindi
  * @example holdTrackerTags({ html }, { choices: config.hostChoices })
  * @complexity O(html length + tags × listed hosts). */
 export function holdTrackerTags({ html }: { html: string }, options: TrackerOptions = {}): { html: string; held: HeldTracker[] } {
-  const found = findHeld(html, options);
+  return wrapTags(html, findHeld(html, options));
+}
+
+function wrapTags(html: string, found: Found[]) {
   let result = '';
   let written = 0;
   const held: HeldTracker[] = [];
@@ -152,4 +170,31 @@ export function holdTrackerTags({ html }: { html: string }, options: TrackerOpti
     }
   }
   return { html: result + html.slice(written), held };
+}
+
+type Activation = Pick<ConsentConfig, 'enabled' | 'enabledSource' | 'bannerMode' | 'hostChoices'>;
+
+/** Prepare authored HTML before composing document assets. Aggregate hasHeldItems across site pages
+ * for the settings reader. Pass an explicit policy to retain the owner's on/off decision. */
+export function prepareConsentPage(page: Page & {
+  config?: Activation; videoPlaceholder?: boolean; formNeedsConsent?: boolean;
+}, { trackers }: Pick<TrackerOptions, 'trackers'> = {}) {
+  const config = page.config ?? { enabled: false, enabledSource: 'default' as const };
+  const options = { choices: config.hostChoices, trackers };
+  const inventory = { placeholder: false };
+  const found = page.html ? findHeld(page.html, options, undefined, inventory) : [];
+  const result = wrapTags(page.html, found);
+  const scripts = validateScripts({ scripts: [...page.scripts ?? [], ...page.pluginScripts ?? []] }).scripts;
+  const optional = holdTrackerScripts({ scripts }, options).some(script => script.consent?.some(c => c !== 'necessary'));
+  const hasHeldItems = [optional, result.held.length, inventory.placeholder, page.videoPlaceholder, page.formNeedsConsent].some(Boolean);
+  const enabled = config.bannerMode !== 'off' && siteConsentEnabled({ config, hasHeldItems });
+  const reason = enabled ? undefined : pausedReason(result.held, scripts, options);
+  return { ...result, enabled, hasHeldItems, reason };
+}
+
+function pausedReason(held: HeldTracker[], scripts: readonly DeclaredScript[], options: TrackerOptions) {
+  if (held.length || scripts.some(script => resolveTracker(script, options)?.decision === 'ask')) {
+    return 'Tracking is paused until you choose Keep or turn the banner on.';
+  }
+  return undefined;
 }

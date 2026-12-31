@@ -3,7 +3,7 @@
 import type { BannerMode, DeclaredScript } from '../contract.js';
 import { consentCategoryRows } from '../contracts/policy.js';
 import { scriptsDeliveredWhenConsentOff, validateScripts } from '../contracts/scripts.js';
-import { trackerHold, type HostChoices } from '../contracts/trackers.js';
+import { trackerHold, type TrackerOptions, type HostChoices } from '../contracts/trackers.js';
 import { parse, type DefaultTreeAdapterMap } from 'parse5';
 import type { ConsentProblem } from '@jini-ai/core/contracts/site/core-consent-refusal';
 import { PRIVACY_CONTACT_PLACEHOLDER } from './config.js';
@@ -11,7 +11,7 @@ import { PRIVACY_CONTACT_PLACEHOLDER } from './config.js';
 type Node = DefaultTreeAdapterMap['childNode'];
 export interface ConsentWarning extends ConsentProblem { source?: string | null; tag?: string; attributes?: string[]; host?: string }
 export interface ConsentDeclarationEvidence { scripts: unknown; runtimeSlot: boolean; problems?: readonly (string | ConsentProblem)[] }
-type ConsentDeclarationPolicy = { bannerMode?: BannerMode; heldWhenConsentOff?: boolean | undefined; hostChoices?: HostChoices | undefined };
+type ConsentDeclarationPolicy = { trackers?: TrackerOptions["trackers"]; bannerMode?: BannerMode; heldWhenConsentOff?: boolean | undefined; hostChoices?: HostChoices | undefined };
 const LIMIT = 200;
 
 /** Diagnostics never disclose URL credentials, query values, fragments or inline code. */
@@ -74,8 +74,8 @@ function heldScriptWarning({ src, consent }: DeclaredScript, _optional = {}): Co
 }
 
 /** A paused tracker has its own code so the host can offer Keep. A removed one is already decided. */
-function heldWarning(script: DeclaredScript, choices: HostChoices | undefined): ConsentWarning | null {
-  const hold = trackerHold({ src: script.src }, { choices });
+function heldWarning(script: DeclaredScript, options: TrackerOptions): ConsentWarning | null {
+  const hold = trackerHold({ src: script.src }, options);
   if (!hold) return heldScriptWarning(script);
   if (hold.category === '') return null;
   return { code: 'KNOWN_TRACKER_PAUSED', source: script.src, host: hold.tracker.host,
@@ -88,14 +88,14 @@ function declaredSource(script: DeclaredScript): string {
   return src;
 }
 
-function declarationInventory({ scripts, available, bannerMode, heldWhenConsentOff, hostChoices }: {
+function declarationInventory({ scripts, available, bannerMode, heldWhenConsentOff, hostChoices, trackers }: {
   scripts: readonly DeclaredScript[]; available: number;
 } & ConsentDeclarationPolicy, _optional = {}) {
-  const delivered = bannerMode === 'off' ? new Set(scriptsDeliveredWhenConsentOff({ scripts, config: { heldWhenConsentOff, hostChoices } })) : undefined;
+  const delivered = bannerMode === 'off' ? new Set(scriptsDeliveredWhenConsentOff({ scripts, config: { heldWhenConsentOff, hostChoices } }, { trackers })) : undefined;
   const declarations: DeclaredScript[] = [];
   const warnings: ConsentWarning[] = [];
   for (const script of scripts) {
-    const warning = delivered?.has(script) === false ? heldWarning(script, hostChoices) : null;
+    const warning = delivered?.has(script) === false ? heldWarning(script, { choices: hostChoices, trackers }) : null;
     const entries = warning ? 2 : 1;
     if (entries > available) break;
     available -= entries;

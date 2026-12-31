@@ -53,17 +53,18 @@ function createConsentDocumentBindings<Deps extends DocDeps, Request, Response, 
 ) {
   return {
     siteConsentDocumentAssets: ({ deps, request, ...input }: { deps: DocDeps; request: Request } & ConsentAssetInput, _optional = {}) => siteConsentDocumentAssets({
-      readPolicy: () => owner.documentPolicy({ consent: deps.cookieConsent }), readDeclarations: () => owner.documentDeclarations({ consent: deps.cookieConsent }),
+      trackers: config.trackers, readPolicy: () => owner.documentPolicy({ consent: deps.cookieConsent }), readDeclarations: () => owner.documentDeclarations({ consent: deps.cookieConsent }),
       hasConsent: Boolean(deps.cookieConsent), preview: () => host.request({ request }).preview, exporting: () => host.request({ request }).exporting,
       plugins: ({ live }) => documentPlugins({ live, adapters: () => deps.consentAdapters?.({ base: config.pluginBase }).map(item => item.adapter) ?? [],
         browserPlugins: () => deps.cookieConsent?.browserPlugins?.() ?? Promise.resolve([]),
         diagnosticsEnabled: () => host.diagnosticsEnabled({ deps }), diagnostics: () => host.diagnosticsContribution({}),
       }),
+      activate: policy => owner.activateDocument({ consent: deps.cookieConsent, policy }),
       ...input, clientSrc: owner.client({ consent: deps.cookieConsent })?.src, extensionSrc: config.extensionSrc, loaderSrc: config.loaderSrc, endpoint: config.endpoint,
     }),
     /** JSON declaration URLs are invisible to an HTML crawler. No live collectors enter an export. */
     siteConsentExportAssets: ({ deps }: { deps: Pick<ConsentDocumentDeps, 'cookieConsent'> }, _optional = {}) => siteConsentExportAssets({
-      readPolicy: () => owner.documentPolicy({ consent: deps.cookieConsent }), readDeclarations: () => owner.documentDeclarations({ consent: deps.cookieConsent }),
+      trackers: config.trackers, readPolicy: () => owner.documentPolicy({ consent: deps.cookieConsent }), readDeclarations: () => owner.documentDeclarations({ consent: deps.cookieConsent }),
       hasConsent: () => Boolean(deps.cookieConsent), client: () => owner.client({ consent: deps.cookieConsent }), extensionSrc: config.extensionSrc,
     }),
   };

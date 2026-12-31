@@ -1,6 +1,6 @@
 import { parse, type DefaultTreeAdapterMap } from 'parse5';
 import { describe, expect, it } from 'vitest';
-import { holdTrackerTags, pageConsentFindings } from '../hold-trackers.js';
+import { holdTrackerTags, pageConsentFindings, prepareConsentPage } from '../hold-trackers.js';
 
 type Node = DefaultTreeAdapterMap['childNode'];
 
@@ -118,4 +118,19 @@ it('reports kept, removed and held sources without exposing page code or queries
     ['Google', 'inline', 'keep'], ['Microsoft', 'script', 'remove'], ['Hotjar', 'declared', 'ask'], ['stats.example', 'plugin', 'ask'],
   ]);
   expect(JSON.stringify(findings)).not.toContain('GTM-TEST');
+});
+
+it('arms only for pending resources unless the owner chose on or off', () => {
+  const clean = { html: MENU + APP };
+  expect(prepareConsentPage(clean).enabled).toBe(false);
+  expect(prepareConsentPage({ ...clean, config: { enabled: true } }).enabled).toBe(true);
+  expect(prepareConsentPage({ html: GTM }).enabled).toBe(true);
+  expect(prepareConsentPage({ html: GTM, config: { enabled: false } })).toMatchObject({
+    enabled: false, reason: 'Tracking is paused until you choose Keep or turn the banner on.', html: expect.stringContaining('<template'),
+  });
+  expect(prepareConsentPage({ html: UET, config: { enabled: false, hostChoices: { 'bat.bing.com': { choice: 'keep' } } } }))
+    .toMatchObject({ hasHeldItems: false, html: UET, reason: undefined });
+  expect(prepareConsentPage({ html: '<template data-jini-consent-resource data-category="marketing"><iframe></iframe></template>' }).enabled).toBe(true);
+  expect(prepareConsentPage({ html: '<iframe data-src="/form" data-jini-consent="[&quot;functional&quot;]"></iframe>' }).enabled).toBe(true);
+  expect(prepareConsentPage({ ...clean, scripts: [{ src: '/stats.js', consent: ['analytics'] }] }).enabled).toBe(true);
 });

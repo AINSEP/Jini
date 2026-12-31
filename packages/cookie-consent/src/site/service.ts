@@ -65,7 +65,7 @@ async function declarationDiagnostics({ ports, path, html, config }: {
     declarations: [], warnings: [], truncated: false, categories: consentCategoryRows({}),
     problems: [{ code: 'DECLARATIONS_UNAVAILABLE', message: 'Script declarations could not be collected. Readiness cannot be established.' }],
   };
-  return consentDeclarationReadiness({ html, ...await ports.declarationEvidence({ path }),
+  return consentDeclarationReadiness({ html, trackers: ports.trackers, ...await ports.declarationEvidence({ path }),
     bannerMode: siteBannerMode({ config }), heldWhenConsentOff: config.heldWhenConsentOff, hostChoices: config.hostChoices });
 }
 
