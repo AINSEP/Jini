@@ -373,7 +373,17 @@ export function openAppTrace(
   required: { appName: string; dataDir?: string; development: boolean },
   { enabled = required.development, appVersion, windowsRoot, processRole: role, ...options }: AppTraceOptions = {},
 ): AppTrace {
-  if (!enabled) return appTraceOf(undefined);
+  if (!enabled) {
+    if (required.development || !process.versions.electron) return appTraceOf(undefined);
+    const dataDir = required.dataDir ?? join(homedir(), '.jini', 'observability');
+    const failures = openAppFailureRecord({ appName: required.appName, dataDir }, options);
+    const off = appTraceOf(undefined);
+    return {
+      ...off, port: failures.port, aiTraceSink: failures.aiTraceSink, dispose: failures.dispose,
+      timings: { ...off.timings, readError: failures.timings.readError, readErrorGroups: failures.timings.readErrorGroups,
+        readErrorOccurrences: failures.timings.readErrorOccurrences },
+    };
+  }
   return appTraceOf(openLocalTrace(required, {
     ...options,
     // `??` rather than a spread order: an explicit `undefined` must not widen what is captured.
@@ -383,7 +393,7 @@ export function openAppTrace(
   }, { appVersion, windowsRoot, role }));
 }
 
-export type AppFailureRecordOptions = Pick<TraceSettingsOptions, 'exactSecrets' | 'homeDir' | 'appRoot' | 'onFailure'>
+export type AppFailureRecordOptions = Pick<TraceSettingsOptions, 'errorText' | 'exactSecrets' | 'homeDir' | 'appRoot' | 'onFailure'>
   & HostDriverOptions;
 
 /** Failure records exist to explain recent problems, so they age out sooner than an app trace. */
@@ -398,7 +408,7 @@ export function openAppFailureRecord(
   const path = join(required.dataDir, 'failure-records', `${encodeURIComponent(required.appName)}.sqlite`);
   const settings = failureRecordingSettings({ path: `${path}.disabled` });
   const trace = openDefaultLocalTrace(required, {
-    ...options, path, capture: 'metadata', errorText: 'redacted',
+    ...options, path, capture: 'metadata', errorText: options.errorText ?? 'redacted',
     homeDir: options.homeDir ?? homedir(),
     retention: FAILURE_RECORD_RETENTION,
   });
@@ -422,7 +432,7 @@ export function openAppFailureRecord(
     },
     aiTraceSink: {
       capture: 'metadata',
-      keepsErrorText: true,
+      keepsErrorText: options.errorText !== 'type',
       record(event) {
         if (event.kind === 'run_finished' && event.outcome === 'failed' && isEnabled()) trace?.recordAiFailure(event);
       },
@@ -432,3 +442,6 @@ export function openAppFailureRecord(
     dispose: appTraceOf(trace).dispose,
   };
 }
+
+// Keep the optional driver behind the host's existing provider boundary.
+openDefaultLocalTrace.openFailureRecord = openAppFailureRecord;

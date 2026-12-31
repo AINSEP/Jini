@@ -873,3 +873,8 @@ turns and completed runs. The default leaves these fields out of local writes
 and reads. The setting does not change remote export.
 
 Set `retention.strictOldestFirst: true` on the local opener (or `strictOldestFirst: true` in provider settings) to trim eligible records in time order under byte pressure. By default recent incidents and failed jobs have priority. Open work remains protected.
+
+The default local server preset opens the companion failure record with
+`openDefaultLocalTrace` and exposes `failureReader` and `failureRecordingSettings`.
+In Electron outside development, `openAppTrace` uses the failure record when
+performance tracing is off. Use its error reads and dispose it during shutdown.
