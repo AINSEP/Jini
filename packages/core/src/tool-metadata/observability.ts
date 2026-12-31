@@ -116,6 +116,10 @@ export const toolMetadata = {
     search: { keywords: "startup launch time slow to start" },
     approval: { class: "read", confirmation: "direct" },
   },
+  observability_read_product_usage: {
+    search: { keywords: "product usage event counts sampling" },
+    approval: { class: "read", confirmation: "direct" },
+  },
   observability_read_page_paints: {
     search: { keywords: "page views paint layout shift" },
     approval: { class: "read", confirmation: "direct" },
