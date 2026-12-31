@@ -18,7 +18,7 @@ import { CHAT_PANE_HU_FR_UK } from "./assistant-dock-i18n/chat-pane-hu-fr-uk.js"
 import { CHAT_PANE_TR_TH_IT } from "./assistant-dock-i18n/chat-pane-tr-th-it.js";
 import { CHAT_PANE_HI_UR_BN } from "./assistant-dock-i18n/chat-pane-hi-ur-bn.js";
 
-import type { AssistantDockHostDictionary, ChatI18nAdapter, SettingsDialogDictionaries } from "../../../locales/dock-copy-types.js";
+import type { AssistantDockHostDictionary, ChatI18nAdapter } from "../../../locales/dock-copy-types.js";
 export type { AssistantDockHostDictionary, ChatI18nAdapter, SettingsDialogDictionaries } from "../../../locales/dock-copy-types.js";
 
 /**
