@@ -37,14 +37,18 @@ function withoutListIndent(state: ScreenCheckpoint, line: string): string {
 const listPrefix = /^ {0,3}(?:[-+*]|\d{1,9}[.)])[ \t]+/u;
 const fenceStart = /^ {0,3}(`{3,}|~{3,})/u;
 
+function closeLiteral(state: ScreenCheckpoint, line: string): void {
+  const end = /^ {0,3}(`{3,}|~{3,})[ \t]*\r?\n?$/u.exec(withoutListIndent(state, line))?.[1];
+  if (end?.startsWith(state.literal)) {
+    state.literal = '';
+    delete state.listIndent;
+  }
+}
+
 function prose(state: ScreenCheckpoint, line: string): ScreenEvent {
   const text = { kind: 'text' as const, text: line };
   if (state.literal) {
-    const end = /^ {0,3}(`{3,}|~{3,})[ \t]*\r?\n?$/u.exec(withoutListIndent(state, line))?.[1];
-    if (end?.startsWith(state.literal)) {
-      state.literal = '';
-      delete state.listIndent;
-    }
+    closeLiteral(state, line);
     return text;
   }
   const prefix = listPrefix.exec(line)?.[0] ?? '';
@@ -121,21 +125,18 @@ export function streamScreenFences({ chunk, checkpoint, done }: {
 
 function appendEvent(parts: ReplyPart[], event: ScreenEvent): void {
   const last = parts.at(-1);
-  switch (event.kind) {
-    case 'open':
-      parts.push({ ...event, kind: 'screen', source: '', closed: false });
-      break;
-    case 'text':
-      if (last?.kind === 'text') last.text += event.text;
-      else parts.push(event);
-      break;
-    case 'close':
-      if (last?.kind === 'screen') last.closed = true;
-      break;
-    case 'source':
-      if (last?.kind === 'screen') last.source += event.source;
-      break;
+  if (event.kind === 'text') {
+    if (last?.kind === 'text') last.text += event.text;
+    else parts.push(event);
+    return;
   }
+  if (event.kind === 'open') {
+    parts.push({ ...event, kind: 'screen', source: '', closed: false });
+    return;
+  }
+  if (last?.kind !== 'screen') return;
+  if (event.kind === 'close') last.closed = true;
+  else last.source += event.source;
 }
 
 export function splitScreenFences({ text, streaming = false }: { text: string; streaming?: boolean }): ReplyPart[] {
