@@ -84,7 +84,7 @@ function showOneFieldValue({ html, field, value }: { html: string; field: string
   const fieldPattern = RegExp.escape(escapeHtml({ text: field }));
   const escapedValue = escapeHtml({ text: value });
   const textareaRegex = new RegExp(`(<textarea\\b[^>]*\\bname="${fieldPattern}"[^>]*>)[\\s\\S]*?(<\\/textarea>)`, "i");
-  const withTextarea = html.replace(textareaRegex, (_match, openTag: string, closeTag: string) => `${openTag}${escapedValue}${closeTag}`);
+  const withTextarea = html.replace(textareaRegex, (_match, openTag: string, closeTag: string) => `${openTag}${escapedValue.replace(/^(?=[\r\n])/, "\n")}${closeTag}`);
   if (withTextarea !== html) return withTextarea;
   const inputRegex = new RegExp(`<input\\b[^>]*\\bname="${fieldPattern}"[^>]*>`, "i");
   return html.replace(inputRegex, (matchedTag: string) => setInputValueAttr({ tag: matchedTag, escapedValue }));
