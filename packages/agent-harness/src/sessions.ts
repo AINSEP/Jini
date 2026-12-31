@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { access, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import type { AgentHarnessEngine, AgentHarnessOptions, AgentHarnessResult, AgentHarnessTurn } from './contracts.js';
 
@@ -26,12 +26,38 @@ const engines: readonly AgentHarnessEngine[] = ['opencode', 'pi'];
 
 function sessionFile(directory: string, chatId: string, engine: AgentHarnessEngine) {
   // Hosts choose chat ids freely. A digest is always a safe file name.
-  return join(directory, `${createHash('sha256').update(chatId).digest('hex')}.${engine}.json`);
+  return resolve(directory, `${createHash('sha256').update(chatId).digest('hex')}.${engine}.json`);
+}
+
+// Serialize only disk operations. A turn may itself ask to delete the chat.
+interface SessionFile { tail: Promise<void>; users: number; revision: number }
+const files = new Map<string, SessionFile>();
+
+async function withFile<T>(file: string, run: (state: SessionFile) => Promise<T>) {
+  const state = files.get(file) ?? { tail: Promise.resolve(), users: 0, revision: 0 };
+  files.set(file, state);
+  state.users++;
+  try { return await run(state); }
+  finally {
+    if (--state.users === 0 && files.get(file) === state) files.delete(file);
+  }
+}
+
+function onDisk<T>(state: SessionFile, operation: () => Promise<T>) {
+  const result = state.tail.then(operation);
+  state.tail = result.then(() => {}, () => {});
+  return result;
 }
 
 /** Remove everything stored for a chat, for both engines. A turn still running will not write it back. */
 export async function deleteAgentHarnessSession({ sessionDirectory, chatId }: { sessionDirectory: string; chatId: string }): Promise<void> {
-  await Promise.all(engines.map(engine => rm(sessionFile(sessionDirectory, chatId, engine), { force: true })));
+  await Promise.all(engines.map(engine => {
+    const file = sessionFile(sessionDirectory, chatId, engine);
+    return withFile(file, state => onDisk(state, async () => {
+      await rm(file, { force: true });
+      state.revision++;
+    }));
+  }));
 }
 
 /** The key is removed from the serialized form, which covers prompts, tool arguments and tool output. */
@@ -111,23 +137,26 @@ export function inChatSession<Data>(
   const { sessionDirectory, apiKey } = options;
   if (!sessionDirectory || !turn.chatId) return work(turn, undefined);
   const file = sessionFile(sessionDirectory, turn.chatId, engine);
-  return resume(file, apiKey, turn, work);
+  return withFile(file, state => resume(state, file, apiKey, turn, work));
 }
 
 /**
  * Two turns of one chat can run at once. The later save wins, and the next turn's history check
  * starts over if the stored session then misses an exchange.
  */
-async function resume<Data>(file: string, apiKey: string, turn: AgentHarnessTurn,
+async function resume<Data>(state: SessionFile, file: string, apiKey: string, turn: AgentHarnessTurn,
   work: (turn: AgentHarnessTurn, session: ChatSession<Data>) => Promise<AgentHarnessResult>): Promise<AgentHarnessResult> {
   const history = turn.history && JSON.parse(withoutKey(turn.history, apiKey)) as Messages;
   const prompt = JSON.parse(withoutKey(turn.prompt, apiKey)) as string;
-  let stored = await load<Data>(file);
-  if (stored && !continues(stored, history)) stored = undefined;
-  if (!stored) {
-    await mkdir(dirname(file), { recursive: true, mode: 0o700 });
-    await writeFile(file, claim, { mode: 0o600 });
-  }
+  const { stored, revision } = await onDisk(state, async () => {
+    let stored = await load<Data>(file);
+    if (stored && !continues(stored, history)) stored = undefined;
+    if (!stored) {
+      await mkdir(dirname(file), { recursive: true, mode: 0o700 });
+      await writeFile(file, claim, { mode: 0o600 });
+    }
+    return { stored, revision: state.revision };
+  });
   const reply = collectReply(turn);
   const past: Messages = history ?? (stored
     ? [...stored.history, { role: 'user', content: stored.prompt }, { role: 'assistant', content: stored.reply }]
@@ -136,7 +165,9 @@ async function resume<Data>(file: string, apiKey: string, turn: AgentHarnessTurn
     data: stored?.data,
     async save(data, done) {
       const next: StoredSession<Data> = { history: past, prompt, reply: reply.text(), done, data };
-      await replace(file, withoutKey(next, apiKey));
+      await onDisk(state, async () => {
+        if (state.revision === revision) await replace(file, withoutKey(next, apiKey));
+      });
     },
   });
 }
