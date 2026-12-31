@@ -214,3 +214,5 @@ export function Appearance({ useActionHook = useAction, ...props }: AppearancePr
     <ContractDialog dialog={dialog} copy={copy} tokens={tokens} />
   </section>;
 }
+
+export { TokenControls };

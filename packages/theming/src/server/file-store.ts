@@ -73,12 +73,56 @@ async function writeAtomic(path: string, bytes: Uint8Array): Promise<void> {
   }
 }
 
+const folders = ['appearance-fonts', 'appearance-images'];
+
+async function hasThemeFiles(root: string, id: string): Promise<boolean> {
+  storageSegments('appearance-fonts/' + id + '/0.woff2');
+  for (const folder of folders) {
+    const parent = join(root, folder);
+    const stat = await statIfPresent(parent);
+    if (!stat) continue;
+    if (!stat.isDirectory()) throw new Error('Appearance storage requires an ordinary directory.');
+    if (await statIfPresent(join(parent, id))) return true;
+  }
+  return false;
+}
+
+// Stage every asset before publishing complete directories. Settings make the group visible last.
+async function publishTheme(root: string, id: string, write: (stage: AppearanceStore) => Promise<void>) {
+  const directory = await mkdtemp(join(root, '.appearance-'));
+  const published: string[] = [];
+  const rollback = async () => {
+    await Promise.allSettled(published.map(path => rm(path, { recursive: true, force: true })));
+  };
+  try {
+    await write(await createAppearanceFileStore({ directory }));
+    if (await hasThemeFiles(root, id)) throw new Error('The theme folder already exists.');
+    for (const folder of folders) {
+      const source = join(directory, folder, id);
+      if (!await statIfPresent(source)) continue;
+      const parent = join(root, folder);
+      await mkdir(parent, { recursive: true, mode: 0o700 });
+      const target = join(parent, id);
+      await rename(source, target);
+      published.push(target);
+    }
+    return rollback;
+  } catch (error) {
+    await rollback();
+    throw error;
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+}
+
 /** Open the appearance settings and asset layout in an existing private, host-owned directory. */
 export async function createAppearanceFileStore({ directory }: { readonly directory: string }): Promise<AppearanceStore> {
   const requested = resolve(directory);
   if (!(await lstat(requested)).isDirectory()) throw new Error('Appearance storage requires an ordinary directory.');
   const root = await realpath(requested);
   return {
+    hasThemeFiles: id => hasThemeFiles(root, id),
+    publishTheme: (id, write) => publishTheme(root, id, write),
     async read(key) {
       const path = await filePath(root, key, false);
       return path === undefined ? undefined : readFile(path);

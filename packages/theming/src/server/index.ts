@@ -106,12 +106,12 @@ function readAccent(accent: unknown): string | null {
   return isAccent(accent) ? accent.toLowerCase() : refuse('Accent colour must be a hex colour such as #c6de4a.', 'accent-invalid');
 }
 
-function nextThemeId(stored: Stored, context: StoreContext, makeId: () => string): string {
+async function nextThemeId(stored: Stored, context: StoreContext, makeId: () => string): Promise<string> {
   const value = makeId().replace(/[^a-z0-9]/gi, '').slice(0, 8).toLowerCase();
   const stem = 'custom-' + (value || randomUUID().slice(0, 8));
   let suffix = 2;
   let id = stem;
-  while (themeExists(id, stored.imported, context)) id = stem + '-' + suffix++;
+  while (themeExists(id, stored.imported, context) || await context.store.hasThemeFiles?.(id)) id = stem + '-' + suffix++;
   return id;
 }
 
@@ -322,7 +322,7 @@ function importAction(context: StoreContext, input: Input, makeId: () => string)
   return async (stored): Promise<void | Rollback> => {
     const { maxImportedThemes: limit = maxImportedThemes } = context.options;
     if (stored.imported.length >= limit) return refuse('Remove an imported theme before adding another.', 'theme-limit');
-    const id = nextThemeId(stored, context, makeId);
+    const id = await nextThemeId(stored, context, makeId);
     if (input.package === undefined) {
       const pasted = pastedRecord(input, stored, id, context);
       checkThemeName(stored, pasted.name, context);
@@ -331,6 +331,11 @@ function importAction(context: StoreContext, input: Input, makeId: () => string)
     const checked = uploadedPackage(input.package, context.options);
     checkThemeName(stored, checked.name, context);
     const theme = packageRecord(id, context.defaults.theme, checked);
+    if (context.store.publishTheme) {
+      const rollback = await context.store.publishTheme(id, stage => persistPackageFiles(stage, theme, checked));
+      registerTheme(stored, theme);
+      return rollback;
+    }
     const rollback = discardCandidateFiles(context.store, theme);
     try {
       await persistPackageFiles(context.store, theme, checked);

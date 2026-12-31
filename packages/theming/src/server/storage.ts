@@ -9,6 +9,8 @@ export { refuse, themeExists } from './storage-rules.js';
 import { previewFromCss } from '../package.js';
 
 export type AppearanceStore = {
+  hasThemeFiles?(id: string): Promise<boolean>;
+  publishTheme?(id: string, write: (stage: AppearanceStore) => Promise<void>): Promise<() => Promise<void>>;
   read(key: string): Promise<Uint8Array | undefined>;
   /** Atomically replace the value, so a reader sees the old bytes or the new bytes, never a partial write. */
   write(key: string, bytes: Uint8Array): Promise<void>;
