@@ -1,5 +1,5 @@
 import {
-  adaptLegacyAuthorize, createApprovalHandler, indexCatalogById, requireInputRecord,
+  adaptLegacyAuthorize, defineTool, createApprovalHandler, indexCatalogById, requireInputRecord,
   requireString, requireToolPermission, ToolInputError, type AgentToolDefinition, type ToolHandler,
 } from '@jini-ai/core';
 import type { SurfaceCardSecretDeps, SurfaceCardsPort } from '@jini-ai/core/contracts/cards';
@@ -25,20 +25,44 @@ const failure = 'The API token could not be saved.';
 
 function definitions(permissions: typeof defaults): AgentToolDefinition[] {
   const label = { type: 'string', minLength: 1 };
-  function tool(name: string, description: string, properties: Record<string, unknown>, required: string[], write = false): AgentToolDefinition {
-    return {
-      name, description, inputSchema: { type: 'object', properties, required, additionalProperties: false },
+  function tool(name: string, purpose: string, description: string, properties: Record<string, unknown>, required: string[], write = false): AgentToolDefinition {
+    return defineTool({
+      name, purpose, description, inputSchema: { type: 'object', properties, required, additionalProperties: false },
       authorization: { permission: write ? permissions.write : permissions.read },
       sideEffects: write ? 'mutates-durable-state' : 'none',
-    };
+    });
   }
   return [
-    tool(ids.list, 'List saved API tokens by label.', {}, []),
-    tool(ids.verify, 'Verify a saved API token.', { label }, ['label']),
-    tool(ids.makeRequest, 'Call a saved API using its token.', {
+    tool(ids.list, 'List saved API tokens by label.', `List saved API tokens by label.
+Use when: Find a label for a saved connection.
+Don't use when: Use verify to check a specific label.
+Arguments: No arguments are required.
+Returns: Connection summaries without token values.
+Side effects: Reads saved connections only.
+Fails when: You lack read access or the store is unavailable.`, {}, []),
+    tool(ids.verify, 'Verify a saved API token.', `Verify a saved API token.
+Use when: Check a connection before making a request.
+Don't use when: Use list to find a label or save to enter a new token.
+Arguments: Supply the saved label.
+Returns: The verification result for the connection.
+Side effects: May contact the configured service without changing the saved token.
+Fails when: The label is unknown, access is denied or verification fails.`, { label }, ['label']),
+    tool(ids.makeRequest, 'Call a saved API using its token.', `Call a saved API using its token.
+Use when: The user needs an API operation on a configured service.
+Don't use when: Use verify for a connection check. Never include the token in the request arguments.
+Arguments: Supply label, method and url. Add optional headers and body as needed.
+Returns: The service response through the configured request adapter.
+Side effects: Contacts the service and may change remote data. DELETE requires approval.
+Fails when: The destination is outside the connection, access is denied or the service rejects the request.`, {
       label, method: { type: 'string' }, url: { type: 'string' }, headers: { type: 'object' }, body: {},
     }, ['label', 'method', 'url'], true),
-    tool(ids.save, 'Ask the person to enter a token privately for this label.', { label }, ['label'], true),
+    tool(ids.save, 'Ask the person to enter a token privately for this label.', `Ask the person to enter a token privately for this label.
+Use when: The user wants to store or replace a token.
+Don't use when: Use list to see existing labels. Never request the token in chat.
+Arguments: Supply only the connection label.
+Returns: Whether the token was saved.
+Side effects: Opens a private entry form and writes the submitted token to the workspace store.
+Fails when: Write access is denied, the form is cancelled or the store cannot save the token.`, { label }, ['label'], true),
   ];
 }
 

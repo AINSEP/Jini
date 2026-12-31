@@ -1,4 +1,4 @@
-import { requireInputRecord, requireString, ToolInputError, type ToolRegistration, type ToolExecutionContext } from "@jini-ai/core";
+import { defineTool, requireInputRecord, requireString, ToolInputError, type ToolRegistration, type ToolExecutionContext } from "@jini-ai/core";
 import { parseExpectedVersion } from "./expected-version.js";
 import type { PostToolDeps } from "./post-tool-deps.js";
 import type { PostRecord } from "./post.js";
@@ -35,22 +35,40 @@ async function restore(routeDeps: PostToolDeps, ctx: ToolExecutionContext, id: s
 const integer = { type: "integer", minimum: 1 };
 const string = { type: "string", minLength: 1 };
 const definitions = [
-  { action: "list", description: "List saved versions newest first. Pass nextBefore as before for the next page.",
+  { action: "list", purpose: "List saved versions newest first.", description: `List saved versions newest first. Pass nextBefore as before for the next page.
+Use when: Find a revision before reading or restoring it.
+Don't use when: Read the current document with the post reader.
+Arguments: Supply postId. Use limit for page size and pass nextBefore as before to continue.
+Returns: Saved versions, newest first, and a continuation when available.
+Side effects: Reads history without changing the post.
+Fails when: The post is unavailable, pagination is invalid or you lack read or write access.`,
     fields: { limit: integer, before: integer }, required: [] },
-  { action: "read", description: "Read one saved content version and optionally compare it to another version.",
+  { action: "read", purpose: "Read one saved content version and optionally compare it to another version.", description: `Read one saved content version and optionally compare it to another version.
+Use when: Inspect a revision or compare two saved documents.
+Don't use when: List history first if the revision id is unknown.
+Arguments: Supply postId and revisionId. Set compareWith to the earlier revision id for a comparison.
+Returns: The saved document and any requested differences.
+Side effects: Reads history without changing the post.
+Fails when: The post or either revision is unavailable or you lack read or write access.`,
     fields: { revisionId: string, compareWith: string }, required: ["revisionId"] },
-  { action: "restore", description: "Restore a saved document as a new version. Keep the current URL, publication state and date.",
+  { action: "restore", purpose: "Restore a saved document as a new version.", description: `Restore a saved document as a new version. Keep the current URL, publication state and date.
+Use when: The owner wants a previous document restored.
+Don't use when: Use read to preview differences or the post editor to change publication settings.
+Arguments: Supply postId, revisionId and the current post version as expectedVersion.
+Returns: The post id, resulting version and restored revision id.
+Side effects: Writes a new revision and records the change while preserving the current URL, publication state and date.
+Fails when: The version changed, the revision is unavailable or you lack read or write access.`,
     fields: { revisionId: string, expectedVersion: integer }, required: ["revisionId", "expectedVersion"] },
 ] as const;
 
 /** Install with the site's existing post command ports. History requires both grants even for reads. */
 export function buildPostVersionTools(deps: PostToolDeps): ToolRegistration[] {
-  return definitions.map(({ action, fields, description, required }) => ({
-    descriptor: {
-      id: "content_post_version_" + action, description, readOnly: action !== "restore",
+  return definitions.map(({ action, fields, purpose, description, required }) => ({
+    descriptor: defineTool({
+      id: "content_post_version_" + action, purpose, description, readOnly: action !== "restore",
       sideEffects: action === "restore" ? "mutates-durable-state" : "none",
       inputSchema: { type: "object", additionalProperties: false, required: ["postId", ...required], properties: { postId: string, ...fields } },
-    },
+    }),
     policy: { authorize: async ({ principal, input }) => {
       const entityId = requireString({ input: requireInputRecord({ input }), key: "postId" });
       for (const permission of [deps.contentReadPermission, deps.contentWritePermission]) {
