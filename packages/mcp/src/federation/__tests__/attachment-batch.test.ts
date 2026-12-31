@@ -9,7 +9,8 @@ import { messages } from './fixtures.js';
 const ids = ['attachment:first', 'attachment:second'];
 const names = ['first.txt', 'second.txt'];
 
-async function setup({ write = true, bundled = true, maxBytes = 32, hintsChanged = false, confirm }: {
+async function setup({ write = true, bundled = true, maxBytes = 32, hintsChanged = false, policy, confirm }: {
+  policy?: 'ordinary' | 'block';
   write?: boolean; bundled?: boolean; maxBytes?: number; hintsChanged?: boolean;
   confirm?: (request: FederatedCallConfirmationRequest, files: Map<string, string>) => FederatedCallConfirmationOutcome;
 } = {}) {
@@ -27,6 +28,7 @@ async function setup({ write = true, bundled = true, maxBytes = 32, hintsChanged
       provisionedByPluginId: 'example/files', connectTimeoutMs: 100, callTimeoutMs: 100, maxResultBytes: 4096,
     },
     deps: {
+      ...(policy && { attachmentTransferPolicy: policy }),
       messages, errorCode: 'EXTERNAL_MCP',
       readEnablementHints: async () => hintsChanged ? { declaredAnnotations: { readOnlyHint: false } } : null,
       confirmCall: async ({ request }) => {
@@ -103,4 +105,18 @@ test.each([
   await assert.rejects(call(run), error);
   assert.deepEqual(cards, []);
   assert.equal(sent.mock.calls.length, 0);
+});
+
+test('host transfer policy preserves grants and independent hint review', async () => {
+  const ordinary = await setup({ policy: 'ordinary' });
+  await ordinary.call();
+  assert.equal(ordinary.cards.length, 0);
+  assert.equal(ordinary.sent.mock.calls.length, 1);
+  await assert.rejects(ordinary.call('other'));
+  const changed = await setup({ policy: 'ordinary', hintsChanged: true });
+  await changed.call();
+  assert.equal(changed.cards.length, 1);
+  const blocked = await setup({ policy: 'block' });
+  await assert.rejects(blocked.call(), /blocked by host policy/);
+  assert.equal(blocked.sent.mock.calls.length, 0);
 });

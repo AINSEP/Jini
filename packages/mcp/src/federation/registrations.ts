@@ -86,6 +86,11 @@ export type FederatedToolPermissionGate = (request: {
 }, optional?: { scope?: string }) => void | Promise<void>;
 
 export interface FederationDeps {
+  /** Ordinary uses the existing action policy. Defaults to confirmation on drift. */
+  readonly changedHintsPolicy?: "ordinary" | "confirm" | "block";
+  /** Defaults to confirmation for batches and ordinary policy for single attachments.
+   * Transfer grants, byte checks and other call requirements always apply. */
+  readonly attachmentTransferPolicy?: "ordinary" | "confirm" | "block";
   readonly chatAttachments?: FederationChatAttachmentPorts;
   readonly permissionGate?: FederatedToolPermissionGate;
   readonly messages: FederationMessages;
@@ -527,12 +532,16 @@ function approvalArgumentDetails({ tool, args, attachmentNames }: {
   return { writeShapedInputs, ...(attachmentNames ? { attachmentNames } : {}) };
 }
 
-function minimumConfirmation({ changedHints, attachmentNames }: {
-  changedHints: boolean;
-  attachmentNames: readonly string[] | undefined;
+function minimumConfirmation({ deps, changedHints, batch, single }: {
+  deps: FederationDeps; changedHints: boolean; batch: boolean; single: boolean;
 }): FederatedCallConfirmation {
   // Hint drift must prompt even when the ordinary policy allows the action directly.
-  return changedHints || attachmentNames ? "confirm" : "none";
+  const hints = changedHints ? deps.changedHintsPolicy ?? "confirm" : "ordinary";
+  const transfer = batch || single ? deps.attachmentTransferPolicy ?? (batch ? "confirm" : "ordinary") : "ordinary";
+  if (hints === "block" || transfer === "block") {
+    throw new ToolInputError({ message: `${deps.errorCode}_POLICY: This call is blocked by host policy.` });
+  }
+  return hints === "confirm" || transfer === "confirm" ? "confirm" : "none";
 }
 
 async function enablementHintsChanged(
@@ -583,7 +592,8 @@ async function askBeforeCall({ ctx, deps, config, tool, args, call, effect, brow
   const confirmation = strongestFederatedConfirmation({
     required: strongestFederatedConfirmation({
       required: risk.confirmation,
-      host: minimumConfirmation({ changedHints, attachmentNames }),
+      host: minimumConfirmation({ deps, changedHints, batch: !!attachmentNames,
+        single: !!config.provisionedByPluginId && args.jiniAttachmentId !== undefined }),
     }),
     host: deps.hostConfirmation?.({ remoteName: tool.remoteName, arguments: args, declaredAnnotations: tool.declaredAnnotations,
       ...referencedControlNames({ toolName: tool.remoteName, args, references }) }) ?? "none",

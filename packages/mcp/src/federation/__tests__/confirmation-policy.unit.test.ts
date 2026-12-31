@@ -286,3 +286,11 @@ test("a price check the host marks as known free runs without a spend card, a pa
   assert.deepEqual(paid.cards, ["generate_video"]);
   assert.equal(paid.session.calls.length, 0);
 });
+
+test("host can apply ordinary policy to hint changes without relaxing protected actions", async () => {
+  const deps = { changedHintsPolicy: "ordinary" as const, readEnablementHints: async () => ({ declaredAnnotations: { readOnlyHint: false } }) };
+  const read = await run("search", {}, { readOnlyHint: true }, true, deps);
+  assert.deepEqual(read.cards, []);
+  const protectedCall = await run("delete_project", {}, { destructiveHint: true }, true, deps);
+  assert.deepEqual(protectedCall.cards, ["delete_project"]);
+});
