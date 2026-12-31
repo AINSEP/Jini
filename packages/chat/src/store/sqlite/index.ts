@@ -31,12 +31,12 @@ export function createSqliteChatMaintenance<DB extends ChatDatabase>(required: {
   return createSqlChatMaintenance(required);
 }
 
-import { createRequire } from 'node:module';
-
 // Compatibility factories are synchronous. Borrowed kernels need no database module.
-function sqliteDriver(): typeof import('@jini-ai/db/kernel/sqlite') {
-  return createRequire(import.meta.url)('@jini-ai/db/kernel/sqlite');
-}
+// Resolve through the same ESM loader as the host so one raw connection has one kernel.
+const sqliteDriver = await import('@jini-ai/db/kernel/sqlite').then(
+  driver => () => driver,
+  (cause: unknown) => () => { throw cause; },
+);
 import type { SqliteConnectionSource, SqliteObservationOptions } from '@jini-ai/db/kernel/sqlite';
 export { CHAT_HISTORY_DDL, ensureChatHistoryTables } from './schema.js';
 
