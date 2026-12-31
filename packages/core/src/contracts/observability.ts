@@ -159,6 +159,11 @@ export type ErrorOrigin = 'server' | 'page' | 'window' | 'ai' | 'job' | 'outside
  * adapters own redaction (see `describeReportedError`), exactly as they do for request targets.
  */
 export interface ErrorReport { error: unknown; context: {
+ /** Browser error and linked causes in traversal order, without their messages. */
+ browserReasons?: readonly {
+   errorType: string | null; errorCode: string | null;
+   locations: readonly import('./observability-module/rows.js').ErrorLocation[];
+ }[];
  operation: string; attributes?: OperationAttributes; level?: 'warning' | 'error'; trace?: TraceIds; incidentId?: string; label?: string;
  /** Absent is stored as not known. A server that accepts a browser's reports sets this itself. */
  origin?: ErrorOrigin;

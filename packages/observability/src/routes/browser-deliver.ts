@@ -5,6 +5,8 @@ import {
   type OperationAttributes, type readTestRunHeaders,
 } from '@jini-ai/core/contracts/observability';
 import type { ObservabilitySignalSink } from '@jini-ai/core/contracts/observability-module';
+import { crashFacts } from '@jini-ai/core/errors/group';
+import { errorChain, redactErrorText } from '@jini-ai/core/redaction';
 import { rebuiltError } from '../browser-error.js';
 import { uncountedPort } from '../uncounted-port.js';
 import type { BrowserEvent, BrowserTiming, TimedBrowserEvent } from './browser-events.js';
@@ -132,9 +134,14 @@ async function deliverError({ observability, errorOrigin, testRun }: BrowserDeli
   }));
   const saved = { ...attributes, ...activity, ...(event.error.causesCut ? { 'error.causes_cut': 'true' } : {}) };
   // A page can send any ID, so its report never replaces what is already saved under one.
+  const error = rebuiltError(event.error);
+  const browserReasons = errorChain({ error }).map(link => {
+    const { errorType, errorCode, locations } = crashFacts(link.error, undefined, text => redactErrorText({ text }));
+    return { errorType, errorCode, locations };
+  });
   const admitted = await observability.reportError({
-    error: rebuiltError(event.error),
-    context: { operation, attributes: saved, incidentId: errorId, keepExisting: true, origin: errorOrigin,
+    error,
+    context: { browserReasons, operation, attributes: saved, incidentId: errorId, keepExisting: true, origin: errorOrigin,
       ...(testRun === undefined ? {} : { trace: testRun.trace }), ...(level === undefined ? {} : { level }) },
   });
   // A refused report was not stored, so there is no incident to hand back.
