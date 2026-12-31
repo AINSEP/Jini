@@ -1759,7 +1759,7 @@ select.jini-input {
    OD-global `button`/`.ghost`/`.primary`/`.icon-only` rule is rescoped
    under `.jini-ui-connectors-panel` — those are unscoped in OD's own app (a
    single-purpose SPA where every button gets that treatment), but here
-   they'd otherwise leak onto every unrelated `<button>` in the the host admin.
+   they'd otherwise leak onto every unrelated `<button>` in the host admin.
    Two intentional substitutions where jini's token set has no equivalent:
    `var(--bg)` (OD's page-level background, distinct from `--bg-panel`) →
    `var(--jini-bg-subtle)` in the gate's backdrop gradient; OD's
@@ -2256,7 +2256,7 @@ select.jini-input {
 /* Base button + `.ghost`/`.primary`/`.icon-only` — OD's `primitives.css`
    defines these UNSCOPED (every `<button>` in its single-purpose app gets
    them). Rescoped under `.jini-ui-connectors-panel` so they style only this
-   feature's buttons and never leak onto the rest of the the host admin. */
+   feature's buttons and never leak onto the rest of the host admin. */
 .jini-ui-connectors-panel button {
   font: inherit;
   color: var(--jini-text);
