@@ -80,7 +80,7 @@ describe('chart value formatting', () => {
   });
 });
 
-// Owner bugs 2026-11-01 (Tovu 6ca90820a, 194095b1a): whole counts got fractional ticks and a 0–4 axis for a max of 1.
+// Owner bugs 2026-11-01 (CMS host 6ca90820a, 194095b1a): whole counts got fractional ticks and a 0–4 axis for a max of 1.
 describe('whole-number y ticks', () => {
   const rows = (values: readonly unknown[]) => values.map((count) => ({ count }));
   it.each([

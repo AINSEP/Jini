@@ -82,7 +82,7 @@
    "5:failure-text-from-catalog"
   ],
   "imports": [],
-  "code": "try {\n          parsed = JSON.parse(await resp.text());\n      }\n      catch {\n          throw new DeployError(\"The Tovu-managed object manifest is not valid JSON — cannot confirm which keys this target previously owned.\", 502);\n      }"
+  "code": "try {\n          parsed = JSON.parse(await resp.text());\n      }\n      catch {\n          throw new DeployError(\"The managed object manifest is not valid JSON — cannot confirm which keys this target previously owned.\", 502);\n      }"
  },
  {
   "site": "packages/agent-plugins/src/admin-surfaces/descriptor.ts:97",

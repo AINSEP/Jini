@@ -69,7 +69,7 @@ Round 1 named: bind provenance and the run-start wire field; reconnect/rebind af
 
 ## Q3 — Extension points (NEW — nobody covered this in Round 1, and it is the reason Jini exists)
 
-Jini is an engine other products build on: Open Design, Open-Marketing, Tovu, Zana, each in its own repo, consuming published `@jini/*` packages. None of them may fork the engine, and the engine may not know they exist.
+Jini is an engine other products build on: Open Design, a second consumer, the CMS host, the desktop host, each in its own repo, consuming published `@jini/*` packages. None of them may fork the engine, and the engine may not know they exist.
 
 Design the extension surface. Concretely:
 

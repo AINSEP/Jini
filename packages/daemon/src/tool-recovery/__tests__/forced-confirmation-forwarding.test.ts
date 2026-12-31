@@ -1,5 +1,5 @@
 /**
- * @file J60 step 1 (dedupe design, Tovu `development/refactor-patterns/dedupe/dedupe-09.terra-prompt.md`):
+ * @file J60 step 1 (dedupe design, the CMS host's `development/refactor-patterns/dedupe/dedupe-09.terra-prompt.md`):
  * every tool-recovery decorator must forward the per-call options WHOLE to the executor it wraps.
  * Today each one rebuilds the options from `{ signal, emitSurface }` only, so a host's per-call
  * `requireConfirmation: true` (`ToolExecutor.execute`, tool-executor.ts) is dropped whenever the

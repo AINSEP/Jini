@@ -88,11 +88,11 @@ Use opaque, source-qualified IDs. Preserve owner, window, conversation, run, exp
 
 These are proposed integrations after the shared work. Each renderer registers once with `registerDoorSurface()`, automatically included by Jini's dev-enabled chat provider where available.
 
-### Jenzi
+### Consumer A
 
 ```ts
 await mountAgentDoor({
-  appId: 'jenzi', dev, target: electronTarget(win)
+  appId: 'consumer-a', dev, target: electronTarget(win)
 })
 ```
 
@@ -100,42 +100,42 @@ await mountAgentDoor({
 
 Automatically merge workspace and Expo confirmation documents (`api.ts:194–260`) with app-backend dialogs (`features/app-backend/src/react/records.tsx:89–90`). Preserve their distinct redemption paths. Leave `daemon-http.ts:34` as the internal run bridge.
 
-### Tovu
+### CMS host
 
 ```ts
 await mountAgentDoor({
-  appId: 'tovu', dev,
+  appId: 'cms-host', dev,
   target: desktop ? electronTarget(win) : webTarget(url)
 })
 ```
 
 Admin uses Jini transport and durable follow (`apps/admin/src/lib/assistant-transport.ts:19–27`). Desktop uses `AssistantHost` (`apps/desktop/src/workspace-chat-runs.ts:73,120`). AG-UI approvals already park and resume through Jini (`apps/website/src/assistant/admin-ag-ui-approvals.ts:59–77`). Add terminal status forwarding to desktop's reducer and support visitor directives (`apps/site-chat/src/site-assistant-transport.ts:373–385`).
 
-### Open-Marketing
+### Second consumer
 
 ```ts
 await mountAgentDoor({
-  appId: 'open-marketing', dev, target: webTarget(url)
+  appId: 'second-consumer', dev, target: webTarget(url)
 })
 ```
 
 Jini accepts and settles runs (`apps/server/src/runs.ts:171,418`). Studio exposes `ChatTransport` and terminal checkpoints (`apps/studio/src/features/chat-run/model/session.ts:175–187,714`). Register its existing custom `ApprovalCard` with Jini's generic card observer. Retain SQL ownership, digest and expiry checks (`features/safety/src/sql-confirmation.ts:59–103`).
 
-### Sanaa Studio
+### Consumer B
 
 ```ts
 await mountAgentDoor({
-  appId: 'sanaa', dev, target: electronTarget(win)
+  appId: 'consumer-b', dev, target: electronTarget(win)
 })
 ```
 
 Its Jini fetch-SSE transport wraps custom events (`apps/studio/src/shared/chat-transport.ts:33–45,75–85`). Forward explicit successful terminal status and register its custom approval component (`chat-approval.tsx:18–25`).
 
-### DoItForMe
+### Consumer C
 
 ```ts
 await mountAgentDoor({
-  appId: 'doitforme', dev, target: electronTarget(win)
+  appId: 'consumer-c', dev, target: electronTarget(win)
 })
 ```
 
@@ -185,7 +185,7 @@ Estimated production lines, excluding tests.
 
 ## 7. Owner decisions
 
-- **Human-only approvals:** Jenzi explicitly sets `agentMayConfirm={false}` and Open-Marketing checks trusted input (`ApprovalCard.hooks.ts:53`). Recommend an explicit isolated test-profile authorization for these cards. Preserve normal human-only restrictions.
+- **Human-only approvals:** Consumer A explicitly sets `agentMayConfirm={false}` and a second consumer checks trusted input (`ApprovalCard.hooks.ts:53`). Recommend an explicit isolated test-profile authorization for these cards. Preserve normal human-only restrictions.
 - **Web attachment:** recommend a Jini-managed Playwright test page by default. Controlling an arbitrary existing browser tab with its authenticated session requires an authorized browser attachment or extension. Electron can capture its existing window directly.
 
 ## 8. Steward review (jini-7a, 12-16): approved with these amendments
@@ -199,7 +199,7 @@ Estimated production lines, excluding tests.
    between them: Electron through the preload bridge (`@jini-ai/desktop-host`), web through the
    managed Playwright page's exposed binding. Every tool call crosses it, and its message
    types live in the contracts module.
-3. **Human-only cards.** Cards a host marks human-only (Jenzi `agentMayConfirm={false}`, OM's
+3. **Human-only cards.** Cards a host marks human-only (consumer A `agentMayConfirm={false}`, a second consumer's
    trusted-input check) stay human-only by default. The door may answer them only when the build is
    dev AND the host passes `testProfile: true` (or `JINI_AGENT_DOOR_TEST_PROFILE=1`). That is the
    "explicit isolated test-profile authorization" of §7. Production can never enable it.

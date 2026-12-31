@@ -26,7 +26,7 @@ these behaviours generically; the vendor detail lives here.
   credential or opens that card; it does not start OAuth for this declaration.
 - **Historical OAuth rationale (superseded 2026-10-25).** Resend's MCP advertises RFC 9728 metadata pointing at `https://api.resend.com`, which
   supports dynamic client registration and PKCE (scopes `full_access`, `emails:send`), so
-  the earlier declaration selected `tovuAuthMode: "oauth"` as the primary sign-in and `tovuTokenAuth`
+  the earlier declaration selected `<legacy>AuthMode: "oauth"` as the primary sign-in and `<legacy>TokenAuth`
   as its fallback: the key arrives
   through `credential_save { kind: "agent-plugin-token", target: "resend" }`, is sealed on the row and
   sent as `Authorization: Bearer`, the header Resend documents for headless clients.

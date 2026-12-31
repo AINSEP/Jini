@@ -5,8 +5,8 @@ import { createFakeChild, createDef, createRig, stopResult, flush, type FakeChil
 /**
  * @file R8a step 0: characterization of the executor's process boundary, written against the
  * override options that exist today so the same assertions survive the move to required ports
- * (only the way the fakes are passed changes). Pins, each proven to fail by one local mutation
- * (recorded in cloud-results/daemon-r8a.md):
+ * (only the way the fakes are passed changes). Pins, each proven to fail by one local
+ * mutation:
  * - spawn and listener registration happen in one synchronous turn (R1);
  * - staged files are cleaned once, after the child closes (R2);
  * - a cancel lists processes once and stops exactly the child's tree (R5);

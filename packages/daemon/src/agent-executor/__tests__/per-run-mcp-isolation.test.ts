@@ -1,4 +1,4 @@
-/** Security review C condition (2): a launch must match its plan. Tovu stress run 2, 2026-12-10. */
+/** Security review C condition (2): a launch must match its plan. CMS host stress run 2, 2026-12-10. */
 import { describe, expect, it, vi } from 'vitest';
 import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 import { assertPerRunMcpIsolation, buildRunArgs } from '../launch-configuration.js';

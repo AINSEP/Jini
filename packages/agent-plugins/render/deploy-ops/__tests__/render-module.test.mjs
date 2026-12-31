@@ -72,7 +72,7 @@ test("long log messages are clipped with truncation reported", async () => {
 });
 test("discovery omits static services and escapes workspace query", async () => {
   const ctx = context([{ url: `${API}/services?ownerId=tea-a%26b&limit=100`, json: [{ service: SERVICE, cursor: "a" }, { service: { ...SERVICE, id: "srv-static", type: "static_site" }, cursor: "b" }] }]);
-  assert.deepEqual(await ops.listTargets(ctx, { org: "tea-a&b" }), { platform: "render", targets: [{ id: TARGET, name: "Tovu" }] }); ctx.done();
+  assert.deepEqual(await ops.listTargets(ctx, { org: "tea-a&b" }), { platform: "render", targets: [{ id: TARGET, name: "Website" }] }); ctx.done();
 });
 test("discovery follows bounded cursor pages", async () => {
   const rows = Array.from({ length: 100 }, (_, i) => ({ service: { ...SERVICE, id: `srv-${i}` }, cursor: `page&${i}` }));

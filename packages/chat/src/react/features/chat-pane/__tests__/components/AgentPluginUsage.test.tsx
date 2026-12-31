@@ -5,14 +5,14 @@ import { CHAT_PANE_STYLES } from '../../styles.js';
 import { readAgentPluginChatState } from '../../../../../core/agent-plugin-chat-state.js';
 import type { ChatMessage } from '../../../../../core/messages.js';
 const messages: ChatMessage[] = [{ id: 'm', role: 'assistant', content: '', createdAt: 1,
-  events: [{ kind: 'ext', name: 'agent_plugins', data: { conversationId: 'c', state: { decision: null, excluded: [] }, plugins: [{ id: 'theme', name: 'Tovu Theme' }, { id: 'design', name: 'UI/UX Design' }] } }] }];
+  events: [{ kind: 'ext', name: 'agent_plugins', data: { conversationId: 'c', state: { decision: null, excluded: [] }, plugins: [{ id: 'theme', name: 'Acme Theme' }, { id: 'design', name: 'UI/UX Design' }] } }] }];
 describe('automatic plugin usage chip', () => {
   beforeEach(() => localStorage.clear());
   it('shows the delivered names and × persists an exclusion without removing other names', () => {
     render(<AgentPluginUsage conversationId="c" messages={messages} />);
     expect(screen.getByText('Using:')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Stop using Tovu Theme' }));
-    expect(screen.queryByText('Tovu Theme')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Stop using Acme Theme' }));
+    expect(screen.queryByText('Acme Theme')).not.toBeInTheDocument();
     expect(screen.getByText('UI/UX Design')).toBeInTheDocument();
     expect(readAgentPluginChatState({ conversationId: 'c' }).excluded).toEqual(['theme']);
   });
@@ -47,6 +47,6 @@ describe('automatic plugin usage chip', () => {
   it('falls back to the usage event\'s own conversation when the host passes none, skipping event-less turns', () => {
     const userTurn: ChatMessage = { id: 'u', role: 'user', content: 'hi', createdAt: 0 };
     render(<AgentPluginUsage messages={[userTurn, ...messages]} />);
-    expect(screen.getByRole('status')).toHaveTextContent('Using:Tovu Theme×UI/UX Design×');
+    expect(screen.getByRole('status')).toHaveTextContent('Using:Acme Theme×UI/UX Design×');
   });
 });

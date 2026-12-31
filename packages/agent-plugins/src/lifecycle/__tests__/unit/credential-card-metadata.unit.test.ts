@@ -13,11 +13,11 @@ describe('portable credential card metadata', () => {
 
   it('retains legacy declarations with a visible warning while portable keys take precedence', () => {
     const warnings: string[] = [];
-    const legacy = parsePluginCredentialCards({ raw: raw([card], 'tovu') }, { legacyIdentity: { namespace: 'tovu', warning: 'Legacy extensions.tovu uses extensions.jini.' }, onWarning: warning => warnings.push(warning) });
+    const legacy = parsePluginCredentialCards({ raw: raw([card], 'oldhost') }, { legacyIdentity: { namespace: 'oldhost', warning: 'Legacy extensions.oldhost uses extensions.jini.' }, onWarning: warning => warnings.push(warning) });
     expect(legacy.ok && legacy.descriptors[0]?.providerId).toBe('example');
     expect(warnings).toHaveLength(1);
-    expect(warnings[0]).toMatch(/extensions\.tovu.*extensions\.jini/);
-    const both = JSON.stringify({ extensions: { jini: { credentialCards: [] }, tovu: { credentialCards: [card] } } });
+    expect(warnings[0]).toMatch(/extensions\.oldhost.*extensions\.jini/);
+    const both = JSON.stringify({ extensions: { jini: { credentialCards: [] }, oldhost: { credentialCards: [card] } } });
     expect(parsePluginCredentialCards({ raw: both }, { onWarning: () => undefined })).toEqual({ ok: true, descriptors: [] });
     expect(parsePluginCredentialCards({ raw: '{}' })).toEqual({ ok: true, descriptors: [] });
   });

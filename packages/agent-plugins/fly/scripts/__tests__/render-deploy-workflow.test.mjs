@@ -7,6 +7,7 @@ import path from "node:path";
 import test from "node:test";
 
 import { main, renderDeployWorkflow, renderFromValues, TEMPLATE_PATH } from "../render-deploy-workflow.mjs";
+import { assertNoConsumerNames } from '../../../../../scripts/lib/assert-no-consumer-names.mjs';
 
 // The renderer's region and placeholder rules, its values-file wiring and its CLI. A host's own
 // committed workflow is pinned by that host's drift test, not here: nothing here knows any host.
@@ -46,7 +47,7 @@ test("malformed regions are template errors", () => {
 
 test("the shipped template is host-neutral: its operator render has placeholders but no host text or markers", () => {
   const template = readFile(TEMPLATE_PATH);
-  assert.doesNotMatch(template, /tovu|TOVU_/i);
+  assertNoConsumerNames(template);
   const placeholders = Object.fromEntries([...template.matchAll(/<<PLACEHOLDER:[^>]+>>/g)].map(([token]) => [token, "X"]));
   const contents = renderDeployWorkflow({ template, placeholders });
   assert.doesNotMatch(contents, /^#(>>|<<) /m);

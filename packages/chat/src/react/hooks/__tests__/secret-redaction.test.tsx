@@ -131,7 +131,7 @@ it('pane notice uses the host translator and exposes only safe metadata to open 
 });
 
 it.each([
-  '/Users/la/Documents/Tovu/Some-Folder2026',
+  '/Users/la/Documents/Acme/Some-Folder2026',
   '~/Documents/Customer-Portal2026/SourceFiles',
   String.raw`C:\Projects\CustomerPortal2026ProductionSourceFilesAndDocuments`,
   String.raw`\\FileServer\Projects\CustomerPortal2026ProductionSourceFilesAndDocuments`,

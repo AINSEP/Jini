@@ -464,7 +464,7 @@ it.each(BROWSER_IDS)('%s: packs, installs, loads and admits identical browser-on
 }, 60_000);
 
 // The built bytes, not the source: React and Recharts bundled into one module draw real SVG, and the
-// patched y axis (whole counts end at the largest count; Tovu 194095b1a) survives the build.
+// patched y axis (whole counts end at the largest count; CMS host 194095b1a) survives the build.
 it('charts-recharts: the built client bundle mounts and draws a bar chart with whole-number ticks', async () => {
   const { artifact } = artifacts.get('charts-recharts')!;
   const dom = await openBuiltChart({ javascript: path.join(artifact, 'client/provider.js') });

@@ -74,7 +74,7 @@
 
 ### Changes
 
-- Stable release of the 0.7.5 line: deep-pass cleanup, Tovu→Jini extraction and the fixes from the 0.7.5-next prereleases.
+- Stable release of the 0.7.5 line: deep-pass cleanup, the extraction from the CMS host into Jini and the fixes from the 0.7.5-next prereleases.
 
 ## 0.7.4
 
@@ -218,8 +218,8 @@ parentPort, binding, registerSdkResolver, realImport }, { importModule })` to
 
 ## 0.5.1 — 2026-10-13
 
-- The plugin manifest is `jini.plugin.json` and the plugin SDK specifier is `@jini-ai/plugin-sdk`. `tovu.plugin.json` and `@tovu/sdk` are still read as legacy aliases (the new name wins when both exist); installs and drafts write only the new name. `./host` exports `PLUGIN_MANIFEST_FILENAME`, `PLUGIN_MANIFEST_FILENAMES`, `LEGACY_PLUGIN_MANIFEST_FILENAME`, `PLUGIN_SDK_SPECIFIER`, `PLUGIN_SDK_SPECIFIERS`, `LEGACY_PLUGIN_SDK_SPECIFIER` and `canonicalizePluginManifest`.
-- **BREAKING (type and behavior):** `ManifestHostPorts.identityNamespace` is required. The `"tovu"` fallback is gone; hosts that omitted it must pass `identityNamespace: "tovu"` to keep reading publisher ids from `extensions.tovu`.
+- The plugin manifest is `jini.plugin.json` and the plugin SDK specifier is `@jini-ai/plugin-sdk`. The CMS host's earlier manifest filename and SDK specifier are still read as legacy aliases (the new name wins when both exist); installs and drafts write only the new name. `./host` exports `PLUGIN_MANIFEST_FILENAME`, `PLUGIN_MANIFEST_FILENAMES`, `LEGACY_PLUGIN_MANIFEST_FILENAME`, `PLUGIN_SDK_SPECIFIER`, `PLUGIN_SDK_SPECIFIERS`, `LEGACY_PLUGIN_SDK_SPECIFIER` and `canonicalizePluginManifest`.
+- **BREAKING (type and behavior):** `ManifestHostPorts.identityNamespace` is required. The built-in fallback namespace is gone; hosts that omitted it must pass their previous namespace as `identityNamespace` to keep reading publisher ids from `extensions.<namespace>`.
 - `PluginSourceDeps.localInstallDisabledMessage` (optional) sets the hosted local-install refusal text. Without it the refusal reads "Local plugin install is disabled by the host."
 
 ## 0.5.0 — 2026-10-13

@@ -59,7 +59,7 @@ admitting zero consumers in their own `source-map.md` files.
     "consumers": [],
     "lockedPackagesMayImport": false,
     "signOff": "PENDING",
-    "note": "Greenfield, no OD source. Own source-map.md states: 'This package currently has NO identified consumer.' Named aspirational future consumers (Zana, Tovu-Runner) per ADS-memory/reports/jini-port/recon/r5b-consumers-matrix.md, but neither is confirmed today. Highest-priority candidate for archival if not promoted soon."
+    "note": "Greenfield, no OD source. Own source-map.md states: 'This package currently has NO identified consumer.' Named aspirational future consumers (the desktop host and the runner host) per ADS-memory/reports/jini-port/recon/r5b-consumers-matrix.md, but neither is confirmed today. Highest-priority candidate for archival if not promoted soon."
   },
   "@jini/desktop-host": {
     "status": "incubating",

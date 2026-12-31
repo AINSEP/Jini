@@ -46,8 +46,8 @@ test("feed excludes effective-noindex posts and retains an empty-body post witho
 
 for (const mode of ["production", "local"] as const) {
   test(`feed treats a development origin explicitly in ${mode} mode`, async () => {
-    const prior = process.env.TOVU_RUNTIME_MODE;
-    process.env.TOVU_RUNTIME_MODE = mode;
+    const prior = process.env.HOST_RUNTIME_MODE;
+    process.env.HOST_RUNTIME_MODE = mode;
     try {
       const d = await deps([post()], { scheme: "http", host: "localhost", port: 3000, verifiedAt: "2026-10-01T12:00:00.000Z", source: "dev-capability" });
       const prefix = mode === "production" ? "" : "http://localhost:3000";
@@ -56,8 +56,8 @@ for (const mode of ["production", "local"] as const) {
       assert.equal(feed.feedUrl, `${prefix}/feed.xml`);
       assert.deepEqual(feed.items.map((item) => item.link), [`${prefix}/live`]);
     } finally {
-      if (prior === undefined) delete process.env.TOVU_RUNTIME_MODE;
-      else process.env.TOVU_RUNTIME_MODE = prior;
+      if (prior === undefined) delete process.env.HOST_RUNTIME_MODE;
+      else process.env.HOST_RUNTIME_MODE = prior;
     }
   });
 }

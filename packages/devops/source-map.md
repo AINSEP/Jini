@@ -2,13 +2,13 @@
 
 ## adm-deployment composition (2026-12-01)
 
-The Tovu `apps/admin/src/features/deployment/StaticSiteTab.tsx` composition now lives in
+The CMS host's `apps/admin/src/features/deployment/StaticSiteTab.tsx` composition now lives in
 `src/deploy/react/StaticSiteTab.tsx` as `createStaticSiteTabProps`. It reuses this package's
 `bindStaticExport`, `bindStaticPublish` and `bindPublishCredentials`; no controller logic is copied.
-The three Tovu `hooks/use-{static-export,static-publish,publish-credentials}.hooks.ts` wrappers are
-deleted. Their host collaborators are injected through Tovu's existing API dependency adapters.
-Tovu retains the tab binding, explicit host controller inputs, product copy and capability policy. Generic composition tests
-live alongside the existing controller and screen suites in `y5-static-site.test.tsx`; Tovu suites
+The CMS host's three `hooks/use-{static-export,static-publish,publish-credentials}.hooks.ts` wrappers are
+deleted. Their host collaborators are injected through the CMS host's existing API dependency adapters.
+The CMS host retains the tab binding, explicit host controller inputs, product copy and capability policy. Generic composition tests
+live alongside the existing controller and screen suites in `y5-static-site.test.tsx`; the CMS host's suites
 using its HTTP errors, credential copy, query provider and product routes remain host integration tests.
 
 ## Site-backup host binding extraction (2026-12-01)
@@ -18,10 +18,10 @@ Host sources: `apps/website/src/features/site-backup/backup-service.ts` and
 `src/backup/site/backup-service*.ts` and `tool-registrations.ts`; this pass reuses those implementations.
 `service-bindings.ts` now composes the standard push jobs, uploads/commit, scope, size and reserved-path
 helpers. `createSiteBackupModelFacingErrors` owns the injected permission/validation allowlist.
-Tovu retains only host wiring plus its dependency contract, site-aware key lookup, credential copy,
+The CMS host retains only host wiring plus its dependency contract, site-aware key lookup, credential copy,
 archive version/layout, trusted provider/HTTP composition and database projection policy.
 Existing Jini behavior tests are retained and extended for standard-binding polling/single-use pushes
-and error classification. Tovu's real-vault/provider/archive and route integration tests stay there.
+and error classification. The CMS host's real-vault/provider/archive and route integration tests stay there.
 
 EXTRACT-S9 C4 original host source: the original host repository commit `67ae377e9200503d767aa7c3a0e65d9ea2e6ba78`, `apps/website/src/features/deployments/deploy-ops/{run-ops,secrets,typed-secret-card,tool-registrations,registry}.ts`.
 

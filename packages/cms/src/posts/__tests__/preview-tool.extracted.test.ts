@@ -1,4 +1,4 @@
-/** Pure preview contracts moved from Tovu; host rendering and theme tests stay with the host. */
+/** Pure preview contracts moved from the CMS host; host rendering and theme tests stay with the host. */
 import assert from "node:assert/strict";
 import { test } from "vitest";
 import type { ToolExecutionContext } from "@jini-ai/core";

@@ -13,7 +13,7 @@ const schemaOf = (themeId: Record<string, unknown>) => ({
 
 interface Harness { readonly deps: DelegatedToolsHttpDeps; readonly lifecycle: RunLifecycle }
 
-/** A real registry and executor; `theme_open` reads `themeId` with `requireString`, as Tovu's handlers do. */
+/** A real registry and executor; `theme_open` reads `themeId` with `requireString`, as the CMS host's handlers do. */
 function buildHarness({ themeId, withLister = true, failWith }: { themeId: Record<string, unknown>; withLister?: boolean; failWith?: string }): Harness {
   const registry: ToolRegistry = createToolRegistry({});
   if (withLister) registry.register({ descriptor: { id: 'theme_list', readOnly: true }, policy: { authorize: () => 'allow' }, handler: async () => [] });

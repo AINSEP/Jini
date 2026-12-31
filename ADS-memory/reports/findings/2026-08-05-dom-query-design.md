@@ -163,7 +163,7 @@ I checked whether "auto-publish at render" could mean literally stamping `data-a
 
 `packages/vibecoding/src/html/regions.ts:24-36` documents, under the header **"THE SECURITY PROPERTY: a model may not extend its own allowlist"**: `data-agent-element` is *also* the addressing attribute for vibecoding's `EditTarget` — the AI-page-editing surface. Its `listParts()` allowlist is literally "every element carrying `data-agent-element`," and its `validate()` refuses any write that changes the *set* of `data-agent-element` handles in the document, specifically to stop a model from inventing a new one and thereby granting itself a new editable region. This attribute is one name doing two jobs in two different packages, pinned to each other only by grammar (REF-004, `handle-grammar-conformance.test.ts`), not by any shared understanding of "what does its presence mean."
 
-If a render-time mechanism auto-stamps `data-agent-element` broadly across a document that vibecoding's `HtmlRegionTarget` also parses, it does not merely widen the chat-agent's click surface — it silently widens vibecoding's *edit* surface, on any host that feeds the same document into both. I could not verify, from `packages/agentic`/`packages/vibecoding` alone, whether any concrete Tovu host actually does feed the same rendered document into both consumers — that is host wiring outside the packages I was scoped to, and outside what a design-only agent should assert as fact. I'm flagging it as a real risk grounded in two files I read, with the host-level question left open for whoever integrates this. **What I can assert confidently: this risk is eliminated entirely by never writing the `data-agent-element` attribute automatically, in any host.** §4.2 designs to that constraint rather than around it.
+If a render-time mechanism auto-stamps `data-agent-element` broadly across a document that vibecoding's `HtmlRegionTarget` also parses, it does not merely widen the chat-agent's click surface — it silently widens vibecoding's *edit* surface, on any host that feeds the same document into both. I could not verify, from `packages/agentic`/`packages/vibecoding` alone, whether any concrete CMS host actually does feed the same rendered document into both consumers — that is host wiring outside the packages I was scoped to, and outside what a design-only agent should assert as fact. I'm flagging it as a real risk grounded in two files I read, with the host-level question left open for whoever integrates this. **What I can assert confidently: this risk is eliminated entirely by never writing the `data-agent-element` attribute automatically, in any host.** §4.2 designs to that constraint rather than around it.
 
 ### 4.2 Proposed design: implicit discovery through `find_elements`, not attribute mutation
 
@@ -244,19 +244,19 @@ claims, all **CONFIRMED**:
 
 ### The §4.1 open host-integration risk — RESOLVED, and it is forward-looking, not live
 
-The design flagged that it could not verify from inside Jini whether any Tovu host renders one
+The design flagged that it could not verify from inside Jini whether any CMS host renders one
 document through both the page driver and `HtmlRegionTarget`. Checked directly in
-`/Users/la/Programming/Tovu`:
+`/Users/la/Programming/<cms-host>`:
 
-- **`@jini-ai/vibecoding` is not a Tovu dependency** — 0 occurrences in `Tovu/package.json`. Tovu's
+- **`@jini-ai/vibecoding` is not a CMS host dependency** — 0 occurrences in `<cms-host>/package.json`. The CMS host's
   `@jini-ai/*` deps are agent-runtime, agentic, chat, cms, core, daemon, http-kit, mcp, sqlite, ui.
 - `src/features/post/pages-html-document-store.ts` implements the *port* (SPEC-047/ADR-056 REQ-4) and
   says so in its own header: not wired against vibecoding's `HtmlDocumentStore` type because the
   package is not yet a dependency. `createHtmlRegionTarget` wiring is explicitly **REQ-5, out of
   scope** and not yet done.
-- `data-agent-element` appears in Tovu only inside three test files, never on a production render path.
+- `data-agent-element` appears in the CMS host only inside three test files, never on a production render path.
 
-**So the collision is not live today.** But Tovu's Pages workstream is actively moving toward
+**So the collision is not live today.** But the CMS host's Pages workstream is actively moving toward
 AI-generated HTML through exactly this port, so the risk is real and approaching rather than
 hypothetical. The design's decision to widen breadth through a `discovered` tier on `find_elements`
 — never by stamping the DOM attribute — is the right call and should be treated as load-bearing

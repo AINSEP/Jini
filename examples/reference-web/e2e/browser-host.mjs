@@ -1,7 +1,7 @@
 /**
  * Browser-host gate shared by the real-browser `node:test` files in this folder. They need the
- * `playwright` package and a Chromium binary, which a browser host supplies (see the 2026-11-06
- * runner note in `cloud/reports/tests-jini.md`) but the workspace test job does not: there the
+ * `playwright` package and a Chromium binary, which a browser host supplies (runner note of
+ * 2026-11-06) but the workspace test job does not: there the
  * import used to crash with a bare ERR_MODULE_NOT_FOUND. Without a browser the check is skipped
  * with a reason saying what is missing; set JINI_REQUIRE_BROWSER_TESTS=1 on a browser host to turn
  * that skip into a failure so the check can never silently stop running there.

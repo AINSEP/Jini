@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { FakeApiError, makeRules } from "./plugin-rules-fixture.js";
+import { assertNoConsumerNames } from "../../../../../../scripts/lib/assert-no-consumer-names.mjs";
 
 const plugin = { id: "p", name: "P", version: "1.0.0", enabled: true, builtIn: true, status: "enabled", conflicts: [{ kind: "route", key: "GET /x", heldBy: "core", heldByName: "Core", heldKey: "GET /x" }] } as never;
 
@@ -18,6 +19,6 @@ describe("createPluginRules injects the product name instead of hard-coding one"
       rules.describeApiError({ e: new FakeApiError("x", "PLUGIN_NOT_UNINSTALLABLE"), fallback: "f" }),
       rules.pluginConflictLines({ plugin, translate: (key) => key }),
     ]);
-    expect(text).not.toMatch(/tovu/i);
+    assertNoConsumerNames(text, "plugin rules copy");
   });
 });

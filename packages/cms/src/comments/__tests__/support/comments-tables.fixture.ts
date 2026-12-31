@@ -4,11 +4,11 @@ import type { StorageDialect } from "@jini-ai/core/contracts/storage";
 
 /**
  * Literal DDL emitted for COMMENTS_DATA_MODULE in
- * Tovu/apps/website/src/features/comments/types.ts by declareDataModule's columnSql,
- * indexSql and applyTableCreate in Tovu/apps/website/src/features/plugins/data-module.ts.
+ * the CMS host's apps/website/src/features/comments/types.ts by declareDataModule's columnSql,
+ * indexSql and applyTableCreate in its apps/website/src/features/plugins/data-module.ts.
  * Type spellings come from @jini-ai/db/kernel's columnTypeSql: TEXT/INTEGER/REAL on SQLite;
  * text/bigint/double precision on Postgres. No FK or extra NOT NULL is introduced.
- * Only the domain tables/indexes are needed; the Tovu migration journal stays in Tovu.
+ * Only the domain tables/indexes are needed; the host's migration journal stays with the host.
  */
 export const tables = {
   comments: "p_comments__comments",

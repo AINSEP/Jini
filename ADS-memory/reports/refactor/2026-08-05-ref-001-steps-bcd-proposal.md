@@ -1,6 +1,6 @@
 # REF-001 Steps B–D — decision-ready proposal
 
-**Agent:** Refactor. **Mode:** propose-only — nothing under `packages/` or `Tovu/` was
+**Agent:** Refactor. **Mode:** propose-only — nothing under `packages/` or `<cms-host>/` was
 edited. One file written: this report.
 **Repo:** `/Users/la/Programming/Jini`, branch `refactor/jini-admin-extraction`, HEAD `74d7569d`
 (clean except for BYOK's in-flight edit, see "Ordering" below — verified with `git status`,
@@ -46,10 +46,10 @@ and worse: **the file is unreachable through the published API from anywhere, in
 this workspace.**
 
 **Currently latent, not yet load-bearing** — I checked whether anything imports it by path and
-nothing does. Tovu's `apps/admin/src/styles/assistant.css` *mentions* `@jini-ai/chat-react`'s
+nothing does. The CMS host's `apps/admin/src/styles/assistant.css` *mentions* `@jini-ai/chat-react`'s
 reference stylesheet in a comment (`assistant.css:386`, and note it uses the **pre-consolidation
 package name** `@jini-ai/chat-react`, not `@jini-ai/chat` — a stale reference worth a separate
-one-line doc fix, not part of this proposal) but Tovu hand-maintains its own copy rather than
+one-line doc fix, not part of this proposal) but the CMS host hand-maintains its own copy rather than
 importing the packaged one. So this bug has shipped silently since whenever the CSS-copy step was
 added, and nothing has hit it yet.
 
@@ -121,7 +121,7 @@ should happen before Step D's guard is built around an assumption nobody signed 
 
 **Method:** independently re-derived, not copied from any prior report. `pnpm-workspace` + the two
 Codebase Memory MCP indexes already fresh at this HEAD (`Users-la-Programming-Jini-packages` at
-`74d7569d`, matching current HEAD exactly; `Users-la-Programming-Tovu-src` for the `src/` tree)
+`74d7569d`, matching current HEAD exactly; `Users-la-Programming-cms-host-src` for the `src/` tree)
 confirmed the shape, then every claim below was checked against raw source with `rg`/Python, not
 trusted from the graph alone, per the graph skill's own "output is a hypothesis" rule.
 
@@ -131,7 +131,7 @@ trusted from the graph alone, per the graph skill's own "output is a hypothesis"
 |---|---|
 | Other `@jini-ai/*` packages (`packages/**`, excluding `chat` itself) | **Zero.** No package in the Jini monorepo imports `@jini-ai/chat/react`. |
 | Jini `examples/` | Only `examples/reference-web` (`minimal-host`, `nlweb-demo`, `reference-desktop`, `sample-projects` — zero hits each, checked individually). |
-| Tovu | `apps/admin` (5 files) and `apps/site-chat` (2 files). Nothing in Tovu's bare `src/` imports it. |
+| CMS host | `apps/admin` (5 files) and `apps/site-chat` (2 files). Nothing in the CMS host's bare `src/` imports it. |
 
 7 consumer files total, outside the package itself. This is a small, enumerable set — I read
 every import statement in all 7 rather than sampling.
@@ -143,7 +143,7 @@ every import statement in all 7 rather than sampling.
   (type), `StartRunInput` (type), `createDaemonAttachmentUploader`, `createDomPageDriver`,
   `createFrontendSessionBridge`, `registerExtEventRenderer`, `registerToolRenderer`,
   `FrontendSessionBridge` (type).
-- **Tovu `apps/admin` + `apps/site-chat`** (15 symbols): `A2uiSurfaceCard`, `ChatFab`, `ChatPane`,
+- **The CMS host `apps/admin` + `apps/site-chat`** (15 symbols): `A2uiSurfaceCard`, `ChatFab`, `ChatPane`,
   `ChatTransport`, `ConversationList`, `JiniChatProvider`, `RunHandlers`, `StartRunInput`,
   `createDaemonAttachmentUploader`, `createFrontendSessionBridge`, `createMcpUiToolCaller`,
   `registerExtEventRenderer`, `registerMcpUiSurfaceRenderer`, `ChatPaneAgent` (type),
@@ -155,7 +155,7 @@ every import statement in all 7 rather than sampling.
 ### 2.3 Why "17 of 193" is the wrong headline number — and the corrected method
 
 A raw name-sweep of all 193 exported symbols against Jini `examples/`, every other Jini package,
-and Tovu's `apps/`+`src/` (full-text scan, not import-statement-only, so it's a strict superset of
+and the CMS host's `apps/`+`src/` (full-text scan, not import-statement-only, so it's a strict superset of
 2.2) found **146 of 193 symbols with zero raw text hits anywhere.** Treating that as "146 REMOVE
 candidates" would be wrong for three separate, independently-verified reasons, and I want to be
 explicit about which symbols each reason covers rather than asserting a number:
@@ -176,7 +176,7 @@ source (not inferred) to find what `ChatPane` depends on inside its own package:
 `ExtEventErrorBoundary`, `Markdown`, `ToolCard`, `QuestionForm`, plus the hooks `useToolTimeline`
 and `useExtEventGroups` and the registry function `getExtEventRenderer`;
 `components/Composer.tsx:17` imports `AttachmentTray`. Separately, `JiniChatProvider.tsx:23-24` —
-itself directly consumed by Tovu (2.2) — types its context value with `RendererRegistry` (from
+itself directly consumed by the CMS host (2.2) — types its context value with `RendererRegistry` (from
 `artifact-types.ts`) and the full slot-type list.
 
 If Step D's guard is "`ChatPane` may only reach things a consumer could also reach," then every
@@ -204,7 +204,7 @@ verdict — recommend Architect/Coordinator judgment call, not mine to make unil
 symbols — through a comment explaining why: *"an independent slice... re-exported here for a
 consumer that wants everything from one barrel"* (`index.ts:79-81`). I checked this claim two ways:
 
-1. **Zero external consumer.** All 27 names: zero hits in `examples/`, zero in Tovu `apps/`+`src/`.
+1. **Zero external consumer.** All 27 names: zero hits in `examples/`, zero in the CMS host `apps/`+`src/`.
 2. **Zero internal consumer either.** `features/chat-pane/**` (including `AgentRuntimePicker`, the
    component that plausibly would compose a model picker) has zero references to `ModelPicker`,
    `useModelPicker`, or any other model-picker export — confirmed by reading
@@ -297,7 +297,7 @@ assumed) and the claim doesn't hold:
 | `R2-deep-path`, `@jini-ai/chat/core` | 61 | See breakdown below |
 | `R2-deep-path`, `@jini-ai/ui/mcp-ui` | 3 | A **different package's** subpath (`@jini-ai/ui`), unrelated to `chat` |
 | `R2-deep-path`, relative import | 1 | `packages/ui` reaching into `agent-runtime`'s `src/` — unrelated to `chat` entirely |
-| `R5-neutrality` ("Tovu" in comments) | 6 | Unrelated rule, unrelated fix (debranding sweep) |
+| `R5-neutrality` ("the CMS host" in comments) | 6 | Unrelated rule, unrelated fix (debranding sweep) |
 
 **65 total `R2-deep-path`, but only 61 involve `@jini-ai/chat/core` at all, and none of the 65
 involve `@jini-ai/chat/react`'s export list — the thing Step B changes.** The rule
@@ -351,7 +351,7 @@ Priority:     Medium
 Affected:     packages/chat/src/react/index.ts:82-112 (model-picker block)
 ```
 **Finding:** the `features/model-picker` re-export block (27 symbols) has zero consumers anywhere
-in Jini or Tovu, by any account, including inside `ChatPane`'s own implementation (§2.4).
+in Jini or the CMS host, by any account, including inside `ChatPane`'s own implementation (§2.4).
 **Proposed fix:** deprecate the block (JSDoc `@deprecated`), remove after one cycle. No other
 symbol in the 193 has evidence strong enough to propose removal — §2.3 explains why the "146
 zero-hit" number overstates what's actually removable; §2.4 is the one group where all three of
@@ -392,7 +392,7 @@ just for the CSS fix.
 exist for this package — recommend building it as part of this step, since it's the same tooling
 Section 0's fix needs verified anyway).
 **Blast radius:** `index.ts`'s `ChatPane`-related export block (`index.ts:113-158`), `package.json`
-`exports`, both Tovu apps' and `examples/reference-web`'s `ChatPane` import (all currently import
+`exports`, both CMS host apps' and `examples/reference-web`'s `ChatPane` import (all currently import
 from the bare `react` root — 3 files total, per §2.2, so switching their import path if the old
 route is only a temporary alias is a small, enumerable change).
 **Route recommendation:** Architect confirms Section 1 first. Then Programmer implements; Refactor
@@ -493,7 +493,7 @@ findings as a side effect. Fresh `pnpm guard`: **66** violations (61 `@jini-ai/c
 Added `"./react/styles/reference.css": "./dist/react/styles/reference.css"` to `packages/chat`'s
 `exports`, plus the matching `jini.entries` key the addition itself required (R8 — a self-inflicted
 regression, fixed immediately, not folded into the same commit per the no-amend rule). Verified by
-actually resolving the subpath from **Tovu's real `file:` dependency** (`apps/admin`), not by
+actually resolving the subpath from **the CMS host's real `file:` dependency** (`apps/admin`), not by
 inspection: `require.resolve('@jini-ai/chat/react/styles/reference.css', {paths:[...]})` failed
 with `ERR_PACKAGE_PATH_NOT_EXPORTED` before, resolved to the built file after. `chat` suite: 67/958
 green both before and after.

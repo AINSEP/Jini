@@ -17,13 +17,13 @@ afterEach(async () => { for (const root of roots.splice(0)) await rm(root, { rec
 const manifest = (id: string, publisherId?: string): PluginManifest => ({
   id, name: 'Repository plugin', version: '1.0.0', sdkRange: '^0.1.0', engine: 1, tier: 'tier-1',
   capabilities: [], hooks: [], fields: [], integrity: {}, keywords: ['repository'],
-  ...(publisherId ? { extensions: { tovu: { id: publisherId, provides: ['source-control'] } } } : {}),
+  ...(publisherId ? { extensions: { host: { id: publisherId, provides: ['source-control'] } } } : {}),
 });
 
 describe('site publisher identity shares the portable plugin contract', () => {
   it('validates and discovers only the identity namespace selected by the host', async () => {
     const host = { ...manifestHost, identityNamespace: 'vendor' };
-    const candidate = (id: string): PluginManifest => ({ ...manifest(id), extensions: { vendor: { id: 'vendor/shared' }, tovu: { id: 'invalid' } } });
+    const candidate = (id: string): PluginManifest => ({ ...manifest(id), extensions: { vendor: { id: 'vendor/shared' }, host: { id: 'invalid' } } });
     const input = { manifest: candidate('first'), folderName: 'first', builtInIds: [] };
     expect(validateManifest({ ...host, ...input })).toEqual({ errors: [] });
     expect(readPluginIdentity({ manifest: { ...input.manifest }, name: 'first', namespace: host.identityNamespace,
@@ -50,7 +50,7 @@ describe('site publisher identity shares the portable plugin contract', () => {
   });
 
   it('keeps the incumbent built-in valid and invalidates only the duplicate qualified id', async () => {
-    const result = await discoverPlugins({ ...manifestHost, builtIns: [{ manifest: manifest('first', 'tovu/shared') }, { manifest: manifest('second', 'tovu/shared') }], tierPolicy: { siteErrors: () => [], checkInstall: () => {}, allowLoad: () => true, execution: 'in-process' }, pluginSdkBinding });
+    const result = await discoverPlugins({ ...manifestHost, builtIns: [{ manifest: manifest('first', 'host/shared') }, { manifest: manifest('second', 'host/shared') }], tierPolicy: { siteErrors: () => [], checkInstall: () => {}, allowLoad: () => true, execution: 'in-process' }, pluginSdkBinding });
     expect(result.map(record => record.status)).toEqual(['valid', 'invalid']);
     expect(result.map(record => record.errors.some(error => error.code === 'PLUGIN_ID_DUPLICATE'))).toEqual([false, true]);
   });
@@ -119,10 +119,10 @@ describe('site publisher identity shares the portable plugin contract', () => {
     await mkdir(broken, { recursive: true });
     if (kind !== 'missing') await writeFile(path.join(broken, PLUGIN_MANIFEST_FILENAME), kind === 'json' ? '{' : JSON.stringify(manifest('broken', 'invalid')));
     const sourceDir = path.join(root, 'source'); await mkdir(sourceDir);
-    await writeFile(path.join(sourceDir, PLUGIN_MANIFEST_FILENAME), JSON.stringify(manifest('healthy', 'tovu/healthy')));
+    await writeFile(path.join(sourceDir, PLUGIN_MANIFEST_FILENAME), JSON.stringify(manifest('healthy', 'host/healthy')));
     const preview = await previewSitePluginInstall({ sourceDir, deps });
     const installed = await installSitePlugin({ sourceDir, expectedDigest: preview.digest, deps });
-    expect(installed.publisherId).toBe('tovu/healthy');
+    expect(installed.publisherId).toBe('host/healthy');
     expect(JSON.parse(await readFile(path.join(deps.installDir, 'healthy', '1.0.0', PLUGIN_MANIFEST_FILENAME), 'utf8')).id).toBe('healthy');
     expect(warnings.length).toBeGreaterThan(0);
     expect(new Set(warnings)).toEqual(new Set(["Plugin 'broken': installed identity manifest is unreadable or invalid; omitted from identity admission."]));
@@ -135,12 +135,12 @@ describe('site publisher identity shares the portable plugin contract', () => {
   it('a site claimant cannot disable a built-in incumbent with the same publisher id', async () => {
     const root = await mkdtemp(path.join(tmpdir(), 'site-plugin-incumbent-')); roots.push(root);
     const version = path.join(root, 'aaa-claimant', '1.0.0'); await mkdir(version, { recursive: true });
-    await writeFile(path.join(version, PLUGIN_MANIFEST_FILENAME), JSON.stringify(manifest('aaa-claimant', 'tovu/shared')));
-    const records = await discoverPlugins({ ...manifestHost, installDir: root, builtIns: [{ manifest: manifest('zzz-incumbent', 'tovu/shared') }],
+    await writeFile(path.join(version, PLUGIN_MANIFEST_FILENAME), JSON.stringify(manifest('aaa-claimant', 'host/shared')));
+    const records = await discoverPlugins({ ...manifestHost, installDir: root, builtIns: [{ manifest: manifest('zzz-incumbent', 'host/shared') }],
       tierPolicy: { siteErrors: () => [], checkInstall: () => {}, allowLoad: () => true, execution: 'in-process' }, pluginSdkBinding });
     expect(records.map(record => [record.id, record.status])).toEqual([['zzz-incumbent', 'valid'], ['aaa-claimant', 'invalid']]);
     expect(records[1]!.manifest).toBeUndefined();
-    expect(records[1]!.errors).toEqual([{ code: 'PLUGIN_ID_DUPLICATE', file: null, message: "duplicate publisher-qualified plugin id 'tovu/shared'" }]);
+    expect(records[1]!.errors).toEqual([{ code: 'PLUGIN_ID_DUPLICATE', file: null, message: "duplicate publisher-qualified plugin id 'host/shared'" }]);
   });
 
   it('keeps a bundled plugin on its jini id and never gives one to an added plugin', async () => {
@@ -203,7 +203,7 @@ describe('site publisher identity shares the portable plugin contract', () => {
     await writeFile(path.join(sourceDir, PLUGIN_MANIFEST_FILENAME), JSON.stringify(manifest('healthy', 'vendor/healthy')));
     const preview = await previewSitePluginInstall({ sourceDir, deps });
     await installSitePlugin({ sourceDir, expectedDigest: preview.digest, deps });
-    expect(JSON.parse(await readFile(path.join(installDir, 'healthy', '1.0.0', PLUGIN_MANIFEST_FILENAME), 'utf8')).extensions.tovu.id).toBe('vendor/healthy');
+    expect(JSON.parse(await readFile(path.join(installDir, 'healthy', '1.0.0', PLUGIN_MANIFEST_FILENAME), 'utf8')).extensions.host.id).toBe('vendor/healthy');
     expect(faults).toBe(3); // Preview, install inspection, and the locked admission recheck.
     expect(warnings).toEqual(Array(3).fill("Plugin 'broken': installed slot is unavailable; omitted from identity admission."));
   });

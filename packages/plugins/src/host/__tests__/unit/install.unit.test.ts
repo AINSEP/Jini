@@ -49,7 +49,7 @@ const sha = (bytes: string | Buffer) => `sha256-${createHash('sha256').update(by
 const tempRoot = async () => { const root = await mkdtemp(path.join(tmpdir(), 'site-plugin-install-')); roots.push(root); return root; };
 const baseManifest = (id: string, version = '1.0.0'): PluginManifest => ({
   id, name: 'Install fixture', version, sdkRange: '^0.1.0', engine: 1, tier: 'tier-1',
-  capabilities: [], hooks: [], fields: [], integrity: {}, extensions: { tovu: { id: `vendor/${id}` } },
+  capabilities: [], hooks: [], fields: [], integrity: {}, extensions: { host: { id: `vendor/${id}` } },
 });
 async function writePackage(dir: string, manifest: object, files: Record<string, string> = {}, { integrity = true, filename = PLUGIN_MANIFEST_FILENAME } = {}) {
   await mkdir(dir, { recursive: true });
@@ -347,7 +347,7 @@ describe('destination admission', () => {
 
   it('reads a legacy-named neighbour manifest and detects its identity conflict', async () => {
     const root = await tempRoot(); const deps = makeDeps(root);
-    await writePackage(path.join(deps.installDir, 'other', '1.0.0'), { ...baseManifest('other'), extensions: { tovu: { id: 'vendor/demo' } } }, {}, { filename: LEGACY_PLUGIN_MANIFEST_FILENAME });
+    await writePackage(path.join(deps.installDir, 'other', '1.0.0'), { ...baseManifest('other'), extensions: { host: { id: 'vendor/demo' } } }, {}, { filename: LEGACY_PLUGIN_MANIFEST_FILENAME });
     const source = await writePackage(path.join(root, 'src'), baseManifest('demo'));
     await expect(previewSitePluginInstall({ sourceDir: source, deps })).rejects.toMatchObject({ code: 'PLUGIN_ID_CONFLICT' });
   });

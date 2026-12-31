@@ -12,7 +12,7 @@ export const PRINCIPAL = { id: "principal-1" };
 export const signal = new AbortController().signal;
 /** The host's raw-HTML permission is injected, so the tests use a value no real host ships. */
 export const RAW_HTML_PERMISSION = "test.raw_html";
-/** Words a classified error for the caller as the Tovu host does: its own message, unchanged. */
+/** Words a classified error for the caller as the CMS host does: its own message, unchanged. */
 export const outwardErrorMessage = ({ error }: { error: Error }): string => error.message;
 
 /** One stored menu, so serialized DTOs can be pinned field by field. */

@@ -58,7 +58,7 @@ restarts. Once a quit has finished its waits, closes are no longer held either, 
 
 ## Argument convention
 
-Public functions and constructors take a required-arguments object, followed by an optional-arguments object when needed. Functions with only optional values receive `{}` first. Port methods use the same convention. Retired surfaces are listed in development/cut-log/w2-108.md; there are no compatibility overloads. Native Electron/Tauri modules must be bound to the exported object-argument interfaces before injection. Event callbacks deliver payloads in the object shapes documented by those interfaces.
+Public functions and constructors take a required-arguments object, followed by an optional-arguments object when needed. Functions with only optional values receive `{}` first. Port methods use the same convention. Retired surfaces have no compatibility overloads. Native Electron/Tauri modules must be bound to the exported object-argument interfaces before injection. Event callbacks deliver payloads in the object shapes documented by those interfaces.
 
 See [API-CONVENTION.md](./API-CONVENTION.md) for the full before/after inventory and consumer ledger.
 

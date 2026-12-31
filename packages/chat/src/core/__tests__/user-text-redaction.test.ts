@@ -149,7 +149,7 @@ describe('shared rule classification corpus', () => {
   const mustKeep = [
     ['avif file name', 'please open aZ9kQ2mX7pL4vB8nR1tY6wC3h.avif'],
     ['unlabelled 40-character run', 'aZ9kQ2mX7pL4vB8nR1tY6wC3hJ5dF0gS2eU7iO4q'],
-    ['macOS folder', '/Users/la/Documents/Tovu/Some-Folder2026'],
+    ['macOS folder', '/Users/la/Documents/Acme/Some-Folder2026'],
     ['Linux folder', '/home/alex/Projects/Customer-Portal2026/SourceFiles'],
     ['home-relative folder', '~/Documents/Customer-Portal2026/SourceFiles'],
     ['Windows drive', String.raw`C:\Users\Alex\Documents\Customer-Portal2026\SourceFiles`],
@@ -197,7 +197,7 @@ describe('shared rule classification corpus', () => {
     });
   }
   it('still redacts a path submitted as an explicitly secret field', () => {
-    expect(redactUserText({ text: '/Users/la/Documents/Tovu/Some-Folder2026' }, { secretField: true })).toEqual({
+    expect(redactUserText({ text: '/Users/la/Documents/Acme/Some-Folder2026' }, { secretField: true })).toEqual({
       text: '[token removed]', secretRedacted: true, count: 1,
     });
   });

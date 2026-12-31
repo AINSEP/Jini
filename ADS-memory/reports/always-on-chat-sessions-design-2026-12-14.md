@@ -2,7 +2,7 @@
 
 Status: proposal · Date: 2026-12-14 · Basis: `origin/main` at `3d6445de9` (after #50 and #59 merged) · Owner decision: every chat has "Always on", on by default, for every agent runtime.
 
-All `file:line` citations point at `origin/main`. Host citations point at Tovu `origin/fix/c3b-mailbox` @ `7ab36ed93a`. That branch is not merged; Tovu `main` (`571fb5bc47`) has no warm wiring.
+All `file:line` citations point at `origin/main`. Host citations point at the CMS host `origin/fix/c3b-mailbox` @ `7ab36ed93a`. That branch is not merged; the CMS host `main` (`571fb5bc47`) has no warm wiring.
 
 ---
 
@@ -107,8 +107,8 @@ All `file:line` citations point at `origin/main`. Host citations point at Tovu `
 - **Truly Claude-specific:** stream-json control protocol, replay acceptance, PreToolUse hook and marker file, `mcp_set_servers`, `--name`, `crossSessionInbound`, and the idle parser.
 - **Chat UI:** `peerChatMessage` (`packages/chat/src/core/messages.ts:~68-89`) hard-codes `'Claude peer'` and "Claude replied".
 
-### 1.8 How hosts turn it on today (Tovu, unmerged branch)
-- **Enable flag:** `agent-daemon-scope-runtime.ts:132-134` sets `warmClaudeEnabled = TOVU_WARM_CLAUDE !== "0" && !isHostedAssistantRuntime(...)`. It is off for hosted.
+### 1.8 How hosts turn it on today (CMS host, unmerged branch)
+- **Enable flag:** `agent-daemon-scope-runtime.ts:132-134` sets `warmClaudeEnabled = CMS_HOST_WARM_CLAUDE !== "0" && !isHostedAssistantRuntime(...)`. It is off for hosted.
 - **Executor option:** `agent-daemon-scope.ts:227-230` passes `warmClaude: { pool, hold: idlePark.hold, persist: persistPeer, revoke }`. Shutdown closes everything (`:195`).
 - **Per-run identity:** `agent-daemon-run-launch.ts:75-78` sets `warmChat` only for owner runs that have a durable message id and a conversation id and are not routines.
 - **Closing:** `agent-daemon-scope-http.ts:92-100` adds `POST /api/chat-session/close`. Lowering tool access closes idle sessions (`:178`).
@@ -162,10 +162,10 @@ The capability column in the table below is what the runtime could support. Noth
 - **API:** `openMailbox({name, directory, now, transcript, unique})` (`:137`) gives `pending()` (rows with `saved=0`) and `saved({id})`. The transcript filter is `ack=0 AND saved=1`.
 - **Agent tools:** `list_peers`, `send_message`, `check_inbox` (`:16-24`). The tool description tells Claude to "use native SendMessage for native Claude peers".
 - **Install:** `packages/mcp/src/bin/mailbox.ts` (`mailboxInstallPlans`) registers `jini-mailbox` with the claude and codex CLIs only. Agents in idle terminal sessions must poll; nothing pushes to them (README, "Local peer mailbox").
-- **Host side** (Tovu `assistant-mailbox.ts`, 142 lines):
+- **Host side** (the CMS host `assistant-mailbox.ts`, 142 lines):
   - Opens one mailbox per owner run under `chatPeerIdentity(...).name`, with `agentId` defaulting to `"claude"`.
   - Polls `pending()` every 2 s, appends the message to the transcript and marks it `saved`.
-  - Never resumes the agent. The only exception is an optional BYOK auto-reply (`TOVU_MAILBOX_AUTO_REPLY==="byok"`): hop 1 only, 60-second rate limit, no tools, 30-second timeout.
+  - Never resumes the agent. The only exception is an optional BYOK auto-reply (`CMS_HOST_MAILBOX_AUTO_REPLY==="byok"`): hop 1 only, 60-second rate limit, no tools, 30-second timeout.
   - Mailbox tools are bound to the live owner run. Leases expire after 1 hour. The whole thing is off for hosted.
 - **What it assumes:**
   1. Claude peers use the native channel.
@@ -196,7 +196,7 @@ These are the main input for the build plan.
 6. **State lives only in memory, and the address lives only with the process.** A daemon restart, a crash or the idle stop makes the chat unreachable for peers until the owner speaks again. That contradicts "wakes on peer message".
 7. **Residual risk from shared context.** Peer text enters the owner's session context. Tools are denied during the peer turn, but the text stays in context for the next owner turn, which does have tools. The design should state this risk explicitly and reduce it (§8).
 8. **The two peer systems are disjoint** (see §0). The same name is registered in both registries, which suggests they are connected when they are not.
-9. **Engine logic lives in the host.** The mailbox poller, auto-reply, chat-close route and "close idle when tool access is lowered" logic are all generic, and they sit in Tovu on an unmerged branch. Every other host would have to rebuild them.
+9. **Engine logic lives in the host.** The mailbox poller, auto-reply, chat-close route and "close idle when tool access is lowered" logic are all generic, and they sit in the CMS host on an unmerged branch. Every other host would have to rebuild them.
 10. **`warmChat.siteName`** is a product-flavoured field name. A neutral `label` would do.
 
 **#59 (mailbox)**
@@ -302,7 +302,7 @@ Adapters only translate.
   `liveChat?: { workspaceId; principalId; chatId; label; alwaysOn: boolean }`. `warmChat` stays as an alias for one release and maps `siteName` to `label`.
 - **Executor option:** `warmClaude` (`contracts.ts:595`) becomes
   `liveChats?: { pool?; idleMs?=3_600_000; dormantLeaseMs?=7d; peerWakesPerHour?=6; allow?: boolean; hold; revoke?; peerTurns: PeerTurnStore; inbox?: PeerInboxPort }`. `warmClaude` maps onto it for one release.
-- **Hosted:** host policy `allow:false` locks the setting off (`source:'host_locked'`). This matches Tovu's current hosted posture. See open question Q1.
+- **Hosted:** host policy `allow:false` locks the setting off (`source:'host_locked'`). This matches the CMS host's current hosted posture. See open question Q1.
 
 ---
 
@@ -346,7 +346,7 @@ Adapters only translate.
 6. **Per-principal scoping:**
    - The address hash includes `principalId`.
    - `close` and queue operations are always keyed by `(principalId, chatId)`.
-   - Mailbox tools exposed to an agent remain bound to that agent's live owner run (as Tovu does today; this moves into the engine).
+   - Mailbox tools exposed to an agent remain bound to that agent's live owner run (as the CMS host does today; this moves into the engine).
 7. **Own child process.** Jini never attaches to the user's Codex desktop app-server socket or to another tool's control socket.
 
 ---
@@ -362,7 +362,7 @@ Adapters only translate.
 | `launch-child.ts:95-109` Claude wording | neutral text using the runtime's display name |
 | `contracts.ts:167`, `:595` `warmChat` and `warmClaude` | `liveChat` and `liveChats` (aliases for one release) |
 | `chat/core/messages.ts` `peerChatMessage` | sender-labelled, runtime-neutral |
-| Tovu `assistant-mailbox.ts`, `/api/chat-session/close`, idle close on tool-access lowering | engine: `live-chat/peer-delivery.ts`, a `closeLiveChat` HTTP route in `http-kit`, settings-change path. The host keeps only identity mapping and policy. |
+| CMS host `assistant-mailbox.ts`, `/api/chat-session/close`, idle close on tool-access lowering | engine: `live-chat/peer-delivery.ts`, a `closeLiveChat` HTTP route in `http-kit`, settings-change path. The host keeps only identity mapping and policy. |
 | #59 tool descriptions ("native SendMessage") and claude/codex-only install plans | neutral descriptions; install plans driven by def MCP-injection capability |
 
 ---
@@ -385,7 +385,7 @@ Slices are in dependency order, each about one PR. Test rule: only the slice's o
 | S9 | **Codex app-server adapter** with its own stream mapper (app-server notifications ≠ `exec --json` events); probe with `resume` fallback; explicit owner policy on every `turn/start`. | S3, S5, S0 | recorded JSON-RPC fixtures: thread start and resume, approval denial, interrupt, bearer reload; probe-failure fallback test |
 | S10 | **pi-rpc adapter** (`process`, record-only peers). | S3 | fake pi rpc fixture |
 | S11 | **Durable live-chat rows** in the daemon store (the existing `./store/agent-sessions` area is the natural home; confirm the schema in this slice); rehydrate as `asleep` with leases on boot. | S5 | restart test: address reachable after restart, resume on next wake |
-| S12 | **Host migration (outside the engine).** Tovu removes `assistant-mailbox.ts` polling and auto-reply and its close route, wires `PeerInboxPort` and policy only, and merges or retires `fix/c3b-mailbox`. | S5–S7 | host integration tests in Tovu |
+| S12 | **Host migration (outside the engine).** The CMS host removes `assistant-mailbox.ts` polling and auto-reply and its close route, wires `PeerInboxPort` and policy only, and merges or retires `fix/c3b-mailbox`. | S5–S7 | host integration tests in the CMS host |
 
 Earliest useful milestone: S1–S5. At that point every runtime has Always on with a stable address and peer mail in the chat, and Claude keeps its live replies.
 
@@ -393,7 +393,7 @@ Earliest useful milestone: S1–S5. At that point every runtime has Always on wi
 
 ## 11. Open questions for the owner
 
-- **Q1. Hosted default.** The owner's decision is "on by default for every chat". Tovu keeps hosted off because a shared OS account makes the mailbox a cross-tenant channel. Recommendation: the engine default is on; hosted hosts lock it off until a per-tenant mailbox exists. Confirm.
+- **Q1. Hosted default.** The owner's decision is "on by default for every chat". The CMS host keeps hosted off because a shared OS account makes the mailbox a cross-tenant channel. Recommendation: the engine default is on; hosted hosts lock it off until a per-tenant mailbox exists. Confirm.
 - **Q2. Shared context for peer turns.** Should peer messages enter the owner's agent context (more useful; a residual prompt-injection risk, reduced as in §8.4), or run on a forked thread or context (safer; the agent forgets the peer exchange)? Recommendation: shared context plus the untrusted-peer system line.
 - **Q3. Peer wakes cost tokens.** Default of 6 wakes per hour per chat, with record-only beyond that. Confirm the number or name another.
 ---
@@ -432,7 +432,7 @@ Gemini reviewed this doc against copies of the origin/main files (review saved a
   - S6 folded into S5: `PeerTurnStore` and a neutral `peerChatMessage`.
   - S5, the inbox port, mailbox fixes, leases kept across sleep, and record-only delivery for every runtime.
   - The `closeLiveChat` route.
-  - The Tovu host wiring, done by Tovu.
+  - The CMS host wiring, done by the CMS host.
 - **M2:** S11 (rehydrate on boot), S7 (Claude gated wakes with daemon replies), S9 (Codex app-server, record-only peers), and S4b (per-person preference).
 - **M3:** S8 (ACP) and S10 (pi-rpc).
 

@@ -4,8 +4,9 @@ import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import ts from 'typescript';
 import { expect, it } from 'vitest';
-const forbidden = /(?:@jini-ai\/(?:admin|cms|user-management)(?:\/|$)|@tovu|(?:^|\/)apps\/|#src\/)/;
-const literalCandidate = /@jini-ai\/(?:admin|cms|user-management)|@tovu|apps\/|#src\//;
+import { assertNoConsumerNames } from '../../../../scripts/lib/assert-no-consumer-names.mjs';
+const forbidden = /(?:@jini-ai\/(?:admin|cms|user-management)(?:\/|$)|(?:^|\/)apps\/|#src\/)/;
+const literalCandidate = /@jini-ai\/(?:admin|cms|user-management)|apps\/|#src\//;
 // A marker can also use numeric or identity escapes, or span a line continuation.
 // The single-letter control escapes (b, f, n, r, t, v) cannot contribute to a marker.
 const markerEscape = /\\(?:(?![bfnrtv])[a-z]|[0-7@\/#\r\n\u2028\u2029-])/u;
@@ -51,8 +52,8 @@ it('detects forbidden static, dynamic, type, require and re-export imports', () 
   expect(forbiddenImports(fixture)).toHaveLength(5);
   expect(forbiddenImports(`const text = '@jini-ai/admin'; /* export * from '@jini-ai/cms' */`)).toEqual([]);
   expect(forbiddenImports(String.raw`import '\x40jini-ai\x2fadmin';`)).toEqual(['@jini-ai/admin']);
-  expect(forbiddenImports(String.raw`import '\@tovu';`)).toEqual(['@tovu']);
-  expect(forbiddenImports("import '@to" + "\\" + "\n" + "vu';")).toEqual(['@tovu']);
+  expect(forbiddenImports(String.raw`import '\@jini-ai/cms';`)).toEqual(['@jini-ai/cms']);
+  expect(forbiddenImports("import '@jini-ai/c" + "\\" + "\n" + "ms';")).toEqual(['@jini-ai/cms']);
 });
 it('keeps every production source independent of apps and admin/cms/user-management', () => {
   const files = sourceFiles(fileURLToPath(new URL('../', import.meta.url)));
@@ -62,4 +63,6 @@ it('keeps every production source independent of apps and admin/cms/user-managem
     return forbiddenImports(source).map(value => `${path}: ${value}`);
   });
   expect(violations).toEqual([]);
+  // No import may name a consumer app; `imports` returns decoded text, so escapes cannot hide one.
+  assertNoConsumerNames(files.flatMap(path => imports(readFileSync(path, 'utf8'))).join('\n'), 'ui import specifiers');
 });

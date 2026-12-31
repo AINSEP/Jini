@@ -332,7 +332,7 @@ store as functions and its error classes as `storeErrors`; the spec owns the sta
 (`ToolInputError` → 409 `KEY_IN_USE` first, unmapped rethrown for the host 500). It also injects the
 project-key attach, `prepareInvalidation`, the after-save probe, the account-label heal trigger and, for
 custom keys, `credentialKindOf(principal)`, `ownerPrincipalId()` and the Shared Keys copy. The publish list
-and custom list/update specs are tested but not yet mounted by Tovu (see its INFO.md).
+and custom list/update specs are tested but not yet mounted by the CMS host (see its INFO.md).
 
 System deploy (`src/admin-http/routes/system/{deployment-overview,export-site}.ts`,
 `publish-site/{status,preview,targets}.ts`): every process-state read is an injected function —
@@ -601,7 +601,7 @@ isolation headers, or `{ ok: false }`). Every refusal or fault is a plain 404; a
 `@jini-ai/core/contracts/site/cms-media`'s `MediaAssetRenderMeta`, which the host resolves per render.
 
 `./publish/content`: `normalizePeerBaseUrl({ raw, hasForbiddenRawUrlCharacter })` takes the raw-URL
-character check from the host (Tovu passes `@jini-ai/core/contracts/server/verified-origin`'s), and
+character check from the host (the CMS host passes `@jini-ai/core/contracts/server/verified-origin`'s), and
 `canPublishToLive({ resolveRuntimeMode, env? })` takes the host's runtime-mode resolver. Neither
 module imports another package's runtime implementation.
 `createPublishContentSeedHash({ loadSeedDeps, buildCatalog })` takes the host's catalog builder
@@ -676,7 +676,7 @@ loads no other domain's runtime code).
 `./admin-http/routes/fs-files/custom-root`: `fsCustomRootGetRoute`/`PutRoute`/`DeleteRoute` for the admin filesystem custom
 root. The host injects `readCustomRoot`, `writeCustomRoot` (a path, or `null` to clear), `isInvalidRootError` (mapped to 400
 `INVALID_PATH`) and the `readPermission`/`managePermission` names; `PUT` authorizes before validating its body. Not yet
-mounted by Tovu (the mount waits on a route-table pin decision); the folder-picker routes stay host-side.
+mounted by the CMS host (the mount waits on a route-table pin decision); the folder-picker routes stay host-side.
 
 `./admin-http/routes/commerce/status`: the admin Commerce operational-status route as a server-neutral spec. It reads the
 served workspace and one injected status read (`readCommerceStatus`); the host binds that read to whichever payment runtime it

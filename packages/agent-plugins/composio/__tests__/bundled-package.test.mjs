@@ -2,10 +2,11 @@ import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
+import { assertNoConsumerNames } from '../../../../scripts/lib/assert-no-consumer-names.mjs';
 
-// Moved from Tovu (content/agent-plugins/composio/__tests__). The structural checks run here on the
-// plugin's own files; the checks that call Tovu's MCP-metadata and credential-card parsers stay
-// with Tovu's tests, because those parsers are Tovu host code.
+// Moved from the CMS host (content/agent-plugins/composio/__tests__). The structural checks run here on the
+// plugin's own files; the checks that call the CMS host's MCP-metadata and credential-card parsers stay
+// with the CMS host's tests, because those parsers are the CMS host's code.
 const root = path.resolve(import.meta.dirname, '..');
 const readJson = async name => JSON.parse(await readFile(path.join(root, name), 'utf8'));
 const readSkill = () => readFile(path.join(root, 'skills/composio/SKILL.md'), 'utf8');
@@ -56,12 +57,15 @@ test('the one connection card is browser sign-in with its task purposes', async 
   ]);
 });
 
-// Plan v2 §5.1: the public-URL setting, the settings-screen path and the restart step are Tovu's;
-// they live in Tovu's overlay (content/agent-plugin-overlays/composio/GUIDANCE.md).
+// Plan v2 §5.1: the public-URL setting, the settings-screen path and the restart step are the CMS host's;
+// they live in the CMS host's overlay (content/agent-plugin-overlays/composio/GUIDANCE.md).
 test('the shipped text is host-neutral', async () => {
   const manifest = await readJson('plugin.json');
-  assert.doesNotMatch(`${manifest.description}\n${manifest.extensions.jini.summary}`, /\bTovu\b/);
+  assertNoConsumerNames(`${manifest.description}\n${manifest.extensions.jini.summary}`);
   const skill = await readSkill();
-  assert.doesNotMatch(skill, /\bTovu\b|TOVU_PUBLIC_URL|Settings\s*>\s*External MCP|Restart the assistant|remote-declares-not-read-only/);
+  assertNoConsumerNames(skill);
+  assert.doesNotMatch(skill, /Settings\s*>\s*External MCP/);
+  assert.doesNotMatch(skill, /Restart the assistant/);
+  assert.doesNotMatch(skill, /remote-declares-not-read-only/);
   assert.match(skill, /host guidance/);
 });

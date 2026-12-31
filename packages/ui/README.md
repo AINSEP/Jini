@@ -217,10 +217,9 @@ the archived provenance ledger for full per-section provenance:
 - `src/utils/` — a framework-free DOM/pure-function layer (2026-07-16), plus
   a second batch (i18n/observability-adjacent utils: notifications, uuid,
   platform, etc., also 2026-07-16).
-- `src/features/i18n/` (2026-07-16). The unused browser observability suite was retired in w2-153; see `development/cut-log/w2-153.md`.
+- `src/features/i18n/` (2026-07-16). The unused browser observability suite was retired in w2-153.
 - The unused asset grid, asset tree browser, and browser chrome were retired
-  on 2026-12-01. [The cut log](../../development/cut-log/w2-144.md) records their
-  former behavior and restore commands; shared file-transfer and dismissal helpers remain.
+  on 2026-12-01 (w2-144); shared file-transfer and dismissal helpers remain.
 - `src/components/` (now `src/react/components/`, see rename above) and
   `src/hooks/` — `ADS-memory/reports/jini-port/ui-extraction-plan.md` section A's flat-group
   components and the `useInView` hook (2026-07-17) — the first content in
@@ -426,8 +425,7 @@ port. `AdminShell` subscribes to system changes and cleans up on unmount. Inject
 root when components portal so dialogs share the palette. Former `data-theme` attributes must be
 migrated to this resolved attribute. Independent theme scopes can use different target elements.
 
-The `ZANA-THEME.md` and `the host-THEME.md` files preserve product data for later host adoption;
-they are documentation, not runtime themes. Derived ramps/radius scales and the neutral defaults
+Former host theme data is kept for later host adoption as documentation, not as runtime themes. Derived ramps/radius scales and the neutral defaults
 change the previous look, so review both schemes during adoption. Verification was not run in the
 extraction job at the owner's direction.
 
@@ -564,9 +562,8 @@ The unused resource dashboard, project locations tab, progress card and referenc
 adapters have been retired. The unused panel-kit polling and optimistic stored-value
 hooks and bulk privacy actions have also been removed. Import query hooks and
 `FetchQueryProvider` from `@jini-ai/ui/fetch-query`; panel-kit and the package root
-no longer re-export that API. `SettingsSliceOptions` remains exported for Tovu's
-settings adapter. See [the cut log](../../development/cut-log/w2-154.md) for the
-removed names, caller checks, retained contracts and restoration commands.
+no longer re-export that API. `SettingsSliceOptions` remains exported for the CMS host's
+settings adapter.
 
 The controlled `ThemeGalleryPicker` from `@jini-ai/ui/theme` displays a host
 catalog of named themes. Import `@jini-ai/ui/styles/theme-gallery.css` for the

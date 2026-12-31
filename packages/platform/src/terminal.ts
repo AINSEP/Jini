@@ -13,7 +13,7 @@
  * supplies node-pty, or any PTY backend, or a fake for tests) and
  * {@link TerminalSseSink} (a minimal push/end sink; no Express/HTTP types
  * enter this package). This keeps the module transport- and PTY-backend-
- * agnostic, which matters beyond OD: Zana and Open-Marketing both
+ * agnostic, which matters beyond OD: the desktop host and the marketing host both
  * independently need a terminal/PTY port, so this shape is designed to be
  * the shared foundation rather than scoped narrowly to one daemon's routes.
  */

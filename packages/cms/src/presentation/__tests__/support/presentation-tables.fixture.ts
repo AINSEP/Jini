@@ -6,7 +6,7 @@ import type { PresentationTables } from "../../sql/index.js";
 /** The table name the dialect tests pass in: the adapter has no defaults, so the fixture names it. */
 export const PRESENTATION_TABLES: PresentationTables = { presentationSettings: "presentation_settings" };
 
-/** DDL copied from Tovu apps/website/src/platform/db/drizzle/0000_yellow_ravenous.sql:14-18 (one row per workspace). */
+/** DDL copied from the CMS host's apps/website/src/platform/db/drizzle/0000_yellow_ravenous.sql:14-18 (one row per workspace). */
 const sqliteStatements = [
   "CREATE TABLE `presentation_settings` (\n\t`workspace_id` text PRIMARY KEY NOT NULL,\n\t`active_theme_id` text NOT NULL,\n\t`updated_at` text NOT NULL\n)",
 ];

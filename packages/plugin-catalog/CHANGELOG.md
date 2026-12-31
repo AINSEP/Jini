@@ -117,7 +117,7 @@
 
 ### Changes
 
-- Stable release of the 0.7.5 line: deep-pass cleanup, Tovu→Jini extraction and the fixes from the 0.7.5-next prereleases.
+- Stable release of the 0.7.5 line: deep-pass cleanup, host-to-Jini extraction and the fixes from the 0.7.5-next prereleases.
 
 ## 0.7.4
 
@@ -150,7 +150,7 @@
 - Read agent plugins from the shared layout table (`scripts/lib/agent-plugin-packages.ts`): kind comes from the source, entries are keyed by kind and id, and the package name comes from the row, so a provider and its agent face can ship in one package.
 - Refuse, instead of silently merging, two catalog sources that would collapse into one record (same kind and id, or the same publisher identity).
 - Describe browser-only providers by their first browser declaration (`browser-provider:<kind>`) and require each declared browser bundle digest; no server contribution is invented.
-- Name the catalog's host namespace (`CATALOG_HOST_NAMESPACE = 'tovu'`).
+- Name the catalog's host namespace (`CATALOG_HOST_NAMESPACE`).
 
 ## 0.6.17
 

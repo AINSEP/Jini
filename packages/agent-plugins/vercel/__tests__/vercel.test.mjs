@@ -1,4 +1,4 @@
-// Moved from Tovu's apps/website/src/features/agent-plugins/__tests__/unit/bundled-deploy-vercel.unit.test.ts (types stripped), then with the plugin into Jini
+// Moved from the CMS host's apps/website/src/features/agent-plugins/__tests__/unit/bundled-deploy-vercel.unit.test.ts (types stripped), then with the plugin into Jini
 // (2026-11-02): the host kit is now `../../__tests__/fake-deploy-host-kit.mjs`, a test double over the same devops helpers.
 import { createHash } from "node:crypto";
 import path from "node:path";

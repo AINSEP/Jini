@@ -19,8 +19,8 @@ describe('CLI presentation boundary', () => {
     const before = JSON.stringify(AGY_DIRECT);
     Object.freeze(AGY_DIRECT.input);
     const presentation = toolPresentation(AGY_DIRECT);
-    expect(presentation).toEqual({ name: 'theme_read_file', input: { path: 'render/pages/index.html', themeId: 'tovu-starter' },
-      wrapper: { name: 'theme_read_file', input: { path: 'render/pages/index.html', themeId: 'tovu-starter' } } });
+    expect(presentation).toEqual({ name: 'theme_read_file', input: { path: 'render/pages/index.html', themeId: 'acme-starter' },
+      wrapper: { name: 'theme_read_file', input: { path: 'render/pages/index.html', themeId: 'acme-starter' } } });
     expect(JSON.stringify(AGY_DIRECT)).toBe(before);
   });
 

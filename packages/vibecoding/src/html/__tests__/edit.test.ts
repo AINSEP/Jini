@@ -14,7 +14,7 @@ import { suggestRegionHandle as suggest } from "../edit.js";
 import { scanHtmlRegions } from "../node/index.js";
 
 /**
- * Ported from Tovu regions.test.ts and regions.move.test.ts. Intentional changes (review change 12):
+ * Ported from the CMS host regions.test.ts and regions.move.test.ts. Intentional changes (review change 12):
  * - Non-void `<div … />` is an open div in parse5 and swallows following siblings until closed.
  *   `<section … />body</section>` has an explicit close and is therefore replaceable.
  * - Unclosed top-level elements use parse5's recovered boundaries, not the lexical pending marker.

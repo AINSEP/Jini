@@ -39,5 +39,5 @@ When a package moves its declarations here, it imports them back from core and k
 deprecated `export type { … } from "@jini-ai/core/contracts/site/<seam>"` on its public entry until
 the next major, so hosts can repoint at their own pace.
 
-Why this split exists: see the host repository's architecture ADR on Jini/Tovu ownership
+Why this split exists: see the host repository's architecture ADR on ownership between Jini and the host
 (`plans/P12-adr-drafts.md`, "New files under Core's `src/contracts` hold types only").

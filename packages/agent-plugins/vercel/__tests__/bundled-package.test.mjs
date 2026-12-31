@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
+import { assertNoConsumerNames } from '../../../../scripts/lib/assert-no-consumer-names.mjs';
 
-// The payload this plugin ships after its move from Tovu into Jini (2026-11-02). The folder walk
+// The payload this plugin ships after its move from the CMS host into Jini (2026-11-02). The folder walk
 // below is what the assembler copies (tests excluded); the packed archive is covered by Jini's
 // standalone-agent-plugin integration test.
 const root = path.resolve(import.meta.dirname, "..");
@@ -39,9 +40,9 @@ test("Vercel keeps its publisher id and deploy-target capability (no id rewrite 
 
 test("Vercel's shipped prose is host-neutral; quoted identifiers and messages stay as they are", async () => {
   const manifest = await readJson("plugin.json");
-  assert.doesNotMatch(manifest.description, /\bTovu\b/);
+  assertNoConsumerNames(manifest.description);
   for (const file of (await shippedFiles()).filter(name => name.endsWith(".md"))) {
     const prose = (await readFile(path.join(root, file), "utf8")).replace(/`[^`\n]*`/g, "");
-    assert.doesNotMatch(prose, /\bTovu\b/, file);
+    assertNoConsumerNames(prose, file);
   }
 });

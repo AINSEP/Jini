@@ -1,4 +1,4 @@
-/** Bounded archive policy cases moved from the Tovu host to their reusable owner. */
+/** Bounded archive policy cases moved from the CMS host to their reusable owner. */
 import assert from "node:assert/strict";
 import { test } from "vitest";
 import { PluginInstallError } from "../../plugin-tool-errors.js";

@@ -19,16 +19,16 @@ You are ONE independent expert reviewer. You will NOT see other reviewers' criti
 
 - THE SUBJECT (critique this): `/Users/la/.claude/harness-tmp/claude-501/-Users-la-Desktop-Programming-OSS-Repos-open-design/c1b8b62a-a134-4b5a-8e28-7380f8b7ae05/scratchpad/jini-debate/proposed-structure.md`
 - Grounding recon/design docs (optional, same dir `.../jini-debate/recon/`): r1b-daemon-design, r2b-packages-design, r2c-repo-skeleton, r3b-sidecar-design, r4b-webui-design, r4c-vite-reference, r5b-consumers-matrix, r6-project-runner, r1c-discovery-capabilities.
-- You may inspect any repo READ-ONLY: /Users/la/Desktop/Programming/OSS-Repos/open-design, /Users/la/Desktop/Programming/OSS-Repos/open-design-agentic, /Users/la/Desktop/Programming/{Zana,Open-Marketing,Tovu-Runner,Jini}.
+- You may inspect any repo READ-ONLY: /Users/la/Desktop/Programming/OSS-Repos/open-design, /Users/la/Desktop/Programming/OSS-Repos/open-design-agentic, /Users/la/Desktop/Programming/{<desktop-host>,<second-consumer>,<runner-host>,Jini}.
 
 ## Verified ground truth
 
-4 real consumers: Open Design (design), Open-Marketing (OD fork w/ marketing tilt + working Vite path + an existing product-neutrality.test.ts guard), Zana (independent bolt/lovable/replit desktop clone; @chassis/* monorepo; ZERO @open-design imports — re-derived the arch), Tovu-Runner (reuses engine, swaps only apps/web/src). open-design-agentic is the most advanced OD trunk: already has a Vite server option, ChatPane+ChatComposer decomposed into feature slices, and a full AI automation harness (AI-Dev-Shop pipeline + ADS-memory durable governance/memory with specs_as_built/architecture.md + dependency-graph.yaml). Binding constraint: NO OD tilt; Vite not Next; refactored ChatPane/ChatComposer (not CopilotKit; AG-UI only as interop).
+4 real consumers: Open Design (design), a second consumer (OD fork w/ marketing tilt + working Vite path + an existing product-neutrality.test.ts guard), the desktop host (independent bolt/lovable/replit desktop clone; @chassis/* monorepo; ZERO @open-design imports — re-derived the arch), the runner host (reuses engine, swaps only apps/web/src). open-design-agentic is the most advanced OD trunk: already has a Vite server option, ChatPane+ChatComposer decomposed into feature slices, and a full AI automation harness (AI-Dev-Shop pipeline + ADS-memory durable governance/memory with specs_as_built/architecture.md + dependency-graph.yaml). Binding constraint: NO OD tilt; Vite not Next; refactored ChatPane/ChatComposer (not CopilotKit; AG-UI only as interop).
 
 ## Produce exactly these sections (concise, decisive; ~1,200-1,800 words)
 
 1. **Verdict** — one paragraph: is this structure fundamentally right, right-with-fixes, or wrong? State your single biggest concern.
-2. **Strongest objections** — the 4-6 sharpest problems, each: the flaw, why it bites, the concrete fix. Prioritize: hidden OD tilt; wrong package granularity (too many/too few of the ~19 packages — name specific merges/splits); boundary/layering errors; anything that breaks for Zana (the zero-OD-import consumer — the hardest test) or Tovu-Runner (swap-only-web-slice).
+2. **Strongest objections** — the 4-6 sharpest problems, each: the flaw, why it bites, the concrete fix. Prioritize: hidden OD tilt; wrong package granularity (too many/too few of the ~19 packages — name specific merges/splits); boundary/layering errors; anything that breaks for the desktop host (the zero-OD-import consumer — the hardest test) or the runner host (swap-only-web-slice).
 3. **The open questions** — give a decisive answer to each with reasoning: (a) is workspace-react engine or per-product? (b) code-exec/terminal/capability-registry in v1 or parked? (c) ~19 packages — which merge? (d) does automation/ (AI-Dev-Shop+ADS-memory+project-runner) belong IN the Jini repo or a separate repo? (e) monorepo-with-integrations vs each consumer in its own repo consuming published @jini/*?
 4. **Automation layer** — given AI-Dev-Shop + ADS-memory already exist in open-design-agentic, is folding them under `automation/` right? What's the correct relationship between AI-Dev-Shop (pipeline), ADS-memory (durable memory/ledger), and the new project-runner (execution runtime)? Any duplication or missing piece?
 5. **What's missing** — capabilities/ports/risks the structure omits entirely.
@@ -37,7 +37,7 @@ You are ONE independent expert reviewer. You will NOT see other reviewers' criti
 Ground claims in the actual repos where you can. Distinguish verified from inferred. Read-only: no edits, no git writes. Your entire final message IS your critique.
 
 codex
-I’ll use the repository’s codebase-understanding guidance and keep the inspection strictly read-only. I’m first reading the proposed structure and the applicable skill instructions, then I’ll pressure-test the package boundaries against Zana, Tovu-Runner, Open-Marketing, and the agentic trunk.
+I’ll use the repository’s codebase-understanding guidance and keep the inspection strictly read-only. I’m first reading the proposed structure and the applicable skill instructions, then I’ll pressure-test the package boundaries against the desktop host, the runner host, a second consumer, and the agentic trunk.
 exec
 /bin/bash -lc "sed -n '1,240p' /Users/la/.understand-anything/repo/understand-anything-plugin/skills/understand/SKILL.md && sed -n '1,280p' /Users/la/.claude/harness-tmp/claude-501/-Users-la-Desktop-Programming-OSS-Repos-open-design/c1b8b62a-a134-4b5a-8e28-7380f8b7ae05/scratchpad/jini-debate/proposed-structure.md" in /Users/la/Desktop/Programming/OSS-Repos/open-design
  succeeded in 0ms:
@@ -287,7 +287,7 @@ Grounded in read-only recon of open-design (OD), open-design-agentic, and the fo
 
 ## Goal (binding)
 
-Jini = a general-purpose reusable engine for MANY products, with NO Open Design tilt. OD is one consumer. Confirmed consumers: **Open Design** (design tool), **Open-Marketing** (OD-for-marketing; a full engine fork), **Zana** (bolt/lovable/replit-on-desktop; independent, re-derived the arch with zero @open-design imports), **Tovu-Runner** (desktop operator host; reuses engine, swaps only apps/web/src). Frontend must move to **Vite** (not Next; less memory). Chat UI = **refactored ChatPane/ChatComposer**, NOT CopilotKit (AG-UI only as an interop protocol via the existing agui-adapter).
+Jini = a general-purpose reusable engine for MANY products, with NO Open Design tilt. OD is one consumer. Confirmed consumers: **Open Design** (design tool), **a second consumer** (OD-for-marketing; a full engine fork), **the desktop host** (bolt/lovable/replit-on-desktop; independent, re-derived the arch with zero @open-design imports), **the runner host** (desktop operator host; reuses engine, swaps only apps/web/src). Frontend must move to **Vite** (not Next; less memory). Chat UI = **refactored ChatPane/ChatComposer**, NOT CopilotKit (AG-UI only as an interop protocol via the existing agui-adapter).
 
 ## Harvest source
 
@@ -317,9 +317,9 @@ jini/
 │   ├── components/                   # generic primitives
 │   ├── agui-adapter/                 # AG-UI event encoder (existing, de-OD'd) — interop seam
 │   ├── plugin-runtime/ registry-protocol/ metatool/ download/ diagnostics/ release/
-│   ├── code-exec/                    # sandboxed exec + live dev-server preview (Zana needs; OD lacks) — CANDIDATE
-│   ├── terminal/                     # PTY port (Zana/OM) — CANDIDATE
-│   └── capability-registry/          # auth/storage/payments/db providers (Tovu/Zana) — CANDIDATE
+│   ├── code-exec/                    # sandboxed exec + live dev-server preview (the desktop host needs; OD lacks) — CANDIDATE
+│   ├── terminal/                     # PTY port (desktop host/second consumer) — CANDIDATE
+│   └── capability-registry/          # auth/storage/payments/db providers (CMS host/desktop host) — CANDIDATE
 │
 ├── integrations/
 │   └── open-design/                  # THE OD ADAPTER (product-coupled)
@@ -345,8 +345,8 @@ jini/
 ## Key architecture decisions
 
 1. **Ports/adapters daemon.** `createDaemon({ports})` factory; OD product routes register via a `routeModules` opt-in array from foundry/integrations/open-design. `PortsCoverRoutes<>` compile-time check.
-2. **Engine needs ports OD lacks** (code-exec/live-preview, terminal/PTY, capability-registry) so it isn't OD-shaped — driven by Zana/Tovu/OM.
-3. **Boundary lint from commit 1** (R1 engine isolation, R3 protocol purity downward-only, R5 product-neutrality string scan — harvest Open-Marketing's existing `product-neutrality.test.ts`).
+2. **Engine needs ports OD lacks** (code-exec/live-preview, terminal/PTY, capability-registry) so it isn't OD-shaped — driven by desktop host/CMS host/second consumer.
+3. **Boundary lint from commit 1** (R1 engine isolation, R3 protocol purity downward-only, R5 product-neutrality string scan — harvest a second consumer's existing `product-neutrality.test.ts`).
 4. **Frontend = hybrid**: engine ships headless packages; each product is a Vite feature-sliced app implementing slots. Frontend restructuring (App shell, providers, state, router, all features) is a MAJOR workstream, not just ChatPane/Composer.
 5. **Automation adopted, not invented**: AI-Dev-Shop + ADS-memory come from open-design-agentic; project-runner is the thin durable execution/lease runtime on top.
 6. **Extraction = strangler**: OD stays green until the final adapter-wiring flip; every task carries characterization tests + mock-replay parity.
@@ -427,14 +427,14 @@ The knowledge graph JSON has this structure:
 mcp: codebase-memory-mcp/list_projects started
 mcp: codebase-memory-mcp/list_projects (completed)
 exec
-/bin/bash -lc "for d in /Users/la/Desktop/Programming/OSS-Repos/open-design /Users/la/Desktop/Programming/OSS-Repos/open-design-agentic /Users/la/Desktop/Programming/Open-Marketing /Users/la/Desktop/Programming/Zana /Users/la/Desktop/Programming/Tovu-Runner /Users/la/Desktop/Programming/Jini; do printf '%s ' \""'$d"; if [ -f "$d/.understand-anything/knowledge-graph.json" ]; then printf '"'graph=yes\\n'; else printf 'graph=no\\n'; fi; done
+/bin/bash -lc "for d in /Users/la/Desktop/Programming/OSS-Repos/open-design /Users/la/Desktop/Programming/OSS-Repos/open-design-agentic /Users/la/Desktop/Programming/<second-consumer> /Users/la/Desktop/Programming/<desktop-host> /Users/la/Desktop/Programming/<runner-host> /Users/la/Desktop/Programming/Jini; do printf '%s ' \""'$d"; if [ -f "$d/.understand-anything/knowledge-graph.json" ]; then printf '"'graph=yes\\n'; else printf 'graph=no\\n'; fi; done
 find /Users/la/.claude/harness-tmp/claude-501/-Users-la-Desktop-Programming-OSS-Repos-open-design/c1b8b62a-a134-4b5a-8e28-7380f8b7ae05/scratchpad/jini-debate/recon -maxdepth 1 -type f -print | sort" in /Users/la/Desktop/Programming/OSS-Repos/open-design
  succeeded in 0ms:
 /Users/la/Desktop/Programming/OSS-Repos/open-design graph=no
 /Users/la/Desktop/Programming/OSS-Repos/open-design-agentic graph=no
-/Users/la/Desktop/Programming/Open-Marketing graph=no
-/Users/la/Desktop/Programming/Zana graph=no
-/Users/la/Desktop/Programming/Tovu-Runner graph=no
+/Users/la/Desktop/Programming/<second-consumer> graph=no
+/Users/la/Desktop/Programming/<desktop-host> graph=no
+/Users/la/Desktop/Programming/<runner-host> graph=no
 /Users/la/Desktop/Programming/Jini graph=no
 /Users/la/.claude/harness-tmp/claude-501/-Users-la-Desktop-Programming-OSS-Repos-open-design/c1b8b62a-a134-4b5a-8e28-7380f8b7ae05/scratchpad/jini-debate/recon/r1-daemon.md
 /Users/la/.claude/harness-tmp/claude-501/-Users-la-Desktop-Programming-OSS-Repos-open-design/c1b8b62a-a134-4b5a-8e28-7380f8b7ae05/scratchpad/jini-debate/recon/r1b-daemon-design.md
@@ -447,42 +447,42 @@ find /Users/la/.claude/harness-tmp/claude-501/-Users-la-Desktop-Programming-OSS-
 /Users/la/.claude/harness-tmp/claude-501/-Users-la-Desktop-Programming-OSS-Repos-open-design/c1b8b62a-a134-4b5a-8e28-7380f8b7ae05/scratchpad/jini-debate/recon/r4-webui.md
 /Users/la/.claude/harness-tmp/claude-501/-Users-la-Desktop-Programming-OSS-Repos-open-design/c1b8b62a-a134-4b5a-8e28-7380f8b7ae05/scratchpad/jini-debate/recon/r4b-webui-design.md
 /Users/la/.claude/harness-tmp/claude-501/-Users-la-Desktop-Programming-OSS-Repos-open-design/c1b8b62a-a134-4b5a-8e28-7380f8b7ae05/scratchpad/jini-debate/recon/r4c-vite-reference.md
-/Users/la/.claude/harness-tmp/claude-501/-Users-la-Desktop-Programming-OSS-Repos-open-design/c1b8b62a-a134-4b5a-8e28-7380f8b7ae05/scratchpad/jini-debate/recon/r5-tovu.md
+/Users/la/.claude/harness-tmp/claude-501/-Users-la-Desktop-Programming-OSS-Repos-open-design/c1b8b62a-a134-4b5a-8e28-7380f8b7ae05/scratchpad/jini-debate/recon/r5-cms-host.md
 /Users/la/.claude/harness-tmp/claude-501/-Users-la-Desktop-Programming-OSS-Repos-open-design/c1b8b62a-a134-4b5a-8e28-7380f8b7ae05/scratchpad/jini-debate/recon/r5b-consumers-matrix.md
 /Users/la/.claude/harness-tmp/claude-501/-Users-la-Desktop-Programming-OSS-Repos-open-design/c1b8b62a-a134-4b5a-8e28-7380f8b7ae05/scratchpad/jini-debate/recon/r6-project-runner.md
 
 codex
-The indexed graph covers Open Design, Open-Marketing, and open-design-agentic, but not Zana or Tovu-Runner. I’ll use graph queries for the indexed repos and direct read-only inspection for the two hardest consumers. The key test is whether the proposed “engine” matches actual shared seams or merely renames OD’s current folders.
+The indexed graph covers Open Design, a second consumer, and open-design-agentic, but not the desktop host or the runner host. I’ll use graph queries for the indexed repos and direct read-only inspection for the two hardest consumers. The key test is whether the proposed “engine” matches actual shared seams or merely renames OD’s current folders.
 exec
 /bin/bash -lc "wc -l '/Users/la/.claude/harness-tmp/claude-501/-Users-la-Desktop-Programming-OSS-Repos-open-design/c1b8b62a-a134-4b5a-8e28-7380f8b7ae05/scratchpad/jini-debate/recon/r1b-daemon-design.md' '/Users/la/.claude/harness-tmp/claude-501/-Users-la-Desktop-Programming-OSS-Repos-open-design/c1b8b62a-a134-4b5a-8e28-7380f8b7ae05/scratchpad/jini-debate/recon/r2b-packages-design.md' '/Users/la/.claude/harness-tmp/claude-501/-Users-la-Desktop-Programming-OSS-Repos-open-design/c1b8b62a-a134-4b5a-8e28-7380f8b7ae05/scratchpad/jini-debate/recon/r2c-repo-skeleton.md' '/Users/la/.claude/harness-tmp/claude-501/-Users-la-Desktop-Programming-OSS-Repos-open-design/c1b8b62a-a134-4b5a-8e28-7380f8b7ae05/scratchpad/jini-debate/recon/r3b-sidecar-design.md' '/Users/la/.claude/harness-tmp/claude-501/-Users-la-Desktop-Programming-OSS-Repos-open-design/c1b8b62a-a134-4b5a-8e28-7380f8b7ae05/scratchpad/jini-debate/recon/r4b-webui-design.md' '/Users/la/.claude/harness-tmp/claude-501/-Users-la-Desktop-Programming-OSS-Repos-open-design/c1b8b62a-a134-4b5a-8e28-7380f8b7ae05/scratchpad/jini-debate/recon/r4c-vite-reference.md' '/Users/la/.claude/harness-tmp/claude-501/-Users-la-Desktop-Programming-OSS-Repos-open-design/c1b8b62a-a134-4b5a-8e28-7380f8b7ae05/scratchpad/jini-debate/recon/r5b-consumers-matrix.md' '/Users/la/.claude/harness-tmp/claude-501/-Users-la-Desktop-Programming-OSS-Repos-open-design/c1b8b62a-a134-4b5a-8e28-7380f8b7ae05/scratchpad/jini-debate/recon/r6-project-runner.md' '/Users/la/.claude/harness-tmp/claude-501/-Users-la-Desktop-Programming-OSS-Repos-open-design/c1b8b62a-a134-4b5a-8e28-7380f8b7ae05/scratchpad/jini-debate/recon/r1c-discovery-capabilities.md'
-for d in /Users/la/Desktop/Programming/Zana /Users/la/Desktop/Programming/Tovu-Runner /Users/la/Desktop/Programming/Open-Marketing /Users/la/Desktop/Programming/OSS-Repos/open-design-agentic; do printf '\\n== %s ==\\n' \""'$d"; find "$d" -maxdepth 3 -name package.json -not -path '"'*/node_modules/*' -print | sort | head -80; done" in /Users/la/Desktop/Programming/OSS-Repos/open-design
+for d in /Users/la/Desktop/Programming/<desktop-host> /Users/la/Desktop/Programming/<runner-host> /Users/la/Desktop/Programming/<second-consumer> /Users/la/Desktop/Programming/OSS-Repos/open-design-agentic; do printf '\\n== %s ==\\n' \""'$d"; find "$d" -maxdepth 3 -name package.json -not -path '"'*/node_modules/*' -print | sort | head -80; done" in /Users/la/Desktop/Programming/OSS-Repos/open-design
  succeeded in 1483ms:
-/Users/la/Desktop/Programming/Open-Marketing/apps/daemon/package.json
-/Users/la/Desktop/Programming/Open-Marketing/apps/desktop/package.json
-/Users/la/Desktop/Programming/Open-Marketing/apps/landing-page/package.json
-/Users/la/Desktop/Programming/Open-Marketing/apps/packaged/package.json
-/Users/la/Desktop/Programming/Open-Marketing/apps/telemetry-worker/package.json
-/Users/la/Desktop/Programming/Open-Marketing/apps/web/package.json
-/Users/la/Desktop/Programming/Open-Marketing/e2e/package.json
-/Users/la/Desktop/Programming/Open-Marketing/package.json
-/Users/la/Desktop/Programming/Open-Marketing/packages/agui-adapter/package.json
-/Users/la/Desktop/Programming/Open-Marketing/packages/components/package.json
-/Users/la/Desktop/Programming/Open-Marketing/packages/contracts/package.json
-/Users/la/Desktop/Programming/Open-Marketing/packages/diagnostics/package.json
-/Users/la/Desktop/Programming/Open-Marketing/packages/download/package.json
-/Users/la/Desktop/Programming/Open-Marketing/packages/host/package.json
-/Users/la/Desktop/Programming/Open-Marketing/packages/launcher-proto/package.json
-/Users/la/Desktop/Programming/Open-Marketing/packages/metatool/package.json
-/Users/la/Desktop/Programming/Open-Marketing/packages/platform/package.json
-/Users/la/Desktop/Programming/Open-Marketing/packages/plugin-runtime/package.json
-/Users/la/Desktop/Programming/Open-Marketing/packages/registry-protocol/package.json
-/Users/la/Desktop/Programming/Open-Marketing/packages/release/package.json
-/Users/la/Desktop/Programming/Open-Marketing/packages/sidecar-proto/package.json
-/Users/la/Desktop/Programming/Open-Marketing/packages/sidecar/package.json
-/Users/la/Desktop/Programming/Open-Marketing/tools/dev/package.json
-/Users/la/Desktop/Programming/Open-Marketing/tools/pack/package.json
-/Users/la/Desktop/Programming/Open-Marketing/tools/release/package.json
-/Users/la/Desktop/Programming/Open-Marketing/tools/serve/package.json
+/Users/la/Desktop/Programming/<second-consumer>/apps/daemon/package.json
+/Users/la/Desktop/Programming/<second-consumer>/apps/desktop/package.json
+/Users/la/Desktop/Programming/<second-consumer>/apps/landing-page/package.json
+/Users/la/Desktop/Programming/<second-consumer>/apps/packaged/package.json
+/Users/la/Desktop/Programming/<second-consumer>/apps/telemetry-worker/package.json
+/Users/la/Desktop/Programming/<second-consumer>/apps/web/package.json
+/Users/la/Desktop/Programming/<second-consumer>/e2e/package.json
+/Users/la/Desktop/Programming/<second-consumer>/package.json
+/Users/la/Desktop/Programming/<second-consumer>/packages/agui-adapter/package.json
+/Users/la/Desktop/Programming/<second-consumer>/packages/components/package.json
+/Users/la/Desktop/Programming/<second-consumer>/packages/contracts/package.json
+/Users/la/Desktop/Programming/<second-consumer>/packages/diagnostics/package.json
+/Users/la/Desktop/Programming/<second-consumer>/packages/download/package.json
+/Users/la/Desktop/Programming/<second-consumer>/packages/host/package.json
+/Users/la/Desktop/Programming/<second-consumer>/packages/launcher-proto/package.json
+/Users/la/Desktop/Programming/<second-consumer>/packages/metatool/package.json
+/Users/la/Desktop/Programming/<second-consumer>/packages/platform/package.json
+/Users/la/Desktop/Programming/<second-consumer>/packages/plugin-runtime/package.json
+/Users/la/Desktop/Programming/<second-consumer>/packages/registry-protocol/package.json
+/Users/la/Desktop/Programming/<second-consumer>/packages/release/package.json
+/Users/la/Desktop/Programming/<second-consumer>/packages/sidecar-proto/package.json
+/Users/la/Desktop/Programming/<second-consumer>/packages/sidecar/package.json
+/Users/la/Desktop/Programming/<second-consumer>/tools/dev/package.json
+/Users/la/Desktop/Programming/<second-consumer>/tools/pack/package.json
+/Users/la/Desktop/Programming/<second-consumer>/tools/release/package.json
+/Users/la/Desktop/Programming/<second-consumer>/tools/serve/package.json
 
 == /Users/la/Desktop/Programming/OSS-Repos/open-design-agentic ==
 /Users/la/Desktop/Programming/OSS-Repos/open-design-agentic/apps/daemon/package.json
@@ -522,9 +522,9 @@ sed -n '1,280p' /Users/la/.claude/harness-tmp/claude-501/-Users-la-Desktop-Progr
 
 Consumers of the extracted engine ("Jini" = the open-design engine):
 1. **OD** — Open Design, the design tool (our `open-design` checkout / engine baseline).
-2. **Open-Marketing (OM)** — `/Open-Marketing`, "Open Design for marketing".
-3. **Tovu-Runner** — `/Tovu-Runner`, desktop operator host (from R5).
-4. **Zana** — `/Zana`, "bolt/lovable/replit on the desktop" (code-gen + live preview).
+2. **A second consumer** — `/<second-consumer>`, "Open Design for marketing".
+3. **The runner host** — `/<runner-host>`, desktop operator host (from R5).
+4. **The desktop host** — `/<desktop-host>`, "bolt/lovable/replit on the desktop" (code-gen + live preview).
 
 Legend: **[V]** verified from a file · **[I]** inferred. Consumption model matters
 as much as feature list, so it leads each profile.
@@ -533,8 +533,8 @@ as much as feature list, so it leads each profile.
 
 ## 1. What each new consumer IS
 
-### Open-Marketing (OM) — a FULL FORK of the OD engine, marketing-tilted
-**[V** `package.json`**]** name `open-marketing` **v0.12.1** (ahead of the OD
+### Second consumer — a FULL FORK of the OD engine, marketing-tilted
+**[V** `package.json`**]** name `second-consumer` **v0.12.1** (ahead of the OD
 checkout's 0.10.x), `packageManager pnpm@10.33.2`, description: *"Local-first
 marketing workspace: detects installed code-agent CLIs, drafts campaign work, and
 keeps design templates and brand systems available for creative production."*
@@ -549,7 +549,7 @@ keeps design templates and brand systems available for creative production."*
   metatool,registry-protocol,launcher-proto}` and depends on `@open-design/*`
   `workspace:*` **[V** grep found 27 `@open-design/*` refs**]**. It also keeps OD's
   content dirs: `design-systems/ skills/ design-templates/ craft/ plugins/
-  figma-plugin/ mocks/ story/` **[V]**. So OM ≈ OD engine + marketing product
+  figma-plugin/ mocks/ story/` **[V]**. So a second consumer ≈ OD engine + marketing product
   layer; it is the strongest evidence the engine can be product-neutral.
 - **Marketing/divergent surfaces vs OD [V]:** `agui-adapter` (AG-UI/CopilotKit),
   `telemetry-worker`, `apps/landing-page`, `clipper/` (MV3 browser web-clipper into
@@ -559,9 +559,9 @@ keeps design templates and brand systems available for creative production."*
 - **Product-neutrality is already enforced [V** `scripts/product-neutrality.test.ts`,
   `guard`**]:** guard rejects named-orchestrator/product copy on public surfaces
   (`packages/contracts`, `apps/web/app/page.tsx`). This is the live mechanism that
-  keeps the engine from re-acquiring an OD (or OM) tilt — directly relevant to Jini.
+  keeps the engine from re-acquiring an OD (or a second consumer) tilt — directly relevant to Jini.
 
-### Zana — INDEPENDENT lovable/bolt/replit desktop clone (code-gen + live preview)
+### Desktop host — INDEPENDENT lovable/bolt/replit desktop clone (code-gen + live preview)
 **[V** `open_source_lovable_bolt_replit_copy.md`, `app-chassis/README.md`, `TODO.md`**]**
 - **No root package.json / README** (it is a research workspace). The buildable
   thing is **`app-chassis/`** = a fresh pnpm monorepo, name `app-chassis`,
@@ -581,7 +581,7 @@ keeps design templates and brand systems available for creative production."*
   `search_tools`+`call_tool` meta-tools** (avoid tool overload). **MCP/AG-UI/A2A are
   transport adapters, never core.** This is remarkably close to OD's own trajectory
   (tools.ts registry, web-MCP) but re-derived independently → high-confidence seam.
-- **Zana's distinctive need vs OD [V** vision md §10, lines 78-81, 501-522**]:**
+- **The desktop host's distinctive need vs OD [V** vision md §10, lines 78-81, 501-522**]:**
   **live preview + dev server + sandbox/container/WebContainer runtime + terminal/
   shell + secure code execution** (E2B, Daytona, Docker, Firecracker microVMs,
   StackBlitz WebContainers, Sandpack). This is the row OD does NOT have (OD only
@@ -590,7 +590,7 @@ keeps design templates and brand systems available for creative production."*
 ### OSS-Marketing-Repos — NOT a consumer, reference material only
 `/OSS-Marketing-Repos` **[V** ls**]** is a library of upstream OSS marketing tools
 (chatwoot, dittofeed, formbricks, inngest, jitsu, listmonk, matomo, novu, posthog,
-rudder-server, trigger.dev, unomi). It is domain *reference* Open-Marketing mines
+rudder-server, trigger.dev, unomi). It is domain *reference* a second consumer mines
 for its marketing capabilities (analytics, email/newsletter, CDP, event pipelines,
 workflow/cron) — not an engine consumer. Note `trigger.dev`/`inngest` are durable
 job-runner references relevant to the Jini project-runner (§4).
@@ -603,7 +603,7 @@ Marks: **C** = present as engine-level capability · **P** = present but product
 specific content/domain · **A** = needs an adapter/port not yet in OD · **—** = absent.
 "Engine core?" = shared by ALL 4 (or by 3 with the 4th plausibly).
 
-| Capability | OD | OM | Tovu-Runner | Zana | Engine core? |
+| Capability | OD | Second consumer | Runner host | Desktop host | Engine core? |
 |---|---|---|---|---|---|
 | **Daemon HTTP API** (`/api/*`) | C | C (fork) | C (reuses OD daemon) | C (`@chassis/daemon` :4000) | **CORE — all 4** |
 | **CLI binary** (`od`/`om`, embeddability) | C | C (`om`+`od`) | C (runs engine `cli.js`) | C (`packages/cli`, `/capabilities`) | **CORE — all 4** |
@@ -619,14 +619,14 @@ specific content/domain · **A** = needs an adapter/port not yet in OD · **—*
 | **Observability / telemetry** | C | C (`telemetry-worker`) | C (`observability/`) | ? | core-likely (3/4) |
 | **Media gen — image** | C (14 providers) | C | C (MediaStudio stills) | — | shared-3 (design lineage), engine port |
 | **Media gen — video** | C (HyperFrames/MP4) | C | C (MediaStudio motion) | — | shared-3, engine port (NOT universal) |
-| **Design-systems** (`DESIGN.md` brand contracts) | P (150) | P (fork) | — (uses themes, not DESIGN.md) | — | **PRODUCT (OD/OM only) — classic OD tilt** |
-| **Brands** | P | P | — | — | PRODUCT (OD/OM) |
-| **Figma** (`figma-plugin`) | P | P | — | — | PRODUCT (OD/OM) |
-| **Code-gen + live dev-server + sandboxed EXEC** | — (static preview only) | — | — | **A (core need)** | **ZANA-ONLY → must become engine port (§3)** |
+| **Design-systems** (`DESIGN.md` brand contracts) | P (150) | P (fork) | — (uses themes, not DESIGN.md) | — | **PRODUCT (OD/second consumer only) — classic OD tilt** |
+| **Brands** | P | P | — | — | PRODUCT (OD/second consumer) |
+| **Figma** (`figma-plugin`) | P | P | — | — | PRODUCT (OD/second consumer) |
+| **Code-gen + live dev-server + sandboxed EXEC** | — (static preview only) | — | — | **A (core need)** | **DESKTOP-HOST-ONLY → must become engine port (§3)** |
 | **Terminal / PTY** (xterm) | ~ | C (`@xterm` in web) | — | A (shell panel) | shared-2 → engine port |
-| **Capability-provider model** (auth/storage/payments/db swappable) | thin | thin | C (ports+sqlite/memory) | C (ports+Supabase) | **CORE-convergent (Tovu+Zana explicit) → engine port** |
-| **Marketing domain** (campaigns, CDP, email, deploy/self-host) | — | P (only) | — | — | PRODUCT (OM adapter) |
-| **CMS / website ops** (posts/comments/newsletter/members) | — | ~ | P (hosts Tovu product) | ~ (member-directory app) | PRODUCT (Tovu adapter) |
+| **Capability-provider model** (auth/storage/payments/db swappable) | thin | thin | C (ports+sqlite/memory) | C (ports+Supabase) | **CORE-convergent (the CMS host+the desktop host explicit) → engine port** |
+| **Marketing domain** (campaigns, CDP, email, deploy/self-host) | — | P (only) | — | — | PRODUCT (a second consumer adapter) |
+| **CMS / website ops** (posts/comments/newsletter/members) | — | ~ | P (hosts the CMS host product) | ~ (member-directory app) | PRODUCT (the CMS host adapter) |
 | **Project-runner / cloud agent work + ledgers** | — | — | — | — | future engine capability; prototyped by AI-Dev-Shop (§4) |
 
 **Confirmed engine CORE (shared by all 4):** daemon HTTP API · CLI · headless
@@ -634,34 +634,34 @@ chat runtime · agent runtimes · tool registry (search/call + actions) · sandb
 preview render · multi-project/workspace (`workspaceId`) · themes · plugin runtime ·
 settings. **Core-likely (3/4):** i18n, observability, capability-provider ports.
 
-**Product adapters (NOT engine):** design-systems/brands/figma (OD+OM) · media
-gen image/video (design-lineage 3, absent in Zana) · marketing/deploy (OM) ·
-CMS/website (Tovu) · code-gen/live-exec (Zana).
+**Product adapters (NOT engine):** design-systems/brands/figma (OD+a second consumer) · media
+gen image/video (design-lineage 3, absent in the desktop host) · marketing/deploy (a second consumer) ·
+CMS/website (the CMS host) · code-gen/live-exec (the desktop host).
 
 ---
 
-## 3. What Zana / OM need that OD does NOT — must be first-class engine ports
+## 3. What desktop host / second consumer need that OD does NOT — must be first-class engine ports
 
 Designing to OD alone would miss these; all are load-bearing for a non-OD-tilt engine:
 
-1. **Sandboxed code execution + live dev-server preview (Zana, load-bearing).**
-   OD's preview is a *static* sandboxed iframe of a finished artifact. Zana needs a
+1. **Sandboxed code execution + live dev-server preview (the desktop host, load-bearing).**
+   OD's preview is a *static* sandboxed iframe of a finished artifact. The desktop host needs a
    **running project**: file-write loop → dev server (Vite/Next) → hot-reload → live
    iframe, plus a **secure exec sandbox** (E2B / Daytona / Docker / Firecracker /
    WebContainer). Jini needs a **"workspace runtime / sandbox-exec port"** with a
    preview-URL contract — orthogonal to the artifact renderer. **[V** vision §10**]**
-2. **Terminal / PTY port (Zana + OM).** OM's web already bundles `@xterm/xterm`;
-   Zana wants a shell panel. A generic PTY/terminal stream belongs in the engine,
+2. **Terminal / PTY port (the desktop host + second consumer).** A second consumer's web already bundles `@xterm/xterm`;
+   the desktop host wants a shell panel. A generic PTY/terminal stream belongs in the engine,
    not a product. **[V]**
 3. **Capability-provider registry with auth / storage / payments / db / realtime
-   (Zana + Tovu, convergent).** OD models these thinly; Zana and Tovu both built an
+   (the desktop host + CMS host, convergent).** OD models these thinly; the desktop host and the CMS host both built an
    explicit port+provider layer (Supabase, sqlite/memory). This should be an engine
    primitive (`ports.ts` + provider registry declaring capabilities), so products
    swap Supabase/SQLite/Stripe without touching core. **[V** both READMEs**]**
-4. **Self-host / deploy target (OM).** OM ships `deploy/` (Docker/AWS/Azure). A
+4. **Self-host / deploy target (a second consumer).** A second consumer ships `deploy/` (Docker/AWS/Azure). A
    headless server-deploy path (not just a desktop app) should be an engine mode.
-5. **AG-UI / CopilotKit as the blessed chat transport.** OM (`agui-adapter`),
-   Tovu-Runner (CopilotKit rebuild), and Zana (AG-UI adapter) independently chose
+5. **AG-UI / CopilotKit as the blessed chat transport.** A second consumer (`agui-adapter`),
+   the runner host (CopilotKit rebuild), and the desktop host (AG-UI adapter) independently chose
    AG-UI/CopilotKit over OD's ChatComposer — the engine's chat seam should target
    this, and OD's monolithic composer should NOT be the reusable artifact.
 
@@ -669,8 +669,8 @@ Designing to OD alone would miss these; all are load-bearing for a non-OD-tilt e
 
 ## 4. Is AI-Dev-Shop the right prototype for the Jini project-runner? (one paragraph)
 
-`AI-Dev-Shop` is dropped into **three** of the four repos (Open-Marketing,
-Tovu-Runner, Zana each vendor their own `AI-Dev-Shop/`) **[V]**, which makes it the
+`AI-Dev-Shop` is dropped into **three** of the four repos (a second consumer,
+the runner host, the desktop host each vendor their own `AI-Dev-Shop/`) **[V]**, which makes it the
 de-facto shared orchestration substrate across the family — a strong vote of
 confidence. As a *design prototype* for the runner it is right: it already models a
 **staged multi-agent pipeline** (analyzer→spec→red-team→architect→TDD→programmer→
@@ -690,14 +690,14 @@ trigger.dev/inngest-style durable runner = the *how/runtime*.
 ---
 
 ## Caveats / unverified
-- Zana's `app-chassis` is an early prototype (most `packages/*` and `apps/{web,
+- The desktop host's `app-chassis` is an early prototype (most `packages/*` and `apps/{web,
   studio,desktop}` are stubs per its README); its capability marks reflect stated
   architecture + built core slice, not a finished product.
-- OM is a living fork ahead of the OD checkout; a few OM-only packages
+- A second consumer is a living fork ahead of the OD checkout; a few second-consumer-only packages
   (`agui-adapter`, `metatool`, `telemetry-worker`) may or may not exist in the OD
-  checkout — treat them as engine candidates OM has already pulled forward.
-- i18n/observability marks for Zana are unverified (dirs not seen) — listed 3/4.
-- Media image/video for Zana marked absent from its vision; not exhaustively ruled out.
+  checkout — treat them as engine candidates a second consumer has already pulled forward.
+- i18n/observability marks for the desktop host are unverified (dirs not seen) — listed 3/4.
+- Media image/video for the desktop host marked absent from its vision; not exhaustively ruled out.
 # R2b — `@jini/*` engine package design (extraction blueprint)
 
 Builds on `r2-packages.md`. All partition/edge claims verified by grep over `packages/contracts/src`; effort/verdicts are inferred judgment. Read-only; no edits made.
@@ -1095,10 +1095,10 @@ exec
 find /Users/la/Desktop/Programming/OSS-Repos/open-design-agentic -maxdepth 3 \\( -iname '*AI-Dev-Shop*' -o -iname '*ADS-memory*' -o -iname '*project-runner*' \\) -print
 printf '%s\\n' '== agentic top dirs =='
 find /Users/la/Desktop/Programming/OSS-Repos/open-design-agentic -maxdepth 2 -type d -not -path '*/node_modules*' -not -path '*/.git*' | sort | head -160
-printf '%s\\n' '== Zana app chassis tree =='
-find /Users/la/Desktop/Programming/Zana/app-chassis -maxdepth 3 -type d -not -path '*/node_modules*' -not -path '*/.git*' | sort
-printf '%s\\n' '== Tovu Runner tree =='
-find /Users/la/Desktop/Programming/Tovu-Runner -maxdepth 3 -type d -not -path '*/node_modules*' -not -path '*/.git*' | sort | head -220" in /Users/la/Desktop/Programming/OSS-Repos/open-design
+printf '%s\\n' '== desktop host app chassis tree =='
+find /Users/la/Desktop/Programming/<desktop-host>/app-chassis -maxdepth 3 -type d -not -path '*/node_modules*' -not -path '*/.git*' | sort
+printf '%s\\n' '== runner host tree =='
+find /Users/la/Desktop/Programming/<runner-host> -maxdepth 3 -type d -not -path '*/node_modules*' -not -path '*/.git*' | sort | head -220" in /Users/la/Desktop/Programming/OSS-Repos/open-design
  succeeded in 513ms:
 /Users/la/Desktop/Programming/OSS-Repos/open-design-agentic/ADS-memory
 /Users/la/Desktop/Programming/OSS-Repos/open-design-agentic/AI-Dev-Shop
@@ -1264,311 +1264,311 @@ find /Users/la/Desktop/Programming/Tovu-Runner -maxdepth 3 -type d -not -path '*
 /Users/la/Desktop/Programming/OSS-Repos/open-design-agentic/design-systems/neon
 /Users/la/Desktop/Programming/OSS-Repos/open-design-agentic/design-systems/neumorphism
 /Users/la/Desktop/Programming/OSS-Repos/open-design-agentic/design-systems/nike
-== Zana app chassis tree ==
-/Users/la/Desktop/Programming/Zana/app-chassis
-/Users/la/Desktop/Programming/Zana/app-chassis/apps
-/Users/la/Desktop/Programming/Zana/app-chassis/apps/daemon
-/Users/la/Desktop/Programming/Zana/app-chassis/apps/daemon/src
-/Users/la/Desktop/Programming/Zana/app-chassis/apps/desktop
-/Users/la/Desktop/Programming/Zana/app-chassis/apps/studio
-/Users/la/Desktop/Programming/Zana/app-chassis/apps/web
-/Users/la/Desktop/Programming/Zana/app-chassis/packages
-/Users/la/Desktop/Programming/Zana/app-chassis/packages/admin
-/Users/la/Desktop/Programming/Zana/app-chassis/packages/admin/src
-/Users/la/Desktop/Programming/Zana/app-chassis/packages/ai
-/Users/la/Desktop/Programming/Zana/app-chassis/packages/ai/src
-/Users/la/Desktop/Programming/Zana/app-chassis/packages/auth
-/Users/la/Desktop/Programming/Zana/app-chassis/packages/auth/src
-/Users/la/Desktop/Programming/Zana/app-chassis/packages/cli
-/Users/la/Desktop/Programming/Zana/app-chassis/packages/cli/src
-/Users/la/Desktop/Programming/Zana/app-chassis/packages/core
-/Users/la/Desktop/Programming/Zana/app-chassis/packages/core/src
-/Users/la/Desktop/Programming/Zana/app-chassis/packages/core/tests
-/Users/la/Desktop/Programming/Zana/app-chassis/packages/db
-/Users/la/Desktop/Programming/Zana/app-chassis/packages/db/src
-/Users/la/Desktop/Programming/Zana/app-chassis/packages/payments
-/Users/la/Desktop/Programming/Zana/app-chassis/packages/payments/src
-/Users/la/Desktop/Programming/Zana/app-chassis/packages/plugins
-/Users/la/Desktop/Programming/Zana/app-chassis/packages/plugins/src
-/Users/la/Desktop/Programming/Zana/app-chassis/packages/storage
-/Users/la/Desktop/Programming/Zana/app-chassis/packages/storage/src
-/Users/la/Desktop/Programming/Zana/app-chassis/packages/templates
-/Users/la/Desktop/Programming/Zana/app-chassis/packages/themes
-/Users/la/Desktop/Programming/Zana/app-chassis/packages/themes/src
-/Users/la/Desktop/Programming/Zana/app-chassis/packages/ui
-/Users/la/Desktop/Programming/Zana/app-chassis/packages/ui/src
-/Users/la/Desktop/Programming/Zana/app-chassis/plugins
-/Users/la/Desktop/Programming/Zana/app-chassis/providers
-/Users/la/Desktop/Programming/Zana/app-chassis/providers/supabase
-/Users/la/Desktop/Programming/Zana/app-chassis/skills
-/Users/la/Desktop/Programming/Zana/app-chassis/themes
-== Tovu Runner tree ==
-/Users/la/Desktop/Programming/Tovu-Runner
-/Users/la/Desktop/Programming/Tovu-Runner/.claude
-/Users/la/Desktop/Programming/Tovu-Runner/.claude/rules
-/Users/la/Desktop/Programming/Tovu-Runner/.codebase-memory
-/Users/la/Desktop/Programming/Tovu-Runner/.local-artifacts
-/Users/la/Desktop/Programming/Tovu-Runner/.local-artifacts/external-audit
-/Users/la/Desktop/Programming/Tovu-Runner/.local-artifacts/external-audit/offloads
-/Users/la/Desktop/Programming/Tovu-Runner/.local-artifacts/external-audit/packets
-/Users/la/Desktop/Programming/Tovu-Runner/.local-artifacts/swarm-consensus
-/Users/la/Desktop/Programming/Tovu-Runner/.local-artifacts/swarm-consensus/context
-/Users/la/Desktop/Programming/Tovu-Runner/.local-artifacts/swarm-consensus/offloads
-/Users/la/Desktop/Programming/Tovu-Runner/.local-artifacts/swarm-consensus/prompts
-/Users/la/Desktop/Programming/Tovu-Runner/.local-artifacts/swarm-consensus/runs
-/Users/la/Desktop/Programming/Tovu-Runner/.local-artifacts/swarm-consensus/sandbox
-/Users/la/Desktop/Programming/Tovu-Runner/.playwright-mcp
-/Users/la/Desktop/Programming/Tovu-Runner/ADS-project-knowledge
-/Users/la/Desktop/Programming/Tovu-Runner/ADS-project-knowledge/.local-artifacts
-/Users/la/Desktop/Programming/Tovu-Runner/ADS-project-knowledge/.local-artifacts/codebase-memory-mcp-home
-/Users/la/Desktop/Programming/Tovu-Runner/ADS-project-knowledge/.local-artifacts/external-audit
-/Users/la/Desktop/Programming/Tovu-Runner/ADS-project-knowledge/.local-artifacts/swarm-consensus
-/Users/la/Desktop/Programming/Tovu-Runner/ADS-project-knowledge/reports
-/Users/la/Desktop/Programming/Tovu-Runner/ADS-project-knowledge/reports/architecture
-/Users/la/Desktop/Programming/Tovu-Runner/ADS-project-knowledge/reports/continuity
-/Users/la/Desktop/Programming/Tovu-Runner/ADS-project-knowledge/reports/pipeline
-/Users/la/Desktop/Programming/Tovu-Runner/ADS-project-knowledge/reports/reverse-spec
-/Users/la/Desktop/Programming/Tovu-Runner/ADS-project-knowledge/reports/swarm-consensus
-/Users/la/Desktop/Programming/Tovu-Runner/ADS-project-knowledge/specs
-/Users/la/Desktop/Programming/Tovu-Runner/ADS-project-knowledge/specs/001-admin-command-gateway
-/Users/la/Desktop/Programming/Tovu-Runner/ADS-project-knowledge/tmp
-/Users/la/Desktop/Programming/Tovu-Runner/ADS-project-knowledge/tmp/peer-dispatch
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/.claude
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/.claude/commands
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/.gemini
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/.local-artifacts
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/.local-artifacts/claude-transport-debug
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/.local-artifacts/external-audit
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/.local-artifacts/swarm-consensus
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/ADS-project-knowledge
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/ADS-project-knowledge/.local-artifacts
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/ADS-project-knowledge/governance
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/ADS-project-knowledge/memory
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/ADS-project-knowledge/meta
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/ADS-project-knowledge/reports
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/ADS-project-knowledge/specs
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/ADS-project-knowledge/specs_as_built
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/agents
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/agents/code-review
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/agents/codebase-analyzer
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/agents/coordinator
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/agents/database
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/agents/devops
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/agents/docs
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/agents/observer
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/agents/programmer
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/agents/qa-e2e
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/agents/red-team
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/agents/refactor
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/agents/search-visibility
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/agents/security
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/agents/skills-librarian
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/agents/software-architect
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/agents/spec
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/agents/system-design
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/agents/tdd
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/agents/testrunner
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/agents/ux-ui-designer
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/agents/vibecoder
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/framework
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/framework/contracts
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/framework/examples
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/framework/governance
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/framework/memory
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/framework/operations
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/framework/reports
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/framework/routing
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/framework/slash-commands
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/framework/spec-providers
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/framework/templates
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/framework/workflows
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/graphify-out
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/harness-engineering
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/harness-engineering/agent-evals
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/harness-engineering/archive
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/harness-engineering/governance-scenarios
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/harness-engineering/harness-evals
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/harness-engineering/hooks
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/harness-engineering/maintainers
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/harness-engineering/maintenance
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/harness-engineering/plans
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/harness-engineering/policy
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/harness-engineering/quality
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/harness-engineering/references
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/harness-engineering/retrieval-evals
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/harness-engineering/runtime
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/harness-engineering/sensors
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/harness-engineering/skills-inbox
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/harness-engineering/validators
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/integrations
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/integrations/codebase-memory-mcp
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/integrations/codegraph
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/integrations/graphify
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/integrations/ui-scraper
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/project-knowledge-template
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/project-knowledge-template/governance
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/project-knowledge-template/memory
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/project-knowledge-template/meta
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/project-knowledge-template/reports
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/project-knowledge-template/specs
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/project-knowledge-template/specs_as_built
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/adr-governance
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/advanced-frontend-architecture
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/adversarial-test-design
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/agent-evaluation
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/api-contracts
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/api-design
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/architecture-decisions
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/architecture-migration
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/backend-implementation
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/backup-strategy
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/browser-live-analysis
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/change-management
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/code-navigation
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/code-review
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/codebase-analysis
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/codebase-graph
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/coding-foundations
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/constitution-compliance
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/context-engineering
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/coordination
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/data-engineering
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/design-patterns
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/developer-documentation
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/devops-delivery
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/disaster-recovery-planning
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/e2e-test-architecture
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/enterprise-spec
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/evaluation
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/experimental-validation
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/expo
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/expo-react-native
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/external-audit
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/feature-slice-design
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/find-skills
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/focused-test
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/frontend-accessibility
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/frontend-react-orcbash
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/function-quality-assessment
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/general-behavior
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/gstack-design
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/gstack-ios
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/gstack-release
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/handoff
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/hexagonal-architecture
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/implementation-guardrails
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/implementation-outline
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/incident-response
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/infrastructure-as-code
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/inline-code-documentation
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/interface-design
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/llm-operations
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/memory-regression
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/memory-systems
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/non-functional-requirements-discovery
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/observability-implementation
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/pattern-priming
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/performance-engineering
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/postgresql
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/rag-ai-integration
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/refactor-patterns
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/reverse-spec
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/secure-input-handling
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/security-review
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/seo-geo
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/shadcn-ui
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/spec-writing
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/sql-data-modeling
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/supabase
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/supabase-postgres-best-practices
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/supabase-upstream
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/superpowers-brainstorming
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/superpowers-dispatching-parallel-agents
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/superpowers-finishing-a-development-branch
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/superpowers-receiving-code-review
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/superpowers-requesting-code-review
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/superpowers-using-git-worktrees
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/superpowers-verification-before-completion
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/superpowers-writing-plans
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/swarm-consensus
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/syntax-aware-editing
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/system-blueprint
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/system-design
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/systematic-debugging
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/test-design
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/testable-design-patterns
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/tool-design
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/ui-loop
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/ux-design
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/vercel-composition-patterns
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/vercel-react-best-practices
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/vercel-react-native-skills
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/vercel-web-design-guidelines
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/vibe-coding
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/skills/web-compliance
-/Users/la/Desktop/Programming/Tovu-Runner/docs
-/Users/la/Desktop/Programming/Tovu-Runner/docs/design
-/Users/la/Desktop/Programming/Tovu-Runner/docs/handoffs
-/Users/la/Desktop/Programming/Tovu-Runner/docs/images
-/Users/la/Desktop/Programming/Tovu-Runner/integrations
-/Users/la/Desktop/Programming/Tovu-Runner/scripts
-/Users/la/Desktop/Programming/Tovu-Runner/tmp
-/Users/la/Desktop/Programming/Tovu-Runner/tmp/external-audit-dispatch
-/Users/la/Desktop/Programming/Tovu-Runner/web
-/Users/la/Desktop/Programming/Tovu-Runner/web/apps
-/Users/la/Desktop/Programming/Tovu-Runner/web/apps/admin
-/Users/la/Desktop/Programming/Tovu-Runner/web/apps/contract-vue
-/Users/la/Desktop/Programming/Tovu-Runner/web/apps/desktop
-/Users/la/Desktop/Programming/Tovu-Runner/web/dist
-/Users/la/Desktop/Programming/Tovu-Runner/web/dist/src
+== desktop host app chassis tree ==
+/Users/la/Desktop/Programming/<desktop-host>/app-chassis
+/Users/la/Desktop/Programming/<desktop-host>/app-chassis/apps
+/Users/la/Desktop/Programming/<desktop-host>/app-chassis/apps/daemon
+/Users/la/Desktop/Programming/<desktop-host>/app-chassis/apps/daemon/src
+/Users/la/Desktop/Programming/<desktop-host>/app-chassis/apps/desktop
+/Users/la/Desktop/Programming/<desktop-host>/app-chassis/apps/studio
+/Users/la/Desktop/Programming/<desktop-host>/app-chassis/apps/web
+/Users/la/Desktop/Programming/<desktop-host>/app-chassis/packages
+/Users/la/Desktop/Programming/<desktop-host>/app-chassis/packages/admin
+/Users/la/Desktop/Programming/<desktop-host>/app-chassis/packages/admin/src
+/Users/la/Desktop/Programming/<desktop-host>/app-chassis/packages/ai
+/Users/la/Desktop/Programming/<desktop-host>/app-chassis/packages/ai/src
+/Users/la/Desktop/Programming/<desktop-host>/app-chassis/packages/auth
+/Users/la/Desktop/Programming/<desktop-host>/app-chassis/packages/auth/src
+/Users/la/Desktop/Programming/<desktop-host>/app-chassis/packages/cli
+/Users/la/Desktop/Programming/<desktop-host>/app-chassis/packages/cli/src
+/Users/la/Desktop/Programming/<desktop-host>/app-chassis/packages/core
+/Users/la/Desktop/Programming/<desktop-host>/app-chassis/packages/core/src
+/Users/la/Desktop/Programming/<desktop-host>/app-chassis/packages/core/tests
+/Users/la/Desktop/Programming/<desktop-host>/app-chassis/packages/db
+/Users/la/Desktop/Programming/<desktop-host>/app-chassis/packages/db/src
+/Users/la/Desktop/Programming/<desktop-host>/app-chassis/packages/payments
+/Users/la/Desktop/Programming/<desktop-host>/app-chassis/packages/payments/src
+/Users/la/Desktop/Programming/<desktop-host>/app-chassis/packages/plugins
+/Users/la/Desktop/Programming/<desktop-host>/app-chassis/packages/plugins/src
+/Users/la/Desktop/Programming/<desktop-host>/app-chassis/packages/storage
+/Users/la/Desktop/Programming/<desktop-host>/app-chassis/packages/storage/src
+/Users/la/Desktop/Programming/<desktop-host>/app-chassis/packages/templates
+/Users/la/Desktop/Programming/<desktop-host>/app-chassis/packages/themes
+/Users/la/Desktop/Programming/<desktop-host>/app-chassis/packages/themes/src
+/Users/la/Desktop/Programming/<desktop-host>/app-chassis/packages/ui
+/Users/la/Desktop/Programming/<desktop-host>/app-chassis/packages/ui/src
+/Users/la/Desktop/Programming/<desktop-host>/app-chassis/plugins
+/Users/la/Desktop/Programming/<desktop-host>/app-chassis/providers
+/Users/la/Desktop/Programming/<desktop-host>/app-chassis/providers/supabase
+/Users/la/Desktop/Programming/<desktop-host>/app-chassis/skills
+/Users/la/Desktop/Programming/<desktop-host>/app-chassis/themes
+== runner host tree ==
+/Users/la/Desktop/Programming/<runner-host>
+/Users/la/Desktop/Programming/<runner-host>/.claude
+/Users/la/Desktop/Programming/<runner-host>/.claude/rules
+/Users/la/Desktop/Programming/<runner-host>/.codebase-memory
+/Users/la/Desktop/Programming/<runner-host>/.local-artifacts
+/Users/la/Desktop/Programming/<runner-host>/.local-artifacts/external-audit
+/Users/la/Desktop/Programming/<runner-host>/.local-artifacts/external-audit/offloads
+/Users/la/Desktop/Programming/<runner-host>/.local-artifacts/external-audit/packets
+/Users/la/Desktop/Programming/<runner-host>/.local-artifacts/swarm-consensus
+/Users/la/Desktop/Programming/<runner-host>/.local-artifacts/swarm-consensus/context
+/Users/la/Desktop/Programming/<runner-host>/.local-artifacts/swarm-consensus/offloads
+/Users/la/Desktop/Programming/<runner-host>/.local-artifacts/swarm-consensus/prompts
+/Users/la/Desktop/Programming/<runner-host>/.local-artifacts/swarm-consensus/runs
+/Users/la/Desktop/Programming/<runner-host>/.local-artifacts/swarm-consensus/sandbox
+/Users/la/Desktop/Programming/<runner-host>/.playwright-mcp
+/Users/la/Desktop/Programming/<runner-host>/ADS-project-knowledge
+/Users/la/Desktop/Programming/<runner-host>/ADS-project-knowledge/.local-artifacts
+/Users/la/Desktop/Programming/<runner-host>/ADS-project-knowledge/.local-artifacts/codebase-memory-mcp-home
+/Users/la/Desktop/Programming/<runner-host>/ADS-project-knowledge/.local-artifacts/external-audit
+/Users/la/Desktop/Programming/<runner-host>/ADS-project-knowledge/.local-artifacts/swarm-consensus
+/Users/la/Desktop/Programming/<runner-host>/ADS-project-knowledge/reports
+/Users/la/Desktop/Programming/<runner-host>/ADS-project-knowledge/reports/architecture
+/Users/la/Desktop/Programming/<runner-host>/ADS-project-knowledge/reports/continuity
+/Users/la/Desktop/Programming/<runner-host>/ADS-project-knowledge/reports/pipeline
+/Users/la/Desktop/Programming/<runner-host>/ADS-project-knowledge/reports/reverse-spec
+/Users/la/Desktop/Programming/<runner-host>/ADS-project-knowledge/reports/swarm-consensus
+/Users/la/Desktop/Programming/<runner-host>/ADS-project-knowledge/specs
+/Users/la/Desktop/Programming/<runner-host>/ADS-project-knowledge/specs/001-admin-command-gateway
+/Users/la/Desktop/Programming/<runner-host>/ADS-project-knowledge/tmp
+/Users/la/Desktop/Programming/<runner-host>/ADS-project-knowledge/tmp/peer-dispatch
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/.claude
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/.claude/commands
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/.gemini
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/.local-artifacts
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/.local-artifacts/claude-transport-debug
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/.local-artifacts/external-audit
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/.local-artifacts/swarm-consensus
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/ADS-project-knowledge
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/ADS-project-knowledge/.local-artifacts
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/ADS-project-knowledge/governance
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/ADS-project-knowledge/memory
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/ADS-project-knowledge/meta
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/ADS-project-knowledge/reports
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/ADS-project-knowledge/specs
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/ADS-project-knowledge/specs_as_built
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/agents
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/agents/code-review
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/agents/codebase-analyzer
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/agents/coordinator
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/agents/database
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/agents/devops
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/agents/docs
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/agents/observer
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/agents/programmer
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/agents/qa-e2e
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/agents/red-team
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/agents/refactor
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/agents/search-visibility
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/agents/security
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/agents/skills-librarian
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/agents/software-architect
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/agents/spec
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/agents/system-design
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/agents/tdd
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/agents/testrunner
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/agents/ux-ui-designer
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/agents/vibecoder
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/framework
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/framework/contracts
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/framework/examples
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/framework/governance
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/framework/memory
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/framework/operations
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/framework/reports
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/framework/routing
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/framework/slash-commands
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/framework/spec-providers
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/framework/templates
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/framework/workflows
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/graphify-out
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/harness-engineering
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/harness-engineering/agent-evals
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/harness-engineering/archive
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/harness-engineering/governance-scenarios
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/harness-engineering/harness-evals
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/harness-engineering/hooks
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/harness-engineering/maintainers
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/harness-engineering/maintenance
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/harness-engineering/plans
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/harness-engineering/policy
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/harness-engineering/quality
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/harness-engineering/references
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/harness-engineering/retrieval-evals
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/harness-engineering/runtime
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/harness-engineering/sensors
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/harness-engineering/skills-inbox
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/harness-engineering/validators
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/integrations
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/integrations/codebase-memory-mcp
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/integrations/codegraph
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/integrations/graphify
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/integrations/ui-scraper
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/project-knowledge-template
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/project-knowledge-template/governance
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/project-knowledge-template/memory
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/project-knowledge-template/meta
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/project-knowledge-template/reports
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/project-knowledge-template/specs
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/project-knowledge-template/specs_as_built
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/adr-governance
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/advanced-frontend-architecture
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/adversarial-test-design
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/agent-evaluation
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/api-contracts
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/api-design
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/architecture-decisions
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/architecture-migration
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/backend-implementation
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/backup-strategy
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/browser-live-analysis
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/change-management
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/code-navigation
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/code-review
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/codebase-analysis
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/codebase-graph
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/coding-foundations
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/constitution-compliance
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/context-engineering
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/coordination
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/data-engineering
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/design-patterns
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/developer-documentation
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/devops-delivery
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/disaster-recovery-planning
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/e2e-test-architecture
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/enterprise-spec
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/evaluation
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/experimental-validation
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/expo
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/expo-react-native
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/external-audit
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/feature-slice-design
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/find-skills
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/focused-test
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/frontend-accessibility
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/frontend-react-orcbash
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/function-quality-assessment
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/general-behavior
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/gstack-design
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/gstack-ios
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/gstack-release
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/handoff
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/hexagonal-architecture
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/implementation-guardrails
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/implementation-outline
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/incident-response
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/infrastructure-as-code
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/inline-code-documentation
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/interface-design
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/llm-operations
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/memory-regression
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/memory-systems
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/non-functional-requirements-discovery
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/observability-implementation
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/pattern-priming
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/performance-engineering
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/postgresql
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/rag-ai-integration
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/refactor-patterns
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/reverse-spec
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/secure-input-handling
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/security-review
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/seo-geo
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/shadcn-ui
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/spec-writing
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/sql-data-modeling
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/supabase
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/supabase-postgres-best-practices
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/supabase-upstream
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/superpowers-brainstorming
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/superpowers-dispatching-parallel-agents
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/superpowers-finishing-a-development-branch
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/superpowers-receiving-code-review
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/superpowers-requesting-code-review
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/superpowers-using-git-worktrees
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/superpowers-verification-before-completion
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/superpowers-writing-plans
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/swarm-consensus
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/syntax-aware-editing
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/system-blueprint
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/system-design
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/systematic-debugging
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/test-design
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/testable-design-patterns
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/tool-design
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/ui-loop
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/ux-design
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/vercel-composition-patterns
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/vercel-react-best-practices
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/vercel-react-native-skills
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/vercel-web-design-guidelines
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/vibe-coding
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/skills/web-compliance
+/Users/la/Desktop/Programming/<runner-host>/docs
+/Users/la/Desktop/Programming/<runner-host>/docs/design
+/Users/la/Desktop/Programming/<runner-host>/docs/handoffs
+/Users/la/Desktop/Programming/<runner-host>/docs/images
+/Users/la/Desktop/Programming/<runner-host>/integrations
+/Users/la/Desktop/Programming/<runner-host>/scripts
+/Users/la/Desktop/Programming/<runner-host>/tmp
+/Users/la/Desktop/Programming/<runner-host>/tmp/external-audit-dispatch
+/Users/la/Desktop/Programming/<runner-host>/web
+/Users/la/Desktop/Programming/<runner-host>/web/apps
+/Users/la/Desktop/Programming/<runner-host>/web/apps/admin
+/Users/la/Desktop/Programming/<runner-host>/web/apps/contract-vue
+/Users/la/Desktop/Programming/<runner-host>/web/apps/desktop
+/Users/la/Desktop/Programming/<runner-host>/web/dist
+/Users/la/Desktop/Programming/<runner-host>/web/dist/src
 
 exec
-/bin/bash -lc "printf '%s\\n' '== Tovu package =='
-sed -n '1,220p' /Users/la/Desktop/Programming/Tovu-Runner/package.json
-printf '%s\\n' '== Tovu readme/docs references =='
-rg -n --glob '"'!node_modules/**'"' --glob '"'!dist/**'"' '@open-design|Open Design|apps/web/src|swap|engine|cli\\.js|daemon' /Users/la/Desktop/Programming/Tovu-Runner/README* /Users/la/Desktop/Programming/Tovu-Runner/docs /Users/la/Desktop/Programming/Tovu-Runner/scripts /Users/la/Desktop/Programming/Tovu-Runner/integrations 2>/dev/null | head -240
-printf '%s\\n' '== Zana readme =='
-sed -n '1,280p' /Users/la/Desktop/Programming/Zana/app-chassis/README.md
-printf '%s\\n' '== Zana manifests =='
-for f in /Users/la/Desktop/Programming/Zana/app-chassis/package.json /Users/la/Desktop/Programming/Zana/app-chassis/packages/*/package.json /Users/la/Desktop/Programming/Zana/app-chassis/apps/*/package.json; do [ -f \""'$f" ] && { printf '"'\\n-- %s --\\n' \""'$f"; sed -n '"'1,160p' \""'$f"; }; done' in /Users/la/Desktop/Programming/OSS-Repos/open-design
+/bin/bash -lc "printf '%s\\n' '== CMS host package =='
+sed -n '1,220p' /Users/la/Desktop/Programming/<runner-host>/package.json
+printf '%s\\n' '== CMS host readme/docs references =='
+rg -n --glob '"'!node_modules/**'"' --glob '"'!dist/**'"' '@open-design|Open Design|apps/web/src|swap|engine|cli\\.js|daemon' /Users/la/Desktop/Programming/<runner-host>/README* /Users/la/Desktop/Programming/<runner-host>/docs /Users/la/Desktop/Programming/<runner-host>/scripts /Users/la/Desktop/Programming/<runner-host>/integrations 2>/dev/null | head -240
+printf '%s\\n' '== desktop host readme =='
+sed -n '1,280p' /Users/la/Desktop/Programming/<desktop-host>/app-chassis/README.md
+printf '%s\\n' '== desktop host manifests =='
+for f in /Users/la/Desktop/Programming/<desktop-host>/app-chassis/package.json /Users/la/Desktop/Programming/<desktop-host>/app-chassis/packages/*/package.json /Users/la/Desktop/Programming/<desktop-host>/app-chassis/apps/*/package.json; do [ -f \""'$f" ] && { printf '"'\\n-- %s --\\n' \""'$f"; sed -n '"'1,160p' \""'$f"; }; done' in /Users/la/Desktop/Programming/OSS-Repos/open-design
  succeeded in 0ms:
-== Tovu package ==
+== CMS host package ==
 {
-  "name": "tovu-workspace",
+  "name": "cms-host-workspace",
   "private": true,
-  "description": "Tovu — UI on the open-design engine. Run daemon and web as independent foreground processes.",
+  "description": "the CMS host — UI on the open-design engine. Run daemon and web as independent foreground processes.",
   "scripts": {
     "daemon": "bash scripts/dev.sh daemon",
     "web": "npm --prefix web run dev:vite",
     "web:next": "bash scripts/dev.sh web"
   }
 }
-== Tovu readme/docs references ==
-/Users/la/Desktop/Programming/Tovu-Runner/docs/handoffs/2026-07-06.md:8:  daemon agent; `tools.ts` `surface` seam; agent detection ported from OD; composer
-/Users/la/Desktop/Programming/Tovu-Runner/docs/handoffs/2026-07-06.md:21:- **SQLite big-one:** `npm i better-sqlite3`; `SiteStorePort` in `core/ports.ts`; swap
-/Users/la/Desktop/Programming/Tovu-Runner/docs/handoffs/2026-07-06.md:31:- Memories: `tovu-assistant-agui-copilotkit`, `tovu-web-lean-rebuild`, `jini-generic-engine`.
-/Users/la/Desktop/Programming/Tovu-Runner/scripts/dev.sh:2:# Run Tovu's engine processes in the FOREGROUND — each streams its own output
-/Users/la/Desktop/Programming/Tovu-Runner/scripts/dev.sh:5:#   npm run daemon    # terminal 1: backend API on :7456
-/Users/la/Desktop/Programming/Tovu-Runner/scripts/dev.sh:6:#   npm run web       # terminal 2: web UI, proxies /api -> daemon
-/Users/la/Desktop/Programming/Tovu-Runner/scripts/dev.sh:9:# Override with TOVU_ENGINE=/path/to/engine. Ports: OD_PORT (daemon, 7456),
-/Users/la/Desktop/Programming/Tovu-Runner/scripts/dev.sh:19:[ -d "$ENGINE/apps/daemon" ] || { echo "engine not found at: $ENGINE (set TOVU_ENGINE)" >&2; exit 1; }
-/Users/la/Desktop/Programming/Tovu-Runner/scripts/dev.sh:22:  # One-time: preserve the engine's original UI, then point web src at Tovu.
-/Users/la/Desktop/Programming/Tovu-Runner/scripts/dev.sh:23:  if [ -d "$ENGINE/apps/web/src" ] && [ ! -L "$ENGINE/apps/web/src" ] && [ ! -e "$ENGINE/apps/web/src.orig" ]; then
-/Users/la/Desktop/Programming/Tovu-Runner/scripts/dev.sh:24:    mv "$ENGINE/apps/web/src" "$ENGINE/apps/web/src.orig"
-/Users/la/Desktop/Programming/Tovu-Runner/scripts/dev.sh:25:    echo "preserved engine UI -> apps/web/src.orig"
-/Users/la/Desktop/Programming/Tovu-Runner/scripts/dev.sh:27:  ln -sfn "$WEB_SRC" "$ENGINE/apps/web/src"
-/Users/la/Desktop/Programming/Tovu-Runner/scripts/dev.sh:31:  daemon)
-/Users/la/Desktop/Programming/Tovu-Runner/scripts/dev.sh:32:    echo "▶ daemon (foreground) — http://127.0.0.1:$DAEMON_PORT · /api/health · Ctrl-C to stop"
-/Users/la/Desktop/Programming/Tovu-Runner/scripts/dev.sh:33:    cd "$ENGINE/apps/daemon"
-/Users/la/Desktop/Programming/Tovu-Runner/scripts/dev.sh:34:    exec node dist/cli.js --no-open --port "$DAEMON_PORT"
-/Users/la/Desktop/Programming/Tovu-Runner/scripts/dev.sh:38:    echo "▶ web (foreground) — http://127.0.0.1:$WEB_PORT · proxies /api -> daemon :$DAEMON_PORT · Ctrl-C to stop"
-/Users/la/Desktop/Programming/Tovu-Runner/scripts/dev.sh:39:    echo "  (start the daemon first: npm run daemon)"
-/Users/la/Desktop/Programming/Tovu-Runner/scripts/dev.sh:41:    # NODE_PATH mirrors what the engine's orchestrator sets so the symlinked
-/Users/la/Desktop/Programming/Tovu-Runner/scripts/dev.sh:42:    # Tovu src resolves react / @open-design/* from the engine's node_modules.
-/Users/la/Desktop/Programming/Tovu-Runner/scripts/dev.sh:51:    echo "usage: bash scripts/dev.sh {daemon|web}" >&2
-== Zana readme ==
+== CMS host readme/docs references ==
+/Users/la/Desktop/Programming/<runner-host>/docs/handoffs/2026-07-06.md:8:  daemon agent; `tools.ts` `surface` seam; agent detection ported from OD; composer
+/Users/la/Desktop/Programming/<runner-host>/docs/handoffs/2026-07-06.md:21:- **SQLite big-one:** `npm i better-sqlite3`; `SiteStorePort` in `core/ports.ts`; swap
+/Users/la/Desktop/Programming/<runner-host>/docs/handoffs/2026-07-06.md:31:- Memories: `cms-host-assistant-agui-copilotkit`, `cms-host-web-lean-rebuild`, `jini-generic-engine`.
+/Users/la/Desktop/Programming/<runner-host>/scripts/dev.sh:2:# Run the CMS host's engine processes in the FOREGROUND — each streams its own output
+/Users/la/Desktop/Programming/<runner-host>/scripts/dev.sh:5:#   npm run daemon    # terminal 1: backend API on :7456
+/Users/la/Desktop/Programming/<runner-host>/scripts/dev.sh:6:#   npm run web       # terminal 2: web UI, proxies /api -> daemon
+/Users/la/Desktop/Programming/<runner-host>/scripts/dev.sh:9:# Override with CMS_HOST_ENGINE=/path/to/engine. Ports: OD_PORT (daemon, 7456),
+/Users/la/Desktop/Programming/<runner-host>/scripts/dev.sh:19:[ -d "$ENGINE/apps/daemon" ] || { echo "engine not found at: $ENGINE (set CMS_HOST_ENGINE)" >&2; exit 1; }
+/Users/la/Desktop/Programming/<runner-host>/scripts/dev.sh:22:  # One-time: preserve the engine's original UI, then point web src at the CMS host.
+/Users/la/Desktop/Programming/<runner-host>/scripts/dev.sh:23:  if [ -d "$ENGINE/apps/web/src" ] && [ ! -L "$ENGINE/apps/web/src" ] && [ ! -e "$ENGINE/apps/web/src.orig" ]; then
+/Users/la/Desktop/Programming/<runner-host>/scripts/dev.sh:24:    mv "$ENGINE/apps/web/src" "$ENGINE/apps/web/src.orig"
+/Users/la/Desktop/Programming/<runner-host>/scripts/dev.sh:25:    echo "preserved engine UI -> apps/web/src.orig"
+/Users/la/Desktop/Programming/<runner-host>/scripts/dev.sh:27:  ln -sfn "$WEB_SRC" "$ENGINE/apps/web/src"
+/Users/la/Desktop/Programming/<runner-host>/scripts/dev.sh:31:  daemon)
+/Users/la/Desktop/Programming/<runner-host>/scripts/dev.sh:32:    echo "▶ daemon (foreground) — http://127.0.0.1:$DAEMON_PORT · /api/health · Ctrl-C to stop"
+/Users/la/Desktop/Programming/<runner-host>/scripts/dev.sh:33:    cd "$ENGINE/apps/daemon"
+/Users/la/Desktop/Programming/<runner-host>/scripts/dev.sh:34:    exec node dist/cli.js --no-open --port "$DAEMON_PORT"
+/Users/la/Desktop/Programming/<runner-host>/scripts/dev.sh:38:    echo "▶ web (foreground) — http://127.0.0.1:$WEB_PORT · proxies /api -> daemon :$DAEMON_PORT · Ctrl-C to stop"
+/Users/la/Desktop/Programming/<runner-host>/scripts/dev.sh:39:    echo "  (start the daemon first: npm run daemon)"
+/Users/la/Desktop/Programming/<runner-host>/scripts/dev.sh:41:    # NODE_PATH mirrors what the engine's orchestrator sets so the symlinked
+/Users/la/Desktop/Programming/<runner-host>/scripts/dev.sh:42:    # the CMS host src resolves react / @open-design/* from the engine's node_modules.
+/Users/la/Desktop/Programming/<runner-host>/scripts/dev.sh:51:    echo "usage: bash scripts/dev.sh {daemon|web}" >&2
+== desktop host readme ==
 # app-chassis (working name)
 
 Open-source, batteries-included **app chassis** — a pre-wired product where AI edits
@@ -1623,9 +1623,9 @@ plugins/   <name>/ plugin.json · server.ts · ui.tsx · permissions.json
 themes/    <name>/ theme.json · tokens.ts · layouts/
 skills/    <name>/ SKILL.md · examples/ · tests/
 ```
-== Zana manifests ==
+== desktop host manifests ==
 
--- /Users/la/Desktop/Programming/Zana/app-chassis/package.json --
+-- /Users/la/Desktop/Programming/<desktop-host>/app-chassis/package.json --
 {
   "name": "app-chassis",
   "private": true,
@@ -1645,7 +1645,7 @@ skills/    <name>/ SKILL.md · examples/ · tests/
   }
 }
 
--- /Users/la/Desktop/Programming/Zana/app-chassis/packages/ai/package.json --
+-- /Users/la/Desktop/Programming/<desktop-host>/app-chassis/packages/ai/package.json --
 {
   "name": "@chassis/ai",
   "version": "0.0.0",
@@ -1658,7 +1658,7 @@ skills/    <name>/ SKILL.md · examples/ · tests/
   "devDependencies": { "typescript": "^5.6.0" }
 }
 
--- /Users/la/Desktop/Programming/Zana/app-chassis/packages/core/package.json --
+-- /Users/la/Desktop/Programming/<desktop-host>/app-chassis/packages/core/package.json --
 {
   "name": "@chassis/core",
   "version": "0.0.0",
@@ -1670,7 +1670,7 @@ skills/    <name>/ SKILL.md · examples/ · tests/
   "devDependencies": { "typescript": "^5.6.0" }
 }
 
--- /Users/la/Desktop/Programming/Zana/app-chassis/packages/db/package.json --
+-- /Users/la/Desktop/Programming/<desktop-host>/app-chassis/packages/db/package.json --
 {
   "name": "@chassis/db",
   "version": "0.0.0",
@@ -1689,7 +1689,7 @@ skills/    <name>/ SKILL.md · examples/ · tests/
   }
 }
 
--- /Users/la/Desktop/Programming/Zana/app-chassis/apps/daemon/package.json --
+-- /Users/la/Desktop/Programming/<desktop-host>/app-chassis/apps/daemon/package.json --
 {
   "name": "@chassis/daemon",
   "version": "0.0.0",
@@ -1712,154 +1712,154 @@ skills/    <name>/ SKILL.md · examples/ · tests/
 }
 
 exec
-/bin/bash -lc "printf '%s\\n' '== Tovu web imports =='
-rg -n --glob '"'!node_modules/**'"' --glob '"'!dist/**'"' \"from ['\\\"]@open-design|import\\(['\\\"]@open-design|@open-design/\" /Users/la/Desktop/Programming/Tovu-Runner/web/src /Users/la/Desktop/Programming/Tovu-Runner/web/apps 2>/dev/null | head -180
-printf '%s\\n' '== Tovu port definitions =='
-rg -n --glob '"'!node_modules/**'"' --glob '"'!dist/**'"' 'interface .*Port|type .*Port|SiteStorePort|AG-UI|CopilotKit|workspaceId' /Users/la/Desktop/Programming/Tovu-Runner/web/src /Users/la/Desktop/Programming/Tovu-Runner/web/apps 2>/dev/null | head -240
+/bin/bash -lc "printf '%s\\n' '== CMS host web imports =='
+rg -n --glob '"'!node_modules/**'"' --glob '"'!dist/**'"' \"from ['\\\"]@open-design|import\\(['\\\"]@open-design|@open-design/\" /Users/la/Desktop/Programming/<runner-host>/web/src /Users/la/Desktop/Programming/<runner-host>/web/apps 2>/dev/null | head -180
+printf '%s\\n' '== CMS host port definitions =='
+rg -n --glob '"'!node_modules/**'"' --glob '"'!dist/**'"' 'interface .*Port|type .*Port|SiteStorePort|AG-UI|CopilotKit|workspaceId' /Users/la/Desktop/Programming/<runner-host>/web/src /Users/la/Desktop/Programming/<runner-host>/web/apps 2>/dev/null | head -240
 printf '%s\\n' '== Agentic chat slices files =='
 find /Users/la/Desktop/Programming/OSS-Repos/open-design-agentic/apps/web/src/features/chat-pane /Users/la/Desktop/Programming/OSS-Repos/open-design-agentic/apps/web/src/features/chat-composer -maxdepth 3 -type f 2>/dev/null | sort
 printf '%s\\n' '== Agentic Vite config refs =='
 rg -n --glob '"'!node_modules/**'"' 'dev:vite|vite|OD_WEB_DEV_SERVER' /Users/la/Desktop/Programming/OSS-Repos/open-design-agentic/apps/web/package.json /Users/la/Desktop/Programming/OSS-Repos/open-design-agentic/tools/dev /Users/la/Desktop/Programming/OSS-Repos/open-design-agentic/package.json | head -180" in /Users/la/Desktop/Programming/OSS-Repos/open-design
  succeeded in 0ms:
-== Tovu web imports ==
-== Tovu port definitions ==
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/assistant/ChatFab.tsx:7: * AG-UI / CopilotKit chat that will drive the front end ("navigate to Media and
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/assistant/ChatFab.tsx:9: * real agent runtime + CopilotKit provider get wired next.
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/assistant/ChatFab.tsx:26:            <div className="tovu-chat__sub">AG-UI · controls the screen</div>
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/assistant/ChatFab.tsx:36:            The chat input is a clean headless rebuild over CopilotKit — it is not ported from
-/Users/la/Desktop/Programming/Tovu-Runner/web/apps/admin/src/lib/api.ts:12:  workspaceId: string;
-/Users/la/Desktop/Programming/Tovu-Runner/web/apps/admin/src/lib/api.ts:22:  workspaceId: string;
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/core/events/memory-bus.ts:1:import type { DomainEvent, EventBusPort, OutboxPort, OutboxRecord } from "../ports";
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/server/routes/site/pages.ts:16:        listPublishedPosts({ deps: { repo: deps.postRepo }, input: { workspaceId: deps.workspaceId } }),
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/server/routes/site/pages.ts:17:        getPresentationSettings({ deps: { repo: deps.presentationRepo }, input: { workspaceId: deps.workspaceId } }),
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/server/routes/site/pages.ts:37:        getPublishedPostBySlug({ deps: { repo: deps.postRepo }, input: { workspaceId: deps.workspaceId, slug } }),
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/server/routes/site/pages.ts:38:        getPresentationSettings({ deps: { repo: deps.presentationRepo }, input: { workspaceId: deps.workspaceId } }),
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/headless/contracts.ts:5:  workspaceId: string;
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/headless/contracts.ts:28:    workspaceId: string;
-/Users/la/Desktop/Programming/Tovu-Runner/web/apps/admin/sections/ai/INFO.md:5:Tovu-specific: AI assistant panel (AG-UI/CopilotKit-style control of admin actions), CHANGE-SET REVIEW QUEUE (proposed agent mutations: diff, approve/apply, revert — ADR-008), agent activity audit trail, tool registry browser.
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/server/routes/types.ts:3:import type { EventBusPort, OutboxPort, UUID } from "../../core/ports";
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/server/routes/types.ts:4:import type { PostRepoPort } from "../../features/post";
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/server/routes/types.ts:5:import type { PresentationSettingsRepoPort } from "../../features/presentation";
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/server/routes/types.ts:6:import type { WorkspaceRepoPort } from "../../features/workspace";
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/server/routes/types.ts:9:  workspaceId: UUID;
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/core/commands/command.ts:9:import type { ChangeSetOperation, ChangeSetRepoPort } from "./change-set";
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/core/commands/command.ts:40:  workspaceId: UUID;
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/core/commands/command.ts:112:      workspaceId: command.workspaceId,
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/core/commands/command.ts:132:      workspaceId: command.workspaceId,
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/core/commands/command.ts:160:      workspaceId: command.workspaceId,
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/core/events/__tests__/outbox-worker.test.ts:20:    workspaceId: "workspace-1",
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/core/commands/change-set.ts:26:  workspaceId: UUID;
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/core/commands/change-set.ts:69:export interface ChangeSetRepoPort {
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/core/commands/change-set.ts:71:  findById(required: { workspaceId: UUID; id: UUID }): Promise<ChangeSetWithItems | null>;
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/core/commands/change-set.ts:73:    workspaceId: UUID;
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/core/commands/change-set.ts:76:  listByWorkspace(required: { workspaceId: UUID }): Promise<ChangeSetRecord[]>;
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/core/commands/repo.memory.ts:22:  async findById(required: { workspaceId: string; id: string }): Promise<ChangeSetWithItems | null> {
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/core/commands/repo.memory.ts:25:        (row) => row.workspaceId === required.workspaceId && row.id === required.id
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/core/commands/repo.memory.ts:37:    workspaceId: string;
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/core/commands/repo.memory.ts:43:          row.workspaceId === required.workspaceId &&
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/core/commands/repo.memory.ts:49:  async listByWorkspace(required: { workspaceId: string }): Promise<ChangeSetRecord[]> {
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/core/commands/repo.memory.ts:51:      .filter((row) => row.workspaceId === required.workspaceId)
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/server/__specs__/80-platform/tenancy-and-jobs.spec.md:51:    workspaceId: string | null;
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/core/ports.ts:51:  workspaceId: UUID;
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/core/ports.ts:74:export interface EventBusPort {
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/core/ports.ts:97:   * emitted (workspaceId, aggregateId, actorId, occurredAt, metadata) so
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/core/ports.ts:119:export interface OutboxPort {
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/core/ports.ts:131:export interface ClockPort {
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/core/ports.ts:137:export interface IdGeneratorPort {
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/core/events/outbox-worker.ts:1:import type { ClockPort, EventBusPort, OutboxPort } from "../ports";
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/server/app.ts:132:      workspaceId: seededWorkspace.id,
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/server/app.ts:142:      workspaceId: seededWorkspace.id,
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/server/app.ts:203:      workspaceId: seededWorkspace.id,
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/server/app.ts:210:    workspaceId: seededWorkspace.id,
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/features/presentation/index.ts:8:  type PresentationSettingsRepoPort,
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/server/routes/content/posts/get-by-slug.ts:7:  app.get("/api/content/v1/workspaces/:workspaceId/posts/:slug", async (req, res) => {
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/server/routes/content/posts/get-by-slug.ts:8:    if (String(req.params.workspaceId ?? "") !== deps.workspaceId) {
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/server/routes/content/posts/get-by-slug.ts:17:          input: { workspaceId: deps.workspaceId, slug: String(req.params.slug ?? "") },
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/server/routes/content/posts/get-by-slug.ts:21:          input: { workspaceId: deps.workspaceId },
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/features/presentation/repo.memory.ts:1:import type { PresentationSettingsRecord, PresentationSettingsRepoPort } from "./presentation";
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/features/presentation/repo.memory.ts:10:  async findByWorkspaceId(workspaceId: string): Promise<PresentationSettingsRecord | null> {
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/features/presentation/repo.memory.ts:11:    return this.rows.find((row) => row.workspaceId === workspaceId) ?? null;
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/features/presentation/repo.memory.ts:15:    const index = this.rows.findIndex((row) => row.workspaceId === record.workspaceId);
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/server/__specs__/90-migration/protocol-surfaces.spec.md:26:- AG-UI or streaming interaction bridges
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/server/__tests__/packet-one-routes.test.ts:60:    post: { title: string; workspaceId?: string; version?: number; status?: string };
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/server/__tests__/packet-one-routes.test.ts:64:  assert.equal(contentPayload.post.workspaceId, undefined);
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/features/presentation/__tests__/presentation.test.ts:12:  workspaceId: "workspace-1",
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/features/presentation/__tests__/presentation.test.ts:22:    input: { workspaceId: "workspace-1" },
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/features/presentation/__tests__/presentation.test.ts:35:    input: { workspaceId: "workspace-1", activeThemeId: "glassmorphic" },
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/features/presentation/__tests__/presentation.test.ts:51:          workspaceId: "workspace-1",
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/server/http/__tests__/headless-contracts.test.ts:18:  workspaceId: "workspace-1",
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/server/http/__tests__/headless-contracts.test.ts:28:  workspaceId: "workspace-1",
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/server/http/__tests__/headless-contracts.test.ts:47:      workspaceId: "workspace-1",
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/server/http/__tests__/headless-contracts.test.ts:59:      workspaceId: "workspace-1",
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/server/__specs__/00-foundation/request-context.spec.md:62:    workspaceId: string | null;
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/server/__specs__/00-foundation/request-context.spec.md:85:    workspaceId: string | null;
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/server/http/shared/post.ts:10:    workspaceId: post.workspaceId,
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/server/routes/admin/presentation/patch-active-theme.ts:11:  app.patch("/api/admin/v1/workspaces/:workspaceId/presentation", async (req, res) => {
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/server/routes/admin/presentation/patch-active-theme.ts:12:    if (String(req.params.workspaceId ?? "") !== deps.workspaceId) {
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/server/routes/admin/presentation/patch-active-theme.ts:21:          workspaceId: deps.workspaceId,
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/server/http/admin/presentation.ts:10:      workspaceId: settings.workspaceId,
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/server/routes/admin/posts/update.ts:6:  app.put("/api/admin/v1/workspaces/:workspaceId/posts/:postId", async (req, res) => {
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/server/routes/admin/posts/update.ts:7:    if (String(req.params.workspaceId ?? "") !== deps.workspaceId) {
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/server/routes/admin/posts/update.ts:16:          workspaceId: deps.workspaceId,
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/server/routes/admin/presentation/get.ts:9:  app.get("/api/admin/v1/workspaces/:workspaceId/presentation", async (req, res) => {
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/server/routes/admin/presentation/get.ts:10:    if (String(req.params.workspaceId ?? "") !== deps.workspaceId) {
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/server/routes/admin/presentation/get.ts:18:        input: { workspaceId: deps.workspaceId },
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/features/presentation/presentation.ts:1:import type { ClockPort, UUID } from "../../core/ports";
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/features/presentation/presentation.ts:7:  workspaceId: UUID;
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/features/presentation/presentation.ts:12:export interface PresentationSettingsRepoPort {
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/features/presentation/presentation.ts:13:  findByWorkspaceId(workspaceId: UUID): Promise<PresentationSettingsRecord | null>;
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/features/presentation/presentation.ts:19:  input: { workspaceId: UUID };
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/features/presentation/presentation.ts:30:    workspaceId: UUID;
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/features/presentation/presentation.ts:44:  const settings = await required.deps.repo.findByWorkspaceId(required.input.workspaceId);
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/features/presentation/presentation.ts:47:      `presentation settings for workspace '${required.input.workspaceId}' were not found`
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/features/presentation/presentation.ts:68:  const existing = await deps.repo.findByWorkspaceId(input.workspaceId);
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/features/presentation/presentation.ts:71:      `presentation settings for workspace '${input.workspaceId}' were not found`
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/server/routes/admin/posts/get-by-id.ts:6:  app.get("/api/admin/v1/workspaces/:workspaceId/posts/:postId", async (req, res) => {
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/server/routes/admin/posts/get-by-id.ts:7:    if (String(req.params.workspaceId ?? "") !== deps.workspaceId) {
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/server/routes/admin/posts/get-by-id.ts:15:        input: { workspaceId: deps.workspaceId, id: String(req.params.postId ?? "") },
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/server/routes/admin/posts/list.ts:6:  app.get("/api/admin/v1/workspaces/:workspaceId/posts", async (req, res) => {
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/server/routes/admin/posts/list.ts:7:    if (String(req.params.workspaceId ?? "") !== deps.workspaceId) {
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/server/routes/admin/posts/list.ts:15:        input: { workspaceId: deps.workspaceId },
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/features/workspace/create.ts:1:import type { ClockPort, DomainEvent, IdGeneratorPort, OutboxPort, UUID } from "../../core/ports";
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/features/workspace/create.ts:27:export interface WorkspaceRepoPort {
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/features/workspace/create.ts:93:  const event: DomainEvent<{ workspaceId: UUID; slug: string }> = {
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/features/workspace/create.ts:98:    workspaceId: id,
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/features/workspace/create.ts:99:    payload: { workspaceId: id, slug },
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/features/workspace/index.ts:11:  type WorkspaceRepoPort,
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/features/workspace/repo.memory.ts:1:import type { WorkspaceRecord, WorkspaceRepoPort } from "./create";
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/features/post/post.ts:1:import type { ClockPort, JsonObject, UUID } from "../../core/ports";
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/features/post/post.ts:7:  workspaceId: UUID;
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/features/post/post.ts:16:export interface PostRepoPort {
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/features/post/post.ts:17:  findById(required: { workspaceId: UUID; id: UUID }): Promise<PostRecord | null>;
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/features/post/post.ts:18:  findBySlug(required: { workspaceId: UUID; slug: string }): Promise<PostRecord | null>;
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/features/post/post.ts:19:  list(required: { workspaceId: UUID }): Promise<PostRecord[]>;
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/features/post/post.ts:24:  workspaceId: UUID;
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/features/post/post.ts:46:  input: { workspaceId: UUID; id: UUID };
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/features/post/post.ts:51:  input: { workspaceId: UUID; slug: string };
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/features/post/post.ts:65:  const existing = await deps.repo.findById({ workspaceId: input.workspaceId, id: input.id });
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/features/post/post.ts:82:  const duplicate = await deps.repo.findBySlug({ workspaceId: input.workspaceId, slug });
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/features/post/post.ts:103:  input: { workspaceId: UUID };
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/features/post/post.ts:111:  const posts = await required.deps.repo.list({ workspaceId: required.input.workspaceId });
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/features/post/post.ts:120:  const posts = await required.deps.repo.list({ workspaceId: required.input.workspaceId });
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/features/post/post.ts:128:  const { workspaceId, id } = required.input;
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/features/post/post.ts:129:  const post = await required.deps.repo.findById({ workspaceId, id });
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/features/post/post.ts:138:  const { workspaceId } = required.input;
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/features/post/post.ts:140:  const post = await required.deps.repo.findBySlug({ workspaceId, slug });
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/features/post/repo.memory.ts:1:import type { PostRecord, PostRepoPort } from "./post";
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/features/post/repo.memory.ts:10:  async findById(required: { workspaceId: string; id: string }): Promise<PostRecord | null> {
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/features/post/repo.memory.ts:12:      this.rows.find((row) => row.workspaceId === required.workspaceId && row.id === required.id) ??
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/features/post/repo.memory.ts:17:  async findBySlug(required: { workspaceId: string; slug: string }): Promise<PostRecord | null> {
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/features/post/repo.memory.ts:20:        (row) => row.workspaceId === required.workspaceId && row.slug === required.slug
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/features/post/repo.memory.ts:25:  async list(required: { workspaceId: string }): Promise<PostRecord[]> {
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/features/post/repo.memory.ts:26:    return this.rows.filter((row) => row.workspaceId === required.workspaceId);
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/features/post/INFO.md:34:Keep stable identity, ownership, routing, workflow, and high-frequency query fields as relational columns. Examples include `id`, `workspaceId`, `contentType`, `slug`, `status`, `authorId`, `createdAt`, `updatedAt`, `publishedAt`, `version`, and soft-delete or archival markers.
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/features/workspace/__tests__/create.test.ts:33:  assert.equal(rows[0].event.workspaceId, "id-1");
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/features/post/index.ts:11:  type PostRepoPort,
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/features/post/__tests__/post.test.ts:9:  workspaceId: "workspace-1",
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/features/post/__tests__/post.test.ts:25:      workspaceId: "workspace-1",
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/features/post/__tests__/post.test.ts:56:          workspaceId: "workspace-1",
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/features/post/__tests__/post.test.ts:77:          workspaceId: "workspace-1",
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/features/post/__tests__/post.test.ts:96:        input: { workspaceId: "workspace-1", slug: "hello-world" },
+== CMS host web imports ==
+== CMS host port definitions ==
+/Users/la/Desktop/Programming/<runner-host>/web/src/assistant/ChatFab.tsx:7: * AG-UI / CopilotKit chat that will drive the front end ("navigate to Media and
+/Users/la/Desktop/Programming/<runner-host>/web/src/assistant/ChatFab.tsx:9: * real agent runtime + CopilotKit provider get wired next.
+/Users/la/Desktop/Programming/<runner-host>/web/src/assistant/ChatFab.tsx:26:            <div className="cms-host-chat__sub">AG-UI · controls the screen</div>
+/Users/la/Desktop/Programming/<runner-host>/web/src/assistant/ChatFab.tsx:36:            The chat input is a clean headless rebuild over CopilotKit — it is not ported from
+/Users/la/Desktop/Programming/<runner-host>/web/apps/admin/src/lib/api.ts:12:  workspaceId: string;
+/Users/la/Desktop/Programming/<runner-host>/web/apps/admin/src/lib/api.ts:22:  workspaceId: string;
+/Users/la/Desktop/Programming/<runner-host>/web/src/core/events/memory-bus.ts:1:import type { DomainEvent, EventBusPort, OutboxPort, OutboxRecord } from "../ports";
+/Users/la/Desktop/Programming/<runner-host>/web/src/server/routes/site/pages.ts:16:        listPublishedPosts({ deps: { repo: deps.postRepo }, input: { workspaceId: deps.workspaceId } }),
+/Users/la/Desktop/Programming/<runner-host>/web/src/server/routes/site/pages.ts:17:        getPresentationSettings({ deps: { repo: deps.presentationRepo }, input: { workspaceId: deps.workspaceId } }),
+/Users/la/Desktop/Programming/<runner-host>/web/src/server/routes/site/pages.ts:37:        getPublishedPostBySlug({ deps: { repo: deps.postRepo }, input: { workspaceId: deps.workspaceId, slug } }),
+/Users/la/Desktop/Programming/<runner-host>/web/src/server/routes/site/pages.ts:38:        getPresentationSettings({ deps: { repo: deps.presentationRepo }, input: { workspaceId: deps.workspaceId } }),
+/Users/la/Desktop/Programming/<runner-host>/web/src/headless/contracts.ts:5:  workspaceId: string;
+/Users/la/Desktop/Programming/<runner-host>/web/src/headless/contracts.ts:28:    workspaceId: string;
+/Users/la/Desktop/Programming/<runner-host>/web/apps/admin/sections/ai/INFO.md:5:CMS-host-specific: AI assistant panel (AG-UI/CopilotKit-style control of admin actions), CHANGE-SET REVIEW QUEUE (proposed agent mutations: diff, approve/apply, revert — ADR-008), agent activity audit trail, tool registry browser.
+/Users/la/Desktop/Programming/<runner-host>/web/src/server/routes/types.ts:3:import type { EventBusPort, OutboxPort, UUID } from "../../core/ports";
+/Users/la/Desktop/Programming/<runner-host>/web/src/server/routes/types.ts:4:import type { PostRepoPort } from "../../features/post";
+/Users/la/Desktop/Programming/<runner-host>/web/src/server/routes/types.ts:5:import type { PresentationSettingsRepoPort } from "../../features/presentation";
+/Users/la/Desktop/Programming/<runner-host>/web/src/server/routes/types.ts:6:import type { WorkspaceRepoPort } from "../../features/workspace";
+/Users/la/Desktop/Programming/<runner-host>/web/src/server/routes/types.ts:9:  workspaceId: UUID;
+/Users/la/Desktop/Programming/<runner-host>/web/src/core/commands/command.ts:9:import type { ChangeSetOperation, ChangeSetRepoPort } from "./change-set";
+/Users/la/Desktop/Programming/<runner-host>/web/src/core/commands/command.ts:40:  workspaceId: UUID;
+/Users/la/Desktop/Programming/<runner-host>/web/src/core/commands/command.ts:112:      workspaceId: command.workspaceId,
+/Users/la/Desktop/Programming/<runner-host>/web/src/core/commands/command.ts:132:      workspaceId: command.workspaceId,
+/Users/la/Desktop/Programming/<runner-host>/web/src/core/commands/command.ts:160:      workspaceId: command.workspaceId,
+/Users/la/Desktop/Programming/<runner-host>/web/src/core/events/__tests__/outbox-worker.test.ts:20:    workspaceId: "workspace-1",
+/Users/la/Desktop/Programming/<runner-host>/web/src/core/commands/change-set.ts:26:  workspaceId: UUID;
+/Users/la/Desktop/Programming/<runner-host>/web/src/core/commands/change-set.ts:69:export interface ChangeSetRepoPort {
+/Users/la/Desktop/Programming/<runner-host>/web/src/core/commands/change-set.ts:71:  findById(required: { workspaceId: UUID; id: UUID }): Promise<ChangeSetWithItems | null>;
+/Users/la/Desktop/Programming/<runner-host>/web/src/core/commands/change-set.ts:73:    workspaceId: UUID;
+/Users/la/Desktop/Programming/<runner-host>/web/src/core/commands/change-set.ts:76:  listByWorkspace(required: { workspaceId: UUID }): Promise<ChangeSetRecord[]>;
+/Users/la/Desktop/Programming/<runner-host>/web/src/core/commands/repo.memory.ts:22:  async findById(required: { workspaceId: string; id: string }): Promise<ChangeSetWithItems | null> {
+/Users/la/Desktop/Programming/<runner-host>/web/src/core/commands/repo.memory.ts:25:        (row) => row.workspaceId === required.workspaceId && row.id === required.id
+/Users/la/Desktop/Programming/<runner-host>/web/src/core/commands/repo.memory.ts:37:    workspaceId: string;
+/Users/la/Desktop/Programming/<runner-host>/web/src/core/commands/repo.memory.ts:43:          row.workspaceId === required.workspaceId &&
+/Users/la/Desktop/Programming/<runner-host>/web/src/core/commands/repo.memory.ts:49:  async listByWorkspace(required: { workspaceId: string }): Promise<ChangeSetRecord[]> {
+/Users/la/Desktop/Programming/<runner-host>/web/src/core/commands/repo.memory.ts:51:      .filter((row) => row.workspaceId === required.workspaceId)
+/Users/la/Desktop/Programming/<runner-host>/web/src/server/__specs__/80-platform/tenancy-and-jobs.spec.md:51:    workspaceId: string | null;
+/Users/la/Desktop/Programming/<runner-host>/web/src/core/ports.ts:51:  workspaceId: UUID;
+/Users/la/Desktop/Programming/<runner-host>/web/src/core/ports.ts:74:export interface EventBusPort {
+/Users/la/Desktop/Programming/<runner-host>/web/src/core/ports.ts:97:   * emitted (workspaceId, aggregateId, actorId, occurredAt, metadata) so
+/Users/la/Desktop/Programming/<runner-host>/web/src/core/ports.ts:119:export interface OutboxPort {
+/Users/la/Desktop/Programming/<runner-host>/web/src/core/ports.ts:131:export interface ClockPort {
+/Users/la/Desktop/Programming/<runner-host>/web/src/core/ports.ts:137:export interface IdGeneratorPort {
+/Users/la/Desktop/Programming/<runner-host>/web/src/core/events/outbox-worker.ts:1:import type { ClockPort, EventBusPort, OutboxPort } from "../ports";
+/Users/la/Desktop/Programming/<runner-host>/web/src/server/app.ts:132:      workspaceId: seededWorkspace.id,
+/Users/la/Desktop/Programming/<runner-host>/web/src/server/app.ts:142:      workspaceId: seededWorkspace.id,
+/Users/la/Desktop/Programming/<runner-host>/web/src/server/app.ts:203:      workspaceId: seededWorkspace.id,
+/Users/la/Desktop/Programming/<runner-host>/web/src/server/app.ts:210:    workspaceId: seededWorkspace.id,
+/Users/la/Desktop/Programming/<runner-host>/web/src/features/presentation/index.ts:8:  type PresentationSettingsRepoPort,
+/Users/la/Desktop/Programming/<runner-host>/web/src/server/routes/content/posts/get-by-slug.ts:7:  app.get("/api/content/v1/workspaces/:workspaceId/posts/:slug", async (req, res) => {
+/Users/la/Desktop/Programming/<runner-host>/web/src/server/routes/content/posts/get-by-slug.ts:8:    if (String(req.params.workspaceId ?? "") !== deps.workspaceId) {
+/Users/la/Desktop/Programming/<runner-host>/web/src/server/routes/content/posts/get-by-slug.ts:17:          input: { workspaceId: deps.workspaceId, slug: String(req.params.slug ?? "") },
+/Users/la/Desktop/Programming/<runner-host>/web/src/server/routes/content/posts/get-by-slug.ts:21:          input: { workspaceId: deps.workspaceId },
+/Users/la/Desktop/Programming/<runner-host>/web/src/features/presentation/repo.memory.ts:1:import type { PresentationSettingsRecord, PresentationSettingsRepoPort } from "./presentation";
+/Users/la/Desktop/Programming/<runner-host>/web/src/features/presentation/repo.memory.ts:10:  async findByWorkspaceId(workspaceId: string): Promise<PresentationSettingsRecord | null> {
+/Users/la/Desktop/Programming/<runner-host>/web/src/features/presentation/repo.memory.ts:11:    return this.rows.find((row) => row.workspaceId === workspaceId) ?? null;
+/Users/la/Desktop/Programming/<runner-host>/web/src/features/presentation/repo.memory.ts:15:    const index = this.rows.findIndex((row) => row.workspaceId === record.workspaceId);
+/Users/la/Desktop/Programming/<runner-host>/web/src/server/__specs__/90-migration/protocol-surfaces.spec.md:26:- AG-UI or streaming interaction bridges
+/Users/la/Desktop/Programming/<runner-host>/web/src/server/__tests__/packet-one-routes.test.ts:60:    post: { title: string; workspaceId?: string; version?: number; status?: string };
+/Users/la/Desktop/Programming/<runner-host>/web/src/server/__tests__/packet-one-routes.test.ts:64:  assert.equal(contentPayload.post.workspaceId, undefined);
+/Users/la/Desktop/Programming/<runner-host>/web/src/features/presentation/__tests__/presentation.test.ts:12:  workspaceId: "workspace-1",
+/Users/la/Desktop/Programming/<runner-host>/web/src/features/presentation/__tests__/presentation.test.ts:22:    input: { workspaceId: "workspace-1" },
+/Users/la/Desktop/Programming/<runner-host>/web/src/features/presentation/__tests__/presentation.test.ts:35:    input: { workspaceId: "workspace-1", activeThemeId: "glassmorphic" },
+/Users/la/Desktop/Programming/<runner-host>/web/src/features/presentation/__tests__/presentation.test.ts:51:          workspaceId: "workspace-1",
+/Users/la/Desktop/Programming/<runner-host>/web/src/server/http/__tests__/headless-contracts.test.ts:18:  workspaceId: "workspace-1",
+/Users/la/Desktop/Programming/<runner-host>/web/src/server/http/__tests__/headless-contracts.test.ts:28:  workspaceId: "workspace-1",
+/Users/la/Desktop/Programming/<runner-host>/web/src/server/http/__tests__/headless-contracts.test.ts:47:      workspaceId: "workspace-1",
+/Users/la/Desktop/Programming/<runner-host>/web/src/server/http/__tests__/headless-contracts.test.ts:59:      workspaceId: "workspace-1",
+/Users/la/Desktop/Programming/<runner-host>/web/src/server/__specs__/00-foundation/request-context.spec.md:62:    workspaceId: string | null;
+/Users/la/Desktop/Programming/<runner-host>/web/src/server/__specs__/00-foundation/request-context.spec.md:85:    workspaceId: string | null;
+/Users/la/Desktop/Programming/<runner-host>/web/src/server/http/shared/post.ts:10:    workspaceId: post.workspaceId,
+/Users/la/Desktop/Programming/<runner-host>/web/src/server/routes/admin/presentation/patch-active-theme.ts:11:  app.patch("/api/admin/v1/workspaces/:workspaceId/presentation", async (req, res) => {
+/Users/la/Desktop/Programming/<runner-host>/web/src/server/routes/admin/presentation/patch-active-theme.ts:12:    if (String(req.params.workspaceId ?? "") !== deps.workspaceId) {
+/Users/la/Desktop/Programming/<runner-host>/web/src/server/routes/admin/presentation/patch-active-theme.ts:21:          workspaceId: deps.workspaceId,
+/Users/la/Desktop/Programming/<runner-host>/web/src/server/http/admin/presentation.ts:10:      workspaceId: settings.workspaceId,
+/Users/la/Desktop/Programming/<runner-host>/web/src/server/routes/admin/posts/update.ts:6:  app.put("/api/admin/v1/workspaces/:workspaceId/posts/:postId", async (req, res) => {
+/Users/la/Desktop/Programming/<runner-host>/web/src/server/routes/admin/posts/update.ts:7:    if (String(req.params.workspaceId ?? "") !== deps.workspaceId) {
+/Users/la/Desktop/Programming/<runner-host>/web/src/server/routes/admin/posts/update.ts:16:          workspaceId: deps.workspaceId,
+/Users/la/Desktop/Programming/<runner-host>/web/src/server/routes/admin/presentation/get.ts:9:  app.get("/api/admin/v1/workspaces/:workspaceId/presentation", async (req, res) => {
+/Users/la/Desktop/Programming/<runner-host>/web/src/server/routes/admin/presentation/get.ts:10:    if (String(req.params.workspaceId ?? "") !== deps.workspaceId) {
+/Users/la/Desktop/Programming/<runner-host>/web/src/server/routes/admin/presentation/get.ts:18:        input: { workspaceId: deps.workspaceId },
+/Users/la/Desktop/Programming/<runner-host>/web/src/features/presentation/presentation.ts:1:import type { ClockPort, UUID } from "../../core/ports";
+/Users/la/Desktop/Programming/<runner-host>/web/src/features/presentation/presentation.ts:7:  workspaceId: UUID;
+/Users/la/Desktop/Programming/<runner-host>/web/src/features/presentation/presentation.ts:12:export interface PresentationSettingsRepoPort {
+/Users/la/Desktop/Programming/<runner-host>/web/src/features/presentation/presentation.ts:13:  findByWorkspaceId(workspaceId: UUID): Promise<PresentationSettingsRecord | null>;
+/Users/la/Desktop/Programming/<runner-host>/web/src/features/presentation/presentation.ts:19:  input: { workspaceId: UUID };
+/Users/la/Desktop/Programming/<runner-host>/web/src/features/presentation/presentation.ts:30:    workspaceId: UUID;
+/Users/la/Desktop/Programming/<runner-host>/web/src/features/presentation/presentation.ts:44:  const settings = await required.deps.repo.findByWorkspaceId(required.input.workspaceId);
+/Users/la/Desktop/Programming/<runner-host>/web/src/features/presentation/presentation.ts:47:      `presentation settings for workspace '${required.input.workspaceId}' were not found`
+/Users/la/Desktop/Programming/<runner-host>/web/src/features/presentation/presentation.ts:68:  const existing = await deps.repo.findByWorkspaceId(input.workspaceId);
+/Users/la/Desktop/Programming/<runner-host>/web/src/features/presentation/presentation.ts:71:      `presentation settings for workspace '${input.workspaceId}' were not found`
+/Users/la/Desktop/Programming/<runner-host>/web/src/server/routes/admin/posts/get-by-id.ts:6:  app.get("/api/admin/v1/workspaces/:workspaceId/posts/:postId", async (req, res) => {
+/Users/la/Desktop/Programming/<runner-host>/web/src/server/routes/admin/posts/get-by-id.ts:7:    if (String(req.params.workspaceId ?? "") !== deps.workspaceId) {
+/Users/la/Desktop/Programming/<runner-host>/web/src/server/routes/admin/posts/get-by-id.ts:15:        input: { workspaceId: deps.workspaceId, id: String(req.params.postId ?? "") },
+/Users/la/Desktop/Programming/<runner-host>/web/src/server/routes/admin/posts/list.ts:6:  app.get("/api/admin/v1/workspaces/:workspaceId/posts", async (req, res) => {
+/Users/la/Desktop/Programming/<runner-host>/web/src/server/routes/admin/posts/list.ts:7:    if (String(req.params.workspaceId ?? "") !== deps.workspaceId) {
+/Users/la/Desktop/Programming/<runner-host>/web/src/server/routes/admin/posts/list.ts:15:        input: { workspaceId: deps.workspaceId },
+/Users/la/Desktop/Programming/<runner-host>/web/src/features/workspace/create.ts:1:import type { ClockPort, DomainEvent, IdGeneratorPort, OutboxPort, UUID } from "../../core/ports";
+/Users/la/Desktop/Programming/<runner-host>/web/src/features/workspace/create.ts:27:export interface WorkspaceRepoPort {
+/Users/la/Desktop/Programming/<runner-host>/web/src/features/workspace/create.ts:93:  const event: DomainEvent<{ workspaceId: UUID; slug: string }> = {
+/Users/la/Desktop/Programming/<runner-host>/web/src/features/workspace/create.ts:98:    workspaceId: id,
+/Users/la/Desktop/Programming/<runner-host>/web/src/features/workspace/create.ts:99:    payload: { workspaceId: id, slug },
+/Users/la/Desktop/Programming/<runner-host>/web/src/features/workspace/index.ts:11:  type WorkspaceRepoPort,
+/Users/la/Desktop/Programming/<runner-host>/web/src/features/workspace/repo.memory.ts:1:import type { WorkspaceRecord, WorkspaceRepoPort } from "./create";
+/Users/la/Desktop/Programming/<runner-host>/web/src/features/post/post.ts:1:import type { ClockPort, JsonObject, UUID } from "../../core/ports";
+/Users/la/Desktop/Programming/<runner-host>/web/src/features/post/post.ts:7:  workspaceId: UUID;
+/Users/la/Desktop/Programming/<runner-host>/web/src/features/post/post.ts:16:export interface PostRepoPort {
+/Users/la/Desktop/Programming/<runner-host>/web/src/features/post/post.ts:17:  findById(required: { workspaceId: UUID; id: UUID }): Promise<PostRecord | null>;
+/Users/la/Desktop/Programming/<runner-host>/web/src/features/post/post.ts:18:  findBySlug(required: { workspaceId: UUID; slug: string }): Promise<PostRecord | null>;
+/Users/la/Desktop/Programming/<runner-host>/web/src/features/post/post.ts:19:  list(required: { workspaceId: UUID }): Promise<PostRecord[]>;
+/Users/la/Desktop/Programming/<runner-host>/web/src/features/post/post.ts:24:  workspaceId: UUID;
+/Users/la/Desktop/Programming/<runner-host>/web/src/features/post/post.ts:46:  input: { workspaceId: UUID; id: UUID };
+/Users/la/Desktop/Programming/<runner-host>/web/src/features/post/post.ts:51:  input: { workspaceId: UUID; slug: string };
+/Users/la/Desktop/Programming/<runner-host>/web/src/features/post/post.ts:65:  const existing = await deps.repo.findById({ workspaceId: input.workspaceId, id: input.id });
+/Users/la/Desktop/Programming/<runner-host>/web/src/features/post/post.ts:82:  const duplicate = await deps.repo.findBySlug({ workspaceId: input.workspaceId, slug });
+/Users/la/Desktop/Programming/<runner-host>/web/src/features/post/post.ts:103:  input: { workspaceId: UUID };
+/Users/la/Desktop/Programming/<runner-host>/web/src/features/post/post.ts:111:  const posts = await required.deps.repo.list({ workspaceId: required.input.workspaceId });
+/Users/la/Desktop/Programming/<runner-host>/web/src/features/post/post.ts:120:  const posts = await required.deps.repo.list({ workspaceId: required.input.workspaceId });
+/Users/la/Desktop/Programming/<runner-host>/web/src/features/post/post.ts:128:  const { workspaceId, id } = required.input;
+/Users/la/Desktop/Programming/<runner-host>/web/src/features/post/post.ts:129:  const post = await required.deps.repo.findById({ workspaceId, id });
+/Users/la/Desktop/Programming/<runner-host>/web/src/features/post/post.ts:138:  const { workspaceId } = required.input;
+/Users/la/Desktop/Programming/<runner-host>/web/src/features/post/post.ts:140:  const post = await required.deps.repo.findBySlug({ workspaceId, slug });
+/Users/la/Desktop/Programming/<runner-host>/web/src/features/post/repo.memory.ts:1:import type { PostRecord, PostRepoPort } from "./post";
+/Users/la/Desktop/Programming/<runner-host>/web/src/features/post/repo.memory.ts:10:  async findById(required: { workspaceId: string; id: string }): Promise<PostRecord | null> {
+/Users/la/Desktop/Programming/<runner-host>/web/src/features/post/repo.memory.ts:12:      this.rows.find((row) => row.workspaceId === required.workspaceId && row.id === required.id) ??
+/Users/la/Desktop/Programming/<runner-host>/web/src/features/post/repo.memory.ts:17:  async findBySlug(required: { workspaceId: string; slug: string }): Promise<PostRecord | null> {
+/Users/la/Desktop/Programming/<runner-host>/web/src/features/post/repo.memory.ts:20:        (row) => row.workspaceId === required.workspaceId && row.slug === required.slug
+/Users/la/Desktop/Programming/<runner-host>/web/src/features/post/repo.memory.ts:25:  async list(required: { workspaceId: string }): Promise<PostRecord[]> {
+/Users/la/Desktop/Programming/<runner-host>/web/src/features/post/repo.memory.ts:26:    return this.rows.filter((row) => row.workspaceId === required.workspaceId);
+/Users/la/Desktop/Programming/<runner-host>/web/src/features/post/INFO.md:34:Keep stable identity, ownership, routing, workflow, and high-frequency query fields as relational columns. Examples include `id`, `workspaceId`, `contentType`, `slug`, `status`, `authorId`, `createdAt`, `updatedAt`, `publishedAt`, `version`, and soft-delete or archival markers.
+/Users/la/Desktop/Programming/<runner-host>/web/src/features/workspace/__tests__/create.test.ts:33:  assert.equal(rows[0].event.workspaceId, "id-1");
+/Users/la/Desktop/Programming/<runner-host>/web/src/features/post/index.ts:11:  type PostRepoPort,
+/Users/la/Desktop/Programming/<runner-host>/web/src/features/post/__tests__/post.test.ts:9:  workspaceId: "workspace-1",
+/Users/la/Desktop/Programming/<runner-host>/web/src/features/post/__tests__/post.test.ts:25:      workspaceId: "workspace-1",
+/Users/la/Desktop/Programming/<runner-host>/web/src/features/post/__tests__/post.test.ts:56:          workspaceId: "workspace-1",
+/Users/la/Desktop/Programming/<runner-host>/web/src/features/post/__tests__/post.test.ts:77:          workspaceId: "workspace-1",
+/Users/la/Desktop/Programming/<runner-host>/web/src/features/post/__tests__/post.test.ts:96:        input: { workspaceId: "workspace-1", slug: "hello-world" },
 == Agentic chat slices files ==
 /Users/la/Desktop/Programming/OSS-Repos/open-design-agentic/apps/web/src/features/chat-composer/actions.ts
 /Users/la/Desktop/Programming/OSS-Repos/open-design-agentic/apps/web/src/features/chat-composer/attachment-actions.ts
@@ -1991,9 +1991,9 @@ sidecar                        files=9    lines=1160
 sidecar-proto                  files=1    lines=933
 
 exec
-/bin/bash -lc "for repo in /Users/la/Desktop/Programming/OSS-Repos/open-design-agentic /Users/la/Desktop/Programming/Open-Marketing; do printf '\\n== %s ==\\n' \""'$repo"; for p in agent-tools agui-adapter components contracts diagnostics download host launcher-proto metatool platform plugin-runtime registry-protocol release sidecar sidecar-proto; do n=$(rg -l --glob '"'"'!node_modules/**'"' --glob '"'!dist/**'"' --glob '"'!packages/'"'\""'$p"'"'/**' \"@open-design/"'$p" "$repo/apps" "$repo/tools" "$repo/e2e" "$repo/packages" 2>/dev/null | wc -l | tr -d '"' '); printf '%-20s %s files\\n' \""'$p" "$n"; done; done
+/bin/bash -lc "for repo in /Users/la/Desktop/Programming/OSS-Repos/open-design-agentic /Users/la/Desktop/Programming/<second-consumer>; do printf '\\n== %s ==\\n' \""'$repo"; for p in agent-tools agui-adapter components contracts diagnostics download host launcher-proto metatool platform plugin-runtime registry-protocol release sidecar sidecar-proto; do n=$(rg -l --glob '"'"'!node_modules/**'"' --glob '"'!dist/**'"' --glob '"'!packages/'"'\""'$p"'"'/**' \"@open-design/"'$p" "$repo/apps" "$repo/tools" "$repo/e2e" "$repo/packages" 2>/dev/null | wc -l | tr -d '"' '); printf '%-20s %s files\\n' \""'$p" "$n"; done; done
 printf '"'\\n== exact product-neutrality test ==\\n'
-sed -n '1,280p' /Users/la/Desktop/Programming/Open-Marketing/scripts/product-neutrality.test.ts
+sed -n '1,280p' /Users/la/Desktop/Programming/<second-consumer>/scripts/product-neutrality.test.ts
 printf '\\n== server context headers ==\\n'
 sed -n '1,220p' /Users/la/Desktop/Programming/OSS-Repos/open-design-agentic/apps/daemon/src/server-context.ts" in /Users/la/Desktop/Programming/OSS-Repos/open-design
  succeeded in 1842ms:
@@ -2013,7 +2013,7 @@ release              51 files
 sidecar              88 files
 sidecar-proto        84 files
 
-== /Users/la/Desktop/Programming/Open-Marketing ==
+== /Users/la/Desktop/Programming/<second-consumer> ==
 agent-tools          0 files
 agui-adapter         9 files
 components           51 files
@@ -2307,7 +2307,7 @@ exec
 105:### Allowed imports (the ONLY ones)
 115:### What it stubs (inline, no adapter files)
 125:### The forbidden set (what the lint fails on if present)
-135:## 3. Consumer wiring template (Zana / Open-Marketing / Tovu-Runner)
+135:## 3. Consumer wiring template (desktop host / second consumer / runner host)
 142:### MUST implement (required)
 148:### SHOULD implement (recommended, else defaults)
 156:### OPTIONAL
@@ -2377,7 +2377,7 @@ Repos glanced [V]:
   role agents under `agents/{coordinator,programmer,code-review,qa-e2e,red-team,…}`,
   and a `todo.md` that is a *framework-improvement* backlog — **not** a per-project
   task list. It already owns an intra-task job lifecycle + pipeline-state format.
-- `/Users/la/Desktop/Programming/Tovu-Runner` — a research/CMS scaffold ("thin
+- `/Users/la/Desktop/Programming/<runner-host>` — a research/CMS scaffold ("thin
   launcher"), NOT the cloud runner. Ignore for this design except as a would-be
   second consumer.
 
@@ -3866,7 +3866,7 @@ the implicit "hope the desktop answers" into an explicit degrade decision.
 codex
 ## 1. Verdict
 
-This is **right-with-major-fixes**, but the current proposal is still an OD extraction program disguised as a neutral engine. The biggest concern is that neutrality is being inferred from import purity and renamed packages rather than proved through independently shaped consumers. The proposed daemon ports, “generic” routes, frontend slots, synchronization tooling, and in-repo Open Design integration all preserve OD as the architectural center of gravity. Zana is the decisive counterexample: its useful seams are capability providers and tool discovery, not design-flavored projects, artifacts, registries, renderers, or workspace UI. Jini should begin as a small, versioned runtime kernel validated by external consumers—not as 23 packages mirroring OD’s current directory taxonomy.
+This is **right-with-major-fixes**, but the current proposal is still an OD extraction program disguised as a neutral engine. The biggest concern is that neutrality is being inferred from import purity and renamed packages rather than proved through independently shaped consumers. The proposed daemon ports, “generic” routes, frontend slots, synchronization tooling, and in-repo Open Design integration all preserve OD as the architectural center of gravity. The desktop host is the decisive counterexample: its useful seams are capability providers and tool discovery, not design-flavored projects, artifacts, registries, renderers, or workspace UI. Jini should begin as a small, versioned runtime kernel validated by external consumers—not as 23 packages mirroring OD’s current directory taxonomy.
 
 ## 2. Strongest objections
 
@@ -3880,25 +3880,25 @@ This is **right-with-major-fixes**, but the current proposal is still an OD extr
 
 3. **The frontend plan mistakes slot proliferation for reusable architecture.**
    Verified: agentic’s refactored `chat-pane` and `chat-composer` slices remain heavily connected to `@open-design/contracts`, design systems, plugins, comments, sketches, OD cards, analytics, projects, and workspace context. Forty-nine files in those two slices match product/domain terms. Its Vite path is also development-only: [`vite.config.ts`](/Users/la/Desktop/Programming/OSS-Repos/open-design-agentic/apps/web/vite.config.ts:1) explicitly says Next remains the build and default path. Thus “harvest the advanced Vite/refactored trunk” overstates readiness. A large `JiniChatProvider` with project, artifact, annotation, file-preview, model-picker, analytics, and i18n slots risks becoming a typed OD service locator.
-   **Fix:** extract only event reduction, run state, tool timelines, composer state, and transport contracts first. Keep product composition and the workspace shell in consumer apps. Make the agentic app production-build under Vite before treating it as the extraction source. Validate the React layer with a Zana-shaped fixture that has no project-file/artifact assumptions.
+   **Fix:** extract only event reduction, run state, tool timelines, composer state, and transport contracts first. Keep product composition and the workspace shell in consumer apps. Make the agentic app production-build under Vite before treating it as the extraction source. Validate the React layer with a desktop-host-shaped fixture that has no project-file/artifact assumptions.
 
 4. **The protocol split confuses syntactic purity with semantic neutrality.**
-   Moving files because they have zero imports does not prove that `critique`, `execution-profile`, tasks, or agent-tool shapes are general contracts. The Open-Marketing neutrality test is also much weaker than advertised: verified [`product-neutrality.test.ts`](/Users/la/Desktop/Programming/Open-Marketing/scripts/product-neutrality.test.ts:1) checks named-orchestrator copy on a few public surfaces; it does not prevent OD nouns, route semantics, path conventions, or lifecycle assumptions from entering engine APIs. The existing AG-UI adapter is similarly OD-bound: its public encoder is literally `encodeOdEventForAgui`, accepting `OdNativeEvent`.
-   **Fix:** define versioned wire contracts from consumer scenarios, with compatibility fixtures for all four products. Neutrality enforcement should include forbidden dependency edges, public-API vocabulary review, API Extractor snapshots, and compiled Zana/Tovu fixtures. String scanning is supplemental.
+   Moving files because they have zero imports does not prove that `critique`, `execution-profile`, tasks, or agent-tool shapes are general contracts. The second consumer neutrality test is also much weaker than advertised: verified [`product-neutrality.test.ts`](/Users/la/Desktop/Programming/<second-consumer>/scripts/product-neutrality.test.ts:1) checks named-orchestrator copy on a few public surfaces; it does not prevent OD nouns, route semantics, path conventions, or lifecycle assumptions from entering engine APIs. The existing AG-UI adapter is similarly OD-bound: its public encoder is literally `encodeOdEventForAgui`, accepting `OdNativeEvent`.
+   **Fix:** define versioned wire contracts from consumer scenarios, with compatibility fixtures for all four products. Neutrality enforcement should include forbidden dependency edges, public-API vocabulary review, API Extractor snapshots, and compiled desktop host/CMS host fixtures. String scanning is supplemental.
 
-5. **The repository strategy institutionalizes OD tilt and breaks the real Tovu consumption model.**
-   Putting the full OD contracts, daemon, and web app under `foundry/integrations/open-design`, plus `sync-upstream.ts` and OD-specific source maps in every package, makes OD the privileged consumer forever. Verified: Tovu currently mutates an external engine checkout by moving `apps/web/src`, symlinking its own source into that location, and launching the engine’s built daemon via [`scripts/dev.sh`](/Users/la/Desktop/Programming/Tovu-Runner/scripts/dev.sh:19). That is brittle, but it proves the required seam: a consumer must replace the web product without living inside the engine repository.
-   **Fix:** keep OD, OM, Zana, and Tovu in their own repositories consuming published or packed `@jini/*` artifacts. Jini should contain only reference apps and contract fixtures. During extraction, test consumers against `pnpm pack` tarballs; do not embed an entire favored product.
+5. **The repository strategy institutionalizes OD tilt and breaks the real CMS host consumption model.**
+   Putting the full OD contracts, daemon, and web app under `foundry/integrations/open-design`, plus `sync-upstream.ts` and OD-specific source maps in every package, makes OD the privileged consumer forever. Verified: the CMS host currently mutates an external engine checkout by moving `apps/web/src`, symlinking its own source into that location, and launching the engine’s built daemon via [`scripts/dev.sh`](/Users/la/Desktop/Programming/<runner-host>/scripts/dev.sh:19). That is brittle, but it proves the required seam: a consumer must replace the web product without living inside the engine repository.
+   **Fix:** keep OD, a second consumer, the desktop host, and the CMS host in their own repositories consuming published or packed `@jini/*` artifacts. Jini should contain only reference apps and contract fixtures. During extraction, test consumers against `pnpm pack` tarballs; do not embed an entire favored product.
 
-6. **Zana is being used to justify speculative packages it does not yet validate.**
-   Verified: Zana’s built slice is `core + db + ai + daemon`; its web, studio, desktop, auth, storage, payments, plugins, and CLI packages are mostly stubs. Its code-execution/live-preview vision is important, but it is not a stable implementation contract. Creating `code-exec`, `terminal`, and auth/storage/payments capability packages now would encode guessed security and lifecycle semantics.
-   **Fix:** extract the capability descriptor/provider-resolution primitive because Zana and Tovu independently demonstrate it. Park terminal and code execution behind design documents until one working consumer supplies cancellation, isolation, filesystem, network, resource-limit, and audit requirements.
+6. **The desktop host is being used to justify speculative packages it does not yet validate.**
+   Verified: the desktop host’s built slice is `core + db + ai + daemon`; its web, studio, desktop, auth, storage, payments, plugins, and CLI packages are mostly stubs. Its code-execution/live-preview vision is important, but it is not a stable implementation contract. Creating `code-exec`, `terminal`, and auth/storage/payments capability packages now would encode guessed security and lifecycle semantics.
+   **Fix:** extract the capability descriptor/provider-resolution primitive because the desktop host and the CMS host independently demonstrate it. Park terminal and code execution behind design documents until one working consumer supplies cancellation, isolation, filesystem, network, resource-limit, and audit requirements.
 
 ## 3. The open questions
 
-**(a) Is `workspace-react` engine or per-product?** Per-product. Tovu replaces the web slice, Zana separates a Vite studio from a Next product site, and OD’s shell contains its product ontology. Jini may provide layout primitives, but not panels, navigation, settings, command palette, or shell state.
+**(a) Is `workspace-react` engine or per-product?** Per-product. The CMS host replaces the web slice, the desktop host separates a Vite studio from a Next product site, and OD’s shell contains its product ontology. Jini may provide layout primitives, but not panels, navigation, settings, command palette, or shell state.
 
-**(b) Code-exec/terminal/capability-registry in v1 or parked?** Put only a narrowly named `ProviderRegistry` and capability-negotiation types in v1. Park code execution and PTY. Also avoid the overloaded term “capability registry”: Open-Marketing already uses capabilities for AG-UI actions, while Zana uses them for infrastructure providers.
+**(b) Code-exec/terminal/capability-registry in v1 or parked?** Put only a narrowly named `ProviderRegistry` and capability-negotiation types in v1. Park code execution and PTY. Also avoid the overloaded term “capability registry”: a second consumer already uses capabilities for AG-UI actions, while the desktop host uses them for infrastructure providers.
 
 **(c) Which packages merge?** Merge `sidecar-proto → sidecar`, `registry-protocol → plugin-runtime`, and persistence interfaces into `core`; ship SQLite as `sqlite`. Merge `chat-react` with tiny React primitives unless components acquire independent consumers. Park `release`, `metatool`, `download`, and `diagnostics` as tooling. Remove `workspace-react` and defer `desktop-host`.
 
@@ -3954,8 +3954,8 @@ jini/
 ├── apps/reference-vite/
 ├── fixtures/consumers/
 │   ├── minimal/
-│   ├── zana-shaped/
-│   └── tovu-web-swap/
+│   ├── desktop-host-shaped/
+│   └── cms-host-web-swap/
 ├── docs/
 └── scripts/
 ```
@@ -3965,13 +3965,13 @@ Ordered first five extraction tasks:
 1. Define versioned consumer acceptance fixtures and neutrality/API-snapshot guards; prove packed-package consumption outside the workspace.
 2. Extract the minimal protocol—run events, errors, tool descriptors, replay/cancellation semantics—with mock-trace compatibility tests.
 3. Extract `core`, `runtime-node`, and `sqlite` around typed services; keep OD routes and product stores outside.
-4. Build HTTP and CLI adapters over the same service interfaces, then replace Tovu’s source-symlink launcher with package consumption.
-5. Make the agentic web app production-Vite, then extract only `chat-core`, React run/composer state, and artifact registries validated by both Zana-shaped and Tovu-shaped fixtures.
+4. Build HTTP and CLI adapters over the same service interfaces, then replace the CMS host’s source-symlink launcher with package consumption.
+5. Make the agentic web app production-Vite, then extract only `chat-core`, React run/composer state, and artifact registries validated by both desktop-host-shaped and CMS-host-shaped fixtures.
 tokens used
 126,005
 ## 1. Verdict
 
-This is **right-with-major-fixes**, but the current proposal is still an OD extraction program disguised as a neutral engine. The biggest concern is that neutrality is being inferred from import purity and renamed packages rather than proved through independently shaped consumers. The proposed daemon ports, “generic” routes, frontend slots, synchronization tooling, and in-repo Open Design integration all preserve OD as the architectural center of gravity. Zana is the decisive counterexample: its useful seams are capability providers and tool discovery, not design-flavored projects, artifacts, registries, renderers, or workspace UI. Jini should begin as a small, versioned runtime kernel validated by external consumers—not as 23 packages mirroring OD’s current directory taxonomy.
+This is **right-with-major-fixes**, but the current proposal is still an OD extraction program disguised as a neutral engine. The biggest concern is that neutrality is being inferred from import purity and renamed packages rather than proved through independently shaped consumers. The proposed daemon ports, “generic” routes, frontend slots, synchronization tooling, and in-repo Open Design integration all preserve OD as the architectural center of gravity. The desktop host is the decisive counterexample: its useful seams are capability providers and tool discovery, not design-flavored projects, artifacts, registries, renderers, or workspace UI. Jini should begin as a small, versioned runtime kernel validated by external consumers—not as 23 packages mirroring OD’s current directory taxonomy.
 
 ## 2. Strongest objections
 
@@ -3985,25 +3985,25 @@ This is **right-with-major-fixes**, but the current proposal is still an OD extr
 
 3. **The frontend plan mistakes slot proliferation for reusable architecture.**
    Verified: agentic’s refactored `chat-pane` and `chat-composer` slices remain heavily connected to `@open-design/contracts`, design systems, plugins, comments, sketches, OD cards, analytics, projects, and workspace context. Forty-nine files in those two slices match product/domain terms. Its Vite path is also development-only: [`vite.config.ts`](/Users/la/Desktop/Programming/OSS-Repos/open-design-agentic/apps/web/vite.config.ts:1) explicitly says Next remains the build and default path. Thus “harvest the advanced Vite/refactored trunk” overstates readiness. A large `JiniChatProvider` with project, artifact, annotation, file-preview, model-picker, analytics, and i18n slots risks becoming a typed OD service locator.
-   **Fix:** extract only event reduction, run state, tool timelines, composer state, and transport contracts first. Keep product composition and the workspace shell in consumer apps. Make the agentic app production-build under Vite before treating it as the extraction source. Validate the React layer with a Zana-shaped fixture that has no project-file/artifact assumptions.
+   **Fix:** extract only event reduction, run state, tool timelines, composer state, and transport contracts first. Keep product composition and the workspace shell in consumer apps. Make the agentic app production-build under Vite before treating it as the extraction source. Validate the React layer with a desktop-host-shaped fixture that has no project-file/artifact assumptions.
 
 4. **The protocol split confuses syntactic purity with semantic neutrality.**
-   Moving files because they have zero imports does not prove that `critique`, `execution-profile`, tasks, or agent-tool shapes are general contracts. The Open-Marketing neutrality test is also much weaker than advertised: verified [`product-neutrality.test.ts`](/Users/la/Desktop/Programming/Open-Marketing/scripts/product-neutrality.test.ts:1) checks named-orchestrator copy on a few public surfaces; it does not prevent OD nouns, route semantics, path conventions, or lifecycle assumptions from entering engine APIs. The existing AG-UI adapter is similarly OD-bound: its public encoder is literally `encodeOdEventForAgui`, accepting `OdNativeEvent`.
-   **Fix:** define versioned wire contracts from consumer scenarios, with compatibility fixtures for all four products. Neutrality enforcement should include forbidden dependency edges, public-API vocabulary review, API Extractor snapshots, and compiled Zana/Tovu fixtures. String scanning is supplemental.
+   Moving files because they have zero imports does not prove that `critique`, `execution-profile`, tasks, or agent-tool shapes are general contracts. The second consumer neutrality test is also much weaker than advertised: verified [`product-neutrality.test.ts`](/Users/la/Desktop/Programming/<second-consumer>/scripts/product-neutrality.test.ts:1) checks named-orchestrator copy on a few public surfaces; it does not prevent OD nouns, route semantics, path conventions, or lifecycle assumptions from entering engine APIs. The existing AG-UI adapter is similarly OD-bound: its public encoder is literally `encodeOdEventForAgui`, accepting `OdNativeEvent`.
+   **Fix:** define versioned wire contracts from consumer scenarios, with compatibility fixtures for all four products. Neutrality enforcement should include forbidden dependency edges, public-API vocabulary review, API Extractor snapshots, and compiled desktop host/CMS host fixtures. String scanning is supplemental.
 
-5. **The repository strategy institutionalizes OD tilt and breaks the real Tovu consumption model.**
-   Putting the full OD contracts, daemon, and web app under `foundry/integrations/open-design`, plus `sync-upstream.ts` and OD-specific source maps in every package, makes OD the privileged consumer forever. Verified: Tovu currently mutates an external engine checkout by moving `apps/web/src`, symlinking its own source into that location, and launching the engine’s built daemon via [`scripts/dev.sh`](/Users/la/Desktop/Programming/Tovu-Runner/scripts/dev.sh:19). That is brittle, but it proves the required seam: a consumer must replace the web product without living inside the engine repository.
-   **Fix:** keep OD, OM, Zana, and Tovu in their own repositories consuming published or packed `@jini/*` artifacts. Jini should contain only reference apps and contract fixtures. During extraction, test consumers against `pnpm pack` tarballs; do not embed an entire favored product.
+5. **The repository strategy institutionalizes OD tilt and breaks the real CMS host consumption model.**
+   Putting the full OD contracts, daemon, and web app under `foundry/integrations/open-design`, plus `sync-upstream.ts` and OD-specific source maps in every package, makes OD the privileged consumer forever. Verified: the CMS host currently mutates an external engine checkout by moving `apps/web/src`, symlinking its own source into that location, and launching the engine’s built daemon via [`scripts/dev.sh`](/Users/la/Desktop/Programming/<runner-host>/scripts/dev.sh:19). That is brittle, but it proves the required seam: a consumer must replace the web product without living inside the engine repository.
+   **Fix:** keep OD, a second consumer, the desktop host, and the CMS host in their own repositories consuming published or packed `@jini/*` artifacts. Jini should contain only reference apps and contract fixtures. During extraction, test consumers against `pnpm pack` tarballs; do not embed an entire favored product.
 
-6. **Zana is being used to justify speculative packages it does not yet validate.**
-   Verified: Zana’s built slice is `core + db + ai + daemon`; its web, studio, desktop, auth, storage, payments, plugins, and CLI packages are mostly stubs. Its code-execution/live-preview vision is important, but it is not a stable implementation contract. Creating `code-exec`, `terminal`, and auth/storage/payments capability packages now would encode guessed security and lifecycle semantics.
-   **Fix:** extract the capability descriptor/provider-resolution primitive because Zana and Tovu independently demonstrate it. Park terminal and code execution behind design documents until one working consumer supplies cancellation, isolation, filesystem, network, resource-limit, and audit requirements.
+6. **The desktop host is being used to justify speculative packages it does not yet validate.**
+   Verified: the desktop host’s built slice is `core + db + ai + daemon`; its web, studio, desktop, auth, storage, payments, plugins, and CLI packages are mostly stubs. Its code-execution/live-preview vision is important, but it is not a stable implementation contract. Creating `code-exec`, `terminal`, and auth/storage/payments capability packages now would encode guessed security and lifecycle semantics.
+   **Fix:** extract the capability descriptor/provider-resolution primitive because the desktop host and the CMS host independently demonstrate it. Park terminal and code execution behind design documents until one working consumer supplies cancellation, isolation, filesystem, network, resource-limit, and audit requirements.
 
 ## 3. The open questions
 
-**(a) Is `workspace-react` engine or per-product?** Per-product. Tovu replaces the web slice, Zana separates a Vite studio from a Next product site, and OD’s shell contains its product ontology. Jini may provide layout primitives, but not panels, navigation, settings, command palette, or shell state.
+**(a) Is `workspace-react` engine or per-product?** Per-product. The CMS host replaces the web slice, the desktop host separates a Vite studio from a Next product site, and OD’s shell contains its product ontology. Jini may provide layout primitives, but not panels, navigation, settings, command palette, or shell state.
 
-**(b) Code-exec/terminal/capability-registry in v1 or parked?** Put only a narrowly named `ProviderRegistry` and capability-negotiation types in v1. Park code execution and PTY. Also avoid the overloaded term “capability registry”: Open-Marketing already uses capabilities for AG-UI actions, while Zana uses them for infrastructure providers.
+**(b) Code-exec/terminal/capability-registry in v1 or parked?** Put only a narrowly named `ProviderRegistry` and capability-negotiation types in v1. Park code execution and PTY. Also avoid the overloaded term “capability registry”: a second consumer already uses capabilities for AG-UI actions, while the desktop host uses them for infrastructure providers.
 
 **(c) Which packages merge?** Merge `sidecar-proto → sidecar`, `registry-protocol → plugin-runtime`, and persistence interfaces into `core`; ship SQLite as `sqlite`. Merge `chat-react` with tiny React primitives unless components acquire independent consumers. Park `release`, `metatool`, `download`, and `diagnostics` as tooling. Remove `workspace-react` and defer `desktop-host`.
 
@@ -4059,8 +4059,8 @@ jini/
 ├── apps/reference-vite/
 ├── fixtures/consumers/
 │   ├── minimal/
-│   ├── zana-shaped/
-│   └── tovu-web-swap/
+│   ├── desktop-host-shaped/
+│   └── cms-host-web-swap/
 ├── docs/
 └── scripts/
 ```
@@ -4070,6 +4070,6 @@ Ordered first five extraction tasks:
 1. Define versioned consumer acceptance fixtures and neutrality/API-snapshot guards; prove packed-package consumption outside the workspace.
 2. Extract the minimal protocol—run events, errors, tool descriptors, replay/cancellation semantics—with mock-trace compatibility tests.
 3. Extract `core`, `runtime-node`, and `sqlite` around typed services; keep OD routes and product stores outside.
-4. Build HTTP and CLI adapters over the same service interfaces, then replace Tovu’s source-symlink launcher with package consumption.
-5. Make the agentic web app production-Vite, then extract only `chat-core`, React run/composer state, and artifact registries validated by both Zana-shaped and Tovu-shaped fixtures.
+4. Build HTTP and CLI adapters over the same service interfaces, then replace the CMS host’s source-symlink launcher with package consumption.
+5. Make the agentic web app production-Vite, then extract only `chat-core`, React run/composer state, and artifact registries validated by both desktop-host-shaped and CMS-host-shaped fixtures.
 SD_SEAT1_DONE exit=0

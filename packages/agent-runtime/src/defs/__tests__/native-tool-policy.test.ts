@@ -5,8 +5,8 @@ import { codexAgentDef } from '../codex/index.js';
 
 describe('explicit native fallback grant', () => {
   it('lifts shell/edit denies only; path, scheduling and subagent denies survive', () => {
-    const denied = ['Bash', 'Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'BashOutput', 'KillShell', 'Read(//**/.tovu/**)', 'Agent', 'CronCreate'];
-    expect(resolveNativeToolDenies({ enabled: true, denied }, {})).toEqual(['Read(//**/.tovu/**)', 'Agent', 'CronCreate']);
+    const denied = ['Bash', 'Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'BashOutput', 'KillShell', 'Read(//**/.host-app/**)', 'Agent', 'CronCreate'];
+    expect(resolveNativeToolDenies({ enabled: true, denied }, {})).toEqual(['Read(//**/.host-app/**)', 'Agent', 'CronCreate']);
     expect(denied).toContain('Bash');
     expect(resolveNativeToolDenies({ enabled: undefined, denied }, {})).toBe(denied);
     expect(resolveNativeToolDenies({ enabled: false }, {})).toContain('Bash');

@@ -1,7 +1,7 @@
 import './dom-setup.js';
 /**
- * Owner bugs 2026-11-01, moved from Tovu's `recharts-bundle-integer-ticks.unit.test.ts` (which mounted
- * the hand-patched shipped bundle, Tovu 6ca90820a and 194095b1a): a bar chart of whole counts (posts
+ * Owner bugs 2026-11-01, moved from the CMS host's `recharts-bundle-integer-ticks.unit.test.ts` (which mounted
+ * the hand-patched shipped bundle, CMS host 6ca90820a and 194095b1a): a bar chart of whole counts (posts
  * per status, etc.) got y ticks 0, 0.8, 1.5, 2.3, and a max of 1 drew a 0–4 axis. These mount through
  * the provider's browser entry; the artifact integration test mounts the built bytes.
  */

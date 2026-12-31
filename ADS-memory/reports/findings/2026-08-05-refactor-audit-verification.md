@@ -13,7 +13,7 @@ decision that the Architect stage owns. The audit itself routes REF-001/002/004 
 | ID | Verdict | Verification |
 |---|---|---|
 | REF-001 | **Confirmed, and the strongest of the five** | The locked plan's C3 says verbatim: *"Export small controllers (session/composer/transcript/run-status/confirmation/attachment), NOT a product-like `ChatPane`."* `packages/chat/src/react/index.ts` contains `export * from './features/chat-pane/index.js'`. A named prohibition and its literal violation. |
-| REF-002 | **Confirmed verbatim** | `packages/mcp/src/server/tools/delegated-tool.ts` defines `DELEGATED_TOOL_TIMEOUT_MS = 6 * 60 * 1000` in a comment that explicitly reads "5.5 min in Tovu's `surface-exchanges.ts`", then applies it unconditionally at the call site. |
+| REF-002 | **Confirmed verbatim** | `packages/mcp/src/server/tools/delegated-tool.ts` defines `DELEGATED_TOOL_TIMEOUT_MS = 6 * 60 * 1000` in a comment that explicitly reads "5.5 min in the CMS host's `surface-exchanges.ts`", then applies it unconditionally at the call site. |
 | REF-003 | **Confirmed, with stronger evidence than the report cites** | The three sites do not merely have equivalent logic — they carry the *same comment text*: "The pattern's quote alternation means exactly one of group 2 (double-quoted) / group 3 (single-quoted) participates in any successful match" appears verbatim in `question-form.ts`, `util/parser.ts`, and `util/strip.ts`. That is copy-paste, provable from the prose. |
 | REF-004 | **Confirmed** | `packages/vibecoding/src/html/regions.ts` restates the agentic `data-agent-element` grammar with a comment acknowledging that future widening must be revisited by hand. |
 | REF-005 | **Confirmed** | `packages/chat/src/core/question-form.ts` is exactly 683 lines, as cited. |
@@ -24,7 +24,7 @@ decision that the Architect stage owns. The audit itself routes REF-001/002/004 
   `packages/chat/src/react/features/chat-pane/react/components/ChatPane.tsx`; the file is at
   `packages/chat/src/react/features/chat-pane/components/ChatPane.tsx` (no `react/` segment). The
   finding stands — only the line reference is unusable as written.
-- **REF-002 is also a debranding leak, not only a policy-ownership one.** The literal string "Tovu"
+- **REF-002 is also a debranding leak, not only a policy-ownership one.** The literal string "CMS host"
   sits in generic engine source. The report notes this in passing under "defeats
   source-neutrality/debranding checks"; it deserves to be first-class, because it is the one part of
   REF-002 that is objectively checkable by a grep gate rather than by architectural judgement, and

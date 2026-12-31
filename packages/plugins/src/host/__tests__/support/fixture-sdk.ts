@@ -44,7 +44,7 @@ export const HOOKS_ATTACH = "hooks.attach" as const;
 export type CapabilityToken = typeof CONTENT_READ | typeof CONTENT_EXTEND | typeof HOOKS_ATTACH;
 
 /** C-003 — the v1 hook point (REQ-05), kept forever (hooks v2 plan §3.3). Declared points are
- * enumerable via `tovu hooks list` (AC-15) and, as of hooks v2, `HOOK_POINTS` (`./hooks.js`) — this
+ * enumerable via the host CLI's `hooks list` (AC-15) and, as of hooks v2, `HOOK_POINTS` (`./hooks.js`) — this
  * constant is the single source of truth for the point's OWN name string; `HOOK_POINTS`'s entry
  * for it must match. */
 export const HOOK_CONTENT_ENTRY_BEFORE_SAVE = "content.entry.beforeSave" as const;

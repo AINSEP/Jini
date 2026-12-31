@@ -955,7 +955,7 @@
     },
     {
       "id": "6fe2951b31cf",
-      "reason": "ui-3 args sweep: escapeJsString's positional string overload was removed (no string caller remains in Jini or Tovu), so the comment justifying that overload describes code that no longer exists."
+      "reason": "ui-3 args sweep: escapeJsString's positional string overload was removed (no string caller remains in Jini or the CMS host), so the comment justifying that overload describes code that no longer exists."
     },
     {
       "id": "f7a37986a688",
@@ -1991,11 +1991,11 @@
     },
     {
       "id": "6f2f4884e14c",
-      "reason": "Moved in 80f26707b collapse of publish/content/dialog into ui (single owner): the first paragraph is verbatim at ui/criteria.ts:1-9; the second (why PUBLISH_CONTENT_CAPABILITY is left untyped to satisfy ui-stays-client-safe.boundary.test.ts) went with that constant to the host: Tovu apps/website/src/features/publish-content/ui/policy.ts:385-390, where the capability is now defined."
+      "reason": "Moved in 80f26707b collapse of publish/content/dialog into ui (single owner): the first paragraph is verbatim at ui/criteria.ts:1-9; the second (why PUBLISH_CONTENT_CAPABILITY is left untyped to satisfy ui-stays-client-safe.boundary.test.ts) went with that constant to the host: the CMS host apps/website/src/features/publish-content/ui/policy.ts:385-390, where the capability is now defined."
     },
     {
       "id": "3fd9ac05307a",
-      "reason": "Moved in 80f26707b collapse of publish/content/dialog into ui (single owner): identical doc at ui/criteria.ts:99-121; the single changed phrase names 'the host capability's inputSchema' because PUBLISH_CONTENT_CAPABILITY now lives in the host (Tovu publish-content/ui/policy.ts), not in Jini."
+      "reason": "Moved in 80f26707b collapse of publish/content/dialog into ui (single owner): identical doc at ui/criteria.ts:99-121; the single changed phrase names 'the host capability's inputSchema' because PUBLISH_CONTENT_CAPABILITY now lives in the host (CMS host publish-content/ui/policy.ts), not in Jini."
     },
     {
       "id": "43f33f7362a0",
@@ -2015,7 +2015,7 @@
     },
     {
       "id": "4628ed2c7f33",
-      "reason": "Moved: ALREADY_FINAL_PREFIX is now host policy (PublishReasonPolicy.alreadyFinalPrefix, ui/report-rows.ts:144-148); the constant and its comment live in Tovu apps/website/src/features/publish-content/ui/policy.ts:27-30."
+      "reason": "Moved: ALREADY_FINAL_PREFIX is now host policy (PublishReasonPolicy.alreadyFinalPrefix, ui/report-rows.ts:144-148); the constant and its comment live in the CMS host apps/website/src/features/publish-content/ui/policy.ts:27-30."
     },
     {
       "id": "91c377a40a74",
@@ -3916,6 +3916,110 @@
     {
       "id": "4de797c6a0b2",
       "reason": "The HTML exclusion it described was a regression and is removed; the range sentence still stands beside the same line."
+    },
+    {
+      "id": "93fbd513e079",
+      "reason": "Obsolete: usage line of a one-off script in a deleted work-log folder; the script went with it."
+    },
+    {
+      "id": "0e47593bae6c",
+      "reason": "Rewritten in place: only a consumer app's name was replaced with a neutral word; the replacement beside the same code says the same thing."
+    },
+    {
+      "id": "9a6c688c62b8",
+      "reason": "Rewritten in place: only a consumer app's name was replaced with a neutral word; the replacement beside the same code says the same thing."
+    },
+    {
+      "id": "7a5d52f5eec7",
+      "reason": "Rewritten in place: only a consumer app's name was replaced with a neutral word; the replacement beside the same code says the same thing."
+    },
+    {
+      "id": "2da8bb934a22",
+      "reason": "Rewritten in place: only a consumer app's name was replaced with a neutral word; the replacement beside the same code says the same thing."
+    },
+    {
+      "id": "6c1636f03803",
+      "reason": "Rewritten in place: only a consumer app's name was replaced with a neutral word; the replacement beside the same code says the same thing."
+    },
+    {
+      "id": "2fd88a1e3a7e",
+      "reason": "Rewritten in place: only a consumer app's name was replaced with a neutral word; the replacement beside the same code says the same thing."
+    },
+    {
+      "id": "fc9505e03ef2",
+      "reason": "Rewritten in place: only a consumer app's name was replaced with a neutral word; the replacement beside the same code says the same thing."
+    },
+    {
+      "id": "d8ed5103909d",
+      "reason": "Rewritten in place: only a consumer app's name was replaced with a neutral word; the replacement beside the same code says the same thing."
+    },
+    {
+      "id": "409a3b61f1ab",
+      "reason": "Rewritten in place: only a consumer app's name was replaced with a neutral word; the replacement beside the same code says the same thing."
+    },
+    {
+      "id": "d167f78b1b21",
+      "reason": "Rewritten in place: only a consumer app's name was replaced with a neutral word; the replacement beside the same code says the same thing."
+    },
+    {
+      "id": "0838e884ba25",
+      "reason": "Rewritten in place: only a consumer app's name was replaced with a neutral word; the replacement beside the same code says the same thing."
+    },
+    {
+      "id": "b016d685aef8",
+      "reason": "Rewritten in place: only a consumer app's name was replaced with a neutral word; the replacement beside the same code says the same thing."
+    },
+    {
+      "id": "c723def2efe0",
+      "reason": "Rewritten in place: only a consumer app's name was replaced with a neutral word; the replacement beside the same code says the same thing."
+    },
+    {
+      "id": "dd84353c4181",
+      "reason": "Rewritten in place: only a consumer app's name was replaced with a neutral word; the replacement beside the same code says the same thing."
+    },
+    {
+      "id": "13b9508ce293",
+      "reason": "Rewritten in place: only a consumer app's name was replaced with a neutral word; the replacement beside the same code says the same thing."
+    },
+    {
+      "id": "7898cba76b59",
+      "reason": "Rewritten in place: only a consumer app's name was replaced with a neutral word; the replacement beside the same code says the same thing."
+    },
+    {
+      "id": "0bf5ad848c93",
+      "reason": "Rewritten in place: only a consumer app's name was replaced with a neutral word; the replacement beside the same code says the same thing."
+    },
+    {
+      "id": "d5090050d73f",
+      "reason": "Rewritten in place: only a consumer app's name was replaced with a neutral word; the replacement beside the same code says the same thing."
+    },
+    {
+      "id": "cc59aeb1c264",
+      "reason": "Rewritten in place: only a consumer app's name was replaced with a neutral word; the replacement beside the same code says the same thing."
+    },
+    {
+      "id": "0ee8c7366780",
+      "reason": "Rewritten in place: only a consumer app's name was replaced with a neutral word; the replacement beside the same code says the same thing."
+    },
+    {
+      "id": "6277cbc53355",
+      "reason": "Rewritten in place: only a consumer app's name was replaced with a neutral word; the replacement beside the same code says the same thing."
+    },
+    {
+      "id": "2f5f49e89cd0",
+      "reason": "Rewritten in place: only a consumer app's name was replaced with a neutral word; the replacement beside the same code says the same thing."
+    },
+    {
+      "id": "e53c497c9339",
+      "reason": "Rewritten in place: only a consumer app's name was replaced with a neutral word; the replacement beside the same code says the same thing."
+    },
+    {
+      "id": "e49a89431f61",
+      "reason": "Rewritten in place: only a consumer app's name was replaced with a neutral word; the replacement beside the same code says the same thing."
+    },
+    {
+      "id": "a4dcef48c5d7",
+      "reason": "Rewritten in place: only a consumer app's name was replaced with a neutral word; the replacement beside the same code says the same thing."
     }
   ]
 }

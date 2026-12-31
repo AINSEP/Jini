@@ -10,7 +10,7 @@ export const AGY_DIRECT: ToolUseEvent = {
   "input": {
     "Arguments": {
       "path": "render/pages/index.html",
-      "themeId": "tovu-starter"
+      "themeId": "acme-starter"
     },
     "ServerName": "jini",
     "ToolName": "theme_read_file"
@@ -118,7 +118,7 @@ export const CODEX_BATCH: ToolUseEvent = {
   "input": {
     "items": [
       {
-        "themeId": "tovu-starter",
+        "themeId": "acme-starter",
         "path": "render/pages/index.html"
       }
     ]

@@ -22,7 +22,7 @@ You are ONE independent expert. You will NOT see other reviewers' answers. The a
 - Constraint (no OD tilt, many consumers): `.../jini-debate/round2-constraint.md`
 (dir: `/Users/la/.claude/harness-tmp/claude-501/-Users-la-Desktop-Programming-OSS-Repos-open-design/c1b8b62a-a134-4b5a-8e28-7380f8b7ae05/scratchpad/jini-debate/`)
 
-Grounding repos (read-only; verify claims here): `/Users/la/Desktop/Programming/OSS-Repos/open-design` and `open-design-agentic`, and consumers `/Users/la/Desktop/Programming/{Open-Marketing,Tovu-Runner}`.
+Grounding repos (read-only; verify claims here): `/Users/la/Desktop/Programming/OSS-Repos/open-design` and `open-design-agentic`, and consumers `/Users/la/Desktop/Programming/{<second-consumer>,<runner-host>}`.
 
 IMPORTANT SCOPE:
 - Architecture is A. Do not relitigate A-vs-alternatives.
@@ -976,7 +976,7 @@ Business logic lives in an **app-service layer** consumed identically by BOTH tr
 products/open-design/   OD daemon adapter (format-patch target) + OD route-packs + design/brands/figma + OD web
                         (may live in its own repo; consumes @jini/* as published packages)
 ```
-OD, Open-Marketing, Tovu-Runner are each their own repo consuming `@jini/*`. NO consumer-shaped folders inside the engine — only `examples/minimal-host/` (imports ONLY @jini/*, the neutrality lint target + CI smoke).
+OD, a second consumer, the runner host are each their own repo consuming `@jini/*`. NO consumer-shaped folders inside the engine — only `examples/minimal-host/` (imports ONLY @jini/*, the neutrality lint target + CI smoke).
 
 ## Neutrality gate (round-1 fix #3 — prove, don't assert)
 
@@ -1007,24 +1007,24 @@ Three independent seats (codex gpt-5.6-sol, agy Gemini 3.1 Pro, Claude Fable 5) 
 
 ## Unanimous conclusions
 
-1. **Eject `foundry/integrations/open-design` from the engine repo.** Publish `@jini/*`; every consumer (OD, Open-Marketing, Zana, Tovu) is its own repo consuming versioned/packed packages. An in-tree favored consumer guarantees the engine boundary warps to serve it. Test consumers against `pnpm pack` tarballs, never embed one.
+1. **Eject `foundry/integrations/open-design` from the engine repo.** Publish `@jini/*`; every consumer (OD, a second consumer, the desktop host, the CMS host) is its own repo consuming versioned/packed packages. An in-tree favored consumer guarantees the engine boundary warps to serve it. Test consumers against `pnpm pack` tarballs, never embed one.
 
 2. **Drop `workspace-react`.** The app shell IS product identity → per-product. Engine ships headless hooks (`chat-react`) + dumb primitives (`components`) only.
 
-3. **The `createDaemon({10 ports})` spine is a hidden OD tilt** — a de-branded OD `ServerContext` (verified ~40 mostly-`any` fields; ports encode WorkspaceStore-with-projects, listDesignSystems, artifact rendering, marketplace). `PortsCoverRoutes<>` is a vacuous type check. FIX: minimal kernel = lifecycle + run store + event sink + agent executor + **tool registry + provider registry**; each route pack brings its own deps; OD's ports become one product's injected bundle. Build the spine from the ZERO-OD consumer (Zana's ProviderRegistry/ToolRegistry), then prove OD fits.
+3. **The `createDaemon({10 ports})` spine is a hidden OD tilt** — a de-branded OD `ServerContext` (verified ~40 mostly-`any` fields; ports encode WorkspaceStore-with-projects, listDesignSystems, artifact rendering, marketplace). `PortsCoverRoutes<>` is a vacuous type check. FIX: minimal kernel = lifecycle + run store + event sink + agent executor + **tool registry + provider registry**; each route pack brings its own deps; OD's ports become one product's injected bundle. Build the spine from the ZERO-OD consumer (the desktop host's ProviderRegistry/ToolRegistry), then prove OD fits.
 
 4. **Merge ~19-23 packages → ~8.** sidecar-proto→sidecar; registry-protocol→plugin-runtime; release/metatool/download/diagnostics→parked tooling; persistence interfaces→core (+ `sqlite` adapter); defer `desktop-host` until a 2nd host exists; `agui` stays optional/consumer-side (its API is literally `encodeOdEventForAgui(OdNativeEvent)` — OD-bound, needs a neutral wire contract not a rename).
 
 5. **Automation OUT of the engine repo** (separate repo). AI-Dev-Shop = pipeline defs (HOW); project-runner = execution service (WHICH/WHO/WHAT — queue/lease/sandbox/run-events); ADS-memory = durable decisions/knowledge. One canonical job state machine. (Verified: ADS-memory's specs_as_built/architecture.md is a placeholder, dependency-graph.yaml empty, two duplicate ADS-memory dirs — NOT adopt-as-is.)
 
-6. **Provider/tool registry + capability descriptor = v1 core** (2 consumers re-derived it). **PARK code-exec + terminal impls** — Zana's capability packages are still stubs (built slice = core+db+ai+daemon only), so their isolation/lifecycle/security contract isn't real yet. Ship the port design doc, not the impl.
+6. **Provider/tool registry + capability descriptor = v1 core** (2 consumers re-derived it). **PARK code-exec + terminal impls** — the desktop host's capability packages are still stubs (built slice = core+db+ai+daemon only), so their isolation/lifecycle/security contract isn't real yet. Ship the port design doc, not the impl.
 
-7. **Prove neutrality, don't infer it.** String-scans + zero-import moves ≠ semantic neutrality. Gate on a **Zana-shaped fixture booting the daemon with no project/artifact/design assumptions**, compiled against packed tarballs + API-snapshot review. Acceptance = zero-OD boot, NOT OD parity.
+7. **Prove neutrality, don't infer it.** String-scans + zero-import moves ≠ semantic neutrality. Gate on a **desktop-host-shaped fixture booting the daemon with no project/artifact/design assumptions**, compiled against packed tarballs + API-snapshot review. Acceptance = zero-OD boot, NOT OD parity.
 
 ## Verified corrections to the original proposal
 
 - agentic's Vite path is DEV-ONLY (vite.config says Next remains the production build) — production Vite is real unstarted work.
-- Open-Marketing's product-neutrality.test.ts is weak (orchestrator-copy check, not OD-noun/route-semantics).
+- A second consumer's product-neutrality.test.ts is weak (orchestrator-copy check, not OD-noun/route-semantics).
 - ADS-memory is aspirational/duplicated, not adopt-as-is.
 
 ## Missing pieces the seats flagged (add to plan)
@@ -1033,18 +1033,18 @@ first-class CLI package + shared app-service layer used by BOTH http+cli · prot
 
 ## Corrected consumer-fixture model (user correction)
 
-NO consumer-shaped folders inside the engine. In-repo = only a tiny synthetic `examples/minimal-host` (imports ONLY @jini/*, the lint target + CI smoke). Real neutrality gate = each REAL external consumer repo (Zana/Tovu/OD/OM) consuming packed/published @jini/* in its own cross-repo CI.
+NO consumer-shaped folders inside the engine. In-repo = only a tiny synthetic `examples/minimal-host` (imports ONLY @jini/*, the lint target + CI smoke). Real neutrality gate = each REAL external consumer repo (desktop host/CMS host/OD/second consumer) consuming packed/published @jini/* in its own cross-repo CI.
 # Round 2 — Binding constraint added by the user (applies to ALL seats)
 
 The user has clarified the single most important requirement, and it overrides any round-1 assumption to the contrary:
 
-**Jini is a GENERAL-PURPOSE reusable engine intended for MANY future projects — not for Open Design, and not for "Open Design + Tovu" specifically. The engine core must have NO Open Design tilt.**
+**Jini is a GENERAL-PURPOSE reusable engine intended for MANY future projects — not for Open Design, and not for "Open Design + CMS host" specifically. The engine core must have NO Open Design tilt.**
 
 Concretely:
 
 1. **No OD tilt in the core.** Nothing Open-Design-specific may live in the engine packages. The core is designed to be adopted by arbitrary future products that are not yet known.
 2. **Open Design is just the first consumer.** All OD-specific behavior — design systems, brands, design templates, figma, deploy, critique, marketplace, media pipeline, OD analytics, OD route shapes, OD data-root semantics — lives under `foundry/integrations/open-design/` (adapter + product data), NOT in the engine.
-3. **Tovu (and any other current app) is another consumer, not a co-designer of the core.** Do NOT shape the core around the specific needs of OD or Tovu. The "two-consumer rule" is fine as an anti-over-abstraction check, but the target is genuine multi-project reusability, not a bespoke OD/Tovu shared core.
+3. **The CMS host (and any other current app) is another consumer, not a co-designer of the core.** Do NOT shape the core around the specific needs of OD or the CMS host. The "two-consumer rule" is fine as an anti-over-abstraction check, but the target is genuine multi-project reusability, not a bespoke OD/CMS host shared core.
 4. **This re-weights the evaluation.** Reusability and boundary-clarity (a second, third, Nth unrelated product can adopt the engine without importing product assumptions) now dominate. Any recommendation that gets the engine "born inside" the OD monorepo, or that treats OD product structure as the engine's natural shape, is disfavored unless it can show the core stays product-agnostic.
 
 Every seat must now RE-EVALUATE its round-1 recommendation under this constraint: keep it, amend it, or change strategy — and say explicitly what changes and why.
@@ -2574,7 +2574,7 @@ if (argv[0] === 'tools' && argv[1] === 'live-artifacts') {
   runDesignSystemsToolCli(argv.slice(2))
 
 exec
-/bin/bash -lc 'for d in /Users/la/Desktop/Programming/OSS-Repos/open-design-agentic /Users/la/Desktop/Programming/Open-Marketing /Users/la/Desktop/Programming/Tovu-Runner /Users/la/Desktop/Programming/Tovu; do if [ -d "$d" ]; then echo "$d"; find "$d" -name AGENTS.md -maxdepth 3 -print | head -20; else echo "MISSING $d"; fi; done' in /Users/la/Desktop/Programming/OSS-Repos/open-design
+/bin/bash -lc 'for d in /Users/la/Desktop/Programming/OSS-Repos/open-design-agentic /Users/la/Desktop/Programming/<second-consumer> /Users/la/Desktop/Programming/<runner-host> /Users/la/Desktop/Programming/<cms-host>; do if [ -d "$d" ]; then echo "$d"; find "$d" -name AGENTS.md -maxdepth 3 -print | head -20; else echo "MISSING $d"; fi; done' in /Users/la/Desktop/Programming/OSS-Repos/open-design
  succeeded in 998ms:
 /Users/la/Desktop/Programming/OSS-Repos/open-design-agentic/tools/pack/AGENTS.md
 /Users/la/Desktop/Programming/OSS-Repos/open-design-agentic/tools/AGENTS.md
@@ -2592,33 +2592,33 @@ exec
 /Users/la/Desktop/Programming/OSS-Repos/open-design-agentic/apps/landing-page/AGENTS.md
 /Users/la/Desktop/Programming/OSS-Repos/open-design-agentic/apps/AGENTS.md
 /Users/la/Desktop/Programming/OSS-Repos/open-design-agentic/design-systems/_schema/AGENTS.md
-/Users/la/Desktop/Programming/Open-Marketing
-/Users/la/Desktop/Programming/Open-Marketing/tools/pack/AGENTS.md
-/Users/la/Desktop/Programming/Open-Marketing/tools/AGENTS.md
-/Users/la/Desktop/Programming/Open-Marketing/tools/serve/AGENTS.md
-/Users/la/Desktop/Programming/Open-Marketing/plugins/AGENTS.md
-/Users/la/Desktop/Programming/Open-Marketing/AI-Dev-Shop/AGENTS.md
-/Users/la/Desktop/Programming/Open-Marketing/design-templates/AGENTS.md
-/Users/la/Desktop/Programming/Open-Marketing/packages/AGENTS.md
-/Users/la/Desktop/Programming/Open-Marketing/.github/AGENTS.md
-/Users/la/Desktop/Programming/Open-Marketing/skills/AGENTS.md
-/Users/la/Desktop/Programming/Open-Marketing/AGENTS.md
-/Users/la/Desktop/Programming/Open-Marketing/e2e/AGENTS.md
-/Users/la/Desktop/Programming/Open-Marketing/apps/packaged/AGENTS.md
-/Users/la/Desktop/Programming/Open-Marketing/apps/daemon/AGENTS.md
-/Users/la/Desktop/Programming/Open-Marketing/apps/landing-page/AGENTS.md
-/Users/la/Desktop/Programming/Open-Marketing/apps/AGENTS.md
-/Users/la/Desktop/Programming/Open-Marketing/design-systems/_schema/AGENTS.md
-/Users/la/Desktop/Programming/Tovu-Runner
-/Users/la/Desktop/Programming/Tovu-Runner/web/AGENTS.md
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/AGENTS.md
-/Users/la/Desktop/Programming/Tovu-Runner/AGENTS.md
-/Users/la/Desktop/Programming/Tovu
-/Users/la/Desktop/Programming/Tovu/AI-Dev-Shop/AGENTS.md
-/Users/la/Desktop/Programming/Tovu/AGENTS.md
+/Users/la/Desktop/Programming/<second-consumer>
+/Users/la/Desktop/Programming/<second-consumer>/tools/pack/AGENTS.md
+/Users/la/Desktop/Programming/<second-consumer>/tools/AGENTS.md
+/Users/la/Desktop/Programming/<second-consumer>/tools/serve/AGENTS.md
+/Users/la/Desktop/Programming/<second-consumer>/plugins/AGENTS.md
+/Users/la/Desktop/Programming/<second-consumer>/AI-Dev-Shop/AGENTS.md
+/Users/la/Desktop/Programming/<second-consumer>/design-templates/AGENTS.md
+/Users/la/Desktop/Programming/<second-consumer>/packages/AGENTS.md
+/Users/la/Desktop/Programming/<second-consumer>/.github/AGENTS.md
+/Users/la/Desktop/Programming/<second-consumer>/skills/AGENTS.md
+/Users/la/Desktop/Programming/<second-consumer>/AGENTS.md
+/Users/la/Desktop/Programming/<second-consumer>/e2e/AGENTS.md
+/Users/la/Desktop/Programming/<second-consumer>/apps/packaged/AGENTS.md
+/Users/la/Desktop/Programming/<second-consumer>/apps/daemon/AGENTS.md
+/Users/la/Desktop/Programming/<second-consumer>/apps/landing-page/AGENTS.md
+/Users/la/Desktop/Programming/<second-consumer>/apps/AGENTS.md
+/Users/la/Desktop/Programming/<second-consumer>/design-systems/_schema/AGENTS.md
+/Users/la/Desktop/Programming/<runner-host>
+/Users/la/Desktop/Programming/<runner-host>/web/AGENTS.md
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/AGENTS.md
+/Users/la/Desktop/Programming/<runner-host>/AGENTS.md
+/Users/la/Desktop/Programming/<cms-host>
+/Users/la/Desktop/Programming/<cms-host>/AI-Dev-Shop/AGENTS.md
+/Users/la/Desktop/Programming/<cms-host>/AGENTS.md
 
 exec
-/bin/bash -lc "sed -n '1,220p' /Users/la/Desktop/Programming/OSS-Repos/open-design-agentic/AGENTS.md && sed -n '1,220p' /Users/la/Desktop/Programming/OSS-Repos/open-design-agentic/apps/AGENTS.md && sed -n '1,220p' /Users/la/Desktop/Programming/OSS-Repos/open-design-agentic/apps/daemon/AGENTS.md && sed -n '1,220p' /Users/la/Desktop/Programming/Open-Marketing/AGENTS.md && sed -n '1,220p' /Users/la/Desktop/Programming/Tovu-Runner/AGENTS.md" in /Users/la/Desktop/Programming/OSS-Repos/open-design
+/bin/bash -lc "sed -n '1,220p' /Users/la/Desktop/Programming/OSS-Repos/open-design-agentic/AGENTS.md && sed -n '1,220p' /Users/la/Desktop/Programming/OSS-Repos/open-design-agentic/apps/AGENTS.md && sed -n '1,220p' /Users/la/Desktop/Programming/OSS-Repos/open-design-agentic/apps/daemon/AGENTS.md && sed -n '1,220p' /Users/la/Desktop/Programming/<second-consumer>/AGENTS.md && sed -n '1,220p' /Users/la/Desktop/Programming/<runner-host>/AGENTS.md" in /Users/la/Desktop/Programming/OSS-Repos/open-design
  succeeded in 0ms:
 # Directory guide
 
@@ -3285,10 +3285,10 @@ surfaces is a regression.
 
 Before proposing architecture changes, implementation plans, or new platform modules in this workspace, consult:
 
-- `tovu-architecture.md` section `13. User Friction Coverage (Living Backlog)`
-- `tovu-architecture.md` section `14. Meta-Coding Framework (Spec-First + Test-First + Pattern-First)`
-- `tovu/PROJECT_MEMORY.md` when the task is about the `tovu/` project
-- `tovu/src/INFO.md` when the task is about module layout in `tovu/`
+- `cms-host-architecture.md` section `13. User Friction Coverage (Living Backlog)`
+- `cms-host-architecture.md` section `14. Meta-Coding Framework (Spec-First + Test-First + Pattern-First)`
+- `<cms-host>/PROJECT_MEMORY.md` when the task is about the `<cms-host>/` project
+- `<cms-host>/src/INFO.md` when the task is about module layout in `<cms-host>/`
 
 ## Execution Rules
 
@@ -3297,255 +3297,255 @@ Before proposing architecture changes, implementation plans, or new platform mod
 - Prefer swappable ports/adapters over provider-coupled implementations in core.
 
 exec
-/bin/bash -lc "find /Users/la/Desktop/Programming/Tovu-Runner -maxdepth 2 -type f -not -path '*/node_modules/*' -not -path '*/.git/*' | sort | sed -n '1,220p' && find /Users/la/Desktop/Programming/Open-Marketing -maxdepth 2 -type f -not -path '*/node_modules/*' -not -path '*/.git/*' | sort | sed -n '1,180p' && find /Users/la/Desktop/Programming/OSS-Repos/open-design-agentic -maxdepth 2 -type f -not -path '*/node_modules/*' -not -path '*/.git/*' | sort | sed -n '1,180p'" in /Users/la/Desktop/Programming/OSS-Repos/open-design
+/bin/bash -lc "find /Users/la/Desktop/Programming/<runner-host> -maxdepth 2 -type f -not -path '*/node_modules/*' -not -path '*/.git/*' | sort | sed -n '1,220p' && find /Users/la/Desktop/Programming/<second-consumer> -maxdepth 2 -type f -not -path '*/node_modules/*' -not -path '*/.git/*' | sort | sed -n '1,180p' && find /Users/la/Desktop/Programming/OSS-Repos/open-design-agentic -maxdepth 2 -type f -not -path '*/node_modules/*' -not -path '*/.git/*' | sort | sed -n '1,180p'" in /Users/la/Desktop/Programming/OSS-Repos/open-design
  succeeded in 0ms:
-/Users/la/Desktop/Programming/Tovu-Runner/.DS_Store
-/Users/la/Desktop/Programming/Tovu-Runner/.claude/settings.json
-/Users/la/Desktop/Programming/Tovu-Runner/.claude/settings.local.json
-/Users/la/Desktop/Programming/Tovu-Runner/.codebase-memory/.gitattributes
-/Users/la/Desktop/Programming/Tovu-Runner/.codebase-memory/artifact.json
-/Users/la/Desktop/Programming/Tovu-Runner/.codebase-memory/graph.db.zst
-/Users/la/Desktop/Programming/Tovu-Runner/.gitignore
-/Users/la/Desktop/Programming/Tovu-Runner/.playwright-mcp/console-2026-04-07T15-16-23-598Z.log
-/Users/la/Desktop/Programming/Tovu-Runner/.playwright-mcp/console-2026-04-07T15-16-36-655Z.log
-/Users/la/Desktop/Programming/Tovu-Runner/.playwright-mcp/console-2026-04-07T15-16-51-175Z.log
-/Users/la/Desktop/Programming/Tovu-Runner/.playwright-mcp/console-2026-04-07T15-20-08-892Z.log
-/Users/la/Desktop/Programming/Tovu-Runner/.playwright-mcp/console-2026-04-07T15-20-18-596Z.log
-/Users/la/Desktop/Programming/Tovu-Runner/.playwright-mcp/console-2026-04-07T15-48-57-332Z.log
-/Users/la/Desktop/Programming/Tovu-Runner/.playwright-mcp/console-2026-04-07T15-49-17-865Z.log
-/Users/la/Desktop/Programming/Tovu-Runner/.playwright-mcp/console-2026-04-07T16-17-10-107Z.log
-/Users/la/Desktop/Programming/Tovu-Runner/.playwright-mcp/console-2026-04-07T16-30-56-267Z.log
-/Users/la/Desktop/Programming/Tovu-Runner/.playwright-mcp/console-2026-04-07T16-32-00-753Z.log
-/Users/la/Desktop/Programming/Tovu-Runner/.playwright-mcp/console-2026-04-07T16-46-07-359Z.log
-/Users/la/Desktop/Programming/Tovu-Runner/.playwright-mcp/console-2026-04-07T16-47-03-621Z.log
-/Users/la/Desktop/Programming/Tovu-Runner/.playwright-mcp/console-2026-04-07T16-51-46-957Z.log
-/Users/la/Desktop/Programming/Tovu-Runner/.playwright-mcp/console-2026-04-07T17-26-53-264Z.log
-/Users/la/Desktop/Programming/Tovu-Runner/.playwright-mcp/console-2026-04-07T17-33-04-070Z.log
-/Users/la/Desktop/Programming/Tovu-Runner/.playwright-mcp/console-2026-04-07T17-55-06-312Z.log
-/Users/la/Desktop/Programming/Tovu-Runner/.playwright-mcp/console-2026-04-23T04-02-29-159Z.log
-/Users/la/Desktop/Programming/Tovu-Runner/.playwright-mcp/console-2026-04-23T04-02-33-741Z.log
-/Users/la/Desktop/Programming/Tovu-Runner/.playwright-mcp/console-2026-04-23T04-02-48-320Z.log
-/Users/la/Desktop/Programming/Tovu-Runner/.playwright-mcp/console-2026-04-23T04-03-00-752Z.log
-/Users/la/Desktop/Programming/Tovu-Runner/.playwright-mcp/page-2026-04-07T15-16-26-345Z.yml
-/Users/la/Desktop/Programming/Tovu-Runner/.playwright-mcp/page-2026-04-07T15-48-59-781Z.yml
-/Users/la/Desktop/Programming/Tovu-Runner/.playwright-mcp/page-2026-04-07T15-49-23-288Z.yml
-/Users/la/Desktop/Programming/Tovu-Runner/.playwright-mcp/page-2026-04-07T16-30-56-803Z.yml
-/Users/la/Desktop/Programming/Tovu-Runner/.playwright-mcp/page-2026-04-07T16-31-17-942Z.yml
-/Users/la/Desktop/Programming/Tovu-Runner/.playwright-mcp/page-2026-04-07T16-32-04-813Z.yml
-/Users/la/Desktop/Programming/Tovu-Runner/.playwright-mcp/page-2026-04-07T16-38-25-067Z.yml
-/Users/la/Desktop/Programming/Tovu-Runner/.playwright-mcp/page-2026-04-07T16-47-03-827Z.yml
-/Users/la/Desktop/Programming/Tovu-Runner/.playwright-mcp/page-2026-04-07T17-26-44-370Z.yml
-/Users/la/Desktop/Programming/Tovu-Runner/.playwright-mcp/page-2026-04-07T17-26-53-492Z.yml
-/Users/la/Desktop/Programming/Tovu-Runner/.playwright-mcp/page-2026-04-23T04-02-31-252Z.yml
-/Users/la/Desktop/Programming/Tovu-Runner/.playwright-mcp/page-2026-04-23T04-02-36-997Z.yml
-/Users/la/Desktop/Programming/Tovu-Runner/.playwright-mcp/page-2026-04-23T04-02-50-273Z.yml
-/Users/la/Desktop/Programming/Tovu-Runner/.playwright-mcp/page-2026-04-23T04-03-04-067Z.yml
-/Users/la/Desktop/Programming/Tovu-Runner/AGENTS.md
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/.gitignore
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/AGENTS.md
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/AUDIT-WORK-CONVERGENCE-HANDOFF.md
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/CLAUDE.md
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/GEMINI.md
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/README.md
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/init-hook-audit-HANDOFF.md
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/pytest.ini
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/todo.md
-/Users/la/Desktop/Programming/Tovu-Runner/CLAUDE.md
-/Users/la/Desktop/Programming/Tovu-Runner/README.md
-/Users/la/Desktop/Programming/Tovu-Runner/docs/.DS_Store
-/Users/la/Desktop/Programming/Tovu-Runner/docs/README.md
-/Users/la/Desktop/Programming/Tovu-Runner/package.json
-/Users/la/Desktop/Programming/Tovu-Runner/scripts/dev.sh
-/Users/la/Desktop/Programming/Tovu-Runner/scripts/verify-architecture-split.sh
-/Users/la/Desktop/Programming/Tovu-Runner/todos.md
-/Users/la/Desktop/Programming/Tovu-Runner/web/AGENTS.md
-/Users/la/Desktop/Programming/Tovu-Runner/web/PROJECT_MEMORY.md
-/Users/la/Desktop/Programming/Tovu-Runner/web/README.md
-/Users/la/Desktop/Programming/Tovu-Runner/web/index.html
-/Users/la/Desktop/Programming/Tovu-Runner/web/package-lock.json
-/Users/la/Desktop/Programming/Tovu-Runner/web/package.json
-/Users/la/Desktop/Programming/Tovu-Runner/web/tsconfig.json
-/Users/la/Desktop/Programming/Tovu-Runner/web/vite.config.ts
-/Users/la/Desktop/Programming/Open-Marketing/.DS_Store
-/Users/la/Desktop/Programming/Open-Marketing/.claude-plugin/marketplace.json
-/Users/la/Desktop/Programming/Open-Marketing/.claude/settings.local.json
-/Users/la/Desktop/Programming/Open-Marketing/.codebase-memory/.gitattributes
-/Users/la/Desktop/Programming/Open-Marketing/.codebase-memory/artifact.json
-/Users/la/Desktop/Programming/Open-Marketing/.codebase-memory/graph.db.zst
-/Users/la/Desktop/Programming/Open-Marketing/.dockerignore
-/Users/la/Desktop/Programming/Open-Marketing/.github/AGENTS.md
-/Users/la/Desktop/Programming/Open-Marketing/.github/CODEOWNERS
-/Users/la/Desktop/Programming/Open-Marketing/.github/actionlint.yaml
-/Users/la/Desktop/Programming/Open-Marketing/.github/labeler.yml
-/Users/la/Desktop/Programming/Open-Marketing/.github/pull_request_template.md
-/Users/la/Desktop/Programming/Open-Marketing/.gitignore
-/Users/la/Desktop/Programming/Open-Marketing/.node-version
-/Users/la/Desktop/Programming/Open-Marketing/.od/app-config.json
-/Users/la/Desktop/Programming/Open-Marketing/.od/app.sqlite
-/Users/la/Desktop/Programming/Open-Marketing/.od/app.sqlite-shm
-/Users/la/Desktop/Programming/Open-Marketing/.od/app.sqlite-wal
-/Users/la/Desktop/Programming/Open-Marketing/.od/installation.json
-/Users/la/Desktop/Programming/Open-Marketing/.playwright-mcp/console-2026-06-30T17-12-42-838Z.log
-/Users/la/Desktop/Programming/Open-Marketing/.playwright-mcp/console-2026-06-30T17-32-25-547Z.log
-/Users/la/Desktop/Programming/Open-Marketing/.playwright-mcp/console-2026-06-30T17-38-06-058Z.log
-/Users/la/Desktop/Programming/Open-Marketing/.playwright-mcp/console-2026-06-30T17-42-23-791Z.log
-/Users/la/Desktop/Programming/Open-Marketing/.playwright-mcp/console-2026-06-30T17-51-30-941Z.log
-/Users/la/Desktop/Programming/Open-Marketing/.playwright-mcp/page-2026-06-30T17-13-19-590Z.yml
-/Users/la/Desktop/Programming/Open-Marketing/.playwright-mcp/page-2026-06-30T17-32-29-180Z.yml
-/Users/la/Desktop/Programming/Open-Marketing/.playwright-mcp/page-2026-06-30T17-32-49-521Z.yml
-/Users/la/Desktop/Programming/Open-Marketing/.playwright-mcp/page-2026-06-30T17-32-58-636Z.yml
-/Users/la/Desktop/Programming/Open-Marketing/.playwright-mcp/page-2026-06-30T17-33-39-414Z.yml
-/Users/la/Desktop/Programming/Open-Marketing/.playwright-mcp/page-2026-06-30T17-33-48-022Z.yml
-/Users/la/Desktop/Programming/Open-Marketing/.playwright-mcp/page-2026-06-30T17-38-09-142Z.yml
-/Users/la/Desktop/Programming/Open-Marketing/.playwright-mcp/page-2026-06-30T17-42-28-249Z.yml
-/Users/la/Desktop/Programming/Open-Marketing/.playwright-mcp/page-2026-06-30T17-42-54-756Z.yml
-/Users/la/Desktop/Programming/Open-Marketing/.playwright-mcp/page-2026-06-30T17-43-18-255Z.yml
-/Users/la/Desktop/Programming/Open-Marketing/.playwright-mcp/page-2026-06-30T17-43-31-342Z.yml
-/Users/la/Desktop/Programming/Open-Marketing/.playwright-mcp/page-2026-06-30T17-51-38-402Z.yml
-/Users/la/Desktop/Programming/Open-Marketing/.playwright-mcp/page-2026-06-30T17-51-45-866Z.yml
-/Users/la/Desktop/Programming/Open-Marketing/.playwright-mcp/page-2026-06-30T17-51-50-650Z.yml
-/Users/la/Desktop/Programming/Open-Marketing/.vaunt/config.yaml
-/Users/la/Desktop/Programming/Open-Marketing/AGENTS.md
-/Users/la/Desktop/Programming/Open-Marketing/AI-Dev-Shop/.gitignore
-/Users/la/Desktop/Programming/Open-Marketing/AI-Dev-Shop/AGENTS.md
-/Users/la/Desktop/Programming/Open-Marketing/AI-Dev-Shop/AUDIT-WORK-CONVERGENCE-HANDOFF.md
-/Users/la/Desktop/Programming/Open-Marketing/AI-Dev-Shop/CLAUDE.md
-/Users/la/Desktop/Programming/Open-Marketing/AI-Dev-Shop/GEMINI.md
-/Users/la/Desktop/Programming/Open-Marketing/AI-Dev-Shop/README.md
-/Users/la/Desktop/Programming/Open-Marketing/AI-Dev-Shop/init-hook-audit-HANDOFF.md
-/Users/la/Desktop/Programming/Open-Marketing/AI-Dev-Shop/pytest.ini
-/Users/la/Desktop/Programming/Open-Marketing/AI-Dev-Shop/todo.md
-/Users/la/Desktop/Programming/Open-Marketing/CHANGELOG.md
-/Users/la/Desktop/Programming/Open-Marketing/CLAUDE.md
-/Users/la/Desktop/Programming/Open-Marketing/CONTEXT.md
-/Users/la/Desktop/Programming/Open-Marketing/CONTRIBUTING.md
-/Users/la/Desktop/Programming/Open-Marketing/LICENSE
-/Users/la/Desktop/Programming/Open-Marketing/MAINTAINERS.md
-/Users/la/Desktop/Programming/Open-Marketing/PRIVACY.md
-/Users/la/Desktop/Programming/Open-Marketing/QUICKSTART.md
-/Users/la/Desktop/Programming/Open-Marketing/README.md
-/Users/la/Desktop/Programming/Open-Marketing/RELEASE-NOTES-0.10.0.md
-/Users/la/Desktop/Programming/Open-Marketing/ROADMAP.md
-/Users/la/Desktop/Programming/Open-Marketing/TRANSLATIONS.md
-/Users/la/Desktop/Programming/Open-Marketing/apps/AGENTS.md
-/Users/la/Desktop/Programming/Open-Marketing/clipper/README.md
-/Users/la/Desktop/Programming/Open-Marketing/clipper/background.js
-/Users/la/Desktop/Programming/Open-Marketing/clipper/brand-capture.js
-/Users/la/Desktop/Programming/Open-Marketing/clipper/capture.js
-/Users/la/Desktop/Programming/Open-Marketing/clipper/content.js
-/Users/la/Desktop/Programming/Open-Marketing/clipper/i18n.js
-/Users/la/Desktop/Programming/Open-Marketing/clipper/manifest.json
-/Users/la/Desktop/Programming/Open-Marketing/clipper/popup.css
-/Users/la/Desktop/Programming/Open-Marketing/clipper/popup.html
-/Users/la/Desktop/Programming/Open-Marketing/clipper/popup.js
-/Users/la/Desktop/Programming/Open-Marketing/console-errors.log
-/Users/la/Desktop/Programming/Open-Marketing/craft/FUTURE_SECTIONS.md
-/Users/la/Desktop/Programming/Open-Marketing/craft/README.md
-/Users/la/Desktop/Programming/Open-Marketing/craft/accessibility-baseline.md
-/Users/la/Desktop/Programming/Open-Marketing/craft/animation-discipline.md
-/Users/la/Desktop/Programming/Open-Marketing/craft/anti-ai-slop.md
-/Users/la/Desktop/Programming/Open-Marketing/craft/color.md
-/Users/la/Desktop/Programming/Open-Marketing/craft/form-validation.md
-/Users/la/Desktop/Programming/Open-Marketing/craft/laws-of-ux.md
-/Users/la/Desktop/Programming/Open-Marketing/craft/rtl-and-bidi.md
-/Users/la/Desktop/Programming/Open-Marketing/craft/state-coverage.md
-/Users/la/Desktop/Programming/Open-Marketing/craft/typography-hierarchy-editorial.md
-/Users/la/Desktop/Programming/Open-Marketing/craft/typography-hierarchy.md
-/Users/la/Desktop/Programming/Open-Marketing/craft/typography.md
-/Users/la/Desktop/Programming/Open-Marketing/data/contributors.json
-/Users/la/Desktop/Programming/Open-Marketing/data/events.jsonl
-/Users/la/Desktop/Programming/Open-Marketing/deploy/.env.example
-/Users/la/Desktop/Programming/Open-Marketing/deploy/.gitignore
-/Users/la/Desktop/Programming/Open-Marketing/deploy/Dockerfile
-/Users/la/Desktop/Programming/Open-Marketing/deploy/README.md
-/Users/la/Desktop/Programming/Open-Marketing/deploy/docker-compose.yml
-/Users/la/Desktop/Programming/Open-Marketing/design-browser-task-handoff.md
-/Users/la/Desktop/Programming/Open-Marketing/design-systems/README.md
-/Users/la/Desktop/Programming/Open-Marketing/design-templates/AGENTS.md
-/Users/la/Desktop/Programming/Open-Marketing/docs/MOCKS-CONTRACT-CHECK.md
-/Users/la/Desktop/Programming/Open-Marketing/docs/agent-adapters.md
-/Users/la/Desktop/Programming/Open-Marketing/docs/ai-native-observability-trace-analysis.md
-/Users/la/Desktop/Programming/Open-Marketing/docs/architecture.md
-/Users/la/Desktop/Programming/Open-Marketing/docs/atoms.md
-/Users/la/Desktop/Programming/Open-Marketing/docs/blog-indexing-automation.md
-/Users/la/Desktop/Programming/Open-Marketing/docs/blog-indexing-status.json
-/Users/la/Desktop/Programming/Open-Marketing/docs/blog-indexing-status.md
-/Users/la/Desktop/Programming/Open-Marketing/docs/code-review-guidelines.md
-/Users/la/Desktop/Programming/Open-Marketing/docs/codex-pets.md
-/Users/la/Desktop/Programming/Open-Marketing/docs/critique-theater.md
-/Users/la/Desktop/Programming/Open-Marketing/docs/design-system-tracking-spec.md
-/Users/la/Desktop/Programming/Open-Marketing/docs/design-systems.md
-/Users/la/Desktop/Programming/Open-Marketing/docs/external-media-orchestration.md
-/Users/la/Desktop/Programming/Open-Marketing/docs/install-guide.md
-/Users/la/Desktop/Programming/Open-Marketing/docs/mautic-architecture.md
-/Users/la/Desktop/Programming/Open-Marketing/docs/modes.md
-/Users/la/Desktop/Programming/Open-Marketing/docs/new-agent-runtime-acp.md
-/Users/la/Desktop/Programming/Open-Marketing/docs/notebooklm.md
-/Users/la/Desktop/Programming/Open-Marketing/docs/orchestrator-workspaces.md
-/Users/la/Desktop/Programming/Open-Marketing/docs/plugins-spec.md
-/Users/la/Desktop/Programming/Open-Marketing/docs/plugins-spec.zh-CN.md
-/Users/la/Desktop/Programming/Open-Marketing/docs/publishing-a-plugin.md
-/Users/la/Desktop/Programming/Open-Marketing/docs/publishing-a-plugin.zh-CN.md
-/Users/la/Desktop/Programming/Open-Marketing/docs/references.md
-/Users/la/Desktop/Programming/Open-Marketing/docs/repo-map.md
-/Users/la/Desktop/Programming/Open-Marketing/docs/roadmap.md
-/Users/la/Desktop/Programming/Open-Marketing/docs/self-hosting-a-registry.md
-/Users/la/Desktop/Programming/Open-Marketing/docs/skills-contributing.md
-/Users/la/Desktop/Programming/Open-Marketing/docs/skills-protocol.md
-/Users/la/Desktop/Programming/Open-Marketing/docs/spec.md
-/Users/la/Desktop/Programming/Open-Marketing/docs/v0.8.0-announcement.md
-/Users/la/Desktop/Programming/Open-Marketing/docs/v0.8.0-announcement.zh-CN.md
-/Users/la/Desktop/Programming/Open-Marketing/docs/windows-troubleshooting.md
-/Users/la/Desktop/Programming/Open-Marketing/docs/wsl-setup.md
-/Users/la/Desktop/Programming/Open-Marketing/e2e/AGENTS.md
-/Users/la/Desktop/Programming/Open-Marketing/e2e/package.json
-/Users/la/Desktop/Programming/Open-Marketing/e2e/playwright.config.ts
-/Users/la/Desktop/Programming/Open-Marketing/e2e/playwright.visual.config.ts
-/Users/la/Desktop/Programming/Open-Marketing/e2e/tsconfig.json
-/Users/la/Desktop/Programming/Open-Marketing/e2e/vitest.config.ts
-/Users/la/Desktop/Programming/Open-Marketing/figma-plugin/IR.md
-/Users/la/Desktop/Programming/Open-Marketing/figma-plugin/README.md
-/Users/la/Desktop/Programming/Open-Marketing/figma-plugin/code.js
-/Users/la/Desktop/Programming/Open-Marketing/figma-plugin/manifest.json
-/Users/la/Desktop/Programming/Open-Marketing/figma-plugin/ui.html
-/Users/la/Desktop/Programming/Open-Marketing/flake.lock
-/Users/la/Desktop/Programming/Open-Marketing/flake.nix
-/Users/la/Desktop/Programming/Open-Marketing/handoffs/2026-06-30-agui-copilot-chat.md
-/Users/la/Desktop/Programming/Open-Marketing/handoffs/2026-06-30-settings-section-registry.md
-/Users/la/Desktop/Programming/Open-Marketing/handoffs/2026-07-08-copilotkit-agentic-chat.md
-/Users/la/Desktop/Programming/Open-Marketing/handoffs/2026-07-09-agentic-chat-debate-and-spike.md
-/Users/la/Desktop/Programming/Open-Marketing/mise.toml
-/Users/la/Desktop/Programming/Open-Marketing/mocks/README.md
-/Users/la/Desktop/Programming/Open-Marketing/mocks/manifest.json
-/Users/la/Desktop/Programming/Open-Marketing/mocks/mock-agent.mjs
-/Users/la/Desktop/Programming/Open-Marketing/nix/README.md
-/Users/la/Desktop/Programming/Open-Marketing/nix/home-manager.nix
-/Users/la/Desktop/Programming/Open-Marketing/nix/module-common.nix
-/Users/la/Desktop/Programming/Open-Marketing/nix/nixos.nix
-/Users/la/Desktop/Programming/Open-Marketing/nix/package-daemon.nix
-/Users/la/Desktop/Programming/Open-Marketing/nix/package-web.nix
-/Users/la/Desktop/Programming/Open-Marketing/nix/pnpm-deps.nix
-/Users/la/Desktop/Programming/Open-Marketing/package.json
-/Users/la/Desktop/Programming/Open-Marketing/packages/AGENTS.md
-/Users/la/Desktop/Programming/Open-Marketing/plugins/AGENTS.md
-/Users/la/Desktop/Programming/Open-Marketing/plugins/README.md
-/Users/la/Desktop/Programming/Open-Marketing/plugins/README.zh-CN.md
-/Users/la/Desktop/Programming/Open-Marketing/pnpm-lock.yaml
-/Users/la/Desktop/Programming/Open-Marketing/pnpm-workspace.yaml
-/Users/la/Desktop/Programming/Open-Marketing/scripts/approve-fork-pr-workflows.test.ts
-/Users/la/Desktop/Programming/Open-Marketing/scripts/approve-fork-pr-workflows.ts
-/Users/la/Desktop/Programming/Open-Marketing/scripts/backfill-failed-runs-with-artifacts.ts
-/Users/la/Desktop/Programming/Open-Marketing/scripts/bake-community-pets.ts
-/Users/la/Desktop/Programming/Open-Marketing/scripts/bake-html-ppt-examples.mjs
-/Users/la/Desktop/Programming/Open-Marketing/scripts/bake-plugin-previews.mjs
-/Users/la/Desktop/Programming/Open-Marketing/scripts/batch-design-system-test.test.ts
-/Users/la/Desktop/Programming/Open-Marketing/scripts/batch-design-system-test.ts
-/Users/la/Desktop/Programming/Open-Marketing/scripts/check-components-fixtures.ts
-/Users/la/Desktop/Programming/Open-Marketing/scripts/check-components-manifest-extraction.ts
-/Users/la/Desktop/Programming/Open-Marketing/scripts/check-cross-app-imports.test.ts
-/Users/la/Desktop/Programming/Open-Marketing/scripts/check-cross-app-imports.ts
-/Users/la/Desktop/Programming/Open-Marketing/scripts/check-design-system-flag-parity.ts
-/Users/la/Desktop/Programming/Open-Marketing/scripts/check-design-system-manifests.test.ts
+/Users/la/Desktop/Programming/<runner-host>/.DS_Store
+/Users/la/Desktop/Programming/<runner-host>/.claude/settings.json
+/Users/la/Desktop/Programming/<runner-host>/.claude/settings.local.json
+/Users/la/Desktop/Programming/<runner-host>/.codebase-memory/.gitattributes
+/Users/la/Desktop/Programming/<runner-host>/.codebase-memory/artifact.json
+/Users/la/Desktop/Programming/<runner-host>/.codebase-memory/graph.db.zst
+/Users/la/Desktop/Programming/<runner-host>/.gitignore
+/Users/la/Desktop/Programming/<runner-host>/.playwright-mcp/console-2026-04-07T15-16-23-598Z.log
+/Users/la/Desktop/Programming/<runner-host>/.playwright-mcp/console-2026-04-07T15-16-36-655Z.log
+/Users/la/Desktop/Programming/<runner-host>/.playwright-mcp/console-2026-04-07T15-16-51-175Z.log
+/Users/la/Desktop/Programming/<runner-host>/.playwright-mcp/console-2026-04-07T15-20-08-892Z.log
+/Users/la/Desktop/Programming/<runner-host>/.playwright-mcp/console-2026-04-07T15-20-18-596Z.log
+/Users/la/Desktop/Programming/<runner-host>/.playwright-mcp/console-2026-04-07T15-48-57-332Z.log
+/Users/la/Desktop/Programming/<runner-host>/.playwright-mcp/console-2026-04-07T15-49-17-865Z.log
+/Users/la/Desktop/Programming/<runner-host>/.playwright-mcp/console-2026-04-07T16-17-10-107Z.log
+/Users/la/Desktop/Programming/<runner-host>/.playwright-mcp/console-2026-04-07T16-30-56-267Z.log
+/Users/la/Desktop/Programming/<runner-host>/.playwright-mcp/console-2026-04-07T16-32-00-753Z.log
+/Users/la/Desktop/Programming/<runner-host>/.playwright-mcp/console-2026-04-07T16-46-07-359Z.log
+/Users/la/Desktop/Programming/<runner-host>/.playwright-mcp/console-2026-04-07T16-47-03-621Z.log
+/Users/la/Desktop/Programming/<runner-host>/.playwright-mcp/console-2026-04-07T16-51-46-957Z.log
+/Users/la/Desktop/Programming/<runner-host>/.playwright-mcp/console-2026-04-07T17-26-53-264Z.log
+/Users/la/Desktop/Programming/<runner-host>/.playwright-mcp/console-2026-04-07T17-33-04-070Z.log
+/Users/la/Desktop/Programming/<runner-host>/.playwright-mcp/console-2026-04-07T17-55-06-312Z.log
+/Users/la/Desktop/Programming/<runner-host>/.playwright-mcp/console-2026-04-23T04-02-29-159Z.log
+/Users/la/Desktop/Programming/<runner-host>/.playwright-mcp/console-2026-04-23T04-02-33-741Z.log
+/Users/la/Desktop/Programming/<runner-host>/.playwright-mcp/console-2026-04-23T04-02-48-320Z.log
+/Users/la/Desktop/Programming/<runner-host>/.playwright-mcp/console-2026-04-23T04-03-00-752Z.log
+/Users/la/Desktop/Programming/<runner-host>/.playwright-mcp/page-2026-04-07T15-16-26-345Z.yml
+/Users/la/Desktop/Programming/<runner-host>/.playwright-mcp/page-2026-04-07T15-48-59-781Z.yml
+/Users/la/Desktop/Programming/<runner-host>/.playwright-mcp/page-2026-04-07T15-49-23-288Z.yml
+/Users/la/Desktop/Programming/<runner-host>/.playwright-mcp/page-2026-04-07T16-30-56-803Z.yml
+/Users/la/Desktop/Programming/<runner-host>/.playwright-mcp/page-2026-04-07T16-31-17-942Z.yml
+/Users/la/Desktop/Programming/<runner-host>/.playwright-mcp/page-2026-04-07T16-32-04-813Z.yml
+/Users/la/Desktop/Programming/<runner-host>/.playwright-mcp/page-2026-04-07T16-38-25-067Z.yml
+/Users/la/Desktop/Programming/<runner-host>/.playwright-mcp/page-2026-04-07T16-47-03-827Z.yml
+/Users/la/Desktop/Programming/<runner-host>/.playwright-mcp/page-2026-04-07T17-26-44-370Z.yml
+/Users/la/Desktop/Programming/<runner-host>/.playwright-mcp/page-2026-04-07T17-26-53-492Z.yml
+/Users/la/Desktop/Programming/<runner-host>/.playwright-mcp/page-2026-04-23T04-02-31-252Z.yml
+/Users/la/Desktop/Programming/<runner-host>/.playwright-mcp/page-2026-04-23T04-02-36-997Z.yml
+/Users/la/Desktop/Programming/<runner-host>/.playwright-mcp/page-2026-04-23T04-02-50-273Z.yml
+/Users/la/Desktop/Programming/<runner-host>/.playwright-mcp/page-2026-04-23T04-03-04-067Z.yml
+/Users/la/Desktop/Programming/<runner-host>/AGENTS.md
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/.gitignore
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/AGENTS.md
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/AUDIT-WORK-CONVERGENCE-HANDOFF.md
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/CLAUDE.md
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/GEMINI.md
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/README.md
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/init-hook-audit-HANDOFF.md
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/pytest.ini
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/todo.md
+/Users/la/Desktop/Programming/<runner-host>/CLAUDE.md
+/Users/la/Desktop/Programming/<runner-host>/README.md
+/Users/la/Desktop/Programming/<runner-host>/docs/.DS_Store
+/Users/la/Desktop/Programming/<runner-host>/docs/README.md
+/Users/la/Desktop/Programming/<runner-host>/package.json
+/Users/la/Desktop/Programming/<runner-host>/scripts/dev.sh
+/Users/la/Desktop/Programming/<runner-host>/scripts/verify-architecture-split.sh
+/Users/la/Desktop/Programming/<runner-host>/todos.md
+/Users/la/Desktop/Programming/<runner-host>/web/AGENTS.md
+/Users/la/Desktop/Programming/<runner-host>/web/PROJECT_MEMORY.md
+/Users/la/Desktop/Programming/<runner-host>/web/README.md
+/Users/la/Desktop/Programming/<runner-host>/web/index.html
+/Users/la/Desktop/Programming/<runner-host>/web/package-lock.json
+/Users/la/Desktop/Programming/<runner-host>/web/package.json
+/Users/la/Desktop/Programming/<runner-host>/web/tsconfig.json
+/Users/la/Desktop/Programming/<runner-host>/web/vite.config.ts
+/Users/la/Desktop/Programming/<second-consumer>/.DS_Store
+/Users/la/Desktop/Programming/<second-consumer>/.claude-plugin/marketplace.json
+/Users/la/Desktop/Programming/<second-consumer>/.claude/settings.local.json
+/Users/la/Desktop/Programming/<second-consumer>/.codebase-memory/.gitattributes
+/Users/la/Desktop/Programming/<second-consumer>/.codebase-memory/artifact.json
+/Users/la/Desktop/Programming/<second-consumer>/.codebase-memory/graph.db.zst
+/Users/la/Desktop/Programming/<second-consumer>/.dockerignore
+/Users/la/Desktop/Programming/<second-consumer>/.github/AGENTS.md
+/Users/la/Desktop/Programming/<second-consumer>/.github/CODEOWNERS
+/Users/la/Desktop/Programming/<second-consumer>/.github/actionlint.yaml
+/Users/la/Desktop/Programming/<second-consumer>/.github/labeler.yml
+/Users/la/Desktop/Programming/<second-consumer>/.github/pull_request_template.md
+/Users/la/Desktop/Programming/<second-consumer>/.gitignore
+/Users/la/Desktop/Programming/<second-consumer>/.node-version
+/Users/la/Desktop/Programming/<second-consumer>/.od/app-config.json
+/Users/la/Desktop/Programming/<second-consumer>/.od/app.sqlite
+/Users/la/Desktop/Programming/<second-consumer>/.od/app.sqlite-shm
+/Users/la/Desktop/Programming/<second-consumer>/.od/app.sqlite-wal
+/Users/la/Desktop/Programming/<second-consumer>/.od/installation.json
+/Users/la/Desktop/Programming/<second-consumer>/.playwright-mcp/console-2026-06-30T17-12-42-838Z.log
+/Users/la/Desktop/Programming/<second-consumer>/.playwright-mcp/console-2026-06-30T17-32-25-547Z.log
+/Users/la/Desktop/Programming/<second-consumer>/.playwright-mcp/console-2026-06-30T17-38-06-058Z.log
+/Users/la/Desktop/Programming/<second-consumer>/.playwright-mcp/console-2026-06-30T17-42-23-791Z.log
+/Users/la/Desktop/Programming/<second-consumer>/.playwright-mcp/console-2026-06-30T17-51-30-941Z.log
+/Users/la/Desktop/Programming/<second-consumer>/.playwright-mcp/page-2026-06-30T17-13-19-590Z.yml
+/Users/la/Desktop/Programming/<second-consumer>/.playwright-mcp/page-2026-06-30T17-32-29-180Z.yml
+/Users/la/Desktop/Programming/<second-consumer>/.playwright-mcp/page-2026-06-30T17-32-49-521Z.yml
+/Users/la/Desktop/Programming/<second-consumer>/.playwright-mcp/page-2026-06-30T17-32-58-636Z.yml
+/Users/la/Desktop/Programming/<second-consumer>/.playwright-mcp/page-2026-06-30T17-33-39-414Z.yml
+/Users/la/Desktop/Programming/<second-consumer>/.playwright-mcp/page-2026-06-30T17-33-48-022Z.yml
+/Users/la/Desktop/Programming/<second-consumer>/.playwright-mcp/page-2026-06-30T17-38-09-142Z.yml
+/Users/la/Desktop/Programming/<second-consumer>/.playwright-mcp/page-2026-06-30T17-42-28-249Z.yml
+/Users/la/Desktop/Programming/<second-consumer>/.playwright-mcp/page-2026-06-30T17-42-54-756Z.yml
+/Users/la/Desktop/Programming/<second-consumer>/.playwright-mcp/page-2026-06-30T17-43-18-255Z.yml
+/Users/la/Desktop/Programming/<second-consumer>/.playwright-mcp/page-2026-06-30T17-43-31-342Z.yml
+/Users/la/Desktop/Programming/<second-consumer>/.playwright-mcp/page-2026-06-30T17-51-38-402Z.yml
+/Users/la/Desktop/Programming/<second-consumer>/.playwright-mcp/page-2026-06-30T17-51-45-866Z.yml
+/Users/la/Desktop/Programming/<second-consumer>/.playwright-mcp/page-2026-06-30T17-51-50-650Z.yml
+/Users/la/Desktop/Programming/<second-consumer>/.vaunt/config.yaml
+/Users/la/Desktop/Programming/<second-consumer>/AGENTS.md
+/Users/la/Desktop/Programming/<second-consumer>/AI-Dev-Shop/.gitignore
+/Users/la/Desktop/Programming/<second-consumer>/AI-Dev-Shop/AGENTS.md
+/Users/la/Desktop/Programming/<second-consumer>/AI-Dev-Shop/AUDIT-WORK-CONVERGENCE-HANDOFF.md
+/Users/la/Desktop/Programming/<second-consumer>/AI-Dev-Shop/CLAUDE.md
+/Users/la/Desktop/Programming/<second-consumer>/AI-Dev-Shop/GEMINI.md
+/Users/la/Desktop/Programming/<second-consumer>/AI-Dev-Shop/README.md
+/Users/la/Desktop/Programming/<second-consumer>/AI-Dev-Shop/init-hook-audit-HANDOFF.md
+/Users/la/Desktop/Programming/<second-consumer>/AI-Dev-Shop/pytest.ini
+/Users/la/Desktop/Programming/<second-consumer>/AI-Dev-Shop/todo.md
+/Users/la/Desktop/Programming/<second-consumer>/CHANGELOG.md
+/Users/la/Desktop/Programming/<second-consumer>/CLAUDE.md
+/Users/la/Desktop/Programming/<second-consumer>/CONTEXT.md
+/Users/la/Desktop/Programming/<second-consumer>/CONTRIBUTING.md
+/Users/la/Desktop/Programming/<second-consumer>/LICENSE
+/Users/la/Desktop/Programming/<second-consumer>/MAINTAINERS.md
+/Users/la/Desktop/Programming/<second-consumer>/PRIVACY.md
+/Users/la/Desktop/Programming/<second-consumer>/QUICKSTART.md
+/Users/la/Desktop/Programming/<second-consumer>/README.md
+/Users/la/Desktop/Programming/<second-consumer>/RELEASE-NOTES-0.10.0.md
+/Users/la/Desktop/Programming/<second-consumer>/ROADMAP.md
+/Users/la/Desktop/Programming/<second-consumer>/TRANSLATIONS.md
+/Users/la/Desktop/Programming/<second-consumer>/apps/AGENTS.md
+/Users/la/Desktop/Programming/<second-consumer>/clipper/README.md
+/Users/la/Desktop/Programming/<second-consumer>/clipper/background.js
+/Users/la/Desktop/Programming/<second-consumer>/clipper/brand-capture.js
+/Users/la/Desktop/Programming/<second-consumer>/clipper/capture.js
+/Users/la/Desktop/Programming/<second-consumer>/clipper/content.js
+/Users/la/Desktop/Programming/<second-consumer>/clipper/i18n.js
+/Users/la/Desktop/Programming/<second-consumer>/clipper/manifest.json
+/Users/la/Desktop/Programming/<second-consumer>/clipper/popup.css
+/Users/la/Desktop/Programming/<second-consumer>/clipper/popup.html
+/Users/la/Desktop/Programming/<second-consumer>/clipper/popup.js
+/Users/la/Desktop/Programming/<second-consumer>/console-errors.log
+/Users/la/Desktop/Programming/<second-consumer>/craft/FUTURE_SECTIONS.md
+/Users/la/Desktop/Programming/<second-consumer>/craft/README.md
+/Users/la/Desktop/Programming/<second-consumer>/craft/accessibility-baseline.md
+/Users/la/Desktop/Programming/<second-consumer>/craft/animation-discipline.md
+/Users/la/Desktop/Programming/<second-consumer>/craft/anti-ai-slop.md
+/Users/la/Desktop/Programming/<second-consumer>/craft/color.md
+/Users/la/Desktop/Programming/<second-consumer>/craft/form-validation.md
+/Users/la/Desktop/Programming/<second-consumer>/craft/laws-of-ux.md
+/Users/la/Desktop/Programming/<second-consumer>/craft/rtl-and-bidi.md
+/Users/la/Desktop/Programming/<second-consumer>/craft/state-coverage.md
+/Users/la/Desktop/Programming/<second-consumer>/craft/typography-hierarchy-editorial.md
+/Users/la/Desktop/Programming/<second-consumer>/craft/typography-hierarchy.md
+/Users/la/Desktop/Programming/<second-consumer>/craft/typography.md
+/Users/la/Desktop/Programming/<second-consumer>/data/contributors.json
+/Users/la/Desktop/Programming/<second-consumer>/data/events.jsonl
+/Users/la/Desktop/Programming/<second-consumer>/deploy/.env.example
+/Users/la/Desktop/Programming/<second-consumer>/deploy/.gitignore
+/Users/la/Desktop/Programming/<second-consumer>/deploy/Dockerfile
+/Users/la/Desktop/Programming/<second-consumer>/deploy/README.md
+/Users/la/Desktop/Programming/<second-consumer>/deploy/docker-compose.yml
+/Users/la/Desktop/Programming/<second-consumer>/design-browser-task-handoff.md
+/Users/la/Desktop/Programming/<second-consumer>/design-systems/README.md
+/Users/la/Desktop/Programming/<second-consumer>/design-templates/AGENTS.md
+/Users/la/Desktop/Programming/<second-consumer>/docs/MOCKS-CONTRACT-CHECK.md
+/Users/la/Desktop/Programming/<second-consumer>/docs/agent-adapters.md
+/Users/la/Desktop/Programming/<second-consumer>/docs/ai-native-observability-trace-analysis.md
+/Users/la/Desktop/Programming/<second-consumer>/docs/architecture.md
+/Users/la/Desktop/Programming/<second-consumer>/docs/atoms.md
+/Users/la/Desktop/Programming/<second-consumer>/docs/blog-indexing-automation.md
+/Users/la/Desktop/Programming/<second-consumer>/docs/blog-indexing-status.json
+/Users/la/Desktop/Programming/<second-consumer>/docs/blog-indexing-status.md
+/Users/la/Desktop/Programming/<second-consumer>/docs/code-review-guidelines.md
+/Users/la/Desktop/Programming/<second-consumer>/docs/codex-pets.md
+/Users/la/Desktop/Programming/<second-consumer>/docs/critique-theater.md
+/Users/la/Desktop/Programming/<second-consumer>/docs/design-system-tracking-spec.md
+/Users/la/Desktop/Programming/<second-consumer>/docs/design-systems.md
+/Users/la/Desktop/Programming/<second-consumer>/docs/external-media-orchestration.md
+/Users/la/Desktop/Programming/<second-consumer>/docs/install-guide.md
+/Users/la/Desktop/Programming/<second-consumer>/docs/mautic-architecture.md
+/Users/la/Desktop/Programming/<second-consumer>/docs/modes.md
+/Users/la/Desktop/Programming/<second-consumer>/docs/new-agent-runtime-acp.md
+/Users/la/Desktop/Programming/<second-consumer>/docs/notebooklm.md
+/Users/la/Desktop/Programming/<second-consumer>/docs/orchestrator-workspaces.md
+/Users/la/Desktop/Programming/<second-consumer>/docs/plugins-spec.md
+/Users/la/Desktop/Programming/<second-consumer>/docs/plugins-spec.zh-CN.md
+/Users/la/Desktop/Programming/<second-consumer>/docs/publishing-a-plugin.md
+/Users/la/Desktop/Programming/<second-consumer>/docs/publishing-a-plugin.zh-CN.md
+/Users/la/Desktop/Programming/<second-consumer>/docs/references.md
+/Users/la/Desktop/Programming/<second-consumer>/docs/repo-map.md
+/Users/la/Desktop/Programming/<second-consumer>/docs/roadmap.md
+/Users/la/Desktop/Programming/<second-consumer>/docs/self-hosting-a-registry.md
+/Users/la/Desktop/Programming/<second-consumer>/docs/skills-contributing.md
+/Users/la/Desktop/Programming/<second-consumer>/docs/skills-protocol.md
+/Users/la/Desktop/Programming/<second-consumer>/docs/spec.md
+/Users/la/Desktop/Programming/<second-consumer>/docs/v0.8.0-announcement.md
+/Users/la/Desktop/Programming/<second-consumer>/docs/v0.8.0-announcement.zh-CN.md
+/Users/la/Desktop/Programming/<second-consumer>/docs/windows-troubleshooting.md
+/Users/la/Desktop/Programming/<second-consumer>/docs/wsl-setup.md
+/Users/la/Desktop/Programming/<second-consumer>/e2e/AGENTS.md
+/Users/la/Desktop/Programming/<second-consumer>/e2e/package.json
+/Users/la/Desktop/Programming/<second-consumer>/e2e/playwright.config.ts
+/Users/la/Desktop/Programming/<second-consumer>/e2e/playwright.visual.config.ts
+/Users/la/Desktop/Programming/<second-consumer>/e2e/tsconfig.json
+/Users/la/Desktop/Programming/<second-consumer>/e2e/vitest.config.ts
+/Users/la/Desktop/Programming/<second-consumer>/figma-plugin/IR.md
+/Users/la/Desktop/Programming/<second-consumer>/figma-plugin/README.md
+/Users/la/Desktop/Programming/<second-consumer>/figma-plugin/code.js
+/Users/la/Desktop/Programming/<second-consumer>/figma-plugin/manifest.json
+/Users/la/Desktop/Programming/<second-consumer>/figma-plugin/ui.html
+/Users/la/Desktop/Programming/<second-consumer>/flake.lock
+/Users/la/Desktop/Programming/<second-consumer>/flake.nix
+/Users/la/Desktop/Programming/<second-consumer>/handoffs/2026-06-30-agui-copilot-chat.md
+/Users/la/Desktop/Programming/<second-consumer>/handoffs/2026-06-30-settings-section-registry.md
+/Users/la/Desktop/Programming/<second-consumer>/handoffs/2026-07-08-copilotkit-agentic-chat.md
+/Users/la/Desktop/Programming/<second-consumer>/handoffs/2026-07-09-agentic-chat-debate-and-spike.md
+/Users/la/Desktop/Programming/<second-consumer>/mise.toml
+/Users/la/Desktop/Programming/<second-consumer>/mocks/README.md
+/Users/la/Desktop/Programming/<second-consumer>/mocks/manifest.json
+/Users/la/Desktop/Programming/<second-consumer>/mocks/mock-agent.mjs
+/Users/la/Desktop/Programming/<second-consumer>/nix/README.md
+/Users/la/Desktop/Programming/<second-consumer>/nix/home-manager.nix
+/Users/la/Desktop/Programming/<second-consumer>/nix/module-common.nix
+/Users/la/Desktop/Programming/<second-consumer>/nix/nixos.nix
+/Users/la/Desktop/Programming/<second-consumer>/nix/package-daemon.nix
+/Users/la/Desktop/Programming/<second-consumer>/nix/package-web.nix
+/Users/la/Desktop/Programming/<second-consumer>/nix/pnpm-deps.nix
+/Users/la/Desktop/Programming/<second-consumer>/package.json
+/Users/la/Desktop/Programming/<second-consumer>/packages/AGENTS.md
+/Users/la/Desktop/Programming/<second-consumer>/plugins/AGENTS.md
+/Users/la/Desktop/Programming/<second-consumer>/plugins/README.md
+/Users/la/Desktop/Programming/<second-consumer>/plugins/README.zh-CN.md
+/Users/la/Desktop/Programming/<second-consumer>/pnpm-lock.yaml
+/Users/la/Desktop/Programming/<second-consumer>/pnpm-workspace.yaml
+/Users/la/Desktop/Programming/<second-consumer>/scripts/approve-fork-pr-workflows.test.ts
+/Users/la/Desktop/Programming/<second-consumer>/scripts/approve-fork-pr-workflows.ts
+/Users/la/Desktop/Programming/<second-consumer>/scripts/backfill-failed-runs-with-artifacts.ts
+/Users/la/Desktop/Programming/<second-consumer>/scripts/bake-community-pets.ts
+/Users/la/Desktop/Programming/<second-consumer>/scripts/bake-html-ppt-examples.mjs
+/Users/la/Desktop/Programming/<second-consumer>/scripts/bake-plugin-previews.mjs
+/Users/la/Desktop/Programming/<second-consumer>/scripts/batch-design-system-test.test.ts
+/Users/la/Desktop/Programming/<second-consumer>/scripts/batch-design-system-test.ts
+/Users/la/Desktop/Programming/<second-consumer>/scripts/check-components-fixtures.ts
+/Users/la/Desktop/Programming/<second-consumer>/scripts/check-components-manifest-extraction.ts
+/Users/la/Desktop/Programming/<second-consumer>/scripts/check-cross-app-imports.test.ts
+/Users/la/Desktop/Programming/<second-consumer>/scripts/check-cross-app-imports.ts
+/Users/la/Desktop/Programming/<second-consumer>/scripts/check-design-system-flag-parity.ts
+/Users/la/Desktop/Programming/<second-consumer>/scripts/check-design-system-manifests.test.ts
 /Users/la/Desktop/Programming/OSS-Repos/open-design-agentic/.claude-plugin/marketplace.json
 /Users/la/Desktop/Programming/OSS-Repos/open-design-agentic/.claude/.ads-initialized
 /Users/la/Desktop/Programming/OSS-Repos/open-design-agentic/.claude/settings.local.json
@@ -3728,16 +3728,16 @@ exec
 /Users/la/Desktop/Programming/OSS-Repos/open-design-agentic/scripts/plugin-previews-gc.test.mjs
 
 exec
-/bin/bash -lc "sed -n '1,240p' /Users/la/Desktop/Programming/Tovu-Runner/README.md && sed -n '1,220p' /Users/la/Desktop/Programming/Tovu-Runner/package.json && sed -n '1,220p' /Users/la/Desktop/Programming/Tovu-Runner/web/package.json && find /Users/la/Desktop/Programming/Tovu-Runner/web/src -maxdepth 3 -type f | sort | sed -n '1,260p'" in /Users/la/Desktop/Programming/OSS-Repos/open-design
+/bin/bash -lc "sed -n '1,240p' /Users/la/Desktop/Programming/<runner-host>/README.md && sed -n '1,220p' /Users/la/Desktop/Programming/<runner-host>/package.json && sed -n '1,220p' /Users/la/Desktop/Programming/<runner-host>/web/package.json && find /Users/la/Desktop/Programming/<runner-host>/web/src -maxdepth 3 -type f | sort | sed -n '1,260p'" in /Users/la/Desktop/Programming/OSS-Repos/open-design
  succeeded in 0ms:
-# Tovu-AI-CMS
+# CMS-host-AI-CMS
 
-Tovu AI CMS architecture research and implementation scaffold.
+The CMS host AI CMS architecture research and implementation scaffold.
 
 ## Key paths
 
-- `tovu/`: active implementation project
-- `tovu-architecture.md`: architecture and design principles
+- `<cms-host>/`: active implementation project
+- `cms-host-architecture.md`: architecture and design principles
 - `docs/`: organized architecture, strategy, research, and archive material
 - `docs/architecture/README.md`: architecture hub for humans
 - `docs/architecture/CONTEXT-PACKET.md`: shared packet for future LLM sessions
@@ -3748,9 +3748,9 @@ Tovu AI CMS architecture research and implementation scaffold.
 - `todos.md`: roadmap and parity checklist
 - `wordpress_specs/`: top-level WordPress learning/spec reference set
 {
-  "name": "tovu-workspace",
+  "name": "cms-host-workspace",
   "private": true,
-  "description": "Tovu — UI on the open-design engine. Run daemon and web as independent foreground processes.",
+  "description": "the CMS host — UI on the open-design engine. Run daemon and web as independent foreground processes.",
   "scripts": {
     "daemon": "bash scripts/dev.sh daemon",
     "web": "npm --prefix web run dev:vite",
@@ -3758,7 +3758,7 @@ Tovu AI CMS architecture research and implementation scaffold.
   }
 }
 {
-  "name": "tovu",
+  "name": "cms-host",
   "version": "0.1.0",
   "private": true,
   "scripts": {
@@ -3790,115 +3790,115 @@ Tovu AI CMS architecture research and implementation scaffold.
     "vite": "^6.0.7"
   }
 }
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/.DS_Store
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/App.tsx
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/INFO.md
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/admin-shell/INFO.md
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/admin-shell/__specs__/navigation.spec.md
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/admin-shell/__tests__/navigation.test.ts
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/admin-shell/index.ts
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/admin-shell/navigation.ts
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/admin/Admin.tsx
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/admin/AdminContent.tsx
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/admin/AdminSidebar.tsx
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/admin/AdminTopBar.tsx
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/admin/admin.css
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/admin/sitemap.ts
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/analytics/error-tracking.ts
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/analytics/provider.tsx
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/appearance/Appearance.tsx
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/appearance/appearance.css
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/assistant/ChatFab.tsx
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/assistant/assistant.css
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/components/pet/DesktopPetSurface.tsx
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/core/INFO.md
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/core/__specs__/core-contracts.spec.md
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/core/__tests__/README.md
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/core/commands/change-set.ts
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/core/commands/command.ts
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/core/commands/repo.memory.ts
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/core/events/INFO.md
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/core/events/index.ts
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/core/events/memory-bus.ts
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/core/events/outbox-worker.ts
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/core/index.ts
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/core/ports.ts
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/features/INFO.md
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/features/index.ts
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/features/post/INFO.md
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/features/post/index.ts
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/features/post/post.ts
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/features/post/repo.memory.ts
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/features/presentation/INFO.md
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/features/presentation/index.ts
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/features/presentation/presentation.ts
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/features/presentation/repo.memory.ts
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/features/workspace/INFO.md
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/features/workspace/create.ts
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/features/workspace/index.ts
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/features/workspace/repo.memory.ts
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/headless/INFO.md
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/headless/__specs__/headless-contracts.spec.md
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/headless/contracts.ts
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/headless/index.ts
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/home/Composer.tsx
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/home/Home.tsx
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/home/ModeToggle.tsx
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/home/NavRail.tsx
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/home/RecentProjects.tsx
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/home/ThemePicker.tsx
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/home/TopBar.tsx
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/home/data.ts
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/home/home.css
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/home/icons.tsx
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/i18n/index.tsx
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/index.css
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/index.ts
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/integrations/Integrations.tsx
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/integrations/integrations.css
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/main.tsx
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/media/Media.tsx
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/media/MediaAdaptive.tsx
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/media/MediaStudio.tsx
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/media/data.ts
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/media/media.css
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/nav.tsx
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/observability/install.ts
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/pages/PlaceholderPage.tsx
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/pages/pages.tsx
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/plugins/Plugins.tsx
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/plugins/plugins.css
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/server/INFO.md
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/server/__specs__/README.md
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/server/__specs__/http-workspace.spec.md
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/server/__tests__/README.md
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/server/__tests__/packet-one-routes.test.ts
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/server/app.ts
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/server/error-mapping/INFO.md
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/server/http/INFO.md
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/server/middleware/INFO.md
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/server/middleware/admin-static.ts
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/server/middleware/dev-auth.ts
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/server/middleware/dev-cors.ts
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/server/request-context/INFO.md
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/server/routes/INFO.md
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/server/routes/types.ts
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/settings/Settings.tsx
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/settings/settings.css
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/shell-theme/ThemeProvider.tsx
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/shell-theme/controller.ts
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/shell-theme/skins.ts
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/shell-theme/theme.css
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/styles/home/index.css
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/themes/Themes.tsx
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/themes/themes.css
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/websites/Websites.tsx
-/Users/la/Desktop/Programming/Tovu-Runner/web/src/websites/data.ts
+/Users/la/Desktop/Programming/<runner-host>/web/src/.DS_Store
+/Users/la/Desktop/Programming/<runner-host>/web/src/App.tsx
+/Users/la/Desktop/Programming/<runner-host>/web/src/INFO.md
+/Users/la/Desktop/Programming/<runner-host>/web/src/admin-shell/INFO.md
+/Users/la/Desktop/Programming/<runner-host>/web/src/admin-shell/__specs__/navigation.spec.md
+/Users/la/Desktop/Programming/<runner-host>/web/src/admin-shell/__tests__/navigation.test.ts
+/Users/la/Desktop/Programming/<runner-host>/web/src/admin-shell/index.ts
+/Users/la/Desktop/Programming/<runner-host>/web/src/admin-shell/navigation.ts
+/Users/la/Desktop/Programming/<runner-host>/web/src/admin/Admin.tsx
+/Users/la/Desktop/Programming/<runner-host>/web/src/admin/AdminContent.tsx
+/Users/la/Desktop/Programming/<runner-host>/web/src/admin/AdminSidebar.tsx
+/Users/la/Desktop/Programming/<runner-host>/web/src/admin/AdminTopBar.tsx
+/Users/la/Desktop/Programming/<runner-host>/web/src/admin/admin.css
+/Users/la/Desktop/Programming/<runner-host>/web/src/admin/sitemap.ts
+/Users/la/Desktop/Programming/<runner-host>/web/src/analytics/error-tracking.ts
+/Users/la/Desktop/Programming/<runner-host>/web/src/analytics/provider.tsx
+/Users/la/Desktop/Programming/<runner-host>/web/src/appearance/Appearance.tsx
+/Users/la/Desktop/Programming/<runner-host>/web/src/appearance/appearance.css
+/Users/la/Desktop/Programming/<runner-host>/web/src/assistant/ChatFab.tsx
+/Users/la/Desktop/Programming/<runner-host>/web/src/assistant/assistant.css
+/Users/la/Desktop/Programming/<runner-host>/web/src/components/pet/DesktopPetSurface.tsx
+/Users/la/Desktop/Programming/<runner-host>/web/src/core/INFO.md
+/Users/la/Desktop/Programming/<runner-host>/web/src/core/__specs__/core-contracts.spec.md
+/Users/la/Desktop/Programming/<runner-host>/web/src/core/__tests__/README.md
+/Users/la/Desktop/Programming/<runner-host>/web/src/core/commands/change-set.ts
+/Users/la/Desktop/Programming/<runner-host>/web/src/core/commands/command.ts
+/Users/la/Desktop/Programming/<runner-host>/web/src/core/commands/repo.memory.ts
+/Users/la/Desktop/Programming/<runner-host>/web/src/core/events/INFO.md
+/Users/la/Desktop/Programming/<runner-host>/web/src/core/events/index.ts
+/Users/la/Desktop/Programming/<runner-host>/web/src/core/events/memory-bus.ts
+/Users/la/Desktop/Programming/<runner-host>/web/src/core/events/outbox-worker.ts
+/Users/la/Desktop/Programming/<runner-host>/web/src/core/index.ts
+/Users/la/Desktop/Programming/<runner-host>/web/src/core/ports.ts
+/Users/la/Desktop/Programming/<runner-host>/web/src/features/INFO.md
+/Users/la/Desktop/Programming/<runner-host>/web/src/features/index.ts
+/Users/la/Desktop/Programming/<runner-host>/web/src/features/post/INFO.md
+/Users/la/Desktop/Programming/<runner-host>/web/src/features/post/index.ts
+/Users/la/Desktop/Programming/<runner-host>/web/src/features/post/post.ts
+/Users/la/Desktop/Programming/<runner-host>/web/src/features/post/repo.memory.ts
+/Users/la/Desktop/Programming/<runner-host>/web/src/features/presentation/INFO.md
+/Users/la/Desktop/Programming/<runner-host>/web/src/features/presentation/index.ts
+/Users/la/Desktop/Programming/<runner-host>/web/src/features/presentation/presentation.ts
+/Users/la/Desktop/Programming/<runner-host>/web/src/features/presentation/repo.memory.ts
+/Users/la/Desktop/Programming/<runner-host>/web/src/features/workspace/INFO.md
+/Users/la/Desktop/Programming/<runner-host>/web/src/features/workspace/create.ts
+/Users/la/Desktop/Programming/<runner-host>/web/src/features/workspace/index.ts
+/Users/la/Desktop/Programming/<runner-host>/web/src/features/workspace/repo.memory.ts
+/Users/la/Desktop/Programming/<runner-host>/web/src/headless/INFO.md
+/Users/la/Desktop/Programming/<runner-host>/web/src/headless/__specs__/headless-contracts.spec.md
+/Users/la/Desktop/Programming/<runner-host>/web/src/headless/contracts.ts
+/Users/la/Desktop/Programming/<runner-host>/web/src/headless/index.ts
+/Users/la/Desktop/Programming/<runner-host>/web/src/home/Composer.tsx
+/Users/la/Desktop/Programming/<runner-host>/web/src/home/Home.tsx
+/Users/la/Desktop/Programming/<runner-host>/web/src/home/ModeToggle.tsx
+/Users/la/Desktop/Programming/<runner-host>/web/src/home/NavRail.tsx
+/Users/la/Desktop/Programming/<runner-host>/web/src/home/RecentProjects.tsx
+/Users/la/Desktop/Programming/<runner-host>/web/src/home/ThemePicker.tsx
+/Users/la/Desktop/Programming/<runner-host>/web/src/home/TopBar.tsx
+/Users/la/Desktop/Programming/<runner-host>/web/src/home/data.ts
+/Users/la/Desktop/Programming/<runner-host>/web/src/home/home.css
+/Users/la/Desktop/Programming/<runner-host>/web/src/home/icons.tsx
+/Users/la/Desktop/Programming/<runner-host>/web/src/i18n/index.tsx
+/Users/la/Desktop/Programming/<runner-host>/web/src/index.css
+/Users/la/Desktop/Programming/<runner-host>/web/src/index.ts
+/Users/la/Desktop/Programming/<runner-host>/web/src/integrations/Integrations.tsx
+/Users/la/Desktop/Programming/<runner-host>/web/src/integrations/integrations.css
+/Users/la/Desktop/Programming/<runner-host>/web/src/main.tsx
+/Users/la/Desktop/Programming/<runner-host>/web/src/media/Media.tsx
+/Users/la/Desktop/Programming/<runner-host>/web/src/media/MediaAdaptive.tsx
+/Users/la/Desktop/Programming/<runner-host>/web/src/media/MediaStudio.tsx
+/Users/la/Desktop/Programming/<runner-host>/web/src/media/data.ts
+/Users/la/Desktop/Programming/<runner-host>/web/src/media/media.css
+/Users/la/Desktop/Programming/<runner-host>/web/src/nav.tsx
+/Users/la/Desktop/Programming/<runner-host>/web/src/observability/install.ts
+/Users/la/Desktop/Programming/<runner-host>/web/src/pages/PlaceholderPage.tsx
+/Users/la/Desktop/Programming/<runner-host>/web/src/pages/pages.tsx
+/Users/la/Desktop/Programming/<runner-host>/web/src/plugins/Plugins.tsx
+/Users/la/Desktop/Programming/<runner-host>/web/src/plugins/plugins.css
+/Users/la/Desktop/Programming/<runner-host>/web/src/server/INFO.md
+/Users/la/Desktop/Programming/<runner-host>/web/src/server/__specs__/README.md
+/Users/la/Desktop/Programming/<runner-host>/web/src/server/__specs__/http-workspace.spec.md
+/Users/la/Desktop/Programming/<runner-host>/web/src/server/__tests__/README.md
+/Users/la/Desktop/Programming/<runner-host>/web/src/server/__tests__/packet-one-routes.test.ts
+/Users/la/Desktop/Programming/<runner-host>/web/src/server/app.ts
+/Users/la/Desktop/Programming/<runner-host>/web/src/server/error-mapping/INFO.md
+/Users/la/Desktop/Programming/<runner-host>/web/src/server/http/INFO.md
+/Users/la/Desktop/Programming/<runner-host>/web/src/server/middleware/INFO.md
+/Users/la/Desktop/Programming/<runner-host>/web/src/server/middleware/admin-static.ts
+/Users/la/Desktop/Programming/<runner-host>/web/src/server/middleware/dev-auth.ts
+/Users/la/Desktop/Programming/<runner-host>/web/src/server/middleware/dev-cors.ts
+/Users/la/Desktop/Programming/<runner-host>/web/src/server/request-context/INFO.md
+/Users/la/Desktop/Programming/<runner-host>/web/src/server/routes/INFO.md
+/Users/la/Desktop/Programming/<runner-host>/web/src/server/routes/types.ts
+/Users/la/Desktop/Programming/<runner-host>/web/src/settings/Settings.tsx
+/Users/la/Desktop/Programming/<runner-host>/web/src/settings/settings.css
+/Users/la/Desktop/Programming/<runner-host>/web/src/shell-theme/ThemeProvider.tsx
+/Users/la/Desktop/Programming/<runner-host>/web/src/shell-theme/controller.ts
+/Users/la/Desktop/Programming/<runner-host>/web/src/shell-theme/skins.ts
+/Users/la/Desktop/Programming/<runner-host>/web/src/shell-theme/theme.css
+/Users/la/Desktop/Programming/<runner-host>/web/src/styles/home/index.css
+/Users/la/Desktop/Programming/<runner-host>/web/src/themes/Themes.tsx
+/Users/la/Desktop/Programming/<runner-host>/web/src/themes/themes.css
+/Users/la/Desktop/Programming/<runner-host>/web/src/websites/Websites.tsx
+/Users/la/Desktop/Programming/<runner-host>/web/src/websites/data.ts
 
 exec
-/bin/bash -lc 'for d in /Users/la/Desktop/Programming/OSS-Repos/open-design /Users/la/Desktop/Programming/OSS-Repos/open-design-agentic /Users/la/Desktop/Programming/Open-Marketing; do echo "$d"; git -C "$d" remote -v | sed -n '"'1,8p'; git -C \""'$d" log -1 --format='"'%H %cs %s'; done && shasum apps/daemon/src/server.ts /Users/la/Desktop/Programming/OSS-Repos/open-design-agentic/apps/daemon/src/server.ts /Users/la/Desktop/Programming/Open-Marketing/apps/daemon/src/server.ts && wc -l /Users/la/Desktop/Programming/OSS-Repos/open-design-agentic/apps/daemon/src/server.ts /Users/la/Desktop/Programming/Open-Marketing/apps/daemon/src/server.ts" in /Users/la/Desktop/Programming/OSS-Repos/open-design
+/bin/bash -lc 'for d in /Users/la/Desktop/Programming/OSS-Repos/open-design /Users/la/Desktop/Programming/OSS-Repos/open-design-agentic /Users/la/Desktop/Programming/<second-consumer>; do echo "$d"; git -C "$d" remote -v | sed -n '"'1,8p'; git -C \""'$d" log -1 --format='"'%H %cs %s'; done && shasum apps/daemon/src/server.ts /Users/la/Desktop/Programming/OSS-Repos/open-design-agentic/apps/daemon/src/server.ts /Users/la/Desktop/Programming/<second-consumer>/apps/daemon/src/server.ts && wc -l /Users/la/Desktop/Programming/OSS-Repos/open-design-agentic/apps/daemon/src/server.ts /Users/la/Desktop/Programming/<second-consumer>/apps/daemon/src/server.ts" in /Users/la/Desktop/Programming/OSS-Repos/open-design
 exec
-/bin/bash -lc "sed -n '1,180p' .git/config && sed -n '1,180p' /Users/la/Desktop/Programming/OSS-Repos/open-design-agentic/.git/config && sed -n '1,180p' /Users/la/Desktop/Programming/Open-Marketing/.git/config && wc -l apps/daemon/src/server.ts /Users/la/Desktop/Programming/OSS-Repos/open-design-agentic/apps/daemon/src/server.ts /Users/la/Desktop/Programming/Open-Marketing/apps/daemon/src/server.ts && cmp -s apps/daemon/src/server.ts /Users/la/Desktop/Programming/OSS-Repos/open-design-agentic/apps/daemon/src/server.ts; echo \"agentic_cmp="'$?"; cmp -s apps/daemon/src/server.ts /Users/la/Desktop/Programming/Open-Marketing/apps/daemon/src/server.ts; echo "om_cmp=$?"' in /Users/la/Desktop/Programming/OSS-Repos/open-design
+/bin/bash -lc "sed -n '1,180p' .git/config && sed -n '1,180p' /Users/la/Desktop/Programming/OSS-Repos/open-design-agentic/.git/config && sed -n '1,180p' /Users/la/Desktop/Programming/<second-consumer>/.git/config && wc -l apps/daemon/src/server.ts /Users/la/Desktop/Programming/OSS-Repos/open-design-agentic/apps/daemon/src/server.ts /Users/la/Desktop/Programming/<second-consumer>/apps/daemon/src/server.ts && cmp -s apps/daemon/src/server.ts /Users/la/Desktop/Programming/OSS-Repos/open-design-agentic/apps/daemon/src/server.ts; echo \"agentic_cmp="'$?"; cmp -s apps/daemon/src/server.ts /Users/la/Desktop/Programming/<second-consumer>/apps/daemon/src/server.ts; echo "om_cmp=$?"' in /Users/la/Desktop/Programming/OSS-Repos/open-design
  succeeded in 0ms:
 [core]
 	repositoryformatversion = 0
@@ -4114,7 +4114,7 @@ exec
 	merge = refs/heads/main
 	vscode-merge-base = origin/main
 [remote "ainsep"]
-	url = https://github.com/AINSEP/Open-Marketing.git
+	url = https://github.com/AINSEP/<second-consumer>.git
 	fetch = +refs/heads/*:refs/remotes/ainsep/*
 [branch "settings-section-registry"]
 	vscode-merge-base = origin/main
@@ -4124,36 +4124,36 @@ exec
 	vscode-merge-base = origin/main
     8635 apps/daemon/src/server.ts
     8616 /Users/la/Desktop/Programming/OSS-Repos/open-design-agentic/apps/daemon/src/server.ts
-    9452 /Users/la/Desktop/Programming/Open-Marketing/apps/daemon/src/server.ts
+    9452 /Users/la/Desktop/Programming/<second-consumer>/apps/daemon/src/server.ts
    26703 total
 agentic_cmp=1
 om_cmp=1
 
 exec
-/bin/bash -lc "sed -n '1,260p' /Users/la/Desktop/Programming/Tovu-Runner/scripts/dev.sh && sed -n '1,260p' /Users/la/Desktop/Programming/Tovu-Runner/scripts/verify-architecture-split.sh && sed -n '1,260p' /Users/la/Desktop/Programming/Tovu-Runner/web/src/core/ports.ts && sed -n '1,260p' /Users/la/Desktop/Programming/Tovu-Runner/web/src/server/app.ts" in /Users/la/Desktop/Programming/OSS-Repos/open-design
+/bin/bash -lc "sed -n '1,260p' /Users/la/Desktop/Programming/<runner-host>/scripts/dev.sh && sed -n '1,260p' /Users/la/Desktop/Programming/<runner-host>/scripts/verify-architecture-split.sh && sed -n '1,260p' /Users/la/Desktop/Programming/<runner-host>/web/src/core/ports.ts && sed -n '1,260p' /Users/la/Desktop/Programming/<runner-host>/web/src/server/app.ts" in /Users/la/Desktop/Programming/OSS-Repos/open-design
  succeeded in 0ms:
 #!/usr/bin/env bash
-# Run Tovu's engine processes in the FOREGROUND — each streams its own output
+# Run CMS host's engine processes in the FOREGROUND — each streams its own output
 # and stops on Ctrl-C. Run them in separate terminals for independent control:
 #
 #   npm run daemon    # terminal 1: backend API on :7456
 #   npm run web       # terminal 2: web UI, proxies /api -> daemon
 #
-# Engine = Tovu's own open-design checkout (default: sibling Jini).
-# Override with TOVU_ENGINE=/path/to/engine. Ports: OD_PORT (daemon, 7456),
+# Engine = CMS host's own open-design checkout (default: sibling Jini).
+# Override with CMS_HOST_ENGINE=/path/to/engine. Ports: OD_PORT (daemon, 7456),
 # WEB_PORT (web, 3000).
 set -euo pipefail
 
-ENGINE="${TOVU_ENGINE:-$HOME/Desktop/Programming/OSS-Repos/Jini}"
-TOVU_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-WEB_SRC="$TOVU_ROOT/web/src"
+ENGINE="${CMS_HOST_ENGINE:-$HOME/Desktop/Programming/OSS-Repos/Jini}"
+CMS_HOST_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+WEB_SRC="$CMS_HOST_ROOT/web/src"
 DAEMON_PORT="${OD_PORT:-7456}"
 WEB_PORT="${WEB_PORT:-3000}"
 
-[ -d "$ENGINE/apps/daemon" ] || { echo "engine not found at: $ENGINE (set TOVU_ENGINE)" >&2; exit 1; }
+[ -d "$ENGINE/apps/daemon" ] || { echo "engine not found at: $ENGINE (set CMS_HOST_ENGINE)" >&2; exit 1; }
 
 bind_web() {
-  # One-time: preserve the engine's original UI, then point web src at Tovu.
+  # One-time: preserve the engine's original UI, then point web src at CMS host.
   if [ -d "$ENGINE/apps/web/src" ] && [ ! -L "$ENGINE/apps/web/src" ] && [ ! -e "$ENGINE/apps/web/src.orig" ]; then
     mv "$ENGINE/apps/web/src" "$ENGINE/apps/web/src.orig"
     echo "preserved engine UI -> apps/web/src.orig"
@@ -4173,7 +4173,7 @@ case "${1:-}" in
     echo "  (start the daemon first: npm run daemon)"
     cd "$ENGINE/apps/web"
     # NODE_PATH mirrors what the engine's orchestrator sets so the symlinked
-    # Tovu src resolves react / @open-design/* from the engine's node_modules.
+    # CMS host src resolves react / @open-design/* from the engine's node_modules.
     # --webpack instead of turbopack keeps dev-server memory down.
     exec env \
       NODE_PATH="$ENGINE/apps/web/node_modules:$ENGINE/node_modules" \
@@ -4190,7 +4190,7 @@ esac
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-CANONICAL_FILE="$ROOT_DIR/tovu-architecture.md"
+CANONICAL_FILE="$ROOT_DIR/cms-host-architecture.md"
 ARCH_DIR="$ROOT_DIR/docs/architecture"
 SECTIONS_DIR="$ARCH_DIR/sections"
 APPENDICES_DIR="$ARCH_DIR/appendices"
@@ -4311,7 +4311,7 @@ echo "Verification failed: reassembled content differs from $CANONICAL_FILE" >&2
 diff -u "$CANONICAL_FILE" "$reassembled_file" | sed -n '1,200p' >&2
 exit 1
 /**
- * @file Core port contracts for the Tovu runtime.
+ * @file Core port contracts for the CMS host runtime.
  *
  * Purpose:
  * Defines the stable interfaces that domain/application code depends on.
@@ -4327,7 +4327,7 @@ exit 1
  * without changing feature logic as long as implementations satisfy these types.
  */
 /**
- * Shared primitives and runtime ports used by the Tovu core.
+ * Shared primitives and runtime ports used by the CMS host core.
  *
  * Design goal:
  * Core/domain code depends on interfaces from this file only, never on concrete
@@ -4490,8 +4490,8 @@ import type { RouteDeps } from "./routes/types";
  */
 const seededWorkspace = {
   id: "workspace-local",
-  name: "Local Tovu Workspace",
-  slug: "local-tovu",
+  name: "Local CMS host Workspace",
+  slug: "local-cms-host",
   createdAt: "2026-04-06T00:00:00.000Z",
 };
 
@@ -4501,7 +4501,7 @@ const seededWelcomeDoc: JsonObject = {
     {
       type: "heading",
       attrs: { level: 1 },
-      content: [{ type: "text", text: "Welcome to Tovu" }],
+      content: [{ type: "text", text: "Welcome to CMS Host" }],
     },
     {
       type: "paragraph",
@@ -4571,7 +4571,7 @@ const seededWelcomeDoc: JsonObject = {
     },
     {
       type: "codeBlock",
-      content: [{ type: "text", text: "console.log('Tovu shell is live');" }],
+      content: [{ type: "text", text: "console.log('the CMS host shell is live');" }],
     },
   ],
 };
@@ -4582,7 +4582,7 @@ function createRouteDeps(): RouteDeps {
     {
       id: "post-home",
       workspaceId: seededWorkspace.id,
-      title: "Welcome to Tovu",
+      title: "Welcome to CMS Host",
       slug: "welcome",
       bodyJson: seededWelcomeDoc,
       status: "published",
@@ -4696,7 +4696,7 @@ export function createApp(routeDeps: RouteDeps = createRouteDeps()) {
 
   // Built admin SPA (apps/admin/dist) at /admin; helpful 503 when unbuilt.
   registerAdminStatic(app, {
-    distDir: process.env.TOVU_ADMIN_DIST ?? path.resolve(__dirname, "../../apps/admin/dist"),
+    distDir: process.env.CMS_HOST_ADMIN_DIST ?? path.resolve(__dirname, "../../apps/admin/dist"),
   });
 
   /**
@@ -4712,9 +4712,9 @@ export function createApp(routeDeps: RouteDeps = createRouteDeps()) {
         {
 
 exec
-/bin/bash -lc "rg -n \"class (ProviderRegistry|ToolRegistry)|interface (ProviderRegistry|ToolRegistry)|type (ProviderRegistry|ToolRegistry)|ProviderRegistry|ToolRegistry|capability descriptor|CapabilityDescriptor|registerProvider|registerTool\" /Users/la/Desktop/Programming/OSS-Repos/open-design-agentic/apps /Users/la/Desktop/Programming/OSS-Repos/open-design-agentic/packages /Users/la/Desktop/Programming/Tovu-Runner/web/src /Users/la/Desktop/Programming/Open-Marketing/apps /Users/la/Desktop/Programming/Open-Marketing/packages | sed -n '1,320p'" in /Users/la/Desktop/Programming/OSS-Repos/open-design
+/bin/bash -lc "rg -n \"class (ProviderRegistry|ToolRegistry)|interface (ProviderRegistry|ToolRegistry)|type (ProviderRegistry|ToolRegistry)|ProviderRegistry|ToolRegistry|capability descriptor|CapabilityDescriptor|registerProvider|registerTool\" /Users/la/Desktop/Programming/OSS-Repos/open-design-agentic/apps /Users/la/Desktop/Programming/OSS-Repos/open-design-agentic/packages /Users/la/Desktop/Programming/<runner-host>/web/src /Users/la/Desktop/Programming/<second-consumer>/apps /Users/la/Desktop/Programming/<second-consumer>/packages | sed -n '1,320p'" in /Users/la/Desktop/Programming/OSS-Repos/open-design
  succeeded in 702ms:
-/Users/la/Desktop/Programming/Open-Marketing/apps/web/src/runtime/tool-renderers.ts:73:export function registerToolRenderer(name: string, renderer: ToolRenderer): () => void {
+/Users/la/Desktop/Programming/<second-consumer>/apps/web/src/runtime/tool-renderers.ts:73:export function registerToolRenderer(name: string, renderer: ToolRenderer): () => void {
 /Users/la/Desktop/Programming/OSS-Repos/open-design-agentic/packages/contracts/src/agent-tools/registry.ts:21:export interface AgentToolRegistry {
 /Users/la/Desktop/Programming/OSS-Repos/open-design-agentic/packages/agent-tools/src/index.ts:1:export { createSqliteAgentToolRegistry } from './sqlite-registry.js';
 /Users/la/Desktop/Programming/OSS-Repos/open-design-agentic/packages/agent-tools/src/sqlite-registry.ts:1:// SQLite-backed implementation of the `AgentToolRegistry` port
@@ -4729,19 +4729,19 @@ exec
 /Users/la/Desktop/Programming/OSS-Repos/open-design-agentic/packages/agent-tools/tests/sqlite-registry.test.ts:66:    const registry = createSqliteAgentToolRegistry({ db: freshDb() });
 /Users/la/Desktop/Programming/OSS-Repos/open-design-agentic/packages/agent-tools/tests/sqlite-registry.test.ts:76:    const registry = createSqliteAgentToolRegistry({ db: freshDb() });
 /Users/la/Desktop/Programming/OSS-Repos/open-design-agentic/packages/agent-tools/tests/sqlite-registry.test.ts:88:    const registry = createSqliteAgentToolRegistry({ db: freshDb() });
-/Users/la/Desktop/Programming/Open-Marketing/apps/web/tests/runtime/tool-renderers.test.tsx:10:  registerToolRenderer,
-/Users/la/Desktop/Programming/Open-Marketing/apps/web/tests/runtime/tool-renderers.test.tsx:88:    const dispose = registerToolRenderer('xyz', r);
-/Users/la/Desktop/Programming/Open-Marketing/apps/web/tests/runtime/tool-renderers.test.tsx:97:    registerToolRenderer('xyz', a);
-/Users/la/Desktop/Programming/Open-Marketing/apps/web/tests/runtime/tool-renderers.test.tsx:98:    registerToolRenderer('xyz', b);
-/Users/la/Desktop/Programming/Open-Marketing/apps/web/tests/runtime/tool-renderers.test.tsx:105:    const disposeA = registerToolRenderer('xyz', a);
-/Users/la/Desktop/Programming/Open-Marketing/apps/web/tests/runtime/tool-renderers.test.tsx:106:    registerToolRenderer('xyz', b);
-/Users/la/Desktop/Programming/Open-Marketing/apps/web/tests/runtime/tool-renderers.test.tsx:116:    registerToolRenderer('render_chart', ({ status, args }) => (
-/Users/la/Desktop/Programming/Open-Marketing/apps/web/tests/runtime/tool-renderers.test.tsx:169:    registerToolRenderer('render_chart', ({ status, result }) => (
-/Users/la/Desktop/Programming/Open-Marketing/apps/web/tests/runtime/tool-renderers.test.tsx:182:    registerToolRenderer('Bash', () => null);
-/Users/la/Desktop/Programming/Open-Marketing/apps/web/tests/runtime/tool-renderers.test.tsx:191:    registerToolRenderer('Bash', ({ args }) => (
-/Users/la/Desktop/Programming/Open-Marketing/apps/web/tests/runtime/tool-renderers.test.tsx:219:    const disposeA = registerToolRenderer('render_chart', (props) => <HookfulCardA {...props} />);
-/Users/la/Desktop/Programming/Open-Marketing/apps/web/tests/runtime/tool-renderers.test.tsx:231:    registerToolRenderer('render_chart', (props) => <HookfulCardB {...props} />);
-/Users/la/Desktop/Programming/Open-Marketing/apps/web/tests/runtime/tool-renderers.test.tsx:242:    registerToolRenderer('Bash', () => {
+/Users/la/Desktop/Programming/<second-consumer>/apps/web/tests/runtime/tool-renderers.test.tsx:10:  registerToolRenderer,
+/Users/la/Desktop/Programming/<second-consumer>/apps/web/tests/runtime/tool-renderers.test.tsx:88:    const dispose = registerToolRenderer('xyz', r);
+/Users/la/Desktop/Programming/<second-consumer>/apps/web/tests/runtime/tool-renderers.test.tsx:97:    registerToolRenderer('xyz', a);
+/Users/la/Desktop/Programming/<second-consumer>/apps/web/tests/runtime/tool-renderers.test.tsx:98:    registerToolRenderer('xyz', b);
+/Users/la/Desktop/Programming/<second-consumer>/apps/web/tests/runtime/tool-renderers.test.tsx:105:    const disposeA = registerToolRenderer('xyz', a);
+/Users/la/Desktop/Programming/<second-consumer>/apps/web/tests/runtime/tool-renderers.test.tsx:106:    registerToolRenderer('xyz', b);
+/Users/la/Desktop/Programming/<second-consumer>/apps/web/tests/runtime/tool-renderers.test.tsx:116:    registerToolRenderer('render_chart', ({ status, args }) => (
+/Users/la/Desktop/Programming/<second-consumer>/apps/web/tests/runtime/tool-renderers.test.tsx:169:    registerToolRenderer('render_chart', ({ status, result }) => (
+/Users/la/Desktop/Programming/<second-consumer>/apps/web/tests/runtime/tool-renderers.test.tsx:182:    registerToolRenderer('Bash', () => null);
+/Users/la/Desktop/Programming/<second-consumer>/apps/web/tests/runtime/tool-renderers.test.tsx:191:    registerToolRenderer('Bash', ({ args }) => (
+/Users/la/Desktop/Programming/<second-consumer>/apps/web/tests/runtime/tool-renderers.test.tsx:219:    const disposeA = registerToolRenderer('render_chart', (props) => <HookfulCardA {...props} />);
+/Users/la/Desktop/Programming/<second-consumer>/apps/web/tests/runtime/tool-renderers.test.tsx:231:    registerToolRenderer('render_chart', (props) => <HookfulCardB {...props} />);
+/Users/la/Desktop/Programming/<second-consumer>/apps/web/tests/runtime/tool-renderers.test.tsx:242:    registerToolRenderer('Bash', () => {
 /Users/la/Desktop/Programming/OSS-Repos/open-design-agentic/apps/daemon/src/routes/browser-actions.ts:2:import type { AgentToolRegistry, BrowserActionResult, JsonValue } from '@open-design/contracts';
 /Users/la/Desktop/Programming/OSS-Repos/open-design-agentic/apps/daemon/src/routes/browser-actions.ts:16:    registry: AgentToolRegistry;
 /Users/la/Desktop/Programming/OSS-Repos/open-design-agentic/apps/daemon/src/server.ts:597:import { createSqliteAgentToolRegistry } from '@open-design/agent-tools';
@@ -5634,7 +5634,7 @@ git: error: couldn't create cache file '/tmp/xcrun_db-qCbOauhy' (errno=Operation
 2026-07-16 11:12:03.893 xcodebuild[62027:1193398]  DVTFilePathFSEvents: Failed to start fs event stream.
 2026-07-16 11:12:06.798 xcodebuild[62027:1193268] [MT] DVTDeveloperPaths: Failed to get length of DARWIN_USER_CACHE_DIR from confstr(3), error = Error Domain=NSPOSIXErrorDomain Code=5 "Input/output error". Using NSCachesDirectory instead.
 951fa5f1541c3b7af23ccb07e3e60b294def56b1 2026-07-12 tools-dev: let --dev-server fall back to an ambient OD_WEB_DEV_SERVER
-/Users/la/Desktop/Programming/Open-Marketing
+/Users/la/Desktop/Programming/<second-consumer>
 git: warning: confstr() failed with code 5: couldn't get path of DARWIN_USER_TEMP_DIR; using /tmp instead
 git: error: couldn't create cache file '/tmp/xcrun_db-XMyhju5B' (errno=Operation not permitted)
 2026-07-16 11:12:22.271 xcodebuild[62148:1194575]  DVTFilePathFSEvents: Failed to start fs event stream.
@@ -5645,8 +5645,8 @@ git: error: couldn't create cache file '/tmp/xcrun_db-Uxywnjbq' (errno=Operation
 2026-07-16 11:12:35.370 xcodebuild[62192:1195180]  DVTFilePathFSEvents: Failed to start fs event stream.
 2026-07-16 11:12:37.608 xcodebuild[62199:1195289]  DVTFilePathFSEvents: Failed to start fs event stream.
 2026-07-16 11:12:40.562 xcodebuild[62199:1195185] [MT] DVTDeveloperPaths: Failed to get length of DARWIN_USER_CACHE_DIR from confstr(3), error = Error Domain=NSPOSIXErrorDomain Code=5 "Input/output error". Using NSCachesDirectory instead.
-ainsep	https://github.com/AINSEP/Open-Marketing.git (fetch)
-ainsep	https://github.com/AINSEP/Open-Marketing.git (push)
+ainsep	https://github.com/AINSEP/<second-consumer>.git (fetch)
+ainsep	https://github.com/AINSEP/<second-consumer>.git (push)
 origin	https://github.com/nexu-io/open-design.git (fetch)
 origin	https://github.com/nexu-io/open-design.git (push)
 git: warning: confstr() failed with code 5: couldn't get path of DARWIN_USER_TEMP_DIR; using /tmp instead
@@ -5668,9 +5668,9 @@ perl: warning: Please check that your locale settings:
 perl: warning: Falling back to a fallback locale ("en_US.UTF-8").
 48129225b561c30372ba980375ea33aec9471699  apps/daemon/src/server.ts
 a169a6f206bd83d5c9e2919858780a0362fa62ce  /Users/la/Desktop/Programming/OSS-Repos/open-design-agentic/apps/daemon/src/server.ts
-37ebe9b15f93f6f4b813aba8452cf43bd7b5ff85  /Users/la/Desktop/Programming/Open-Marketing/apps/daemon/src/server.ts
+37ebe9b15f93f6f4b813aba8452cf43bd7b5ff85  /Users/la/Desktop/Programming/<second-consumer>/apps/daemon/src/server.ts
     8616 /Users/la/Desktop/Programming/OSS-Repos/open-design-agentic/apps/daemon/src/server.ts
-    9452 /Users/la/Desktop/Programming/Open-Marketing/apps/daemon/src/server.ts
+    9452 /Users/la/Desktop/Programming/<second-consumer>/apps/daemon/src/server.ts
    18068 total
 
 codex
@@ -5686,11 +5686,11 @@ Grounding is verified where noted: OD currently has an 8,635-line [server.ts](/U
 |---|---|---|
 | **S1 Netlify provider** | **Pass, with a lock** | It should add one provider module/package, tests, and one consumer opt-in such as `netlifyProvider()`. No kernel or deploy route-pack edit. The generic `deploy.publish` action remains a Tool; the Netlify client is a Provider bound into a multi-valued `DeployTarget` token. If adding Netlify requires editing a central provider-kind union, registry switch, or deploy service, M2 has failed. |
 | **S2 New coding-agent CLI** | **Breaks as written** | A-design calls the existing runtime registry “add-a-file/zero-switchboard.” It is not: [registry.ts](/Users/la/Desktop/Programming/OSS-Repos/open-design/apps/daemon/src/runtimes/registry.ts:1) manually imports and appends 25 definitions. Lock this as external agent packs registered by the consumer; for Jini-owned built-ins, generate the manifest during build and guard it in CI. No handwritten registry edit. |
-| **S3 New chat+runs product** | **Breaks** | `createDaemon({ routePacks, providers })` does not state who creates the run store, replayable event log, executor, principal resolver, tool boundary, HTTP listener, or CLI. A consumer currently has to understand the architecture before using it. Tovu-Runner illustrates the pain: its [dev script](/Users/la/Desktop/Programming/Tovu-Runner/scripts/dev.sh:1) points at an entire Jini/OD checkout and symlinks its UI rather than consuming a small host contract. Provide a Node host preset with SQLite, local eventing, HTTP/SSE, and CLI wiring. |
+| **S3 New chat+runs product** | **Breaks** | `createDaemon({ routePacks, providers })` does not state who creates the run store, replayable event log, executor, principal resolver, tool boundary, HTTP listener, or CLI. A consumer currently has to understand the architecture before using it. The runner host illustrates the pain: its [dev script](/Users/la/Desktop/Programming/<runner-host>/scripts/dev.sh:1) points at an entire Jini/OD checkout and symlinks its UI rather than consuming a small host contract. Provide a Node host preset with SQLite, local eventing, HTTP/SSE, and CLI wiring. |
 | **S4 SQLite → Postgres** | **Strains** | With a proper `RunStore`/`EventLog` token, the intended blast radius is the Postgres adapter plus one binding change. But “same TypeScript interface” is insufficient: transaction boundaries, ordering, cursor durability, cancellation races, and migration ownership must have an adapter conformance suite. Current OD routes still use raw `db.prepare`/`db.exec`, demonstrating the extraction risk. |
 | **S5 No OD concepts** | **Strains; not proven** | The selected packs should determine all dependencies, so chat+runs alone can be neutral. But “kernel services are always present,” AuthN ownership, defaults, and startup validation are underspecified. The promised fixture is an acceptance criterion, not evidence yet. It passes only when packed tarballs boot without project, artifact, design-system, OD data-root, or Electron concepts. |
 | **S6 30 providers/50 tools/5 packs** | **Breaks** | An intersection of five structural dependency interfaces becomes an unreadable mega-type. Same-name properties with different types collapse toward `never`; optionality and multi-bindings are ambiguous; TypeScript diagnostics print the whole intersection; runtime JS can still omit or overwrite a key. Fifty tools should not enter the composition type at all. Use typed tokens and compute only missing token IDs. |
-| **S7 OD security patch** | **Breaks** | “Structurally close” is not a sync mechanism. Upstream patches name `apps/daemon/...`, while the proposed target is `products/open-design/daemon/...`; lifted runtime files may no longer exist there; even small facade edits can conflict in the 8K-line composition root. The two grounded consumers are already diverging forks: agentic’s server is 8,616 lines and Open-Marketing’s is 9,452. OD-sync needs path stripping, ownership rules, and a recurring patch-application test. |
+| **S7 OD security patch** | **Breaks** | “Structurally close” is not a sync mechanism. Upstream patches name `apps/daemon/...`, while the proposed target is `products/open-design/daemon/...`; lifted runtime files may no longer exist there; even small facade edits can conflict in the 8K-line composition root. The two grounded consumers are already diverging forks: agentic’s server is 8,616 lines and a second consumer’s is 9,452. OD-sync needs path stripping, ownership rules, and a recurring patch-application test. |
 
 ## 2. Sharpest flaws and fixes
 
@@ -5795,7 +5795,7 @@ Every task has two standing gates: **N** installs only packed `@jini/*` tarballs
 
 9. **Add HTTP/SSE and CLI contribution registries.** Gate: the same fixture run works via HTTP and CLI `--json --prompt-file`; adding a command pack requires no central map like OD’s current [SUBCOMMAND_MAP](/Users/la/Desktop/Programming/OSS-Repos/open-design/apps/daemon/src/cli.ts:315).
 
-10. **Put OD behind the facade and validate external consumption.** Gate: OD, Open-Marketing, and Tovu consume packed tarballs; minimal-host completes chat plus a tool call; a representative upstream security patch applies and tests the running, not dead, implementation.
+10. **Put OD behind the facade and validate external consumption.** Gate: OD, a second consumer, and the CMS host consume packed tarballs; minimal-host completes chat plus a tool call; a representative upstream security patch applies and tests the running, not dead, implementation.
 
 ## 5. Most likely two-year rot
 
@@ -5816,11 +5816,11 @@ Grounding is verified where noted: OD currently has an 8,635-line [server.ts](/U
 |---|---|---|
 | **S1 Netlify provider** | **Pass, with a lock** | It should add one provider module/package, tests, and one consumer opt-in such as `netlifyProvider()`. No kernel or deploy route-pack edit. The generic `deploy.publish` action remains a Tool; the Netlify client is a Provider bound into a multi-valued `DeployTarget` token. If adding Netlify requires editing a central provider-kind union, registry switch, or deploy service, M2 has failed. |
 | **S2 New coding-agent CLI** | **Breaks as written** | A-design calls the existing runtime registry “add-a-file/zero-switchboard.” It is not: [registry.ts](/Users/la/Desktop/Programming/OSS-Repos/open-design/apps/daemon/src/runtimes/registry.ts:1) manually imports and appends 25 definitions. Lock this as external agent packs registered by the consumer; for Jini-owned built-ins, generate the manifest during build and guard it in CI. No handwritten registry edit. |
-| **S3 New chat+runs product** | **Breaks** | `createDaemon({ routePacks, providers })` does not state who creates the run store, replayable event log, executor, principal resolver, tool boundary, HTTP listener, or CLI. A consumer currently has to understand the architecture before using it. Tovu-Runner illustrates the pain: its [dev script](/Users/la/Desktop/Programming/Tovu-Runner/scripts/dev.sh:1) points at an entire Jini/OD checkout and symlinks its UI rather than consuming a small host contract. Provide a Node host preset with SQLite, local eventing, HTTP/SSE, and CLI wiring. |
+| **S3 New chat+runs product** | **Breaks** | `createDaemon({ routePacks, providers })` does not state who creates the run store, replayable event log, executor, principal resolver, tool boundary, HTTP listener, or CLI. A consumer currently has to understand the architecture before using it. The runner host illustrates the pain: its [dev script](/Users/la/Desktop/Programming/<runner-host>/scripts/dev.sh:1) points at an entire Jini/OD checkout and symlinks its UI rather than consuming a small host contract. Provide a Node host preset with SQLite, local eventing, HTTP/SSE, and CLI wiring. |
 | **S4 SQLite → Postgres** | **Strains** | With a proper `RunStore`/`EventLog` token, the intended blast radius is the Postgres adapter plus one binding change. But “same TypeScript interface” is insufficient: transaction boundaries, ordering, cursor durability, cancellation races, and migration ownership must have an adapter conformance suite. Current OD routes still use raw `db.prepare`/`db.exec`, demonstrating the extraction risk. |
 | **S5 No OD concepts** | **Strains; not proven** | The selected packs should determine all dependencies, so chat+runs alone can be neutral. But “kernel services are always present,” AuthN ownership, defaults, and startup validation are underspecified. The promised fixture is an acceptance criterion, not evidence yet. It passes only when packed tarballs boot without project, artifact, design-system, OD data-root, or Electron concepts. |
 | **S6 30 providers/50 tools/5 packs** | **Breaks** | An intersection of five structural dependency interfaces becomes an unreadable mega-type. Same-name properties with different types collapse toward `never`; optionality and multi-bindings are ambiguous; TypeScript diagnostics print the whole intersection; runtime JS can still omit or overwrite a key. Fifty tools should not enter the composition type at all. Use typed tokens and compute only missing token IDs. |
-| **S7 OD security patch** | **Breaks** | “Structurally close” is not a sync mechanism. Upstream patches name `apps/daemon/...`, while the proposed target is `products/open-design/daemon/...`; lifted runtime files may no longer exist there; even small facade edits can conflict in the 8K-line composition root. The two grounded consumers are already diverging forks: agentic’s server is 8,616 lines and Open-Marketing’s is 9,452. OD-sync needs path stripping, ownership rules, and a recurring patch-application test. |
+| **S7 OD security patch** | **Breaks** | “Structurally close” is not a sync mechanism. Upstream patches name `apps/daemon/...`, while the proposed target is `products/open-design/daemon/...`; lifted runtime files may no longer exist there; even small facade edits can conflict in the 8K-line composition root. The two grounded consumers are already diverging forks: agentic’s server is 8,616 lines and a second consumer’s is 9,452. OD-sync needs path stripping, ownership rules, and a recurring patch-application test. |
 
 ## 2. Sharpest flaws and fixes
 
@@ -5925,7 +5925,7 @@ Every task has two standing gates: **N** installs only packed `@jini/*` tarballs
 
 9. **Add HTTP/SSE and CLI contribution registries.** Gate: the same fixture run works via HTTP and CLI `--json --prompt-file`; adding a command pack requires no central map like OD’s current [SUBCOMMAND_MAP](/Users/la/Desktop/Programming/OSS-Repos/open-design/apps/daemon/src/cli.ts:315).
 
-10. **Put OD behind the facade and validate external consumption.** Gate: OD, Open-Marketing, and Tovu consume packed tarballs; minimal-host completes chat plus a tool call; a representative upstream security patch applies and tests the running, not dead, implementation.
+10. **Put OD behind the facade and validate external consumption.** Gate: OD, a second consumer, and the CMS host consume packed tarballs; minimal-host completes chat plus a tool call; a representative upstream security patch applies and tests the running, not dead, implementation.
 
 ## 5. Most likely two-year rot
 

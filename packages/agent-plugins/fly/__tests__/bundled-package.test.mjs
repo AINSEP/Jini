@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
+import { assertNoConsumerNames } from '../../../../scripts/lib/assert-no-consumer-names.mjs';
 
-// Moved from Tovu (content/agent-plugins/fly), where the package pins packed through Tovu's
+// Moved from the CMS host (content/agent-plugins/fly), where the package pins packed through the CMS host's
 // lifecycle wrapper; those, the credential-card, deploy-ops registry and installed-plugin cases
-// need the host and stay with Tovu's overlay tests. These pin the portable payload itself.
+// need the host and stay with the CMS host's overlay tests. These pin the portable payload itself.
 const root = path.resolve(import.meta.dirname, "..");
 
 /** Every file this plugin ships, as forward-slash paths relative to the plugin root. */
@@ -40,6 +41,9 @@ test("fly keeps its publisher id, contributions and frozen contribution file nam
 test("fly's skill and shared files name no host: host text arrives through the host's overlay", async () => {
   for (const file of (await shippedFiles()).filter((name) => /\.(md|toml|yml|mjs)$/.test(name))) {
     const text = await readFile(path.join(root, file), "utf8");
-    assert.doesNotMatch(text, /Tovu|TOVU_|tovu deploy|\/workspace\/|fly-server\.md|fly-build\.sh/, file);
+    assertNoConsumerNames(text, file);
+    assert.doesNotMatch(text, /\/workspace\//, file);
+    assert.doesNotMatch(text, /fly-server\.md/, file);
+    assert.doesNotMatch(text, /fly-build\.sh/, file);
   }
 });

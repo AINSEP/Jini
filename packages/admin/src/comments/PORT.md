@@ -147,6 +147,6 @@ Public factories/contracts and non-obvious effect/race ownership are documented 
 
 ## Outputs and next owner
 
-All production/test/documentation source is in `packages/admin/src/comments/**`; the sole shared source change is the additive `core/ports/comments.ts` field. M2 edits are described in `Tovu/ADS-memory/.local-artifacts/cleanup-program/CMS-BRIEFS/out/c2-exports.json`. Behavior diff is `Tovu/ADS-memory/.local-artifacts/cleanup-program/comments-admin-BEHAVIOUR-DIFF.md`.
+All production/test/documentation source is in `packages/admin/src/comments/**`; the sole shared source change is the additive `core/ports/comments.ts` field. M2 edits are described in the CMS host's `ADS-memory/.local-artifacts/cleanup-program/CMS-BRIEFS/out/c2-exports.json`. Behavior diff is its `ADS-memory/.local-artifacts/cleanup-program/comments-admin-BEHAVIOUR-DIFF.md`.
 
 Suggested next assignee: Coordinator/M2 for integration and fresh validation; Part B is gated and remains untouched.

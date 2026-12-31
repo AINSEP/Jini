@@ -5,7 +5,7 @@ import { canonicalMediaProviderId, findProvider, VENDOR_API_BASE_URLS } from './
  * An explicit starter catalog for host composition. Sourced by driving the origin's
  * Settings → Media providers
  * panel directly (Playwright) and transcribing its real provider list, base URLs, and default
- * models. Pass this explicitly as `catalog` to `MediaProvidersTab`; Zana or any
+ * models. Pass this explicitly as `catalog` to `MediaProvidersTab`; the desktop host or any
  * other host is expected to do so once it has its own provider roster.
  */
 /** Default model of every Nano Banana-compatible preset below. */

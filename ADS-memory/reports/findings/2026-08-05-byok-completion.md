@@ -24,7 +24,7 @@ just trust it), fix debranding, resolve the flattening-commit question, and comm
 
 ## What was changed
 
-1. **Debranding (R5-neutrality).** Rephrased 5 `Tovu` product-identity mentions to describe the
+1. **Debranding (R5-neutrality).** Rephrased 5 CMS host product-identity mentions to describe the
    capability instead of the product:
    - `packages/ui/src/features/execution/react/components/ByokProviderForm.tsx` (2 occurrences,
      1 file-level guard violation)
@@ -118,7 +118,7 @@ file (21/21 passing) to confirm no other assertion was disturbed by the toggle.
   `packages/vibecoding/src/html/node/**` — dirty in the shared worktree but outside my assigned
   lane and, per the dispatch, belonging to a concurrent agent's (docs-only, in theory) work. Left
   exactly as found.
-- Did not fix the pre-existing `Tovu` mention in `packages/chat/src/react/components/
+- Did not fix the pre-existing the CMS host mention in `packages/chat/src/react/components/
   A2uiSurfaceCard.tsx` — outside my lane (`chat/src/react/components/`, not `chat-pane/` or
   `model-picker/`).
 - Did not touch the 63 `R2-deep-path` guard violations (`@jini-ai/chat/core` /
@@ -143,7 +143,7 @@ file (21/21 passing) to confirm no other assertion was disturbed by the toggle.
 
 ## Risks / tech debt
 
-- `settings-dialog.css` carries a large amount of pre-existing `Tovu`-mentioning debt (lines
+- `settings-dialog.css` carries a large amount of pre-existing the CMS host-mentioning debt (lines
   ~1922, 2429, 2644, 3760, 3905 as of this commit) that I left alone — it's not guard-enforced
   (CSS isn't scanned) and fixing it wholesale was out of scope for this dispatch; flagging for a
   future dedicated debranding pass over non-`.ts`/`.tsx` files, which the guard module's own doc

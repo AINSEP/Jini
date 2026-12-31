@@ -11,8 +11,8 @@ import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import type { AnalyticsConfigPort, AnalyticsHooks } from "./ports.js";
 
 /**
- * @file Site wiring for analytics vendor forwarding and `beforeIngest` hooks
- * (the host's `.cloud-coord/analytics-DESIGN.md`). The mechanism — registry, fan-out sink, hook chain, the
+ * @file Site wiring for analytics vendor forwarding and `beforeIngest` hooks.
+ * The mechanism — registry, fan-out sink, hook chain, the
  * minimised forwarded hit — is `@jini-ai/analytics`; this file only decides, per beacon request,
  * WHICH forwarder (if any) the site's `core.analytics.sink` names and WHETHER this visitor's
  * cookie consent allows it, and binds the vendor to its credential.

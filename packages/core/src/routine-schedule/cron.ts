@@ -10,7 +10,7 @@
  * accept (`W`, `#`, `?`, `5L`, `@daily` macros, a 6th seconds field) is refused by name with
  * `ROUTINE_CRON_UNSUPPORTED` rather than silently read some other way.
  *
- * Day matching follows croner, which the DoItForMe scheduler this ports from used: when both day
+ * Day matching follows croner, which the consumer scheduler this ports from used: when both day
  * fields are restricted (neither is exactly `*`) a day matches either one; otherwise both must
  * match. Vixie cron treats a field starting with `*` (such as `*\/2`) as unrestricted; croner, and
  * so this module, does not.

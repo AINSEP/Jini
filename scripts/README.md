@@ -7,11 +7,8 @@ Use Node 22 or later and Git. Run the same script from the Jini checkout for eac
 | Checkout | Preview command |
 | --- | --- |
 | Jini | `node scripts/clean-local-artifacts.mjs --repo .` |
-| Tovu | `node scripts/clean-local-artifacts.mjs --repo ../Tovu` |
-| Open-Marketing | `node scripts/clean-local-artifacts.mjs --repo ../Open-Marketing` |
-| Jenzi | `node scripts/clean-local-artifacts.mjs --repo ../Jenzi` |
-| DoItForMe | `node scripts/clean-local-artifacts.mjs --repo ../DoItForMe` |
-| Sanaa Studio | `node scripts/clean-local-artifacts.mjs --repo "../Sanaa Studio"` |
+| A host app | `node scripts/clean-local-artifacts.mjs --repo ../<host-app>` |
+| A host app whose folder name has spaces | `node scripts/clean-local-artifacts.mjs --repo "../<host app>"` |
 
 Preview weekly, review the notes list, and import any lessons into the bug catalog. Once the related sessions have ended, repeat the command with `--apply`. The default and `--dry-run` both preview. Add `--json` for paths, errors, and category totals on stdout. The notes list also goes to stderr before cleanup in JSON mode.
 

@@ -50,7 +50,7 @@ The authenticated generic plugin page route serves the manifest's HTML fragment 
 
 From the repository root, run `corepack pnpm --filter @jini-ai/agent-plugins build` before launching the server or packing the plugin. The build emits a portable server for installation outside the package's dependency tree. After changing published plugin files, regenerate the catalog with `corepack pnpm --filter @jini-ai/plugin-catalog generate`.
 
-The table and recipe modules are adapted from the Apache-2.0 [Open-Marketing reference](https://github.com/AINSEP/Open-Marketing/pull/52) at commit `5b520b6b2dc5ebda964570d70cb6c9562b941a5f`.
+The table and recipe modules are adapted from an Apache-2.0 reference implementation in one consumer, at its commit `5b520b6b2dc5ebda964570d70cb6c9562b941a5f`.
 
 To opt into DuckDB for SQL, install the optional `@duckdb/node-api@1.4.5-r.1`
 peer where the connector can resolve it and set `SPREADSHEET_SQL_ENGINE=duckdb`

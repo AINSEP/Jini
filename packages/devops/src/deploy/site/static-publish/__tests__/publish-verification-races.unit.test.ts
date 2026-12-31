@@ -48,7 +48,7 @@ test.each([false, true])("TB29: account healing preserves readiness (project=%s)
   await f.save();
   const before = await hasDefaultForPublish(f.deps, { workspaceId: slot.workspaceId, providerId: slot.target });
   const result = await verifyPublishCredentialById(f.deps, selected);
-  // Tovu's current host still makes this old, unguarded follow-up call.
+  // The CMS host still makes this old, unguarded follow-up call.
   await healAccountLabel(f.deps, { ...selected, accountLabel: accepted.accountLabel });
   const basis = await hasDefaultForPublish(f.deps, { workspaceId: slot.workspaceId, providerId: slot.target });
   if (!basis || !before) throw new Error("Selected key disappeared");

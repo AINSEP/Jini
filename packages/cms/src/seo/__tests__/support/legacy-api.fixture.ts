@@ -103,7 +103,7 @@ export function seoDeps(deps: LegacyDeps): SeoSitemapDeps {
   const postPublicPath = ({ slug }: { slug: string }) => slug === "/" ? "/" : `/${slug}`;
   return {
     postRepo, settings: deps.settingsRepo, media: mediaPort(deps.media), originRegistry: deps.originRegistry,
-    runtimeMode: process.env.TOVU_RUNTIME_MODE ?? "local", clock: { nowIso: () => new Date().toISOString() },
+    runtimeMode: process.env.HOST_RUNTIME_MODE ?? "local", clock: { nowIso: () => new Date().toISOString() },
     urls: { postPublicPath, urlFor: async ({ target, ctx }) => {
       const row = await deps.postRepo.findById({ workspaceId: ctx.workspaceId, id: target.entryId });
       return row ? { canonicalUrl: postPublicPath(row) } : null;
@@ -130,7 +130,7 @@ export function resolveWorkspaceOrigin(originRegistry: OriginRegistryPort, works
   return workspaceOrigin({ originRegistry, workspaceId, runtimeMode: mode() });
 }
 export function buildRobots(deps: { settingsRepo: InMemorySettingsRepo; originRegistry: OriginRegistryPort }, input: { workspaceId: string }) {
-  return readRobots({ deps: { settings: deps.settingsRepo, originRegistry: deps.originRegistry, runtimeMode: process.env.TOVU_RUNTIME_MODE ?? "local" }, input });
+  return readRobots({ deps: { settings: deps.settingsRepo, originRegistry: deps.originRegistry, runtimeMode: process.env.HOST_RUNTIME_MODE ?? "local" }, input });
 }
 export function createSeoPageHeadHook(deps: LegacyDeps, priority = 100) {
   return { priority, handle: (ctx: PageHeadContext) => buildHeadElements({ deps: seoDeps(deps), ctx,

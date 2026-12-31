@@ -16,7 +16,7 @@ export function jsonPortFor(kernel: ContentKernel): EntryJsonDialectPort {
 }
 
 /**
- * DDL copied from Tovu apps/website/src/platform/db/drizzle/0010_fixed_marauders.sql:27-56 (the two tables, the unique
+ * DDL copied from the CMS host's apps/website/src/platform/db/drizzle/0010_fixed_marauders.sql:27-56 (the two tables, the unique
  * and lookup indexes) plus 0072_entries_submissions_trashed_items_trash.sql:1 (`deleted_at`). The Postgres form is the
  * same column set with `bigserial` for the database-assigned `seq` and `integer` for `version`.
  */

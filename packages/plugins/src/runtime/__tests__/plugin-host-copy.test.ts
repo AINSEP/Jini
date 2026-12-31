@@ -11,6 +11,7 @@ import type { PluginHostCopy } from "../plugin-host-copy.js";
 import { createPluginInstallMessages, createPluginToolMessages } from "../plugin-tool-messages.js";
 import { createPluginSourceAgentToolCatalog } from "../source-tool-catalog.js";
 import { pluginManagementToolIds, pluginSourceToolIds } from "../plugin-tool-ids.js";
+import { assertNoConsumerNames } from "../../../../../scripts/lib/assert-no-consumer-names.mjs";
 
 /**
  * @file Model-facing plugin text names the HOST's product, package format and install switch, which
@@ -34,7 +35,8 @@ test("the plugins catalog names the host's product and package format in every f
   assert.match(family, /Acme has two unrelated systems/);
   assert.match(family, /anything acme_list_plugins returned/);
   assert.match(allText(catalog[2]), /BUNDLED with Acme/);
-  assert.doesNotMatch(allText(catalog), /tovu|content_read/i);
+  assertNoConsumerNames(allText(catalog), "plugins catalog");
+  assert.doesNotMatch(allText(catalog), /content_read/i);
 });
 
 test("the source and install catalogs name the host's local-install switch and take its source schema", () => {

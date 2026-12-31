@@ -2,17 +2,17 @@
 
 **Date:** 2026-08-05
 **Agent:** Programmer
-**Repos:** Tovu (`apps/admin`, `src/assistant`, `src/server`) and Jini (`packages/daemon`,
+**Repos:** the CMS host (`apps/admin`, `src/assistant`, `src/server`) and Jini (`packages/daemon`,
 `packages/agent-runtime`) — no code changed in either. Recon only.
-**User's words:** "the dropdown to choose the model doesnt work in Tovu. i changed it to sonnet and
+**User's words:** "the dropdown to choose the model doesnt work in the CMS host. i changed it to sonnet and
 it just says its opus 5. did we ever wire that up?"
 
 ## Verdict, stated plainly
 
 **No — it was never wired up.** The model dropdown updates a piece of `ChatPane`-internal React
-state that dies at the component boundary. It never reaches Tovu's transport, never reaches the
+state that dies at the component boundary. It never reaches the CMS host's transport, never reaches the
 daemon, never reaches `agent-executor.ts`, and the `claude` CLI is spawned with no `--model` flag
-**on every Tovu admin Local CLI run, for every agent, regardless of what the dropdown shows.** This
+**on every CMS host admin Local CLI run, for every agent, regardless of what the dropdown shows.** This
 is not a regression tied to picking Sonnet specifically, and it is not a CLI/config-precedence
 issue — the flag simply never leaves the browser. Confirmed with a five-hop, file:line-cited source
 trace plus direct argv evidence from the real production code (method below), not inferred from a
@@ -29,13 +29,13 @@ the real `buildArgs` function — never on what the CLI said about itself.
 `packages/chat/src/react/features/chat-pane/components/ChatPane.tsx` wires the picker as
 `<AgentRuntimePicker ... value={pane.selection} onChange={pane.setSelection} ... />`. `setSelection`
 (`packages/chat/src/react/features/chat-pane/hooks/useChatPane.hooks.ts:212-217`) only calls
-`setInternalSelection` — Tovu's `AssistantDock.tsx` passes neither `selection` nor
+`setInternalSelection` — the CMS host's `AssistantDock.tsx` passes neither `selection` nor
 `onSelectionChange` to `<ChatPane>` (grepped the whole file for both prop names plus
 `modelByAgentId`/`localCli`: zero matches), so this is uncontrolled, purely local React state. The
 dropdown correctly *shows* "Sonnet" after the user picks it — that part isn't broken — but nothing
 outside this one component ever learns about the change yet.
 
-**Hop 2 — the value IS read at send time, then discarded by Tovu's own `runContext` callback.**
+**Hop 2 — the value IS read at send time, then discarded by the CMS host's own `runContext` callback.**
 `useChatPane.hooks.ts:254-278` (`sendPrompt`) does read the live `selection` and calls
 `options.runContext({ prompt, selection, workingDirectory })` — so the mechanism to forward it
 exists and fires. But `AssistantDock.tsx`'s actual `runContext` prop is:
@@ -49,14 +49,14 @@ This function takes **zero parameters**. JavaScript happily calls it with the `{
 workingDirectory}` object anyway and it's silently ignored — no error, nothing. Even if it read its
 argument, its return value (`resolveRunContext({bindToken})`) never includes `model` regardless.
 
-**Hop 3 — the HTTP request Tovu actually sends has no field for it, independent of hop 2.**
+**Hop 3 — the HTTP request the CMS host actually sends has no field for it, independent of hop 2.**
 `apps/admin/src/lib/assistant-transport.ts`, Local CLI branch of `startRun` (lines 479-522): builds
 `contextRef` from only `prompt`, optionally `frontendBindToken`, optionally `attachmentIds`. The
 POST body is `JSON.stringify({ contextRef: JSON.stringify(contextRef), agentId: input.agentId })` —
 literally no `model` key anywhere. This is a second, independent break — even a fixed hop 2 would
 still lose the value here, since nothing reads `input.context?.model` at all.
 
-**Hop 4 — Tovu's daemon-side run handler doesn't expect a model either, and hardcodes the run call
+**Hop 4 — the CMS host's daemon-side run handler doesn't expect a model either, and hardcodes the run call
 without one.**
 `src/assistant/agent-daemon-server.ts`'s `onStarted` handler (lines 434-565) decodes `contextRef`
 with an explicit type: `JSON.parse(request.contextRef) as { prompt?: unknown; principalId?: unknown;
@@ -66,7 +66,7 @@ await agentExecutor.run({
   runId: run.id,
   agentId: request.agentId ?? DEFAULT_AGENT_ID,
   prompt,
-  cwd: process.env.TOVU_AGENT_CWD ?? process.cwd(),
+  cwd: process.env.CMS_HOST_AGENT_CWD ?? process.cwd(),
   permissionMode: resolvePermissionMode(),
   ...attachmentRunFields,
 });
@@ -89,16 +89,16 @@ the defect.**
 
 ## Argv evidence — direct call into the real production `buildArgs`, not a live spawn
 
-Chose not to trigger an actual `claude -p` run through the live admin app: Tovu's real
+Chose not to trigger an actual `claude -p` run through the live admin app: the CMS host's real
 `permissionMode: resolvePermissionMode()` on this path typically resolves to a bypass-permissions
 run, and spawning one for real would consume the user's actual API usage and could take real
 actions just to observe one flag — disproportionate for what source evidence already nails down
 with certainty. Instead, called the real, already-built `buildArgs` function
 (`packages/agent-runtime/dist/defs/claude.js`, the exact file `agent-executor.ts` imports and
-invokes) directly, with the exact input shape hop 5 proves Tovu passes today:
+invokes) directly, with the exact input shape hop 5 proves the CMS host passes today:
 
 ```
-A) options={permissionMode:"restricted"}  (model key absent — the real shape for every Tovu run today)
+A) options={permissionMode:"restricted"}  (model key absent — the real shape for every CMS host run today)
    → ["-p","--input-format","stream-json","--output-format","stream-json","--verbose"]
    → --model present? false
 
@@ -107,7 +107,7 @@ B) options={model:"sonnet", permissionMode:"restricted"}  (what a fixed path wou
    → --model present? true → value: sonnet
 ```
 
-Case A is what every Local CLI run in Tovu admin produces today, for every agent, regardless of
+Case A is what every Local CLI run in the CMS host admin produces today, for every agent, regardless of
 dropdown state. Case B proves `buildArgs`'s own translation is correct and would work immediately
 once a real value reaches it — the fix is entirely upstream (hops 1-4), not here. If stronger
 evidence is wanted — literal `ps` output from a live spawned process — say so explicitly; that
@@ -130,7 +130,7 @@ the former.
 
 Bug 2's (a)/(b) decision (model-list discovery) is untouched, unrelated, and still open — did not
 touch it. Nothing implemented for this new bug either; recon only, as directed. No code changed in
-Tovu, Jini, or Open Design. The one file written was this report plus a throwaway probe script in
+the CMS host, Jini, or Open Design. The one file written was this report plus a throwaway probe script in
 the session scratchpad (not committed, not part of either repo).
 
 ## Where a fix would need to land (not implemented — for scoping only)

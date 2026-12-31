@@ -10,14 +10,14 @@ const classes = { page: "page", pageHeader: "page-header", pageHeaderText: "page
  * @file Owner-directed Open SaaS Commerce adaptation, constrained by ADR-001.
  *
  * Open SaaS puts provider selection, plans, checkout, subscription management, and revenue
- * reporting into one understandable journey. Tovu does not yet have an approved Commerce admin
+ * reporting into one understandable journey. The CMS host does not yet have an approved Commerce admin
  * read contract, so this test pins the safe first slice: an honest, provider-neutral overview that
  * routes operators to the existing Commerce surfaces without claiming that money-path operations
  * or aggregate metrics already exist.
  */
 
 describe("Payments — provider-neutral Commerce overview", () => {
-  it("connects the Open SaaS payment journey to Tovu's existing Commerce routes", () => {
+  it("connects the Open SaaS payment journey to the CMS host's existing Commerce routes", () => {
     render(<Payments classes={classes} usePaymentsHook={usePayments} providers={[
       { id: "regional-pay", displayName: "Regional Pay", refunds: "none", capture: "auto" },
       { id: "bank-transfer", displayName: "Bank Transfer", refunds: "full", capture: "manual" },

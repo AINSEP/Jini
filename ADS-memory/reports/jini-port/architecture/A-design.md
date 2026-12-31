@@ -64,7 +64,7 @@ Business logic lives in an **app-service layer** consumed identically by BOTH tr
 products/open-design/   OD daemon adapter (format-patch target) + OD route-packs + design/brands/figma + OD web
                         (may live in its own repo; consumes @jini/* as published packages)
 ```
-OD, Open-Marketing, Tovu-Runner are each their own repo consuming `@jini/*`. NO consumer-shaped folders inside the engine — only `examples/minimal-host/` (imports ONLY @jini/*, the neutrality lint target + CI smoke).
+OD, a second consumer, the runner host are each their own repo consuming `@jini/*`. NO consumer-shaped folders inside the engine — only `examples/minimal-host/` (imports ONLY @jini/*, the neutrality lint target + CI smoke).
 
 ## Neutrality gate (round-1 fix #3 — prove, don't assert)
 

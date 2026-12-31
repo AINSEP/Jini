@@ -11,7 +11,7 @@ Repos glanced [V]:
   role agents under `agents/{coordinator,programmer,code-review,qa-e2e,red-team,…}`,
   and a `todo.md` that is a *framework-improvement* backlog — **not** a per-project
   task list. It already owns an intra-task job lifecycle + pipeline-state format.
-- `/Users/la/Desktop/Programming/Tovu-Runner` — a research/CMS scaffold ("thin
+- `/Users/la/Desktop/Programming/<runner-host>` — a research/CMS scaffold ("thin
   launcher"), NOT the cloud runner. Ignore for this design except as a would-be
   second consumer.
 

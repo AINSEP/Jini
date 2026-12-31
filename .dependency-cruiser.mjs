@@ -1,6 +1,6 @@
 // Report-only graph checks complement scripts/guard.ts; that guard remains the authority
 // for product neutrality, protocol purity, package layers and approved export specifiers.
-// Tovu precedent: canonical no-circular includes type edges; filtering type-only edges after
+// CMS host precedent: canonical no-circular includes type edges; filtering type-only edges after
 // cycle derivation cannot prove that a cycle contains runtime edges only.
 import { globSync } from 'node:fs';
 import { binSources, publicEntries, repoRoot, workspacePackages } from './development/quality/workspace-resolution.mjs';

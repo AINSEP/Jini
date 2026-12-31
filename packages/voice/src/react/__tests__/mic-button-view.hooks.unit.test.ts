@@ -23,12 +23,12 @@ describe("resolveMicButtonView", () => {
     const view = resolveMicButtonView({
       available: false,
       indicator: idleIndicator,
-      unavailableReason: "Voice input needs the Tovu desktop app.",
+      unavailableReason: "Voice input needs the Acme desktop app.",
     });
 
     expect(view).toEqual({
       className: "jini-push-to-talk jini-push-to-talk--unavailable",
-      label: "Voice input needs the Tovu desktop app.",
+      label: "Voice input needs the Acme desktop app.",
       disabled: true,
       ariaLive: "polite",
       isRecording: false,

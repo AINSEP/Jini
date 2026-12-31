@@ -2,7 +2,7 @@
  * CAP — CAPABILITIES.md covers every public entry point. Both files document its exports.
  *
  * CAPABILITIES.md is the file app sessions read to find out what Jini already provides. When it
- * goes stale, apps rebuild what Jini has: DIFM wrote its own model picker (hiding free models)
+ * goes stale, apps rebuild what Jini has: one consumer wrote its own model picker (hiding free models)
  * because the agent-runtime rows never mentioned `createNativeAgentRuntime` or `./model-selection`.
  * Nothing failed when those exports shipped without a row, so the file drifted for months. This
  * check makes that drift a guard failure.

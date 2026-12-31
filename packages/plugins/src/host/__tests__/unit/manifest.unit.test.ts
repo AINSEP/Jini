@@ -119,9 +119,9 @@ test("DUP-01: a site plugin id equal to a built-in id is SHADOWS_BUILT_IN, and t
   assert.ok(codesOf(result).includes("SHADOWS_BUILT_IN"));
 });
 
-test("the id 'core' is reserved: it is the claim system's own owner id for Tovu core, so a plugin with it would never conflict with core", () => {
+test("the id 'core' is reserved: it is the claim system's own owner id for Host core, so a plugin with it would never conflict with core", () => {
   assert.deepEqual(validateManifest(required(validManifest({ id: "core", fields: [{ path: "ext.core.count", type: "integer", queryable: false }] }), "core")).errors, [{
-    code: "ID_RESERVED", file: null, message: "id 'core' is reserved for Tovu core",
+    code: "ID_RESERVED", file: null, message: "id 'core' is reserved for Host core",
   }]);
 });
 

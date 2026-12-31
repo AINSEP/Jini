@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { resolveComposerDiscoveryOutcome as resolveWithDeps, type ResolveComposerDiscoveryOutcomeDeps } from "../resolve-composer-discovery-outcome.js";
 import { projectComposerCapabilities } from "../composer-capabilities.js";
-import type { ComposerHostBinding, ComposerCapability as TovuComposerCapability } from "../composer-capabilities.js";
+import type { ComposerHostBinding, ComposerCapability as HostComposerCapability } from "../composer-capabilities.js";
 import type { ComposerDiscoverySelection } from "../../../react/kit.js";
 
 /**
@@ -26,7 +26,7 @@ function selection(itemId: string, argument?: string | null): ComposerDiscoveryS
   return { item: { id: itemId, label: itemId }, source: "slash", ...(argument === undefined ? {} : { argument }) };
 }
 
-async function projectionWith(capabilities: readonly TovuComposerCapability[]) {
+async function projectionWith(capabilities: readonly HostComposerCapability[]) {
   return projectComposerCapabilities({ sources: [{ id: "test", list: async () => capabilities }] });
 }
 

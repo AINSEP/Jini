@@ -1,8 +1,8 @@
 /**
- * @file T23J (dedupe design, Tovu `development/refactor-patterns/dedupe/dedupe-06.terra-prompt.md`):
- * characterization of the bounded self-scheduling poll generalized from Tovu
+ * @file T23J (dedupe design, CMS host `development/refactor-patterns/dedupe/dedupe-06.terra-prompt.md`):
+ * characterization of the bounded self-scheduling poll generalized from the CMS host
  * `apps/admin/src/features/deployment/hooks/use-static-export.hooks.ts` (and its publish twin).
- * The loop's first fetch waits one interval, exactly like the Tovu copies. Written by the design
+ * The loop's first fetch waits one interval, exactly like the CMS host's copies. Written by the design
  * before the hook exists; RED until job 06 adds it.
  */
 import { act, cleanup, renderHook } from '@testing-library/react';

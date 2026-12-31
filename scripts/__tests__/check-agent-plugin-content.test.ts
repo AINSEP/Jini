@@ -39,7 +39,7 @@ describe('agent plugin content imports', () => {
     ["import x from '@jini-ai/plugin-fly/plugin.json';", 'imports another plugin: @jini-ai/plugin-fly/plugin.json'],
     ["import x from '@jini-ai/provider-plugins';", 'imports another plugin: @jini-ai/provider-plugins'],
     ["import yaml from 'yaml';", 'imports a module that is neither node:*, @jini-ai/* nor relative: yaml'],
-    ["import x from '/Users/someone/Tovu/x.mjs';", 'imports a module that is neither node:*, @jini-ai/* nor relative: /Users/someone/Tovu/x.mjs'],
+    ["import x from '/Users/someone/host-app/x.mjs';", 'imports a module that is neither node:*, @jini-ai/* nor relative: /Users/someone/host-app/x.mjs'],
     ["export * from '../../fixture-other/x.mjs';", 'imports a path outside its own plugin folder: ../../fixture-other/x.mjs'],
     ["const x = await import('../../fixture-other/x.mjs');", 'imports a path outside its own plugin folder: ../../fixture-other/x.mjs'],
     ["const x = require('fs');", 'imports a module that is neither node:*, @jini-ai/* nor relative: fs'],

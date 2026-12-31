@@ -13,7 +13,7 @@ const digest = `sha256-${'a'.repeat(64)}`;
 const declaration = { contract: 'fixture', id: 'fixture', contractVersion: 1 } as const;
 const manifest: PluginManifest = {
   id: 'fixture-provider', name: 'Fixture', version: '1.0.0', sdkRange: '^0.1.0 || ^1.0.0', engine: 1, tier: 'tier-3',
-  extensions: { tovu: { id: 'jini/fixture-provider' } },
+  extensions: { host: { id: 'jini/fixture-provider' } },
   capabilities: ['providers.register'], contributes: { providers: [declaration] }, hooks: [], fields: [], integrity: { 'server/index.mjs': digest },
 };
 const coreDeps = { getCurrentEntry: () => ({ workspaceId: 'w', ext: {} }), writeExtField: () => {}, attachFilter: () => {} };

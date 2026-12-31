@@ -10992,10 +10992,10 @@ file apps/web/src
 readlink apps/web/src || true
 od -An -tx1 -N80 apps/web/src 2>/dev/null || true' in /Users/la/Desktop/Programming/Jini
  succeeded in 0ms:
-lrwxr-xr-x@  1 la  staff   42 Jul  5 11:38 apps/web/src -> /Users/la/Desktop/Programming/Tovu/web/src
+lrwxr-xr-x@  1 la  staff   42 Jul  5 11:38 apps/web/src -> /Users/la/Desktop/Programming/<cms-host>/web/src
 drwxr-xr-x@ 27 la  staff  864 Jul  5 09:43 apps/web/src.orig
-apps/web/src: broken symbolic link to /Users/la/Desktop/Programming/Tovu/web/src
-/Users/la/Desktop/Programming/Tovu/web/src
+apps/web/src: broken symbolic link to /Users/la/Desktop/Programming/<cms-host>/web/src
+/Users/la/Desktop/Programming/<cms-host>/web/src
 
 exec
 /bin/bash -lc 'for f in .understand-anything/meta.json .understand-anything/config.json .understand-anything/knowledge-graph.json; do test -f "$f" && printf '"'\\n%s\\n' \""'$f" && (test "$f" = .understand-anything/knowledge-graph.json && sed -n '"'1,40p' \""'$f" || cat "$f"); done' in /Users/la/Desktop/Programming/OSS-Repos/open-design
@@ -14390,7 +14390,7 @@ Choose a **package-first strangler extraction**: keep current upstream Open Desi
 
 - Open Design is at commit `f65eea0343014bd8dad179dd4701c5eb02e18df4` on `refactor/web-memory-slice`. Against the locally available `origin/main`, it is 36 commits ahead and 52 behind; it is one commit behind the fork branch.
 - Open Design has untracked `ADS-project-knowledge/`, `apps/web/coverage/`, and the porting-plan document. It also has one stash from `refactor/web-chat-composer-slice`.
-- Jini is at commit `478a85577aff5aff6d98e3aed8214fafc5003af5` on `integrated`; both remotes still point to Open Design. Its web source is represented as hundreds of deletions plus `apps/web/src -> /Users/la/Desktop/Programming/Tovu/web/src`, currently a broken symlink, and `apps/web/src.orig/`.
+- Jini is at commit `478a85577aff5aff6d98e3aed8214fafc5003af5` on `integrated`; both remotes still point to Open Design. Its web source is represented as hundreds of deletions plus `apps/web/src -> /Users/la/Desktop/Programming/<cms-host>/web/src`, currently a broken symlink, and `apps/web/src.orig/`.
 - Open Design’s working checkout is about 5.5 GB, including a 1.6 GB `.git`. A normal vendored copy is therefore unsuitable, even though a clean partial clone would be much smaller.
 - The current composition roots remain exceptionally large and untyped: [server.ts](/Users/la/Desktop/Programming/OSS-Repos/open-design/apps/daemon/src/server.ts:1) is 8,635 lines and begins with `@ts-nocheck`; [cli.ts](/Users/la/Desktop/Programming/OSS-Repos/open-design/apps/daemon/src/cli.ts) is 10,071 lines. `ChatPane`, `ChatComposer`, and `App` are 4,342, 5,608, and 2,677 lines respectively.
 - Good seams already exist: [server-context.ts](/Users/la/Desktop/Programming/OSS-Repos/open-design/apps/daemon/src/server-context.ts), domain route registrars, [runtime definitions](/Users/la/Desktop/Programming/OSS-Repos/open-design/apps/daemon/src/runtimes/defs), pure contracts, `platform`, `sidecar`, and `components`.
@@ -15148,7 +15148,7 @@ Choose a **package-first strangler extraction**: keep current upstream Open Desi
 
 - Open Design is at commit `f65eea0343014bd8dad179dd4701c5eb02e18df4` on `refactor/web-memory-slice`. Against the locally available `origin/main`, it is 36 commits ahead and 52 behind; it is one commit behind the fork branch.
 - Open Design has untracked `ADS-project-knowledge/`, `apps/web/coverage/`, and the porting-plan document. It also has one stash from `refactor/web-chat-composer-slice`.
-- Jini is at commit `478a85577aff5aff6d98e3aed8214fafc5003af5` on `integrated`; both remotes still point to Open Design. Its web source is represented as hundreds of deletions plus `apps/web/src -> /Users/la/Desktop/Programming/Tovu/web/src`, currently a broken symlink, and `apps/web/src.orig/`.
+- Jini is at commit `478a85577aff5aff6d98e3aed8214fafc5003af5` on `integrated`; both remotes still point to Open Design. Its web source is represented as hundreds of deletions plus `apps/web/src -> /Users/la/Desktop/Programming/<cms-host>/web/src`, currently a broken symlink, and `apps/web/src.orig/`.
 - Open Design’s working checkout is about 5.5 GB, including a 1.6 GB `.git`. A normal vendored copy is therefore unsuitable, even though a clean partial clone would be much smaller.
 - The current composition roots remain exceptionally large and untyped: [server.ts](/Users/la/Desktop/Programming/OSS-Repos/open-design/apps/daemon/src/server.ts:1) is 8,635 lines and begins with `@ts-nocheck`; [cli.ts](/Users/la/Desktop/Programming/OSS-Repos/open-design/apps/daemon/src/cli.ts) is 10,071 lines. `ChatPane`, `ChatComposer`, and `App` are 4,342, 5,608, and 2,677 lines respectively.
 - Good seams already exist: [server-context.ts](/Users/la/Desktop/Programming/OSS-Repos/open-design/apps/daemon/src/server-context.ts), domain route registrars, [runtime definitions](/Users/la/Desktop/Programming/OSS-Repos/open-design/apps/daemon/src/runtimes/defs), pure contracts, `platform`, `sidecar`, and `components`.

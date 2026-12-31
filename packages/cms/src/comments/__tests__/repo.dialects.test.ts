@@ -13,14 +13,14 @@ import type { CommentRecord } from "../types.js";
  * @file The comments repo on every dialect through the kernel's matrix. The two `p_comments__*`
  * tables are dataModule tables, absent from the migrated schema. The source `make` ran the real
  * install (`installCommentsDataModule`, on the kernel) on each dialect; this extraction uses
- * the byte-identical domain DDL fixture instead, leaving migration composition in Tovu.
+ * the byte-identical domain DDL fixture instead, leaving migration composition in the CMS host.
  */
 
 const WS = "ws-dialects";
 
 // The original per-make setup dropped the dataModule tables and ran the REAL install.
 // p1's matrix now creates the same domain DDL once and resets rows per make; migration
-// reconciliation itself remains covered by Tovu's data-module-install.test.ts.
+// reconciliation itself remains covered by the CMS host's data-module-install.test.ts.
 
 function comment(id: string, overrides: Partial<CommentRecord> = {}): CommentRecord {
   return {

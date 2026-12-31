@@ -5,6 +5,7 @@ import { createTimeoutScheduler } from '@jini-ai/daemon/scheduler';
 import { askThenReport, createSurfaceExchangeStore } from '@jini-ai/daemon/surface-exchanges';
 import { createCredentialSaveTools } from '@jini-ai/agent-plugins/connect';
 import { createProviderStatusTools, type ProviderStatusRow } from '@jini-ai/agent-plugins/lifecycle/host-tools';
+import { assertNoConsumerNames } from '../../../scripts/lib/assert-no-consumer-names.mjs';
 
 it('provider status: reports configured providers with no product names, shows the host settings card and saves through memory', async () => {
   const secret = 'human-only-provider-key';
@@ -63,5 +64,5 @@ it('provider status: reports configured providers with no product names, shows t
   expect(after.providers[0]?.missing).toEqual([]);
   expect(exchanges.size()).toBe(0);
   expect(JSON.stringify([shown, result, after])).not.toContain(secret);
-  expect(JSON.stringify([shown, result, after]).toLowerCase()).not.toContain('tovu');
+  assertNoConsumerNames(JSON.stringify([shown, result, after]), 'shown card and results');
 });
