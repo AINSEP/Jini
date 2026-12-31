@@ -277,6 +277,7 @@ export const HU: ChatDictionary = {
   "chat.toolCard.copyDetails": "Részletek másolása",
   "none": "nincs",
   "not configured": "Nincs beállítva",
+  "Set up": "Beállítás",
   "offline": "offline",
   "required": "kötelező",
   "selected": "kiválasztva",

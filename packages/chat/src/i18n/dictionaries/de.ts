@@ -277,6 +277,7 @@ export const DE: ChatDictionary = {
   "chat.toolCard.copyDetails": "Details kopieren",
   "none": "keine",
   "not configured": "Nicht konfiguriert",
+  "Set up": "Einrichten",
   "offline": "offline",
   "required": "erforderlich",
   "selected": "ausgewählt",

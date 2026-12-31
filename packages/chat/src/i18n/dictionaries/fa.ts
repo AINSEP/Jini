@@ -277,6 +277,7 @@ export const FA: ChatDictionary = {
   "chat.toolCard.copyDetails": "کپی جزئیات",
   "none": "هیچ‌کدام",
   "not configured": "پیکربندی‌نشده",
+  "Set up": "راه‌اندازی",
   "offline": "آفلاین",
   "required": "الزامی",
   "selected": "انتخاب‌شده",

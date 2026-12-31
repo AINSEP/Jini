@@ -99,6 +99,7 @@ interface RuntimePopoverProps {
   executionMode: 'local' | 'api';
   apiModeAvailable: boolean;
   onExecutionModeChange: ((mode: 'local' | 'api') => void) | undefined;
+  onConfigureApi: (() => void) | undefined;
   byokRuntime: ByokRuntimeSummary | undefined;
   onByokModelChange: ((model: string) => void) | undefined;
   agentIconBasePath: string | undefined;
@@ -117,7 +118,7 @@ function RuntimePopover({ useOverlayContainerHook = useOverlayContainer, popover
 }
 
 function RuntimePopoverContent({ base, picker, value, onChange, onRescan, scanning, daemonOnline,
-  executionMode, apiModeAvailable, onExecutionModeChange, byokRuntime, onByokModelChange, agentIconBasePath, t, page,
+  executionMode, apiModeAvailable, onExecutionModeChange, onConfigureApi, byokRuntime, onByokModelChange, agentIconBasePath, t, page,
 }: Omit<RuntimePopoverProps, 'useOverlayContainerHook' | 'popoverContainer'> & { page: string | null | undefined }): ReactNode {
   const isApi = executionMode === 'api';
   return (
@@ -140,7 +141,11 @@ function RuntimePopoverContent({ base, picker, value, onChange, onRescan, scanni
         <span>{picker.runtimeSummary}</span>
       </div>
       <RuntimeModeButtons base={base} executionMode={executionMode} daemonOnline={daemonOnline}
-        apiModeAvailable={apiModeAvailable} onExecutionModeChange={onExecutionModeChange} t={t} />
+        apiModeAvailable={apiModeAvailable} onExecutionModeChange={onExecutionModeChange} t={t}
+        onConfigureApi={onConfigureApi && (() => {
+          picker.closeAfterPick();
+          onConfigureApi();
+        })} />
 
       {isApi ? (
         <RuntimeByokDetails base={base} byokRuntime={byokRuntime} onByokModelChange={onByokModelChange} t={t} />
@@ -176,7 +181,7 @@ export function AgentRuntimePicker({
   placement = 'up',
   executionMode = 'local',
   apiModeAvailable = false,
-  onExecutionModeChange, byokRuntime, onByokModelChange, onByokReasoningChange,
+  onExecutionModeChange, onConfigureApi, byokRuntime, onByokModelChange, onByokReasoningChange,
   // No default here (was '/agent-icons'): omitted means "let AgentIcon fall back to its own
   // bundled icon set" — see AgentIcon.tsx's BUNDLED_ICON_URLS. A host that still wants to vendor
   // its own asset directory can pass this explicitly, same as before.
@@ -209,7 +214,7 @@ export function AgentRuntimePicker({
 
       <RuntimePopover popoverContainer={popoverContainer} base={base} picker={picker} value={value} onChange={onChange} onRescan={onRescan}
         scanning={scanning} daemonOnline={daemonOnline} executionMode={executionMode} apiModeAvailable={apiModeAvailable}
-        onExecutionModeChange={onExecutionModeChange} byokRuntime={byokRuntime} onByokModelChange={onByokModelChange}
+        onExecutionModeChange={onExecutionModeChange} onConfigureApi={onConfigureApi} byokRuntime={byokRuntime} onByokModelChange={onByokModelChange}
         agentIconBasePath={agentIconBasePath} t={t} {...definedProps({ source: { useOverlayContainerHook } })} />
     </div>
   );

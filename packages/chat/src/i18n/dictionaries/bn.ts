@@ -277,6 +277,7 @@ export const BN: ChatDictionary = {
   "chat.toolCard.copyDetails": "বিস্তারিত কপি করুন",
   "none": "কিছুই নেই",
   "not configured": "কনফিগার করা হয়নি",
+  "Set up": "সেট আপ করুন",
   "offline": "অফলাইন",
   "required": "আবশ্যিক",
   "selected": "বেছে নেওয়া হয়েছে",

@@ -68,7 +68,7 @@ export interface KitChatPaneProps {
   /** Forks the conversation from one transcript message. The pane supplies the session ID. */
   onForkFromMessage?: ((input: { messageId: string; sessionId: string }) => void) | undefined;
   daemonOnline?: boolean; executionMode?: 'local' | 'api'; apiModeAvailable?: boolean;
-  onExecutionModeChange?: (mode: 'local' | 'api') => void; byokRuntime?: KitByokRuntimeSummary; onByokModelChange?: (model: string) => void;
+  onExecutionModeChange?: (mode: 'local' | 'api') => void; onConfigureApi?: () => void; byokRuntime?: KitByokRuntimeSummary; onByokModelChange?: (model: string) => void;
   onByokReasoningChange?: (id: string) => void;
   composerHistoryScope?: string; validateAttachments?: (attachments: readonly ChatAttachment[]) => Promise<readonly ChatAttachment[]>;
   composerHandle?: RefObject<ChatPaneComposerHandle | null>; deliverTypedAnswer?: KitDeliverTypedAnswer; deliverMidRunMessage?: KitDeliverMidRunMessage;

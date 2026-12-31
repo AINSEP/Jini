@@ -277,6 +277,7 @@ export const HI: ChatDictionary = {
   "chat.toolCard.copyDetails": "विवरण कॉपी करें",
   "none": "कोई नहीं",
   "not configured": "कॉन्फ़िगर नहीं किया गया",
+  "Set up": "सेट अप करें",
   "offline": "ऑफ़लाइन",
   "required": "ज़रूरी",
   "selected": "चुना हुआ",
