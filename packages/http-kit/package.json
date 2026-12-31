@@ -161,7 +161,8 @@
     "@vitest/coverage-v8": "^3.2.6",
     "@jini-ai/core": "workspace:*",
     "@jini-ai/protocol": "workspace:*",
-    "express": "^4.21.0"
+    "express": "^4.21.0",
+    "fastify": "^5.6.2"
   },
   "dependencies": {
     "@jini-ai/protocol": "workspace:^",
