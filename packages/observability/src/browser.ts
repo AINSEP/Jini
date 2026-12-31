@@ -183,19 +183,20 @@ function safeLabel(text: string, exactSecrets: readonly string[]): string {
 }
 
 function outboundTarget(url: string, secrets: readonly string[]) {
-  try {
-    const { origin, hostname, protocol } = new URL(url, globalThis.location?.href);
-    const local = (protocol === 'http:' || protocol === 'https:') && isLoopbackHostname({ hostname })
-      && !secrets.some(secret => secret.length > 0 && origin.includes(secret));
-    return local ? { origin, hostname } : { origin: safeLabel(origin, secrets), hostname: safeLabel(hostname, secrets) };
-  } catch { return { origin: 'unknown', hostname: 'unknown' }; /* Malformed input must never cross the wire as raw text. */ }
+  let target: URL;
+  try { target = new URL(url, globalThis.location?.href); }
+  catch { return { origin: 'unknown', hostname: 'unknown' }; /* Malformed input must never cross the wire as raw text. */ }
+  const { origin, hostname, protocol } = target;
+  const local = (protocol === 'http:' || protocol === 'https:') && isLoopbackHostname({ hostname })
+    && !secrets.some(secret => secret.length > 0 && origin.includes(secret));
+  return local ? { origin, hostname } : { origin: safeLabel(origin, secrets), hostname: safeLabel(hostname, secrets) };
 }
 
 function outboundFailure(hostname: string, status: number | undefined, error: unknown) {
   if (status !== undefined && status >= 400) return { error: hostname + ': HTTP ' + status };
   if (error === undefined) return {};
   const kind = errorType({ error });
-  const reason = /^(TypeError|TimeoutError|AbortError|NetworkError|ECONNRESET|ETIMEDOUT|ENOTFOUND)$/.test(kind) ? kind : 'Request failed';
+  const reason = /^(TypeError|TimeoutError|AbortError|NetworkError|ECONNRESET|ETIMEDOUT|ENOTFOUND)$/.test(kind) ? kind : 'Unclassified outbound call error';
   return { error: hostname + ': ' + reason };
 }
 
