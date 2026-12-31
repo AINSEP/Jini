@@ -234,6 +234,43 @@ describe('frontendSessionRoutes', () => {
     await frames.cancel();
   });
 
+  it('expands a prefix claim into the allowed ids it covers and delivers a call to one of them', async () => {
+    const registry = createFrontendSessionRegistry({}, { newInvocationId: () => 'inv-1', newBindToken: () => 'bind-1' });
+    const { fetch: send } = setup({ registry, allowedCapabilities: ['admin.x', 'other.y'] });
+    const frames = readFrames({ response: await send(new Request(`${STREAM}?capability=admin.`)) });
+    await frames.next();
+    registry.bindRunByToken({ runId: 'run-1', bindToken: 'bind-1' });
+    expect(registry.sessionFor({ runId: 'run-1' })?.capabilities).toEqual(['admin.x']);
+    const pending = registry.invoke({ runId: 'run-1', capabilityId: 'admin.x', input: {} });
+    expect(frameData((await frames.next())[0])).toEqual({ type: 'invocation', invocationId: 'inv-1', capabilityId: 'admin.x', input: {} });
+    registry.settle({ sessionId: 'session-1', invocationId: 'inv-1', outcome: { ok: true, output: 'done' } });
+    await expect(pending).resolves.toEqual('done');
+    await frames.cancel();
+  });
+
+  it.each([
+    { query: 'capability=page.', granted: ['page.click'] },
+    { query: 'capability=page.&capability=page.approval', granted: ['page.click', 'page.approval'] },
+  ])('turns page.approval on only by its exact name ($query)', async ({ query, granted }) => {
+    const registry = createFrontendSessionRegistry({}, { newBindToken: () => 'bind-1' });
+    const { fetch: send } = setup({ registry, allowedCapabilities: ['page.click', 'page.approval'] });
+    const frames = readFrames({ response: await send(new Request(`${STREAM}?${query}`)) });
+    await frames.next();
+    registry.bindRunByToken({ runId: 'run-1', bindToken: 'bind-1' });
+    expect(registry.sessionFor({ runId: 'run-1' })?.capabilities).toEqual(granted);
+    await frames.cancel();
+  });
+
+  it('drops an exact id the host does not allow, beside an allowed prefix claim', async () => {
+    const registry = createFrontendSessionRegistry({}, { newBindToken: () => 'bind-1' });
+    const { fetch: send } = setup({ registry, allowedCapabilities: ['admin.x', 'other.y'] });
+    const frames = readFrames({ response: await send(new Request(`${STREAM}?capability=admin.&capability=other.z`)) });
+    await frames.next();
+    registry.bindRunByToken({ runId: 'run-1', bindToken: 'bind-1' });
+    expect(registry.sessionFor({ runId: 'run-1' })?.capabilities).toEqual(['admin.x']);
+    await frames.cancel();
+  });
+
   it('reports a bad capability query as one error event and closes, attaching nothing', async () => {
     const registry = createFrontendSessionRegistry({});
     const attachSpy = vi.spyOn(registry, 'attach');

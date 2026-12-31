@@ -1,5 +1,5 @@
 import type { MemoryEntrySummary, MemoryExtractionRecord } from "../../react/kit.js";
-import { useEffect, type ComponentType, type CSSProperties, type ReactNode, type RefObject } from "react";
+import { useEffect, useRef, type ComponentType, type CSSProperties, type ReactNode, type RefObject } from "react";
 import type { ByokConfig, ExecutionConfig, ExecutionPort, ProviderPreset } from "@jini-ai/core/contracts/execution";
 import { type Translate } from "@jini-ai/core/text";
 import type { I18nProviderProps, KitDictionaries, SettingsDialogShellProps, SettingsDialogTab, SettingsSlice, SaveState as KitSaveState, PrivacyConsentState, MemoryConfigFlagKey, ExecutionCredentialController, ExecutionCredentialView } from "../../react/kit.js";
@@ -10,6 +10,7 @@ import { useSettingsChromeDictionary } from "./use-settings-chrome-dictionary.js
 import { aiAgentPanelDictionaries, t as translateAgentPresentation } from "./settings-execution-i18n.js";
 import { describeSaveStatus, resolveByokConfig } from "./rules.js";
 import { settingsUiTabs, type SettingsUiView } from "./SettingsUiTabs.js";
+import { useRouteLocation } from "../../shell/lib/router.js";
 import type { BrowserAgentSettingsPanel } from "../webmcp/BrowserAgentSettingsPanel.js";
 import type { UserInterfaceSettingsPanel } from "./UserInterfaceSettingsPanel.js";
 
@@ -18,6 +19,7 @@ type NotificationsPreferences = { soundEnabled: boolean; successSoundId: string;
 export interface SettingsUiProps {
   tabId?: string | null;
   useSettingsChromeDictionaryHook?: typeof useSettingsChromeDictionary;
+  useRouteLocationHook?: typeof useRouteLocation;
   hooks: {
     useAdminThemeBoundaryHook: (required: Record<string, never>, optional: Record<string, never>) => { "data-theme"?: string; style?: CSSProperties };
     useSettingsUiHook: () => {
@@ -53,7 +55,7 @@ export interface SettingsUiProps {
       localCliUnavailableReason: string | undefined; port: ExecutionPort; localCliScopeLabel: string; ariaLabel: string;
       apiKeyStoredExternally: boolean; apiKeyPlaceholder: string | undefined; canDiscoverModels: boolean;
       credentialRead?: ExecutionCredentialController<ExecutionCredentialView>["credentialRead"];
-      describeProbeError: (error: unknown) => string; apiKeyFooter: ReactNode; formFooter: ReactNode; agentHandle: string;
+      describeProbeError: (error: unknown) => string; apiKeyFooter: ReactNode; formFooter: ReactNode; agentHandle: string; apiKeyFirst?: boolean; onModeSwitchClick?: () => void;
     }>;
     InstructionsTab: ComponentType<{ value: string; onChange: (next: string | undefined) => void; description: string; agentHandle: string; saveStatus?: KitSaveState["status"] | undefined }>;
     NotificationsTab: ComponentType<{ preferences: NotificationsPreferences; onChange: (patch: Partial<NotificationsPreferences>) => void; agentHandle: string }>;
@@ -123,7 +125,7 @@ function SettingsLocaleSync({
   return null;
 }
 
-export function SettingsUi({ hooks, kit, deps, useSettingsChromeDictionaryHook = useSettingsChromeDictionary, ...props }: SettingsUiProps, _optional = {}) {
+export function SettingsUi({ hooks, kit, deps, useSettingsChromeDictionaryHook = useSettingsChromeDictionary, useRouteLocationHook = useRouteLocation, ...props }: SettingsUiProps) {
   const { useAdminThemeBoundaryHook, useSettingsUiHook, useSettingsActiveTabScrollHook, useSettingsExecutionHook, useAiAgentPresentationHook, useAdminExecutionCredentialHook } = hooks;
   const themeBoundary = useAdminThemeBoundaryHook({}, {});
   const tabId = props.tabId ?? null;
@@ -131,6 +133,18 @@ export function SettingsUi({ hooks, kit, deps, useSettingsChromeDictionaryHook =
     if (props.tabId === "skills") deps.navigate({ routePath: deps.legacySkillsPath }, { replace: true });
     if (props.tabId === "appearance") deps.navigate({ routePath: deps.legacyAppearancePath }, { replace: true });
   }, [props.tabId]);
+  // The chat menu's "Set up" row opens this tab with `&view=api-key` so the key form is in view without the saved
+  // mode changing. The tab keeps that view itself and the AI agent panel drops the value from the address once it
+  // shows, so Back and a reload open the tab the normal way. Any other value, or any other tab, behaves as before.
+  const search = useRouteLocationHook().split("?")[1];
+  const apiKeyFirst = props.tabId === "execution" && new URLSearchParams(search).get("view") === "api-key";
+  const openedForKey = useRef(false);
+  useEffect(() => {
+    if (apiKeyFirst) openedForKey.current = true;
+  }, [apiKeyFirst]);
+  // A click on the mode switch ends the view-only state, so a key save that lands afterwards keeps the mode they chose.
+  // Not cleared from `onConfigChange`: changing provider, model or URL there also arrives with the saved Local CLI mode.
+  const endKeyView = () => { openedForKey.current = false; };
   const s: SettingsUiController = useSettingsUiHook();
   const settingsRootRef = useSettingsActiveTabScrollHook({ ready: !s.loading, tabId });
 
@@ -155,10 +169,15 @@ export function SettingsUi({ hooks, kit, deps, useSettingsChromeDictionaryHook =
   // (2026-09-04, complexity-ceiling pass) — see `resolveByokConfig`'s own doc comment.
   const adminCredential = useAdminExecutionCredentialHook({
     byok: resolveByokConfig({ executionConfig: s.execution.value as ExecutionConfig | null, defaultByok: deps.DEFAULT_EXECUTION_CONFIG.byok }),
-    onByokChange: (byok) => s.execution.onChange({ ...(s.execution.value as ExecutionConfig), byok }),
+    // Runs once a key is saved, to clear it from the field. A key saved on the view-only API side (saved mode still
+    // Local CLI) also makes API the mode: the person asked to use the API and gave the key. A failed save never gets here.
+    onByokChange: (byok) => {
+      const config = s.execution.value as ExecutionConfig;
+      s.execution.onChange({ ...config, byok, mode: openedForKey.current && config.mode === "local-cli" ? "byok" : config.mode });
+    },
   });
 
-  return <SettingsUiPage hooks={hooks} kit={kit} deps={deps} s={s} tabId={tabId} settingsLocale={settingsLocale}
+  return <SettingsUiPage hooks={hooks} kit={kit} deps={deps} s={s} tabId={tabId} settingsLocale={settingsLocale} apiKeyFirst={apiKeyFirst} onModeSwitchClick={endKeyView}
     t={t} tCap={tCap} tExecution={tExecution} executionPolicy={executionPolicy} agentPresentation={agentPresentation}
     adminCredential={adminCredential} settingsRootRef={settingsRootRef} themeBoundary={themeBoundary} />;
 }
@@ -177,7 +196,7 @@ export function SettingsUi({ hooks, kit, deps, useSettingsChromeDictionaryHook =
      * its live `core.language` subscription. Keeping this nested provider
      * from writing the document avoids competing locale owners.
      */
-function SettingsUiPage(props: SettingsUiView, _optional = {}) {
+function SettingsUiPage(props: SettingsUiView) {
   const { s, tabId, t, executionPolicy, settingsRootRef, themeBoundary, hooks, kit, deps } = props;
   // Every slice starts `null` and settles independently. Gate on the whole set
   // so tabs don't pop in one at a time as their namespaces resolve.

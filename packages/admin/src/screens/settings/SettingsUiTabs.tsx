@@ -1,6 +1,6 @@
 import type { ComponentProps } from "react";
 import type { MemoryEntrySummary, MemoryExtractionRecord } from "../../react/kit.js";
-import type { ReactNode, RefObject } from "react";
+import { useEffect, type ReactNode, type RefObject } from "react";
 import type { SettingsDialogTab, MemoryConfigFlagKey, PrivacyConsentState } from "../../react/kit.js";
 import type { SettingsUiProps } from "./SettingsUi.js";
 import { interpolate, type Translate } from "@jini-ai/core/text";
@@ -11,7 +11,7 @@ import { memoryPanelDictionaries } from "./settings-memory-i18n.js";
 import { t as tInterfaceCopy } from "./settings-interface-i18n.js";
 
 export type SettingsUiView = Pick<SettingsUiProps, "hooks" | "kit" | "deps"> & {
-  s: ReturnType<SettingsUiProps["hooks"]["useSettingsUiHook"]>; tabId: string | null; settingsLocale: string;
+  s: ReturnType<SettingsUiProps["hooks"]["useSettingsUiHook"]>; tabId: string | null; settingsLocale: string; apiKeyFirst: boolean; onModeSwitchClick: () => void;
   t: Translate; tCap: ReturnType<typeof createSettingsUiTranslators>["tCap"]; tExecution: Translate;
   executionPolicy: ReturnType<SettingsUiProps["hooks"]["useSettingsExecutionHook"]>;
   agentPresentation: ReturnType<SettingsUiProps["hooks"]["useAiAgentPresentationHook"]>;
@@ -21,7 +21,7 @@ export type SettingsUiView = Pick<SettingsUiProps, "hooks" | "kit" | "deps"> & {
 };
 
 /** Shared 16px icon frame, so a tab's glyph can be written as bare path data. */
-function TabIcon({ children }: { children: ReactNode }, _optional = {}) {
+function TabIcon({ children }: { children: ReactNode }) {
   return (
     <svg width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.5">
       {children}
@@ -66,7 +66,7 @@ function executionTab(props: SettingsUiView, _optional = {}): SettingsDialogTab 
           <path d="M11.25 9.75v1.5" />
         </TabIcon>
       ),
-      panel: <SettingsExecutionPanel kit={kit} hooks={hooks} deps={deps} adminCredential={adminCredential} agentPresentation={agentPresentation} executionPolicy={executionPolicy} tExecution={tExecution} />,
+      panel: <SettingsExecutionPanel kit={kit} hooks={hooks} deps={deps} adminCredential={adminCredential} agentPresentation={agentPresentation} executionPolicy={executionPolicy} tExecution={tExecution} apiKeyFirst={props.apiKeyFirst} onModeSwitchClick={props.onModeSwitchClick} />,
     });
 }
 
@@ -361,10 +361,15 @@ function aboutTab(props: SettingsUiView, _optional = {}): SettingsDialogTab {
 }
 
 
-function SettingsExecutionPanel({ adminCredential, agentPresentation, executionPolicy, tExecution, hooks, kit, deps }: Pick<SettingsUiView, "adminCredential" | "agentPresentation" | "executionPolicy" | "tExecution" | "hooks" | "kit" | "deps">, _optional = {}) {
+function SettingsExecutionPanel({ adminCredential, agentPresentation, executionPolicy, tExecution, hooks, kit, deps, apiKeyFirst, onModeSwitchClick }: Pick<SettingsUiView, "adminCredential" | "agentPresentation" | "executionPolicy" | "tExecution" | "hooks" | "kit" | "deps" | "apiKeyFirst" | "onModeSwitchClick">) {
   const { AdminByokMigrationPrompt, AdminByokKeyFooter, AdminByokSettingsFooter, ExecutionTab } = kit;
   const { useAdminLocale } = hooks;
   const { DEFAULT_PROVIDER_PRESETS, SETTINGS_EXECUTION_PRODUCT_VARS, createProbeErrorDescriber, resolveAdminByokFooterStatusLine, createAdminByokKeyPanelTranslator } = deps;
+  // This panel mounts together with the tab, so the tab has already taken `apiKeyFirst` by now: drop `view` from the
+  // address here, not earlier (the settings load first, and the tab would mount after the value was gone).
+  useEffect(() => {
+    if (apiKeyFirst) deps.navigate({ routePath: "/settings?tab=execution" }, { replace: true });
+  }, [apiKeyFirst]);
   return (
 <>
           <AdminByokMigrationPrompt useAdminLocaleHook={useAdminLocale} createTranslator={createAdminByokKeyPanelTranslator} controller={adminCredential} />
@@ -379,6 +384,8 @@ function SettingsExecutionPanel({ adminCredential, agentPresentation, executionP
             // Bridge presence identifies the desktop host; a deployed server runs elsewhere.
             localCliScopeLabel={interpolate({ template: tExecution(agentPresentation.scopeCopy), vars: SETTINGS_EXECUTION_PRODUCT_VARS })}
             ariaLabel={tExecution("AI agent")}
+            apiKeyFirst={apiKeyFirst}
+            onModeSwitchClick={onModeSwitchClick}
             // The admin's own BYOK credential is encrypted server-side and write-only
             // (2026-08-05) — these four keep the shared `ByokProviderForm` honest about
             // that: an empty key field is not a missing value when one is already stored,

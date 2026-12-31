@@ -322,6 +322,8 @@ export interface ChatPaneProps extends UserTextRedactionOptions {
   executionMode?: 'local' | 'api';
   apiModeAvailable?: boolean;
   onExecutionModeChange?: (mode: 'local' | 'api') => void;
+  /** Opens the host's form for the provider key. While API mode is unavailable the runtime menu's API row becomes a "Set up" action that calls this instead of staying disabled. */
+  onConfigureApi?: () => void;
   /** Passed straight through to the runtime picker; see {@link ByokRuntimeSummary}. */
   byokRuntime?: ByokRuntimeSummary;
   /** Passed straight through to the runtime picker. */
@@ -536,6 +538,8 @@ export interface AgentRuntimePickerProps {
   executionMode?: 'local' | 'api';
   apiModeAvailable?: boolean;
   onExecutionModeChange?: (mode: 'local' | 'api') => void;
+  /** Opens the host's form for the provider key. While API mode is unavailable the API row becomes a "Set up" action that closes the menu and calls this; the mode is not changed. */
+  onConfigureApi?: () => void;
   /** Read while `executionMode === 'api'`; ignored in `'local'`. */
   byokRuntime?: ByokRuntimeSummary;
   /** Persists a model chosen from the BYOK row. Supplying it (with `byokRuntime.models`) is what

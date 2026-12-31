@@ -6,7 +6,7 @@ export * from "./archive.js";
 export * from "./github.js";
 export * from "./state.js";
 export * from "./install-service.js";
-export type { SkillUpdateCallOptions, SkillUpdateTarget } from "./update-service.js";
+export type { SkillUpdateCallOptions, SkillUpdateResult, SkillUpdateTarget } from "./update-service.js";
 export * from "./layout.js";
 export * from "./live-registration.js";
 export * from "./tool-registry-live-registration.js";

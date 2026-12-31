@@ -76,6 +76,8 @@ interface RuntimeModeButtonsProps {
   daemonOnline: boolean;
   apiModeAvailable: boolean;
   onExecutionModeChange: ((mode: 'local' | 'api') => void) | undefined;
+  /** Opens the host's form for the provider key; the popover wraps it to close the menu first. Read only while API mode is unavailable. */
+  onConfigureApi?: (() => void) | undefined;
   t: (key: string) => string;
 }
 
@@ -85,6 +87,7 @@ export function RuntimeModeButtons({
   daemonOnline,
   apiModeAvailable,
   onExecutionModeChange,
+  onConfigureApi,
   t,
 }: RuntimeModeButtonsProps): ReactNode {
   const localModeLabel = executionMode === 'local' ? t('active') : '';
@@ -106,21 +109,43 @@ export function RuntimeModeButtons({
           <RemixIcon name="check-line" size={19} className="jini-runtime-check" />
         ) : null}
       </button>
-      <button
-        type="button"
-        {...agentHandleProps({}, { base, action: 'mode-api', role: 'button', label: t('Use API · BYOK') })}
-        className={`jini-runtime-mode${executionMode === 'api' ? ' is-active' : ''}`}
-        disabled={!apiModeAvailable}
-        onClick={() => onExecutionModeChange?.('api')}
-      >
-        <RemixIcon name="link" size={18} />
-        <span>{t('Use API · BYOK')}</span>
-        {!apiModeAvailable ? <span className="jini-runtime-mode__meta">{t('not configured')}</span> : null}
-        {executionMode === 'api' ? (
-          <RemixIcon name="check-line" size={19} className="jini-runtime-check" />
-        ) : null}
-      </button>
+      <RuntimeApiModeButton
+        base={base}
+        executionMode={executionMode}
+        apiModeAvailable={apiModeAvailable}
+        onExecutionModeChange={onExecutionModeChange}
+        onConfigureApi={onConfigureApi}
+        t={t}
+      />
     </>
+  );
+}
+
+function RuntimeApiModeButton({
+  base,
+  executionMode,
+  apiModeAvailable,
+  onExecutionModeChange,
+  onConfigureApi,
+  t,
+}: Omit<RuntimeModeButtonsProps, 'daemonOnline'>): ReactNode {
+  // With no key stored the row cannot switch modes; a host that can open its key form lets it lead there instead.
+  const configureApi = apiModeAvailable ? undefined : onConfigureApi;
+  return (
+    <button
+      type="button"
+      {...agentHandleProps({}, { base, action: 'mode-api', role: 'button', label: t('Use API · BYOK') })}
+      className={`jini-runtime-mode${executionMode === 'api' ? ' is-active' : ''}`}
+      disabled={!apiModeAvailable && !configureApi}
+      onClick={() => (configureApi ? configureApi() : onExecutionModeChange?.('api'))}
+    >
+      <RemixIcon name="link" size={18} />
+      <span>{t('Use API · BYOK')}</span>
+      {!apiModeAvailable ? <span className="jini-runtime-mode__meta">{configureApi ? t('Set up') : t('not configured')}</span> : null}
+      {executionMode === 'api' ? (
+        <RemixIcon name="check-line" size={19} className="jini-runtime-check" />
+      ) : null}
+    </button>
   );
 }
 

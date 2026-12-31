@@ -15,7 +15,7 @@ import {
 } from '../../rules.js';
 import type { useExecutionTab } from '../hooks/useExecutionTab.js';
 import type { ExecutionCredentialController, ExecutionCredentialView } from '../hooks/use-execution-credential.hooks.js';
-import { useByokPane, useExecutionTabView } from './ExecutionTab.hooks.js';
+import { useApiKeyView, useByokPane, useExecutionTabView } from './ExecutionTab.hooks.js';
 import { ByokProviderForm } from './ByokProviderForm.js';
 import { LocalCliAgentList } from './LocalCliAgentList.js';
 import { ProviderChipGroup } from './ProviderChipGroup.js';
@@ -42,6 +42,15 @@ export interface ExecutionTabProps {
    *  the operator these are the CLIs "on this machine". */
   localCliScopeLabel?: string;
   ariaLabel?: string;
+  /** Shows the API key side, key form included, even while the saved mode is Local CLI, for a host that
+   *  sends someone here to enter a key. Nothing is saved by arriving: the first click on the mode switch
+   *  (either side) saves that mode as usual and ends this view. Read when it turns `true`, so a host may
+   *  drop it again at once. */
+  apiKeyFirst?: boolean;
+  /** Called when the person clicks a side of the mode switch, after the click has been handled. Only that click: a
+   *  provider, model or URL change on the API key side also arrives in `onConfigChange` with the saved mode, so a host
+   *  cannot tell the two apart from the config. */
+  onModeSwitchClick?: () => void;
   /** The host's own name for the bring-your-own-key tab, already translated. Defaults to "API key";
    *  the key field's label inside the tab is unaffected. */
   byokTabLabel?: string;
@@ -94,6 +103,7 @@ export interface ExecutionTabProps {
   agentHandle?: string;
   useTHook?: typeof useT;
   useExecutionTabViewHook?: typeof useExecutionTabView;
+  useApiKeyViewHook?: typeof useApiKeyView;
 }
 
 function modelDiscoveryAllowed({ config, presets, hostCanDiscoverModels, credentialRead }: {
@@ -130,6 +140,8 @@ export function ExecutionTab({
   renderAgentIcon,
   localCliScopeLabel,
   ariaLabel,
+  apiKeyFirst,
+  onModeSwitchClick,
   byokTabLabel,
   apiKeyFooter,
   formFooter,
@@ -141,24 +153,27 @@ export function ExecutionTab({
   agentHandle,
   useTHook = useT,
   useExecutionTabViewHook = useExecutionTabView,
+  useApiKeyViewHook = useApiKeyView,
 }: ExecutionTabProps) {
   const t = useTHook();
   const canDiscoverModels = modelDiscoveryAllowed({ config, presets, hostCanDiscoverModels, credentialRead });
   const { tab, selectedPreset, setMode, commitBaseUrl, isBaseUrlApproved } = useExecutionTabViewHook({ config, onConfigChange, port, presets, canDiscoverModels, describeProbeError, credentialReadSettled: credentialRead?.status === 'settled' });
 
   const modes = executionModes({ t }, { byokTabLabel });
+  // View only: `config.mode` stays what is saved until the person clicks a side of the switch.
+  const { shownMode, selectMode } = useApiKeyViewHook({ apiKeyFirst, savedMode: config.mode, setMode, onModeSwitchClick });
 
   return (
     <div className="jini-settings-execution" aria-label={ariaLabel ?? t('Execution mode')}>
       <ExecutionModeSwitch
         modes={modes}
-        activeMode={config.mode}
+        activeMode={shownMode}
         localCliUnavailableReason={localCliUnavailableReason}
-        onSelect={setMode}
+        onSelect={selectMode}
         agentHandle={agentHandle}
       />
 
-      {config.mode === 'local-cli' ? (
+      {shownMode === 'local-cli' ? (
         <LocalCliPane
           config={config}
           onConfigChange={onConfigChange}

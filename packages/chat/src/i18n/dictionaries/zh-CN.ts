@@ -277,6 +277,7 @@ export const ZH_CN: ChatDictionary = {
   "chat.toolCard.copyDetails": "复制详情",
   "none": "无",
   "not configured": "未配置",
+  "Set up": "设置",
   "offline": "离线",
   "required": "必填",
   "selected": "已选择",

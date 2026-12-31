@@ -19,6 +19,12 @@ describe("skill update routes", () => {
     expect(calls).toEqual([...SKILLS_AUTH, ...SKILLS_AUTH]);
   });
 
+  it("says where an edited old copy was kept", async () => {
+    const apply = await skillUpdateApplyRoute.handle({ input: { toolId: "skill_a", body: { commit: COMMIT } }, context: PRINCIPAL, authorize: recordingAuthorize().authorize,
+      deps: { workspaceId: WORKSPACE_ID, applySkillUpdate: async () => ({ previousCopy: "/kept/responder-1" }), isSkillInputError } }, { signal });
+    expect(apply).toEqual({ ok: true, value: { updated: true, previousCopy: "/kept/responder-1" } });
+  });
+
   it("refuses a body without exactly the commit, and relays the installer's refusal", async () => {
     const run = (body: unknown) => skillUpdateApplyRoute.handle({ input: { toolId: "skill_a", body }, context: PRINCIPAL, authorize: recordingAuthorize().authorize,
       deps: { workspaceId: WORKSPACE_ID, applySkillUpdate: async () => { throw new FakeSkillInputError("moved on"); }, isSkillInputError } }, { signal });

@@ -36,13 +36,13 @@ Fails when: The host denies admin.assistant.use, toolId is missing or extra keys
 Use when: The user asks to update a skill after its changes were checked with skills_check_update.
 Don't use when: Nothing was checked yet — use skills_check_update instead; or the user wants a new skill — use skills_install instead.
 Arguments: Required toolId (the installed skill's tool id) and commit (the 40-character commit the check returned); no other properties are accepted.
-Returns: { workspaceId, toolId, commit, updated: true }.
-Side effects: Fetches the skill at that commit, validates it, and replaces the installed files, including any the person edited; the skill keeps its enabled state; executes no code and does not require a confirmation card. A failed update leaves the installed copy as it was.
+Returns: { workspaceId, toolId, commit, updated: true, previousCopy? }. previousCopy is the folder holding the old copy; it is present when that copy differed from what was installed (or could not be compared). Tell the person where it is, or merge their edits from it back into the skill.
+Side effects: Fetches the skill at that commit, validates it, and replaces the installed files; an old copy the person had edited is kept outside the loaded skills and any other old copy is deleted; the skill keeps its enabled state; executes no code and does not require a confirmation card. A failed update leaves the installed copy as it was.
 Fails when: The host denies admin.assistant.use, an argument is missing or extra keys are supplied (ToolInputError), the source moved since the check, the new version fails validation or renames the skill, or the skill was not installed from GitHub (ToolInputError), or the AbortSignal is aborted.`,
   sideEffects: "mutates-durable-state",
   authorization: { permission: "admin.assistant.use" },
   inputExample: { toolId: "skill_my_skill", commit: "0000000000000000000000000000000000000000" },
-  usageNotes: "Pass the commit from skills_check_update unchanged. Tell the person first when locallyEdited was true.",
+  usageNotes: "Pass the commit from skills_check_update unchanged. Tell the person first when locallyEdited was true. When previousCopy is returned, tell them where their old copy is.",
   inputSchema: {
     type: "object",
     additionalProperties: false,

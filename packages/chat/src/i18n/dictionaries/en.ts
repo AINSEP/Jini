@@ -276,6 +276,7 @@ export const EN = {
   "chat.toolCard.copyDetails": "Copy details",
   "none": "none",
   "not configured": "not configured",
+  "Set up": "Set up",
   "offline": "offline",
   "required": "required",
   "selected": "selected",

@@ -277,6 +277,7 @@ export const UR: ChatDictionary = {
   "chat.toolCard.copyDetails": "تفصیلات کاپی کریں",
   "none": "کوئی نہیں",
   "not configured": "کنفیگر نہیں ہے",
+  "Set up": "سیٹ اپ کریں",
   "offline": "آف لائن",
   "required": "لازمی",
   "selected": "منتخب",

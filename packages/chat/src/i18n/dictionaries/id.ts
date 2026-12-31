@@ -277,6 +277,7 @@ export const ID: ChatDictionary = {
   "chat.toolCard.copyDetails": "Salin detail",
   "none": "tidak ada",
   "not configured": "Belum dikonfigurasi",
+  "Set up": "Siapkan",
   "offline": "luring",
   "required": "wajib",
   "selected": "dipilih",

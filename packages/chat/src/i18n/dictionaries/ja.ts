@@ -277,6 +277,7 @@ export const JA: ChatDictionary = {
   "chat.toolCard.copyDetails": "詳細をコピー",
   "none": "なし",
   "not configured": "未設定",
+  "Set up": "設定する",
   "offline": "オフライン",
   "required": "必須",
   "selected": "選択済み",

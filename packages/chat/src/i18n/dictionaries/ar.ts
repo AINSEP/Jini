@@ -277,6 +277,7 @@ export const AR: ChatDictionary = {
   "chat.toolCard.copyDetails": "نسخ التفاصيل",
   "none": "بلا",
   "not configured": "غير مهيّأ",
+  "Set up": "إعداد",
   "offline": "غير متصل",
   "required": "مطلوب",
   "selected": "محدد",

@@ -277,6 +277,7 @@ export const TH: ChatDictionary = {
   "chat.toolCard.copyDetails": "คัดลอกรายละเอียด",
   "none": "ไม่มี",
   "not configured": "ยังไม่ได้กำหนดค่า",
+  "Set up": "ตั้งค่า",
   "offline": "ออฟไลน์",
   "required": "ต้องกรอก",
   "selected": "เลือกแล้ว",
