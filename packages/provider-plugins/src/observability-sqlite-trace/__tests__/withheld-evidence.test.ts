@@ -376,3 +376,41 @@ it('masks the trace an error is saved under when a repeated report names no trac
   expect(names).not.toContain(secret);
   await trace.store.close({});
 }));
+
+it('keeps newly masked evidence readable while a large trace waits for cleanup', inFile(async path => {
+  using trace = writer(path);
+  await trace.store.open();
+  await seedSpans(trace.db, 100_000);
+  report(trace.store);
+  await trace.store.flush({});
+  span(trace.store, '0-new', target, 'recent ' + secret);
+  await trace.store.flush({});
+  expect(await trace.db.query({ sql: 'SELECT name FROM spans LIMIT 1' })).toEqual([{ name: secret }]);
+  const reader = createTraceObservabilityReader({ path });
+  const read = async () => JSON.stringify(await reader.readTraceSpans({ traceId: target }));
+  expect(await read()).not.toContain(secret);
+  expect(await read()).toContain('recent [REDACTED:exact_secret]');
+  await trace.store.close({});
+}));
+
+it('keeps a masked suffix through maintenance and hides it again for a newly reported secret', inFile(async path => {
+  using trace = writer(path);
+  await trace.store.open();
+  await seedSpans(trace.db, 300);
+  report(trace.store);
+  await trace.store.flush({});
+  using second = writer(path);
+  span(second.store, '0-after', target, 'another ' + secret);
+  await second.store.flush({});
+  const { createWithheldMaintenance } = await import('../withheld-maintenance.js');
+  const maintain = createWithheldMaintenance();
+  for (let i = 0; i < 4; i++) await maintain(trace.db, { before: 0, keepGoing: () => true });
+  const reader = createTraceObservabilityReader({ path });
+  const read = async () => JSON.stringify(await reader.readTraceSpans({ traceId: target }));
+  expect(await read()).toContain('another [REDACTED:exact_secret]');
+  report(trace.store, target, 'again', 'another');
+  await trace.store.flush({});
+  expect(await read()).not.toContain('another');
+  await second.store.close({});
+  await trace.store.close({});
+}));
