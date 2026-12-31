@@ -217,7 +217,8 @@ reader asks for reduced transparency or more contrast, or the browser cannot blu
 
 ## Damaged settings
 
-If `appearance.json` cannot be read, the service shows the defaults. Before the next save it copies
+If `appearance.json` contains unreadable data, `get()` returns defaults with a `settingsError`
+message. A missing file returns defaults without an error. Before the next save the service copies
 the unreadable file to `appearance.damaged-<sha256>.json` through the same store, so a custom store
 must accept that key. If the copy fails, the save fails and the original stays.
 

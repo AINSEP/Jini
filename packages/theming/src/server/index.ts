@@ -375,7 +375,14 @@ export function createAppearance(store: AppearanceStore, options: AppearanceOpti
   const run = createStoreQueue(options.lock);
   const mutate = createMutator(context, run);
   return {
-    get: async () => appearanceState(await readSettings(context), context),
+    get: async () => {
+      const stored = await readSettings(context);
+      const state = appearanceState(stored, context);
+      if (stored.damaged) {
+        state.settingsError = 'appearance.json is damaged. Using defaults. The next save will keep a copy of the damaged file.';
+      }
+      return state;
+    },
     set: (input, call = {}) => mutate(stored => patchSettings(stored, input, context), call),
     migrateMode: (input, call = {}) => mutate(migrateModeAction(input), call),
     importTheme: (input, call = {}) => mutate(importAction(context, input, randomId), call),

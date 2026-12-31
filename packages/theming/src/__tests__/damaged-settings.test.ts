@@ -55,3 +55,15 @@ it('leaves the damaged file in place when the copy cannot be written', async () 
   await expect(service.set({ mode: 'dark' })).rejects.toThrow('disk full');
   expect(store.data.get('appearance.json')).toEqual(original);
 });
+
+it('reports unreadable settings separately from missing settings until recovery', async () => {
+  const store = memoryStore();
+  const service = createAppearance(store, themeOptions);
+  expect(await service.get()).not.toHaveProperty('settingsError');
+  await store.write('appearance.json', new TextEncoder().encode('{broken'));
+  expect(await service.get()).toMatchObject({
+    settingsError: expect.stringMatching(/appearance\.json.*damaged.*defaults/i),
+  });
+  expect(await service.set({ mode: 'dark' })).not.toHaveProperty('settingsError');
+  expect(await service.get()).not.toHaveProperty('settingsError');
+});

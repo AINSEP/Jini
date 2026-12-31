@@ -38,7 +38,14 @@ export type AppearancePatch = TokenOverridePatch | (Partial<AppearanceSettings> 
   reset?: never;
 });
 export type ThemeCard = { id: string; name: string; builtIn: boolean; description?: string; preview?: Preview; layout?: ThemeLayout };
-export type AppearanceState = AppearanceSettings & { imported: ImportedTheme[]; themes: ThemeCard[]; rememberThemeOverrides?: boolean; tokenOverrides?: TokenOverrides };
+export type AppearanceState = AppearanceSettings & {
+  imported: ImportedTheme[];
+  themes: ThemeCard[];
+  rememberThemeOverrides?: boolean;
+  tokenOverrides?: TokenOverrides;
+  /** Present when a read had to use defaults because the saved settings were unreadable. */
+  settingsError?: string;
+};
 
 export const appearanceRefusalText = {
   'theme-not-found': 'That theme is no longer available. Choose another one.',
