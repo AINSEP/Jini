@@ -54,7 +54,7 @@ export interface SettingsUiProps {
       localCliUnavailableReason: string | undefined; port: ExecutionPort; localCliScopeLabel: string; ariaLabel: string;
       apiKeyStoredExternally: boolean; apiKeyPlaceholder: string | undefined; canDiscoverModels: boolean;
       credentialRead?: ExecutionCredentialController<ExecutionCredentialView>["credentialRead"];
-      describeProbeError: (error: unknown) => string; apiKeyFooter: ReactNode; formFooter: ReactNode; agentHandle: string; apiKeyFirst?: boolean;
+      describeProbeError: (error: unknown) => string; apiKeyFooter: ReactNode; formFooter: ReactNode; agentHandle: string; apiKeyFirst?: boolean; onModeSwitchClick?: () => void;
     }>;
     InstructionsTab: ComponentType<{ value: string; onChange: (next: string | undefined) => void; description: string; agentHandle: string; saveStatus?: KitSaveState["status"] | undefined }>;
     NotificationsTab: ComponentType<{ preferences: NotificationsPreferences; onChange: (patch: Partial<NotificationsPreferences>) => void; agentHandle: string }>;
@@ -141,6 +141,9 @@ export function SettingsUi({ hooks, kit, deps, useSettingsChromeDictionaryHook =
   useEffect(() => {
     if (apiKeyFirst) openedForKey.current = true;
   }, [apiKeyFirst]);
+  // A click on the mode switch ends the view-only state, so a key save that lands afterwards keeps the mode they chose.
+  // Not cleared from `onConfigChange`: changing provider, model or URL there also arrives with the saved Local CLI mode.
+  const endKeyView = () => { openedForKey.current = false; };
   const s: SettingsUiController = useSettingsUiHook();
   const settingsRootRef = useSettingsActiveTabScrollHook({ ready: !s.loading, tabId });
 
@@ -173,7 +176,7 @@ export function SettingsUi({ hooks, kit, deps, useSettingsChromeDictionaryHook =
     },
   });
 
-  return <SettingsUiPage hooks={hooks} kit={kit} deps={deps} s={s} tabId={tabId} settingsLocale={settingsLocale} apiKeyFirst={apiKeyFirst}
+  return <SettingsUiPage hooks={hooks} kit={kit} deps={deps} s={s} tabId={tabId} settingsLocale={settingsLocale} apiKeyFirst={apiKeyFirst} onModeSwitchClick={endKeyView}
     t={t} tCap={tCap} tExecution={tExecution} executionPolicy={executionPolicy} agentPresentation={agentPresentation}
     adminCredential={adminCredential} settingsRootRef={settingsRootRef} themeBoundary={themeBoundary} />;
 }

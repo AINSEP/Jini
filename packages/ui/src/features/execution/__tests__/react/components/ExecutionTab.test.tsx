@@ -91,6 +91,22 @@ describe('ExecutionTab', () => {
     expect((onConfigChange.mock.calls[0]![0] as ExecutionConfig).mode).toBe('byok');
   });
 
+  it('tells the host about a click on the mode switch, but not about a provider change on the API key side', async () => {
+    const onConfigChange = vi.fn();
+    const onModeSwitchClick = vi.fn();
+    render(<ExecutionTab config={config({ mode: 'local-cli' })} onConfigChange={onConfigChange} onModeSwitchClick={onModeSwitchClick} port={createFakeExecutionPort()} presets={PRESETS} apiKeyFirst />);
+
+    await userEvent.click(screen.getByRole('tab', { name: /Example Gateway/ }));
+    // The provider change reaches the host with the saved Local CLI mode, the same as a click on that side would.
+    expect((onConfigChange.mock.calls[0]![0] as ExecutionConfig).mode).toBe('local-cli');
+    expect(onModeSwitchClick).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole('tab', { name: /Local CLI/ }));
+    expect(onModeSwitchClick).toHaveBeenCalledTimes(1);
+    await userEvent.click(screen.getByRole('tab', { name: /API key/ }));
+    expect(onModeSwitchClick).toHaveBeenCalledTimes(2);
+  });
+
   it('opens on the saved mode without the prop, and keeps the API key side when a host drops the prop again', () => {
     const props = { config: config({ mode: 'local-cli' }), onConfigChange: vi.fn(), port: createFakeExecutionPort(), presets: PRESETS };
     const { rerender } = render(<ExecutionTab {...props} />);

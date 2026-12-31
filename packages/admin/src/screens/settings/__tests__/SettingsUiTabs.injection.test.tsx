@@ -237,6 +237,29 @@ it("makes API the mode once a key is saved from the view-only API key side", () 
   expect(h.controller.execution.onChange).toHaveBeenCalledExactlyOnceWith({ mode: "byok", localCli: { agentId: "codex" }, byok });
 });
 
+it("keeps Local CLI when the person clicks it on the switch before the key save lands", () => {
+  const { h, executionTab } = setupExecutionTab("/admin/settings?tab=execution&view=api-key");
+  render(<SettingsUi {...h.props} tabId="execution" />);
+  const input = h.setCredential.mock.lastCall?.[0];
+  if (!input) throw new Error("The Settings screen did not bind credentials");
+  executionTab.mock.lastCall?.[0].onModeSwitchClick?.();
+  const byok = { protocol: "anthropic", providerId: "anthropic", apiKey: "", baseUrl: "https://api.example.test", model: "sample" } as const;
+  input.onByokChange(byok);
+  expect(h.controller.execution.onChange).toHaveBeenCalledExactlyOnceWith({ mode: "local-cli", localCli: { agentId: "codex" }, byok });
+});
+
+it("still makes API the mode after a provider change on the view-only side, which arrives with the saved Local CLI mode", () => {
+  const { h, executionTab } = setupExecutionTab("/admin/settings?tab=execution&view=api-key");
+  render(<SettingsUi {...h.props} tabId="execution" />);
+  const input = h.setCredential.mock.lastCall?.[0];
+  if (!input) throw new Error("The Settings screen did not bind credentials");
+  const tab = executionTab.mock.lastCall?.[0];
+  const changed = { protocol: "openai", providerId: "gw", apiKey: "", baseUrl: "https://gw.example.test/v1", model: "" } as const;
+  tab?.onConfigChange({ ...tab.config, byok: changed });
+  input.onByokChange(changed);
+  expect(h.controller.execution.onChange).toHaveBeenLastCalledWith({ mode: "byok", localCli: { agentId: "codex" }, byok: changed });
+});
+
 it("keeps the nested locale provider passive and updates the active settings locale", async () => {
   const h = setupScreen();
   const provider = vi.fn(({ children }: ComponentProps<SettingsUiProps["kit"]["I18nProvider"]>) => <>{children}</>);

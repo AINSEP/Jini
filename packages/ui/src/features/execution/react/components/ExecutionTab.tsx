@@ -47,6 +47,10 @@ export interface ExecutionTabProps {
    *  (either side) saves that mode as usual and ends this view. Read when it turns `true`, so a host may
    *  drop it again at once. */
   apiKeyFirst?: boolean;
+  /** Called when the person clicks a side of the mode switch, after the click has been handled. Only that click: a
+   *  provider, model or URL change on the API key side also arrives in `onConfigChange` with the saved mode, so a host
+   *  cannot tell the two apart from the config. */
+  onModeSwitchClick?: () => void;
   /** The host's own name for the bring-your-own-key tab, already translated. Defaults to "API key";
    *  the key field's label inside the tab is unaffected. */
   byokTabLabel?: string;
@@ -136,6 +140,7 @@ export function ExecutionTab({
   localCliScopeLabel,
   ariaLabel,
   apiKeyFirst = false,
+  onModeSwitchClick,
   byokTabLabel,
   apiKeyFooter,
   formFooter,
@@ -164,7 +169,7 @@ export function ExecutionTab({
         modes={modes}
         activeMode={shownMode}
         localCliUnavailableReason={localCliUnavailableReason}
-        onSelect={(mode) => { setViewingApiKey(false); setMode(mode); }}
+        onSelect={(mode) => { setViewingApiKey(false); setMode(mode); onModeSwitchClick?.(); }}
         agentHandle={agentHandle}
       />
 
