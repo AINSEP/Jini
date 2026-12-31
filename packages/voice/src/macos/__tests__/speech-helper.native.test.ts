@@ -79,3 +79,20 @@ add("", true)
     "true [one apple two pears three]",
   ]);
 }, 60000);
+
+test.skipIf(process.platform !== "darwin")("native helper waits longer for a longer recording, within bounds", (context) => {
+  const workspace = swiftWorkspace(context);
+  if (!workspace) return;
+  const { directory, binary, compile } = workspace;
+  const rule = /^func recognitionTimeoutSeconds[\s\S]*?^\}$/m.exec(fs.readFileSync(source, "utf8"));
+  assert.ok(rule, "speech-helper.swift no longer declares recognitionTimeoutSeconds");
+  const driver = path.join(directory, "driver.swift");
+  fs.writeFileSync(driver, `import Foundation
+${rule[0]}
+for seconds in [0.0, 60.0, 3600.0] { print(Int(recognitionTimeoutSeconds(audioSeconds: seconds))) }
+`);
+  compile(driver);
+  const run = spawnSync(binary, [], { encoding: "utf8", timeout: 20000 });
+  assert.equal(run.status, 0, run.stderr);
+  assert.deepEqual(run.stdout.trimEnd().split("\n"), ["30", "90", "300"]);
+}, 60000);

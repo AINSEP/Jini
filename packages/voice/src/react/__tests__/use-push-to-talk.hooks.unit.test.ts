@@ -378,7 +378,7 @@ it("times out transcription, accepts a retry, and ignores the late result", asyn
   vi.useFakeTimers();
   await act(async () => { expect(result.current.startHold()).toBe(true); });
   act(result.current.endHold);
-  await act(async () => vi.advanceTimersByTimeAsync(30_000));
+  await act(async () => vi.advanceTimersByTimeAsync(50_000));
   expect(result.current.indicator.label).toBe("Transcription timed out. Try again.");
   expect(old.cancel).toHaveBeenCalledTimes(1);
   await act(async () => { expect(result.current.startHold()).toBe(true); });
@@ -431,4 +431,19 @@ describe("usePushToTalk and a source that changes while shown", () => {
     expect(result.current.indicator.label).toBe("Dictation stopped early. The words heard so far were kept.");
     expect(result.current.indicator.isRecording).toBe(false);
   });
+});
+
+it("waits longer for the transcript of a longer recording", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+  const capture = fakeCapture({ stopAndTranscribe: vi.fn(() => new Promise<TranscriptionResult>(() => {})) });
+  const source: VoiceInputSource = fakeSource({ createCapture: vi.fn(() => capture) });
+  const hook = renderHook(() => usePushToTalk({ source, onTranscript: vi.fn() }));
+  await act(async () => vi.advanceTimersByTimeAsync(0));
+  await act(async () => { hook.result.current.startHold(); });
+  await act(async () => vi.advanceTimersByTimeAsync(40_000));
+  await act(async () => { hook.result.current.endHold(); });
+  await act(async () => vi.advanceTimersByTimeAsync(89_000));
+  expect(hook.result.current.indicator.label).toBe("Transcribing…");
+  await act(async () => vi.advanceTimersByTimeAsync(1_000));
+  expect(hook.result.current.indicator.label).toBe("Transcription timed out. Try again.");
 });

@@ -95,6 +95,10 @@ so sign the file with the app. Pass its path, outside ASAR, as `prebuiltBinaryPa
 it is, never compiled or written to. If it is missing or not executable, the port reports
 `prebuilt-helper-missing` or `prebuilt-helper-not-executable` and does not fall back to compiling.
 
+The wait for a transcript grows with the recording: the macOS helper allows 30 seconds plus its
+length, at most 300, and returns the words it has if that runs out. `usePushToTalk` waits 20 seconds
+longer than the helper. An app that ships its own helper has to rebuild it to get this.
+
 A hold gives up if the microphone has not opened after 15 seconds (`startTimeoutMs`; `Infinity`
 waits without limit), shows the `microphone-start-timeout` sentence, and leaves the next hold free.
 Where the Permissions API reports the browser's permission question as unanswered, that time is not

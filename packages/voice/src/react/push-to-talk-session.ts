@@ -9,6 +9,7 @@ import {
   type PushToTalkEvent,
   type PushToTalkState,
 } from "../core/push-to-talk-state.js";
+import { transcriptionWaitMs } from "../core/transcription-wait.js";
 import {
   bridgedSpeechFailureCopy, VOICE_CAPTURE_FAILURES, voiceCaptureFailureCode, voiceCaptureFailureCopy,
 } from "../core/voice-capture-failures.js";
@@ -53,6 +54,7 @@ interface Attempt {
   stopStartLimit?: () => void;
   reportStart?: (outcome: VoiceHoldOutcome) => void;
   preview?: HoldPreview | undefined;
+  recordingSince?: number;
   /** Why recording ended while still held, shown once its words are in. */
   interrupted?: string;
 }
@@ -183,7 +185,6 @@ type FinishOutcome =
   | { event: { type: "transcript-ready" }; text: string }
   | { event: { type: "transcribe-failed"; reason: string } };
 
-const TRANSCRIPTION_TIMEOUT_MS = 30_000;
 
 function transcriptionFailure(error: unknown): string {
   const captureCopy = voiceCaptureFailureCopy(error);
@@ -211,7 +212,8 @@ async function finishCapture(attempt: Attempt): Promise<FinishOutcome> {
   let timeout: ReturnType<typeof setTimeout> | undefined;
   const deadline = new Promise<FinishOutcome>(resolve => {
     const stopWaiting = () => resolve({ event: { type: "transcribe-failed", reason: "Transcription timed out. Try again." } });
-    timeout = setTimeout(stopWaiting, TRANSCRIPTION_TIMEOUT_MS);
+    const recordingMs = attempt.recordingSince === undefined ? 0 : performance.now() - attempt.recordingSince;
+    timeout = setTimeout(stopWaiting, transcriptionWaitMs({ recordingMs }));
     // Cancellation retires the attempt and releases the timer even if the provider never replies.
     attempt.stopWaiting = stopWaiting;
   });
@@ -313,6 +315,7 @@ function createStarter({ memory, source, endHold, startTimeoutMs, onHoldTiming, 
     const outcome = await startCapture({ attempt, onDurationLimit, onPreview, onInterrupted, timeoutMs: startTimeoutMs() });
     if (getAttempt() !== attempt) return;
     attempt.reportStart?.(outcome.type === "mic-granted" ? "recording" : outcome.code);
+    attempt.recordingSince = performance.now();
     transition(outcome);
     // A hold released while permission was open landed in cancelling, not recording. The
     // cancellation requested at release owns cleanup even if the permission reply arrives later.
