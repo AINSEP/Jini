@@ -43,7 +43,7 @@ async function* jsonLines(body: ReadableStream<Uint8Array>): AsyncGenerator<Reco
       buffered += done ? "\n" : decoder.decode(value, { stream: true });
       const lines = buffered.split("\n");
       buffered = lines.pop()!;
-      for (const line of lines) if (line) yield JSON.parse(line) as Record<string, unknown>;
+      for (const line of lines.filter(Boolean)) yield JSON.parse(line) as Record<string, unknown>;
       if (done) return;
     }
   } finally {

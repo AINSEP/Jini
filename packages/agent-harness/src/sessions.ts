@@ -40,7 +40,8 @@ function createSessionFileLocks() {
     state.users++;
     try { return await run(state); }
     finally {
-      if (--state.users === 0 && files.get(file) === state) files.delete(file);
+      state.users--;
+      if (state.users === 0 && files.get(file) === state) files.delete(file);
     }
   };
 }
