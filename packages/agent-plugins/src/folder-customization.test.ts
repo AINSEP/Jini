@@ -100,7 +100,7 @@ test('a portable fork preserves capabilities and presentation from an installed 
 });
 
 // Legacy-only: a moved plugin that still declares only the `oldhost` host key.
-test.each(['oldhost', 'other-host'])('a fork of a oldhost-only manifest gets a fresh local id when forked by %s', async host => {
+test.each(['oldhost', 'other-host'])('a fork of an oldhost-only manifest gets a fresh local id when forked by %s', async host => {
   const { manifest, text } = await forkManifest({ oldhost: { id: 'jini/stock', provides: ['stock-data'], ...HISTORY } }, host);
   expect(manifest.extensions.oldhost).toEqual({ id: 'local/custom', provides: ['stock-data'] });
   expect(manifest.extensions[host].id).toBe('local/custom');
