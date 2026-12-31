@@ -131,3 +131,16 @@ it('shows Done after a key was saved even when the card still looks open', () =>
   expect(usageEndLabel({ usage: { kind: 'usage', stopReason: 'tool_use' }, awaitingAnswer: true,
     message: { id: 'reply', role: 'assistant', content: '', runStatus: 'succeeded' } })).toBe('Done');
 });
+
+it('keeps an unanswered tool card waiting until the matching result arrives', () => {
+  const usage = { kind: 'usage', stopReason: 'tool_use' } as const;
+  const events = [
+    { kind: 'tool_use', id: 'q', name: 'assistant_ask_choice', input: { question: 'Which theme?' } },
+    { kind: 'ext', name: 'mcp-ui', data: {} },
+  ] as const;
+  const message = { id: 'reply', role: 'assistant', content: '', runStatus: 'succeeded' } as const;
+  expect(usageEndLabel({ usage, awaitingAnswer: true, message: { ...message, events: [...events] } })).toBe('Waiting for your answer');
+  expect(usageEndLabel({ usage, awaitingAnswer: true, message: { ...message, events: [...events,
+    { kind: 'tool_result', toolUseId: 'q', content: 'Dark', isError: false },
+  ] } })).toBe('Done');
+});
