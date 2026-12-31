@@ -21,3 +21,4 @@ export * from './shell.js';
 export * from './ports.js';
 export { createPreviewScheduler, type PreviewSchedulerPorts } from "./preview-scheduler.js";
 export * from './tokens.js';
+export * from './installer.js';

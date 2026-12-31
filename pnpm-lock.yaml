@@ -1117,6 +1117,9 @@ importers:
       '@jini-ai/core':
         specifier: workspace:^
         version: link:../core
+      '@jini-ai/integrations':
+        specifier: workspace:^
+        version: link:../integrations
     devDependencies:
       '@cfworker/json-schema':
         specifier: ^4.1.1
@@ -1325,10 +1328,6 @@ importers:
       zod:
         specifier: ^4.6.6
         version: 4.6.7
-    optionalDependencies:
-      sharp:
-        specifier: ^0.35.5
-        version: 0.35.5(@types/node@24.13.3)
     devDependencies:
       '@electric-sql/pglite':
         specifier: 0.5.8
@@ -1372,6 +1371,10 @@ importers:
       smol-toml:
         specifier: 1.9.1
         version: 1.9.1
+    optionalDependencies:
+      sharp:
+        specifier: ^0.35.5
+        version: 0.35.5(@types/node@24.13.3)
 
   packages/db:
     dependencies:
@@ -1430,6 +1433,9 @@ importers:
       '@jini-ai/platform':
         specifier: workspace:^
         version: link:../platform
+      '@jini-ai/sidecar':
+        specifier: workspace:^
+        version: link:../sidecar
       semver:
         specifier: ^7.8.6
         version: 7.8.6
@@ -1736,6 +1742,9 @@ importers:
       '@jini-ai/platform':
         specifier: workspace:^
         version: link:../platform
+      standardwebhooks:
+        specifier: 1.4.2
+        version: 1.4.2
     devDependencies:
       '@electric-sql/pglite':
         specifier: 0.5.8

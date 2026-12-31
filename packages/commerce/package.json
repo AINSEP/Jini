@@ -151,7 +151,8 @@
     "test:coverage": "vitest run -c vitest.coverage.config.ts --maxWorkers=2 --minWorkers=1 --coverage"
   },
   "dependencies": {
-    "@jini-ai/core": "workspace:^"
+    "@jini-ai/core": "workspace:^",
+    "@jini-ai/integrations": "workspace:^"
   },
   "peerDependencies": {
     "kysely": "^0.29.6",
