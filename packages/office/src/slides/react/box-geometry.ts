@@ -24,6 +24,23 @@ function stretch(start: number, size: number, limit: number, side: number, by: n
 
 const sideOf = (edge: SlideBoxEdge, near: string, far: string) => edge.includes(far) ? 1 : edge.includes(near) ? -1 : 0;
 
+const arrows: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+
+/** The step an arrow key asks for, in slide pixels: ten with Shift. Undefined for any other key. */
+export function arrowStep({ key, shiftKey }: { key: string; shiftKey: boolean }): [number, number] | undefined {
+  const arrow = arrows[key];
+  const size = shiftKey ? 10 : 1;
+  return arrow && [arrow[0] * size, arrow[1] * size];
+}
+
+/** Whether `rect` meets no other that is as small as it or smaller, and so may be laid over all of them. */
+export function smallestWhereItIs(rect: BoxRect, others: readonly BoxRect[]) {
+  const area = ({ width, height }: BoxRect) => width * height;
+  const meets = (other: BoxRect) => other.x < rect.x + rect.width && rect.x < other.x + other.width
+    && other.y < rect.y + rect.height && rect.y < other.y + other.height;
+  return others.every((other) => !meets(other) || area(other) > area(rect));
+}
+
 export function dragBox({ x, y, width, height }: BoxRect, kind: 'move' | SlideBoxEdge, dx: number, dy: number): BoxRect {
   if (kind === 'move') return { x: x + travel(x, width, slideSize.width, dx), y: y + travel(y, height, slideSize.height, dy), width, height };
   const [left, wide] = stretch(x, width, slideSize.width, sideOf(kind, 'w', 'e'), dx);

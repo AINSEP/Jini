@@ -297,7 +297,7 @@ describe('boxes on the editable stage', () => {
   it('drags a box without words from anywhere inside it, and also finds one positioned by a stylesheet', async () => {
     const view = await stage(`<style>.pin { position: absolute }</style><div class="pin" id="a" style="left: 10px; top: 10px; width: 50px; height: 50px"></div>`);
     await view.click(view.inFrame('#a'));
-    expect(view.button('Move box: div')).not.toBeNull();
+    expect(view.button('Move box: div 1')).not.toBeNull();
     expect(view.selection()!.querySelector('.jini-office-slide-box-surface')).not.toBeNull();
   });
 
@@ -365,6 +365,70 @@ describe('boxes on the editable stage', () => {
     expect(view.edits.at(-1)!.html).toContain('width: 199px');
     await view.press(view.button('Move box: Words')!, 'Escape');
     expect([view.selection(), view.fake.live()]).toEqual([null, 0]);
+  });
+
+  it('nudges from the slide itself, but leaves the arrow keys to the caret inside words', async () => {
+    const source = `<div id="a" style="${boxed}"></div>`;
+    const view = await stage(source);
+    await view.click(view.inFrame('#a'));
+    await view.press(view.inFrame('#a'), 'ArrowRight');
+    expect(view.edits.map(({ html }) => html)).toEqual([source.replace(boxed, moved(101, 80))]);
+    root!.unmount();
+    window.document.body.replaceChildren();
+    const typed = await stage(words);
+    await typed.click(typed.inFrame('#a'));
+    await typed.press(typed.inFrame('#a'), 'ArrowRight');
+    expect(typed.edits).toEqual([]);
+  });
+
+  it('nudges the selected box from its button on the parent page', async () => {
+    const view = await stage(`${words}<img id="b" alt="Logo" style="position: absolute; left: 0px; top: 0px; width: 40px; height: 40px">`, { frameWidth: 480 });
+    const target = view.button('Select box: Words')!;
+    await view.click(target);
+    await view.press(view.button('Select box: Logo')!, 'ArrowRight');
+    expect(view.edits).toEqual([]);
+    await view.press(target, 'ArrowRight');
+    expect(view.edits.at(-1)!.html).toContain(moved(101, 80));
+  });
+
+  it('puts the keyboard on the move handle when the selection is pressed, so that arrows then nudge', async () => {
+    const view = await stage(words);
+    await view.click(view.inFrame('#a'));
+    const down = new window.Event('pointerdown', { bubbles: true, cancelable: true });
+    await act(async () => { view.button('Resize box from the right')!.dispatchEvent(down); });
+    expect([down.defaultPrevented, window.document.activeElement]).toEqual([true, view.button('Move box: Words')]);
+  });
+
+  it('names a box without words or a description by its tag and place among the boxes', async () => {
+    const at = 'position: absolute; left: 0px; top: 0px; width: 40px; height: 40px';
+    const view = await stage(`<div style="${at}"></div><div style="${at}" aria-label="Accent"></div><div style="${at}"></div>`);
+    expect(view.names()).toEqual(['Select box: div 1', 'Select box: Accent', 'Select box: div 3']);
+  });
+
+  it('puts the move handle above the box, below one at the top of the slide, and inside one that fills it', async () => {
+    const at = (top: number, height: number) => `<div id="a" style="position: absolute; left: 0px; top: ${top}px; width: 40px; height: ${height}px"></div>`;
+    for (const [source, side] of [[at(200, 40), ''], [at(0, 40), ' is-below'], [at(0, 540), ' is-inside']] as const) {
+      const view = await stage(source);
+      await view.click(view.inFrame('#a'));
+      expect(view.button('Move box: div 1')!.className).toBe(`jini-office-slide-box-grip${side}`);
+      root!.unmount();
+      window.document.body.replaceChildren();
+    }
+  });
+
+  it('lets the pointer reach a box without words under a larger typing place, but never a smaller one', async () => {
+    const shape = (id: string) => `<div id="${id}" style="${boxed}"></div>`;
+    const text = (width: number) => `<p style="width: ${width}px; height: 100px">Text</p>`;
+    const under = async (source: string) => {
+      const view = await stage(source, { frameWidth: 480 });
+      const [place, target] = [view.host.querySelector('.jini-office-slide-typing-target')!, view.button('Select box: div 1')!];
+      // Later in the page is on top.
+      const onTop = Boolean(place.compareDocumentPosition(target) & window.Node.DOCUMENT_POSITION_FOLLOWING);
+      root!.unmount();
+      window.document.body.replaceChildren();
+      return onTop;
+    };
+    expect([await under(shape('a') + text(960)), await under(shape('a') + text(150))]).toEqual([true, false]);
   });
 
   it('keeps the selection through a redraw, as after Undo', async () => {

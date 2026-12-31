@@ -1,5 +1,7 @@
 import type { DocumentsUi, SlideBoxGestures } from './ports.js';
 import { BoxSelection, BoxTargets } from './BoxViews.js';
+import { smallestWhereItIs } from './box-geometry.js';
+import type { DrawnBox } from './slide-boxes.js';
 import { useEffect, useLayoutEffect, useRef, useState, type SyntheticEvent } from 'react';
 import { slideContent, slideSize, type DecksBridge, type SlideContent, type SlideDeck } from '../../slides.js';
 import { HtmlSlideFrame, preview, useSlideFrame, type PreviewMarks } from './HtmlSlide.js';
@@ -137,12 +139,17 @@ export function EditableHtmlSlide({ ui, useSlideFrameHook = useSlideFrame, bridg
   if (readOnly) return <HtmlSlideFrame ui={ui} bridge={bridge} deck={deck} index={index} draft={content === saved ? undefined : content} />;
   const label = content.title || t('Untitled slide');
   const scale = width / slideSize.width;
+  // Where the frame takes no pointer, a shape under a paragraph's padding would be out of its reach: it goes on top.
+  const raised = (held: DrawnBox) => Boolean(overlay) && held.bare && smallestWhereItIs(held.rect, places.map(({ rect }) => rect));
+  const targets = (onTop: boolean) => <BoxTargets t={t} boxes={boxes.boxes.filter((held) => raised(held) === onTop)} selected={boxes.selected?.index}
+    scale={scale} overlaid={Boolean(overlay)} onPick={boxes.pick} onNudge={boxes.nudge} onClear={boxes.clear} />;
   return <span ref={box} className="jini-office-slide-html is-typing" role="group" aria-label={label}
     onClick={(event) => { if (event.target === event.currentTarget) boxes.clear(); }}>
     <TypingFrame t={t} frame={frame} width={width} label={label} overlaid={Boolean(overlay)} error={error} onLoad={bind} />
     {frame && error && <span className="jini-office-slide-typing-error" role="alert">{t(error)}</span>}
-    <BoxTargets t={t} boxes={boxes.boxes} scale={scale} overlaid={Boolean(overlay)} onPick={boxes.pick} onClear={boxes.clear} />
+    {targets(false)}
     <TypingPlaces t={t} places={places} scale={scale} disabled={typing.disabled} onOpen={openRun} onPick={boxes.pickAt} />
+    {targets(true)}
     {boxes.selected && <BoxSelection key={`${boxes.selected.index}:${boxes.selected.bare}`} t={t} box={boxes.selected} scale={scale}
       disabled={typing.disabled} attach={boxes.attach} onNudge={boxes.nudge} onClear={boxes.clear} />}
     <OpenTypingField t={t} field={field} onType={typeInField} onClose={() => setOpen(undefined)} />

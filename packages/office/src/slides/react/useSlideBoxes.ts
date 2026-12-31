@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { slideSize } from '../../slides.js';
+import { arrowStep } from './box-geometry.js';
 import type { SlideBoxGestureHandlers, SlideBoxGestures } from './ports.js';
 import { boxAt, drawBox, findSlideBoxes, startBoxChange, type BoxChangeKind, type DrawnBox, type SlideBox } from './slide-boxes.js';
 import type { SlideWriter } from './slide-writer.js';
@@ -46,7 +47,17 @@ export function useSlideBoxes({ gestures, width, onChanged }: Options) {
     measure();
     doc.addEventListener('click', (event) => pickAt(event.target));
     doc.addEventListener('focusin', (event) => { if (page.current && boxAt(page.current.boxes, event.target) >= 0) pickAt(event.target); });
-    doc.addEventListener('keydown', (event) => { if (event.key === 'Escape') setPicked(undefined); });
+    doc.addEventListener('keydown', onFrameKey);
+  }
+
+  /** Keys pressed with the keyboard still in the slide, as after a click on a box without words. */
+  function onFrameKey(event: KeyboardEvent) {
+    if (event.key === 'Escape') setPicked(undefined);
+    const step = arrowStep(event);
+    // Inside words the arrows move the caret.
+    if (!step || !latest.current.selected || (event.target as Element).closest?.('[contenteditable]')) return;
+    event.preventDefault();
+    nudge('move', ...step);
   }
 
   /** The selected box, ready to be changed, unless the slide cannot take a change now. */

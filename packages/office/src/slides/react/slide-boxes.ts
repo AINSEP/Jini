@@ -51,14 +51,15 @@ export function findSlideBoxes(doc: Document, writer: SlideWriter): SlideBox[] {
   });
 }
 
-function nameOf(element: Element) {
+/** Its words or description; failing both, its tag and place, so that two bare boxes can be told apart. */
+function nameOf(element: Element, index: number) {
   const words = (element.textContent ?? '').replace(/\s+/gu, ' ').trim();
-  const name = words || element.getAttribute('alt') || element.localName;
+  const name = words || element.getAttribute('alt') || element.getAttribute('aria-label') || `${element.localName} ${index + 1}`;
   return name.length > 40 ? `${name.slice(0, 39)}…` : name;
 }
 
 export const drawBox = ({ element }: SlideBox, index: number): DrawnBox => ({
-  index, tag: element.localName, name: nameOf(element), bare: !element.textContent?.trim(), rect: rectOf(element),
+  index, tag: element.localName, name: nameOf(element, index), bare: !element.textContent?.trim(), rect: rectOf(element),
 });
 
 /** The innermost box holding `target`, or -1. */
