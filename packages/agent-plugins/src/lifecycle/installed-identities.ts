@@ -53,6 +53,26 @@ function identityUnverifiable({ ports, subject, cause }: { ports: AgentPluginLif
   return new AgentPluginInstallError({ code: 'IDENTITY_UNVERIFIABLE', message }, { cause });
 }
 
+async function readManifestIdentity({ ports, root, manifestPath, subject }: {
+  ports: AgentPluginLifecyclePorts;
+  root: InstalledPackageRoot;
+  manifestPath: string;
+  subject: string;
+}, next?: Snapshot): Promise<InstalledIdentity> {
+  const stamp = () => readForIdentity({ ports, subject, read: () => manifestStamp(ports, manifestPath) });
+  const before = next && await stamp();
+  const held = snapshots.get(ports)?.get(manifestPath);
+  if (next && held && held.stamp === before) {
+    next.set(manifestPath, held);
+    return held.identity;
+  }
+  const raw: Record<string, unknown> = JSON.parse(await readForIdentity({ ports, subject, read: () => ports.filesystem.readFile(manifestPath, 'utf8') }));
+  const identity = readPluginIdentity({ manifest: raw, name: root.localId, namespace: resolveAgentPluginLifecycleNamespace({ value: raw, extensionNamespace: ports.extensionNamespace }, { legacyIdentity: ports.legacyIdentity }) });
+  const parsed: InstalledIdentity = { ...identity, localId: root.localId, family: 'agent-plugin', version: typeof raw.version === 'string' ? raw.version : null, enabled: false };
+  if (next && before && before === await stamp()) next.set(manifestPath, { stamp: before, identity: parsed });
+  return parsed;
+}
+
 /** One installed revision's identity, or undefined for a package that is settled damage. */
 async function readInstalledIdentity({ ports, workspaceRoot, root }: {
   ports: AgentPluginLifecyclePorts;
@@ -64,18 +84,7 @@ async function readInstalledIdentity({ ports, workspaceRoot, root }: {
   await readForIdentity({ ports, subject, read: () =>
     createPersistentStateModule(ports).assertOwnedPath({ workspaceRoot, entryPath: path.relative(workspaceRoot, manifestPath) }) });
   try {
-    const stamp = () => readForIdentity({ ports, subject, read: () => manifestStamp(ports, manifestPath) });
-    const before = next && await stamp();
-    const held = snapshots.get(ports)?.get(manifestPath);
-    if (next && held && held.stamp === before) {
-      next.set(manifestPath, held);
-      return held.identity;
-    }
-    const raw: Record<string, unknown> = JSON.parse(await readForIdentity({ ports, subject, read: () => ports.filesystem.readFile(manifestPath, 'utf8') }));
-    const identity = readPluginIdentity({ manifest: raw, name: root.localId, namespace: resolveAgentPluginLifecycleNamespace({ value: raw, extensionNamespace: ports.extensionNamespace }, { legacyIdentity: ports.legacyIdentity }) });
-    const parsed: InstalledIdentity = { ...identity, localId: root.localId, family: 'agent-plugin', version: typeof raw.version === 'string' ? raw.version : null, enabled: false };
-    if (next && before && before === await stamp()) next.set(manifestPath, { stamp: before, identity: parsed });
-    return parsed;
+    return await readManifestIdentity({ ports, root, manifestPath, subject }, next);
   } catch (error) {
     if (error instanceof AgentPluginInstallError) throw error;
     // A damaged unrelated install must not block fresh installs or bundled seeding.
