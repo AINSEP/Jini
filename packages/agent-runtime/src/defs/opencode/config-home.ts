@@ -14,7 +14,14 @@ function managedConfigExists(programData: string | undefined): boolean {
   return [preferences, join(preferences, userInfo().username)].some(path => existsSync(join(path, 'ai.opencode.managed.plist')));
 }
 
-/** Determine whether a restricted policy can be safely applied before starting launch work. */
+/** A tool name or a `*` pattern. A selector with arguments, such as `Read(/secret)`, is not one. */
+const TOOL_NAME = /^[\w*?-]+$/u;
+
+/**
+ * Determine whether a run's policy can be safely applied in a private home before starting launch
+ * work. Both permission modes are accepted; `bypass` allows what is not denied, so it refuses a
+ * `disallowedTools` entry that OpenCode can not deny by name.
+ */
 export function planConfigHome({ def, policy }: { def: RuntimeAgentDef; policy: AgentConfigHomePolicy }): boolean | string {
   const restricted = policy.permissionMode === 'restricted';
   const supported = def.id === 'opencode';
@@ -24,9 +31,14 @@ export function planConfigHome({ def, policy }: { def: RuntimeAgentDef; policy: 
     return supported && restricted && policy.allowedTools !== undefined
       ? 'An OpenCode native tool allow-list needs an isolated provider configuration.' : false;
   }
+  const bypass = policy.permissionMode === 'bypass';
   // The data store is private too, so a resume token from another home cannot be honored.
-  return supported && restricted && !policy.resumeSessionId
-    ? true : 'An isolated OpenCode configuration requires a new restricted OpenCode session.';
+  if (!supported || !(restricted || bypass) || policy.resumeSessionId) {
+    return 'An isolated OpenCode configuration requires a new OpenCode session with a restricted or bypass permission mode.';
+  }
+  const selector = bypass ? policy.disallowedTools?.find(name => !TOOL_NAME.test(name)) : undefined;
+  return selector === undefined ? true
+    : `An isolated OpenCode configuration with full access can not deny "${selector}". Name whole tools in disallowedTools, or use the restricted permission mode.`;
 }
 
 export async function stageConfigHome({ policy, hostEnv }: { policy: AgentConfigHomePolicy; hostEnv: RuntimeEnv }): Promise<AgentConfigHome> {

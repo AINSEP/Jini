@@ -83,7 +83,7 @@ function lines(stream: PassThrough, onLine: (line: string) => void) {
   });
 }
 
-function acpConversation(process: Child, env: NodeJS.ProcessEnv, turns: ScriptedTurn[]) {
+function acpConversation(process: Child, env: NodeJS.ProcessEnv, turns: ScriptedTurn[], work: Work) {
   const send = (frame: Frame) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...frame }) + '\n');
   let session: Pick<ScriptedTurn, 'session' | 'sessionId'> = { session: 'new', sessionId: '' };
   const answers: Record<string, (frame: Frame) => Promise<Frame> | Frame> = {
@@ -92,6 +92,7 @@ function acpConversation(process: Child, env: NodeJS.ProcessEnv, turns: Scripted
     'session/load': frame => { session = { session: 'load', sessionId: frame.params.sessionId }; return {}; },
     'session/prompt': async () => {
       turns.push({ tool: await callTool(env), ...session });
+      await work(env);
       send({ method: 'session/update', params: { update: { sessionUpdate: 'agent_message_chunk', text: 'done' } } });
       return { stopReason: 'end_turn' };
     },
@@ -103,21 +104,28 @@ function acpConversation(process: Child, env: NodeJS.ProcessEnv, turns: Scripted
   });
 }
 
-/** `loadsHook: false` is a CLI that skipped the plugin; it still answers and exits cleanly. */
-export function scriptedOpenCode({ loadsHook = true, exitCode = 0 }: { loadsHook?: boolean; exitCode?: number } = {}): ScriptedOpenCode {
+/** What the model does with the CLI's native tools during one turn. */
+type Work = (env: NodeJS.ProcessEnv) => Promise<void>;
+
+/** `loadsHook: false` is a CLI that skipped the plugin; it still answers and exits cleanly. `load`
+ * replaces the plugin loading, and `work` runs inside each turn. */
+export function scriptedOpenCode({ loadsHook = true, exitCode = 0, load = loadHook, work = async () => {} }: {
+  loadsHook?: boolean; exitCode?: number; load?: Work; work?: Work;
+} = {}): ScriptedOpenCode {
   const environments: NodeJS.ProcessEnv[] = [];
   const turns: ScriptedTurn[] = [];
   const run = async (process: Child, env: NodeJS.ProcessEnv) => {
     turns.push({ tool: await callTool(env), session: 'new', sessionId: 'run-session' });
+    await work(env);
     process.stdout.write(JSON.stringify({ type: 'text', sessionID: 'run-session', part: { type: 'text', text: 'done' } }) + '\n');
     process.exit(exitCode);
   };
   return { environments, turns, spawn: (_command, args, { env }) => {
     const process = child();
     environments.push(env);
-    const loaded = loadsHook ? loadHook(env) : Promise.resolve();
+    const loaded = loadsHook ? load(env) : Promise.resolve();
     // A real CLI loads its plugins before it reads a request.
-    if (args.includes('acp')) void loaded.then(() => acpConversation(process, env, turns));
+    if (args.includes('acp')) void loaded.then(() => acpConversation(process, env, turns, work));
     else process.stdin.on('end', () => void loaded.then(() => run(process, env))).resume();
     return process;
   } };

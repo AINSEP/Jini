@@ -34,9 +34,15 @@ export interface NativeToolPolicyInput {
   permissionMode?: 'bypass' | 'restricted';
 }
 
-/** Host-owned configuration used to launch a new restricted run in a private home. */
+/** Host-owned configuration used to launch a new run in a private home. */
 export interface AgentConfigHomeOptions {
-  /** OpenCode only. Explicit, host-admitted provider map for a new restricted run with a private config home. */
+  /**
+   * OpenCode only. Explicit, host-admitted provider map for a new run with a private config home.
+   * In `restricted`, a tool that is on still asks, and nobody answers. In `bypass`, a tool that is on
+   * runs; one switched off (`nativeCapabilities`, `disallowedTools`) is denied, and deletes still wait
+   * for the delete approval card. The person's own configuration is not loaded, so `userMcp` and
+   * `userSettings` switched on add none of it.
+   */
   readonly openCodeIsolatedProviders?: Readonly<Record<string, unknown>>;
 }
 

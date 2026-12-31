@@ -109,7 +109,9 @@ export function isolatedOpenCodeEnv({ env, home, providers, policy }: {
     XDG_STATE_HOME: join(home, 'state'),
     XDG_CACHE_HOME: join(home, 'cache'),
     OPENCODE_DISABLE_PROJECT_CONFIG: 'true',
-    OPENCODE_PURE: 'true',
+    // Pure mode loads no plugin, the delete approval hook included, so a run that allows tools can not
+    // use it. Its private home and disabled project configuration hold no plugin of their own.
+    ...(policy.permissionMode === 'bypass' ? {} : { OPENCODE_PURE: 'true' }),
     OPENCODE_CONFIG_CONTENT: JSON.stringify({ provider: providers, enabled_providers: Object.keys(providers), permission: isolatedOpenCodePermissions(policy) }),
   };
 }

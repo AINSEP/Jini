@@ -129,14 +129,38 @@ function deniedNativeTools({ nativeCapabilities, disallowedTools }: OpenCodeLaun
   return Object.fromEntries([...denies, ...(disallowedTools ?? [])].map(name => [name, 'deny']));
 }
 
+/** Names whose OpenCode permission key differs: its write and patch tools ask for `edit`. */
+const PERMISSION_KEYS: ReadonlyMap<string, string> = new Map([
+  ['write', 'edit'], ['patch', 'edit'], ['apply_patch', 'edit'], ['shell', 'bash'], ['agent', 'task'],
+]);
+
+/** The key OpenCode checks for a denied name; it names an MCP tool `server_tool`. */
+function permissionKey(name: string): string {
+  const mcp = /^mcp__(.+?)(?:__(.+))?$/u.exec(name);
+  if (mcp) return `${mcp[1]}_${mcp[2] ?? '*'}`;
+  const lower = name.toLowerCase();
+  return PERMISSION_KEYS.get(lower) ?? lower;
+}
+
+/** With everything else allowed, a denied name must also be denied under the key OpenCode checks. */
+function deniedPermissionKeys(policy: OpenCodeLaunchPolicy): Record<string, OpenCodePermission> {
+  return Object.fromEntries(Object.keys(deniedNativeTools(policy)).map(name => [permissionKey(name), 'deny']));
+}
+
+function defaultPermission({ nativeToolAccess, allowedTools, permissionMode }: OpenCodeLaunchPolicy): OpenCodePermission {
+  // Native access off or an explicit list means deny by default, in both modes.
+  if (nativeToolAccess === false || allowedTools !== undefined) return 'deny';
+  return permissionMode === 'bypass' ? 'allow' : 'ask';
+}
+
 /** OpenCode evaluates the last matching permission. A deny-by-default policy leaves new tools disabled. */
 export function isolatedOpenCodePermissions(policy: OpenCodeLaunchPolicy, _options = {}): Record<string, OpenCodePermission> {
-  const explicitAllow = policy.allowedTools !== undefined;
   return {
-    '*': policy.nativeToolAccess === false || explicitAllow ? 'deny' : 'ask',
+    '*': defaultPermission(policy),
     // Only the daemon's scoped Jini MCP server can be present in this isolated document.
     'jini_*': 'allow',
     ...admittedNativeTools(policy),
     ...deniedNativeTools(policy),
+    ...(policy.permissionMode === 'bypass' ? deniedPermissionKeys(policy) : {}),
   };
 }
