@@ -155,6 +155,13 @@ function writePostMetadata({ record }: { record: PostRecord }, _options: Record<
   };
 }
 
+function scheduleColumns(record: PostRecord, { editorialDates = true } = {}) {
+  return {
+    published_at: editorialDates ? record.publishedAt ?? null : undefined,
+    publish_at: record.publishAt ?? null,
+  };
+}
+
 /**
  * `toRecord`'s inverse: the exact column values one whole-row write persists.
  *
@@ -165,7 +172,7 @@ function writePostMetadata({ record }: { record: PostRecord }, _options: Record<
  *
  * @complexity O(size of the record's JSON fields) — two `JSON.stringify` calls.
  */
-export function toRow({ record }: { record: PostRecord }, { editorialDates = true } = {}) {
+export function toRow({ record }: { record: PostRecord }, options: { editorialDates?: boolean } = {}) {
   return {
     id: record.id,
     workspace_id: record.workspaceId,
@@ -188,8 +195,7 @@ export function toRow({ record }: { record: PostRecord }, { editorialDates = tru
     updated_at: record.updatedAt,
     version: record.version,
     ...writePostMetadata({ record }),
-    published_at: editorialDates ? record.publishedAt ?? null : undefined,
-    publish_at: record.publishAt ?? null,
+    ...scheduleColumns(record, options),
     featured_media_id: record.featuredMediaId ?? null,
     author: record.author ?? null,
     show_author: record.showAuthor ?? false,
