@@ -60,7 +60,8 @@ interface ToolRequestParams {
 /** Host tools already have an identity. Only publish their metadata and schema to MCP. */
 function projectHostTool({ name, description, parameters }: AgentHarnessTool) {
   const { schema, note } = providerSafeToolSchema({ schema: parameters });
-  return { name, description: withSchemaNote(description, note), inputSchema: schema };
+  const metadata = { name, description: withSchemaNote(description, note) };
+  return { ...metadata, inputSchema: schema };
 }
 
 async function callHostTool(options: AgentHarnessOptions, cwd: string, params: ToolRequestParams | undefined, signal: AbortSignal) {
