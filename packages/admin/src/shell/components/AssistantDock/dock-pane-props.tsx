@@ -66,7 +66,7 @@ export function chatPaneSessionProps({ dock, deps }: Parameters<typeof DockChatP
         ...executionChatPaneProps({ mode: executionConfig.mode, nativeToolPolicy: agentPermissions.nativeToolPolicy }),
         apiModeAvailable: hasUsableAdminKey({ apiKey: executionConfig.byok.apiKey, stored: { isSet: hasStoredAdminKey === true } }),
         onExecutionModeChange: handleExecutionModeChange,
-        onConfigureApi: openApiKeySettings,
+        onConfigureApi: deps.onConfigureApi ?? openApiKeySettings,
         byokRuntime: byokRuntime,
         onByokModelChange: handleByokModelChange,
         ...(handleByokReasoningChange ? { onByokReasoningChange: handleByokReasoningChange } : {}),

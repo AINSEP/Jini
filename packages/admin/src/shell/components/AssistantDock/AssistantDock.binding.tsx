@@ -76,6 +76,7 @@ export interface AssistantDockBinding {
 
 type BindingOverrides<Binding> = { [Key in keyof Binding]?: Partial<Binding[Key]> };
 export interface AssistantDockBindingOptions {
+  onConfigureApi?: () => void;
   state?: BindingOverrides<StateBinding>;
   pane?: BindingOverrides<PaneBinding>;
 }
@@ -91,7 +92,8 @@ export function bindAssistantDockShell({ state, pane }: AssistantDockBinding, op
   const DockChatPane = bindDockChatPane({
     kit: { ...paneKit, ...pane.kit, ...optionalArgs.pane?.kit },
     hooks: { ...pane.hooks, ...optionalArgs.pane?.hooks },
-    deps: { ...paneDeps, ...pane.deps, ...optionalArgs.pane?.deps },
+    deps: { ...paneDeps, ...pane.deps, ...optionalArgs.pane?.deps,
+      ...(optionalArgs.onConfigureApi && { onConfigureApi: optionalArgs.onConfigureApi }) },
   });
   return bindAssistantDock({ hooks: { useAssistantDockStateHook }, kit: { DockChatPane } });
 }

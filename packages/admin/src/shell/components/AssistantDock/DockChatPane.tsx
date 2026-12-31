@@ -51,6 +51,7 @@ type PaneProps = DockHeaderSlots & Pick<AssistantDockProps, "behaviorSettings"> 
     skillInstallConfirmationHost: Omit<ComponentProps<typeof SkillInstallConfirmation>, "install" | "locale">;
     voiceInputEnabled: boolean;
     isDesktopAdmin: (required: {}) => boolean;
+    onConfigureApi?: () => void;
     hasUsableAdminKey: (required: { apiKey: string; stored: { isSet: boolean } }) => boolean;
     assistantTitleKey: string;
     folderWindowNoteKey: string;
