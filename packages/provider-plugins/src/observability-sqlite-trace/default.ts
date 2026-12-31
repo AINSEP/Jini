@@ -295,7 +295,7 @@ export type AppTraceOptions = Omit<TraceSettingsOptions, 'retention'> & HostDriv
 
 /** Both ports are always usable: when tracing is off or the file cannot be used they record nothing. */
 export interface AppTrace extends ObservabilityAdapter {
-  importTrace(request: { path: string }): Promise<{ inserted: number }>;
+  importTrace?(request: { path: string }): Promise<{ inserted: number }>;
   aiTraceSink: AiTraceSink;
   productAnalytics?: ProductAnalyticsPort | undefined;
   /** Empties the trace file, or what is from before a time, and returns the space. The current launch
@@ -331,7 +331,7 @@ function emptyTimings(): Required<Omit<ObservabilityReader, 'readVersionComparis
   };
 }
 
-function appTraceOf(trace: ReturnType<typeof openDefaultLocalTrace>): AppTrace {
+function appTraceOf(trace: ReturnType<typeof openDefaultLocalTrace>): AppTrace & Required<Pick<AppTrace, "importTrace">> {
   if (!trace) {
     return {
       port: createNoopObservabilityPort({}), aiTraceSink: noopAiTraceSink,
@@ -376,7 +376,7 @@ function appTraceRetention(retention: AppTraceOptions['retention']) {
 export function openAppTrace(
   required: { appName: string; dataDir?: string; development: boolean },
   { enabled = required.development, appVersion, windowsRoot, processRole: role, ...options }: AppTraceOptions = {},
-): AppTrace {
+): AppTrace & Required<Pick<AppTrace, "importTrace">> {
   if (!enabled) {
     if (required.development || !process.versions.electron) return appTraceOf(undefined);
     const dataDir = required.dataDir ?? join(homedir(), '.jini', 'observability');
