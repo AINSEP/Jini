@@ -242,3 +242,18 @@ test('the relay acknowledges a burst of keyboard activations in order', async t 
   assert.equal(replies.length, 5);
   assert.ok(replies.every(status => status >= 200 && status < 300));
 });
+
+test('a staged upload remains attached to its draft after reload', async t => {
+  const { page } = await open(t);
+  await page.getByRole('textbox', { name: /Ask Jini/ }).fill('Review this file');
+  const picker = page.waitForEvent('filechooser');
+  await page.locator('button[aria-label="Attach files"]').first().click();
+  await (await picker).setFiles({ name: 'proof.txt', mimeType: 'text/plain', buffer: Buffer.from('Example text') });
+  const remove = page.getByRole('button', { name: 'Remove proof.txt' });
+  await remove.waitFor();
+  await page.reload();
+  await page.locator('textarea:enabled').waitFor();
+  await remove.waitFor({ timeout: 4000 });
+  await remove.click();
+  assert.equal(await remove.count(), 0);
+});

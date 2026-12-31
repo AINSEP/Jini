@@ -529,8 +529,20 @@ async function main(): Promise<void> {
         // `JINI_ALLOWED_ORIGINS` above already names the Vite dev origin the browser sends.
         // The upload reads the raw request bytes, so its list is mounted without the parsed body (`rawBody`); the cleanup reads JSON.
         (app, { routeHost }) => {
-          mountRoutes({ app, routes: attachmentUploadRoutes({ deps: { store: attachmentStore }, host: routeHost }) }, { rawBody: true });
-          mountRoutes({ app, routes: attachmentCleanupRoutes({ deps: { store: attachmentStore }, host: routeHost }) });
+          const deps = { store: attachmentStore, resolveOwnerId: () => PLAYGROUND_OWNER.id };
+          mountRoutes({ app, routes: attachmentUploadRoutes({ deps, host: routeHost }) }, { rawBody: true });
+          mountRoutes({ app, routes: attachmentCleanupRoutes({ deps, host: routeHost }) });
+          // Return only references already held by the composer, never a list of other drafts.
+          app.post('/api/playground/pending-attachments', async (request, response) => {
+            const refs: unknown = request.body?.refs;
+            if (!Array.isArray(refs)) {
+              response.status(400).json({ message: 'Expected attachment references' });
+              return;
+            }
+            const pending = await attachmentStore.listPendingForOwner({ ownerId: PLAYGROUND_OWNER.id });
+            const available = new Set(pending.map(item => item.ref));
+            response.json(refs.filter(ref => available.has(ref)));
+          });
         },
         (app, { routeHost }) =>
           mountRoutes({ app, routes: xaiRoutes({ deps: { oauth: hostOAuthPort, baseUrlGuard: { validate: validateBaseUrl }, now: () => Date.now(), dataDir, listenerRef: xaiListenerRef }, host: routeHost }) }),

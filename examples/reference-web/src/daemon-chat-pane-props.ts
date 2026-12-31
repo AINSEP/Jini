@@ -1,3 +1,6 @@
+import { fetchWithTimeout } from '@jini-ai/platform/fetch-with-timeout';
+import { FETCH_TIMEOUT_MS } from '@jini-ai/core/net';
+import type { ChatAttachment } from '@jini-ai/chat/core';
 import { z } from 'zod';
 import { createDaemonChatPaneProps, type ChatPaneAgentSelection } from '@jini-ai/chat/react';
 
@@ -44,13 +47,27 @@ function saveSetting(key: string, value: unknown) {
   }
 }
 
+async function validateAttachments(attachments: readonly ChatAttachment[]) {
+  const response = await fetchWithTimeout(
+    { url: '/api/playground/pending-attachments', timeoutMs: FETCH_TIMEOUT_MS.QUICK },
+    { init: {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ refs: attachments.map(item => item.path) }),
+    } },
+  );
+  if (!response.ok) throw new Error('Could not check staged files');
+  const available = new Set(z.array(z.string()).parse(await response.json()));
+  return attachments.filter(item => available.has(item.path));
+}
+
 function forPane(conversationId: string, selection: ChatPaneAgentSelection, directory: string) {
   const selectionKey = conversationId + ':selection';
   const directoryKey = conversationId + ':directory';
   const saved = selectionSchema.safeParse(readSetting(selectionKey)).data;
   const folder = readSetting(directoryKey);
   return {
-    ...shared, conversationId,
+    ...shared, conversationId, validateAttachments,
     initialSelection: saved ? {
       agentId: saved.agentId,
       ...(saved.model === undefined ? {} : { model: saved.model }),
