@@ -3,7 +3,7 @@
   "violations": [
     {
       "rule": "HW3-module-state",
-      "file": "packages/platform/src/fs/boot-identity.ts",
+      "file": "packages/platform/src/core/boot-identity.ts",
       "line": 5,
       "reason": "Process-lifetime kernel boot identity; no tenant state; injected override retained.",
       "fingerprint": "3673014e72b67383be302485694555a57ad393afdebaed6ded110a775bd0556d"
