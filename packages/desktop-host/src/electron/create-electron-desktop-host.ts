@@ -56,6 +56,10 @@ function toWaitable(window: ElectronBrowserWindowLike): WaitableWindow {
   };
 }
 
+function hasShutdownHooks(options: ElectronShutdownWaitOptions): boolean {
+  return Boolean(options.beforeClose || options.beforeQuit || options.confirmClose || options.confirmQuit);
+}
+
 /** The factory for app windows: the given one, with closes and quits held for the supplied hooks. */
 function bindShutdownWaits(
   { app, createBrowserWindow }: { app: ElectronAppLike; createBrowserWindow: ElectronBrowserWindowFactory },
@@ -63,7 +67,7 @@ function bindShutdownWaits(
 ): ElectronBrowserWindowFactory {
   const { beforeClose, beforeQuit, confirmClose, confirmQuit } = options;
   const watchWindows = Boolean(beforeClose || confirmClose);
-  if (!watchWindows && !beforeQuit && !confirmQuit) return createBrowserWindow;
+  if (!hasShutdownHooks(options)) return createBrowserWindow;
   if (!app.onBeforeQuit) throw new TypeError('createElectronDesktopHost: beforeClose and beforeQuit need app.onBeforeQuit.');
   if (watchWindows && !app.onBeforeQuitForUpdate) {
     throw new TypeError('createElectronDesktopHost: beforeClose needs app.onBeforeQuitForUpdate, or it would abort an update install.');

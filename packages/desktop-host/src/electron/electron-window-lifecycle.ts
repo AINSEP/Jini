@@ -54,6 +54,13 @@ function bindCloseDrain(window: ElectronBrowserWindowLike, handle: WindowHandle,
   } });
 }
 
+function bindUnloadPrompt(window: ElectronBrowserWindowLike, confirm: (input: { window: ElectronBrowserWindowLike }) => boolean): void {
+  window.webContents.onWillPreventUnload?.({ listener: event => {
+    // Electron reverses the usual meaning here. Preventing the veto allows unloading.
+    if (confirm({ window })) event.preventDefault();
+  } });
+}
+
 export function createElectronWindowLifecyclePort({ createBrowserWindow }: { createBrowserWindow: ElectronBrowserWindowFactory }, {
   closeDrain, confirmUnload,
 }: {
@@ -69,12 +76,7 @@ export function createElectronWindowLifecyclePort({ createBrowserWindow }: { cre
     });
     const handle = toWindowHandle(win);
     // Register before loading so even native closes during startup are held.
-    if (confirmUnload) {
-      win.webContents.onWillPreventUnload?.({ listener: event => {
-        // Electron reverses the usual meaning here. Preventing the veto allows unloading.
-        if (confirmUnload({ window: win })) event.preventDefault();
-      } });
-    }
+    if (confirmUnload) bindUnloadPrompt(win, confirmUnload);
     if (closeDrain) bindCloseDrain(win, handle, closeDrain);
     await handle.loadUrl({ url: options.url });
     // A successful drain during startup may already have closed the window.

@@ -93,19 +93,21 @@ export function useResourceReadings<TSnapshot extends ResourceReadingsSnapshot>(
       });
     }
 
+    const canPoll = () => active && !ports.document.hidden;
+
     /** Re-check visibility after awaiting another effect's read; never overlap IPC requests. */
     async function poll() {
       if (pending) return;
       pending = true;
       await inFlight.current;
-      if (!active || ports.document.hidden) { pending = false; return; }
+      if (!canPoll()) { pending = false; return; }
       const version = visibilityVersion;
       const request = readOnce();
       inFlight.current = request;
       const next = await request;
       inFlight.current = null;
       pending = false;
-      if (!active || ports.document.hidden) return;
+      if (!canPoll()) return;
       const currentVisibility = version === visibilityVersion;
       if (currentVisibility) {
         setError(failing.current);
