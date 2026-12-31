@@ -1926,6 +1926,7 @@ Notes: `mountNotes` and `NotesPage` take a Markdown editor through their `RichTe
 | `@jini-ai/office/slides/sqlite` | Persist workspace-scoped slide decks and review markups through an injected SQLite port. | `openSlideDecks`, `openSlideMarkups`, `slidesMigrations`, `ensureSchema` |
 | `@jini-ai/office/slides/tools` | Register deck tools with host navigation, chat surfaces, Library publication and approval-gated revision-checked deletion. | `registerDeckCommands`, `registerSlideReview`, `registerSlidesTools` |
 | `@jini-ai/office/slides/react` | Mount a ready-made Slides editor, presenter and chat embed, rearrange its parts, or build a screen on `useDeckEditor`, with host transport and optional deck delete approval. | `SlidesPage`, `DeckEditor`, `useDeckEditor`, `createDocumentsUi`, `DeckToolbar`, `DeckFilmstrip`, `DeckStage`, `DeckInspector`, `DeckStatus`, `DeckTitle`, `DeckThemeControl`, `DeckExportMenu`, `Presenter`, `DeckEmbed`, `renderDeck` |
+| `@jini-ai/office/slides/interact` | Let people move and resize the boxes on an HTML slide, using interact.js: pass it to the Slides editor as `boxGestures`. | `interactBoxGestures` |
 | `@jini-ai/office/slides/styles.css` | Optional default Slides styling with Office custom properties. | CSS import |
 | `@jini-ai/office/slides/compatibility` | Legacy IPC and chat component identifiers at the host boundary. | `deckChannels`, `chatDeckComponentId` |
 | `@jini-ai/office/spreadsheets` | Workbook model name. | `Workbook` |

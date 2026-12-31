@@ -3,6 +3,9 @@ import type { SlideContent } from './schema.js';
 
 /** Where an element's own text sits in the slide's HTML source, as `start:end` entries. Only editable previews carry it. */
 export const textStampAttribute = 'data-jini-text';
+/** Where an element's start tag sits in the slide's HTML source, as `start:end`. Only editable previews with boxes carry it. */
+export const boxStampAttribute = 'data-jini-box';
+
 /** Which structured field an element shows. Only editable previews carry it. */
 export const fieldStampAttribute = 'data-jini-field';
 

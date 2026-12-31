@@ -110,7 +110,7 @@ export const deckReplaceText = z.strictObject({ ...target, find: z.string().min(
   matchCase: z.boolean().optional() });
 export const deckMoveTo = z.strictObject({ ...target, ...slideId, position: z.number().int().min(1) });
 export const deckSetStyle = z.strictObject({ ...target, style: deckStylePatch });
-export const deckPreview = z.strictObject({ ...target, ...slideId, draft: slideContent.optional(), editable: z.boolean().optional() });
+export const deckPreview = z.strictObject({ ...target, ...slideId, draft: slideContent.optional(), editable: z.boolean().optional(), boxes: z.boolean().optional() });
 export const deckCapture = z.strictObject({ ...target, ...slideId, markup: z.boolean().optional() });
 export const deckMarkupSave = z.strictObject({ ...target, ...slideId,
   dataUrl: z.string().max(8_000_000).regex(/^data:image\/(?:png|jpeg);base64,[A-Za-z0-9+/=]+$/u), note: z.string().max(4000) });
