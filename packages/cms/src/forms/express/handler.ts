@@ -89,11 +89,23 @@ function buildFormFlashValues(fields: readonly FieldDescriptor[], body: Record<s
   return values;
 }
 
+// Express percent-encodes the codec output. Browsers count the encoded name/value
+// pair, so the JSON byte limit alone can lose every answer on a multilingual form.
+function browserDraft(codec: FormSubmitResultCodec, payload: { slug: string; values: Record<string, string> }): string | undefined {
+  const entries = Object.entries(payload.values);
+  while (entries.length) {
+    const json = codec.encodeFlashCookie({ slug: payload.slug, values: Object.fromEntries(entries) });
+    if (!json || codec.flashCookieName.length + 1 + encodeURIComponent(json).length <= 4096) return json;
+    entries.pop();
+  }
+  return undefined;
+}
+
 /** HttpOnly keeps draft text out of page JS; Lax supports the top-level redirect follow-up.
  * Secure follows the request so local HTTP works. An oversized codec result skips the cookie
  * while preserving the redirect. */
 function setFormFlashCookie(req: Request, res: Response, payload: { slug: string; values: Record<string, string> }, deps: CreateFormSubmitHandlerRequired): void {
-  const json = deps.resultCodec.encodeFlashCookie(payload);
+  const json = browserDraft(deps.resultCodec, payload);
   if (!json) return;
   res.cookie(deps.resultCodec.flashCookieName, json, {
     httpOnly: true, path: "/", maxAge: FORM_FLASH_COOKIE_MAX_AGE_SECONDS * 1000,
