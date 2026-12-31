@@ -1,4 +1,4 @@
-import { clickChangesCheckedState, createPublicationFilter, publicElement, publishedText } from './publication-filter.js';
+import { DiscoveryPass, discoveryText, clickChangesCheckedState, createPublicationFilter, publicElement, publishedText } from './publication-filter.js';
 import { bindDomPageInteractions } from './dom-page-interactions.js';
 import { waitForDomTarget } from './dom-page-wait.js';
 import { ToolInputError } from '@jini-ai/core';
@@ -278,11 +278,7 @@ function isPrivate(node: Element): boolean {
  * @qualityFindings Low: Live CSS visibility checks repeat along ancestor paths during a scan.
  */
 function publicTextOf(element: Element): string {
-  if (!publicElement({ element })) return '';
-  return Array.from(element.childNodes).map(node => {
-    if (node instanceof Element) return publicTextOf(node);
-    return node instanceof Text ? node.data : '';
-  }).join('');
+  return discoveryText(element, false);
 }
 
 function describe(element: Element, page: string | undefined, publicText?: string): AgentElementDescriptor {
@@ -465,10 +461,10 @@ function createDomElementResolver(root: DomPageDriverRequired['root'], options: 
    * @overallScore 97/100
    * @qualityFindings Low: Visibility checks use live computed styles for every candidate.
    */
-  const findAll = (handle: string): Element[] => {
+  const findAll = (handle: string, pass?: DiscoveryPass): Element[] => {
     const matches = Array.from(root.querySelectorAll(resolveHandleSelector({ handle })));
     if (options.publication && matches.length !== 1) return [];
-    return matches.filter(element => publicElement({ element }) && (!publicationFilter || publicationFilter.allows({ element, action: 'read' })));
+    return matches.filter(element => publicElement({ element }, pass) && (!publicationFilter || publicationFilter.allows({ element, action: 'read' }, pass)));
   };
 
   /** Refuse an action the published page does not offer on this control.
@@ -541,18 +537,19 @@ function createDomElementResolver(root: DomPageDriverRequired['root'], options: 
 
 function publishedElements(
   { root, findAll, publicationFilter }: Pick<DomPageDriverRequired, 'root'> & Pick<ReturnType<typeof createDomElementResolver>, 'findAll' | 'publicationFilter'>,
+  pass: DiscoveryPass,
 ): Element[] {
   return Array.from(root.querySelectorAll(`[${AGENT_ELEMENT_ATTRIBUTE}]`))
-    .filter(element => publicElement({ element }) && (!publicationFilter || findAll(element.getAttribute(AGENT_ELEMENT_ATTRIBUTE) ?? '').includes(element)));
+    .filter(element => publicElement({ element }, pass) && (!publicationFilter || findAll(element.getAttribute(AGENT_ELEMENT_ATTRIBUTE) ?? '', pass).includes(element)));
 }
 
 function createDomReadOperations(
   { root, pages, pageOf, report }: DomPageDriverRequired & { pageOf: (element: Element) => string | undefined; report: Pick<Logger, 'warn'> | undefined },
   { findAll, find, controlOf, publicationFilter }: ReturnType<typeof createDomElementResolver>,
 ): Pick<PageDriver, 'findElements' | 'hasUniqueHandle' | 'listPages' | 'describeField' | 'describeState' | 'waitFor' | 'queryElements'> {
-  const nodes = (): Element[] => publishedElements({ root, findAll, publicationFilter });
-  const elements = (): AgentElementDescriptor[] => nodes()
-    .map((element) => describe(element, pageOf(element), publicationFilter ? publishedText({ element }) : undefined))
+  const nodes = (pass = new DiscoveryPass()): Element[] => publishedElements({ root, findAll, publicationFilter }, pass);
+  const elements = (pass = new DiscoveryPass()): AgentElementDescriptor[] => nodes(pass)
+    .map((element) => describe(element, pageOf(element), discoveryText(element, Boolean(publicationFilter), pass)))
     .filter((element) => element.handle.length > 0);
   const hasHandle = ({ handle }: { handle: string }): boolean => {
     const matches = findAll(handle);
@@ -577,11 +574,12 @@ function createDomReadOperations(
     async queryElements(query) {
       // Use the same publication scope as discovery. Public text excludes form values
       // and private descendants, even on the trusted renderer.
-      return nodes().flatMap(element => {
+      const pass = new DiscoveryPass();
+      return nodes(pass).flatMap(element => {
         const field = fieldDescriptorOf(controlOf(element));
         // Matching a selector still reveals state about the target, so omit protected fields.
         if (field && findFieldReadRefusal({ field })) return [];
-        const text = publishedText({ element });
+        const text = publishedText({ element }, pass);
         const descriptor = describe(element, pageOf(element), text);
         const matches = 'selector' in query ? element.matches(query.selector)
           : [text, descriptor.label].some(value => value.toLowerCase().includes(query.text));
