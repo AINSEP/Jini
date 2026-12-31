@@ -75,7 +75,8 @@ function uniqueModels(models: ProviderModelOption[]): ProviderModelOption[] {
 
 const NON_CHAT_MODEL_FRAGMENTS = ['embedding', 'moderation', 'rerank', 'whisper', 'tts', 'transcribe', 'speech', 'image', 'video', 'dall-e', 'stable-diffusion', 'flux'];
 
-function isOpenAiChatModelId(id: string): boolean {
+/** Whether an id's name says it chats. It only excludes, for listings that do not declare what a model does. */
+export function isOpenAiChatModelId(id: string): boolean {
   const normalized = id.trim().toLowerCase();
   if (!normalized) return false;
   if (

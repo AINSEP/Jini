@@ -1,7 +1,7 @@
 import type { ByokConfig } from '@jini-ai/core/contracts/execution';
 import { createHash } from 'node:crypto';
-import { listProviderModels } from '@jini-ai/agent-runtime/harness-hooks';
-import { listings, modelCost, sharedCatalog, type CatalogModel, type ModelCatalog } from './catalog.js';
+import { isOpenAiChatModelId, listProviderModels } from '@jini-ai/agent-runtime/harness-hooks';
+import { cachedCatalog, catalogEffortLevels, listings, modelCost, sharedCatalog, type CatalogModel, type ModelCatalog } from './catalog.js';
 import type { AgentHarnessProvider } from './contracts.js';
 
 interface Query {
@@ -50,14 +50,23 @@ function publishedPrices(entry: CatalogModel) {
   if (price(cost?.input) === undefined || price(cost?.output) === undefined) return null;
   return cost ?? null;
 }
-function efforts(row: Row, entry: CatalogModel) {
+function efforts(row: Row, entry: CatalogModel, provider: string) {
   const vendor = strings(row.supported_reasoning_efforts ?? row.effortLevels ?? row.effort_levels);
   const effort = record(record(row.capabilities).effort);
   const levels = Object.keys(effort).filter(k => record(effort[k]).supported === true);
   if (vendor) return vendor;
   if (levels.length) return levels;
   if (effort.supported === false) return [];
-  return strings(entry.reasoning_options?.find(o => o.type === 'effort')?.values) ?? (entry.reasoning === false ? [] : null);
+  return catalogEffortLevels(entry, provider);
+}
+function timestamp(value: unknown) {
+  if (typeof value === 'number') return value > 0 ? value * 1000 : null;
+  const parsed = typeof value === 'string' ? Date.parse(value) : 0;
+  return parsed > 0 ? parsed : null;
+}
+/** Epoch milliseconds. The catalog's release date is preferred over when the vendor created its listing. */
+function releaseTime(row: Row, entry: CatalogModel) {
+  return timestamp(entry.release_date) ?? timestamp(row.created_at ?? row.created);
 }
 function project(data: unknown, rows: Map<string, Row>, google: boolean) {
   const items = google ? record(data).models : record(data).data;
@@ -86,19 +95,19 @@ async function discover(query: Query, apiKey: string, options: Options, metadata
   const models = (result.models ?? []).map(({ id, label }) => {
     const entry = catalog[provider]?.models?.[id] ?? {};
     const row = rows.get(id)!;
-    return { id, label, kind: modelKind(row, entry), effortLevels: efforts(row, entry), prices: prices(row, entry) };
-  });
+    return { id, label, kind: modelKind(id, row, entry), effortLevels: efforts(row, entry, provider),
+      prices: prices(row, entry), releasedAt: releaseTime(row, entry) };
+  }).sort((a, b) => (b.releasedAt ?? 0) - (a.releasedAt ?? 0));
   if (JSON.stringify(models).includes(apiKey)) throw new Error('invalid_response');
   return { models, old: false, fetchedAt: (options.now ?? Date.now)() };
 }
 
-/** Server-side discovery. Null means unknown. Prices are USD per million tokens. */
+/**
+ * Server-side discovery. Null means unknown. Prices are USD per million tokens. Models are newest
+ * first, so a host that shows only some keeps the newest. Undated models come last.
+ */
 export function createModelCatalog(options: Options = {}) {
-  let loaded: Promise<ModelCatalog> | undefined;
-  const metadata = () => loaded ??= (options.loadCatalog ?? sharedCatalog)().catch(error => {
-    loaded = undefined;
-    throw error;
-  });
+  const metadata = options.loadCatalog ? cachedCatalog({ load: options.loadCatalog, now: options.now }) : sharedCatalog;
   const storage = options.storage ?? new Map<string, Stored>();
   const generations = new Map<string, symbol>();
   const pending = new Map<string, { fingerprint: string; task: Promise<Snapshot> }>();
@@ -229,7 +238,8 @@ function declaredKind(declaration: unknown) {
   return null;
 }
 
-function modelKind(row: Row, entry: CatalogModel) {
+/** What the vendor's own listing says a model is. */
+function vendorKind(row: Row) {
   const declarations = [row.kind, row.type, row.output_modalities, record(row.architecture).output_modalities,
     record(row.modalities).output];
   for (const value of declarations) {
@@ -237,6 +247,23 @@ function modelKind(row: Row, entry: CatalogModel) {
     if (kind) return kind;
   }
   const methods = strings(row.supportedGenerationMethods);
-  if (methods?.includes('embedContent')) return 'embedding';
-  return declaredKind(entry.kind ?? entry.type) ?? declaredKind(entry.modalities?.output);
+  if (!methods) return null;
+  if (methods.includes('embedContent')) return 'embedding';
+  return methods.includes('generateContent') ? null : 'other';
+}
+
+/** The type models.dev gives an entry, when it gives one. */
+function listedKind({ kind, type }: CatalogModel) {
+  const listed = kind ?? type;
+  return listed === 'realtime' || listed === 'video' ? 'other' : declaredKind(listed);
+}
+
+/** The id is checked before trusting a "text" output, which models.dev also lists for models that do not chat. */
+function guessedKind(id: string, output: ReturnType<typeof declaredKind>) {
+  if (isOpenAiChatModelId(id) || (output && output !== 'text')) return output;
+  return id.toLowerCase().includes('embed') ? 'embedding' : 'other';
+}
+
+function modelKind(id: string, row: Row, entry: CatalogModel) {
+  return vendorKind(row) ?? listedKind(entry) ?? guessedKind(id, declaredKind(entry.modalities?.output));
 }

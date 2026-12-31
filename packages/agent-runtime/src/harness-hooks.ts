@@ -3,4 +3,4 @@
 export { mapPiRpcEvent } from './agent-protocol/pi-rpc/events.js';
 export { classifyDeleteShell } from './native-delete-policy.js';
 export { NativeDeleteTurn } from './native-delete-turn.js';
-export { listProviderModels } from './providers/model-catalog.js';
+export { isOpenAiChatModelId, listProviderModels } from './providers/model-catalog.js';
