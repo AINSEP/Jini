@@ -1,5 +1,6 @@
+import { parseAccent } from '../accent.js';
 import { createHash } from 'node:crypto';
-import { isAccent, isMode, type AppearanceSettings, type AppearanceState, type BuiltInTheme, type FontChoice, type ImportedTheme, type ThemeCard, type TokenOverrides } from '../appearance.js';
+import { isMode, type AppearanceSettings, type AppearanceState, type BuiltInTheme, type FontChoice, type ImportedTheme, type ThemeCard, type TokenOverrides } from '../appearance.js';
 import { decodeUtf8, validateThemeCss, type ThemeCssOptions } from '../css.js';
 import { readBackdrop, readLayout, type ThemeLayout } from '../images.js';
 import { asRecord, isThemeFont, readPreview, type ThemeFont } from '../manifest.js';
@@ -117,7 +118,7 @@ function storedMode(mode: unknown, defaults: AppearanceSettings): Pick<Stored, '
 function readOverrides(raw: Record<string, unknown>, context: StoreContext): ThemeOverrides {
   return {
     font: fontAllowed(raw.font, context.options) ? raw.font : context.defaults.font,
-    accent: isAccent(raw.accent) ? raw.accent.toLowerCase() : null,
+    accent: parseAccent(raw.accent),
   };
 }
 

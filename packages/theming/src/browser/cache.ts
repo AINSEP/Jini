@@ -1,5 +1,6 @@
+import { parseAccent } from '../accent.js';
 import { orFallbackSync } from '@jini-ai/core/errors/idioms';
-import { defaultAppearance, isAccent, isMode, type AppearanceState, type ImportedTheme } from '../appearance.js';
+import { defaultAppearance, isMode, type AppearanceState, type ImportedTheme } from '../appearance.js';
 import { validateThemeCss } from '../css.js';
 import { readBackdrop, readLayout } from '../images.js';
 import { asRecord, isThemeFont } from '../manifest.js';
@@ -38,7 +39,7 @@ function restore(raw: Record<string, unknown>, fallback: AppearanceState, option
     themes, theme, imported: custom ? [custom] : [],
     mode: isMode(raw.mode) ? raw.mode : fallback.mode,
     font: typeof raw.font === 'string' ? raw.font : fallback.font,
-    accent: isAccent(raw.accent) ? raw.accent : null,
+    accent: parseAccent(raw.accent),
     tokenOverrides: readTokenOverrides(raw.tokenOverrides, id => id === theme, options),
   };
 }

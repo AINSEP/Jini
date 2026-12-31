@@ -1,7 +1,8 @@
+import { parseAccent } from '../accent.js';
 import { resolveThemePackageLimits } from '../package-limits.js';
 import { afterSettled } from '@jini-ai/core/errors/idioms';
 import { randomUUID } from 'node:crypto';
-import { defaultAppearance, isAccent, isMode, maxImportedThemes, type AppearanceSettings, type AppearanceState, type BuiltInTheme, type ImportedTheme } from '../appearance.js';
+import { defaultAppearance, isMode, maxImportedThemes, type AppearanceSettings, type AppearanceState, type BuiltInTheme, type ImportedTheme } from '../appearance.js';
 import { builtInFontFiles } from '../built-in.js';
 import { validateThemeCss } from '../css.js';
 import { asRecord, readManifest, type ThemeFont } from '../manifest.js';
@@ -101,9 +102,9 @@ function resetOverrides(stored: Stored, { font, accent }: Input): void {
   stored.overrides.delete(stored.theme);
 }
 
-function readAccent(accent: unknown): string | null {
+function readAccent(accent: unknown): AppearanceSettings['accent'] {
   if (accent === null || accent === '') return null;
-  return isAccent(accent) ? accent.toLowerCase() : refuse('Accent colour must be a hex colour such as #c6de4a.', 'accent-invalid');
+  return parseAccent(accent) ?? refuse('Accent colour must be a hex colour such as #c6de4a.', 'accent-invalid');
 }
 
 function nextThemeId(stored: Stored, context: StoreContext, makeId: () => string): string {
