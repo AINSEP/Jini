@@ -5,6 +5,11 @@ export const GAP_FILE = 'jini-gaps.json';
 export const OWNER_LABEL = 'jini-gap-approved';
 export const GAP_TRAILER = 'JINI GAP';
 
+/** The gap trailer alone, or followed by a colon and the author's note on what is missing. */
+export function isGapTrailer({ value }: { value: string }): boolean {
+  return value === GAP_TRAILER || value.startsWith(`${GAP_TRAILER}: `);
+}
+
 export interface LabelEvent {
   event: string;
   actor?: { id: number } | null;

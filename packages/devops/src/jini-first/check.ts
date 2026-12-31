@@ -4,7 +4,7 @@ import { baselineFindings, isTestFile, manifestFindings, reviewedSourceFindings,
 import { GUARD_FILE, ownerIdsChanged, parseGuardPolicy, type GuardPolicy } from './guard-policy.js';
 import { actualImports } from './imports.js';
 import type { CapabilityMatcher } from './index.js';
-import { GAP_FILE, GAP_TRAILER, newAllowEntries, newGapEntries, ownerApproved, requiresOwner, reviewFindings, type LabelEvent } from './review-policy.js';
+import { GAP_FILE, isGapTrailer, newAllowEntries, newGapEntries, ownerApproved, requiresOwner, reviewFindings, type LabelEvent } from './review-policy.js';
 
 const SOURCE = /\.[cm]?[jt]sx?$/;
 type Change = { path: string; before: string; after: string; added: boolean };
@@ -84,7 +84,7 @@ function trailerFindings(root: string, base: string, changes: Change[], hasWaive
   const imports = changes.flatMap(newImports);
   return [...new Set(trailers)].flatMap(name => {
     // The gap trailer describes a waived finding, so the base gap review supplies its evidence.
-    if (name === GAP_TRAILER) {
+    if (isGapTrailer({ value: name })) {
       return hasWaivedGap ? [] : [{ path: 'HEAD', rule: 'trailer', message: 'Jini-Check: JINI GAP needs an approved, base-registered gap covering a PR finding' }];
     }
     if (imports.some(specifier => matchesImport(name, specifier))) return [];

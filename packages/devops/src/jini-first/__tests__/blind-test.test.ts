@@ -57,13 +57,13 @@ it('requires a base-registered gap and a label applied by an owner', () => {
     .map(item => item.rule)).toEqual(['capability']);
 });
 
-it('accepts the gap trailer only when an approved base gap covers a finding', () => {
+it.each(['JINI GAP', 'JINI GAP: no screen capture export yet'])('accepts the gap trailer "%s" only when an approved base gap covers a finding', (trailer) => {
   write('jini-first.guard.json', JSON.stringify({ ownerIds: [42] }));
   write('jini-first.allow.json', JSON.stringify([exception]));
   const base = commit('set review policy');
   write('jini-gaps.json', JSON.stringify([{ ...exception, entryPoint }]));
   write('capture.ts', source);
-  commit('add feature\n\nJini-check: JINI GAP');
+  commit(`add feature\n\nJini-check: ${trailer}`);
 
   expect(check(root, base, matcher, labelEvents).map(item => item.rule)).toEqual(['trailer', 'capability']);
 

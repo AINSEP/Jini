@@ -290,7 +290,7 @@ land both records on the app's base branch and apply `jini-gap-approved` to the 
 before a finding can be waived. Approval of new app-local exceptions does not
 make head-branch entries usable in the same PR. An uninstalled dependency,
 a code comment, and a self-written trailer provide no waiver.
-Use `Jini-check: JINI GAP` for a change covered by an approved registered gap.
+Use `Jini-check: JINI GAP`, or `Jini-check: JINI GAP: <text>` with a note on what is missing, for a change covered by an approved registered gap.
 
 Regenerate the catalog with `node --import tsx scripts/generate-capabilities.ts`.
 The capability tables declare equivalent dependencies and source signals, and
