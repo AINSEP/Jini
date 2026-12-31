@@ -69,6 +69,41 @@ describe('ExecutionTab', () => {
     expect(next.byok.apiKey).toBe(SYNTHETIC_API_KEY);
   });
 
+  it('opens on the API key side without saving when asked, and the first click on a side of the switch saves that mode', async () => {
+    const onConfigChange = vi.fn();
+    const saved = config({ mode: 'local-cli' });
+    render(<ExecutionTab config={saved} onConfigChange={onConfigChange} port={createFakeExecutionPort()} presets={PRESETS} apiKeyFirst />);
+    expect(screen.getByRole('tab', { name: /API key/ })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByLabelText(/^API key/)).toBeInTheDocument();
+    expect(onConfigChange).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole('tab', { name: /Local CLI/ }));
+    expect(onConfigChange).toHaveBeenCalledExactlyOnceWith(saved);
+    expect(screen.getByRole('tab', { name: /Local CLI/ })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByLabelText(/^API key/)).not.toBeInTheDocument();
+  });
+
+  it('saves API as the mode when the already highlighted API key side is clicked', async () => {
+    const onConfigChange = vi.fn();
+    render(<ExecutionTab config={config({ mode: 'local-cli' })} onConfigChange={onConfigChange} port={createFakeExecutionPort()} presets={PRESETS} apiKeyFirst />);
+    await userEvent.click(screen.getByRole('tab', { name: /API key/ }));
+    expect(onConfigChange).toHaveBeenCalledTimes(1);
+    expect((onConfigChange.mock.calls[0]![0] as ExecutionConfig).mode).toBe('byok');
+  });
+
+  it('opens on the saved mode without the prop, and keeps the API key side when a host drops the prop again', () => {
+    const props = { config: config({ mode: 'local-cli' }), onConfigChange: vi.fn(), port: createFakeExecutionPort(), presets: PRESETS };
+    const { rerender } = render(<ExecutionTab {...props} />);
+    expect(screen.getByRole('tab', { name: /Local CLI/ })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByLabelText(/^API key/)).not.toBeInTheDocument();
+
+    rerender(<ExecutionTab {...props} apiKeyFirst />);
+    expect(screen.getByLabelText(/^API key/)).toBeInTheDocument();
+    rerender(<ExecutionTab {...props} apiKeyFirst={false} />);
+    expect(screen.getByLabelText(/^API key/)).toBeInTheDocument();
+    expect(props.onConfigChange).not.toHaveBeenCalled();
+  });
+
   it('names the key tab as the host asks and leaves the key field label alone', () => {
     render(
       <ExecutionTab config={config()} onConfigChange={vi.fn()} port={createFakeExecutionPort()} byokTabLabel="Cloud model" />,

@@ -9,10 +9,10 @@ type PaneProps = Partial<KitChatPaneProps>;
 /**
  * The runtime menu's "Use API" row while no key is stored. The key form lives on the Settings
  * page's AI agent tab, not in the dock's own chat settings dialog (display, permissions, behavior
- * only). Navigating there changes no setting: the person picks "API key" on that page themselves,
- * so clicking a menu row never silently switches how their messages are sent.
+ * only). `view=api-key` opens that tab on its API key side, key form in view, while the saved mode
+ * stays as it is: nothing is saved until the person clicks a side of the switch or saves a key.
  */
-const openApiKeySettings = () => navigate({ routePath: "/settings?tab=execution" });
+const openApiKeySettings = () => navigate({ routePath: "/settings?tab=execution&view=api-key" });
 
         // What the picker names as the runtime while BYOK is the active mode. Without it the
         // popover described the DETECTED CLI in both modes — an agent list with one row marked

@@ -1,5 +1,5 @@
 import type { MemoryEntrySummary, MemoryExtractionRecord } from "../../react/kit.js";
-import { useEffect, type ComponentType, type CSSProperties, type ReactNode, type RefObject } from "react";
+import { useEffect, useRef, type ComponentType, type CSSProperties, type ReactNode, type RefObject } from "react";
 import type { ByokConfig, ExecutionConfig, ExecutionPort, ProviderPreset } from "@jini-ai/core/contracts/execution";
 import { type Translate } from "@jini-ai/core/text";
 import type { I18nProviderProps, KitDictionaries, SettingsDialogShellProps, SettingsDialogTab, SettingsSlice, SaveState as KitSaveState, PrivacyConsentState, MemoryConfigFlagKey, ExecutionCredentialController, ExecutionCredentialView } from "../../react/kit.js";
@@ -10,6 +10,7 @@ import { useSettingsChromeDictionary } from "./use-settings-chrome-dictionary.js
 import { aiAgentPanelDictionaries, t as translateAgentPresentation } from "./settings-execution-i18n.js";
 import { describeSaveStatus, resolveByokConfig } from "./rules.js";
 import { settingsUiTabs, type SettingsUiView } from "./SettingsUiTabs.js";
+import { useRouteLocation } from "../../shell/lib/router.js";
 import type { BrowserAgentSettingsPanel } from "../webmcp/BrowserAgentSettingsPanel.js";
 import type { UserInterfaceSettingsPanel } from "./UserInterfaceSettingsPanel.js";
 
@@ -53,7 +54,7 @@ export interface SettingsUiProps {
       localCliUnavailableReason: string | undefined; port: ExecutionPort; localCliScopeLabel: string; ariaLabel: string;
       apiKeyStoredExternally: boolean; apiKeyPlaceholder: string | undefined; canDiscoverModels: boolean;
       credentialRead?: ExecutionCredentialController<ExecutionCredentialView>["credentialRead"];
-      describeProbeError: (error: unknown) => string; apiKeyFooter: ReactNode; formFooter: ReactNode; agentHandle: string;
+      describeProbeError: (error: unknown) => string; apiKeyFooter: ReactNode; formFooter: ReactNode; agentHandle: string; apiKeyFirst?: boolean;
     }>;
     InstructionsTab: ComponentType<{ value: string; onChange: (next: string | undefined) => void; description: string; agentHandle: string; saveStatus?: KitSaveState["status"] | undefined }>;
     NotificationsTab: ComponentType<{ preferences: NotificationsPreferences; onChange: (patch: Partial<NotificationsPreferences>) => void; agentHandle: string }>;
@@ -131,6 +132,17 @@ export function SettingsUi({ hooks, kit, deps, useSettingsChromeDictionaryHook =
     if (props.tabId === "skills") deps.navigate({ routePath: deps.legacySkillsPath }, { replace: true });
     if (props.tabId === "appearance") deps.navigate({ routePath: deps.legacyAppearancePath }, { replace: true });
   }, [props.tabId]);
+  // The chat menu's "Set up" row opens this tab with `&view=api-key` so the key form is in view without the saved
+  // mode changing. The tab keeps that view itself, so the value leaves the address at once: Back and a reload then
+  // open the tab the normal way. Any other value, or any other tab, behaves as before.
+  const search = useRouteLocation().split("?")[1];
+  const apiKeyFirst = props.tabId === "execution" && new URLSearchParams(search).get("view") === "api-key";
+  const openedForKey = useRef(false);
+  useEffect(() => {
+    if (!apiKeyFirst) return;
+    openedForKey.current = true;
+    deps.navigate({ routePath: "/settings?tab=execution" }, { replace: true });
+  }, [apiKeyFirst]);
   const s: SettingsUiController = useSettingsUiHook();
   const settingsRootRef = useSettingsActiveTabScrollHook({ ready: !s.loading, tabId });
 
@@ -155,10 +167,15 @@ export function SettingsUi({ hooks, kit, deps, useSettingsChromeDictionaryHook =
   // (2026-09-04, complexity-ceiling pass) — see `resolveByokConfig`'s own doc comment.
   const adminCredential = useAdminExecutionCredentialHook({
     byok: resolveByokConfig({ executionConfig: s.execution.value as ExecutionConfig | null, defaultByok: deps.DEFAULT_EXECUTION_CONFIG.byok }),
-    onByokChange: (byok) => s.execution.onChange({ ...(s.execution.value as ExecutionConfig), byok }),
+    // Runs once a key is saved, to clear it from the field. A key saved on the view-only API side (saved mode still
+    // Local CLI) also makes API the mode: the person asked to use the API and gave the key. A failed save never gets here.
+    onByokChange: (byok) => {
+      const config = s.execution.value as ExecutionConfig;
+      s.execution.onChange({ ...config, byok, mode: openedForKey.current && config.mode === "local-cli" ? "byok" : config.mode });
+    },
   });
 
-  return <SettingsUiPage hooks={hooks} kit={kit} deps={deps} s={s} tabId={tabId} settingsLocale={settingsLocale}
+  return <SettingsUiPage hooks={hooks} kit={kit} deps={deps} s={s} tabId={tabId} settingsLocale={settingsLocale} apiKeyFirst={apiKeyFirst}
     t={t} tCap={tCap} tExecution={tExecution} executionPolicy={executionPolicy} agentPresentation={agentPresentation}
     adminCredential={adminCredential} settingsRootRef={settingsRootRef} themeBoundary={themeBoundary} />;
 }

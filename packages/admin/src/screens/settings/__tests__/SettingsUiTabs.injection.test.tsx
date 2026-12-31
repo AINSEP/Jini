@@ -11,7 +11,10 @@ import type { ExecutionConfig, ExecutionPort } from "@jini-ai/core/contracts/exe
 import { BrowserAgentSettingsPanel } from "../../webmcp/BrowserAgentSettingsPanel.js";
 import { createAdminByokKeyPanelTranslator } from "../../../shell/components/AdminByokKeyPanel.hooks.js";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  window.history.replaceState(null, "", "/admin/");
+});
 
 it("uses the host browser panel and passes the host translator to all BYOK controls", () => {
   const panel = vi.fn((props: ComponentProps<typeof BrowserAgentSettingsPanel>) => <BrowserAgentSettingsPanel {...props} />);
@@ -180,6 +183,46 @@ it("updates the BYOK slice without resetting the current execution mode or CLI",
     mode: "local-cli", localCli: { agentId: "codex" },
     byok: { protocol: "anthropic", providerId: "anthropic", apiKey: "", baseUrl: "https://second.example.test", model: "another" },
   });
+});
+
+function setupExecutionTab(address: string) {
+  const h = setupScreen();
+  h.controller.loading = false;
+  const executionTab = vi.fn((_: ComponentProps<SettingsUiProps["kit"]["ExecutionTab"]>) => null);
+  h.props.kit.ExecutionTab = executionTab;
+  window.history.replaceState(null, "", address);
+  return { h, executionTab };
+}
+
+it("opens the AI agent tab on its API key side from view=api-key, saving nothing, and drops the value from the address", () => {
+  const { h, executionTab } = setupExecutionTab("/admin/settings?tab=execution&view=api-key");
+  render(<SettingsUi {...h.props} tabId="execution" />);
+  expect(executionTab.mock.lastCall?.[0].apiKeyFirst).toBe(true);
+  expect(h.navigate).toHaveBeenCalledExactlyOnceWith({ routePath: "/settings?tab=execution" }, { replace: true });
+  expect(h.controller.execution.onChange).not.toHaveBeenCalled();
+});
+
+it.each([
+  ["no value", "execution", "/admin/settings?tab=execution"],
+  ["another value", "execution", "/admin/settings?tab=execution&view=other"],
+  ["another tab", "instructions", "/admin/settings?tab=instructions&view=api-key"],
+])("opens the AI agent tab as before with %s", (_name, tabId, address) => {
+  const { h, executionTab } = setupExecutionTab(address);
+  render(<SettingsUi {...h.props} tabId={tabId} />);
+  expect(executionTab.mock.lastCall?.[0].apiKeyFirst).not.toBe(true);
+  expect(h.navigate).not.toHaveBeenCalled();
+});
+
+it("makes API the mode once a key is saved from the view-only API key side", () => {
+  const { h } = setupExecutionTab("/admin/settings?tab=execution&view=api-key");
+  render(<SettingsUi {...h.props} tabId="execution" />);
+  const input = h.setCredential.mock.lastCall?.[0];
+  if (!input) throw new Error("The Settings screen did not bind credentials");
+  // Nothing is written until the controller reports a saved key; a failed save never reports one.
+  expect(h.controller.execution.onChange).not.toHaveBeenCalled();
+  const byok = { protocol: "anthropic", providerId: "anthropic", apiKey: "", baseUrl: "https://api.example.test", model: "sample" } as const;
+  input.onByokChange(byok);
+  expect(h.controller.execution.onChange).toHaveBeenCalledExactlyOnceWith({ mode: "byok", localCli: { agentId: "codex" }, byok });
 });
 
 it("keeps the nested locale provider passive and updates the active settings locale", async () => {

@@ -11,7 +11,7 @@ import { memoryPanelDictionaries } from "./settings-memory-i18n.js";
 import { t as tInterfaceCopy } from "./settings-interface-i18n.js";
 
 export type SettingsUiView = Pick<SettingsUiProps, "hooks" | "kit" | "deps"> & {
-  s: ReturnType<SettingsUiProps["hooks"]["useSettingsUiHook"]>; tabId: string | null; settingsLocale: string;
+  s: ReturnType<SettingsUiProps["hooks"]["useSettingsUiHook"]>; tabId: string | null; settingsLocale: string; apiKeyFirst: boolean;
   t: Translate; tCap: ReturnType<typeof createSettingsUiTranslators>["tCap"]; tExecution: Translate;
   executionPolicy: ReturnType<SettingsUiProps["hooks"]["useSettingsExecutionHook"]>;
   agentPresentation: ReturnType<SettingsUiProps["hooks"]["useAiAgentPresentationHook"]>;
@@ -66,7 +66,7 @@ function executionTab(props: SettingsUiView, _optional = {}): SettingsDialogTab 
           <path d="M11.25 9.75v1.5" />
         </TabIcon>
       ),
-      panel: <SettingsExecutionPanel kit={kit} hooks={hooks} deps={deps} adminCredential={adminCredential} agentPresentation={agentPresentation} executionPolicy={executionPolicy} tExecution={tExecution} />,
+      panel: <SettingsExecutionPanel kit={kit} hooks={hooks} deps={deps} adminCredential={adminCredential} agentPresentation={agentPresentation} executionPolicy={executionPolicy} tExecution={tExecution} apiKeyFirst={props.apiKeyFirst} />,
     });
 }
 
@@ -361,7 +361,7 @@ function aboutTab(props: SettingsUiView, _optional = {}): SettingsDialogTab {
 }
 
 
-function SettingsExecutionPanel({ adminCredential, agentPresentation, executionPolicy, tExecution, hooks, kit, deps }: Pick<SettingsUiView, "adminCredential" | "agentPresentation" | "executionPolicy" | "tExecution" | "hooks" | "kit" | "deps">, _optional = {}) {
+function SettingsExecutionPanel({ adminCredential, agentPresentation, executionPolicy, tExecution, hooks, kit, deps, apiKeyFirst }: Pick<SettingsUiView, "adminCredential" | "agentPresentation" | "executionPolicy" | "tExecution" | "hooks" | "kit" | "deps" | "apiKeyFirst">, _optional = {}) {
   const { AdminByokMigrationPrompt, AdminByokKeyFooter, AdminByokSettingsFooter, ExecutionTab } = kit;
   const { useAdminLocale } = hooks;
   const { DEFAULT_PROVIDER_PRESETS, SETTINGS_EXECUTION_PRODUCT_VARS, createProbeErrorDescriber, resolveAdminByokFooterStatusLine, createAdminByokKeyPanelTranslator } = deps;
@@ -379,6 +379,7 @@ function SettingsExecutionPanel({ adminCredential, agentPresentation, executionP
             // Bridge presence identifies the desktop host; a deployed server runs elsewhere.
             localCliScopeLabel={interpolate({ template: tExecution(agentPresentation.scopeCopy), vars: SETTINGS_EXECUTION_PRODUCT_VARS })}
             ariaLabel={tExecution("AI agent")}
+            apiKeyFirst={apiKeyFirst}
             // The admin's own BYOK credential is encrypted server-side and write-only
             // (2026-08-05) — these four keep the shared `ByokProviderForm` honest about
             // that: an empty key field is not a missing value when one is already stored,

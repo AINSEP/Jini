@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from 'react';
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { agentHandleProps, agentSubHandle } from '@jini-ai/core/agent-handles';
 import { useT } from '../../../i18n/index.js';
 import { DEFAULT_AGENT_CLI_ENV_FIELDS } from '../../constants.js';
@@ -42,6 +42,11 @@ export interface ExecutionTabProps {
    *  the operator these are the CLIs "on this machine". */
   localCliScopeLabel?: string;
   ariaLabel?: string;
+  /** Shows the API key side, key form included, even while the saved mode is Local CLI, for a host that
+   *  sends someone here to enter a key. Nothing is saved by arriving: the first click on the mode switch
+   *  (either side) saves that mode as usual and ends this view. Read when it turns `true`, so a host may
+   *  drop it again at once. */
+  apiKeyFirst?: boolean;
   /** The host's own name for the bring-your-own-key tab, already translated. Defaults to "API key";
    *  the key field's label inside the tab is unaffected. */
   byokTabLabel?: string;
@@ -130,6 +135,7 @@ export function ExecutionTab({
   renderAgentIcon,
   localCliScopeLabel,
   ariaLabel,
+  apiKeyFirst = false,
   byokTabLabel,
   apiKeyFooter,
   formFooter,
@@ -147,18 +153,22 @@ export function ExecutionTab({
   const { tab, selectedPreset, setMode, commitBaseUrl, isBaseUrlApproved } = useExecutionTabViewHook({ config, onConfigChange, port, presets, canDiscoverModels, describeProbeError, credentialReadSettled: credentialRead?.status === 'settled' });
 
   const modes = executionModes({ t }, { byokTabLabel });
+  const [viewingApiKey, setViewingApiKey] = useState(apiKeyFirst);
+  useEffect(() => { if (apiKeyFirst) setViewingApiKey(true); }, [apiKeyFirst]);
+  // View only: `config.mode` stays what is saved until the person clicks a side of the switch.
+  const shownMode = viewingApiKey ? 'byok' : config.mode;
 
   return (
     <div className="jini-settings-execution" aria-label={ariaLabel ?? t('Execution mode')}>
       <ExecutionModeSwitch
         modes={modes}
-        activeMode={config.mode}
+        activeMode={shownMode}
         localCliUnavailableReason={localCliUnavailableReason}
-        onSelect={setMode}
+        onSelect={(mode) => { setViewingApiKey(false); setMode(mode); }}
         agentHandle={agentHandle}
       />
 
-      {config.mode === 'local-cli' ? (
+      {shownMode === 'local-cli' ? (
         <LocalCliPane
           config={config}
           onConfigChange={onConfigChange}
