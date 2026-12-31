@@ -11,6 +11,9 @@ const MAX_TIMING_LIMIT = 500;
 const MAX_SLOWEST_LIMIT = 100;
 
 const filterProperties = {
+  appVersion: { type: "string" },
+  arch: { type: "string" },
+  computerFamily: { type: "string" },
   sinceIso: { type: "string", format: "date-time" },
   untilIso: { type: "string", format: "date-time" },
   kinds: { type: "array", items: { type: "string" }, maxItems: 20 },
@@ -23,7 +26,7 @@ export const timingToolCatalog: readonly AgentToolDefinition[] = [{
   description: `Reads this site's local trace file and returns one row per kind and name with count, failures and duration percentiles.
 Use when: The user asks what is slow or failing and why, how long pages, requests, queries or tools take, or wants p50/p95/p99 figures before and after a change.
 Don't use when: You want the individual slowest occurrences and what ran inside them (use observability_read_slowest) or error log lines (use system_read_server_logs).
-Arguments: All fields are optional: sinceIso and untilIso (ISO-8601 bounds on the start time; without sinceIso only the last 24 hours are read, so pass 1970-01-01T00:00:00Z for all time), kinds (for example http.request, db.query, tool_call, turn, run), nameContains (case-sensitive), minCount (whole number of 1 or more, default 1; names recorded fewer times in the window are left out before limit), limit (1-500, default 50) and sort (count, failed, p50, p90, p95, p99, max, total, lastSeen; default p95).
+Arguments: All fields are optional: sinceIso and untilIso (ISO-8601 bounds on the start time; without sinceIso only the last 24 hours are read, so pass 1970-01-01T00:00:00Z for all time), appVersion, arch, computerFamily (literal model prefix), kinds (for example http.request, db.query, tool_call, turn, run), nameContains (case-sensitive), minCount (whole number of 1 or more, default 1; names recorded fewer times in the window are left out before limit), limit (1-500, default 50) and sort (count, failed, p50, p90, p95, p99, max, total, lastSeen; default p95).
 Returns: { rows: [{ kind, name, count, failed, p50Ms, p90Ms, p95Ms, p99Ms, maxMs, totalMs, lastSeenAt, failure? }], truncated }. failure is on rows with failed above zero: { lastFailedAt, stillFailing (the newest run of that name failed), appVersion?, reasons: [{ text, count, lastAt, stack? }] most frequent first, empty when nothing says why }. Percentiles are nearest-rank; work still running is left out; requests group by route pattern.
 Side effects: None; read-only.
 Fails when: A filter is invalid or no local trace is configured or written yet (ToolInputError), or the caller lacks system.read permission (OBSERVABILITY_FORBIDDEN).
@@ -38,7 +41,7 @@ Keywords: slow, performance, latency, timings, percentiles. Example requests: "w
   description: `Reads this site's local trace file and returns the slowest single spans, each with its trace id and child spans.
 Use when: You know something is slow and need to open one occurrence into its queries and calls.
 Don't use when: You want totals or percentiles across many occurrences (use observability_read_timings).
-Arguments: All fields are optional: sinceIso and untilIso (ISO-8601 bounds; without sinceIso only the last 24 hours are read, so pass 1970-01-01T00:00:00Z for all time), kinds (span kinds such as http.request or db.query), nameContains (case-sensitive) and limit (1-100, default 10).
+Arguments: All fields are optional: sinceIso and untilIso (ISO-8601 bounds; without sinceIso only the last 24 hours are read, so pass 1970-01-01T00:00:00Z for all time), appVersion, arch, computerFamily (literal model prefix), kinds (span kinds such as http.request or db.query), nameContains (case-sensitive) and limit (1-100, default 10).
 Returns: { traces: [{ traceId, span, children, childrenTruncated }] }, slowest first, where span and each child carry spanId, parentSpanId, kind, name, startedAt, durationMs and failed.
 Side effects: None; read-only.
 Fails when: A filter is invalid or no local trace is configured or written yet (ToolInputError), or the caller lacks system.read permission (OBSERVABILITY_FORBIDDEN).
@@ -84,6 +87,9 @@ function minCountOf(value: unknown): number | undefined {
 function queryOf(input: unknown): TraceTimingsQuery {
   const record = input === undefined ? {} : requireInputRecord({ input });
   const entries = {
+    appVersion: typed<string>(record.appVersion, "string", "appVersion"),
+    arch: typed<string>(record.arch, "string", "arch"),
+    computerFamily: typed<string>(record.computerFamily, "string", "computerFamily"),
     since: time(record.sinceIso, "sinceIso"), until: time(record.untilIso, "untilIso"), kinds: kindList(record.kinds),
     nameContains: typed<string>(record.nameContains, "string", "nameContains"), limit: typed<number>(record.limit, "number", "limit"),
     sort: sortOf(record.sort), minCount: minCountOf(record.minCount),
