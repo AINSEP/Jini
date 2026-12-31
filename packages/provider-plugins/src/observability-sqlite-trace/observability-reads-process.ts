@@ -33,6 +33,19 @@ function locationsOf(value: string | null): readonly ErrorLocation[] {
   }
 }
 
+function crashMessage(facts: Parameters<typeof crashSummary>[0], message: string | null): string | null {
+  const summary = crashSummary(facts);
+  if (facts.errorType !== null) return message === summary ? null : message;
+  if (message && message !== summary && !message.startsWith(summary + '. Records it had not yet written')) return message;
+  const detail = message?.slice(summary.length + 1) ?? '';
+  switch (facts.reason) {
+    case 'ended_unexpectedly': return 'The process stopped unexpectedly.' + detail;
+    case 'oom': return 'The process ran out of memory.';
+    case 'killed': return 'The process was forcibly stopped.';
+    default: return 'The process crashed.';
+  }
+}
+
 function crashRow(row: SqliteTraceRow): ProcessCrashRow {
   const facts = { errorType: textOf(row.error_type), errorCode: textOf(row.error_code), reason: textOf(row.reason) };
   const message = textOf(row.message);
@@ -42,7 +55,7 @@ function crashRow(row: SqliteTraceRow): ProcessCrashRow {
     computerModel: textOf(row.computer_model), appVersion: textOf(row.app_version), exitCode: numberOf(row.exit_code), lastOperation: textOf(row.last_operation),
     traceId: textOf(row.trace_id), locations: locationsOf(textOf(row.locations)),
     // A crash whose message was not kept holds a summary in its place; that is not the message.
-    message: message === crashSummary(facts) ? null : message,
+    message: crashMessage(facts, message),
   };
 }
 
