@@ -93,6 +93,13 @@ function deliverErrorReport(
   } catch { return release(); }
 }
 
+function requestReceipt(key: object | undefined) {
+  const receipts = requestIncidents();
+  if (!receipts || !key) return undefined;
+  const incidentId = mintToolErrorId({ randomHex: ({ bytes }) => randomBytes(bytes).toString('hex') });
+  return { incidentId, accept: () => receipts.set(key, incidentId) };
+}
+
 /**
  * Reports once per port and occurrence, after redaction. Without a request/trace scope each call
  * is an independent occurrence. Failed/noop delivery leaves both dedup and bare-5xx fallback open.
@@ -110,17 +117,16 @@ export function reportErrorOnce(
   const errors = key === undefined ? undefined : errorsFor({ scope, observability });
   if (key !== undefined && errors?.has(key)) return false;
   if (key !== undefined) errors?.add(key);
-  const receipts = requestIncidents();
-  const incidentId = receipts && key ? mintToolErrorId({ randomHex: ({ bytes }) => randomBytes(bytes).toString('hex') }) : undefined;
+  const receipt = requestReceipt(key);
   const release = (): false => {
     if (key !== undefined) errors?.delete(key);
     return false;
   };
   const accepted = (result: boolean | void): boolean => {
     if (result === false) return release();
-    if (incidentId && key) receipts?.set(key, incidentId);
+    receipt?.accept();
     if (scope) scope.reported = true;
     return true;
   };
-  return deliverErrorReport({ observability, error, operation, accepted, release }, incidentId ? { ...optional, incidentId } : optional);
+  return deliverErrorReport({ observability, error, operation, accepted, release }, receipt ? { ...optional, incidentId: receipt.incidentId } : optional);
 }

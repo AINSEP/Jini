@@ -319,6 +319,12 @@ async function continueDead({ ports, run }: { ports: RecoveryPorts; run: Durable
   // A row already settled keeps its outcome: nothing is launched for it.
   if (!isActive({ run: next })) return "terminal";
   if (next.cancelReason) return finalize({ ports, run: next, notice: STOPPED_NOTICE, canceled: true });
+  return followContinuation({ ports, run, next, native });
+}
+
+async function followContinuation({ ports, run, next, native }: {
+  ports: RecoveryPorts; run: DurableRun; next: DurableRun; native: boolean;
+}): Promise<RecoveryResult> {
   const launched = await launchNext({ ports, run, next, native });
   if (!launched) {
     // Fence this generation without waiting for a daemon that may still accept its launch.

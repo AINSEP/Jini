@@ -1,6 +1,5 @@
 import { redactThrownText } from '@jini-ai/core/redaction';
-import { toolFailureStacks } from './core/tool-incident.js';
-import { recordedToolIncident, ReportedToolError } from './core/tool-incident.js';
+import { recordedToolIncident, ReportedToolError, toolFailureStacks } from './core/tool-incident.js';
 import { APPROVAL_WAIT_TIMEOUT_MS, type SurfaceEmitter, type Principal, type RunRef, type ToolDescriptor, type ToolRegistry, type ToolExecutionOptions, ToolInputError, type ApprovalCardReceipt, toolDiscoveryMetadata } from '@jini-ai/core';
 import type { CreateToolExecutorOptions, ToolExecutionResult, ExecutorExecute, AdmittedCall, NestedReadScope } from './tool-executor-types.js';
 import { NestedToolPermissionRefusal, settledPermissionRefusal } from './tool-permission-refusal.js';
@@ -217,6 +216,13 @@ function withApprovalCard({ output, approvalCard }: { output: unknown; approvalC
   return isEnvelope ? { ...output, content: [...content, { type: 'text', text }] } : { ...output, approvalCard };
 }
 
+function keepFailureStack({ result, error }: { result: ToolExecutionResult; error: unknown }) {
+  if (result.errorKind !== 'internal') return result;
+  const { stack } = redactThrownText({ error });
+  if (stack) toolFailureStacks.set(result, stack);
+  return result;
+}
+
 export function createExecutionRunHandler({ wantsGuidance, prepareGuidanceSafely, terminal, approvalRefusal, approvalStateChange, appendEvent, nestedInvoker, settleOutput, failureResult }: { wantsGuidance: ReturnType<typeof createExecutionWantsGuidance>; prepareGuidanceSafely: ReturnType<typeof createExecutionPrepareGuidanceSafely>; terminal: ReturnType<typeof createExecutionTerminal>; approvalRefusal: ReturnType<typeof createExecutionApprovalRefusal>; approvalStateChange: ReturnType<typeof createExecutionApprovalStateChange>; appendEvent: ReturnType<typeof createExecutionAppendEvent>; nestedInvoker: ReturnType<typeof createExecutionNestedInvoker>; settleOutput: ReturnType<typeof createExecutionSettleOutput>; failureResult: ReturnType<typeof createExecutionFailureResult> }) {
   /**
    * Prepares guidance, arms the timeout and runs the handler. Runs synchronously up to the handler
@@ -284,11 +290,7 @@ export function createExecutionRunHandler({ wantsGuidance, prepareGuidanceSafely
     } catch (err) {
       if (timeout.approvalTimedOut()) return terminal({ executionId, status: 'timed-out', approvalTimedOut: true });
       const result = change.attach(failureResult({ executionId, err, timedOut: timeout.timedOut(), aborted: controller.signal.aborted, abortReason: controller.signal.reason }, { normalizationNotes, guidance }));
-      if (result.errorKind === 'internal') {
-        const { stack } = redactThrownText({ error: err });
-        if (stack) toolFailureStacks.set(result, stack);
-      }
-      return result;
+      return keepFailureStack({ result, error: err });
     } finally {
       settled = true;
       timeout.stop();
