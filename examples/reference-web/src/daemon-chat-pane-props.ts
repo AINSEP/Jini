@@ -1,4 +1,5 @@
-import { createDaemonChatPaneProps } from '@jini-ai/chat/react';
+import { z } from 'zod';
+import { createDaemonChatPaneProps, type ChatPaneAgentSelection } from '@jini-ai/chat/react';
 
 /**
  * Reference-host HTTP effects consumed by the package-owned runtime hook.
@@ -18,7 +19,47 @@ import { createDaemonChatPaneProps } from '@jini-ai/chat/react';
  * No pane adds composer slots, and only the desktop shell has a folder picker (`App.tsx` passes it
  * from the preload bridge), so both are declared as left out.
  */
-export const PLAYGROUND_DAEMON_CHAT_PANE_PROPS = createDaemonChatPaneProps(
+const shared = createDaemonChatPaneProps(
   { baseUrl: '', fetch: (input, init) => globalThis.fetch(input, init) },
   { omit: ['composerSlots', 'workingDirectoryAccess'] },
 );
+
+const selectionSchema = z.object({
+  agentId: z.string(), model: z.string().optional(), reasoning: z.string().optional(),
+});
+
+function readSetting(key: string): unknown {
+  try {
+    return JSON.parse(sessionStorage.getItem(key) ?? 'null');
+  } catch {
+    return undefined;
+  }
+}
+
+function saveSetting(key: string, value: unknown) {
+  try {
+    sessionStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Blocked storage must not prevent the picker from changing the active runtime.
+  }
+}
+
+function forPane(conversationId: string, selection: ChatPaneAgentSelection, directory: string) {
+  const selectionKey = conversationId + ':selection';
+  const directoryKey = conversationId + ':directory';
+  const saved = selectionSchema.safeParse(readSetting(selectionKey)).data;
+  const folder = readSetting(directoryKey);
+  return {
+    ...shared, conversationId,
+    initialSelection: saved ? {
+      agentId: saved.agentId,
+      ...(saved.model === undefined ? {} : { model: saved.model }),
+      ...(saved.reasoning === undefined ? {} : { reasoning: saved.reasoning }),
+    } : selection,
+    initialWorkingDirectory: typeof folder === 'string' ? folder : directory,
+    onSelectionChange: (next: ChatPaneAgentSelection) => saveSetting(selectionKey, next),
+    onChangeWorkingDirectory: (next: string | null) => saveSetting(directoryKey, next),
+  };
+}
+
+export const PLAYGROUND_DAEMON_CHAT_PANE_PROPS = { ...shared, forPane };

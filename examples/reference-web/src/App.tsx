@@ -154,20 +154,17 @@ export function App() {
 
       <aside className="chat-pane">
         <ChatPane
-          conversationId={`playground:project:${selectedProject.id}`}
           key={selectedProject.id}
           title={selectedProject.name}
           transport={PLAYGROUND_CHAT_TRANSPORT}
-          {...PLAYGROUND_DAEMON_CHAT_PANE_PROPS}
+          {...PLAYGROUND_DAEMON_CHAT_PANE_PROPS.forPane(
+            `playground:project:${selectedProject.id}`,
+            { agentId: 'codex', model: 'gpt-5.6-terra', reasoning: 'medium' },
+            `examples/sample-projects/${selectedProject.id}`,
+          )}
           initialMessages={INITIAL_MESSAGES}
-          initialSelection={{
-            agentId: 'codex',
-            model: 'gpt-5.6-terra',
-            reasoning: 'medium',
-          }}
           suggestions={selectedProject.prompts}
           placeholder={`Ask Jini about ${selectedProject.name}…`}
-          initialWorkingDirectory={`examples/sample-projects/${selectedProject.id}`}
           {...(desktopBridge === undefined ? {} : { workingDirectoryAccess: desktopBridge })}
           runContext={({ selection, workingDirectory }) => ({
             project: selectedProject.id,

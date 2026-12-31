@@ -145,3 +145,40 @@ for (const route of ['agent-lab', 'webmcp-lab', 'mcpui-lab']) {
     assert.equal(await composer.inputValue(), 'Draft for ' + route);
   });
 }
+
+test('model, reasoning and working directory survive reload', async t => {
+  const { page } = await open(t);
+  const button = name => page.getByRole('button', { name });
+  await button(/^Model:/).click();
+  await page.getByRole('menuitemradio', { name: 'GPT 5.4', exact: true }).click();
+  await button(/^Reasoning:/).click();
+  await page.getByRole('menuitemradio', { name: 'High', exact: true }).click();
+  await button(/^Working directory:/).click();
+  await page.getByRole('textbox', { name: 'Working directory path' }).fill('examples/sample-projects/bug-hunt');
+  await button(/^Set$/).click();
+  const labels = () => page.getByRole('button', { name: /^(Model|Reasoning|Working directory):/ })
+    .evaluateAll(nodes => nodes.map(node => node.getAttribute('aria-label')));
+  const before = await labels();
+  assert.equal(before.length, 3);
+  await page.reload();
+  await button(/^Model:/).waitFor();
+  assert.deepEqual(await labels(), before);
+});
+
+for (const route of ['agent-lab', 'webmcp-lab', 'mcpui-lab']) {
+  test(route + ' remembers the chosen agent', async t => {
+    const { page } = await open(t, route);
+    const choose = page.getByRole('button', { name: 'Choose agent' });
+    const show = page.getByRole('button', { name: /^Show .*chat$/ });
+    const codex = page.getByRole('radio', { name: /Codex CLI/ });
+    await show.click();
+    await choose.click();
+    await codex.click();
+    await page.keyboard.press('Escape');
+    await page.reload();
+    await show.click();
+    await page.locator('textarea:enabled').waitFor();
+    await choose.click();
+    assert.equal(await codex.isChecked(), true);
+  });
+}

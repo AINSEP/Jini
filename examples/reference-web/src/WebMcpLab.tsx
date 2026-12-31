@@ -424,14 +424,11 @@ export function WebMcpLab() {
 
       <aside className="agent-lab-chat" hidden={!chatOpen} aria-label="WebMCP lab chat">
         <ChatPane
-          conversationId="playground:WebMcpLab"
           title="WebMCP lab"
           transport={WEBMCP_LAB_CHAT_TRANSPORT}
-          {...PLAYGROUND_DAEMON_CHAT_PANE_PROPS}
+          {...PLAYGROUND_DAEMON_CHAT_PANE_PROPS.forPane('playground:WebMcpLab', { agentId: 'claude' }, 'examples/reference-web')}
           initialMessages={WEBMCP_LAB_INITIAL_MESSAGES}
-          initialSelection={{ agentId: 'claude' }}
           placeholder="Ask about the notebook…"
-          initialWorkingDirectory="examples/reference-web"
           runContext={runContext}
         />
       </aside>

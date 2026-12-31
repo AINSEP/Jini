@@ -454,14 +454,11 @@ export function AgentLab() {
       */}
       <aside className="agent-lab-chat" hidden={!chatOpen} aria-label="Workspace chat">
         <ChatPane
-          conversationId="playground:AgentLab"
           title="Agent lab"
           transport={LAB_CHAT_TRANSPORT}
-          {...PLAYGROUND_DAEMON_CHAT_PANE_PROPS}
+          {...PLAYGROUND_DAEMON_CHAT_PANE_PROPS.forPane('playground:AgentLab', { agentId: 'claude' }, 'examples/reference-web')}
           initialMessages={LAB_INITIAL_MESSAGES}
-          initialSelection={{ agentId: 'claude' }}
           placeholder="Ask about this page…"
-          initialWorkingDirectory="examples/reference-web"
           // No `suggestions`: the row sits in normal flow directly above the composer and never
           // goes away, so in a pane this narrow it costs the transcript a line for the whole life
           // of the conversation — long after example prompts are of any use.

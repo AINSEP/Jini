@@ -124,14 +124,11 @@ export function McpUiLab() {
 
       <aside className="mcpui-lab-chat" hidden={!chatOpen} aria-label="MCP Apps chat">
         <ChatPane
-          conversationId="playground:McpUiLab"
           title="MCP Apps lab"
           transport={MCPUI_CHAT_TRANSPORT}
-          {...PLAYGROUND_DAEMON_CHAT_PANE_PROPS}
+          {...PLAYGROUND_DAEMON_CHAT_PANE_PROPS.forPane('playground:McpUiLab', { agentId: 'claude' }, 'examples/reference-web')}
           initialMessages={MCPUI_INITIAL_MESSAGES}
-          initialSelection={{ agentId: 'claude' }}
           placeholder="Ask me to open the widget…"
-          initialWorkingDirectory="examples/reference-web"
           agentControl={AGENT_CONTROL}
           runContext={() => ({ project: 'starter-site' })}
         />
