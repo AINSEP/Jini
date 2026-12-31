@@ -20,7 +20,7 @@ function compileExample(pkg, marker, host = '') {
   try {
     writeFileSync(join(work, 'example.mts'), host + '\n' + matches[0][1]);
     writeFileSync(join(work, 'tsconfig.json'), JSON.stringify({
-      compilerOptions: { strict: true, types: ['node'], noEmit: true, target: 'es2023', module: 'nodenext', skipLibCheck: true },
+      compilerOptions: { strict: true, verbatimModuleSyntax: true, types: ['node'], noEmit: true, target: 'es2023', module: 'nodenext', skipLibCheck: true },
     }));
     const result = spawnSync(process.execPath, [tsrs, '-p', work], { encoding: 'utf8' });
     assert.equal(result.status, 0, result.stdout + result.stderr);
@@ -52,4 +52,8 @@ test('the loopback example uses supported receiver options', () => {
     declare function openSystemBrowser(url: string): Promise<void>;
     declare function completeAuthorizationCode(input: object): Promise<unknown>;
   `);
+});
+
+test('the chat quick start works with type stripping and verbatim imports', () => {
+  compileExample('chat', "{ ChatMessage } from '@jini-ai/chat/core'");
 });
