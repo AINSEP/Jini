@@ -85,7 +85,7 @@ async function sendReservedInput({ owner, token, setAction }: {
     const input = selectedInput({ owner, token });
     if (input === undefined || !owner.current.ready()) return;
     await owner.current.sendInput({ input });
-    if (selectedInput({ owner, token })) {
+    if (selectedInput({ owner, token }) === input) {
       // Acceptance can resolve before React commits the removal. Retire the ID before
       // releasing the reservation so a second invocation cannot send that same snapshot.
       owner.removed.add(input.id);

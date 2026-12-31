@@ -189,7 +189,9 @@ function joinTurnQueue(turns: Map<string, Promise<void>>, key: string) {
   const mine = new Promise<void>(resolve => { done = resolve; });
   const tail = ready ? ready.then(() => mine) : mine;
   turns.set(key, tail);
-  return { ready, release: () => { done(); if (turns.get(key) === tail) turns.delete(key); } };
+  // A cancelled waiter may release before its predecessor has bound the process.
+  void tail.then(() => { if (turns.get(key) === tail) turns.delete(key); });
+  return { ready, release: done };
 }
 
 /**
