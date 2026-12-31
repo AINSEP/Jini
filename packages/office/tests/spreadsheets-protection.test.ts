@@ -87,3 +87,31 @@ it('checks history restores against the current rules and allows unrelated undo 
   await expect(port.redo!({ ref, expectedRevision: 4 })).resolves.toMatchObject({ revision: 5 });
   await expect(port.readRange({ ref, range: 'A1' })).resolves.toMatchObject({ values: [[9]] });
 });
+
+it('allows a trusted native capture to change rules while enforcing the current protected cells', async () => {
+  const store = createMemoryUnitOfWork<{ spreadsheets: WorkbookRow }>().store('spreadsheets');
+  const port = createWorkbookPort(store);
+  const ref = 'rules' as WorkbookRef;
+  await port.create({ ref, title: 'Book', workbook: workbook().workbook });
+  const next = { ...grid(), resources: [] };
+  const save = () => ({ ref, expectedRevision: 1, patch: { op: 'sheet.capture' as const, grid: JSON.stringify(next) } });
+  const options = { allowProtectionChanges: true };
+  await expect(port.edit(save())).rejects.toThrow('protected');
+  await expect(port.edit({ ...save(), suggestion: true }, options)).rejects.toThrow('protected');
+  next.sheets.data.cellData[0][2].v = 42;
+  await expect(port.edit(save(), options)).rejects.toThrow('protected');
+  next.sheets.data.cellData[0][2].v = 17;
+  await expect(port.edit(save(), options)).resolves.toMatchObject({ revision: 2 });
+  await expect(port.edit({ ref, expectedRevision: 2, patch: { op: 'sheet.set_range', range: 'C1', values: [[8]] } }))
+    .resolves.toMatchObject({ revision: 3 });
+});
+
+it('still validates the new rules and refuses headless protected edits with native save options', async () => {
+  const options = { allowProtectionChanges: true };
+  const next = grid();
+  next.resources[1]!.data = 'invalid';
+  await expect(patchWorkbook(workbook(), { op: 'sheet.capture', grid: JSON.stringify(next) }, options))
+    .rejects.toMatchObject({ code: 'bad-format' });
+  await expect(patchWorkbook(workbook(), { op: 'sheet.set_range', range: 'C1', values: [[99]] }, options))
+    .rejects.toThrow('protected');
+});
