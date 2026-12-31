@@ -1,6 +1,6 @@
 import { buildAgentListHandles } from '@jini-ai/core/agent-handles';
 import type { ChangeEvent, MutableRefObject } from 'react';
-import { fieldDisplayName, formRowMenuItems, FORM_TABS, type FormDateLine } from '../../rules.js';
+import { fieldDisplayName, formRowMenuItems, FORM_TABS, EMAIL_TABS, type FormTab, type FormDateLine } from '../../rules.js';
 import { fieldSettingsFor, fieldTypeGroups, labelChangePatch, maxUploadMb, retypeField, uploadChoices } from '../../field-settings.js';
 import type { FormFieldsEditorController } from './use-form-fields-editor.hooks.js';
 import type { FieldAttributesDialogController } from './use-field-attributes-dialog.hooks.js';
@@ -142,11 +142,12 @@ export function useFormFieldsBodyView(props: FormEditorFieldsBodyProps, _optiona
     onBuilder: () => props.onModeChange('builder'), onHtmlMode: () => props.onModeChange('html'),
   };
 }
-export function useFormTabStripView({ onTabChange, tabRefs }: {
-  onTabChange: (tab: 'fields' | 'submissions') => void;
+export function useFormTabStripView({ onTabChange, tabRefs, emailTab }: {
+  emailTab?: boolean;
+  onTabChange: (tab: FormTab) => void;
   tabRefs: MutableRefObject<Array<HTMLButtonElement | null>>;
 }, _optional = {}) {
-  return FORM_TABS.map((tab, index) => ({ ...tab,
+  return (emailTab ? EMAIL_TABS : FORM_TABS).map((tab, index) => ({ ...tab,
     ref: (el: HTMLButtonElement | null) => { tabRefs.current[index] = el; },
     onClick: () => onTabChange(tab.id),
   }));

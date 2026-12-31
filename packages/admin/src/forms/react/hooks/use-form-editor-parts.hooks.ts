@@ -7,7 +7,7 @@ import { formHtmlEmbed } from "../../html-rules.js";
 import { formSaveInput, isVersionConflict, sameFormDefinition } from "../../form-editor-refresh.js";
 import type { FormEditorGeneration, FormEditorRefresh, FormReadTag, TaggedFormRead } from "./use-form-editor-refresh.hooks.js";
 import { formView, type AdminFormDefinition, type AdminFormField, type AdminFormNotify } from "../../models.js";
-import { FORM_TABS, KEYS, nextTabIndex, formFieldErrors, visibleFormEditorError } from "../../rules.js";
+import { EMAIL_TABS, type FormTab, FORM_TABS, KEYS, nextTabIndex, formFieldErrors, visibleFormEditorError } from "../../rules.js";
 import { useRef, useState } from "react";
 import { useDirtyGuard, useFetchMutation, useFetchQuery } from "../../../react/kit.js";
 import { useLeaveWhenTrashed } from "../../../core/react/use-leave-when-trashed.js";
@@ -30,6 +30,7 @@ type FormEditorSnapshot = Pick<FormEditorState, "form" | "mode" | "html" | "name
 /** One setter per editable key of the section controller. */
 export function useFormEditorSetters({ stateController }: { stateController: EditorStateController }, _optional = {}) {
   return {
+    setNotify: (value: AdminFormNotify) => stateController?.update({ key: "notify", value }),
     setProvider: (value: AdminFormProviderSelection) => stateController?.update({ key: "provider", value }),
     setForm: (value: FormEditorStateValue<"form">) => stateController?.update({ key: "form", value }),
     setHtml: (value: FormEditorStateValue<"html">) => stateController?.update({ key: "html", value }),
@@ -134,6 +135,7 @@ async function handleCreate({ state, mutations, navigate }: EditorActionDeps) {
 async function handleSave(deps: EditorActionDeps) {
   const { isNew, state, stateController, mutations, generation, refresh } = deps;
   if (isNew) { await handleCreate(deps); return; }
+  // This pass-through remains the default. Only the opt-in Email panel edits the shared draft.
   // `notify` is the value seeded from the loaded form and never changed since — sent back unchanged
   // so saving name/slug/field edits can never wipe a stored notify setting. The real id and the
   // basis come from the same applied snapshot as this draft (see `formSaveInput`).
@@ -191,10 +193,10 @@ export function useFormEditorActions(deps: EditorActionDeps, _optional = {}) {
 
 /** The unsaved-changes confirmation behind the in-app Back link. */
 export function useFormEditorLeave({ state, isNew, inTrash, navigate }: { state: FormEditorSnapshot; isNew: boolean; inTrash: boolean; navigate: Navigate }, _optional = {}) {
-  const { form, name, slug, fields, mode, html, provider } = state;
+  const { form } = state;
   // Same guard as the post and widget editors (reload/close prompt included); the in-app Back
   // gets the admin's confirm modal rather than `confirmLeave`'s `window.confirm`.
-  const { isDirty } = useDirtyGuard({ current: formEditorDraft({ name, slug, fields, mode, html, provider }), original: formEditorBaseline({ form, isNew }) });
+  const { isDirty } = useDirtyGuard({ current: formEditorDraft(state), original: formEditorBaseline({ form, isNew }) });
   const leave = () => {
     if (inTrash) navigate("/forms", { replace: true });
     else navigate("/forms");
@@ -238,24 +240,27 @@ export function useFormEditorOutcome({ mutations, list, form, t }: {
 }
 
 /** Route-driven tab switching plus the roving-tabindex focus targets of the tab strip. */
-export function useFormEditorTabs({ tab, formId, navigate }: { tab: "fields" | "submissions"; formId: string; navigate: Navigate }, _optional = {}) {
+export function useFormEditorTabs({ tab, formId, navigate, emailTab = false }: { tab: FormTab; emailTab?: boolean; formId: string; navigate: Navigate }, _optional = {}) {
   // Roving-tabindex focus targets for the tab strip below, indexed the same as `FORM_TABS` — see
   // `nextTabIndex`'s doc comment for why the index math itself lives outside the component.
+  const tabs = emailTab ? EMAIL_TABS : FORM_TABS;
+  const activeTab = tabs.find(item => item.id === tab)?.id ?? "fields";
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   // Navigates to `/forms/:formId` or `/forms/:formId/submissions` — `panels.tsx`'s
   // `forms` panel keys `FormEditor` off `ctx.params.formId` on BOTH routes, so this is a route
   // change, not a remount: in-progress Fields edits survive a trip to Submissions and back.
-  function onTabChange(nextTab: "fields" | "submissions") {
-    navigate(nextTab === "submissions" ? `/forms/${formId}/submissions` : `/forms/${formId}`);
+  function onTabChange(nextTab: FormTab) {
+    if (!emailTab && nextTab === "email") return;
+    navigate(nextTab === "fields" ? `/forms/${formId}` : `/forms/${formId}/${nextTab}`);
   }
 
   function onTabsKeyDown(e: React.KeyboardEvent) {
-    const currentIndex = FORM_TABS.findIndex((t) => t.id === tab);
-    const index = nextTabIndex({ key: e.key, currentIndex });
+    const currentIndex = tabs.findIndex((t) => t.id === activeTab);
+    const index = nextTabIndex({ key: e.key, currentIndex }, { count: tabs.length });
     if (index === null) return;
     e.preventDefault();
-    onTabChange(FORM_TABS[index]!.id);
+    onTabChange(tabs[index]!.id);
     tabRefs.current[index]?.focus();
   }
-  return { tabRefs, onTabChange, onTabsKeyDown };
+  return { activeTab, tabRefs, onTabChange, onTabsKeyDown };
 }

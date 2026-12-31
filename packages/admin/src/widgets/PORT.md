@@ -97,3 +97,11 @@ ports/controllers importing them. Restored the six DTO shapes plus AdminWidgetTy
 from the documented HTTP contract, retaining open host-defined type/status/reference-kind unions.
 No wire or rendered behavior changes are intended. No build, typecheck or suite was run: the
 coordinator must rebuild/publish admin and validate the new host switch suites and all copied suites.
+
+## Optional reusable blocks
+
+For a host with block endpoints, use `createHttpWidgetsApi({ transport, basePath }, { reusableBlocks: true })` with the workspace root as `basePath`. The memory adapter accepts the same option in its second argument. Custom ports can supply `createBlock` and `separateBlock` directly. Omitting both keeps the original screens.
+
+Keep media in the widget catalog and supply its existing configuration editor. Give the picker the same block-capable port so media entries with a `reusable-block-` slug carry the block label. Page editors can render `SaveAsReusableBlock` from `@jini-ai/admin/widgets/react` under the admin kit and query provider with `api`, selected `html`, optional translator `t` and optional `onSaved(instance)`.
+
+Supply `whereUsed.references` with the page's `sourceEntryId`, title and entry kind. To offer separation, include the page's `baseVersion` and either a rich-text `placementId` or an HTML `occurrence`, including zero. An explicit `hostEntryId` takes precedence for the write. Trash conflicts use structured references when available and otherwise reload the widget.

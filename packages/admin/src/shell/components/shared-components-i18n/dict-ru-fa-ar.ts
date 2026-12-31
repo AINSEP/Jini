@@ -2,6 +2,7 @@
  *  ratchet); that file is the public entry and documents the dictionary. */
 export const SHARED_COMPONENTS_RU_FA_AR: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   ru: {
+    "Reusable block": "Многоразовый блок",
     "Dismiss error": "Закрыть сообщение об ошибке",
     "Show {label}": "Показать: {label}",
     "Hide {label}": "Скрыть: {label}",
@@ -164,6 +165,7 @@ export const SHARED_COMPONENTS_RU_FA_AR: Readonly<Record<string, Readonly<Record
     "Custom for this post": "Своё для этой записи",
   },
   fa: {
+    "Reusable block": "بلوک قابل استفاده مجدد",
     "Dismiss error": "بستن پیام خطا",
     "Show {label}": "نمایش {label}",
     "Hide {label}": "پنهان کردن {label}",
@@ -326,6 +328,7 @@ export const SHARED_COMPONENTS_RU_FA_AR: Readonly<Record<string, Readonly<Record
     "Custom for this post": "سفارشی برای این نوشته",
   },
   ar: {
+    "Reusable block": "كتلة قابلة لإعادة الاستخدام",
     "Dismiss error": "إغلاق رسالة الخطأ",
     "Show {label}": "إظهار {label}",
     "Hide {label}": "إخفاء {label}",

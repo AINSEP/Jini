@@ -246,3 +246,65 @@ test('delayed notification formats every stored choice and preserves unknown and
     ], consent: [] }],
   ]);
 });
+
+test("every matching route receives a single copy and only unmatched submissions go to defaults", async () => {
+  const bus = new InMemoryEventBus();
+  const formDefinitionRepo = new InMemoryFormDefinitionRepo();
+  const formSubmissionRepo = new InMemoryFormSubmissionRepo();
+  const mailer = new RecordingMailer();
+  await formDefinitionRepo.create(makeDefinition({
+    fields: [
+      { id: "topic", label: "Topic", type: "multi-select", required: true },
+      { id: "note", label: "Note", type: "text", required: false },
+    ],
+    notify: { enabled: true, recipients: ["default@example.org"], routes: [
+      { recipients: ["sales@example.org"], when: { match: "all", rules: [
+        { field: "topic", op: "equals", value: "quote" },
+        { field: "note", op: "empty", value: "" },
+      ] } },
+      { recipients: ["sales@example.org", "team@example.org"], when: { match: "all", rules: [
+        { field: "topic", op: "notEquals", value: "billing" },
+        { field: "topic", op: "notEmpty", value: "" },
+      ] } },
+      { recipients: ["retired@example.org"], when: { match: "all", rules: [
+        { field: "deleted", op: "empty", value: "" },
+      ] } },
+    ] },
+  }));
+  await registerFormNotifySubscriber({ bus, mailer, formDefinitionRepo, formSubmissionRepo });
+  await formSubmissionRepo.create(makeSubmission({ data: { topic: ["order", "quote"] } }));
+  await publishSubmissionEvent(bus, "sub-1");
+  assert.deepEqual(mailer.calls.map(call => call.message.to.email), ["sales@example.org", "team@example.org"]);
+  await formSubmissionRepo.create(makeSubmission({ id: "sub-2", data: { topic: ["quote", "billing"], note: "Invoice" } }));
+  await publishSubmissionEvent(bus, "sub-2");
+  assert.deepEqual(mailer.calls.slice(2).map(call => call.message.to.email), ["default@example.org"]);
+});
+
+test("durable planning can route without defaults and stores no answers in the queued job", async () => {
+  const bus = new InMemoryEventBus();
+  const formDefinitionRepo = new InMemoryFormDefinitionRepo();
+  const formSubmissionRepo = new InMemoryFormSubmissionRepo();
+  const mailer = new RecordingMailer();
+  const queued: DomainEvent[] = [];
+  await formDefinitionRepo.create(makeDefinition({
+    notify: { enabled: true, recipients: [], routes: [
+      { recipients: ["team@example.org"], when: { match: "all", rules: [
+        { field: "name", op: "equals", value: "Ada" },
+      ] } },
+    ] },
+  }));
+  await formSubmissionRepo.create(makeSubmission());
+  await registerFormNotifySubscriber({
+    bus, mailer, formDefinitionRepo, formSubmissionRepo,
+    outbox: { enqueue: async event => { queued.push(event); } },
+  });
+  await publishSubmissionEvent(bus, "missing");
+  assert.deepEqual(queued, []);
+  await publishSubmissionEvent(bus, "sub-1");
+  assert.deepEqual(mailer.calls, []);
+  assert.deepEqual(queued.map(job => job.payload), [{
+    workspaceId: WORKSPACE_ID, formDefinitionId: "def-1", submissionId: "sub-1", recipient: "team@example.org",
+  }]);
+  await bus.publish(queued[0]!);
+  assert.deepEqual(mailer.calls.map(call => call.message.to.email), ["team@example.org"]);
+});

@@ -77,7 +77,48 @@ function rejectDefinitionField(
   throw new FormFieldValidationError({ message, fieldErrors: [{ field, reason }] });
 }
 
-function validateNotify({ notify }: { notify: NotifyConfig | undefined }, _optional = {}): NotifyConfig {
+const ROUTE_OPS = new Set(["equals", "notEquals", "empty", "notEmpty"]);
+type NotifyRoute = NonNullable<NotifyConfig["routes"]>[number];
+
+function validAddress(recipient: unknown): boolean {
+  if (typeof recipient !== "string") return false;
+  const address = EMAIL_PATTERN.exec(recipient);
+  return Boolean(address && address[1]!.slice(1, -1).includes("."));
+}
+
+function rejectRoute(message: string): never {
+  return rejectDefinitionField({ field: "notify.routes", message });
+}
+
+function validateConditions(when: NotifyRoute["when"], ids: ReadonlySet<string>): void {
+  if (when?.match !== "all" || !Array.isArray(when.rules) || !when.rules.length) {
+    rejectRoute("Each route must require all conditions and contain at least one");
+  }
+  for (const rule of when.rules) {
+    if (!ids.has(rule?.field) || !ROUTE_OPS.has(rule.op) || typeof rule.value !== "string") {
+      rejectRoute("Each condition must name a form field, a supported operator and a string value");
+    }
+  }
+}
+
+function validateRoutes({ routes, recipients }: NotifyConfig, fields: FieldDescriptor[]): void {
+  if (routes === undefined) return;
+  if (!Array.isArray(routes)) rejectRoute("notify.routes must be an array");
+  const ids = new Set(fields.map(field => field.id));
+  let count = recipients.length;
+  for (const route of routes) {
+    if (!Array.isArray(route?.recipients) || !route.recipients.length || !route.recipients.every(validAddress)) {
+      rejectRoute("Each route must have valid email recipients");
+    }
+    validateConditions(route.when, ids);
+    count += route.recipients.length;
+    if (count > MAX_NOTIFY_RECIPIENTS) {
+      rejectRoute(`Default and routed addresses together may not exceed ${MAX_NOTIFY_RECIPIENTS} recipients`);
+    }
+  }
+}
+
+function validateNotify({ notify, fields }: { notify: NotifyConfig | undefined; fields: FieldDescriptor[] }, _optional = {}): NotifyConfig {
   const resolved = notify ?? { enabled: false, recipients: [] };
   if (!Array.isArray(resolved.recipients)) {
     rejectDefinitionField({ field: "notify.recipients", message: "notify.recipients must be an array" }, { reason: "must be an array" });
@@ -89,11 +130,11 @@ function validateNotify({ notify }: { notify: NotifyConfig | undefined }, _optio
     rejectDefinitionField({ field: "notify.recipients", message: `notify.recipients may not exceed ${MAX_NOTIFY_RECIPIENTS} addresses` }, { reason: `at most ${MAX_NOTIFY_RECIPIENTS} recipients are allowed` });
   }
   for (const recipient of resolved.recipients) {
-    const address = EMAIL_PATTERN.exec(recipient);
-    if (!address || !address[1]!.slice(1, -1).includes(".")) {
+    if (!validAddress(recipient)) {
       rejectDefinitionField({ field: "notify.recipients", message: `'${recipient}' is not a valid email address` });
     }
   }
+  validateRoutes(resolved, fields);
   return resolved;
 }
 
@@ -168,7 +209,7 @@ export async function createFormDefinition(
   }
   validateNameAndSlug({ name: input.name, slug: input.slug, reservedSlugs: deps.reservedSlugs });
   assertValidFields(input.fields);
-  const notify = validateNotify({ notify: optional.notify });
+  const notify = validateNotify({ notify: optional.notify, fields: input.fields });
   assertProvider({ provider: input.provider, slug: input.slug, providers: deps.formCollectionProviders?.() });
 
   const definitionId = deps.idGen.newId();
@@ -266,6 +307,16 @@ async function saveFormDefinitionUpdate(
   return result;
 }
 
+function updatedNotify(existing: NotifyConfig, patch: UpdateFormDefinitionRequired["input"]["patch"], fields: FieldDescriptor[]): NotifyConfig {
+  if (!patch.notify && !patch.fields) return existing;
+  // Clients predating routing send only enabled and recipients. Only an explicit [] clears routes.
+  const notify = patch.notify ?? existing;
+  if (notify.routes === undefined && existing.routes !== undefined) {
+    return validateNotify({ notify: { ...notify, routes: existing.routes }, fields });
+  }
+  return validateNotify({ notify, fields });
+}
+
 export async function updateFormDefinition(
   required: UpdateFormDefinitionRequired,
   optional: UpdateFormDefinitionOptional = {}
@@ -278,7 +329,7 @@ export async function updateFormDefinition(
       const name = input.patch.name !== undefined ? input.patch.name : existing.name;
       if (input.patch.name !== undefined) validateNameAndSlug({ name, slug: existing.slug, reservedSlugs: deps.reservedSlugs });
       const fields = updatedFormFields(existing, input.patch);
-      const notify = input.patch.notify !== undefined ? validateNotify({ notify: input.patch.notify }) : existing.notify;
+      const notify = updatedNotify(existing.notify, input.patch, fields);
       assertProvider({ provider: input.patch.provider, stored: (existing as HtmlFormDefinitionRecord).provider, slug: existing.slug, providers: deps.formCollectionProviders?.() });
       return {
         definition: { ...existing, name, fields, ...(input.patch.provider ? { provider: input.patch.provider } : {}), notify, slug: existing.slug },

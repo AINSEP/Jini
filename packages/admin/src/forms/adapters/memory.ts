@@ -7,8 +7,13 @@ const DEFAULT_PROVIDERS: readonly FormProviderDescription[] = [{ id: 'builtin', 
 // The contract excludes slug; runtime callers cannot smuggle it through a cast either.
 const PATCHABLE_KEYS = ['name', 'fields', 'notify', 'status', 'mode', 'html', 'provider'] as const;
 /** The allowlisted patch keys the caller actually supplied (an explicit `undefined` is not a value). */
-function suppliedPatch(patch: AdminFormUpdatePatch): AdminFormUpdatePatch {
-  return Object.fromEntries(PATCHABLE_KEYS.filter(key => patch[key] !== undefined).map(key => [key, patch[key]]));
+function suppliedPatch(patch: AdminFormUpdatePatch, current: AdminFormDefinition): AdminFormUpdatePatch {
+  const supplied = Object.fromEntries(PATCHABLE_KEYS.filter(key => patch[key] !== undefined).map(key => [key, patch[key]]));
+  // A legacy host may edit the defaults without knowing about routes. Only [] clears them.
+  if (patch.notify && patch.notify.routes === undefined && current.notify.routes) {
+    return { ...supplied, notify: { ...patch.notify, routes: current.notify.routes } };
+  }
+  return supplied;
 }
 const VERSION_CONFLICT_MESSAGE = 'This form changed since you opened it. Reload it before saving.';
 /** Matches the versioned PUT route: a conditional definition write is never paired with a status
@@ -49,7 +54,7 @@ function createMemoryFormWriters(
     },
     async updateFormDefinition({ id }, patch = {}) {
       const current = definitions.find(form => form.id === id) ?? missing(id);
-      const supplied = suppliedPatch(patch);
+      const supplied = suppliedPatch(patch, current);
       assertVersionBasis({ current, patch, supplied });
       assertNoFieldRemoved({ current, patch });
       const updated = { ...current, ...structuredClone(supplied), updatedAt: now(), ...nextVersion({ current, supplied }) };

@@ -78,7 +78,11 @@ export function toFormDefinitionView(record: FormDefinitionRecord): FormDefiniti
     status: record.status,
     version: record.version,
     fields: record.fields.map((field) => ({ ...field })),
-    notify: { enabled: record.notify.enabled, recipients: [...record.notify.recipients] },
+    notify: {
+      enabled: record.notify.enabled,
+      recipients: [...record.notify.recipients],
+      ...(record.notify.routes === undefined ? {} : { routes: structuredClone(record.notify.routes) }),
+    },
     ...(authoring.mode === undefined ? {} : { mode: authoring.mode }),
     ...(authoring.html === undefined ? {} : { html: authoring.html }),
     ...(authoring.provider ? { provider: authoring.provider } : {}),

@@ -1,8 +1,11 @@
+import { blockPort } from '../../blocks.js';
 import { describeLoadError } from '../../../core/load-error.js';
 import { useInvalidate } from '../../../react/kit.js';
 import { WIDGET_QUERY_KEYS, useWidgetsListQuery } from './WidgetsQuery.hooks.js';
 import type { AdminWidget, AdminWidgetType, WidgetsTranslate as Translate } from '../../models.js';
 export interface WidgetsLibraryController {
+  blocks?: AdminWidgetsPort | undefined;
+  conflict?: WidgetsLibraryState["conflict"];
   /** `null` until the initial load settles — the caller renders a loading state. */
   widgets: AdminWidget[] | null;
   error: string | null;
@@ -46,7 +49,7 @@ export function useWidgetsLibrary({ api }: { api: AdminWidgetsPort }, { t = widg
   // A host's events port replaces the shell bus; hearing both would read the list twice.
   useContentRefreshSubscription({ resource: WIDGETS_LIBRARY_RESOURCE, onRefresh: refresh }, { enabled: !events });
   const reload = () => { void controller?.load(); void cached.query.refetch(); };
-  return { reload, ...mergeLibraryState({ snapshot, data: cached.query.data, queryError: cached.query.error }),
+  return { blocks: blockPort(api), reload, ...mergeLibraryState({ snapshot, data: cached.query.data, queryError: cached.query.error }),
     setCreateType: type => controller?.setCreateType({ type }), requestTrash: widget => controller?.requestTrash({ widget }),
     confirmTrash: async () => { await controller?.confirmTrash(); }, cancelTrash: () => controller?.cancelTrash(), t };
 }

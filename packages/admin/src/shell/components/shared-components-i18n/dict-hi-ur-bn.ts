@@ -2,6 +2,7 @@
  *  ratchet); that file is the public entry and documents the dictionary. */
 export const SHARED_COMPONENTS_HI_UR_BN: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   hi: {
+    "Reusable block": "दोबारा इस्तेमाल किया जा सकने वाला ब्लॉक",
     "Dismiss error": "त्रुटि संदेश बंद करें",
     "Show {label}": "{label} दिखाएँ",
     "Hide {label}": "{label} छिपाएँ",
@@ -164,6 +165,7 @@ export const SHARED_COMPONENTS_HI_UR_BN: Readonly<Record<string, Readonly<Record
     "Custom for this post": "इस पोस्ट के लिए कस्टम",
   },
   ur: {
+    "Reusable block": "دوبارہ قابل استعمال بلاک",
     "Dismiss error": "خرابی کا پیغام بند کریں",
     "Show {label}": "{label} دکھائیں",
     "Hide {label}": "{label} چھپائیں",
@@ -326,6 +328,7 @@ export const SHARED_COMPONENTS_HI_UR_BN: Readonly<Record<string, Readonly<Record
     "Custom for this post": "اس پوسٹ کے لیے حسب منشا",
   },
   bn: {
+    "Reusable block": "পুনর্ব্যবহারযোগ্য ব্লক",
     "Dismiss error": "ত্রুটির বার্তা বন্ধ করুন",
     "Show {label}": "{label} দেখান",
     "Hide {label}": "{label} লুকান",

@@ -2,6 +2,7 @@
  *  ratchet); that file is the public entry and documents the dictionary. */
 export const SHARED_COMPONENTS_ZH_CN_ZH_TW_PT_BR: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   "zh-CN": {
+    "Reusable block": "可复用区块",
     "Dismiss error": "关闭错误提示",
     "Show {label}": "显示{label}",
     "Hide {label}": "隐藏{label}",
@@ -164,6 +165,7 @@ export const SHARED_COMPONENTS_ZH_CN_ZH_TW_PT_BR: Readonly<Record<string, Readon
     "Custom for this post": "为此文章自定义",
   },
   "zh-TW": {
+    "Reusable block": "可重複使用的區塊",
     "Dismiss error": "關閉錯誤提示",
     "Show {label}": "顯示{label}",
     "Hide {label}": "隱藏{label}",
@@ -326,6 +328,7 @@ export const SHARED_COMPONENTS_ZH_CN_ZH_TW_PT_BR: Readonly<Record<string, Readon
     "Custom for this post": "為此文章自訂",
   },
   "pt-BR": {
+    "Reusable block": "Bloco reutilizável",
     "Dismiss error": "Dispensar erro",
     "Show {label}": "Mostrar {label}",
     "Hide {label}": "Ocultar {label}",

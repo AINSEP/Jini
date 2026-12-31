@@ -32,7 +32,7 @@ function cloneStored(row: StoredFormDefinition): StoredFormDefinition {
   return {
     ...row,
     fields: structuredClone(row.fields),
-    notify: { ...row.notify, recipients: [...row.notify.recipients] },
+    notify: structuredClone(row.notify),
   };
 }
 

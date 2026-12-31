@@ -1,5 +1,5 @@
 import type { AdminFormProviderSelection } from "../core/ports/forms.js";
-import type { AdminFormDefinition, AdminFormField } from "./models.js";
+import type { AdminFormDefinition, AdminFormField, AdminFormNotify } from "./models.js";
 import { formEditorFields } from "./controllers/form-editor.controller.js";
 
 /**
@@ -11,7 +11,9 @@ import { formEditorFields } from "./controllers/form-editor.controller.js";
  */
 
 /** The parts of the editor a Save writes. `notify` has no UI here, so it is never a pending edit. */
+// The opt-in Email tab now tracks notify in the same draft as Fields.
 interface FormEditorDraft {
+  notify: AdminFormNotify;
   provider?: AdminFormProviderSelection;
   name: string;
   slug: string;
@@ -28,8 +30,8 @@ interface FormEditorDraft {
  * @complexity O(1).
  * @overallScore 97 — Recommended: an absent provider and explicit built-in provider are intentionally equivalent.
  */
-export function formEditorDraft(input: { name: string; slug: string; fields: AdminFormField[]; mode: "builder" | "html"; html: string; provider?: AdminFormProviderSelection }): FormEditorDraft {
-  return { ...(input.provider && input.provider.id !== "builtin" ? { provider: input.provider } : {}), name: input.name, slug: input.slug, fields: input.fields, mode: input.mode, html: input.mode === "html" ? input.html : "" };
+export function formEditorDraft(input: { notify?: AdminFormNotify; name: string; slug: string; fields: AdminFormField[]; mode: "builder" | "html"; html: string; provider?: AdminFormProviderSelection }): FormEditorDraft {
+  return { notify: input.notify ?? { enabled: false, recipients: [] }, ...(input.provider && input.provider.id !== "builtin" ? { provider: input.provider } : {}), name: input.name, slug: input.slug, fields: input.fields, mode: input.mode, html: input.mode === "html" ? input.html : "" };
 }
 
 /**
@@ -43,5 +45,5 @@ export function formEditorDraft(input: { name: string; slug: string; fields: Adm
 export function formEditorBaseline(input: { form: AdminFormDefinition | null; isNew: boolean }): FormEditorDraft | null {
   if (input.isNew) return formEditorDraft(formEditorFields({ form: null }));
   if (!input.form) return null;
-  return formEditorDraft({ ...formEditorFields({ form: input.form }), ...(input.form.provider ? { provider: input.form.provider } : {}) });
+  return formEditorDraft({ notify: input.form.notify, ...formEditorFields({ form: input.form }), ...(input.form.provider ? { provider: input.form.provider } : {}) });
 }
