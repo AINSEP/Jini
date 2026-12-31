@@ -701,3 +701,24 @@ the panel's `nav` fields:
 
 Omit the panel's `nav` entry to keep the page reachable through its route
 without a sidebar link.
+
+### Claude Code and Codex uploads
+
+Installation checks `plugin.json`, `.claude-plugin/plugin.json`, then `.codex-plugin/plugin.json`.
+The first present manifest wins. A malformed higher priority manifest fails validation.
+The installer keeps the original files, including license and notice files, and adds a portable root manifest in staging.
+The normal size and entry limits include that file.
+
+| Source | Supported fields |
+| --- | --- |
+| [Claude Code manifest](https://github.com/anthropics/claude-plugins-official/blob/main/plugins/plugin-dev/skills/plugin-structure/references/manifest-reference.md) | `name`, `version`, `description`, `author`, `license`, `keywords`, `skills`, `mcpServers` |
+| [Codex manifest](https://github.com/openai/skills/blob/main/skills/.system/plugin-creator/references/plugin-json-spec.md) | Same fields. A single path or an array works for skills and server files. |
+
+Skill paths may name a folder containing skills or a skill folder itself. Duplicate folder names receive
+`-2`, `-3` and so on in package path order. Claude also checks the default `skills/` folder.
+Server declarations accept inline maps or package JSON files, with or without a wrapping
+`mcpServers` key. The default is `.mcp.json`. HTTP and SSE use `url` and `headers`.
+The host discovers OAuth endpoints at connection time and can use a preset `oauth.clientId`.
+Client secrets in declarations are ignored and reported. Local stdio declarations carry
+`command`, `args` and `env`. Installation never launches a server or runs plugin code.
+The install result lists unsupported fields such as commands, agents and hooks in `warnings`.

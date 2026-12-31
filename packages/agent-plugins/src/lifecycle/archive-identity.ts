@@ -1,3 +1,4 @@
+import { manifestPaths, manifestText } from './external-layout.js';
 /** Reads who a package archive is without extracting it: nothing is written to disk. */
 import { AgentPluginInstallError } from "../core/install-errors.js";
 import {
@@ -42,18 +43,20 @@ async function readEntryText({ entry }: { entry: Extract<AgentPluginArchiveEntry
 async function readManifestText({ ports, entries }: {
   ports: AgentPluginLifecyclePorts; entries: AsyncIterable<AgentPluginArchiveEntry>;
 }): Promise<string> {
-  let text: string | undefined;
+  const candidates = new Map<string, string>();
   for await (const entry of entries) {
     if (entry.kind !== 'file' && entry.kind !== 'directory') {
       throw new AgentPluginInstallError({ code: "SYMLINK_ENTRY_REJECTED", message: symlinkRejectionMessage(entry) });
     }
-    if (normalizeEntryPathOrThrow({ ports, entryPath: entry.entryPath }) !== 'plugin.json' || entry.kind !== 'file') continue;
-    if (text !== undefined) throw new AgentPluginInstallError({ code: "DUPLICATE_ENTRY", message: "duplicate archive entry 'plugin.json'" });
+    const file = normalizeEntryPathOrThrow({ ports, entryPath: entry.entryPath });
+    if (!manifestPaths.includes(file) || entry.kind !== 'file') continue;
+    if (candidates.has(file)) throw new AgentPluginInstallError({ code: "DUPLICATE_ENTRY", message: "duplicate archive entry 'plugin.json'" });
     // Read while the reader is on this entry: a streaming reader cannot go back to it.
-    text = await readEntryText({ entry });
+    candidates.set(file, await readEntryText({ entry }));
   }
-  if (text === undefined) throw new AgentPluginInstallError({ code: "MANIFEST_MISSING", message: "the archive does not contain a plugin.json at its root" });
-  return text;
+  const selected = manifestPaths.find(file => candidates.has(file));
+  if (!selected) throw new AgentPluginInstallError({ code: "MANIFEST_MISSING", message: "the archive does not contain a plugin.json at its root" });
+  return manifestText(selected, candidates.get(selected)!);
 }
 
 /**

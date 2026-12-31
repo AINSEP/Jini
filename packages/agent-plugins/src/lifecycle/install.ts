@@ -1,3 +1,4 @@
+import { translatePackage } from "./external-layout.js";
 import { resolveAgentPluginLifecycleNamespace } from '../core/identity-namespace.js';
 import { isUnreadableFault, listInstalledPackageRoots, type InstalledPackageRoot } from "./installed-package-roots.js";
 import { createUninstallModule } from "./uninstall.js";
@@ -660,6 +661,12 @@ async function extractEntries({ ports, entries, extractionRoot }: {
     totalBytes = await extractOneEntry(ports, { entry, extractionRoot, seen, executablePaths, totalBytesSoFar: totalBytes });
   }
 
+  const bytes = await translatePackage(ports, extractionRoot, seen);
+  if (bytes) {
+    if (entryCount >= LIMITS.maxEntries) throw tooManyEntriesError();
+    const entry = { kind: "file" as const, entryPath: "plugin.json", declaredSize: bytes.length, executable: false, async *openReadStream() { yield bytes; } };
+    await extractOneEntry(ports, { entry, extractionRoot, seen, executablePaths, totalBytesSoFar: totalBytes });
+  }
   return executablePaths;
 }
 

@@ -1,3 +1,4 @@
+import { importedLayout } from './external-layout.js';
 import { resolveAgentPluginLifecycleNamespace } from '../core/identity-namespace.js';
 /** Read-side owner of installed package metadata; never constructs a mutation lifecycle. */
 import path from "node:path";
@@ -61,7 +62,7 @@ export function parseInstalledManifestText({ ports, text }: {
 }
 
 /** Every regular file under `packageRoot` (sorted) and every `skills/<name>/SKILL.md` (sorted by name). */
-async function walkPackageTree(readdir: AgentPluginLifecyclePorts['filesystem']['readdir'], { packageRoot }: { readonly packageRoot: string }): Promise<{ files: string[]; skills: InstalledAgentPluginSkill[] }> {
+async function walkPackageTree(readdir: AgentPluginLifecyclePorts['filesystem']['readdir'], roots: readonly string[] | undefined, { packageRoot }: { readonly packageRoot: string }): Promise<{ files: string[]; skills: InstalledAgentPluginSkill[] }> {
   const files: string[] = [];
   const skills: InstalledAgentPluginSkill[] = [];
 
@@ -81,11 +82,19 @@ async function walkPackageTree(readdir: AgentPluginLifecyclePorts['filesystem'][
   }
 
   await walk(packageRoot, "");
-  for (const relative of files) {
-    const match = relative.match(/^skills\/([^/]+)\/SKILL\.md$/);
-    if (match) skills.push({ name: match[1] as string, skillPath: relative });
+  const names = new Set<string>();
+  const folders = new Set(roots ?? ["skills"]);
+  for (const skillPath of files.sort()) {
+    if (!skillPath.endsWith('/SKILL.md')) continue;
+    const folder = path.posix.dirname(skillPath);
+    if (!folders.has(path.posix.dirname(folder)) && !(roots && folders.has(folder))) continue;
+    const base = path.posix.basename(folder);
+    let name = base;
+    for (let i = 2; names.has(name); i++) name = base + '-' + i;
+    names.add(name);
+    skills.push({ name, skillPath });
   }
-  return { files: files.sort(), skills: skills.sort((a, b) => a.name.localeCompare(b.name)) };
+  return { files, skills: skills.sort((a, b) => a.name.localeCompare(b.name)) };
 }
 
 /** Indexes manifests and files with the same injected effects used by installation and resolution.
@@ -121,12 +130,14 @@ export function createInstalledPackageIndex(required: { readonly ports: AgentPlu
   }, _optional: Record<string, never> = {}): Promise<InstalledAgentPlugin> {
     const parsed = await readInstalledManifest({ packageRoot });
     for (const message of parsed.warnings) ports.onEvent?.({ event: 'agent-plugin-identity-warning', message, pluginId: parsed.manifest.name });
-    const { files, skills } = await walkPackageTree(readdir, { packageRoot });
+    const layout = importedLayout(parsed.manifest);
+    const { files, skills } = await walkPackageTree(readdir, layout?.skills, { packageRoot });
     const publisherChange = await readPublisherReceipt({ ports, packageRoot,
       plugin: { id: parsed.manifest.id, author: parsed.manifest.author, archiveDigest } });
 
     return {
       ...(publisherChange ? { publisherChange } : {}),
+      ...(layout?.warnings.length ? { warnings: layout.warnings } : {}),
       pluginId: parsed.manifest.name,
       id: parsed.manifest.id,
       provides: parsed.manifest.provides,

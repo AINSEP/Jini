@@ -194,6 +194,7 @@ export interface PlannedAgentPluginMcpUpsert {
   readonly transport?: "sse";
   readonly headers?: Readonly<Record<string, string>>;
   readonly authMode: "oauth" | "none";
+  readonly oauthClientId?: string;
   /** The server declares `tokenAuth`, so a `static_env` row holding a saved access token is one
    *  of its declared sign-ins, not a changed auth mode. */
   readonly acceptsAccessToken: boolean;
@@ -241,6 +242,7 @@ function plannedServer(connectionId: string, serverKey: string, config: McpServe
     serverKey,
     url: config.url,
     authMode: config.authMode ?? "none",
+    ...(config.oauthClientId ? { oauthClientId: config.oauthClientId } : {}),
     acceptsAccessToken: config.tokenAuth !== undefined,
     ...(config.type === "sse" ? { transport: "sse" } : {}),
     ...(config.headers && Object.keys(config.headers).length ? { headers: config.headers } : {}),
@@ -415,7 +417,7 @@ function buildProvisioningSaveInput(
     // `assertOAuthGrant`) even though nothing else is set — `authorization_code` is the only grant
     // The host's own RFC 8414/7591 discovery-then-DCR flow can complete without a device-code endpoint,
     // which the Agent Plugins spec has no field to declare anyway.
-    ...(planned.authMode === "oauth" ? { oauth: { grant: "authorization_code" as const } } : {}),
+    ...(planned.authMode === "oauth" ? { oauth: { grant: "authorization_code" as const, ...(planned.oauthClientId ? { clientId: planned.oauthClientId } : {}) } } : {}),
     principalId: input.principalId,
     provisionedByPluginId: input.pluginId,
   };

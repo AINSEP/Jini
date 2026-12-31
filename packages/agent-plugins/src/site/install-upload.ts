@@ -1,3 +1,4 @@
+import { manifestPaths, manifestText } from '../lifecycle/external-layout.js';
 import type { ValidatingArchiveReader } from '../lifecycle/yauzl-archive-reader.js';
 import { toObjectArgArchiveReader, toZeroArgArchiveReader } from './archive-reader-abi.js';
 export { toObjectArgArchiveReader, toZeroArgArchiveReader } from './archive-reader-abi.js';
@@ -46,7 +47,7 @@ import { AgentPluginInstallError } from "../core/install-errors.js";
 import type { InstalledAgentPlugin } from "@jini-ai/core/contracts/site/agent-plugins-lifecycle";
 
 
-const MANIFEST = "plugin.json";
+
 const MAX_MANIFEST_BYTES = 1024 * 1024;
 const MAX_PREPASS_ENTRIES = 4096;
 /** Archiver metadata a wrapping-folder zip may carry beside the folder. Never part of a package. */
@@ -103,12 +104,13 @@ async function locatePackage(reader: AgentPluginArchiveReaderPort, archive: Uint
   const folders = [...topLevel].filter((name) => name.endsWith("/"));
   const enclosingFolder = topLevel.size === 1 && folders.length === 1 ? folders[0] : null;
   if (enclosingFolder === undefined) throw new AgentPluginInstallError({ code: "MANIFEST_MISSING", message: "the archive has no enclosing plugin folder" });
-  const prefix = manifests.has(MANIFEST) ? "" : enclosingFolder;
-  const raw = prefix === null ? undefined : manifests.get(prefix + MANIFEST);
-  if (prefix === null || raw === undefined) {
+  const prefix = manifestPaths.some(name => manifests.has(name)) ? "" : enclosingFolder;
+  const file = manifestPaths.find(name => manifests.has(prefix + name));
+  const raw = prefix === null || !file ? undefined : manifests.get(prefix + file);
+  if (!file || prefix === null || raw === undefined) {
     throw new AgentPluginInstallError({ code: "MANIFEST_MISSING", message: "the archive does not contain a plugin.json at its root or inside one top-level folder" });
   }
-  return { prefix, pluginId: parseUploadManifest(raw.toString("utf8"), parseManifest) };
+  return { prefix, pluginId: parseUploadManifest(manifestText(file, raw.toString("utf8")), parseManifest) };
 }
 
 function parseUploadManifest(text: string, parseManifest: typeof parseAgentPluginManifest): string {
@@ -241,7 +243,7 @@ async function publishUpload(
   const layout = optional.layout;
   if (required.update) {
     const updated = await updateUploadedAgentPlugin({ ...required, archive, update: required.update, expectedSha256: digest, archiveReader, candidateId: pluginId }, optional);
-    return { ...updated, ...noticeOf(updated.plugin) };
+    return { ...updated, warnings: [...(updated.plugin.warnings ?? []), ...updated.warnings], ...noticeOf(updated.plugin) };
   }
   const workspaceLayout = layout.forWorkspace({ workspaceId });
   let alreadyInstalled = false;
@@ -258,7 +260,8 @@ async function publishUpload(
       return optional.pluginHost.withInstallIdentity({ candidate: { id: identity.id, localId: pluginId, family: "agent-plugin" }, run });
     },
   });
-  const warnings = await provisionNewUpload({ workspaceId, plugin, alreadyInstalled, upgradeFrom, mcpProvisioning: optional.mcpProvisioning });
+  const provisionWarnings = await provisionNewUpload({ workspaceId, plugin, alreadyInstalled, upgradeFrom, mcpProvisioning: optional.mcpProvisioning });
+  const warnings = [...(plugin.warnings ?? []), ...provisionWarnings];
   return { plugin, alreadyInstalled, ...noticeOf(plugin), ...(upgradeFrom.length > 0 ? { upgradeFrom } : {}), ...(warnings.length ? { warnings } : {}) };
 }
 
@@ -411,7 +414,7 @@ async function indexPackageManifest(
   const name = entry.entryPath.replaceAll("\\", "/").replace(/^\.\//, "");
   const [head] = name.split("/");
   if (head && !IGNORED_TOP_LEVEL.has(head)) topLevel.add(name.includes("/") ? `${head}/` : head);
-  if (entry.kind === "file" && /^(?:[^/]+\/)?plugin\.json$/.test(name)) manifests.set(name, await readBounded(entry.openReadStream({})));
+  if (entry.kind === "file" && /^(?:[^/]+\/)?(?:\.(?:codex|claude)-plugin\/)?plugin\.json$/.test(name)) manifests.set(name, await readBounded(entry.openReadStream({})));
 }
 
 async function removeFailedPublication(

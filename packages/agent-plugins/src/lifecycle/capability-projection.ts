@@ -1,3 +1,4 @@
+import { importedLayout } from './external-layout.js';
 /**
  * @file MCP transport trust classification and contained reads of installed plugin skills/config.
  * Disk readers compose the lifecycle owner's path-containment guarantee with real file reads.
@@ -41,22 +42,7 @@ function createInstalledMcpConfigReader({ readFile, assertContainedOnDisk, parse
    * — every one of these collapses to the same "nothing to report" outcome for both callers.
    * @complexity O(s) in the declared server count plus one file read.
    */
-  return async function readInstalledMcpConfig(packageRoot: string): Promise<(AgentPluginMcpConfig & { readonly loginProxyServerIds: ReadonlySet<string> }) | null> {
-    let raw: string;
-    try {
-      const absolute = await assertContainedOnDisk(packageRoot, "mcp.json");
-      raw = await readFile(absolute, "utf8");
-    } catch {
-      return null;
-    }
-
-    let parsedJson: unknown;
-    try {
-      parsedJson = JSON.parse(raw);
-    } catch {
-      return null;
-    }
-
+  return async function readInstalledMcpConfig(packageRoot: string): Promise<(AgentPluginMcpConfig & { readonly imported: boolean; readonly loginProxyServerIds: ReadonlySet<string> }) | null> {
     // Missing/malformed extensions cannot supply read trust; transport discovery still works.
     let manifest: unknown;
     try {
@@ -65,9 +51,16 @@ function createInstalledMcpConfigReader({ readFile, assertContainedOnDisk, parse
     } catch {
 
     }
+    const layout = importedLayout(manifest);
+    let parsedJson: unknown;
+    try {
+      parsedJson = layout ? layout.mcp : JSON.parse(await readFile(await assertContainedOnDisk(packageRoot, "mcp.json"), "utf8"));
+    } catch {
+      return null;
+    }
     const result = parseAgentPluginMcpConfig(parsedJson, manifest);
     if (result.ok) for (const message of result.warnings ?? []) ports.onEvent?.({ event: 'agent-plugin-metadata-warning', message });
-    return result.ok ? { ...result.config, loginProxyServerIds: readAgentPluginLoginProxyServerIds({ pluginManifest: manifest }) } : null;
+    return result.ok ? { ...result.config, imported: !!layout, loginProxyServerIds: readAgentPluginLoginProxyServerIds({ pluginManifest: manifest }) } : null;
   };
 }
 
@@ -148,7 +141,7 @@ function buildModule(ports: AgentPluginLifecyclePorts) {
       try {
         const resolved = server.type === "stdio"
           ? await resolveStdioWorkingDirectory({ server, packageRoot, contain: assertContainedOnDisk })
-          : server;
+          : config.imported ? { ...server, authMode: "oauth" as const } : server;
         const loginProxy = !ports.includeLoginProxyServers && config.loginProxyServerIds.has(key);
         servers[key] = loginProxy ? { ...resolved, loginProxy } : resolved;
       } catch {
