@@ -92,6 +92,7 @@
  * a schema migration).
  */
 
+import { parseFragment, type DefaultTreeAdapterMap } from "parse5";
 import { scanHtmlEmbedReferences, toEmbedRef, type PageHtmlEmbedRef } from "../../core/html-embed-references.js";
 import {
   parseMarkerAttributes,
@@ -393,9 +394,12 @@ export function substituteHtmlEmbeds(
   { html, resolve }: { html: string; resolve: (ref: PageHtmlEmbedRef, occurrence: EmbedOccurrence) => string | PluginExportRender | undefined },
   { keepInner = false }: { keepInner?: boolean } = {},
 ): string {
-  return substituteMarkers({ html: normalizeLegacyWidgetMarkers({ html }), resolve: marker => {
+  const normalized = normalizeLegacyWidgetMarkers({ html });
+  let contexts: ReturnType<typeof widgetContexts> | undefined;
+  const context = (index: number) => (contexts ??= widgetContexts(normalized)).get(index);
+  return substituteMarkers({ html: normalized, resolve: marker => {
     try {
-      return resolveMarker(marker, resolve, keepInner);
+      return resolveMarker(marker, resolve, keepInner, context);
     } catch (error) {
       if (!marker.inner) throw error;
       return withInnerContentFinal({ marker, inner: marker.inner });
@@ -403,7 +407,7 @@ export function substituteHtmlEmbeds(
   } });
 }
 
-function resolveMarker(marker: EmbedMarker, resolve: Parameters<typeof substituteHtmlEmbeds>[0]["resolve"], keepInner: boolean) {
+function resolveMarker(marker: EmbedMarker, resolve: Parameters<typeof substituteHtmlEmbeds>[0]["resolve"], keepInner: boolean, context: (index: number) => WidgetContext | undefined) {
   const ref = toEmbedRef({ marker });
 
   if (ref.type === "plugin") {
@@ -413,7 +417,7 @@ function resolveMarker(marker: EmbedMarker, resolve: Parameters<typeof substitut
   if (ref.type === "media") return substituteMediaMarker({ marker, ref, resolve: (mediaRef, occurrence) => {
     const output = resolve(mediaRef, occurrence);
     if (typeof output !== "string") return undefined;
-    return keepInner && SELF_RENDERING_MEDIA_TAGS.has(marker.tag.toLowerCase()) ? marker.inner + output : output;
+    return (keepInner || !output) && SELF_RENDERING_MEDIA_TAGS.has(marker.tag.toLowerCase()) ? marker.inner + output : output;
   } });
 
   const output = resolve(ref, DEFAULT_OCCURRENCE);
@@ -422,7 +426,7 @@ function resolveMarker(marker: EmbedMarker, resolve: Parameters<typeof substitut
   // A missing widget contributes nothing, including its authored wrapper/fallback content.
   if (ref.type === "widget") {
     if (!replacement && !keepInner) return "";
-    return renderWidgetMarker(marker, replacement);
+    return renderWidgetMarker(marker, replacement, context);
   }
   const inner = marker.inner + replacement;
   // Final output strips marker metadata while retaining the authored wrapper.
@@ -431,15 +435,46 @@ function resolveMarker(marker: EmbedMarker, resolve: Parameters<typeof substitut
   return withElementKeptIfAttributed({ marker, inner: replacement });
 }
 
-function renderWidgetMarker(marker: EmbedMarker, replacement: string): string {
-  const tag = marker.tag.toLowerCase();
-  if (tag === "form" && /<form[\s>]/i.test(replacement)) return marker.inner + replacement;
-  if (/^\s*<li[\s>]/i.test(replacement)) {
-    if (tag === "li") return withInnerContentFinal({ marker, inner: marker.inner }) + replacement;
-    if (!["ul", "ol", "menu"].includes(tag) && marker.inner.trim()) {
-      return withInnerContentFinal({ marker, inner: marker.inner + "<ul>" + replacement + "</ul>" });
+type WidgetContext = { inForm: boolean; inList: boolean };
+const listTags = new Set(["ul", "ol", "menu"]);
+
+// Lazily parse the same normalized source once. Location offsets match the marker scanner.
+function widgetContexts(html: string) {
+  const contexts = new Map<number, WidgetContext>();
+  const root = parseFragment(html, { sourceCodeLocationInfo: true });
+  const stack: { node: DefaultTreeAdapterMap["parentNode"]; form: boolean }[] = [{ node: root, form: false }];
+  while (stack.length) {
+    const { node, form } = stack.pop()!;
+    const inList = "tagName" in node && listTags.has(node.tagName);
+    for (const child of node.childNodes) {
+      if (!("tagName" in child)) continue;
+      const index = child.sourceCodeLocation?.startOffset;
+      if (index !== undefined) contexts.set(index, { inForm: form, inList });
+      stack.push({ node: child, form: form || child.tagName === "form" });
     }
   }
+  return contexts;
+}
+
+function listWidget(marker: EmbedMarker, replacement: string, inList: boolean) {
+  const tag = marker.tag.toLowerCase();
+  const fallback = marker.inner.trim() ? withInnerContentFinal({ marker, inner: marker.inner }) : "";
+  if (tag === "li") return fallback + replacement;
+  if (inList) return (fallback ? "<li>" + fallback + "</li>" : "") + replacement;
+  if (listTags.has(tag)) {
+    const authored = marker.inner.trim() && !/^\s*<li[\s>]/i.test(marker.inner) ? "<li>" + marker.inner + "</li>" : marker.inner;
+    return withInnerContentFinal({ marker, inner: authored + replacement });
+  }
+  const inner = marker.inner + "<ul>" + replacement + "</ul>";
+  return fallback ? withInnerContentFinal({ marker, inner }) : withElementKeptIfAttributed({ marker, inner });
+}
+
+function renderWidgetMarker(marker: EmbedMarker, replacement: string, context: (index: number) => WidgetContext | undefined): string {
+  if (/<form[\s>]/i.test(replacement)) {
+    if (context(marker.index)?.inForm) return withInnerContentFinal({ marker, inner: marker.inner });
+    if (marker.tag.toLowerCase() === "form") return marker.inner + replacement;
+  }
+  if (/^\s*<li[\s>]/i.test(replacement)) return listWidget(marker, replacement, context(marker.index)?.inList === true);
   return marker.inner.trim()
     ? withInnerContentFinal({ marker, inner: marker.inner + replacement })
     : withElementKeptIfAttributed({ marker, inner: replacement });

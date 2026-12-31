@@ -22,3 +22,17 @@ it("avoids nesting forms and keeps list items in lists", () => {
   expect.soft(render("form", "widget", () => "<form>OK</form>")).toBe("<em>Author</em><form>OK</form>");
   expect(render("li", "widget", () => "<li>OK</li>")).toBe("<li><em>Author</em></li><li>OK</li>");
 });
+
+it("keeps fallback in a surrounding form and keeps resolved list items directly in their list", () => {
+  const marker = `<div data-embed-config='{"type":"widget","id":"sample"}'>Help</div>`;
+  const embed = (html: string, result: string) => substituteHtmlEmbeds({ html, resolve: () => result }, { keepInner: true });
+  expect.soft(embed(`<form><section>${marker}</section></form>`, "<form>OK</form>"))
+    .toBe("<form><section><div>Help</div></section></form>");
+  expect.soft(embed(`<ul>${marker}</ul>`, "<li>OK</li>")).toBe("<ul><li><div>Help</div></li><li>OK</li></ul>");
+  expect.soft(embed(marker.replace("Help", ""), "<li>OK</li>")).toBe("<ul><li>OK</li></ul>");
+});
+
+it("keeps media fallback on an empty resolution even without requesting adjacent output", () => {
+  const html = `<video data-embed-config='{"type":"media","id":"sample"}'>Backup</video>`;
+  expect(substituteHtmlEmbeds({ html, resolve: () => "" })).toContain("Backup");
+});
