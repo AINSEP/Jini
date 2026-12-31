@@ -2,15 +2,20 @@
 
 632c735c304bad4d0cdda487811a822b701a6e0a
 
-2 of 34 parts reported. 2 reported failures. 52 coverage maps missing or invalid.
+8 of 34 parts reported. 8 reported failures. 45 coverage maps missing or invalid.
 
 Totals cover available workflow maps only. They omit commerce, examples and sources absent from those maps. A dash means no items were counted.
 
 | Package | Lines | Branches | Functions |
 |---|---:|---:|---:|
-| Combined | 96.21% (58935/61256) | 95.81% (30960/32314) | 95.97% (7169/7470) |
+| Combined | 74.67% (254286/340559) | 93.28% (96483/103431) | 87.14% (25228/28951) |
+| admin | 56.75% (63567/112012) | 85.85% (10369/12078) | 71.87% (3697/5144) |
+| cms | 68.41% (50280/73501) | 92.2% (20514/22250) | 84.73% (5614/6626) |
+| ui | 77.41% (37960/49039) | 91.82% (10521/11458) | 76.77% (2693/3508) |
 | core | 94.8% (22898/24154) | 94.84% (10705/11288) | 95.67% (2607/2725) |
 | agent-runtime | 95.93% (22972/23947) | 95.48% (12585/13181) | 95.35% (2705/2837) |
+| platform | 97% (15612/16095) | 96.73% (8897/9198) | 98.16% (2139/2179) |
+| daemon | 97.47% (27932/28656) | 94.35% (15222/16133) | 97.32% (3916/4024) |
 | cookie-consent | 98.22% (2984/3038) | 97.41% (2108/2164) | 93.21% (508/545) |
 | ui-kit | 98.97% (1152/1164) | 99.23% (770/776) | 97.58% (161/165) |
 | vibecoding | 99.44% (3040/3057) | 95.52% (1622/1698) | 97.72% (385/394) |
