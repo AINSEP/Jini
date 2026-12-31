@@ -16,8 +16,9 @@ export function createChromiumFixture<Browser extends { close(): Promise<void> }
     if (closed) return;
     closed = true;
     // A launch failure belongs to its caller. Close failures must still fail teardown.
-    const browser = await pending?.catch(() => undefined);
-    await browser?.close();
+    if (!pending) return;
+    const [launch] = await Promise.allSettled([pending]);
+    if (launch.status === 'fulfilled') await launch.value.close();
   });
   return async () => {
     if (closed) throw new Error('The Chromium fixture is closed.');

@@ -1,3 +1,4 @@
+import { createConsoleLogger } from '@jini-ai/core/primitives';
 import { imageSize } from "image-size";
 import { sniffContentType } from "./content-type-sniffer.js";
 import { MediaValidationError } from "./types.js";
@@ -10,7 +11,8 @@ const mp4 = new Set(["video/mp4", "video/x-m4v", "video/quicktime"]);
 function dimensions(bytes: Uint8Array, probe: typeof imageSize) {
   try {
     return probe(bytes);
-  } catch {
+  } catch (error) {
+    createConsoleLogger({ prefix: '' }).warn({ message: 'Image dimensions unavailable' }, { error });
     // Some existing adapters supply only a signature. Unknown dimensions are not a decode verdict.
     return undefined;
   }

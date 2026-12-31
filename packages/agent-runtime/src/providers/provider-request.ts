@@ -1,3 +1,4 @@
+import { createConsoleLogger } from '@jini-ai/core/primitives';
 /**
  * @module providers/provider-request
  *
@@ -46,7 +47,7 @@ export async function providerRequest(request: ProviderRequest, options: Provide
     void orFallback({
       work: () => onTiming({ operation, durationMs, ...(status === undefined ? {} : { status }) }),
       fallback: undefined, step: 'Report provider request timing',
-    });
+    }, { observe: ({ error, step }) => createConsoleLogger({ prefix: '' }).warn({ message: step }, { error }) });
   }
 }
 

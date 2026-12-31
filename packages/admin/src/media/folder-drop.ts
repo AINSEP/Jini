@@ -1,3 +1,4 @@
+import { createConsoleLogger } from '@jini-ai/core/primitives';
 type Source = FileSystemEntry | File | null;
 type Batch = { files: File[]; errors: string[] };
 
@@ -5,7 +6,8 @@ type Batch = { files: File[]; errors: string[] };
 function capture(item: DataTransferItem): Source {
   try {
     return item.webkitGetAsEntry?.() ?? item.getAsFile?.() ?? null;
-  } catch {
+  } catch (error) {
+    createConsoleLogger({ prefix: '' }).warn({ message: 'Could not capture dropped entry' }, { error });
     return null;
   }
 }
@@ -39,7 +41,8 @@ export function mediaFolderDrop(transfer: DataTransfer, { maxEntries = 1000, max
     try {
       if (source.isDirectory) await folder(source as FileSystemDirectoryEntry, depth);
       else result.files.push(await new Promise<File>((resolve, reject) => (source as FileSystemFileEntry).file(resolve, reject)));
-    } catch {
+    } catch (error) {
+      createConsoleLogger({ prefix: '' }).warn({ message: 'Could not read dropped entry' }, { error });
       result.errors.push(`Skipped ${source.fullPath}: could not read this item.`);
     }
   }

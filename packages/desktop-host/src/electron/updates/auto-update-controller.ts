@@ -205,7 +205,7 @@ function logError({ ctx, build, error }: {
   const detail = orFallbackSync({
     work: () => error instanceof Error ? sanitizeUntrustedText({ text: error.message }) : undefined,
     fallback: undefined, step: 'Format update detail',
-  });
+  }, { observe: ({ step, error: cause }) => ctx.deps.log({ message: step + ' failed: ' + describeErrorForLog({ error: cause }) }) });
   ctx.deps.log({
     message: build({ message: describeErrorForLog({ error }) }),
     ...(detail ? { errorMessage: detail } : {}),

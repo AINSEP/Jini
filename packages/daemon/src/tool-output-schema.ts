@@ -1,3 +1,5 @@
+import { createConsoleLogger } from '@jini-ai/core/primitives';
+import { settleTracker } from '@jini-ai/core/errors/idioms';
 import { Validator, type Schema } from '@cfworker/json-schema';
 import type { ToolDescriptor } from '@jini-ai/core';
 import type { ToolExecutionResult, ToolOutputValidation } from './tool-executor-types.js';
@@ -20,7 +22,10 @@ function fieldName(schema: Schema, value: unknown): string | undefined {
 
 function check(schema: unknown, value: unknown) {
   try { return fieldName(schema as Schema, value); }
-  catch { return '$'; }
+  catch (error) {
+    createConsoleLogger({ prefix: '' }).warn({ message: 'Could not check tool output schema' }, { error });
+    return '$';
+  }
 }
 
 export function schemaFailure(input: {
@@ -30,10 +35,8 @@ export function schemaFailure(input: {
   if (descriptor.outputSchema === undefined) return undefined;
   const field = check(descriptor.outputSchema, rawOutput);
   if (field === undefined) return undefined;
-  try { validation.reportMismatch({ toolId: descriptor.id, code, field }); }
-  catch {
-    // Observability must not change the outcome of a settled operation.
-  }
+  // Observability must not change the outcome of a settled operation.
+  settleTracker({ end: () => validation.reportMismatch({ toolId: descriptor.id, code, field }) });
   const warning = committed ? ' The write was saved. Do not repeat it.'
     : descriptor.readOnly ? '' : ' The handler ran. Check its effects before repeating it.';
   return { executionId, status: 'failed', errorKind: 'internal', errorCode: code,

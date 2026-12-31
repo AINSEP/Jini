@@ -1,3 +1,4 @@
+import { createConsoleLogger } from '@jini-ai/core/primitives';
 import type { VisitorAnalyticsDeps } from "./site/contracts.js";
 import { createNodeAnalyticsHash } from "./ingest.js";
 
@@ -10,7 +11,8 @@ async function allowed<Request>(deps: Consent<Request>, request: Request) {
   try {
     const proof = await deps.visitorAnalyticsProof?.({ request });
     return proof && await deps.visitorAnalyticsDeliveryAllowed?.({ proof });
-  } catch {
+  } catch (error) {
+    createConsoleLogger({ prefix: '' }).warn({ message: 'Could not verify experiment consent' }, { error });
     return false;
   }
 }

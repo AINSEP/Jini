@@ -1,3 +1,4 @@
+import { createConsoleLogger } from '@jini-ai/core/primitives';
 import type { CredentialToolOperations, CredentialToolActorDeps, CredentialCreatePrefill as CreateCredentialPrefill, CredentialToolSurfaces } from "./credential-tool-operations.js";
 import type { SurfaceCardApp, SecretCardForm } from "@jini-ai/core/contracts/cards";
 import { ToolInputError, redactSecrets, requireInputRecord, requireString, adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/core";
@@ -123,7 +124,10 @@ function readCreateCredentialPrefill({ input, operations }: { input: Record<stri
     try {
       prefill.worksFor = operations.policy.normalizeWorksFor({ value: input.worksFor });
       for (const value of prefill.worksFor) operations.policy.assertFreeField({ value, field: "worksFor" });
-    } catch { throw new ToolInputError({ message: operations.messages.invalidWorksFor }); }
+    } catch (error) {
+      createConsoleLogger({ prefix: '' }).warn({ message: 'Invalid credential usage selection' }, { error });
+      throw new ToolInputError({ message: operations.messages.invalidWorksFor });
+    }
   }
   for (const field of ["label", "baseUrl", "category"] as const) {
     if (typeof input[field] === "string" && (input[field] as string).trim() !== "") {
@@ -189,7 +193,10 @@ interface CreateCredentialSubmission extends Omit<RawCreateCredentialFields, "us
 
 function safeCredentialLabel({ label, operations }: { label: string; operations: CredentialToolOperations }, _optional = {}): string {
   try { operations.policy.assertFreeField({ value: label, field: 'label' }); return label.trim() === '' ? operations.messages.unlabeled : label; }
-  catch { return operations.messages.unlabeled; }
+  catch (error) {
+    createConsoleLogger({ prefix: '' }).warn({ message: 'Credential label unavailable' }, { error });
+    return operations.messages.unlabeled;
+  }
 }
 
 /** Blank category uses the host default; blank username is omitted.
