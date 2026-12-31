@@ -2,7 +2,7 @@
 import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { createConsoleLogger, type Logger } from "@jini-ai/core/primitives";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 /** The one request field the sampler receives: an open panel asks for the faster cadence. */
 export interface ResourceReadingsRequest {
@@ -30,6 +30,13 @@ export interface ResourceReadingsPorts<TSnapshot extends ResourceReadingsSnapsho
   reporter?: Pick<ErrorReporter, "record">;
 }
 
+type ReadingStatus<T> = { snapshot: T | null; error: string | null; retry: () => void };
+type ReadingInput<T extends ResourceReadingsSnapshot> = ResourceReadingsRequest & { ports: ResourceReadingsPorts<T> };
+
+/** Request status to keep the last successful reading alongside a safe failure message. */
+export function useResourceReadings<T extends ResourceReadingsSnapshot>(
+  input: ReadingInput<T>, options: { refreshKey?: string; withStatus: true },
+): ReadingStatus<T>;
 /**
  * Read one shared snapshot while the host document is visible. Returns null on IPC failure or
  * stale preload; native errors never enter the UI. Cleanup removes the listener and timer.
@@ -39,13 +46,19 @@ export interface ResourceReadingsPorts<TSnapshot extends ResourceReadingsSnapsho
  * @example const snapshot = useResourceReadings({ panelOpen, ports });
  * @complexity O(1) work/state per poll beyond the existing main-process IPC.
  */
+export function useResourceReadings<T extends ResourceReadingsSnapshot>(
+  input: ReadingInput<T>, options?: { refreshKey?: string },
+): T | null;
 export function useResourceReadings<TSnapshot extends ResourceReadingsSnapshot>(
   { panelOpen, ports }: ResourceReadingsRequest & { ports: ResourceReadingsPorts<TSnapshot> },
-  { refreshKey }: { refreshKey?: string } = {},
-): TSnapshot | null {
+  { refreshKey, withStatus }: { refreshKey?: string; withStatus?: boolean } = {},
+): TSnapshot | null | ReadingStatus<TSnapshot> {
+  const [attempt, setAttempt] = useState(0);
+  const retry = useCallback(() => setAttempt(previous => previous + 1), []);
+  const [error, setError] = useState<string | null>(null);
   const [snapshot, setSnapshot] = useState<TSnapshot | null>(null);
   const inFlight = useRef<Promise<TSnapshot | null> | null>(null);
-  const failing = useRef(false);
+  const failing = useRef<string | null>(null);
   useEffect(() => {
     const bridge = ports.getBridge();
     if (!bridge?.getResources) return undefined;
@@ -65,7 +78,7 @@ export function useResourceReadings<TSnapshot extends ResourceReadingsSnapshot>(
     /** Resolve failures locally: raw native/IPC messages may contain sensitive process details. */
     function readOnce() {
       return Promise.resolve().then(() => getResources({ panelOpen })).then((result) => {
-        failing.current = false;
+        failing.current = null;
         return result;
       }).catch((error: unknown) => {
         if (!failing.current) {
@@ -73,9 +86,9 @@ export function useResourceReadings<TSnapshot extends ResourceReadingsSnapshot>(
           const message = recordFailureCopy({
             error, operation: "resources.read", step: "Read resource usage", message: `Could not read resource usage (${label}).`,
           }, { reporter: ports.reporter });
+          failing.current = message;
           logger.error({ message });
         }
-        failing.current = true;
         return null;
       });
     }
@@ -94,7 +107,10 @@ export function useResourceReadings<TSnapshot extends ResourceReadingsSnapshot>(
       pending = false;
       if (!active || ports.document.hidden) return;
       const currentVisibility = version === visibilityVersion;
-      if (currentVisibility) setSnapshot(next);
+      if (currentVisibility) {
+        setError(failing.current);
+        if (next !== null) setSnapshot(next);
+      }
       // Stale visibility retries immediately; a failed read has no sampler cadence.
       timer = ports.setTimer({ run: () => { void poll(); }, delay: currentVisibility ? (next?.pollIntervalMs ?? 5_000) : 0 });
     }
@@ -112,6 +128,7 @@ export function useResourceReadings<TSnapshot extends ResourceReadingsSnapshot>(
       clearTimer();
       ports.document.removeEventListener("visibilitychange", visibilityChanged);
     };
-  }, [panelOpen, ports, refreshKey]);
-  return snapshot;
+  }, [panelOpen, ports, refreshKey, attempt]);
+  if (withStatus) return { snapshot, error, retry };
+  return error === null ? snapshot : null;
 }
