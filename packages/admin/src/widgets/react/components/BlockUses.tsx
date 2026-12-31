@@ -56,9 +56,9 @@ function SourceLink({ source, handle }: { source: AdminWidgetWhereUsedReference;
     {...agentHandle({ handle: handle + '-open' }, { role: 'link', label: name })}>{name}</a> : <span>{name}</span>;
 }
 
-export function BlockUses(props: UsesProps) {
+export function BlockUses({ useBlockUsesHook = useBlockUses, ...props }: UsesProps & { useBlockUsesHook?: typeof useBlockUses }) {
   const { api, id, t } = props;
-  const { current, status, separate } = useBlockUses(props);
+  const { current, status, separate } = useBlockUsesHook(props);
   if (!current) return <p role="alert">{t('Could not load this widget.')}</p>;
   const handles = buildAgentListHandles({ prefix: 'widget-use', ids: current.references.map((r, i) => r.sourceEntryId + '-' + i) });
   return <>

@@ -71,9 +71,11 @@ function RuleCard({ route, base, t, number }: RowProps & { route: RouteView; num
   </section>;
 }
 
-export function FormEmail({ editor }: { editor: FormEditorController }) {
+export function FormEmail({ editor, useFormEmailHook = useFormEmail }: {
+  editor: FormEditorController; useFormEmailHook?: typeof useFormEmail;
+}) {
   const { t, saving, inTrash, handleSave, fieldErrors } = editor;
-  const email = useFormEmail({ editor });
+  const email = useFormEmailHook({ editor });
   const error = fieldErrors?.["notify.routes"] ?? fieldErrors?.["notify.recipients"] ?? fieldErrors?.notify;
   return <>
     <div className="field-group">

@@ -31,13 +31,14 @@ export function BlockAction({ api, t = widgetsEnglish, html, onSaved }: BlockAct
   </>;
 }
 
-function BlockDialog({ api, label, t, html: initial, selected, close, saved }: {
+function BlockDialog({ api, label, t, html: initial, selected, close, saved, useFetchMutationHook = useFetchMutation }: {
+  useFetchMutationHook?: typeof useFetchMutation;
   api: BlockActionProps['api']; label: string; t: WidgetsTranslate; html: string; selected: boolean;
   close: () => void; saved: (instance: Block) => void;
 }) {
   const [title, setTitle] = useState('');
   const [html, setHtml] = useState(initial);
-  const create = useFetchMutation({
+  const create = useFetchMutationHook({
     run: ({ input }: { input: { title: string; html: string } }) => api.createBlock!(input),
   }, { invalidates: [WIDGET_QUERY_KEYS.root] });
   const saving = create.status === 'pending';
