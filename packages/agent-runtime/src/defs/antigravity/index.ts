@@ -31,10 +31,8 @@ import type {
 // empty print-mode output. Kept `false` anyway: nothing here validates a typed id before spawn, so
 // letting a UI send arbitrary text would just move that same failure into production instead of
 // preventing it — validateRuntimeSelection checks a supplied id against the detected catalog
-// before it reaches `buildArgs`.
-//
-// The 14 slugs/labels below are `agy models`' full live output as of agy v1.1.24 (2026-09-02), not
-// a hand-maintained guess — re-run `agy models` to refresh if upstream's catalog changes.
+// before it reaches `buildArgs`. The one exception is a previously saved slug: see
+// `keepsSavedModel` below.
 
 // `agy -p` prints an interactive OAuth sign-in URL to **stdout** and then
 // exits **0** when the keyring entry is missing or expired, so a driver that
@@ -183,16 +181,13 @@ export const antigravityAgentDef = {
   // Keep separate mutable arrays for the public release probe and discovery.
   listModels: { ...AGY_MODEL_LISTING, args: [...AGY_MODEL_LISTING.args] },
   // Checked against agy 1.4.2 and https://antigravity.google/docs/cli/headless/.
-  // The model rows were checked again on 2026-12-22 against `agy models` from agy 1.6.2. Rows it no
-  // longer lists stay for people who saved one.
-  fallbackModelsAssertedAt: '2026-12-22',
   fallbackModels: [DEFAULT_MODEL_OPTION],
   supportsCustomModel: false,
   // A saved slug stays selectable when a listing drops it: agy refuses an unknown one loudly.
   keepsSavedModel: true,
   // agy has no `--effort`-shaped flag: reasoning effort is a trailing `-high`/
-  // `-medium`/`-low` on the model slug `--model` already carries (see the
-  // `fallbackModels` list above, which is `agy models`' real output). So this
+  // `-medium`/`-low` on the model slug `--model` already carries (the rows
+  // `parseAgyModels` reads from `agy models` show it). So this
   // def declares the suffix VOCABULARY only — see `types.ts`'s
   // `RuntimeReasoningInModelId` for why the per-base-model availability is
   // derived from the model list instead of enumerated here, and why

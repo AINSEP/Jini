@@ -38,28 +38,10 @@ const CLAUDE_EFFORT_LEVELS: ReadonlySet<string> = new Set(CLAUDE_REASONING_OPTIO
  * The list a picker renders when nothing live is available — no `~/.config/mms/model-routes.json`,
  * the CLI's own picker catalog unreadable (see `claude-code-models.ts`), and no `ANTHROPIC_API_KEY`
  * in the agent's environment or a failed live call. Native discovery owns the live sources.
- * Historically every live source was unioned on top of this list. Packaged hints are now
- * offline-only: successful native discovery can remove retired models.
- *
- * Ordered current-first, then the still-active-but-superseded generations, which are KEPT rather
- * than dropped — an installed CLI may be pinned to one via its own config, and removing a working
- * selection out from under a user is worse than listing it last.
- *
- * The current picker cache was rechecked on 2026-10-07; its four newer selectable IDs are
- * included first. Opus 5.6 and Sonnet 5.6 were added above them on 2026-12-21, after Claude Code's
- * model-config documentation listed both. The previous verification below still explains why older IDs remain.
- * Every older id below is verified present in the installed Claude Code binary's own embedded model
- * table (2.1.261), and `claude-fable-5-1` is additionally the value in `~/.claude.json`'s
- * server-fetched `additionalModelOptionsCache`. `claude-fable-5-mythos-5` appears in the binary but
- * NOT in that server-fetched picker list, so it is deliberately omitted: an id in the binary is not
- * evidence it is a selectable model.
- *
- * The `[1m]` long-context suffix the server-fetched cache carries on `claude-fable-5-1` is dropped
- * here on purpose — `models.ts#sanitizeCustomModel` rejects brackets, and `claude --help` documents
- * the bare full name as the accepted `--model` form.
- *
- * **This list WILL go stale, and that is now a detectable event rather than a silent one** — see
- * `fallbackModelsAssertedAt` on the def below and `scripts/check-model-fallback-freshness.ts`.
+ * Historically every live source was unioned on top of a packaged list of ids. Successful native
+ * discovery could not remove a retired model that way, so the cold-start list is now only the CLI
+ * default: a hand-written list of vendor ids goes stale the day a model ships. A saved or typed id
+ * (an older generation an installed CLI is pinned to, say) is still accepted as a custom model.
  */
 const CLAUDE_FALLBACK_MODELS: RuntimeModelOption[] = [DEFAULT_MODEL_OPTION];
 
@@ -212,17 +194,12 @@ export const claudeAgentDef = {
     //      b. The account's live Anthropic catalog, when `ANTHROPIC_API_KEY` is in this agent's
     //         environment (makes no network call at all without a key).
     //      Successful discovery replaces packaged hints. The snapshot layer labels caches separately.
-    //   3. The static list, when neither live source answers.
+    //   3. The cold-start list (only the CLI default), when neither live source answers.
     //
     // Returning `null` from any step is "nothing to add", and `detection.ts#fetchModels` renders
     // `fallbackModels` for it in legacy callers. The required discovery port uses the shared
     // snapshot layer instead: configured routes are not proof of live availability.
     fallbackModels: CLAUDE_FALLBACK_MODELS,
-    // Reasserted on 2026-12-21 against Claude Code's model-config documentation, retaining the previous
-    // assertions against the local picker cache and against the installed Claude Code 2.1.261 binary's embedded model table and
-    // `~/.claude.json`'s server-fetched `additionalModelOptionsCache`. See
-    // `RuntimeAgentDef.fallbackModelsAssertedAt` and `scripts/check-model-fallback-freshness.ts`.
-    fallbackModelsAssertedAt: '2026-12-21',
     fetchModels: async ({ resolvedBin, env }) => {
       const routed = await loadMmdRouteModels({ env: env, fallbackModels: [] });
       if (routed) return routed;

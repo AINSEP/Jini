@@ -42,13 +42,8 @@ export const piAgentDef = {
         return null;
       }
     },
-    // Fallback models — the most commonly used providers/models when
-    // `pi --list-models` fails or times out.
+    // Only the CLI default when `pi --list-models` fails or times out.
     fallbackModels: [DEFAULT_MODEL_OPTION],
-    // Asserted against `packages/ui/src/features/execution/constants.ts`'s current OpenAI preset
-    // (gpt-5.6-sol/terra/luna). See `RuntimeAgentDef.fallbackModelsAssertedAt` and
-    // `scripts/check-model-fallback-freshness.ts`.
-    fallbackModelsAssertedAt: '2026-09-16',
     // Thinking level presets mapped to pi's --thinking flag. pi also accepts off, minimal and
     // max; the picker offers low through xhigh only (owner rule 2026-12-14).
     reasoningOptions: [...PICKER_REASONING_OPTIONS],

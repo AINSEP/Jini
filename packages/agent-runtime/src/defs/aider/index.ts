@@ -12,15 +12,10 @@ export const aiderAgentDef = {
     versionArgs: ['--version'],
     // Aider proxies to whatever LLM the user configures via `--model` and
     // routes through LiteLLM, so any concrete fallback list is necessarily
-    // partial. These are the commonly recommended starting points from
-    // aider.chat/docs; users can paste anything else through the custom-
-    // model input. The id strings follow LiteLLM provider/model spelling
-    // so Aider parses them without an extra `--provider` flag.
+    // partial: only the CLI default is listed, and users can paste any id through
+    // the custom-model input. LiteLLM provider/model spelling is accepted without
+    // an extra `--provider` flag.
     fallbackModels: [DEFAULT_MODEL_OPTION],
-    // Asserted against `packages/ui/src/features/execution/constants.ts`'s current OpenAI preset
-    // (gpt-5.6-sol/terra/luna). See `RuntimeAgentDef.fallbackModelsAssertedAt` and
-    // `scripts/check-model-fallback-freshness.ts`.
-    fallbackModelsAssertedAt: '2026-09-16',
     // Aider's one-shot mode requires the prompt as `--message <text>` on
     // argv; neither `--message` nor `--message-file` accept `-` as a stdin
     // sentinel (it is treated as a literal filename), so we cannot pipe

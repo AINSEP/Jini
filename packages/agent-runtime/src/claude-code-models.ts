@@ -78,8 +78,8 @@ export const CLAUDE_CODE_INITIALIZE_ARGS: readonly string[] = [
   '--settings', '{"disableAllHooks":true}',
 ];
 
-/** Strips the bracketed context-window variant marker (`claude-fable-5-1[1m]`) —
- *  `models.ts#sanitizeCustomModel` rejects brackets, and `--model` accepts the bare name. */
+/** Strips the bracketed context-window variant marker (`claude-fable-5-1[1m]`) from these picker
+ *  rows: `--model` accepts the bare name. */
 export function normalizeClaudePickerModelId(
   { raw }: { raw: string },
   _optional: Record<string, never> = {},

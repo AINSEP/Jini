@@ -47,9 +47,9 @@ export const codebuddyAgentDef = {
       '--add-dir': 'addDir',
     },
     fallbackModels: CODEBUDDY_FALLBACK_MODELS,
-    // Codebuddy CLI does not ship a `models` subcommand; the supported model
-    // ids are advertised in `--help` output. Fallback list above covers the
-    // current set; users can type custom ids through the "Custom" input.
+    // Codebuddy CLI does not ship a `models` subcommand, so discovery tries its
+    // initialize metadata and then its settings file. The fallback list above is only
+    // the CLI default; users can type custom ids through the "Custom" input.
     // Codebuddy CLI --effort supports exactly 6 levels:
     //   minimal, low, medium, high, xhigh, max
     // We used to additionally expose a synthetic `default` sentinel as the FIRST

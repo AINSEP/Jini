@@ -142,7 +142,7 @@ function codexCatalogRow(raw: unknown, takenIds: ReadonlySet<string>): RuntimeMo
  * `RuntimeModelOption.reasoning`. Hidden entries are dropped (see `isHiddenVisibility`).
  *
  * @returns The rows, `default` sentinel first; `null` when the output is unparseable or yielded no
- * model at all, which is `detection.ts#fetchModels`'s signal to keep the static fallback list.
+ * model at all, which is `detection.ts#fetchModels`'s signal to keep the cold-start list.
  * @complexity O(n·m) — one pass over n catalog entries, each with m declared effort levels.
  */
 export function parseCodexDebugModels({ stdout }: { stdout: string }): RuntimeModelOption[] | null {
@@ -451,7 +451,7 @@ export const codexAgentDef = {
     bin: 'codex',
     versionArgs: ['--version'],
     // Codex exposes its installed model catalog through `debug models` on
-    // recent CLIs. Older builds fall back to these static hints.
+    // recent CLIs. Older builds offer only the CLI default.
     listModels: {
       args: ['debug', 'models'],
       parse: parseCodexDebugModels,
@@ -461,14 +461,9 @@ export const codexAgentDef = {
       args: ['login', 'status'],
       timeoutMs: 5000,
     },
-    // The OLD-CLI path: a Codex build new enough to answer `debug models` never renders this list.
-    // Kept current anyway — a stale fallback is invisible until the day the catalog probe fails, and
-    // that is the worst moment to discover it. Current entries first, superseded ones kept below
-    // rather than dropped.
+    // The cold-start list, and all that a build too old for `debug models` offers: only the CLI
+    // default, so no hand-written id can go stale or be refused by the installed build.
     fallbackModels: [DEFAULT_MODEL_OPTION],
-    // Asserted against every model `codex debug models` (codex-cli 0.177.3) lists as visible. See
-    // `RuntimeAgentDef.fallbackModelsAssertedAt` and `scripts/check-model-fallback-freshness.ts`.
-    fallbackModelsAssertedAt: '2026-12-24',
     // The OLD-CLI path only. A Codex build new enough to answer `debug models` gets its effort list
     // derived from that catalog instead (see `deriveReasoningOptions` below), which is what made
     // `max` and `ultra` reachable. This list is deliberately NOT widened to match: it is what a build
