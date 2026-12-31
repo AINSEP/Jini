@@ -62,7 +62,10 @@ describe('the failed tool calls of a run', () => {
 describe('a row with nothing more to show', () => {
   const Table = pageSlots().Table as ComponentType<ObservabilityTableProps<ReactNode> & { useFitHook?: () => unknown }>;
   const fitted = () => ({ box: () => {}, level: 1 });
-  const props = { caption: 'Runs', data: { columns: ['Model', 'Agent', 'When'], rows: [['small', 'cli', 'today']] }, emptyText: 'None.' };
+  const props = { caption: 'Runs', data: {
+    schemaVersion: 1, truncated: false, columns: ['Model', 'Agent', 'When'].map(name => ({ name, type: 'string' as const })),
+    rows: [['small', 'cli', 'today']],
+  } satisfies ObservabilityTableProps['data'], emptyText: 'None.' };
   const model = { label: 'Model', primary: true };
   const when = { label: 'When', primary: true };
 
