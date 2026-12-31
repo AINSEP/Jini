@@ -50,6 +50,14 @@ describe("host-supplied history", () => {
     expect(html).not.toContain('Publishing history is unavailable.');
   });
 
+  it("shows each run's time in the viewer's zone and keeps the stored instant for machines", () => {
+    const runs = [
+      { target: "host", projectName: "Site", url: "", reachable: true, status: "ready", publishedAt: "2026-01-02T01:30:07.512Z", triggeredBy: "admin_ui" },
+    ] as const;
+    const html = renderToStaticMarkup(<HistoryTab {...props} runs={runs} viewerTimeZone="America/Los_Angeles" />);
+    expect(html).toContain('<time dateTime="2026-01-02T01:30:07.512Z">2026-01-01 17:30</time>');
+  });
+
   it("shows newest first and only links runs with a URL", () => {
     const runs = [
       { target: "host", projectName: "Published site", url: "https://example.test/site", reachable: true, status: "ready", publishedAt: "2026-01-01T00:00:00Z", triggeredBy: "admin_ui" },
