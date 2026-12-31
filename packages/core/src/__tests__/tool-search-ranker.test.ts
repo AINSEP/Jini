@@ -289,3 +289,11 @@ it('drops a weak description-only word behind an exact two-word tool match', () 
   expect(ids(rows, 'export ledger')).toEqual(['export_ledger']);
   expect(ids(rows, 'export')).toContain('print_invoice');
 });
+
+it('filters incidental one-word hits when both terms match a tool purpose', () => {
+  const rows = [
+    { id: 'download_accounts', purpose: 'Export ledger', description: 'Export ledger' },
+    { id: 'print_invoice', description: 'Print the invoice after a successful export' },
+  ];
+  expect(ids(rows, 'export ledger')).toEqual(['download_accounts']);
+});
