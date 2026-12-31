@@ -2203,6 +2203,21 @@ importers:
         specifier: ^13.6.13
         version: 13.6.33
 
+  packages/opencode:
+    dependencies:
+      '@jini-ai/agent-harness':
+        specifier: workspace:^
+        version: link:../agent-harness
+      '@opencode-ai/plugin':
+        specifier: 1.19.6
+        version: 1.19.6
+      '@opencode-ai/sdk':
+        specifier: 1.19.6
+        version: 1.19.6
+      opencode-ai:
+        specifier: 1.19.6
+        version: 1.19.6
+
   packages/platform:
     dependencies:
       '@jini-ai/core':
