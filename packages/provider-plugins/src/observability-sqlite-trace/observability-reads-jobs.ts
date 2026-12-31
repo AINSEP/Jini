@@ -18,10 +18,12 @@ const JOB_FAILURE_WINDOW = 50_000;
 const OPEN = "j.state IN ('queued', 'running')";
 
 const sameJob = 'n.job_id = j.job_id AND n.app = j.app AND n.scenario = j.scenario';
+// Different release tags can write the same attempt in one millisecond. Break ties in insertion order.
+const newerReport = '(n.at, n.rowid) > (j.at, j.rowid)';
 /** A report of the same attempt under another tag (an update mid-job) replaces the earlier one. */
-const CURRENT_REPORT = `NOT EXISTS (SELECT 1 FROM job_runs n WHERE ${sameJob} AND n.attempt = j.attempt AND n.at > j.at)`;
+const CURRENT_REPORT = `NOT EXISTS (SELECT 1 FROM job_runs n WHERE ${sameJob} AND n.attempt = j.attempt AND ${newerReport})`;
 const latestAttemptIn = (source: 'job_runs' | 'recent') => `NOT EXISTS (SELECT 1 FROM ${source} n WHERE ${sameJob}
-  AND (n.attempt > j.attempt OR (n.attempt = j.attempt AND n.at > j.at)))`;
+  AND (n.attempt > j.attempt OR (n.attempt = j.attempt AND ${newerReport})))`;
 const LATEST_ATTEMPT = latestAttemptIn('job_runs');
 
 interface Judgement { readonly now: number; readonly stuckAfterMs: number | undefined; readonly limits: JobStuckLimits }
@@ -85,7 +87,7 @@ const NO_JOBS: JobTotals = {
 };
 
 function recentJobs(comparison: '<=' | '>=') {
-  return `WITH recent AS (SELECT * FROM job_runs WHERE at ${comparison} ?
+  return `WITH recent AS (SELECT rowid AS rowid, * FROM job_runs WHERE at ${comparison} ?
     ORDER BY at DESC, rowid DESC LIMIT ${JOB_FAILURE_WINDOW + 1})`;
 }
 
