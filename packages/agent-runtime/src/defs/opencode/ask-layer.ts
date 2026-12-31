@@ -14,6 +14,8 @@ type Document = Record<string, unknown>;
 export type Rule = readonly [key: string, value: unknown];
 
 const isRecord = (value: unknown): value is Document => value !== null && typeof value === 'object' && !Array.isArray(value);
+/** Whether an added `ask` for this server could change what an existing rule decides. A catch-all
+ * allow or ask is only a default; a catch-all deny must stay. */
 const denies = (value: unknown) => value === 'deny' || (isRecord(value) && Object.values(value).includes('deny'));
 const isCatchAll = (key: string) => /^\*+$/.test(key);
 const allows = (value: unknown) => value === 'allow' || (isRecord(value) && Object.values(value).includes('allow'));

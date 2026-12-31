@@ -8,7 +8,7 @@ import { dirname, join, relative, sep } from 'node:path';
 
 const AGENT_DIRECTORIES = ['agent', 'agents', 'mode', 'modes'] as const;
 
-/** An agent written as a Markdown file, named by its path below the agent directory. */
+/** An agent written as a Markdown file is named by its path below the agent directory. */
 export interface OpenCodeAgentFile {
   readonly name: string;
   readonly path: string;

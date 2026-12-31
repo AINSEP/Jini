@@ -10,7 +10,7 @@
 import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { parse as parseYaml } from 'yaml';
+import { parse as parseYaml, YAMLParseError } from 'yaml';
 import { parseSettingsJson } from '../../model-discovery-config-types.js';
 import { askLayer, mergeRules, type Rule } from './ask-layer.js';
 import { agentFiles, lineage } from './config-directories.js';
@@ -92,6 +92,15 @@ function switchesOf(document: Document): Document {
   return Object.fromEntries(Object.entries(record(document.tools)).map(([key, on]) => [key, on ? 'allow' : 'deny']));
 }
 
+// Original precedence before the ask layer handled explicit allows.
+/**
+ * @module personal-approval
+ * Makes OpenCode ask, over ACP, before it calls one of the person's own MCP tools. OpenCode asks only
+ * where a permission rule says so and the last matching rule wins, and inline rules come after the
+ * person's files. So the added rules go in the inline config, and a server that an existing rule
+ * already speaks about gets none: no rule of the host or the person is replaced or weakened.
+ */
+
 /** The rules every agent starts from. The permission variable is applied after the documents. */
 function globalRules(documents: readonly Document[], variable: Document): Document {
   return mergeRules([...documents.map(switchesOf), ...documents.map(permissionRecord), variable]);
@@ -104,17 +113,20 @@ function frontmatterRules(text: string): Document {
   const blocks = header.replace(/^#.*$/gm, '').split(/\r?\n(?=\S)/).filter(block => /^(permission|tools):/.test(block));
   try {
     return record(parseYaml(blocks.join('\n')));
-  } catch {
+  } catch (error) {
+    if (!(error instanceof YAMLParseError)) throw error;
     return {};
   }
 }
 
 /** Markdown agents as config documents, so their rules count like those of a JSON `agent` section. */
-async function markdownDocuments(env: NodeJS.ProcessEnv, cwd: string | undefined, read: ReadText): Promise<Document[] | undefined> {
+async function markdownDocuments(env: NodeJS.ProcessEnv, cwd: string | undefined, read: ReadText, retry = true): Promise<Document[] | undefined> {
   try {
     const found = await agentFiles(env, cwd);
     return await Promise.all(found.map(async ({ name, path }) => ({ agent: { [name]: frontmatterRules(await read(path)) } })));
-  } catch {
+  } catch (error) {
+    // An agent can disappear between enumeration and reading. Rebuild the complete list once.
+    if (retry && (error as NodeJS.ErrnoException)?.code === 'ENOENT') return markdownDocuments(env, cwd, read, false);
     return undefined;
   }
 }

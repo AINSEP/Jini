@@ -84,7 +84,9 @@ function hostServers(servers: AgentHarnessOptions['mcpServers'], configFiles: st
   let api: ExtensionAPI | undefined;
   return {
     register(pi: ExtensionAPI) {
-      for (const [name, { hostGated: _, ...config }] of Object.entries(servers ?? {})) {
+      for (const [name, server] of Object.entries(servers ?? {})) {
+        const config = { ...server };
+        delete config.hostGated;
         pi.registerMcpServer(name, { exposure: 'direct', ...config });
       }
       api = pi;
