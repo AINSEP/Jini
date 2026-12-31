@@ -1,3 +1,4 @@
+import { createEffortCatalog, type EffortOptions } from './effort.js';
 import { randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -203,7 +204,7 @@ function limited(turn: AgentHarnessTurn, budget: TurnBudget | undefined, result:
   return { reason: 'error', limit };
 }
 
-async function runPi(options: AgentHarnessOptions, selected: ReturnType<typeof selectProvider>, turn: AgentHarnessTurn,
+async function runPi(options: EffortOptions, selected: ReturnType<typeof selectProvider>, turn: AgentHarnessTurn,
   chat: ChatSession<PiSnapshot> | undefined): Promise<AgentHarnessResult> {
   const workspace = turnWorkspace(options, turn);
   let budget: TurnBudget | undefined;
@@ -234,7 +235,7 @@ async function runPi(options: AgentHarnessOptions, selected: ReturnType<typeof s
 }
 
 export function createAgentHarness(options: AgentHarnessOptions): AgentHarness {
-  const settings = { ...options };
+  const settings = { ...options, loadCatalog: createEffortCatalog(options.loadCatalog) };
   const selected = selectProvider(settings);
   return {
     run: turn => inChatSession<PiSnapshot>({ options: settings, engine: 'pi', turn },

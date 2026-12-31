@@ -9,7 +9,8 @@ import { test } from 'node:test';
 import { startFakeModelServer } from '@jini-ai/agent-runtime/eval/fake-model';
 import { createAgentHarness as createOpenCode } from '../src/opencode.js';
 import { createAgentHarness as createPi } from '../src/pi.js';
-import { getModelInfo, listModels, type ModelCatalog } from '../src/index.js';
+import { createEffortCatalog } from '../src/effort.js';
+import { fetchModelCatalog, getModelInfo, listModels, type ModelCatalog } from '../src/index.js';
 import { fakeOpenAI, type ModelRequest } from './fake-openai.js';
 
 const apiKey = 'fake-key-for-agent-harness-model-tests';
@@ -83,4 +84,46 @@ test('lists models and describes one before any agent exists', async t => {
     { reasoning: true, effortLevels: ['low', 'max'], imageInput: true, cost: { input: 3, output: 15, cacheRead: 0.3 } });
   assert.deepEqual(await getModelInfo('anthropic', 'plain', { loadCatalog }), { reasoning: false, effortLevels: [], imageInput: false });
   assert.equal(await getModelInfo('anthropic', 'unlisted', { loadCatalog }), undefined);
+});
+
+test('Pi shares the effort catalog across turns and retries after an offline interval', async t => {
+  const cwd = await mkdtemp(join(tmpdir(), 'agent-harness-catalog-'));
+  const server = await fakeOpenAI(() => ({ text: 'done' }), () => {});
+  t.after(async () => { await server.close(); await rm(cwd, { recursive: true, force: true }); });
+  let time = Date.now();
+  t.mock.method(Date, 'now', () => time);
+  let requests = 0;
+  const send: typeof fetch = async () => {
+    requests++;
+    if (requests === 1 || requests === 3) throw new Error('offline');
+    return Response.json({ openai: { models: { 'fake-model': { reasoning: requests !== 2 } } } });
+  };
+  const agent = createPi({ cwd, provider: 'openai-compatible', baseUrl: server.baseUrl,
+    model: 'fake-model', apiKey, reasoningEffort: 'high', loadUserConfig: false,
+    loadCatalog: () => fetchModelCatalog({ fetch: send }) });
+  t.after(() => agent.dispose?.());
+  const turn = async () => (await agent.run({ prompt: 'Think' })).reason;
+  assert.equal(await turn(), 'done');
+  assert.equal(await turn(), 'done');
+  assert.equal(requests, 1);
+  time += 60_000;
+  assert.equal(await turn(), 'error');
+  time += 59 * 60_000;
+  assert.equal(await turn(), 'error');
+  assert.equal(requests, 2);
+  time += 60_000;
+  assert.equal(await turn(), 'error');
+  assert.equal(await turn(), 'error');
+  assert.equal(requests, 3);
+  time += 60_000;
+  assert.equal(await turn(), 'done');
+  assert.equal(requests, 4);
+});
+
+test('concurrent effort checks share a download within one harness', async () => {
+  let requests = 0;
+  const load = createEffortCatalog(async () => { requests++; return {}; });
+  const [first, second] = await Promise.all([load(), load()]);
+  assert.equal(first, second);
+  assert.equal(requests, 1);
 });

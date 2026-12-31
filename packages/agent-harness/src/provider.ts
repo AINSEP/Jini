@@ -1,4 +1,4 @@
-import { checkEffort } from './effort.js';
+import { checkEffort, type EffortOptions } from './effort.js';
 import { getCurrentTools, InMemoryCredentialStore, lazyStream, normalizeContext, type Model } from '@earendil-works/pi-ai';
 import {
   anthropicMessagesApi, googleGenerativeAIApi, openAICompletionsApi, openAIResponsesApi,
@@ -120,10 +120,10 @@ function sessionStream(model: Model<SelectedProvider['api']>, selected: Selected
   }, undefined, request?.signal);
 }
 
-export async function createProviderRuntime(options: AgentHarnessOptions, selected: SelectedProvider, gate: StepGate, signal: AbortSignal) {
+export async function createProviderRuntime(options: EffortOptions, selected: SelectedProvider, gate: StepGate, signal: AbortSignal) {
   const runtime = await ModelRuntime.create({ credentials: new InMemoryCredentialStore(), modelsPath: null, refreshOnCreate: false });
   try {
-    await checkEffort(options, signal, catalogModel(runtime, options).known?.reasoning);
+    await checkEffort(options, signal, { knownReasoning: catalogModel(runtime, options).known?.reasoning });
   } catch (error) {
     await runtime.dispose();
     throw error;
