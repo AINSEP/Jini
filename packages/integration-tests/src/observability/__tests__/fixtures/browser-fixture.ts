@@ -1,5 +1,5 @@
 import { createBrowserObservabilityPort } from '@jini-ai/observability';
-import { recordPage } from '@jini-ai/observability/browser';
+import { recordPage, recordWindowErrors } from '@jini-ai/observability/browser';
 
 const port = createBrowserObservabilityPort({ path: '/observability/browser' });
 const page = recordPage({ observability: port, page: '/fixture' }, { signals: port });
@@ -36,4 +36,14 @@ window.addEventListener('pressure', () => {
   port.trackAgentRun({ runId: 'summary' }).end({ status: 'interrupted' });
   for (let value = 0; value < 100; value++) port.metric({ name: 'queue.size', value });
   void port.flush().then(() => { document.body.dataset.pressure = String(port.droppedCount()); });
+});
+
+// During a frame handoff the page and its host can briefly observe the same window.
+window.addEventListener('handoff', () => {
+  const detach = recordWindowErrors({ observability: port, environment: window });
+  window.setTimeout(function failHandoff() { throw new Error('Frame could not load'); }, 0);
+  window.setTimeout(() => {
+    detach();
+    void port.flush().then(() => { document.body.dataset.handoff = 'done'; });
+  }, 0);
 });

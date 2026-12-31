@@ -375,3 +375,26 @@ check('Failed browser work survives a full queue of routine events', async () =>
     await host.stop('SIGTERM');
   }
 });
+
+check('One window error reaches a shared port once during a frame handoff', async () => {
+  const host = await start('2.0.0', 'paused');
+  const executablePath = process.env.OBSERVABILITY_TEST_BROWSER;
+  const browser = await chromium.launch({ args: ['--mute-audio'], ...(executablePath ? { executablePath } : { channel: 'chrome' }) });
+  try {
+    const page = await browser.newPage();
+    const messages: string[] = [];
+    page.on('pageerror', error => messages.push(error.message));
+    await page.goto(host.origin + '/fixture');
+    await page.evaluate(() => window.dispatchEvent(new Event('handoff')));
+    await page.waitForSelector('body[data-handoff]', { state: 'attached' });
+    expect(messages).toEqual(['Frame could not load']);
+    const groups = await host.reader.readErrorGroups!({ since: 0, origins: BROWSER });
+    const group = groups.rows.find(row => row.message === messages[0])!;
+    expect(group.count).toBe(1);
+    const errors = await host.reader.readErrorOccurrences!({ since: 0, groupId: group.groupId });
+    expect(errors.rows).toMatchObject([{ stack: expect.stringMatching(/failHandoff.*browser.js:\d+/) }]);
+  } finally {
+    await browser.close();
+    await host.stop('SIGTERM');
+  }
+});

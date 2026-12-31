@@ -34,6 +34,17 @@ export interface RecordPageOptions {
   readonly performance?: CreatePageTimingsOptions['performance'];
 }
 
+// Page and frame listeners can overlap. Two events with the same thrown value are still distinct.
+const windowReports = new WeakMap<PageEvent, WeakSet<ObservabilityPort>>();
+
+function firstDelivery(event: PageEvent, port: ObservabilityPort): boolean {
+  const ports = windowReports.get(event) ?? new WeakSet<ObservabilityPort>();
+  if (ports.has(port)) return false;
+  ports.add(port);
+  windowReports.set(event, ports);
+  return true;
+}
+
 /** Reports the uncaught errors of one window without taking them over: the browser still shows each in
  * its console. `recordPage` watches the page's own; a host calls this for each frame it loads.
  * @returns Detaches the listeners. */
@@ -48,11 +59,14 @@ export function recordWindowErrors({ observability, environment }: { observabili
       } });
     } });
   };
-  const onError = ({ error, message }: PageEvent): void => {
-    if (isResizeNotice({ error, message })) return;
+  const onError = (event: PageEvent): void => {
+    const { error, message } = event;
+    if (isResizeNotice({ error, message }) || !firstDelivery(event, observability)) return;
     report({ error: error ?? message, operation: 'window.error' });
   };
-  const onRejection = ({ reason }: PageEvent): void => report({ error: reason, operation: 'window.unhandled_rejection' });
+  const onRejection = (event: PageEvent): void => {
+    if (firstDelivery(event, observability)) report({ error: event.reason, operation: 'window.unhandled_rejection' });
+  };
   environment.addEventListener?.('error', onError);
   environment.addEventListener?.('unhandledrejection', onRejection);
   return () => {
