@@ -11,7 +11,7 @@
  * Export popover is NOT ported here — see `070311a07^:packages/ui/src/renderers/source-map.md`'s
  * `preview-modal-shell` classification section for why.
  */
-import { useMenuKeyboard } from '../../../../browser/useMenuKeyboard.js';
+import { PrimaryAction } from './PrimaryAction.js';
 import { useId, type ReactElement, type ReactNode } from 'react';
 import { resolveTabBarTabIndex, useTabBarKeyboard } from '../../../../features/tab-strip/react/components/TabBar.hooks.js';
 import { SrcDocSandbox } from '../../../react/components/SrcDocSandbox.js';
@@ -94,7 +94,7 @@ export function PreviewModalShell({
 }: PreviewModalShellProps) {
   const t = useTHook();
   const icons = { ...DEFAULT_PREVIEW_MODAL_ICONS, ...iconOverrides };
-  const panelId = useId();
+  const panelId = usePanelId(views.length);
   const controller = usePreviewModalShellHook({
     views,
     initialViewId,
@@ -105,7 +105,7 @@ export function PreviewModalShell({
     sidebarContentKey: sidebar?.contentKey,
     designWidth,
   });
-  const c = { ...controller, panelId: views.length > 1 ? panelId : undefined };
+  const c = { ...controller, panelId };
 
   return (
     <div
@@ -213,6 +213,15 @@ function ShellHeader({
   );
 }
 
+function usePanelId(count: number) {
+  const id = useId();
+  return count > 1 ? id : undefined;
+}
+
+function panelAttributes({ panelId, activeId }: ShellController) {
+  return panelId ? { id: panelId, role: 'tabpanel', 'aria-labelledby': `${panelId}-${activeId}` } : {};
+}
+
 function ShellStage({
   title,
   controller,
@@ -248,8 +257,7 @@ function ShellStage({
           <FullscreenButton controller={controller} icons={icons} onFullscreenClick={onFullscreenClick} />
         </div>
       ) : null}
-      <div id={controller.panelId} role={controller.panelId ? 'tabpanel' : undefined}
-        aria-labelledby={controller.panelId ? `${controller.panelId}-${controller.activeId}` : undefined}
+      <div {...panelAttributes(controller)}
         style={{ position: 'relative', flex: 1, minWidth: 0, minHeight: 0 }} ref={controller.stageFrameRef} data-preview-modal-stage-frame="">
         <ContentStage
           status={status}
@@ -384,99 +392,6 @@ function SidebarHandle({
     >
       <span aria-hidden="true">{open ? '‹' : '›'}</span>
     </button>
-  );
-}
-
-function PrimaryButton({ action }: { action: PreviewModalPrimaryAction }) {
-  return (
-    <button
-      type="button"
-      onClick={action.onClick}
-      disabled={action.disabled || action.busy}
-      aria-busy={action.busy ? 'true' : undefined}
-      {...(action.testId ? { 'data-testid': action.testId } : {})}
-      data-preview-modal-primary-action=""
-    >
-      {action.busy ? action.busyLabel ?? action.label : action.label}
-    </button>
-  );
-}
-
-function PrimaryAction({
-  action,
-  controller,
-  icons,
-  useTHook = useT,
-}: {
-  action: PreviewModalPrimaryAction;
-  controller: ShellController;
-  icons: ShellIcons;
-  useTHook?: typeof useT;
-}) {
-  const t = useTHook();
-  const menu = action.menu ?? [];
-  const keys = useMenuKeyboard({
-    open: controller.primaryMenuOpen,
-    onOpen: () => controller.setPrimaryMenuOpen(true),
-    onClose: () => controller.setPrimaryMenuOpen(false),
-  });
-
-  if (menu.length === 0) return <PrimaryButton action={action} />;
-
-  return (
-    <div ref={controller.primaryMenuRef} style={{ position: 'relative', display: 'flex' }} data-preview-modal-primary-action-group="">
-      <PrimaryButton action={action} />
-      <button
-        type="button"
-        onClick={() => controller.setPrimaryMenuOpen((v) => !v)}
-        disabled={action.disabled || action.busy}
-        ref={keys.triggerRef}
-        onKeyDown={keys.onTriggerKeyDown}
-        aria-haspopup="menu"
-        aria-expanded={controller.primaryMenuOpen}
-        aria-label={t('More ways to {label}', { label: action.label })}
-        {...(action.testId ? { 'data-testid': `${action.testId}-menu` } : {})}
-        data-preview-modal-primary-action-caret=""
-      >
-        {icons['chevron-down']()}
-      </button>
-      {controller.primaryMenuOpen ? <PrimaryActionMenu keys={keys} menu={menu} controller={controller} /> : null}
-    </div>
-  );
-}
-
-function PrimaryActionMenu({
-  keys,
-  menu,
-  controller,
-}: {
-  keys: ReturnType<typeof useMenuKeyboard<HTMLDivElement>>;
-  menu: NonNullable<PreviewModalPrimaryAction['menu']>;
-  controller: ShellController;
-}) {
-  return (
-    <div role="menu" ref={keys.menuRef} onKeyDown={keys.onMenuKeyDown} data-preview-modal-primary-action-popover="">
-      {menu.map((item, index) => (
-        <button
-          key={item.testId ?? `${item.label}-${index}`}
-          type="button"
-          role="menuitem"
-          tabIndex={-1}
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={() => {
-            controller.setPrimaryMenuOpen(false);
-            item.onClick();
-          }}
-          {...(item.testId ? { 'data-testid': item.testId } : {})}
-          data-preview-modal-primary-action-option=""
-        >
-          <span data-preview-modal-primary-action-option-label="">{item.label}</span>
-          {item.description ? (
-            <span data-preview-modal-primary-action-option-desc="">{item.description}</span>
-          ) : null}
-        </button>
-      ))}
-    </div>
   );
 }
 
