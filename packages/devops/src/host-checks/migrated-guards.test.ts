@@ -7,7 +7,7 @@ import {
   classifyBlock, reviewFileRewordings, compareDebt, debtAtBase, exactRenames, extractComments, findingBaseline, parseFindingBaseline, readFindingRows,
   resolveTrustedDebtBase, scanGitRationale, scanRationale, type FindingRow,
 } from './index.js'
-import { checkErrorRatchet, scanErrorSource, scanHookSource } from './ast.js'
+import { checkErrorRatchet, checkOxlintWorktree, scanErrorSource, scanHookSource } from './ast.js'
 
 const roots: string[] = []
 afterEach(() => {
@@ -230,4 +230,19 @@ it('matches each removed rationale only in its own committed file and reports st
   const options = { root, targetRef, rewordingsPath: 'ledger.json', removed }
   expect(reviewFileRewordings(options)).toEqual({ missing: [removed[1]], stale: [other, entry] })
   expect(reviewFileRewordings({ ...options, removed: [] }).stale).toEqual([entry, other, entry])
+})
+
+it('runs host Oxlint rules on a trusted detached base and counts duplicate findings across moves', () => {
+  const { root, put, commit, git } = repository()
+  put('host.ts', 'console.log(1)\n')
+  const baseRef = commit()
+  put('host.ts', '\nconsole.log(1)\nconsole.log(1)\n')
+  const options = { root, baseRef, include: (file: string) => file.endsWith('.ts'), rules: { 'no-console': 'error' } } as const
+  const before = git('worktree', 'list', '--porcelain')
+  const result = checkOxlintWorktree(options)
+  expect(result.trusted).toHaveLength(1)
+  expect(result.actual.map(row => row.key)).toEqual([result.trusted[0]!.key, result.trusted[0]!.key])
+  expect(result.regressions).toHaveLength(1)
+  expect(() => checkOxlintWorktree({ ...options, include: () => { throw new Error('fixture') } })).toThrow('fixture')
+  expect(git('worktree', 'list', '--porcelain')).toBe(before)
 })

@@ -3332,7 +3332,7 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | `@jini-ai/devops/jini-first` | `createCapabilityMatcher`, `loadCapabilities`, `Capability`, `CapabilityMatcher` | node | unscanned |
 | `@jini-ai/devops/generated-app-checks` | `checkGeneratedApp`, `GeneratedAppFinding` | node | unscanned |
 | `@jini-ai/devops/generated-app-checks/oxlint` | `checkGeneratedAppWithOxlint` | node | unscanned |
-| `@jini-ai/devops/host-checks/ast` | `parseErrorBaseline`, `scanHookSource`, `defaultErrorCopyPolicy`, `scanErrorSource`, `ErrorCopyPolicy`, `checkErrorRatchet`, `ErrorRatchetOptions` | node | unscanned |
+| `@jini-ai/devops/host-checks/ast` | `checkOxlintWorktree`, `parseErrorBaseline`, `scanHookSource`, `defaultErrorCopyPolicy`, `scanErrorSource`, `ErrorCopyPolicy`, `checkErrorRatchet`, `ErrorRatchetOptions` | node | unscanned |
 
 </details>
 
