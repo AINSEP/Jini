@@ -35,12 +35,19 @@ export type BrowserObservabilityEvent =
   | { type: 'metric'; input: MetricInput; options: MetricOptions }
   | { type: 'page_paint'; paint: Omit<PagePaintSignal, 'kind' | 'at'> };
 
+function outboundFailed({ statusCode, error }: { statusCode?: number | undefined; error?: string }): boolean {
+  return error !== undefined || (statusCode ?? 0) >= 400;
+}
+
 function priorityEvent(event: BrowserObservabilityEvent): boolean {
   switch (event.type) {
     case 'error': return event.context.level !== 'warning';
     case 'finished':
     case 'operation': return event.outcome.failed;
-    case 'agent': return event.outcome.status === 'failed';
+    case 'agent': return ['failed', 'interrupted'].includes(event.outcome.status);
+    case 'request': return event.outcome.statusCode >= 500;
+    case 'db': return event.outcome.error !== undefined;
+    case 'outbound': return outboundFailed(event.outcome);
     default: return false;
   }
 }

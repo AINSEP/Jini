@@ -356,3 +356,22 @@ check('A single distinct failure survives a burst of 500 browser errors', async 
     await host.stop('SIGTERM');
   }
 });
+
+check('Failed browser work survives a full queue of routine events', async () => {
+  const host = await start('2.0.0', 'paused');
+  const executablePath = process.env.OBSERVABILITY_TEST_BROWSER;
+  const browser = await chromium.launch({ args: ['--mute-audio'], ...(executablePath ? { executablePath } : { channel: 'chrome' }) });
+  try {
+    const page = await browser.newPage();
+    await page.goto(host.origin + '/fixture');
+    await page.evaluate(() => window.dispatchEvent(new Event('pressure')));
+    await page.waitForSelector('body[data-pressure]', { state: 'attached' });
+    expect(Number(await page.locator('body').getAttribute('data-pressure'))).toBeGreaterThan(0);
+    const kinds = ['agent.run', 'db.query', 'http.outbound', 'http.request'];
+    const timings = await host.reader.readTimings!({ since: 0, kinds });
+    expect(timings.rows.map(row => [row.kind, row.failed]).sort()).toEqual(kinds.map(kind => [kind, 1]));
+  } finally {
+    await browser.close();
+    await host.stop('SIGTERM');
+  }
+});

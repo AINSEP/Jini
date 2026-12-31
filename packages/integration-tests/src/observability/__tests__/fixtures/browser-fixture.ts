@@ -28,3 +28,12 @@ window.addEventListener('burst', () => {
     burst.dispose();
   });
 });
+
+window.addEventListener('pressure', () => {
+  port.trackRequest({ method: 'GET', path: '/report' }).end({ routePattern: '/report', statusCode: 503 });
+  port.trackDbQuery({ system: 'sqlite' }).end({ operation: 'select', error: new Error('busy') });
+  port.trackOutboundCall({ method: 'GET', url: location.origin }).end({ statusCode: 502 });
+  port.trackAgentRun({ runId: 'summary' }).end({ status: 'interrupted' });
+  for (let value = 0; value < 100; value++) port.metric({ name: 'queue.size', value });
+  void port.flush().then(() => { document.body.dataset.pressure = String(port.droppedCount()); });
+});
