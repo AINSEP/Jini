@@ -11,7 +11,7 @@ import { openDefaultLocalTrace } from '@jini-ai/provider-plugins/observability-s
 import { openSqliteTraceDatabase, openSqliteTraceReadConnection } from '@jini-ai/provider-plugins/observability-sqlite-trace/load';
 import { crashAgent, recordRangeExamples, recordReleaseExample, runAi, runJobs } from './events.js';
 
-const [dataDir, appVersion, mode] = process.argv.slice(2) as [string, string, 'baseline' | 'live' | 'paused' | 'desktop'];
+const [dataDir, appVersion, mode] = process.argv.slice(2) as [string, string, 'baseline' | 'live' | 'paused' | 'desktop' | 'faults'];
 const role = mode === 'desktop' ? 'main' : 'site-server';
 const startupAt = Date.now();
 const settingsPath = join(dataDir, 'fixture-settings.json');
@@ -106,6 +106,11 @@ async function dispatch(incoming: IncomingMessage, out: ServerResponse): Promise
     writeFileSync(settingsPath, JSON.stringify({ maxAgeMs: value.maxAgeMs }));
     return send(out, Response.json(settings()));
   }
+  if (mode === 'faults' && url.pathname === '/seed-refusal') {
+    markRequestRoute({ response: out, pattern: '/seed-refusal' });
+    const tracking = trackNodeRequest({ incoming, out, observability: recorder.observability });
+    return tracking.run(() => send(out, new Response(null, { status: 403 })));
+  }
   if (url.pathname !== '/query') return send(out, await work(url));
   markRequestRoute({ response: out, pattern: '/query' });
   const tracking = trackNodeRequest({ incoming, out, observability: recorder.observability });
@@ -146,8 +151,12 @@ function shutdown(): void {
 }
 process.once('SIGTERM', shutdown);
 process.once('disconnect', shutdown);
+if (mode === 'faults') {
+  try { await (await import('./faults.js')).checkFixture(obs, db, origin, dataDir); }
+  finally { shutdown(); }
+}
 // The parent can send SIGTERM as soon as it receives the ready message.
-if (process.connected) {
+if (mode !== 'faults' && process.connected) {
   process.send?.({ origin }, error => { if (error) shutdown(); });
 } else {
   shutdown();

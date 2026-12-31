@@ -2823,6 +2823,7 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | `@jini-ai/core/errors/route-refusal` | `rejectRoute`, `RouteRefusalError` | universal | A, D |
 | `@jini-ai/core/errors/sentences` | `defineErrorSentences`, `isErrorCodeToken`, `interpolateSentence`, `SentenceAudience`, `ErrorSentence`, `ErrorSentenceSet`, `InterpolateSentenceOptions`, `CORE_ERROR_SENTENCES` | universal | C |
 | `@jini-ai/core/errors/testing` | `createRecordingLogger`, `createRecordingObservability`, `createSequenceIds`, `createFixedClock`, `RecordingReporterOptions`, `createRecordingReporter` | universal | — |
+| `@jini-ai/core/errors/testing` | `verifyObservability` | universal | — |
 | `@jini-ai/core/extension-capability-vocabulary` | `SHARED_EXTENSION_CAPABILITIES`, `SharedExtensionCapability` | universal | A |
 | `@jini-ai/core/fetch` | `FetchQueryCache`, `QueryKey`, `QueryResult`, `FetchQueryEnvironmentPort`, `DEFAULT_STALE_TIME`, `IDLE_RETENTION`, `toQueryError`, `QueryCacheSchedulerPort`, `FetchQueryCacheOptions`, `FetchQueryCacheRequired`, `QueryState`, `QueryObserver`, `CacheEntry`, `QueryStatus`, `FetchQueryOptions`, `MutationStatus`, `MutationResult`, `FetchMutationOptions`, `CachedLoaderOptions`, `CachedLoaderDefaults`, `CachedLoader`, `FetchQueryAdapter`, `missingCachedLoaderFetchError`, `withCachedLoaderFetch` | universal | A |
 | `@jini-ai/core/filesystem` | `GuardedFileReader`, `FsFilePathError`, `DenyRules`, `isGuardedFileNameDenied`, `isGuardedPathSegmentDenied`, `GuardedReaderLimits` | universal | — |
