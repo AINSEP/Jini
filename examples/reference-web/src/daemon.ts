@@ -257,20 +257,27 @@ function resolvePlaygroundMcpBridge(): JiniMcpBridgeInjection | undefined {
  * the demo consumes them is never silently dropped — `deliverA2uiAction` always hands the message
  * to the *oldest* still-waiting call.
  */
-const a2uiActionQueues = new Map<string, Array<(message: RendererToAgentMessage) => void>>();
+const a2uiActionQueues = new Map<string, {
+  waiters: Array<(message: RendererToAgentMessage) => void>;
+  pending: RendererToAgentMessage[];
+}>();
 
 function registerA2uiActionWaiter(runId: string, resolve: (message: RendererToAgentMessage) => void): void {
-  const queue = a2uiActionQueues.get(runId) ?? [];
-  queue.push(resolve);
+  const queue = a2uiActionQueues.get(runId) ?? { waiters: [], pending: [] };
   a2uiActionQueues.set(runId, queue);
+  const pending = queue.pending.shift();
+  if (pending) resolve(pending);
+  else queue.waiters.push(resolve);
 }
 
 /** @returns `true` if a waiting call actually received this message, `false` if nothing was waiting (e.g. a stray/late POST after the demo already finished). */
 function deliverA2uiAction(runId: string, message: RendererToAgentMessage): boolean {
   const queue = a2uiActionQueues.get(runId);
-  const resolveNext = queue?.shift();
-  if (!resolveNext) return false;
-  resolveNext(message);
+  if (!queue) return false;
+  // A live run also waits while it streams the previous click's two updates.
+  const resolveNext = queue.waiters.shift();
+  if (resolveNext) resolveNext(message);
+  else queue.pending.push(message);
   return true;
 }
 
@@ -308,7 +315,11 @@ async function runA2uiDemo(
   runId: string,
   lifecycle: Parameters<NonNullable<Parameters<typeof createLocalNodeDaemon>[0]['onRunStarted']>>[0]['lifecycle'],
 ): Promise<void> {
-  await driveA2uiDemoRun({ runId, lifecycle, ports: { delay, now: Date.now, waitForAction: waitForA2uiAction, clearActionWaiters: clearA2uiActionWaiters } });
+  try {
+    await driveA2uiDemoRun({ runId, lifecycle, ports: { delay, now: Date.now, waitForAction: waitForA2uiAction, clearActionWaiters: clearA2uiActionWaiters } });
+  } finally {
+    clearA2uiActionWaiters(runId);
+  }
 }
 
 /**

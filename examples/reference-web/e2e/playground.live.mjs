@@ -228,3 +228,17 @@ test('preview keeps both lists, checkbox edits and unfinished text through navig
   await frame.getByRole('link').click();
   await frame.getByText('Meeting notes').waitFor({ timeout: 4000 });
 });
+
+test('the relay acknowledges a burst of keyboard activations in order', async t => {
+  const { page } = await open(t, 'a2ui-lab');
+  const hello = page.getByRole('button', { name: 'Say hello' });
+  const replies = [];
+  page.on('response', response => {
+    if (response.url().endsWith('/a2ui-action')) replies.push(response.status());
+  });
+  await hello.focus();
+  for (let n = 0; n < 5; n++) await page.keyboard.press('Enter');
+  await page.getByText('Hello! This is click #5').first().waitFor({ timeout: 4000 });
+  assert.equal(replies.length, 5);
+  assert.ok(replies.every(status => status >= 200 && status < 300));
+});
