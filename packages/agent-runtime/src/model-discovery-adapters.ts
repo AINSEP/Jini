@@ -266,7 +266,10 @@ async function probeAmrCatalog(context: ModelDiscoveryContext, configuration: Ag
   // Every ACP def uses this category. Vela's documented list command remains a fallback
   // when its ACP version omits the model catalog; launch still confirms explicit selection.
   try { return await probeAmrAcp(context, deps, signal); }
-  catch (error) { if (signal.aborted) throw error; }
+  catch (error) {
+    if (signal.aborted) throw error;
+    recordFallback({ port: deps.observability, wanted: 'acp', used: 'cli', reasonCode: 'CATALOG_UNAVAILABLE', error });
+  }
   return probeAmrList(context, configuration, deps, signal);
 }
 export async function probeAgentCatalog({ agentId, context, configuration, deps, signal }: { agentId: string; context: ModelDiscoveryContext; configuration: AgentDiscoveryConfiguration; deps: ModelDiscoveryDeps; signal: AbortSignal }, _optional: Record<string, never> = {}): Promise<ModelProbeResult> {

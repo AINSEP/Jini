@@ -546,6 +546,7 @@ async function prepareLaunchInputs({ scope, admitted }: { scope: ExecutorScope; 
   // Personal MCP can now be staged here even when there is no host bridge.
   const mcpBridge = await prepareLaunchMcp({ input, def, resources, deps: {
     agentRuntime: scope.agentRuntime, lifecycle: scope.lifecycle, hostEnv: scope.hostEnv, logger: scope.logger,
+    observability: scope.options.processRecorder,
     mcpJsonInjection: scope.options.mcpJsonInjection, cleanupStagedFiles, failBeforeSpawn: scope.failBeforeSpawn,
     mcpServerName: scope.options.mcpServerName,
     fileLock: scope.runtime.fileLock, writer: scope.runtime.writer,
