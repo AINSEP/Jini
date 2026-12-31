@@ -70,7 +70,7 @@ coverage exclusions or thresholds changed. No vendor/commerce code or plugin imp
 Per dispatch, **no tests, install, build, commit, publish or service startup** occurred.
 The checkout has no installed dependencies. A scoped `tsc --noEmit` check passed using
 temporary `/tmp/jini-j2-tsconfig.json`, current checkout core primitive sources, and already
-installed dependency declarations from Tovu (platform 0.5.10, schema validator) and the
+installed dependency declarations from the CMS host (platform 0.5.10, schema validator) and the
 main Jini checkout (Vitest). Scope: saved-request sources/tests and response-redaction
 unit tests; its source imports also check both changed credentialed HTTP production files.
 This is not a full workspace/package typecheck or release compatibility proof.
@@ -100,9 +100,9 @@ npm --prefix packages/integrations run typecheck
 The full coverage command retains the package's unchanged 100% thresholds and existing
 tests; inspect JSON coverage for all touched files before delivery.
 
-## Exact Tovu integration points for T4
+## Exact CMS host integration points for T4
 
-All following paths are under `/Users/la/Programming/Tovu`; no Tovu files were edited.
+All following paths are under `/Users/la/Programming/<cms-host>`; no CMS host files were edited.
 
 1. `apps/website/src/features/settings/visitor-tools-service.ts`:
    extend `createVisitorToolsManagement`'s existing prepare/apply/CAS flow for saved
@@ -131,7 +131,7 @@ All following paths are under `/Users/la/Programming/Tovu`; no Tovu files were e
 5. `apps/website/src/features/custom-credentials/{store,types,vault-repo}.ts` and
    `apps/website/src/platform/secrets/vault-kinds.ts`: add the host ID resolver adapter.
    Start with `repo.findById({ workspaceId, id })`; use the existing vault service / scoped
-   `createTovuStoreVault(...).get(...)` to obtain payload and authoritative metadata/revision
+   `createCmsHostStoreVault(...).get(...)` to obtain payload and authoritative metadata/revision
    from one read. Return `String(resolved.summary.revision)` with baseUrl/connection and
    verify the current visitor-use grant. The existing `resolveCustomCredentialByLabel`
    returns no revision and cannot satisfy this port; never resolve a mutable label for

@@ -1,7 +1,7 @@
 # hatch-pet (vendored)
 
 This directory is a **vendored copy** of the Codex `hatch-pet` skill. It is
-checked into the the host platform repo (rather than pulled in as a Git submodule
+checked into the host platform repo (rather than pulled in as a Git submodule
 or an npm package) so that:
 
 - Any the host platform agent can run the skill end-to-end without a network

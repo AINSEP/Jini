@@ -139,7 +139,7 @@ These tasks are dependency-ordered and resumable. **Crucially, every task touchi
 ## 5. The Rot Guardrail
 
 **The #1 risk to this architecture over 2 years is "Domain Creep" (Convenience Leakage).** 
-Because the primary maintainers will inevitably spend most of their time working on Open Design or Tovu, there will be immense pressure to add "universally useful" product concepts (like `ProjectContext`, `WorkspaceId`, or `DesignSystem`) directly into `@jini/daemon` to avoid wiring them through the DI container. Once one product concept leaks in, the general-purpose boundary collapses.
+Because the primary maintainers will inevitably spend most of their time working on Open Design or the CMS host, there will be immense pressure to add "universally useful" product concepts (like `ProjectContext`, `WorkspaceId`, or `DesignSystem`) directly into `@jini/daemon` to avoid wiring them through the DI container. Once one product concept leaks in, the general-purpose boundary collapses.
 
 **The Guardrail: The Strict Neutrality CI Gate.**
 The `examples/minimal-host` fixture is not just a smoke test; it is the ultimate architectural enforcer. It must boot the daemon, execute a run, and call a tool using **zero product concepts**. Every single Pull Request to the Jini engine MUST run and pass this test. If a developer attempts to add a requirement to the kernel that `minimal-host` cannot satisfy without inventing a dummy "project" or "workspace", the CI run fails, and the PR is permanently blocked. Neutrality must be continuously, mathematically proven, not just asserted in documentation.

@@ -32,11 +32,11 @@ const cases: Array<{ type: FieldDescriptor["type"]; value: unknown; invalid: unk
 ];
 const field = (entry: typeof cases[number]): FieldDescriptor => ({ id: "answer", name: "answer", label: "Answer", type: entry.type, required: true, helpText: "Help <here>", ...entry.extra });
 const definition = (fields: FieldDescriptor[]): FormDefinitionRecord => ({ id: "form", workspaceId: "ws", name: "Common", slug: "common", status: "active", fields, notify: { enabled: false, recipients: [] }, createdAt: "2026-10-11T00:00:00Z", updatedAt: "2026-10-11T00:00:00Z", version: 1 });
-const hooks = { field: "data-tovu-field", form: "data-tovu-form", success: "data-tovu-form-success", error: "data-tovu-form-error" };
+const hooks = { field: "data-host-field", form: "data-host-form", success: "data-host-form-success", error: "data-host-form-error" };
 const urlField: FieldDescriptor = { id: "website", label: "Website or Instagram", type: "url", required: false };
 
 test("URL fields accept domains and handles while preserving every typed character", () => {
-  for (const value of ["aui.la", "tovu.dev", "www.example.co.uk/events?x=1", "example.com:8080/events?x=1", "example.com?x=1", "example.com/#event", "HTTP://Example.com:8080/events", "https://example.com/events?x=1", "https://user:pass@example.com", "@a", "@Name_123.example", `@${"a".repeat(30)}`]) {
+  for (const value of ["aui.la", "acme.dev", "www.example.co.uk/events?x=1", "example.com:8080/events?x=1", "example.com?x=1", "example.com/#event", "HTTP://Example.com:8080/events", "https://example.com/events?x=1", "https://user:pass@example.com", "@a", "@Name_123.example", `@${"a".repeat(30)}`]) {
     assert.deepEqual(resolveFormField({ field: urlField, value }), { kind: "accepted", value }, value);
     assert.deepEqual(validateSubmissionPayload({ definition: definition([urlField]), body: { website: value } }), { valid: true, data: { website: value } }, value);
   }

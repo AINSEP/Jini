@@ -1,5 +1,5 @@
 /**
- * EXTRACT-S5 H1a: the public `@jini-ai/mcp/federation/hosted` entry reproduces the c3801c833 Tovu
+ * EXTRACT-S5 H1a: the public `@jini-ai/mcp/federation/hosted` entry reproduces the CMS host's c3801c833
  * projection outputs and admission-revision bytes (captured once before the move, never regenerated)
  * and owns exactly one class per canonical error. Second-host ids/paths/URLs throughout.
  */

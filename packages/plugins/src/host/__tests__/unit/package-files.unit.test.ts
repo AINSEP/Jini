@@ -23,7 +23,7 @@ import type { PluginDiscoveryRecord } from "../../discovery-types.js";
  */
 
 async function tempRoot(t: TestContext): Promise<string> {
-  const root = await mkdtemp(path.join(tmpdir(), "tovu-plugin-package-files-"));
+  const root = await mkdtemp(path.join(tmpdir(), "host-plugin-package-files-"));
   t.after(() => rm(root, { recursive: true, force: true }));
   return root;
 }

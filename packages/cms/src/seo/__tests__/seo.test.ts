@@ -221,11 +221,11 @@ test("getEntryMeta: html-format description strips a leading <style> block and d
     seedPost({
       kind: "page",
       bodyFormat: "html",
-      bodyHtml: "<style>.qs-wrap { max-width: 46rem; }</style><div class=\"qs-wrap\"><p>Tovu &amp; you: &lt;init&gt; a site in minutes.</p></div>",
+      bodyHtml: "<style>.qs-wrap { max-width: 46rem; }</style><div class=\"qs-wrap\"><p>Acme &amp; you: &lt;init&gt; a site in minutes.</p></div>",
     }),
   ]);
   const meta = await getEntryMeta(deps, { workspaceId: WORKSPACE, entryId: "post-1" });
-  assert.equal(meta.description, "Tovu & you: <init> a site in minutes.");
+  assert.equal(meta.description, "Acme & you: <init> a site in minutes.");
 });
 
 test("getEntryMeta: html-format description truncates at the same length and with the same ellipsis as the doc-format path", async () => {
@@ -538,12 +538,12 @@ test("getEntryMeta: the production `renderPostDetailHeader` shape (nested `.post
       kind: "page",
       bodyFormat: "html",
       bodyHtml:
-        '<div class="post-detail-header"><h1>What Is Tovu?</h1><div class="post-meta"><time datetime="2026-09-04T02:04:06.038Z">Sep 3, 2026</time></div></div>' +
-        '<div class="post-detail-body"><p>Tovu is a content platform.</p></div>',
+        '<div class="post-detail-header"><h1>What Is Acme?</h1><div class="post-meta"><time datetime="2026-09-04T02:04:06.038Z">Sep 3, 2026</time></div></div>' +
+        '<div class="post-detail-body"><p>Acme is a content platform.</p></div>',
     }),
   ]);
   const meta = await getEntryMeta(deps, { workspaceId: WORKSPACE, entryId: "post-1" });
-  assert.equal(meta.description, "Tovu is a content platform.");
+  assert.equal(meta.description, "Acme is a content platform.");
 });
 
 test("getEntryMeta: twitter inherits OG overrides unless a twitter override is present", async () => {

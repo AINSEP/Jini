@@ -1645,7 +1645,7 @@ describe('translateAgentRuntimeEvent', () => {
   });
 
   it('translates status sessionId into the wire payload for early durable capture and onto the translation result for terminal resume', () => {
-    // Tovu's sessionIdFromRunEvent (early-run-session.ts) consumes this status payload
+    // The CMS host's sessionIdFromRunEvent (early-run-session.ts) consumes this status payload
     // to persist the locator before a crash can prevent end.sessionRef from arriving.
     // The translation side channel still supplies sessionRef to the terminal finish.
     expect(translateAgentRuntimeEvent({ rawEvent: { type: 'status', label: 'initializing', sessionId: 'sess-1' } })).toEqual({

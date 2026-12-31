@@ -1,6 +1,6 @@
 /**
  * @file Pins `object-stores/s3-compatible.mjs`, the `s3_compatible` `ObjectStoreProvider` that absorbed
- * Tovu core's former `S3BlobStore` (deleted; see git history of `media/blob-store.s3.ts`). Every unit case
+ * the CMS host core's former `S3BlobStore` (deleted; see git history of `media/blob-store.s3.ts`). Every unit case
  * of that adapter's former suite is ported here against the object-store
  * contract (`get`/`head` report absence as `null` instead of throwing / `false`), plus the provider's
  * own surface: refused configuration, `host.wrapFetch`, `keyPrefix`, endpoint derivation, signal and
@@ -9,11 +9,11 @@
  * The host's signing client is an in-process fake S3 (path-style `PUT`/`GET`/`HEAD`/`DELETE
  * /{bucket}/{key...}`, objects in a `Map`, `If-None-Match: *` honored, forced per-method/key answers).
  * Nothing opens a socket. The case that signed with the first host's real `aws4fetch` signer and
- * recomputed the SigV4 signature moved to that host (Tovu's s3-compatible overlay, 2026-11-02): it
+ * recomputed the SigV4 signature moved to that host (the CMS host's s3-compatible overlay, 2026-11-02): it
  * proves the host's signer, and Jini plugins import no signing library.
  *
  * NOT ported (disclosed): the `uploadMedia()` → `/m/...` rendition-route end-to-end case and the
- * OpenTelemetry span cases. Both exercise Tovu host wiring (`RouteDeps`, `trackFetch`), which this
+ * OpenTelemetry span cases. Both exercise the CMS host's wiring (`RouteDeps`, `trackFetch`), which this
  * plugin no longer owns; here the tracing seam is `host.wrapFetch`, pinned below.
  */
 import assert from "node:assert/strict";
@@ -23,7 +23,7 @@ import test from "node:test";
 import provider from "../object-stores/s3-compatible.mjs";
 import deployTargetModule from "../targets/s3-compatible.mjs";
 
-const BUCKET = "tovu-media-test";
+const BUCKET = "host-media-test";
 const SHA = createHash("sha256").update("fixture").digest("hex");
 const KEY = `ws/ws-1/blobs/${SHA.slice(0, 2)}/${SHA}`;
 const BYTES = new TextEncoder().encode("hello from S3ObjectStore");

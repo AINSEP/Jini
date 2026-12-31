@@ -67,7 +67,7 @@ sign-off, reasoning the fallback was clearly *intended* to fire. **Fable
 disputes the "intended" framing** (full detail in its review, reproduced
 below) and found:
 1. OD's original source ships the identical dead line (verified via
-   `/Users/la/Desktop/Programming/Open-Marketing/apps/daemon/src/runtimes/opencode-log.ts:88-103`,
+   `/Users/la/Desktop/Programming/<second-consumer>/apps/daemon/src/runtimes/opencode-log.ts:88-103`,
    byte-identical) — so it's ambiguous whether this was a bug or intentionally
    inert legacy tracking.
 2. The scanned line embeds the *entire request body*, and the file's own

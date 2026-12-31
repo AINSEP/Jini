@@ -2180,7 +2180,7 @@
     "version": "0.7.66",
     "description": "Sends the site's email (sign-in links, form notifications, newsletters) through Resend's hosted email API, and connects the assistant to Resend's own hosted MCP server for work on the Resend account itself: domains and their DNS verification, broadcasts, contacts, segments, topics, templates, logs and usage. Ships the mail adapter (a host loads it only when the host shipped it) and the know-how to set both up: a sending key saved through the secure site-mail connection card, and a separate Full access key saved through the secure account card for the account tools.",
     "expectedDigests": {
-      "NOTES.md": "sha256-9a5b85e566cbd88c2df0bedef286b4886b14fd4290fd91c8a7c1b8608d87b170",
+      "NOTES.md": "sha256-587f290245bbeabbf61ef8084519d382afc29a7c949970f466ed010dab297770",
       "adapters/resend.mjs": "sha256-f480a79016a66fb751fbd9273e28d8c4de6af52a8b2427a942ad30e3e9c9a1c0",
       "jini-mail-adapters.json": "sha256-37964fc3f1824bae6a6bc77f0f87cc9908588db224428a311a6187137651c548",
       "lib/domains.mjs": "sha256-dc2ce3c7e047aec2ab2de805583e496e1bcf81773153a6a0f3b3e97de431e4a3",
@@ -2245,7 +2245,7 @@
       "plugin.json": "sha256-b46416528fd7d05668b3b521cd17496107feb5d203d5eeffd6558ffc2f78f155",
       "providers/event-source.mjs": "sha256-0384b3df33024cd9510bde3b652c5afdbbe107983f5f6e18bdb19a61f88aebfd",
       "skills/scheduler/SKILL.md": "sha256-aa99535f390ad44cbf4419c3e321c1d2b7444ab94ed4ff929115d36ff084d102",
-      "source-map.md": "sha256-5b136fa1e657c4cf4d26b5f111b9a4b0073357937eb0ae1119ad893cdaa0141d",
+      "source-map.md": "sha256-5a41eb2fe16eed4b73095d201f450973a3d67dc1365b8798325245604ac6d0e6",
       "tools/cancel.mjs": "sha256-753a6da136d6339651399f8258a887223b591a275dfbb56a59455096eb3bd181",
       "tools/context.mjs": "sha256-b6a769301aa5fecc12d7da7654a8313428aedebb55d6d43adf8463fe8043d492",
       "tools/create.mjs": "sha256-a5176d9447db300e4016e4efc5afdab700b332c807c606df4f8ef833ca8e4d63",
@@ -2703,7 +2703,7 @@
     "version": "0.7.66",
     "description": "Analyze chat spreadsheets, combine tables, and export results.",
     "expectedDigests": {
-      "README.md": "sha256-0d2f75ddb58e51cb71cbe657b0f01f7b5c7e07029836edc4b491dd0f1d39c922",
+      "README.md": "sha256-8338037a633457aaa88e9461fd8f094a93e4f6134663c14b8ae6f7c79cd93d1b",
       "mcp.json": "sha256-5ab449e1f00ad4a830b92642a380afb5c4b9893195fdfe868c1e969d109b0019",
       "plugin.json": "sha256-a24ecee64ae778698a6e646c3d3e32e4797005de246042c4f6c6aba3494f0649",
       "runtime/THIRD-PARTY.txt": "sha256-d7ebfec42dbc7b040d8914ccd54f9ac65eca016b654a1a74c44a53eddb332bb9",

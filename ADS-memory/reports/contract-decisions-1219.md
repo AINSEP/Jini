@@ -2,7 +2,7 @@
 
 Baseline `origin/main` at `911646178`. Paths are relative to the repository root. PR references describe unmerged work at the cited revisions. This report consolidates seven decisions from the gap lists against #212 (`41a1d601c`, `ADS-memory/reports/contracts-1219/`). Interfaces show proposed integration boundaries. Referenced types retain their owning package's semantics.
 
-## DIFM 2 · Command approval and undo
+## Consumer C 2 · Command approval and undo
 
 “Current” can select a different record while someone considers approval.<br>
 A retry through MCP can reach another executor and lose both the original selection and the undo history.
@@ -31,7 +31,7 @@ For `command.undo`, resolve the receipt server-side under the same principal and
 
 **Tests.** Run both entry points against a real transactional adapter. Reject missing declarations, invalid opt-outs and forged targets. Exercise stateless success, switched selection, one changed row, read failure, revocation and a write between read and commit. Assert zero effects on refusal. Inject rollback, restart after lost reply and race two undos. Check one restore and no inverse in traces.
 
-## DIFM 7 · Browser companion
+## Consumer C 7 · Browser companion
 
 A registration file can outlive the companion or describe multiple live sessions.<br>
 A tool ID reused after a browser switch must never redirect a running call.
@@ -55,7 +55,7 @@ Negotiate v1 with inventory and run-bind capabilities. Serialize bounded (64 KiB
 
 **Tests.** Race two owners, spoof replies, reuse tool IDs across sessions and change generation during bind. Verify failed switches preserve the original handle, stale calls cannot dispatch, dropped replies release leases and legacy stdio stays byte-identical.
 
-## DIFM 11 · Sealed OAuth registration migration
+## Consumer C 11 · Sealed OAuth registration migration
 
 An editable provider record cannot prove where a legacy grant was issued.<br>
 A guessed audience can expose tokens, and a concurrent migration can overwrite a rotation.
@@ -83,7 +83,7 @@ Deploy dual readers, drain old writers and enforce exclusion in storage before e
 
 **Tests.** Run static, dynamic, shared and omitted-resource fixtures twice. Swap ciphertext, change editable URLs, omit proof and corrupt v2. Assert no unsafe sends. Race legacy writes and refresh against migration, interrupt after redemption and verify restart cannot reuse a token or lose a newer grant.
 
-## DIFM 14 · Host checks
+## Consumer C 14 · Host checks
 
 Repository scripts assume particular debt files, sibling paths and exclusions.<br>
 Copying those assumptions can silently remove another repository's code from review.
@@ -112,7 +112,7 @@ Apply anchored includes then exclusions to repository-relative sources. Corpus e
 
 **Tests.** Compare legacy and new CLI findings on pinned trees with moved comments, quoted reports, renamed functions and increased allowances. Shuffle file order and compare JSON bytes. Exercise missing commits, escaping sibling roots, analyzer failure and a second repository with distinct paths.
 
-## Open Marketing 9 · Subject erasure
+## Second consumer 9 · Subject erasure
 
 Intake freezes the participants, but a pending response leaves no durable progress record.<br>
 Advancing today's revision for that response would skip unfinished deletion.
@@ -147,7 +147,7 @@ Deploy readers first and fence v1 writers. Under lock convert by compare-and-swa
 
 **Tests.** Upgrade initial, partial and terminal records twice. Race resumes, repeat pending, remove an adapter and retry explicitly. Crash after the owning store commits and reopen both stores. Verify one effect, durable attempts, phase order, scoped scans and one receipt.
 
-## Open Marketing 11 · Foreground supervision
+## Second consumer 11 · Foreground supervision
 
 A fast child can exit before a listener attaches.<br>
 The leader can exit while descendants hold pipes, and a recycled PID can identify an unrelated process.
@@ -177,7 +177,7 @@ Attach error, exit, close and drain handlers before returning. Freeze the first 
 
 **Tests.** Cover immediate failure, exit before subscription, repeated stop during shutdown, IPC failure and independent output drains. Run a TERM-resistant grandchild and kill its parent on POSIX. Exercise identity reuse, permission loss, anchor loss and stuck pipes. Assert one exit, no speculative signal and no false empty.
 
-## Open Marketing 15 · Per-CLI stream parity
+## Second consumer 15 · Per-CLI stream parity
 
 A passing byte counter does not prove that a CLI launch uses the intended limit.<br>
 Arguments, negotiated session options and resumed defaults can diverge from the local parser.

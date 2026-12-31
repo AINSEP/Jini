@@ -7,7 +7,7 @@ import type { TrashTables } from "../../sql/index.js";
 export const TRASH_TABLES: TrashTables = { trashedItems: "trashed_items" };
 
 /**
- * DDL copied from Tovu apps/website/src/platform/db/drizzle/0070_trashed_items.sql (the table and its three indexes) plus
+ * DDL copied from the CMS host's apps/website/src/platform/db/drizzle/0070_trashed_items.sql (the table and its three indexes) plus
  * 0072's `prior_marker`, and the host's later nullable `actor_kind`/`actor_id` typed-attribution columns. The `workspaces` foreign key is left out: the adapter never reads that table.
  */
 const statements = [

@@ -70,7 +70,7 @@ accident alongside the ports.
 
 Bind host implementations to the five tokens. The remaining `./adapters/ws` factory accepts an
 injected WebSocket server. The unused JWT, BlobStorage and SQLite adapters were retired in
-[w2-042](../../development/cut-log/w2-042.md); existing storage and sign-in paths are unaffected.
+w2-042; existing storage and sign-in paths are unaffected.
 
 ## Entry points
 

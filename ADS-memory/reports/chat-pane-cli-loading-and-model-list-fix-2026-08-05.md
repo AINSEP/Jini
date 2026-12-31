@@ -2,7 +2,7 @@
 
 **Date:** 2026-08-05
 **Agent:** Programmer
-**Repos touched:** Jini only (`packages/agent-runtime`, `packages/chat`). No Tovu source changed.
+**Repos touched:** Jini only (`packages/agent-runtime`, `packages/chat`). No CMS host source changed.
 
 ## Bug 1 — "No usable CLI" flashed red on load
 
@@ -29,7 +29,7 @@ The actual flash source was two-fold:
   `unavailable && scanningAgents` as a `role="status"` ("Loading available CLIs"), else
   `unavailable` alone as the original `role="alert"` ("No usable CLI is selected."). Wired at the
   call site from `runtimeView.scanningAgents`.
-- Verified in Tovu (`apps/admin/src/components/AssistantDock.tsx:524`) that `runtimeAccess` is a
+- Verified in the CMS host (`apps/admin/src/components/AssistantDock.tsx:524`) that `runtimeAccess` is a
   `useMemo(() => ({...}), [])` — stable for the component's lifetime, always defined by first
   render. So the only place `access` transitions from absent to present is mount itself; the fix
   covers the actual product path, not just a synthetic one.
@@ -42,10 +42,10 @@ The actual flash source was two-fold:
 comment above it says the CLI has no `list-models` subcommand, so this array (plus any local mmd
 routes) is the entire model surface for the Local CLI, `claude` def.
 
-**Confirmed this is NOT the same list as the BYOK surface** — grepped the Tovu-side BYOK
+**Confirmed this is NOT the same list as the BYOK surface** — grepped the CMS-host-side BYOK
 fixtures/specs the dispatch flagged (`AssistantDock.unit.test.tsx`,
 `execution-settings.test.ts`, `byok-*.spec.ts`); those model ids there are opaque test fixture
-strings validated by Tovu-side persistence logic, not sourced from `CLAUDE_FALLBACK_MODELS`. Left
+strings validated by CMS-host-side persistence logic, not sourced from `CLAUDE_FALLBACK_MODELS`. Left
 untouched.
 
 **Fix:** added `claude-opus-5` / `claude-sonnet-5`, kept `claude-haiku-4-5` (still current, no
@@ -75,7 +75,7 @@ selection is worse than listing it last. Aliases (`sonnet`/`opus`/`haiku`) untou
 - `packages/chat`: `npx vitest run` → **67 files / 963 tests passed**
 - `packages/agent-runtime`: `npx vitest run` → **99 files / 1963 tests passed**
 
-## Dist rebuild — required because Tovu resolves `@jini-ai/*` to Jini's built `dist/`, not source
+## Dist rebuild — required because CMS host resolves `@jini-ai/*` to Jini's built `dist/`, not source
 - Ran `npx tsc -p tsconfig.json` in both `packages/agent-runtime` and `packages/chat` (no
   `install`/`ci` used). Both built clean, no TS errors.
 - Grepped the rebuilt `dist/` output directly and confirmed the changes are present:
@@ -85,7 +85,7 @@ selection is worse than listing it last. Aliases (`sonnet`/`opus`/`haiku`) untou
     `unavailable && scanningAgents` branch and `t('Loading available CLIs')`.
   - `packages/chat/dist/react/features/chat-pane/hooks/useChatPaneRuntimeInventory.hooks.js` —
     contains `useState(() => access !== undefined)`.
-- Confirmed Tovu's `node_modules/@jini-ai/chat` and `@jini-ai/agent-runtime` are symlinks into
+- Confirmed the CMS host's `node_modules/@jini-ai/chat` and `@jini-ai/agent-runtime` are symlinks into
   these exact package directories, and `require.resolve('@jini-ai/agent-runtime')` resolves to
   `dist/index.js` — so the admin app picks up the rebuilt output on next dev-server reload with no
   further action needed.
@@ -97,7 +97,7 @@ selection is worse than listing it last. Aliases (`sonnet`/`opus`/`haiku`) untou
 - Did not touch `packages/vibecoding/**`, `pnpm-lock.yaml`, or `packages/vibecoding/package.json`
   (all pre-existing dirty from another live session) — confirmed via `git status` before and after,
   committed only the 6 files listed above with explicit paths.
-- Did not run `npm install`/`pnpm install`. Did not touch any Tovu source file — both bugs lived
+- Did not run `npm install`/`pnpm install`. Did not touch any CMS host source file — both bugs lived
   entirely in Jini's `packages/chat` and `packages/agent-runtime`.
 - No BYOK code path touched.
 
@@ -116,7 +116,7 @@ selection is worse than listing it last. Aliases (`sonnet`/`opus`/`haiku`) untou
   had to change (`getByRole('status')` → `getAllByRole('status')`) changed because the new,
   correct behavior legitimately produces two simultaneous status banners in that scenario, and the
   replacement still asserts both texts explicitly.
-- Scope: 6 files, all inside the two features the bugs live in. No Tovu files touched.
+- Scope: 6 files, all inside the two features the bugs live in. No CMS host files touched.
 - Open items: none blocking. The stray dead dist path noted above could be cleaned by a full
   `rm -rf dist && tsc` in `packages/chat` if anyone wants to tidy it, but it has zero runtime
   effect today.

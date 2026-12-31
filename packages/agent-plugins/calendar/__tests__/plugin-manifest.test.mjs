@@ -10,6 +10,7 @@ import { forceRemove } from '../../dist/lifecycle/__tests__/fixtures/force-remov
 import { ports } from '../../dist/lifecycle/__tests__/test-support.js';
 import pkg from '../../package.json' with { type: 'json' };
 import value from '../plugin.json' with { type: 'json' };
+import { assertNoConsumerNames } from '../../../../scripts/lib/assert-no-consumer-names.mjs';
 
 test('portable calendar identity and neutral extensions survive manifest parsing', () => {
   const result = parseAgentPluginManifest({ value });
@@ -91,6 +92,12 @@ test('documentation, skills and UI are independent of host products', async () =
     const name = path.relative(root, path.join(file.parentPath, file.name));
     if (!file.isFile() || !/^(README[.]md$|skills[\\/]|ui[\\/])/.test(name)) continue;
     const text = await readFile(path.join(root, name), 'utf8');
-    assert.doesNotMatch(text, /open[ -]?(marketing|design)|ainsep|\b(?:difm|om|google|fullcalendar|react)\b|\btovu\b|\bzana\b/i, name);
+    assertNoConsumerNames(text, name);
+    assert.doesNotMatch(text, /open[ -]?design/i, name);
+    assert.doesNotMatch(text, /ainsep/i, name);
+    assert.doesNotMatch(text, /\bom\b/i, name);
+    assert.doesNotMatch(text, /\bgoogle\b/i, name);
+    assert.doesNotMatch(text, /\bfullcalendar\b/i, name);
+    assert.doesNotMatch(text, /\breact\b/i, name);
   }
 });

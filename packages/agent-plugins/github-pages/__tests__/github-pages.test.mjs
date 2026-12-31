@@ -1,4 +1,4 @@
-// Moved from Tovu's apps/website/src/features/agent-plugins/__tests__/unit/bundled-deploy-github-pages.unit.test.ts (types stripped), then with the plugin into Jini
+// Moved from the CMS host's apps/website/src/features/agent-plugins/__tests__/unit/bundled-deploy-github-pages.unit.test.ts (types stripped), then with the plugin into Jini
 // (2026-11-02): the host kit is now `../../__tests__/fake-deploy-host-kit.mjs`, a test double over the same devops helpers.
 import path from "node:path";
 import { describe, it, afterEach } from "node:test";
@@ -19,7 +19,7 @@ import { expect, installNetworkGuard, vi } from "../../__tests__/vitest-compat.m
  * node:test through `../../__tests__/vitest-compat.mjs` with the module bound to the fake host kit (whose
  * `fetch` calls the stubbed global `fetch` at call time). The network guard fails the file if any
  * call reaches an unstubbed `fetch`. The cases above the marker are new: the module contract, the
- * `.nojekyll` marker, the base path and config validation that used to live in Tovu core.
+ * `.nojekyll` marker, the base path and config validation that used to live in the CMS host's core.
  */
 
 installNetworkGuard();

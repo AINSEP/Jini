@@ -16,7 +16,7 @@ function replayAntigravity(frames: readonly unknown[]): Record<string, unknown>[
   return events;
 }
 
-// agy 1.5.25 sent a terminal ERROR step with tool_info.error in the OM replay.
+// agy 1.5.25 sent a terminal ERROR step with tool_info.error in the marketing host replay.
 const failedExec = { event: 'step_update', step_update: { conversation_id: 'conversation', step_index: 4,
   state: 'ERROR', step_type: 'tool', tool_name: 'run_command', duration_seconds: 0.01,
   tool_info: { name: 'run_command', error: { type: 'permission_denied',

@@ -53,7 +53,7 @@ it("injected schemas/ledgers select only their tables, preserve ledgers, validat
   } finally { await source.close(); await target.close(); }
 }, 60_000);
 it("host-excluded vault backups alone allow copying, but real target rows still refuse", async () => {
-  const columns = ["_vault_backup_tovu_migrations", "posts"].map((table) => ({
+  const columns = ["_vault_backup_host_migrations", "posts"].map((table) => ({
     schema: "public", table, column: "id", type: "text", not_null: true,
     expression: null, identity: "", generated: "",
   }));
@@ -68,15 +68,15 @@ it("host-excluded vault backups alone allow copying, but real target rows still 
       if (text.includes("format_type(a.atttypid, a.atttypmod)")) rows = columns;
       else if (text.includes("unnest(con.conkey)")) rows = [];
       else if (text.includes("pg_get_constraintdef(con.oid)")) rows = [{
-        schema: "public", table: "_vault_backup_tovu_migrations", name: "backup_fk", type: "f",
+        schema: "public", table: "_vault_backup_host_migrations", name: "backup_fk", type: "f",
         definition: "FOREIGN KEY (id) REFERENCES public.posts(id)",
       }];
       // Include a standalone backup index: the exact target-write assertion must exclude it too.
       else if (text.includes("pg_get_indexdef(i.indexrelid)")) rows = [{
-        schema: "public", table: "_vault_backup_tovu_migrations",
-        definition: "CREATE INDEX backup_id_idx ON public._vault_backup_tovu_migrations USING btree (id)",
+        schema: "public", table: "_vault_backup_host_migrations",
+        definition: "CREATE INDEX backup_id_idx ON public._vault_backup_host_migrations USING btree (id)",
       }];
-      else if (text === 'SELECT EXISTS (SELECT 1 FROM "public"."_vault_backup_tovu_migrations") AS any') rows = [{ any: true }];
+      else if (text === 'SELECT EXISTS (SELECT 1 FROM "public"."_vault_backup_host_migrations") AS any') rows = [{ any: true }];
       else if (text === 'SELECT EXISTS (SELECT 1 FROM "public"."posts") AS any') rows = [{ any: realRows }];
       else if (text === 'SELECT ctid::text AS "__ctid", "id"::text AS "id" FROM "public"."posts" WHERE ctid > $1::tid ORDER BY ctid LIMIT $2') rows = [];
       else if (text.startsWith("SELECT count(*)::int AS n, md5(") && text.endsWith('FROM "public"."posts") keyed')) rows = [{ n: 0, sum: "empty" }];
@@ -96,7 +96,7 @@ it("host-excluded vault backups alone allow copying, but real target rows still 
     excludeTable: ({ name }, _options = {}) => name.startsWith("_vault_backup_"),
   };
   // A populated backup counts by default; only the host's explicit policy excludes it.
-  expect(await nonEmptyTables({ kernel, scope: { schemas: ["public"], ledgers: [] } })).toEqual(["public._vault_backup_tovu_migrations"]);
+  expect(await nonEmptyTables({ kernel, scope: { schemas: ["public"], ledgers: [] } })).toEqual(["public._vault_backup_host_migrations"]);
   expect(await nonEmptyTables({ kernel, scope: hostScope })).toEqual([]);
   expect(await copyPgStore({ source: kernel, target: kernel, scope: hostScope })).toEqual([
     { table: "public.posts", rows: 0, created: false },

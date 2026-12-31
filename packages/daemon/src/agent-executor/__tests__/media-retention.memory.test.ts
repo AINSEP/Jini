@@ -2,7 +2,7 @@
  * Measures how many bytes of screenshot media the live event log retains for a run, through the real
  * stdout -> agent-runtime parser -> daemon translation -> `RunLifecycle.emit` -> in-memory `EventLog`
  * path. It exists because months of "memory fixes" reduced idle overhead while the expensive path, a
- * long screenshot-heavy run, was never measured (Tovu desktop, 1.5 GB RSS, 2026-12).
+ * long screenshot-heavy run, was never measured (the CMS host's desktop app, 1.5 GB RSS, 2026-12).
  *
  * "Retained bytes" is the sum of each retained entry's serialized `data`, which is what the log holds
  * live and what a reconnecting client replays. Each fixture image starts with a unique tag, so the
@@ -121,7 +121,7 @@ it('Codex: a 400 KB screenshot frame read as seven 64 KiB pieces is one tool_res
   expect(m.copies).toBe(1);
 });
 
-// Shape of Tovu's measured Codex chat (2026-12-15, one assistant message): 82 Playwright MCP results
+// Shape of the CMS host's measured Codex chat (2026-12-15, one assistant message): 82 Playwright MCP results
 // with images, whose frames arrived as 343 pipe reads carrying base64, among 1,237 saved stdout pieces.
 const CODEX_CALLS = 82;
 const CODEX_IMAGE_CHARS = 270_000; // ~4.2 pipe reads per frame, as measured (343 / 82)

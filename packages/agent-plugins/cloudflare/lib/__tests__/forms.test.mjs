@@ -112,7 +112,7 @@ test('worker parts compile the manifest in and bind D1 plus the receiver key', a
 
 test('form page routes list exact paths of exported HTML pages that render a host form', () => {
   const page = (file, body) => ({ file, data: Buffer.from(body) });
-  const form = '<main><form class="tovu-form" data-form-slug="waitlist" method="post"></form></main>';
+  const form = '<main><form class="host-form" data-form-slug="waitlist" method="post"></form></main>';
   const files = [
     page('index.html', form), page('join\\index.html', form), page('./artists.html', form),
     page('about/index.html', '<p>no form here</p>'), page('style.css', form), page('blog/form.html', '<form method="get"></form>'),

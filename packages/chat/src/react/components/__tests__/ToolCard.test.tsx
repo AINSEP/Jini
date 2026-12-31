@@ -824,7 +824,7 @@ describe('ToolCard', () => {
     });
 
     it('an MCP-prefixed name drops its mcp__server__ prefix in the title and the agent label', () => {
-      const { container } = render(<ToolCard use={{ kind: 'tool_use', id: 'h3', name: 'mcp__tovu__theme_list_files', input: { themeId: 'basic-2' } }} runSucceeded />);
+      const { container } = render(<ToolCard use={{ kind: 'tool_use', id: 'h3', name: 'mcp__host__theme_list_files', input: { themeId: 'basic-2' } }} runSucceeded />);
       expect(document.querySelector('.op-title')?.textContent).toBe('Theme List Files');
       expect(document.querySelector('.jini-op-meta')?.textContent).toBe('basic-2');
       expect(container.querySelector('[data-agent-element="tool-call-h3"]')).toHaveAttribute('data-agent-label', 'A Theme List Files tool call the AI made');
@@ -1226,7 +1226,7 @@ describe('ToolCard', () => {
   // not be opened to read the tool call. Every row now expands to its full input plus its result or
   // the reason there is none yet.
   describe('every tool row expands to its input and result', () => {
-    const askInput = { title: 'Rebuild luviraconsulting.com in Tovu — what to import?', options: [{ label: 'Pages', value: 'pages' }] };
+    const askInput = { title: 'Rebuild luviraconsulting.com in Acme — what to import?', options: [{ label: 'Pages', value: 'pages' }] };
 
     it('expands a pending card tool (assistant_ask_choice) to its full input and a waiting note', async () => {
       render(<ToolCard use={{ kind: 'tool_use', id: 'ask1', name: 'assistant_ask_choice', input: askInput }} runStreaming />);
@@ -1272,7 +1272,7 @@ describe('ToolCard', () => {
     it.each([
       ['WebFetch', { url: 'https://www.luviraconsulting.com/' }],
       ['web_fetch', { url: 'https://example.test' }],
-      ['WebSearch', { query: 'tovu cms' }],
+      ['WebSearch', { query: 'acme cms' }],
       ['Glob', { pattern: '*.ts', path: 'src' }],
       ['Grep', { pattern: 'TODO', path: 'src' }],
     ])('expands the %s CLI built-in to its input and result', async (name, input) => {

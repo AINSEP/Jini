@@ -22,8 +22,8 @@ const TABLE: readonly (readonly [string, string])[] = [
   // A protocol-relative href is off-origin whatever its host, including the validator's own placeholder
   // hosts and the two spellings of a default port.
   ["//safehref.invalid/x", "#"], ["/\\safehref.invalid/x", "#"], ["//safehref.invalid:80/x", "#"],
-  ["//safehref.invalid:8080/x", "#"], ["//tovu-safehref.invalid/x", "#"], ["/\\tovu-safehref.invalid/x", "#"],
-  ["//tovu-safehref.invalid:443/x", "#"], ["//tovu-safehref.invalid:80/x", "#"], ["//other-host.example:80/x", "#"],
+  ["//safehref.invalid:8080/x", "#"], ["//host-safehref.invalid/x", "#"], ["/\\host-safehref.invalid/x", "#"],
+  ["//host-safehref.invalid:443/x", "#"], ["//host-safehref.invalid:80/x", "#"], ["//other-host.example:80/x", "#"],
 ];
 
 const NON_STRINGS: readonly unknown[] = [undefined, null, 5, true, {}, [], () => "/a"];

@@ -15,13 +15,14 @@ import { formatAad } from '@jini-ai/platform/secrets';
 import { createDeviceAuthorizationStore, createHostedMcpSignInService, type HostedMcpSignInPorts } from '@jini-ai/integrations/api-connections/hosted-mcp';
 import type { VaultErrorCode, VaultKind, VaultMetaParsers, VaultRecord, VaultRepoPort } from '@jini-ai/core/contracts/vault';
 import type { OAuthProviderDescriptor } from '@jini-ai/core/contracts/oauth';
+import { assertNoConsumerNames } from '../../../scripts/lib/assert-no-consumer-names.mjs';
 
 const WS = 'studio-ws-41' as never;
 const SERVER = 'lumafield-studio';
 const TOOL = 'generate_clip';
 const IDP = 'https://auth.lumafield.test';
 const CANARIES = ['at-CANARY-lf-7', 'sk-CANARY-lf-secret', 'https://canary.invalid/leak?code=9', '/var/lib/lumafield/secret.json'] as const;
-const FIRST_HOST_WORDS = ['Tovu', 'tovu', 'Settings → External MCP', 'plugins_set_enabled', '[external-mcp]', 'TOVU_PUBLIC_URL', '/settings/external-mcp'];
+const FIRST_HOST_WORDS = ['Settings → External MCP', 'plugins_set_enabled', '[external-mcp]', '/settings/external-mcp'];
 
 class StudioVaultError extends Error { constructor(readonly code: VaultErrorCode) { super(`studio vault: ${code}`); } }
 class StudioInputError extends Error { constructor(message: string, readonly field: string) { super(message); } }
@@ -212,6 +213,8 @@ async function rejection(pending: Promise<unknown>): Promise<Error> {
 function modelSafe(text: string): void {
   for (const canary of CANARIES) expect(text).not.toContain(canary);
   for (const word of FIRST_HOST_WORDS) expect(text).not.toContain(word);
+  // Covers the first host's name in any case, including inside its env-variable names.
+  assertNoConsumerNames(text, 'studio host output');
   expect(text).not.toContain('refresh denied');
 }
 

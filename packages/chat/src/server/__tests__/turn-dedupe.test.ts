@@ -7,7 +7,7 @@ function fixture(options: { ttlMs?: number; inFlightCeilingMs?: number; maxEntri
 }
 const key = { scope: 'workspace|address', turnId: 'user-1', attemptId: 'attempt-1' };
 
-// Ported engine cases from Tovu's visitor-turn-dedupe.unit.test.ts. Visitor ID validation stays there.
+// Ported engine cases from the CMS host's visitor-turn-dedupe.unit.test.ts. Visitor ID validation stays there.
 describe('attempt-scoped turn admission', () => {
   it('refuses concurrent delivery and a lost response after provider start without spending twice', () => {
     const { dedupe } = fixture();

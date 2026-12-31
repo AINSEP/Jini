@@ -113,7 +113,7 @@ const DEV_CAPABILITY_ORIGIN: VerifiedOrigin = {
   source: "dev-capability",
 };
 
-// 2026-09-18 production sitemap fix (reproduced live on tovu.fly.dev): `seedDevCapabilityOrigin`
+// 2026-09-18 production sitemap fix (reproduced live on a production Fly deployment): `seedDevCapabilityOrigin`
 // (server/runtime/composition/deps.ts) unconditionally persists `http://localhost:3000` as the
 // registered origin on first boot, including in production, and its idempotent find-or-create
 // contract means that row is never overwritten by a later boot. Without this guard, every public

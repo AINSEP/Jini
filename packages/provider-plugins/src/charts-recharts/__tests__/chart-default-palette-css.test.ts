@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
  * @file Jini's default chart palette is the warm orange one, in light and dark mode.
  *
  * A host that sets no `--jini-chart-N` used to get bars in Jini's near-black `--jini-primary`
- * (#363636); the owner's call after seeing Tovu's admin chart (2026-10-05): "Claude orange should be
+ * (#363636); the owner's call after seeing the CMS host's admin chart (2026-10-05): "Claude orange should be
  * the default color." A pure-CSS invariant (jsdom resolves no custom properties), so it is asserted
  * as text over the variable contract, like `tab-count-css.unit.test.ts`.
  */
@@ -39,7 +39,7 @@ describe('default chart palette', () => {
     expect(body).not.toMatch(/#363636/);
   });
 
-  // Jini's base tokens flip on `data-color-scheme`; hosts like Tovu's admin flip `data-theme` on <html>.
+  // Jini's base tokens flip on `data-color-scheme`; hosts like the CMS host's admin flip `data-theme` on <html>.
   it('steps series 1 lighter for dark mode under both dark-scheme attributes', () => {
     const body = defaultPaletteBody(['[data-color-scheme="dark"] .jini-chart[data-chart-provider="plugin.recharts"]', '[data-theme="dark"] .jini-chart[data-chart-provider="plugin.recharts"]']);
     expect(body).toMatch(/--jini-chart-default-1:\s*oklch\(62% 0\.11 44\);/);

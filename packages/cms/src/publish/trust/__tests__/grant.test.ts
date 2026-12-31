@@ -293,11 +293,11 @@ test("every publishing route is reachable by a publishing credential", () => {
   ];
   assert.deepEqual(PUBLISH_TRUST_ROUTES, required);
   for (const route of required) {
-    const concrete = route.path.replace(":workspaceId", "ws-1").replace(":sha", "a".repeat(64)).replace(":token", "b".repeat(64)).replace(":file", "site.tovu.zip");
+    const concrete = route.path.replace(":workspaceId", "ws-1").replace(":sha", "a".repeat(64)).replace(":token", "b".repeat(64)).replace(":file", "site.host.zip");
     assert.equal(isPublishTrustRoute({ method: route.method, path: concrete }), true, `${route.method} ${concrete}`);
   }
   for (const route of PUBLISH_TRUST_ROUTES) {
-    const concrete = route.path.replace(":workspaceId", "ws-1").replace(":sha", "a".repeat(64)).replace(":token", "b".repeat(64)).replace(":file", "site.tovu.zip");
+    const concrete = route.path.replace(":workspaceId", "ws-1").replace(":sha", "a".repeat(64)).replace(":token", "b".repeat(64)).replace(":file", "site.host.zip");
     assert.equal(isPublishTrustRoute({ method: route.method, path: concrete }), true, `${route.method} ${concrete}`);
   }
 });

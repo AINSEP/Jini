@@ -12,9 +12,9 @@ import { conversationTitleForDisplay, deriveConversationTitle, stripConversation
 
 describe('deriveConversationTitle', () => {
   it('keeps stop words and domain names in sentence case, truncating only at a whole word', () => {
-    expect(deriveConversationTitle({ prompt: 'i want to port orvellea.com to tovu' })).toBe('I want to port orvellea.com to tovu');
+    expect(deriveConversationTitle({ prompt: 'i want to port orvellea.com to acme' })).toBe('I want to port orvellea.com to acme');
     expect(deriveConversationTitle({ prompt: 'i want to connect MyBrand.com using API keys' })).toBe('I want to connect MyBrand.com using API keys');
-    const prefix = `I want to port orvellea.com to tovu ${'next '.repeat(8)}`.trim();
+    const prefix = `I want to port orvellea.com to acme ${'next '.repeat(8)}`.trim();
     expect(deriveConversationTitle({ prompt: `${prefix} aVeryLongFinalWord` })).toBe(prefix);
   });
 

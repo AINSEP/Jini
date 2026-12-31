@@ -1,4 +1,4 @@
-const fixtureLegacyIdentity = { namespace: "tovu", warning: 'Legacy extensions.tovu agent-plugin metadata is deprecated; compatibility is retained through at least 2027-05-06. Portable packages use extensions.jini and unprefixed MCP metadata.' };
+const fixtureLegacyIdentity = { namespace: "oldhost", warning: 'Legacy extensions.oldhost agent-plugin metadata is deprecated; compatibility is retained through at least 2027-05-06. Portable packages use extensions.jini and unprefixed MCP metadata.' };
 import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import { parseAgentPluginManifest } from '../../manifest.js';
@@ -12,42 +12,42 @@ const neutral = { id: 'publisher/stock', provides: ['stock-data'], requires: ['q
 
 describe('portable plugin identity without a host namespace', () => {
   test('a host-neutral caller reads jini identity and compatibility metadata before legacy metadata', () => {
-    const value = { ...base, extensions: { jini: neutral, tovu: legacy } };
+    const value = { ...base, extensions: { jini: neutral, oldhost: legacy } };
     expect(parseAgentPluginManifest({ value })).toMatchObject({ ok: true, manifest: neutral });
     expect(validatePluginManifest({ value })).toBe(true);
   });
 
   test('an invalid jini identity is refused even when the legacy identity is valid', () => {
-    const value = { ...base, extensions: { jini: { id: 'invalid identity' }, tovu: legacy } };
+    const value = { ...base, extensions: { jini: { id: 'invalid identity' }, oldhost: legacy } };
     expect(parseAgentPluginManifest({ value }).ok).toBe(false);
     expect(validatePluginManifest({ value })).toBe(false);
   });
 
   test('a malformed jini extension is refused rather than replaced with legacy metadata', () => {
-    const value = { ...base, extensions: { jini: null, tovu: legacy } };
+    const value = { ...base, extensions: { jini: null, oldhost: legacy } };
     expect(parseAgentPluginManifest({ value }).ok).toBe(false);
     expect(validatePluginManifest({ value })).toBe(false);
   });
 
   test('a present empty jini extension does not inherit legacy identity or capabilities', () => {
-    const value = { ...base, extensions: { jini: {}, tovu: legacy } };
+    const value = { ...base, extensions: { jini: {}, oldhost: legacy } };
     expect(parseAgentPluginManifest({ value })).toMatchObject({ ok: true, manifest: { id: 'unknown/stock', provides: [] } });
   });
 
   test('existing plugins retain their legacy identity and compatibility metadata when jini is absent', () => {
-    const value = { ...base, extensions: { tovu: legacy } };
+    const value = { ...base, extensions: { oldhost: legacy } };
     expect(parseAgentPluginManifest({ value }, { legacyIdentity: fixtureLegacyIdentity })).toMatchObject({ ok: true, manifest: legacy });
     expect(validatePluginManifest({ value }, { legacyIdentity: fixtureLegacyIdentity })).toBe(true);
   });
 
   test('legacy fallback identity is still validated', () => {
-    const value = { ...base, extensions: { tovu: { id: 'invalid identity' } } };
+    const value = { ...base, extensions: { oldhost: { id: 'invalid identity' } } };
     expect(parseAgentPluginManifest({ value }, { legacyIdentity: fixtureLegacyIdentity }).ok).toBe(false);
     expect(validatePluginManifest({ value }, { legacyIdentity: fixtureLegacyIdentity })).toBe(false);
   });
 
   test('an explicit host namespace reads only its own key, including an explicit jini host', () => {
-    const value = { ...base, extensions: { tovu: legacy } };
+    const value = { ...base, extensions: { oldhost: legacy } };
     for (const identityNamespace of ['jini', 'another-host']) {
       expect(parseAgentPluginManifest({ value }, { identityNamespace })).toMatchObject({ ok: true, manifest: { id: 'unknown/stock', provides: [] } });
     }

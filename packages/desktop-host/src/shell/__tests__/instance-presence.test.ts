@@ -12,7 +12,7 @@ import path from "node:path";
 import { createInstancePresence, isPidAlive, presenceDirPath } from "../instance-presence.js";
 
 function tempDir(): string {
-  return path.join(fs.mkdtempSync(path.join(os.tmpdir(), "tovu-presence-")), "instances");
+  return path.join(fs.mkdtempSync(path.join(os.tmpdir(), "host-presence-")), "instances");
 }
 
 test("the presence directory is `instances` inside userData", () => {

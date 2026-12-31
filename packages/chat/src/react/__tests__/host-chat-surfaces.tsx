@@ -1,5 +1,5 @@
 /**
- * TEST-ONLY: ChatSurfaces bound to the REAL implementations, exactly as a host binds them (Tovu's
+ * TEST-ONLY: ChatSurfaces bound to the REAL implementations, exactly as a host binds them (the CMS host's
  * apps/admin/src/integrations/jini-surfaces.ts). For the few card tests whose subject is the bound
  * implementation itself: a real sandboxed MCP-UI iframe, a real registry component rendered inside
  * an A2UI card. Everything else uses fake-chat-surfaces.tsx, which proves chat only needs the port.

@@ -24,8 +24,8 @@ function parseError(expression: string): RoutineScheduleError {
 
 const SUPPORTED = 'use a 5-field expression with *, lists, ranges, steps, month and day names, and L in day-of-month';
 
-// Conformance: every case from DoItForMe's packages/scheduler/test/cron.test.mjs (croner-backed).
-describe('DoItForMe cron conformance', () => {
+// Conformance: every case from one consumer's packages/scheduler/test/cron.test.mjs (croner-backed).
+describe('consumer scheduler cron conformance', () => {
   it('matches five cron fields, lists, ranges, steps, names and day matching', () => {
     verify({ expression: '5,20,35 7-11/2 6 JAN,MAR *', after: '2026-01-06T07:05Z', expected: '2026-01-06T07:20Z' });
     verify({ expression: '5,20,35 7-11/2 6 JAN,MAR *', after: '2026-01-06T07:35Z', expected: '2026-01-06T09:05Z' });

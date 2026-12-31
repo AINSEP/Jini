@@ -4,7 +4,7 @@ import test from "node:test";
 import github from "../targets/github-pages.mjs";
 import { createFakeDeployHostKit } from "../../__tests__/fake-deploy-host-kit.mjs";
 
-// Split out of Tovu's content/agent-plugins/__tests__/hosting-public-urls.test.mjs (2026-11-02), which
+// Split out of the CMS host's content/agent-plugins/__tests__/hosting-public-urls.test.mjs (2026-11-02), which
 // imported five plugins at once; the host kit is now the fake one.
 
 test("GitHub Pages uses the remote site's custom URL and the platform default for a new Pages site", async () => {

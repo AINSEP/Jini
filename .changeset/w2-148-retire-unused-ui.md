@@ -11,5 +11,3 @@ Hosts seed `I18nProvider` with `initialLocale` (or `fallbackLocale`) and own lan
 detection and persistence. `resolveSystemLocale` remains available through `@jini-ai/ui/core`;
 document language/direction options and renderer translation type exports remain available.
 The settings catalog drops 42 unused keys per locale and shares unchanged client names.
-
-Removal details and restoration paths: `development/cut-log/w2-148.md`.

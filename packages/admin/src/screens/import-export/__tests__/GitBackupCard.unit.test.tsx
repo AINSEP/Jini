@@ -17,8 +17,8 @@ import { useGitBackup as useGitBackupHook } from "../hooks/use-git-backup.hooks.
 /**
  * @file The Git backup card driven end to end through `useGitBackup` against a fake port: no
  * connection → link to Source Control; plan → summary; push with polling → commit link; refusals
- * in plain words. Plus the pure rules. (Moved from Tovu; the live port's request shapes and the
- * host's wired hook stay tested in Tovu, beside `defaultGitBackupPort`.)
+ * in plain words. Plus the pure rules. (Moved from the CMS host; the live port's request shapes and the
+ * host's wired hook stay tested there, beside `defaultGitBackupPort`.)
  */
 
 /** The host's `describeApiError` contract: a thrown failure's own message, else the fallback. */

@@ -3,10 +3,10 @@ import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
 
-// Moved from Tovu (content/agent-plugins/google-login). Member routes and host-specific
-// instructions now live in the host overlay. Tovu's
+// Moved from the CMS host (content/agent-plugins/google-login). Member routes and host-specific
+// instructions now live in the host overlay. The CMS host's
 // credential-card, exports-runtime and login-provider tests stay with the host (they exercise
-// Tovu's parsers and runtime). The packed archive is covered by Jini's standalone integration test.
+// the CMS host's parsers and runtime). The packed archive is covered by Jini's standalone integration test.
 const root = path.resolve(import.meta.dirname, '..');
 
 /** Every file this plugin ships, as forward-slash paths relative to the plugin root. */

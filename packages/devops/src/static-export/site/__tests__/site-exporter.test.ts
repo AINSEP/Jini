@@ -18,7 +18,7 @@ function fixture() {
     buildPreviewExportManifest: async () => ({ manifest: { routes, skipped: [] }, themeCount: 1 }),
     cookieConsent: { exportWarning: async () => "Consent first.", exportAssets: async () => ["/_consent/runtime.js"] },
     preflightCopy: { contactEmailPlaceholder: "CONTACT", placeholderWarning: ({ pages }: { pages: number }) => pages ? "Placeholder second." : undefined, thirdPartyWarning: ({ pages }: { pages: number }) => pages ? "Scripts third." : undefined },
-    themeLayout: { resolve: () => ({ pagesDir: "pages", assetUrlPrefix: "/theme-assets/theme/" }) }, declaredThemeAssets: () => [], assetUrlPrefixes: ["/theme-assets/"], requestHeaders: { "x-tovu-static-export": "1" },
+    themeLayout: { resolve: () => ({ pagesDir: "pages", assetUrlPrefix: "/theme-assets/theme/" }) }, declaredThemeAssets: () => [], assetUrlPrefixes: ["/theme-assets/"], requestHeaders: { "x-host-static-export": "1" },
     exportHtml: ({ html }: { html: string }) => html, withoutNativeFormTools: (html: string) => html, publicPageSecurityHeaders: () => ({}),
     extractListingMoreHrefs: () => [], extractListingPageHrefs: () => [], listingJsonNextPath: () => undefined,
   } as unknown as ExportSiteRouteDeps;

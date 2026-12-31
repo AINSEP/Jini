@@ -19,6 +19,6 @@ spec_mode: reverse_spec
 
 - WHEN creating, the in-memory store shall validate and decode before replacing the name's map entry. It shall default to UTF-8 and sort list results by descending `updatedAt` string. It shall neither copy returned records/bytes nor impose storage quotas.
 
-The package supplies no renderer, execution sandbox, publication workflow, disk artifact store, retry or request-idempotency service. Retired helpers are recorded in [w2-042](../../../../development/cut-log/w2-042.md).
+The package supplies no renderer, execution sandbox, publication workflow, disk artifact store, retry or request-idempotency service. Unused helpers were retired (w2-042).
 
 Evidence: manifest/store source and retained source tests, read without execution.

@@ -184,7 +184,7 @@ function routeHost({ context, mintIncidentId }: HarnessRouteAdapter): DaemonRout
 }
 
 /**
- * Mounts a route list at this position, the way the preset and Tovu do: as one layer through the Node
+ * Mounts a route list at this position, the way the preset and the CMS host do: as one layer through the Node
  * bridge, with the parser above it (`parsedBody`) and Express's own answers kept. Each route is recorded
  * as its method, path and gate names, so the route-table pin reads the same for a list as for `app.get`.
  */

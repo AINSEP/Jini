@@ -1,4 +1,4 @@
-const fixtureLegacyIdentity = { namespace: "tovu", warning: 'Legacy extensions.tovu agent-plugin metadata is deprecated; compatibility is retained through at least 2027-05-06. Portable packages use extensions.jini and unprefixed MCP metadata.' };
+const fixtureLegacyIdentity = { namespace: "oldhost", warning: 'Legacy extensions.oldhost agent-plugin metadata is deprecated; compatibility is retained through at least 2027-05-06. Portable packages use extensions.jini and unprefixed MCP metadata.' };
 import { afterEach, describe, expect, it } from 'vitest';
 import { createHash } from 'node:crypto';
 import { mkdtemp, mkdir, writeFile, readFile, readdir } from 'node:fs/promises';
@@ -16,7 +16,7 @@ const roots: string[] = [];
 afterEach(async () => { for (const root of roots.splice(0)) await forceRemove(root); });
 const manifest = (name: string, id?: string) => ({
   $schema: 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json', name, version: '1.0.0',
-  keywords: ['repository'], ...(id ? { extensions: { tovu: { id, provides: ['source-control'] } } } : {}),
+  keywords: ['repository'], ...(id ? { extensions: { oldhost: { id, provides: ['source-control'] } } } : {}),
 });
 
 describe('plugin identity (owner 2026-10-09)', () => {
@@ -38,7 +38,7 @@ describe('plugin identity (owner 2026-10-09)', () => {
     expect(result.manifest.id).toBe('unknown/github');
     expect(result.warnings).toEqual(["Plugin 'github' has no publisher-qualified id; using 'unknown/github'."]);
     expect(parseAgentPluginManifest({ value: manifest('github', '../github') }, { legacyIdentity: fixtureLegacyIdentity })).toEqual({ ok: false, errors: ['Plugin id must have the form publisher/name (lowercase letters, digits, dots and hyphens).'] });
-    expect(parseAgentPluginManifest({ value: { ...manifest('github'), extensions: { tovu: { id: 'jini/github', provides: ['ok', 1] } } } }, { legacyIdentity: fixtureLegacyIdentity })).toEqual({ ok: false, errors: ['Plugin provides must be an array of capability names.'] });
+    expect(parseAgentPluginManifest({ value: { ...manifest('github'), extensions: { oldhost: { id: 'jini/github', provides: ['ok', 1] } } } }, { legacyIdentity: fixtureLegacyIdentity })).toEqual({ ok: false, errors: ['Plugin provides must be an array of capability names.'] });
   });
 
   it('ranks capability-only and publisher-id queries using the existing ranker', () => {
@@ -53,7 +53,7 @@ describe('plugin identity (owner 2026-10-09)', () => {
     const root = await mkdtemp(path.join(tmpdir(), 'plugin-identity-')); roots.push(root);
     const layout = createAgentPluginLayout({ root });
     const events: { event: string; message: string }[] = [];
-    const installer = createInstallModule({ ...ports, legacyIdentity: fixtureLegacyIdentity, filesystem: optional.filesystem ?? ports.filesystem, layout, extensionNamespace: 'tovu', onEvent: event => events.push(event) });
+    const installer = createInstallModule({ ...ports, legacyIdentity: fixtureLegacyIdentity, filesystem: optional.filesystem ?? ports.filesystem, layout, extensionNamespace: 'oldhost', onEvent: event => events.push(event) });
     async function install(name: string, id: string, workspaceId = 'site', options: InstallAgentPluginOptional & { version?: string } = {}) {
       const text = JSON.stringify({ ...manifest(name, id), version: options.version ?? '1.0.0' });
       const archive = Buffer.from(text);
@@ -80,11 +80,11 @@ describe('plugin identity (owner 2026-10-09)', () => {
 
   it('serializes competing names and rejects a publisher takeover of the existing slot', async () => {
     const { install } = await fixture();
-    const results = await Promise.allSettled([install('first', 'tovu/shared'), install('second', 'tovu/shared')]);
+    const results = await Promise.allSettled([install('first', 'oldhost/shared'), install('second', 'oldhost/shared')]);
     expect(results.filter(result => result.status === 'fulfilled')).toHaveLength(1);
     const rejected = results.find(result => result.status === 'rejected');
     expect(rejected?.status === 'rejected' ? rejected.reason.code : undefined).toBe('PLUGIN_ID_CONFLICT');
-    await install('vendor', 'tovu/vendor');
+    await install('vendor', 'oldhost/vendor');
     await expect(install('vendor', 'github/vendor')).rejects.toMatchObject({ code: 'PLUGIN_ID_CONFLICT' });
   });
 
@@ -133,7 +133,7 @@ describe('plugin identity (owner 2026-10-09)', () => {
     ]);
   });
   it('keeps portable plugin.json keyword coercion advisory', () => {
-    const result = parseAgentPluginManifest({ value: { ...manifest('bridge', 'tovu/bridge'), keywords: ['repository', 4, ''] } }, { legacyIdentity: fixtureLegacyIdentity });
+    const result = parseAgentPluginManifest({ value: { ...manifest('bridge', 'oldhost/bridge'), keywords: ['repository', 4, ''] } }, { legacyIdentity: fixtureLegacyIdentity });
     expect(result.ok).toBe(true);
     if (!result.ok) throw new Error(result.errors.join(' '));
     expect(result.manifest.keywords).toEqual(['repository']);
@@ -176,13 +176,13 @@ describe('plugin identity (owner 2026-10-09)', () => {
     const broken = path.join(layout.forWorkspace({ workspaceId: 'site' }).pluginPackagesDir({ pluginId: 'broken' }), 'b'.repeat(64));
     await mkdir(broken, { recursive: true });
     if (kind !== 'missing') await writeFile(path.join(broken, 'plugin.json'), kind === 'json' ? '{' : JSON.stringify(manifest('broken', 'invalid')));
-    const installed = await install('healthy', 'tovu/healthy');
-    expect(installed.id).toBe('tovu/healthy');
+    const installed = await install('healthy', 'oldhost/healthy');
+    expect(installed.id).toBe('oldhost/healthy');
     expect(JSON.parse(await readFile(path.join(installed.packageRoot, 'plugin.json'), 'utf8')).name).toBe('healthy');
     expect(events.filter(event => event.message.includes("Plugin 'broken'"))).toEqual([
       { event: 'agent-plugin-identity-warning', message: "Plugin 'broken': installed identity manifest is unreadable or invalid; omitted from identity admission." },
     ]);
-    await expect(install('alias', 'tovu/healthy')).rejects.toMatchObject({ code: 'PLUGIN_ID_CONFLICT' });
+    await expect(install('alias', 'oldhost/healthy')).rejects.toMatchObject({ code: 'PLUGIN_ID_CONFLICT' });
     expect(await readdir(path.join(layout.forWorkspace({ workspaceId: 'site' }).staging))).toEqual([]);
   });
 

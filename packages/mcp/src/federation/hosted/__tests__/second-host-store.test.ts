@@ -16,6 +16,7 @@ import type { VaultErrorCode, VaultKind, VaultMetaParsers, VaultRecord, VaultRep
 import * as entry from "../index.js";
 import type { HostedMcpStorePorts } from "../index.js";
 import { server } from "./external-mcp-repo.order.fixture.js";
+import { assertNoConsumerNames } from "../../../../../../scripts/lib/assert-no-consumer-names.mjs";
 
 class AcmeVaultError extends Error {
   constructor(readonly code: VaultErrorCode) { super(`acme vault: ${code}`); }
@@ -92,7 +93,7 @@ const sealer = {
 const keyring = { activeKey: async () => ({ id: "acme-k1", bytes: new Uint8Array(32) }), deriveSigningSecret: async () => new Uint8Array(), derive: async () => new Uint8Array() } as never;
 const clock = { nowMs: () => Date.parse("2031-01-02T03:04:05.000Z") } as never;
 const WS = "acme-ws-7";
-const FIRST_HOST_WORDS = /Settings → External MCP|Integrations → External MCP|tovu/i;
+const FIRST_HOST_WORDS = /Settings → External MCP|Integrations → External MCP/i;
 
 test("views, enabled configs and failures retain binary roster order across writes", async () => {
   const repo = new entry.InMemoryExternalMcpServerRepo(ports);
@@ -278,6 +279,7 @@ describe("second host wires the hosted MCP store by ports", () => {
       messages: Object.fromEntries((["removed", "turned-off", "disconnected", "changed", "tool-not-allowed", "write-not-allowed", "unverifiable"] as const).map((r) => [r, () => `Acme ${r}; see Console.`])) as never });
     expect([revoked.message, revoked.code, revoked.retryable]).toEqual(["Acme removed; see Console.", "ACME_CONNECTION_REVOKED", false]);
     expect(JSON.stringify(failures) + revoked.message).not.toMatch(FIRST_HOST_WORDS);
+    assertNoConsumerNames(JSON.stringify(failures) + revoked.message, "second host failures");
     expect(JSON.stringify(failures)).not.toMatch(/sk_acme_secret|idp\.acme\.test/);
   });
 

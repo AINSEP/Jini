@@ -34,8 +34,7 @@ Library defaults are kept, so the adapters are not tuned to win. Each file's hea
 library's behaviour: Fuse matches fuzzily, and Orama's prefix matching is narrowed to whole terms.
 The SQLite FTS5 adapter creates a temp table on each build that lives until the connection closes.
 
-The unused content-marketplace backends were retired in w2-137; see
-[the cut log](../../development/cut-log/w2-137.md) for behavior and restoration paths.
+The unused content-marketplace backends were retired in w2-137.
 
 ## Wiring
 

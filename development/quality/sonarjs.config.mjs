@@ -1,4 +1,4 @@
-// Shared SonarJS policy: consumers (including Tovu) may import sonarjsConfig.rules.
+// Shared SonarJS policy: consumers (including the CMS host) may import sonarjsConfig.rules.
 // Reviewed against the installed 4.2.0 rule catalog and docs, including deprecated
 // security hotspots omitted by recommended. Upgrades require reviewing this policy.
 import sonarjs from 'eslint-plugin-sonarjs';

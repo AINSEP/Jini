@@ -1,4 +1,4 @@
-/** Narrow host options for unchanged moved wrapper tests. Production host wiring stays in Tovu. */
+/** Narrow host options for unchanged moved wrapper tests. Production host wiring stays in the CMS host. */
 import { createHash } from "node:crypto";
 import type { Clock, Logger } from "@jini-ai/core/primitives";
 import { createMemoryCounterStore, createRateLimiter as createLimiter } from "@jini-ai/http-kit/rate-limit";

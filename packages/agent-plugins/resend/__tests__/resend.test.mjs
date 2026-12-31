@@ -202,7 +202,7 @@ test('domain calls never throw: HTTP failures, network errors and non-JSON bodie
   assert.deepEqual([retryAfterMs({ headers: { 'Retry-After': '0.5' } }), retryAfterMs({ headers: { 'retry-after': '' } }), retryAfterMs({ headers: { 'retry-after': 'soon' } }), retryAfterMs({ headers: { 'retry-after': '-1' } }), retryAfterMs({ headers: undefined })], [500, undefined, undefined, undefined, undefined]);
 });
 
-/** The send path keeps its positional Tovu client shape. */
+/** The send path keeps its positional CMS-host client shape. */
 function sendClient(response) {
   const calls = [];
   return { calls, send: async (request) => { calls.push(request); if (response instanceof Error) throw response; return response; } };

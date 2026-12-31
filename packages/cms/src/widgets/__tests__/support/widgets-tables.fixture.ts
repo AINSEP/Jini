@@ -2,7 +2,7 @@ import { sql } from "kysely";
 import type { KyselyKernel } from "@jini-ai/db/kernel";
 import type { StorageDialect } from "@jini-ai/core/contracts/storage";
 
-// Schema contract: Tovu apps/website/src/platform/db/schema.sqlite.ts:1592–1603.
+// Schema contract: the CMS host's apps/website/src/platform/db/schema.sqlite.ts:1592–1603.
 // Literal SQLite DDL: platform/db/drizzle/0017_magical_rawhide_kid.sql:13–21.
 // Literal PostgreSQL DDL: platform/db/migrations/0000_legacy_baseline.postgres.ts:74,172–173.
 const SQLITE_DDL = [

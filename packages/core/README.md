@@ -413,7 +413,7 @@ The former core and CMS `./settings/express` entries have been removed.
 `@jini-ai/observability` import them from here rather than keeping copies.
 
 `./tool-metadata/<domain>` ships product-neutral tool metadata maps; a host aggregates them with its
-own maps (for example Tovu keeps `custom-credentials`, whose search vocabulary names providers). A
+own maps (for example the CMS host keeps `custom-credentials`, whose search vocabulary names providers). A
 test in `src/tool-metadata/__tests__/provider-neutral.test.ts` refuses provider names here.
 
 `./settings` guarded reads: `readEffectiveFailClosed({ settingsRepo, getEffective, settingsReady,

@@ -3,7 +3,7 @@ import type { KyselyKernel } from "@jini-ai/db/kernel";
 import type { StorageDialect } from "@jini-ai/core/contracts/storage";
 
 /**
- * DDL copied from Tovu apps/website/src/platform/db/drizzle/0000_yellow_ravenous.sql:20-27 (the table and its
+ * DDL copied from the CMS host's apps/website/src/platform/db/drizzle/0000_yellow_ravenous.sql:20-27 (the table and its
  * unique slug index) plus the later `version` column (integer, NOT NULL, default 1). The Postgres form uses the
  * same column set with `integer`, so `version` reads back as a number on both dialects.
  */

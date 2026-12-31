@@ -1,6 +1,6 @@
 /**
  * parse5 scan compatibility (binding review changes 1–2, 4–5, 11–12).
- * Intentional changes from Tovu's lexical scanner:
+ * Intentional changes from the CMS host's lexical scanner:
  * - A non-void `<div … />` stays open and contains subsequent siblings; a later explicit close
  *   delimits it normally. The slash alone does not make an empty, closed region.
  * - Unclosed top-level elements use parse5's recovered EOF/implied-close boundaries for advice.

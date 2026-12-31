@@ -15,5 +15,4 @@ the host owns rendering, loading/error messages and retry actions. The shell
 owns its header, view tabs, close/backdrop dismissal and fullscreen stage.
 
 Unused artifact registries, inline HTML sandbox builders, new-tab previews and
-preview-specific dictionary providers were retired in w2-161. Their behavior
-and restoration paths are recorded in `development/cut-log/w2-161.md`.
+preview-specific dictionary providers were retired in w2-161.

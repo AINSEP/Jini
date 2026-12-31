@@ -21,7 +21,7 @@ function resourcesWith(root: string, helpers: Record<string, number>): string {
 test("packaged spawn-helpers lacking execute bits are named with their mode; executable ones pass", { skip: process.platform === "win32" }, t => {
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "pty-helpers-"));
   onTestFinished(() => fs.rmSync(scratch, { recursive: true, force: true }));
-  const mac = resourcesWith(path.join(scratch, "Tovu.app", "Contents", "Resources"), {
+  const mac = resourcesWith(path.join(scratch, "Acme.app", "Contents", "Resources"), {
     "prebuilds/darwin-arm64/spawn-helper": 0o644,
     "prebuilds/darwin-x64/spawn-helper": 0o755,
     "prebuilds/win32-x64/pty.node": 0o644,
@@ -35,7 +35,7 @@ test("packaged spawn-helpers lacking execute bits are named with their mode; exe
 test("a mac bundle with no spawn-helper fails; a non-mac resources dir with none passes", t => {
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "pty-helpers-"));
   onTestFinished(() => fs.rmSync(scratch, { recursive: true, force: true }));
-  const mac = path.join(scratch, "Tovu.app", "Contents", "Resources");
+  const mac = path.join(scratch, "Acme.app", "Contents", "Resources");
   const win = resourcesWith(path.join(scratch, "win-unpacked", "resources"), { "prebuilds/win32-x64/pty.node": 0o644 });
   assert.deepEqual(packagedPtyHelperFailures({ resourcesDirs: [mac, win] }), [`no node-pty spawn-helper under ${path.join(mac, "app.asar.unpacked", "node_modules", "node-pty")}`]);
 });

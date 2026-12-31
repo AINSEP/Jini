@@ -14,7 +14,7 @@ import {
 } from "../support/plugin-claims.js";
 
 /**
- * @file Tovu's adapter over the neutral detector (`plugin-claims.ts`): what a `tovu.plugin.json`
+ * @file The CMS host's adapter over the neutral detector (`plugin-claims.ts`): what a host plugin manifest
  * claims, who wins (earliest-enabled; the candidate being enabled is always newest), and the
  * human/agent message.
  */
@@ -111,7 +111,7 @@ test("resolvePluginConflicts: core claims always win, including reserved prefixe
     activations: [enabledAt("shop", "2026-10-01T00:00:00.000Z")],
     coreClaims: [{ kind: "route", key: "/api/*", mode: "exclusive" }],
   });
-  assert.deepEqual(conflicts.get("shop"), [{ kind: "route", key: "GET /api/p/shop/api/shop", heldBy: "core", heldByName: "Tovu core", heldKey: "/api/*" }]);
+  assert.deepEqual(conflicts.get("shop"), [{ kind: "route", key: "GET /api/p/shop/api/shop", heldBy: "core", heldByName: "Host core", heldKey: "/api/*" }]);
 });
 
 test("resolvePluginConflicts: a DISABLED plugin is reported with the conflicts it would have if enabled now", () => {

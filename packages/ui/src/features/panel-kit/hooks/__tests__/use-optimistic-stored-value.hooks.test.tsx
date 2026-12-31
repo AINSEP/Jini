@@ -1,6 +1,6 @@
 /**
- * @file T18J (dedupe design, Tovu `development/refactor-patterns/dedupe/dedupe-06.terra-prompt.md`):
- * lifecycle characterization for `useOptimisticStoredValue`, generalized from Tovu's three
+ * @file T18J (dedupe design, CMS host `development/refactor-patterns/dedupe/dedupe-06.terra-prompt.md`):
+ * lifecycle characterization for `useOptimisticStoredValue`, generalized from the CMS host's three
  * AssistantDock copies (`use-chat-display-preferences.hooks.ts` and its twins). Written by the
  * design before the hook exists; RED until job 06 adds it.
  */

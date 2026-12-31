@@ -7,7 +7,7 @@ import type { TaxonomyTables } from "../../sql/index.js";
 export const TAXONOMY_TABLES: TaxonomyTables = { taxonomies: "taxonomies", terms: "terms", entryTerms: "entry_terms", taxonomyRevisions: "taxonomy_revisions" };
 
 /**
- * DDL copied from Tovu apps/website/src/platform/db/drizzle/0010_fixed_marauders.sql:57-100 (the four tables, their
+ * DDL copied from the CMS host's apps/website/src/platform/db/drizzle/0010_fixed_marauders.sql:57-100 (the four tables, their
  * unique and lookup indexes). The Postgres form is the same column set with `integer` for the counters, so
  * `version` and `hierarchical` read back as numbers on both dialects, and `text` for the revision state.
  */

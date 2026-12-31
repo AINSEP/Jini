@@ -363,11 +363,11 @@ it('caps the whole enabled note in UTF-8 bytes and points to discovery for omitt
 
 it('a guarded capability loads only its providers after a note, never other relevant plugins', async () => {
   const f = fixture();
-  f.ports.list = async () => [plugin('tovu-theme'), { ...plugin('other-topic'), provides: ['other'] }];
+  f.ports.list = async () => [plugin('oldhost-theme'), { ...plugin('other-topic'), provides: ['other'] }];
   await f.controller.prepare({ query: 'synthetic', loaded: ['pinned'] });
   expect(f.resolve).not.toHaveBeenCalled();
-  expect(await f.controller.prepare({ capabilities: ['theme-authoring'] })).toBe('Guidance for tovu-theme');
-  expect(f.resolve.mock.calls.map(([input]) => input.pluginId)).toEqual(['tovu-theme']);
+  expect(await f.controller.prepare({ capabilities: ['theme-authoring'] })).toBe('Guidance for oldhost-theme');
+  expect(f.resolve.mock.calls.map(([input]) => input.pluginId)).toEqual(['oldhost-theme']);
   expect(await f.controller.prepare({ capabilities: ['theme-authoring'] })).toBe('');
 });
 

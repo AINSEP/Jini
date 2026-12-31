@@ -89,10 +89,10 @@ it("the default Sentry provider sends the fixed diagnostic exception with its me
   });
   const resource = createSentryProvider({ dsn: `https://${["public", "test"].join("")}@sentry.test/123` }, withHost({ exportEnabled: true, transport }));
   const tracker = createTracker({ observability: resource.port });
-  await tracker.trace({ name: "telemetry.test", run: async () => tracker.error({ error: new Error("Tovu test error — safe to ignore") }, { context: { operation: "telemetry.test" } }) });
+  await tracker.trace({ name: "telemetry.test", run: async () => tracker.error({ error: new Error("Acme test error — safe to ignore") }, { context: { operation: "telemetry.test" } }) });
   await resource.dispose({});
   expect(items.map(item => item.type)).toEqual(["event"]);
-  expect(items[0]!.payload.exception!.values.map(value => value.value ?? "")).toEqual(["Tovu test error — safe to ignore"]);
+  expect(items[0]!.payload.exception!.values.map(value => value.value ?? "")).toEqual(["Acme test error — safe to ignore"]);
   expect(items[0]!.payload.tags).toMatchObject({ operation: "telemetry.test" });
 });
 

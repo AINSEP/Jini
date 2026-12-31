@@ -4,7 +4,7 @@ If you are a new Claude Code / Codex session picking up the Jini engine work, re
 
 ## What Jini is
 
-A general-purpose, reusable, **headless, agent-drivable engine** extracted from Open Design (OD). OD is one consumer of many (Open-Marketing, Tovu-Runner, Zana, future products), each in its own repo consuming published `@jini/*` packages. **No OD tilt in the engine.**
+A general-purpose, reusable, **headless, agent-drivable engine** extracted from Open Design (OD). OD is one consumer of many (a second consumer, the runner host, the desktop host, future products), each in its own repo consuming published `@jini/*` packages. **No OD tilt in the engine.**
 
 ## Architecture status: LOCKED
 
@@ -26,7 +26,7 @@ Jini is a headless daemon that runs coding agents, exposes tools + providers, an
 3. Kernel nouns only: `RunLifecycle`, `EventLog/EventSink` (durable store is a KERNEL port — see §12 C1), `AgentExecutor`, `ToolRegistry`+`ToolExecutor` (a real authz gate, being *built* not lifted), `ProviderRegistry`, `Principal/Authorizer`. Runs key on opaque `contextRef`.
 4. **Packs own their app-services**; kernel owns orchestration only; HTTP + CLI call the same services; `@jini/node-host` preset = zero-interface boot.
 5. **OD stays a consumer in its own repo**; Jini publishes `@jini/*`; OD-sync via hollow re-exports + sync-ownership manifest + CI patch canary + strangler-fig adapter.
-6. **`chat-core` (framework-free) is the reusable frontend center, not `chat-react`** (Tovu ships a Vue shell). Vite not Next. AG-UI is a declared-lossy projection of the canonical event stream.
+6. **`chat-core` (framework-free) is the reusable frontend center, not `chat-react`** (the CMS host ships a Vue shell). Vite not Next. AG-UI is a declared-lossy projection of the canonical event stream.
 7. **Automation is a separate repo**: AI-Dev-Shop (declarative HOW) → project-runner (executable truth — the one thing to build; it does not exist yet) → ADS-memory (evidence only). Adopt AI-Dev-Shop's existing job state machine.
 8. **Vocabulary firewall**: engine {Run, Agent=coding-CLI, Tool} vs automation {PipelineRun, WorkItem, JobAttempt, Worker, Persona}. Never share types by name.
 9. **Ship the headless engine first**; frontend (chat-react, Vite shell, renderer hardening) + Tauri are post-daemon milestones.
@@ -45,7 +45,7 @@ Cross-repository compatibility drift hidden by package-local green tests. Guardr
 ## Backups (outside git)
 
 - `../../jini-backups/integrated-*.bundle` — full backup of the `integrated` daemon-decomposition branch (git bundle).
-- `apps/web/src.orig/` — the real OD web tree (the `apps/web/src` symlink into Tovu is broken; use src.orig).
+- `apps/web/src.orig/` — the real OD web tree (the `apps/web/src` symlink into the CMS host is broken; use src.orig).
 
 ## Next concrete step (per extraction-plan §8 + §12 C6)
 

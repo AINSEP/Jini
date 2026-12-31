@@ -15,7 +15,7 @@ function makeDeps(themes: ThemeListSource[], activeThemeId: string | null): Them
     presentationRepo: new InMemoryPresentationSettingsRepo({}, { initialRows: rows }),
     themes: () => themes,
     // A retired id (`basic`) resolves to its renamed theme, as the host's lookup does.
-    findStoredTheme: ({ id }) => themes.find((t) => t.manifest.id === (id === "basic" ? "tovu-theme" : id)),
+    findStoredTheme: ({ id }) => themes.find((t) => t.manifest.id === (id === "basic" ? "test-theme" : id)),
   };
 }
 
@@ -32,15 +32,15 @@ describe("themesListRoute", () => {
 
   it("sorts built-ins first, maps validator messages, resolves a retired active id and leaves the input order alone", async () => {
     const { authorize, calls } = recordingAuthorize();
-    const themes = [theme("a-site", "site", ["manifest broken"]), theme("z-built", "built-in"), theme("tovu-theme", "site"), theme("b-built", "built-in")];
+    const themes = [theme("a-site", "site", ["manifest broken"]), theme("z-built", "built-in"), theme("test-theme", "site"), theme("b-built", "built-in")];
     const result = await themesListRoute.handle({ input: {}, deps: makeDeps(themes, "basic"), context: PRINCIPAL, authorize }, { signal });
     expect(calls).toEqual([{ permission: "theme.set", entityType: "presentation" }]);
     expect(result).toEqual({ ok: true, value: { themes: [
       item("b-built", "built-in"), item("z-built", "built-in"),
       { ...item("a-site", "site"), status: "invalid", errors: [{ code: null, file: null, message: "manifest broken" }] },
-      item("tovu-theme", "site", true),
+      item("test-theme", "site", true),
     ] } });
-    expect(themes.map((t) => t.manifest.id)).toEqual(["a-site", "z-built", "tovu-theme", "b-built"]);
+    expect(themes.map((t) => t.manifest.id)).toEqual(["a-site", "z-built", "test-theme", "b-built"]);
   });
 
   it.each([[null], ["unknown"]])("leaves every theme inactive for stored id %j (no settings-not-found 404)", async (activeThemeId) => {

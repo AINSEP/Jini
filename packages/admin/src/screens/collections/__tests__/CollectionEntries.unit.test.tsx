@@ -11,7 +11,7 @@ import type { CollectionEntriesController } from "../hooks/use-collection-entrie
  * *creatable* collection — a working "New entry" button and no error anywhere — because nothing
  * checked the `contentType === null` case the lookup already distinguished from "still loading".
  * Every case here drives the screen through a fake controller (`useCollectionEntriesHook` is a
- * required prop); the host's real-hook path is covered by Tovu's host-wiring test.
+ * required prop); the host's real-hook path is covered by the CMS host's host-wiring test.
  */
 
 /** Stand-in for the host's `ServerLabel`: the status word, capitalised. */

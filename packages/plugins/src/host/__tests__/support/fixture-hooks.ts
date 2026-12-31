@@ -1,7 +1,7 @@
 /**
  * @file The one typed catalog of every plugin hook point (hooks v2 plan §3.1, "one source of
  * truth"). `HOOK_POINTS` is DATA, not a hand-copied vocabulary — core's manifest validator
- * (`VALID_HOOKS`), `tovu hooks list`, `tovu introspect`, and the `/plugin-api` docs page all derive
+ * (`VALID_HOOKS`), the host CLI's `hooks list` and `introspect`, and the `/plugin-api` docs page all derive
  * from this one array, so a name typed here is the only place it needs to be typed.
  *
  * A hook enters `HOOK_POINTS` only in the slice that wires its real core call site (§3.1's own

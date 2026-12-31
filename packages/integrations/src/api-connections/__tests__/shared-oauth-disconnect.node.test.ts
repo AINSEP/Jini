@@ -1,4 +1,4 @@
-// Lifecycle cases moved from Tovu's project-key disconnect tests.
+// Lifecycle cases moved from the CMS host's project-key disconnect tests.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { test, vi } from 'vitest';

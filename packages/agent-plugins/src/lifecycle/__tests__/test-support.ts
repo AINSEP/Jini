@@ -20,7 +20,7 @@ import { createTrustedPluginFilesModule } from "../trusted-plugin-files.js";
 import { createUninstallModule } from "../uninstall.js";
 export const ports: AgentPluginLifecyclePorts = {
   ...nativeEffectsFixture(),
-  legacyIdentity: { namespace: "tovu", warning: 'Legacy extensions.tovu agent-plugin metadata is deprecated; compatibility is retained through at least 2027-05-06. Portable packages use extensions.jini and unprefixed MCP metadata.' },
+  legacyIdentity: { namespace: "oldhost", warning: 'Legacy extensions.oldhost agent-plugin metadata is deprecated; compatibility is retained through at least 2027-05-06. Portable packages use extensions.jini and unprefixed MCP metadata.' },
   layout: {
     get root() { return resolveAgentPluginLayout().root; },
     forWorkspace: input => resolveAgentPluginLayout().forWorkspace(input),

@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
+import { assertNoConsumerNames } from '../../../../scripts/lib/assert-no-consumer-names.mjs';
 
-// Moved from Tovu (content/agent-plugins/wordpress/__tests__), where it packed through Tovu's
+// Moved from the CMS host (content/agent-plugins/wordpress/__tests__), where it packed through the CMS host's
 // lifecycle wrapper. Plugin-local now: the folder walk below is what the assembler ships (tests
 // excluded); the packed archive is covered by Jini's standalone-agent-plugin integration test.
 const root = path.resolve(import.meta.dirname, '..');
@@ -37,8 +38,9 @@ test('the WordPress package ships both guides without a deploy target or connect
 
 test('the shipped text is host-neutral (vendor-free guidance, owner 2026-11-02)', async () => {
   const manifest = JSON.parse(await readFile(path.join(root, 'plugin.json'), 'utf8'));
-  assert.doesNotMatch(manifest.description, /\bTovu\b/);
+  assertNoConsumerNames(manifest.description);
   for (const file of (await shippedFiles()).filter(name => name.endsWith('.md'))) {
-    assert.doesNotMatch(await readFile(path.join(root, file), 'utf8'), /\bTovu\b|features\/agent-plugins/, file);
+    assertNoConsumerNames(await readFile(path.join(root, file), 'utf8'), file);
+    assert.doesNotMatch(await readFile(path.join(root, file), 'utf8'), /features\/agent-plugins/, file);
   }
 });

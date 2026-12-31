@@ -31,7 +31,7 @@ async function ready(capture: PushToTalkCapture, source = fakeSource({ createCap
 describe("usePushToTalk availability", () => {
   it("needs an explicit source even when the window has a legacy bridge", () => {
     const isAvailable = vi.fn();
-    vi.stubGlobal("tovuVoice", { isAvailable });
+    vi.stubGlobal("hostVoice", { isAvailable });
     try {
       const { result } = renderHook(() => usePushToTalk({ source: null, onTranscript: vi.fn() }));
       expect(result.current.available).toBe(false);

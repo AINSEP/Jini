@@ -3,6 +3,7 @@ import { readdir, readFile, stat } from 'node:fs/promises';
 import { test } from 'node:test';
 import toolFile from '../jini-agent-tools.json' with { type: 'json' };
 import sourceFile from '../jini-calendar-sources.json' with { type: 'json' };
+import { assertNoConsumerNames } from '../../../../scripts/lib/assert-no-consumer-names.mjs';
 
 const root = new URL('../', import.meta.url);
 const skill = new URL('skills/calendar/', root);
@@ -19,7 +20,11 @@ test('the skill links the complete reference set and cites exactly the declared 
   const references = await Promise.all(files.map(file => readFile(new URL('references/' + file, skill), 'utf8')));
   const guide = [text, ...references].join('\n');
   assert.deepEqual(citations(guide), names);
-  assert.doesNotMatch(guide, /\b(?:difm|om|open[ -]?marketing|google|fullcalendar|react)\b/i);
+  assertNoConsumerNames(guide);
+  assert.doesNotMatch(guide, /\bom\b/i);
+  assert.doesNotMatch(guide, /\bgoogle\b/i);
+  assert.doesNotMatch(guide, /\bfullcalendar\b/i);
+  assert.doesNotMatch(guide, /\breact\b/i);
 });
 
 test('the skill explains range, series and source boundaries', () => {

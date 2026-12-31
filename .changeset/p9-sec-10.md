@@ -8,7 +8,7 @@ SEC-10 (P9-SEC plan v2): vendor token forms, default indicator, removal conseque
   feature-owned render slot typed by `SecurityChipFieldProps` (`{ multiple: true, label, options, value, onChange }`,
   exported from `@jini-ai/admin/security/react`). No kit name was added (coordinator decision replacing the
   A-K2-0a.chip prerequisite). `loadAccessTokensTab({ ChipField })`, `AccessTokensTab` and `CredentialEditor` take it
-  as a required input. Tovu binds its own chip field at cutover.
+  as a required input. The CMS host binds its own chip field at cutover.
 - Exact W2/W3 bodies: `buildCredentialPatch({ draft, providers }, { saved? })`. A create sends the whole body; an
   edit sends only what changed: a rename without a token is `{ label }` alone, `connection` only with a typed token
   (extra fields inside it, never top level), `worksFor` only when membership changed (`[]` clears; never for

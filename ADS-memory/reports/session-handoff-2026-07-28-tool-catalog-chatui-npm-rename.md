@@ -185,13 +185,13 @@ Still open, not started or only partially covered by the worktree branches above
 - Run a broader/harder multi-step stress test (e.g. an expense-claim flow) now that the chat UI
   fixes are in.
 - Scope (not build) the multi-project capability-discovery question honestly.
-- Investigate `/Users/la/Programming/Tovu`'s admin section via subagent to inform a new example
+- Investigate `/Users/la/Programming/<cms-host>`'s admin section via subagent to inform a new example
   app — status unclear, may have been dropped mid-session when the npm publish thread took over.
 - Verify `webmcp.ts` against the real spec beyond Jini's own `data-agent-*` tags — **mostly done**
   this session (see "Research Completed" above), though the polyfill integration itself lives
   only in the unmerged WebMCP worktree branch.
 - Build exercises/tests for `daemon.db.*` and `chat.*` tools — currently zero live coverage.
-- Build a new complex multi-page example app, informed by the (incomplete) Tovu investigation.
+- Build a new complex multi-page example app, informed by the (incomplete) the CMS host investigation.
 - Reorganize `packages/agentic/src/` into `webmcp/`, `a2ui/`, `mcpui/` subdirectories per an
   earlier explicit user request — not done; current layout is flat files
   (`webmcp.ts`, `mcp-ui-apps.ts`, standalone `gen-ui/`/`ag-ui.ts`) plus a *separate*

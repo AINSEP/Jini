@@ -77,7 +77,7 @@ for keeping a group split goes in `alternatives[].distinguisher`.
 | settings get_raw/get_effective | view: raw, effective | — |
 | — | — | backup/db plan vs execute; newsletter send/schedule/resume; identity role create vs rename |
 
-## Results, 12-17 (81 Tovu queries whose expected tool is in sample-40; new BM25F ranker)
+## Results, 12-17 (81 CMS host queries whose expected tool is in sample-40; new BM25F ranker)
 Writers ran through OpenCode's free models, blind (our outputs and the queries were hidden while they ran).
 A query whose expected tool was merged counts as a hit on the merged tool. Wrong-sibling is top-1 on a
 listed sibling, over the queries that still have a separate sibling (26 before merging, 22 after).

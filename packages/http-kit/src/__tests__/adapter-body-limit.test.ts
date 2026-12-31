@@ -1,4 +1,4 @@
-// A Core `defineJsonRoute` spec's `maxBodyBytes` must survive `mountJsonRoute` (Tovu open-bugs
+// A Core `defineJsonRoute` spec's `maxBodyBytes` must survive `mountJsonRoute` (CMS host open-bugs
 // 2026-11-23): the route's declared ceiling used to be silently dropped, so an oversized body got
 // the host parser's limit instead. Real Express app, real socket, real `express.json()` in front.
 import type { AddressInfo } from 'node:net';

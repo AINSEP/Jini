@@ -1,5 +1,5 @@
 /**
- * @file Memory measurement for the paths that restarted Tovu's site server: a long, screenshot-heavy
+ * @file Memory measurement for the paths that restarted the CMS host's site server: a long, screenshot-heavy
  * chat's history load, and the run ledger's checkpoint fallback and settlement of one huge turn.
  *
  * The fixture mirrors the owner's real chat.db (measured 2026-12-15, read-only): 46 messages and
@@ -14,7 +14,7 @@
  * - `livePeakMiB`: max post-GC heapUsed+external at every await point of the history stream. This
  *   is retention, and deterministic: it is what one in-flight history response pins.
  * - `rssPeakMiB`: max process RSS sampled every 2 ms from a worker thread, minus the post-GC
- *   baseline. RSS is what Tovu's guard reads; it under-reports when freed pages get reused.
+ *   baseline. RSS is what that host's guard reads; it under-reports when freed pages get reused.
  * - `jsonMiB`: characters passed through JSON.parse plus characters JSON.stringify produced.
  */
 import { randomBytes } from 'node:crypto';

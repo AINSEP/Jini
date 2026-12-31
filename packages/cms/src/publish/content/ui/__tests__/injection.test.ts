@@ -1,6 +1,6 @@
 /**
  * @file K5 — every host dependency of the publish-content-ui module is injected, so each test here
- * hands the neutral code a policy that is NOT Tovu's and asserts its output follows that policy.
+ * hands the neutral code a policy that is NOT the CMS host's and asserts its output follows that policy.
  */
 import assert from "node:assert/strict";
 import { test } from "vitest";

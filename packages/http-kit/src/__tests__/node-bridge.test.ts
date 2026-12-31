@@ -209,15 +209,15 @@ describe('createNodeDispatcher on plain node:http', () => {
   });
 
   it('keeps private prose and credentials out of the default error log and shares its incident reference', async () => {
-    // Tovu's key shape, `tovu_ak_<12 hex>.<43 base64url>`; the host supplies the pattern, Jini only applies it.
+    // The CMS host's key shape, `acme_ak_<12 hex>.<43 base64url>`; the host supplies the pattern, Jini only applies it.
     const secret = 'Qm9vZ2llV29vZ2llQm9vZ2llV29vZ2llQm9vZ2llV29';
-    const key = `tovu_ak_9f2c1b04d7e5.${secret}`;
+    const key = `acme_ak_9f2c1b04d7e5.${secret}`;
     const privateText = 'Unpublished acquisition details';
     let body = '';
     const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
     let calls: unknown[][] = [];
     try {
-      const dispatcher = createNodeDispatcher({}, { redactionPatterns: [{ name: 'host_api_key', regex: /tovu_ak_[0-9a-f]{12}\.[A-Za-z0-9_-]+/g }] });
+      const dispatcher = createNodeDispatcher({}, { redactionPatterns: [{ name: 'host_api_key', regex: /acme_ak_[0-9a-f]{12}\.[A-Za-z0-9_-]+/g }] });
       dispatcher.server.route({ method: 'GET', path: '/leak', handler: () => { throw new Error(`${privateText}: rejected ${key}`); } });
       const base = await listen(createServer((incoming, out) => { void dispatcher.handle({ incoming, out }); }));
       const response = await fetch(`${base}/leak`);
@@ -247,7 +247,7 @@ function rawStatus({ base, path, headers = {} }: { base: string; path: string; h
   });
 }
 
-// The Tovu Express adapter is exactly this wiring (development/refactor-patterns/server-port.md):
+// The CMS host's Express adapter is exactly this wiring (development/refactor-patterns/server-port.md):
 // one middleware, `next` for fall-through and errors, Express's own origin, and `req.body` for a
 // stream a blanket `express.json()` already drained. Express is a devDependency only.
 describe('createNodeDispatcher mounted in Express (the host adapter shape)', () => {

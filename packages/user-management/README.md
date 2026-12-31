@@ -48,7 +48,7 @@ import no `ui` or `admin` component: they render through `<UserManagementKitProv
 at its root with its own implementations (`const kit = {...} satisfies UserManagementKit`). Mount the
 provider inside the host's query provider; the fetch hooks in the kit own the cache.
 Roles and policies screens are provided by `@jini-ai/admin/roles/Roles`.
-The unused composable identity admin entries were retired; see the [cut log](../../development/cut-log/w2-164.md).
+The unused composable identity admin entries were retired (w2-164).
 Member timestamps use `formatTimestamp({ iso }, { viewerTimeZone })` from `@jini-ai/core/text`; omit `viewerTimeZone` to show the stored time as written.
 Supply `port`, `translate` and a session/workspace `queryScope`.
 Login requires `productName`. Members requires a host-bound `useMembersHook` (bind the exported `useMembers`

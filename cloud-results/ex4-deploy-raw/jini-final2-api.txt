@@ -1,1 +1,0 @@
-[api] checked 40 packages, 715 entries, 17304 symbols

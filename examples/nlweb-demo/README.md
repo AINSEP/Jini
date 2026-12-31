@@ -54,7 +54,7 @@ The split this argues for is the same one `PageDriver` uses.
 Schema.org response shaping, the `noMatch` contract, and the MCP projection (every NLWeb
 endpoint is also an MCP server, and Jini already has an MCP server).
 
-**Product-owned — never in the engine:** `items.ts`. Only Tovu knows what a Tovu article is.
+**Product-owned — never in the engine:** `items.ts`. Only the CMS host knows what one of its articles is.
 The engine sees `SchemaOrgItem` and nothing more. Schema.org is generic web vocabulary rather
 than product vocabulary, which is what makes it admissible as the shared shape at all.
 

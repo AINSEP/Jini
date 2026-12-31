@@ -1,4 +1,4 @@
-Programmer(Execution), with TDD: Programmer supplies the minimal owner-level fixes; TDD supplies behavioral regression tests before implementation. Both personas were loaded from the canonical Tovu roster.
+Programmer(Execution), with TDD: Programmer supplies the minimal owner-level fixes; TDD supplies behavioral regression tests before implementation. Both personas were loaded from the canonical CMS host roster.
 
 Inputs: the peer dispatch; the full `r1-bug-lanes.md` review; lane A/B/C/D background reports; current Jini source. The dispatch is the acceptance contract. This report covers findings 4 and 6 only.
 
@@ -46,10 +46,10 @@ Both package type checks exited 0. Both invoke `tsc -p tsconfig.json --noEmit`; 
 
 Reuse and boundaries
 
-- Reuse: lock recovery; searched Jini capabilities/indexes, platform stale helpers, durable JSON adapters and Tovu site-directory consumers for `isLockStale`/`withFileLock`; inspected the shared policy and both acquisition/release adapters; extended the existing `@jini-ai/platform/fs/file-lock` owner. No new lifecycle or abstraction.
+- Reuse: lock recovery; searched Jini capabilities/indexes, platform stale helpers, durable JSON adapters and the CMS host site-directory consumers for `isLockStale`/`withFileLock`; inspected the shared policy and both acquisition/release adapters; extended the existing `@jini-ai/platform/fs/file-lock` owner. No new lifecycle or abstraction.
 - Reuse: receipt folding; searched Jini chat folding references and fixtures; inspected `useToolTimeline` → dedupe/fold → tool-presentation → canonical matching; extended the existing `findCanonicalRow` owner using its failed-result set. No new matcher or event owner.
 - No callable graph tools, local codebase-memory executable or Graphify artifact were available. The local understand-anything graph was queried; its relevant entries retain the old chat-core/composio layout. Current source was authoritative. No index was installed or rebuilt. Coordinator need not resolve ownership for these edits: the brief and CAPABILITIES already identify the existing owners.
-- Architecture self-check: no dependency, import direction, package ownership, persisted format, migration, boundary or provider changes. No Tovu code was added. No dependency or lockfile changes are needed. No forbidden paths were edited; the platform test filename containing `agent-plugins` is the explicitly requested U6 module contract, not lifecycle code.
+- Architecture self-check: no dependency, import direction, package ownership, persisted format, migration, boundary or provider changes. No CMS host code was added. No dependency or lockfile changes are needed. No forbidden paths were edited; the platform test filename containing `agent-plugins` is the explicitly requested U6 module contract, not lifecycle code.
 - Function assessment: `isLockStale` remains pure O(1) time/space; `findCanonicalRow` retains its documented O(n·s) scan and serialization cost without new state or I/O. Static decision counts remain below 10; no lint/metrics command was run. Required runtime evidence is unavailable by instruction, so both units' verification disposition is INCONCLUSIVE pending TestRunner. No new abstraction, resource or remaining confirmed Critical/High defect was identified in these two corrections. Coverage was not measured.
 
 Final commit file list — prov2-jini
@@ -64,7 +64,7 @@ packages/chat/src/core/__tests__/tool-events.antigravity.test.ts
 ADS-memory/reports/2026-11-02-review-findings-4-6.md
 ```
 
-This list includes the retained lane-B partial fix/test. Other workers' changes are excluded. Final commit file list — prov2-tovu: none.
+This list includes the retained lane-B partial fix/test. Other workers' changes are excluded. Final commit file list — prov2-cms-host: none.
 
 Jini packages to rebuild in the cloud: `@jini-ai/platform`, `@jini-ai/chat`.
 

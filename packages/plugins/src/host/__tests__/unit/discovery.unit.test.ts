@@ -22,7 +22,7 @@ async function installDir(): Promise<string> {
 }
 const manifest = (id: string, version: string) => ({
   id, name: id, version, sdkRange: '^0.1.0', engine: 1, tier: 'tier-1', capabilities: [], hooks: [], fields: [], integrity: {},
-  extensions: { tovu: { id: `vendor/${id}` } },
+  extensions: { host: { id: `vendor/${id}` } },
 });
 async function put(dir: string, id: string, version: string, contents: string = JSON.stringify(manifest(id, version))): Promise<void> {
   await mkdir(path.join(dir, id, version), { recursive: true });

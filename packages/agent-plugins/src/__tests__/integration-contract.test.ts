@@ -1,4 +1,4 @@
-const fixtureLegacyIdentity = { namespace: "tovu", warning: 'Legacy extensions.tovu agent-plugin metadata is deprecated; compatibility is retained through at least 2027-05-06. Portable packages use extensions.jini and unprefixed MCP metadata.' };
+const fixtureLegacyIdentity = { namespace: "oldhost", warning: 'Legacy extensions.oldhost agent-plugin metadata is deprecated; compatibility is retained through at least 2027-05-06. Portable packages use extensions.jini and unprefixed MCP metadata.' };
 import { withFileLock } from "@jini-ai/platform/fs/file-lock";
 import * as nativeFilesystem from "node:fs/promises";
 import { test, expect } from 'vitest';
@@ -23,7 +23,7 @@ test('identity namespace injection preserves the legacy plugin format and select
   const value = {
     $schema: 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json', name: 'toolkit',
     extensions: {
-      tovu: { id: 'legacy/toolkit', provides: ['source-control'] },
+      oldhost: { id: 'legacy/toolkit', provides: ['source-control'] },
       example: { id: 'example/toolkit', provides: ['deploy-target:fly'] },
     },
   };

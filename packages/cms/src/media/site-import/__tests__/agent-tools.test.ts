@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildMediaGenerationAgentToolCatalog } from "../../site-generation/agent-tools.js";
 import { buildMediaImportAgentToolCatalog } from "../agent-tools.js";
+import { assertNoConsumerNames } from "../../../../../../scripts/lib/assert-no-consumer-names.mjs";
 
 const importCatalog = () => buildMediaImportAgentToolCatalog({ fsRootIds: ["site", "custom"], fsFolderReadRecovery: "Ask the owner.", mediaAssetReadToolId: "read_asset" });
 const toolSchema = (name: string) => {
@@ -28,7 +29,8 @@ describe("media import and generation catalogs accept a factual description", ()
 
   it("does not leak a host or product name into the description guidance", () => {
     const text = JSON.stringify([toolSchema("media_import_from_url").properties.description, toolSchema("media_import_local_file").properties.description]);
-    expect(text).not.toMatch(/tovu|media_update_metadata/i);
+    assertNoConsumerNames(text, "description guidance");
+    expect(text).not.toMatch(/media_update_metadata/i);
   });
 
   it("media_replace_file shares no description input (it replaces bytes, not metadata)", () => {

@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import generator, { RENDER_VALID_REGIONS } from "../render.mjs";
+import { assertNoConsumerNames } from '../../../../../scripts/lib/assert-no-consumer-names.mjs';
 
 // The render.yaml generator against a fake host kit. Exact-string assertions pin the Blueprint
-// shape. Moved from Tovu (content/agent-plugins/render/deploy-configs/__tests__/render.test.mjs);
-// the cases that drive Tovu's CLI or pack through Tovu's lifecycle stay with Tovu's overlay tests.
+// shape. Moved from the CMS host (content/agent-plugins/render/deploy-configs/__tests__/render.test.mjs);
+// the cases that drive the CMS host's CLI or pack through the CMS host's lifecycle stay with the CMS host's overlay tests.
 
 class FakeValidationError extends Error {}
 
@@ -121,7 +122,8 @@ test("declared secrets appear by name only: sync false in the file, a Dashboard 
 });
 
 test("notes carry no host-specific opt-ins: the host appends its own after render", () => {
-  assert.doesNotMatch(render({ region: "oregon" }).notes.join("\n"), /TOVU|Chromium/);
+  assertNoConsumerNames(render({ region: "oregon" }).notes.join("\n"));
+  assert.doesNotMatch(render({ region: "oregon" }).notes.join("\n"), /Chromium/);
 });
 
 test("rejects a missing or unknown region rather than defaulting to Render's own oregon", () => {

@@ -2,11 +2,12 @@ import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
+import { assertNoConsumerNames } from '../../../../scripts/lib/assert-no-consumer-names.mjs';
 
-// Moved from Tovu (content/agent-plugins/sentry/__tests__/credential-card.test.mjs), which parsed the card
-// with Tovu's credential-card parser and packed through Tovu's lifecycle wrapper. Plugin-local now: the
+// Moved from the CMS host (content/agent-plugins/sentry/__tests__/credential-card.test.mjs), which parsed the card
+// with the CMS host's credential-card parser and packed through the CMS host's lifecycle wrapper. Plugin-local now: the
 // manifest is checked directly, and the folder walk below is what the assembler ships (tests excluded).
-// The parser-level check belongs to the host (Tovu overlay); the packed archive is covered by
+// The parser-level check belongs to the host (the CMS host's overlay); the packed archive is covered by
 // Jini's standalone-agent-plugin integration test and this package's pack test.
 const root = path.resolve(import.meta.dirname, '..');
 const face = 'sentry';
@@ -55,8 +56,8 @@ test(`${face}: ships guidance only, with no MCP servers and no code`, async () =
 });
 
 test(`${face}: the shipped text is host-neutral`, async () => {
-  assert.doesNotMatch((await readManifest()).description, /\bTovu\b/);
+  assertNoConsumerNames((await readManifest()).description);
   for (const file of (await shippedFiles()).filter(name => name.endsWith('.md'))) {
-    assert.doesNotMatch(await readFile(path.join(root, file), 'utf8'), /\bTovu\b/, file);
+    assertNoConsumerNames(await readFile(path.join(root, file), 'utf8'), file);
   }
 });

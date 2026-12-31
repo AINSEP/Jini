@@ -51,7 +51,7 @@ describe('indexInstalledRoot refusals', () => {
 
 describe('indexInstalledRoot results', () => {
   it('retains an explicit custom namespace before the legacy compatibility namespace', async () => {
-    const extensions = { tovu: { id: 'legacy/my-plugin', provides: ['legacy-data'] }, [ports.extensionNamespace]: { id: 'custom/my-plugin', provides: ['custom-data'] } };
+    const extensions = { oldhost: { id: 'legacy/my-plugin', provides: ['legacy-data'] }, [ports.extensionNamespace]: { id: 'custom/my-plugin', provides: ['custom-data'] } };
     const indexed = await index(await packageRoot({ 'plugin.json': manifest({ extensions }) }));
     expect(indexed).toMatchObject({ id: 'custom/my-plugin', provides: ['custom-data'] });
   });
@@ -61,7 +61,7 @@ describe('indexInstalledRoot results', () => {
     const metadata = { id: 'publisher/my-plugin', provides: ['data'], displayName: 'Portable' };
     const portable = await index(await packageRoot({ 'plugin.json': manifest({ extensions: { jini: metadata } }) }), host);
     expect(portable).toMatchObject(metadata);
-    const legacy = await index(await packageRoot({ 'plugin.json': manifest({ extensions: { tovu: metadata } }) }), host);
+    const legacy = await index(await packageRoot({ 'plugin.json': manifest({ extensions: { oldhost: metadata } }) }), host);
     expect(legacy).toMatchObject(metadata);
     expect(events).toContainEqual(expect.stringContaining('2027-05-06'));
   });
@@ -127,9 +127,9 @@ describe('indexInstalledRoot results', () => {
 
 it('projects declared companion names from the selected namespace', async () => {
   const host = { ...ports, extensionNamespace: 'another-studio' };
-  const extensions = { jini: { companions: ['ui-ux-design', 'slide-design', 'ui-ux-design'] }, tovu: { companions: ['legacy'] }, unrelated: { companions: 1 } };
+  const extensions = { jini: { companions: ['ui-ux-design', 'slide-design', 'ui-ux-design'] }, oldhost: { companions: ['legacy'] }, unrelated: { companions: 1 } };
   const canonical = await index(await packageRoot({ 'plugin.json': manifest({ extensions }) }), host);
-  const legacy = await index(await packageRoot({ 'plugin.json': manifest({ extensions: { tovu: extensions.tovu, unrelated: extensions.unrelated } }) }), host);
+  const legacy = await index(await packageRoot({ 'plugin.json': manifest({ extensions: { oldhost: extensions.oldhost, unrelated: extensions.unrelated } }) }), host);
   expect(canonical.companions, 'installed canonical companions retain declaration order').toEqual(['ui-ux-design', 'slide-design']);
   expect(legacy.companions, 'installed legacy companions follow namespace fallback').toEqual(['legacy']);
   expect(Object.hasOwn(await index(await packageRoot({ 'plugin.json': manifest() })), 'companions'), 'absent companions do not add a key').toBe(false);

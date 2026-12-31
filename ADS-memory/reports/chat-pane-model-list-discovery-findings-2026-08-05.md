@@ -73,18 +73,18 @@ does not satisfy this requirement and I'm not treating it as done.
 | Claude Code CLI's own login | `claude auth status` on this machine: `{"loggedIn": true, "authMethod": "claude.ai", "apiProvider": "firstParty", "subscriptionType": "max"}` — this is a claude.ai/Max **subscription OAuth session**, not an Anthropic Developer API key. It authenticates the CLI's own usage; there is no subcommand or documented mechanism in this codebase (or in `claude --help`, checked directly) that exposes this session as a bearer token another process could attach to a raw `GET /v1/models` call. Also confirmed independently via `claude --help` / `claude -p --help`: **no models-list subcommand and no ACP/JSON-RPC flag exist** — the only model-related flags are `--model <model>` (set one) and `--fallback-model`. This corroborates — quoted exactly, `packages/agent-runtime/src/defs/claude.ts:88`: `// \`claude\` has no list-models subcommand. Prefer local mmd/MMS routes` — a claim that's true, not merely present. (It sits outside the `25-75` range checked the first time; verifying with `grep -n` rather than re-reading the same slice found it immediately.) |
 | `ant auth login` profile | No `ant` binary on PATH (`command -v ant` → nothing), no `~/.anthropic`, no `~/.config/anthropic` directory, and no reference to "ant auth" anywhere in either repo's source or docs. This surface does not exist in this environment. |
 | BYOK credential | Real, and already does call the provider's live API for its own model list (per the original brief's own note) — but it's a separate mode/toggle (`executionMode: 'api'`), a separate stored credential (`hasStoredAdminKey`, encrypted server-side, per `AssistantDock.tsx:620-628`), and explicitly flagged out of scope for this bug. The Local CLI path (`executionMode: 'local'`) does not carry this credential. |
-| `ANTHROPIC_API_KEY` env var | Not set in this shell. Not present in Tovu's `.env` or `.env.example`. Referenced in `packages/daemon/src/agent-executor.ts:535-539` only as `credentialEnv` — a value the **host must explicitly delegate per run**; the doc comment there is explicit: "Never read implicitly from `process.env` — see SEC-001." So even if an operator set this var on the daemon's host process, the daemon is designed not to pick it up implicitly for a spawned CLI run, by design (SEC-001 hardening against a prompt-influenced subprocess inheriting ambient secrets). |
+| `ANTHROPIC_API_KEY` env var | Not set in this shell. Not present in the CMS host's `.env` or `.env.example`. Referenced in `packages/daemon/src/agent-executor.ts:535-539` only as `credentialEnv` — a value the **host must explicitly delegate per run**; the doc comment there is explicit: "Never read implicitly from `process.env` — see SEC-001." So even if an operator set this var on the daemon's host process, the daemon is designed not to pick it up implicitly for a spawned CLI run, by design (SEC-001 hardening against a prompt-influenced subprocess inheriting ambient secrets). |
 
 **Conclusion: no credential reachable from the Local CLI path can call a live Anthropic models
-endpoint today.** This matches the prior session finding that Tovu's Local CLI path launches agent
-CLIs discovered on PATH with no API key ([[project_tovu_chat_uses_agent_clis]] in this project's
+endpoint today.** This matches the prior session finding that CMS host's Local CLI path launches agent
+CLIs discovered on PATH with no API key ([[project_cms_host_chat_uses_agent_clis]] in this project's
 memory) — that finding still holds and this investigation reconfirms it independently rather than
 trusting it blind.
 
 ## 3. Is `client.models.list()` viable? Not from this path, and not without a new dependency either
 
 Even setting the credential question aside: `@anthropic-ai/sdk` is not a dependency anywhere in
-Jini or Tovu today (checked `package.json` in `packages/agent-runtime` and repo roots). Adding it
+Jini or the CMS host today (checked `package.json` in `packages/agent-runtime` and repo roots). Adding it
 would require `pnpm install`, which is on the explicit do-not-run list for this session (other live
 sessions depend on the current `node_modules`). A raw `fetch()` to `https://api.anthropic.com/v1/models`
 would sidestep the missing dependency, but still needs a credential from row 1 of the table above,

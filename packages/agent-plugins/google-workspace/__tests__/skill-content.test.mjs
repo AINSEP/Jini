@@ -2,12 +2,13 @@ import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
+import { assertNoConsumerNames } from '../../../../scripts/lib/assert-no-consumer-names.mjs';
 
 /**
  * @file Pins the host-neutral google-workspace skill text, manifest and contribution files after
- * the move from Tovu's bundled `content/agent-plugins/google-workspace` (plan v2 §5.1). Tovu's own
- * tool names, admin paths and OAuth callback route moved to Tovu's overlay
- * (`content/agent-plugin-overlays/google-workspace`), whose test checks them against Tovu's tools.
+ * the move from the CMS host's bundled `content/agent-plugins/google-workspace` (plan v2 §5.1). The CMS host's own
+ * tool names, admin paths and OAuth callback route moved to the CMS host's overlay
+ * (`content/agent-plugin-overlays/google-workspace`), whose test checks them against the CMS host's tools.
  * Frozen identifiers (the `jini-*.json` contracts, `JINI_GOOGLE_*` config names, the
  * `_jini_submission_id` / `_jini_submitted_at` sheet columns, publisher id) stay as they were.
  */
@@ -33,15 +34,15 @@ test('the manifest keeps its publisher id, products and credential cards; its pr
   assert.equal(host.id, 'jini/google-workspace');
   assert.deepEqual(host.provides, ['api-connection:google-workspace', 'form-destination:google-sheets']);
   assert.deepEqual(host.credentialCards.map(card => card.target), ['google-workspace-sign-in', 'google-workspace-oauth-client']);
-  assert.doesNotMatch(`${manifest.description} ${host.summary}`, /\bTovu\b/);
+  assertNoConsumerNames(`${manifest.description} ${host.summary}`);
   assert.match(manifest.description, /drive\.file permission, never the whole Drive/);
   assert.deepEqual(readJson('mcp.json').mcpServers, {});
   assert.deepEqual(readJson('products.json').products.map(product => product.id), ['sheets']);
 });
 
-// Recorded debt (plan v2 §5.1): only Tovu consumes the own-client card, so its callback route stays
+// Recorded debt (plan v2 §5.1): only the CMS host consumes the own-client card, so its callback route stays
 // literal, with no templating. A second host needs its own card under its own extensions key.
-test('the own-client card still names the callback route Tovu serves (recorded debt)', () => {
+test('the own-client card still names the callback route the CMS host serves (recorded debt)', () => {
   const card = readJson('plugin.json').extensions.jini.credentialCards[1];
   assert.match(card.keyHint, /\/api\/agent-plugins\/connections\/oauth\/callback/);
 });
@@ -53,8 +54,11 @@ test('every reference is linked from SKILL.md, and none is orphaned', () => {
 });
 
 test('the skill and references use shared credential tools without host-specific names, admin paths, routes or products', () => {
-  const hostOnly = /\bTovu\b|agent_plugin_|plugins_set_enabled|p_google_workspace__|Admin →|Agent Plugins →|\/api\/agent-plugins/;
-  for (const { name, text } of skillTexts()) assert.doesNotMatch(text, hostOnly, name);
+  const hostOnly = [/agent_plugin_/, /plugins_set_enabled/, /p_google_workspace__/, /Admin →/, /Agent Plugins →/, /\/api\/agent-plugins/];
+  for (const { name, text } of skillTexts()) {
+    assertNoConsumerNames(text, name);
+    for (const banned of hostOnly) assert.doesNotMatch(text, banned, name);
+  }
   assert.match(skill(), /\*\*Follow the host guidance first\.\*\*/);
 });
 
@@ -62,9 +66,9 @@ test('portable references describe capabilities while the contribution keeps fro
   const delivery = read('skills/google-workspace/references/form-delivery.md');
   const connection = read('skills/google-workspace/references/connection.md');
   assert.match(delivery, /reserved submission-id column, the reserved submission-time column/);
-  assert.doesNotMatch(delivery, /tovu/i);
+  assertNoConsumerNames(delivery);
   assert.match(connection, /browser API key and application ID/);
-  assert.doesNotMatch(connection, /tovu/i);
+  assertNoConsumerNames(connection);
   for (const text of [skill(), connection]) assert.match(text, /google-workspace-oauth-client/);
   const connectionContract = readJson('jini-connections.json').connections[0];
   assert.equal(connectionContract.clients.web.clientIdEnv, 'JINI_GOOGLE_WORKSPACE_OAUTH_WEB_CLIENT_ID');

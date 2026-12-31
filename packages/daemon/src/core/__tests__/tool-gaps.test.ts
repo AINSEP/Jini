@@ -42,16 +42,16 @@ describe('automatic tool gap auditing', () => {
   it('captures an explanation split across text chunks and attaches a later explanation as a revision', async () => {
     const { audit, rows } = collector();
     audit.observe({ event: event({ type: 'text_delta', delta: 'Tool ga' }) });
-    audit.observe({ event: event({ type: 'text_delta', delta: 'p: compile — no Tovu tool for it.\n' }) });
+    audit.observe({ event: event({ type: 'text_delta', delta: 'p: compile — no host tool for it.\n' }) });
     audit.observe({ event: event({ type: 'tool_use', id: 'a', name: 'Bash', input: { command: 'make' } }) });
     audit.observe({ event: event({ type: 'tool_use', id: 'b', name: 'Write', input: { file_path: '/tmp/a', content: 'NEVER STORE FILE BODY' } }) });
-    audit.observe({ event: event({ type: 'text_delta', delta: 'Tool gap: file — no Tovu tool for it.\n' }) });
+    audit.observe({ event: event({ type: 'text_delta', delta: 'Tool gap: file — no host tool for it.\n' }) });
     audit.observe({ event: { ...event({}), kind: 'end', payload: {} } as RunProtocolEvent });
     await audit.flush();
     expect(rows).toHaveLength(3);
     expect(rows[1]!.attemptId).toBe(rows[2]!.attemptId);
     expect(JSON.parse(rows[0]!.detail).gapLine).toContain('compile');
-    expect(JSON.parse(rows[2]!.detail)).toMatchObject({ summary: '/tmp/a', gapLine: 'Tool gap: file — no Tovu tool for it.' });
+    expect(JSON.parse(rows[2]!.detail)).toMatchObject({ summary: '/tmp/a', gapLine: 'Tool gap: file — no host tool for it.' });
     expect(JSON.stringify(rows)).not.toContain('NEVER STORE FILE BODY');
   });
   it('stores only paths from patches and handles missing native input', () => {
@@ -62,7 +62,7 @@ describe('automatic tool gap auditing', () => {
   it('redacts before truncating a command, and flushes a trailing explanation at terminal', async () => {
     const { audit, rows } = collector();
     audit.observe({ event: event({ type: 'tool_use', id: 'a', name: 'Bash', input: { command: 'x'.repeat(480) + ' password=' + 'S'.repeat(100) } }) });
-    audit.observe({ event: event({ type: 'text_delta', delta: 'Tool gap: compile — no Tovu tool for it.' }) });
+    audit.observe({ event: event({ type: 'text_delta', delta: 'Tool gap: compile — no host tool for it.' }) });
     audit.observe({ event: { ...event({}), kind: 'end', payload: {} } as RunProtocolEvent });
     await audit.flush();
     expect(JSON.stringify(rows)).not.toContain('SSSS');
@@ -72,7 +72,7 @@ describe('automatic tool gap auditing', () => {
   it('decodes only complete metadata and gives the memory reader latest-revision semantics', async () => {
     const { audit, rows } = collector();
     audit.observe({ event: event({ type: 'tool_use', id: 'a', name: 'Edit', input: { file_path: '/tmp/a' } }) });
-    audit.observe({ event: event({ type: 'text_delta', delta: 'Tool gap: edit — no Tovu tool for it.\n' }) });
+    audit.observe({ event: event({ type: 'text_delta', delta: 'Tool gap: edit — no host tool for it.\n' }) });
     audit.observe({ event: { ...event({}), kind: 'end', payload: {} } as RunProtocolEvent });
     await audit.flush();
     expect(decodeToolGapEntry({ json: 'not json' })).toBeNull();

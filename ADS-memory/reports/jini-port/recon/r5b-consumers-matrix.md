@@ -2,9 +2,9 @@
 
 Consumers of the extracted engine ("Jini" = the open-design engine):
 1. **OD** — Open Design, the design tool (our `open-design` checkout / engine baseline).
-2. **Open-Marketing (OM)** — `/Open-Marketing`, "Open Design for marketing".
-3. **Tovu-Runner** — `/Tovu-Runner`, desktop operator host (from R5).
-4. **Zana** — `/Zana`, "bolt/lovable/replit on the desktop" (code-gen + live preview).
+2. **A second consumer** — `/<second-consumer>`, "Open Design for marketing".
+3. **The runner host** — `/<runner-host>`, desktop operator host (from R5).
+4. **The desktop host** — `/<desktop-host>`, "bolt/lovable/replit on the desktop" (code-gen + live preview).
 
 Legend: **[V]** verified from a file · **[I]** inferred. Consumption model matters
 as much as feature list, so it leads each profile.
@@ -13,8 +13,8 @@ as much as feature list, so it leads each profile.
 
 ## 1. What each new consumer IS
 
-### Open-Marketing (OM) — a FULL FORK of the OD engine, marketing-tilted
-**[V** `package.json`**]** name `open-marketing` **v0.12.1** (ahead of the OD
+### Second consumer — a FULL FORK of the OD engine, marketing-tilted
+**[V** `package.json`**]** name `second-consumer` **v0.12.1** (ahead of the OD
 checkout's 0.10.x), `packageManager pnpm@10.33.2`, description: *"Local-first
 marketing workspace: detects installed code-agent CLIs, drafts campaign work, and
 keeps design templates and brand systems available for creative production."*
@@ -29,7 +29,7 @@ keeps design templates and brand systems available for creative production."*
   metatool,registry-protocol,launcher-proto}` and depends on `@open-design/*`
   `workspace:*` **[V** grep found 27 `@open-design/*` refs**]**. It also keeps OD's
   content dirs: `design-systems/ skills/ design-templates/ craft/ plugins/
-  figma-plugin/ mocks/ story/` **[V]**. So OM ≈ OD engine + marketing product
+  figma-plugin/ mocks/ story/` **[V]**. So a second consumer ≈ OD engine + marketing product
   layer; it is the strongest evidence the engine can be product-neutral.
 - **Marketing/divergent surfaces vs OD [V]:** `agui-adapter` (AG-UI/CopilotKit),
   `telemetry-worker`, `apps/landing-page`, `clipper/` (MV3 browser web-clipper into
@@ -39,9 +39,9 @@ keeps design templates and brand systems available for creative production."*
 - **Product-neutrality is already enforced [V** `scripts/product-neutrality.test.ts`,
   `guard`**]:** guard rejects named-orchestrator/product copy on public surfaces
   (`packages/contracts`, `apps/web/app/page.tsx`). This is the live mechanism that
-  keeps the engine from re-acquiring an OD (or OM) tilt — directly relevant to Jini.
+  keeps the engine from re-acquiring an OD (or a second consumer) tilt — directly relevant to Jini.
 
-### Zana — INDEPENDENT lovable/bolt/replit desktop clone (code-gen + live preview)
+### Desktop host — INDEPENDENT lovable/bolt/replit desktop clone (code-gen + live preview)
 **[V** `open_source_lovable_bolt_replit_copy.md`, `app-chassis/README.md`, `TODO.md`**]**
 - **No root package.json / README** (it is a research workspace). The buildable
   thing is **`app-chassis/`** = a fresh pnpm monorepo, name `app-chassis`,
@@ -61,7 +61,7 @@ keeps design templates and brand systems available for creative production."*
   `search_tools`+`call_tool` meta-tools** (avoid tool overload). **MCP/AG-UI/A2A are
   transport adapters, never core.** This is remarkably close to OD's own trajectory
   (tools.ts registry, web-MCP) but re-derived independently → high-confidence seam.
-- **Zana's distinctive need vs OD [V** vision md §10, lines 78-81, 501-522**]:**
+- **The desktop host's distinctive need vs OD [V** vision md §10, lines 78-81, 501-522**]:**
   **live preview + dev server + sandbox/container/WebContainer runtime + terminal/
   shell + secure code execution** (E2B, Daytona, Docker, Firecracker microVMs,
   StackBlitz WebContainers, Sandpack). This is the row OD does NOT have (OD only
@@ -70,7 +70,7 @@ keeps design templates and brand systems available for creative production."*
 ### OSS-Marketing-Repos — NOT a consumer, reference material only
 `/OSS-Marketing-Repos` **[V** ls**]** is a library of upstream OSS marketing tools
 (chatwoot, dittofeed, formbricks, inngest, jitsu, listmonk, matomo, novu, posthog,
-rudder-server, trigger.dev, unomi). It is domain *reference* Open-Marketing mines
+rudder-server, trigger.dev, unomi). It is domain *reference* a second consumer mines
 for its marketing capabilities (analytics, email/newsletter, CDP, event pipelines,
 workflow/cron) — not an engine consumer. Note `trigger.dev`/`inngest` are durable
 job-runner references relevant to the Jini project-runner (§4).
@@ -83,7 +83,7 @@ Marks: **C** = present as engine-level capability · **P** = present but product
 specific content/domain · **A** = needs an adapter/port not yet in OD · **—** = absent.
 "Engine core?" = shared by ALL 4 (or by 3 with the 4th plausibly).
 
-| Capability | OD | OM | Tovu-Runner | Zana | Engine core? |
+| Capability | OD | Second consumer | Runner host | Desktop host | Engine core? |
 |---|---|---|---|---|---|
 | **Daemon HTTP API** (`/api/*`) | C | C (fork) | C (reuses OD daemon) | C (`@chassis/daemon` :4000) | **CORE — all 4** |
 | **CLI binary** (`od`/`om`, embeddability) | C | C (`om`+`od`) | C (runs engine `cli.js`) | C (`packages/cli`, `/capabilities`) | **CORE — all 4** |
@@ -99,14 +99,14 @@ specific content/domain · **A** = needs an adapter/port not yet in OD · **—*
 | **Observability / telemetry** | C | C (`telemetry-worker`) | C (`observability/`) | ? | core-likely (3/4) |
 | **Media gen — image** | C (14 providers) | C | C (MediaStudio stills) | — | shared-3 (design lineage), engine port |
 | **Media gen — video** | C (HyperFrames/MP4) | C | C (MediaStudio motion) | — | shared-3, engine port (NOT universal) |
-| **Design-systems** (`DESIGN.md` brand contracts) | P (150) | P (fork) | — (uses themes, not DESIGN.md) | — | **PRODUCT (OD/OM only) — classic OD tilt** |
-| **Brands** | P | P | — | — | PRODUCT (OD/OM) |
-| **Figma** (`figma-plugin`) | P | P | — | — | PRODUCT (OD/OM) |
-| **Code-gen + live dev-server + sandboxed EXEC** | — (static preview only) | — | — | **A (core need)** | **ZANA-ONLY → must become engine port (§3)** |
+| **Design-systems** (`DESIGN.md` brand contracts) | P (150) | P (fork) | — (uses themes, not DESIGN.md) | — | **PRODUCT (OD/second consumer only) — classic OD tilt** |
+| **Brands** | P | P | — | — | PRODUCT (OD/second consumer) |
+| **Figma** (`figma-plugin`) | P | P | — | — | PRODUCT (OD/second consumer) |
+| **Code-gen + live dev-server + sandboxed EXEC** | — (static preview only) | — | — | **A (core need)** | **DESKTOP-HOST-ONLY → must become engine port (§3)** |
 | **Terminal / PTY** (xterm) | ~ | C (`@xterm` in web) | — | A (shell panel) | shared-2 → engine port |
-| **Capability-provider model** (auth/storage/payments/db swappable) | thin | thin | C (ports+sqlite/memory) | C (ports+Supabase) | **CORE-convergent (Tovu+Zana explicit) → engine port** |
-| **Marketing domain** (campaigns, CDP, email, deploy/self-host) | — | P (only) | — | — | PRODUCT (OM adapter) |
-| **CMS / website ops** (posts/comments/newsletter/members) | — | ~ | P (hosts Tovu product) | ~ (member-directory app) | PRODUCT (Tovu adapter) |
+| **Capability-provider model** (auth/storage/payments/db swappable) | thin | thin | C (ports+sqlite/memory) | C (ports+Supabase) | **CORE-convergent (the CMS host+the desktop host explicit) → engine port** |
+| **Marketing domain** (campaigns, CDP, email, deploy/self-host) | — | P (only) | — | — | PRODUCT (a second consumer adapter) |
+| **CMS / website ops** (posts/comments/newsletter/members) | — | ~ | P (hosts the CMS host product) | ~ (member-directory app) | PRODUCT (the CMS host adapter) |
 | **Project-runner / cloud agent work + ledgers** | — | — | — | — | future engine capability; prototyped by AI-Dev-Shop (§4) |
 
 **Confirmed engine CORE (shared by all 4):** daemon HTTP API · CLI · headless
@@ -114,34 +114,34 @@ chat runtime · agent runtimes · tool registry (search/call + actions) · sandb
 preview render · multi-project/workspace (`workspaceId`) · themes · plugin runtime ·
 settings. **Core-likely (3/4):** i18n, observability, capability-provider ports.
 
-**Product adapters (NOT engine):** design-systems/brands/figma (OD+OM) · media
-gen image/video (design-lineage 3, absent in Zana) · marketing/deploy (OM) ·
-CMS/website (Tovu) · code-gen/live-exec (Zana).
+**Product adapters (NOT engine):** design-systems/brands/figma (OD+a second consumer) · media
+gen image/video (design-lineage 3, absent in the desktop host) · marketing/deploy (a second consumer) ·
+CMS/website (the CMS host) · code-gen/live-exec (the desktop host).
 
 ---
 
-## 3. What Zana / OM need that OD does NOT — must be first-class engine ports
+## 3. What desktop host / second consumer need that OD does NOT — must be first-class engine ports
 
 Designing to OD alone would miss these; all are load-bearing for a non-OD-tilt engine:
 
-1. **Sandboxed code execution + live dev-server preview (Zana, load-bearing).**
-   OD's preview is a *static* sandboxed iframe of a finished artifact. Zana needs a
+1. **Sandboxed code execution + live dev-server preview (the desktop host, load-bearing).**
+   OD's preview is a *static* sandboxed iframe of a finished artifact. The desktop host needs a
    **running project**: file-write loop → dev server (Vite/Next) → hot-reload → live
    iframe, plus a **secure exec sandbox** (E2B / Daytona / Docker / Firecracker /
    WebContainer). Jini needs a **"workspace runtime / sandbox-exec port"** with a
    preview-URL contract — orthogonal to the artifact renderer. **[V** vision §10**]**
-2. **Terminal / PTY port (Zana + OM).** OM's web already bundles `@xterm/xterm`;
-   Zana wants a shell panel. A generic PTY/terminal stream belongs in the engine,
+2. **Terminal / PTY port (the desktop host + second consumer).** A second consumer's web already bundles `@xterm/xterm`;
+   the desktop host wants a shell panel. A generic PTY/terminal stream belongs in the engine,
    not a product. **[V]**
 3. **Capability-provider registry with auth / storage / payments / db / realtime
-   (Zana + Tovu, convergent).** OD models these thinly; Zana and Tovu both built an
+   (the desktop host + CMS host, convergent).** OD models these thinly; the desktop host and the CMS host both built an
    explicit port+provider layer (Supabase, sqlite/memory). This should be an engine
    primitive (`ports.ts` + provider registry declaring capabilities), so products
    swap Supabase/SQLite/Stripe without touching core. **[V** both READMEs**]**
-4. **Self-host / deploy target (OM).** OM ships `deploy/` (Docker/AWS/Azure). A
+4. **Self-host / deploy target (a second consumer).** A second consumer ships `deploy/` (Docker/AWS/Azure). A
    headless server-deploy path (not just a desktop app) should be an engine mode.
-5. **AG-UI / CopilotKit as the blessed chat transport.** OM (`agui-adapter`),
-   Tovu-Runner (CopilotKit rebuild), and Zana (AG-UI adapter) independently chose
+5. **AG-UI / CopilotKit as the blessed chat transport.** A second consumer (`agui-adapter`),
+   the runner host (CopilotKit rebuild), and the desktop host (AG-UI adapter) independently chose
    AG-UI/CopilotKit over OD's ChatComposer — the engine's chat seam should target
    this, and OD's monolithic composer should NOT be the reusable artifact.
 
@@ -149,8 +149,8 @@ Designing to OD alone would miss these; all are load-bearing for a non-OD-tilt e
 
 ## 4. Is AI-Dev-Shop the right prototype for the Jini project-runner? (one paragraph)
 
-`AI-Dev-Shop` is dropped into **three** of the four repos (Open-Marketing,
-Tovu-Runner, Zana each vendor their own `AI-Dev-Shop/`) **[V]**, which makes it the
+`AI-Dev-Shop` is dropped into **three** of the four repos (a second consumer,
+the runner host, the desktop host each vendor their own `AI-Dev-Shop/`) **[V]**, which makes it the
 de-facto shared orchestration substrate across the family — a strong vote of
 confidence. As a *design prototype* for the runner it is right: it already models a
 **staged multi-agent pipeline** (analyzer→spec→red-team→architect→TDD→programmer→
@@ -170,11 +170,11 @@ trigger.dev/inngest-style durable runner = the *how/runtime*.
 ---
 
 ## Caveats / unverified
-- Zana's `app-chassis` is an early prototype (most `packages/*` and `apps/{web,
+- The desktop host's `app-chassis` is an early prototype (most `packages/*` and `apps/{web,
   studio,desktop}` are stubs per its README); its capability marks reflect stated
   architecture + built core slice, not a finished product.
-- OM is a living fork ahead of the OD checkout; a few OM-only packages
+- A second consumer is a living fork ahead of the OD checkout; a few second-consumer-only packages
   (`agui-adapter`, `metatool`, `telemetry-worker`) may or may not exist in the OD
-  checkout — treat them as engine candidates OM has already pulled forward.
-- i18n/observability marks for Zana are unverified (dirs not seen) — listed 3/4.
-- Media image/video for Zana marked absent from its vision; not exhaustively ruled out.
+  checkout — treat them as engine candidates a second consumer has already pulled forward.
+- i18n/observability marks for the desktop host are unverified (dirs not seen) — listed 3/4.
+- Media image/video for the desktop host marked absent from its vision; not exhaustively ruled out.
