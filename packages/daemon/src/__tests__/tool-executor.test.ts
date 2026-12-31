@@ -949,3 +949,23 @@ describe('declared tool output validation', () => {
     expect(validator.validate).not.toHaveBeenCalled();
   });
 });
+
+describe('a confirmation that needs a delegate', () => {
+  it.each([[true, 1, 'confirmation-denied'], [false, 0, 'completed']])('with a delegate: %s asks %i time', async (delegated, asked, status) => {
+    const registry = createToolRegistry({});
+    registry.register({ descriptor: { id: 'revoke', requiresConfirmation: true, confirmationNeedsDelegate: true },
+      policy: { authorize: () => 'allow' }, handler: async () => 'done' });
+    let cards = 0;
+    const executor = createToolExecutor({ registry }, delegated ? { delegate: { onConfirm: () => { cards += 1; return 'deny'; } } } : {});
+    const result = await executor.execute({ principal: { id: 'p' }, run: { id: 'r' }, toolId: 'revoke', input: {} });
+    expect([cards, result.status]).toEqual([asked, status]);
+  });
+  it('still refuses an unattended run without a delegate', async () => {
+    const registry = createToolRegistry({});
+    const handler = vi.fn(async () => 'done');
+    registry.register({ descriptor: { id: 'revoke', requiresConfirmation: true, confirmationNeedsDelegate: true }, policy: { authorize: () => 'allow' }, handler });
+    const result = await createToolExecutor({ registry }).execute({ principal: { id: 'p' }, run: { id: 'r', unattended: true }, toolId: 'revoke', input: {} });
+    expect(result.status).toBe('failed');
+    expect(handler).not.toHaveBeenCalled();
+  });
+});

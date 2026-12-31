@@ -110,6 +110,7 @@ test('the domain contributor assembles all tools with independent read and write
     ['domain_lookup_dns', 'none'], ['domain_check_dns', 'none'], ['domain_tls_status', 'none'],
     ['dns_plan', 'none'], ['dns_instructions', 'none'], ['dns_verify', 'mutates-durable-state'],
     ['mail_dns_status', 'none'], ['mail_dns_verify', 'mutates-durable-state'],
+    ['dns_replace_nameservers', 'mutates-durable-state'],
   ];
   expect(regs.map(({ descriptor }) => descriptor.id)).toEqual(expected.map(([id]) => id));
   expect([...contributor.risk]).toEqual(expected);

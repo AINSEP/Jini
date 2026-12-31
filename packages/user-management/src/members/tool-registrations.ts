@@ -360,10 +360,11 @@ function memberSignInHandlers(deps: MembersToolDeps, surfaces: AssistantSurfaceD
 
 const MEMBER_ACCESS_TOOLS: ReadonlySet<string> = new Set(['members_delete', 'members_disable', 'members_enable']);
 
+/** A delegate host asks before these; without a delegate the declared approval policy is what asks. */
 function guardMemberAccess(registration: ToolRegistration): ToolRegistration {
   const { descriptor } = registration;
   return MEMBER_ACCESS_TOOLS.has(descriptor.id)
-    ? { ...registration, descriptor: { ...descriptor, requiresConfirmation: true } }
+    ? { ...registration, descriptor: { ...descriptor, requiresConfirmation: true, confirmationNeedsDelegate: true } }
     : registration;
 }
 

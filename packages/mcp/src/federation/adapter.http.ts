@@ -13,6 +13,7 @@ import {
   type JsonRpcResponse,
   McpAuthFailedError,
   McpProtocolError,
+  remoteError,
   parseCallToolResult,
   parseInitializeResult,
 } from "./mcp-protocol.js";
@@ -383,9 +384,7 @@ class McpHttpSession implements McpSessionPort {
 
     const frame = extractJsonRpcFrame({ method, response, id });
     if (frame.error) {
-      throw new McpProtocolError(
-        { message: redactSecrets({ input: `mcp-federation: remote returned JSON-RPC error ${frame.error.code ?? "?"}: ${frame.error.message ?? "(no message)"}` }, { exactSecrets: secrets, policy: "exact-only" }) },
-      );
+      throw remoteError({ error: frame.error, secrets });
     }
     // The original call-result boundary treated every discovery field as internal:
     // Negotiation and discovery fields are protocol data; only successful tool results are scrubbed.

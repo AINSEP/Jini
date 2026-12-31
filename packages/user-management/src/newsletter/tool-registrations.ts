@@ -197,7 +197,7 @@ export function buildNewsletterRegistrations(deps: NewsletterToolDeps, surfaces?
     const { descriptor } = registration;
     // Both subscription paths can send confirmation mail through saveSubscription.
     if (descriptor.id !== "newsletter_create_subscription" && descriptor.id !== "newsletter_import_subscriptions") return registration;
-    return { ...registration, descriptor: { ...descriptor, requiresConfirmation: true } };
+    return { ...registration, descriptor: { ...descriptor, requiresConfirmation: true, confirmationNeedsDelegate: true } };
   });
 }
 

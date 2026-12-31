@@ -483,12 +483,14 @@ export async function uploadMedia(
   const sha256 = deps.createHash("sha256").update(bytes).digest("hex");
   const nowIso = kernelNowIso({ clock: deps.clock });
 
-  const storageKey = await withSha256Lock({ key: sha256, criticalSection: () => claimUploadBlob({ deps, input, kind, sha256, nowIso,
-    writeBlob: () => deps.blobStore.put({ workspaceId: input.workspaceId, sha256, bytes }),
-  }) });
-
   const codec = kind === 'media' ? await probeVideoCodec({ bytes, contentType }, optional) : {};
-  const { media } = await commitUploadedMedia({ deps, input, kind, provenance, sha256, nowIso, storageKey, contentType, codec, focalPoint });
+  // Held through the row save: until the row exists the cleanup pass sees these bytes as unused.
+  const { media } = await withSha256Lock({ key: sha256, criticalSection: async () => {
+    const storageKey = await claimUploadBlob({ deps, input, kind, sha256, nowIso,
+      writeBlob: () => deps.blobStore.put({ workspaceId: input.workspaceId, sha256, bytes }),
+    });
+    return commitUploadedMedia({ deps, input, kind, provenance, sha256, nowIso, storageKey, contentType, codec, focalPoint });
+  } });
   // Capture follows successful storage: an unavailable describer must never make a saved upload
   // look failed and induce duplicate uploads. Its explicit outcome travels beside the record.
   return captureUploadedImageDescription({ deps, media, principalId: input.createdByPrincipal }, { signal: optional.signal });

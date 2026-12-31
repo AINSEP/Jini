@@ -12,6 +12,7 @@ import * as lazyRunLedger from '../lazy-run-ledger.js';
 import * as compactEvents from '../compact-events.js';
 import * as scrubSecrets from '../scrub-secrets.js';
 import * as historyCompaction from '../../../core/history-compaction.js';
+import * as durableRunImport from '../durable-run-import.js';
 import { runtimeFixture, type RuntimeFixture } from './runtime-fixture.js';
 
 let f: RuntimeFixture;
@@ -19,7 +20,7 @@ afterEach(() => { f?.close(); });
 
 describe('store/runtime entry', () => {
   it('re-exports every runtime value of its implementation modules unchanged, and nothing else', () => {
-    const modules = [durableRunStore, runLedger, chatHistoryStore, runGuarded, expirySweep, historyTools, chatPrincipal, chatMaintenance, lazyRunLedger, compactEvents, scrubSecrets, historyCompaction];
+    const modules = [durableRunStore, durableRunImport, runLedger, chatHistoryStore, runGuarded, expirySweep, historyTools, chatPrincipal, chatMaintenance, lazyRunLedger, compactEvents, scrubSecrets, historyCompaction];
     const expected = Object.fromEntries(modules.flatMap((module) => Object.entries(module)));
     expect(Object.keys(entry).sort()).toEqual(Object.keys(expected).sort());
     for (const [name, value] of Object.entries(expected)) expect(entry).toHaveProperty(name, value);

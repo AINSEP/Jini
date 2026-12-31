@@ -12,7 +12,9 @@ the authorized token through the host credential port as
 **mail.attach_file** is offered only with a files port: `createMailboxTools({ files })`,
 or **JINI_GMAIL_FILES_MODULE**, a file URL of a module exporting `files`. The port is
 `files.read(fileId, { maxBytes, signal })` returning `{ name, mimeType, bytes }`. The
-host decides which files an ID may reach; the model never supplies a path.
+host decides which files an ID may reach; the model never supplies a path. A draft takes up to 4
+files and 3 MiB in total by default; a host changes that with `createMailboxTools({ maxDraftFiles,
+maxAttachmentBytes })` or **JINI_GMAIL_MAX_DRAFT_FILES** and **JINI_GMAIL_MAX_ATTACHMENT_BYTES**.
 
 **mail.update_draft** keeps a draft's attachments and inline parts exactly. Passing the current
 text unchanged changes only the recipients or subject and leaves the body, including formatted

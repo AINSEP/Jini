@@ -48,8 +48,10 @@ import { nowIso as kernelNowIso } from "@jini-ai/core/primitives";
  * (in-memory repo), so that gap is inherited, not new.
  * See docs/decisions/DR-004-journaled-blob-gc.md.
  */
-import type { Clock, IdGenerator, UUID } from "@jini-ai/core/primitives";
+import type { ListPage } from "@jini-ai/core/list-page";
+import { errorMessageOf, type Clock, type IdGenerator, type UUID } from "@jini-ai/core/primitives";
 import type { AssetBlobRepoPort, BlobGcJournalRepoPort, BlobStorePort, MediaRepoPort } from "./ports.js";
+import type { MediaRecord } from "./types.js";
 import { withSha256Lock } from "./blob-gc-lock.js";
 
 /** Default retention window before a tombstoned blob's delete-pass may run. */
@@ -135,6 +137,21 @@ export interface IsBlobUnreferencedRequired {
   input: { workspaceId: UUID; sha256: string };
 }
 
+/** Whether any media row still points at these bytes, without listing the whole workspace when the
+ * repo offers a narrower read (a capped store refuses the whole listing). */
+async function hasMediaReference(mediaRepo: MediaRepoPort, { workspaceId, sha256 }: { workspaceId: UUID; sha256: string }): Promise<boolean> {
+  if (mediaRepo.listBySha256) return (await mediaRepo.listBySha256({ workspaceId, sha256 })).length > 0;
+  const matches = (row: { source: { sha256: string } }) => row.source.sha256 === sha256;
+  if (!mediaRepo.listPage) return (await mediaRepo.list({ workspaceId })).some(matches);
+  let cursor: string | null = null;
+  do {
+    const page: ListPage<MediaRecord> = await mediaRepo.listPage({ workspaceId }, { cursor });
+    if (page.items.some(matches)) return true;
+    cursor = page.nextCursor;
+  } while (cursor !== null);
+  return false;
+}
+
 /**
  * The real "unreferenced" check this file replaces `purgeMedia`'s old
  * sibling-scan-and-immediately-delete shortcut with. Normative definition:
@@ -151,18 +168,17 @@ export interface IsBlobUnreferencedRequired {
  *
  * @complexity O(n) in the workspace's media row count (same disclosed
  * tradeoff `purgeMedia`'s prior sibling-scan already carried — see
- * `media-service.ts`'s findings note on that function).
+ * `media-service.ts`'s findings note on that function). One hash lookup instead when the repo
+ * offers `listBySha256`.
  * @overallScore 90
  * @findings Medium: O(n) `mediaRepo.list` + `.some` scan per call, same
  * known tradeoff as the code this replaces. A real `asset_blobs` reference
  * count column would make this O(1); not worth adding for an in-memory
- * walking-skeleton repo.
+ * walking-skeleton repo. Applies to a repo without `listBySha256`.
  */
 export async function isBlobUnreferenced(required: IsBlobUnreferencedRequired): Promise<boolean> {
   const { deps, input } = required;
-  const rows = await deps.mediaRepo.list({ workspaceId: input.workspaceId });
-  const hasMediaReference = rows.some((row) => row.source.sha256 === input.sha256);
-  if (hasMediaReference) return false;
+  if (await hasMediaReference(deps.mediaRepo, input)) return false;
   const probes = deps.referenceProbes ?? {};
   if (await (probes.hasLiveEntryRefs ?? hasLiveEntryRefs)(input)) return false;
   if (await (probes.hasRetainedSnapshot ?? hasRetainedSnapshot)(input)) return false;
@@ -300,6 +316,13 @@ export interface RunBlobGcUnlinkPassDeps {
   blobStore: BlobStorePort;
 }
 
+/** A journal entry the unlink-pass could not finish; it stays journaled. */
+export interface BlobUnlinkFailure {
+  sha256: string;
+  storageKey: string;
+  error: string;
+}
+
 export interface RunBlobGcUnlinkPassRequired {
   deps: RunBlobGcUnlinkPassDeps;
   input: { workspaceId: UUID };
@@ -324,17 +347,21 @@ export interface RunBlobGcUnlinkPassRequired {
  * build (see `blob-gc-lock.ts`'s file header for the serialization story this
  * relies on).
  *
+ * One entry's failure does not end the pass: its journal entry stays for the next run and the
+ * failure is returned with its error text.
+ *
  * @complexity O(j) in the number of pending journal entries for the
  * workspace, each doing O(1) repo/store work.
  * @overallScore 100
  */
 export async function runBlobGcUnlinkPass(
   required: RunBlobGcUnlinkPassRequired
-): Promise<{ unlinked: string[]; skipped: string[] }> {
+): Promise<{ unlinked: string[]; skipped: string[]; failed: BlobUnlinkFailure[] }> {
   const { deps, input } = required;
   const entries = await deps.journalRepo.list(input);
   const unlinked: string[] = [];
   const skipped: string[] = [];
+  const failed: BlobUnlinkFailure[] = [];
 
   for (const entry of entries) {
     await withSha256Lock({ key: entry.sha256, criticalSection: async () => {
@@ -349,10 +376,12 @@ export async function runBlobGcUnlinkPass(
         unlinked.push(entry.sha256);
       }
       await deps.journalRepo.remove({ workspaceId: entry.workspaceId, id: entry.id });
-    } });
+    } }).catch((error: unknown) => {
+      failed.push({ sha256: entry.sha256, storageKey: entry.storageKey, error: errorMessageOf({ error }) });
+    });
   }
 
-  return { unlinked, skipped };
+  return { unlinked, skipped, failed };
 }
 
 // ---------------------------------------------------------------------------
@@ -384,7 +413,7 @@ export interface RunBlobGcCycleRequired {
  */
 export async function runBlobGcCycle(
   required: RunBlobGcCycleRequired
-): Promise<{ deletedShas: string[]; unlinked: string[]; skipped: string[] }> {
+): Promise<{ deletedShas: string[]; unlinked: string[]; skipped: string[]; failed: BlobUnlinkFailure[] }> {
   const { deps, input } = required;
   const rows = await deps.blobRepo.list(input);
   const tombstonedRows = rows.filter((row) => row.status === "tombstoned");
@@ -395,8 +424,8 @@ export async function runBlobGcCycle(
     if (result.deleted) deletedShas.push(row.sha256);
   }
 
-  const { unlinked, skipped } = await runBlobGcUnlinkPass({ deps, input });
-  return { deletedShas, unlinked, skipped };
+  const { unlinked, skipped, failed } = await runBlobGcUnlinkPass({ deps, input });
+  return { deletedShas, unlinked, skipped, failed };
 }
 
 // ---------------------------------------------------------------------------

@@ -2,7 +2,7 @@ import type { BlobJournalIdentity, BlobPurgeReason } from "@jini-ai/core/contrac
 import type { Clock, UUID } from "@jini-ai/core/primitives";
 import { planRenditionJournal } from "./blob-gc-journal.js";
 import { withSha256Lock } from "./blob-gc-lock.js";
-import { tombstoneBlobIfUnreferenced } from "./blob-gc.js";
+import { tombstoneBlobIfUnreferenced, type BlobReferenceProbes } from "./blob-gc.js";
 import type { AssetBlobRepoPort, AssetRenditionRepoPort, MediaRepoPort } from "./ports.js";
 
 /** Deps shared by both callers of {@link removeMediaRowsAndTombstoneBlob} — the subset of
@@ -21,6 +21,8 @@ export interface MediaRowCleanupDeps {
   /** Required — timestamps the blob-GC tombstone pass triggered after the media row is removed
    * (`tombstoneBlobIfUnreferenced`, `blob-gc.ts`). The host supplies its own clock port. */
   clock: Clock;
+  /** Keeps a file the host still uses elsewhere from being tombstoned. */
+  referenceProbes?: BlobReferenceProbes | undefined;
 }
 
 /** What a purge or upload rollback journals before removing rows (J1c provenance contract). */
@@ -77,7 +79,8 @@ export async function removeMediaRowsAndTombstoneBlob(
     await deps.mediaRepo.remove({ workspaceId: input.workspaceId, id: input.id });
 
     await tombstoneBlobIfUnreferenced({
-      deps: { mediaRepo: deps.mediaRepo, blobRepo: deps.blobRepo, clock: deps.clock, withHashLock: deps.tombstoneLock ?? withSha256Lock },
+      deps: { mediaRepo: deps.mediaRepo, blobRepo: deps.blobRepo, clock: deps.clock, withHashLock: deps.tombstoneLock ?? withSha256Lock,
+        referenceProbes: deps.referenceProbes },
       input: { workspaceId: input.workspaceId, sha256: input.sha256 },
     });
   };

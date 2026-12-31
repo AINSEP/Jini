@@ -314,7 +314,7 @@ export function bindSiteBackupTools<THost, TRequest extends SiteBackupToolDeps>(
     return buildDomainRegistrations({ metadata: required.toolMetadata, domain: DOMAIN, catalogModule: required.catalogModule, catalog,
       handlers: withModelFacingErrors({ handlers, rules: required.modelFacingErrors }), derivedRisk: siteBackupDerivedRisk }).map(registration => {
       const { descriptor } = registration;
-      return descriptor.id === 'site_share_revoke' ? { ...registration, descriptor: { ...descriptor, requiresConfirmation: true } } : registration;
+      return descriptor.id === 'site_share_revoke' ? { ...registration, descriptor: { ...descriptor, requiresConfirmation: true, confirmationNeedsDelegate: true } } : registration;
     });
   };
   return {

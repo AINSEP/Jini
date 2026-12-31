@@ -13,10 +13,10 @@ const address = {
 };
 const recipients = { type: 'array', items: address, maxItems: 10 };
 const fileReference = { fileId: text(512, 1), fileName: text(200, 1) };
-const draftFiles = {
-  type: 'array', maxItems: maxDraftFiles,
+const draftFiles = maxItems => ({
+  type: 'array', maxItems,
   items: { type: 'object', properties: fileReference, required: ['fileId', 'fileName'], additionalProperties: false },
-};
+});
 const draftFields = {
   to: { ...recipients, minItems: 1 }, cc: recipients, bcc: recipients,
   subject: { ...text(350), pattern: '^[^\\x00-\\x1f\\x7f]*$(?![\\s\\S])' },
@@ -26,8 +26,8 @@ const page = { limit: range(10, 8), pageToken: text(2048, 1) };
 const version = { draftId: id, messageId: id };
 const reviewed = { from: text(480, 1), to: text(480, 1), cc: text(480), bcc: text(480), subject: text(480), body: text(maxDraftBodyCharacters), htmlVersion: text(480), attachments: text(480) };
 
-function descriptors(files) {
-  const attachmentFields = files ? { files: draftFiles } : {};
+function descriptors(files, { maxAttachmentBytes, maxDraftFiles }) {
+  const attachmentFields = files ? { files: draftFiles(maxDraftFiles) } : {};
   const attachmentHelp = files
     ? ' Optionally pass files shared by the host (fileId and fileName, at most ' + maxDraftFiles + ' files totaling ' + maxAttachmentBytes + ' bytes).'
     : '';
@@ -64,27 +64,29 @@ function toolFailure(error) {
   return { isError: true, content: [{ type: 'text', text: message }] };
 }
 
-function makeHandler({ descriptor, accessToken, authorizeWrite, files }) {
+function makeHandler({ descriptor, accessToken, authorizeWrite, files, limits }) {
   return async ({ args, ctx }) => {
     // The scope and approval come from the host alone, never from tool arguments.
     if (descriptor.write && !authorizeWrite(descriptor.name)) return toolFailure(new MailError('This mailbox change requires approval.'));
     try {
       const request = createMailboxClient({ accessToken, fetch: ctx.fetchImpl, signal: ctx.signal });
-      return { content: [], structuredContent: await descriptor.run(request, args, { files, signal: ctx.signal }) };
+      return { content: [], structuredContent: await descriptor.run(request, args, { files, limits, signal: ctx.signal }) };
     } catch (error) {
       return toolFailure(error);
     }
   };
 }
 
-/** Publish credential-free tool schemas for a host-scoped mailbox grant. */
-export function createMailboxTools({ accessToken, authorizeWrite, files }) {
+/** Publish credential-free tool schemas for a host-scoped mailbox grant.
+ * `maxAttachmentBytes` (all files of one draft) and `maxDraftFiles` default to the plugin's limits. */
+export function createMailboxTools({ accessToken, authorizeWrite, files, maxAttachmentBytes: bytes = maxAttachmentBytes, maxDraftFiles: count = maxDraftFiles }) {
+  const limits = { maxAttachmentBytes: bytes, maxDraftFiles: count };
   // Attaching is offered only when the host can hand over files by ID.
-  return descriptors(files).filter(descriptor => files || !descriptor.needsFiles).map(descriptor => ({
+  return descriptors(files, limits).filter(descriptor => files || !descriptor.needsFiles).map(descriptor => ({
     name: descriptor.name,
     description: descriptor.description,
     inputSchema: { type: 'object', properties: descriptor.properties, required: descriptor.required, additionalProperties: false },
     annotations: { readOnlyHint: !descriptor.write, destructiveHint: descriptor.external === true || descriptor.destructive === true, openWorldHint: true },
-    handler: makeHandler({ descriptor, accessToken, authorizeWrite, files }),
+    handler: makeHandler({ descriptor, accessToken, authorizeWrite, files, limits }),
   }));
 }
