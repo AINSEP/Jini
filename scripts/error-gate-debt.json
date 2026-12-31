@@ -4760,7 +4760,7 @@
     "value": 2
   },
   {
-    "file": "packages/platform/src/core/boot-identity.ts",
+    "file": "packages/platform/src/fs/boot-identity.ts",
     "rule": "catch-reads-error",
     "value": 1
   },
