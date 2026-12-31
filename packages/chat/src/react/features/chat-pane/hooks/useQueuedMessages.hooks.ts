@@ -32,7 +32,7 @@ type QueueActionOwner = {
 
 function sameQueueScope(
   options: UseQueuedMessagesOptions,
-  token: Pick<Reservation, 'conversationId' | 'storageOwner'>,
+  token: Pick<UseQueuedMessagesOptions, 'conversationId' | 'storageOwner'>,
 ): boolean {
   return options.conversationId === token.conversationId && options.storageOwner === token.storageOwner;
 }

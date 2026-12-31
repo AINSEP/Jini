@@ -11,7 +11,7 @@ import { hydratedQueueScope, removeStoredQueueIds, savedQueueId } from './queue-
 import type { PanePrompt } from './chat-pane-prompt.hooks.js';
 import type { PaneEnvironment, QueuedChatInput } from './chat-pane-state.hooks.js';
 import { findMidRunTarget, type PaneTurns } from './chat-pane-turns.hooks.js';
-import type { UseChatPaneResult } from './useChatPane.hooks.js';
+import type { UseChatPaneOptions, UseChatPaneResult } from './useChatPane.hooks.js';
 
 type PaneActions = Pick<UseChatPaneResult, 'send' | 'retrySend' | 'sendAsNewMessage' | 'interruptSend' | 'cancelQueued' | 'cancelQueuedMessage' | 'reset' | 'retryTurn' | 'continueQueue'>;
 
