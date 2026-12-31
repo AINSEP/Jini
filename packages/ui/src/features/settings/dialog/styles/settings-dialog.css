@@ -445,10 +445,14 @@ select.jini-input {
 .jini-simple-key-connected-text { flex: 1 1 auto; font-size: 13px; color: var(--jini-text-strong); }
 .jini-simple-key-actions, .jini-simple-key-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .jini-simple-key-confirm { flex-basis: 100%; font-size: 12px; }
-.jini-byok-more > summary { cursor: pointer; width: max-content; margin-top: 4px; font-size: 12px; font-weight: var(--weight-strong, var(--jini-font-weight-semibold)); color: var(--jini-text-muted); }
+/* `align-content: center`: the narrow-screen touch-target rule gives a `summary` a 44px minimum
+   height, and without it the label hugs the top of that box. */
+.jini-byok-more > summary { cursor: pointer; width: max-content; margin-top: 4px; align-content: center; font-size: 12px; font-weight: var(--weight-strong, var(--jini-font-weight-semibold)); color: var(--jini-text-muted); }
 .jini-byok-more > summary:hover { color: var(--jini-text-strong); }
 .jini-byok-more[open] > summary { margin-bottom: 12px; }
-.jini-byok-more[open] { display: flex; flex-direction: column; gap: 14px; }
+/* The spacing between the rows is on a wrapper, not on the `details`: a browser puts a `details`
+   body in its own box, so a gap set on the `details` itself only separates the summary from it. */
+.jini-byok-more-body { display: flex; flex-direction: column; gap: 14px; }
 
 /* `ByokProviderForm`'s `apiKeyActions`: the host's button row directly under the key input (Show
    stays on the input's line). Wraps on a narrow card. */

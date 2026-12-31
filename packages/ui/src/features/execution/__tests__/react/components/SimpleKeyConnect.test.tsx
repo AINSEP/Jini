@@ -245,6 +245,9 @@ describe('ExecutionTab simpleKeyConnect', () => {
     const advanced = screen.getByText('Advanced').closest('details')!;
     expect(advanced).not.toHaveAttribute('open');
     expect(advanced.querySelector('[role="tablist"][aria-label="Protocols"]')).not.toBeNull();
+    // The rows' spacing lives on this wrapper: a `details` body sits in its own box, so a gap on the
+    // `details` itself would not reach the rows.
+    expect(advanced.querySelector(':scope > .jini-byok-more-body [role="tablist"][aria-label="Protocols"]')).not.toBeNull();
 
     await userEvent.type(keyBox(), ANTHROPIC_KEY);
     await userEvent.click(connectButton());

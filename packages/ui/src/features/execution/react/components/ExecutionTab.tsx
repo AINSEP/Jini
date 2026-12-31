@@ -389,7 +389,7 @@ function SimpleByokLayout({ connect, agentHandle, children, useTHook = useT }: {
         onToggle={(event) => setAdvancedOpen(event.currentTarget.open)}
       >
         <summary>{t('Advanced')}</summary>
-        {children}
+        <div className="jini-byok-more-body">{children}</div>
       </details>
     </>
   );
