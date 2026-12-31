@@ -147,6 +147,61 @@ describe('AgentRuntimePicker', () => {
     expect(screen.getByRole('button', { name: /Use API · BYOK/ })).toBeEnabled();
   });
 
+  it('offers "Set up" on the API row while it is unavailable, without switching the mode', async () => {
+    const onConfigureApi = vi.fn();
+    const onExecutionModeChange = vi.fn();
+    render(
+      <AgentRuntimePicker
+        agents={agents}
+        value={{ agentId: 'codex' }}
+        onChange={vi.fn()}
+        onConfigureApi={onConfigureApi}
+        onExecutionModeChange={onExecutionModeChange}
+      />,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Choose agent' }));
+
+    const apiRow = screen.getByRole('button', { name: /Use API · BYOK/ });
+    expect(apiRow).toBeEnabled();
+    expect(apiRow).toHaveTextContent('Set up');
+    expect(screen.queryByText('not configured')).not.toBeInTheDocument();
+
+    await userEvent.click(apiRow);
+    expect(onConfigureApi).toHaveBeenCalledTimes(1);
+    expect(onExecutionModeChange).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog', { name: 'Choose agent' })).not.toBeInTheDocument();
+  });
+
+  it('keeps the API row disabled as "not configured" when the host gives no way to set it up', async () => {
+    render(<AgentRuntimePicker agents={agents} value={{ agentId: 'codex' }} onChange={vi.fn()} onExecutionModeChange={vi.fn()} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Choose agent' }));
+
+    expect(screen.getByRole('button', { name: /Use API · BYOK/ })).toBeDisabled();
+    expect(screen.getByText('not configured')).toBeInTheDocument();
+    expect(screen.queryByText('Set up')).not.toBeInTheDocument();
+  });
+
+  it('switches to API mode, not the setup action, once the API is available', async () => {
+    const onConfigureApi = vi.fn();
+    const onExecutionModeChange = vi.fn();
+    render(
+      <AgentRuntimePicker
+        agents={agents}
+        value={{ agentId: 'codex' }}
+        onChange={vi.fn()}
+        apiModeAvailable
+        onConfigureApi={onConfigureApi}
+        onExecutionModeChange={onExecutionModeChange}
+      />,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Choose agent' }));
+
+    expect(screen.queryByText('Set up')).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /Use API · BYOK/ }));
+    expect(onExecutionModeChange).toHaveBeenCalledWith('api');
+    expect(onConfigureApi).not.toHaveBeenCalled();
+  });
+
   it('maps known and fallback runtime presentation details', () => {
     expect(runtimeAgentStatus({ agent: {
       id: 'missing',

@@ -277,6 +277,7 @@ export const KO: ChatDictionary = {
   "chat.toolCard.copyDetails": "세부 정보 복사",
   "none": "없음",
   "not configured": "구성되지 않음",
+  "Set up": "설정",
   "offline": "오프라인",
   "required": "필수",
   "selected": "선택됨",

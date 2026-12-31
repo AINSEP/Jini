@@ -1,9 +1,18 @@
 import type { KitChatPaneProps } from "../../../react/kit.js";
 import type { DockChatPane } from "./DockChatPane.js";
 import type { DockChatCleanup } from "./DockCleanupHeader.js";
+import { navigate } from "../../lib/router.js";
 import { composerFooterLeading, executionChatPaneProps, folderWindowOpenElsewhere, optionalChatPaneProps, voiceFooterAccessory } from "./assistant-dock-props.js";
 
 type PaneProps = Partial<KitChatPaneProps>;
+
+/**
+ * The runtime menu's "Use API" row while no key is stored. The key form lives on the Settings
+ * page's AI agent tab, not in the dock's own chat settings dialog (display, permissions, behavior
+ * only). Navigating there changes no setting: the person picks "API key" on that page themselves,
+ * so clicking a menu row never silently switches how their messages are sent.
+ */
+const openApiKeySettings = () => navigate({ routePath: "/settings?tab=execution" });
 
         // What the picker names as the runtime while BYOK is the active mode. Without it the
         // popover described the DETECTED CLI in both modes — an agent list with one row marked
@@ -57,6 +66,7 @@ export function chatPaneSessionProps({ dock, deps }: Parameters<typeof DockChatP
         ...executionChatPaneProps({ mode: executionConfig.mode, nativeToolPolicy: agentPermissions.nativeToolPolicy }),
         apiModeAvailable: hasUsableAdminKey({ apiKey: executionConfig.byok.apiKey, stored: { isSet: hasStoredAdminKey === true } }),
         onExecutionModeChange: handleExecutionModeChange,
+        onConfigureApi: openApiKeySettings,
         byokRuntime: byokRuntime,
         onByokModelChange: handleByokModelChange,
         ...(handleByokReasoningChange ? { onByokReasoningChange: handleByokReasoningChange } : {}),

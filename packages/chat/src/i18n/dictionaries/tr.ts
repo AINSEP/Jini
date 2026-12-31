@@ -277,6 +277,7 @@ export const TR: ChatDictionary = {
   "chat.toolCard.copyDetails": "Ayrıntıları kopyala",
   "none": "yok",
   "not configured": "Yapılandırılmadı",
+  "Set up": "Kur",
   "offline": "çevrimdışı",
   "required": "zorunlu",
   "selected": "seçildi",

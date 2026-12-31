@@ -277,6 +277,7 @@ export const RU: ChatDictionary = {
   "chat.toolCard.copyDetails": "Скопировать сведения",
   "none": "нет",
   "not configured": "Не настроено",
+  "Set up": "Настроить",
   "offline": "не в сети",
   "required": "обязательно",
   "selected": "выбрано",

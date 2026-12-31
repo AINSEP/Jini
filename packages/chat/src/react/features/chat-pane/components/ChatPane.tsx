@@ -280,7 +280,7 @@ export function ChatPane({ useAgentHandleHook = useAgentHandle, useTHook = useT,
       onChange={pane.setSelection} {...definedProps({ source: { onRescan: runtimeView.rescanAgents } })}
       scanning={runtimeView.scanningAgents} daemonOnline={runtimeView.daemonOnline} placement={p.runtimePickerPlacement}
       executionMode={p.executionMode} apiModeAvailable={p.apiModeAvailable} {...definedProps({ source: {
-        onExecutionModeChange: p.onExecutionModeChange, byokRuntime: p.byokRuntime, onByokModelChange: p.onByokModelChange,
+        onExecutionModeChange: p.onExecutionModeChange, onConfigureApi: p.onConfigureApi, byokRuntime: p.byokRuntime, onByokModelChange: p.onByokModelChange,
         onByokReasoningChange: p.onByokReasoningChange, nativeToolPolicy: p.nativeToolPolicy,
         popoverContainer: p.runtimePopoverContainer, modelMenuFooter: p.runtimeModelMenuFooter, effortMenuFooter: p.runtimeEffortMenuFooter,
       } })} />
