@@ -31,12 +31,14 @@ for (const signingAvailable of [false, true, undefined]) {
         revision: 1, fields: [], appearances: {}, signedCopy: { id: 'copy', name: 'copy.pdf' },
       } }; } },
     } as unknown as PdfBridge;
+    let guard: { unsaved(): boolean; version(): unknown; save(): Promise<unknown> } | undefined;
     const ui = { signingAvailable,
+      guardClose: (input: typeof guard) => { guard = input; return () => { guard = undefined; }; },
       useT: () => t, useFormats: () => ({ t, locale: 'en', number: String, date: String, list: (values: string[]) => values.join(', ') }),
       pageEntity: () => ({}), pageTab: () => ({}), diagnostic: (message: string) => message,
       IconButton: ({ label, icon: _icon, ...props }: { label: string; icon: string }) => <button type="button" aria-label={label} {...props} />,
       RecordBacklinks: () => null, bindPdfViewer: () => viewer, readPdfView: async () => ({ ...initialPdfView, panelOpen: true }),
-      invoke: async (...call: unknown[]) => { invoked.push(call); },
+      invoke: async (...call: unknown[]) => { invoked.push(call); return { kind: 'ok', value: { drafts: [{ id: 'copy' }] } }; },
       // Only the tab names matter with signing on; its panel content needs far more of the host.
       ViewerSheet: ({ tabs, content, children }: { tabs: { id: string }[]; content: ReactNode; children: ReactNode }) =>
         <div><nav>{tabs.map(({ id }) => id).join(',')}</nav>{children}{!signing && content}</div>,
@@ -56,6 +58,18 @@ for (const signingAvailable of [false, true, undefined]) {
       assert.deepEqual(invoked, signing ? [['pdf.set_view', { id: 'test', panel: 'sign' }]] : []);
       assert.equal(container.querySelector('[role=alert]'), null);
       if (!signing) assert.equal(container.querySelector<HTMLInputElement>('input[aria-label="full name"]')?.disabled, false);
+      if (!signing) {
+        const input = container.querySelector<HTMLInputElement>('input[aria-label="full name"]')!;
+        const setter = Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, 'value')!.set!;
+        await act(async () => {
+          setter.call(input, 'New text');
+          input.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+        });
+        assert.equal(guard?.unsaved(), true);
+        await act(async () => { await guard!.save(); });
+        assert.deepEqual(invoked.at(-1), ['pdf.fill', { fileId: 'test', values: { 'full name': 'New text' } }]);
+        assert.equal(guard?.unsaved(), false);
+      }
     } finally {
       await act(async () => root.unmount());
       dom.window.close();

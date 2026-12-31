@@ -24,6 +24,11 @@ export interface CliProviderKeySaveDeps extends SurfaceCardSecretDeps {
   readonly clis: () => readonly CliProviderKeyCli[];
   /** The host's permission check; throws to refuse. */
   readonly authorize: (required: { ctx: ToolExecutionContext }) => Promise<void>;
+  /** Remove the owner's saved fields together in the host credential store. */
+  readonly removal?: {
+    readonly ownerPrincipalId: string;
+    remove(input: { agentId: string; providerId: string; envNames: readonly string[]; principalId: string }): Promise<void>;
+  };
   /** Seal and store the key, replacing any saved one for this CLI and name. */
   // Called once per filled field, with that field's value.
   readonly save: (required: { agentId: string; providerId: string; envName: string; value: string; principalId: string }) => Promise<void>;
@@ -139,10 +144,25 @@ function safeError(prep: Target | undefined) {
   };
 }
 
+async function removeKey(deps: CliProviderKeySaveDeps, ctx: ToolExecutionContext, target: unknown) {
+  const { removal } = deps;
+  if (!removal) throw new ToolInputError({ message: 'CLI provider key deletion is unavailable.' });
+  await deps.authorize({ ctx });
+  const principalId = ctx.principal.id;
+  if (principalId !== removal.ownerPrincipalId) throw new ToolInputError({ message: 'Only the owner can delete a saved CLI provider key.' });
+  const { cli, provider } = resolveTarget({ target, clis: deps.clis() });
+  const identity = { agentId: cli.id, providerId: provider.providerId };
+  const envNames = providerKeyFields({ provider }).map(field => field.envName);
+  ctx.signal.throwIfAborted();
+  await removal.remove({ ...identity, principalId, envNames });
+  return { deleted: true, ...identity };
+}
+
 /** The `cliProviderKey` adapter for `createCredentialSaveTools`. */
 export function createCliProviderKeySaveAdapter(deps: CliProviderKeySaveDeps): ToolHandler {
   return async (ctx, optional = {}) => {
     const input = requireInputRecord({ input: ctx.input });
+    if (input.action === 'delete') return removeKey(deps, ctx, input.target);
     let prepared: Target | undefined;
     const card = deps.cards.defineSecretCardTool<Target, null, Result>({
       toolId: deps.toolId,

@@ -25,6 +25,8 @@ export interface RequestTrackingOptions {
 /** The mount-aware pattern is available only after routing; raw paths are known at request start.
  * Use a fixed 'unmatched' label for misses: attacker-controlled paths would make grouping unbounded. */
 export interface RequestTrackingOutcome {
+ /** Mark a client error as a failure while retaining its HTTP status. */
+ failed?: boolean | undefined;
  statusCode: number; routePattern: string; attributes?: RequestSpanAttributes;
  /** Set for a post to the telemetry package's own ingress. See {@link leavesNoRecord}. */
  quietWhenFast?: boolean | undefined;
@@ -123,6 +125,11 @@ export type ErrorOrigin = 'server' | 'page' | 'window' | 'ai' | 'job' | 'outside
  * adapters own redaction (see `describeReportedError`), exactly as they do for request targets.
  */
 export interface ErrorReport { error: unknown; context: {
+ /** Browser error and linked causes in traversal order, without their messages. */
+ browserReasons?: readonly {
+   errorType: string | null; errorCode: string | null;
+   locations: readonly import('./rows.js').ErrorLocation[];
+ }[];
  operation: string; attributes?: OperationAttributes; level?: 'warning' | 'error'; trace?: TraceIds; incidentId?: string; label?: string;
  /** Absent is stored as not known. A server that accepts a browser's reports sets this itself. */
  origin?: ErrorOrigin;

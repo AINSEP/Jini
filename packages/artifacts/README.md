@@ -178,3 +178,20 @@ Document-linked sources use `saveDocumentArtifact` / `readDocumentArtifact` with
 rectangle; slide sources retain stable slide IDs, editable titles, bodies and speaker notes.
 `documentArtifactSurfaceProperties` supplies the link metadata for A2UI `createSurface`; snapshots
 preserve it. Resolving document access, rendering a preview, and native file export use host adapters.
+
+## Generated output for a completed run
+
+Create one in-memory instance per run. Keep issuance and completion in the generator.
+Bind the reader to the authenticated app and run on the host. A name is display metadata.
+The reader only accesses bytes issued by this instance.
+
+```ts
+const access = createRunArtifactAccess({ appId, runId });
+const claim = access.issue(await store.create(input));
+// After the run succeeds
+access.complete();
+const output = access.read({ appId, runId, claim, maxBytes });
+```
+
+Retain the instance while the output is needed. Releasing it or restarting the host
+ends access to those snapshots.

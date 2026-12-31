@@ -1,7 +1,7 @@
 import { describePdfError, pdfErrorText } from './pdf-errors.js';
 import { PdfLink } from './PdfLink.js';
 import type { DocumentsUi } from '../ports.js';
-import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { PdfInspection, PdfResult, PdfValue } from '@jini-ai/office/pdf';
 import { fileDetailsTabs, pdfSigningPanels, pdfViewerTabs, type FileDetailsTab, type PdfBridge, type PdfViewState,
   type PdfViewerTab, type ViewerFileSheet } from '@jini-ai/office/pdf';
@@ -34,18 +34,22 @@ function pdfNotice({ inspection }: { inspection: PdfResult<PdfInspection> }) {
   return '';
 }
 
-function useFormEdits({ bridge, id, invoke }: { bridge: PdfBridge; id: string; invoke: DocumentsUi['invoke'] }) {
+function useFormEdits({ bridge, id, invoke, guardClose }: { bridge: PdfBridge; id: string; guardClose: DocumentsUi['guardClose']; invoke: DocumentsUi['invoke'] }) {
   const [values, setValues] = useState<Readonly<Record<string, PdfValue>>>({});
+  const current = useRef(values);
+  const saved = useRef(values);
+  const pending = useRef<Promise<void> | undefined>(undefined);
   const [preview, setPreview] = useState<Uint8Array>();
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
   const [savedId, setSavedId] = useState<string>();
   const change = ({ name, value }: { name: string; value: PdfValue }) => {
-    setValues((current) => ({ ...current, [name]: value }));
+    current.current = { ...current.current, [name]: value };
+    setValues(current.current);
     setStatus('');
     setSavedId(undefined);
   };
-  const run = async ({ action }: { action: 'preview' | 'save' }) => {
+  const perform = async ({ action }: { action: 'preview' | 'save' }) => {
     setBusy(true);
     setStatus('');
     try {
@@ -54,9 +58,12 @@ function useFormEdits({ bridge, id, invoke }: { bridge: PdfBridge; id: string; i
         if (result.kind === 'ok') { setPreview(result.value); setStatus('Preview updated.'); }
         else setStatus(result.message);
       } else {
-        const result = await invoke('pdf.fill', { fileId: id, values });
+        const snapshot = current.current;
+        const result = await invoke('pdf.fill', { fileId: id, values: snapshot });
+        if (snapshot !== current.current) return;
         if (result.kind !== 'ok') setStatus(result.message);
         else if (result.value.drafts[0]) {
+          saved.current = snapshot;
           setSavedId(result.value.drafts[0].id);
           setStatus('PDF draft saved. The original was kept.');
         }
@@ -64,6 +71,13 @@ function useFormEdits({ bridge, id, invoke }: { bridge: PdfBridge; id: string; i
     } catch (error) { setStatus(describePdfError(error, 'The PDF operation failed.')); }
     finally { setBusy(false); }
   };
+  const save = () => pending.current ??= perform({ action: 'save' }).finally(() => { pending.current = undefined; });
+  const run = (input: { action: 'preview' | 'save' }) => input.action === 'save' ? save() : perform(input);
+  useEffect(() => guardClose?.({
+    unsaved: () => current.current !== saved.current,
+    version: () => current.current,
+    save,
+  }), [guardClose, id, invoke]);
   return { values, preview, busy, status, savedId, change, run };
 }
 
@@ -186,7 +200,7 @@ export default function PdfFile({ ui, usePdfViewHook = usePdfView, usePdfFileHoo
     selectAssistantObject({ kind: 'pdf', id, title, page, fieldId: focusedFieldId ?? undefined });
     return () => clearAssistantObject(id, 'pdf');
   }, [id, title, page, focusedFieldId]);
-  const edits = useFormEditsHook({ bridge, id, invoke: ui.invoke });
+  const edits = useFormEditsHook({ bridge, id, invoke: ui.invoke, guardClose: ui.guardClose });
   const viewer = useMemo(() => ui.bindPdfViewer({ bridge }), [bridge, ui]);
   if (!file) return <div className="jini-office-pdf-document">
     <PdfSheet ui={ui} view={view} onClose={closeSheet} title={title} fileSheet={linkedSheet}>

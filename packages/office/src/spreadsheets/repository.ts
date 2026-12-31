@@ -1,6 +1,7 @@
 import { OfficeError } from '../core/errors.js';
 import type { OfficeFile } from '../export.js';
 import type { OfficeRef, RevisionedStore, RevisionedTransaction, RevisionMatch, Versioned } from '../storage.js';
+import { columnName } from './column-name.js';
 import { xlsxExportWarnings } from './features.js';
 import { checkLimit, sheetFormat, sheetLimits, type SheetLimits } from './limits.js';
 import type { SheetPatch, WorkbookContent, WorkbookReveal } from './model.js';
@@ -151,6 +152,27 @@ async function applyEdit(tx: Tx, current: Version, input: WorkbookEdit, adapters
     undoRevision: current.revision, canUndo: true, reveal: nextReveal(draft, input.patch) }, limits);
 }
 
+function missingResults(content: WorkbookContent, sheet: string | undefined) {
+  const tab = worksheet(content, sheet);
+  return tab.cells.filter(cell => cell.formula && cell.value === null)
+    .map(cell => `${tab.name}!${columnName(cell.column)}${cell.row + 1}`);
+}
+
+async function prepareCsv(content: WorkbookContent, sheet: string | undefined, calculate: WorkbookAdapters['calculate']) {
+  let missing = missingResults(content, sheet);
+  if (missing.length && calculate) {
+    try {
+      const calculated = { ...content, workbook: await calculate(structuredClone(content.workbook)) };
+      missing = missingResults(calculated, sheet);
+      content = calculated;
+    } catch {
+      // Keep the saved values and identify every blank formula result in the exported tab.
+    }
+  }
+  const warnings = missing.length ? [`CSV has blank formula results in ${missing.join(', ')}.`] : [];
+  return { content, warnings };
+}
+
 export function createWorkbookPort(store: RevisionedStore<WorkbookRow, WorkbookRef>, adapters: WorkbookAdapters = {}): WorkbookPort {
   const limits = { ...sheetLimits, ...adapters.sheetLimits };
   const load = async ({ ref }: EditorTarget) => live(await store.read(ref));
@@ -205,11 +227,13 @@ export function createWorkbookPort(store: RevisionedStore<WorkbookRow, WorkbookR
       checkRevision(current, input.expectedRevision);
       const original = current.row.original?.mimeType === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
         ? current.row.original.bytes : undefined;
+      const { content, warnings } = input.format === 'csv'
+        ? await prepareCsv(current.row.accepted, input.sheet, adapters.calculate)
+        : { content: current.row.accepted, warnings: xlsxExportWarnings(current.row.accepted.workbook.grid) };
       const { bytes, mime } = await required(adapters.encode, 'export')({
-        content: current.row.accepted, format: input.format, sheet: input.sheet, original,
+        content, format: input.format, sheet: input.sheet, original,
       });
       const name = current.row.title.replace(/\.(?:csv|xlsx)$/iu, '') + '.' + input.format;
-      const warnings = input.format === 'xlsx' ? xlsxExportWarnings(current.row.accepted.workbook.grid) : [];
       return { name, mimeType: mime, bytes, ...(warnings.length && { warnings }) };
     },
   };

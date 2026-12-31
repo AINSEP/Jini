@@ -79,3 +79,18 @@ it('keeps no text from a sent stack that opens with more than the name and messa
   const kept = redactThrownText({ error: rebuiltError({ name: 'Letter', message: 'Delivery failed', stack }) });
   expect(kept.stack).toBe('Error: Delivery failed\n    at send (https://app.invalid/a.js:1:2)');
 });
+
+it('exposes structured browser reasons and source frames without private text or directories', async () => {
+  const cause = Object.assign(new RangeError('private detail'), { code: 'E_RANGE' });
+  cause.stack = 'RangeError: private detail\n    at save (https://example.invalid/private/bundle.js?token=hidden:42:5)';
+  const failure = new TypeError('private detail', { cause });
+  failure.stack = 'TypeError: private detail\n    at render (file:///personal/folder/app.js:14:2)';
+  const batch = await sent(failure);
+  const { context } = await reported(batch);
+  expect(context.browserReasons).toEqual([
+    { errorType: 'TypeError', errorCode: null, locations: [{ functionName: 'render', file: 'app.js', line: 14 }] },
+    { errorType: 'RangeError', errorCode: 'E_RANGE', locations: [{ functionName: 'save', file: 'bundle.js', line: 42 }] },
+  ]);
+  expect(JSON.stringify(batch)).not.toMatch(/personal|folder|hidden/);
+  expect(JSON.stringify(context.browserReasons)).not.toMatch(/private|hidden|personal|folder/);
+});

@@ -185,7 +185,7 @@ function trackRequest({ ctx, input, requestId, traceparent }: { ctx: OtelCtx; in
   span.setAttribute({ name: 'http.route', value: route });
   span.setAttribute({ name: 'http.target', value: route });
   span.setAttribute({ name: 'http.status_code', value: outcome.statusCode });
-  if (outcome.statusCode >= 500 && !ctx.reportedSpans.has(span)) span.setStatus({ code: 'error' });
+  if ((outcome.failed || outcome.statusCode >= 500) && !ctx.reportedSpans.has(span)) span.setStatus({ code: 'error' });
   span.end({});
  }) };
 }

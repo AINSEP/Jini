@@ -210,3 +210,21 @@ describe('XLSX export of the new formatting', () => {
     expect(parts['xl/charts/chart4.xml']!.match(/<c:ser>/gu)).toHaveLength(1);
   });
 });
+
+it.each(['available', 'absent', 'failed'])('exports uncached formulas with calculation %s', async mode => {
+  const port = createWorkbookPort(createMemoryUnitOfWork<{ spreadsheets: WorkbookRow }>().store('spreadsheets'), {
+    encode: encodeWorkbook(processor),
+    ...(mode === 'available' && { calculate: calculateWorkbook }),
+    ...(mode === 'failed' && { calculate: async () => { throw new Error('Calculation failed'); } }),
+  });
+  await port.create({ ref, title: 'Budget', workbook: { format: 'xlsx', worksheets: [
+    { name: 'Totals', rows: 1, columns: 2, cells: [
+      { row: 0, column: 0, value: 3 }, { row: 0, column: 1, formula: '=A1*2', value: null },
+    ] },
+  ] } });
+  const file = await port.export({ ref, format: 'csv' });
+  if (mode === 'available') {
+    expect(new TextDecoder().decode(file.bytes)).toContain('3,6');
+    expect(file.warnings).toBeUndefined();
+  } else expect(file.warnings?.join(' ')).toContain('Totals!B1');
+});

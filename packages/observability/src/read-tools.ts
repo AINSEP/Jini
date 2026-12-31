@@ -250,6 +250,18 @@ Side effects: None; read-only.
 Fails when: An argument is invalid or the recorded data cannot be read (ToolInputError), or the caller lacks system.read permission (OBSERVABILITY_FORBIDDEN).
 Keywords: startup, launch time, slow to start. Example requests: "why does the app take so long to start?"`,
   }],
+  ["readProductUsage", {
+    name: "observability_read_product_usage", sideEffects: "none", authorization: READ,
+    purpose: "Read anonymous product event counts over a selected time range.",
+    description: `Read product event counts, first and last sightings and sampling information.
+Use when: The user asks how often a feature was used.
+Don't use when: You need individual activity or page performance.
+Arguments: Optional: sinceIso, untilIso, appVersion, limit. Times use ISO-8601.
+Returns: { rows, truncated, recording? }. Each row has name, count, firstSeenAt, lastSeenAt and sampled.
+Side effects: None.
+Fails when: An argument is invalid, the read fails or the caller lacks system.read.
+Keywords: product usage, event counts. Example requests: "How often was export used this week?"`,
+  }],
   ["readPagePaints", {
     name: "observability_read_page_paints", sideEffects: "none", authorization: READ,
     purpose: "List how single page views felt: paint, first byte, interaction delay and layout shift.",

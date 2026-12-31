@@ -1,7 +1,7 @@
 import { isLoopbackHostname } from '@jini-ai/core/net';
 import type { FinishedOperation, ObservabilityPort, OperationAttributes, OperationTrackingInput, OperationTrackingOutcome, ErrorReport, MetricInput, MetricOptions, RequestTrackingInput, RequestTrackingOutcome, RequestTrackingOptions, AgentRunTrackingInput, AgentRunTrackingOptions, AgentRunTrackingOutcome, DbQueryTrackingInput, DbQueryTrackingOutcome, OutboundCallTrackingInput, OutboundCallTrackingOutcome } from '@jini-ai/core/contracts/observability';
 import type { PagePaintSignal } from '@jini-ai/core/contracts/observability-module';
-import { redactSecrets } from '@jini-ai/core/redaction';
+import { errorChain, redactSecrets } from '@jini-ai/core/redaction';
 import type { BrowserActivity, BrowserActivityStep } from './browser-activity.js';
 import { browserAttributes } from './browser-attributes.js';
 import { browserErrorOf, type BrowserError } from './browser-error.js';
@@ -42,6 +42,7 @@ function priorityEvent(event: BrowserObservabilityEvent): boolean {
     case 'error': return event.context.level !== 'warning';
     case 'finished':
     case 'operation': return event.outcome.failed;
+    case 'request': return event.outcome.failed === true;
     case 'agent': return event.outcome.status === 'failed';
     default: return false;
   }
@@ -202,6 +203,8 @@ function outboundTarget(url: string, secrets: readonly string[]) {
 function outboundFailure(hostname: string, status: number | undefined, error: unknown) {
   if (status !== undefined && status >= 400) return { error: hostname + ': HTTP ' + status };
   if (error === undefined) return {};
+  const transport = transportReason(error);
+  if (transport) return { error: hostname + ': ' + transport };
   const kind = errorType({ error });
   const reason = /^(TypeError|TimeoutError|AbortError|NetworkError|ECONNRESET|ETIMEDOUT|ENOTFOUND)$/.test(kind) ? kind : 'Unclassified outbound call error';
   return { error: hostname + ': ' + reason };
@@ -267,11 +270,11 @@ function requestTracker(enqueue: (event: BrowserObservabilityEvent) => boolean, 
     const elapsed = startTiming();
     return {
       ...(requestId ? { requestId } : {}),
-      end: ({ statusCode, routePattern }) => {
+      end: ({ statusCode, routePattern, failed }) => {
         // Retain the route pattern and omit the original URL, which can contain user data.
         activity?.record({ kind: 'request', label: routePattern });
         const route = label(routePattern.split(/[?#]/, 1)[0]!);
-        enqueue({ type: 'request', input: { method: label(method), path: route }, outcome: { statusCode, routePattern: route }, ...(requestId ? { requestId: label(requestId) } : {}), timing: elapsed() });
+        enqueue({ type: 'request', input: { method: label(method), path: route }, outcome: { statusCode, routePattern: route, ...(failed && { failed }) }, ...(requestId ? { requestId: label(requestId) } : {}), timing: elapsed() });
       },
     };
   };
@@ -385,4 +388,16 @@ export function createBrowserObservabilityPort(
       enqueue({ type: 'metric', input: { name: label(name), value }, options: { ...(kind ? { kind } : {}), ...(unit ? { unit: label(unit) } : {}), attributes: attrs(attributes) } });
     },
   };
+}
+
+function transportReason(failure: unknown) {
+  for (const { error } of errorChain({ error: failure })) {
+    if (!error || typeof error !== 'object') continue;
+    try {
+      const code = Reflect.get(error, 'code');
+      if (code === 'ECONNREFUSED') return 'refused';
+      if (code === 'ETIMEDOUT' || code === 'UND_ERR_CONNECT_TIMEOUT' || Reflect.get(error, 'name') === 'TimeoutError') return 'timed out';
+    } catch { /* Unreadable properties supply no transport evidence. */ }
+  }
+  return undefined;
 }
