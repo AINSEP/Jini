@@ -109,3 +109,10 @@ it('never falls through to a previously configured feed on a miss or lookup fail
   expect(native.checkForUpdates).not.toHaveBeenCalled();
   main.willQuit();
 });
+
+it('treats unrelated controls on a directly supplied host updater as unsupported', () => {
+  const updater = { controls: { theme: 'dark' }, checkAvailability: async () => ({ available: true }) };
+  const row = createUpdateRow({ updater });
+  expect(row.getSnapshot().state).toBe('unsupported');
+  row.dispose();
+});

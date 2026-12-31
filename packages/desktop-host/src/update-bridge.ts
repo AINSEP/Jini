@@ -1,3 +1,4 @@
+import { desktopUpdateControls } from './bridge.js';
 import { createStore } from './app-version/store.js';
 import { createPreloadSubscriber, type PreloadIpcHandler } from './electron/preload/ipc-subscribe.js';
 import type { DesktopUpdateControls, DesktopUpdateState, JiniHostUpdaterNamespace } from './bridge.js';
@@ -34,7 +35,7 @@ export function createUpdatePreload({ ipcRenderer }: { ipcRenderer: Renderer }, 
 
 /** Renderer store. Subscribe before reading so a late initial response cannot replace newer progress. */
 export function createUpdateRow({ updater }: { updater: JiniHostUpdaterNamespace | undefined }, _optional = {}) {
-  const controls = updater?.controls;
+  const controls = desktopUpdateControls({ updater });
   const store = createStore<DesktopUpdateState>({ initial: { state: controls ? 'idle' : 'unsupported' } });
   let revision = 0;
   let disposed = false;

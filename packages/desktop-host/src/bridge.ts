@@ -65,7 +65,8 @@ export interface JiniHostUpdaterAvailability {
  * own implementation behind this single method.
  */
 export interface JiniHostUpdaterNamespace {
-  controls?: DesktopUpdateControls;
+  /** Older hosts can use this extension name for unrelated controls. */
+  controls?: unknown;
   checkAvailability(): Promise<JiniHostUpdaterAvailability>;
 }
 
@@ -135,12 +136,18 @@ function candidateFromScope(scope: JiniHostGlobalScope): unknown {
   return undefined;
 }
 
-export function getJiniHost(_requiredArgs: Record<string, never>, { scope = globalThis }: { scope?: JiniHostGlobalScope } = {}): JiniHostBridge | null {
+type DetectedHost = JiniHostBridge & { updater?: { controls?: DesktopUpdateControls } };
+
+function hasSupportedUpdater(host: JiniHostBridge): host is DetectedHost {
+  return host.updater?.controls === undefined || desktopUpdateControls({ updater: host.updater }) !== undefined;
+}
+
+export function getJiniHost(_requiredArgs: Record<string, never>, { scope = globalThis }: { scope?: JiniHostGlobalScope } = {}): DetectedHost | null {
   const candidate = { value: candidateFromScope(scope) };
   if (!isJiniHostBridge(candidate)) return null;
   const host = candidate.value;
-  const { updater } = host;
-  if (updater?.controls === undefined || isControls(updater.controls)) return host;
+  if (hasSupportedUpdater(host)) return host;
+  const updater = host.updater!;
   return {
     version: host.version, client: host.client, shell: host.shell,
     updater: { checkAvailability: () => updater.checkAvailability() },
@@ -202,6 +209,12 @@ export interface DesktopUpdateControls {
   install(): Promise<void>;
 }
 
-function isControls(value: unknown): boolean {
+/** Detect optional update actions independently of the host shell and availability check. */
+export function desktopUpdateControls({ updater }: { updater: JiniHostUpdaterNamespace | undefined }, _optional = {}) {
+  const value = updater?.controls;
+  return isControls(value) ? value : undefined;
+}
+
+function isControls(value: unknown): value is DesktopUpdateControls {
   return isRecord(value) && ['read', 'subscribe', 'check', 'download', 'install'].every(key => hasFunction(value, key));
 }
