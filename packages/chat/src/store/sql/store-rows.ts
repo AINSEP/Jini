@@ -4,7 +4,7 @@
  * builders in `store-queries.ts` import these, so encoding can change without moving a write
  * across a transaction boundary.
  */
-import { sql } from 'kysely';
+import { sql } from '../sql/kysely.js';
 import { parseJsonOrUndef } from '@jini-ai/core/contracts/storage';
 import type { OnConflictBuilder } from 'kysely';
 import type { ChatMessage } from '../../core/messages.js';

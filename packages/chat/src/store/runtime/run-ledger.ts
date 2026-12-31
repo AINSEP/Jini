@@ -4,7 +4,8 @@ import { resetRecoveryProgress } from "./durable-run-queries.js";
 
 import { dedupeToolUsesById } from "../../core/tool-events.js";
 import { isTerminalRunStatus, type ChatRunStatus } from "../../core/messages.js";
-import { sql, type ExpressionBuilder } from "kysely";
+import { sql } from '../sql/kysely.js';
+import type { ExpressionBuilder } from 'kysely';
 import { messageReadVersion } from "../sql/read-version.js";
 import { spliceEventsJson } from "./events-json.js";
 import { redactReplyForStorage, type AssistantReplyRedactionOptions } from '../assistant-reply-redaction.js';
