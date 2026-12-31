@@ -2,7 +2,7 @@
  * @file Names the helper's own failure reasons. Anything else the helper says is free text from
  * macOS, which can quote a path, so it gets no code and the page keeps the general sentence.
  */
-import { VoiceCaptureError, voiceCaptureFailureCode, VOICE_CAPTURE_FAILURES } from "../core/voice-capture-failures.js";
+import { VoiceCaptureError, voiceCaptureFailureCode, VOICE_CAPTURE_FAILURES } from "./voice-capture-failures.js";
 
 type SpeechFailureCode = Extract<keyof typeof VOICE_CAPTURE_FAILURES, `speech-${string}`>;
 

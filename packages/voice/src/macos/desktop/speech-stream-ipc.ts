@@ -55,7 +55,7 @@ type StreamArgs = Omit<RegisterSpeechIpcArgs, "ipcMain" | "port"> & {
 type Options = SpeechIpcErrorOptions & SpeechStreamLimits & { maxSamples: number };
 
 /** The live streams by id, and the pages they belong to. */
-function createRegistry(idleTimeoutMs: number) {
+function createStreamTable(idleTimeoutMs: number) {
   const entries = new Map<string, Entry>();
   const watched = new Map<SpeechStreamSender, () => void>();
   let count = 0;
@@ -107,32 +107,32 @@ function createRegistry(idleTimeoutMs: number) {
     },
   };
 }
-type Registry = ReturnType<typeof createRegistry>;
+type StreamTable = ReturnType<typeof createStreamTable>;
 
 function checkedEvent(event: SpeechIpcEvent, { isTrustedSender, messages }: StreamArgs): StreamIpcEvent {
   assertTrustedSender(event, isTrustedSender, messages.senderRefused);
   return event as StreamIpcEvent;
 }
 
-async function openEntry(args: StreamArgs, registry: Registry, id: string, entry: Entry): Promise<string | null> {
+async function openEntry(args: StreamArgs, table: StreamTable, id: string, entry: Entry): Promise<string | null> {
   const onPartial = (text: string) => {
-    if (!registry.has(id) || entry.sender.isDestroyed()) return;
+    if (!table.has(id) || entry.sender.isDestroyed()) return;
     entry.sender.send(speechStreamChannels(args).partial, { streamId: id, text: text.slice(0, MAX_PARTIAL_CHARS) });
   };
   // Failing to open is not an error for the page: it transcribes the finished recording, which
   // reports whatever is wrong.
   const stream = await args.openStream({ sampleRate: entry.sampleRate, onPartial }).catch(() => undefined);
   // The page reloaded, or started another hold, while the recognizer was starting.
-  if (!registry.has(id)) {
+  if (!table.has(id)) {
     stream?.cancel();
     return null;
   }
   if (!stream) {
-    registry.drop(id);
+    table.drop(id);
     return null;
   }
   entry.stream = stream;
-  registry.arm(id, entry);
+  table.arm(id, entry);
   return id;
 }
 
@@ -144,7 +144,7 @@ function withinBudget(entry: Entry, length: number, { maxSamples, now = Date.now
   return entry.samples <= maxSamples && entry.charged <= entry.sampleRate * seconds;
 }
 
-function createHandlers(args: StreamArgs, registry: Registry, options: Options) {
+function createHandlers(args: StreamArgs, table: StreamTable, options: Options) {
   const { messages } = args;
   const { now = Date.now, reporter } = options;
   return {
@@ -152,25 +152,25 @@ function createHandlers(args: StreamArgs, registry: Registry, options: Options) 
       const { sender } = checkedEvent(event, args);
       if (!Number.isInteger(sampleRate) || (sampleRate as number) < 8_000 || (sampleRate as number) > 192_000) throw new RangeError(messages.invalidRate);
       const entry: Entry = { sender, sampleRate: sampleRate as number, startedAt: now(), samples: 0, charged: 0, finishing: false };
-      const id = registry.add(entry);
-      return id === undefined ? null : openEntry(args, registry, id, entry);
+      const id = table.add(entry);
+      return id === undefined ? null : openEntry(args, table, id, entry);
     },
     audio(event: SpeechIpcEvent, id: unknown, samples: unknown): boolean {
       const { sender } = checkedEvent(event, args);
       const data = readSamples(samples, MAX_STREAM_CHUNK_SAMPLES, messages);
-      const entry = registry.get(id, sender);
+      const entry = table.get(id, sender);
       if (!entry?.stream || entry.finishing) return false;
       if (!withinBudget(entry, data.length, options)) {
-        registry.drop(id as string);
+        table.drop(id as string);
         return false;
       }
       entry.stream.write(data);
-      registry.arm(id as string, entry);
+      table.arm(id as string, entry);
       return true;
     },
     finish(event: SpeechIpcEvent, id: unknown): Promise<TranscriptionResult> {
       const { sender } = checkedEvent(event, args);
-      const entry = registry.get(id, sender);
+      const entry = table.get(id, sender);
       if (entry) {
         entry.finishing = true;
         clearTimeout(entry.idle);
@@ -181,7 +181,7 @@ function createHandlers(args: StreamArgs, registry: Registry, options: Options) 
           try {
             return await entry.stream.finish();
           } finally {
-            registry.drop(id as string);
+            table.drop(id as string);
           }
         },
         step: "Finish live recording", message: "The recording could not be transcribed. Try recording again.",
@@ -189,15 +189,15 @@ function createHandlers(args: StreamArgs, registry: Registry, options: Options) 
     },
     cancel(event: SpeechIpcEvent, id: unknown): void {
       const { sender } = checkedEvent(event, args);
-      if (registry.get(id, sender)) registry.drop(id as string);
+      if (table.get(id, sender)) table.drop(id as string);
     },
   };
 }
 
 /** Register the live-recognition handlers; returns a disposer that also stops every recognizer. */
 export function registerSpeechStreamIpc(args: StreamArgs, options: Options): () => void {
-  const registry = createRegistry(options.idleTimeoutMs ?? IDLE_TIMEOUT_MS);
-  const handlers = createHandlers(args, registry, options);
+  const table = createStreamTable(options.idleTimeoutMs ?? IDLE_TIMEOUT_MS);
+  const handlers = createHandlers(args, table, options);
   const channels = speechStreamChannels(args);
   const names = ["start", "audio", "finish", "cancel"] as const;
   for (const name of names) {
@@ -205,6 +205,6 @@ export function registerSpeechStreamIpc(args: StreamArgs, options: Options): () 
   }
   return () => {
     for (const name of names) args.ipcMain.removeHandler?.(channels[name]);
-    registry.dispose();
+    table.dispose();
   };
 }

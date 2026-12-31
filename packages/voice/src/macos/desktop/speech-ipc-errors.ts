@@ -1,5 +1,5 @@
 import { recordFailureCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
-import { speechFailureCopy } from "../speech-failure.js";
+import { speechFailureCopy } from "../../core/speech-failure.js";
 
 export interface SpeechIpcErrorOptions {
   reporter?: Pick<ErrorReporter, "record"> | undefined;

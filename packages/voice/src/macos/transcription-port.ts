@@ -1,5 +1,5 @@
 import type { TranscriptionPort } from "../index.js";
-import { speechFailure, speechFailureCode } from "./speech-failure.js";
+import { speechFailure, speechFailureCode } from "../core/speech-failure.js";
 
 export interface TranscriptionMessages {
   unsupportedPlatform(args: { platform: string }): string;

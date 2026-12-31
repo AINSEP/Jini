@@ -6,7 +6,7 @@
  * checkout without swiftc can report unavailable instead of failing installation.
  */
 import path from "node:path";
-import { speechFailure, speechFailureCode } from "./speech-failure.js";
+import { speechFailure, speechFailureCode } from "../core/speech-failure.js";
 import type { TranscriptionAvailability, TranscriptionResult } from "../index.js";
 import type { TranscriptionPort, TranscriptionReadiness, TranscriptionStream, TranscriptionStreamRequest } from "../index.js";
 import { openHelperStream, type SpawnHelperStream } from "./speech-stream.js";
