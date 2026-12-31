@@ -117,7 +117,7 @@ describe('ExecutionTab simpleKeyConnect', () => {
     await userEvent.type(keyBox(), ANTHROPIC_KEY);
     await userEvent.click(connectButton());
 
-    await waitFor(() => expect(screen.getByText(/Connected to Anthropic/)).toHaveTextContent('Connected to Anthropic · first-model'));
+    await waitFor(() => expect(screen.getByText(/Key saved for Anthropic/)).toHaveTextContent('Key saved for Anthropic · first-model'));
     const withKey = sent.filter((entry) => entry.config.apiKey === ANTHROPIC_KEY);
     // The host's own model refresh may follow once the tested config is in place; Connect's own two come first.
     expect(withKey.slice(0, 2).map((entry) => entry.probe)).toEqual(['listModels', 'testConnection']);
@@ -198,7 +198,7 @@ describe('ExecutionTab simpleKeyConnect', () => {
     expect(screen.getByText('Sends to https://proxy.example.com')).toBeInTheDocument();
     expect(sentKeys()).toEqual([]);
     await userEvent.click(connectButton());
-    await screen.findByText(/Connected to Anthropic/);
+    await screen.findByText(/Key saved for Anthropic/);
     expect(sentKeys().length).toBeGreaterThan(0);
     for (const config of sentKeys()) expect(config).toMatchObject({ providerId: 'anthropic', baseUrl: 'https://proxy.example.com' });
   });
@@ -215,7 +215,7 @@ describe('ExecutionTab simpleKeyConnect', () => {
     expect(sentKeys()).toEqual([]);
 
     await userEvent.click(connectButton());
-    await screen.findByText(/Connected to Anthropic/);
+    await screen.findByText(/Key saved for Anthropic/);
     expect(sentKeys().length).toBeGreaterThan(0);
     for (const config of sentKeys()) expect(config).toMatchObject({ providerId: 'anthropic', baseUrl: 'https://saved.example.net/v1' });
     expect(screen.queryByText(/Sends to/)).not.toBeInTheDocument();
@@ -258,7 +258,7 @@ describe('ExecutionTab simpleKeyConnect', () => {
     await userEvent.type(keyBox(), UNKNOWN_KEY);
     expect(screen.getByRole('combobox', { name: 'Provider' })).toHaveValue('openrouter');
     await userEvent.click(connectButton());
-    await screen.findByText(/Connected to OpenRouter/);
+    await screen.findByText(/Key saved for OpenRouter/);
     for (const config of sentKeys()) expect(config).toMatchObject({ providerId: 'openrouter' });
   });
 
@@ -275,7 +275,7 @@ describe('ExecutionTab simpleKeyConnect', () => {
     }} />);
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(withForm.mock.calls).toEqual(without.mock.calls);
-    expect(screen.getByText(/Connected to OpenRouter/)).toHaveTextContent('saved-model');
+    expect(screen.getByText(/Key saved for OpenRouter/)).toHaveTextContent('Key saved for OpenRouter · saved-model');
     expect(container.querySelector('details.jini-byok-more')).not.toHaveAttribute('open');
   });
 
@@ -283,17 +283,17 @@ describe('ExecutionTab simpleKeyConnect', () => {
     const { port } = recordingPort();
     const anthropic: ExecutionConfig = { ...START, byok: { ...START.byok, protocol: 'anthropic', providerId: 'anthropic', baseUrl: 'https://anthropic.example.com', model: '' } };
     render(<Harness port={port} initial={anthropic} storedKey />);
-    expect(screen.getByText(/Key saved for Anthropic/)).toHaveTextContent('Key saved for Anthropic · no model chosen');
-    expect(screen.queryByText(/Connected to/)).not.toBeInTheDocument();
+    expect(screen.getByText('Key saved for Anthropic · no model chosen')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Change model' })).toBeInTheDocument();
   });
 
-  it('says it is connected once a model is chosen for the stored key', () => {
+  it('names the chosen model but still says only that the key is saved, since a stored key is not tested when the page loads', () => {
     const { port } = recordingPort();
     const anthropic: ExecutionConfig = { ...START, byok: { ...START.byok, protocol: 'anthropic', providerId: 'anthropic', baseUrl: 'https://anthropic.example.com', model: 'chosen-model' } };
     render(<Harness port={port} initial={anthropic} storedKey />);
-    expect(screen.getByText(/Connected to Anthropic/)).toHaveTextContent('Connected to Anthropic · chosen-model');
-    expect(screen.queryByText(/Key saved for/)).not.toBeInTheDocument();
+    expect(screen.getByText('Key saved for Anthropic · chosen-model')).toBeInTheDocument();
+    expect(screen.queryByText(/no model chosen/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/connected/i)).not.toBeInTheDocument();
   });
 
   it('keeps every existing control under a closed Advanced, and Change model opens it', async () => {
@@ -319,8 +319,9 @@ describe('ExecutionTab simpleKeyConnect', () => {
     await userEvent.click(connectButton());
     await userEvent.click(await screen.findByRole('button', { name: 'Remove key' }));
     expect(screen.getByText('Remove the saved key for Anthropic?')).toBeInTheDocument();
+    expect(screen.getByText(/Key saved for Anthropic/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Remove' }));
-    await waitFor(() => expect(screen.queryByText(/Connected to/)).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByText(/Key saved for/)).not.toBeInTheDocument());
   });
 });
 
