@@ -42,7 +42,7 @@ export interface AgentHarnessBinding extends AgentHarnessCredentials {
   principalId?: string;
   /** The host's approval card settings. Only the delete, payment and send switches apply here. */
   approvalCards?: ApprovalCardsSettings;
-  /** Answers the agent's questions. Without it the agent is told that nobody can answer. */
+  /** Answers the agent's questions. Without it a question ends the turn with an error. */
   questions?: AgentQuestionPort;
   /** Where stored chat sessions live. A turn resumes one only when this and its `chatId` are set. */
   sessionDirectory?: string;

@@ -23,7 +23,6 @@ export const questionParameters = {
   } } },
 };
 
-const nobody = 'Nobody can answer questions in this run. Continue with your best judgement and say what you assumed.';
 const unanswered = 'The user did not answer. Continue with your best judgement and say what you assumed.';
 
 function choiceQuestion({ question, header, options, multiple }: AgentQuestion): AskChoiceQuestion {
@@ -37,9 +36,15 @@ function choiceQuestion({ question, header, options, multiple }: AgentQuestion):
 /** The answers for the engine, one list per question. Without an answer each list says why. */
 export async function answerQuestions(
   port: AgentQuestionPort | undefined, questions: readonly AgentQuestion[], context: { turnId: string; signal: AbortSignal },
+  stop?: AbortController,
 ): Promise<string[][]> {
   const say = (text: string) => questions.map(() => [text]);
-  if (!port) return say(nobody);
+  if (!port) {
+    const error = new Error('Nobody can answer questions in this run. Connect a question handler to continue.');
+    // Pi treats a thrown tool error as a tool result and otherwise asks the model again.
+    stop?.abort(error);
+    throw error;
+  }
   const answer = await abortable(context.signal, () => port.ask(questions.map(choiceQuestion), context));
   if (!answer.answered) return say(answer.reason ?? unanswered);
   return questions.map((_, index) => [...answer.answers[index] ?? []]);

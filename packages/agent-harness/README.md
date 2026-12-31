@@ -94,8 +94,8 @@ needs another step past a limit ends with `{ reason: 'error', limit }`. The cost
 price: `modelCost` (dollars per million tokens), else Pi's catalog, or the models.dev catalog for
 OpenCode. A turn with an unknown price fails when a cost limit is set.
 
-Set `questions` to an `AgentQuestionPort` to show the agent's questions to a person. Without it the
-agent is told that nobody can answer.
+Set `questions` to an `AgentQuestionPort` to show the agent's questions to a person. If the agent asks
+without a port, the turn ends with an error explaining that nobody can answer.
 
 ## Models and reasoning
 
