@@ -4,14 +4,18 @@ import type { DeleteApprovalPort, LiveBinding } from '@jini-ai/core/contracts/ag
 import type { Logger } from '@jini-ai/core/primitives';
 import type { ChildProcess } from 'node:child_process';
 import type { RunLifecycle } from '../run-lifecycle.js';
-import { deleteApprovalBinding } from './live-chat/delete-approval.js';
+import { deleteApprovalBinding, waivesDeleteCard } from './live-chat/delete-approval.js';
 import { LiveChatLaunchError } from './live-chat/errors.js';
 
 const missingHook = 'NATIVE_DELETE_HOOK_UNAVAILABLE: The agent could not load its native delete approval hook.';
 
+/** The end of a run whose hook never reported ready: its native tools were held off throughout. */
+export const UNREADY_HOOK_MESSAGE = 'The agent could not load its native delete approval hook, so its shell and file-editing tools stayed off '
+  + 'for this answer. Check that the agent CLI can load plugins, then try again. (DELETE_APPROVAL_UNAVAILABLE)';
+
 /** The hook an agent stages into a one-shot child, as its launch strategy provides it. */
 interface NativeDeleteHook {
-  prepare(env: NodeJS.ProcessEnv): Promise<NodeJS.ProcessEnv>;
+  prepare(env: NodeJS.ProcessEnv, optional?: { holdUntilReady?: { cwd: string | undefined } }): Promise<NodeJS.ProcessEnv>;
   begin(binding: Pick<LiveBinding, 'input' | 'staged'>): void;
   isReady(): boolean;
   end(): void;
@@ -30,8 +34,18 @@ interface NativeDeleteLaunch {
   };
   readonly staged: {
     readonly childEnv: NodeJS.ProcessEnv;
-    readonly prepared: { readonly admitted: { readonly def: RuntimeAgentDef; readonly input: LiveBinding['input'] } };
+    readonly prepared: { readonly admitted: { readonly def: RuntimeAgentDef; readonly input: LiveBinding['input'] & DeletePolicyInput } };
   };
+}
+
+type DeletePolicyInput = Parameters<typeof waivesDeleteCard>[0] & {
+  nativeCapabilities?: { fileWrite?: boolean | undefined; shell?: boolean | undefined } | undefined;
+};
+
+/** The hook must be ready unless the person waived the card, or the run has no native way to delete. */
+function requiresHook(input: DeletePolicyInput) {
+  const { fileWrite, shell } = input.nativeCapabilities ?? {};
+  return !waivesDeleteCard(input) && !(fileWrite === false && shell === false);
 }
 
 /** Some agents can install a pre-execution hook in their normal one-shot CLI mode. */
@@ -42,13 +56,15 @@ export async function prepareNativeDeleteProcess({ scope, staged }: NativeDelete
   if (!nativeDeleteProcess) return undefined;
   const hook = nativeDeleteProcess();
   const nativeDeleteApproval = deleteApprovalBinding(scope.options.nativeDeleteApproval, scope.lifecycle, input.runId);
+  const required = requiresHook(input);
   try {
-    const env = await hook.prepare(staged.childEnv);
+    const env = await hook.prepare(staged.childEnv, required ? { holdUntilReady: { cwd: input.cwd } } : {});
     hook.begin({ input, staged: { closeToolConnection: undefined, ...(nativeDeleteApproval ? { nativeDeleteApproval } : {}) } });
     const unlisten = scope.lifecycle.onCancelRequested({ runId: input.runId, listener: () => hook.end() });
     const close = () => { unlisten(); void hook.close(); };
     return {
       env,
+      ...(required ? { readiness: () => hook.isReady() } : {}),
       watch(result: { readonly kind: 'ok'; readonly child: ChildProcess } | { readonly kind: 'error'; readonly error: unknown }) {
         if (result.kind === 'error') {
           close();

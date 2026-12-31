@@ -14,19 +14,26 @@ type StreamLaunchInput = Parameters<LiveChatAdapter['launch']>[0] & { refuse: (c
 const ONE_SHOT_ONLY = 'this launch needs its own one-time process (a run lock, continuation driver, private configuration folder or command wrapper is in use)';
 const FORMAT_UNSUPPORTED = 'this agent has no live session for this output format';
 
-function canReuseProcess({ scope, staged, needsToolGate, holdsDeletes }: { scope: ExecutorScope; staged: StagedLaunch; needsToolGate: boolean; holdsDeletes: boolean }) {
+/** Whether the host's tools reach a kept process: through a config file, or through its environment. */
+function deliversToLiveProcess(mcpBridge: StagedLaunch['prepared']['mcpBridge'], wire: LiveChatWire) {
+  if (!mcpBridge || 'mcpJsonPath' in mcpBridge) return true;
+  return wire.hostToolsInEnvironment === true && mcpBridge.kind === 'env-content';
+}
+
+function canReuseProcess({ scope, staged, needsToolGate, wire }: { scope: ExecutorScope; staged: StagedLaunch; needsToolGate: boolean; wire: LiveChatWire }) {
   const { prepared: { resources, admitted: { input }, lock, mcpBridge }, invocation } = staged;
   // A Windows `.cmd` shim takes a live process only where the delete approval card depends on one.
-  return (!invocation.windowsVerbatimArguments || holdsDeletes) && !resources.preparedConfigDir && !resources.preparedRunHome
-    && !lock.hold && (!mcpBridge || 'mcpJsonPath' in mcpBridge) && !scope.options.continuation
+  return (!invocation.windowsVerbatimArguments || wire.nativeDeleteApproval === 'supported') && !resources.preparedConfigDir && !resources.preparedRunHome
+    && !lock.hold && deliversToLiveProcess(mcpBridge, wire) && !scope.options.continuation
     && (!needsToolGate || !!input.filesystemRuntimeTempBase);
 }
 
-function liveMcpPath(staged: StagedLaunch): { bridgeRequired: boolean; path: string | undefined } {
+function liveMcpPath(staged: StagedLaunch, wire: LiveChatWire): { bridgeRequired: boolean; path: string | undefined } {
   const { resources } = staged.prepared;
   const http = resources.preparedHttpMcp;
   return {
-    bridgeRequired: Boolean(http || staged.prepared.mcpBridge),
+    // Tools carried in the environment are part of `childEnv`, so there is no file to require.
+    bridgeRequired: !wire.hostToolsInEnvironment && Boolean(http || staged.prepared.mcpBridge),
     path: http?.mcpJsonPath ?? resources.preparedPersonalMcp?.path ?? resources.writtenMcpJsonPath,
   };
 }
@@ -66,8 +73,8 @@ async function streamLiveLaunch({ scope, staged, chat, refuse }: StreamLaunchInp
   const wire = strategies.liveChatWire;
   // A definition can use a different resolved format for a particular run; the adapter must accept it.
   if (!prepare || !wire?.accepts({ format: streamFormat, prompt: def.promptInputFormat })) return void refuse(FORMAT_UNSUPPORTED);
-  if (!canReuseProcess({ scope, staged, needsToolGate: def.liveChat?.peerTurns !== 'record-only', holdsDeletes: wire.nativeDeleteApproval === 'supported' })) return void refuse(ONE_SHOT_ONLY);
-  const { bridgeRequired, path } = liveMcpPath(staged);
+  if (!canReuseProcess({ scope, staged, needsToolGate: def.liveChat?.peerTurns !== 'record-only', wire })) return void refuse(ONE_SHOT_ONLY);
+  const { bridgeRequired, path } = liveMcpPath(staged, wire);
   if (bridgeRequired && !path) return void refuse('the private tool configuration for this answer is missing');
   const { key, name } = chatPeerIdentity({ cwd: input.cwd, chat, agentId: def.id });
   // The unwrapped CLI: behind a `.cmd` shim the flags to rewrite sit inside one `cmd.exe` string.

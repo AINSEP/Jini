@@ -1,6 +1,7 @@
 import { request, type IncomingMessage } from 'node:http';
 import { resolve } from 'node:path';
 import { classifyDeleteShell, type NativeOperation } from '../../native-delete-policy.js';
+import { releaseHeldTools } from './held-tools.js';
 
 function shellDelete(command: unknown, directory: string, workdir: unknown): NativeOperation | undefined {
   if (typeof command !== 'string' || classifyDeleteShell(command).mode === 'pass') return;
@@ -59,6 +60,8 @@ export default async function nativeDeletePlugin({ directory }: { directory: str
   if (endpoint.protocol !== 'http:' || endpoint.hostname !== '127.0.0.1') throw new Error('Delete approval unavailable');
   await sendDecisionRequest({ endpoint, credential, path: '/ready' });
   return {
+    // OpenCode passes its loaded configuration here before any agent reads its rules.
+    config: async (config: unknown) => { releaseHeldTools(config); },
     'tool.execute.before': async ({ tool, callID }: { tool: string; callID: string }, { args }: { args: Record<string, unknown> }) => {
       const operation = deleteOperation(tool, args, directory);
       if (operation) await sendDecisionRequest({ endpoint, credential, path: '/delete', body: { id: callID, operation } });

@@ -218,7 +218,7 @@ function prepareStdioStreamLaunch({ argv, mcpPath }: Parameters<typeof warmClaud
 type LiveChatSlots = {
   liveChatLaunch: typeof warmClaudeLaunch;
   warmClaudeLaunch?: typeof warmClaudeLaunch;
-  liveChatWire: { accepts: typeof acceptsLiveChatWire; createSession: typeof createClaudeLiveSession; personalToolApproval?: 'supported'; nativeDeleteApproval?: 'supported' | 'live-only' };
+  liveChatWire: { accepts: typeof acceptsLiveChatWire; createSession: typeof createClaudeLiveSession; personalToolApproval?: 'supported'; nativeDeleteApproval?: 'supported' | 'live-only'; hostToolsInEnvironment?: boolean };
 };
 
 type LiveChatTransport = NonNullable<RuntimeAgentDef['liveChat']>['transport'];
@@ -244,7 +244,8 @@ function supportsOpenCodeDeleteHook(id: string | undefined): boolean {
 
 function acpLiveWire(def: StrategyDef, wire: LiveChatSlots['liveChatWire']): LiveChatSlots['liveChatWire'] {
   if (supportsOpenCodeDeleteHook(def.id)) {
-    return { ...wire, createSession: createOpenCodeAcpLiveSession, nativeDeleteApproval: 'live-only' };
+    // Its HTTP and stdio MCP servers both arrive in the inline configuration variable.
+    return { ...wire, createSession: createOpenCodeAcpLiveSession, nativeDeleteApproval: 'live-only', hostToolsInEnvironment: true };
   }
   return wire;
 }
