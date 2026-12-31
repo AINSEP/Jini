@@ -66,7 +66,7 @@ keeps validating against the static consts (unchanged behaviour).
 
 Registry ownership is per host. `createBuiltinVendorAdapterRegistry()` creates an independent
 adapter-only registry. Engines use the injected lookup, including later registrations. The deprecated
-`mediaVendorRegistry` remains exported because Tovu still imports it in tests. Duplicate keys throw
+`mediaVendorRegistry` remains exported because the CMS host still imports it in tests. Duplicate keys throw
 within a registry; separate registries may use the same key.
 
 Vendor adapters and parser downloads require both outbound ports for I/O. DNS overrides belong on

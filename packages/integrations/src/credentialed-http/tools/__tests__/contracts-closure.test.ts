@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'vitest';
 import ts from 'typescript';
+import { assertNoConsumerNames } from '../../../../../../scripts/lib/assert-no-consumer-names.mjs';
 
 function read(name: string) {
   const names = name === 'tool-registrations.ts'
@@ -21,7 +22,8 @@ test('consumer-only operations import core types only, with no runtime imports o
       assert.match(statement.moduleSpecifier.text, /^@jini-ai\/core(?:\/|$)/);
     } else assert.ok(ts.isInterfaceDeclaration(statement), statement.getText(source));
   }
-  assert.doesNotMatch(text, /@tovu\/|#src\/|@jini-ai\/(?!core)|['"]tovu['"]|CUSTOM_CREDENTIALS|custom_credential_|https?:\/\//);
+  assertNoConsumerNames(text, 'credential-tool-operations.ts');
+  assert.doesNotMatch(text, /#src\/|@jini-ai\/(?!core)|CUSTOM_CREDENTIALS|custom_credential_|https?:\/\//);
 });
 
 test('security and ordering contracts preserve their named second-host notes in declarations', () => {
@@ -50,7 +52,7 @@ test('the credential-port ordering note is attached to CustomCredentialToolPorts
   assert.doesNotMatch(comment, /The secret-card functions/);
 });
 
-test('the prospective moved handler/helper closure has no product literal defaults or Tovu dependency types', () => {
+test('the prospective moved handler/helper closure has no product literal defaults or first-host dependency types', () => {
   const { source } = read('tool-registrations.ts');
   const names = [
     'createCredentialSaveHandlers', 'createCredentialToolRegistrations', 'openCreateCard', 'saveCreateCard', 'saveSetToken',
@@ -62,8 +64,8 @@ test('the prospective moved handler/helper closure has no product literal defaul
     const fn = source.statements.find(s => ts.isFunctionDeclaration(s) && s.name?.text === name);
     assert.ok(fn && ts.isFunctionDeclaration(fn) && fn.body, name);
     const visit = (node: ts.Node) => {
-      if (ts.isStringLiteralLike(node)) assert.doesNotMatch(node.text, /tovu|custom_credential_|custom-credentials|credential_save|features\/|https?:\/\//i, `${name}: host vocabulary must be supplied`);
-      if (ts.isIdentifier(node)) assert.notEqual(node.text, 'CustomCredentialsToolDeps', `${name}: actor contract must not name Tovu route types`);
+      if (ts.isStringLiteralLike(node)) { assertNoConsumerNames(node.text, name); assert.doesNotMatch(node.text, /custom_credential_|custom-credentials|credential_save|features\/|https?:\/\//i, `${name}: host vocabulary must be supplied`); }
+      if (ts.isIdentifier(node)) assert.notEqual(node.text, 'CustomCredentialsToolDeps', `${name}: actor contract must not name first-host route types`);
       ts.forEachChild(node, visit);
     };
     visit(fn);
