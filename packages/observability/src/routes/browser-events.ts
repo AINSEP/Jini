@@ -28,7 +28,7 @@ export type TimedBrowserEvent =
   | { type: 'finished'; input: { kind: string; name: string; attributes: OperationAttributes; traceparent?: string }; outcome: { outcome: string; failed: boolean } }
   | { type: 'request'; input: { method: string; path: string }; outcome: { statusCode: number; routePattern: string }; requestId?: string }
   | { type: 'db'; input: { system: string }; outcome: { operation: string; table?: string; error?: string } }
-  | { type: 'outbound'; input: { method: string; url: string }; spanContext?: TraceIds; outcome: { statusCode?: number; error?: string } }
+  | { type: 'outbound'; input: { method: string; url: string }; spanContext?: TraceIds; outcome: { statusCode?: number; error?: string; reason?: string } }
   | { type: 'agent'; input: { runId: string }; options: { traceparent?: string; agentName?: string };
       outcome: { status: AgentRunStatus; error?: string; usage?: { inputTokens?: number; outputTokens?: number } } };
 
@@ -152,7 +152,7 @@ function eventShapes(now: () => number, attributes: Check<OperationAttributes>, 
       outcome: fields({ statusCode: finite, routePattern: routeName }), requestId: maybeLabel, timing: maybeTiming,
     }),
     db: shape({ input: fields({ system: label }), outcome: fields({ operation: label, table: maybeLabel, error: maybeLabel }), timing: maybeTiming }),
-    outbound: shape({ input: fields({ method: label, url: label }), spanContext, outcome: fields({ statusCode: maybeNumber, error: maybeLabel }), timing: maybeTiming }),
+    outbound: shape({ input: fields({ method: label, url: label }), spanContext, outcome: fields({ statusCode: maybeNumber, error: maybeLabel, reason: optional(cleanText(96)) }), timing: maybeTiming }),
     agent: shape({
       input: fields({ runId: label }),
       options: fields({ traceparent: maybeLabel, agentName: maybeLabel }),

@@ -4,6 +4,7 @@ import { redactSecrets } from '@jini-ai/core/redaction';
 import type { BrowserActivity, BrowserActivityStep } from './browser-activity.js';
 import { browserAttributes } from './browser-attributes.js';
 import { browserErrorOf, type BrowserError } from './browser-error.js';
+import { errorProperty } from './local-error.js';
 import { errorType, redactLabel } from './otel.js';
 
 import { browserObservabilityBatchBytes, browserObservabilityBatchSize } from '@jini-ai/core/contracts/observability';
@@ -28,7 +29,7 @@ export type BrowserObservabilityEvent =
   | { type: 'operation'; input: OperationTrackingInput; outcome: OperationTrackingOutcome; timing: BrowserTiming }
   | { type: 'request'; input: RequestTrackingInput; outcome: RequestTrackingOutcome; requestId?: string; timing: BrowserTiming }
   | { type: 'db'; input: DbQueryTrackingInput; outcome: Omit<DbQueryTrackingOutcome, 'error'> & { error?: string }; timing: BrowserTiming }
-  | { type: 'outbound'; input: OutboundCallTrackingInput; spanContext?: string; outcome: Omit<OutboundCallTrackingOutcome, 'error'> & { error?: string }; timing: BrowserTiming }
+  | { type: 'outbound'; input: OutboundCallTrackingInput; spanContext?: string; outcome: Omit<OutboundCallTrackingOutcome, 'error'> & { error?: string; reason?: string }; timing: BrowserTiming }
   | { type: 'agent'; input: AgentRunTrackingInput; options: Pick<AgentRunTrackingOptions, 'traceparent' | 'agentName'>; outcome: Omit<AgentRunTrackingOutcome, 'error'> & { error?: string }; timing: BrowserTiming }
   | { type: 'finished'; input: Pick<FinishedOperation, 'kind' | 'name' | 'attributes' | 'traceparent'>; outcome: Pick<FinishedOperation, 'outcome' | 'failed'>; timing: BrowserTiming }
   | { type: 'error'; error: BrowserError; activity?: readonly BrowserActivityStep[]; context: Omit<ErrorReport['context'], 'exactSecrets'> }
@@ -182,8 +183,20 @@ function safeLabel(text: string, exactSecrets: readonly string[]): string {
 }
 
 function browserOutboundOrigin(url: string): string {
-  try { return new URL(url, globalThis.location?.href).origin; }
+  try {
+    const parsed = new URL(url, globalThis.location?.href);
+    // The IP mask is not a valid authority. Preserve loopback without publishing an address.
+    if (/^127\.\d+\.\d+\.\d+$/.test(parsed.hostname) || parsed.hostname === '[::1]') parsed.hostname = 'localhost';
+    return parsed.origin;
+  }
   catch { return 'unknown'; /* Malformed input must never cross the wire as raw text. */ }
+}
+
+// Browser errors can echo the entire request. Send only a known diagnostic, never its suffix.
+function networkReason(error: unknown): string | undefined {
+  const message = errorProperty(error, 'message');
+  if (typeof message !== 'string') return undefined;
+  return /^(Failed to fetch|Load failed|Network request failed|NetworkError|Connection refused|Connection reset|Request timed out|The operation was aborted|fetch failed)\b/i.exec(message)?.[1];
 }
 
 function browserError({ error, context }: ErrorReport, secrets: readonly string[],
@@ -329,9 +342,10 @@ export function createBrowserObservabilityPort(
     return {
       run: work => outboundScope.run(scope, work),
       end: ({ statusCode, error }) => {
+        const reason = networkReason(error);
         enqueue({ type: 'outbound', input: { method: label(method), url: label(browserOutboundOrigin(url)) },
           ...scope, outcome: {
-          ...(statusCode === undefined ? {} : { statusCode }), ...errorOutcome(error),
+          ...(statusCode === undefined ? {} : { statusCode }), ...errorOutcome(error), ...(reason && { reason: label(reason) }),
         }, timing: elapsed() });
       },
     };

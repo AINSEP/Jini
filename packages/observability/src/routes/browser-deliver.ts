@@ -64,10 +64,11 @@ function outbound({ input, outcome, spanContext }: TimedOf<'outbound'>): Work {
   const { statusCode, error } = outcome;
   const address = target(input.url);
   return { kind: 'http.outbound', name: `${input.method} ${address['server.address'] ?? 'unknown'}`,
-    outcome: String(statusCode ?? (error === undefined ? 'completed' : 'failed')),
+    outcome: String(statusCode ?? outcome.reason ?? (error === undefined ? 'completed' : 'failed')),
     failed: error !== undefined || (statusCode ?? 0) >= 400,
     ...(spanContext === undefined ? {} : { spanContext }),
-    attributes: defined({ 'http.request.method': input.method, ...address, 'http.response.status_code': statusCode, 'error.type': error }) };
+    attributes: defined({ 'http.request.method': input.method, ...address, 'http.response.status_code': statusCode,
+      'error.type': error }) };
 }
 
 function agentRun({ input, options, outcome }: TimedOf<'agent'>): Work {

@@ -155,7 +155,8 @@ function samples({ hasAbandoned, hasLaunches, hasAiDiagnostics }: FileShape, lau
   const elapsed = 'max(ended_at - started_at, 0)';
   return `bounds(since, until) AS (VALUES (?, ?)), ${launches.cte}${candidates?.definitions ?? ''}samples(kind, name, started_at, duration, failed, outcome, attributes, trace_id, reason, launch_id, settled_at, app, scenario, "commit", sample_id, calls, spent) AS (
     SELECT kind, ${TIMING_SPAN_NAME}, started_at, ${elapsed}, failed, outcome, attributes, trace_id,
-      coalesce(nullif(error_message, ''), nullif(error_type, '')), ${launch}, started_at, app, scenario, "commit", 'spans:' || span_id,
+      coalesce(nullif(error_message, ''), nullif(error_type, ''), CASE WHEN kind = 'http.outbound' THEN
+        coalesce(nullif(outcome, 'failed'), json_extract(${ATTRIBUTES}, '$."error.type"')) END), ${launch}, started_at, app, scenario, "commit", 'spans:' || span_id,
       ${repeated('repeat.count', '1')}, ${repeated('repeat.total_ms', elapsed)}
       FROM spans WHERE ${selected('spans')} AND kind <> 'budget'
     UNION ALL SELECT 'tool_call', name, started_at, max(ended_at - started_at, 0), is_error, NULL, '{}', trace_id, ${toolReason}, ${launch}, started_at, app, scenario, "commit", 'tool_calls:' || tool_call_id, 1, ${elapsed}
