@@ -10,7 +10,8 @@ import type { CreateAgentExecutorOptions, FailBeforeSpawn, McpBridgeDelivery, Sp
 import type { ExecutorScope, NoOptions, StagedLaunch } from './launch.js';
 import { armHandoffWatcher } from './handoff.js';
 import { prepareNativeDeleteProcess } from './native-delete-process.js';
-import { dispatchPrompt, wireRunInput } from './launch-dispatch.js';
+import { createStderrTail } from './mcp-bridge-probe.js';
+import { bridgeProbeOptions, dispatchPrompt, wireRunInput } from './launch-dispatch.js';
 import { privateBridgeConfigPath } from './launch-mcp.js';
 import { measureChildSpawn } from './startup-timing.js';
 import { waivesDeleteCard } from './live-chat/delete-approval.js';
@@ -37,6 +38,18 @@ function waitForSpawnOrError(child: ChildProcess): Promise<void> {
   });
 }
 
+function observeAgentExit(child: ChildProcess, trace: NonNullable<ReturnType<typeof startProcessTrace>>,
+  env: NodeJS.ProcessEnv, maskText: Parameters<typeof createStderrTail>[0] = ({ text }) => text) {
+  const tail = createStderrTail(maskText);
+  child.stderr?.on('data', tail.append);
+  child.once('close', (code, signal) => {
+    let detail = {};
+    try { detail = { stderr: tail.text(), secrets: Object.values(env) }; }
+    catch { /* Keep exit evidence if the host masker fails. */ }
+    trace.finish({ started: child.pid !== undefined, code, signal, stoppedBy: child.killed ? 'host' : 'self', ...detail });
+  });
+}
+
 /**
  * Phase 12: the real `node:child_process.spawn` call.
  *
@@ -60,14 +73,12 @@ export function spawnAgentChildProcess({ input, deps }: { readonly input: {
     readonly cwd: string;
     readonly childEnv: NodeJS.ProcessEnv;
     readonly invocation: CommandInvocation;
-  }; readonly deps: { readonly spawn: ProcessSpawnPort; readonly reusable?: boolean;
+  }; readonly deps: { readonly spawn: ProcessSpawnPort; readonly reusable?: boolean; readonly maskText?: Parameters<typeof createStderrTail>[0];
     readonly processRecorder?: CreateAgentExecutorOptions['processRecorder']; readonly processSupervisor?: CreateAgentExecutorOptions['processSupervisor'] } }
 ): SpawnAgentChildProcessResult {
   const trace = startProcessTrace({ port: deps.processRecorder, label: 'agent' }, { reusable: deps.reusable === true });
   const attach = (child: ChildProcess): SpawnAgentChildProcessResult => {
-    if (trace) child.once('close', (code, signal) => trace.finish({
-      started: child.pid !== undefined, code, signal, stoppedBy: child.killed ? 'host' : 'self',
-    }));
+    if (trace) observeAgentExit(child, trace, input.childEnv, deps.maskText);
     return { kind: 'ok', child };
   };
   try {
@@ -161,6 +172,7 @@ export async function handoffLaunch({ scope, staged }: { scope: ExecutorScope; s
   // async, which is fine: no child exists yet on that path, so nothing is racing a listener.
   const spawn = (command: CommandInvocation, env = childEnv) => measureChildSpawn({ trace: scope.startupTrace,
     spawn: () => spawnAgentChildProcess({ input: { cwd: input.cwd, childEnv: env, invocation: command }, deps: {
+      ...bridgeProbeOptions(scope.lifecycle, input.runId),
       spawn: scope.runtime.spawn, reusable: !!scope.warm, processRecorder: scope.options.processRecorder, processSupervisor: scope.options.processSupervisor } }),
   });
   // A live session can take ownership of the staged home during acquire.

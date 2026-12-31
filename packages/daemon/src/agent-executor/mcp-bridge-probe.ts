@@ -39,7 +39,7 @@ function outputTail(text: string): string {
 
 /** Bounded stderr tail: keeps only the last STDERR_TAIL_BYTES bytes, redacted when read. The rolling
  * buffer is larger, so masking sees whole words before the cut. */
-function createStderrTail(maskText: (required: { readonly text: string }) => string): { append: (chunk: Buffer | string) => void; text: () => string } {
+export function createStderrTail(maskText: (required: { readonly text: string }) => string): { append: (chunk: Buffer | string) => void; text: () => string } {
   let stderr = Buffer.alloc(0);
   let dropped = false;
   return {

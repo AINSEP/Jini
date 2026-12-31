@@ -64,7 +64,7 @@ function runInputOptions({ scope, input, def, mcpBridge, httpMcp, modelCatalog }
 }
 
 /** The probe's stderr is masked with the same exact secrets as the run's failure text. */
-function bridgeProbeOptions(lifecycle: ExecutorScope['lifecycle'], runId: string): { maskText?: (required: { readonly text: string }) => string } {
+export function bridgeProbeOptions(lifecycle: ExecutorScope['lifecycle'], runId: string): { maskText?: (required: { readonly text: string }) => string } {
   const mask = (lifecycle as ExecutorScope['lifecycle'] & MaskingLifecycle)[MASK_RUN_TEXT];
   return mask === undefined ? {} : { maskText: ({ text }) => mask({ runId, text }) };
 }

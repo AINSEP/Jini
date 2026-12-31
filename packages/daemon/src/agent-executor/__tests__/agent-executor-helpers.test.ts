@@ -443,3 +443,21 @@ it('keeps spawn errors intact and reports that the agent never started', () => {
   expect(result).toEqual({ kind: 'error', error });
   expect(recordFinished).toHaveBeenCalledWith(expect.objectContaining({ attributes: { started: 0, stoppedBy: 'self' } }));
 });
+
+it('keeps a masked agent stderr tail without touching the stream data', () => {
+  const stderr = new EventEmitter();
+  const child = Object.assign(new EventEmitter(), { pid: 1, stderr });
+  const recordFinished = vi.fn();
+  const input = { cwd: '.', childEnv: { KEY: 'synthetic-private-value' },
+    invocation: { command: 'probe', args: [], windowsVerbatimArguments: false } };
+  spawnAgentChildProcess({ input, deps: { processSupervisor: { wrapper: 'none' },
+    spawn: () => child as never, processRecorder: { recordFinished } } });
+  const listener = vi.fn();
+  stderr.on('data', listener);
+  stderr.emit('data', 'synthetic-private-');
+  stderr.emit('data', 'value broken pipe');
+  child.emit('close', 1, null);
+  expect(listener).toHaveBeenCalledWith('synthetic-private-');
+  expect(recordFinished.mock.calls[0]?.[0].attributes.stderr).toContain('broken pipe');
+  expect(JSON.stringify(recordFinished.mock.calls)).not.toContain('synthetic-private-value');
+});
