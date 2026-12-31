@@ -172,6 +172,8 @@ function resolveVersionRange(entry: RegistryEntry, range: string): string | null
     const parsed = parseSemver(version);
     if (parsed && !originals.has(parsed)) originals.set(parsed, version);
   }
+  // The library now applies this predicate while selecting the highest version.
+  /** True when `parsed` satisfies the `^`/`~` range whose base is `base`. */
   const winner = maxSatisfying([...originals.keys()], range[0] + base);
   return winner ? originals.get(winner) ?? null : null;
 }
