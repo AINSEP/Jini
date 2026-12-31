@@ -190,7 +190,7 @@ import { startLoopbackAuthorizationReceiver } from '@jini-ai/oauth';
 
 const abort = new AbortController();
 const receiver = await startLoopbackAuthorizationReceiver({}, {
-  path: '/callback', callbackFields: ['picked_ids'], signal: abort.signal, // timeoutMs defaults to 10 minutes
+  callbackFields: ['picked_ids'], signal: abort.signal, // timeoutMs defaults to 10 minutes
 });
 const started = await beginAuthorizationCode({ ...deps, redirectUri: receiver.redirectUri, options: { ...identity, redirectUris: [receiver.redirectUri] } });
 const callback = receiver.receive({ expectedState: started.state }); // arm before opening the browser
