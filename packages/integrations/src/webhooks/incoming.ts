@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { exponentialBackoffMs } from "@jini-ai/core/primitives";
-import { Webhook } from "standardwebhooks";
+import { Webhook, WebhookVerificationError } from "standardwebhooks";
 
 type Delivery = { rawBody: Uint8Array; headers: Readonly<Record<string, string>> };
 type Event = { readonly providerEventId: string };
@@ -48,7 +48,8 @@ export function standardWebhookVerifier({ secret }: { secret: string }): Incomin
     try {
       const payload = webhook.verify(rawBody, normalized);
       return { ok: true, facts: [{ providerEventId: normalized["webhook-id"]!, payload }] };
-    } catch {
+    } catch (error) {
+      if (!(error instanceof WebhookVerificationError || error instanceof SyntaxError)) throw error;
       return { ok: false, response: "rejected" };
     }
   };
