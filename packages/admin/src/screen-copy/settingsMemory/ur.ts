@@ -1,0 +1,38 @@
+
+export const SETTINGS_MEMORY_LOCALES_B = {
+    "Memory": "میموری",
+    "Control whether saved facts, preferences, and project context are reused in future chats.": "طے کریں کہ محفوظ کیے گئے حقائق، ترجیحات اور پروجیکٹ کا سیاق و سباق آئندہ چیٹس میں دوبارہ استعمال ہوں یا نہیں۔",
+    "Memory view": "میموری کا منظر",
+    "Memories": "یادیں",
+    "How it works": "یہ کیسے کام کرتا ہے",
+    "Add memory": "یاد شامل کریں",
+    "Advanced": "جدید",
+    "On": "آن",
+    "Enable memory": "میموری فعال کریں",
+    "Saved memory": "محفوظ شدہ میموری",
+    "Saved facts, preferences, and project context available to future chats.": "محفوظ کیے گئے حقائق، ترجیحات اور پروجیکٹ کا سیاق و سباق جو آئندہ چیٹس میں دستیاب ہیں۔",
+    "saved": "محفوظ",
+    "All": "سب",
+    "No saved memories yet": "ابھی تک کوئی محفوظ یاد نہیں",
+    "Tell the assistant a fact in chat — e.g.": "چیٹ میں اسسٹنٹ کو کوئی حقیقت بتائیں — مثلاً",
+    "I prefer dark mode": "مجھے ڈارک موڈ پسند ہے",
+    "— and it will be saved here automatically.": "— اور یہ یہاں خودبخود محفوظ ہو جائے گی۔",
+    "Onboarding": "آن بورڈنگ",
+    "Brand context": "برانڈ کا سیاق و سباق",
+    "Chat signals": "چیٹ کے اشارے",
+    "Memory is gathered automatically from profile setup, project and brand extraction, connected apps, and useful facts learned during chats. The saved list below is the review surface; everything else stays quiet unless you open Add or Advanced.": "میموری خودبخود پروفائل سیٹ اپ، پروجیکٹ اور برانڈ کے اخذ، منسلک ایپس اور چیٹس کے دوران سیکھے گئے مفید حقائق سے جمع ہوتی ہے۔ نیچے دی گئی محفوظ فہرست جائزے کے لیے ہے؛ باقی سب خاموشی سے چلتا رہتا ہے جب تک آپ شامل کریں یا جدید نہ کھولیں۔",
+    "Memory hooks": "میموری ہکس",
+    "Fine-tune how memory is captured and used, without turning it off entirely.": "میموری کو مکمل طور پر بند کیے بغیر اس کے محفوظ ہونے اور استعمال کے طریقے کو بہتر بنائیں۔",
+    "Profile injection": "پروفائل شامل کرنا",
+    "Include your saved profile in the prompt.": "آپ کی محفوظ پروفائل کو پرامپٹ میں شامل کرتا ہے۔",
+    "Query rewrite": "سوال دوبارہ لکھنا",
+    "Expand short requests into a fuller task brief first.": "مختصر درخواستوں کو پہلے ایک مکمل کام کی تفصیل میں پھیلاتا ہے۔",
+    "Self-verify": "خود تصدیق",
+    "Check responses against saved rules and report a scorecard.": "محفوظ قواعد کے مطابق جوابات جانچتا ہے اور اسکور کارڈ پیش کرتا ہے۔",
+    "Chat extraction": "چیٹ سے اخذ",
+    "Learn new facts and preferences from chat turns.": "چیٹ کے پیغامات سے نئے حقائق اور ترجیحات سیکھتا ہے۔",
+  };
+
+export const copy = {
+  ...SETTINGS_MEMORY_LOCALES_B,
+};

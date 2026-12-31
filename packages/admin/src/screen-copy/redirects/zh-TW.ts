@@ -1,0 +1,37 @@
+
+export const REDIRECTS_LOCALES_A = {
+  "Loading…": "載入中…",
+  "Load hits": "載入命中次數",
+  "Bulk import": "批次匯入",
+  "Importing…": "正在匯入…",
+  Import: "匯入",
+  Marketing: "行銷",
+  Redirects: "重新導向",
+  "Manage URL redirects, including those created automatically when a page's address changes.": "管理 URL 重新導向，包括頁面地址變更時自動建立的重新導向。",
+  "Match type": "比對類型",
+  "From path": "來源路徑",
+  "To target": "目標",
+  "Status code": "狀態碼",
+  "301 (permanent)": "301（永久）",
+  "302 (temporary)": "302（暫時）",
+  "307 (temporary, method-preserving)": "307（暫時，保留方法）",
+  "308 (permanent, method-preserving)": "308（永久，保留方法）",
+  "Add redirect": "新增重新導向",
+  "No redirect rules yet.": "尚無重新導向規則。",
+  From: "來自",
+  To: "目標",
+  Type: "類型",
+  Code: "代碼",
+  Source: "來源",
+  Hits: "命中次數",
+  "Delete redirect rule?": "刪除重新導向規則？",
+  "Loading redirects…": "正在載入重新導向…",
+  "Not valid JSON.": "JSON 無效。",
+  "Must be a JSON array of rule objects.": "必須是規則物件的 JSON 陣列。",
+  exact: "精確", prefix: "前綴", wildcard: "萬用字元",
+  "Only the first 500 active wildcard redirects are used. Turn off or merge some.": "僅使用前 500 條啟用的萬用字元重新導向。請停用或合併部分重新導向。",
+  };
+
+export const copy = {
+  ...REDIRECTS_LOCALES_A,
+};

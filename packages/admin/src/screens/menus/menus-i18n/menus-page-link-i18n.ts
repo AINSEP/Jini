@@ -1,3 +1,24 @@
+import * as copyes from "../../../screen-copy/menus/es.js";
+import * as copyid from "../../../screen-copy/menus/id.js";
+import * as copyde from "../../../screen-copy/menus/de.js";
+import * as copyzhCN from "../../../screen-copy/menus/zh-CN.js";
+import * as copyzhTW from "../../../screen-copy/menus/zh-TW.js";
+import * as copyptBR from "../../../screen-copy/menus/pt-BR.js";
+import * as copyru from "../../../screen-copy/menus/ru.js";
+import * as copyfa from "../../../screen-copy/menus/fa.js";
+import * as copyar from "../../../screen-copy/menus/ar.js";
+import * as copyja from "../../../screen-copy/menus/ja.js";
+import * as copyko from "../../../screen-copy/menus/ko.js";
+import * as copypl from "../../../screen-copy/menus/pl.js";
+import * as copyhu from "../../../screen-copy/menus/hu.js";
+import * as copyfr from "../../../screen-copy/menus/fr.js";
+import * as copyuk from "../../../screen-copy/menus/uk.js";
+import * as copytr from "../../../screen-copy/menus/tr.js";
+import * as copyth from "../../../screen-copy/menus/th.js";
+import * as copyit from "../../../screen-copy/menus/it.js";
+import * as copyhi from "../../../screen-copy/menus/hi.js";
+import * as copyur from "../../../screen-copy/menus/ur.js";
+import * as copybn from "../../../screen-copy/menus/bn.js";
 /**
  * @file Menus dictionary slice — the page-link item type's three labels, in every locale. One of the slices the former
  * single host `menus-i18n.ts` was split into (K4i); `create-menus-dictionary.ts` composes it. The compact
@@ -6,27 +27,27 @@
  */
 /** Page references reuse entryRef; these labels expose pages by title rather than their ids. */
 const PAGE_LINK_COPY: Record<string, readonly [string, string, string]> = {
-  "es": ["Página","Elige una página…","Página no publicada"],
-  "id": ["Halaman","Pilih halaman…","Halaman belum diterbitkan"],
-  "de": ["Seite","Seite auswählen…","Seite nicht veröffentlicht"],
-  "zh-CN": ["页面","选择页面…","页面未发布"],
-  "zh-TW": ["頁面","選擇頁面…","頁面未發佈"],
-  "pt-BR": ["Página","Escolha uma página…","Página não publicada"],
-  "ru": ["Страница","Выберите страницу…","Страница не опубликована"],
-  "fa": ["صفحه","یک صفحه انتخاب کنید…","صفحه منتشر نشده است"],
-  "ar": ["صفحة","اختر صفحة…","الصفحة غير منشورة"],
-  "ja": ["ページ","ページを選択…","ページは未公開です"],
-  "ko": ["페이지","페이지 선택…","게시되지 않은 페이지"],
-  "pl": ["Strona","Wybierz stronę…","Strona nieopublikowana"],
-  "hu": ["Oldal","Válasszon oldalt…","Az oldal nincs közzétéve"],
-  "fr": ["Page","Choisissez une page…","Page non publiée"],
-  "uk": ["Сторінка","Виберіть сторінку…","Сторінка не опублікована"],
-  "tr": ["Sayfa","Bir sayfa seçin…","Sayfa yayımlanmamış"],
-  "th": ["หน้า","เลือกหน้า…","หน้ายังไม่ได้เผยแพร่"],
-  "it": ["Pagina","Scegli una pagina…","Pagina non pubblicata"],
-  "hi": ["पृष्ठ","कोई पृष्ठ चुनें…","पृष्ठ प्रकाशित नहीं है"],
-  "ur": ["صفحہ","ایک صفحہ منتخب کریں…","صفحہ شائع نہیں ہوا"],
-  "bn": ["পৃষ্ঠা","একটি পৃষ্ঠা বেছে নিন…","পৃষ্ঠা প্রকাশিত হয়নি"],
+  "es": copyes.PAGE_LINK_COPY,
+  "id": copyid.PAGE_LINK_COPY,
+  "de": copyde.PAGE_LINK_COPY,
+  "zh-CN": copyzhCN.PAGE_LINK_COPY,
+  "zh-TW": copyzhTW.PAGE_LINK_COPY,
+  "pt-BR": copyptBR.PAGE_LINK_COPY,
+  "ru": copyru.PAGE_LINK_COPY,
+  "fa": copyfa.PAGE_LINK_COPY,
+  "ar": copyar.PAGE_LINK_COPY,
+  "ja": copyja.PAGE_LINK_COPY,
+  "ko": copyko.PAGE_LINK_COPY,
+  "pl": copypl.PAGE_LINK_COPY,
+  "hu": copyhu.PAGE_LINK_COPY,
+  "fr": copyfr.PAGE_LINK_COPY,
+  "uk": copyuk.PAGE_LINK_COPY,
+  "tr": copytr.PAGE_LINK_COPY,
+  "th": copyth.PAGE_LINK_COPY,
+  "it": copyit.PAGE_LINK_COPY,
+  "hi": copyhi.PAGE_LINK_COPY,
+  "ur": copyur.PAGE_LINK_COPY,
+  "bn": copybn.PAGE_LINK_COPY,
 };
 export const MENUS_PAGE_LINK_I18N: Record<string, Record<string, string>> = Object.fromEntries(
   Object.entries(PAGE_LINK_COPY).map(([locale, [page, choosePage, unpublished]]) => [

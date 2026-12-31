@@ -1,0 +1,37 @@
+
+export const REDIRECTS_LOCALES_B = {
+  "Loading…": "Caricamento…",
+  "Load hits": "Carica visite",
+  "Bulk import": "Importazione in blocco",
+  "Importing…": "Importazione…",
+  Import: "Importa",
+  Marketing: "Marketing",
+  Redirects: "Reindirizzamenti",
+  "Manage URL redirects, including those created automatically when a page's address changes.": "Gestisci i reindirizzamenti URL, inclusi quelli creati automaticamente quando cambia l’indirizzo di una pagina.",
+  "Match type": "Tipo di corrispondenza",
+  "From path": "Percorso di origine",
+  "To target": "Destinazione",
+  "Status code": "Codice di stato",
+  "301 (permanent)": "301 (permanente)",
+  "302 (temporary)": "302 (temporaneo)",
+  "307 (temporary, method-preserving)": "307 (temporaneo, mantiene il metodo)",
+  "308 (permanent, method-preserving)": "308 (permanente, mantiene il metodo)",
+  "Add redirect": "Aggiungi reindirizzamento",
+  "No redirect rules yet.": "Ancora nessuna regola di reindirizzamento.",
+  From: "Da",
+  To: "A",
+  Type: "Tipo",
+  Code: "Codice",
+  Source: "Origine",
+  Hits: "Visite",
+  "Delete redirect rule?": "Eliminare la regola di reindirizzamento?",
+  "Loading redirects…": "Caricamento reindirizzamenti…",
+  "Not valid JSON.": "JSON non valido.",
+  "Must be a JSON array of rule objects.": "Deve essere un array JSON di oggetti regola.",
+  exact: "esatta", prefix: "prefisso", wildcard: "carattere jolly",
+  "Only the first 500 active wildcard redirects are used. Turn off or merge some.": "Vengono usati solo i primi 500 reindirizzamenti con carattere jolly attivi. Disattivane o uniscine alcuni.",
+  };
+
+export const copy = {
+  ...REDIRECTS_LOCALES_B,
+};

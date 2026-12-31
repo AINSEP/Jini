@@ -1,0 +1,37 @@
+
+export const REDIRECTS_LOCALES_A = {
+  "Loading…": "Загрузка…",
+  "Load hits": "Загрузить обращения",
+  "Bulk import": "Массовый импорт",
+  "Importing…": "Импорт…",
+  Import: "Импортировать",
+  Marketing: "Маркетинг",
+  Redirects: "Редиректы",
+  "Manage URL redirects, including those created automatically when a page's address changes.": "Управляйте перенаправлениями URL, включая автоматически созданные при изменении адреса страницы.",
+  "Match type": "Тип соответствия",
+  "From path": "Исходный путь",
+  "To target": "Целевой адрес",
+  "Status code": "Код состояния",
+  "301 (permanent)": "301 (постоянный)",
+  "302 (temporary)": "302 (временный)",
+  "307 (temporary, method-preserving)": "307 (временный, с сохранением метода)",
+  "308 (permanent, method-preserving)": "308 (постоянный, с сохранением метода)",
+  "Add redirect": "Добавить редирект",
+  "No redirect rules yet.": "Пока нет правил перенаправления.",
+  From: "Откуда",
+  To: "Куда",
+  Type: "Тип",
+  Code: "Код",
+  Source: "Источник",
+  Hits: "Обращения",
+  "Delete redirect rule?": "Удалить правило перенаправления?",
+  "Loading redirects…": "Загрузка редиректов…",
+  "Not valid JSON.": "Недопустимый JSON.",
+  "Must be a JSON array of rule objects.": "Должен быть массивом JSON объектов правил.",
+  exact: "точное", prefix: "префикс", wildcard: "подстановочный знак",
+  "Only the first 500 active wildcard redirects are used. Turn off or merge some.": "Используются только первые 500 активных перенаправлений с подстановочным знаком. Отключите или объедините некоторые.",
+  };
+
+export const copy = {
+  ...REDIRECTS_LOCALES_A,
+};

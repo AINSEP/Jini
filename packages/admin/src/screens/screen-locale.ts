@@ -1,3 +1,4 @@
+import { screens as moreScreens } from "../screen-copy/loaders.js";
 import { createDictionaryTranslator, mergeLocaleOverlays, type LocaleDictionary } from '@jini-ai/core/text';
 
 type Copy = Record<string, string>;
@@ -75,7 +76,19 @@ const dashboard: Record<string, Loader> = {
   "bn": () => import("../screen-copy/dashboard/bn.js"),
 };
 
-const screens = { forms, media, dashboard };
+const screens = {
+  forms: async () => ({ loaders: forms }),
+  media: async () => ({ loaders: media }),
+  dashboard: async () => ({ loaders: dashboard }),
+  ...moreScreens,
+};
+
+async function selected(screen: keyof typeof screens, locale: string) {
+  if (locale === 'en') return;
+  const { loaders }: { loaders: Record<string, Loader> } = await screens[screen]();
+  if (!Object.hasOwn(loaders, locale)) return;
+  return (await loaders[locale]?.())?.copy;
+}
 
 /** Await before mounting. English source sentences remain available offline. */
 export async function loadScreenLocale({ screen, locale, commonDictionary = {}, productEntries = {} }: {
@@ -84,9 +97,7 @@ export async function loadScreenLocale({ screen, locale, commonDictionary = {}, 
   commonDictionary?: LocaleDictionary;
   productEntries?: LocaleDictionary;
 }, _options = {}) {
-  const loaders = screens[screen];
-  const load = Object.hasOwn(loaders, locale) ? loaders[locale] : undefined;
-  const copy = await load?.().then(module => module.copy, () => undefined);
+  const copy = await selected(screen, locale).catch(() => undefined);
   const dictionary = mergeLocaleOverlays({ base: copy ? { [locale]: copy } : {} }, { overlays: [productEntries] });
   return { dictionary, t: createDictionaryTranslator({ featureDictionary: dictionary }, { commonDictionary }) };
 }

@@ -1,0 +1,38 @@
+
+export const SETTINGS_MEMORY_LOCALES_A = {
+    "Memory": "메모리",
+    "Control whether saved facts, preferences, and project context are reused in future chats.": "저장된 사실, 선호 사항, 프로젝트 맥락을 이후 채팅에서 다시 사용할지 설정합니다.",
+    "Memory view": "메모리 보기",
+    "Memories": "메모리 목록",
+    "How it works": "작동 방식",
+    "Add memory": "메모리 추가",
+    "Advanced": "고급",
+    "On": "켜기",
+    "Enable memory": "메모리 사용",
+    "Saved memory": "저장된 메모리",
+    "Saved facts, preferences, and project context available to future chats.": "이후 채팅에서 사용할 수 있는 저장된 사실, 선호 사항, 프로젝트 맥락입니다.",
+    "saved": "개 저장됨",
+    "All": "전체",
+    "No saved memories yet": "아직 저장된 메모리가 없습니다",
+    "Tell the assistant a fact in chat — e.g.": "채팅에서 어시스턴트에게 사실을 알려 주세요 — 예:",
+    "I prefer dark mode": "저는 다크 모드를 선호해요",
+    "— and it will be saved here automatically.": "— 그러면 여기에 자동으로 저장됩니다.",
+    "Onboarding": "온보딩",
+    "Brand context": "브랜드 맥락",
+    "Chat signals": "채팅 신호",
+    "Memory is gathered automatically from profile setup, project and brand extraction, connected apps, and useful facts learned during chats. The saved list below is the review surface; everything else stays quiet unless you open Add or Advanced.": "메모리는 프로필 설정, 프로젝트 및 브랜드 추출, 연결된 앱, 채팅 중 알게 된 유용한 사실에서 자동으로 수집됩니다. 아래 저장된 목록에서 검토할 수 있으며, 추가나 고급을 열지 않는 한 나머지는 조용히 동작합니다.",
+    "Memory hooks": "메모리 훅",
+    "Fine-tune how memory is captured and used, without turning it off entirely.": "메모리를 완전히 끄지 않고 수집 및 사용 방식을 세밀하게 조정합니다.",
+    "Profile injection": "프로필 삽입",
+    "Include your saved profile in the prompt.": "저장된 프로필을 프롬프트에 포함합니다.",
+    "Query rewrite": "쿼리 재작성",
+    "Expand short requests into a fuller task brief first.": "짧은 요청을 먼저 더 자세한 작업 설명으로 확장합니다.",
+    "Self-verify": "자체 검증",
+    "Check responses against saved rules and report a scorecard.": "저장된 규칙에 따라 응답을 확인하고 평가표를 보고합니다.",
+    "Chat extraction": "채팅 추출",
+    "Learn new facts and preferences from chat turns.": "채팅 대화에서 새로운 사실과 선호 사항을 학습합니다.",
+  };
+
+export const copy = {
+  ...SETTINGS_MEMORY_LOCALES_A,
+};

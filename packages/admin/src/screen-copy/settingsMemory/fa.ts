@@ -1,0 +1,38 @@
+
+export const SETTINGS_MEMORY_LOCALES_A = {
+    "Memory": "حافظه",
+    "Control whether saved facts, preferences, and project context are reused in future chats.": "تعیین کنید که آیا واقعیت‌ها، ترجیحات و زمینهٔ پروژهٔ ذخیره‌شده در گفتگوهای آینده دوباره استفاده شوند یا نه.",
+    "Memory view": "نمای حافظه",
+    "Memories": "خاطره‌ها",
+    "How it works": "نحوهٔ کار",
+    "Add memory": "افزودن خاطره",
+    "Advanced": "پیشرفته",
+    "On": "روشن",
+    "Enable memory": "فعال‌سازی حافظه",
+    "Saved memory": "حافظهٔ ذخیره‌شده",
+    "Saved facts, preferences, and project context available to future chats.": "واقعیت‌ها، ترجیحات و زمینهٔ پروژهٔ ذخیره‌شده که در گفتگوهای آینده در دسترس هستند.",
+    "saved": "ذخیره‌شده",
+    "All": "همه",
+    "No saved memories yet": "هنوز خاطره‌ای ذخیره نشده است",
+    "Tell the assistant a fact in chat — e.g.": "یک واقعیت را در گفتگو به دستیار بگویید — مثلاً",
+    "I prefer dark mode": "حالت تیره را ترجیح می‌دهم",
+    "— and it will be saved here automatically.": "— و به‌طور خودکار اینجا ذخیره می‌شود.",
+    "Onboarding": "راه‌اندازی اولیه",
+    "Brand context": "زمینهٔ برند",
+    "Chat signals": "نشانه‌های گفتگو",
+    "Memory is gathered automatically from profile setup, project and brand extraction, connected apps, and useful facts learned during chats. The saved list below is the review surface; everything else stays quiet unless you open Add or Advanced.": "حافظه به‌طور خودکار از تنظیم نمایه، استخراج پروژه و برند، برنامه‌های متصل و واقعیت‌های مفیدی که در گفتگوها آموخته می‌شود جمع‌آوری می‌شود. فهرست ذخیره‌شدهٔ زیر محل بازبینی است؛ بقیه بی‌صدا در پس‌زمینه کار می‌کند مگر اینکه «افزودن» یا «پیشرفته» را باز کنید.",
+    "Memory hooks": "قلاب‌های حافظه",
+    "Fine-tune how memory is captured and used, without turning it off entirely.": "نحوهٔ ثبت و استفادهٔ حافظه را بدون خاموش کردن کامل آن تنظیم کنید.",
+    "Profile injection": "تزریق نمایه",
+    "Include your saved profile in the prompt.": "نمایهٔ ذخیره‌شدهٔ شما را در پرامپت قرار می‌دهد.",
+    "Query rewrite": "بازنویسی درخواست",
+    "Expand short requests into a fuller task brief first.": "ابتدا درخواست‌های کوتاه را به شرح کامل‌تری از کار گسترش می‌دهد.",
+    "Self-verify": "خودبررسی",
+    "Check responses against saved rules and report a scorecard.": "پاسخ‌ها را با قوانین ذخیره‌شده مقایسه می‌کند و کارنامه‌ای گزارش می‌دهد.",
+    "Chat extraction": "استخراج از گفتگو",
+    "Learn new facts and preferences from chat turns.": "واقعیت‌ها و ترجیحات جدید را از نوبت‌های گفتگو یاد می‌گیرد.",
+  };
+
+export const copy = {
+  ...SETTINGS_MEMORY_LOCALES_A,
+};

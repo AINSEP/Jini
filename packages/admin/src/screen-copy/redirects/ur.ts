@@ -1,0 +1,37 @@
+
+export const REDIRECTS_LOCALES_B = {
+  "Loading…": "لوڈ ہو رہا ہے…",
+  "Load hits": "ہٹس لوڈ کریں",
+  "Bulk import": "بلک درآمد",
+  "Importing…": "درآمد ہو رہا ہے…",
+  Import: "درآمد کریں",
+  Marketing: "مارکیٹنگ",
+  Redirects: "ری ڈائریکٹس",
+  "Manage URL redirects, including those created automatically when a page's address changes.": "URL ری ڈائریکٹس کا نظم کریں، بشمول وہ جو صفحے کا پتہ بدلنے پر خود بخود بنتے ہیں۔",
+  "Match type": "مماثلت کی قسم",
+  "From path": "ماخذ پاتھ",
+  "To target": "ہدف",
+  "Status code": "حیثیت کوڈ",
+  "301 (permanent)": "301 (مستقل)",
+  "302 (temporary)": "302 (عارضی)",
+  "307 (temporary, method-preserving)": "307 (عارضی، طریقہ محفوظ رکھنے والا)",
+  "308 (permanent, method-preserving)": "308 (مستقل، طریقہ محفوظ رکھنے والا)",
+  "Add redirect": "ری ڈائریکٹ شامل کریں",
+  "No redirect rules yet.": "ابھی تک کوئی ری ڈائریکٹ اصول نہیں ہے۔",
+  From: "ماخذ",
+  To: "منزل",
+  Type: "قسم",
+  Code: "کوڈ",
+  Source: "اصل",
+  Hits: "ہٹس",
+  "Delete redirect rule?": "ری ڈائریکٹ اصول حذف کریں؟",
+  "Loading redirects…": "ری ڈائریکٹس لوڈ ہو رہے ہیں…",
+  "Not valid JSON.": "JSON درست نہیں ہے۔",
+  "Must be a JSON array of rule objects.": "قواعد کے آبجیکٹس کی JSON array ہونا چاہیے۔",
+  exact: "عین مطابق", prefix: "سابقہ", wildcard: "وائلڈ کارڈ",
+  "Only the first 500 active wildcard redirects are used. Turn off or merge some.": "صرف پہلے 500 فعال وائلڈ کارڈ ری ڈائریکٹس استعمال ہوتے ہیں۔ کچھ کو بند کریں یا ضم کریں۔",
+  };
+
+export const copy = {
+  ...REDIRECTS_LOCALES_B,
+};

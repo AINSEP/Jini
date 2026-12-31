@@ -1,0 +1,38 @@
+
+export const SETTINGS_MEMORY_LOCALES_A = {
+    "Memory": "Memoria",
+    "Control whether saved facts, preferences, and project context are reused in future chats.": "Controla si los datos, preferencias y contexto de proyecto guardados se reutilizan en chats futuros.",
+    "Memory view": "Vista de memoria",
+    "Memories": "Memorias",
+    "How it works": "Cómo funciona",
+    "Add memory": "Añadir memoria",
+    "Advanced": "Avanzado",
+    "On": "Activado",
+    "Enable memory": "Activar memoria",
+    "Saved memory": "Memoria guardada",
+    "Saved facts, preferences, and project context available to future chats.": "Datos, preferencias y contexto de proyecto guardados, disponibles para chats futuros.",
+    "saved": "guardadas",
+    "All": "Todo",
+    "No saved memories yet": "Aún no hay memorias guardadas",
+    "Tell the assistant a fact in chat — e.g.": "Cuéntale un dato al asistente en el chat — p. ej.",
+    "I prefer dark mode": "Prefiero el modo oscuro",
+    "— and it will be saved here automatically.": "— y se guardará aquí automáticamente.",
+    "Onboarding": "Incorporación",
+    "Brand context": "Contexto de marca",
+    "Chat signals": "Señales del chat",
+    "Memory is gathered automatically from profile setup, project and brand extraction, connected apps, and useful facts learned during chats. The saved list below is the review surface; everything else stays quiet unless you open Add or Advanced.": "La memoria se recopila automáticamente a partir de la configuración del perfil, la extracción de proyectos y marca, las apps conectadas y los datos útiles aprendidos en los chats. La lista guardada de abajo es donde se revisa; todo lo demás funciona en segundo plano salvo que abras Añadir o Avanzado.",
+    "Memory hooks": "Ganchos de memoria",
+    "Fine-tune how memory is captured and used, without turning it off entirely.": "Ajusta cómo se captura y se usa la memoria sin desactivarla por completo.",
+    "Profile injection": "Inyección del perfil",
+    "Include your saved profile in the prompt.": "Incluye tu perfil guardado en el prompt.",
+    "Query rewrite": "Reescritura de la consulta",
+    "Expand short requests into a fuller task brief first.": "Primero amplía las solicitudes breves en un resumen de tarea más completo.",
+    "Self-verify": "Autoverificación",
+    "Check responses against saved rules and report a scorecard.": "Comprueba las respuestas con las reglas guardadas e informa con una puntuación.",
+    "Chat extraction": "Extracción del chat",
+    "Learn new facts and preferences from chat turns.": "Aprende nuevos datos y preferencias de los turnos del chat.",
+  };
+
+export const copy = {
+  ...SETTINGS_MEMORY_LOCALES_A,
+};

@@ -1,0 +1,38 @@
+
+export const SETTINGS_MEMORY_LOCALES_A = {
+    "Memory": "記憶",
+    "Control whether saved facts, preferences, and project context are reused in future chats.": "控制已儲存的事實、偏好和專案脈絡是否在日後的對話中重複使用。",
+    "Memory view": "記憶檢視",
+    "Memories": "記憶",
+    "How it works": "運作方式",
+    "Add memory": "新增記憶",
+    "Advanced": "進階",
+    "On": "開",
+    "Enable memory": "啟用記憶",
+    "Saved memory": "已儲存的記憶",
+    "Saved facts, preferences, and project context available to future chats.": "可供日後對話使用的已儲存事實、偏好和專案脈絡。",
+    "saved": "筆已儲存",
+    "All": "全部",
+    "No saved memories yet": "尚無已儲存的記憶",
+    "Tell the assistant a fact in chat — e.g.": "在對話中告訴助理一個事實——例如",
+    "I prefer dark mode": "我偏好深色模式",
+    "— and it will be saved here automatically.": "——它會自動儲存在這裡。",
+    "Onboarding": "新手導覽",
+    "Brand context": "品牌脈絡",
+    "Chat signals": "對話訊號",
+    "Memory is gathered automatically from profile setup, project and brand extraction, connected apps, and useful facts learned during chats. The saved list below is the review surface; everything else stays quiet unless you open Add or Advanced.": "記憶會自動從個人檔案設定、專案和品牌擷取、已連結的應用程式，以及對話中學到的實用事實中收集。下方的已儲存清單用於檢閱；除非你開啟「新增」或「進階」，其他部分都在背景靜默運作。",
+    "Memory hooks": "記憶掛鉤",
+    "Fine-tune how memory is captured and used, without turning it off entirely.": "在不完全關閉記憶的情況下，微調記憶的擷取與使用方式。",
+    "Profile injection": "注入個人檔案",
+    "Include your saved profile in the prompt.": "在提示詞中納入你已儲存的個人檔案。",
+    "Query rewrite": "查詢改寫",
+    "Expand short requests into a fuller task brief first.": "先將簡短的請求擴充為更完整的任務說明。",
+    "Self-verify": "自我驗證",
+    "Check responses against saved rules and report a scorecard.": "依據已儲存的規則檢查回覆並提供評分表。",
+    "Chat extraction": "對話擷取",
+    "Learn new facts and preferences from chat turns.": "從對話回合中學習新的事實和偏好。",
+  };
+
+export const copy = {
+  ...SETTINGS_MEMORY_LOCALES_A,
+};

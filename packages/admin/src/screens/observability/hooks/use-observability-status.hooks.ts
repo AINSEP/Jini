@@ -2,7 +2,7 @@ import { useCallback as useQueryFetchCallback, useState } from "react";
 import { useFetchQuery } from "../../../react/kit.js";
 
 import type { AdminObservabilitySelfTestResult, AdminObservabilityStatus } from "../api/observability-api.types.js";
-import { t as translateObservability } from "../observability-i18n.js";
+import { loadScreenLocale } from "../../screen-locale.js";
 import type { ObservabilityStatusPort } from "./observability-status-port.hooks.js";
 
 import { type Translate } from '@jini-ai/core/text';
@@ -53,7 +53,10 @@ export interface ObservabilityStatusController {
 export function useObservabilityStatus({ port, locale, t, describeError }: ObservabilityStatusDependencies): ObservabilityStatusController {
   const queryFetch = useQueryFetchCallback(async () => {
     try { return await port.getObservabilityStatus(); }
-    catch (error) { throw new Error(describeError({ e: error, fallback: translateObservability({ locale, key: "failed to load observability status" }) })); }
+    catch (error) {
+      const { t: translateObservability } = await loadScreenLocale({ screen: "observability", locale });
+      throw new Error(describeError({ e: error, fallback: translateObservability({ locale, key: "failed to load observability status" }) }));
+    }
   }, [port, locale, describeError]);
   const query = useFetchQuery({ key: ["observability", "status"], fetch: queryFetch }, { staleTime: 0 });
   const status = query.data ?? null;

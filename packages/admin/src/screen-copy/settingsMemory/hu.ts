@@ -1,0 +1,38 @@
+
+export const SETTINGS_MEMORY_LOCALES_B = {
+    "Memory": "Memória",
+    "Control whether saved facts, preferences, and project context are reused in future chats.": "Szabályozza, hogy a mentett tények, preferenciák és projektkörnyezet újra felhasználásra kerüljenek-e a jövőbeli csevegésekben.",
+    "Memory view": "Memórianézet",
+    "Memories": "Emlékek",
+    "How it works": "Hogyan működik",
+    "Add memory": "Emlék hozzáadása",
+    "Advanced": "Speciális",
+    "On": "Be",
+    "Enable memory": "Memória engedélyezése",
+    "Saved memory": "Mentett memória",
+    "Saved facts, preferences, and project context available to future chats.": "Mentett tények, preferenciák és projektkörnyezet, amelyek a jövőbeli csevegésekben elérhetők.",
+    "saved": "mentve",
+    "All": "Összes",
+    "No saved memories yet": "Még nincsenek mentett emlékek",
+    "Tell the assistant a fact in chat — e.g.": "Mondjon el egy tényt az asszisztensnek a csevegésben — pl.",
+    "I prefer dark mode": "A sötét módot részesítem előnyben",
+    "— and it will be saved here automatically.": "— és az automatikusan ide kerül.",
+    "Onboarding": "Bevezetés",
+    "Brand context": "Márkakörnyezet",
+    "Chat signals": "Csevegési jelek",
+    "Memory is gathered automatically from profile setup, project and brand extraction, connected apps, and useful facts learned during chats. The saved list below is the review surface; everything else stays quiet unless you open Add or Advanced.": "A memória automatikusan gyűlik a profilbeállításból, a projekt- és márkaadatok kinyeréséből, a csatlakoztatott alkalmazásokból és a csevegések során megismert hasznos tényekből. Az alábbi mentett lista szolgál az áttekintésre; minden más csendben fut, hacsak meg nem nyitja a Hozzáadás vagy a Speciális lehetőséget.",
+    "Memory hooks": "Memóriahorgok",
+    "Fine-tune how memory is captured and used, without turning it off entirely.": "Finomhangolja a memória rögzítését és használatát anélkül, hogy teljesen kikapcsolná.",
+    "Profile injection": "Profil beillesztése",
+    "Include your saved profile in the prompt.": "A mentett profil belefoglalása a promptba.",
+    "Query rewrite": "Kérés átfogalmazása",
+    "Expand short requests into a fuller task brief first.": "A rövid kérések előbb részletesebb feladatleírássá bővítése.",
+    "Self-verify": "Önellenőrzés",
+    "Check responses against saved rules and report a scorecard.": "A válaszok ellenőrzése a mentett szabályok alapján, értékelőlappal.",
+    "Chat extraction": "Kinyerés a csevegésből",
+    "Learn new facts and preferences from chat turns.": "Új tények és preferenciák tanulása a csevegési üzenetekből.",
+  };
+
+export const copy = {
+  ...SETTINGS_MEMORY_LOCALES_B,
+};

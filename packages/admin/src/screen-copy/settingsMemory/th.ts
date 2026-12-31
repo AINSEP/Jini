@@ -1,0 +1,38 @@
+
+export const SETTINGS_MEMORY_LOCALES_B = {
+    "Memory": "หน่วยความจำ",
+    "Control whether saved facts, preferences, and project context are reused in future chats.": "ควบคุมว่าจะนำข้อเท็จจริง ความชอบ และบริบทของโปรเจกต์ที่บันทึกไว้กลับมาใช้ในแชตครั้งถัดไปหรือไม่",
+    "Memory view": "มุมมองหน่วยความจำ",
+    "Memories": "ความทรงจำ",
+    "How it works": "วิธีการทำงาน",
+    "Add memory": "เพิ่มความทรงจำ",
+    "Advanced": "ขั้นสูง",
+    "On": "เปิด",
+    "Enable memory": "เปิดใช้หน่วยความจำ",
+    "Saved memory": "หน่วยความจำที่บันทึกไว้",
+    "Saved facts, preferences, and project context available to future chats.": "ข้อเท็จจริง ความชอบ และบริบทของโปรเจกต์ที่บันทึกไว้ ซึ่งพร้อมใช้ในแชตครั้งถัดไป",
+    "saved": "รายการที่บันทึก",
+    "All": "ทั้งหมด",
+    "No saved memories yet": "ยังไม่มีความทรงจำที่บันทึกไว้",
+    "Tell the assistant a fact in chat — e.g.": "บอกข้อเท็จจริงกับผู้ช่วยในแชต — เช่น",
+    "I prefer dark mode": "ฉันชอบโหมดมืด",
+    "— and it will be saved here automatically.": "— แล้วระบบจะบันทึกไว้ที่นี่โดยอัตโนมัติ",
+    "Onboarding": "การเริ่มต้นใช้งาน",
+    "Brand context": "บริบทของแบรนด์",
+    "Chat signals": "สัญญาณจากแชต",
+    "Memory is gathered automatically from profile setup, project and brand extraction, connected apps, and useful facts learned during chats. The saved list below is the review surface; everything else stays quiet unless you open Add or Advanced.": "หน่วยความจำจะถูกรวบรวมโดยอัตโนมัติจากการตั้งค่าโปรไฟล์ การดึงข้อมูลโปรเจกต์และแบรนด์ แอปที่เชื่อมต่อ และข้อเท็จจริงที่เป็นประโยชน์ซึ่งเรียนรู้ระหว่างแชต รายการที่บันทึกด้านล่างใช้สำหรับตรวจทาน ส่วนอื่นทั้งหมดจะทำงานเงียบ ๆ เว้นแต่คุณจะเปิด เพิ่ม หรือ ขั้นสูง",
+    "Memory hooks": "ฮุกหน่วยความจำ",
+    "Fine-tune how memory is captured and used, without turning it off entirely.": "ปรับแต่งวิธีเก็บและใช้หน่วยความจำโดยไม่ต้องปิดทั้งหมด",
+    "Profile injection": "แทรกโปรไฟล์",
+    "Include your saved profile in the prompt.": "รวมโปรไฟล์ที่บันทึกไว้ของคุณไว้ในพรอมต์",
+    "Query rewrite": "เขียนคำขอใหม่",
+    "Expand short requests into a fuller task brief first.": "ขยายคำขอสั้น ๆ ให้เป็นคำอธิบายงานที่สมบูรณ์ขึ้นก่อน",
+    "Self-verify": "ตรวจสอบตนเอง",
+    "Check responses against saved rules and report a scorecard.": "ตรวจคำตอบเทียบกับกฎที่บันทึกไว้และรายงานผลเป็นตารางคะแนน",
+    "Chat extraction": "ดึงข้อมูลจากแชต",
+    "Learn new facts and preferences from chat turns.": "เรียนรู้ข้อเท็จจริงและความชอบใหม่จากข้อความในแชต",
+  };
+
+export const copy = {
+  ...SETTINGS_MEMORY_LOCALES_B,
+};

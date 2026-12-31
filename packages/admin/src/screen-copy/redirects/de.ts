@@ -1,0 +1,37 @@
+
+export const REDIRECTS_LOCALES_A = {
+  "Loading…": "Wird geladen…",
+  "Load hits": "Treffer laden",
+  "Bulk import": "Massenimport",
+  "Importing…": "Wird importiert…",
+  Import: "Importieren",
+  Marketing: "Marketing",
+  Redirects: "Weiterleitungen",
+  "Manage URL redirects, including those created automatically when a page's address changes.": "Verwalten Sie URL-Weiterleitungen, einschließlich automatisch erstellter Weiterleitungen bei einer Änderung der Seitenadresse.",
+  "Match type": "Abgleichstyp",
+  "From path": "Von Pfad",
+  "To target": "Zu Ziel",
+  "Status code": "Statuscode",
+  "301 (permanent)": "301 (dauerhaft)",
+  "302 (temporary)": "302 (vorübergehend)",
+  "307 (temporary, method-preserving)": "307 (vorübergehend, methodenerhaltend)",
+  "308 (permanent, method-preserving)": "308 (dauerhaft, methodenerhaltend)",
+  "Add redirect": "Weiterleitung hinzufügen",
+  "No redirect rules yet.": "Noch keine Weiterleitungsregeln.",
+  From: "Von",
+  To: "Zu",
+  Type: "Typ",
+  Code: "Code",
+  Source: "Quelle",
+  Hits: "Treffer",
+  "Delete redirect rule?": "Weiterleitungsregel löschen?",
+  "Loading redirects…": "Weiterleitungen werden geladen…",
+  "Not valid JSON.": "Kein gültiges JSON.",
+  "Must be a JSON array of rule objects.": "Muss ein JSON-Array von Regelobjekten sein.",
+  exact: "genau", prefix: "Präfix", wildcard: "Platzhalter",
+  "Only the first 500 active wildcard redirects are used. Turn off or merge some.": "Nur die ersten 500 aktiven Platzhalter-Weiterleitungen werden verwendet. Deaktivieren oder kombinieren Sie einige.",
+  };
+
+export const copy = {
+  ...REDIRECTS_LOCALES_A,
+};

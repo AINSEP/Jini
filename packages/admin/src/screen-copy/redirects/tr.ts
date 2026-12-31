@@ -1,0 +1,37 @@
+
+export const REDIRECTS_LOCALES_B = {
+  "Loading…": "Yükleniyor…",
+  "Load hits": "İsabetleri yükle",
+  "Bulk import": "Toplu içe aktarma",
+  "Importing…": "İçe aktarılıyor…",
+  Import: "İçe aktar",
+  Marketing: "Pazarlama",
+  Redirects: "Yönlendirmeler",
+  "Manage URL redirects, including those created automatically when a page's address changes.": "Bir sayfanın adresi değiştiğinde otomatik oluşturulanlar dahil URL yönlendirmelerini yönetin.",
+  "Match type": "Eşleşme türü",
+  "From path": "Kaynak yol",
+  "To target": "Hedef",
+  "Status code": "Durum kodu",
+  "301 (permanent)": "301 (kalıcı)",
+  "302 (temporary)": "302 (geçici)",
+  "307 (temporary, method-preserving)": "307 (geçici, yöntemi koruyan)",
+  "308 (permanent, method-preserving)": "308 (kalıcı, yöntemi koruyan)",
+  "Add redirect": "Yönlendirme ekle",
+  "No redirect rules yet.": "Henüz yönlendirme kuralı yok.",
+  From: "Kaynak",
+  To: "Hedef",
+  Type: "Tür",
+  Code: "Kod",
+  Source: "Köken",
+  Hits: "İsabet",
+  "Delete redirect rule?": "Yönlendirme kuralı silinsin mi?",
+  "Loading redirects…": "Yönlendirmeler yükleniyor…",
+  "Not valid JSON.": "Geçerli JSON değil.",
+  "Must be a JSON array of rule objects.": "Kural nesnelerinden oluşan bir JSON dizisi olmalıdır.",
+  exact: "tam", prefix: "önek", wildcard: "joker karakter",
+  "Only the first 500 active wildcard redirects are used. Turn off or merge some.": "Yalnızca ilk 500 etkin joker karakterli yönlendirme kullanılır. Bazılarını kapatın veya birleştirin.",
+  };
+
+export const copy = {
+  ...REDIRECTS_LOCALES_B,
+};

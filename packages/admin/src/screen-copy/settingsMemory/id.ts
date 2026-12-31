@@ -1,0 +1,38 @@
+
+export const SETTINGS_MEMORY_LOCALES_A = {
+    "Memory": "Memori",
+    "Control whether saved facts, preferences, and project context are reused in future chats.": "Atur apakah fakta, preferensi, dan konteks proyek yang tersimpan digunakan kembali di chat berikutnya.",
+    "Memory view": "Tampilan memori",
+    "Memories": "Memori",
+    "How it works": "Cara kerjanya",
+    "Add memory": "Tambah memori",
+    "Advanced": "Lanjutan",
+    "On": "Aktif",
+    "Enable memory": "Aktifkan memori",
+    "Saved memory": "Memori tersimpan",
+    "Saved facts, preferences, and project context available to future chats.": "Fakta, preferensi, dan konteks proyek tersimpan yang tersedia untuk chat berikutnya.",
+    "saved": "tersimpan",
+    "All": "Semua",
+    "No saved memories yet": "Belum ada memori tersimpan",
+    "Tell the assistant a fact in chat — e.g.": "Beri tahu asisten sebuah fakta di chat — mis.",
+    "I prefer dark mode": "Saya lebih suka mode gelap",
+    "— and it will be saved here automatically.": "— dan fakta itu akan tersimpan di sini secara otomatis.",
+    "Onboarding": "Orientasi",
+    "Brand context": "Konteks merek",
+    "Chat signals": "Sinyal chat",
+    "Memory is gathered automatically from profile setup, project and brand extraction, connected apps, and useful facts learned during chats. The saved list below is the review surface; everything else stays quiet unless you open Add or Advanced.": "Memori dikumpulkan secara otomatis dari pengaturan profil, ekstraksi proyek dan merek, aplikasi yang terhubung, serta fakta berguna yang dipelajari selama chat. Daftar tersimpan di bawah adalah tempat meninjaunya; selebihnya berjalan diam-diam kecuali Anda membuka Tambah atau Lanjutan.",
+    "Memory hooks": "Hook memori",
+    "Fine-tune how memory is captured and used, without turning it off entirely.": "Sesuaikan cara memori ditangkap dan digunakan tanpa mematikannya sepenuhnya.",
+    "Profile injection": "Injeksi profil",
+    "Include your saved profile in the prompt.": "Sertakan profil tersimpan Anda di prompt.",
+    "Query rewrite": "Penulisan ulang kueri",
+    "Expand short requests into a fuller task brief first.": "Kembangkan permintaan singkat menjadi ringkasan tugas yang lebih lengkap terlebih dahulu.",
+    "Self-verify": "Verifikasi mandiri",
+    "Check responses against saved rules and report a scorecard.": "Periksa respons terhadap aturan tersimpan dan laporkan kartu skor.",
+    "Chat extraction": "Ekstraksi chat",
+    "Learn new facts and preferences from chat turns.": "Pelajari fakta dan preferensi baru dari giliran chat.",
+  };
+
+export const copy = {
+  ...SETTINGS_MEMORY_LOCALES_A,
+};

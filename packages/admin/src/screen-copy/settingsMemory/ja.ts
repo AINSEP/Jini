@@ -1,0 +1,38 @@
+
+export const SETTINGS_MEMORY_LOCALES_A = {
+    "Memory": "メモリー",
+    "Control whether saved facts, preferences, and project context are reused in future chats.": "保存された事実・好み・プロジェクトのコンテキストを今後のチャットで再利用するかどうかを設定します。",
+    "Memory view": "メモリー表示",
+    "Memories": "メモリー一覧",
+    "How it works": "仕組み",
+    "Add memory": "メモリーを追加",
+    "Advanced": "詳細設定",
+    "On": "オン",
+    "Enable memory": "メモリーを有効にする",
+    "Saved memory": "保存済みメモリー",
+    "Saved facts, preferences, and project context available to future chats.": "今後のチャットで利用できる、保存済みの事実・好み・プロジェクトのコンテキストです。",
+    "saved": "件保存済み",
+    "All": "すべて",
+    "No saved memories yet": "保存済みのメモリーはまだありません",
+    "Tell the assistant a fact in chat — e.g.": "チャットでアシスタントに事実を伝えてください — 例:",
+    "I prefer dark mode": "ダークモードが好きです",
+    "— and it will be saved here automatically.": "— すると、ここに自動的に保存されます。",
+    "Onboarding": "オンボーディング",
+    "Brand context": "ブランドのコンテキスト",
+    "Chat signals": "チャットのシグナル",
+    "Memory is gathered automatically from profile setup, project and brand extraction, connected apps, and useful facts learned during chats. The saved list below is the review surface; everything else stays quiet unless you open Add or Advanced.": "メモリーは、プロフィール設定、プロジェクトとブランドの抽出、接続済みアプリ、チャット中に得られた有用な事実から自動的に収集されます。下の保存済みリストで内容を確認できます。「追加」や「詳細設定」を開かない限り、それ以外は目立たずに動作します。",
+    "Memory hooks": "メモリーフック",
+    "Fine-tune how memory is captured and used, without turning it off entirely.": "メモリーを完全にオフにせず、記録と利用の方法を細かく調整します。",
+    "Profile injection": "プロフィールの挿入",
+    "Include your saved profile in the prompt.": "保存済みのプロフィールをプロンプトに含めます。",
+    "Query rewrite": "クエリの書き換え",
+    "Expand short requests into a fuller task brief first.": "短い依頼を、まずより詳しいタスク説明に展開します。",
+    "Self-verify": "セルフ検証",
+    "Check responses against saved rules and report a scorecard.": "保存済みのルールに照らして応答を確認し、評価表を報告します。",
+    "Chat extraction": "チャットからの抽出",
+    "Learn new facts and preferences from chat turns.": "チャットのやり取りから新しい事実や好みを学習します。",
+  };
+
+export const copy = {
+  ...SETTINGS_MEMORY_LOCALES_A,
+};

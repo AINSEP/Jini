@@ -1,0 +1,37 @@
+
+export const REDIRECTS_LOCALES_B = {
+  "Loading…": "Betöltés…",
+  "Load hits": "Találatok betöltése",
+  "Bulk import": "Tömeges importálás",
+  "Importing…": "Importálás…",
+  Import: "Importálás",
+  Marketing: "Marketing",
+  Redirects: "Átirányítások",
+  "Manage URL redirects, including those created automatically when a page's address changes.": "Kezelje az URL-átirányításokat, beleértve az oldal címének változásakor automatikusan létrehozottakat.",
+  "Match type": "Egyezés típusa",
+  "From path": "Forrás útvonal",
+  "To target": "Cél",
+  "Status code": "Állapotkód",
+  "301 (permanent)": "301 (végleges)",
+  "302 (temporary)": "302 (ideiglenes)",
+  "307 (temporary, method-preserving)": "307 (ideiglenes, metódusmegőrző)",
+  "308 (permanent, method-preserving)": "308 (végleges, metódusmegőrző)",
+  "Add redirect": "Átirányítás hozzáadása",
+  "No redirect rules yet.": "Még nincs átirányítási szabály.",
+  From: "Honnan",
+  To: "Hová",
+  Type: "Típus",
+  Code: "Kód",
+  Source: "Forrás",
+  Hits: "Találatok",
+  "Delete redirect rule?": "Törli az átirányítási szabályt?",
+  "Loading redirects…": "Átirányítások betöltése…",
+  "Not valid JSON.": "Érvénytelen JSON.",
+  "Must be a JSON array of rule objects.": "Szabályobjektumok JSON-tömbjének kell lennie.",
+  exact: "pontos", prefix: "előtag", wildcard: "helyettesítő karakter",
+  "Only the first 500 active wildcard redirects are used. Turn off or merge some.": "Csak az első 500 aktív helyettesítő karakteres átirányítás érvényes. Kapcsoljon ki vagy vonjon össze néhányat.",
+  };
+
+export const copy = {
+  ...REDIRECTS_LOCALES_B,
+};

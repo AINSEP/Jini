@@ -18,3 +18,18 @@ for (const screen of ['dashboard', 'forms', 'media'] as const) {
     expect(t({ locale: 'en', key: 'Dashboard' })).toBe('Dashboard');
   });
 }
+
+it('resolves observability overlays and table-based email labels without loading unrelated translations', async () => {
+  const { t } = await loadScreenLocale({ screen: 'observability', locale: 'es' });
+  expect(t({ locale: 'es', key: 'Errors and crashes' })).toBe('Errores y cierres');
+  const email = await loadScreenLocale({ screen: 'email', locale: 'fr' });
+  expect(email.t({ locale: 'fr', key: 'Not set' })).toBe('Non défini');
+});
+
+it('keeps product overrides and the shared dictionary fallback', async () => {
+  const { t } = await loadScreenLocale({ screen: 'settings', locale: 'de',
+    commonDictionary: { de: { Shared: 'Gemeinsam' } }, productEntries: { de: { Settings: 'Optionen' } },
+  });
+  expect(t({ locale: 'de', key: 'Shared' })).toBe('Gemeinsam');
+  expect(t({ locale: 'de', key: 'Settings' })).toBe('Optionen');
+});

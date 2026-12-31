@@ -1,0 +1,37 @@
+
+export const REDIRECTS_LOCALES_B = {
+  "Loading…": "लोड हो रहा है…",
+  "Load hits": "हिट्स लोड करें",
+  "Bulk import": "बल्क आयात",
+  "Importing…": "आयात हो रहा है…",
+  Import: "आयात करें",
+  Marketing: "मार्केटिंग",
+  Redirects: "रीडायरेक्ट",
+  "Manage URL redirects, including those created automatically when a page's address changes.": "URL रीडायरेक्ट प्रबंधित करें, जिनमें पेज का पता बदलने पर अपने आप बने रीडायरेक्ट भी शामिल हैं।",
+  "Match type": "मिलान प्रकार",
+  "From path": "स्रोत पथ",
+  "To target": "लक्ष्य",
+  "Status code": "स्थिति कोड",
+  "301 (permanent)": "301 (स्थायी)",
+  "302 (temporary)": "302 (अस्थायी)",
+  "307 (temporary, method-preserving)": "307 (अस्थायी, विधि-संरक्षित)",
+  "308 (permanent, method-preserving)": "308 (स्थायी, विधि-संरक्षित)",
+  "Add redirect": "रीडायरेक्ट जोड़ें",
+  "No redirect rules yet.": "अभी तक कोई रीडायरेक्ट नियम नहीं है।",
+  From: "स्रोत",
+  To: "गंतव्य",
+  Type: "प्रकार",
+  Code: "कोड",
+  Source: "मूल",
+  Hits: "हिट्स",
+  "Delete redirect rule?": "रीडायरेक्ट नियम हटाएं?",
+  "Loading redirects…": "रीडायरेक्ट लोड हो रहे हैं…",
+  "Not valid JSON.": "JSON मान्य नहीं है।",
+  "Must be a JSON array of rule objects.": "नियम ऑब्जेक्ट का JSON ऐरे होना चाहिए।",
+  exact: "सटीक", prefix: "उपसर्ग", wildcard: "वाइल्डकार्ड",
+  "Only the first 500 active wildcard redirects are used. Turn off or merge some.": "केवल पहले 500 सक्रिय वाइल्डकार्ड रीडायरेक्ट उपयोग किए जाते हैं। कुछ को बंद करें या मर्ज करें।",
+  };
+
+export const copy = {
+  ...REDIRECTS_LOCALES_B,
+};

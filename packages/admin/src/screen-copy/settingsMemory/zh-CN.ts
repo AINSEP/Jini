@@ -1,0 +1,38 @@
+
+export const SETTINGS_MEMORY_LOCALES_A = {
+    "Memory": "记忆",
+    "Control whether saved facts, preferences, and project context are reused in future chats.": "控制已保存的事实、偏好和项目上下文是否在今后的对话中重复使用。",
+    "Memory view": "记忆视图",
+    "Memories": "记忆",
+    "How it works": "工作原理",
+    "Add memory": "添加记忆",
+    "Advanced": "高级",
+    "On": "开",
+    "Enable memory": "启用记忆",
+    "Saved memory": "已保存的记忆",
+    "Saved facts, preferences, and project context available to future chats.": "可供今后对话使用的已保存事实、偏好和项目上下文。",
+    "saved": "条已保存",
+    "All": "全部",
+    "No saved memories yet": "还没有已保存的记忆",
+    "Tell the assistant a fact in chat — e.g.": "在对话中告诉助手一个事实——例如",
+    "I prefer dark mode": "我更喜欢深色模式",
+    "— and it will be saved here automatically.": "——它会自动保存在这里。",
+    "Onboarding": "新手引导",
+    "Brand context": "品牌上下文",
+    "Chat signals": "对话信号",
+    "Memory is gathered automatically from profile setup, project and brand extraction, connected apps, and useful facts learned during chats. The saved list below is the review surface; everything else stays quiet unless you open Add or Advanced.": "记忆会自动从个人资料设置、项目和品牌提取、已连接的应用以及对话中学到的有用事实中收集。下方的已保存列表用于审阅；除非你打开“添加”或“高级”，其他部分都在后台静默运行。",
+    "Memory hooks": "记忆钩子",
+    "Fine-tune how memory is captured and used, without turning it off entirely.": "在不完全关闭记忆的情况下，微调记忆的捕获和使用方式。",
+    "Profile injection": "注入个人资料",
+    "Include your saved profile in the prompt.": "在提示词中包含你已保存的个人资料。",
+    "Query rewrite": "查询改写",
+    "Expand short requests into a fuller task brief first.": "先把简短的请求扩展为更完整的任务说明。",
+    "Self-verify": "自我验证",
+    "Check responses against saved rules and report a scorecard.": "根据已保存的规则检查回复并给出评分表。",
+    "Chat extraction": "对话提取",
+    "Learn new facts and preferences from chat turns.": "从对话轮次中学习新的事实和偏好。",
+  };
+
+export const copy = {
+  ...SETTINGS_MEMORY_LOCALES_A,
+};

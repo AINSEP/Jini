@@ -1,0 +1,37 @@
+
+export const REDIRECTS_LOCALES_A = {
+  "Loading…": "جارٍ التحميل…",
+  "Load hits": "تحميل الزيارات",
+  "Bulk import": "استيراد جماعي",
+  "Importing…": "جارٍ الاستيراد…",
+  Import: "استيراد",
+  Marketing: "التسويق",
+  Redirects: "عمليات إعادة التوجيه",
+  "Manage URL redirects, including those created automatically when a page's address changes.": "أدر عمليات إعادة توجيه URL، بما فيها التي تُنشأ تلقائيًا عند تغيير عنوان الصفحة.",
+  "Match type": "نوع المطابقة",
+  "From path": "المسار المصدر",
+  "To target": "الهدف",
+  "Status code": "رمز الحالة",
+  "301 (permanent)": "301 (دائم)",
+  "302 (temporary)": "302 (مؤقت)",
+  "307 (temporary, method-preserving)": "307 (مؤقت، يحافظ على الطريقة)",
+  "308 (permanent, method-preserving)": "308 (دائم، يحافظ على الطريقة)",
+  "Add redirect": "إضافة إعادة توجيه",
+  "No redirect rules yet.": "لا توجد قواعد إعادة توجيه بعد.",
+  From: "من",
+  To: "إلى",
+  Type: "النوع",
+  Code: "الرمز",
+  Source: "المصدر",
+  Hits: "الزيارات",
+  "Delete redirect rule?": "حذف قاعدة إعادة التوجيه؟",
+  "Loading redirects…": "جارٍ تحميل عمليات إعادة التوجيه…",
+  "Not valid JSON.": "JSON غير صالح.",
+  "Must be a JSON array of rule objects.": "يجب أن تكون مصفوفة JSON من كائنات القواعد.",
+  exact: "مطابق تمامًا", prefix: "بادئة", wildcard: "حرف بدل",
+  "Only the first 500 active wildcard redirects are used. Turn off or merge some.": "تُستخدم أول 500 عملية إعادة توجيه نشطة بحرف بدل فقط. عطّل بعضها أو ادمجها.",
+  };
+
+export const copy = {
+  ...REDIRECTS_LOCALES_A,
+};
