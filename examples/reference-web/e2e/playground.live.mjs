@@ -413,3 +413,19 @@ test('Escape closes the working directory dialog from its Set button', async t =
   assert.equal(await page.getByRole('dialog', { name: 'Working directory' }).count(), 0);
   assert.equal(await directory.evaluate(n => n === document.activeElement), true);
 });
+
+test('mounting chat and typing a multiline draft deliver resize notifications without errors', async t => {
+  const page = await browser.newPage();
+  t.after(() => page.close());
+  await page.addInitScript(() => {
+    window.observerErrors = [];
+    window.addEventListener('error', event => window.observerErrors.push(event.message));
+  });
+  await page.goto('http://127.0.0.1:4173/');
+  const input = page.locator('textarea:enabled');
+  await input.fill('One\nTwo\nThree\nFour');
+  await input.press('Shift+Enter');
+  await input.fill('Single');
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  assert.deepEqual(await page.evaluate(() => window.observerErrors), []);
+});
