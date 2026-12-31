@@ -43,7 +43,8 @@ const SHAPES: Readonly<Record<string, ProviderShape>> = {
   ] },
   'cloudflare-workers-ai': { fields: [setting('CLOUDFLARE_ACCOUNT_ID', 'Account ID'), key('CLOUDFLARE_API_KEY')] },
   databricks: { fields: [setting('DATABRICKS_HOST', 'Workspace host'), key('DATABRICKS_TOKEN', 'Token')] },
-  // OpenCode's Google SDK reads GOOGLE_GENERATIVE_AI_API_KEY only; GOOGLE_API_KEY is deliberately not mapped.
+  // OpenCode 1.19.6's own provider data lists GEMINI_API_KEY for `google`, but its Google SDK reads the
+  // key from GOOGLE_GENERATIVE_AI_API_KEY only. GOOGLE_API_KEY is deliberately not mapped.
   google: { fields: [key('GOOGLE_GENERATIVE_AI_API_KEY', 'API key', ['GEMINI_API_KEY'])], label: 'Google Gemini', helpUrl: 'https://aistudio.google.com/apikey' },
   'google-vertex': { fields: [
     setting('GOOGLE_VERTEX_PROJECT', 'Project ID'), optionalSetting('GOOGLE_VERTEX_LOCATION', 'Location'), CREDENTIALS_FILE,

@@ -1,9 +1,9 @@
 /**
- * @file The `cli-provider-key` credential: a person pastes a provider's API key, and any other value it
- * needs, into the secure card and the host stores them for one CLI. The model names the CLI and the
- * provider, never a value. The host's saved-key source (`savedKeys` in
- * `@jini-ai/agent-runtime/provider-env`) reads them back on every run.
+ * @file The `cli-provider-key` credential: a person pastes a provider's API key into the secure card and
+ * the host stores it for one CLI. The model names the CLI and the provider, never the key. The host's
+ * saved-key source (`savedKeys` in `@jini-ai/agent-runtime/provider-env`) reads it back on every run.
  */
+// A provider that needs more than one value gets one card field each; the model sees none of them.
 import { requireInputRecord, ToolInputError, type ToolExecutionContext, type ToolHandler } from '@jini-ai/core';
 import type { RuntimeProviderKey, RuntimeProviderKeyField } from '@jini-ai/core/contracts/agents';
 import type { SurfaceCardApp, SurfaceCardSecretDeps, SurfaceCardSecretForm, SurfaceCardSecretRun, SurfaceCardsPort } from '@jini-ai/core/contracts/cards';
@@ -24,14 +24,15 @@ export interface CliProviderKeySaveDeps extends SurfaceCardSecretDeps {
   readonly clis: () => readonly CliProviderKeyCli[];
   /** The host's permission check; throws to refuse. */
   readonly authorize: (required: { ctx: ToolExecutionContext }) => Promise<void>;
-  /** Seal and store one value, replacing any saved one for this CLI and name. Called once per filled field. */
+  /** Seal and store the key, replacing any saved one for this CLI and name. */
+  // Called once per filled field, with that field's value.
   readonly save: (required: { agentId: string; providerId: string; envName: string; value: string; principalId: string }) => Promise<void>;
 }
 
 interface Target { readonly cli: CliProviderKeyCli; readonly provider: RuntimeProviderKey; readonly principalId: string }
 type Result = { saved: true; agentId: string; providerId: string } | { saved: false; reason: string; message?: string };
 
-// The longest value the runtime forwards to a CLI.
+// The longest key the runtime forwards to a CLI.
 const MAX_KEY_LENGTH = 4096;
 // How many targets one refusal names, so a CLI with hundreds of providers never returns them all.
 const MAX_LISTED_TARGETS = 8;

@@ -27,7 +27,8 @@ function heardText(results: ArrayLike<RecognitionResult>): string {
   return Array.from(results, result => result[0]?.transcript ?? "").join(" ").replace(/\s+/g, " ").trim();
 }
 
-/** A host's callback must never cost the person their recording. */
+/** A host's preview callback must never cost the person their recording. */
+// The same holds for the interruption callback.
 function reportToHost(name: string, call: () => void): void {
   try {
     call();
@@ -73,6 +74,13 @@ function createTranscript() {
   const text = () => [earlier, current].filter(Boolean).join(" ");
   return {
     text,
+    /** The hold's result: `atRelease` is what had been heard when the key came up. */
+    outcome({ atRelease, startedAt }: { atRelease: string; startedAt: number }): Outcome {
+      const heard = text();
+      // Some engines drop unfinished entries on stop instead of finalizing them.
+      const dropped = heard === "" || `${atRelease} `.startsWith(`${heard} `);
+      return { result: { text: dropped && atRelease ? atRelease : heard, elapsedMs: performance.now() - startedAt } };
+    },
     hear(results: ArrayLike<RecognitionResult>) {
       current = heardText(results);
       heardThisSession ||= current !== "";
@@ -116,12 +124,7 @@ export function startRecognition(
     finished.resolve(outcome);
   }
 
-  function words(): Outcome {
-    const text = transcript.text();
-    // Some engines drop unfinished entries on stop instead of finalizing them.
-    const dropped = text === "" || `${atRelease} `.startsWith(`${text} `);
-    return { result: { text: dropped && atRelease ? atRelease : text, elapsedMs: performance.now() - startedAt } };
-  }
+  const words = (): Outcome => transcript.outcome({ atRelease, startedAt });
 
   /** Recognition cannot go on while the key is still held. */
   function interrupt(failure: VoiceCaptureError): void {
@@ -151,6 +154,7 @@ export function startRecognition(
   const stop = () => {
     released = true;
     atRelease = transcript.text();
+    // The engine can finish on its own while the key is still held.
     if (!ended) recognition.stop();
   };
   recognition.onstart = () => {
