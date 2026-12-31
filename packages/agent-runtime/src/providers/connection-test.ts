@@ -24,7 +24,7 @@ import { redactSecrets } from '@jini-ai/core';
 import type { DnsLookupAddress, DnsLookupFn, ConnectionTestKind, ConnectionTestProtocol } from '@jini-ai/core/contracts/agents';
 import { defaultDnsLookup, validateBaseUrlResolved } from './connection-guard.js';
 import { appendVersionedApiPath } from './provider-url.js';
-import { providerRequest, type ProviderHttpResponse } from './provider-request.js';
+import { type ProviderTimingHook, providerRequest, type ProviderHttpResponse } from './provider-request.js';
 import { googleGenerateContentUrl } from './google.js';
 import { buildOpenAIChatTokenParam, buildLegacyMaxTokensParam } from './token-params.js';
 import { trimCharsEnd } from '@jini-ai/core/text';
@@ -44,6 +44,8 @@ export interface ProviderConnectionTestRequest {
 }
 
 export type ProviderConnectionTestInput = ProviderConnectionTestRequest & {
+  /** Fired once per outbound request, before reading the response body. */
+  onTiming?: ProviderTimingHook;
   signal?: AbortSignal;
   /** Preserve the host's exact dispatcher type when its fetch API provides that extension. */
   requestInit?: { dispatcher?: Dispatcher | undefined };
@@ -439,7 +441,7 @@ async function performProviderCall(
         init: { method: 'POST', headers: call.headers, body: JSON.stringify(call.body), signal: deadline.signal },
         pinnedAddress,
       },
-      { fetchFn: input.fetchFn, requestInit: input.requestInit },
+      { fetchFn: input.fetchFn, requestInit: input.requestInit, onTiming: input.onTiming },
     );
     const latencyMs = Date.now() - start;
     const rawText = await response.text().catch(() => '');
