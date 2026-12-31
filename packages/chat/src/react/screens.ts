@@ -1,3 +1,4 @@
+import { createProviderRegistry } from '@jini-ai/core/provider-registry';
 import type { ComponentType } from 'react';
 
 export interface ScreenHost {
@@ -72,9 +73,11 @@ export interface ScreenRegistry {
 
 /** First entry draws new replies. Older versions remain addressable for replay. */
 export function createScreenRegistry({ entries }: { entries: readonly ScreenEntry[] }): ScreenRegistry {
-  const cached = entries.map(entry => {
+  // Registry keys identify slots because screen IDs can contain punctuation and repeat across versions.
+  const registry = createProviderRegistry<ScreenEntry>({ contract: 'reply screen' }, { defaultProviderId: 'screen_0' });
+  entries.forEach((entry, index) => {
     let pending: Promise<ScreenEngine> | undefined;
-    return {
+    const provider: ScreenEntry = {
       id: entry.id,
       version: entry.version,
       load: () => pending ??= Promise.resolve().then(() => entry.load()).then(engine => {
@@ -82,10 +85,12 @@ export function createScreenRegistry({ entries }: { entries: readonly ScreenEntr
         return engine;
       }),
     };
+    registry.register({ definition: { id: 'screen_' + index, provider } });
   });
+  const versions = registry.list();
   return {
-    current: cached[0],
-    find: ({ id, version }) => cached.find(entry => entry.id === id && entry.version === version),
+    current: registry.getDefault()?.provider,
+    find: ({ id, version }) => versions.find(({ provider }) => provider.id === id && provider.version === version)?.provider,
   };
 }
 

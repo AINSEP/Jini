@@ -22,3 +22,14 @@ it('uses screens once for display and collection and reserves sensitive cards', 
   expect.soft(guide).toContain('Never replace approval cards (delete, pay, send money) or cards that take a key or password.');
   expect.soft(guide).toContain('A screen must never ask for a key, password or payment approval.');
 });
+
+it('keeps dotted engine IDs and matching versions distinct without loading on lookup', () => {
+  const load = vi.fn();
+  const entry = { id: 'Example.UI', version: '2.0', load };
+  const registry = createScreenRegistry({ entries: [entry, { ...entry, version: '1.0' }] });
+  expect(registry.find(entry)).toBe(registry.current);
+  expect(registry.find({ ...entry, version: '1.0' })?.version).toBe('1.0');
+  expect(registry.find({ ...entry, version: '3.0' })).toBeUndefined();
+  expect(createScreenRegistry({ entries: [] }).current).toBeUndefined();
+  expect(load).not.toHaveBeenCalled();
+});
