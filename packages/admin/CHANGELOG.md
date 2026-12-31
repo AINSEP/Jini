@@ -1,3 +1,7 @@
+## 0.7.68
+
+- Add screen assembly helpers for plugins, agent plugins, providers, and external MCP settings. Hosts supply their ports, themes, product copy, and components from other packages.
+
 ## 0.7.66
 
 - `useNativeFolderPicker` passes the rejection to `onFailed`.

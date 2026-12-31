@@ -1,3 +1,25 @@
+## 0.7.68
+
+- The microphone's recording dot shows whole. The composer no longer clips the mic button the way it clips a long label in the same footer slot, and the dot has a ring in the recording colour so it stays visible on light and dark surfaces.
+
+- Say why a transcription failed, and what to do, for each reason the macOS speech helper names, over the speech IPC and on the mic control.
+
+- Add `installFakeSpeechRecognition` and `FAKE_SPEECH_RECOGNITION_SCRIPT` to `@jini-ai/voice/testing`: a fake browser recognizer that can be installed into a running page.
+
+- Export `createComposerPreview` from `@jini-ai/voice/react`, and let `PushToTalkMicButton` take a host-owned `controller`.
+
+- Show live words while the key is held in a Mac app: the speech helper gains a `stream` command, `TranscriptionPort` and `SpeechBridge` gain an optional `openStream`, and `createPcmVoiceSource` previews the partial words. The finished-recording path remains the fallback. The speech helper keeps everything said before a pause, in live and finished recordings, instead of only the words after the last one.
+
+- The wait for a transcript now grows with the recording (the macOS helper: 30 to 300 seconds; the controls wait 20 seconds longer), and the helper returns the words already recognized when it does run out. Apps that ship a prebuilt helper get this after rebuilding it.
+
+- On-device browser speech installs its language pack on the first gesture, has a readable and subscribable readiness state, says when the pack is missing instead of "language not available", and reports unsupported in headless Chromium instead of crashing it. Dictation restarts when the browser ends a session during a hold, and keeps the words if it cannot.
+
+- Add `prepare()` and `readiness()` to the macOS transcription port so a host can compile the helper at start, and a `wordMatch` option to `assertTranscriptionFixture`.
+
+- Count a speech recognition permission that has not been asked for as available, so the first recording asks for it. Availability then carries `permission: "not-determined"`.
+
+- Give the Web Speech `network` and `audio-capture` errors their own codes and messages.
+
 ## 0.7.66
 
 - `onHoldTiming` on `usePushToTalk` and `PushToTalkMicButton` reports each hold's press-to-engage and engage-to-recording durations with an outcome code.

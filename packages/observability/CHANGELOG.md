@@ -1,3 +1,7 @@
+## 0.7.68
+
+- The Product usage table keeps the Count column beside the event name on a narrow screen, instead of moving it into the opened row. On a narrow screen the sort arrow also stays on the same line as its heading.
+
 ## 0.7.66
 
 - The log-file sinks accept `extra`: host fields kept at the top level of a record, redacted, never replacing a built-in field; `hostLogFields` reads them back. The console tee takes an optional `formatLine` for the terminal copy, so an app can print structured lines.

@@ -1,3 +1,7 @@
+## 0.7.68
+
+- `capabilities.json` no longer stores the word-rarity score of each blocking phrase, which depended on every row and made any two changes to exports conflict. `loadCapabilities()` computes it and returns the same entries as before. A reader of the raw JSON file no longer finds `guardPhrases`; use `loadCapabilities()`.
+
 ## 0.7.66
 
 - Member delete, disable and enable, export revoke, and newsletter subscription create and import no longer wait for a prompt nobody can answer. They now set `confirmationNeedsDelegate` beside `requiresConfirmation`: an executor with an `ExecutionDelegate` asks as before; one without runs the call, and `applyApprovalPolicy` shows the one card for a class the host asks for (and takes over the delegate's question, so there are never two).
