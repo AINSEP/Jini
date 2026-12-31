@@ -1,4 +1,6 @@
-import { setTimeout as yieldToTimers } from "node:timers/promises";
+function yieldToTimers(): Promise<void> {
+  return new Promise(resolve => setTimeout(resolve, 0));
+}
 
 const VERIFICATION_BATCH_SIZE = 8;
 
@@ -63,7 +65,7 @@ export async function applyShareProjection(required: { files: Map<string, Buffer
   const digest = cachedDigests(deps);
   await checkProjectedMedia({ files: staged, projection, deps, digest }, optional);
   await admitDocuments({ files: staged, documents: projection.documents ?? [], deps, digest }, optional);
-  if (signal) await yieldToTimers(0);
+  if (signal) await yieldToTimers();
   signal?.throwIfAborted();
   applyDestinationMoves({ files: staged, media: projection.media, deps }, optional);
   signal?.throwIfAborted();
@@ -124,7 +126,7 @@ async function checkProjectedMedia(required: {
   const refuseArchive: ProjectionDeps["refuseArchive"] = deps.refuseArchive;
   const documentKeys = new Set(required.projection.documents?.map(document => document.storageKey));
   for (const [index, media] of required.projection.media.entries()) {
-    if (startsVerificationBatch(index)) await yieldToTimers(0);
+    if (startsVerificationBatch(index)) await yieldToTimers();
     signal?.throwIfAborted();
     deps.validateSharePath({ path: "uploads/" + media.storageKey });
     const content = required.files.get("uploads/" + media.storageKey);
@@ -148,7 +150,7 @@ async function admitDocuments(required: {
   const refuseArchive: ProjectionDeps["refuseArchive"] = deps.refuseArchive;
   const admitDocument = optional.admitDocument ?? deps.createDocumentAdmission();
   for (const [index, document] of required.documents.entries()) {
-    if (startsVerificationBatch(index)) await yieldToTimers(0);
+    if (startsVerificationBatch(index)) await yieldToTimers();
     optional.signal?.throwIfAborted();
     const content = required.files.get("uploads/" + document.storageKey);
     if (!content || required.digest(content) !== document.sha256) refuseArchive({ message: "Referenced document blob is missing or corrupt." });

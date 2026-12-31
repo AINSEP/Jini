@@ -3,7 +3,6 @@ import type { JsonObject } from "@jini-ai/core/primitives";
 import type { RouteInputContext } from "@jini-ai/core/contracts/server";
 import type { IngestBeacon, IngestContext } from "@jini-ai/core/contracts/site/analytics";
 
-import { ingestHit } from "../../index.js";
 import type { AnalyticsForwardLimiter, BoundAnalyticsForwarder } from "../../forwarding.js";
 import { createAnalyticsIngestBinding, type AnalyticsIngestRouteDeps } from "../../site/jini-adapters.js";
 import type { BrowserAnalyticsSource, VisitorAnalyticsDeps } from "../../site/contracts.js";
@@ -128,6 +127,7 @@ async function ingestBeacon({ deps, beacon, context }: { deps: AnalyticsIngestBe
   // Never throws (fails toward no vendor); resolved before ingest because consent is per request.
   const forwarders = deps.forwarders ? await deps.forwarders() : [];
   const binding = createAnalyticsIngestBinding({ deps: deps.ingest }, { forwarders, limiter: deps.limiter, skipHooks: (await deps.vendorHooksAllowed?.()) === false });
+  const { ingestHit } = await import("../../ingest.js");
   const outcome = await ingestHit({ input: { beacon, context }, deps: binding.deps }, binding.optional);
   if (outcome.accepted && shouldCaptureVisitorPageview({ deps, beacon })) {
     deps.capturePageview({ name: "site_pageview", properties: { routeTemplate: "/:path" } });
