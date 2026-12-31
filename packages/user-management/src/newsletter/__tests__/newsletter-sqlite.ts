@@ -14,7 +14,7 @@ export const NEWSLETTER_TABLES: NewsletterSqlTables = {
   confirmationTokens: "nl_tokens",
 };
 
-const DDL = [
+export const DDL = [
   `create table nl_campaigns (id text primary key, workspace_id text not null, status text not null, subject text not null,
     preheader text, from_name text not null, from_email text not null, reply_to text not null, list_id text not null,
     scheduled_at text, send_started_at text, audience_snapshot_id text, counters_json text not null, version integer not null,

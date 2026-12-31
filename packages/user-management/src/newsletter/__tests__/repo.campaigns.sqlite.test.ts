@@ -1,10 +1,13 @@
+import { PGlite } from "@electric-sql/pglite";
+import { openPgliteKernel } from "@jini-ai/db/kernel/pglite";
+import { NewsletterConflictError } from "../errors.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { cancelCampaign, saveCampaign, type CampaignWriteServiceDeps } from "../campaign-write-service.js";
 import { SqlNewsletterCampaignRepo } from "../repo.js";
 import { SqlNewsletterListRepo } from "../repo-subscribers.js";
 import type { TestSqliteKernel } from "../../server/sql/__tests__/support/sqlite-kernel.js";
-import { NEWSLETTER_TABLES, newsletterDb, selectRows } from "./newsletter-sqlite.js";
+import { DDL, NEWSLETTER_TABLES, newsletterDb, selectRows } from "./newsletter-sqlite.js";
 
 /**
  * @file The campaign SQL repository against a real in-memory SQLite database, driven through the
@@ -97,3 +100,24 @@ describe("SqlNewsletterCampaignRepo reads and counters", () => {
     expect(await selectRows(db, "select count(*) as n from nl_campaigns")).toEqual([{ n: 1 }]);
   });
 });
+
+it.each(["sqlite", "pglite"])("only one writer can replace a campaign version on %s", async dialect => {
+  const { campaign } = await create();
+  const pg = dialect === "pglite" ? openPgliteKernel({ PGlite }, {
+    prepare: async client => { await client.exec(DDL[0]!); },
+  }) : undefined;
+  try {
+    const target = pg ? new SqlNewsletterCampaignRepo({ kernel: pg, tables: NEWSLETTER_TABLES, onUnreadableBody }) : repo;
+    if (pg) await target.saveCampaignRow(campaign);
+    const subjects = ["First", "Second"];
+    const writes = await Promise.allSettled(subjects.map(subject => target.saveCampaignRow({ ...campaign, subject, version: 2 })));
+    const winner = writes.findIndex(write => write.status === "fulfilled");
+    expect(winner).toBeGreaterThanOrEqual(0);
+    expect(writes[1 - winner]).toMatchObject({ status: "rejected", reason: expect.any(NewsletterConflictError) });
+    expect(writes[1 - winner]).toMatchObject({ reason: { expectedVersion: 1, actualVersion: 2 } });
+    expect((await target.list({ workspaceId: "w1" })).items[0]).toMatchObject({ subject: subjects[winner], version: 2 });
+    const saved = (await target.list({ workspaceId: "w1" })).items[0]!;
+    await target.saveCampaignRow({ ...saved, status: "sending" });
+    expect((await target.list({ workspaceId: "w1" })).items[0]).toMatchObject({ status: "sending", version: 2 });
+  } finally { await pg?.close(); }
+}, 30000);

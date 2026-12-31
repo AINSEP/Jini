@@ -447,6 +447,7 @@
   },
   "devDependencies": {
     "@cfworker/json-schema": "^4.1.1",
+    "@electric-sql/pglite": "0.5.8",
     "@jini-ai/admin": "workspace:*",
     "@jini-ai/cms": "workspace:*",
     "@jini-ai/core": "workspace:^",
