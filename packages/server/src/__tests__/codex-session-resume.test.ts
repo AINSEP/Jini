@@ -10,6 +10,7 @@ import Database from 'better-sqlite3';
 import { expect, it, onTestFinished } from 'vitest';
 import { createJiniKernelBase } from '../kernel-base.js';
 import { nodeOsPorts } from './fixtures/node-os-ports.js';
+import { readWaivedDeleteCard } from './fixtures/waived-delete-card.js';
 
 const threadId = '019642f1-c500-7000-8000-000000000001';
 const fixtureCli = String.raw`
@@ -71,7 +72,7 @@ it('resumes from the emitted sessionRef after closing the first staged home, eve
       const child = spawn(process.execPath, ['-e', fixtureCli, '--', ...args], options);
       child.stderr?.on('data', data => fixtureStderr.push(data.toString()));
       return child;
-    } }) }, agentExecutor: { cliIsolation: 'app', hostEnv: { CODEX_HOME: native }, bindAgentRuntime: decorateLegacyBinding } });
+    } }) }, agentExecutor: { cliIsolation: 'app', hostEnv: { CODEX_HOME: native }, bindAgentRuntime: decorateLegacyBinding, readAgentBehavior: readWaivedDeleteCard } });
   try {
     const turn = async (resumeSessionId?: string) => {
       const { run } = await base.lifecycle.start({ contextRef: 'codex' });

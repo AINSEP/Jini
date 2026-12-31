@@ -1,5 +1,6 @@
-/** A host that passes no approval port can show no delete card. With full CLI access, such a run is
- * refused unless the user waived the card, or its MCP servers, shell and file writes are all off. */
+/** A host that passes no approval port can show no delete card. With full CLI access and the
+ * person's own MCP servers on, such a run is refused unless the user waived the card.
+ * With personal MCP servers off, it is still refused that way while shell or file writes are on. */
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import type { ChildProcess, spawn as nodeSpawn } from 'node:child_process';
