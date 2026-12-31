@@ -28,12 +28,13 @@ interface MarkdownLinkProps {
   readonly children: ReactNode;
   /** The origin that counts as the owner's own; defaults to the page's own origin. */
   readonly origin?: string;
+  readonly useRunFileClickHook?: typeof useRunFileClick;
   readonly useTHook?: typeof useT;
 }
 
-export function MarkdownLink({ href, children, origin = currentOrigin(), useTHook = useT }: MarkdownLinkProps) {
+export function MarkdownLink({ href, children, origin = currentOrigin(), useTHook = useT, useRunFileClickHook = useRunFileClick }: MarkdownLinkProps) {
   const t = useTHook();
-  const onClick = useRunFileClick(href);
+  const onClick = useRunFileClickHook(href);
   if (href.startsWith('#')) return <a href={href} onClick={onClick}>{children}</a>;
   if (!isOwnLinkHref({ href, origin })) return <a href={href} {...NEW_TAB}>{children}</a>;
   const label = t(OPEN_IN_NEW_TAB);
