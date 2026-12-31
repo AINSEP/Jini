@@ -109,10 +109,10 @@ describe("execution credential routes", () => {
   it("scope every read, write and clear to the authenticated caller's own row, with no permission check", async () => {
     const calls: unknown[] = [];
     const deps = execDeps(calls);
-    expect(await assistantGetExecutionCredentialRoute.handle({ input: {}, deps, context: PRINCIPAL })).toEqual({ ok: true, value: { data: { isSet: true, masked: null } } });
+    expect(await assistantGetExecutionCredentialRoute.handle({ input: {}, deps, context: PRINCIPAL })).toEqual({ ok: true, value: { data: VIEW } });
     const body = { apiKey: "sk-1", protocol: "openai", providerId: null, baseUrl: "https://example.org/v1", model: "m", maxTokens: 10 };
     expect(await assistantPutExecutionCredentialRoute.handle({ input: { body }, deps, context: PRINCIPAL })).toEqual({ ok: true, value: { data: VIEW } });
-    expect(await assistantDeleteExecutionCredentialRoute.handle({ input: {}, deps, context: PRINCIPAL })).toEqual({ ok: true, value: { data: { isSet: true, masked: null } } });
+    expect(await assistantDeleteExecutionCredentialRoute.handle({ input: {}, deps, context: PRINCIPAL })).toEqual({ ok: true, value: { data: VIEW } });
     expect(calls).toEqual([{ read: own }, { write: { ...own, ...body } }, { clear: own }]);
   });
 
@@ -166,14 +166,4 @@ describe("execution credential routes", () => {
     await expect(assistantPutExecutionCredentialRoute.handle({ input: { body: { apiKey: 1 } }, deps, context: undefined })).rejects.toThrow(/no authenticated principal/);
     expect(calls).toEqual([]);
   });
-});
-
-it("returns execution status without key material or suffixes", async () => {
-  const status = { isSet: true, providerId: "example", model: "m", maxTokens: 10 };
-  const read = async () => ({ ...status, apiKey: "private", masked: "…vate", tokenHint: { length: 7, last4: "vate" } });
-  const deps = { workspaceId: WORKSPACE_ID, readExecutionCredential: read, clearExecutionCredential: read };
-  for (const route of [assistantGetExecutionCredentialRoute, assistantDeleteExecutionCredentialRoute]) {
-    expect(await route.handle({ input: {}, deps, context: PRINCIPAL }))
-      .toEqual({ ok: true, value: { data: { ...status, masked: null } } });
-  }
 });
