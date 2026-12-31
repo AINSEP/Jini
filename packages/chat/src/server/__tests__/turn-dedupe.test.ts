@@ -126,3 +126,22 @@ describe('attempt-scoped turn admission', () => {
     }
   });
 });
+
+it('remembers active and finished attempts across restarts until their deadlines', () => {
+  const saved = new Map<string, string>();
+  const persistence = {
+    load: () => [...saved],
+    put: (key: string, value: string) => saved.set(key, value),
+    remove: (key: string) => saved.delete(key),
+  };
+  let now = 0;
+  const restart = () => createTurnDedupe({ clock: { nowMs: () => now } }, { persistence });
+  const first = restart().admit(key);
+  expect(restart().admit(key)).toEqual({ admitted: false, state: 'in-flight' });
+  if (!first.admitted) throw new Error('expected admission');
+  first.providerStarted();
+  first.finish({ delivered: false });
+  expect(restart().admit(key)).toEqual({ admitted: false, state: 'finished' });
+  now += TURN_DEDUPE_TTL_MS;
+  expect(restart().admit(key).admitted).toBe(true);
+});

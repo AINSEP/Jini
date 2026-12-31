@@ -1484,7 +1484,7 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | `@jini-ai/chat/server/ag-ui/run-input` | `resolveAgUiRunInput`, `resolveAgUiMessages`, `AgUiChatMessage`, `AgUiRunInput`, `AgUiRunBody`, `AgUiLaunchFields`, `projectAgUiLaunchFields`, `readAgUiLaunchFields` | universal | A, C |
 | `@jini-ai/chat/server/chat-cleanup-routes` | `createChatCleanupRoutes`, `ChatCleanupPatchDeps`, `ChatCleanupPreviewDeps` | node | A |
 | `@jini-ai/chat/server/durable-runs` | `createRunAcceptance`, `createDurableRecovery`, `durableLaunch`, `RunAcceptancePorts`, `RECOVERY_LIMIT`, `RECOVERY_WINDOW_MS`, `RUN_STALENESS_MS`, `SAVED_WORK_NOTICE`, `AWAITING_ANSWER_NOTICE`, `EXHAUSTED_NOTICE`, `CONTINUATION_DIVIDER`, `UNKNOWN_MUTATION_ERROR`, `canonicalToolInput`, `hasUnknownToolCall`, `toolReplay`, `continuationRequest`, `lastIndexWhere`, `savedWork`, `AcceptedRunRequest`, `DurableLaunch`, `DurableRun`, `DurableRunHead`, `DurableRunPoll`, `DurableRunStore`, `RunProbe`, `RecoveryPorts`, `RecoveryTrigger`, `RecoveryResult`, `DurableRecovery`, `RunIdPolicy` | node | A, B |
-| `@jini-ai/chat/server/turn-dedupe` | `createTurnDedupe`, `TurnDedupePort`, `TurnAdmission`, `TURN_DEDUPE_TTL_MS`, `TURN_IN_FLIGHT_CEILING_MS`, `TURN_DEDUPE_MAX_ENTRIES` | universal | — |
+| `@jini-ai/chat/server/turn-dedupe` | `createTurnDedupe`, `TurnPersistence`, `TurnDedupePort`, `TurnAdmission`, `TURN_DEDUPE_TTL_MS`, `TURN_IN_FLIGHT_CEILING_MS`, `TURN_DEDUPE_MAX_ENTRIES` | universal | — |
 | `@jini-ai/chat/store` | `ChatStore`, `ChatOwnerScope`, `ChatStoreError`, `ChatOwnerKind`, `ChatTitleSource`, `ChatConversation`, `CreateChatConversationInput`, `ChatPageCursor`, `ChatPageOptions`, `ChatPage`, `ChatRecentMessage`, `ChatMessagePageInput`, `ChatSearchInput`, `ChatSearchHit`, `ChatSearchCapability`, `ChatHistoryStore`, `ChatHistoryReader`, `ChatHistoryMaintenance`, `ChatHistoryCompactionResult`, `ChatStoreErrorCode` | universal | A, B, D, E |
 | `@jini-ai/chat/store/attempt-base-retention` | `createAttemptBaseTrimPolicy`, `ATTEMPT_BASE_READERS`, `AttemptBaseReaderProof`, `AttemptBaseTrimPolicy` | node | — |
 | `@jini-ai/chat/store/legacy` | `ChatSessionMode` | universal | — |
@@ -1521,7 +1521,7 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | `@jini-ai/chat/react/embed` | Mount an embeddable chat widget with host copy and header. |
 | `@jini-ai/chat/react/styles/reference.css` | Optional reference chat stylesheet; no JavaScript exports. |
 | `@jini-ai/chat/server/ag-ui/run-input` | Parse and bound an inbound AG-UI run request: history, ids, forwarded agent and tab binding. |
-| `@jini-ai/chat/server/turn-dedupe` | Bound process-local admission by scope, user turn and provider attempt; release unspent failures and acknowledge repeated delivery. |
+| `@jini-ai/chat/server/turn-dedupe` | Bound optionally persisted admission by scope, user turn and provider attempt; release unspent failures and acknowledge repeated delivery. |
 | `@jini-ai/chat/store` | Async owner-scoped conversation/message store contracts and paging errors. |
 | `@jini-ai/chat/store/legacy` | Local-project chat session-mode vocabulary. |
 | `@jini-ai/chat/store/legacy/sqlite` | Synchronous legacy conversation/message CRUD and unchanged DDL. |
