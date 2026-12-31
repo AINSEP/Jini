@@ -45,7 +45,7 @@
 }
 .jini-obs-bar-row + .jini-obs-panel > :first-child { margin-block-start: 0; padding-block-start: 0; }
 .jini-obs-bar-row > .jini-obs-tabs { flex: 1 1 auto; }
-.jini-obs-controls { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-inline-start: auto; }
+.jini-obs-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-inline-start: auto; }
 /* Fields are the page's own background with a border, so that none looks disabled. A host's
    theme for every field is outranked. */
 .jini-obs .jini-obs-controls select,
