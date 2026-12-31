@@ -142,7 +142,11 @@ export function createModelCatalog(options: Options = {}) {
     void refresh(query, key, id, fingerprint, saved).catch(() => undefined);
     return { ...snapshot, old: true, reason: snapshot.reason ?? 'refreshing' };
   }
-  return { list, invalidate };
+  async function lookup(query: Query, id: string) {
+    const snapshot = await list(query);
+    return { id, listed: snapshot.models.some(model => model.id === id) };
+  }
+  return { list, invalidate, lookup };
 }
 
 class CatalogFailure extends Error {}

@@ -68,3 +68,10 @@ test('removal wins over a response in flight', async () => {
   assert.equal((await result).models.length, 0);
   assert.equal(storage.size, 0);
 });
+
+test('lookup preserves a saved or typed id byte for byte', async () => {
+  const service = harness.createModelCatalog({ loadCatalog: async () => ({}),
+    fetchFn: async () => Response.json({ data: [{ id: 'listed' }] }) });
+  assert.deepEqual(await service.lookup(request, 'listed'), { id: 'listed', listed: true });
+  assert.deepEqual(await service.lookup(request, 'My/Older:Alias'), { id: 'My/Older:Alias', listed: false });
+});
