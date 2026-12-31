@@ -147,6 +147,14 @@ export interface ToolOutputValidation {
 }
 
 export interface CreateToolExecutorOptions {
+  /** Durable card store scoped to one executor owner. Commit synchronously or throw.
+   * Save before rendering. Take atomically removes a live wait exactly once.
+   * On startup, atomically close leftover cards and retire their waits without dispatch. */
+  readonly confirmations?: {
+    save(card: { executionId: string; runId: string; toolId: string; principalId: string }): void;
+    take(card: { executionId: string }): boolean;
+    closePending(input: { reason: string }): void;
+  };
   /** Observe actual confirmation waits without changing the gate's decision. */
   readonly onApprovalWait?: (args: { runId: string; id: string; pending: boolean }) => void;
   /** Opt-in reversible command lifecycle. Its journal owns the transaction and replay state. */

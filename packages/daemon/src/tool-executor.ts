@@ -72,7 +72,7 @@ import { createExecutionExecute } from './tool-executor-invocation.js';
  * @complexity Known-id `execute` adds schema-guided normalization to the handler's cost; unknown ids scan O(n) descriptors for hints. `resumeConfirmation`/`cancel`/`getAuditRecord` are O(1) map lookups.
  * @overallScore 100/100
  */
-export function createToolExecutor(requiredArgs: Pick<CreateToolExecutorOptions, "registry">, optionalArgs: Pick<CreateToolExecutorOptions, "delegate" | "now" | "prepareGuidance" | "redactNestedFailure" | "settleNestedFailure" | "failureReporting" | "maxAuditRecords" | "outputValidation" | "commandLifecycle" | "onApprovalWait"> = {}): ToolExecutor & { execute: ExecutorExecute } {
+export function createToolExecutor(requiredArgs: Pick<CreateToolExecutorOptions, "registry">, optionalArgs: Pick<CreateToolExecutorOptions, "delegate" | "now" | "prepareGuidance" | "redactNestedFailure" | "settleNestedFailure" | "failureReporting" | "maxAuditRecords" | "outputValidation" | "commandLifecycle" | "onApprovalWait" | "confirmations"> = {}): ToolExecutor & { execute: ExecutorExecute } {
   const options: CreateToolExecutorOptions = { ...requiredArgs, ...optionalArgs };
   const { registry, delegate, now, maxAuditRecords, audits, finishedAudits, pendingConfirmations, approvalWaits, activeControllers } = createExecutionState(options);
   prepareToolRegistry({ registry, inspect: descriptor => {
@@ -80,6 +80,7 @@ export function createToolExecutor(requiredArgs: Pick<CreateToolExecutorOptions,
     reportIgnoredCommandExample({ inspection, reporter: options.failureReporting?.reporter });
     return inspection;
   } });
+  options.confirmations?.closePending({ reason: 'The service restarted while waiting for your answer. The action did not run. Please ask again.' });
   const approvalStateChange = createExecutionApprovalStateChange({ approvalWaits, onApprovalWait: options.onApprovalWait });
   const retireAudit = createExecutionRetireAudit({ finishedAudits, maxAuditRecords, audits });
   const appendEvent = createExecutionAppendEvent({ audits, now, retireAudit });
@@ -95,7 +96,7 @@ export function createToolExecutor(requiredArgs: Pick<CreateToolExecutorOptions,
   const watchTransportAbort = createExecutionWatchTransportAbort({ cancel });
   const authorizationFailure = createExecutionAuthorizationFailure({ failureResult, operationalFailure });
   const admitAuthorized = createExecutionAdmitAuthorized({ terminal, appendEvent, approvalRefusal });
-  const confirmGate = createExecutionConfirmGate({ approvalStateChange, delegate, pendingConfirmations, operationalFailure, appendEvent, terminal });
+  const confirmGate = createExecutionConfirmGate({ confirmations: options.confirmations, approvalStateChange, delegate, pendingConfirmations, operationalFailure, appendEvent, terminal });
   const prepareGuidanceSafely = createExecutionPrepareGuidanceSafely({ options });
   const wantsGuidance = createExecutionWantsGuidance({ options });
   const nestedFailureMessage = createExecutionNestedFailureMessage({ options });

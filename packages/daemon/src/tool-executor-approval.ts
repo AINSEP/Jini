@@ -1,6 +1,6 @@
 import { describeToolApprovalAsync, type ToolApprovalDescriber, APPROVAL_WAIT_TIMEOUT_MS, type RunRef, type ToolDescriptor, isReadOnlyTool } from '@jini-ai/core';
 import type { createExecutionAppendEvent } from './tool-executor-audit.js';
-import type { ToolExecutionResult, ExecutionDelegate, ConfirmationDecision, ToolConfirmationRequest } from './tool-executor-types.js';
+import type { CreateToolExecutorOptions, ToolExecutionResult, ExecutionDelegate, ConfirmationDecision, ToolConfirmationRequest } from './tool-executor-types.js';
 import type { createExecutionOperationalFailure, createExecutionTerminal } from './tool-executor-output.js';
 import type { RunApprovalEvidence } from '@jini-ai/protocol';
 import { recordRunApprovalEvidence, recordRunApprovalTiming } from './run-approval-timing.js';
@@ -97,7 +97,8 @@ function approvalOutcome({ expired, signal, confirmation }: { expired: boolean; 
   return confirmation === 'confirm' ? 'approved' : 'declined';
 }
 
-export function createExecutionConfirmGate({ approvalStateChange, delegate, pendingConfirmations, operationalFailure, appendEvent, terminal }: {
+export function createExecutionConfirmGate({ confirmations, approvalStateChange, delegate, pendingConfirmations, operationalFailure, appendEvent, terminal }: {
+  confirmations: CreateToolExecutorOptions["confirmations"];
   approvalStateChange: ReturnType<typeof createExecutionApprovalStateChange>;
   delegate: ExecutionDelegate;
   pendingConfirmations: Map<string, (decision: ConfirmationDecision) => void>;
@@ -129,10 +130,13 @@ export function createExecutionConfirmGate({ approvalStateChange, delegate, pend
     let expired = false;
     const timer = setTimeout(() => { expired = true; controller.abort(); }, Math.min(APPROVAL_WAIT_TIMEOUT_MS, request.expiresInMs ?? APPROVAL_WAIT_TIMEOUT_MS));
     timer.unref?.();
-    let abandon!: () => void;
+    let abandon = () => {};
+    let saved = false;
     try {
       // Reserve the wait before queuing evidence so the open wait is visible at handoff.
       approvalStateChange({ ...state, pending: true });
+      confirmations?.save({ ...coordinates, runId: request.run.id, principalId: request.principal.id });
+      saved = confirmations !== undefined;
       observe({ ...coordinates, phase: 'policy', outcome: 'required' });
       const confirmation = await new Promise<ConfirmationDecision>((resolve, reject) => {
         abandon = () => {
@@ -161,6 +165,8 @@ export function createExecutionConfirmGate({ approvalStateChange, delegate, pend
       // before answering. The abort signal distinguishes them so the audit trail never
       // reports a decision nobody made.
       // The deadline also aborts this controller, so expiry takes precedence.
+      saved = false;
+      if (confirmations && confirmations.take({ executionId }) !== true) controller.abort();
       const outcome = approvalOutcome({ expired, signal, confirmation });
       observe({ ...coordinates, phase: 'decision', outcome });
       if (outcome === 'expired') return terminal({ executionId, status: 'timed-out', approvalTimedOut: true });
@@ -169,6 +175,10 @@ export function createExecutionConfirmGate({ approvalStateChange, delegate, pend
       appendEvent(executionId, 'confirmed');
       return undefined;
     } catch (cause) {
+      if (saved) {
+        try { confirmations?.take({ executionId }); }
+        catch { /* Startup recovery closes the remaining wait. */ }
+      }
       // Same reasoning as the authorization gate: terminal, recorded, and generic.
       return operationalFailure({ executionId, error: 'confirmation failed', cause });
     } finally {
