@@ -63,7 +63,7 @@ describe("nextPushToTalkState", () => {
     expect(nextPushToTalkState(idle, { type: "mic-denied", reason: "x" })).toBe(idle);
   });
 
-  // REGRESSION (2026-09-06, section C item 4 of the tovu-8f handoff): releasing the mic button
+  // REGRESSION (2026-09-06, section C item 4 of a CMS host handoff): releasing the mic button
   // while the permission prompt is still open used to have no transition at all — `stop` was
   // simply ignored in `requesting-mic`, so the state machine sailed on into `recording` once
   // permission resolved even though nothing was holding the button down anymore, leaving the
