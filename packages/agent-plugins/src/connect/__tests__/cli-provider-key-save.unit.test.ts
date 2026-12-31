@@ -12,13 +12,15 @@ const clis = [
   { id: 'other', name: 'Other CLI' },
 ];
 
-function setup({ submit = `  ${pasted}\n`, save = vi.fn(async () => {}) }: { submit?: string; save?: CliProviderKeySaveDeps['save'] } = {}) {
+function setup({ submit = `  ${pasted}\n`, save = vi.fn(async () => {}), values, clis: available = clis }: {
+  submit?: string; save?: CliProviderKeySaveDeps['save']; values?: Record<string, string>; clis?: readonly unknown[];
+} = {}) {
   const shown: unknown[] = [];
   const defineSecretCardTool = ((spec: SurfaceCardSecretSpec<unknown, unknown, unknown>, options: { safeError: (error: unknown) => string | undefined }) => ({
     handler: () => async (ctx: ToolExecutionContext) => {
       const prep = await spec.prepare({ ctx });
       shown.push(spec.form({ prep }));
-      const run = await spec.save({ values: { key: submit }, prep, signal: ctx.signal })
+      const run = await spec.save({ values: values ?? { key: submit }, prep, signal: ctx.signal })
         .then(saved => ({ status: 'saved' as const, saved }), (error: unknown) => ({ status: 'failed' as const, safeMessage: options.safeError(error) ?? 'Saving failed.' }));
       shown.push(spec.outcome({ prep, run }));
       return spec.result({ prep, run });
@@ -26,7 +28,7 @@ function setup({ submit = `  ${pasted}\n`, save = vi.fn(async () => {}) }: { sub
   })) as unknown as SurfaceCardsPort['defineSecretCardTool'];
   const authorize = vi.fn(async () => {});
   const cliProviderKey = createCliProviderKeySaveAdapter({
-    toolId: 'credential_save', app: {} as CliProviderKeySaveDeps['app'], cards: { defineSecretCardTool }, clis: () => clis, authorize, save,
+    toolId: 'credential_save', app: {} as CliProviderKeySaveDeps['app'], cards: { defineSecretCardTool }, clis: () => available as typeof clis, authorize, save,
     surfaceExchanges: { open: vi.fn() }, askThenReport: vi.fn(),
   } as unknown as CliProviderKeySaveDeps);
   const registration = createCredentialSaveTools({
@@ -68,4 +70,49 @@ it.each([
   const result = await call({ kind: 'cli-provider-key', target: 'opencode/google' });
   expect(result).toMatchObject({ saved: false, reason: 'error' });
   expect(JSON.stringify([result, shown])).not.toContain(pasted);
+});
+
+const cloud = {
+  providerId: 'cloud', envName: 'CLOUD_TOKEN', label: 'Cloud', helpUrl: '',
+  fields: [
+    { envName: 'CLOUD_TOKEN', label: 'Token', secret: true, required: false },
+    { envName: 'CLOUD_KEY_ID', label: 'Key ID', secret: true, required: false },
+    { envName: 'CLOUD_REGION', label: 'Region', secret: false, required: false },
+  ],
+  requiredOneOf: [['CLOUD_TOKEN'], ['CLOUD_KEY_ID']],
+};
+const many = [cloud, ...Array.from({ length: 330 }, (_, index) => ({ providerId: `vendor-${index}`, envName: `VENDOR_${index}_API_KEY`, label: `Vendor ${index}`, helpUrl: '' }))];
+const manyClis = [{ id: 'opencode', name: 'OpenCode', providerKeys: many }, { id: 'opencode-acp', name: 'OpenCode ACP', providerKeys: many }];
+
+it('saves each filled field of a provider with several, and marks only secrets as secret', async () => {
+  const { call, save, shown } = setup({ clis: manyClis, values: { CLOUD_TOKEN: ` ${pasted} `, CLOUD_REGION: 'eu-west-1', CLOUD_KEY_ID: '' } });
+  const result = await call({ kind: 'cli-provider-key', target: 'opencode/cloud' });
+  expect(result).toEqual({ saved: true, agentId: 'opencode', providerId: 'cloud' });
+  expect(vi.mocked(save).mock.calls.map(([value]) => [value.envName, value.value])).toEqual([['CLOUD_TOKEN', pasted], ['CLOUD_REGION', 'eu-west-1']]);
+  expect((shown[0] as { fields: unknown[] }).fields).toEqual([
+    { kind: 'string', name: 'CLOUD_TOKEN', label: 'Token (optional)', required: false, secret: true },
+    { kind: 'string', name: 'CLOUD_KEY_ID', label: 'Key ID (optional)', required: false, secret: true },
+    { kind: 'string', name: 'CLOUD_REGION', label: 'Region (optional)', required: false },
+  ]);
+  expect(JSON.stringify([result, shown])).not.toContain(pasted);
+});
+
+it('saves nothing when no alternative is filled in', async () => {
+  const { call, save } = setup({ clis: manyClis, values: { CLOUD_REGION: 'eu-west-1' } });
+  const result = await call({ kind: 'cli-provider-key', target: 'opencode/cloud' });
+  expect(result).toEqual({ saved: false, reason: 'error', message: 'Fill in Token, or Key ID.' });
+  expect(save).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['vendor 33', 'opencode/vendor-33 (Vendor 33)'],
+  ['opencode/Vendor 33', 'opencode/vendor-33 (Vendor 33)'],
+  ['opencode-acp/Vendor 33', 'opencode-acp/vendor-33 (Vendor 33)'],
+  [undefined, 'and 323 more'],
+  ['nothing-like-this', 'No provider matches'],
+])('looks %s up without listing every provider', async (target, expected) => {
+  const { call } = setup({ clis: manyClis });
+  const error = await call({ kind: 'cli-provider-key', ...(target ? { target } : {}) }).catch((caught: Error) => caught);
+  expect((error as Error).message).toContain(expected);
+  expect((error as Error).message.length).toBeLessThan(600);
 });

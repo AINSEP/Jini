@@ -238,6 +238,7 @@
   "./primitives/trim-chars": {"types":"./dist/primitives/trim-chars.d.ts","import":"./dist/primitives/trim-chars.js","default":"./dist/primitives/trim-chars.js"},
   "./provider-entry": {"types":"./dist/provider-entry.d.ts","import":"./dist/provider-entry.js","default":"./dist/provider-entry.js"},
   "./provider-entry/testkit": {"types":"./dist/provider-entry/testkit.d.ts","import":"./dist/provider-entry/testkit.js","default":"./dist/provider-entry/testkit.js"},
+  "./provider-keys": {"types":"./dist/provider-keys.d.ts","import":"./dist/provider-keys.js","default":"./dist/provider-keys.js"},
   "./provider-registry": {"types":"./dist/provider-registry.d.ts","import":"./dist/provider-registry.js","default":"./dist/provider-registry.js"},
   "./provider-tool-schema": {"types":"./dist/provider-tool-schema.d.ts","import":"./dist/provider-tool-schema.js","default":"./dist/provider-tool-schema.js"},
   "./records": {"types":"./dist/records.d.ts","import":"./dist/records.js","default":"./dist/records.js"},
