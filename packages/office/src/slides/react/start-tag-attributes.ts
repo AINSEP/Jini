@@ -35,23 +35,25 @@ function readAssignment(text: string, nameEnd: number) {
   return written ?? { value: '', end: nameEnd };
 }
 
+/** The attribute whose leading whitespace begins at `start`, if a name follows it, and where to read on. */
+function attributeAt(text: string, start: number): { attribute?: Attribute; next: number } {
+  const nameStart = past(text, start, space);
+  const nameEnd = past(text, nameStart, nameChar);
+  if (nameEnd === nameStart) return { next: nameStart };
+  const { value, end } = readAssignment(text, nameEnd);
+  return { attribute: { start, nameStart, end, name: text.slice(nameStart, nameEnd), value }, next: end };
+}
+
 /** Every attribute that follows whitespace, in order. Anything else is skipped. */
 export function startTagAttributes(text: string): Attribute[] {
   const found: Attribute[] = [];
   let at = 0;
   while (at < text.length) {
-    if (!space.test(text[at]!)) {
-      at += 1;
-      continue;
-    }
-    const start = at;
-    const nameStart = past(text, start, space);
-    const nameEnd = past(text, nameStart, nameChar);
-    at = nameStart;
-    if (nameEnd === nameStart) continue;
-    const { value, end } = readAssignment(text, nameEnd);
-    found.push({ start, nameStart, end, name: text.slice(nameStart, nameEnd), value });
-    at = end;
+    if (space.test(text[at]!)) {
+      const { attribute, next } = attributeAt(text, at);
+      if (attribute) found.push(attribute);
+      at = next;
+    } else at += 1;
   }
   return found;
 }
