@@ -165,3 +165,23 @@ it('the Electron adapter forwards every mutable flag both ways and error listene
   native.emitter.emit('error', new Error('signature mismatch'));
   expect(errors).toEqual(['signature mismatch']);
 });
+
+it('ignores a restart answer after a newer download replaces the prompted version', async () => {
+  const native = nativeUpdater();
+  let resolveFirst!: (restart: boolean) => void;
+  const first = new Promise<boolean>(resolve => { resolveFirst = resolve; });
+  const prompt = vi.fn().mockReturnValueOnce(first).mockResolvedValueOnce(false);
+  const h = host(native.updater, { prompt });
+  h.controller.start();
+  native.emitter.emit('update-downloaded', { version: '2.0.0' });
+  await Promise.resolve();
+  native.emitter.emit('update-downloaded', { version: '3.0.0' });
+  await new Promise(resolve => setImmediate(resolve));
+  expect(prompt).toHaveBeenCalledTimes(2);
+  resolveFirst(true);
+  await new Promise(resolve => setImmediate(resolve));
+  expect(h.events).not.toContain('quit');
+  h.controller.requestRestart();
+  expect(h.events).toEqual(['quit']);
+  h.controller.willQuit();
+});

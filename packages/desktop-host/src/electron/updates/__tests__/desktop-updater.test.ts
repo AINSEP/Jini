@@ -332,3 +332,35 @@ describe('the manual check (no duplicate loads)', () => {
     expect(h.calls).toEqual(['prompt:4.0.0']);
   });
 });
+
+it('does not transfer a pending manual restart choice to a replacement controller', async () => {
+  const h = harness();
+  let respond!: (restart: boolean) => void;
+  const answer = new Promise<boolean>(resolve => { respond = resolve; });
+  h.ports.promptUpdateReady = () => answer;
+  await h.updater.start();
+  const manual = h.updater.showReadyPrompt({ version: '2.0.0' });
+  h.updater.setAutomaticUpdates({ enabled: false });
+  h.updater.setAutomaticUpdates({ enabled: true });
+  await h.updater.start();
+  expect(h.created).toHaveLength(2);
+  respond(true);
+  await manual;
+  expect(h.calls).not.toContain('requestRestart');
+});
+
+it('keeps a manual restart choice tied to the displayed release', async () => {
+  const h = harness({ prompt: false });
+  await h.updater.start();
+  const controller = h.created[0]!;
+  await controller.promptUpdateReady({ version: '2.0.0' });
+  let respond!: (restart: boolean) => void;
+  h.ports.promptUpdateReady = () => new Promise(resolve => { respond = resolve; });
+  const manual = h.updater.showReadyPrompt({ version: '2.0.0' });
+  h.ports.promptUpdateReady = async () => false;
+  await controller.promptUpdateReady({ version: '3.0.0' });
+  respond(true);
+  await manual;
+  expect(h.updater.readyVersion()).toBe('3.0.0');
+  expect(h.calls).not.toContain('requestRestart');
+});

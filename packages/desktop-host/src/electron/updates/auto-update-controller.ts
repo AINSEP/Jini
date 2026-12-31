@@ -234,7 +234,7 @@ function onDownloaded({ ctx, info }: { ctx: UpdateCtx; info: { version: string }
   state.promptedVersion = info.version;
   // Promise wrapping catches a prompt that throws synchronously as well as a rejection.
   Promise.resolve().then(() => deps.promptUpdateReady({ version: info.version })).then(
-    restart => { if (restart && !state.stopped) requestRestart(ctx); },
+    restart => { if (restart && !state.stopped && state.readyVersion === info.version) requestRestart(ctx); },
     error => logError({ ctx, build: messages.promptFailed, error }),
   );
 }
