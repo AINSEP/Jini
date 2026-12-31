@@ -7,8 +7,9 @@ export class ExternalMcpValidationError extends Error {
   constructor(
     message: string,
     field: string,
+    options?: ErrorOptions,
   ) {
-    super(message);
+    super(message, options);
     this.field = field;
     this.name = "ExternalMcpValidationError";
   }

@@ -93,7 +93,7 @@ function assertJsonEnvEntry({ name, value, ports }: { name: string; value: unkno
 
 function parseJsonEnvBlock({ text, ports }: { text: string; ports: CredentialPorts }, _options = {}): Record<string, string> {
   let parsed: unknown;
-  try { parsed = JSON.parse(text); } catch { throw new ExternalMcpValidationError(ports.credential.messages.env, 'env'); }
+  try { parsed = JSON.parse(text); } catch (cause) { throw new ExternalMcpValidationError(ports.credential.messages.env, 'env', { cause }); }
   // Only the leading-"{" path calls this parser; successful JSON is an object.
   const entries = Object.entries(parsed as Record<string, unknown>);
   if (entries.length > MAX_ENV_VARS) throw new ExternalMcpValidationError(`at most ${MAX_ENV_VARS} environment variables are supported`, 'env');

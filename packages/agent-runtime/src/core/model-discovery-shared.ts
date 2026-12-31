@@ -187,7 +187,7 @@ export async function withModelProbeTimeout<T>({ work, timeoutMs }: { work: (sig
   finally { clock.stop(); parent?.removeEventListener('abort', abortListener); }
 }
 export class ModelProbeError extends Error {
-  constructor(readonly code: ModelCatalogSnapshot['diagnostics'][number]['code']) { super(code); }
+  constructor(readonly code: ModelCatalogSnapshot['diagnostics'][number]['code'], options?: ErrorOptions) { super(code, options); }
 }
 
 /** The concrete id a pick launches: the explicit model, else the resolved default (if any). */

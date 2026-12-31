@@ -47,3 +47,20 @@ it.each([['full', 'redacted'], ['metadata', 'type']] as const)("the 'capture' ch
   expect(settings.errorText).toBe(kept);
   expect(store.errorText).toBe(kept);
 });
+
+it('keeps the cause code and first frame even with a long outer stack', async () => {
+  using database = openTestTraceDatabase();
+  const store = createSqliteTraceStore({ open: () => database.db, path: ':memory:', tags, exactSecrets: ['violet-planet'] });
+  const cause = Object.assign(new RangeError('offline violet-planet'), { code: 'E_IO' });
+  cause.stack = 'RangeError: offline violet-planet\n    at read (/lib/read.js:5:6)';
+  const error = new Error('dispatch failed', { cause });
+  error.stack = 'Error: dispatch failed' + '\n    at dispatch (/lib/dispatch.js:1:2)'.repeat(1200);
+  createSqliteTraceObservabilityPort({ store }).reportError({ error, context: { operation: 'dispatch' } });
+  await store.flush({});
+  const [row] = await database.db.query({ sql: 'SELECT stack FROM errors' });
+  await store.close({});
+  expect(row?.stack).toContain('RangeError [E_IO]');
+  expect(row?.stack).toContain('offline');
+  expect(row?.stack).toContain('read.js:5:6');
+  expect(row?.stack).not.toContain('violet-planet');
+});

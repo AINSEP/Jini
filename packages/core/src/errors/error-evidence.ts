@@ -1,6 +1,6 @@
 /** @file What a reported error says about itself: its type and code, its code locations and, when the
  * app keeps error text, its message and stack. */
-import { errorChain, thrownStack } from '../redaction.js';
+import { errorChain, thrownOwnStack } from '../redaction.js';
 
 /** What a reported error leaves in the `errors` row when the capture policy keeps no content. */
 export type TraceErrorText = 'type' | 'redacted';
@@ -43,7 +43,20 @@ function frames(error: unknown): string[] {
 }
 
 function locations(error: unknown): string[] {
-  return errorChain({ error }).flatMap(link => [`${link.title}${typeLabel(link.error)}`, ...frames(link.error)]);
+  return errorChain({ error }).flatMap(link => [`${link.title}${typeLabel(link.error)}`, ...frames(link.error).slice(0, 8)]);
+}
+
+function linkedStack(error: Error): string | undefined {
+  const own = thrownOwnStack({ error });
+  const links = errorChain({ error }).slice(1);
+  if (!links.length) return own ?? undefined;
+  const lines = own && own.length <= 8192 ? [own] : [typeLabel(error), ...frames(error).slice(0, 5)];
+  for (const link of links) {
+    const message = typeof link.error === 'string' ? link.error : read(link.error, 'message');
+    const detail = typeof message === 'string' && message.length <= 1024 ? ': ' + message : '';
+    lines.push(link.title + typeLabel(link.error) + detail, ...frames(link.error).slice(0, 5));
+  }
+  return lines.join('\n');
 }
 
 /** `type` keeps the error's type, code and code locations, including causes; never a message. */
@@ -51,6 +64,6 @@ export function errorEvidence({ error, keepMessage }: { readonly error: unknown;
   if (!keepMessage) return { message: typeLabel(error), stack: locations(error).join('\n') };
   return {
     message: error instanceof Error ? error.message : String(error),
-    stack: error instanceof Error ? thrownStack({ error }) ?? undefined : undefined,
+    stack: error instanceof Error ? linkedStack(error) : undefined,
   };
 }
