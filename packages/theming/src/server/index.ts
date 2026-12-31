@@ -1,4 +1,4 @@
-import { parseAccent } from '../accent.js';
+import { accentFields, parseAccent } from '../accent.js';
 import { resolveThemePackageLimits } from '../package-limits.js';
 import { afterSettled } from '@jini-ai/core/errors/idioms';
 import { randomUUID } from 'node:crypto';
@@ -81,7 +81,8 @@ function updateOverridePreference(stored: Stored, value: unknown, defaults: Appe
   stored.rememberThemeOverrides = value;
 }
 
-function patchOverrides(stored: Stored, { font, accent, resetThemeOverrides }: Input, context: StoreContext): void {
+function patchOverrides(stored: Stored, { font, accent, schemeAccents, resetThemeOverrides }: Input, context: StoreContext): void {
+  if (schemeAccents !== undefined) accent = schemeAccents;
   switch (resetThemeOverrides) {
     case true: resetOverrides(stored, { font, accent }); break;
     case false:
@@ -91,7 +92,7 @@ function patchOverrides(stored: Stored, { font, accent, resetThemeOverrides }: I
   if (font === undefined && accent === undefined) return;
   const overrides = effectiveOverrides(stored, context.defaults);
   if (font !== undefined) overrides.font = fontAllowed(font, context.options) ? font : refuse('Choose a font from the appearance settings.', 'font-not-available');
-  if (accent !== undefined) overrides.accent = readAccent(accent);
+  if (accent !== undefined) Object.assign(overrides, accentFields(readAccent(accent)));
   if (stored.rememberThemeOverrides) stored.overrides.set(stored.theme, overrides);
   else Object.assign(stored, overrides);
 }
@@ -102,7 +103,7 @@ function resetOverrides(stored: Stored, { font, accent }: Input): void {
   stored.overrides.delete(stored.theme);
 }
 
-function readAccent(accent: unknown): AppearanceSettings['accent'] {
+function readAccent(accent: unknown): ReturnType<typeof parseAccent> {
   if (accent === null || accent === '') return null;
   return parseAccent(accent) ?? refuse('Accent colour must be a hex colour such as #c6de4a.', 'accent-invalid');
 }

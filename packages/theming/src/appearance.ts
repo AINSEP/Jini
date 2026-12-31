@@ -17,7 +17,7 @@ export type ImportedTheme = {
   backdrop?: ThemeBackdrop; layout?: ThemeLayout;
 };
 
-export type AppearanceSettings = { theme: string; mode: ColorMode; font: string; accent: string | { light: string; dark: string } | null };
+export type AppearanceSettings = { theme: string; mode: ColorMode; font: string; accent: string | null; schemeAccents?: { light: string; dark: string } | null };
 export type ThemeTokenOverrides = Partial<Record<Scheme, Record<string, string>>>;
 export type TokenOverrides = Record<string, ThemeTokenOverrides>;
 export type TokenOverridePatch =

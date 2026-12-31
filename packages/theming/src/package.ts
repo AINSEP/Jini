@@ -21,7 +21,7 @@ export type ThemePackage = { manifest: PackageManifest; css: string };
 export type ThemePackageUpload = { manifest: unknown; css: string; fonts?: Record<string, string>; images?: Record<string, string> };
 export type ExportedTheme = ThemePackage & { fonts: Record<string, string>; images?: Record<string, string> };
 export type LookOptions = ThemeCssOptions & { fontChoices?: readonly FontChoice[] };
-type Look = Pick<AppearanceSettings, 'font' | 'accent'> & { theme?: string; tokenOverrides?: TokenOverrides };
+type Look = Pick<AppearanceSettings, 'font' | 'accent' | 'schemeAccents'> & { theme?: string; tokenOverrides?: TokenOverrides };
 
 function savedLayer(look: Look, options: ThemeCssOptions) {
   const { theme, tokenOverrides } = look;
@@ -123,9 +123,9 @@ function lookOverrides(look: Look, options: LookOptions): { imports: string[]; o
   return { imports: font?.imports ?? [], overrides };
 }
 
-function accentOverrides({ accent }: Look, block: 'root' | 'light' | 'dark') {
+function accentOverrides({ accent, schemeAccents }: Look, block: 'root' | 'light' | 'dark') {
   const overrides = new Map<string, string>();
-  const color = typeof accent === 'string' ? accent : accent?.[block === 'root' ? 'light' : block];
+  const color = schemeAccents?.[block === 'root' ? 'light' : block] ?? accent;
   if (isAccent(color)) {
     overrides.set('--highlight', color);
     overrides.set('--highlight-ink', accentInk(color));

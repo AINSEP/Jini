@@ -389,9 +389,10 @@ it.each([
 
 it('persists both accent colors and exports readable ink per scheme', async () => {
   const store = memoryStore();
-  await createAppearance(store, themeOptions).set({ accent: { light: '#FFFFFF', dark: '#000000' } });
+  await createAppearance(store, themeOptions).set({ schemeAccents: { light: '#FFFFFF', dark: '#000000' } });
   const service = createAppearance(store, themeOptions);
-  expect((await service.get()).accent).toEqual({ light: '#ffffff', dark: '#000000' });
+  expect((await service.get()).accent).toBeNull();
+  expect((await service.get()).schemeAccents).toEqual({ light: '#ffffff', dark: '#000000' });
   const { css } = await service.exportActive();
   for (const scheme of ['light', 'dark'] as const) {
     const tokens = effectiveTokens([css], scheme);

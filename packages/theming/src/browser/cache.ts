@@ -1,4 +1,4 @@
-import { parseAccent } from '../accent.js';
+import { accentFields, parseAccent } from '../accent.js';
 import { orFallbackSync } from '@jini-ai/core/errors/idioms';
 import { defaultAppearance, isMode, type AppearanceState, type ImportedTheme } from '../appearance.js';
 import { validateThemeCss } from '../css.js';
@@ -39,7 +39,7 @@ function restore(raw: Record<string, unknown>, fallback: AppearanceState, option
     themes, theme, imported: custom ? [custom] : [],
     mode: isMode(raw.mode) ? raw.mode : fallback.mode,
     font: typeof raw.font === 'string' ? raw.font : fallback.font,
-    accent: parseAccent(raw.accent),
+    ...accentFields(parseAccent(raw.schemeAccents ?? raw.accent)),
     tokenOverrides: readTokenOverrides(raw.tokenOverrides, id => id === theme, options),
   };
 }
@@ -59,12 +59,12 @@ export function readAppearanceCache(
 }
 
 export function writeAppearanceCache(browser: Window, key: string, state: AppearanceState, report: (error: unknown) => void): void {
-  const { theme, mode, font, accent } = state;
+  const { theme, mode, font, schemeAccents, accent } = state;
   const custom = state.imported.find(item => item.id === theme);
   const tokenOverrides = Object.fromEntries(Object.entries(state.tokenOverrides ?? {}).filter(([id]) => id === theme));
   // The painted look and server settings remain usable if storage is disabled or full.
   orFallbackSync({
     step: 'write appearance cache', fallback: undefined,
-    work: () => browser.localStorage.setItem(key, JSON.stringify({ version: 1, theme, mode, font, accent, custom, tokenOverrides })),
+    work: () => browser.localStorage.setItem(key, JSON.stringify({ version: 1, theme, mode, font, schemeAccents, accent, custom, tokenOverrides })),
   }, { observe: ({ error }) => report(error) });
 }

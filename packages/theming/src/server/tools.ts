@@ -7,7 +7,7 @@ const empty = { type: 'object', additionalProperties: false } as const;
 const string = { type: 'string' } as const;
 const removeInput = { ...empty, required: ['id'], properties: { id: { ...string, minLength: 1 } } } as const;
 const settings = { ...empty, properties: { theme: string, mode: { enum: ['light', 'dark', 'system'] },
-  font: string, rememberThemeOverrides: { type: 'boolean' }, resetThemeOverrides: { type: 'boolean' }, accent: { oneOf: [
+  font: string, rememberThemeOverrides: { type: 'boolean' }, resetThemeOverrides: { type: 'boolean' }, schemeAccents: { ...empty, required: ['light', 'dark'], properties: { light: string, dark: string } }, accent: { oneOf: [
     { type: ['string', 'null'] }, { ...empty, required: ['light', 'dark'], properties: { light: string, dark: string } },
   ] } } } as const;
 const tokenPatch = { ...empty, required: ['themeId', 'tokens'], properties: {

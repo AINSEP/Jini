@@ -1,4 +1,4 @@
-import { parseAccent } from '../accent.js';
+import { accentFields, parseAccent } from '../accent.js';
 import { createHash } from 'node:crypto';
 import { isMode, type AppearanceSettings, type AppearanceState, type BuiltInTheme, type FontChoice, type ImportedTheme, type ThemeCard, type TokenOverrides } from '../appearance.js';
 import { decodeUtf8, validateThemeCss, type ThemeCssOptions } from '../css.js';
@@ -35,7 +35,7 @@ export type StoreContext = {
 };
 
 /** `modeUnset` marks that no color mode has been stored yet; it is never persisted or returned. */
-type ThemeOverrides = Pick<AppearanceSettings, 'font' | 'accent'>;
+type ThemeOverrides = Pick<AppearanceSettings, 'font' | 'accent' | 'schemeAccents'>;
 export type Stored = AppearanceSettings & {
   imported: ImportedTheme[];
   modeUnset?: true;
@@ -118,7 +118,7 @@ function storedMode(mode: unknown, defaults: AppearanceSettings): Pick<Stored, '
 function readOverrides(raw: Record<string, unknown>, context: StoreContext): ThemeOverrides {
   return {
     font: fontAllowed(raw.font, context.options) ? raw.font : context.defaults.font,
-    accent: parseAccent(raw.accent),
+    ...accentFields(parseAccent(raw.schemeAccents ?? raw.accent)),
   };
 }
 
@@ -126,7 +126,7 @@ function themeOverrides(raw: unknown, stored: Stored, context: StoreContext): Ma
   const entries = asRecord(raw);
   if (!entries) {
     // Before overrides were stored separately, the saved font and accent described the active theme.
-    return new Map([[stored.theme, { font: stored.font, accent: stored.accent }]]);
+    return new Map([[stored.theme, { font: stored.font, accent: stored.accent, schemeAccents: stored.schemeAccents ?? null }]]);
   }
   const result = new Map<string, ThemeOverrides>();
   for (const [id, value] of Object.entries(entries)) {
@@ -137,8 +137,8 @@ function themeOverrides(raw: unknown, stored: Stored, context: StoreContext): Ma
 }
 
 export function effectiveOverrides(stored: Stored, defaults: AppearanceSettings): ThemeOverrides {
-  if (!stored.rememberThemeOverrides) return { font: stored.font, accent: stored.accent };
-  return stored.overrides.get(stored.theme) ?? { font: defaults.font, accent: defaults.accent };
+  if (!stored.rememberThemeOverrides) return { font: stored.font, accent: stored.accent, schemeAccents: stored.schemeAccents ?? null };
+  return stored.overrides.get(stored.theme) ?? { font: defaults.font, accent: defaults.accent, schemeAccents: defaults.schemeAccents ?? null };
 }
 
 export async function readSettings(context: StoreContext): Promise<Stored> {
