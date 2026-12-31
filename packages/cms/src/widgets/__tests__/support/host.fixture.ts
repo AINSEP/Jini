@@ -17,7 +17,7 @@ export const widgetHostFixture: Pick<WidgetHostPorts, "entries" | "contentTypes"
     createIndexProvisioner: () => new NoopContentTypeIndexProvisioner(),
     alreadyExists: (error) => error instanceof ContentTypeAlreadyExistsError ? { tombstoned: error.tombstoned } : null,
   },
-  // Cases asserting the real host extractor stay in Tovu; this fixture deliberately emits no refs.
+  // Cases asserting the real host extractor stay in the CMS host; this fixture deliberately emits no refs.
   entryRefs: { extract: () => [] },
   slugify: (text) => text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""),
 };

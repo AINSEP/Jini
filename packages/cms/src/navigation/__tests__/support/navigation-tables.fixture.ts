@@ -7,7 +7,7 @@ import type { NavigationTables } from "../../sql/index.js";
 export const NAVIGATION_TABLES: NavigationTables = { menus: "menus", navLocationBindings: "nav_location_bindings" };
 
 /**
- * DDL copied from Tovu apps/website/src/platform/db/drizzle/0003_steady_peter_quill.sql:1-23 (the two tables, their
+ * DDL copied from the CMS host's apps/website/src/platform/db/drizzle/0003_steady_peter_quill.sql:1-23 (the two tables, their
  * unique and lookup indexes). The Postgres form is the same column set with `integer` for `version`, so it reads
  * back as a number on both dialects, and `jsonb` for the two document columns as in the host's Postgres baseline.
  */

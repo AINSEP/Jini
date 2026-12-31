@@ -4,7 +4,7 @@ import type { StorageDialect } from "@jini-ai/core/contracts/storage";
 
 /** REFERENCE ONLY: the independent copy `create-tables.reference.test.ts` compares the production
  * `createFormsTables` against. Do not derive it from production code or "fix" it to match.
- * Current forms schema copied from Tovu (no Tovu migration or composition imports):
+ * Current forms schema copied from the CMS host (no host migration or composition imports):
  * SQLite: apps/website/src/platform/db/drizzle/0005_little_diamondback.sql:1-26;
  * additive Trash columns: 0071_form_definitions_trash.sql:1-2 and
  * 0072_entries_submissions_trashed_items_trash.sql:2-3; nullable IP: migrations/0006_submission_ip_retention.ts:37-46.

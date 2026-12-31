@@ -24,7 +24,7 @@ test("HTML URL controls retain URL validation and use text controls for domains 
     assert.ok(!authored.html.includes('type="url"'));
     for (const attribute of ['type="text"', 'inputmode="url"', 'autocomplete="url"', 'spellcheck="false"', 'autocapitalize="off"']) assert.ok(authored.html.includes(attribute), attribute);
     const definition = { ...baseDefinition, ...authored };
-    for (const website of ["aui.la", "tovu.dev", "@name", "http://example.com"]) assert.deepEqual(validateSubmissionPayload({ definition, body: { website } }), { valid: true, data: { website } });
+    for (const website of ["aui.la", "acme.dev", "@name", "http://example.com"]) assert.deepEqual(validateSubmissionPayload({ definition, body: { website } }), { valid: true, data: { website } });
     for (const website of ["hello", "javascript:alert(1)", "example.com/a b"]) assert.deepEqual(validateSubmissionPayload({ definition, body: { website } }), { valid: false, fieldErrors: [{ field: "website", reason: "invalid_url" }] });
     assert.equal(deriveHtmlForm({ html: authored.html }).fields[0]?.type, "url");
   }

@@ -1,4 +1,4 @@
-/** Test-only composition for the Tovu-call-shape copies; every behavior calls its Jini owner. */
+/** Test-only composition for the CMS-host-call-shape copies; every behavior calls its Jini owner. */
 import type { Clock, Logger } from "@jini-ai/core/primitives";
 import type { FormSubmissionRepoPort } from "./repo-ports.fixture.js";
 import type { FormAuthoring } from "../../fields-json.js";

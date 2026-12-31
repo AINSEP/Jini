@@ -7,7 +7,7 @@ import type { ContentTypeTables } from "../../sql/index.js";
 export const CONTENT_TYPE_TABLES: ContentTypeTables = { contentTypes: "content_types", revisions: "content_type_revisions" };
 
 /**
- * DDL copied from Tovu apps/website/src/platform/db/drizzle/0010_fixed_marauders.sql:1-26 (the two tables, the unique
+ * DDL copied from the CMS host's apps/website/src/platform/db/drizzle/0010_fixed_marauders.sql:1-26 (the two tables, the unique
  * and lookup indexes) plus 0019_small_namor.sql:1 (`principal_kind`). The Postgres form is the same column set with
  * `bigserial` for the database-assigned `seq` and `integer` for `version`, so it reads back as a number.
  */
