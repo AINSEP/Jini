@@ -390,3 +390,15 @@ it('writes folded rows out when there are too many kinds, and the totals still a
     await t.dispose();
   }
 });
+
+it('omits only quick successful idle passes', async () => {
+  const t = await trace();
+  try {
+    for (const [name, took, failed] of [['empty', 1, false], ['slow', 100, false], ['failed', 1, true]] as const) {
+      const pass = t.port.trackOperation({ name });
+      t.pass(took);
+      pass.end({ outcome: 'idle', failed });
+    }
+    expect((await t.rows()).map(row => row.name)).toEqual(['slow', 'failed']);
+  } finally { await t.dispose(); }
+});
