@@ -25,6 +25,28 @@ export interface ScreenEngine {
   Screen: ComponentType<ScreenProps>;
 }
 
+function answerText(value: unknown): string {
+  if (value === null || value === undefined) return '';
+  if (Array.isArray(value)) return value.map(answerText).filter(Boolean).join(', ');
+  if (typeof value === 'boolean') return value ? 'yes' : 'no';
+  if (typeof value !== 'object') return String(value);
+  const entries = Object.entries(value);
+  // A checkbox group arrives as one yes/no per choice; name only the ticked ones.
+  if (entries.every(([, on]) => typeof on === 'boolean')) return entries.filter(([, on]) => on).map(([name]) => fieldLabel(name)).join(', ');
+  return JSON.stringify(value);
+}
+
+function fieldLabel(name: string): string {
+  const words = name.replace(/^\$/, '').replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ').trim();
+  return words.charAt(0).toUpperCase() + words.slice(1).toLowerCase();
+}
+
+/** The person sees this message in the chat, so answers read as "Name: Ana" lines, not JSON. */
+function answerLines(values: Record<string, unknown>): string[] {
+  return Object.entries(values).map(([name, value]) => [fieldLabel(name), answerText(value)] as const)
+    .filter(([, text]) => text !== '').map(([label, text]) => `${label}: ${text}`);
+}
+
 /** Form data goes through the same user turn as typed input. */
 export function dispatchScreenAction({ action, send, openLink }: {
   action: ScreenAction;
@@ -32,7 +54,7 @@ export function dispatchScreenAction({ action, send, openLink }: {
   openLink(url: string): void;
 }): void {
   if (action.type === 'send_to_assistant') {
-    send(action.values ? action.message + '\n' + JSON.stringify(action.values) : action.message);
+    send([action.message, ...answerLines(action.values ?? {})].join('\n'));
     return;
   }
   const url = URL.parse(action.url);

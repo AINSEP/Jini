@@ -35,8 +35,9 @@ it('passes only web links and submits values as ordinary text', () => {
     dispatchScreenAction({ action: { type: 'open_link', url }, send, openLink });
   }
   expect(openLink.mock.calls).toEqual([['https://example.org/']]);
-  dispatchScreenAction({ action: { type: 'send_to_assistant', message: 'Save', values: { n: 2 } }, send, openLink });
-  expect(send).toHaveBeenCalledWith('Save\n{"n":2}');
+  dispatchScreenAction({ action: { type: 'send_to_assistant', message: 'Save',
+    values: { fullName: 'Ana', n: 2, extras: { giftWrap: true, express: false }, note: '' } }, send, openLink });
+  expect(send).toHaveBeenCalledWith('Save\nFull name: Ana\nN: 2\nExtras: Gift wrap');
 });
 
 it('places a saved version outside chat and leaves removal to its host', async () => {

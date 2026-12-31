@@ -83,13 +83,28 @@ export const instructions = guide.split('\n').map(line => {
   return Object.hasOwn(library.components, name) ? line.split(' — ')[0] : line;
 }).join('\n');
 
+/** The library nests answers as { form: { field: { value, componentType } } }; keep field and value. */
+function formAnswers(state: Record<string, unknown> = {}): Record<string, unknown> {
+  const answers: Record<string, unknown> = {};
+  for (const [name, entry] of Object.entries(state)) {
+    if (!isRecord(entry)) answers[name] = entry;
+    else if ('value' in entry && 'componentType' in entry) answers[name] = entry.value;
+    else Object.assign(answers, formAnswers(entry));
+  }
+  return answers;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
 function action(event: ActionEvent, send: ScreenProps['onAction']) {
   if (event.type === BuiltinActionType.OpenUrl && typeof event.params.url === 'string') {
     const url = URL.parse(event.params.url);
     if (url && ['http:', 'https:'].includes(url.protocol)) send({ type: 'open_link', url: url.href });
   }
   if (event.type === BuiltinActionType.ContinueConversation) {
-    const values = { ...event.formState, ...event.params };
+    const values = { ...formAnswers(event.formState), ...event.params };
     send({ type: 'send_to_assistant', message: event.humanFriendlyMessage,
       ...(Object.keys(values).length ? { values } : {}) });
   }
