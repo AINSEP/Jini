@@ -1,3 +1,4 @@
+import { imageReceipt } from './generated-image.js';
 import type { Frame } from '@jini-ai/core/contracts/agents/live-chat-session';
 import type { CodexReplyUsage } from './live-usage.js';
 
@@ -8,6 +9,10 @@ const ITEM_TYPES: Readonly<Record<string, string>> = {
 
 function itemFrame(type: string, { item }: Frame, streamed: ReadonlySet<unknown>): Frame[] {
   const data = item as Frame | undefined;
+  if (data?.type === 'imageGeneration') {
+    const receipt = type === 'item.completed' && imageReceipt(data);
+    return receipt ? [{ type, item: { ...receipt, type: 'image_generation' } }] : [];
+  }
   const itemType = ITEM_TYPES[String(data?.type)];
   if (!data || !itemType) return [];
   // Agent text already reached the exec parser as deltas.

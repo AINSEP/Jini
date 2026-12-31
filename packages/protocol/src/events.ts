@@ -97,6 +97,7 @@ export interface RunEndPayload {
 }
 
 export type RunAgentPayload =
+  | { type: 'generated_image'; id: string; origin: 'codex'; status: 'completed'; contentId: string }
   /** Host-assembled installed guidance, displayed only after successful delivery. */
   | { type: 'agent_plugins'; conversationId: string; state: { decision: { selected: readonly string[]; asked?: boolean } | null; excluded: readonly string[] }; plugins: readonly { id: string; name: string }[] }
   | {
