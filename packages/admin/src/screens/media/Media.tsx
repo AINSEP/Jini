@@ -100,6 +100,8 @@ import { buildAgentListHandles } from "@jini-ai/core/agent-handles";
  */
 
 export interface MediaProps {
+  contentLabel?: string | undefined;
+  description?: string | undefined;
   hooks: {
     /**
     * Dependency injection seam for tests — the same convention `Posts.tsx`'s `usePostsHook` uses.
@@ -237,7 +239,7 @@ function MediaLoaded({ props, controller, media, activeTab, setActiveTab, provid
   // `MediaContentTabId`'s own doc comment in `use-media-tabs.hooks.ts`).
   if (activeTab === "external-providers") {
     return (
-      <MediaPageShell kit={kit} t={t} activeTab={activeTab} setActiveTab={setActiveTab} tabCounts={tabCounts}>
+      <MediaPageShell contentLabel={props.contentLabel} description={props.description} kit={kit} t={t} activeTab={activeTab} setActiveTab={setActiveTab} tabCounts={tabCounts}>
         <ExternalProvidersPanel locale={controller.locale} catalog={providerCatalog} useAdminThemeBoundaryHook={props.hooks.useAdminThemeBoundaryHook} />
       </MediaPageShell>
     );
@@ -256,7 +258,7 @@ function MediaGridContent({ props, controller, media, activeTab, setActiveTab, t
   );
 
   return (
-    <MediaPageShell kit={kit} t={t} activeTab={activeTab} setActiveTab={setActiveTab} tabCounts={tabCounts}>
+    <MediaPageShell contentLabel={props.contentLabel} description={props.description} kit={kit} t={t} activeTab={activeTab} setActiveTab={setActiveTab} tabCounts={tabCounts}>
       {/* "all", "images" and "videos" all render the SAME grid, differing only in which items reach
           it — one code path, so a card looks and behaves identically whichever tab it is viewed
           from, and the lightbox/edit/row-menu wiring below cannot drift per tab. */}
