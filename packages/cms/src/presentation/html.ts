@@ -190,7 +190,9 @@ export function injectExtraHeadIntoStaticPage(
   if (options.preserveThemeTitle && withoutOwnTitle !== html) {
     return insertBeforeUncommentedTag({ html, tag: "head", markup: metadata });
   }
-  return insertBeforeUncommentedTag({ html: withoutOwnTitle, tag: "head", markup: extraHead });
+  const updated = insertBeforeUncommentedTag({ html: withoutOwnTitle, tag: "head", markup: extraHead });
+  // Removing the old title and inserting the replacement must succeed together.
+  return updated === withoutOwnTitle ? html : updated;
 }
 
 /**
@@ -206,6 +208,12 @@ export function injectExtraHeadIntoStaticPage(
  * real template.
  */
 export function insertBeforeUncommentedTag({ html, tag, markup }: { html: string; tag: "head" | "body"; markup: string }, _optional = {}): string {
+  const section = documentSection(html, tag);
+  const end = section?.sourceCodeLocation?.endTag?.startOffset;
+  if (end !== undefined) return html.slice(0, end) + markup + html.slice(end);
+  // An unfinished title consumes the remainder as text. Keep the legacy best-effort
+  // placement for that malformed template only, without treating script text as markup.
+  if (!section?.childNodes.some(isUnclosedTitle)) return html;
   const pattern = new RegExp(`</${tag}>`, "gi");
   for (let match = pattern.exec(html); match !== null; match = pattern.exec(html)) {
     if (isInsideHtmlComment({ html, index: match.index })) continue;
@@ -270,4 +278,8 @@ function documentSection(html: string, tag: "head" | "body"): DefaultTreeAdapter
   const document = parse(html, { sourceCodeLocationInfo: true });
   const root = document.childNodes.find(defaultTreeAdapter.isElementNode);
   return root?.childNodes.filter(defaultTreeAdapter.isElementNode).find(node => node.tagName === tag);
+}
+
+function isUnclosedTitle(node: DefaultTreeAdapterMap["childNode"]): boolean {
+  return defaultTreeAdapter.isElementNode(node) && node.tagName === "title" && !node.sourceCodeLocation?.endTag;
 }
