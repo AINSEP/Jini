@@ -1,6 +1,8 @@
 /** Updating a skill installed from GitHub. Checking reads; applying happens only on an explicit call
  *  naming the commit that was checked, and a failure puts the installed copy back. */
 import path from "node:path";
+import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
+import { createConsoleLogger } from "@jini-ai/core/primitives";
 import { createTwoFilesPatch } from "diff";
 import type { SkillFileChange, SkillUpdateCheck } from "@jini-ai/core/contracts/site/installed-skill";
 import { containedDirectory, layoutFor, locked, managedDirectory, notifyChanged, writeStagedSkill, type InstallerEnv } from "./installer-env.js";
@@ -19,6 +21,12 @@ export interface SkillUpdatePolicy {
 }
 type PreparedUpdate = ReturnType<typeof validateSkillFiles> & { toolId: string; source: GitHubSkillSource };
 type Files = ReadonlyMap<string, string>;
+export type SkillUpdateResult = SkillUpdateTarget & {
+  commit: string; updated: true;
+  /** Where the replaced folder was kept, when it differed from what was installed or could not be compared. */
+  previousCopy?: string;
+};
+const logger = createConsoleLogger({ prefix: "[skills]" });
 
 /** The installed folder, its record and its GitHub source; anything else has no source to check. */
 async function installedFromGitHub<Source extends object>({ env, target, options }: {
@@ -94,6 +102,43 @@ function fileChange({ file, before, after }: { file: string; before: Uint8Array 
 
 type SkillTree = Awaited<ReturnType<typeof openGitHubSkillTree>>;
 
+/** The bytes that were installed at this path; `undefined` when the source had no such file then. */
+async function installedBytes({ base, file }: { base: SkillTree; file: string }): Promise<Uint8Array | undefined> {
+  const sha = base.files.get(file);
+  return sha === undefined ? undefined : base.read({ sha });
+}
+
+/** Whether the folder no longer matches what was installed. A folder that cannot be compared counts as
+ *  edited, so nothing the person wrote is lost to a failed read or download. */
+async function editedSinceInstall<Source extends object>({ env, directory, records, source, fetch }: {
+  env: InstallerEnv<Source>; directory: string; records: readonly string[]; source: GitHubSkillSource; fetch: SkillFetchPort;
+}): Promise<boolean> {
+  try {
+    const base = await openGitHubSkillTree({ githubUrl: source.githubUrl, fetch, commit: source.commit });
+    const installed = await readInstalledFiles({ env, directory, records });
+    for (const file of new Set([...installed.keys(), ...base.files.keys()])) {
+      if (!sameBytes(installed.get(file), await installedBytes({ base, file }))) return true;
+    }
+    return false;
+  } catch (error) {
+    logger.warn({ message: "Could not compare an installed skill with its source; keeping the old copy" }, { meta: { failureClass: describeErrorForLog({ err: error }) } });
+    return true;
+  }
+}
+
+/** Moves an edited old folder out of the way for good. The staging root is not scanned for skills, and
+ *  the installer removes only the folders it made for one call. */
+async function keepCopy<Source extends object>({ env, previous, kept }: { env: InstallerEnv<Source>; previous: string; kept: string }): Promise<string> {
+  try {
+    await env.deps.filesystem.mkdir({ path: path.dirname(kept) });
+    await env.deps.filesystem.rename({ from: previous, to: kept });
+    return kept;
+  } catch (error) {
+    logger.warn({ message: "Could not move a replaced skill folder; it stays where it is" }, { meta: { failureClass: describeErrorForLog({ err: error }) } });
+    return previous;
+  }
+}
+
 /** Compares the installed copy with what was installed and with what the source has now. A file the
  *  source did not touch is downloaded once. */
 async function compareCopies({ installed, base, latest }: { installed: ReadonlyMap<string, Uint8Array | null>; base: SkillTree; latest: SkillTree }) {
@@ -101,7 +146,7 @@ async function compareCopies({ installed, base, latest }: { installed: ReadonlyM
   let locallyEdited = false;
   for (const file of [...new Set([...installed.keys(), ...base.files.keys(), ...latest.files.keys()])].sort()) {
     const baseId = base.files.get(file), latestId = latest.files.get(file);
-    const original = baseId === undefined ? undefined : await base.read({ sha: baseId });
+    const original = await installedBytes({ base, file });
     const before = installed.get(file);
     locallyEdited ||= !sameBytes(before, original);
     let after = original;
@@ -140,17 +185,20 @@ async function prepareUpdate<Source extends object>({ env, input, options, polic
   return prepared;
 }
 
-/** Swaps the validated files in beside a kept copy of the old folder, which goes back on any failure. */
+/** Swaps the validated files in beside a kept copy of the old folder, which goes back on any failure.
+ *  After a successful swap the old folder is deleted, or kept if the person had changed it. */
 async function replaceInstalled<Source extends object>({ env, target, prepared, options }: {
   env: InstallerEnv<Source>; target: SkillUpdateTarget; prepared: PreparedUpdate; options: SkillUpdateCallOptions;
-}): Promise<void> {
+}): Promise<{ previousCopy?: string }> {
   const { filesystem } = env.deps;
-  const { directory, layout, enabled } = await installedFromGitHub({ env, target, options });
+  const { directory, layout, enabled, source, fetch } = await installedFromGitHub({ env, target, options });
   const id = env.deps.ids.next({});
   if (!id || hasSeparatorOrNul({ value: id })) throw new SkillInputError({ message: "Invalid skill temporary id." });
   await filesystem.mkdir({ path: layout.stagingRoot });
   const staging = await filesystem.mkdtemp({ prefix: path.join(layout.stagingRoot, "skill-") });
   const previous = path.join(layout.stagingRoot, containedDirectory("", `previous-${id}`));
+  const records = [layout.stateFileName, ...layout.legacyStateFileNames ?? []];
+  const edited = await editedSinceInstall({ env, directory, records, source, fetch });
   try {
     await writeStagedSkill({ env, staged: { staging, layout, prepared, enabled } });
     await filesystem.rename({ from: directory, to: previous });
@@ -165,16 +213,21 @@ async function replaceInstalled<Source extends object>({ env, target, prepared, 
       throw error;
     }
   } finally { await filesystem.remove({ path: staging }, { recursive: true, force: true }); }
+  if (edited) {
+    const kept = path.join(layout.stagingRoot, "replaced", `${path.basename(directory)}-${id}`);
+    return { previousCopy: await keepCopy({ env, previous, kept }) };
+  }
   // The update is in place; a leftover copy in the staging root must not report it as failed.
   await Promise.allSettled([filesystem.remove({ path: previous }, { recursive: true, force: true })]);
+  return {};
 }
 
 export async function applySkillUpdate<Source extends object>({ env, input, policy }: {
   env: InstallerEnv<Source>; input: SkillUpdateTarget & { commit: string }; policy: SkillUpdatePolicy;
-}, options: SkillUpdateCallOptions = {}): Promise<SkillUpdateTarget & { commit: string; updated: true }> {
+}, options: SkillUpdateCallOptions = {}): Promise<SkillUpdateResult> {
   if (!/^[a-f0-9]{40}$/.test(input.commit)) throw new SkillInputError({ message: "commit must be the commit the update check returned." });
   const target = { workspaceId: input.workspaceId, toolId: input.toolId };
   const prepared = await prepareUpdate({ env, input, options, policy });
-  await locked({ env, workspaceId: input.workspaceId, work: () => replaceInstalled({ env, target, prepared, options }) });
-  return { ...target, commit: input.commit, updated: true };
+  const replaced = await locked({ env, workspaceId: input.workspaceId, work: () => replaceInstalled({ env, target, prepared, options }) });
+  return { ...target, commit: input.commit, updated: true, ...replaced };
 }
