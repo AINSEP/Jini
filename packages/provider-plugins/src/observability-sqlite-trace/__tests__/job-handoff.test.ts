@@ -29,3 +29,26 @@ it.each([0, 1])('keeps one failed attempt when a new release finishes it %i ms l
     rmSync(folder, { recursive: true, force: true });
   }
 });
+
+it('a successful retry tomorrow does not erase the reason for yesterday’s failure', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'job-retry-'));
+  const path = join(folder, 'trace.sqlite');
+  const store = createSqliteTraceStore({ path, tags: { app: 'test', scenario: 'live', commit: 'first' },
+    open: () => openTestTraceDatabase(path).db });
+  try {
+    const job = { kind: 'job_run', jobId: 'billing', name: 'invoice', queue: null,
+      enqueuedAt: 900, startedAt: 1000, maxAttempts: 2 } as const;
+    store.signals.record({ ...job, at: 1100, attempt: 1, state: 'failed', endedAt: 1100, errorCode: 'invoice_timeout' });
+    store.signals.record({ ...job, at: 86401100, attempt: 2, startedAt: 86401000, state: 'succeeded', endedAt: 86401100, errorCode: null });
+    await store.flush({});
+    const reader = createTraceObservabilityReader({ path });
+    const range = { since: 0, until: 2000 };
+    expect((await reader.readJobs(range)).rows).toMatchObject([{ state: 'failed', errorCode: 'invoice_timeout' }]);
+    expect(await reader.readJobTotals({ since: 0 })).toMatchObject({ failed: 0, succeeded: 1 });
+    expect(await reader.readJobTotals(range)).toMatchObject({ failed: 1, succeeded: 0,
+      failures: [{ name: 'invoice', failure: { reasons: [{ text: 'invoice_timeout' }] } }] });
+  } finally {
+    await store.close({});
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
