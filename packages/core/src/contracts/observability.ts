@@ -1,3 +1,4 @@
+import type { RecordedOutcome } from './observability-module/outcome.js';
 import type { AiTraceSink } from './ai-trace/types.js';
 
 /** Vendor-neutral inbound request lifecycle. Route patterns, rather than raw paths, label metrics. */
@@ -369,7 +370,8 @@ export interface TraceTimingsReport {
  /** `false` from a reader over a trace that is off: the empty rows mean nothing was measured. */
  recording?: boolean;
 }
-export interface TimedTraceSpan {
+export interface TimedTraceSpan extends Partial<RecordedOutcome> {
+ outcome?: string | null;
  spanId: string;
  parentSpanId: string | null;
  kind: string;
@@ -402,7 +404,7 @@ export interface TraceTimingExampleQuery extends TraceLaunchFilter {
   /** Bounded by the reader. */
   limit?: number;
 }
-export interface TraceTimingExample {
+export interface TraceTimingExample extends Partial<RecordedOutcome> {
   /** Start, epoch milliseconds. */
   at: number;
   durationMs: number;
