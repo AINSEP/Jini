@@ -12,21 +12,12 @@ function unusedCallID(id: string, used: ReadonlySet<string>, suffix: { next: num
   return callID;
 }
 
-export function openCodeEvents(turn: AgentHarnessTurn, key: string) {
-  const partTypes = new Map<string, Part['type']>();
+function createToolUpdate(send: (payload: AgentHarnessEvent['payload']) => void) {
   const calls = new Map<string, string>();
   const emittedIds = new Set<string>();
   const suffix = { next: 1 };
   const results = new Set<string>();
-  const completedSteps = new Set<string>();
-  let failed = false;
-  let providerError: string | undefined;
-  let streamed = false;
-  const startedAt = Date.now();
-  function send(payload: AgentHarnessEvent['payload']) {
-    turn.onEvent?.({ event: 'agent', payload: scrubValue(payload, key) });
-  }
-  function toolUpdate(part: Extract<Part, { type: 'tool' }>) {
+  return function toolUpdate(part: Extract<Part, { type: 'tool' }>) {
     const { state } = part;
     if (state.status === 'pending') return;
     // A provider can restart its call numbering on each message. The part ID
@@ -43,7 +34,20 @@ export function openCodeEvents(turn: AgentHarnessTurn, key: string) {
     results.add(callID);
     send({ type: 'tool_result', toolUseId: callID, isError: state.status === 'error',
       content: state.status === 'error' ? state.error : state.output });
+  };
+}
+
+export function openCodeEvents(turn: AgentHarnessTurn, key: string) {
+  const partTypes = new Map<string, Part['type']>();
+  const completedSteps = new Set<string>();
+  let failed = false;
+  let providerError: string | undefined;
+  let streamed = false;
+  const startedAt = Date.now();
+  function send(payload: AgentHarnessEvent['payload']) {
+    turn.onEvent?.({ event: 'agent', payload: scrubValue(payload, key) });
   }
+  const toolUpdate = createToolUpdate(send);
   function partUpdate(part: Part, sessionID: string) {
     if (part.sessionID !== sessionID && part.type !== 'tool' && part.type !== 'step-finish') return;
     partTypes.set(part.id, part.type);
