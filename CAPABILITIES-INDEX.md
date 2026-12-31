@@ -3409,7 +3409,7 @@ Deprecated: every entry forwards to `@jini-ai/observability`.
 | `@jini-ai/file-processor/captions` | `parseCaptions`, `writeCaptions`, `CaptionFormat`, `CaptionCue`, `ParseCaptionsOptions` | universal | — |
 | `@jini-ai/file-processor/csv-dialect` | `detectCsvDelimiter`, `csvDelimiters`, `isCsvDelimiter` | universal | unscanned |
 | `@jini-ai/file-processor/isolated` | `createIsolatedFileReader`, `IsolatedFileReaderError`, `IsolatedFileResult`, `IsolatedFileReaderOptions`, `IsolatedFileReader` | node | unscanned |
-| `@jini-ai/file-processor/read/docx` | `docxExtractor`, `readWordText`, `readDocxHtml`, `DocxHtmlReadOptions` | node | — |
+| `@jini-ai/file-processor/read/docx` | `docxExtractor`, `readWordText`, `readDocxHtml`, `convertVerifiedDocxEquations`, `DocxHtmlReadOptions` | node | — |
 | `@jini-ai/file-processor/read/pdf` | `pdfExtractor`, `PdfTextRun`, `PdfPageLayout`, `PdfSigningSuggestion` | node | B |
 | `@jini-ai/file-processor/read/xlsx` | `xlsxExtractor`, `readXlsx`, `SpreadsheetError`, `SpreadsheetValue`, `XlsxCell`, `XlsxSheet`, `XlsxArchiveBudget` | node | B |
 | `@jini-ai/file-processor/read/pptx` | `pptxExtractor`, `readPptx`, `PptxPresentation`, `PptxTheme`, `PptxLayout`, `PptxSlideContent`, `PptxSurface`, `PptxShape`, `PptxBox`, `PptxTextStyle`, `PptxTextAlign`, `PptxImage` | node | — |

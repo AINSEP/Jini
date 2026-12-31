@@ -195,9 +195,11 @@
   },
   "dependencies": {
     "@jini-ai/core": "workspace:^",
+    "@quirekit/math-omml": "0.3.3",
     "file-type": "22.3.0",
     "image-size": "2.3.0",
     "jszip": "3.10.2",
+    "mathml-to-latex": "1.8.0",
     "papaparse": "5.7.1",
     "parse5": "8.1.1",
     "saxes": "5.0.1",
