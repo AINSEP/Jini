@@ -400,3 +400,16 @@ test('the working directory and attachment preview return focus after Escape', a
   await page.getByRole('dialog').waitFor({ state: 'hidden', timeout: 3000 });
   assert.equal(await trigger.evaluate(n => n === document.activeElement), true);
 });
+
+test('Escape closes the working directory dialog from its Set button', async t => {
+  const { page } = await open(t);
+  await page.locator('textarea:enabled').waitFor();
+  const directory = page.getByRole('button', { name: /^Working directory:/ });
+  await directory.press('Enter');
+  await page.getByRole('textbox', { name: 'Working directory path' }).press('Tab');
+  const confirm = page.getByRole('button', { name: 'Set', exact: true });
+  assert.equal(await confirm.evaluate(n => n === document.activeElement), true);
+  await page.keyboard.press('Escape');
+  assert.equal(await page.getByRole('dialog', { name: 'Working directory' }).count(), 0);
+  assert.equal(await directory.evaluate(n => n === document.activeElement), true);
+});
