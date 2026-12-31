@@ -15,10 +15,10 @@ import { syntheticKey } from '../../synthetic-key.js';
  */
 
 const PRESETS: ProviderPreset[] = [
-  { id: 'anthropic', title: 'Anthropic', protocol: 'anthropic', baseUrl: 'https://anthropic.example.com', preferredModels: [], kind: 'protocol', apiKeyPrefix: 'sk-' + 'ant-' },
+  { id: 'anthropic', title: 'Anthropic', protocol: 'anthropic', baseUrl: 'https://anthropic.example.com', preferredModels: [], kind: 'protocol', apiKeyPrefix: syntheticKey({ start: 'sk-', rest: 'ant-', tailLength: 0 }) },
   { id: 'openai', title: 'OpenAI', protocol: 'openai', baseUrl: 'https://openai.example.com/v1', preferredModels: [], kind: 'protocol', apiKeyPrefix: 'sk-' },
   { id: 'azure-openai', title: 'Azure OpenAI', protocol: 'openai', baseUrl: '', preferredModels: [], kind: 'protocol' },
-  { id: 'openrouter', title: 'OpenRouter', protocol: 'openai', baseUrl: 'https://openrouter.example.com/v1', preferredModels: [], kind: 'gateway', apiKeyPrefix: 'sk-' + 'or-' },
+  { id: 'openrouter', title: 'OpenRouter', protocol: 'openai', baseUrl: 'https://openrouter.example.com/v1', preferredModels: [], kind: 'gateway', apiKeyPrefix: syntheticKey({ start: 'sk-', rest: 'or-', tailLength: 0 }) },
 ];
 const ANTHROPIC_KEY = syntheticKey({ start: 'sk-', rest: 'ant-api03-' });
 const PLAIN_SK_KEY = syntheticKey({ start: 'sk-', rest: 'proj-' });
