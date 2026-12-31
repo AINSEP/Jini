@@ -31,6 +31,7 @@ export interface OpenSqliteTraceSettings {
   repeatedQueryThreshold?: number;
   maxAgeMs?: number;
   maxBytes?: number;
+  tableLimits?: Readonly<Record<string, { maxAgeMs?: number; maxBytes?: number }>>;
   /** SQLite commit durability. The bundled driver defaults to normal. */
   synchronous?: TraceSqliteSynchronous;
 }

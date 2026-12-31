@@ -1,3 +1,4 @@
+import { checkedTableLimits } from './table-retention.js';
 import { queryThreshold } from './query-threshold.js';
 import { PluginProviderStartupError } from '@jini-ai/core/contracts/plugin-sdk';
 import type { TraceSqliteSynchronous } from '@jini-ai/core/contracts/observability';
@@ -83,8 +84,10 @@ export const defaultTraceRetention = {
 
 function readRetention(settings: Readonly<Record<string, unknown>>): TraceRetention | undefined {
   const { maxAgeMs, maxBytes } = settings;
-  if ([maxAgeMs, maxBytes].every(value => value === undefined || value === '')) return;
+  const tableLimits = checkedTableLimits(settings.tableLimits);
+  if (!tableLimits && [maxAgeMs, maxBytes].every(value => value === undefined || value === '')) return;
   return {
+    ...(tableLimits && { tableLimits }),
     maxAgeMs: positiveSetting(maxAgeMs, 'maxAgeMs', defaultTraceRetention.maxAgeMs),
     maxBytes: positiveSetting(maxBytes, 'maxBytes', defaultTraceRetention.maxBytes),
   };

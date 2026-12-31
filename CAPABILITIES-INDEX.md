@@ -4069,6 +4069,7 @@ Deprecated: every entry forwards to `@jini-ai/observability`.
 | Entry point | Capability |
 |---|---|
 | `@jini-ai/provider-plugins/charts-recharts/runtime` | Use a reviewed Recharts release as a built-in provider, with staged installation lookup and a table when unavailable. |
+| `@jini-ai/provider-plugins/observability-sqlite-trace/reader` | Apply per-table age and byte limits with `pruneCompletedTraces` and `tableLimits`. The provider uses `checkedTableLimits` and `retentionSteps` internally. |
 | `@jini-ai/provider-plugins/observability-sqlite-trace/reader` | Read one failing conversation by incident, run, or trace ID, including resumed segments. |
 | `@jini-ai/provider-plugins/observability-sqlite-trace/server` | Import the exact SQLite trace server module sealed by the installed manifest across plugin releases. |
 | `@jini-ai/provider-plugins/observability-sqlite-trace/load` | Open AI tracing and operational telemetry together in a SQLite file from a packaged provider. |

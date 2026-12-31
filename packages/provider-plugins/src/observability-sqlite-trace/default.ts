@@ -355,6 +355,7 @@ const APP_TRACE_RETENTION = { maxAgeMs: 60 * 24 * 60 * 60 * 1_000, maxBytes: 250
 /** Field by field, so an explicit `undefined` or a single given limit keeps the other default. */
 function appTraceRetention(retention: AppTraceOptions['retention']) {
   return {
+    ...(retention?.tableLimits && { tableLimits: retention.tableLimits }),
     maxAgeMs: retention?.maxAgeMs ?? APP_TRACE_RETENTION.maxAgeMs,
     maxBytes: retention?.maxBytes ?? APP_TRACE_RETENTION.maxBytes,
   };

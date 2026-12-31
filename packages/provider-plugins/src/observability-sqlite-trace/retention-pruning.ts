@@ -4,6 +4,9 @@
  * the write transaction, so other processes sharing the file never wait while this one searches;
  * the transaction only rechecks the chosen rows by rowid and deletes them.
  */
+import { checkedTableLimits, retentionSteps } from './table-retention.js';
+import type { TraceRetention } from './retention.js';
+import { currentLaunchId } from './launch.js';
 import { setImmediate } from 'node:timers/promises';
 import { serializeTraceAccess } from './contract.js';
 import type { SqliteTraceDatabase, SqliteTraceRow, SqlValue } from './contract.js';
@@ -45,6 +48,7 @@ const STANDALONE = `NOT EXISTS (SELECT 1 FROM runs owner WHERE owner.app = local
       AND active."commit" = local."commit" AND active.trace_id = local.trace_id AND active.ended_at IS NULL)`;
 
 interface Batch {
+  policy?: { now: number; limits: NonNullable<TraceRetention['tableLimits']> };
   db: SqliteTraceDatabase;
   /** The one tag tuple this pass may remove rows of; empty when it trims every tuple in the file. */
   scope: string[];
@@ -70,11 +74,15 @@ interface Candidate {
   readonly reserved?: true;
 }
 
-function source({ closedChildren }: Batch, table: string) {
+function source({ closedChildren, cutoff }: Batch, table: string) {
   if (table === 'runs') {
     return { time: SOURCE_TIMES.runs, rowid: 'rowid', key: 'trace_id', from: 'runs', eligible: closedChildren };
   }
-  const signalTime = SIGNAL_TIMES[table];
+  if (table === 'launches') {
+    return { time: 'coalesce(stopped_at, last_seen_at)', rowid: 'local.rowid', key: 'local.rowid', from: 'launches local',
+      eligible: `local.launch_id <> '${currentLaunchId()}' AND (stopped_at IS NOT NULL OR last_seen_at < ${cutoff})` };
+  }
+  const signalTime = table === 'crashes' ? 'occurred_at' : SIGNAL_TIMES[table];
   return {
     time: signalTime ?? SOURCE_TIMES[table], rowid: 'local.rowid', key: 'local.rowid', from: `${table} local`,
     // A signal row stands alone: several of these tables name no trace.
@@ -224,8 +232,25 @@ async function includeReserved(input: Batch, rows: Candidate[]): Promise<Candida
   return reserved.flat().sort(oldestFirst).slice(0, BATCH_SIZE);
 }
 
+async function tableBatch(input: Batch, policy: NonNullable<Batch['policy']>) {
+  const tables = ['runs', ...(input.includeStandalone ? detachedTables(input) : [])];
+  input.scan.more = false;
+  for await (const step of retentionSteps({ ...policy, db: input.db, tables, cutoff: input.cutoff, pressure: input.pressure })) {
+    const batch = { ...input, cutoff: step.cutoff, pressure: step.pressure };
+    // An empty expiry scan says nothing about rows eligible under size pressure.
+    batch.scan.finished.clear();
+    const rows = await oldestOf(batch, step.table, scanEnd(batch), step.reserved);
+    if (rows.length || batch.scan.more) {
+      const selected = step.pressure ? rows.slice(0, input.pressureBatchSize) : rows;
+      return { selected, pressure: step.pressure, cutoff: step.cutoff };
+    }
+  }
+  return { selected: [], pressure: false, cutoff: input.cutoff };
+}
+
 // An expired batch never consumes younger rows until the host measures its effect.
 async function planBatch(input: Batch) {
+  if (input.policy) return tableBatch(input, input.policy);
   const rows = await retentionCandidates(input);
   const expired = rows.filter(row => row.at < input.cutoff);
   // Take a fraction of the tail so an imprecise byte estimate does not clear all recent evidence.
@@ -234,7 +259,7 @@ async function planBatch(input: Batch) {
   // For pressure, every source must have looked at least this far before a newer row can go.
   // An empty ineligible window advances its cursor, so repeated passes can still reach that row.
   const selected = expired.length ? expired : rows.filter(row => row.at <= input.scan.frontier).slice(0, limit);
-  return { selected, pressure: !expired.length };
+  return { selected, pressure: !expired.length, cutoff: input.cutoff };
 }
 
 class IncompleteTraceDeletionError extends Error {
@@ -376,7 +401,7 @@ async function hasColumn(db: SqliteTraceDatabase, table: string, column: string)
   return (await db.query({ sql: `SELECT 1 FROM pragma_table_info('${table}') WHERE name = '${column}'` })).length > 0;
 }
 
-async function prunedTables(db: SqliteTraceDatabase) {
+async function prunedTables(db: SqliteTraceDatabase, ordered: boolean) {
   const children = ['turns', 'tool_calls', 'spans', 'errors'];
   // A v1 trace can be pruned directly, before any writer has migrated it.
   if (await hasColumn(db, 'resource_samples', 'ts')) children.push('resource_samples');
@@ -384,6 +409,7 @@ async function prunedTables(db: SqliteTraceDatabase) {
   const present = await tableNames(db);
   // Group facts stay with their error even if a different table is over its budget.
   const signals = Object.keys(SIGNAL_TIMES).filter(name => name !== 'error_facts' && present.has(name));
+  if (ordered) signals.push(...['launches', 'crashes'].filter(name => present.has(name)));
   const hasAbandoned = await hasColumn(db, 'tool_calls', 'abandoned');
   const closedChildren = [noOpenChild('turns'), openTools(hasAbandoned), noOpenChild('spans')].join(' AND ');
   return { children, signals, closedChildren, counted: await hasColumn(db, 'trace_counters', 'name') };
@@ -396,8 +422,8 @@ interface Pass extends Omit<Batch, 'pressure' | 'pressureBatchSize'> {
   keepGoing: () => boolean;
 }
 
-function passIsDone({ bytes, target, pressure, selected }: { bytes: number; target: number; pressure: boolean; selected: number }) {
-  return bytes <= target && (pressure || selected < BATCH_SIZE);
+function passIsDone({ bytes, target, pressure, selected, pending }: { pending: boolean; bytes: number; target: number; pressure: boolean; selected: number }) {
+  return !pending && bytes <= target && (pressure || selected < BATCH_SIZE);
 }
 
 /** Standalone records are pruned in batches sized to the excess; a run's own prune keeps the full one. */
@@ -409,7 +435,8 @@ async function startingBatch(pass: Pass): Promise<number> {
 /** What the batches of one pass carry forward. */
 interface Progress { bytes: number; removed: number; removedRoots: number; target: number; pressureBatchSize: number }
 
-function tighten({ maxBytes }: Pass, progress: Progress): void {
+function tightenIfNeeded({ maxBytes }: Pass, progress: Progress, pressure: boolean): void {
+  if (!pressure) return;
   progress.target = maxBytes - Math.ceil(maxBytes / 5);
   // Escalate bounded batches when many small rows contribute to excess storage.
   progress.pressureBatchSize = Math.min(progress.pressureBatchSize * 2, BATCH_SIZE);
@@ -418,17 +445,19 @@ function tighten({ maxBytes }: Pass, progress: Progress): void {
 /** Plans and deletes one batch. True once nothing is left for this pass to do. */
 async function pruneBatch(pass: Pass, progress: Progress): Promise<boolean> {
   const batch = { ...pass, pressure: progress.bytes > progress.target, pressureBatchSize: progress.pressureBatchSize };
-  const { selected, pressure } = await planBatch(batch);
-  if (!selected.length && !batch.counted) return !batch.scan.more;
+  const { selected, pressure, cutoff } = await planBatch(batch);
+  if (selected.length === 0 && !batch.counted) return !batch.scan.more;
   const expiredIndex = batch.counted && await prepareExpiredTrim(pass.db, BATCH_SIZE);
-  const deleted = await pass.db.transaction({ work: () => deleteSelected({ ...batch, pressure }, selected, expiredIndex) });
+  const deleted = await pass.db.transaction({ work: () => deleteSelected({ ...batch, pressure, cutoff }, selected, expiredIndex) });
   if (selected.length === 0) return !deleted.pending && !batch.scan.more;
   const removed = deleted.removed + deleted.childrenRemoved;
   progress.removed += removed;
   progress.removedRoots += deleted.removed;
   progress.bytes = checkedNumber(await pass.usedBytes(), 0);
-  if (pressure && removed > 0) tighten(pass, progress);
-  return !deleted.pending && !batch.scan.more && passIsDone({ bytes: progress.bytes, target: progress.target, pressure, selected: selected.length });
+  if (pressure && removed > 0) tightenIfNeeded(pass, progress, batch.pressure);
+  if (pass.policy) return false;
+  return passIsDone({ bytes: progress.bytes, target: progress.target, pressure, selected: selected.length,
+    pending: deleted.pending || batch.scan.more });
 }
 
 /** True when work may remain: the host said stop, or the batch limit was reached. */
@@ -448,7 +477,7 @@ async function prunePass(pass: Pass) {
   return { removed: progress.removed, removedRoots: progress.removedRoots, overBudget: progress.bytes > maxBytes, pending };
 }
 
-type PruneOptions = TraceScope & {
+type PruneOptions = TraceScope & Pick<TraceRetention, 'tableLimits'> & {
   nowMs: number; maxAgeMs: number; maxBytes: number; usedBytes: () => Promise<number>; includeStandalone?: boolean;
   keepGoing?: () => boolean;
 };
@@ -465,7 +494,9 @@ export async function pruneHeld(options: PruneOptions & { everyTag?: boolean }):
   checkedNumber(maxBytes, 1);
   // Measured before any query, so a bad measurement fails before the file is read.
   const bytes = checkedNumber(await usedBytes(), 0);
-  return prunePass({ db, scope, cutoff, maxBytes, bytes, usedBytes, includeStandalone, keepGoing, scan: resumeScan(db, scope), ...await prunedTables(db) });
+  const limits = checkedTableLimits(options.tableLimits);
+  const policy = limits ? { policy: { now: nowMs, limits } } : {};
+  return prunePass({ ...policy, db, scope, cutoff, maxBytes, bytes, usedBytes, includeStandalone, keepGoing, scan: resumeScan(db, scope), ...await prunedTables(db, limits !== undefined) });
 }
 
 /**
