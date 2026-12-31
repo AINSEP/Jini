@@ -1,7 +1,7 @@
 import { replyInstructions, replyScreens } from './reply-screens.js';
 import { useState } from 'react';
 import type { ChatMessage } from '@jini-ai/chat/core';
-import { ChatPane } from '@jini-ai/chat/react';
+import { ChatPane, JiniChatProvider } from '@jini-ai/chat/react';
 import { registerApprovalCardRenderer } from './approval-cards.js';
 import { PLAYGROUND_DAEMON_CHAT_PANE_PROPS } from './daemon-chat-pane-props.js';
 import { createDaemonChatTransport } from './daemon-transport.js';
@@ -155,11 +155,11 @@ export function App() {
       </section>
 
       <aside className="chat-pane">
+        <JiniChatProvider transport={transport} {...(screensEnabled ? { screens: replyScreens() } : {})}>
         <ChatPane
           key={selectedProject.id}
           title={selectedProject.name}
           transport={transport}
-          {...(screensEnabled ? { screens: replyScreens() } : {})}
           {...PLAYGROUND_DAEMON_CHAT_PANE_PROPS}
           initialMessages={INITIAL_MESSAGES}
           initialSelection={{
@@ -178,6 +178,7 @@ export function App() {
             ...(selection.reasoning === undefined ? {} : { reasoning: selection.reasoning }),
           })}
         />
+        </JiniChatProvider>
       </aside>
     </main>
   );

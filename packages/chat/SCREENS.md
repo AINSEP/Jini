@@ -49,3 +49,8 @@ to pictures and video files. It can narrow sources or map library references
 to HTTPS, root-relative URLs or blob URLs. Return null to decline.
 Use Video("/media/movie.mp4") for a file or YouTube(url, title) for a
 watch, shorts or youtu.be link. Playback requires user interaction.
+
+Set JiniChatProvider.screens once above the main chat and dock. Nested chat
+providers inherit it. A direct ChatPane.screens value still works for a
+single pane. Use the same enabled preference for screenRunInstructions
+in the transport that starts each turn.

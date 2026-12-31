@@ -10,6 +10,7 @@ export interface ReplyScreens {
   onError?: ScreenProps['onError'];
 }
 
+export const ScreenSettings = createContext<ReplyScreens | undefined>(undefined);
 export const ReplyContext = createContext<(ReplyScreens & { send(message: string): Promise<void> }) | undefined>(undefined);
 
 export function ReplyScreen({ block, streaming }: { block: ScreenBlock; streaming: boolean }) {
