@@ -421,7 +421,8 @@ export function createPushToTalkSession(
 
   async function check(): Promise<void> {
     if (source === null) return;
-    const probed = ++probes;
+    probes += 1;
+    const probed = probes;
     const availability = await checkAvailability(source);
     // Only the newest answer counts: a download can finish while an older one is still in flight.
     if (!disposed && probed === probes) memory.setAvailability(availability);

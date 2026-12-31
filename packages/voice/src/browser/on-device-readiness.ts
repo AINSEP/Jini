@@ -69,15 +69,26 @@ export function createOnDeviceReadiness(
   /** Someone else's download has no event, so it is looked at again while anyone listens. */
   function watchDownload(status: PackStatus): void {
     clearTimeout(poll);
-    if (status !== "downloading") polls = 0;
-    else if (listeners.size > 0 && polls++ < MAX_POLLS) poll = setTimeout(() => void refresh(), POLL_MS);
+    if (status !== "downloading") {
+      polls = 0;
+      return;
+    }
+    if (listeners.size === 0 || polls >= MAX_POLLS) return;
+    polls += 1;
+    poll = setTimeout(() => void refresh(), POLL_MS);
   }
 
   async function refresh(): Promise<void> {
     const found = onDeviceRecognizer(allowHeadless);
-    if ("reason" in found) return publish({ status: "unsupported", reason: found.reason });
+    if ("reason" in found) {
+      publish({ status: "unsupported", reason: found.reason });
+      return;
+    }
     const status = await found.recognizer.available!(request);
-    if (installing && status === "downloadable") return publish({ status: "downloading" });
+    if (installing && status === "downloadable") {
+      publish({ status: "downloading" });
+      return;
+    }
     // A failed install stays reported until something changes or it is tried again.
     if (state.status !== "failed" || status !== "downloadable") publish(STATES[status]);
     watchDownload(status);
@@ -138,8 +149,9 @@ export function installOnFirstGesture({ readiness }: { readiness: OnDeviceReadin
   if (!page) return;
   const onGesture = () => {
     void readiness.install().then(() => {
-      if (readiness.getState().status === "needs-download") return;
-      for (const type of GESTURES) page.removeEventListener(type, onGesture, true);
+      if (readiness.getState().status !== "needs-download") {
+        for (const type of GESTURES) page.removeEventListener(type, onGesture, true);
+      }
     }, error => logger.warn({ message: "Could not check the speech language pack" }, { meta: { failureClass: describeErrorForLog({ err: error }) } }));
   };
   for (const type of GESTURES) page.addEventListener(type, onGesture, true);

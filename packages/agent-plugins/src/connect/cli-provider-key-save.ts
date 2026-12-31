@@ -51,7 +51,8 @@ function suggestions({ target, clis }: { target: unknown; clis: readonly CliProv
   const best = found[0];
   if (!best) return `No provider matches. Pass part of a provider's name as target to search.`;
   const more = best.total - best.entries.length;
-  return `Matching targets: ${best.entries.join(', ')}${more > 0 ? ` and ${more} more; pass more of the name to narrow it` : ''}.`;
+  const others = more > 0 ? ` and ${more} more; pass more of the name to narrow it` : '';
+  return `Matching targets: ${best.entries.join(', ')}${others}.`;
 }
 
 function resolveTarget({ target, clis }: { target: unknown; clis: readonly CliProviderKeyCli[] }): Omit<Target, 'principalId'> {

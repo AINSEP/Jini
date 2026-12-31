@@ -180,7 +180,10 @@ export function startRecognition(
     // The no-speech event is a valid empty transcription.
     if (event.error === "no-speech") return;
     const failure = recognitionFailure(event.error);
-    if (!diagnose) return settleFailure(failure);
+    if (!diagnose) {
+      settleFailure(failure);
+      return;
+    }
     detach();
     void diagnose(failure).then(settleFailure, () => settleFailure(failure));
   };

@@ -20,7 +20,7 @@ export interface MergeContext {
 }
 
 const MAX_DEPTH = 32;
-export const EMPTY_SHAPE: ObjectShape = { properties: new Map(), required: new Set(), closed: false };
+const EMPTY_SHAPE: ObjectShape = { properties: new Map(), required: new Set(), closed: false };
 
 export function isRecord(value: unknown): value is JsonRecord {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -80,8 +80,7 @@ function mergedLiterals(definitions: readonly unknown[]): JsonRecord | undefined
   const literals = definitions.map(literalsOf);
   const types = new Set(definitions.map(definition => (isRecord(definition) ? definition.type : undefined)));
   if (literals.some(values => values === undefined) || types.size !== 1) return undefined;
-  const first = definitions[0] as JsonRecord;
-  const { const: _const, enum: _enum, ...rest } = first;
+  const rest = Object.fromEntries(Object.entries(definitions[0] as JsonRecord).filter(([key]) => key !== 'const' && key !== 'enum'));
   return { ...rest, enum: [...new Set(literals.flatMap(values => values!))] };
 }
 
@@ -92,7 +91,7 @@ function eitherDefinition(definitions: readonly unknown[]): unknown {
   return mergedLiterals(unique) ?? { anyOf: unique };
 }
 
-export function allShapes(a: ObjectShape, b: ObjectShape): ObjectShape {
+function allShapes(a: ObjectShape, b: ObjectShape): ObjectShape {
   const properties = new Map(a.properties);
   for (const [name, definition] of b.properties) {
     properties.set(name, properties.has(name) ? bothDefinitions(properties.get(name), definition) : definition);
@@ -101,7 +100,7 @@ export function allShapes(a: ObjectShape, b: ObjectShape): ObjectShape {
 }
 
 /** A field is required only when every alternative requires it, and closed only when all are. */
-export function anyShape(shapes: readonly ObjectShape[]): ObjectShape {
+function anyShape(shapes: readonly ObjectShape[]): ObjectShape {
   if (shapes.length === 0) return EMPTY_SHAPE;
   const names = new Set(shapes.flatMap(shape => [...shape.properties.keys()]));
   const properties = new Map([...names].map(name => [name,
