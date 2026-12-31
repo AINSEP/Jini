@@ -7,6 +7,7 @@ import { type OpenAiContentPart, type OpenAiFunctionToolDef, type OpenAiMessageP
 import type { ProviderTurnAdapters, ProviderTurnEvent, ProviderToolCall, ProviderToolResult, ProviderToolDescriptor, ProviderToolTurnInput, ProviderToolTurnResult, ProviderToolTurnOptions, ProviderToolSnapshotOptions, ProviderProtocol } from './tool-turn-types.js';
 import { createToolNameMap } from '@jini-ai/core/tool-exposure';
 import { compileOperationSchema, type CompiledOperationSchema } from './operation-schema.js';
+import { withSchemaNote } from '@jini-ai/core/provider-tool-schema';
 export type * from './tool-turn-types.js';
 export { compileOperationSchema } from './operation-schema.js';
 export type { CompiledOperationSchema, OperationSchemaFallbackReason } from './operation-schema.js';
@@ -149,7 +150,8 @@ function createToolProjection(input: InternalTurnInput, _options = {}) {
         reported.add(diagnosticKey);
         input.onSchemaFallback?.({ toolId: descriptor.id, protocol: input.protocol, reason: operation.fallbackReason });
       }
-      return { name, ...(descriptor.description !== undefined ? { description: descriptor.description } : {}), operation };
+      const description = withSchemaNote(descriptor.description, operation.note);
+      return { name, ...(description !== undefined ? { description } : {}), operation };
     });
   }
   function decode(call: ProviderToolCall): ProviderToolCall {

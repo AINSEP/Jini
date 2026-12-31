@@ -378,7 +378,7 @@ it("times out transcription, accepts a retry, and ignores the late result", asyn
   vi.useFakeTimers();
   await act(async () => { expect(result.current.startHold()).toBe(true); });
   act(result.current.endHold);
-  await act(async () => vi.advanceTimersByTimeAsync(30_000));
+  await act(async () => vi.advanceTimersByTimeAsync(50_000));
   expect(result.current.indicator.label).toBe("Transcription timed out. Try again.");
   expect(old.cancel).toHaveBeenCalledTimes(1);
   await act(async () => { expect(result.current.startHold()).toBe(true); });
@@ -396,4 +396,54 @@ it("shows the incident reference while keeping wrapped transcription details pri
   expect(result.current.indicator.label).toBe(
     "The recording could not be transcribed. Try recording again. (error ERR-A123-B234-C345-D456)",
   );
+});
+
+describe("usePushToTalk and a source that changes while shown", () => {
+  it("follows the source's readiness", async () => {
+    let listener: (() => void) | undefined;
+    const unsubscribe = vi.fn();
+    let available = false;
+    const source: VoiceInputSource = {
+      ...fakeSource(),
+      isAvailable: async () => ({ available, ...(available ? {} : { reason: "browser-language-pack-downloading" }) }),
+      readiness: { getState: () => ({ status: "downloading" }), subscribe: (next) => { listener = () => next({ status: "ready" }); return unsubscribe; } },
+    };
+    const hook = renderHook(() => usePushToTalk({ source, onTranscript: vi.fn() }));
+    await waitFor(() => expect(hook.result.current.unavailableReason).toBe("The browser's on-device language pack is downloading."));
+    available = true;
+    await act(async () => listener!());
+    expect(hook.result.current.available).toBe(true);
+    hook.unmount();
+    expect(unsubscribe).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the words and says recording stopped when a capture cannot go on", async () => {
+    let interrupt!: (failure: Error) => void;
+    const capture: PushToTalkCapture = {
+      start: async (options = {}) => { interrupt = options.onInterrupted!; },
+      stopAndTranscribe: async () => ({ text: "words so far", elapsedMs: 1 }),
+      cancel: async () => {},
+    };
+    const { result, onTranscript } = await ready(capture);
+    await act(async () => { result.current.startHold(); });
+    await act(async () => interrupt(new VoiceCaptureError("dictation-interrupted")));
+    expect(onTranscript).toHaveBeenCalledExactlyOnceWith("words so far");
+    expect(result.current.indicator.label).toBe("Dictation stopped early. The words heard so far were kept.");
+    expect(result.current.indicator.isRecording).toBe(false);
+  });
+});
+
+it("waits longer for the transcript of a longer recording", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+  const capture = fakeCapture({ stopAndTranscribe: vi.fn(() => new Promise<TranscriptionResult>(() => {})) });
+  const source: VoiceInputSource = fakeSource({ createCapture: vi.fn(() => capture) });
+  const hook = renderHook(() => usePushToTalk({ source, onTranscript: vi.fn() }));
+  await act(async () => vi.advanceTimersByTimeAsync(0));
+  await act(async () => { hook.result.current.startHold(); });
+  await act(async () => vi.advanceTimersByTimeAsync(40_000));
+  await act(async () => { hook.result.current.endHold(); });
+  await act(async () => vi.advanceTimersByTimeAsync(89_000));
+  expect(hook.result.current.indicator.label).toBe("Transcribing…");
+  await act(async () => vi.advanceTimersByTimeAsync(1_000));
+  expect(hook.result.current.indicator.label).toBe("Transcription timed out. Try again.");
 });

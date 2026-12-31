@@ -14,7 +14,12 @@
  * and the held map.
  */
 import { createHmac, randomBytes } from 'node:crypto';
+import { isCatalogEnvName, providerKeyFields } from '@jini-ai/core/provider-keys';
+import type { RuntimeProviderKeyField } from '@jini-ai/core/contracts/agents';
 import { BUILT_IN_PROVIDER_KEY_TABLES, withProviderKeyAliases, type ProviderKeyTables } from './provider-keys.js';
+
+export { BUILT_IN_PROVIDER_KEY_TABLES, OPENCODE_PROVIDER_KEYS, opencodeProviderKeyTables, type ProviderKeyTables } from './provider-keys.js';
+export { providerKeysFromCatalog, type ProviderCatalog } from './provider-key-catalog.js';
 
 /** An environment-shaped map; `process.env` satisfies it. */
 export type ProviderEnvMap = Readonly<Record<string, string | undefined>>;
@@ -236,6 +241,7 @@ function agentLabel({ agentId }: { agentId: string }): string {
 function diagnostic({ code, agentId, name }: { code: ProviderEnvDiagnosticCode; agentId: string; name: string | null }, { max }: { max: number }): ProviderEnvDiagnostic {
   const cli = agentLabel({ agentId });
   const subject = name ?? 'An entry that is not an environment variable name';
+  const unreadable = name ? `The saved key for ${name} of ${cli}` : `The saved keys of ${cli}`;
   const messages: Record<ProviderEnvDiagnosticCode, string> = {
     PROVIDER_ENV_UNSET: `${subject} is enabled for ${cli} but has no value in the login shell or the host environment. `
       + `Export ${subject} in your shell profile (for example ~/.zshrc or ~/.bash_profile) or set it before starting the host, then retry.`,
@@ -245,7 +251,7 @@ function diagnostic({ code, agentId, name }: { code: ProviderEnvDiagnosticCode; 
       + '(upper-case, credential-shaped, and not an engine, loader or proxy variable), so it was not forwarded.',
     PROVIDER_ENV_TOO_MANY_NAMES: `${subject} is enabled for ${cli} but exceeds the limit of ${max} provider keys per CLI, so it was not forwarded.`,
     PROVIDER_ENV_UNKNOWN_AGENT: `${subject} is enabled for ${cli}, which is not a known CLI, so it was not forwarded.`,
-    PROVIDER_ENV_SAVED_KEY_UNREADABLE: `The saved key for ${subject} of ${cli} could not be read, so no key was passed under that name. `
+    PROVIDER_ENV_SAVED_KEY_UNREADABLE: `${unreadable} could not be read, so no key was passed under ${name ? 'that name' : 'its provider names'}. `
       + 'Check the credential store, or save the key again, then retry.',
   };
   return { code, agentId, name, message: messages[code] };
@@ -340,11 +346,20 @@ interface SavedKeys {
 
 const NO_SAVED_KEYS: SavedKeys = { values: {}, withheld: new Set(), diagnostics: [] };
 
-/** A name a person saved a key under. The engine, loader and proxy deny lists apply under any policy. */
+/**
+ * A name a person saved a value under. It comes from the CLI's provider table, so it may be a plain
+ * setting (a region, a host) that is not credential-shaped. The engine, loader and proxy deny lists
+ * apply under any policy.
+ */
 function isSavedNameAllowed({ name, policy }: { name: string; policy: ProviderEnvPolicy }): boolean {
-  return isProviderEnvNameAllowed({ name }, { policy })
-    && !DEFAULT_PROVIDER_ENV_DENIED_PREFIXES.some(prefix => name.startsWith(prefix))
-    && !DEFAULT_PROVIDER_ENV_DENIED_SUFFIXES.some(suffix => name.endsWith(suffix));
+  if (DEFAULT_PROVIDER_ENV_DENIED_PREFIXES.some(prefix => name.startsWith(prefix))) return false;
+  if (DEFAULT_PROVIDER_ENV_DENIED_SUFFIXES.some(suffix => name.endsWith(suffix))) return false;
+  return isProviderEnvNameAllowed({ name }, { policy }) || (isCatalogEnvName({ name }) && !isDeniedByHost({ name, policy }));
+}
+
+function isDeniedByHost({ name, policy }: { name: string; policy: ProviderEnvPolicy }): boolean {
+  return policy.deniedNames.includes(name) || policy.deniedPrefixes.some(prefix => name.startsWith(prefix))
+    || policy.deniedSuffixes.some(suffix => name.endsWith(suffix));
 }
 
 /** Why a saved entry cannot be passed, or its value. */
@@ -354,16 +369,37 @@ function savedEntry({ raw, name, policy }: { raw: unknown; name: string; policy:
   return value === undefined ? { code: 'PROVIDER_ENV_INVALID_VALUE' } : { value };
 }
 
+/** Each variable of a CLI's table once: providers may share one. */
+function tableFields({ table }: { table: ProviderKeyTables[string] }): RuntimeProviderKeyField[] {
+  const fields = table.flatMap(provider => providerKeyFields({ provider }));
+  return [...new Map(fields.map(item => [item.envName, item])).values()];
+}
+
+/**
+ * Nothing under the table's names is passed, because any of them may have a saved key. With hundreds of
+ * providers, only the names the owner opted in are reported; with none, one entry says the read failed.
+ */
+function unreadableKeys(
+  { agentId, fields, optedIn }: { agentId: string; fields: readonly RuntimeProviderKeyField[]; optedIn: readonly string[] },
+  { max }: { max: number },
+): SavedKeys {
+  const withheld = new Set(fields.flatMap(({ envName, alsoReadFrom = [] }) => [envName, ...alsoReadFrom]));
+  const wanted = fields.filter(({ envName, alsoReadFrom = [] }) => [envName, ...alsoReadFrom].some(name => optedIn.includes(name)));
+  const reported = fields.length <= max ? fields.map(item => item.envName) : wanted.map(item => item.envName);
+  const names: (string | null)[] = reported.length > 0 ? reported : [null];
+  return { values: {}, withheld, diagnostics: names.map(name => diagnostic({ code: 'PROVIDER_ENV_SAVED_KEY_UNREADABLE', agentId, name }, { max })) };
+}
+
 function savedKeysFrom(
-  { agentId, table, found }: { agentId: string; table: ProviderKeyTables[string]; found: ProviderEnvMap | undefined },
+  { agentId, fields, found }: { agentId: string; fields: readonly RuntimeProviderKeyField[]; found: ProviderEnvMap },
   { policy, max }: { policy: ProviderEnvPolicy; max: number },
 ): SavedKeys {
   const values: Record<string, string> = {};
   const withheld = new Set<string>();
   const diagnostics: ProviderEnvDiagnostic[] = [];
   // A store that answered and has no key for a name leaves that name to the other sources.
-  for (const { envName: name, alsoReadFrom = [] } of table.filter(item => !found || found[item.envName] !== undefined)) {
-    const entry = found ? savedEntry({ raw: found[name], name, policy }) : { code: 'PROVIDER_ENV_SAVED_KEY_UNREADABLE' as const };
+  for (const { envName: name, alsoReadFrom = [] } of fields.filter(item => found[item.envName] !== undefined)) {
+    const entry = savedEntry({ raw: found[name], name, policy });
     if ('value' in entry) { values[name] = entry.value; continue; }
     // Another name's value would be a different key from the one the person saved.
     for (const blocked of [name, ...alsoReadFrom]) withheld.add(blocked);
@@ -426,8 +462,11 @@ export function createProviderEnvResolver(
     const source = optional.savedKeys;
     const table = tables[agentId];
     if (!source || !table) return NO_SAVED_KEYS;
-    const found = await readSaved({ source, agentId, names: table.map(entry => entry.envName) }, { timeoutMs });
-    return savedKeysFrom({ agentId, table, found }, { policy: savedPolicy, max: policy.maxNamesPerAgent });
+    const fields = tableFields({ table });
+    const found = await readSaved({ source, agentId, names: fields.map(item => item.envName) }, { timeoutMs });
+    const limit = { max: policy.maxNamesPerAgent };
+    if (!found) return unreadableKeys({ agentId, fields, optedIn: keys()[agentId] ?? [] }, limit);
+    return savedKeysFrom({ agentId, fields, found }, { policy: savedPolicy, ...limit });
   }
 
   /** The opted-in names' values: the login shell first, then the map held at boot. */

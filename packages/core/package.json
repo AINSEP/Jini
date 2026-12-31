@@ -328,6 +328,8 @@
       "./registration-kit": "universal",
       "./host-read-vocabulary": "universal",
       "./redaction": "universal",
+      "./provider-keys": "universal",
+      "./provider-tool-schema": "universal",
       "./origin-validation": "universal",
       "./tool-exposure": "universal",
       "./tool-description": "universal",
@@ -704,10 +706,20 @@
       "import": "./dist/provider-entry/testkit.js",
       "default": "./dist/provider-entry/testkit.js"
     },
+    "./provider-keys": {
+      "types": "./dist/provider-keys.d.ts",
+      "import": "./dist/provider-keys.js",
+      "default": "./dist/provider-keys.js"
+    },
     "./provider-registry": {
       "types": "./dist/provider-registry.d.ts",
       "import": "./dist/provider-registry.js",
       "default": "./dist/provider-registry.js"
+    },
+    "./provider-tool-schema": {
+      "types": "./dist/provider-tool-schema.d.ts",
+      "import": "./dist/provider-tool-schema.js",
+      "default": "./dist/provider-tool-schema.js"
     },
     "./records": {
       "types": "./dist/records.d.ts",

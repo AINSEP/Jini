@@ -34,7 +34,8 @@ interface CatalogModel {
   cost?: { input: number; output: number; cache_read?: number; cache_write?: number };
 }
 
-export type ModelCatalog = Record<string, { models?: Record<string, CatalogModel> } | undefined>;
+/** A provider's entry. `name`, `env` and `doc` describe how a person gives it a key. */
+export type ModelCatalog = Record<string, { name?: string; env?: string[]; doc?: string; models?: Record<string, CatalogModel> } | undefined>;
 
 const catalogUrl = 'https://models.dev/api.json';
 

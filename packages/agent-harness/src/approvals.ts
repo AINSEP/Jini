@@ -73,9 +73,23 @@ async function askSend(call: ToolCall, options: AgentHarnessOptions, { turnId, c
 
 const asks = { delete: askDelete, spend: askSpend, send: askSend };
 
+/** Jini's card, or else the one the host's policy adds. */
+async function cardWithPolicy(call: ToolCall, options: AgentHarnessOptions, { turnId, chatId, cwd }: ApprovalContext) {
+  return cardFor(call, options) ?? await options.approvalPolicy?.(
+    { name: call.name, server: call.server, args: call.args, sideEffects: call.sideEffects }, { turnId, chatId, cwd },
+  );
+}
+
 /** Why a tool call must not run, after asking the person where a card is due. */
 export async function reviewToolCall(call: ToolCall, options: AgentHarnessOptions, context: ApprovalContext): Promise<string | undefined> {
-  const card = cardFor(call, options);
+  let card: Awaited<ReturnType<typeof cardWithPolicy>>;
+  try {
+    card = await abortable(context.signal, async () => cardWithPolicy(call, options, context));
+  } catch (error) {
+    if (context.signal.aborted) throw error;
+    // Running a call the host's rules never saw would be worse than refusing it.
+    return 'The approval policy could not be checked, so the tool was not run.';
+  }
   if (!card) return undefined;
   const signal = AbortSignal.any([context.signal, AbortSignal.timeout(PERSONAL_TOOL_APPROVAL_TIMEOUT_MS)]);
   return asks[card](call, options, { ...context, signal });

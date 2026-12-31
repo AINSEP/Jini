@@ -1,0 +1,105 @@
+import { describe, expect, it } from 'vitest';
+import { providerSafeToolSchema, withSafeToolRoots, withSchemaNote } from '../provider-tool-schema.js';
+
+const FORBIDDEN = ['oneOf', 'anyOf', 'allOf', 'enum', 'const', 'not', '$ref'];
+const aliases = {
+  type: 'object', additionalProperties: false,
+  properties: { id: { type: 'string' }, toolId: { type: 'string' }, name: { type: 'string' } },
+  anyOf: [{ required: ['id'] }, { required: ['toolId'] }, { required: ['name'] }],
+};
+
+function expectSafeRoot(schema: Record<string, unknown>) {
+  expect(schema.type).toBe('object');
+  expect(Object.keys(schema).filter(key => FORBIDDEN.includes(key))).toEqual([]);
+}
+
+describe('providerSafeToolSchema', () => {
+  it('returns a safe root untouched', () => {
+    const schema = { type: 'object', properties: { a: { anyOf: [{ type: 'string' }, { type: 'null' }] } } };
+    expect(providerSafeToolSchema({ schema }).schema).toBe(schema);
+    expect(providerSafeToolSchema({ schema }).note).toBeUndefined();
+  });
+
+  it('gives a missing or non-object schema an empty object root', () => {
+    expect(providerSafeToolSchema({ schema: undefined }).schema).toEqual({ type: 'object', properties: {} });
+    expect(providerSafeToolSchema({ schema: {} }).schema).toEqual({ type: 'object', properties: {} });
+  });
+
+  it('keeps every field of alias alternatives and states the rule', () => {
+    const result = providerSafeToolSchema({ schema: aliases });
+    expect(result.schema).toEqual({ type: 'object', additionalProperties: false, properties: aliases.properties });
+    expect(result.note).toBe('Give one of: id, toolId, name.');
+  });
+
+  it('merges variant properties and requires only what every variant requires', () => {
+    const result = providerSafeToolSchema({ schema: { oneOf: [
+      { type: 'object', additionalProperties: false, required: ['action', 'name'], properties: { action: { const: 'create', type: 'string' }, name: { type: 'string' } } },
+      { type: 'object', additionalProperties: false, required: ['action', 'id'], properties: { action: { const: 'delete', type: 'string' }, id: { type: 'string' } } },
+    ] } });
+    expect(result.schema).toEqual({
+      type: 'object', additionalProperties: false, required: ['action'],
+      properties: { action: { type: 'string', enum: ['create', 'delete'] }, name: { type: 'string' }, id: { type: 'string' } },
+    });
+    expect(result.note).toBe('For action=create also give name; for action=delete also give id.');
+  });
+
+  it('keeps conflicting definitions as a nested union and nested unions as they are', () => {
+    const nested = { anyOf: [{ type: 'boolean' }, { type: 'null' }] };
+    const result = providerSafeToolSchema({ schema: { anyOf: [
+      { type: 'object', properties: { value: { type: 'string' }, flag: nested } },
+      { type: 'object', properties: { value: { type: 'integer' } } },
+      { type: 'null' },
+    ] } });
+    expect(result.schema).toEqual({ type: 'object', properties: { value: { anyOf: [{ type: 'string' }, { type: 'integer' }] }, flag: nested } });
+  });
+
+  it('resolves a root $ref, keeps $defs and inlines pointers into removed keywords', () => {
+    const result = providerSafeToolSchema({ schema: {
+      $ref: '#/$defs/input',
+      $defs: { input: { type: 'object', required: ['item'], properties: { item: { $ref: '#/$defs/item' } } }, item: { type: 'string' } },
+    } });
+    expect(result.schema).toMatchObject({ type: 'object', required: ['item'], properties: { item: { $ref: '#/$defs/item' } } });
+    expect(result.schema).toHaveProperty(['$defs', 'item']);
+    expectSafeRoot(result.schema);
+    const pointed = providerSafeToolSchema({ schema: { type: 'object', anyOf: [
+      { properties: { a: { type: 'string' } } }, { properties: { b: { $ref: '#/anyOf/0/properties/a' } } },
+    ] } });
+    expect(pointed.schema.properties).toEqual({ a: { type: 'string' }, b: { type: 'string' } });
+  });
+
+  it('combines allOf, drops root not, enum and const, and survives a cycle', () => {
+    const result = providerSafeToolSchema({ schema: {
+      type: 'object', required: ['a'], properties: { a: { type: 'string' } },
+      allOf: [{ required: ['b'], properties: { b: { type: 'number' } } }, { anyOf: [{ required: ['a'] }, { required: ['items'] }] }],
+      not: { required: ['a', 'b'] },
+    } });
+    expect(result.schema).toEqual({ type: 'object', required: ['a', 'b'], properties: { a: { type: 'string' }, b: { type: 'number' } } });
+    expect(result.note).toBe('Do not give a and b together.');
+    expectSafeRoot(providerSafeToolSchema({ schema: { type: 'object', enum: [{}], const: {} } }).schema);
+    expectSafeRoot(providerSafeToolSchema({ schema: { $ref: '#' } }).schema);
+  });
+
+  it('appends the note after the description', () => {
+    expect(withSchemaNote('Read it.', 'Give one of: id, name.')).toBe('Read it.\nGive one of: id, name.');
+    expect(withSchemaNote(undefined, 'Give one of: id, name.')).toBe('Give one of: id, name.');
+    expect(withSchemaNote('Read it.', undefined)).toBe('Read it.');
+  });
+});
+
+describe('withSafeToolRoots', () => {
+  const rooted = { type: 'object', properties: { id: { type: 'string' }, name: { type: 'string' } }, anyOf: [{ required: ['id'] }, { required: ['name'] }] };
+  const safe = { type: 'object', properties: rooted.properties };
+
+  it('rewrites each wire shape and leaves safe or unrelated tools alone', () => {
+    const server = { type: 'web_search', name: 'web_search' };
+    expect(withSafeToolRoots({ protocol: 'anthropic', tools: [server, { name: 'a', input_schema: rooted }] }))
+      .toEqual([server, { name: 'a', description: 'Give one of: id, name.', input_schema: safe }]);
+    expect(withSafeToolRoots({ protocol: 'openai', tools: [{ type: 'function', function: { name: 'a', parameters: rooted } }] }))
+      .toEqual([{ type: 'function', function: { name: 'a', description: 'Give one of: id, name.', parameters: safe } }]);
+    expect(withSafeToolRoots({ protocol: 'google', tools: [{ functionDeclarations: [{ name: 'a', parameters: rooted }] }, { googleSearch: {} }] }))
+      .toEqual([{ functionDeclarations: [{ name: 'a', description: 'Give one of: id, name.', parameters: safe }] }, { googleSearch: {} }]);
+    const upper = [{ functionDeclarations: [{ name: 'a', parameters: { type: 'OBJECT' } }] }];
+    expect(withSafeToolRoots({ protocol: 'google', tools: upper })).toEqual(upper);
+    expect(withSafeToolRoots({ protocol: 'openai', tools: undefined })).toBeUndefined();
+  });
+});

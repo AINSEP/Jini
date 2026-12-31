@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import type { ToolExecutionContext } from "@jini-ai/core";
 import { messages, testPermissionGate } from "./fixtures.js";
-import { buildFederatedMcpRegistrations } from "../registrations.js";
+import { buildFederatedMcpRegistrations, type FederationDeps } from "../registrations.js";
 import { InMemoryMcpSession } from "../testing/adapter.memory.js";
 import type { RemoteToolResult } from "../ports.js";
 import { BrowserCompanionReferences, classifyBrowserCompanionCall } from "../approvals/index.js";
@@ -13,7 +13,7 @@ const reply = (structuredContent: object): RemoteToolResult => ({ structuredCont
 const snapshot = (label: string) => ({ tabId, frames: [{ frameId: 0, elements: [{ ref, label }] }] });
 const step = (name: string, args: object) => ({ name, arguments: args });
 
-function browser(replies: RemoteToolResult[]) {
+function browser(replies: RemoteToolResult[], extra: Partial<FederationDeps> = {}) {
   const names = [
     "browser_snapshot", "browser_find", "browser_element", "browser_read_page", "browser_wait",
     "browser_batch", "browser_click", "browser_type", "browser_press", "browser_navigate", "browser_handoff", "switch_browser",
@@ -34,6 +34,7 @@ function browser(replies: RemoteToolResult[]) {
       cards.push([request.remoteName, request.destructive]);
       return { confirmed: true };
     },
+    ...extra,
   } });
   const ctx: Omit<ToolExecutionContext, "input"> = {
     executionId: "exec", principal: { id: "person" }, run: { id: "run" }, signal: new AbortController().signal,
@@ -162,4 +163,17 @@ test("the shared classifier accepts bounded target names from a bridge", () => {
   }
   expect(classify({ tabId, ref: "element:4096" }).reason).toBeNull();
   expect(classify({ tabId: 33, ref }).reason).toBe("deletion");
+});
+
+test("gives the host policy the control names behind the referenced elements", async () => {
+  const asked: (readonly string[] | undefined)[] = [];
+  const second = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb:1";
+  const { call, cards } = browser([reply({ tabId, frames: [{ frameId: 0, elements: [{ ref, label: "Publish" }, { ref: second, label: "Preview" }] }] })],
+    { hostConfirmation: ({ controlNames }) => { asked.push(controlNames); return controlNames?.includes("Publish") ? "confirm" : "none"; } });
+  await call("browser_snapshot", { tabId });
+  await call("browser_click", target);
+  await call("browser_batch", { steps: [step("browser_click", { tabId, ref: second }), step("browser_click", target)] });
+  await call("browser_click", { tabId, ref: "unknown:1" });
+  expect(asked).toEqual([undefined, ["Publish"], ["Preview", "Publish"], undefined]);
+  expect(cards.map(([name]) => name)).toEqual(["browser_click", "browser_batch"]);
 });

@@ -36,7 +36,7 @@ import {
   type FederatedAdmissionReport,
 } from "./trust.js";
 import { classifyBrowserCompanionCall, isBrowserCompanionTool } from "./approvals/browser-companion-evidence.js";
-import { BrowserCompanionReferences } from "./approvals/browser-companion-refs.js";
+import { BrowserCompanionReferences, referencedControlNames } from "./approvals/browser-companion-refs.js";
 import { revocationReasonForToolRefusal } from "./approvals/revocation-reason.js";
 
 /**
@@ -169,7 +169,14 @@ export interface FederationDeps {
    * human channel and must not decide policy: a host that answers `{ confirmed: true }` without a
    * person has bypassed this rule, which is why the policy has its own port.
    */
-  readonly hostConfirmation?: ((required: { remoteName: string; arguments: Readonly<Record<string, unknown>>; declaredAnnotations: AdmittedFederatedTool["declaredAnnotations"] }) => FederatedCallConfirmation) | undefined;
+  readonly hostConfirmation?: ((required: {
+    remoteName: string;
+    arguments: Readonly<Record<string, unknown>>;
+    declaredAnnotations: AdmittedFederatedTool["declaredAnnotations"];
+    /** For a browser companion call whose element references are known: their names on screen, in
+     *  step order. Page content, so untrusted text. Absent when none is known. */
+    controlNames?: readonly string[] | undefined;
+  }) => FederatedCallConfirmation) | undefined;
   /** Reads the hints the operator saw when enabling this tool. Hosts bind the site scope.
    * A null row means there is no baseline. A row with undefined annotations records no hints.
    */
@@ -578,7 +585,8 @@ async function askBeforeCall({ ctx, deps, config, tool, args, call, effect, brow
       required: risk.confirmation,
       host: minimumConfirmation({ changedHints, attachmentNames }),
     }),
-    host: deps.hostConfirmation?.({ remoteName: tool.remoteName, arguments: args, declaredAnnotations: tool.declaredAnnotations }) ?? "none",
+    host: deps.hostConfirmation?.({ remoteName: tool.remoteName, arguments: args, declaredAnnotations: tool.declaredAnnotations,
+      ...referencedControlNames({ toolName: tool.remoteName, args, references }) }) ?? "none",
   });
   if (confirmation === "none") return null;
   if (!deps.confirmCall) {

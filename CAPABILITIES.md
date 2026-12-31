@@ -80,12 +80,14 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Run a chat turn with tools through a local daemon (CLI or API key) | `@jini-ai/server` | `createLocalNodeDaemon` |
 | Drive a test chat from Codex Cloud without a model key | `@jini-ai/agent-runtime` | `createNativeAgentRuntime`, `createAgentRuntimeBindings`, the [external driver host guide](packages/agent-runtime/docs/external-driver.md), and [Codex Cloud setup](packages/agent-runtime/README.md#running-ai-tests-in-codex-cloud) |
 | Run one tool-calling turn on an API key, no CLI | `@jini-ai/agent-runtime/providers/tool-turn` | `runProviderToolTurn` |
+| Keep any tool schema from failing a model request | `@jini-ai/core/provider-tool-schema` | `providerSafeToolSchema`, `withSafeToolRoots`. Search for anyOf at the top level, input_schema rejected, invalid function schema. |
 | Proxy a model request with a host-held key and record usage and cost | `@jini-ai/agent-runtime/providers/model-broker` | `createModelBroker` |
 | Let a local test process answer chat turns over an authenticated loopback port without a model key | `@jini-ai/agent-runtime/providers/external-driver` | `startExternalDriverRun`, `createExternalDriverClient` |
 | Use an API key the user typed for one request, or a stored key | `@jini-ai/agent-runtime/providers/credentials` | `createRequestSuppliedExecutionCredentialPort`, `createStoredExecutionCredentialPort` |
 | Ask for an API key inside the chat and save it | `@jini-ai/ui/mcp-ui/credential-card` | `buildPluginCredentialForm`, `applyPluginCredentialCard` |
 | Show a card only a human can type a secret into | `@jini-ai/ui/mcp-ui/secret-card` | `defineSecretCardTool` |
 | Save a provider API key once and give it to a chat CLI on every run | `@jini-ai/agent-plugins/connect`, `@jini-ai/agent-runtime/provider-env` | `createCliProviderKeySaveAdapter`, the `savedKeys` source, [wiring](packages/agent-runtime/README.md#keys-a-person-saves-once) |
+| List and search the providers a CLI takes keys for, and which are saved | `@jini-ai/core/provider-keys` | `listProviderKeys`, `searchProviderKeys`, `providerKeyFields` with the runtime’s OpenCode table. Search for provider picker, models.dev providers, OpenCode API key. |
 | Encrypt stored secrets | `@jini-ai/platform/secrets` | `AesGcmSecretSealer`, `sealWithPassphrase` |
 | Let the agent search tools instead of loading every schema | `@jini-ai/mcp` | `createToolCatalogTools` |
 | Set or clear the working directory for a local MCP server in Admin | `@jini-ai/admin/screens/settings/rules` | Optional Working directory control for stdio connections |
@@ -161,6 +163,7 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Keep agent notes and memory | `@jini-ai/memory` | `createNoteStore` |
 | Full-text search over app content | `@jini-ai/search` | `createSearchService`, `createSearchIndexer` |
 | Push-to-talk voice input | `@jini-ai/voice/react` | `PushToTalkMicButton`, `usePushToTalk`, `useComposerVoiceInput` |
+| On-device browser dictation with a visible language-pack download | `@jini-ai/voice/browser` | `createOnDeviceWebSpeechVoiceSource`, whose readiness can be subscribed to. Search for on-device speech, speech pack, language not available. |
 | Run untrusted code in a worker | `@jini-ai/sandbox/node-worker` | `runInWorkerSandbox` |
 | Make extra worker calls wait for a slot | `@jini-ai/sandbox/node-worker` | `createQueuedWorkerCapacity` |
 | Sign in with OAuth and PKCE | `@jini-ai/oauth` | `createPkcePair` |
@@ -363,6 +366,8 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 | `@jini-ai/core/text/escape` | Escape HTML, XML or regular-expression text without loading the other text helpers. | `escapeHtml`, `escapeXml`, `escapeRegExp`, `EscapeMarkupOptions` |
 | `@jini-ai/core/tool-description` | Check a tool's purpose and sectioned description when declaring it. | `checkToolDescription`, `defineTool` |
 | `@jini-ai/core/tool-arguments` | Build described JSON Schema tool arguments, required unless marked optional. | `arg` |
+| `@jini-ai/core/provider-tool-schema` | Give tool schemas the plain object root every model provider accepts. | `providerSafeToolSchema`, `withSafeToolRoots`, `withSchemaNote` |
+| `@jini-ai/core/provider-keys` | Search a CLI’s providers, read the values each takes and whether it is saved. | `listProviderKeys`, `searchProviderKeys`, `providerKeyFields`, `isCatalogEnvName` |
 | `@jini-ai/core/contracts/diagrams` | Diagram provider resource port and indexed referential validation shared across hosts. | `diagramPort`, `validateDiagramSpec`, `DiagramSpec`, `DiagramProvider` |
 | `@jini-ai/core/contracts/server` | Read bounded raw or JSON request bodies, with typed 413 replies and optional stream cancellation. | `readBodyBytes`, `readJsonBody`, `payloadTooLargeError` |
 | `@jini-ai/core/contracts/memory` | Type-only host interface for record storage, recall, instructions and tool lessons. | `MemoryHostBinding`, `MemoryRecordStore` |

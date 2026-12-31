@@ -230,8 +230,9 @@ const { env, diagnostics } = await runtime.providerEnv!.credentialEnv({ agentId:
 ### Keys a person saves once
 
 A person picks a CLI and a provider, pastes the key into a secure card once, and every later run of
-that CLI gets it. Each CLI's providers are in `providerKeys` on its definition (today OpenCode with
-Google Gemini, saved as `GOOGLE_GENERATIVE_AI_API_KEY`). The host supplies the store.
+that CLI gets it. Each CLI's providers are in `providerKeys` on its definition: today OpenCode
+(`opencode`, `opencode-acp`), with every provider of the models.dev catalog. Google Gemini is saved as
+`GOOGLE_GENERATIVE_AI_API_KEY` (also read from `GEMINI_API_KEY`). The host supplies the store.
 
 ```ts
 import { AGENT_DEFS, createNativeAgentRuntime } from '@jini-ai/agent-runtime';
@@ -275,6 +276,47 @@ await executor.run({ runId, agentId: 'opencode', prompt, cwd }, { credentialEnv:
   own cache keys adds `fingerprint` (from `credentialEnv`, or `fingerprints` from `resolve`).
 - **Removal.** `credential_save` removes nothing, as for its other kinds. Delete the row in the store (or
   from the host's own screen); the next run is without it.
+
+#### Providers with several values
+
+A provider such as Azure, Bedrock or Vertex has `fields`: named variables, each `secret` or plain
+(a region, resource name or host). `requiredOneOf` lists alternative credential groups. The card asks
+for every field, saves each filled one with its own `save` call, and leaves a blank one as it was (remove
+a stored value from the host's own screen). Plain saved settings reach the CLI like keys do. A catalog
+can only introduce setting-shaped names (`…_API_KEY`, `…_REGION`, `…_HOST` and so on), never `PATH`,
+`NODE_…`, `LD_…`, `DYLD_…` or a proxy.
+
+`savedKeys` is asked for every variable name in the table (a few hundred), so read them in one query. If
+it rejects, no value is passed under any table name, including an opted-in one from the login shell.
+
+#### A settings screen
+
+```ts
+import { OPENCODE_PROVIDER_KEYS } from '@jini-ai/agent-runtime/provider-env';
+import { listProviderKeys } from '@jini-ai/core/provider-keys';
+
+const page = listProviderKeys(
+  { providers: OPENCODE_PROVIDER_KEYS, savedNames: new Set(await keyStore.names({ agentId: 'opencode' })) },
+  { query: 'mistral', limit: 20, offset: 0 },
+); // { providers: [{ providerId, label, helpUrl, envName, fields?, saved }], total }
+```
+
+The assistant looks a provider up through `credential_save`: a target that is only part of a name is
+refused with up to eight matching targets.
+
+#### A fresher catalog
+
+The shipped list is a snapshot (refresh it with `scripts/generate-provider-catalog-snapshot.ts`). A host
+can pass a newer one to both the reader and the card:
+
+```ts
+import { fetchModelCatalog } from '@jini-ai/agent-harness';
+import { opencodeProviderKeyTables } from '@jini-ai/agent-runtime/provider-env';
+
+const providerKeys = opencodeProviderKeyTables({ catalog: await fetchModelCatalog() });
+createNativeAgentRuntime({ env: process.env }, { providerEnv: { cliProviderKeys: {}, loginShell, savedKeys, providerKeys } });
+const clis = () => AGENT_DEFS.map(def => (providerKeys[def.id] ? { ...def, providerKeys: providerKeys[def.id] } : def));
+```
 
 ## Filesystem access levels
 

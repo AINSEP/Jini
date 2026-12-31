@@ -24,6 +24,18 @@ func spinRunLoop(until isDone: () -> Bool, timeoutSeconds: TimeInterval) -> Bool
     }
     return true
 }
+// A long recording takes longer to recognize, within limits. The TypeScript side waits longer
+// than this by the same rule (core/transcription-wait.ts).
+func recognitionTimeoutSeconds(audioSeconds: TimeInterval) -> TimeInterval {
+    let minimum: TimeInterval = 30
+    let maximum: TimeInterval = 300
+    return min(max(minimum + audioSeconds, minimum), maximum)
+}
+// Zero for a file that cannot be read: recognition then fails with its own error.
+func audioSeconds(path: String) -> TimeInterval {
+    guard let file = try? AVAudioFile(forReading: URL(fileURLWithPath: path)), file.processingFormat.sampleRate > 0 else { return 0 }
+    return Double(file.length) / file.processingFormat.sampleRate
+}
 func resolveSpeechAuthorization() -> SFSpeechRecognizerAuthorizationStatus {
     var status: SFSpeechRecognizerAuthorizationStatus = .notDetermined
     var received = false
@@ -132,7 +144,8 @@ func runTranscribe(path: String, locale: String) -> Never {
 
     let request = SFSpeechURLRecognitionRequest(url: URL(fileURLWithPath: path))
     request.requiresOnDeviceRecognition = true
-    request.shouldReportPartialResults = false
+    // Words arrive as they are recognized, so a wait that runs out still has them.
+    request.shouldReportPartialResults = true
 
     let start = Date()
     var transcript = Transcript()
@@ -152,13 +165,17 @@ func runTranscribe(path: String, locale: String) -> Never {
     }
     _ = task
 
-    let completed = spinRunLoop(until: { finished }, timeoutSeconds: 30)
+    let timeoutSeconds = recognitionTimeoutSeconds(audioSeconds: audioSeconds(path: path))
+    let completed = spinRunLoop(until: { finished }, timeoutSeconds: timeoutSeconds)
     let elapsedMs = Int(Date().timeIntervalSince(start) * 1000)
 
     if !completed {
         task.cancel()
-        print("{\"ok\":false,\"error\":\"timed-out-after-\(elapsedMs)ms\"}")
-        exit(1)
+        if transcript.text.isEmpty {
+            print("{\"ok\":false,\"error\":\"timed-out-after-\(elapsedMs)ms\"}")
+            exit(1)
+        }
+        finalError = nil
     }
     if let error = finalError {
         print("{\"ok\":false,\"error\":\"\(jsonEscape(error.localizedDescription))\"}")

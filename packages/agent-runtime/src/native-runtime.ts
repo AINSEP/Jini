@@ -15,6 +15,7 @@ import { bindRuntimeAgentDef } from './runtime-def-binding.js';
 import { codexDefOptionsFromEnv, codexOptionsWithAppStore, type CodexDefOptions } from './defs/codex/options.js';
 import { piDefOptionsFromEnv, type PiDefOptions } from './defs/pi/options.js';
 import type { RuntimeEnv } from '@jini-ai/core/contracts/agents';
+import type { ProviderKeyTables } from './provider-keys.js';
 import {
   copyProviderEnvironment, createProviderEnvPolicy, createProviderEnvResolver, withoutCredentialEnv,
   type CliProviderKeys, type LoginShellEnvReader, type ProviderEnvPolicy, type ProviderEnvResolver, type ProviderEnvSource,
@@ -30,6 +31,8 @@ export interface NativeProviderEnvOptions {
   readonly loginShell: LoginShellEnvReader | null;
   /** The private map from `holdProviderEnvironment`; defaults to a private copy of the allowed names in `env`. */
   readonly source?: ProviderEnvSource;
+  /** Each CLI's provider table; pass `opencodeProviderKeyTables({ catalog })` to use a fresher catalog. */
+  readonly providerKeys?: ProviderKeyTables;
   /** The keys a person saved for each CLI; they need no `cliProviderKeys` entry and win over other sources. */
   readonly savedKeys?: SavedProviderKeySource;
   /** The policy for saved names; `policy` by default. */
@@ -62,8 +65,9 @@ function hostDriver({ hostEnv, launchEnv, options }: { hostEnv: RuntimeEnv; laun
   return driverEnabled(launchEnv, options, hostEnv) ? createDriver(launchEnv, options.externalDriverTimeoutMs) : undefined;
 }
 
-function savedKeyOptions({ options: { savedKeys, savedKeyPolicy, savedKeyTimeoutMs } }: { options: NativeProviderEnvOptions }) {
+function savedKeyOptions({ options: { savedKeys, savedKeyPolicy, savedKeyTimeoutMs, providerKeys } }: { options: NativeProviderEnvOptions }) {
   return {
+    ...(providerKeys ? { providerKeys } : {}),
     ...(savedKeys ? { savedKeys } : {}), ...(savedKeyPolicy ? { savedKeyPolicy } : {}),
     ...(savedKeyTimeoutMs === undefined ? {} : { savedKeyTimeoutMs }),
   };

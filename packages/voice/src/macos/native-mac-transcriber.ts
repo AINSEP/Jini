@@ -19,8 +19,8 @@
  *
  * Helper spike history: synthesized speech first proved this subprocess approach. Its initial
  * semaphore-based CLI starved the main queue's XPC callbacks and timed out on every run at the
- * 30s ceiling; the Swift helper pumps the run loop instead. Keep its 15s authorization and
- * 30s recognition budgets, and never replace the loop with a blocking main-thread semaphore.
+ * 30s ceiling; the Swift helper pumps the run loop instead. Keep its 15s authorization budget and
+ * its recognition budget, which grows with the recording (30s to 300s), and never replace the loop with a blocking main-thread semaphore.
  *
  * The compiled helper binary is never committed — the recognizer lazily runs `swiftc` against the
  * source the first time it is needed and caches the binary by source hash under the host's cache.

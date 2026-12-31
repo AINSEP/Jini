@@ -10,6 +10,9 @@ export interface PushToTalkCapture {
     /** The words heard so far in this recording, replacing any earlier preview. A capture that
      *  cannot preview never calls it. */
     onPreview?: (text: string) => void;
+    /** Called when recording cannot go on while the person is still holding. Finish the capture to
+     *  get the words heard so far. */
+    onInterrupted?: (failure: Error) => void;
   }): Promise<void>;
   /** Stops capturing, releases the microphone, and transcribes everything buffered since `start`. */
   stopAndTranscribe(): Promise<TranscriptionResult>;
@@ -17,8 +20,23 @@ export interface PushToTalkCapture {
   cancel(): Promise<void>;
 }
 
+/** Whether a source that needs a download before it can run is ready. */
+export interface VoiceReadiness {
+  readonly status: "checking" | "unsupported" | "needs-download" | "downloading" | "ready" | "failed";
+  /** A machine-readable code, for `unsupported` and `failed`. */
+  readonly reason?: string | undefined;
+}
+
+export interface VoiceReadinessSource {
+  getState(): VoiceReadiness;
+  /** Returns the unsubscribe. The listener is called on every change. */
+  subscribe(listener: (state: VoiceReadiness) => void): () => void;
+}
+
 /** The capture implementation and availability probe selected by the host. */
 export interface VoiceInputSource {
   isAvailable(): Promise<TranscriptionAvailability>;
   createCapture(): PushToTalkCapture;
+  /** Set by sources whose availability can change while shown, so controls can follow it. */
+  readonly readiness?: VoiceReadinessSource;
 }

@@ -30,6 +30,7 @@ export function installFakeSpeechRecognition(): () => void {
   page.__fakeSpeech ??= { words: "", wordMs: 250, startMs: 100, error: null };
 
   class FakeSpeechRecognition extends EventTarget {
+    static readonly jiniFakeRecognizer = true;
     static available() { return Promise.resolve("available"); }
     static install() { return Promise.resolve(true); }
     lang = "";

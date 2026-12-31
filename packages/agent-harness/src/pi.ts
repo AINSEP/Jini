@@ -15,6 +15,7 @@ import { inChatSession, type ChatSession } from './sessions.js';
 import { shellTools } from './shell.js';
 import { unattendedDelete } from './shell-policy.js';
 import { scrubValue } from './stream-redaction.js';
+import { providerSafeToolSchema, withSchemaNote } from '@jini-ai/core/provider-tool-schema';
 
 export type {
   AgentHarness, AgentHarnessBinding, AgentHarnessCredentials, AgentHarnessEngine, AgentHarnessEvent,
@@ -119,9 +120,10 @@ async function prompt(session: AgentSession, turn: AgentHarnessTurn, events: Ret
 }
 
 function piTool(tool: AgentHarnessTool): ToolDefinition {
+  const { schema, note } = providerSafeToolSchema({ schema: tool.parameters });
   return {
-    name: tool.name, label: tool.name, description: tool.description,
-    parameters: tool.parameters as ToolDefinition['parameters'],
+    name: tool.name, label: tool.name, description: withSchemaNote(tool.description, note) ?? '',
+    parameters: schema as ToolDefinition['parameters'],
     async execute(_id, args, signal, _onUpdate, context) {
       const text = await tool.execute(args as Record<string, unknown>, {
         cwd: context.cwd, ...(signal ? { signal } : {}),

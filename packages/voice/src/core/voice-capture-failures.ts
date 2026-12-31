@@ -1,10 +1,13 @@
 export const VOICE_CAPTURE_FAILURES = {
+  "browser-language-pack-downloading": "The speech language pack is still downloading. Try again in a moment.",
+  "browser-language-pack-required": "The speech language pack has not been downloaded yet.",
   "browser-language-unavailable": "Speech recognition is not available for this language.",
   "browser-on-device-unsupported": "This browser cannot guarantee on-device speech recognition.",
   "capture-already-started": "This microphone session has already started. Start a new recording.",
   "capture-already-stopped": "This microphone recording has already stopped. Start a new recording.",
   "capture-cancelled": "The microphone recording was cancelled and discarded.",
   "capture-unavailable": "This browser does not support microphone recording.",
+  "dictation-interrupted": "Dictation stopped early. The words heard so far were kept.",
   "empty-recording": "No audio was captured. Hold the microphone button while speaking.",
   "invalid-recording-limits": "Use positive whole-number recording limits within the browser timer range.",
   "microphone-access-denied": "Microphone access was denied. Allow microphone access and try again.",

@@ -1,4 +1,5 @@
 import { googleParametersOf, findNumericEnumPaths, coerceNumericEnumStringsToNumbers } from './google-schema.js';
+import { providerSafeToolSchema } from '@jini-ai/core/provider-tool-schema';
 import type { ProviderProtocol, OperationSchemaFallbackReason } from './provider-tool-policy.js';
 
 export type { OperationSchemaFallbackReason } from './provider-tool-policy.js';
@@ -6,6 +7,8 @@ export interface CompiledOperationSchema {
   readonly schema: Record<string, unknown>;
   readonly strict: boolean;
   readonly fallbackReason?: OperationSchemaFallbackReason;
+  /** A rule the wire schema's root could not express, for the tool's description. */
+  readonly note?: string;
   /** Decode wire-only representations; authoritative validation still belongs to the host. */
   readonly decodeInput: (input: unknown) => unknown;
 }
@@ -186,11 +189,13 @@ function decodeObject(input: Record<string, unknown>, properties: Readonly<Recor
   return Object.fromEntries(entries);
 }
 
-function fallback(schema: Record<string, unknown>, protocol: ProviderProtocol, reason: OperationSchemaFallbackReason): CompiledOperationSchema {
-  if (protocol !== 'google') return { schema, strict: false, fallbackReason: reason, decodeInput: input => input };
+function fallback(original: Record<string, unknown>, protocol: ProviderProtocol, reason: OperationSchemaFallbackReason): CompiledOperationSchema {
+  const { schema, note } = providerSafeToolSchema({ schema: original });
+  const shared = { strict: false, fallbackReason: reason, ...(note !== undefined ? { note } : {}) };
+  if (protocol !== 'google') return { ...shared, schema, decodeInput: input => input };
   const paths = findNumericEnumPaths({ schema });
   return {
-    schema: googleParametersOf({ descriptor: { id: '', inputSchema: schema } }), strict: false, fallbackReason: reason,
+    ...shared, schema: googleParametersOf({ descriptor: { id: '', inputSchema: schema } }),
     decodeInput: input => coerceNumericEnumStringsToNumbers({ input, paths }),
   };
 }
@@ -198,8 +203,10 @@ function fallback(schema: Record<string, unknown>, protocol: ProviderProtocol, r
 function compileStrict(schema: Record<string, unknown>, protocol: ProviderProtocol): CompiledOperationSchema {
   const result = projectNode(schema, { root: schema, protocol, ancestors: new Set(), budget: { remaining: 2048 }, depth: 0 }, false);
   if (result.schema.type !== 'object') return reject(UNSUPPORTED_SCHEMA);
-  const wireSchema = protocol === 'google' ? googleParametersOf({ descriptor: { id: '', inputSchema: result.schema } }) : result.schema;
-  return { schema: wireSchema, strict: true, decodeInput: input => decodeValue(input, result.decoder) };
+  // A root `enum` or `const` survives the strict projection but no provider accepts it.
+  const { schema: safe, note } = providerSafeToolSchema({ schema: result.schema });
+  const wireSchema = protocol === 'google' ? googleParametersOf({ descriptor: { id: '', inputSchema: safe } }) : safe;
+  return { schema: wireSchema, strict: true, ...(note !== undefined ? { note } : {}), decodeInput: input => decodeValue(input, result.decoder) };
 }
 
 /**

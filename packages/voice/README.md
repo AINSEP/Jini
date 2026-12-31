@@ -95,6 +95,10 @@ so sign the file with the app. Pass its path, outside ASAR, as `prebuiltBinaryPa
 it is, never compiled or written to. If it is missing or not executable, the port reports
 `prebuilt-helper-missing` or `prebuilt-helper-not-executable` and does not fall back to compiling.
 
+The wait for a transcript grows with the recording: the macOS helper allows 30 seconds plus its
+length, at most 300, and returns the words it has if that runs out. `usePushToTalk` waits 20 seconds
+longer than the helper. An app that ships its own helper has to rebuild it to get this.
+
 A hold gives up if the microphone has not opened after 15 seconds (`startTimeoutMs`; `Infinity`
 waits without limit), shows the `microphone-start-timeout` sentence, and leaves the next hold free.
 Where the Permissions API reports the browser's permission question as unanswered, that time is not
@@ -105,6 +109,34 @@ custom `PushToTalkCapture.cancel` must cover a pending acquisition and tolerate 
 Pass `onHoldTiming` to find a slow start. Each engaged hold reports `pressToEngageMs`,
 `engageToRecordingMs` (when it recorded) and an `outcome` code, and nothing else. It is reported when
 the microphone opens or fails, or when the hold ends first (`released-before-recording`).
+
+### On-device recognition in the browser
+
+`createOnDeviceWebSpeechVoiceSource()` never falls back to a server. It needs a language pack, which it
+installs on the person's first click or key press (a fresh browser refuses the install at page load).
+Pass `autoInstall: false` to install only through `prepare()`, from a gesture of your own.
+
+`source.readiness` has `getState()` and `subscribe(listener)`. `status` is `checking`, `unsupported`,
+`needs-download`, `downloading`, `ready` or `failed`, with a `reason` code for `unsupported` and
+`failed`. Browsers report no download progress, so none is offered. `usePushToTalk` follows it by
+itself: the button shows the download and becomes usable when it ends. Everyone who asks shares one
+install; a failed one is tried again by the next `prepare()`.
+
+```ts
+const source = createOnDeviceWebSpeechVoiceSource({ language: "en-US" });
+const stop = source.readiness.subscribe(({ status, reason }) => render(status, reason));
+```
+
+A headless browser reports `unsupported` without asking: in Chromium's headless shell, calling
+`SpeechRecognition.available()` or `install()` crashes the page. Full Chromium in headless mode works,
+but sends the same `HeadlessChrome` user agent, so it loses on-device recognition too. A test that knows
+its browser can pass `allowHeadless: true`. The fake recognizer from `@jini-ai/voice/testing` works
+either way.
+
+A browser may end recognition while the key is still held. It is started again and the words are
+joined. If it cannot go on (a fatal error, or sessions that keep ending at once), `start`'s
+`onInterrupted(failure)` is called and `stopAndTranscribe()` returns the words heard so far.
+`usePushToTalk` then inserts them and shows that dictation stopped.
 
 While a hold lasts, `PushToTalkMicButton` shows the words heard so far in the composer textarea
 (the one `resolveTextarea` finds), at the end of the draft, and removes them just before the

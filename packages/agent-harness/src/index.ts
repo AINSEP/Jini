@@ -3,7 +3,7 @@ import type { AgentHarness, AgentHarnessOptions } from './contracts.js';
 export type {
   AgentHarness, AgentHarnessBinding, AgentHarnessCredentials, AgentHarnessEngine, AgentHarnessEvent,
   AgentHarnessFactory, AgentHarnessMcpServer, AgentHarnessOptions, AgentHarnessProvider,
-  AgentHarnessResult, AgentHarnessTool, AgentHarnessTurn,
+  AgentHarnessResult, AgentHarnessTool, AgentHarnessTurn, AgentHarnessApprovalCard, AgentHarnessApprovalPolicy,
 } from './contracts.js';
 export { deleteAgentHarnessSession } from './sessions.js';
 export { fetchModelCatalog, getModelInfo, listModels, type AgentModelInfo, type ModelCatalog } from './catalog.js';

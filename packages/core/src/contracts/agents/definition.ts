@@ -309,6 +309,17 @@ export type RuntimeLockHold = {
   readonly waitForHandoff?: (context: RuntimeLockHandoffContext) => Promise<void>;
 };
 
+/** One named value a provider needs, such as its API key or its region. */
+export interface RuntimeProviderKeyField {
+  /** The exact variable the CLI reads this value from. */
+  readonly envName: string;
+  readonly label: string;
+  /** False for plain settings such as a region, resource name or host. */
+  readonly secret: boolean;
+  readonly required: boolean;
+  readonly alsoReadFrom?: readonly string[];
+}
+
 /** One provider a CLI can use with its own API key. */
 export interface RuntimeProviderKey {
   readonly providerId: string;
@@ -320,6 +331,10 @@ export interface RuntimeProviderKey {
   /** Other names a host may already forward for this key. The CLI does not read them, so their value
    *  is passed under `envName` too when `envName` is absent. */
   readonly alsoReadFrom?: readonly string[];
+  /** Only for a provider that needs more than one value. `envName` is then one of these. */
+  readonly fields?: readonly RuntimeProviderKeyField[];
+  /** Alternative credentials: at least one group of variable names must be filled in. */
+  readonly requiredOneOf?: readonly (readonly string[])[];
 }
 
 /**

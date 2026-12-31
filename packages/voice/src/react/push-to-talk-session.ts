@@ -9,6 +9,7 @@ import {
   type PushToTalkEvent,
   type PushToTalkState,
 } from "../core/push-to-talk-state.js";
+import { transcriptionWaitMs } from "../core/transcription-wait.js";
 import {
   bridgedSpeechFailureCopy, VOICE_CAPTURE_FAILURES, voiceCaptureFailureCode, voiceCaptureFailureCopy,
 } from "../core/voice-capture-failures.js";
@@ -53,6 +54,9 @@ interface Attempt {
   stopStartLimit?: () => void;
   reportStart?: (outcome: VoiceHoldOutcome) => void;
   preview?: HoldPreview | undefined;
+  recordingSince?: number;
+  /** Why recording ended while still held, shown once its words are in. */
+  interrupted?: string;
 }
 
 const logger = createConsoleLogger({ prefix: "[voice]" });
@@ -150,10 +154,11 @@ interface StartCaptureInput {
   attempt: Attempt;
   onDurationLimit: () => void;
   onPreview: (text: string) => void;
+  onInterrupted: (failure: Error) => void;
   timeoutMs: number;
 }
 
-function startCapture({ attempt, onDurationLimit, onPreview, timeoutMs }: StartCaptureInput): Promise<StartOutcome> {
+function startCapture({ attempt, onDurationLimit, onPreview, onInterrupted, timeoutMs }: StartCaptureInput): Promise<StartOutcome> {
   return new Promise((resolve) => {
     let expired = false;
     const stopLimit = startMicrophoneLimit({ ms: timeoutMs, onExpire: () => {
@@ -162,7 +167,7 @@ function startCapture({ attempt, onDurationLimit, onPreview, timeoutMs }: StartC
     } });
     attempt.stopStartLimit = stopLimit;
     // The async wrapper turns a host capture's synchronous throw into a rejection.
-    void (async () => attempt.capture.start({ onDurationLimit, onPreview }))().then(() => {
+    void (async () => attempt.capture.start({ onDurationLimit, onPreview, onInterrupted }))().then(() => {
       stopLimit();
       // A microphone that opens after the limit must not stay on. Releasing needs no second call:
       // `cancel` already covers a pending acquisition.
@@ -180,7 +185,6 @@ type FinishOutcome =
   | { event: { type: "transcript-ready" }; text: string }
   | { event: { type: "transcribe-failed"; reason: string } };
 
-const TRANSCRIPTION_TIMEOUT_MS = 30_000;
 
 function transcriptionFailure(error: unknown): string {
   const captureCopy = voiceCaptureFailureCopy(error);
@@ -208,7 +212,8 @@ async function finishCapture(attempt: Attempt): Promise<FinishOutcome> {
   let timeout: ReturnType<typeof setTimeout> | undefined;
   const deadline = new Promise<FinishOutcome>(resolve => {
     const stopWaiting = () => resolve({ event: { type: "transcribe-failed", reason: "Transcription timed out. Try again." } });
-    timeout = setTimeout(stopWaiting, TRANSCRIPTION_TIMEOUT_MS);
+    const recordingMs = attempt.recordingSince === undefined ? 0 : performance.now() - attempt.recordingSince;
+    timeout = setTimeout(stopWaiting, transcriptionWaitMs({ recordingMs }));
     // Cancellation retires the attempt and releases the timer even if the provider never replies.
     attempt.stopWaiting = stopWaiting;
   });
@@ -302,9 +307,15 @@ function createStarter({ memory, source, endHold, startTimeoutMs, onHoldTiming, 
     const onPreview = (text: string): void => {
       if (getAttempt() === attempt && !attempt.cancelled) safePreview(() => attempt.preview?.show(text));
     };
-    const outcome = await startCapture({ attempt, onDurationLimit, onPreview, timeoutMs: startTimeoutMs() });
+    const onInterrupted = (failure: Error): void => {
+      if (getAttempt() !== attempt || getSnapshot().state.status !== "recording") return;
+      attempt.interrupted = voiceCaptureFailureCopy(failure) ?? VOICE_CAPTURE_FAILURES["dictation-interrupted"];
+      endHold();
+    };
+    const outcome = await startCapture({ attempt, onDurationLimit, onPreview, onInterrupted, timeoutMs: startTimeoutMs() });
     if (getAttempt() !== attempt) return;
     attempt.reportStart?.(outcome.type === "mic-granted" ? "recording" : outcome.code);
+    attempt.recordingSince = performance.now();
     transition(outcome);
     // A hold released while permission was open landed in cancelling, not recording. The
     // cancellation requested at release owns cleanup even if the permission reply arrives later.
@@ -354,6 +365,7 @@ function createReleaser({ memory, deliver }: { memory: SessionMemory; deliver: S
     transition(outcome.event);
     if ("text" in outcome) {
       insertTranscript(deliver, outcome.text, attempt.preview);
+      if (attempt.interrupted !== undefined) transition({ type: "interrupted", reason: attempt.interrupted });
       return;
     }
     // A failed transcription keeps the words already heard, as ordinary text.
@@ -404,15 +416,27 @@ export function createPushToTalkSession(
   const startHold = createStarter({ memory, source, endHold: releaser.endHold, startTimeoutMs, onHoldTiming, createPreview });
   let disposed = false;
 
+  let probes = 0;
+  let unsubscribe: (() => void) | undefined;
+
+  async function check(): Promise<void> {
+    if (source === null) return;
+    probes += 1;
+    const probed = probes;
+    const availability = await checkAvailability(source);
+    // Only the newest answer counts: a download can finish while an older one is still in flight.
+    if (!disposed && probed === probes) memory.setAvailability(availability);
+  }
+
   async function probe(): Promise<void> {
     publish(memory.getSnapshot());
-    if (source === null) return;
-    const availability = await checkAvailability(source);
-    if (!disposed) memory.setAvailability(availability);
+    unsubscribe ??= source?.readiness?.subscribe(() => void check());
+    await check();
   }
 
   function dispose(): void {
     disposed = true;
+    unsubscribe?.();
     const pending = memory.getAttempt();
     // Keep late recognition and permission results from updating the new source or composer.
     memory.setAttempt(null);
