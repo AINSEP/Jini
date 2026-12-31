@@ -2440,7 +2440,13 @@ importers:
       '@jini-ai/protocol':
         specifier: workspace:^
         version: link:../protocol
+      semver:
+        specifier: ^7.8.6
+        version: 7.8.6
     devDependencies:
+      '@types/semver':
+        specifier: ^7.5.8
+        version: 7.8.0
       '@jini-ai/db':
         specifier: workspace:*
         version: link:../db
