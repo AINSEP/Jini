@@ -4770,3 +4770,10 @@ decodes the encrypted backup (`readLegacyOwnerBackup`) and holds the legacy keyr
 | `@jini-ai/cms/admin-http/routes/external-mcp/tool-approvals` | `bindExternalMcpToolApprovalStore` |
 | `@jini-ai/devops/deploy` | `DeployOpsReleaseReader`, `createDeployOpsReleaseFeed` |
 | `@jini-ai/file-processor/read/pdf-raster` | `FileViewToolResult`, `buildFileViewTool` |
+
+## Reference playground internals
+
+| Private example module | Names | Purpose |
+|---|---|---|
+| `reference-web/src/demo-runs` | `runDemo`, `runA2uiDemo`, `startA2uiActionRelay` | Local demo runs and the surface action relay |
+| `reference-web/e2e/page-driver` | `createDomPageDriver` | Browser test binding for the existing DOM driver |
