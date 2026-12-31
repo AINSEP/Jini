@@ -237,8 +237,8 @@ async function pumpRun({ run, args, request }: { run: ActiveRun; args: FetchSseT
   try {
     if (run.isSettled()) return;
     // Taken off `args` first: a browser's `fetch` throws when called as a method of it.
-    const { fetch } = args;
-    const response = await fetch(args.endpoint, { ...request, signal: run.controller.signal });
+    const { fetch: send } = args;
+    const response = await send(args.endpoint, { ...request, signal: run.controller.signal });
     await deliverResponse({ run, args, response });
   } catch (error) {
     if (!run.isSettled() && !run.controller.signal.aborted) run.report(error instanceof Error ? error : new Error(String(error)));

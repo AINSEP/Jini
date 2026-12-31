@@ -188,8 +188,8 @@ async function fetchTransportRunStatus(
     if (isByokRunId({ transport, runId })) return null;
     if (transport.ports.agUi.isAgUiRunId({ runId }, {})) return transport.ports.agUi.fetchAgUiRunStatus({}, {});
     // Taken off `ports` first: a browser's `fetch` throws when called as a method of it.
-    const { fetch } = transport.ports;
-    const response = await fetch(`${transport.ports.runsUrl}/${encodeURIComponent(runId)}`, { credentials: "same-origin" });
+    const { fetch: send } = transport.ports;
+    const response = await send(`${transport.ports.runsUrl}/${encodeURIComponent(runId)}`, { credentials: "same-origin" });
     if (!response.ok) return null;
     const { run } = (await response.json()) as { run: { state: string } };
     return toChatCoreRunStatus(run.state) ?? null;
@@ -210,8 +210,8 @@ async function stopTransportRun(
     if (transport.ports.agUi.isAgUiRunId({ runId }, {}) || transport.ports.agUi.isAcceptedAgUiRun?.({ runId }, {})) {
       return transport.ports.agUi.stopAgUiRun({ runId }, {});
     }
-    const { fetch } = transport.ports;
-    const response = await fetch(`${transport.ports.runsUrl}/${encodeURIComponent(runId)}/cancel`, {
+    const { fetch: send } = transport.ports;
+    const response = await send(`${transport.ports.runsUrl}/${encodeURIComponent(runId)}/cancel`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       credentials: "same-origin",
