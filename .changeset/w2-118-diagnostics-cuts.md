@@ -9,4 +9,4 @@ type aliases and the server-log contributor's build-time source override.
 Rendered public reads now require the host's shared browser pool. Renderer fallback sessions
 expose one `settlingIncomplete` marker instead of timeout phase names; remove the ignored
 `onSoftDeadline` option. Screenshot launcher compatibility and router fulfillment counts remain
-because Tovu still uses those contracts.
+because the CMS host still uses those contracts.

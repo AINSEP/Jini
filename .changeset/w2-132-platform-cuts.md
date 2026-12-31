@@ -10,4 +10,4 @@ Remove unused internal wiring exports and the test-send plan's unread `chosen` f
 Existing prepared plans with that extra field remain accepted. Consolidate duplicate
 mail and process helpers without changing their validation or failure policies.
 
-Compatibility surfaces that Tovu uses are retained. This is a breaking surface reduction for the 0.x line.
+Compatibility surfaces that the CMS host uses are retained. This is a breaking surface reduction for the 0.x line.
