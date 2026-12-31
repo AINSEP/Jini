@@ -29,6 +29,15 @@ describe('known trackers', () => {
     expect(matchTracker({ src })).toBeUndefined();
   });
 
+  it('supports a per-site replacement or extension', () => {
+    for (const { vendor, purpose } of KNOWN_TRACKERS) expect(vendor && purpose).toBeTruthy();
+    const extra = { ...KNOWN_TRACKERS[0]!, host: 'metrics.example' };
+    const src = 'https://metrics.example/count';
+    expect(matchTracker({ src }, { trackers: [...KNOWN_TRACKERS, extra] })).toBe(extra);
+    expect(renderScriptAssets({ scripts: [{ src }] }, { trackers: [extra] })).toBe('');
+    expect(matchTracker({ src: '//bat.bing.com/bat.js' }, { trackers: [extra] })).toBeUndefined();
+  });
+
   it('holds by default and follows the owner choice', () => {
     const src = 'https://bat.bing.com/bat.js';
     expect(trackerHold({ src })?.category).toBe('marketing');

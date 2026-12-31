@@ -7,8 +7,8 @@ import type { SiteConsentRevision, SiteConsentState, SiteConsentStore } from './
 
 export type HostDecision = { principalId: string; host: string; signal?: AbortSignal | undefined } & ConsentHostChoice;
 
-function decisionFor({ host, choice, category }: HostDecision): ConsentHostChoice {
-  if (!KNOWN_TRACKERS.some(tracker => tracker.host === host)) throw new ToolInputError({ message: `Unknown tracker host: ${host}.` });
+function decisionFor({ host, choice, category }: HostDecision, trackers = KNOWN_TRACKERS): ConsentHostChoice {
+  if (!trackers.some(tracker => tracker.host === host)) throw new ToolInputError({ message: `Unknown tracker host: ${host}.` });
   return category ? { choice, category } : { choice };
 }
 
@@ -46,7 +46,7 @@ export function createSiteConsentHostDecision({ ports, authorize, unpublishedPol
   return async function decideHost(input: HostDecision, _optional = {}) {
     const { principalId, host, signal } = input;
     const store = await authorize({ principalId, write: true });
-    const decision = decisionFor(input);
+    const decision = decisionFor(input, ports.trackers);
     const state = await store.read({});
     const { draftId, publishedId } = headIds(state);
     const base = state.published ? state.published.config : await unpublishedPolicy();

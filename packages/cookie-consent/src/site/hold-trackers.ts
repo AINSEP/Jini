@@ -2,7 +2,7 @@
  * unchanged, in the inert `<template>` the consent client already activates. Nothing else in the page is
  * changed, reordered or serialized again. The host calls this while building a page; nothing calls it implicitly. */
 import { parse, parseFragment, type DefaultTreeAdapterMap } from 'parse5';
-import { trackerHold, type HostChoices, type TrackerCategory, type TrackerHold } from '../contracts/trackers.js';
+import { trackerHold, type TrackerOptions, type TrackerCategory, type TrackerHold } from '../contracts/trackers.js';
 
 type Node = DefaultTreeAdapterMap['childNode'];
 type Element = DefaultTreeAdapterMap['element'];
@@ -41,9 +41,9 @@ function requested(node: Element): readonly string[] {
   return parseFragment(text(node)).childNodes.flatMap(child => 'tagName' in child ? addresses(child) : []);
 }
 
-function holdFor(node: Element, choices: HostChoices | undefined): TrackerHold | null {
+function holdFor(node: Element, options: TrackerOptions): TrackerHold | null {
   for (const src of requested(node)) {
-    const hold = trackerHold({ src }, { choices });
+    const hold = trackerHold({ src }, options);
     if (hold) return hold;
   }
   return null;
@@ -51,7 +51,7 @@ function holdFor(node: Element, choices: HostChoices | undefined): TrackerHold |
 
 interface Found { start: number; end: number; tag: string; hold: TrackerHold }
 
-function findHeld(html: string, choices: HostChoices | undefined): Found[] {
+function findHeld(html: string, options: TrackerOptions): Found[] {
   const nodes: Node[] = [...parse(html, { sourceCodeLocationInfo: true }).childNodes];
   const found: Found[] = [];
   while (nodes.length) {
@@ -59,7 +59,7 @@ function findHeld(html: string, choices: HostChoices | undefined): Found[] {
     // Authored templates are already inert, and their contents live outside `childNodes`.
     if (!('tagName' in node) || node.tagName === 'template') continue;
     const location = node.sourceCodeLocation;
-    const hold = location ? holdFor(node, choices) : null;
+    const hold = location ? holdFor(node, options) : null;
     if (hold) found.push({ start: location!.startOffset, end: location!.endOffset, tag: node.tagName, hold });
     else nodes.push(...node.childNodes);
   }
@@ -70,8 +70,8 @@ function findHeld(html: string, choices: HostChoices | undefined): Found[] {
  * not listed in `held`. A later call from theme code into a held snippet's global fails until consent.
  * @example holdTrackerTags({ html }, { choices: config.hostChoices })
  * @complexity O(html length + tags × listed hosts). */
-export function holdTrackerTags({ html }: { html: string }, { choices }: { choices?: HostChoices | undefined } = {}): { html: string; held: HeldTracker[] } {
-  const found = findHeld(html, choices);
+export function holdTrackerTags({ html }: { html: string }, options: TrackerOptions = {}): { html: string; held: HeldTracker[] } {
+  const found = findHeld(html, options);
   let result = '';
   let written = 0;
   const held: HeldTracker[] = [];

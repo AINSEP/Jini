@@ -2554,7 +2554,7 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | `@jini-ai/cookie-consent/site/settings` | `createSiteConsentReadiness`, `resolveSiteConsentActivation`, `createSiteConsentConfig`, `SITE_CONSENT_OFF`, `ensureSiteConsentDefinitions`, `SiteConsentPrivacyRepair`, `SiteConsentActivation`, `readSiteConsentAuthoringSettings`, `siteConsentEnabled` | universal | A |
 | `@jini-ai/cookie-consent/site/tool-registrations` | `buildConsentRegistrations`, `consentAgentToolCatalog`, `consentDerivedRisk`, `ConsentToolDeps`, `ConsentApprovalDescription`, `ConsentApprovalToolHandler`, `ConsentToolHost`, `contributeConsentTools` | node | A |
 | `@jini-ai/cookie-consent/site/validation` | `parseConsentConfig`, `consentConfigProblems` | universal | A |
-| `@jini-ai/cookie-consent/trackers` | `KNOWN_TRACKERS`, `matchTracker`, `trackerHold`, `KnownTracker`, `TrackerCategory`, `TrackerHold`, `HostChoice`, `HostChoices` | universal | — |
+| `@jini-ai/cookie-consent/trackers` | `TrackerOptions`, `KNOWN_TRACKERS`, `matchTracker`, `trackerHold`, `KnownTracker`, `TrackerCategory`, `TrackerHold`, `HostChoice`, `HostChoices` | universal | — |
 
 </details>
 

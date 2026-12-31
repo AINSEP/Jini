@@ -27,6 +27,7 @@ export type ConsentDeploymentRefusal = {
 };
 
 export interface ConsentServicePorts {
+  trackers?: import('../contracts/trackers.js').TrackerOptions['trackers'];
   bannerModeRefusal?: string | undefined;
   workspaceId: string;
   authorize: AuthorizeFn;

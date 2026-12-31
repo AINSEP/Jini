@@ -1,6 +1,6 @@
 /** Declared assets are data; no HTML or script body is inspected. */
 import { CATEGORIES, type Category, type ConsentState, type DeclaredScript } from '../contract.js';
-import { matchTracker, trackerHold, type HostChoices } from './trackers.js';
+import { matchTracker, trackerHold, type HostChoices, type TrackerOptions } from './trackers.js';
 
 const onlyNecessary = (consent: DeclaredScript['consent']) =>
   consent === undefined || (Array.isArray(consent) && consent.length > 0 && consent.every(category => category === 'necessary'));
@@ -8,9 +8,9 @@ const onlyNecessary = (consent: DeclaredScript['consent']) =>
 /** A known tracker is delivered here only after the owner chose Keep; `heldWhenConsentOff: false` does not release it. */
 export function scriptsDeliveredWhenConsentOff({ scripts, config }: {
   scripts: readonly DeclaredScript[]; config: { heldWhenConsentOff?: boolean | undefined; hostChoices?: HostChoices | undefined };
-}, _optional = {}): readonly DeclaredScript[] {
+}, { trackers }: TrackerOptions = {}): readonly DeclaredScript[] {
   return scripts.filter(({ src, consent }) => {
-    if (matchTracker({ src })) return trackerHold({ src }, { choices: config.hostChoices }) === null;
+    if (matchTracker({ src }, { trackers })) return trackerHold({ src }, { choices: config.hostChoices, trackers }) === null;
     return config.heldWhenConsentOff === false || onlyNecessary(consent);
   });
 }
@@ -18,10 +18,10 @@ export function scriptsDeliveredWhenConsentOff({ scripts, config }: {
 /** Known trackers gain their category even when nobody declared one; removed hosts are dropped and
  * kept ones lose any declared category, so they load without asking.
  * @complexity O(scripts × listed hosts). */
-export function holdTrackerScripts({ scripts }: { scripts: readonly DeclaredScript[] }, { choices }: { choices?: HostChoices | undefined } = {}): DeclaredScript[] {
+export function holdTrackerScripts({ scripts }: { scripts: readonly DeclaredScript[] }, options: TrackerOptions = {}): DeclaredScript[] {
   return scripts.flatMap(script => {
-    const hold = trackerHold({ src: script.src }, { choices });
-    if (!hold) return [matchTracker({ src: script.src }) ? { src: script.src } : script];
+    const hold = trackerHold({ src: script.src }, options);
+    if (!hold) return [matchTracker({ src: script.src }, options) ? { src: script.src } : script];
     if (hold.category === '') return [];
     return [onlyNecessary(script.consent) ? { ...script, consent: [hold.category] } : script];
   });
