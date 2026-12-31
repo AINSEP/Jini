@@ -454,6 +454,7 @@ export function AgentLab() {
       */}
       <aside className="agent-lab-chat" hidden={!chatOpen} aria-label="Workspace chat">
         <ChatPane
+          conversationId="playground:AgentLab"
           title="Agent lab"
           transport={LAB_CHAT_TRANSPORT}
           {...PLAYGROUND_DAEMON_CHAT_PANE_PROPS}

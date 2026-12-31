@@ -114,3 +114,34 @@ test('a disabled claim submission explains the threshold while editing', async t
   assert.equal(await handle('expense-errors').innerText(), '');
   assert.equal(await handle('expense-submit-button').isEnabled(), true);
 });
+
+test('project chat drafts are independent and survive remounts and reload', async t => {
+  const { page } = await open(t);
+  const composer = page.getByRole('textbox', { name: /Ask Jini/ });
+  await composer.fill('one two');
+  await page.getByRole('button', { name: /Bug Hunt/ }).click();
+  assert.equal(await composer.inputValue(), '');
+  await composer.fill('other project');
+  await page.getByRole('button', { name: /Starter Site/ }).click();
+  assert.equal(await composer.inputValue(), 'one two');
+  await page.reload();
+  assert.equal(await composer.inputValue(), 'one two');
+  await page.getByRole('button', { name: /Bug Hunt/ }).click();
+  assert.equal(await composer.inputValue(), 'other project');
+});
+
+for (const route of ['agent-lab', 'webmcp-lab', 'mcpui-lab']) {
+  test(route + ' restores its own chat draft', async t => {
+    const { page } = await open(t, route);
+    const toggle = page.getByRole('button', { name: /^Show .*chat$/ });
+    await toggle.click();
+    const composer = page.getByRole('textbox', { name: /^Ask/ });
+    await composer.fill('Draft for ' + route);
+    await page.getByRole('button', { name: /^Hide .*chat$/ }).click();
+    await toggle.click();
+    assert.equal(await composer.inputValue(), 'Draft for ' + route);
+    await page.reload();
+    await toggle.click();
+    assert.equal(await composer.inputValue(), 'Draft for ' + route);
+  });
+}

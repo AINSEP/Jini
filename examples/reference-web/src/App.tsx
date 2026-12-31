@@ -154,6 +154,7 @@ export function App() {
 
       <aside className="chat-pane">
         <ChatPane
+          conversationId={`playground:project:${selectedProject.id}`}
           key={selectedProject.id}
           title={selectedProject.name}
           transport={PLAYGROUND_CHAT_TRANSPORT}

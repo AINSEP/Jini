@@ -424,6 +424,7 @@ export function WebMcpLab() {
 
       <aside className="agent-lab-chat" hidden={!chatOpen} aria-label="WebMCP lab chat">
         <ChatPane
+          conversationId="playground:WebMcpLab"
           title="WebMCP lab"
           transport={WEBMCP_LAB_CHAT_TRANSPORT}
           {...PLAYGROUND_DAEMON_CHAT_PANE_PROPS}
