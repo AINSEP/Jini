@@ -19,15 +19,16 @@ function setup() {
   mkdirSync(join(folder, 'chapter'));
   symlinkSync(join(folder, 'chapter'), alias, 'dir');
   const confirm = vi.fn<SiteFolderGrantHost['confirm']>(async () => ({ confirmed: true, respondedBy: 'human' }));
+  const onFolderCheckFailure = vi.fn();
   function open(ownerId = 'owner') {
     const db = new DatabaseSync(join(base, 'grants.db'));
     cleanup.push(() => db.close());
-    return createSiteFolderGrants({ db, filesystemRoot: site, ownerId, confirm, filesystem: { validateReadOnlyExtraDirs },
+    return createSiteFolderGrants({ db, filesystemRoot: site, ownerId, confirm, onFolderCheckFailure, filesystem: { validateReadOnlyExtraDirs },
       ownsRun: ({ runId }) => runId === 'mine' });
   }
   const ctx = { principal: { id: 'owner' }, executionId: 'one', run: { id: 'mine' },
     input: { folder: alias + sep + '..' }, signal: new AbortController().signal };
-  return { site, folder, alias, confirm, ctx, open, launch: { runId: 'mine', filesystemRoot: site } };
+  return { site, folder, alias, confirm, ctx, open, onFolderCheckFailure, launch: { runId: 'mine', filesystemRoot: site } };
 }
 
 it('resolves links before parent traversal, persists per owner and site and removes a single grant', async () => {
@@ -61,5 +62,17 @@ it('requires an explicit human answer and rechecks the folder on launch', async 
   renameSync(folder, folder + '-old');
   symlinkSync(site, folder, 'dir');
   expect(await grants.readFolderGrants(launch)).toEqual([]);
+  expect(grants.remove({ folder })).toBe(true);
+});
+
+it('reports an unavailable directory and keeps its stored selection removable', async () => {
+  const { open, folder, launch, onFolderCheckFailure } = setup();
+  const grants = open();
+  grants.add({ folder });
+  renameSync(folder, folder + '-moved');
+  expect(await grants.readFolderGrants(launch)).toEqual([]);
+  expect(onFolderCheckFailure).toHaveBeenCalledWith({
+    step: 'Check a granted folder', error: expect.objectContaining({ code: 'ENOENT' }),
+  });
   expect(grants.remove({ folder })).toBe(true);
 });

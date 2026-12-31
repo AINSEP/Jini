@@ -14,6 +14,8 @@ export interface SiteFolderGrantHost {
   filesystemRoot: string;
   ownsRun(input: { runId: string }): boolean | Promise<boolean>;
   filesystem: Pick<AgentRuntimePort['filesystem'], 'validateReadOnlyExtraDirs'>;
+  /** Receives filesystem failures when rechecking a stored directory. */
+  onFolderCheckFailure?(failure: { error: unknown; step: string }): void;
   /** Bind the existing requireHumanConfirm to the host's signed-in surface exchange. */
   confirm(input: { ctx: ToolExecutionContext; spec: HumanConfirmSpec }, options: ToolExecutionOptions): Promise<HumanConfirmOutcome>;
 }
@@ -33,18 +35,17 @@ function requested(input: unknown): string {
   return input.folder;
 }
 
-function sameFolder(folder: string, identity: string): boolean {
-  // A removed or inaccessible directory cannot be used. Keep it removable in owner settings.
-  return orFallbackSync({ step: 'Check a granted folder', fallback: false, work: () => {
-    const current = identify(folder);
-    return current.folder === folder && current.identity === identity;
-  } });
-}
-
 /** Bind once per owner and site. Mount only tools in the assistant registry. Keep add/remove in
  * authenticated owner controls and pass readFolderGrants to the executor for every new launch. */
 export function createSiteFolderGrants(host: SiteFolderGrantHost) {
   const { db, ownerId } = host;
+  function sameFolder(folder: string, identity: string): boolean {
+    // A removed or inaccessible directory cannot be used. Keep it removable in owner settings.
+    return orFallbackSync({ step: 'Check a granted folder', fallback: false, work: () => {
+      const current = identify(folder);
+      return current.folder === folder && current.identity === identity;
+    } }, { observe: failure => host.onFolderCheckFailure?.(failure) });
+  }
   const site = identify(host.filesystemRoot);
   db.exec('CREATE TABLE IF NOT EXISTS site_read_folders (owner TEXT, site TEXT, folder TEXT, identity TEXT, PRIMARY KEY(owner,site,folder))');
   const list = () => db.prepare('SELECT folder, identity FROM site_read_folders WHERE owner=? AND site=? ORDER BY folder')
