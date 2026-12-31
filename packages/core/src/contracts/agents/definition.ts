@@ -717,6 +717,9 @@ export type RuntimeAgentDef = Partial<AgentModelDiscoveryPort> & {
    */
   readRunFailure?: (required: { env: Readonly<Record<string, string | undefined>>; sessionId: string; since: number }) =>
     { code: AgentServiceFailureCode; message: string } | null;
+  /** A provider error still at the end of a quiet session log. Later activity invalidates it. */
+  readQuietFailure?: (required: { env: Readonly<Record<string, string | undefined>>; sessionId: string; since: number; before: number }) =>
+    { code: AgentServiceFailureCode; message: string } | null;
   // ACP-runtime analogue of capture-style resume: the agent talks an
   // ACP-shaped JSON-RPC protocol and can restore sessions when its handshake
   // advertises `session/resume` or `session/load`. The caller persists the
