@@ -1,3 +1,4 @@
+import { inlineScreenAssets, type ScreenAssets } from '../offline-assets.js';
 import { useId, type ReactElement } from 'react';
 import { GuidesOverlay } from './GuidesOverlay.js';
 import type { CanvasScreen } from '../contracts.js';
@@ -5,7 +6,8 @@ import type { BoardMark, BoardSceneElement } from './ports.js';
 
 const policy = "default-src 'none'; img-src data: blob:; style-src 'unsafe-inline'; font-src data:; base-uri 'none'; form-action 'none'";
 
-export function offlineScreenDocument({ body, viewportWidth }: { body: string; viewportWidth: number }): string {
+export function offlineScreenDocument({ body, assets, viewportWidth }: { assets?: ScreenAssets | undefined; body: string; viewportWidth: number }): string {
+  if (assets?.size) body = inlineScreenAssets({ html: body, assets, document, fragment: true });
   // CSP comes before the host-resolved body to block external resources before they can be requested.
   return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${policy}"><meta name="viewport" content="width=${viewportWidth}"><style>html,body{margin:0;min-height:100%}</style></head><body>${body}</body></html>`;
 }
@@ -37,8 +39,8 @@ export function ScreenMarks({ marks, width, height }: {
   </svg>;
 }
 
-export function ScreenFrame({ screen, element, body, marks = [], showRulers = false }: {
-  screen: CanvasScreen; element: BoardSceneElement; body: string; marks?: readonly BoardMark[]; showRulers?: boolean;
+export function ScreenFrame({ screen, element, body, assets, marks = [], showRulers = false }: {
+  screen: CanvasScreen; element: BoardSceneElement; assets?: ScreenAssets | undefined; body: string; marks?: readonly BoardMark[]; showRulers?: boolean;
 }): ReactElement {
   const innerWidth = screen.viewportWidth;
   const scale = element.width / innerWidth;
@@ -47,7 +49,7 @@ export function ScreenFrame({ screen, element, body, marks = [], showRulers = fa
     <div style={{ width: innerWidth, height: innerHeight, transform: `scale(${scale})`, transformOrigin: 'top left' }}>
       <iframe
         ref={makeInert} title={screen.title ?? 'Design screen'} tabIndex={-1} sandbox=""
-        srcDoc={offlineScreenDocument({ body, viewportWidth: innerWidth })}
+        srcDoc={offlineScreenDocument({ body, assets, viewportWidth: innerWidth })}
         style={{ width: innerWidth, height: innerHeight, border: 0, pointerEvents: 'none' }}
       />
       <GuidesOverlay screen={screen} width={innerWidth} height={innerHeight} showRulers={showRulers} />

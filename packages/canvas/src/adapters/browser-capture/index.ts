@@ -1,3 +1,5 @@
+export { inlineScreenAssets, type ScreenAssets } from '../../offline-assets.js';
+import type { ScreenAssets } from '../../offline-assets.js';
 import rasterize from 'html2canvas-pro';
 import { ToolInputError } from '@jini-ai/core';
 import { MAX_PAGE_SCREENSHOT_BYTES, type CapturePageScreenshot, type PageScreenshotInput } from '@jini-ai/core/contracts/site/agentic-dom';
@@ -19,6 +21,7 @@ interface CaptureOptions {
 export interface BrowserCaptureSource {
   /** Authorized, script-free HTML at one exact revision. Inline host-resolved images and fonts as data URLs. */
   readonly html: string;
+  readonly assets?: ScreenAssets;
   readonly viewport: CaptureViewport;
   readonly assertCurrent: (options: { signal: AbortSignal }) => boolean | Promise<boolean>;
 }
@@ -137,7 +140,7 @@ async function capturePinned({ document, request, deadline, budgets, allowTrunca
   const { source, scale = 1 } = request;
   const { viewport, html } = source;
   await assertCurrent(source, deadline);
-  const frame = createCaptureFrame({ document, viewport, html });
+  const frame = createCaptureFrame({ document, assets: source.assets, viewport, html });
   try {
     const doc = await loadCaptureFrame({ body: document.body, frame, deadline });
     await deadline.wait(doc.fonts?.ready ?? Promise.resolve());
