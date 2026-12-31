@@ -2,7 +2,7 @@ import * as fs from 'node:fs/promises';
 import type { BigIntStats } from 'node:fs';
 import { ProjectError, type ProjectLimits } from '../core/project.js';
 import { corrupt } from './store-validation.js';
-import type { ManifestFile } from './store.js';
+import type { ManifestFile } from './store-types.js';
 
 const READ_CHUNK_BYTES = 64 * 1024;
 /** Read at most maxBytes + 1 so an oversized file is detected without an unbounded buffer.

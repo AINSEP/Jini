@@ -8,9 +8,9 @@ import { PIN_METADATA_BYTES } from './revision-pins.js';
 import { assertHash, checkCurrent, checkManifest, corrupt, MAX_RETAINED_REVISIONS } from './store-validation.js';
 import { assertCandidatePaths, portablePathKey, splitWritablePaths, type ProjectPaths } from './paths.js';
 
-export interface ManifestFile { readonly path: string; readonly hash: string; readonly size: number }
-export interface Manifest { readonly version: 1; readonly files: readonly ManifestFile[] }
-export interface Fingerprint { readonly size: number; readonly mtimeMs: number; readonly ctimeMs: number }
+import type { Current, Fingerprint, Manifest, ManifestFile } from './store-types.js';
+export type { Current, Fingerprint, Manifest, ManifestFile } from './store-types.js';
+
 function fingerprint(info: Fingerprint): Fingerprint {
   return { size: info.size, mtimeMs: info.mtimeMs, ctimeMs: info.ctimeMs };
 }
@@ -26,17 +26,7 @@ function removedFolders({ before, after }: { before: Manifest; after: Manifest }
   }
   return folders;
 }
-export interface Current {
-  readonly version: 1;
-  readonly root: string;
-  readonly revision: string;
-  readonly generation: number;
-  /** Previously selected revisions, newest first. Legacy v1 pointers omit this field. */
-  readonly priorRevisions?: readonly string[];
-  readonly revisionPins?: Readonly<Record<string, string>> | undefined;
-  readonly pending: { readonly from: string | null } | null;
-  readonly observed: Readonly<Record<string, Fingerprint>>;
-}
+
 export type StoreCheckpoint = 'objects' | 'manifest' | 'journal' | 'delete' | 'write' | 'prune' | 'clear';
 export interface StoreInput { root: string; stateDir: string; paths: ProjectPaths; limits: ProjectLimits; filesystem: ProjectFilesystemPort }
 export interface StoreOptions {
