@@ -1,6 +1,6 @@
 import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -102,4 +102,76 @@ it('rejects gated tools and checks the live MCP descriptor on a fresh connection
   await expect(call()).rejects.toThrow('changed');
   expect(tool.call).toHaveBeenCalledTimes(1);
   await session.close({});
+});
+
+async function filePair() {
+  const { left, right } = fixtures();
+  const ranges: (string | undefined)[] = [];
+  const progress: number[] = [];
+  let disconnect: (() => void) | undefined;
+  left.daemon = { createServer: listener => createServer((req, res) => {
+    if (req.url?.startsWith('/files/')) {
+      ranges.push(req.headers.range);
+      if (ranges.length === 1) {
+        const write = res.write.bind(res);
+        disconnect = () => res.destroy();
+        res.write = chunk => {
+          write(chunk);
+          res.write = () => false;
+          return false;
+        };
+      }
+    }
+    listener(req, res);
+  }) };
+  left.files = { maxBytes: 1_000_000, onOffer: vi.fn(), onProgress: vi.fn() };
+  right.files = { ...left.files, onProgress: (_, __, bytes) => {
+    progress.push(bytes);
+    if (bytes === 65536) disconnect?.();
+  } };
+  const a = await start(left);
+  const b = await start(right);
+  await a.connect('b');
+  const path = join(left.directory, 'input');
+  const target = join(left.directory, 'output');
+  const data = Buffer.alloc(512000, 42);
+  writeFileSync(path, data);
+  const offer = () => a.offer('b', { name: 'sample.bin', type: 'application/octet-stream', path, expiresAt: Date.now() + 60000 });
+  return { left, right, a, b, ranges, progress, path, target, data, offer };
+}
+
+it('resumes the actual broken stream and consumes the address once', async () => {
+  const { right, b, ranges, progress, target, data, offer } = await filePair();
+  const item = await offer();
+  expect(right.files?.onOffer).toHaveBeenCalledWith('a', item);
+  expect(JSON.stringify(item)).not.toContain(right.directory);
+  await b.download('a', item, target);
+  expect(ranges).toEqual([undefined, 'bytes=65536-']);
+  expect(progress.at(-1)).toBe(data.length);
+  expect(readFileSync(target).equals(data)).toBe(true);
+  await expect(b.download('a', item, target + '2')).rejects.toThrow('unavailable');
+});
+
+it('rejects expired, oversized and mismatched files and removes the partial', async () => {
+  const { left, b, target, offer } = await filePair();
+  const item = await offer();
+  await expect(b.download('a', { ...item, expiresAt: 1 }, target)).rejects.toThrow('expired');
+  await expect(b.download('a', { ...item, size: 2000000 }, target)).rejects.toThrow('limit');
+  await expect(b.download('a', { ...item, checksum: '0'.repeat(64) }, target)).rejects.toThrow('checksum');
+  expect(readdirSync(left.directory).filter(name => name.endsWith('.part') || name === 'output')).toEqual([]);
+});
+
+it('checks expiry on the sender and refuses a different paired app', async () => {
+  const { a, left, right, b, offer, target } = await filePair();
+  const other = options('c', left.directory);
+  other.files = left.files!;
+  const c = await start(other);
+  await c.connect('a');
+  const item = await offer();
+  await expect(c.download('a', item, target)).rejects.toThrow('unavailable');
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(item.expiresAt + 1);
+  try {
+    await expect(b.download('a', { ...item, expiresAt: item.expiresAt + 1000 }, target)).rejects.toThrow('unavailable');
+  } finally { clock.mockRestore(); }
+  expect(await a.connected(right.app.id)).toBe(true);
 });

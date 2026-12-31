@@ -139,7 +139,8 @@
   "dependencies": {
     "@jini-ai/core": "workspace:^",
     "zod": "^4.6.7",
-    "@jini-ai/platform": "workspace:^"
+    "@jini-ai/platform": "workspace:^",
+    "@jini-ai/http-kit": "workspace:^"
   },
   "peerDependencies": {
     "@jini-ai/mcp": "workspace:^",

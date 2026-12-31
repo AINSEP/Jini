@@ -48,9 +48,10 @@ export function endpoint(records: Registry, peer: string) {
 }
 
 export function client(records: Registry, id: string) {
-  async function send(peer: string, path: string, body: unknown, key?: string) {
+  async function send(peer: string, path: string, body: unknown, key?: string, offset = 0) {
     const { port, instance } = endpoint(records, peer);
     const headers = { 'content-type': 'application/json', 'x-app-id': id, 'x-app-instance': instance,
+      ...(offset ? { range: "bytes=" + offset + "-" } : {}),
       ...(key ? { authorization: 'Bearer ' + key } : {}) };
     return new Promise<IncomingMessage>((resolve, reject) => {
       const req = request({ host, port, path, headers, method: 'POST', agent: false }, resolve);

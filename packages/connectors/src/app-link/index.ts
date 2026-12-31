@@ -8,12 +8,15 @@ import { pairStore, permissions, type AppStorage } from './vault.js';
 
 import { toolServer, toolSession, type SharedTool } from './tools.js';
 
+import { files, type FilePort } from './files.js';
+export type { FilePort, FileOffer, FileSource } from './files.js';
 export type { SharedTool };
 export type { AppIdentity, RecordIssue, AppDaemon, AppStorage };
 export type { Permissions } from './vault.js';
 
 export interface AppLinkOptions {
   app: AppIdentity;
+  files?: FilePort;
   tools?: readonly SharedTool[];
   directory: string;
   daemon: AppDaemon;
@@ -42,7 +45,9 @@ export async function setupAppLink(options: AppLinkOptions) {
   const mcp = toolServer(id, options.tools ?? []);
   const records = registry(directory, app, onRecordIssue);
   const store = pairStore(id, storage);
-  const { post } = client(records, id);
+  const wire = client(records, id);
+  const { post } = wire;
+  const transfers = files(options.files, wire, store);
   const pending = new Map<string, string>();
   const waiting = new Map<string, AbortController>();
   const lifetime = new AbortController();
@@ -115,13 +120,19 @@ export async function setupAppLink(options: AppLinkOptions) {
       res.end(JSON.stringify(await approve(peer, key, res)));
       return;
     }
+    return authenticated(peer, key, req, res);
+  }
+
+  async function authenticated(peer: string, key: string, req: IncomingMessage, res: ServerResponse) {
     const { grant, revision } = await store.load(peer);
     if (!grant || !equal(grant.key, key)) throw new Error('Denied');
     if (req.url === '/mcp' && grant.tools) {
       delete req.headers.authorization;
       return mcp(req, res);
     }
-    if (req.url === '/off') await store.save(peer, revision, null);
+    if (req.url?.startsWith('/files/')) return transfers.serve(peer, revision, req, res);
+    if (req.url === '/offer') transfers.notify(peer, await json(req));
+    else if (req.url === '/off') await store.save(peer, revision, null);
     else if (req.url !== '/status') throw new Error('Unknown method');
     res.end('true');
   }
@@ -130,7 +141,7 @@ export async function setupAppLink(options: AppLinkOptions) {
   try { records.publish(server.port, instance); }
   catch (error) { await server.close(); throw error; }
   return {
-    connect, off,
+    connect, off, offer: transfers.offer, download: transfers.download,
     mcp: (peer: string) => toolSession(id, peer, records, store),
     async connected(peer: string) {
       const { grant } = await store.load(peer);
@@ -142,7 +153,7 @@ export async function setupAppLink(options: AppLinkOptions) {
       lifetime.abort();
       for (const controller of waiting.values()) controller.abort();
       try { records.close(instance); }
-      finally { await server.close(); }
+      finally { await server.close(); await transfers.close(); }
     },
   };
 }

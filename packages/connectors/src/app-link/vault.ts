@@ -30,7 +30,7 @@ export function pairStore(appId: string, { vault, workspaceId, principalId }: Ap
 
   async function save(peer: string, expectedRevision: number | null, payload: Credential | null) {
     try {
-      await vault.put({ ...identity(peer), expectedRevision, label: 'App link', provider: null, meta: {}, payload });
+      await vault.put({ ...identity(peer), expectedRevision, label: 'App link ' + peer, provider: null, meta: {}, payload });
     } catch { throw new Error('Cannot save app link'); }
   }
   return { load, save };
