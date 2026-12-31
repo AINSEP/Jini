@@ -31,17 +31,22 @@ function sessionFile(directory: string, chatId: string, engine: AgentHarnessEngi
 
 // Serialize only disk operations. A turn may itself ask to delete the chat.
 interface SessionFile { tail: Promise<void>; users: number; revision: number }
-const files = new Map<string, SessionFile>();
+function createSessionFileLocks() {
+  const files = new Map<string, SessionFile>();
 
-async function withFile<T>(file: string, run: (state: SessionFile) => Promise<T>) {
-  const state = files.get(file) ?? { tail: Promise.resolve(), users: 0, revision: 0 };
-  files.set(file, state);
-  state.users++;
-  try { return await run(state); }
-  finally {
-    if (--state.users === 0 && files.get(file) === state) files.delete(file);
-  }
+  return async function withFile<T>(file: string, run: (state: SessionFile) => Promise<T>) {
+    const state = files.get(file) ?? { tail: Promise.resolve(), users: 0, revision: 0 };
+    files.set(file, state);
+    state.users++;
+    try { return await run(state); }
+    finally {
+      if (--state.users === 0 && files.get(file) === state) files.delete(file);
+    }
+  };
 }
+
+// Every harness and the standalone delete operation must see the same file revision.
+const withFile = createSessionFileLocks();
 
 function onDisk<T>(state: SessionFile, operation: () => Promise<T>) {
   const result = state.tail.then(operation);
