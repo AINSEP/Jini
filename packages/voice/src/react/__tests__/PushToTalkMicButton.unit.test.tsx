@@ -291,5 +291,9 @@ it.each(["missing", "timeout"])("shows the %s start reason in the tooltip even w
   const reason = failure === "timeout" ? /The microphone did not open/ : /No microphone was found/;
   await screen.findByRole("button", { name: reason });
   expect(button.getAttribute("title")).toMatch(reason);
+  const note = document.querySelector(".jini-push-to-talk__failure");
+  expect(note).toHaveTextContent(reason);
+  fireEvent.click(note!);
+  expect(document.querySelector(".jini-push-to-talk__failure")).toBeNull();
   expect(button).toHaveAccessibleDescription("Hold to speak");
 });

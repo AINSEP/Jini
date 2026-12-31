@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useRef, type KeyboardEvent, type PointerEvent, type ReactElement, type RefObject } from "react";
 import { createComposerPreview } from "./composer-preview.js";
+import { MicFailureNote } from "./mic-failure-note.js";
 import { useMicButtonView, type MicButtonView } from "./mic-button-view.hooks.js";
 import { pointerInput, primaryPointerHoldHandlers } from "./primary-pointer-hold.js";
 import type { HoldActions } from "./push-to-talk-session.js";
@@ -153,7 +154,7 @@ export function PushToTalkMicButton({
     describeUnavailable,
     createPreview: () => createComposerPreview(() => (resolveTextarea ?? findComposerTextarea)({ anchor: buttonRef.current })),
   });
-  const { available, unavailableReason, indicator, micFailure, startHold, endHold, cancelHold } = controller ?? own;
+  const { available, unavailableReason, indicator, micFailure, failureReason, startHold, endHold, cancelHold } = controller ?? own;
   const view = useMicButtonViewHook({ available, indicator, unavailableReason });
   useSpaceHoldToTalkHook(
     { anchorRef: buttonRef, enabled: available === true, onEngage: startHold, onRelease: endHold, onCancel: cancelHold },
@@ -166,21 +167,28 @@ export function PushToTalkMicButton({
   const label = t(view.label);
   const hostNotice = micNotice({ notice, id: noticeId, t });
   return (
-    <button
-      ref={buttonRef}
-      type="button"
-      className={view.className}
-      disabled={view.disabled}
-      aria-pressed={view.isRecording}
-      aria-label={label}
-      aria-describedby={hostNotice.describedBy}
-      title={micTooltip(label, hostNotice.text, micFailure !== undefined)}
-      {...keyboard}
-      {...pointerBindings({ startHold, endHold, cancelHold }, keepHoldOutside)}
-    >
-      <MicIcon />
-      <MicStatus view={view} label={label} />
-      {hostNotice.element}
-    </button>
+    <>
+      <button
+        ref={buttonRef}
+        type="button"
+        className={view.className}
+        disabled={view.disabled}
+        aria-pressed={view.isRecording}
+        aria-label={label}
+        aria-describedby={hostNotice.describedBy}
+        title={micTooltip(label, hostNotice.text, micFailure !== undefined)}
+        {...keyboard}
+        {...pointerBindings({ startHold, endHold, cancelHold }, keepHoldOutside)}
+      >
+        <MicIcon />
+        <MicStatus view={view} label={label} />
+        {hostNotice.element}
+      </button>
+      <MicFailureNote
+        reason={failureReason === undefined ? undefined : t(failureReason)}
+        anchorRef={buttonRef}
+        findTextarea={resolveTextarea ?? findComposerTextarea}
+      />
+    </>
   );
 }
