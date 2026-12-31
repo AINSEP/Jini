@@ -336,6 +336,7 @@ export type {
   MediaTaskListResponse,
   MediaTaskResponse,
 } from './media.js';
+export { generatedMediaOwnerRef, readGeneratedMedia } from './generated-media.js';
 export {
   mediaGenerateRoute,
   mediaTaskDeleteRoute,
