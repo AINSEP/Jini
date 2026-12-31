@@ -68,7 +68,7 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Review all delete targets in one assistant message | `@jini-ai/agent-runtime` | `runProviderToolTurn`, `prepareDeleteMessage`, `DeleteApprovalPort`, `readDeleteRevision`, `createNativeDeleteHook`, `createMcpDeleteHook` Search for approve one delete that covers several files or bulk delete approval. |
 | Check shell and native file deletes before launch | `@jini-ai/agent-runtime/native-tool-policy` | `executeNativeWithPolicy`, `classifyDeleteShell` |
 | Gate direct and delegated MCP deletes before dispatch | `@jini-ai/mcp` | `createMcpToolServer`, `assembleRunToolHost` |
-| Start a restricted OpenCode run with a fresh config home and an admitted provider map | `@jini-ai/daemon` | the agent executor run option openCodeIsolatedProviders (built on isolatedOpenCodeEnv from @jini-ai/agent-runtime) |
+| Start a restricted or full-access OpenCode run with a fresh config home and an admitted provider map | `@jini-ai/daemon` | the agent executor run option openCodeIsolatedProviders (built on isolatedOpenCodeEnv from @jini-ai/agent-runtime) |
 | Disable all Claude Code built-ins for an MCP-only run | `@jini-ai/daemon`, `@jini-ai/agent-runtime` | `disableNativeBuiltins: true` |
 | Let an agent manage routines through the host scheduler and approval policy | `@jini-ai/daemon/http` | `createRoutineToolRegistrations` |
 | Mount a native agent’s run-scoped command surface | `@jini-ai/daemon/host` | `createAssistantHost` with its MCP mountCommandSurface option |

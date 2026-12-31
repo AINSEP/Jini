@@ -6,6 +6,7 @@ import type { ChildProcess } from 'node:child_process';
 import type { RunLifecycle } from '../run-lifecycle.js';
 import { deleteApprovalBinding, waivesDeleteCard } from './live-chat/delete-approval.js';
 import { LiveChatLaunchError } from './live-chat/errors.js';
+import { deleteCardRefusalMessage } from './unasked-personal-tools.js';
 
 const missingHook = 'NATIVE_DELETE_HOOK_UNAVAILABLE: The agent could not load its native delete approval hook.';
 
@@ -46,6 +47,30 @@ type DeletePolicyInput = Parameters<typeof waivesDeleteCard>[0] & {
 function requiresHook(input: DeletePolicyInput) {
   const { fileWrite, shell } = input.nativeCapabilities ?? {};
   return !waivesDeleteCard(input) && !(fileWrite === false && shell === false);
+}
+
+/**
+ * A private config home with full access allows every tool that is on, so it starts only with the
+ * delete approval hook in front of them. Returns why it can not, or undefined when it can or needs none.
+ */
+export function privateHomeDeleteRefusal({ scope, def, input }: {
+  scope: {
+    readonly options: { readonly nativeDeleteApproval?: DeleteApprovalPort };
+    readonly agentRuntime: { readonly strategies: { for(required: { def: RuntimeAgentDef }): {
+      readonly nativeDeleteProcess?: unknown; readonly liveChatWire?: { readonly nativeDeleteApproval?: unknown };
+    } } };
+  };
+  def: RuntimeAgentDef;
+  input: DeletePolicyInput & { permissionMode?: 'bypass' | 'restricted' | undefined; nativeToolAccess?: boolean | undefined };
+}): string | undefined {
+  if (input.permissionMode !== 'bypass' || input.nativeToolAccess === false || !requiresHook(input)) return;
+  const { nativeDeleteProcess, liveChatWire } = scope.agentRuntime.strategies.for({ def });
+  // A live session without the hook would run the same tools unasked.
+  const hooked = nativeDeleteProcess && (!liveChatWire || liveChatWire.nativeDeleteApproval);
+  const port = scope.options.nativeDeleteApproval;
+  if (port && hooked) return;
+  const cause = port ? 'this agent runtime can not load the delete approval hook' : 'this app passed no delete approval port';
+  return `${deleteCardRefusalMessage({ agentName: def.name, cause })} (DELETE_APPROVAL_UNAVAILABLE)`;
 }
 
 /** Some agents can install a pre-execution hook in their normal one-shot CLI mode. */

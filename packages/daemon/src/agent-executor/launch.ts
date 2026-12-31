@@ -46,6 +46,7 @@ import {
   type ConfirmedAgentLaunchResolution,
   type ResolvedDefAndFormat,
 } from './launch-admission.js';
+import { privateHomeDeleteRefusal } from './native-delete-process.js';
 import { defaultPermissionMode, grantsCliParity, resolveSystemPromptOverlayDelivery } from './launch-arguments.js';
 import { defaultLiveChats, resolveLiveChatsOptions } from './live-chat/options.js';
 import { createLiveChatRegistry, type LiveChatRegistry } from './live-chat/registry.js';
@@ -266,6 +267,8 @@ async function enforceNativeToolPolicy({ scope, input, def }: { scope: ExecutorS
     return scope.failBeforeSpawn({ runId: input.runId, code: 'NATIVE_TOOL_POLICY_UNSUPPORTED', message: isolatedConfigHome });
   }
   await enforcePlan({ scope, input, def, isolatedConfigHome });
+  const unheld = isolatedConfigHome ? privateHomeDeleteRefusal({ scope, def, input }) : undefined;
+  if (unheld) return scope.failBeforeSpawn({ runId: input.runId, code: 'NATIVE_TOOL_POLICY_UNSUPPORTED', message: unheld });
   return isolatedConfigHome;
 }
 

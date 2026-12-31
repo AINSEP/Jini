@@ -12,6 +12,7 @@ import { parseSettingsJson } from '../../model-discovery-config-types.js';
 import type { NativeOperation } from '../../native-delete-policy.js';
 import { OPENCODE_CONFIG_ENV } from './constants.js';
 import { holdNativeTools } from './held-tools.js';
+import { DELETE_PLUGIN_SOURCE } from './delete-plugin-source.generated.js';
 
 function configuredEnvironment(env: NodeJS.ProcessEnv, plugin: string): NodeJS.ProcessEnv {
   const raw = env[OPENCODE_CONFIG_ENV];
@@ -20,14 +21,15 @@ function configuredEnvironment(env: NodeJS.ProcessEnv, plugin: string): NodeJS.P
   return { ...env, [OPENCODE_CONFIG_ENV]: JSON.stringify({ ...config, plugin: [...(config.plugin ?? []), plugin] }) };
 }
 
-/** OpenCode gets an ordinary local plugin URL. Its private credential stays out of the displayed config. */
+/** OpenCode gets an ordinary local plugin URL. Its private credential stays out of the displayed config.
+ * The one staged file holds the whole plugin: the CLI can not read a module from a bundled or archived
+ * host. */
 async function stageDeletePlugin(endpoint: string, credential: string) {
   const directory = await mkdtemp(join(tmpdir(), 'jini-opencode-delete-'));
   const entry = join(directory, 'delete-plugin.mjs');
   try {
-    const plugin = new URL('./delete-plugin.js', import.meta.url).href;
     const settings = JSON.stringify({ endpoint, credential });
-    await writeFile(entry, `import plugin from ${JSON.stringify(plugin)};\nexport default context => plugin(context, ${settings});\n`,
+    await writeFile(entry, `const JINI_DELETE_SETTINGS = ${settings};\n${DELETE_PLUGIN_SOURCE}`,
       { encoding: 'utf8', mode: 0o600, flag: 'wx' });
     return { directory, url: pathToFileURL(entry).href };
   } catch (error) {
