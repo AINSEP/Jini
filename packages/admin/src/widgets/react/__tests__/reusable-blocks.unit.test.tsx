@@ -117,3 +117,22 @@ it('keeps the 409 dialog open, shows links instead of raw text and retries Trash
   expect(trash).toHaveBeenCalledTimes(2);
   expect(api.widgets[0]?.status).toBe('trash');
 });
+
+it('keeps the remaining page linked and the block active after separating one copy and retrying Trash', async () => {
+  const api = createMemoryWidgetsApi({
+    widgets: [block], whereUsed: { banner: { count: 2, references: [home, faq] } },
+  }, { reusableBlocks: true });
+  const user = mount(api);
+  await user.click(await screen.findByRole('button', { name: 'Trash: Opening hours' }));
+  await user.click(screen.getByRole('button', { name: 'Move to trash' }));
+  const dialog = within(await screen.findByRole('dialog', { name: 'Block still in use' }));
+  await user.click(dialog.getByRole('button', { name: /Make this copy separate.*Home/ }));
+  await waitFor(() => expect(dialog.queryByRole('link', { name: 'Home' })).toBeNull());
+  expect(dialog.getByRole('link', { name: 'FAQ' })).toHaveAttribute('href', '/admin/pages/faq');
+  expect(dialog.getByRole('button', { name: /Make this copy separate.*FAQ/ })).toBeEnabled();
+  await user.click(dialog.getByRole('button', { name: 'Retry' }));
+  await waitFor(() => expect(dialog.getByRole('button', { name: 'Retry' })).toBeEnabled());
+  expect(dialog.getByRole('alert')).toHaveTextContent('Separate or remove each use');
+  expect((await api.getWidget({ id: block.id })).whereUsed).toEqual({ count: 1, references: [faq] });
+  expect(api.widgets[0]).toEqual(block);
+});

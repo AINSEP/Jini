@@ -136,3 +136,22 @@ describe("Email routing", () => {
     expect(screen.queryByLabelText("Send to")).toBeNull();
   });
 });
+
+it("places the missing-field warning directly below its condition row and links only that field", async () => {
+  mount({ notify: { enabled: true, recipients: [], routes: [{
+    recipients: ["team@example.org"], when: { match: "all", rules: [
+      { field: "name", op: "notEmpty", value: "" },
+      { field: "gone", op: "equals", value: "order" },
+    ] },
+  }] } });
+  const warning = await screen.findByText(/This field was renamed/);
+  const [valid, missing] = screen.getAllByLabelText("Form field");
+  expect(valid).not.toHaveAttribute("aria-describedby");
+  expect(missing).toHaveAttribute("aria-invalid", "true");
+  expect(missing).toHaveAccessibleDescription(warning.textContent!);
+  expect(missing!.closest(".field-row")?.nextElementSibling).toBe(warning);
+  change("Form field", "topic", 1);
+  expect(warning).not.toBeInTheDocument();
+  expect(missing).not.toHaveAttribute("aria-describedby");
+  expect(missing).toHaveAttribute("aria-invalid", "false");
+});
