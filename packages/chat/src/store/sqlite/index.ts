@@ -31,8 +31,12 @@ export function createSqliteChatMaintenance<DB extends ChatDatabase>(required: {
   return createSqlChatMaintenance(required);
 }
 
-import { chatSqlPeer } from '../sql/peer.js';
-const { sqliteKernel } = await chatSqlPeer('@jini-ai/db', () => import('@jini-ai/db/kernel/sqlite'));
+import { createRequire } from 'node:module';
+
+// Compatibility factories are synchronous. Borrowed kernels need no database module.
+function sqliteDriver(): typeof import('@jini-ai/db/kernel/sqlite') {
+  return createRequire(import.meta.url)('@jini-ai/db/kernel/sqlite');
+}
 import type { SqliteConnectionSource, SqliteObservationOptions } from '@jini-ai/db/kernel/sqlite';
 export { CHAT_HISTORY_DDL, ensureChatHistoryTables } from './schema.js';
 
@@ -43,14 +47,14 @@ export function createChatHistoryStore(
   { db, scope, clock }: { db: SqliteConnectionSource; scope: ChatOwnerScope; clock: Clock },
   optional: UserTextRedactionOptions & AssistantReplyRedactionOptions & SqliteObservationOptions = {},
 ): ChatStore {
-  return createSqliteChatStore({ kernel: sqliteKernel<ChatDatabase>({ source: db }, optional), scope, clock }, optional);
+  return createSqliteChatStore({ kernel: sqliteDriver().sqliteKernel<ChatDatabase>({ source: db }, optional), scope, clock }, optional);
 }
 
 /** Compatibility retention wrapper; the caller still owns the handle and its configuration. */
 export function createChatHistoryMaintenance(
   { db }: { db: SqliteConnectionSource }, optional: SqliteObservationOptions = {},
 ): ChatHistoryMaintenance {
-  return createSqliteChatMaintenance({ kernel: sqliteKernel<ChatDatabase>({ source: db }, optional) });
+  return createSqliteChatMaintenance({ kernel: sqliteDriver().sqliteKernel<ChatDatabase>({ source: db }, optional) });
 }
 
 export { createChatBulkDeletion } from '../sql/bulk-deletion.js';

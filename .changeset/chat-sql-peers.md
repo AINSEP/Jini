@@ -2,4 +2,4 @@
 "@jini-ai/chat": minor
 ---
 
-Make database peers optional and identify missing packages when loading a SQL store.
+Keep the database dependency for existing SQLite callers and load it only when constructing a kernel. Identify missing SQL peers when loading a store.

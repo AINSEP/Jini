@@ -67,6 +67,9 @@ beforeAll(async () => {
  // required chat dependency), so core needs protocol and its zod, not agentic.
  await cloneInstall(neutral, sqlite);
  copyRuntimeTree('@jini-ai/protocol', join(packageRoot, '../protocol'), neutral);
+ dirs.borrowed = join(root, 'borrowed');
+ await cloneInstall(sqlite, dirs.borrowed);
+ copyPackage('kysely', join(dbRoot, 'node_modules/kysely'), dirs.borrowed);
  copyPackage('@jini-ai/db', dbRoot, sqlite);
  copyPackage('kysely', join(dbRoot, 'node_modules/kysely'), sqlite);
  await cloneInstall(sqlite, dirs.pglite!);
@@ -104,6 +107,19 @@ it.each(['sqlite','pglite','postgres'])('%s entry loads with core, observability
  }
  const missing=run(dirs[name]!,`await import(${JSON.stringify(name==='sqlite'?'better-sqlite3':name==='pglite'?'@electric-sql/pglite':'pg')})`);
  expect(missing.status).not.toBe(0);expect(missing.stderr).toContain('ERR_MODULE_NOT_FOUND');
+});
+it('borrows an existing SQLite kernel without the database package', () => {
+ const result = run(dirs.borrowed!, `
+   import { createSqliteChatStore } from '@jini-ai/chat/store/sqlite';
+   const store = createSqliteChatStore({
+     clock: { nowMs: () => 0 }, kernel: { dialect: 'sqlite', transport: 'better-sqlite3' },
+     scope: { scopeId: 's', ownerKind: 'user', ownerId: 'u' },
+   });
+   console.log(typeof store.pageMessages);
+ `);
+ expect(result.stderr).toBe('');
+ expect(result.status).toBe(0);
+ expect(result.stdout.trim()).toBe('function');
 });
 it('SQLite packed consumer needs only the injected SQLite driver, core, observability, db and Kysely',()=>{
  // Copy the installed driver's declared dependency tree, not an older version's dependency list.

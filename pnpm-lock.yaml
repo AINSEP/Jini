@@ -879,6 +879,9 @@ importers:
       '@jini-ai/core':
         specifier: workspace:^
         version: link:../core
+      '@jini-ai/db':
+        specifier: workspace:^
+        version: link:../db
       '@jini-ai/observability':
         specifier: workspace:^
         version: link:../observability
@@ -898,9 +901,6 @@ importers:
       '@jini-ai/agentic':
         specifier: workspace:^
         version: link:../agentic
-      '@jini-ai/db':
-        specifier: workspace:^
-        version: link:../db
       '@jini-ai/ui':
         specifier: workspace:^
         version: link:../ui
