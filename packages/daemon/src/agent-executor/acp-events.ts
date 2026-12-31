@@ -64,13 +64,17 @@ interface WireAcpLifecycleContext extends TerminateChildTreeDeps {
   readonly cleanupStagedFiles: () => Promise<void>;
   /** Gap 1's byte-journal (see `continuation/journal.ts`). Covers this wrapper's own raw stdout/stderr forwarding only — the actual ACP prompt delivery happens inside `attachAcpSession`'s own transport, out of this module's direct view, so sent bytes are not journaled on this path (an honestly-scoped v1 gap, not an oversight). */
   readonly journal: RunByteJournal | undefined;
+  /** A one-run delete hook's readiness; no prompt is sent while it reports false. */
+  readonly nativeDeleteReady?: (() => boolean) | undefined;
   /** Gap 4's failure classifier — see `ClassifyFailure`'s own doc. `undefined` means every `'failed'` outcome stays `resumable: false`. */
   readonly classifyFailure: ClassifyFailure | undefined;
 }
 
 /** The live session's readiness hooks; a one-shot run has neither. */
-function acpLiveOptions(live: LiveRpc | undefined) {
+function acpLiveOptions({ live, nativeDeleteReady }: { live?: LiveRpc | undefined; nativeDeleteReady?: (() => boolean) | undefined }) {
   return {
+    // A one-run turn can bring its own hook's readiness instead.
+    ...(nativeDeleteReady ? { nativeDeleteReady } : {}),
     ...(live?.onPromptReady ? { onPromptReady: live.onPromptReady } : {}),
     ...(live?.nativeDeleteReady ? { nativeDeleteReady: live.nativeDeleteReady } : {}),
   };
@@ -82,7 +86,7 @@ function acpRepairOptions({ ctx, state }: { ctx: WireAcpLifecycleContext; state:
     ...(ctx.shouldWarnUnsupportedModel ? { shouldWarnUnsupportedModel: ctx.shouldWarnUnsupportedModel } : {}),
     ...(ctx.shouldWarnMcpServer ? { shouldWarnMcpServer: ctx.shouldWarnMcpServer } : {}),
     ...(ctx.effort ? { effort: ctx.effort } : {}),
-    ...acpLiveOptions(ctx.live),
+    ...acpLiveOptions(ctx),
     beforeRelease: () => recordDescendants({ ctx, state }) };
 }
 
@@ -274,7 +278,7 @@ function createAcpEventSender({ ctx, state, modelReceipt, enqueueEmit }: {
 
 type RunAcpDispatchInput = Pick<WireAcpLifecycleContext,
   'runId' | 'agentId' | 'child' | 'prompt' | 'cwd' | 'permissionMode' | 'cliParity' | 'model' |
-  'resumeSessionId' | 'resumesViaAcpLoad' | 'coldStartContext' | 'effort' | 'modelCatalog' | 'imagePaths' | 'envFormat' | 'live'
+  'resumeSessionId' | 'resumesViaAcpLoad' | 'coldStartContext' | 'effort' | 'modelCatalog' | 'imagePaths' | 'envFormat' | 'live' | 'nativeDeleteReady'
 > & { readonly mcpBridge: McpBridgeDelivery | null };
 
 type RunAcpDispatchDeps = Pick<WireAcpLifecycleContext,

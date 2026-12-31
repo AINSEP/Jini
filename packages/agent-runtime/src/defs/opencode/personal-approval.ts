@@ -31,7 +31,7 @@ const toolPrefix = (serverName: string) => `${serverName.replace(/[^a-zA-Z0-9_-]
 const documentsIn = (dir: string) => [join(dir, 'opencode.json'), join(dir, 'opencode.jsonc')];
 
 /** The directories from the filesystem root down to `cwd`, so nearer settings come later. */
-function lineage(cwd: string): string[] {
+export function lineage(cwd: string): string[] {
   const parent = dirname(cwd);
   return parent === cwd ? [cwd] : [...lineage(parent), cwd];
 }
@@ -42,7 +42,7 @@ function projectPaths(env: NodeJS.ProcessEnv, cwd: string | undefined): string[]
 }
 
 /** The config files OpenCode reads below the inline document, lowest precedence first. */
-function configPaths(env: NodeJS.ProcessEnv, cwd: string | undefined): string[] {
+export function configPaths(env: NodeJS.ProcessEnv, cwd: string | undefined): string[] {
   const home = env.HOME || env.USERPROFILE || homedir();
   const global = join(env.XDG_CONFIG_HOME || join(home, '.config'), 'opencode');
   return [
@@ -60,7 +60,7 @@ function parseDocument(raw: string | undefined): Document | undefined {
   return parseSettingsJson({ raw }) ?? undefined;
 }
 
-async function readDocument(path: string, read: ReadText): Promise<Document | undefined> {
+export async function readDocument(path: string, read: ReadText): Promise<Document | undefined> {
   try {
     return parseDocument(await read(path));
   } catch (error) {

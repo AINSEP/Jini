@@ -285,7 +285,7 @@ async function reportStartFailure({ scope, runId, status, error }: { scope: Exec
 
 /** Start a process for the chat in a free pool slot. Undefined when the pool is full or the process
  *  did not start: run one-shot. */
-async function startLive(state: RegistryState, { scope, staged, spawn, chat, adapter, launch, status, transport }: Admission & {
+async function startLive(state: RegistryState, { scope, staged, spawn, refuse, chat, adapter, launch, status, transport }: Admission & {
   chat: LiveChatRunInput; adapter: LiveChatAdapter; launch: LiveLaunch; status: Pick<LiveStatus, 'peerTurns' | 'address'>;
   transport: LiveChatTransport;
 }): Promise<BoundLiveTurn | undefined> {
@@ -296,6 +296,7 @@ async function startLive(state: RegistryState, { scope, staged, spawn, chat, ada
   if (!await state.live.pool.reserve(entry)) {
     state.entries.delete(launch.key);
     await reportPoolFull({ scope, runId: input.runId, status, limit: state.live.pool.limit });
+    refuse?.('the limit of live chat processes is reached');
     return;
   }
   let bound: BoundLiveTurn | undefined;
@@ -313,10 +314,13 @@ async function startLive(state: RegistryState, { scope, staged, spawn, chat, ada
     }
     scratch.handBack();
     await reportStartFailure({ scope, runId: input.runId, status, error });
+    refuse?.(launchFailureCause({ watch, error }));
     return;
   }
-  if (!bound) scratch.handBack();
-  else {
+  if (!bound) {
+    scratch.handBack();
+    refuse?.('the live session did not accept this answer');
+  } else {
     await scratch.settle();
     await state.relay?.hold({ address: launch.name, chat, state: 'awake', aliases: [legacyPeerName(launch)] }).catch(() => state.logger.warn({ message: 'The chat’s peer address could not be marked awake.' }));
     await publishBoundStatus({ scope, runId: input.runId, session: entry, status: awakeStatus({ status, launch, input, transport }) });
@@ -324,11 +328,11 @@ async function startLive(state: RegistryState, { scope, staged, spawn, chat, ada
   return bound;
 }
 
-async function launchLive(state: RegistryState, { scope, staged, spawn, chat, adapter, capability }: Admission & {
+async function launchLive(state: RegistryState, { scope, staged, spawn, refuse, chat, adapter, capability }: Admission & {
   chat: LiveChatRunInput; adapter: LiveChatAdapter; capability: LiveChatCapability;
 }): Promise<BoundLiveTurn | undefined> {
   const { input } = staged.prepared.admitted;
-  const launch = await adapter.launch({ scope, staged, chat });
+  const launch = await adapter.launch({ scope, staged, chat, ...(refuse ? { refuse } : {}) });
   if (!launch) {
     await closeChats(state, { ...chat, idleOnly: true });
     return;
@@ -349,7 +353,7 @@ async function launchLive(state: RegistryState, { scope, staged, spawn, chat, ad
       await publishBoundStatus({ scope, runId: input.runId, session: previous, status: awakeStatus({ status, launch, input, transport: capability.transport }) });
       return reused;
     }
-    return await startLive(state, { scope, staged, spawn, chat, adapter, launch, status, transport: capability.transport });
+    return await startLive(state, { scope, staged, spawn, ...(refuse ? { refuse } : {}), chat, adapter, launch, status, transport: capability.transport });
   } finally { release(); }
 }
 
@@ -362,7 +366,7 @@ function warnUnsupportedRuntime(state: RegistryState, { id, reason: guidance }: 
   state.logger.warn({ message: `LIVE_CHAT_UNSUPPORTED:${id} ${guidance}` });
 }
 
-async function acquire(state: RegistryState, { scope, staged, spawn }: Admission): Promise<BoundLiveTurn | undefined> {
+async function acquire(state: RegistryState, { scope, staged, spawn, refuse }: Admission): Promise<BoundLiveTurn | undefined> {
   const { input, def } = staged.prepared.admitted;
   const chat = liveChatOf(input);
   if (!chat) return;
@@ -380,7 +384,7 @@ async function acquire(state: RegistryState, { scope, staged, spawn }: Admission
       reason: 'This agent runs one turn at a time and does not receive local peer mail.' } });
     return;
   }
-  return launchLive(state, { scope, staged, spawn, chat, adapter, capability });
+  return launchLive(state, { scope, staged, spawn, ...(refuse ? { refuse } : {}), chat, adapter, capability });
 }
 
 /** A live session for this run alone, so it can ask before personal tool calls. Undefined: run one-shot. */

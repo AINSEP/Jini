@@ -69,13 +69,15 @@ function bridgeProbeOptions(lifecycle: ExecutorScope['lifecycle'], runId: string
   return mask === undefined ? {} : { maskText: ({ text }) => mask({ runId, text }) };
 }
 
-export function wireRunInput({ warm, scope, input, def, streamFormat, child, modelCatalog, cleanupStagedFiles, writtenMcpJsonPath, mcpBridge, httpMcp, resolveBridgeProbeEntry, newMessageId, scratchSession, childEnv }: { warm?: import('./live-chat/session.js').LiveTurn; scope: ExecutorScope;
+export function wireRunInput({ warm, scope, input, def, streamFormat, child, modelCatalog, cleanupStagedFiles, writtenMcpJsonPath, mcpBridge, httpMcp, resolveBridgeProbeEntry, newMessageId, scratchSession, childEnv, nativeDeleteReady }: { warm?: import('./live-chat/session.js').LiveTurn; scope: ExecutorScope;
   input: AgentExecutorRunInput; def: RuntimeAgentDef; streamFormat: SupportedStreamFormat; child: ChildProcess;
   modelCatalog: ModelCatalogSnapshot | undefined; cleanupStagedFiles: () => Promise<void>;
   writtenMcpJsonPath: string | undefined; mcpBridge: McpBridgeDelivery | null; httpMcp: boolean;
   newMessageId: () => string;
   scratchSession?: boolean | undefined;
   childEnv?: NodeJS.ProcessEnv | undefined;
+  /** See `WireChildLifecycleContext.nativeDeleteReady`. */
+  nativeDeleteReady?: (() => boolean) | undefined;
   resolveBridgeProbeEntry: () => Parameters<typeof wireChildLifecycle>[0]['bridgeProbeEntry'];
 }, _options = {}): StdinCloseHandle | null {
   const formatForStdin = { streamFormat };
@@ -85,7 +87,7 @@ export function wireRunInput({ warm, scope, input, def, streamFormat, child, mod
         continuation: scope.options.continuation,
         ...runInputOptions({ scope, input, def, mcpBridge, httpMcp, modelCatalog }),
         runId: input.runId,
-        warm, scratchSession, childEnv,
+        warm, scratchSession, childEnv, nativeDeleteReady,
         def,
         streamFormat: formatForStdin.streamFormat,
         child,
@@ -126,8 +128,9 @@ function driverImageDelivery({ input, def, text }: { input: AgentExecutorRunInpu
   return { prompt, imagePaths: unsupported ? [] : input.imagePaths ?? [] };
 }
 
-async function dispatchAcpPrompt({ live, scope, input, def, child, modelCatalog, cleanupStagedFiles, releaseStagedResources, mcpBridge, overlayDelivery, personalServers }: { scope: ExecutorScope;
+async function dispatchAcpPrompt({ live, scope, input, def, child, modelCatalog, cleanupStagedFiles, releaseStagedResources, mcpBridge, overlayDelivery, personalServers, nativeDeleteReady }: { scope: ExecutorScope;
   personalServers?: StagedLaunch['personalServers'];
+  nativeDeleteReady?: () => boolean;
   live?: import('./live-chat/session.js').LiveTurn['rpc'];
   input: AgentExecutorRunInput; def: RuntimeAgentDef; child: ChildProcess; modelCatalog: ModelCatalogSnapshot | undefined;
   cleanupStagedFiles: () => Promise<void>; releaseStagedResources: () => Promise<void>;
@@ -136,6 +139,7 @@ async function dispatchAcpPrompt({ live, scope, input, def, child, modelCatalog,
   const delivery = driverImageDelivery({ input, def, text: input.prompt });
   await runAcpDispatch({ input: {
       live,
+      ...(nativeDeleteReady ? { nativeDeleteReady } : {}),
       runId: input.runId,
       agentId: def.id,
       child,
@@ -224,8 +228,10 @@ function dispatchStdinPrompt({ input, def, child, overlayDelivery, imageDelivery
 }
 
 /** Hand the prompt to the spawned child over its stream format's own channel. */
-export async function dispatchPrompt({ live, scope, streamFormat, input, def, child, modelCatalog, cleanupStagedFiles, releaseStagedResources, mcpBridge, overlayDelivery, imageDelivery, stdinHandle, liveTurn, personalServers }: { scope: ExecutorScope;
+export async function dispatchPrompt({ live, scope, streamFormat, input, def, child, modelCatalog, cleanupStagedFiles, releaseStagedResources, mcpBridge, overlayDelivery, imageDelivery, stdinHandle, liveTurn, personalServers, nativeDeleteReady }: { scope: ExecutorScope;
   personalServers?: StagedLaunch['personalServers'];
+  /** A one-run hook's readiness, when its absence must stop the run. */
+  nativeDeleteReady?: () => boolean;
   live?: import('./live-chat/session.js').LiveTurn['rpc'];
   streamFormat: SupportedStreamFormat; input: AgentExecutorRunInput; def: RuntimeAgentDef; child: ChildProcess;
   modelCatalog: ModelCatalogSnapshot | undefined; cleanupStagedFiles: () => Promise<void>; releaseStagedResources: () => Promise<void>;
@@ -240,7 +246,8 @@ export async function dispatchPrompt({ live, scope, streamFormat, input, def, ch
     return;
   }
   if (streamFormat === 'acp-json-rpc') {
-    await dispatchAcpPrompt({ live, scope, input, def, child, modelCatalog, cleanupStagedFiles, releaseStagedResources, mcpBridge, overlayDelivery, personalServers }, {});
+    await dispatchAcpPrompt({ live, scope, input, def, child, modelCatalog, cleanupStagedFiles, releaseStagedResources, mcpBridge, overlayDelivery, personalServers,
+      ...(nativeDeleteReady ? { nativeDeleteReady } : {}) }, {});
     return;
   }
   if (streamFormat === 'pi-rpc') {

@@ -11,6 +11,7 @@ import { deleteTurn, type NativeDeleteTurn } from '../../native-delete-turn.js';
 import { parseSettingsJson } from '../../model-discovery-config-types.js';
 import type { NativeOperation } from '../../native-delete-policy.js';
 import { OPENCODE_CONFIG_ENV } from './constants.js';
+import { holdNativeTools } from './held-tools.js';
 
 function configuredEnvironment(env: NodeJS.ProcessEnv, plugin: string): NodeJS.ProcessEnv {
   const raw = env[OPENCODE_CONFIG_ENV];
@@ -110,7 +111,8 @@ export function createOpenCodeDeleteHook() {
     void decide(request, response, active);
   });
   return {
-    async prepare(env: NodeJS.ProcessEnv) {
+    /** `holdUntilReady` denies the native tools until the plugin has loaded; see `held-tools.ts`. */
+    async prepare(env: NodeJS.ProcessEnv, { holdUntilReady }: { holdUntilReady?: { cwd: string | undefined } } = {}) {
       stopped.signal.throwIfAborted();
       server.listen(0, '127.0.0.1');
       await once(server, 'listening', { signal: stopped.signal });
@@ -119,7 +121,7 @@ export function createOpenCodeDeleteHook() {
       staging = stageDeletePlugin(`http://127.0.0.1:${port}`, token);
       const { url } = await staging;
       stopped.signal.throwIfAborted();
-      return configuredEnvironment(env, url);
+      return configuredEnvironment(holdUntilReady ? await holdNativeTools({ env, cwd: holdUntilReady.cwd }) : env, url);
     },
     begin({ input, staged }: Pick<LiveBinding, 'input' | 'staged'>) {
       active?.end();
