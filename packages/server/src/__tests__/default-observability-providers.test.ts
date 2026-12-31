@@ -65,3 +65,16 @@ it('logs the safe provider error class and status when initialization fails', as
     warn.mockRestore();
   }
 });
+
+it('reports unavailable providers and stores through a remaining destination', async () => {
+  const reportError = vi.fn();
+  const store = new Error('store missing');
+  const provider = new Error('provider missing');
+  const bound = await bindDefaultObservabilityProviders({
+    appName: 'test', dataDir: '', openLocalTrace: (_, options) => { options?.onFailure?.({ error: store }); return undefined; },
+    host: { initialize: async () => { throw provider; }, dispose: async () => {} },
+  }, { opentelemetry: { input: {} } }, { extraSinks: [{ ...createNoopObservabilityPort({}), reportError }] });
+  await bound.close();
+  expect(reportError).toHaveBeenCalledWith(expect.objectContaining({ error: store }));
+  expect(reportError).toHaveBeenCalledWith(expect.objectContaining({ error: provider }));
+});

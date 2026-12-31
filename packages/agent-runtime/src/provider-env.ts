@@ -1,3 +1,4 @@
+import { recordFallback } from '@jini-ai/core/contracts/observability-module';
 /**
  * @module provider-env
  * Per-CLI provider-key environment policy. A host names which credential-shaped variables may ever be
@@ -409,8 +410,8 @@ function savedKeysFrom(
 }
 
 /** A failing optional source reads as "unset"; its error is dropped because its text could echo a value. */
-async function guarded<T>({ read }: { read: () => T | Promise<T> }): Promise<T | undefined> {
-  try { return await read(); } catch { return undefined; }
+async function guarded<T>({ read, failed }: { read: () => T | Promise<T>; failed?: (error: unknown) => void }): Promise<T | undefined> {
+  try { return await read(); } catch (error) { failed?.(error); return undefined; }
 }
 
 /** Resolves opted-in names for CLIs. Nothing is cached, so a rotated key is picked up on the next call. */
@@ -444,6 +445,7 @@ export interface ProviderEnvResolver {
 export function createProviderEnvResolver(
   required: { cliProviderKeys: CliProviderKeys | (() => CliProviderKeys); baseEnv: ProviderEnvMap; loginShell: LoginShellEnvReader | null },
   optional: {
+    observability?: Parameters<typeof recordFallback>[0]['port'];
     policy?: ProviderEnvPolicy; source?: ProviderEnvSource; isKnownAgent?: (required: { agentId: string }) => boolean;
     savedKeys?: SavedProviderKeySource; savedKeyPolicy?: ProviderEnvPolicy; savedKeyTimeoutMs?: number; providerKeys?: ProviderKeyTables;
   } = {},
@@ -472,7 +474,10 @@ export function createProviderEnvResolver(
   /** The opted-in names' values: the login shell first, then the map held at boot. */
   async function readOptedIn(names: readonly string[]) {
     if (!names.length) return { values: {} as Record<string, string>, present: () => false };
-    const login = loginShell ? await guarded({ read: () => loginShell({ baseEnv: required.baseEnv }) }) : undefined;
+    const login = loginShell ? await guarded({ read: () => loginShell({ baseEnv: required.baseEnv }),
+      failed: error => recordFallback({ port: optional.observability, wanted: 'login', used: optional.source ? 'held' : 'unset',
+        reasonCode: 'LOGIN_UNAVAILABLE', error }),
+    }) : undefined;
     const found = pickValues({ env: login, names });
     const rest = names.filter(name => !(name in found));
     const source = optional.source;

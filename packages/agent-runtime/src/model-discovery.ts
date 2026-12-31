@@ -1,3 +1,4 @@
+import { recordFallback } from '@jini-ai/core/contracts/observability-module';
 import { createHash } from 'node:crypto';
 import { timeStartupWork, type StartupTrace } from '@jini-ai/core/contracts/runtime/startup-timing';
 import type {
@@ -204,6 +205,8 @@ async function primeFromDisk(env: DiscoveryEnv, scope: Scope) {
 }
 
 function failureSnapshot(env: DiscoveryEnv, { cached, deps, fingerprint }: Scope, error: unknown): ModelCatalogSnapshot {
+  recordFallback({ port: deps.observability, wanted: 'model-list', used: cached.good ? 'cache' : 'offline',
+    reasonCode: 'CATALOG_UNAVAILABLE', error });
   const retryAt = cached.retryAt as number;
   // Outer inventory caches must retry failed refreshes on the negative lifetime too.
   if (cached.good) return { ...cached.good, freshness: 'stale', expiresAt: new Date(retryAt).toISOString(), diagnostics: [diagnostic(error)] };
@@ -316,6 +319,7 @@ async function discover({ env, context, deps, signal, force, staleWhileRevalidat
   let state: Awaited<ReturnType<typeof scoped>>;
   try { state = await scoped(env, { context, deps, signal }); }
   catch (error) {
+    recordFallback({ port: deps.observability, wanted: 'model-list', used: 'offline', reasonCode: 'CONFIG_UNAVAILABLE', error });
     return offlineSnapshot({ fingerprint: modelLaunchFingerprint({ context }), now: deps.clock.now(), fallback: env.configuration.fallbackModels() }, { issue: diagnostic(error) });
   }
   const now = deps.clock.now();

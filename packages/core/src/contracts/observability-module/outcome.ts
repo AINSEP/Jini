@@ -28,3 +28,17 @@ export function recordedOutcome(input: {
   const result = known ?? (input.failed ? 'failed' : 'succeeded');
   return { result, reasonCode: code ?? result.toUpperCase() };
 }
+
+/** Describe a choice the caller already made. Only delivery failures are contained here. */
+export function recordFallback(input: {
+  port: Pick<import('../observability.js').ObservabilityPort, 'reportError'> | undefined;
+  wanted: string; used: string; reasonCode: string; error: unknown;
+}): void {
+  try {
+    const { wanted, used, reasonCode, error } = input;
+    const delivery = input.port?.reportError({ error, context: {
+      operation: 'fallback', level: 'warning', attributes: { wanted, used, reasonCode },
+    } });
+    void Promise.resolve(delivery).catch(() => {});
+  } catch { /* The caller owns both the failure and the fallback. */ }
+}

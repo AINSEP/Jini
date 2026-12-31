@@ -1,3 +1,4 @@
+import { recordFallback } from '@jini-ai/core/contracts/observability-module';
 import { createFanOutAiTraceSink, noopAiTraceSink, type AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
 import type { LocalTraceOpenOptions, LocalTraceOpener, ObservabilityPort } from '@jini-ai/core/contracts/observability';
 import { combineObservabilityPorts } from '@jini-ai/observability';
@@ -13,7 +14,13 @@ export function createDefaultLocalObservability(
   { appName, dataDir, openLocalTrace }: { appName: string; dataDir: string; openLocalTrace: LocalTraceOpener },
   options: DefaultLocalObservabilityOptions = {},
 ) {
-  const local = openLocalTrace({ appName, dataDir }, options);
+  let opening = true;
+  let failure: Error | undefined;
+  const local = openLocalTrace({ appName, dataDir }, { ...options, onFailure: event => {
+    if (opening) failure = event.error;
+    return options.onFailure?.(event);
+  } });
+  opening = false;
   const ports = [...(options.extraSinks ?? [])];
   const aiTraceSinks = [...(options.aiTraceSinks ?? [])];
   // Keep independent exporters active even when the optional local driver cannot load.
@@ -22,6 +29,8 @@ export function createDefaultLocalObservability(
     aiTraceSinks.unshift(local.aiTraceSink);
   }
   const observability = combineObservabilityPorts({ ports });
+  if (!local && failure) recordFallback({ port: observability, wanted: 'local-trace', used: ports.length ? 'extra-sinks' : 'noop',
+    reasonCode: 'STORE_UNAVAILABLE', error: failure });
   const productAnalytics = local?.productAnalytics;
   return {
     observability,

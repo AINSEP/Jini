@@ -24,6 +24,7 @@ import {
 
 /** Per-CLI provider keys for a native runtime; see `@jini-ai/agent-runtime/provider-env`. */
 export interface NativeProviderEnvOptions {
+  readonly observability?: Pick<import('@jini-ai/core/contracts/observability').ObservabilityPort, 'reportError'>;
   /** Owner opt-in: env names per agent id, or a getter so a settings change applies on the next probe or launch. */
   readonly cliProviderKeys: CliProviderKeys | (() => CliProviderKeys);
   readonly policy?: ProviderEnvPolicy;
@@ -78,7 +79,7 @@ function nativeProviderEnv({ env, options }: { env: RuntimeEnv; options: NativeP
   const policy = options.policy ?? createProviderEnvPolicy();
   const hostEnv = withoutCredentialEnv({ env }, { policy });
   const providerEnv = createProviderEnvResolver({ cliProviderKeys: options.cliProviderKeys, baseEnv: hostEnv, loginShell: options.loginShell }, {
-    ...savedKeyOptions({ options }), policy, source: options.source ?? copyProviderEnvironment({ env }, { policy }),
+    ...savedKeyOptions({ options }), policy, observability: options.observability, source: options.source ?? copyProviderEnvironment({ env }, { policy }),
     isKnownAgent: ({ agentId }) => getAgentDef({ id: agentId }) !== null,
   });
   return { hostEnv, providerEnv };

@@ -1,3 +1,4 @@
+import { recordFallback } from '@jini-ai/core/contracts/observability-module';
 import { claudeModelConfig } from './defs/claude/model-discovery.js';
 import { claudeDefaultEffort } from './defs/claude/effort.js';
 import { defaultRuntimeState, type AgentRuntimeState } from './runtime-state.js';
@@ -52,6 +53,7 @@ export async function probeCliSubcommand({ context, config, deps, signal }: { co
     catch (error) {
       // Both listings share one deadline so disk-cache recovery retains its reserved time.
       if (!config.fallbackArgs || active.aborted) throw error;
+      recordFallback({ port: deps.observability, wanted: 'model-metadata', used: 'plain-list', reasonCode: 'LIST_FAILED', error });
       return run(config.fallbackArgs);
     }
   } }, { parent: signal });
@@ -207,16 +209,23 @@ const probeRpc: AgentProbe = (agentId, context, deps, signal) => deps.rpc.probe(
 async function probeClaudeCatalog(agentId: string, context: ModelDiscoveryContext, deps: ModelDiscoveryDeps, signal: AbortSignal): Promise<ModelProbeResult> {
   try {
     return await probeClaudeInitialize({ context, deps, signal });
-  } catch {
+  } catch (error) {
+    recordFallback({ port: deps.observability, wanted: 'model-initialize', used: 'provider-api', reasonCode: 'INITIALIZE_FAILED', error });
     try { return await probeProviderApi({ agentId, context, deps, signal }); }
-    catch { return probeCliCache({ agentId, context, deps, signal }); }
+      catch (cause) {
+      recordFallback({ port: deps.observability, wanted: 'model-list', used: 'disk-cache', reasonCode: 'LIST_FAILED', error: cause });
+      return probeCliCache({ agentId, context, deps, signal });
+  }
   }
 }
 async function probeCodeBuddyCatalog(agentId: string, context: ModelDiscoveryContext, deps: ModelDiscoveryDeps, signal: AbortSignal): Promise<ModelProbeResult> {
   // UNVERIFIED: survey identifies initialize compatibility as a candidate, not a guarantee.
   // Try the same prompt-free metadata category; failed compatibility stays explicitly offline.
   try { return await probeClaudeInitialize({ context, deps, signal }); }
-  catch { return probeCliCache({ agentId, context, deps, signal }); }
+  catch (cause) {
+    recordFallback({ port: deps.observability, wanted: 'model-list', used: 'disk-cache', reasonCode: 'LIST_FAILED', error: cause });
+    return probeCliCache({ agentId, context, deps, signal });
+  }
 }
 /** Agents with a dedicated discovery category, checked before any declared listing command. */
 const AGENT_PROBES: ReadonlyMap<string, AgentProbe> = new Map<string, AgentProbe>([
@@ -236,6 +245,7 @@ async function probeDeclaredListing(agentId: string, context: ModelDiscoveryCont
   try { return await probeCliSubcommand({ context, config: { ...configuration, timeoutMs }, deps, signal }); }
   catch (error) {
     if (!diskCache) throw error;
+    recordFallback({ port: deps.observability, wanted: 'model-list', used: 'disk-cache', reasonCode: 'LIST_FAILED', error });
     try { return await probeCliCache({ agentId, context, deps, signal }); } catch { throw error; }
   }
 }
