@@ -52,3 +52,52 @@ for (const kind of ['task', 'note']) {
     }
   });
 }
+
+test('task list, completion and unfinished text survive reload', async t => {
+  const { page, handle } = await open(t, 'agent-lab');
+  await handle('new-item-input').fill('Order envelopes');
+  await handle('new-item-input').press('Enter');
+  await page.getByRole('checkbox', { name: 'Order envelopes' }).check();
+  await handle('new-item-input').fill('Still typing');
+  await page.reload();
+  assert.equal(await handle('new-item-input').inputValue(), 'Still typing');
+  assert.equal(await page.getByRole('checkbox', { name: 'Order envelopes' }).isChecked(), true);
+});
+
+test('signup draft and last submission survive separately without protected values', async t => {
+  const { page, handle } = await open(t, 'agent-lab');
+  await handle('link-signup-form').click();
+  await handle('signup-name-input').fill('Example');
+  await handle('signup-email-input').fill('example@example.invalid');
+  await handle('signup-role-select').selectOption('designer');
+  await handle('signup-team-size-input').fill('12');
+  await handle('signup-notes-textarea').fill('First submission');
+  await handle('signup-newsletter-checkbox').check();
+  await handle('signup-password-input').fill('discard-this');
+  await handle('signup-submit-button').click();
+  await handle('summary-back-button').click();
+  await handle('lab-nav-signup-form').click();
+  await handle('signup-notes-textarea').fill('Different draft');
+  await page.reload();
+  await handle('lab-nav-signup-form').click();
+  assert.equal(await handle('signup-notes-textarea').inputValue(), 'Different draft');
+  assert.equal(await handle('signup-password-input').inputValue(), '');
+  await handle('lab-nav-submission').click();
+  assert.match(await handle('summary-list').innerText(), /First submission/);
+});
+
+test('receipt remains available after opening another claim and reloading', async t => {
+  const { page, handle } = await open(t, 'agent-lab');
+  await handle('link-expense-queue').click();
+  await handle('claim-atlas-hardware-review-button').click();
+  await handle('expense-category-select').selectOption('equipment');
+  await handle('expense-justification-textarea').fill('Replacement work equipment');
+  await handle('expense-submit-button').click();
+  await handle('receipt-back-button').click();
+  await handle('claim-blue-line-taxis-review-button').click();
+  await page.reload();
+  await handle('lab-nav-expense-form').click();
+  assert.equal(await handle('expense-vendor-input').inputValue(), 'Blue Line Taxis');
+  await handle('lab-nav-expense-receipt').click();
+  assert.match(await handle('receipt-list').innerText(), /Atlas Hardware/);
+});
