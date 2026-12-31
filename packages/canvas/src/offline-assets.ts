@@ -28,7 +28,7 @@ function assetResolver(assets: ScreenAssets, remaining: number) {
 }
 
 function inlineCss(css: string, resolve: ReturnType<typeof assetResolver>): string {
-  return css.replace(/\b(url|local)\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*))\)/giu,
+  return css.replace(/\b(url|local)\((?:\s*"([^"]*)"|\s*'([^']*)'|([^)]*))\)/giu,
     (token: string, func: string, double?: string, single?: string, bare?: string) => {
       const key = double ?? single ?? bare?.trim() ?? '';
       const data = resolve(key, func.toLowerCase() === 'local' ? 'font' : undefined);
