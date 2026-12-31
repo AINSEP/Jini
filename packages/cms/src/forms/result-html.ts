@@ -1,3 +1,5 @@
+import { parseFragment, type DefaultTreeAdapterMap } from "parse5";
+import { attribute, elements } from "./html/form-tree.js";
 import type {} from "@jini-ai/core";
 import { escapeHtml } from "@jini-ai/core/text";
 import type { FormHtmlHooks } from "./html-render.js";
@@ -80,14 +82,20 @@ function setInputValueAttr({ tag, escapedValue }: { tag: string; escapedValue: s
  *  its wiped value). A replacer FUNCTION for the same `$&`/`$1` corruption reason documented on
  *  {@link showFormSuccessMessage}. @complexity O(html.length) per call — two regex passes, the
  *  second only executed when the first did not match. */
-function showOneFieldValue({ html, field, value }: { html: string; field: string; value: string }, _optional = {}): string {
-  const fieldPattern = RegExp.escape(escapeHtml({ text: field }));
+// The original regex approach above also matched data-name and case variants.
+// Use parser offsets to preserve the original tag spelling and all neighboring markup.
+function showOneFieldValue({ html, node, value }: { html: string; node: DefaultTreeAdapterMap["element"]; value: string }): string {
+  const location = node.sourceCodeLocation;
+  if (!location?.startTag) return html;
+  const { startOffset, endOffset } = location.startTag;
   const escapedValue = escapeHtml({ text: value });
-  const textareaRegex = new RegExp(`(<textarea\\b[^>]*\\bname="${fieldPattern}"[^>]*>)[\\s\\S]*?(<\\/textarea>)`, "i");
-  const withTextarea = html.replace(textareaRegex, (_match, openTag: string, closeTag: string) => `${openTag}${escapedValue.replace(/^(?=[\r\n])/, "\n")}${closeTag}`);
-  if (withTextarea !== html) return withTextarea;
-  const inputRegex = new RegExp(`<input\\b[^>]*\\bname="${fieldPattern}"[^>]*>`, "i");
-  return html.replace(inputRegex, (matchedTag: string) => setInputValueAttr({ tag: matchedTag, escapedValue }));
+  if (node.tagName === "textarea") {
+    if (!location.endTag) return html;
+    const content = escapedValue.replace(/^(?=[\r\n])/, "\n");
+    return html.slice(0, endOffset) + content + html.slice(location.endTag.startOffset);
+  }
+  const tag = html.slice(startOffset, endOffset);
+  return html.slice(0, startOffset) + setInputValueAttr({ tag, escapedValue }) + html.slice(endOffset);
 }
 
 /** Re-populates every field named in `values` (already filtered to repopulatable, non-sensitive
@@ -97,7 +105,20 @@ function showOneFieldValue({ html, field, value }: { html: string; field: string
  *  entries, each doing {@link showOneFieldValue}'s own bounded work. */
 function showFieldValues({ formHtml, values }: { formHtml: string; values: Readonly<Record<string, string>> | undefined }, _optional = {}): string {
   if (!values) return formHtml;
-  return Object.entries(values).reduce((updated, [field, value]) => showOneFieldValue({ html: updated, field, value }), formHtml);
+  const pending = new Map(Object.entries(values));
+  if (!pending.size) return formHtml;
+  const fragment = parseFragment(formHtml, { sourceCodeLocationInfo: true });
+  const edits = [];
+  for (const node of elements({ nodes: fragment.childNodes })) {
+    if (node.tagName !== "input" && node.tagName !== "textarea") continue;
+    const name = attribute({ node, name: "name" });
+    if (name === undefined || !pending.has(name)) continue;
+    edits.push({ node, value: pending.get(name)!, offset: node.sourceCodeLocation!.startOffset });
+    pending.delete(name);
+  }
+  // Edit from the end so each parser offset still points into the original prefix.
+  edits.sort((a, b) => b.offset - a.offset);
+  return edits.reduce((html, edit) => showOneFieldValue({ html, ...edit }), formHtml);
 }
 
 /** The `"validation"` outcome for one matched `<form>` block: per-field messages (labels read from
