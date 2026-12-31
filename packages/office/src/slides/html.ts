@@ -138,10 +138,10 @@ export function createSlideDocuments({ assets, compileCss }: { assets: SlideAsse
     return pending;
   };
   // An editable preview marks the slide's own text for the editor. Exports and thumbnails never ask for it.
-  return async (deck: SlideDeck, index: number, draft?: SlideContent, { editable = false, boxes = false }: { editable?: boolean | undefined; boxes?: boolean | undefined } = {}) => {
+  return async (deck: SlideDeck, index: number, draft?: SlideContent, marks: { editable?: boolean | undefined; boxes?: boolean | undefined } = {}) => {
     const content = draft ?? deck.slides[index]!.content;
     const style = sanitizeStyle(deck.style ?? defaultDeckStyle);
-    const { sources, marked, chrome } = await slideParts({ content, style, assets, editable, boxes });
+    const { sources, marked, chrome } = await slideParts({ content, style, assets, editable: Boolean(marks.editable), boxes: Boolean(marks.boxes) });
     const refs = new Set(sources.flatMap((html) => [...drawnLibraryRefs(html)]));
     const [css, entries] = await Promise.all([compileCss(sources, style),
       Promise.all([...refs].map(async (ref) => [ref, await image(ref)] as const))]);

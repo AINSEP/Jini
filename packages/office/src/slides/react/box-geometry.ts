@@ -31,18 +31,24 @@ export function dragBox({ x, y, width, height }: BoxRect, kind: 'move' | SlideBo
   return { x: left, y: top, width: wide, height: tall };
 }
 
+type Nesting = { quote: string; depth: number };
+
+/** Whether `char` leaves the text inside quotes or brackets, and how deep. */
+function nest({ quote, depth }: Nesting, char: string): Nesting {
+  if (quote) return { quote: char === quote ? '' : quote, depth };
+  if (char === '"' || char === "'") return { quote: char, depth };
+  if (char === '(') return { quote, depth: depth + 1 };
+  return { quote, depth: char === ')' ? depth - 1 : depth };
+}
+
 /** A style's declarations, split only where a semicolon is not inside quotes or brackets. */
 function declarations(style: string) {
   const found: string[] = [];
   let from = 0;
-  let quote = '';
-  let depth = 0;
+  let open: Nesting = { quote: '', depth: 0 };
   for (let at = 0; at < style.length; at += 1) {
-    const char = style[at]!;
-    if (quote) quote = char === quote ? '' : quote;
-    else if (char === '"' || char === "'") quote = char;
-    else if (char === '(' || char === ')') depth += char === '(' ? 1 : -1;
-    else if (char === ';' && depth <= 0) {
+    open = nest(open, style[at]!);
+    if (style[at] === ';' && !open.quote && open.depth <= 0) {
       found.push(style.slice(from, at));
       from = at + 1;
     }

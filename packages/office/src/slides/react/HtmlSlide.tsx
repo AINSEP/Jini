@@ -5,11 +5,13 @@ import { slideError } from './live-decks.js';
 
 const previews = new WeakMap<DecksBridge, Map<string, Promise<string>>>();
 
-export function preview(bridge: DecksBridge, id: string, revision: number, slideId: string, draft?: SlideContent | undefined,
-  { editable = false, boxes = false }: { editable?: boolean; boxes?: boolean } = {}) {
-  const request = () => bridge.request({ type: 'preview', id, revision, slideId, draft, ...(editable && { editable }), ...(boxes && { boxes }) });
+/** What the editor needs marked in a preview. */
+export type PreviewMarks = { editable?: true; boxes?: true };
+
+export function preview(bridge: DecksBridge, id: string, revision: number, slideId: string, draft?: SlideContent | undefined, marks: PreviewMarks = {}) {
+  const request = () => bridge.request({ type: 'preview', id, revision, slideId, draft, ...marks });
   if (draft) return request();
-  const key = `${id}:${revision}:${slideId}${editable ? ':editable' : ''}${boxes ? ':boxes' : ''}`;
+  const key = [id, revision, slideId, ...Object.keys(marks)].join(':');
   const cache = previews.get(bridge) ?? new Map<string, Promise<string>>();
   previews.set(bridge, cache);
   const cached = cache.get(key);

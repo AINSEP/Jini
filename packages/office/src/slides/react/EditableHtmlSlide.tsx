@@ -2,7 +2,7 @@ import type { DocumentsUi, SlideBoxGestures } from './ports.js';
 import { BoxSelection, BoxTargets } from './BoxViews.js';
 import { useEffect, useLayoutEffect, useRef, useState, type SyntheticEvent } from 'react';
 import { slideContent, slideSize, type DecksBridge, type SlideContent, type SlideDeck } from '../../slides.js';
-import { HtmlSlideFrame, preview, useSlideFrame } from './HtmlSlide.js';
+import { HtmlSlideFrame, preview, useSlideFrame, type PreviewMarks } from './HtmlSlide.js';
 import { slideError } from './live-decks.js';
 import { bindSlideTyping, type TypingRun, type TypingTarget } from './slide-typing.js';
 import { createSlideWriter, type SlideStep } from './slide-writer.js';
@@ -80,7 +80,7 @@ export function EditableHtmlSlide({ ui, useSlideFrameHook = useSlideFrame, bridg
       setFrame((previous) => ({ html, content, load: (previous?.load ?? 0) + 1 }));
     };
     const fail = (problem: unknown) => setError(slideError(problem, 'Could not render this slide.'));
-    const marks = { editable: true, boxes: Boolean(live.current.typing.boxes) };
+    const marks: PreviewMarks = { editable: true, ...(live.current.typing.boxes && { boxes: true }) };
     return drawAfter(draft ? 300 : 0, () => preview(bridge, id, revision, slide.id, draft, marks), { show, fail });
   }, [bridge, id, revision, slide.id, wanted, content, saved]);
 
