@@ -21,11 +21,25 @@ export function toGridCell({ formula, value }: SheetCell): ICellData {
   return { v: value };
 }
 
-function gridSheet(id: string, sheet: Worksheet): Partial<IWorksheetData> {
+function importedWidths(cells: Worksheet['cells']) {
+  const columns: NonNullable<IWorksheetData['columnData']> = {};
+  for (const { column, value } of cells) {
+    const current = columns[column]?.w ?? 88;
+    if (value == null || current === 400) continue;
+    for (const line of String(value).split(/\r\n?|\n/u)) {
+      const width = Math.min(400, 16 + 8 * line.length);
+      if (width > (columns[column]?.w ?? current)) columns[column] = { w: width };
+    }
+  }
+  return columns;
+}
+
+function gridSheet(id: string, sheet: Worksheet, inferWidths = true): Partial<IWorksheetData> {
   const cellData: IWorksheetData['cellData'] = {};
   for (const cell of sheet.cells) (cellData[cell.row] ??= {})[cell.column] = toGridCell(cell);
   return {
     id, name: sheet.name, cellData,
+    ...(inferWidths && { columnData: importedWidths(sheet.cells) }),
     rowCount: Math.max(60, sheet.rows + 20),
     columnCount: Math.max(26, sheet.columns + 6),
   };
@@ -96,7 +110,7 @@ function currentCell(existing: ICellData | undefined, entry: SheetCell) {
 }
 
 function mergeGridSheet(base: Partial<IWorksheetData> | undefined, id: string, tab: Worksheet) {
-  const clean = gridSheet(id, tab);
+  const clean = gridSheet(id, tab, !base);
   if (!base) return clean;
   return { ...base, ...clean, ...worksheetDimensions(base, clean), cellData: mergedCells(base, tab) };
 }

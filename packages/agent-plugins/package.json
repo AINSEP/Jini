@@ -895,6 +895,7 @@
     "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
+    "@js-temporal/polyfill": "^0.5.1",
     "js-yaml": "^5.3.0",
     "yauzl": "^3.4.0",
     "semver": "^7.8.6",

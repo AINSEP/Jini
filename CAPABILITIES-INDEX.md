@@ -943,7 +943,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/agent-plugins/scheduler/notify/core` | `createNotificationRouter`, `createChatChannel`, `createEmailChannel`, `createRemoteChannel` | universal | — |
 | `@jini-ai/agent-plugins/scheduler/notify/macos` | `createMacOSChannel`, `isMacOSBackgroundLaunch`, `bindMacOSNotificationLifecycle` | node | — |
 | `@jini-ai/agent-plugins/calendar` | asset | universal | — |
-| `@jini-ai/agent-plugins/calendar/*` | `lib/sqlite-store.mjs` provides `createSqliteCalendarStore` to restore events by ID and revision, import saved events and purge deleted ones, and `createSqliteCalendarCore` for the same delete, restore and purge rules run synchronously inside a host's own transaction. | universal | — |
+| `@jini-ai/agent-plugins/calendar/*` | `createCalendarStore` and `createSqliteCalendarStore` expose `listOccurrences`, `freeBusy` and `findTime` on `CalendarHostStore` through `workspaceOccurrences`, `workspaceFreeBusy` and `workspaceSlots` in `lib/availability.mjs`. `lib/sqlite-store.mjs` provides `createSqliteCalendarStore` to restore events by ID and revision, import saved events and purge deleted ones, and `createSqliteCalendarCore` for the same delete, restore and purge rules run synchronously inside a host's own transaction. | universal | — |
 | `@jini-ai/agent-plugins/calendly` | asset | universal | — |
 | `@jini-ai/agent-plugins/calendly/*` | files under this path | universal | — |
 | `@jini-ai/agent-plugins/charts-echarts` | asset | universal | — |
