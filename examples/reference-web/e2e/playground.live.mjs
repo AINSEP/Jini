@@ -257,3 +257,146 @@ test('a staged upload remains attached to its draft after reload', async t => {
   await remove.click();
   assert.equal(await remove.count(), 0);
 });
+
+test('the DOM driver can find, fill and activate lab handles across page changes', async t => {
+  const { page, handle } = await open(t, 'agent-lab');
+  const act = (id, method = 'click', value) => page.evaluate(async ({ id, method, value }) => {
+    const { createDomPageDriver } = await import('/e2e/page-driver.ts');
+    const driver = createDomPageDriver({ root: document.querySelector('main'), pages: {} });
+    const elements = await driver.findElements({});
+    const targets = elements.filter(element => element.handle === id);
+    if (targets.length !== 1) throw new Error('Expected one target for ' + id);
+    await driver[method]({ handle: id, text: value, option: value });
+  }, { id, method, value });
+  await act('new-item-input', 'fill', 'Prepare report');
+  await act('add-item-button');
+  await act('item-prepare-report');
+  assert.equal(await handle('item-prepare-report').locator('input').isChecked(), true);
+  await act('link-signup-form');
+  await act('signup-name-input', 'fill', 'Sample account');
+  await act('signup-email-input', 'fill', 'sample@example.invalid');
+  await act('signup-role-select', 'selectOption', 'designer');
+  await act('signup-team-size-input', 'fill', '12');
+  await act('signup-notes-textarea', 'fill', 'Review the summary');
+  await act('signup-newsletter-checkbox');
+  await act('signup-submit-button');
+  assert.match(await handle('summary-list').innerText(), /Review the summary/);
+  await act('summary-back-button');
+  await act('link-expense-queue');
+  await act('claim-atlas-hardware-review-button');
+  await act('expense-vendor-input', 'fill', 'Office supplies');
+  await act('expense-amount-input', 'fill', '1200');
+  await act('expense-category-select', 'selectOption', 'equipment');
+  await act('expense-justification-textarea', 'fill', 'Replacement work equipment');
+  await act('expense-submit-button');
+  assert.match(await handle('receipt-list').innerText(), /Office supplies/);
+  await act('receipt-back-button');
+  for (const view of ['expense-form', 'expense-receipt', 'expense-queue', 'submission', 'signup-form', 'agent-lab']) {
+    await act('lab-nav-' + view);
+    assert.equal(await handle('lab-nav-current').innerText().then(text => text.toLowerCase()), view);
+  }
+});
+
+test('an interrupted upload reports the failure and leaves the draft editable for retry', async t => {
+  const { page } = await open(t);
+  const input = page.locator('textarea:enabled');
+  await input.fill('Keep these words');
+  const file = { name: 'retry.txt', mimeType: 'text/plain', buffer: Buffer.from('local test') };
+  const failure = page.waitForEvent('requestfailed', request => request.url().includes('/api/attachments'));
+  await page.context().setOffline(true);
+  await page.locator('input[type=file]').first().setInputFiles(file);
+  await failure;
+  const alert = page.getByRole('alert');
+  await alert.first().waitFor({ timeout: 4000 });
+  assert.match(await alert.first().innerText(), /upload|attach|network|fetch|offline/i);
+  assert.equal(await input.inputValue(), 'Keep these words');
+  await page.context().setOffline(false);
+  await page.locator('input[type=file]').first().setInputFiles(file);
+  await page.getByRole('button', { name: 'Open retry.txt' }).click();
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
+  await page.getByRole('button', { name: 'Remove retry.txt' }).click();
+  assert.equal(await input.inputValue(), 'Keep these words');
+});
+
+test('a failed send keeps the typed text accessible for retry', async t => {
+  const { page } = await open(t);
+  const input = page.locator('textarea:enabled');
+  await input.fill('Keep my original request');
+  const failure = page.waitForEvent('requestfailed', request => request.url().endsWith('/api/runs'));
+  await page.context().setOffline(true);
+  await input.press('Enter');
+  await failure;
+  await page.context().setOffline(false);
+  await page.getByText(/failed|could not|disconnected|offline|network/i).first().waitFor({ timeout: 5000 });
+  assert.match(await page.locator('aside.chat-pane').innerText() + await input.inputValue(), /Keep my original request/);
+});
+
+test('a retry submits the original draft once after the connection returns', async t => {
+  const { page } = await open(t);
+  const input = page.locator('textarea:enabled');
+  await input.fill('Local retry request');
+  await page.context().setOffline(true);
+  await input.press('Enter');
+  const retry = page.getByRole('button', { name: 'Retry', exact: true });
+  await retry.waitFor({ timeout: 6000 });
+  assert.equal(await input.inputValue(), 'Local retry request');
+  await page.context().setOffline(false);
+  await retry.click();
+  await page.getByText('Live agent fixture reply.').waitFor({ timeout: 15000 });
+  assert.equal(await page.getByText('Local retry request', { exact: true }).count(), 1);
+  assert.equal(await input.inputValue(), '');
+});
+
+test('links between the lab, standalone sample and workspace open the promised page', async t => {
+  const { page, handle } = await open(t, 'agent-lab');
+  await handle('link-playground').press('Enter');
+  await page.getByRole('button', { name: /Starter Site/ }).waitFor();
+  await page.goBack();
+  await handle('link-starter-site').press('Enter');
+  await page.getByRole('heading', { name: 'Sunday list' }).waitFor();
+  await page.getByRole('link', { name: /Notes/ }).click();
+  await page.getByRole('textbox').fill('Standalone note');
+  await page.getByRole('textbox').press('Enter');
+  await page.reload();
+  assert.equal(await page.getByText('Standalone note').count(), 1);
+  await page.goBack();
+  await page.goBack();
+  await handle('new-item-input').waitFor();
+});
+
+test('the registration choices and summary preserve the last values entered', async t => {
+  const { page, handle } = await open(t, 'agent-lab');
+  await handle('lab-nav-signup-form').press('Enter');
+  const role = handle('signup-role-select');
+  for (const choice of ['designer', 'engineer', '', 'manager']) {
+    await role.selectOption(choice);
+    assert.equal(await role.inputValue(), choice);
+  }
+  await handle('signup-email-input').fill('not-an-email');
+  await handle('signup-submit-button').click();
+  assert.equal(await handle('signup-email-input').evaluate(node => node.validity.typeMismatch), true);
+  await handle('signup-email-input').fill('demo@example.invalid');
+  await handle('signup-newsletter-checkbox').press('Space');
+  await handle('signup-submit-button').press('Enter');
+  await page.reload();
+  assert.match(await handle('summary-list').innerText(), /manager/i);
+});
+
+test('the working directory and attachment preview return focus after Escape', async t => {
+  const { page } = await open(t);
+  await page.locator('textarea:enabled').waitFor();
+  const directory = page.getByRole('button', { name: /^Working directory:/ });
+  await directory.press('Enter');
+  await page.getByRole('textbox', { name: 'Working directory path' }).focus();
+  await page.keyboard.press('Escape');
+  assert.equal(await directory.evaluate(n => n === document.activeElement), true);
+  await page.locator('input[type=file]').first().setInputFiles({
+    name: 'focus.txt', mimeType: 'text/plain', buffer: Buffer.from('example'),
+  });
+  const trigger = page.getByRole('button', { name: 'Open focus.txt' });
+  await trigger.press('Enter');
+  await page.getByRole('dialog', { name: 'focus.txt preview' }).waitFor();
+  await page.keyboard.press('Escape');
+  await page.getByRole('dialog').waitFor({ state: 'hidden', timeout: 3000 });
+  assert.equal(await trigger.evaluate(n => n === document.activeElement), true);
+});
