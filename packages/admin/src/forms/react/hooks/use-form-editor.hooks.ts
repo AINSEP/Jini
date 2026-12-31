@@ -145,7 +145,8 @@ export function useFormEditor(
   props: { formId: string; tab: FormTab; emailTab?: boolean; port: AdminFormsPort; catalog: FormsCatalogPort; navigate: (path: string, options?: Parameters<FormsNavigationPort["navigate"]>[1]) => void; t: (key: string) => string; events?: FormsEventsPort | undefined },
   { clipboard }: { clipboard?: { writeText: (text: string) => Promise<void> } } = {},
 ): FormEditorController {
-  const { port, catalog, navigate, t, emailTab = false } = props;
+  const { port, catalog, navigate, t } = props;
+  const emailTab = Boolean(props.emailTab);
   const isNew = props.formId === "new";
   const { controller: stateController, snapshot: stateSnapshot } = useFormsController({ create: () => createFormEditorController({ catalog }), dependencies: [] });
   const state = stateSnapshot ?? initialFormEditorState({});

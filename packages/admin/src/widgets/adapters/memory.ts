@@ -51,7 +51,7 @@ function createMemoryWidgetOperations(
 }
 
 /** JSON-shaped port snapshots are detached; mutable fixture arrays are explicit on the returned adapter. */
-export function createMemoryWidgetsApi({ widgets = [], regions = [], areas = {}, whereUsed = {}, skippedCount, skippedIds }: MemoryWidgetsSeed = {}, { reusableBlocks = false, workspaceId = 'fake-ws', now = () => new Date(0).toISOString() }: { reusableBlocks?: boolean; workspaceId?: string | undefined; now?: (() => string) | undefined } = {}): AdminWidgetsPort & { readonly widgets: AdminWidget[]; readonly regions: AdminWidgetRegionBinding[] } {
+export function createMemoryWidgetsApi({ widgets = [], regions = [], areas = {}, whereUsed = {}, skippedCount, skippedIds }: MemoryWidgetsSeed = {}, { reusableBlocks, workspaceId = 'fake-ws', now = () => new Date(0).toISOString() }: { reusableBlocks?: boolean; workspaceId?: string | undefined; now?: (() => string) | undefined } = {}): AdminWidgetsPort & { readonly widgets: AdminWidget[]; readonly regions: AdminWidgetRegionBinding[] } {
   const rows = structuredClone(widgets), bindings = structuredClone(regions), regionRows = new Map(Object.entries(structuredClone(areas)));
   const usage = structuredClone(whereUsed);
   let areaSequence = Math.max(bindings.length, regionRows.size);

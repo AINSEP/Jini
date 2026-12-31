@@ -25,10 +25,14 @@ function record(value: unknown): Record<string, unknown> | undefined {
   return value && typeof value === 'object' ? value as Record<string, unknown> : undefined;
 }
 
-function conflictUses(body?: Record<string, unknown>): AdminWidgetWhereUsed | undefined {
+function conflictReferences(body?: Record<string, unknown>): unknown {
   const details = record(body?.details) ?? body;
   const raw = details?.whereUsed ?? details?.uses ?? details?.references;
-  const references = record(raw)?.references ?? raw;
+  return record(raw)?.references ?? raw;
+}
+
+function conflictUses(body?: Record<string, unknown>): AdminWidgetWhereUsed | undefined {
+  const references = conflictReferences(body);
   if (!Array.isArray(references) || !references.length) return;
   if (references.every(ref => typeof ref?.sourceEntryId === 'string')) {
     return { count: references.length, references };
