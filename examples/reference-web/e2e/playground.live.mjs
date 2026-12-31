@@ -205,3 +205,26 @@ for (const mode of ['ready', 'denied', 'stuck']) {
       mode === 'ready' ? 'two words dictated words' : 'two words', { timeout: 3000 });
   });
 }
+
+test('preview keeps both lists, checkbox edits and unfinished text through navigation and reload', async t => {
+  const { page } = await open(t);
+  const frame = page.frameLocator('iframe[title="Starter Site live preview"]');
+  const input = frame.getByRole('textbox');
+  await input.fill('Reorder paper');
+  await input.press('Enter');
+  await frame.getByRole('checkbox', { name: 'Reorder paper' }).check();
+  await frame.getByRole('checkbox').first().uncheck();
+  await input.fill('Still editing');
+  await frame.getByRole('link').click();
+  await frame.locator('#note-title').fill('Meeting notes');
+  await input.press('Enter');
+  await frame.getByRole('link').click();
+  await frame.locator('#task').waitFor();
+  await page.reload();
+  await frame.getByRole('checkbox', { name: 'Reorder paper' }).waitFor({ timeout: 4000 });
+  assert.equal(await frame.getByRole('checkbox', { name: 'Reorder paper' }).isChecked(), true);
+  assert.equal(await frame.getByRole('checkbox').first().isChecked(), false);
+  assert.equal(await input.inputValue(), 'Still editing');
+  await frame.getByRole('link').click();
+  await frame.getByText('Meeting notes').waitFor({ timeout: 4000 });
+});
