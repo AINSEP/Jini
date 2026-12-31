@@ -19,13 +19,14 @@ it('reclaims an isolation root after its creator exits while preserving live roo
     // Cleanup removes by real path, which differs from the launch path where the temp folder is a link.
     const abandonedReal = await realpath(abandoned);
     const blocked = vi.spyOn(fs, 'rm').mockImplementation(async (path, options) => {
-      if (path === abandonedReal) throw new Error('volume unavailable');
+      if (path === abandonedReal) throw Object.assign(new Error('volume unavailable at private-directory'), { code: 'ENODEV' });
       await remove(path, options);
     });
     try {
       const current = await createCliIsolationRoot({ warn })(parent);
       expect((await stat(current)).isDirectory()).toBe(true);
       expect(warn).toHaveBeenCalledWith({ message: expect.stringContaining('volume unavailable') });
+      expect(JSON.stringify(warn.mock.calls)).not.toContain('private-directory');
     } finally { blocked.mockRestore(); }
     await createCliIsolationRoot()(parent);
     await expect(stat(abandoned)).rejects.toMatchObject({ code: 'ENOENT' });

@@ -1,4 +1,5 @@
-import { errorMessageOf } from '@jini-ai/core/primitives';
+import { describeErrorForLog } from '@jini-ai/core/model-facing-tool-errors';
+import { errorCodeOf } from '@jini-ai/core/primitives';
 import { createLaunchTempDirectory, sweepLaunchTempDirectories } from '@jini-ai/platform/fs';
 import { realpathSync } from 'node:fs';
 import { mkdir, realpath } from 'node:fs/promises';
@@ -37,7 +38,8 @@ function startSweep(report: (error: unknown) => void) {
 
 export function createCliIsolationRoot(logger?: ExecutorScope['logger']): (parent?: string) => Promise<string> {
   const swept = startSweep(error => {
-    logger?.warn({ message: 'Launch temporary directory cleanup failed: ' + errorMessageOf({ error }) });
+    const reason = errorCodeOf({ error }) === 'ENODEV' ? 'volume unavailable' : describeErrorForLog({ err: error });
+    logger?.warn({ message: 'Launch temporary directory cleanup failed: ' + reason });
   });
   const roots = new Map<string, Promise<string>>();
   return (parent = tmpdir()) => {
