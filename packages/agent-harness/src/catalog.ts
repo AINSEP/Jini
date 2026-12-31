@@ -3,7 +3,7 @@ import type { ProviderModelsResponse } from '@jini-ai/core/contracts/agents';
 import type { AgentHarnessModelCost, AgentHarnessProvider } from './contracts.js';
 
 /** How each provider lists its models. Compatible servers and OpenRouter speak OpenAI's listing. */
-const listings = {
+export const listings = {
   openai: { protocol: 'openai', baseUrl: 'https://api.openai.com/v1' },
   anthropic: { protocol: 'anthropic', baseUrl: 'https://api.anthropic.com' },
   google: { protocol: 'google', baseUrl: 'https://generativelanguage.googleapis.com' },
@@ -27,7 +27,7 @@ export interface AgentModelInfo {
 }
 
 /** The parts of a models.dev entry that are read here. */
-interface CatalogModel {
+export interface CatalogModel {
   reasoning?: boolean;
   reasoning_options?: { type: string; values?: string[] }[];
   modalities?: { input?: string[] };
@@ -57,7 +57,7 @@ function effortLevels(entry: CatalogModel) {
   return options.some(option => option.type === 'budget_tokens') ? ['low', 'medium', 'high'] : [];
 }
 
-function modelCost({ cost }: CatalogModel): AgentHarnessModelCost | undefined {
+export function modelCost({ cost }: CatalogModel): AgentHarnessModelCost | undefined {
   if (!cost) return undefined;
   const { input, output, cache_read: cacheRead, cache_write: cacheWrite } = cost;
   return { input, output, ...(cacheRead === undefined ? {} : { cacheRead }), ...(cacheWrite === undefined ? {} : { cacheWrite }) };
@@ -75,11 +75,19 @@ function modelInfo(entry: CatalogModel): AgentModelInfo {
 
 /**
  * What the models.dev catalog knows about a model, or undefined for one it does not list.
- * Each call downloads the catalog. A host that asks often passes `loadCatalog` with its own copy.
+ * The default loader shares one successful download.
  */
 export async function getModelInfo(provider: AgentHarnessProvider, model: string,
-  { loadCatalog = fetchModelCatalog }: { loadCatalog?: () => Promise<ModelCatalog> } = {}): Promise<AgentModelInfo | undefined> {
+  { loadCatalog = sharedCatalog }: { loadCatalog?: () => Promise<ModelCatalog> } = {}): Promise<AgentModelInfo | undefined> {
   const catalog = await loadCatalog();
   const entry = catalog[provider === 'openai-compatible' ? 'openai' : provider]?.models?.[model];
   return entry && modelInfo(entry);
+}
+
+let shared: Promise<ModelCatalog> | undefined;
+export function sharedCatalog() {
+  return shared ??= fetchModelCatalog().catch(error => {
+    shared = undefined;
+    throw error;
+  });
 }

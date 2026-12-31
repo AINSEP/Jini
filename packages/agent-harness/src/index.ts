@@ -18,3 +18,4 @@ export function createAgentHarness(options: AgentHarnessOptions): AgentHarness {
   }
   throw new Error('Import @jini-ai/agent-harness/opencode to select OpenCode, and install @opencode-ai/sdk, @opencode-ai/plugin and opencode-ai.');
 }
+export { createModelCatalog } from './live-catalog.js';
