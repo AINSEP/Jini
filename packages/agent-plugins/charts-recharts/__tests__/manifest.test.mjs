@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
+import { assertNoConsumerNames } from '../../../../scripts/lib/assert-no-consumer-names.mjs';
 
 // The face ships know-how only; the folder walk below is what the assembler ships (tests excluded).
 // The packed archive itself is covered by Jini's standalone-agent-plugin integration test.
@@ -79,7 +80,7 @@ test('the shipped text is host-neutral', async () => {
   const manifest = await readJson(path.join(root, 'plugin.json'));
   const texts = [manifest.description, manifest.extensions.jini.summary, await readSkill()];
   for (const text of texts) {
-    assert.doesNotMatch(text, /\bTovu\b/);
+    assertNoConsumerNames(text);
     assert.doesNotMatch(text, /assistant_render_ui|agent_plugin_/);
   }
 });

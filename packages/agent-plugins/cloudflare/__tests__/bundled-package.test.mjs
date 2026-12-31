@@ -3,8 +3,9 @@ import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
 import { databaseName, FORMS_BINDING, FORMS_SECRET_BINDING, FORMS_WORKER_ROUTES } from '../lib/forms.mjs';
+import { assertNoConsumerNames } from '../../../../scripts/lib/assert-no-consumer-names.mjs';
 
-// Moved from Tovu (content/agent-plugins/cloudflare/__tests__). Plugin-local: the folder walk below
+// Moved from the CMS host (content/agent-plugins/cloudflare/__tests__). Plugin-local: the folder walk below
 // is what the assembler ships (tests excluded). Cases that drive the host's own deploy registry,
 // credential-card parser, DNS adapter and lifecycle stay with the host.
 const root = path.resolve(import.meta.dirname, '..');
@@ -65,8 +66,8 @@ test('form wire names stay frozen: live Workers and D1 databases already use the
 
 test('the shipped text and runtime messages are host-neutral', async () => {
   const manifest = await readJson('plugin.json');
-  assert.doesNotMatch(manifest.description, /\bTovu\b/);
+  assertNoConsumerNames(manifest.description);
   const prose = (await shippedFiles()).filter(file => /\.(md|mjs)$/.test(file));
   assert.ok(prose.length > 20);
-  for (const file of prose) assert.doesNotMatch(await readFile(path.join(root, file), 'utf8'), /\bTovu\b/, file);
+  for (const file of prose) assertNoConsumerNames(await readFile(path.join(root, file), 'utf8'), file);
 });

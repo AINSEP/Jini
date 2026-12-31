@@ -73,7 +73,7 @@ function storedEntryText(archive: Uint8Array, entryName: string): string {
 async function forkManifest(extensions: Record<string, unknown> | undefined, identityNamespace: string) {
   const input = await fixture();
   await writeFile(path.join(input.path, 'plugin.json'), JSON.stringify({ name: 'stock', version: '1.0.0', ...(extensions ? { extensions } : {}) }));
-  const archive = await zipCustomizedAgentPluginFolder({ ...input, identityNamespace }, { legacyIdentity: { namespace: 'tovu', warning: 'Legacy fixture' } });
+  const archive = await zipCustomizedAgentPluginFolder({ ...input, identityNamespace }, { legacyIdentity: { namespace: 'oldhost', warning: 'Legacy fixture' } });
   return { manifest: JSON.parse(storedEntryText(archive, 'plugin.json')), text: Buffer.from(archive).toString('utf8') };
 }
 
@@ -94,41 +94,41 @@ test('forking preserves opaque extension values while sanitizing every identity 
 
 test('a portable fork preserves capabilities and presentation from an installed legacy manifest', async () => {
   const metadata = { id: 'jini/stock', provides: ['stock-data'], displayName: 'Stock', summary: 'Useful data', ...HISTORY };
-  const { manifest } = await forkManifest({ tovu: metadata }, 'jini');
+  const { manifest } = await forkManifest({ oldhost: metadata }, 'jini');
   expect(manifest.extensions.jini).toEqual({ id: 'local/custom', provides: ['stock-data'], displayName: 'Stock', summary: 'Useful data' });
-  expect(manifest.extensions.tovu.id).toBe('local/custom');
+  expect(manifest.extensions.oldhost.id).toBe('local/custom');
 });
 
-// Legacy-only: a moved plugin that still declares only the `tovu` host key.
-test.each(['tovu', 'open-marketing'])('a fork of a tovu-only manifest gets a fresh local id when forked by %s', async host => {
-  const { manifest, text } = await forkManifest({ tovu: { id: 'jini/stock', provides: ['stock-data'], ...HISTORY } }, host);
-  expect(manifest.extensions.tovu).toEqual({ id: 'local/custom', provides: ['stock-data'] });
+// Legacy-only: a moved plugin that still declares only the `oldhost` host key.
+test.each(['oldhost', 'other-host'])('a fork of a oldhost-only manifest gets a fresh local id when forked by %s', async host => {
+  const { manifest, text } = await forkManifest({ oldhost: { id: 'jini/stock', provides: ['stock-data'], ...HISTORY } }, host);
+  expect(manifest.extensions.oldhost).toEqual({ id: 'local/custom', provides: ['stock-data'] });
   expect(manifest.extensions[host].id).toBe('local/custom');
   for (const claim of ['jini/stock', 'jini/old-stock', 'jini/older', 'renamedFrom', 'supersedes']) expect(text).not.toContain(claim);
 });
 
 test('a fork of a dual-key manifest keeps no foreign publisher id, alias or supersession claim', async () => {
   const { manifest, text } = await forkManifest({
-    tovu: { id: 'jini/stock', ...HISTORY },
-    'open-marketing': { id: 'jini/stock', renamedFrom: ['jini/old-stock'], hostRange: '^1.0.0' },
+    oldhost: { id: 'jini/stock', ...HISTORY },
+    'other-host': { id: 'jini/stock', renamedFrom: ['jini/old-stock'], hostRange: '^1.0.0' },
     'com.example.client': { theme: 'dark' },
-  }, 'open-marketing');
+  }, 'other-host');
   expect(manifest.extensions).toEqual({
-    tovu: { id: 'local/custom' },
-    'open-marketing': { id: 'local/custom', hostRange: '^1.0.0' },
+    oldhost: { id: 'local/custom' },
+    'other-host': { id: 'local/custom', hostRange: '^1.0.0' },
     'com.example.client': { theme: 'dark' },
   });
   for (const claim of ['jini/stock', 'jini/stock', 'jini/old-stock', 'jini/old-stock', 'jini/older']) expect(text).not.toContain(claim);
 });
 
 test('a fork of a manifest with no extensions declares a local id for the requesting host', async () => {
-  const { manifest } = await forkManifest(undefined, 'tovu');
-  expect(manifest.extensions).toEqual({ tovu: { id: 'local/custom' } });
+  const { manifest } = await forkManifest(undefined, 'oldhost');
+  expect(manifest.extensions).toEqual({ oldhost: { id: 'local/custom' } });
 });
 
 test('refuses a manifest whose extensions value is not an object', async () => {
   const input = await fixture();
-  await writeFile(path.join(input.path, 'plugin.json'), JSON.stringify({ name: 'stock', extensions: ['tovu'] }));
+  await writeFile(path.join(input.path, 'plugin.json'), JSON.stringify({ name: 'stock', extensions: ['oldhost'] }));
   await expect(zipCustomizedAgentPluginFolder(input)).rejects.toThrow('plugin.json extensions must be an object.');
 });
 

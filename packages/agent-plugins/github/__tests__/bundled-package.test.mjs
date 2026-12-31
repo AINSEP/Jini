@@ -2,11 +2,12 @@ import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
+import { assertNoConsumerNames } from '../../../../scripts/lib/assert-no-consumer-names.mjs';
 
-// Moved from Tovu (content/agent-plugins/github) and split per plan v2 §5.1: the deploy workflow's
+// Moved from the CMS host (content/agent-plugins/github) and split per plan v2 §5.1: the deploy workflow's
 // `expected_sha` protocol, the Site key start commands and "no restore tool" are the host's and live
-// in its overlay. Tovu's credential-card, source-control credential/tool-wiring, tool-discovery and
-// deploy-ops registry tests stay with the host (they exercise Tovu's parsers, vault and catalog).
+// in its overlay. The CMS host's credential-card, source-control credential/tool-wiring, tool-discovery and
+// deploy-ops registry tests stay with the host (they exercise the CMS host's parsers, vault and catalog).
 const root = path.resolve(import.meta.dirname, '..');
 
 /** Every file this plugin ships, as forward-slash paths relative to the plugin root. */
@@ -59,9 +60,9 @@ test('host-specific start commands and the restore promise moved out of the back
 test('the shipped prose is host-neutral and the publisher id and managed-files path are unchanged', async () => {
   const manifest = await readJson('plugin.json');
   assert.equal(manifest.extensions.jini.id, 'jini/github');
-  assert.doesNotMatch(manifest.description, /\bTovu\b/);
+  assertNoConsumerNames(manifest.description);
   for (const file of (await shippedFiles()).filter(name => name.endsWith('.md'))) {
-    assert.doesNotMatch(await readText(file), /\bTovu\b/, file);
+    assertNoConsumerNames(await readText(file), file);
   }
   // Frozen wire path (plan §4.3): persisted in users' repositories.
   assert.match(await readText('source-control/commit-site.mjs'), /const MANAGED_MANIFEST_PATH = "\.jini\/managed-files\.json";/);

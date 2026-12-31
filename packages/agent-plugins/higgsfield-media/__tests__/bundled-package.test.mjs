@@ -2,10 +2,11 @@ import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
+import { assertNoConsumerNames } from '../../../../scripts/lib/assert-no-consumer-names.mjs';
 
-// Moved from Tovu (content/agent-plugins/higgsfield-media/__tests__). The structural checks run here
-// on the plugin's own files; the checks that call Tovu's MCP-metadata and credential-card parsers,
-// and the tool-catalog discovery check, stay with Tovu's tests, because they need Tovu host code.
+// Moved from the CMS host (content/agent-plugins/higgsfield-media/__tests__). The structural checks run here
+// on the plugin's own files; the checks that call the CMS host's MCP-metadata and credential-card parsers,
+// and the tool-catalog discovery check, stay with the CMS host's tests, because they need the CMS host's code.
 const root = path.resolve(import.meta.dirname, '..');
 const skillDir = path.join(root, 'skills/higgsfield-media');
 const references = ['failure-modes.md', 'models-and-plan-gates.md'];
@@ -80,15 +81,17 @@ test('the skill still teaches the asynchronous job pipeline and forbids sync pol
   assert.match(skill, /writeAllowedToolNames/);
 });
 
-// Plan v2 §5.1: the public-URL setting, the settings-screen path, the restart step, Tovu source
-// paths and Tovu's deployment diagnosis text live in Tovu's overlay
+// Plan v2 §5.1: the public-URL setting, the settings-screen path, the restart step, the CMS host source
+// paths and the CMS host's deployment diagnosis text live in the CMS host's overlay
 // (content/agent-plugin-overlays/higgsfield-media/).
 test('the shipped text is host-neutral', async () => {
   const manifest = await readJson('plugin.json');
-  assert.doesNotMatch(`${manifest.description}\n${manifest.extensions.jini.summary}`, /\bTovu\b/);
-  const hostOnly = /\bTovu\b|TOVU_PUBLIC_URL|Settings → External MCP|Restart the assistant|daemon 500|15,?000 ?ms|mcp-federation|\.ts`/;
+  assertNoConsumerNames(`${manifest.description}\n${manifest.extensions.jini.summary}`);
+  const hostOnly = [/Settings → External MCP/, /Restart the assistant/, /daemon 500/, /15,?000 ?ms/, /mcp-federation/, /\.ts`/];
   for (const name of ['SKILL.md', ...references.map(ref => `references/${ref}`)]) {
-    assert.doesNotMatch(await readText(name), hostOnly, name);
+    const text = await readText(name);
+    assertNoConsumerNames(text, name);
+    for (const banned of hostOnly) assert.doesNotMatch(text, banned, name);
   }
   assert.match(await readText('SKILL.md'), /host guidance/);
 });

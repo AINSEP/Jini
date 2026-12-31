@@ -5,6 +5,12 @@ import { fileURLToPath } from 'node:url';
 import { expect, test } from 'vitest';
 import { createAgentPluginLifecycle } from '../../index.js';
 import { ports } from '../test-support.js';
+import { assertNoConsumerNames } from '../../../../../../scripts/lib/assert-no-consumer-names.mjs';
+import { createHash } from 'node:crypto';
+
+// The one published extension key a host still reads (higgsfield-media/plugin.json), held by hash.
+const PUBLISHED_HOST_KEY_HASH = 'bc3bf42d40ef8db213acfb501af1fd40160f5fb049a0e716b37547f07ed9ee83';
+const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');
 
 const hostSpecificGuidance = /[Tt][Oo][Vv][Uu]|agent_plugin_|external_mcp_|credential_save|media_import_from_url|media_generate_asset|provider_status|project_key_use|site_restart|system_get_mail_status|mail_set_provider|mail_send_test|site_backup_|site_get_profile|site_collect_page_evidence|source_control_|custom_credential_|deployment_(?:ops_|get_static|preview_static|execute_static)|forms_(?:list_|update_)|settings_(?:list_|set_)|commerce_(?:get_|create_)|dns_(?:plan|verify|instructions)|domain_tls_status|web_fetch_page/u;
 const root = fileURLToPath(new URL('../../../../', import.meta.url));
@@ -24,7 +30,7 @@ test.each(pluginNames)('%s loads unchanged in another host', async pluginId => {
   const packageRoot = path.join(root, pluginId);
   const manifest = JSON.parse(await readFile(path.join(packageRoot, 'plugin.json'), 'utf8'));
   expect(manifest.extensions.jini).toBeDefined();
-  expect(manifest.extensions.tovu).toBeUndefined();
+  assertNoConsumerNames(Object.keys(manifest.extensions).filter(key => sha256(key) !== PUBLISHED_HOST_KEY_HASH).join(' '), pluginId);
   expect(manifest.description ?? '').not.toMatch(hostSpecificGuidance);
   const installed = await host.indexInstalledRoot({ packageRoot, archiveDigest: 'test-digest' });
   expect(installed.id).toBe(manifest.extensions.jini.id);

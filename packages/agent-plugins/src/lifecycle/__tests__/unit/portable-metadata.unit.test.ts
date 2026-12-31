@@ -1,8 +1,8 @@
-const fixtureLegacyIdentity = { namespace: "tovu", warning: 'Legacy extensions.tovu agent-plugin metadata is deprecated; compatibility is retained through at least 2027-05-06. Portable packages use extensions.jini and unprefixed MCP metadata.' };
+const fixtureLegacyIdentity = { namespace: "oldhost", warning: 'Legacy extensions.oldhost agent-plugin metadata is deprecated; compatibility is retained through at least 2027-05-06. Portable packages use extensions.jini and unprefixed MCP metadata.' };
 import { describe, expect, test } from 'vitest';
 import { parseAgentPluginManifest, parseAgentPluginMcpConfig, readAgentPluginMetadata, type LegacyMcpAliases } from '../../manifest.js';
 
-const legacyMcpAliases = { names: { authMode: 'tovuAuthMode', defaultTools: 'tovuDefaultTools', tokenAuth: 'tovuTokenAuth', renamedTools: 'tovuRenamedTools' }, warning: fixtureLegacyIdentity.warning } satisfies LegacyMcpAliases;
+const legacyMcpAliases = { names: { authMode: 'oldhostAuthMode', defaultTools: 'oldhostDefaultTools', tokenAuth: 'oldhostTokenAuth', renamedTools: 'oldhostRenamedTools' }, warning: fixtureLegacyIdentity.warning } satisfies LegacyMcpAliases;
 
 const schema = 'https://agent-plugins.org/schemas/1.0.0/';
 const plugin = (extension: unknown, namespace = 'jini') => ({ $schema: `${schema}plugin.schema.json`, name: 'portable', extensions: { [namespace]: extension } });
@@ -36,9 +36,9 @@ describe('portable manifest metadata', () => {
     }
   });
   test('new namespace wins as a whole and legacy metadata warns without user action', () => {
-    const value = { ...plugin({ summary: 'new' }), extensions: { jini: { summary: 'new' }, tovu: { summary: 'old', displayName: 'Old' } } };
+    const value = { ...plugin({ summary: 'new' }), extensions: { jini: { summary: 'new' }, oldhost: { summary: 'old', displayName: 'Old' } } };
     expect(readAgentPluginMetadata({ value }).metadata).toEqual({ summary: 'new' });
-    const legacy = parseAgentPluginManifest({ value: plugin({ id: 'publisher/portable', summary: 'old' }, 'tovu') }, { legacyIdentity: fixtureLegacyIdentity });
+    const legacy = parseAgentPluginManifest({ value: plugin({ id: 'publisher/portable', summary: 'old' }, 'oldhost') }, { legacyIdentity: fixtureLegacyIdentity });
     expect(legacy).toMatchObject({ ok: true, manifest: { summary: 'old' }, warnings: [expect.stringContaining('2027-05-06')] });
   });
   test('invalid advisory metadata is omitted with warnings; malformed advice drops signal declaration', () => {
@@ -51,21 +51,21 @@ describe('portable manifest metadata', () => {
     expect(result).toEqual({ metadata: { displayName: 'Portable' }, warnings: ['Invalid agent-plugin hostSignals declaration was ignored.'] });
   });
   test('neutral MCP fields override old keys, while malformed new keys never inherit legacy values', () => {
-    const pluginManifest = plugin({ mcpServers: { remote: { authMode: 'none', tovuAuthMode: 'oauth', defaultTools: { read: ['inspect'] }, tovuDefaultTools: { allow: ['old'] } } } });
+    const pluginManifest = plugin({ mcpServers: { remote: { authMode: 'none', oldhostAuthMode: 'oauth', defaultTools: { read: ['inspect'] }, oldhostDefaultTools: { allow: ['old'] } } } });
     const parsed = parseAgentPluginMcpConfig({ value: mcp() }, { pluginManifest, legacyMcpAliases });
     expect(parsed).toMatchObject({ ok: true, config: { servers: { remote: { authMode: 'none', defaultTools: { read: ['inspect'], write: [] } } } } });
-    const invalid = parseAgentPluginMcpConfig({ value: mcp() }, { pluginManifest: plugin({ mcpServers: { remote: { authMode: null, tovuAuthMode: 'oauth' } } }), legacyMcpAliases });
+    const invalid = parseAgentPluginMcpConfig({ value: mcp() }, { pluginManifest: plugin({ mcpServers: { remote: { authMode: null, oldhostAuthMode: 'oauth' } } }), legacyMcpAliases });
     expect(invalid).toMatchObject({ ok: true, config: { servers: {} } });
   });
   test('legacy MCP entries retain sign-in grants but never acquire reviewed reads', () => {
-    const parsed = parseAgentPluginMcpConfig({ value: mcp({ tovuAuthMode: 'oauth', tovuDefaultTools: { allow: ['inspect'], read: ['inspect'] } }) }, { legacyMcpAliases });
+    const parsed = parseAgentPluginMcpConfig({ value: mcp({ oldhostAuthMode: 'oauth', oldhostDefaultTools: { allow: ['inspect'], read: ['inspect'] } }) }, { legacyMcpAliases });
     expect(parsed).toMatchObject({ ok: true, config: { servers: { remote: { authMode: 'oauth', defaultTools: { allow: ['inspect'], read: [], write: [] } } } }, warnings: [expect.stringContaining('2027-05-06')] });
   });
   test('null legacy aliases preserve inline sign-in fallback while canonical null remains invalid', () => {
     const tokenAuth = { helpUrl: 'https://example.test/token', probeUrl: 'https://example.test/probe' };
     const renamedTools = { old_inspect: 'inspect' };
-    const value = mcp({ tovuAuthMode: 'oauth', tovuDefaultTools: { allow: ['inspect'], read: ['inspect'] }, tovuTokenAuth: tokenAuth, tovuRenamedTools: renamedTools });
-    const legacy = parseAgentPluginMcpConfig({ value }, { legacyIdentity: fixtureLegacyIdentity, pluginManifest: plugin({ mcpServers: { remote: { tovuAuthMode: null, tovuDefaultTools: null } } }, 'tovu'), legacyMcpAliases });
+    const value = mcp({ oldhostAuthMode: 'oauth', oldhostDefaultTools: { allow: ['inspect'], read: ['inspect'] }, oldhostTokenAuth: tokenAuth, oldhostRenamedTools: renamedTools });
+    const legacy = parseAgentPluginMcpConfig({ value }, { legacyIdentity: fixtureLegacyIdentity, pluginManifest: plugin({ mcpServers: { remote: { oldhostAuthMode: null, oldhostDefaultTools: null } } }, 'oldhost'), legacyMcpAliases });
     expect(legacy).toMatchObject({ ok: true, config: { servers: { remote: { authMode: 'oauth', defaultTools: { allow: ['inspect'], read: [], write: [] }, tokenAuth, renamedTools } } } });
     for (const field of ['authMode', 'defaultTools']) {
       const canonical = parseAgentPluginMcpConfig({ value }, { pluginManifest: plugin({ mcpServers: { remote: { [field]: null } } }), legacyMcpAliases });

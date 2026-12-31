@@ -1,10 +1,16 @@
-const fixtureLegacyIdentity = { namespace: "tovu", warning: 'Legacy extensions.tovu agent-plugin metadata is deprecated; compatibility is retained through at least 2027-05-06. Portable packages use extensions.jini and unprefixed MCP metadata.' };
+const fixtureLegacyIdentity = { namespace: "oldhost", warning: 'Legacy extensions.oldhost agent-plugin metadata is deprecated; compatibility is retained through at least 2027-05-06. Portable packages use extensions.jini and unprefixed MCP metadata.' };
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { parseAgentPluginManifest, parseAgentPluginMcpConfig, type LegacyMcpAliases } from '../../manifest.js';
+import { createHash } from 'node:crypto';
+import { assertNoConsumerNames } from '../../../../../../scripts/lib/assert-no-consumer-names.mjs';
 
-const legacyMcpAliases = { names: { authMode: 'tovuAuthMode', defaultTools: 'tovuDefaultTools', tokenAuth: 'tovuTokenAuth', renamedTools: 'tovuRenamedTools' }, warning: fixtureLegacyIdentity.warning } satisfies LegacyMcpAliases;
+// The one published extension key a host still reads (higgsfield-media/plugin.json), held by hash.
+const PUBLISHED_HOST_KEY_HASH = 'bc3bf42d40ef8db213acfb501af1fd40160f5fb049a0e716b37547f07ed9ee83';
+const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');
+
+const legacyMcpAliases = { names: { authMode: 'oldhostAuthMode', defaultTools: 'oldhostDefaultTools', tokenAuth: 'oldhostTokenAuth', renamedTools: 'oldhostRenamedTools' }, warning: fixtureLegacyIdentity.warning } satisfies LegacyMcpAliases;
 
 /** R03 pins: legacy spellings are read at the boundary that interprets them, canonical spellings are emitted and shipped. */
 const schema = 'https://agent-plugins.org/schemas/1.0.0/';
@@ -13,15 +19,15 @@ const mcp = (server = {}) => ({ $schema: `${schema}mcp.schema.json`, mcpServers:
 const packagesRoot = path.resolve(import.meta.dirname, '../../../..');
 
 describe('legacy vocabulary: N-1 reads', () => {
-  test('an N-1 manifest that only declares extensions.tovu still parses and warns', () => {
-    const legacy = parseAgentPluginManifest({ value: plugin({ id: 'publisher/n-1', summary: 'old' }, 'tovu') }, { legacyIdentity: fixtureLegacyIdentity });
-    expect(legacy).toMatchObject({ ok: true, manifest: { summary: 'old' }, warnings: [expect.stringContaining('extensions.tovu')] });
+  test('an N-1 manifest that only declares extensions.oldhost still parses and warns', () => {
+    const legacy = parseAgentPluginManifest({ value: plugin({ id: 'publisher/n-1', summary: 'old' }, 'oldhost') }, { legacyIdentity: fixtureLegacyIdentity });
+    expect(legacy).toMatchObject({ ok: true, manifest: { summary: 'old' }, warnings: [expect.stringContaining('extensions.oldhost')] });
   });
-  test('an N-1 OAuth config (tovuAuthMode) still reads as authMode and emits only the canonical field', () => {
-    const parsed = parseAgentPluginMcpConfig({ value: mcp({ tovuAuthMode: 'oauth' }) }, { legacyMcpAliases });
+  test('an N-1 OAuth config (oldhostAuthMode) still reads as authMode and emits only the canonical field', () => {
+    const parsed = parseAgentPluginMcpConfig({ value: mcp({ oldhostAuthMode: 'oauth' }) }, { legacyMcpAliases });
     expect(parsed).toMatchObject({ ok: true, config: { servers: { remote: { authMode: 'oauth' } } }, warnings: [expect.stringContaining('deprecated')] });
     if (!parsed.ok) throw new Error('unreachable');
-    expect(Object.keys(parsed.config.servers.remote!).filter(key => key.startsWith('tovu'))).toEqual([]);
+    expect(Object.keys(parsed.config.servers.remote!).filter(key => key.startsWith('oldhost'))).toEqual([]);
   });
   test('two hosts translate only their own legacy MCP fields', () => {
     const hostA = { names: { authMode: 'alphaAuth', defaultTools: 'alphaTools', tokenAuth: 'alphaToken', renamedTools: 'alphaRenames' }, warning: 'Alpha aliases deprecated.' } satisfies LegacyMcpAliases;
@@ -62,7 +68,9 @@ describe('legacy vocabulary: bundled packages write the canonical spelling', () 
     .flatMap(entry => ['plugin.json', 'mcp.json'].map(file => path.join(packagesRoot, entry.name, file)))
     .flatMap(file => { try { return [{ file, text: readFileSync(file, 'utf8') }]; } catch { return []; } });
   test('at least the known bundled manifests were scanned', () => { expect(shipped.length).toBeGreaterThan(20); });
-  test.each(shipped.map(({ file, text }) => [path.relative(packagesRoot, file), text] as const))('%s declares no tovu-prefixed key', (_name, text) => {
-    expect(text).not.toMatch(/"tovu[A-Za-z]*"\s*:/);
+  test.each(shipped.map(({ file, text }) => [path.relative(packagesRoot, file), text] as const))('%s declares no consumer-named key', (_name, text) => {
+    for (const [, key] of text.matchAll(/"([^"\\]*)"\s*:/g)) {
+      if (sha256(key!) !== PUBLISHED_HOST_KEY_HASH) assertNoConsumerNames(key!, 'manifest key');
+    }
   });
 });

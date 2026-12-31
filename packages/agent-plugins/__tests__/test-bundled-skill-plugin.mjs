@@ -8,6 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { validatePluginManifest } from '../dist/index.js';
+import { assertNoConsumerNames } from '../../../scripts/lib/assert-no-consumer-names.mjs';
 
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 const unpublished = /(?:^|\/)(?:__tests__|node_modules|\.git|\.DS_Store|coverage|dist|\.cache)(?:\/|$)|\.(?:test|spec)\.[^/]*$|\.tsbuildinfo$/;
@@ -42,7 +43,9 @@ export function testBundledPackage({ url, name, version }) {
     assert.equal(manifest.version, version);
     assert.equal(manifest.extensions.jini.id, `jini/${name}`);
     const { extensions, ...portable } = manifest;
-    assert.doesNotMatch(JSON.stringify(portable), /\b(?:Jini|Jenzi|Tovu|AINSEP)\b/i);
+    assertNoConsumerNames(JSON.stringify(portable));
+    assert.doesNotMatch(JSON.stringify(portable), /\bJini\b/i);
+    assert.doesNotMatch(JSON.stringify(portable), /\bAINSEP\b/i);
     const resolve = createRequire(import.meta.url).resolve;
     assert.equal(resolve(`@jini-ai/agent-plugins/${name}`), path.join(root, 'plugin.json'));
     assert.equal(resolve(`@jini-ai/agent-plugins/${name}/${main}`), path.join(root, main));

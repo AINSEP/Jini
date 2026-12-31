@@ -15,7 +15,7 @@ import { readFileSync } from 'node:fs';
 
 import { JSDOM } from 'jsdom';
 
-export const HOST_ORIGIN = 'https://admin.tovu.test';
+export const HOST_ORIGIN = 'https://admin.host.test';
 export const MOUNT_ID = 'mount-1';
 export const PICKER_SCRIPT = 'https://apis.google.com/js/api.js';
 export const SPREADSHEET_MIME_TYPE = 'application/vnd.google-apps.spreadsheet';
@@ -55,7 +55,7 @@ export async function flush() {
  *   respond: Map<string, Function>, init: Function, answer: Function, deliver: Function, requests: Function, close: Function }}
  */
 export function createFrame() {
-  const dom = new JSDOM('<!doctype html><html><head></head><body><main id="app"></main></body></html>', { url: 'https://surface.tovu.test/ui/panel.html' });
+  const dom = new JSDOM('<!doctype html><html><head></head><body><main id="app"></main></body></html>', { url: 'https://surface.host.test/ui/panel.html' });
   const { window } = dom;
   const posted = [];
   const respond = new Map();

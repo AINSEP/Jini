@@ -2,10 +2,11 @@ import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
+import { assertNoConsumerNames } from '../../../../scripts/lib/assert-no-consumer-names.mjs';
 
-// Moved from Tovu (content/agent-plugins/supabase/__tests__). The structural checks run here on the
-// plugin's own files; the checks that call Tovu's MCP-metadata and credential-card parsers stay
-// with Tovu's tests, because those parsers are Tovu host code.
+// Moved from the CMS host (content/agent-plugins/supabase/__tests__). The structural checks run here on the
+// plugin's own files; the checks that call the CMS host's MCP-metadata and credential-card parsers stay
+// with the CMS host's tests, because those parsers are the CMS host's code.
 const root = path.resolve(import.meta.dirname, '..');
 const readJson = async name => JSON.parse(await readFile(path.join(root, name), 'utf8'));
 const readText = name => readFile(path.join(root, 'skills/supabase', name), 'utf8');
@@ -70,10 +71,10 @@ test('the cards are browser sign-in first, then a Management API token fallback'
 // Plan v2 §5.1: drop the "host opens links in new tabs" assumption; product words are host-neutral.
 test('the shipped text is host-neutral and assumes nothing about how links open', async () => {
   const manifest = await readJson('plugin.json');
-  assert.doesNotMatch(`${manifest.description}\n${manifest.extensions.jini.summary}`, /\bTovu\b/);
+  assertNoConsumerNames(`${manifest.description}\n${manifest.extensions.jini.summary}`);
   for (const name of ['SKILL.md', 'references/failure-modes.md']) {
     const text = await readText(name);
-    assert.doesNotMatch(text, /\bTovu\b/, name);
+    assertNoConsumerNames(text, name);
     assert.doesNotMatch(text, /new tab/i, name);
   }
 });

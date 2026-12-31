@@ -1,4 +1,4 @@
-const fixtureLegacyIdentity = { namespace: "tovu", warning: 'Legacy extensions.tovu agent-plugin metadata is deprecated; compatibility is retained through at least 2027-05-06. Portable packages use extensions.jini and unprefixed MCP metadata.' };
+const fixtureLegacyIdentity = { namespace: "oldhost", warning: 'Legacy extensions.oldhost agent-plugin metadata is deprecated; compatibility is retained through at least 2027-05-06. Portable packages use extensions.jini and unprefixed MCP metadata.' };
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -7,7 +7,7 @@ import { PackagePathViolation, createAgentPluginLayout, createAgentPluginLifecyc
 import { parseAgentPluginMcpConfig, type LegacyMcpAliases } from '../../manifest.js';
 import { ports } from '../test-support.js';
 
-const legacyMcpAliases = { names: { authMode: 'tovuAuthMode', defaultTools: 'tovuDefaultTools', tokenAuth: 'tovuTokenAuth', renamedTools: 'tovuRenamedTools' }, warning: fixtureLegacyIdentity.warning } satisfies LegacyMcpAliases;
+const legacyMcpAliases = { names: { authMode: 'oldhostAuthMode', defaultTools: 'oldhostDefaultTools', tokenAuth: 'oldhostTokenAuth', renamedTools: 'oldhostRenamedTools' }, warning: fixtureLegacyIdentity.warning } satisfies LegacyMcpAliases;
 
 /**
  * @file Host contract for the capability projection reached through `createAgentPluginLifecycle`'s
@@ -111,7 +111,7 @@ describe('readInstalledMcpServers / readInstalledMcpServerIds (object API)', () 
     const before = events.length;
     const root = await packageRoot('mcp-legacy-server', {
       'plugin.json': JSON.stringify({ $schema: PLUGIN_SCHEMA, name: 'example', version: '1.0.0', extensions: { jini: { id: 'publisher/example' } } }),
-      'mcp.json': JSON.stringify({ $schema: MCP_SCHEMA, mcpServers: { remote: { type: 'streamable-http', url: 'https://example.test/mcp', tovuAuthMode: 'oauth' } } }),
+      'mcp.json': JSON.stringify({ $schema: MCP_SCHEMA, mcpServers: { remote: { type: 'streamable-http', url: 'https://example.test/mcp', oldhostAuthMode: 'oauth' } } }),
     });
     const servers = await api.readInstalledMcpServers({ packageRoot: root });
     expect(servers.remote).toEqual({ type: 'streamable-http', url: 'https://example.test/mcp', authMode: 'oauth' });
@@ -122,7 +122,7 @@ describe('readInstalledMcpServers / readInstalledMcpServerIds (object API)', () 
   });
 
   test('under a portable namespace the lifecycle parse equals the standalone parser with no namespace (legacy manifest key)', async () => {
-    const manifest = { $schema: PLUGIN_SCHEMA, name: 'legacy', version: '1.0.0', extensions: { tovu: { id: 'publisher/legacy', mcpServers: { remote: { authMode: 'oauth' } } } } };
+    const manifest = { $schema: PLUGIN_SCHEMA, name: 'legacy', version: '1.0.0', extensions: { oldhost: { id: 'publisher/legacy', mcpServers: { remote: { authMode: 'oauth' } } } } };
     const mcp = { $schema: MCP_SCHEMA, mcpServers: { remote: { type: 'streamable-http', url: 'https://example.test/mcp' }, local: { type: 'stdio', command: './bin/server' } } };
     const root = await packageRoot('mcp-legacy-manifest', { 'plugin.json': JSON.stringify(manifest), 'mcp.json': JSON.stringify(mcp) });
     const before = events.length;

@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import generator, { RAILWAY_VALID_REGIONS } from "../railway.mjs";
+import { assertNoConsumerNames } from '../../../../../scripts/lib/assert-no-consumer-names.mjs';
 
-// The railway.json generator against a fake host kit. Moved from Tovu
+// The railway.json generator against a fake host kit. Moved from the CMS host
 // (content/agent-plugins/railway/deploy-configs/__tests__/railway.test.mjs); the cases that drive
-// Tovu's CLI or pack through Tovu's lifecycle stay with Tovu's overlay tests.
+// the CMS host's CLI or pack through the CMS host's lifecycle stay with the CMS host's overlay tests.
 
 class FakeValidationError extends Error {}
 
@@ -45,7 +46,8 @@ test("notes: the volume step, the host's migrations note and each secret by name
   assert.match(notes[0], /railway volume add --mount-path \/srv\/data \(name it "acme_data" to match the host's other platform configs\)/);
   assert.equal(notes[1], "HOST MIGRATIONS NOTE");
   assert.match(notes[2], /^Set ADMIN_PASSWORD \(boot-blocking\) with: railway variables set ADMIN_PASSWORD=<value>/);
-  assert.doesNotMatch(notes.join("\n"), /TOVU|Tovu|Chromium/);
+  assertNoConsumerNames(notes.join("\n"));
+  assert.doesNotMatch(notes.join("\n"), /Chromium/);
 });
 
 test("each options.env variable becomes a shell-quoted railway variables set step", () => {
