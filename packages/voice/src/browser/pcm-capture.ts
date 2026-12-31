@@ -22,6 +22,7 @@ import { startLiveWords, type LiveWords } from "./live-words.js";
 
 const CAPTURE_BUFFER_SIZE = 4096;
 const CAPTURE_CHANNEL_COUNT = 1;
+const CANCELLED = "capture-cancelled";
 
 function supportsPcmCapture(): boolean {
   return supportsMicrophone() && typeof AudioContext === "function";
@@ -131,12 +132,12 @@ export function createMicPushToTalkCapture(voicePort: SpeechBridge): PushToTalkC
       // The browser prompt cannot be aborted. Stay pending so the session cannot open a second
       // prompt, but treat either result as cancellation once this hold no longer owns it.
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true }).catch((error: unknown) => {
-        if (cancelled) throw new VoiceCaptureError("capture-cancelled", { cause: error });
+        if (cancelled) throw new VoiceCaptureError(CANCELLED, { cause: error });
         throw error;
       });
       if (cancelled) {
         stopTracks(stream);
-        throw new VoiceCaptureError("capture-cancelled");
+        throw new VoiceCaptureError(CANCELLED);
       }
       graph = { stream, acceptingFrames: true };
       connectGraph(graph, (chunk) => {
@@ -162,15 +163,15 @@ export function createMicPushToTalkCapture(voicePort: SpeechBridge): PushToTalkC
 
   async function stopAndTranscribe(): Promise<TranscriptionResult> {
     if (phase === "starting") await cancel();
-    if (phase === "closed") throw new VoiceCaptureError("capture-cancelled");
+    if (phase === "closed") throw new VoiceCaptureError(CANCELLED);
     phase = "closed";
     const captured = chunks;
     const sampleRate = graph?.context?.sampleRate ?? 16000;
     await discardGraph();
-    if (cancelled) throw new VoiceCaptureError("capture-cancelled");
+    if (cancelled) throw new VoiceCaptureError(CANCELLED);
     const streamed = await live?.finish();
     // A cancel can arrive while the final text is on its way.
-    if (cancelled) throw new VoiceCaptureError("capture-cancelled");
+    if (cancelled) throw new VoiceCaptureError(CANCELLED);
     return streamed ?? voicePort.transcribe({ samples: concatFloat32Chunks({ chunks: captured }), sampleRate });
   }
 

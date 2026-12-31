@@ -45,8 +45,10 @@ export function recognizeKeyProvider(
 /** Whether another row's prefix starts with this row's, so this prefix alone names no one service. */
 function prefixIsShared({ preset, presets }: { preset: ProviderPreset; presets: readonly ProviderPreset[] }): boolean {
   const own = preset.apiKeyPrefix ?? '';
-  return presets.some((other) => {
-    const prefix = other.apiKeyPrefix;
-    return other !== preset && !other.custom && prefix !== undefined && prefix.length > own.length && prefix.startsWith(own);
-  });
+  return presets.some((other) => other !== preset && !other.custom && extendsPrefix(other.apiKeyPrefix, own));
+}
+
+/** Whether `prefix` starts with `own` and goes further. */
+function extendsPrefix(prefix: string | undefined, own: string): boolean {
+  return prefix !== undefined && prefix.length > own.length && prefix.startsWith(own);
 }

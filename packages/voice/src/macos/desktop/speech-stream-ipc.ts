@@ -105,7 +105,8 @@ function createStreamTable(idleTimeoutMs: number) {
       if (entries.size >= MAX_STREAMS || own >= MAX_STREAMS_PER_WINDOW) return undefined;
       watch(entry.sender);
       // Unguessable ids are not needed: every use is checked against the page that owns it.
-      const id = `speech-stream-${++count}`;
+      count += 1;
+      const id = `speech-stream-${count}`;
       entries.set(id, entry);
       return id;
     },

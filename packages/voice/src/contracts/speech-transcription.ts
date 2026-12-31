@@ -5,9 +5,9 @@
  * boundary.
  */
 import type { OpenTranscriptionStream } from "./speech-stream.js";
+import type { TranscriptionResult } from "./transcription-result.js";
 
-/** Successful recognition of silence returns empty text, never null; elapsedMs supports latency logs. */
-export interface TranscriptionResult { text: string; elapsedMs: number }
+export type { TranscriptionResult };
 
 /**
  * Whether the recognizer can run now; `reason` carries a host-owned code explaining why not.

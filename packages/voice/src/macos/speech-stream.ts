@@ -78,9 +78,11 @@ function createSession(child: HelperStreamProcess, onPartial: (text: string) => 
     partial: ({ text }) => onPartial(text),
     final: ({ text, elapsedMs }) => {
       // A transcript of a recording that had not ended would miss its last words.
-      if (!ending) return fail();
-      close();
-      final.resolve({ text, elapsedMs });
+      if (!ending) fail();
+      else {
+        close();
+        final.resolve({ text, elapsedMs });
+      }
     },
     error: fail,
   };
@@ -88,8 +90,8 @@ function createSession(child: HelperStreamProcess, onPartial: (text: string) => 
   child.stdout.setEncoding("utf8");
   child.stdout.on("data", createMessageReader((message) => {
     if (over) return;
-    if (!message) return fail();
-    (handlers[message.type] as (value: HelperStreamMessage) => void)(message);
+    if (!message) fail();
+    else (handlers[message.type] as (value: HelperStreamMessage) => void)(message);
   }));
   child.stdin.on("error", fail);
   child.on("error", fail);
@@ -98,8 +100,8 @@ function createSession(child: HelperStreamProcess, onPartial: (text: string) => 
   const stream: TranscriptionStream = {
     write(samples) {
       if (over || ending) return;
-      if (child.stdin.writableLength > limits.maxBufferedBytes) return fail();
-      child.stdin.write(audioFrame(samples));
+      if (child.stdin.writableLength > limits.maxBufferedBytes) fail();
+      else child.stdin.write(audioFrame(samples));
     },
     finish() {
       if (over || ending) return final.promise;

@@ -73,11 +73,15 @@ export function installFakeSpeechRecognition(): () => void {
           return;
         }
         this.#emit("start");
-        list.forEach((_word, index) => this.#later(wordMs * (index + 1), () => {
-          this.#heard = list.slice(0, index + 1).join(" ");
-          this.#result(false);
-        }));
+        this.#say(list, wordMs);
       });
+    }
+    /** One partial result per word, each holding all the words so far. */
+    #say(list: string[], wordMs: number) {
+      list.forEach((_word, index) => this.#later(wordMs * (index + 1), () => {
+        this.#heard = list.slice(0, index + 1).join(" ");
+        this.#result(false);
+      }));
     }
     stop() {
       if (!this.#running) return;

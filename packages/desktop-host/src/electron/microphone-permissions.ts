@@ -43,9 +43,9 @@ export function installMicrophonePermissions(
   { requestHandler, checkHandler }: MicrophonePermissionHandlers = {},
 ): void {
   session.setPermissionRequestHandler((webContents, permission, callback, details) => {
-    if (permission === "media") return callback(isAudioOnly(details?.mediaTypes) && isOwnMainFrame(details, isTrustedFrame));
-    if (requestHandler) return requestHandler(webContents, permission, callback, details);
-    callback(true);
+    if (permission === "media") callback(isAudioOnly(details?.mediaTypes) && isOwnMainFrame(details, isTrustedFrame));
+    else if (requestHandler) requestHandler(webContents, permission, callback, details);
+    else callback(true);
   });
   session.setPermissionCheckHandler((webContents, permission, requestingOrigin, details) => {
     if (permission === "media") return details?.mediaType !== "video" && isOwnMainFrame(details, isTrustedFrame);
