@@ -235,6 +235,7 @@
   "./plugin-directory": {"types":"./plugin-directory.d.ts","import":"./plugin-directory.js","default":"./plugin-directory.js"},
   "./primitives": {"types":"./dist/primitives/index.d.ts","import":"./dist/primitives/index.js","default":"./dist/primitives/index.js"},
   "./primitives/errors": {"types":"./dist/primitives/errors.d.ts","import":"./dist/primitives/errors.js","default":"./dist/primitives/errors.js"},
+  "./primitives/incoming": {"types":"./dist/primitives/incoming.d.ts","import":"./dist/primitives/incoming.js","default":"./dist/primitives/incoming.js"},
   "./primitives/logger": {"types":"./dist/primitives/logger.d.ts","import":"./dist/primitives/logger.js","default":"./dist/primitives/logger.js"},
   "./primitives/trim-chars": {"types":"./dist/primitives/trim-chars.d.ts","import":"./dist/primitives/trim-chars.js","default":"./dist/primitives/trim-chars.js"},
   "./provider-entry": {"types":"./dist/provider-entry.d.ts","import":"./dist/provider-entry.js","default":"./dist/provider-entry.js"},
