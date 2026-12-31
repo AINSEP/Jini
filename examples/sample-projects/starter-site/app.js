@@ -72,7 +72,7 @@ function start() {
     status.textContent = page.countLabel(page.countOf(list));
   };
 
-  form.addEventListener('submit', (event) => {
+  const add = (event) => {
     event.preventDefault();
     const text = input.value.trim();
     if (!text) return;
@@ -86,7 +86,12 @@ function start() {
     list.append(item);
     input.value = '';
     updateCount();
-  });
+  };
+
+  // The preview sandbox blocks native form submission before the submit event.
+  // Intercept activation (including implicit Enter clicks) before that default action.
+  form.querySelector('button[type="submit"]').addEventListener('click', add);
+  form.addEventListener('submit', add);
 
   list.addEventListener('change', updateCount);
   updateCount();

@@ -34,3 +34,21 @@ test('colliding task titles keep independent checkboxes and agent handles', asyn
   assert.equal(new Set(ids).size, ids.length);
   assert.deepEqual(errors, []);
 });
+
+for (const kind of ['task', 'note']) {
+  test('sandboxed preview adds a ' + kind + ' by click and Enter', async t => {
+    const { page } = await open(t);
+    const frame = page.frameLocator('iframe[title="Starter Site live preview"]');
+    if (kind === 'note') await frame.getByRole('link', { name: /Notes/ }).click();
+    const input = frame.getByRole('textbox');
+    await input.fill('First entry');
+    await frame.getByRole('button').click();
+    assert.equal(await input.inputValue(), '');
+    await input.fill('Second entry');
+    await input.press('Enter');
+    assert.equal(await input.inputValue(), '');
+    for (const title of ['First entry', 'Second entry']) {
+      assert.equal(await frame.getByText(title).count(), 1);
+    }
+  });
+}
