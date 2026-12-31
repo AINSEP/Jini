@@ -326,3 +326,23 @@ test("both repositories order by editorial date before limiting previews", async
     }
   } finally { await f.kernel.close(); }
 });
+
+test("older post schemas support ordinary writes and previews before editorial dates are enabled", async () => {
+  const { repo, kernel } = await fixture();
+  const post = { ...row, status: "published" as const };
+  const key = { workspaceId: row.workspaceId, id: row.id };
+  try {
+    await kernel.execute(sql`ALTER TABLE posts DROP COLUMN published_at`);
+    await repo.save(post);
+    const updated = { ...post, title: "Updated", version: 2 };
+    expect(await repo.saveIfVersion({ record: updated, ifVersion: 1 })).toEqual({ applied: true });
+    expect(await repo.listPublishedPreviews({ workspaceId: row.workspaceId, limit: 1 })).toMatchObject([updated]);
+    const dated = { ...updated, publishedAt: nowIso() };
+    await expect(repo.save(dated)).rejects.toThrow("posts-published-at.sql");
+    await kernel.execute(sql.raw(readFileSync(new URL("../../../../migrations/posts-published-at.sql", import.meta.url), "utf8")));
+    await repo.save(dated);
+    expect(await repo.findById(key)).toMatchObject(dated);
+    expect(await repo.saveIfVersion({ record: { ...updated, version: 3 }, ifVersion: 2 })).toEqual({ applied: true });
+    expect(await repo.findById(key)).not.toHaveProperty("publishedAt");
+  } finally { await kernel.close(); }
+});

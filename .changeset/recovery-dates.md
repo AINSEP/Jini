@@ -4,4 +4,4 @@
 "@jini-ai/admin": patch
 ---
 
-Support editorial publication dates on posts and imports. Apply the CMS posts-published-at SQL migration before upgrading the post repository. Future dates use scheduled publishing.
+Apply the CMS `posts-published-at.sql` migration before saving editorial publication dates on posts and imports. Existing posts can still be listed and saved before migration. Future dates use scheduled publishing.

@@ -63,6 +63,29 @@ export class SqlPostRepo implements PostRepoPort, GoLiveCandidatesPort {
     this.runtime = required;
   }
 
+  private editorialDates = false;
+
+  // Older schemas omit this field just like featured. Only cache a positive result so a
+  // running host can apply the migration without restarting or losing a subsequent date.
+  private async supportsEditorialDates(): Promise<boolean> {
+    if (this.editorialDates) return true;
+    const query = this.kernel.dialect === "sqlite"
+      ? sql`SELECT 1 FROM pragma_table_info('posts') WHERE name = 'published_at'`
+      : sql`SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema()
+          AND table_name = 'posts' AND column_name = 'published_at'`;
+    const { rows } = await this.kernel.run(db => query.execute(db));
+    this.editorialDates = rows.length > 0;
+    return this.editorialDates;
+  }
+
+  private async writableRow(record: PostRecord) {
+    const editorialDates = await this.supportsEditorialDates();
+    if (!editorialDates && record.publishedAt != null) {
+      throw new Error("Apply posts-published-at.sql before saving an editorial publication date.");
+    }
+    return toRow({ record }, { editorialDates });
+  }
+
   async findById(required: { workspaceId: string; id: string }): Promise<PostRecord | null> {
     return this.findPost({ workspaceId: required.workspaceId, column: "id", value: required.id });
   }
@@ -120,6 +143,9 @@ export class SqlPostRepo implements PostRepoPort, GoLiveCandidatesPort {
    *  in-JS filter or slice after the fact, the discipline that method's doc requires. */
   async listPublishedPreviews(required: { workspaceId: string; limit: number; nowIso?: string; offset?: number }): Promise<PostRecord[]> {
     const nowIso = required.nowIso ?? this.runtime.nowIso();
+    const displayDate = await this.supportsEditorialDates()
+      ? sql`coalesce(published_at, publish_at, updated_at)`
+      : sql`coalesce(publish_at, updated_at)`;
     const rows = await this.kernel.run((db) =>
       db.withTables<PostTables>()
         .selectFrom("posts")
@@ -133,7 +159,7 @@ export class SqlPostRepo implements PostRepoPort, GoLiveCandidatesPort {
         .where(notHeldAgentSchedule)
         // Display-date order (`postDisplayDateIso`): go-live time when set, else `updated_at`; `id`
         // breaks ties so OFFSET batches never repeat or skip a row.
-        .orderBy(sql`coalesce(published_at, publish_at, updated_at)`, "desc")
+        .orderBy(displayDate, "desc")
         .orderBy("id", "asc")
         .limit(required.limit)
         .offset(required.offset ?? 0)
@@ -169,7 +195,7 @@ export class SqlPostRepo implements PostRepoPort, GoLiveCandidatesPort {
    *  than by a trigger on `posts`, because the indexed body is plain text walked out of a nested
    *  TipTap document — an extraction SQL has no business attempting. */
   async save(record: PostRecord): Promise<void> {
-    const row = toRow({ record });
+    const row = await this.writableRow(record);
     await this.kernel.transaction(async () => {
       await this.kernel.run((db) =>
         db.withTables<PostTables>()
@@ -193,7 +219,7 @@ export class SqlPostRepo implements PostRepoPort, GoLiveCandidatesPort {
    * @complexity O(1) — one statement against the `posts` primary key.
    */
   async saveIfVersion(required: { record: PostRecord; ifVersion: number; ifSlug?: string }): Promise<{ applied: boolean }> {
-    const row = toRow({ record: required.record });
+    const row = await this.writableRow(required.record);
     const result = await this.kernel.transaction(async () => {
       const updated = await this.kernel.run((db) =>
         db.withTables<PostTables>()

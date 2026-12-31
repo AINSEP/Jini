@@ -57,7 +57,7 @@ interface PostsTable {
   autosave_json: string | null;
   created_by_principal_id: string | null;
   created_at: string | null;
-  published_at: string | null;
+  published_at?: ColumnType<string | null, string | null | undefined, string | null>;
   publish_at: string | null;
   created_by_kind: Generated<string>;
   featured_media_id: string | null;
@@ -165,7 +165,7 @@ function writePostMetadata({ record }: { record: PostRecord }, _options: Record<
  *
  * @complexity O(size of the record's JSON fields) — two `JSON.stringify` calls.
  */
-export function toRow({ record }: { record: PostRecord }, _optional: Record<string, never> = {}) {
+export function toRow({ record }: { record: PostRecord }, { editorialDates = true } = {}) {
   return {
     id: record.id,
     workspace_id: record.workspaceId,
@@ -188,7 +188,7 @@ export function toRow({ record }: { record: PostRecord }, _optional: Record<stri
     updated_at: record.updatedAt,
     version: record.version,
     ...writePostMetadata({ record }),
-    published_at: record.publishedAt ?? null,
+    published_at: editorialDates ? record.publishedAt ?? null : undefined,
     publish_at: record.publishAt ?? null,
     featured_media_id: record.featuredMediaId ?? null,
     author: record.author ?? null,
