@@ -10,6 +10,8 @@ export function mediaRepoWithCreator(required: { mediaRepo: MediaRepoPort; princ
     findById: input => mediaRepo.findById(input),
     findBySlug: input => mediaRepo.findBySlug(input),
     list: input => mediaRepo.list(input),
+    ...(mediaRepo.listBySha256 ? { listBySha256: input => mediaRepo.listBySha256!(input) } : {}),
+    ...(mediaRepo.listPage ? { listPage: (input, options) => mediaRepo.listPage!(input, options) } : {}),
     remove: input => mediaRepo.remove(input),
     save: record => mediaRepo.save({ ...record, createdBy: principalId }),
   };

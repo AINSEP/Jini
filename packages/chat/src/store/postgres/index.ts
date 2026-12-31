@@ -29,3 +29,4 @@ export function createPostgresChatMaintenance<DB extends ChatDatabase>(required:
 }
 
 export { createChatBulkDeletion } from '../sql/bulk-deletion.js';
+export { CHAT_MESSAGES_VERSION_STATEMENTS } from '../sql/messages-version-ddl.js';

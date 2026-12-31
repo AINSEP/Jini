@@ -16,10 +16,11 @@ export async function loadFile(files, { fileId, fileName }, signal, maxBytes = m
   return file;
 }
 
-export async function addDraftFiles(message, references, { files, signal }) {
-  if (references.length > maxDraftFiles) throw new MailError('Choose at most ' + maxDraftFiles + ' files.');
+export async function addDraftFiles(message, references, { files, signal, limits = {} }) {
+  const maxFiles = limits.maxDraftFiles ?? maxDraftFiles;
+  if (references.length > maxFiles) throw new MailError('Choose at most ' + maxFiles + ' files.');
   let raw = message.raw;
-  let remaining = maxAttachmentBytes;
+  let remaining = limits.maxAttachmentBytes ?? maxAttachmentBytes;
   for (const reference of references) {
     const file = await loadFile(files, reference, signal, remaining);
     remaining -= file.bytes.byteLength;

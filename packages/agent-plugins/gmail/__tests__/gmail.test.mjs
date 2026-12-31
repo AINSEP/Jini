@@ -13,12 +13,13 @@ const reviewed = { ...draft, message: { ...draft.message, payload: {
   mimeType: 'text/plain', body: { size: 0 }, headers: headers(review),
 } } };
 
-function harness(responses, { accessToken = 'access-fixture', approve = false, files } = {}) {
+function harness(responses, { accessToken = 'access-fixture', approve = false, files, limits } = {}) {
   const seen = [];
   const approvals = [];
   const tools = createMailboxTools({
     accessToken,
     files,
+    ...limits,
     authorizeWrite(name) {
       approvals.push(name);
       return approve;
@@ -562,4 +563,28 @@ test('edits the plain-text body when an attachment appears first in the saved dr
   const revised = crlf('Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', 'Q2hhbmdlZCAg', '');
   assert.equal(result.isError, undefined);
   assert.equal(bodyOf(wire), bodyOf(initial.replace(plainPartWire, revised)));
+});
+
+test('a host-set file limit is stated in the tool text and enforced', async () => {
+  const files = { read: async () => ({ name: 'a.bin', bytes: Buffer.alloc(11) }) };
+  const service = harness([{ ...draft, message: { ...draft.message, raw: 'eA' } }], { approve: true, files, limits: { maxAttachmentBytes: 10, maxDraftFiles: 2 } });
+  const describe = name => service.tools.find(tool => tool.name === name);
+  assert.match(describe('mail.create_draft').description, /at most 2 files totaling 10 bytes/);
+  assert.equal(describe('mail.create_draft').inputSchema.properties.files.maxItems, 2);
+  assert.match(describe('mail.attach_file').description, /over the 10 byte limit/);
+  const result = await service.call('mail.attach_file', { ...version, fileId: 'f1', fileName: 'a.bin' });
+  assert.match(result.content[0].text, /attachment limit is 10 bytes/);
+});
+
+test('an attached email without a size shows the sum of its parts, or no size', async () => {
+  const listed = async email => {
+    const payload = { mimeType: 'multipart/mixed', headers: headers(review),
+      parts: [{ mimeType: 'text/plain', filename: '', body: { size: 0 } }, email] };
+    const service = harness([{ ...reviewed, message: { ...reviewed.message, payload } }]);
+    return (await service.call('mail.read_draft', { draftId: 'd1' })).structuredContent.sendReview.attachments;
+  };
+  const email = { mimeType: 'message/rfc822', filename: 'note.eml', body: { size: 0 } };
+  const parts = [{ mimeType: 'multipart/mixed', body: {}, parts: [{ mimeType: 'text/plain', body: { size: 5 } }, { mimeType: 'image/png', body: { size: 7 } }] }];
+  assert.equal(await listed({ ...email, parts }), '"note.eml" (message/rfc822, 12 bytes)');
+  assert.equal(await listed(email), '"note.eml" (message/rfc822)');
 });

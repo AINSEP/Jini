@@ -16,9 +16,14 @@ const filesUrl = process.env.JINI_GMAIL_FILES_MODULE;
 if (filesUrl && !filesUrl.startsWith('file:')) throw new Error('The files module must be a file URL.');
 const files = filesUrl ? (await import(filesUrl)).files : undefined;
 
+// A host may set its own file limits; unset keeps the plugin's.
+const limit = value => (/^[1-9][0-9]*$/.test(value ?? '') ? Number(value) : undefined);
+
 const tools = createMailboxTools({
   accessToken,
   files,
+  maxAttachmentBytes: limit(process.env.JINI_GMAIL_MAX_ATTACHMENT_BYTES),
+  maxDraftFiles: limit(process.env.JINI_GMAIL_MAX_DRAFT_FILES),
   authorizeWrite(name) {
     // A scoped approval only authorizes the matching tool once in this process.
     if (name !== approvedTool) return false;

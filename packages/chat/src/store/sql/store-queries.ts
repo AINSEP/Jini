@@ -143,15 +143,17 @@ export async function messageById({ ctx, conversationId, messageId }: { ctx: Sql
 /** SQLite's connection/external-commit counters avoid reading message rows at all. PG uses
  * MVCC versions from only this conversation's indexed metadata, never large event columns.
  * @complexity O(1) SQLite; O(n) PG message metadata for n messages; O(1) returned bytes.
+ * A migrated PG database (see `messages-version-ddl.ts`) reads the conversation's `messages_version`
+ * counter instead, in O(1); the MVCC versions above are the fallback when there is no counter.
  */
 export async function messagesVersion({ ctx, conversationId }: { ctx: SqlStoreContext; conversationId: string }) {
   const { kernel } = ctx;
   const { scopeId, ownerKind, ownerId } = ctx.scope;
   const row = await ctx.kernel.run(db => db.selectFrom('ai_chats as c').select(eb => {
     const version = kernel.dialect === 'sqlite' ? sqliteReadVersion({ kernel })
-      : sql<string>`md5(coalesce(${eb.selectFrom('ai_chat_messages as m')
+      : sql<string>`coalesce(to_jsonb(c) ->> 'messages_version', md5(coalesce(${eb.selectFrom('ai_chat_messages as m')
         .select(sql<string>`string_agg(m.id || ':' || cast(m.xmin as text), ',' order by m.position)`.as('versions'))
-        .whereRef('m.conversation_id', '=', 'c.id')}, ''))`;
+        .whereRef('m.conversation_id', '=', 'c.id')}, '')))`;
     return version.as('version');
   })
     .where('c.id', '=', conversationId).where('c.scope_id', '=', scopeId)

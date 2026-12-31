@@ -478,3 +478,71 @@ test("the monthly orphan sweep is a named no-op seam: it reports unimplemented a
   }, {});
   assert.deepEqual(result, { implemented: false });
 });
+
+// ---------------------------------------------------------------------------
+// A store that caps its listing
+// ---------------------------------------------------------------------------
+
+/** Refuses the whole-workspace listing, like a store that caps how many rows one read may return. */
+class CappedMediaRepo extends InMemoryMediaRepo {
+  override async list(_required: { workspaceId: string }): Promise<never> {
+    throw new Error("listing is capped");
+  }
+}
+
+test("isBlobUnreferenced looks rows up by hash instead of listing the whole workspace", async () => {
+  const mediaRepo = new CappedMediaRepo({});
+  await mediaRepo.save({ id: "m1", workspaceId: WORKSPACE_ID, source: { sha256: "used" } } as never);
+  assert.equal(await isBlobUnreferenced({ deps: { mediaRepo }, input: { workspaceId: WORKSPACE_ID, sha256: "used" } }), false);
+  assert.equal(await isBlobUnreferenced({ deps: { mediaRepo }, input: { workspaceId: WORKSPACE_ID, sha256: "free" } }), true);
+});
+
+test("isBlobUnreferenced pages through a repo that has no hash lookup", async () => {
+  const rows = [{ source: { sha256: "a" } }, { source: { sha256: "b" } }];
+  const mediaRepo = Object.assign(new CappedMediaRepo({}), {
+    listBySha256: undefined,
+    listPage: async (_required: { workspaceId: string }, { cursor }: { cursor?: string | null } = {}) =>
+      ({ items: [rows[Number(cursor ?? 0)]!] as never[], nextCursor: cursor ? null : "1" }),
+  });
+  assert.equal(await isBlobUnreferenced({ deps: { mediaRepo }, input: { workspaceId: WORKSPACE_ID, sha256: "b" } }), false);
+  assert.equal(await isBlobUnreferenced({ deps: { mediaRepo }, input: { workspaceId: WORKSPACE_ID, sha256: "c" } }), true);
+});
+
+test("the cleanup pass cannot treat an upload's bytes as unused before its media row is saved", async () => {
+  const { deps } = makeDeps();
+  let cleanup: Promise<{ tombstoned: boolean }> | undefined;
+  const save = deps.mediaRepo.save.bind(deps.mediaRepo);
+  deps.mediaRepo.save = async (record) => {
+    const sha256 = record.source.sha256;
+    cleanup = tombstoneBlobIfUnreferenced({ deps, input: { workspaceId: WORKSPACE_ID, sha256 } });
+    // Give an unlocked pass every chance to run before the row lands.
+    await new Promise<void>((resolve) => setTimeout(resolve, 10));
+    await save(record);
+  };
+  await uploadOne(deps, "fresh");
+  assert.equal((await cleanup!).tombstoned, false);
+});
+
+test("runBlobGcUnlinkPass carries on past a failing file removal and reports it", async () => {
+  const { deps } = makeDeps();
+  for (const id of ["bad", "good"]) {
+    await deps.journalRepo.save({ id, workspaceId: WORKSPACE_ID, sha256: id, storageKey: id, journaledAt: "2026-07-10T00:00:00.000Z" });
+  }
+  deps.blobStore.remove = async ({ storageKey }) => { if (storageKey === "bad") throw new Error("disk is read-only"); };
+  const result = await runBlobGcUnlinkPass({ deps, input: { workspaceId: WORKSPACE_ID } });
+  assert.deepEqual(result.unlinked, ["good"]);
+  assert.deepEqual(result.failed.map(({ sha256 }) => sha256), ["bad"]);
+  assert.match(result.failed[0]!.error, /disk is read-only/);
+  assert.deepEqual((await deps.journalRepo.list({ workspaceId: WORKSPACE_ID })).map(entry => entry.id), ["bad"]);
+});
+
+test("purgeMedia keeps a file a host probe says is still used elsewhere", async () => {
+  const { deps } = makeDeps();
+  const { media } = await uploadOne(deps, "shared");
+  await trashMedia({ deps, input: { workspaceId: WORKSPACE_ID, id: media.id } });
+  await purgeMedia({
+    deps: { ...deps, referenceCheck: { findReferences: async () => [] }, referenceProbes: { hasLiveEntryRefs: () => true } },
+    input: { workspaceId: WORKSPACE_ID, id: media.id },
+  });
+  assert.equal((await deps.blobRepo.findByHash({ workspaceId: WORKSPACE_ID, sha256: media.source.sha256 }))?.status, "active");
+});

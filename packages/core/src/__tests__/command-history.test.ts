@@ -14,6 +14,8 @@ function fixture() {
   onTestFinished(() => rmSync(directory, { recursive: true, force: true }));
   const db = new DatabaseSync(path);
   onTestFinished(() => db.close());
+  // A throwaway database: waiting for the disk on every commit made these tests time out on busy runners.
+  db.exec('PRAGMA synchronous = OFF');
   db.exec("CREATE TABLE documents (id TEXT PRIMARY KEY, revision INTEGER, content TEXT, history TEXT); INSERT INTO documents VALUES ('document', 1, 'first', NULL)");
   return { db, path };
 }

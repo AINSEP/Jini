@@ -50,6 +50,10 @@ export class InMemoryMediaRepo implements MediaRepoPort {
     return this.rows.filter((row) => row.workspaceId === required.workspaceId);
   }
 
+  async listBySha256(required: { workspaceId: UUID; sha256: string }): Promise<MediaRecord[]> {
+    return this.rows.filter((row) => row.workspaceId === required.workspaceId && row.source.sha256 === required.sha256);
+  }
+
   async save(record: MediaRecord): Promise<void> {
     const index = this.rows.findIndex((row) => row.id === record.id);
     if (index === -1) {

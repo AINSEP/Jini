@@ -38,7 +38,8 @@
       "./react/external-mcp/ExternalMcpSettingsPanel": "browser",
       "./react/external-mcp/hooks/use-external-mcp-admissions.hooks": "browser",
       "./external/tool-registrations": "node",
-      "./react/external-mcp/hooks/use-external-mcp.hooks": "browser"
+      "./react/external-mcp/hooks/use-external-mcp.hooks": "browser",
+      "./federated-tool-id": "universal"
     },
     "optionalPeerEntries": {
       "zod": ["./zod"],
@@ -187,6 +188,11 @@
       "types": "./dist/react/external-mcp/hooks/use-external-mcp.hooks.d.ts",
       "import": "./dist/react/external-mcp/hooks/use-external-mcp.hooks.js",
       "default": "./dist/react/external-mcp/hooks/use-external-mcp.hooks.js"
+    },
+    "./federated-tool-id": {
+      "types": "./dist/federated-tool-id.d.ts",
+      "import": "./dist/federated-tool-id.js",
+      "default": "./dist/federated-tool-id.js"
     }
   },
   "bin": {

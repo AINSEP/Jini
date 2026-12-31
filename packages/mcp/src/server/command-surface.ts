@@ -12,6 +12,7 @@ import type { CallToolResult } from './adapters/sdk-wire.js';
 import { commandSnapshots, isStaticSource, isStructuralCommand, type CommandSchema } from './command-surface-snapshot.js';
 import { CommandRefusal } from './command-refusal.js';
 import { createCommandScope, COMMAND_NOT_FOUND } from './command-scope.js';
+import { waitTool } from './tools/wait.js';
 import { createToolResultPages } from './tool-result-pages.js';
 import type { CommandContext, CommandDispatch, CommandInputParser, CommandSurfaceHost, CommandSurfaceRequest, UnavailableTool } from './command-surface-types.js';
 
@@ -167,6 +168,7 @@ export function createCommandSurfaceWithSchema<Ctx>(host: CommandSurfaceHost<Ctx
     }).map(tool => pagedCatalogTool(tool, pages)),
     commandGateway(createExecuteDelegatedToolTool({ runId: '' }, options), { legacy, readOnly: false }),
     commandGateway(createExecuteReadonlyDelegatedToolTool({ runId: '' }, options), { legacy, readOnly: true }),
+    ...(host.includeWaitTool ? [waitTool] : []),
   ].map(tool => observer === undefined ? tool : { ...tool, observeCall: observer });
   const index = buildToolIndex({ tools });
   const callResult = (request: CommandSurfaceRequest, ...[chosen]: ContextArgs<Ctx>): Promise<CallToolResult> => {

@@ -185,6 +185,10 @@ export interface InstallConsoleTeeOptional {
    * be narrowed to one error, run or trace.
    * Also accepts span, release and environment metadata. */
   readonly correlate?: () => ServerLogMetadata;
+  /** Renders what the terminal receives, for example one JSON line. Gets only the already redacted
+   * line and ids, so masking cannot break the structure it builds. Anything it adds of its own is the
+   * app's to mask. The buffer keeps the unformatted message. */
+  readonly formatLine?: (required: ConsoleTeeLine, optional?: Record<string, never>) => string;
   /** Hears each formatting, redaction or buffer failure; the console call is never interrupted by it. */
   readonly onFailure?: CaptureFailureReporter;
 }
@@ -208,6 +212,19 @@ function correlated(
   } catch (error) {
     onFailure({ stage: "correlate", error });
     return {};
+  }
+}
+
+function terminalText(
+  { line, formatLine }: { line: ConsoleTeeLine; formatLine: InstallConsoleTeeOptional["formatLine"] },
+  { onFailure = ignoreFailure }: { onFailure?: CaptureFailureReporter } = {},
+): string {
+  if (!formatLine) return line.message;
+  try {
+    return formatLine(line);
+  } catch (error) {
+    onFailure({ stage: "format", error });
+    return line.message;
   }
 }
 
@@ -249,9 +266,10 @@ export function installConsoleTee(required: InstallConsoleTeeRequired, optional:
         // Formatting or redaction failure must never send the raw arguments to a log shipper.
         onFailure({ stage: "format", error });
       }
-      original.call(target, message);
       const metadata = correlated({ correlate: optional.correlate, redact }, { onFailure });
-      safeAppend({ buffer: required.buffer, line: { level: LEVEL_BY_METHOD[method], source, message, ...metadata } }, { onFailure });
+      const line = { level: LEVEL_BY_METHOD[method], source, message, ...metadata };
+      original.call(target, terminalText({ line, formatLine: optional.formatLine }, { onFailure }));
+      safeAppend({ buffer: required.buffer, line }, { onFailure });
     };
   }
   return () => {

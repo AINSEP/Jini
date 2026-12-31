@@ -11,9 +11,11 @@ status projection and the two mail DNS agent tools.
 | `dns/site/dns-changes` | `planDomainDns`, `domainDnsInstructions`, `inspectDomainDns`, `verifyDomainDns` (the single writer of `domain_binding.status`), `verifyDueDomainBindings` (sweep body). |
 | `dns/site/mail-dns-status` | `readMailDnsStatus` (unsaved check) and `verifyMailDnsStatus` (saved, scheduled re-checks) record-by-record views. |
 | `dns/site/mail-dns-tools` | `mail_dns_status` / `mail_dns_verify` agent tool registrations plus `mailDnsPorts`. |
+| `dns/site/nameserver-tools` (internal) | `dns_replace_nameservers`: current and new nameservers on the host's approval card, write through the registrar adapter, delegation check. No adapter: manual steps. |
 | `dns/site/tool-deps` | `DnsChangeToolDeps`, the ports object every tool above receives. |
 
-Nothing here writes DNS: a person enters the instruction rows at their DNS host, then verification
+Nothing here writes DNS records (only `dns_replace_nameservers` writes, at the registrar): a person
+enters the instruction rows at their DNS host, then verification
 checks every authoritative nameserver and schedules the next check (30 s doubling to 10 min, 48 h cap).
 
 ## Wiring
@@ -30,6 +32,8 @@ The host injects everything; this folder carries no SQL driver, network client o
   (absent: verification refuses), `mailRequirements` (the resolved mailer's `domainRequirements`;
   absent: `include: ["mail"]` refuses) and `senderDomainVerification` (the mail provider's own
   verdict, typed by `@jini-ai/core/contracts/mail`; absent: reported as `null`).
+- `registrarFor` returns the saved registrar connection (a `DnsRegistrar` adapter plus its context) for
+  a domain; `approvalToolHandler` is the host's approval card. No adapter ships here.
 - The host mounts `readMailDnsStatus` / `verifyMailDnsStatus` behind its own admin routes with the
   same permissions as the tools (`deployments.read` / `deployments.publish`), and runs
   `verifyDueDomainBindings` on its own scheduler.

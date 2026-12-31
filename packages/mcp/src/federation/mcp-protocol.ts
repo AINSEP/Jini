@@ -21,6 +21,8 @@ import type { RemoteToolDescriptor, RemoteToolResult, McpClientInfo } from "./po
  * Architectural role:
  * Pure functions and constants. No I/O, no state, no transport knowledge.
  */
+import { redactSecrets } from "@jini-ai/core";
+import { scrubFederatedResponseValue } from "./result-secrets.js";
 
 /** The MCP revision this client negotiates. A server replying with a different one is accepted —
  * MCP's own rule is that the server names the version it will actually speak. HTTP sessions retain
@@ -45,9 +47,15 @@ export interface JsonRpcResponse {
  *  message repeats it because the operator only ever sees the message. */
 export class McpProtocolError extends Error {
   readonly code: string | undefined;
-  constructor({ message, code }: { message: string; code?: string | undefined }, options: ErrorOptions = {}) {
+  /** The remote's JSON-RPC error code, so bad input (-32602) can be told from a server fault. */
+  readonly remoteCode: number | undefined;
+  /** The remote's JSON-RPC `error.data`, secrets removed. Untrusted, like everything it sends. */
+  readonly remoteData: unknown;
+  constructor({ message, code, remoteCode, remoteData }: { message: string; code?: string | undefined; remoteCode?: number | undefined; remoteData?: unknown }, options: ErrorOptions = {}) {
     super(message, options);
     this.code = code;
+    this.remoteCode = remoteCode;
+    this.remoteData = remoteData;
   }
 }
 
@@ -61,6 +69,18 @@ export class McpProtocolError extends Error {
  * transport-independent protocol plumbing, knowing anything about OAuth.
  */
 export class McpAuthFailedError extends McpProtocolError {}
+
+/** The error for a JSON-RPC error reply, with the transport's secrets removed from text and data. */
+export function remoteError(
+  { error, secrets }: { error: NonNullable<JsonRpcResponse["error"]>; secrets: readonly string[] },
+  _optional: Record<string, never> = {},
+): McpProtocolError {
+  return new McpProtocolError({
+    message: redactSecrets({ input: `mcp-federation: remote returned JSON-RPC error ${error.code ?? "?"}: ${error.message ?? "(no message)"}` }, { exactSecrets: secrets, policy: "exact-only" }),
+    remoteCode: Number.isInteger(error.code) ? error.code : undefined,
+    remoteData: error.data === undefined ? undefined : scrubFederatedResponseValue({ value: error.data, secrets }),
+  });
+}
 
 /** The server's half of a completed handshake: the negotiated version (used for HTTP request
  *  headers) and its self-reported identity. Untrusted, like everything else it sends — recorded
