@@ -155,7 +155,11 @@ async function stageFolderLimitedRuntime({ scope, input, def, launch, spawnEnv, 
   const preparation = filesystemAdapter.prepare({ input, spawnEnv, runtimeTemps });
   if (preparation) await preparation;
   if (supported === false) {
-    input.filesystemNotice = 'files and shell are not folder-limited for this agent';
+    input.filesystemNotice = input.readOnlyExtraDirs?.length
+      ? 'This engine cannot enforce read-only folder access. No extra folders were granted. Its files and shell are not folder-limited.'
+      : 'files and shell are not folder-limited for this agent';
+    if (input.readOnlyExtraDirs?.length) await scope.lifecycle.emit({ runId: input.runId,
+      input: { event: 'agent', data: { type: 'status', label: input.filesystemNotice } } });
     scope.logger.warn({ message: input.filesystemNotice });
     filesystemAdapter.unsupported({ input });
     delete input.filesystemRoot;

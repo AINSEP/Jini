@@ -649,6 +649,8 @@ export interface FailureClassificationContext {
 export type ClassifyFailure = (context: FailureClassificationContext) => boolean | Promise<boolean>;
 
 export interface CreateAgentExecutorOptions extends ClaudeExecutorOptions {
+  /** Stored owner selections scoped to this site and run, resolved again before each launch. */
+  readonly readFolderGrants?: (input: { runId: string; filesystemRoot: string }) => Promise<readonly string[]>;
   /**
    * Asked before the person's own MCP tools spend, post, send or delete, so the host can show a card
    * (`createPersonalToolApprovalGate` from `@jini-ai/mcp/federation/approvals`). Omit to leave those
