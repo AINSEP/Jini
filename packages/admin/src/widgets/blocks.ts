@@ -1,3 +1,4 @@
+import { isAbortError } from '@jini-ai/core/text';
 import type { AdminWidget, AdminWidgetWhereUsed, AdminWidgetWhereUsedReference } from './models.js';
 import type { AdminWidgetsPort } from './ports.js';
 import { widgetApiError } from './rules.js';
@@ -51,7 +52,8 @@ export async function blockConflict({ api, widget, error, signal }: {
   try {
     const { whereUsed } = await api.getWidget({ id: widget.id }, { signal });
     return { uses: whereUsed };
-  } catch {
+  } catch (readError) {
+    if (isAbortError({ error: readError }) && signal.aborted) return null;
     return {};
   }
 }
