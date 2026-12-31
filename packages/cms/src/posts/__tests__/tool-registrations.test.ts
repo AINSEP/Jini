@@ -297,3 +297,17 @@ test("registered tools create, project and change an editorial date", async () =
   const next = "2002-01-01T00:00:00.000Z";
   expect(await f.call("content_post_update", { id: "id-1", publishedAt: next })).toMatchObject({ post: { publishedAt: next } });
 });
+
+test("the update tool explains how to cancel a schedule created by a future editorial date", async () => {
+  const schema = catalog.find(definition => definition.name === "content_post_update")?.inputSchema;
+  expect(schema).toMatchObject({ properties: { publishedAt: {
+    description: expect.stringContaining("To cancel the schedule, set publishAt to null."),
+  } } });
+  const f = fixture();
+  const future = "2099-01-01T00:00:00.000Z";
+  const update = (patch: object) => f.call("content_post_update", { id: row.id, ...patch });
+  expect(await update({ publishedAt: future })).toMatchObject({ post: { publishAt: future } });
+  expect(await update({ publishedAt: null })).toMatchObject({ post: { publishAt: future } });
+  await update({ publishAt: null });
+  expect(await f.postRepo.findById(key)).not.toHaveProperty("publishAt");
+});

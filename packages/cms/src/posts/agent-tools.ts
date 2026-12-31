@@ -312,6 +312,11 @@ Fails when: The entry is missing, you requested a page id that belongs to a post
   });
 }
 
+const EDITORIAL_DATE_SCHEMA = {
+  ...PUBLISH_AT_SCHEMA,
+  description: "Editorial publication date with timezone. A future date is stored as publishAt. Setting publishedAt to null clears only the editorial date. To cancel the schedule, set publishAt to null.",
+};
+
 function postCreateDefinition(required: Parameters<typeof createPostAgentToolCatalog>[0], { maxTitleLength }: { maxTitleLength: number }): AgentToolDefinition {
   const { featuredImageSchema, tiptapDocSchema, copy } = required;
   return defineTool({
@@ -342,7 +347,7 @@ Fails when: An explicit slug is invalid, reserved, or already taken, the input i
         },
         bodyJson: { ...tiptapDocSchema, description: `${tiptapDocSchema.description} Omit for an empty document.` },
         status: { type: "string", enum: ["draft", "published"], description: "Omit to default to 'draft'." },
-        publishedAt: { ...PUBLISH_AT_SCHEMA, description: "Editorial publication date with timezone. A future value schedules via publishAt. Null clears the editorial date." },
+        publishedAt: EDITORIAL_DATE_SCHEMA,
         publishAt: PUBLISH_AT_SCHEMA,
         featuredImage: featuredImageSchema,
         author: { type: ["string", "null"], description: "Display credit, editable to any name. Omit to default to the signed-in account username; null or an empty string clears it. This does not change ownership or permissions." },
@@ -406,7 +411,7 @@ function postUpdateInputSchema({ featuredImageSchema, postIdSchema, tiptapDocSch
       },
       bodyJson: { ...tiptapDocSchema, description: `Optional — omit to leave the body unchanged. The COMPLETE replacement body when sent, not a diff. ${tiptapDocSchema.description}` },
       status: { type: "string", enum: ["draft", "published"], description: "Optional — omit to leave the status unchanged. Setting this to 'published' from 'draft' is how a post/page is published; back to 'draft' is how it is unpublished." },
-      publishedAt: { ...PUBLISH_AT_SCHEMA, description: "Editorial publication date with timezone. A future value schedules via publishAt. Null clears the editorial date." },
+      publishedAt: EDITORIAL_DATE_SCHEMA,
       publishAt: { ...PUBLISH_AT_SCHEMA, description: `Optional — omit to leave the schedule unchanged; null clears it. ${PUBLISH_AT_SCHEMA.description}` },
       featuredImage: { ...featuredImageSchema, description: `Optional — omit to leave the featured image unchanged. ${featuredImageSchema.description}` },
       author: { type: ["string", "null"], description: "Optional display credit — omit to keep the stored name; null or an empty string clears it. Does not change ownership or permissions." },
