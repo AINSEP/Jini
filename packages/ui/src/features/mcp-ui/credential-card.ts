@@ -33,7 +33,7 @@ export function buildCredentialCard({ publicFields = [], secrets, ...form }: Omi
 
 /**
  * Renders a plugin's key card: its title, intro and help link above declared public fields and one masked token field.
- * The help link is a detail row (the form surface has no link control), and the saved label is
+ * The help link is a detail row, and the saved label is
  * shown so the person can find the row later under Access Tokens.
  *
  * @complexity O(f) declared public fields; mail retains its original one-field form.
@@ -68,7 +68,7 @@ export function applyPluginCredentialCard({ card, form }: { card?: PluginCredent
 
 /** API rows have a fixed label; domain owners choose their own connection identity. */
 function pluginCardDetails({ card }: { card: PluginCredentialCard }, _options = {}): NonNullable<SecretCardForm['details']> {
-  const help = card.helpUrl ? [{ label: card.helpLabel ?? 'Get a key', value: card.helpUrl }] : [];
+  const help = card.helpUrl ? [{ label: card.helpLabel ?? 'Get a key', value: card.helpUrl, format: 'link' as const }] : [];
   const details = [...help, ...(card.usedFor?.length ? [{ label: 'Used for', value: card.usedFor.join('; ') }] : [])];
   return card.saveKind && card.saveKind !== 'api' ? details : [...details, { label: 'Saved as', value: card.label }];
 }

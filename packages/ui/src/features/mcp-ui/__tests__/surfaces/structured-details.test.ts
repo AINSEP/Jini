@@ -16,6 +16,20 @@ describe('structured surface details', () => {
     expect(doc.querySelector('.mcpui-detail-status')?.getAttribute('title')).toBe('Ready');
   });
 
+  it('draws a web address marked as a link, escaped, showing where it goes', () => {
+    const value = 'https://www.example.test/keys?a=1&b="2"';
+    const link = parse(renderDetailList({ details: [{ label: 'Get a key', value, format: 'link' }] })).querySelector('dd a');
+    expect(link?.getAttribute('href')).toBe(value);
+    expect(link?.textContent).toBe('example.test/keys?a=1&b="2"');
+    expect(link?.getAttribute('rel')).toBe('noopener noreferrer');
+  });
+
+  it.each(['javascript:alert(1)', 'data:text/html,x', '/settings', 'https://', 'https://a.test/ two'])('keeps %s as text, not a link', value => {
+    const doc = parse(renderDetailList({ details: [{ label: 'Get a key', value, format: 'link' }] }));
+    expect(doc.querySelector('a')).toBeNull();
+    expect(doc.querySelector('dd')?.textContent).toBe(value);
+  });
+
   it('humanizes object keys, supports explicit path labels and indents nested groups', () => {
     const value = { privacyPolicyUrl: '/privacy', appearance: { fontSize: 14 }, enabled: true };
     const doc = parse(renderDetailList({ details: [{ label: 'Configuration', value, labels: { 'appearance.fontSize': 'Taille du texte' } }] }));

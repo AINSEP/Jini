@@ -45,8 +45,22 @@ it('saves the pasted key for the named CLI without it appearing in input, result
   expect(result).toEqual({ saved: true, agentId: 'opencode', providerId: 'google' });
   expect(save).toHaveBeenCalledExactlyOnceWith({ agentId: 'opencode', providerId: 'google', envName: 'GOOGLE_GENERATIVE_AI_API_KEY', value: pasted, principalId: 'owner' });
   expect(authorize).toHaveBeenCalledTimes(1);
-  expect(JSON.stringify(shown)).toContain('OpenCode, and the commands it runs, can read this key.');
+  expect(JSON.stringify(shown)).toContain('OpenCode and the commands it runs can read this key.');
+  expect(shown[0]).toMatchObject({
+    title: 'Save your Google Gemini key for OpenCode',
+    details: [{ label: 'Get a key', value: 'https://example.test/key', format: 'link' }],
+  });
   expect(JSON.stringify([result, shown])).not.toContain(pasted);
+});
+
+it('labels a documentation address as docs and shows no row without an address', async () => {
+  const provider = { ...clis[0]!.providerKeys![0]!, helpUrl: 'https://example.test/docs', helpKind: 'docs' };
+  const docs = setup({ clis: [{ ...clis[0], providerKeys: [provider] }] });
+  await docs.call({ kind: 'cli-provider-key', target: 'opencode/google' });
+  expect(docs.shown[0]).toMatchObject({ details: [{ label: 'Provider docs', value: 'https://example.test/docs', format: 'link' }] });
+  const none = setup({ clis: [{ ...clis[0], providerKeys: [{ ...provider, helpUrl: '' }] }] });
+  await none.call({ kind: 'cli-provider-key', target: 'opencode/google' });
+  expect(none.shown[0]).toMatchObject({ details: [] });
 });
 
 it.each(['opencode/openai', 'other/google', 'opencode', undefined])('lists the valid targets for %s', async target => {

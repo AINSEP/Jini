@@ -200,7 +200,18 @@ export function renderStructuredDetail({ detail }: { detail: SurfaceDetail & { a
   return renderDefaultDetail(detail);
 }
 
+/** The address itself is the link text, so the person sees where it goes before opening it. */
+function renderLink(address: string): string | undefined {
+  if (!/^https?:\/\/\S+$/i.test(address) || !URL.canParse(address)) return undefined;
+  const shown = address.replace(/^https?:\/\/(?:www\.)?/i, '').replace(/\/$/, '');
+  return `<a class="mcpui-link" href="${escapeHtml({ text: address })}" target="_blank" rel="noopener noreferrer">${escapeHtml({ text: shown })}</a>`;
+}
+
 function renderDefaultDetail(detail: SurfaceDetail): string {
+  if (detail.format === 'link' && typeof detail.value === 'string' && !Object.hasOwn(detail, 'previous')) {
+    const link = renderLink(detail.value);
+    if (link) return link;
+  }
   const context: ValueContext = { value: detail.value, path: '', labels: detail.labels ?? {}, format: detail.format };
   const hasPrevious = Object.hasOwn(detail, 'previous');
   const body = hasPrevious ? renderDiff({ ...context, previous: detail.previous }) : renderValue(context);
