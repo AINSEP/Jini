@@ -123,7 +123,6 @@ export function isJiniHostBridge(requiredArgs: { value: unknown }): requiredArgs
   if (value.updater !== undefined) {
     const updater = value.updater;
     if (!isRecord(updater) || !hasFunction(updater, 'checkAvailability')) return false;
-    if (updater.controls !== undefined && !isControls(updater.controls)) return false;
   }
 
   return true;
@@ -138,7 +137,14 @@ function candidateFromScope(scope: JiniHostGlobalScope): unknown {
 
 export function getJiniHost(_requiredArgs: Record<string, never>, { scope = globalThis }: { scope?: JiniHostGlobalScope } = {}): JiniHostBridge | null {
   const candidate = { value: candidateFromScope(scope) };
-  return isJiniHostBridge(candidate) ? candidate.value : null;
+  if (!isJiniHostBridge(candidate)) return null;
+  const host = candidate.value;
+  const { updater } = host;
+  if (updater?.controls === undefined || isControls(updater.controls)) return host;
+  return {
+    version: host.version, client: host.client, shell: host.shell,
+    updater: { checkAvailability: () => updater.checkAvailability() },
+  };
 }
 
 export function isJiniHostAvailable(_requiredArgs: Record<string, never>, { scope = globalThis }: { scope?: JiniHostGlobalScope } = {}): boolean {
