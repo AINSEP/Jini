@@ -56,3 +56,39 @@ it.each(['start', 'end'] as const)('contains a throwing %s hook and commits the 
     expect(end).toHaveBeenCalledTimes(phase === 'end' ? 1 : 0);
   } finally { await server.close(); }
 });
+
+import { get } from 'node:http';
+import { createRecordingReporter } from '@jini-ai/core/errors/testing';
+import { createNoopObservabilityPort } from '@jini-ai/core/contracts/observability';
+import { createTracker } from '@jini-ai/observability/node';
+import { trackFetch } from '@jini-ai/observability';
+import { createExpressErrorResponder } from '../error-responder.js';
+
+it.each(['trace', 'nested', 'outbound'])('answers with the single saved reference for %s', async kind => {
+  const app = express();
+  const { reporter, reports } = createRecordingReporter({ ids: ['ERR-AAAA-BBBB-CCCC-DDDD'], iso: '2026-01-01T00:00:00Z' });
+  const observability = { ...createNoopObservabilityPort({}), reportError: (report: typeof reports[number]) => { reports.push(report); } };
+  const tracker = createTracker({ observability });
+  const fail = async () => { throw new Error('failed work'); };
+  const send = trackFetch({ observability, fetch: fail });
+  applyRequestTracking({ app, observability });
+  app.get('/', (_req, _res, next) => {
+    const run = () => kind === 'nested' ? tracker.trace({ name: 'inside', run: fail }) : fail();
+    const work = kind === 'outbound' ? send() : tracker.trace({ name: 'outside', run });
+    void work.catch(next);
+  });
+  app.use(createExpressErrorResponder({ reporter }));
+  const server = await listen(app);
+  try {
+    const body = await new Promise<string>((resolve, reject) => {
+      get(server.url, response => {
+        let data = '';
+        response.on('data', chunk => { data += chunk; });
+        response.on('end', () => resolve(data));
+      }).on('error', reject);
+    });
+    const { error } = JSON.parse(body);
+    expect(error.requestId).toMatch(/^ERR-/);
+    expect(reports.map(report => report.context.incidentId)).toEqual([error.requestId]);
+  } finally { await server.close(); }
+});
