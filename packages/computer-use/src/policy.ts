@@ -1,4 +1,4 @@
-import { classifyControlAction, classifyToolCallApproval } from "@jini-ai/core";
+import { classifyControlAction, classifyToolCallApproval } from '@jini-ai/core';
 import type { ComputerElement, ComputerProviderApp, ComputerSnapshot } from './contracts.js';
 
 // Deletion words can name ordinary windows and text. Action labels and confirmation prompts use approvalTerms.
@@ -55,7 +55,8 @@ const acceptedRoles: Record<string, (element: ComputerElement) => boolean> = {
 
 const approvalReason = (text: string) => {
   const { reason } = classifyControlAction({ surface: 'app', toolName: 'click', text });
-  return reason && { deletion: 'delete', spending: 'spend money', outbound: 'send or publish' }[reason];
+  if (!reason) return undefined;
+  return { deletion: 'delete', spending: 'spend money', outbound: 'send or publish' }[reason];
 };
 const needsCard = (cause: string, reason: string) =>
   `${cause} may ${reason}, which needs an approval card that computer control cannot show. Do this step manually.`;
