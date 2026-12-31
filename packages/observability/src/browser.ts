@@ -1,6 +1,7 @@
+import { isLoopbackHostname } from '@jini-ai/core/net';
 import type { FinishedOperation, ObservabilityPort, OperationAttributes, OperationTrackingInput, OperationTrackingOutcome, ErrorReport, MetricInput, MetricOptions, RequestTrackingInput, RequestTrackingOutcome, RequestTrackingOptions, AgentRunTrackingInput, AgentRunTrackingOptions, AgentRunTrackingOutcome, DbQueryTrackingInput, DbQueryTrackingOutcome, OutboundCallTrackingInput, OutboundCallTrackingOutcome } from '@jini-ai/core/contracts/observability';
 import type { PagePaintSignal } from '@jini-ai/core/contracts/observability-module';
-import { redactSecrets } from '@jini-ai/core/redaction';
+import { errorChain, redactSecrets } from '@jini-ai/core/redaction';
 import type { BrowserActivity, BrowserActivityStep } from './browser-activity.js';
 import { browserAttributes } from './browser-attributes.js';
 import { browserErrorOf, type BrowserError } from './browser-error.js';
@@ -181,9 +182,24 @@ function safeLabel(text: string, exactSecrets: readonly string[]): string {
   return redactLabel({ text: redactSecrets({ input: text }, { exactSecrets }) }).slice(0, 256);
 }
 
-function browserOutboundOrigin(url: string): string {
-  try { return new URL(url, globalThis.location?.href).origin; }
-  catch { return 'unknown'; /* Malformed input must never cross the wire as raw text. */ }
+function outboundTarget(url: string, secrets: readonly string[]) {
+  let target: URL;
+  try { target = new URL(url, globalThis.location?.href); }
+  catch { return { origin: 'unknown', hostname: 'unknown' }; /* Malformed input must never cross the wire as raw text. */ }
+  const { origin, hostname, protocol } = target;
+  const local = (protocol === 'http:' || protocol === 'https:') && isLoopbackHostname({ hostname })
+    && !secrets.some(secret => secret.length > 0 && origin.includes(secret));
+  return local ? { origin, hostname } : { origin: safeLabel(origin, secrets), hostname: safeLabel(hostname, secrets) };
+}
+
+function outboundFailure(hostname: string, status: number | undefined, error: unknown) {
+  if (status !== undefined && status >= 400) return { error: hostname + ': HTTP ' + status };
+  if (error === undefined) return {};
+  const transport = transportReason(error);
+  if (transport) return { error: hostname + ': ' + transport };
+  const kind = errorType({ error });
+  const reason = /^(TypeError|TimeoutError|AbortError|NetworkError|ECONNRESET|ETIMEDOUT|ENOTFOUND)$/.test(kind) ? kind : 'Unclassified outbound call error';
+  return { error: hostname + ': ' + reason };
 }
 
 function browserError({ error, context }: ErrorReport, secrets: readonly string[],
@@ -329,9 +345,10 @@ export function createBrowserObservabilityPort(
     return {
       run: work => outboundScope.run(scope, work),
       end: ({ statusCode, error }) => {
-        enqueue({ type: 'outbound', input: { method: label(method), url: label(browserOutboundOrigin(url)) },
+        const { origin, hostname } = outboundTarget(url, exactSecrets);
+        enqueue({ type: 'outbound', input: { method: label(method), url: origin },
           ...scope, outcome: {
-          ...(statusCode === undefined ? {} : { statusCode }), ...errorOutcome(error),
+          ...(statusCode === undefined ? {} : { statusCode }), ...outboundFailure(hostname, statusCode, error),
         }, timing: elapsed() });
       },
     };
@@ -354,4 +371,16 @@ export function createBrowserObservabilityPort(
       enqueue({ type: 'metric', input: { name: label(name), value }, options: { ...(kind ? { kind } : {}), ...(unit ? { unit: label(unit) } : {}), attributes: attrs(attributes) } });
     },
   };
+}
+
+function transportReason(failure: unknown) {
+  for (const { error } of errorChain({ error: failure })) {
+    if (!error || typeof error !== 'object') continue;
+    try {
+      const code = Reflect.get(error, 'code');
+      if (code === 'ECONNREFUSED') return 'refused';
+      if (code === 'ETIMEDOUT' || code === 'UND_ERR_CONNECT_TIMEOUT' || Reflect.get(error, 'name') === 'TimeoutError') return 'timed out';
+    } catch { /* Unreadable properties supply no transport evidence. */ }
+  }
+  return undefined;
 }
