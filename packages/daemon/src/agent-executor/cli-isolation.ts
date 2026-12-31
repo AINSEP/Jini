@@ -39,8 +39,8 @@ function startSweep(report: (error: unknown) => void) {
 
 export function createCliIsolationRoot(logger?: ExecutorScope['logger']): (parent?: string) => Promise<string> {
   const swept = startSweep(error => {
-    const reason = errorCodeOf({ error }) === 'ENODEV' ? 'volume unavailable' : describeErrorForLog({ err: error });
-    logger?.warn({ message: 'Launch temporary directory cleanup failed: ' + reason });
+    const diagnostic = errorCodeOf({ error }) === 'ENODEV' ? 'volume unavailable' : describeErrorForLog({ err: error });
+    logger?.warn({ message: 'Launch temporary directory cleanup failed: ' + diagnostic });
   });
   const roots = new Map<string, Promise<string>>();
   return (parent = tmpdir()) => {
