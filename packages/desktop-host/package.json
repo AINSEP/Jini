@@ -261,13 +261,13 @@
   "devDependencies": {
     "@types/semver": "^7.5.8",
     "@vitest/coverage-v8": "^3.2.6",
-    "@jini-ai/core": "workspace:^"
+    "@jini-ai/core": "workspace:^",
+    "@jini-ai/sidecar": "workspace:^"
   },
   "dependencies": {
     "@jini-ai/core": "workspace:^",
     "@jini-ai/platform": "workspace:^",
-    "semver": "^7.8.6",
-    "@jini-ai/sidecar": "workspace:^"
+    "semver": "^7.8.6"
   },
   "peerDependencies": {},
   "peerDependenciesMeta": {}
