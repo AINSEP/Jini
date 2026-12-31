@@ -54,3 +54,8 @@ Set JiniChatProvider.screens once above the main chat and dock. Nested chat
 providers inherit it. A direct ChatPane.screens value still works for a
 single pane. Use the same enabled preference for screenRunInstructions
 in the transport that starts each turn.
+
+Use createScreenPreference from @jini-ai/chat/core with a storage port
+that reads a boolean or undefined and writes a boolean. An unset preference
+defaults to off. Pass defaultEnabled: true for a host that starts enabled.
+The reference daemon keeps the value in its data directory.

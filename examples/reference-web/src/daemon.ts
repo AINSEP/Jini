@@ -408,7 +408,7 @@ async function main(): Promise<void> {
    * Agent-driven frontend control. The playground allows every capability outright because it is a
    * demo on loopback; a real product supplies a policy that consults its own roles.
    */
-  const screens = createScreenSetting();
+  const screens = createScreenSetting({ dataDir });
   const frontendControl = createFrontendControl({
     setTimer: nodeSessionTimer,
     // The lab binds a DOM driver without a host file resolver.

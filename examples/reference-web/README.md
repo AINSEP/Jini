@@ -59,7 +59,7 @@ Use a CLI agent connected to the daemon. Ask it to read `chat_screens`,
 then set `enabled` to true. On the next turn ask for a small expense form
 with a submit button and a table. Submit it and check the ordinary chat
 turn. The same tool turns screens off for subsequent turns. This preference
-is shared by this playground daemon and resets on restart. Images from HTTPS and host media are
+is shared by this playground daemon and persists across restarts. Images from HTTPS and host media are
 allowed by default. See [host setup](../../packages/chat/SCREENS.md).
 
 Check locally for form focus, table overflow, chart sizing, theme contrast,

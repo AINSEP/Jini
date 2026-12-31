@@ -1451,6 +1451,8 @@ The board entry projects and renders saved vectors in both standard and overlay 
 |---|---|---|---|
 | `@jini-ai/chat/react/openui` | `openUI` | browser | — |
 | `@jini-ai/chat/react` | `screenRunInstructions` | browser | — |
+| `@jini-ai/chat/core` | `ScreenSettingStorage`, `createScreenPreference` | universal | — |
+| `@jini-ai/chat` | `ScreenSettingStorage`, `createScreenPreference` | universal | — |
 | `@jini-ai/chat/core` | `streamScreenFences`, `ScreenCheckpoint`, `ScreenEvent` | universal | — |
 | `@jini-ai/chat` | `streamScreenFences`, `ScreenCheckpoint`, `ScreenEvent` | universal | — |
 | `@jini-ai/chat/react` | `ReplyScreens` | browser | — |
