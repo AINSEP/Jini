@@ -277,6 +277,7 @@
   "scripts": {
     "build": "tsrs -p tsconfig.json && node -e \"for (const engine of ['claude', 'codex']) require('node:fs').chmodSync('dist/bin/live-fixture-' + engine + '.js', 0o755)\"",
     "typecheck": "tsrs -p tsconfig.json --noEmit",
+    "generate": "node scripts/generate-delete-plugin.mjs",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage"
   },
@@ -284,7 +285,8 @@
     "@jini-ai/integrations": "workspace:^",
     "@vitest/coverage-v8": "^3.2.6",
     "@jini-ai/platform": "workspace:^",
-    "@jini-ai/core": "workspace:^"
+    "@jini-ai/core": "workspace:^",
+    "esbuild": "^0.28.1"
   },
   "dependencies": {
     "@jini-ai/core": "workspace:^",

@@ -45,7 +45,7 @@ async function loadHook(env: NodeJS.ProcessEnv): Promise<void> {
   const [entry] = (inlineConfig(env).plugin ?? []).slice(-1);
   if (!entry) return;
   const source = await readFile(fileURLToPath(entry), 'utf8');
-  const { endpoint, credential } = JSON.parse(/plugin\(context, (\{.*\})\)/.exec(source)![1]!);
+  const { endpoint, credential } = JSON.parse(/^const JINI_DELETE_SETTINGS = (\{.*\});$/m.exec(source)![1]!);
   await requestLoopbackHttp({ url: new URL('/ready', endpoint).href, method: 'POST', headers: { authorization: `Bearer ${credential}` } });
 }
 
