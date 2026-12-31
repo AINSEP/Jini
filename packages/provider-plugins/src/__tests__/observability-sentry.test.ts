@@ -345,9 +345,9 @@ test("without a test transport the private client uses the SDK's own transport (
 
 test("site attribution: every exception and transaction carries the host's attributes as tags; a blank environment defaults to deployment.environment", async () => {
   const { createSentryProvider } = await import("../observability-sentry/index.js");
-  const attribution = { attributes: { "tovu.site.id": "uuid-of-site-b", "tovu.site.slug": "site-b", "deployment.environment": "desktop", "tovu.project.id": "project-x" } };
+  const attribution = { attributes: { "acme.site.id": "uuid-of-site-b", "acme.site.slug": "site-b", "deployment.environment": "desktop", "acme.project.id": "project-x" } };
   const { items, transport } = recordingTransport();
-  const resource = createSentryProvider({ dsn: CONFIG.dsn, release: 'tovu@1.2.3+abcdef0', environment: "", tracesSampleRate: 1, attribution }, withHost({ exportEnabled: true, transport }));
+  const resource = createSentryProvider({ dsn: CONFIG.dsn, release: 'acme@1.2.3+abcdef0', environment: "", tracesSampleRate: 1, attribution }, withHost({ exportEnabled: true, transport }));
   const tracker = resource.port.trackOperation({ name: "site.publish" });
   tracker.run(() => resource.port.reportError({ error: new Error("inside"), context: { operation: "site.publish" } }));
   tracker.end({ outcome: "completed", failed: false });
@@ -358,7 +358,7 @@ test("site attribution: every exception and transaction carries the host's attri
   for (const item of sent) {
     assert.deepEqual({ ...item.payload.tags, operation: undefined }, { ...attribution.attributes, operation: undefined }, `${item.type} carries the site tags`);
     assert.equal(item.payload.environment, "desktop");
-    assert.equal(item.payload.release, 'tovu@1.2.3+abcdef0');
+    assert.equal(item.payload.release, 'acme@1.2.3+abcdef0');
   }
   // An explicit card environment wins over the host's deployment environment.
   const second = recordingTransport();
@@ -366,7 +366,7 @@ test("site attribution: every exception and transaction carries the host's attri
   explicit.port.reportError({ error: new Error("boom"), context: { operation: "x" } });
   await flush(); await explicit.dispose({});
   assert.equal(second.items[0]?.payload.environment, "staging");
-  assert.equal(second.items[0]?.payload.tags["tovu.site.id"], "uuid-of-site-b");
+  assert.equal(second.items[0]?.payload.tags["acme.site.id"], "uuid-of-site-b");
   assert.throws(() => createSentryProvider({ dsn: CONFIG.dsn, attribution: { attributes: { n: 1 } } }, withHost()), { name: "TypeError" });
 });
 

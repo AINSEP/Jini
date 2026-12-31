@@ -62,7 +62,7 @@ describe('recharts BarChart', () => {
   });
 
   // Demo V3 2026-10-05: bars filled with bare `--jini-primary`, which a host that never maps it
-  // (Tovu's admin) resolves to Jini's near-black default. Charts read the host's chart tokens first;
+  // (the CMS host's admin) resolves to Jini's near-black default. Charts read the host's chart tokens first;
   // a host that sets none gets Jini's own orange default palette, never near-black (owner, 2026-10-05).
   it('fills bars from the host chart token, falling back to the default palette token', () => {
     const { container } = render(<BarChart data={data} categoryKey="month" valueKey="revenue" />);
@@ -167,7 +167,7 @@ describe('recharts BarChart', () => {
       expect(Array.from(container.querySelectorAll('.recharts-xAxis-tick-labels title')).map((el) => el.textContent)).toEqual(labels);
     });
 
-    // 2026-11-01 (Tovu 47b4199e0): at dock widths "Pages · Published" wrapped as "Pages / · / Publ…",
+    // 2026-11-01 (CMS host 47b4199e0): at dock widths "Pages · Published" wrapped as "Pages / · / Publ…",
     // a separator alone on its own line. It must stay attached to a word at every width.
     it.each([180, 240, 375])('never leaves a middle-dot separator alone on a line at %ipx', (width) => {
       layout(width);
@@ -180,7 +180,7 @@ describe('recharts BarChart', () => {
     });
 
     // The separator binds to the word before it, as a comma would. Binding it to the next word (the
-    // shape of Tovu's bundle patch) lengthens the second line and re-truncates "Published" at the
+    // shape of the CMS host's bundle patch) lengthens the second line and re-truncates "Published" at the
     // ~300px dock width that the three-line fix (2026-10-31) made whole.
     it('keeps the separator at the end of the first line and the next word whole at ~300px', () => {
       layout(300);
