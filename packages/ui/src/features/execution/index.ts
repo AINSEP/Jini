@@ -55,7 +55,7 @@ export {
 } from './rules.js';
 
 export { ExecutionTab } from './react/components/ExecutionTab.js';
-export type { ExecutionTabProps } from './react/components/ExecutionTab.js';
+export type { ExecutionTabExtra, ExecutionTabProps } from './react/components/ExecutionTab.js';
 export { ByokProviderForm } from './react/components/ByokProviderForm.js';
 export type { ByokProviderFormProps } from './react/components/ByokProviderForm.js';
 export { LocalCliAgentList } from './react/components/LocalCliAgentList.js';
