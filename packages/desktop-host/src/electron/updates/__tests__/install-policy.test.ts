@@ -35,3 +35,17 @@ it.each(['win32', 'darwin'] as const)('downloads but requires an install click o
   expect(updater.quitAndInstall).toHaveBeenCalledWith(true, true);
   controller.willQuit();
 });
+
+it('keeps the download for a retry after the host defers restart', () => {
+  const beforeRestart = vi.fn((): string | null => null).mockReturnValueOnce('Saving work');
+  const onWaiting = vi.fn();
+  const { updater, controller, quit } = setup('win32', { beforeRestart, onWaiting });
+  updater.emit('update-downloaded', { version: '2' });
+  controller.requestRestart();
+  expect(quit).not.toHaveBeenCalled();
+  expect(onWaiting).toHaveBeenCalledWith({ version: '2', reason: 'Saving work' });
+  controller.requestRestart();
+  expect(beforeRestart).toHaveBeenCalledTimes(2);
+  expect(quit).toHaveBeenCalledOnce();
+  controller.willQuit();
+});

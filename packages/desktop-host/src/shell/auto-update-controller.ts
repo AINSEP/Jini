@@ -3,10 +3,10 @@
 import {
   createAutoUpdateController as createController,
 } from "../electron/updates/index.js";
-import type { AutoUpdateController, ElectronUpdater } from "../electron/updates/index.js";
+import type { AutoUpdateController, AutoUpdateControllerOptions, ElectronUpdater } from "../electron/updates/index.js";
 import { createInstancePresence } from "./instance-presence.js";
 
-interface AutoUpdateControllerDeps {
+interface AutoUpdateControllerDeps extends Pick<AutoUpdateControllerOptions, "beforeRestart" | "onWaiting"> {
   updater: ElectronUpdater;
   platform: NodeJS.Platform;
   pid: number;
@@ -45,6 +45,8 @@ function createAutoUpdateController(deps: AutoUpdateControllerDeps): AutoUpdateC
     quit: deps.quit,
     log: ({ message }) => deps.log({ message }),
   }, {
+    ...(deps.beforeRestart && { beforeRestart: deps.beforeRestart }),
+    ...(deps.onWaiting && { onWaiting: deps.onWaiting }),
     installPolicy: deps.installPolicy ?? "on-quit",
     ...(deps.stageTimeoutMs === undefined ? {} : { timing: { stageTimeoutMs: deps.stageTimeoutMs } }),
     ...(deps.describeErrorForLog === undefined ? {} : { describeErrorForLog: deps.describeErrorForLog }),

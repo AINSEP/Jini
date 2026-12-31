@@ -75,6 +75,9 @@ export type AutoUpdateControllerDeps = AutoUpdateControllerEffects & (
   | { now: () => number; clock?: never }
 );
 export interface AutoUpdateControllerOptions {
+  /** Return a user-facing reason to defer this restart, or null to continue. */
+  beforeRestart?: (args: { version: string }) => string | null;
+  onWaiting?: (args: { version: string; reason: string }) => void;
   installPolicy?: 'on-quit' | 'click-only';
   timers?: UpdateTimersPort;
   timing?: Partial<UpdateTiming>;
@@ -215,7 +218,13 @@ function requestRestart(ctx: UpdateCtx): void {
   const count = otherInstances(ctx);
   const action = decideRestartClick({ updateReady: state.readyVersion !== null, otherInstances: count });
   if (action === 'others-open') deps.explainOthersOpen({ count });
-  if (action !== 'restart') return;
+  if (action !== 'restart' || state.readyVersion === null) return;
+  const version = state.readyVersion;
+  const reason = ctx.options.beforeRestart?.({ version });
+  if (reason != null) {
+    ctx.options.onWaiting?.({ version, reason });
+    return;
+  }
   state.restartRequested = true; deps.quit();
 }
 
