@@ -316,6 +316,30 @@ it('does not let a transitively installed React peer mask a default entry import
   } finally { rmSync(directory, { recursive: true, force: true }); }
 });
 
+it('identifies a wrapped optional import only when the probe withheld the peer', () => {
+  const directory = fixture('packed-wrapped-peer-');
+  const name = '@jini-ai/wrapped-peer';
+  const location = join(directory, 'node_modules', name);
+  try {
+    mkdirSync(location, { recursive: true });
+    const entries = [{ subpath: './adapter' }, { subpath: './unrelated' }];
+    const exports = { './adapter': './adapter.mjs', './unrelated': './unrelated.mjs' };
+    writeFileSync(join(location, 'package.json'), JSON.stringify({ name, type: 'module', exports }));
+    const wrap = "throw Object.assign(new Error('Feature unavailable', { cause }), { code: cause.code });";
+    writeFileSync(join(location, 'adapter.mjs'), `try { await import('kysely'); } catch (cause) { ${wrap} }`);
+    writeFileSync(join(location, 'unrelated.mjs'), `const cause = Object.assign(new Error("Cannot find package 'kysely'"),
+      { code: 'ERR_MODULE_NOT_FOUND', blockedPeer: 'kysely' }); ${wrap}`);
+    cpSync(new URL('../lib/packed-install-probe.mjs', import.meta.url), join(directory, 'probe.mjs'));
+    writeFileSync(join(directory, 'probe-input.json'), JSON.stringify({ name, entries, blocked: ['kysely'] }));
+    expect(run(directory, "import './probe.mjs';").status).toBe(0);
+    const failures = JSON.parse(readFileSync(join(directory, 'probe-result.json'), 'utf8'));
+    expect(failures).toHaveLength(2);
+    expect(failures[0]).toMatchObject({ subpath: './adapter', code: 'ERR_MODULE_NOT_FOUND', peer: 'kysely', present: false });
+    expect(failures[1]).toMatchObject({ subpath: './unrelated', code: 'ERR_MODULE_NOT_FOUND' });
+    expect(failures[1]).not.toHaveProperty('peer');
+  } finally { rmSync(directory, { recursive: true, force: true }); }
+});
+
 it('resolves bundler-conditional CSS exports without allowing private CSS paths', () => {
   const directory = fixture('packed-conditional-css-');
   const name = '@jini-ai/conditional-css';
