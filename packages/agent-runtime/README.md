@@ -723,3 +723,13 @@ const fixture = liveAgentFixture({
 Use a disposable working directory. The fixtures emulate ordinary commands and
 only unlink a scripted workspace file after the daemon accepts its approval
 request. Neither fixture calls a model or requires credentials.
+
+### Responses endpoints
+
+Existing exhaustive maps can continue using `ProviderProtocol`. For Responses,
+use `ProviderEndpoint` and `ProviderToolTurnInput<ProviderEndpoint>` from
+`@jini-ai/agent-runtime/providers/tool-turn`. Extend a label map with
+`const endpoints: Record<ProviderEndpoint, string> = { ...labels, 'openai-responses': 'Responses' }`.
+Pass `{ includeResponses: true }` as the options argument when resolving an
+endpoint or constructing a credential port. Schema and refusal callbacks use
+the OpenAI protocol for both endpoints.

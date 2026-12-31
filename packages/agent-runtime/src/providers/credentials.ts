@@ -5,10 +5,10 @@
  * value (`null`), never a throw, so a caller treats a missing or invalid credential as an ordinary
  * client error branch.
  */
-import type { ProviderProtocol } from './provider-tool-policy.js';
+import type { ProviderEndpoint, ProviderProtocol } from './provider-tool-policy.js';
 
-export interface ResolvedProviderCredential {
-  readonly protocol: ProviderProtocol;
+export interface ResolvedProviderCredential<P extends ProviderEndpoint = ProviderProtocol> {
+  readonly protocol: P;
   readonly apiKey: string;
   readonly baseUrl?: string;
   readonly model: string;
@@ -34,18 +34,21 @@ export interface StoredProviderCredential {
   readonly maxTokens: number | null;
 }
 
-export interface ExecutionCredentialPort {
+export interface ExecutionCredentialPort<P extends ProviderEndpoint = ProviderProtocol> {
   /** `null` for "no usable credential". Identity-scoped and async because a stored backing reads a
    *  `(workspace, principal)` row and decrypts it; the request-only port ignores the identity fields. */
-  resolve(input: { requestBody: RequestSuppliedProviderConfig; workspaceId: string; principalId: string }): Promise<ResolvedProviderCredential | null>;
+  resolve(input: { requestBody: RequestSuppliedProviderConfig; workspaceId: string; principalId: string }): Promise<ResolvedProviderCredential<P> | null>;
 }
+
+type StoredReader = { readStored: (required: { workspaceId: string; principalId: string }) => Promise<StoredProviderCredential | null> };
 
 const VALID_PROTOCOLS: ReadonlySet<string> = new Set(['anthropic', 'openai', 'openai-responses', 'azure', 'google']);
 
 /** `requestBody.protocol`'s own field parse, split out of `parseRequestSuppliedCredential` to keep its
  *  complexity under the ceiling; behaviour is unchanged. */
-function parseProtocol({ value }: { value: unknown }, _options = {}): ProviderProtocol | null {
-  return typeof value === 'string' && VALID_PROTOCOLS.has(value) ? (value as ProviderProtocol) : null;
+function parseProtocol({ value }: { value: unknown }, includeResponses: boolean): ProviderEndpoint | null {
+  if (value === "openai-responses" && !includeResponses) return null;
+  return typeof value === 'string' && VALID_PROTOCOLS.has(value) ? (value as ProviderEndpoint) : null;
 }
 
 /** A required, non-blank string field (`apiKey`/`model`). */
@@ -59,8 +62,8 @@ function parseMaxTokens({ value }: { value: unknown }, _options = {}): number | 
 }
 
 /** Pure parse of a client-supplied config: no I/O, `null` when any required field is missing or invalid. */
-function parseRequestSuppliedCredential(requestBody: RequestSuppliedProviderConfig): ResolvedProviderCredential | null {
-  const protocol = parseProtocol({ value: requestBody.protocol });
+function parseRequestSuppliedCredential(requestBody: RequestSuppliedProviderConfig, includeResponses: boolean): ResolvedProviderCredential<ProviderEndpoint> | null {
+  const protocol = parseProtocol({ value: requestBody.protocol }, includeResponses);
   if (!protocol) return null;
   const apiKey = parseRequiredString({ value: requestBody.apiKey });
   if (!apiKey) return null;
@@ -81,10 +84,12 @@ function parseRequestSuppliedCredential(requestBody: RequestSuppliedProviderConf
  * Trusts ONLY the credential sent on this one request: never reads a store, never writes anything.
  * @complexity O(1).
  */
-export function createRequestSuppliedExecutionCredentialPort(_options = {}): ExecutionCredentialPort {
+export function createRequestSuppliedExecutionCredentialPort(options: { includeResponses: true }): ExecutionCredentialPort<ProviderEndpoint>;
+export function createRequestSuppliedExecutionCredentialPort(options?: {}): ExecutionCredentialPort;
+export function createRequestSuppliedExecutionCredentialPort(options: { includeResponses?: boolean } = {}): ExecutionCredentialPort<ProviderEndpoint> {
   return {
     async resolve({ requestBody }) {
-      return parseRequestSuppliedCredential(requestBody);
+      return parseRequestSuppliedCredential(requestBody, options.includeResponses === true);
     },
   };
 }
@@ -95,21 +100,23 @@ export function createRequestSuppliedExecutionCredentialPort(_options = {}): Exe
  * `readStored` must not throw for an undecryptable row: it returns `null`.
  * @complexity O(1): at most one `readStored` call, only when the request supplied nothing usable.
  */
+export function createStoredExecutionCredentialPort(required: StoredReader, options: { includeResponses: true }): ExecutionCredentialPort<ProviderEndpoint>;
+export function createStoredExecutionCredentialPort(required: StoredReader, options?: {}): ExecutionCredentialPort;
 export function createStoredExecutionCredentialPort(
-  { readStored }: { readStored: (required: { workspaceId: string; principalId: string }) => Promise<StoredProviderCredential | null> },
-  _options = {},
-): ExecutionCredentialPort {
+  { readStored }: StoredReader, options: { includeResponses?: boolean } = {},
+): ExecutionCredentialPort<ProviderEndpoint> {
   return {
     async resolve({ requestBody, workspaceId, principalId }) {
-      const requestSupplied = parseRequestSuppliedCredential(requestBody);
+      const requestSupplied = parseRequestSuppliedCredential(requestBody, options.includeResponses === true);
       if (requestSupplied) return requestSupplied;
 
       const stored = await readStored({ workspaceId, principalId });
       if (!stored) return null;
-      if (!VALID_PROTOCOLS.has(stored.protocol)) return null;
+      const protocol = parseProtocol({ value: stored.protocol }, options.includeResponses === true);
+      if (!protocol) return null;
       if (!stored.model || stored.model.trim().length === 0) return null;
       return {
-        protocol: stored.protocol as ProviderProtocol,
+        protocol,
         apiKey: stored.apiKey,
         model: stored.model,
         ...(stored.baseUrl ? { baseUrl: stored.baseUrl } : {}),

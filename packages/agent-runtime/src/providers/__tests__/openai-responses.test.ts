@@ -3,7 +3,7 @@ import { providerTurnAdapters, resolveProviderProtocol, runProviderToolTurn } fr
 import type { PinnedFetch } from '../connection-guard.js';
 
 it('streams Responses text and continues with finalized tool output', async () => {
-  expect(resolveProviderProtocol({ provider: 'openai-responses' })).toBe('openai-responses');
+  expect(resolveProviderProtocol({ provider: 'openai-responses' }, { includeResponses: true })).toBe('openai-responses');
   const requests: Record<string, unknown>[] = [];
   const fetchImpl: PinnedFetch = async ({ url, init }) => {
     expect(url).toBe('http://127.0.0.1/v1/responses');
