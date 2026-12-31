@@ -1,5 +1,8 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { MessageRow } from '../components/MessageRow.js';
+import { ReplyContext } from '../components/ReplyScreen.js';
+import { createScreenRegistry } from '../screens.js';
 import { afterEach, expect, it, vi } from 'vitest';
 import { openUI } from '../openui/index.js';
 
@@ -25,3 +28,27 @@ it('renders a button and resolves images through the host once, including nested
   expect(screen.getAllByRole('img').map(image => image.getAttribute('src'))).toEqual(['/approved']);
   expect(onError).toHaveBeenLastCalledWith({ error: null });
 }, 15000);
+
+it('submits a saved form through the chat row as one ordinary user turn', async () => {
+  const content = [
+    'Before', '```screen openui@1',
+    'root = Stack([survey])',
+    'survey = Form("survey", buttons, [field])',
+    'buttons = Buttons([submit])',
+    'submit = Button("Submit", @ToAssistant("Save"))',
+    'field = FormControl("City", city)',
+    'city = Input("city", "Enter a city")',
+    '```', 'After',
+  ].join('\n');
+  const send = vi.fn(async () => {});
+  const registry = createScreenRegistry({ entries: [openUI] });
+  const host = { colorScheme: 'light' as const, theme: {}, resolveImage: () => null };
+  render(<ReplyContext.Provider value={{ host, send, registry, openLink: vi.fn() }}>
+    <MessageRow message={{ id: 'reply', role: 'assistant', content, runStatus: 'succeeded' }} />
+  </ReplyContext.Provider>);
+  const field = await screen.findByPlaceholderText('Enter a city', {}, { timeout: 15000 });
+  fireEvent.change(field, { target: { value: 'Paris' } });
+  fireEvent.click(screen.getByText('Submit'));
+  expect(send).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/^Save\n.*Paris/));
+  expect(screen.getByText('After')).toBeTruthy();
+}, 20000);
