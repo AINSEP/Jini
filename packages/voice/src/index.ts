@@ -1,4 +1,4 @@
-export type { TranscriptionPort } from "./contracts/wav-transcription.js";
+export type { TranscriptionPort, TranscriptionPreparation, TranscriptionReadiness } from "./contracts/wav-transcription.js";
 export type { OpenTranscriptionStream, TranscriptionStream, TranscriptionStreamRequest } from "./contracts/speech-stream.js";
 export type { UnsupportedVoicePlatformError } from "./core/unsupported-platform.js";
 export type { PushToTalkCapture, VoiceInputSource } from "./contracts/capture.js";

@@ -67,6 +67,18 @@ recording and transcribes it as before when live recognition is not there or fai
 a crash, a limit, a page or main process without these channels). The helper protocol is documented
 in `src/macos/speech-stream-protocol.ts`.
 
+Without a prebuilt helper the first use compiles it, which can take many seconds. Start that when
+the app starts, and read the state while it runs:
+
+```ts
+const port = buildDefaultTranscriptionPort({ platform: process.platform, host });
+void port.prepare?.();                 // { ready: true } or { ready: false, reason }
+port.readiness?.();                    // "not-prepared" | "getting-ready" | "ready" | "failed"
+```
+
+Calls made meanwhile, `isAvailable()` included, share the same compile and wait for it. A failed
+compile is tried again by the next call. With `prebuiltBinaryPath` there is nothing to compile.
+
 A Mac without Apple's developer tools has no `swiftc`, so a packaged app should ship the helper.
 While packaging, on a Mac with those tools, run:
 
@@ -169,7 +181,9 @@ configured executable and model in your app or CI.
 Import `assertTranscriptionFixture` from `@jini-ai/voice/testing`. Pass your
 `TranscriptionPort` and `{ wavBuffer, expectedText }`, with bytes read from a WAV
 and an exact expected transcript. The helper rejects on unavailability, a
-transcript mismatch, or invalid timing. It can run in an app test or CI without
+transcript mismatch, or invalid timing. Real recognizers vary capitals, punctuation and the odd
+word: pass `{ wordMatch: { maxWrongWords: 1 } }` as a third argument to ignore the first two and allow
+that many wrong words. A dropped or added word still fails. It can run in an app test or CI without
 opening a microphone. The repository suite uses a 100 ms, 440 Hz mono PCM tone
 and a byte-checking fake provider to verify the pipeline. Use a speech fixture
 with your real provider to check recognition.

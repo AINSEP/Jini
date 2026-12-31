@@ -8,7 +8,7 @@
 import path from "node:path";
 import { speechFailure, speechFailureCode } from "./speech-failure.js";
 import type { TranscriptionAvailability, TranscriptionResult } from "../index.js";
-import type { TranscriptionPort, TranscriptionStream, TranscriptionStreamRequest } from "../index.js";
+import type { TranscriptionPort, TranscriptionReadiness, TranscriptionStream, TranscriptionStreamRequest } from "../index.js";
 import { openHelperStream, type SpawnHelperStream } from "./speech-stream.js";
 export interface MacTranscriberMessages {
   compilerMissing: string;
@@ -40,6 +40,8 @@ interface CompileDeps {
   binaryPath: string;
   compilerPath: string;
   messages: MacTranscriberMessages;
+  /** Told when the helper starts compiling, and how each wait for it ended. */
+  onReadiness?: ((readiness: TranscriptionReadiness) => void) | undefined;
 }
 
 // The success arm keeps error?: undefined so consumers without strictNullChecks can read
@@ -98,6 +100,12 @@ async function compileHelper({ fs, execFileAsync, sourcePath, binaryPath, compil
 
 /** Compile once at the caller-supplied source and binary paths; retry after a failed attempt. */
 async function ensureHelperCompiled(deps: CompileDeps, _optionalArgs: Record<string, never> = {}): Promise<CompileResult> {
+  const result = await compileOnce(deps);
+  deps.onReadiness?.(result.ok ? "ready" : "failed");
+  return result;
+}
+
+async function compileOnce(deps: CompileDeps): Promise<CompileResult> {
   let pendingByPath = compilations.get(deps.fs);
   const key = path.resolve(deps.binaryPath);
   const pending = pendingByPath?.get(key);
@@ -109,6 +117,7 @@ async function ensureHelperCompiled(deps: CompileDeps, _optionalArgs: Record<str
     pendingByPath = new Map();
     compilations.set(deps.fs, pendingByPath);
   }
+  deps.onReadiness?.("getting-ready");
   const compiling = compileHelper(deps);
   pendingByPath.set(key, compiling);
   try {

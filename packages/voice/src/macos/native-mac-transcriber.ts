@@ -38,10 +38,10 @@ import { orFallback } from "@jini-ai/core/errors/idioms";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { createConsoleLogger } from "@jini-ai/core/primitives";
 import {
-  createMacOnDeviceTranscriptionPort as createMacPort,
+  createMacOnDeviceTranscriptionPort as createMacPort, ensureHelperCompiled,
   type MacTranscriberDeps, type MacTranscriberMessages,
 } from "./mac-on-device-transcriber.js";
-import type { TranscriptionPort } from "../index.js";
+import type { TranscriptionPort, TranscriptionPreparation, TranscriptionReadiness } from "../index.js";
 import type { SpawnHelperStream } from "./speech-stream.js";
 import { unavailablePort } from "./transcription-port.js";
 // ESM has no synchronous import; createRequire preserves lazy loading of the native Node adapters.
@@ -134,6 +134,11 @@ function realDependencies({ binaryPath, sourcePath, messages, tempFilePrefix }: 
   };
 }
 
+/** A source change selects a new binary. */
+function hashedBinary(binaryPath: string, hash: string): string {
+  return path.join(path.dirname(binaryPath), hash, path.basename(binaryPath));
+}
+
 const logger = createConsoleLogger({ prefix: "[voice]" });
 
 /** The reason code reaches the person; the class of failure is kept for whoever packaged the app. */
@@ -172,16 +177,20 @@ function prebuiltPort({ deps, file }: { deps: MacTranscriberDeps; file: string }
  * @complexity O(1) to construct; native compilation/recognition happens only when used.
  */
 export function createNativeMacTranscriptionPort(config: NativeMacTranscriberConfig, overrides: Partial<MacTranscriberDeps> = {}): TranscriptionPort {
+  // A prebuilt helper has nothing to compile.
+  let readiness: TranscriptionReadiness = config.prebuiltBinaryPath === undefined ? "not-prepared" : "ready";
+  const onReadiness = (next: TranscriptionReadiness) => { readiness = next; };
   const sourcePath = overrides.sourcePath ?? speechHelperSourcePath();
   const binaryPath = overrides.binaryPath ?? config.binaryPath;
   const fs: typeof import("node:fs") = require("node:fs");
-  const deps = { ...realDependencies({ ...config, sourcePath, binaryPath }, fs), ...overrides };
+  const deps = { ...realDependencies({ ...config, sourcePath, binaryPath }, fs), onReadiness, ...overrides };
 
   async function cachedPort(): Promise<TranscriptionPort> {
     const prebuilt = config.prebuiltBinaryPath;
     if (prebuilt !== undefined) {
       const reason = await prebuiltHelperProblem({ fs, file: prebuilt });
       if (reason === undefined) return prebuiltPort({ deps, file: prebuilt });
+      onReadiness("failed");
       return unavailablePort({ reason, message: (input) => deps.messages.cannotTranscribe(input) });
     }
     let source: Buffer;
@@ -189,16 +198,40 @@ export function createNativeMacTranscriptionPort(config: NativeMacTranscriberCon
       source = await fs.promises.readFile(sourcePath);
     } catch {
       const reason = deps.messages.compilerFailed({ stderr: "Could not read the bundled Swift speech helper." });
+      onReadiness("failed");
       return unavailablePort({ reason, message: (input) => deps.messages.cannotTranscribe(input) });
     }
     // A host upgrade can change the bundled Swift bytes without changing either configured path.
     const hash = crypto.createHash("sha256").update(source).digest("hex");
-    return createMacPort({
-      ...deps, sourcePath, binaryPath: path.join(path.dirname(binaryPath), hash, path.basename(binaryPath)),
-    });
+    return createMacPort({ ...deps, sourcePath, binaryPath: hashedBinary(binaryPath, hash) });
+  }
+
+  async function prepare(): Promise<TranscriptionPreparation> {
+    const prebuilt = config.prebuiltBinaryPath;
+    if (prebuilt !== undefined) {
+      const reason = await prebuiltHelperProblem({ fs, file: prebuilt });
+      onReadiness(reason === undefined ? "ready" : "failed");
+      return reason === undefined ? { ready: true } : { ready: false, reason };
+    }
+    // Set before the first await, so a host reading right after this call sees it.
+    onReadiness("getting-ready");
+    return compileNow();
+  }
+
+  async function compileNow(): Promise<TranscriptionPreparation> {
+    const source = await orFallback({ work: () => fs.promises.readFile(sourcePath), fallback: undefined, step: "read the speech helper source" }, { observe: logHelperProblem });
+    if (!source) {
+      onReadiness("failed");
+      return { ready: false, reason: deps.messages.compilerFailed({ stderr: "Could not read the bundled Swift speech helper." }) };
+    }
+    const hash = crypto.createHash("sha256").update(source).digest("hex");
+    const compiled = await ensureHelperCompiled({ ...deps, sourcePath, binaryPath: hashedBinary(binaryPath, hash) });
+    return compiled.ok ? { ready: true } : { ready: false, reason: compiled.error };
   }
 
   return {
+    prepare,
+    readiness: () => readiness,
     isAvailable: async () => (await cachedPort()).isAvailable(),
     transcribe: async (input) => (await cachedPort()).transcribe(input),
     openStream: async (input) => (await cachedPort()).openStream?.(input),
