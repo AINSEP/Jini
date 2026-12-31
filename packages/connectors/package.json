@@ -20,7 +20,8 @@
       "./tools": "universal",
       "./react": "browser",
       "./samples/*": "universal",
-      "./react/styles.css": "browser"
+      "./react/styles.css": "browser",
+      "./app-link": "node"
     },
     "isolation": {
       "shared": [
@@ -76,7 +77,12 @@
       "default": "./dist/react/index.js"
     },
     "./react/styles.css": "./src/react/styles.css",
-    "./samples/*": "./samples/*"
+    "./samples/*": "./samples/*",
+    "./app-link": {
+      "types": "./dist/app-link/index.d.ts",
+      "import": "./dist/app-link/index.js",
+      "default": "./dist/app-link/index.js"
+    }
   },
   "typesVersions": {
     "*": {
@@ -97,6 +103,9 @@
       ],
       "react": [
         "./dist/react/index.d.ts"
+      ],
+      "app-link": [
+        "./dist/app-link/index.d.ts"
       ]
     }
   },

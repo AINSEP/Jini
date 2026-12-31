@@ -1,0 +1,138 @@
+import { createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { resolveApproval, type ApprovalAnswer } from '@jini-ai/core';
+import { z } from 'zod';
+import { client, endpoint, json, listen, type AppDaemon } from './http.js';
+import { registry, type AppIdentity, type RecordIssue } from './records.js';
+import { pairStore, permissions, type AppStorage } from './vault.js';
+
+export type { AppIdentity, RecordIssue, AppDaemon, AppStorage };
+export type { Permissions } from './vault.js';
+
+export interface AppLinkOptions {
+  app: AppIdentity;
+  directory: string;
+  daemon: AppDaemon;
+  storage: AppStorage;
+  onRecordIssue(issue: RecordIssue): void;
+  askHuman(request: { peer: AppIdentity; choices: readonly ['tools', 'askAI']; signal: AbortSignal }):
+    Promise<Extract<ApprovalAnswer, { confirmed: false }> |
+      { confirmed: true; choice: 'tools' | 'askAI' | 'both' | 'neither' }>;
+}
+
+function proof(key: string, challenge: string) {
+  return createHmac('sha256', key).update(challenge).digest('hex');
+}
+
+function equal(left: string, right: string) {
+  const a = Buffer.from(left);
+  const b = Buffer.from(right);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+/** Start one app's loopback listener. No discovery or storage runs on import. */
+export async function setupAppLink(options: AppLinkOptions) {
+  const { app, directory, storage, daemon, onRecordIssue, askHuman } = options;
+  const id = app.id;
+  const instance = randomUUID();
+  const records = registry(directory, app, onRecordIssue);
+  const store = pairStore(id, storage);
+  const { post } = client(records, id);
+  const pending = new Map<string, string>();
+  const waiting = new Map<string, AbortController>();
+  const lifetime = new AbortController();
+
+  async function connect(peer: string) {
+    if (peer === id || waiting.has(peer)) throw new Error('Invalid app connection');
+    const controller = new AbortController();
+    waiting.set(peer, controller);
+    try {
+      const current = await store.load(peer);
+      const key = randomBytes(32).toString('hex');
+      pending.set(peer, key);
+      const answer = await post(peer, '/pair', {}, key);
+      if (answer === null) return null;
+      const grant = permissions.parse(answer);
+      controller.signal.throwIfAborted();
+      await store.save(peer, current.revision, { ...grant, key });
+      return grant;
+    } finally {
+      pending.delete(peer);
+      waiting.delete(peer);
+    }
+  }
+
+  async function approve(peer: string, key: string, res: ServerResponse) {
+    if (waiting.has(peer)) throw new Error('Already waiting');
+    const controller = new AbortController();
+    waiting.set(peer, controller);
+    res.once('close', () => controller.abort());
+    const signal = AbortSignal.any([controller.signal, lifetime.signal]);
+    try {
+      const record = endpoint(records, peer);
+      const challenge = randomUUID();
+      const response = await post(peer, '/verify', { challenge });
+      if (response !== proof(key, challenge)) throw new Error('Unknown request');
+      const current = await store.load(peer);
+      const answer = await resolveApproval({ signal, askHuman: () => askHuman({ peer: record, choices: ['tools', 'askAI'], signal }) });
+      if (!answer.confirmed) return null;
+      const grant = { tools: answer.choice === 'both' || answer.choice === 'tools',
+        askAI: answer.choice === 'both' || answer.choice === 'askAI' };
+      await store.save(peer, current.revision, { ...grant, key });
+      return grant;
+    } finally { waiting.delete(peer); }
+  }
+
+  async function off(peer: string) {
+    waiting.get(peer)?.abort();
+    const { grant, revision } = await store.load(peer);
+    if (!grant) return;
+    await store.save(peer, revision, null);
+    // Local revocation must succeed even if the peer has already closed.
+    await post(peer, '/off', {}, grant.key).catch(() => {});
+  }
+
+  async function handle(req: IncomingMessage, res: ServerResponse) {
+    const peer = z.string().parse(req.headers['x-app-id']);
+    if (peer === id || req.headers['x-app-instance'] !== instance) throw new Error('Unknown app');
+    res.setHeader('content-type', 'application/json');
+    if (req.url === '/verify') {
+      const key = pending.get(peer);
+      const { challenge } = z.object({ challenge: z.uuid() }).parse(await json(req));
+      if (!key) throw new Error('Unknown request');
+      res.end(JSON.stringify(proof(key, challenge)));
+      return;
+    }
+    const key = req.headers.authorization?.match(/^Bearer ([a-f0-9]{64})$/)?.[1];
+    if (!key) throw new Error('Missing credential');
+    if (req.url === '/pair') {
+      await json(req);
+      res.end(JSON.stringify(await approve(peer, key, res)));
+      return;
+    }
+    const { grant, revision } = await store.load(peer);
+    if (!grant || !equal(grant.key, key)) throw new Error('Denied');
+    if (req.url === '/off') await store.save(peer, revision, null);
+    else if (req.url !== '/status') throw new Error('Unknown method');
+    res.end('true');
+  }
+
+  const server = await listen(daemon, handle);
+  try { records.publish(server.port, instance); }
+  catch (error) { await server.close(); throw error; }
+  return {
+    connect, off,
+    async connected(peer: string) {
+      const { grant } = await store.load(peer);
+      if (!grant) return false;
+      return await post(peer, '/status', {}, grant.key) === true;
+    },
+    async close() {
+      if (lifetime.signal.aborted) return;
+      lifetime.abort();
+      for (const controller of waiting.values()) controller.abort();
+      try { records.close(instance); }
+      finally { await server.close(); }
+    },
+  };
+}
