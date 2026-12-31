@@ -296,6 +296,8 @@ export function RuntimeBarMenus({ base, selectedAgent, value, onChange, modelLab
         <RuntimeDropUp
           agentHandle={base ? `${base}-model` : false}
           label={t('Model')} valueLabel={modelName}
+          // Before sizing moved to CSS
+          // The agent icon sits right beside it, so the bar drops the vendor word and caps the rest.
           // The agent icon sits right beside it, so the bar drops the vendor word and any routing prefix.
           triggerLabel={shortModelLabel({ label: modelLabel, agentId: selectedAgent.id })}
           value={selectedModelId} options={models} note={pickerCatalogNote(selectedAgent, t)} width={260} footer={modelMenuFooter}

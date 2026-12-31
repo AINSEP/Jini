@@ -76,6 +76,12 @@ export function friendlyModelLabel({ label }: { label: string }, _options: Recor
   return suffix === -1 ? words : `${words} ${label.slice(suffix)}`;
 }
 
+// Previous character-based sizing
+/**
+ * The composer bar's compact model name: the catalog label (or a prettified raw id when the catalog
+ * has no label), minus the leading vendor word the agent's icon already conveys, capped with "…".
+ * The full label stays in the drop-up list and the trigger's tooltip.
+ */
 /**
  * The composer bar's compact model name: the catalog label (or a prettified raw id when the catalog
  * has no label), minus the leading vendor word the agent's icon already conveys and any routing

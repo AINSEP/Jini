@@ -134,6 +134,9 @@
 
 .admin-chat-dock .jini-message-list__jump-btn svg { width: 16px; height: 16px; }
 
+/* Before the dock overrides the chat pane margin */
+/* Ordinary rows get the injected 20px bottom margin plus the dock's list gap. A mid-run user
+   row follows tool/text blocks inside a turn, so it gets neither contribution by default. */
 /* Ordinary rows are separated by the dock's list gap. A mid-run user row follows tool/text
    blocks inside a turn, outside that gap, so it takes the same space as margins. */
 .admin-chat-dock .jini-chat-pane .jini-message-user--mid-run {
