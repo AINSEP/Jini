@@ -90,6 +90,7 @@
       "./contracts/blob": "universal",
       "./contracts/blob-gc": "universal",
       "./contracts/tool-result-block": "universal",
+      "./contracts/trace-message": "universal",
       "./contracts/run-attempt": "universal",
       "./contracts/runtime": "universal",
       "./contracts/runtime/command": "universal",
