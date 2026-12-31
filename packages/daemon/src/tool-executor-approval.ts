@@ -99,6 +99,27 @@ function approvalOutcome({ expired, signal, confirmation }: { expired: boolean; 
   return confirmation === 'confirm' ? 'approved' : 'declined';
 }
 
+function confirmationRecord(store: CreateToolExecutorOptions['confirmations'], request: ToolConfirmationRequest) {
+  const { executionId } = request;
+  let saved = false;
+  return {
+    save() {
+      if (!store) return;
+      store.save({ executionId, toolId: request.tool.id, runId: request.run.id, principalId: request.principal.id });
+      saved = true;
+    },
+    consume(controller: AbortController) {
+      saved = false;
+      if (store && store.take({ executionId }) !== true) controller.abort();
+    },
+    discard() {
+      if (!saved) return;
+      try { store?.take({ executionId }); }
+      catch { /* Startup recovery closes the remaining wait. */ }
+    },
+  };
+}
+
 export function createExecutionConfirmGate({ confirmations, approvalStateChange, delegate, pendingConfirmations, operationalFailure, appendEvent, terminal }: {
   confirmations: CreateToolExecutorOptions["confirmations"];
   approvalStateChange: ReturnType<typeof createExecutionApprovalStateChange>;
@@ -133,18 +154,18 @@ export function createExecutionConfirmGate({ confirmations, approvalStateChange,
     const timer = setTimeout(() => { expired = true; controller.abort(); }, Math.min(APPROVAL_WAIT_TIMEOUT_MS, request.expiresInMs ?? APPROVAL_WAIT_TIMEOUT_MS));
     timer.unref?.();
     let abandon = () => {};
-    let saved = false;
+    const record = confirmationRecord(confirmations, request);
     try {
       // Reserve the wait before queuing evidence so the open wait is visible at handoff.
       approvalStateChange({ ...state, pending: true });
-      confirmations?.save({ ...coordinates, runId: request.run.id, principalId: request.principal.id });
-      saved = confirmations !== undefined;
+      record.save();
       observe({ ...coordinates, phase: 'policy', outcome: 'required' });
       const confirmation = await new Promise<ConfirmationDecision>((resolve, reject) => {
         abandon = () => {
           pendingConfirmations.delete(executionId);
           resolve('deny');
         };
+        if (signal.aborted) return abandon();
         signal.addEventListener('abort', abandon, { once: true });
         const show = (card: ToolConfirmationRequest) => {
           if (signal.aborted) return;
@@ -167,8 +188,7 @@ export function createExecutionConfirmGate({ confirmations, approvalStateChange,
       // before answering. The abort signal distinguishes them so the audit trail never
       // reports a decision nobody made.
       // The deadline also aborts this controller, so expiry takes precedence.
-      saved = false;
-      if (confirmations && confirmations.take({ executionId }) !== true) controller.abort();
+      record.consume(controller);
       const outcome = approvalOutcome({ expired, signal, confirmation });
       observe({ ...coordinates, phase: 'decision', outcome });
       if (outcome === 'expired') return terminal({ executionId, status: 'timed-out', approvalTimedOut: true });
@@ -177,10 +197,7 @@ export function createExecutionConfirmGate({ confirmations, approvalStateChange,
       appendEvent(executionId, 'confirmed');
       return undefined;
     } catch (cause) {
-      if (saved) {
-        try { confirmations?.take({ executionId }); }
-        catch { /* Startup recovery closes the remaining wait. */ }
-      }
+      record.discard();
       // Same reasoning as the authorization gate: terminal, recorded, and generic.
       return operationalFailure({ executionId, error: 'confirmation failed', cause });
     } finally {
