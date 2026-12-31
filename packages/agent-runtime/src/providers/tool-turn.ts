@@ -1,3 +1,4 @@
+import { runResponsesTurn } from './openai-responses.js';
 import { bindDeleteTurn, prepareDeleteMessage, type DeleteAction } from '../delete-message.js';
 import { runAnthropicToolTurn, type AnthropicMessageParam, type AnthropicToolCall, type AnthropicToolResultContentBlock, type AnthropicToolDef } from './anthropic-messages.js';
 import { runAzureToolTurn } from './azure-chat.js';
@@ -13,7 +14,7 @@ export { compileOperationSchema } from './operation-schema.js';
 export type { CompiledOperationSchema, OperationSchemaFallbackReason } from './operation-schema.js';
 export { googleParametersOf, sanitizeGoogleSchema, findNumericEnumPaths, coerceNumericEnumStringsToNumbers } from './google-schema.js';
 /** Existing provider loops, ready for host composition; callers may replace any adapter. */
-export const providerTurnAdapters: ProviderTurnAdapters = Object.freeze({ anthropic: runAnthropicToolTurn, openai: runOpenAiToolTurn, azure: runAzureToolTurn, google: runGoogleToolTurn });
+export const providerTurnAdapters: ProviderTurnAdapters = Object.freeze({ anthropic: runAnthropicToolTurn, openai: runOpenAiToolTurn, 'openai-responses': runResponsesTurn, azure: runAzureToolTurn, google: runGoogleToolTurn });
 type InternalTurnInput = ProviderToolTurnInput & ProviderToolTurnOptions;
 /** A stored, free-form provider string narrowed to a protocol the default adapters can dispatch, or
  * null when it names something else. Case- and whitespace-insensitive because the stored column is
@@ -309,9 +310,10 @@ async function runOpenAiCompatibleTurn(input: InternalTurnInput, _options = {}):
     ...(input.signal ? { signal: input.signal } : {}),
   };
   // runAzureTurn checks the endpoint before projection or adapter work.
+  const adapter = input.protocol === 'openai-responses' ? input.adapters['openai-responses'] ?? runResponsesTurn : input.adapters.openai;
   const result = await (input.protocol === 'azure'
     ? input.adapters.azure({ ...required, baseUrl: input.baseUrl! }, optional)
-    : input.adapters.openai(required, { ...(input.baseUrl ? { baseUrl: input.baseUrl } : {}), ...optional }));
+    : adapter(required, { ...(input.baseUrl ? { baseUrl: input.baseUrl } : {}), ...optional }));
   return normalizeTurnResult(result, forward.endReason());
 }
 async function runAzureTurn(input: InternalTurnInput): Promise<ProviderToolTurnResult> {
@@ -427,6 +429,7 @@ function dispatchTurn(input: InternalTurnInput) {
   switch (input.protocol) {
     case "anthropic":
       return runAnthropicTurn(input);
+    case "openai-responses":
     case "openai":
       return runOpenAiCompatibleTurn(input);
     case "azure":

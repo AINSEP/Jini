@@ -29,3 +29,4 @@ export { execCommandViaLoginShell, execFileBuffered, execFileBufferedBytes } fro
 export * as mail from "./mail/index.js";
 
 export { createSmsDelivery, type SmsDeliveryDependencies, type SmsDeliveryResult, type SmsMessage, type SmsTransportResult } from './sms.js';
+export { attachCliSession } from './cli-attach.js';

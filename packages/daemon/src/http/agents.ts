@@ -46,6 +46,7 @@ export interface AgentSummary {
   readonly available?: boolean;
   /** Set by a host to list a retired runtime with this explanation. Without it a retired runtime is not sent. */
   readonly retiredReason?: string;
+  readonly includeRetiredAgent?: boolean;
   readonly version?: string | null;
   readonly authStatus?: 'ok' | 'missing' | 'unknown';
   readonly models?: readonly AgentModelSummary[];
@@ -93,7 +94,7 @@ export const agentRescanRoute = defineJsonRoute<void, AgentListResponse, AgentsH
 
 /** Retired CLI inventories can survive in a host cache, so they are sent only when the host says why they are listed. */
 function activeAgents(agents: readonly AgentSummary[]): readonly AgentSummary[] {
-  return agents.filter((agent) => Boolean(agent.retiredReason) || !isRetiredAgentId({ id: agent.id }));
+  return agents.filter((agent) => Boolean(agent.retiredReason) || agent.includeRetiredAgent === true || !isRetiredAgentId({ id: agent.id }));
 }
 
 /** The read and explicit-rescan agent discovery routes as data; the rescan sits behind the same-origin gate its spec declares. */

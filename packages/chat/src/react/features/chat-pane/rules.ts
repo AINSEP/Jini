@@ -33,7 +33,7 @@ function selectionOf({ agentId, model, reasoning }: {
 }
 
 export function isSelectableAgent(agent: ChatPaneAgent): boolean {
-  return !agent.retiredReason && !isRetiredAgentId({ id: agent.id }) && agent.available !== false;
+  return !agent.retiredReason && (agent.includeRetiredAgent === true || !isRetiredAgentId({ id: agent.id })) && agent.available !== false;
 }
 
 /** A saved alias names its resolved model. A concrete custom model passes through when the agent

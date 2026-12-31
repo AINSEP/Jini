@@ -10,6 +10,7 @@ export type { ProviderToolSnapshotOptions, ProviderSchemaFallback, ProviderProto
 export interface ProviderTurnAdapters {
   readonly anthropic: typeof runAnthropicToolTurn;
   readonly openai: typeof runOpenAiToolTurn;
+  readonly "openai-responses"?: typeof runOpenAiToolTurn;
   readonly azure: typeof runAzureToolTurn;
   readonly google: typeof runGoogleToolTurn;
 }
