@@ -17,6 +17,12 @@ bootstrap **before** those imports. The development bootstrap in react-lang
 1.3.1 checks it before loading devtools 0.3.2, whose mount function imports a
 browser script from jsDelivr. Recheck both sources when upgrading.
 
+Import `@jini-ai/chat/react/styles/screens.css` once in the host. It loads the
+library's styles and sizes the video players. Without it the screens draw as
+bare browser controls and pictures overflow. It needs a bundler that resolves
+package names in CSS imports. YouTube also needs a web origin as referrer: a
+page opened from a file shows error 153 instead of the player.
+
 Create a registry with `createScreenRegistry({ entries: [openUI] })` once.
 Supply it to `ChatPane.screens` only while enabled, along with the host's
 colorScheme, theme tokens, image resolver and openLink handler. Return null

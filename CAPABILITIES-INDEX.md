@@ -1488,6 +1488,7 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | `@jini-ai/chat/react/styles/chat-settings.css` | asset | browser | A, B, D |
 | `@jini-ai/chat/react/styles/conversation-list.css` | asset | browser | — |
 | `@jini-ai/chat/react/styles/reference.css` | stylesheet | browser | — |
+| `@jini-ai/chat/react/styles/screens.css` | asset | browser | — |
 | `@jini-ai/chat/react/styles/todo-card.css` | asset | browser | — |
 | `@jini-ai/chat/server/ag-ui` | `confirmationChoiceInterrupt`, `createConfirmationDelivery`, `createAgUiSseWriter`, `createAgUiTextSegment`, `AgUiSseWriter` | universal | A, C |
 | `@jini-ai/chat/server/ag-ui/resume` | `APPROVAL_DELIVERY_UNKNOWN_CODE`, `readConfirmationResume`, `createAgUiResumeRegistry`, `createAgUiPauseStore`, `ApprovalCardReopenOptions`, `confirmationInterrupt`, `AgUiResumeRecord`, `AgUiApprovalCard`, `readAgUiApprovalCard` | universal | A, C |

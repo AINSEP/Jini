@@ -92,7 +92,10 @@ it('builds titled sandboxed YouTube players and controlled file videos', async (
   expect(frames.map(frame => frame.title)).toEqual(['Watch','Short','Link']);
   for (const frame of frames) {
     expect(frame.src).toBe('https://www.youtube-nocookie.com/embed/' + id);
-    expect(frame.getAttribute('sandbox')).toBe('allow-scripts allow-same-origin');
+    expect(frame.getAttribute('sandbox')).toBe(
+      'allow-scripts allow-same-origin allow-presentation allow-popups allow-popups-to-escape-sandbox');
+    expect(frame.getAttribute('referrerpolicy')).toBe('strict-origin-when-cross-origin');
+    expect(frame.classList.contains('jini-screen-player')).toBe(true);
     expect(frame.getAttribute('allow')).not.toBe('autoplay');
   }
   const videos = [...container.querySelectorAll('video')];
