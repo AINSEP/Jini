@@ -27,3 +27,44 @@ test('reads every page, preserving vendor facts, unknowns and zero prices', asyn
   await service.list({ ...request, baseUrl: request.baseUrl + '/alternate' });
   assert.equal(loads, 1);
 });
+
+test('reuses fresh data, serves stale data on failure and drops replaced or removed credentials', async () => {
+  let calls = 0;
+  let time = 1;
+  let key: string | undefined = 'first-secret';
+  const storage = new Map();
+  const query = { ...request, readKey: async () => key };
+  const service = harness.createModelCatalog({ storage, now: () => time, ttlMs: 5,
+    loadCatalog: async () => ({}), fetchFn: async () => {
+      calls++;
+      if (calls === 2) throw new Error('first-secret');
+      return Response.json({ data: [{ id: String(calls) }] });
+    } });
+  await service.list(query);
+  assert.equal((await service.list(query)).old, false);
+  assert.equal(calls, 1);
+  time = 10;
+  assert.equal((await service.list(query)).old, true);
+  await new Promise(resolve => setImmediate(resolve));
+  const stale = await service.list(query);
+  assert.ok(stale.reason);
+  assert.equal(stale.models[0]?.id, '1');
+  assert.doesNotMatch(JSON.stringify([stale, ...storage]), /first-secret/u);
+  key = 'second-secret';
+  assert.notEqual((await service.list(query)).models[0]?.id, '1');
+  key = undefined;
+  assert.equal((await service.list(query)).models.length, 0);
+  assert.equal(storage.size, 0);
+});
+
+test('removal wins over a response in flight', async () => {
+  const storage = new Map();
+  const pending = Promise.withResolvers<Response>();
+  const service = harness.createModelCatalog({ storage, loadCatalog: async () => ({}), fetchFn: () => pending.promise });
+  const result = service.list(request);
+  await new Promise(resolve => setImmediate(resolve));
+  service.invalidate(request);
+  pending.resolve(Response.json({ data: [{ id: 'late' }] }));
+  assert.equal((await result).models.length, 0);
+  assert.equal(storage.size, 0);
+});

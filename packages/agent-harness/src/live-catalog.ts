@@ -1,13 +1,23 @@
+import { createHash } from 'node:crypto';
 import { listProviderModels } from '@jini-ai/agent-runtime/harness-hooks';
 import { listings, modelCost, sharedCatalog, type CatalogModel, type ModelCatalog } from './catalog.js';
 import type { AgentHarnessProvider } from './contracts.js';
 
 interface Query {
+  /** Stable host account or credential slot when storage is shared across users. */
+  slot?: string;
   provider: AgentHarnessProvider;
   baseUrl?: string;
   readKey: () => Promise<string | undefined>;
 }
 interface Options {
+  now?: () => number;
+  ttlMs?: number;
+  storage?: {
+    get(id: string): Stored | undefined;
+    set(id: string, value: Stored): unknown;
+    delete(id: string): unknown;
+  };
   fetchFn?: typeof fetch;
   loadCatalog?: () => Promise<ModelCatalog>;
 }
@@ -69,7 +79,7 @@ async function discover(query: Query, apiKey: string, options: Options, metadata
   const result = await listProviderModels({
     protocol: listing.protocol, apiKey, baseUrl: query.baseUrl ?? listing.baseUrl,
   }, { ...(options.fetchFn ? { fetchFn: options.fetchFn } : {}), projectPage: data => project(data, rows, listing.protocol === 'google') });
-  if (!result.ok) throw new Error(result.kind);
+  if (!result.ok) throw new CatalogFailure(result.kind);
   const catalog = await metadata().catch((): ModelCatalog => ({}));
   const provider = query.provider === 'openai-compatible' ? 'openai' : query.provider;
   const models = (result.models ?? []).map(({ id, label }) => {
@@ -78,7 +88,7 @@ async function discover(query: Query, apiKey: string, options: Options, metadata
     return { id, label, kind: null, effortLevels: efforts(row, entry), prices: prices(row, entry) };
   });
   if (JSON.stringify(models).includes(apiKey)) throw new Error('invalid_response');
-  return { models, fetchedAt: Date.now() };
+  return { models, old: false, fetchedAt: (options.now ?? Date.now)() };
 }
 
 /** Server-side discovery. Null means unknown. Prices are USD per million tokens. */
@@ -88,11 +98,71 @@ export function createModelCatalog(options: Options = {}) {
     loaded = undefined;
     throw error;
   });
-  return {
-    async list(query: Query) {
-      const key = await query.readKey();
-      if (!key) throw new Error('missing_key');
-      return discover(query, key, options, metadata);
-    },
-  };
+  const storage = options.storage ?? new Map<string, Stored>();
+  const pending = new Map<string, { fingerprint: string; task: Promise<Snapshot> }>();
+
+  function refresh(query: Query, key: string, id: string, fingerprint: string, previous?: Stored) {
+    const running = pending.get(id);
+    if (running?.fingerprint === fingerprint) return running.task;
+    const task: Promise<Snapshot> = discover(query, key, options, metadata)
+      .catch(error => failure(error, previous))
+      .then(snapshot => {
+        if (pending.get(id)?.task !== task) return empty('credential_changed');
+        if (snapshot.fetchedAt !== null) storage.set(id, { fingerprint, snapshot: structuredClone(snapshot) });
+        return snapshot;
+      }).finally(() => {
+        if (pending.get(id)?.task === task) pending.delete(id);
+      });
+    pending.set(id, { fingerprint, task });
+    return task;
+  }
+
+  function invalidate(query: Query) {
+    const id = bucket(query);
+    pending.delete(id);
+    storage.delete(id);
+  }
+
+  async function list(query: Query): Promise<Snapshot> {
+    const key = await query.readKey().catch(() => undefined);
+    if (!key?.trim()) {
+      invalidate(query);
+      return empty('missing_key');
+    }
+    const id = bucket(query);
+    const fingerprint = digest([id, key]);
+    const saved = storage.get(id);
+    if (!saved || saved.fingerprint !== fingerprint) {
+      if (saved) invalidate(query);
+      return refresh(query, key, id, fingerprint);
+    }
+    const snapshot = structuredClone(saved.snapshot);
+    const age = (options.now ?? Date.now)() - (snapshot.fetchedAt ?? 0);
+    if (age < (options.ttlMs ?? 300_000) && !snapshot.old) return snapshot;
+    void refresh(query, key, id, fingerprint, saved).catch(() => undefined);
+    return { ...snapshot, old: true, reason: snapshot.reason ?? 'refreshing' };
+  }
+  return { list, invalidate };
+}
+
+class CatalogFailure extends Error {}
+type Snapshot = {
+  models: Awaited<ReturnType<typeof discover>>['models'];
+  fetchedAt: number | null;
+  old: boolean;
+  reason?: string;
+};
+interface Stored { fingerprint: string; snapshot: Snapshot }
+function digest(parts: string[]) {
+  return createHash('sha256').update(JSON.stringify(parts)).digest('hex');
+}
+function bucket(query: Query) {
+  return digest([query.slot ?? '', query.provider, query.baseUrl ?? listings[query.provider].baseUrl]);
+}
+function empty(reason: string): Snapshot {
+  return { models: [], fetchedAt: null, old: true, reason };
+}
+function failure(error: unknown, previous?: Stored): Snapshot {
+  const reason = error instanceof CatalogFailure ? error.message : 'unavailable';
+  return previous ? { ...previous.snapshot, old: true, reason } : empty(reason);
 }
