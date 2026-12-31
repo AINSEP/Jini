@@ -34,7 +34,7 @@ import { isNonArrayRecord } from '@jini-ai/core/records';
 import { randomUUID } from 'node:crypto';
 import type { ToolApprovalDecision } from '@jini-ai/core';
 import type { FrontendSessionHandle, FrontendSessionRegistry, FrontendSessionOwner } from '../frontend-session-registry.js';
-import { FrontendSessionCapacityError } from '../frontend-session-registry.js';
+import { coversCapability, FrontendSessionCapacityError } from '../frontend-session-registry.js';
 import { ClientFacingError, defineJsonRoute, jsonResponse, createSseStream, sameOriginRefusal, validationError, err, ok, type Result, type RouteInputContext, type ServerMiddleware, type SseEvent } from '@jini-ai/core/contracts/server';
 import { FRONTEND_SESSION_HEADERS, type FrontendHookInput } from '@jini-ai/core/contracts/site/daemon-http';
 import type { DaemonRouteHost } from './route-host.js';
@@ -339,6 +339,17 @@ function streamFailure({ error, host }: { readonly error: unknown; readonly host
 }
 
 /**
+ * The capabilities a surface gets: its request, narrowed to the host's allow-list. A request may name a
+ * trailing-dot prefix while the allow-list holds full ids, so the prefix is expanded here into the allowed
+ * ids it covers; an exact-match filter drops it, and every call under it is then refused.
+ * `page.approval` says the tab has an approval dialog, so only its exact name turns it on.
+ */
+function grantedCapabilities({ requested, allowed }: { readonly requested: readonly string[]; readonly allowed: readonly string[] | undefined }): readonly string[] {
+  if (!allowed) return requested;
+  return allowed.filter(id => (id === 'page.approval' ? requested.includes(id) : coversCapability(requested, id)));
+}
+
+/**
  * Opens one surface's stream. Invalid capability queries use a final error event. Capacity admission
  * happens before the stream exists, so a resource refusal keeps a real HTTP status and creates no connection.
  */
@@ -346,7 +357,7 @@ function openFrontendSessionStream({ request, input, deps, host, owner }: {
   readonly request: Request; readonly input: FrontendHookInput; readonly deps: FrontendSessionsHttpDeps; readonly host: DaemonRouteHost; readonly owner: FrontendSessionOwner | undefined;
 }): Response {
   const requested = parseCapabilityQuery({ searchParams: new URL(request.url).searchParams });
-  const capabilities = requested?.filter(id => !deps.allowedCapabilities || deps.allowedCapabilities.includes(id)) ?? null;
+  const capabilities = requested && grantedCapabilities({ requested, allowed: deps.allowedCapabilities });
   // Assigned below, after the stream exists: `attach` needs something to deliver through, and
   // `onClose` has to be armed before then so a connection that dies during setup still detaches.
   let handle: FrontendSessionHandle | undefined;
