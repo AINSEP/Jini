@@ -29,3 +29,5 @@ export { execCommandViaLoginShell, execFileBuffered, execFileBufferedBytes } fro
 export * as mail from "./mail/index.js";
 
 export { createSmsDelivery, type SmsDeliveryDependencies, type SmsDeliveryResult, type SmsMessage, type SmsTransportResult } from './sms.js';
+export { createSmsEngine, estimateSms, twilioSmsProvider, type SmsEngineHost, type SmsProvider } from './sms-engine.js';
+export type { MessageHost, Delivery } from './message-delivery.js';
