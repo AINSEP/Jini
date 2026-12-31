@@ -1,26 +1,51 @@
 import { displayDiagnosticText } from './run-events/display-diagnostic.js';
 import { processExitNotice } from './run-events/process-exit.js';
+import { acceptedInputEvent } from './accepted-input.js';
+import { RUN_TIMING_EVENT } from './run-timing.js';
 import { failureReason, fromThrown } from '@jini-ai/core/redaction';
 import { CONTINUATION_DIVIDER } from "./durable-runs/continuation.js";
 
 import type { ChatMessage } from './messages.js';
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
 
-function identity(event: AgentEvent, usageOccurrences: Map<string, number>): string {
+/** Ext events this package's run stream emits to name a state, not to carry a piece of content. Each
+ * says what it is about, so an equal one is the same event delivered again. */
+const STATE_EXT_EVENTS: ReadonlySet<string> = new Set([
+  'a2ui', 'mcp-ui', 'slow_running', 'background_task', 'stage_start', 'stage_end', 'surface_request', 'surface_response', RUN_TIMING_EVENT,
+]);
+
+/** A mid-run or peer message is named by its own id, so a redelivery matches it. A mid-run message
+ * has several receipts (optimistic, queued, consumed), and each is kept. */
+function receiptIdentity({ event }: { event: AgentEvent }): string | undefined {
+  const input = acceptedInputEvent({ event })?.data as { id: string; deliveryState?: string; optimistic?: boolean } | undefined;
+  if (input) return `input:${JSON.stringify([input.id, input.deliveryState, input.optimistic])}`;
+  if (event.kind !== 'ext' || event.name !== 'peer_message') return undefined;
+  const uuid = (event.data as { uuid?: unknown } | null)?.uuid;
+  return typeof uuid === 'string' ? `peer:${uuid}` : undefined;
+}
+
+/** Whether equal copies of this event may be separate events: two segments can have identical
+ * usage counters, and a host streaming content as ext events repeats short pieces. */
+function canRepeat({ event }: { event: AgentEvent }): boolean {
+  return event.kind === 'usage' || (event.kind === 'ext' && !STATE_EXT_EVENTS.has(event.name));
+}
+
+function identity(event: AgentEvent, occurrences: Map<string, number>): string {
   const wire = event as AgentEvent & { cursor?: string | number; eventId?: string };
   if (wire.eventId !== undefined) return `event:${wire.eventId}`;
   if (wire.cursor !== undefined) return `cursor:${wire.cursor}`;
   if (event.kind === 'tool_use') return `use:${event.id}`;
   if (event.kind === 'tool_result') return `result:${event.toolUseId}`;
+  const receipt = receiptIdentity({ event });
+  if (receipt !== undefined) return receipt;
   const snapshot = JSON.stringify(event);
-  if (event.kind === 'usage') {
-    // Two segments can have identical counters. Match occurrence-for-occurrence during replay,
-    // rather than treating equal charges as the same event and silently dropping one segment.
-    const occurrence = (usageOccurrences.get(snapshot) ?? 0) + 1;
-    usageOccurrences.set(snapshot, occurrence);
-    return `usage:${snapshot}:${occurrence}`;
-  }
-  return snapshot;
+  if (!canRepeat({ event })) return snapshot;
+  // Two segments can have identical counters. Match occurrence-for-occurrence during replay,
+  // rather than treating equal charges as the same event and silently dropping one segment.
+  // A repeated ext piece is matched the same way, so it is not dropped either.
+  const occurrence = (occurrences.get(snapshot) ?? 0) + 1;
+  occurrences.set(snapshot, occurrence);
+  return `repeat:${snapshot}:${occurrence}`;
 }
 
 function textOf(events: readonly AgentEvent[]): string {
@@ -43,13 +68,17 @@ function isNoRolloutDiagnostic({ event }: { event: AgentEvent }): boolean {
 }
 
 /** Saved checkpoints can coalesce deltas and a completion may replay only a prefix. Keep the
- * saved projection, merge identifiable events, and append only text beyond its saved prefix. */
+ * saved projection, merge identifiable events, and append only text beyond its saved prefix.
+ *
+ * Usage and ext events without their own identity are counted from the start of each list. A replay
+ * of only the tail therefore needs an `eventId` or a `cursor` on each event, or an equal event it
+ * repeats from earlier is taken as already saved. */
 export function mergeRunEvents({ saved, incoming }: { saved?: readonly AgentEvent[] | undefined; incoming: readonly AgentEvent[] }, _optional = {}): AgentEvent[] {
   const previous = saved ?? [];
   const result = [...previous];
-  const savedUsage = new Map<string, number>();
-  const incomingUsage = new Map<string, number>();
-  const keys = new Set(previous.map(event => identity(event, savedUsage)));
+  const savedRepeats = new Map<string, number>();
+  const incomingRepeats = new Map<string, number>();
+  const keys = new Set(previous.map(event => identity(event, savedRepeats)));
   const before = textOf(previous);
   const after = textOf(incoming);
   let skip = after.startsWith(before) ? before.length : after.length;
@@ -60,7 +89,7 @@ export function mergeRunEvents({ saved, incoming }: { saved?: readonly AgentEven
       if (text) result.push({ ...event, text });
       continue;
     }
-    if (claimNewKey({ key: identity(event, incomingUsage), keys })) {
+    if (claimNewKey({ key: identity(event, incomingRepeats), keys })) {
       result.push(event);
     }
   }

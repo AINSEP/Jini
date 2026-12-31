@@ -1,7 +1,6 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import ts from 'typescript';
-import { scoreGuardPhrases } from '../packages/devops/src/jini-first/bm25.js';
 import type { Capability } from '../packages/devops/src/jini-first/index.js';
 import { exportedNames, keyExportNames, parseDoc, publicPackages, relativeOnly, workspaceResolver, type PublicEntry } from './check-capabilities.js';
 import type { Violation } from './check-engine-boundaries.js';
@@ -73,7 +72,7 @@ function importLine(specifier: string, file: string | undefined, name: string | 
   return `import ${typeOnly ? 'type ' : ''}{ ${name} } from '${specifier}';`;
 }
 
-function capabilityEntry(entry: PublicEntry, context: GenerationContext): Capability {
+function capabilityEntry(entry: PublicEntry, context: GenerationContext): Omit<Capability, 'guardPhrases'> {
   const rows = context.rows.get(entry.specifier) ?? [];
   const reviewed = rows.find(row => row.guardKeywords.length);
   const preferred = reviewed ?? rows.find(row => row.text);
@@ -93,7 +92,6 @@ function capabilityEntry(entry: PublicEntry, context: GenerationContext): Capabi
     // Some JSON targets are written by the build, so their import line must not depend on the file existing.
     importLine: importLine(entry.specifier, entry.sourceFile ?? entry.target, name, names.find(item => item.name === name)?.typeOnly ?? false),
     guardKeywords: reviewed?.guardKeywords ?? [],
-    guardPhrases: [],
     guardIdentifiers: name && /^(?:create|use|build|start|register|mount|open|make)[A-Z][a-z]+[A-Z]/.test(name) ? [name] : [],
   };
 }
@@ -130,7 +128,8 @@ export function generateCapabilities(repoRoot = REPO_ROOT): string {
   };
   const entries = packages.flatMap(pkg => pkg.entries).filter(entry => !entry.specifier.includes('*'))
     .map(entry => capabilityEntry(entry, context)).sort((a, b) => a.entryPoint < b.entryPoint ? -1 : 1);
-  return '[\n' + scoreGuardPhrases(entries).map(entry => '  ' + JSON.stringify(entry)).join(',\n') + '\n]\n';
+  // One row per line, each decided by its own entry, so changes to different exports merge cleanly.
+  return '[\n' + entries.map(entry => '  ' + JSON.stringify(entry)).join(',\n') + '\n]\n';
 }
 
 export function checkCapabilityManifest(repoRoot: string): Violation[] {

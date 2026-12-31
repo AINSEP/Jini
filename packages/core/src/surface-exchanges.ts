@@ -176,7 +176,9 @@ export interface SurfaceExchangeStore {
    * messages cannot reach anybody is a guaranteed deadlock, and taking the emitter here is what makes
    * that state unrepresentable rather than merely discouraged.
    */
-  open(args: { binding: SurfaceExchangeBinding; emit: SurfaceEmitter }, optional?: { onApprovalReceipt?: ApprovalReceiptObserver; approvalActivation?: ApprovalActivation; singleAnswer?: true }): SurfaceExchange;
+  open(args: { binding: SurfaceExchangeBinding; emit: SurfaceEmitter }, optional?: { onApprovalReceipt?: ApprovalReceiptObserver; approvalActivation?: ApprovalActivation; singleAnswer?: true;
+    /** Apply the idle and maximum lifetimes to a run-bound exchange too. It keeps its run lease. */
+    timed?: true }): SurfaceExchange;
   /**
    * Routes one inbound message to the exchange it names, queueing it if nothing is waiting yet.
    * See {@link SurfaceDeliverySpec} for why `toolId` is optional rather than part of
