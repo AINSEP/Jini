@@ -63,3 +63,4 @@ export { DEFAULT_DELEGATED_TOOL_TIMEOUT_MS } from './server/tools/delegated-tool
 export type { CreateExecuteDelegatedToolToolRequiredArgs, CreateExecuteDelegatedToolToolOptions } from './server/tools/delegated-tool.js';
 export type { DelegatedOperationReceipt } from '@jini-ai/protocol';
 export type { RunToolHostInput, RunToolHostOptions, RunToolHost } from './server/run-tool-host.js';
+export { createMcpClientAccess } from './server/client-access.js';
