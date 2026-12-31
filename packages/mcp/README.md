@@ -256,11 +256,11 @@ Use `scoreCommandSearch({ cases, search })` from the same entry to measure top-1
 
 | App | Replace | Keep |
 | --- | --- | --- |
-| Sanaa Studio | Hand-built `search_tools` / `describe_tool` / `invoke` in `apps/server/src/http/mcp.ts` and `meta.ts`, plus the generic “Check the required fields” result in `apps/server/src/tool-operations.ts`. | Raw SQLite and the existing operation dispatcher. Raw search now supplies signatures. |
-| Open-Marketing | Its `execute_tool` wrapper and the generic “Boundary validation failed” and “Invalid catalog arguments” mappings. Bind its dispatcher to the standard gateways alongside Jini search and describe. | Existing policy, approval cards, and internal receipts behind the dispatcher. |
-| Tovu | Copied BYOK descriptors and dispatcher in `apps/website/src/assistant/byok-tool-surface.ts`. Use the surface's provider bindings and shared outcome mapping. | Host execution wiring and per-item evidence, including images on failed batches. |
-| DoItForMe | `search_commands` / `describe_command` / `invoke` in `apps/desktop/src/main/commands/mcp.ts`. | Command IDs, Zod schemas, handlers, undo, and `find`/`get` where they perform resource lookup rather than command discovery. |
-| Jenzi | No tool rename. Its existing `toolCatalogRoutes` and delegated gateway can migrate to the same surface when useful. | Its catalog and dispatcher. |
+| Studio host | Hand-built `search_tools` / `describe_tool` / `invoke` in `apps/server/src/http/mcp.ts` and `meta.ts`, plus the generic “Check the required fields” result in `apps/server/src/tool-operations.ts`. | Raw SQLite and the existing operation dispatcher. Raw search now supplies signatures. |
+| Marketing host | Its `execute_tool` wrapper and the generic “Boundary validation failed” and “Invalid catalog arguments” mappings. Bind its dispatcher to the standard gateways alongside Jini search and describe. | Existing policy, approval cards, and internal receipts behind the dispatcher. |
+| CMS host | Copied BYOK descriptors and dispatcher in `apps/website/src/assistant/byok-tool-surface.ts`. Use the surface's provider bindings and shared outcome mapping. | Host execution wiring and per-item evidence, including images on failed batches. |
+| Assistant host | `search_commands` / `describe_command` / `invoke` in `apps/desktop/src/main/commands/mcp.ts`. | Command IDs, Zod schemas, handlers, undo, and `find`/`get` where they perform resource lookup rather than command discovery. |
+| App-builder host | No tool rename. Its existing `toolCatalogRoutes` and delegated gateway can migrate to the same surface when useful. | Its catalog and dispatcher. |
 
 ### Host-bound tool catalog only
 
@@ -505,7 +505,7 @@ persisted fingerprint domain stable when adopting federation; changing it invali
 `createInheritedMcpPreparation` from `@jini-ai/mcp` creates the existing
 `@jini-ai/daemon/host` `mcp.prepare` hook for engines declaring
 `externalMcpInjection: 'env-passthrough'`, including Antigravity (`agy`). It extracts
-the reusable registration step from Tovu's `prepareCliLaunch` and reuses
+the reusable registration step from the CMS host's `prepareCliLaunch` and reuses
 `installOwnedJsonAgent`; there is no second installer, catalog, or execution gateway.
 
 ```ts

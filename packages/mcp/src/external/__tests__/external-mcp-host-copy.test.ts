@@ -7,6 +7,7 @@ import { createExternalMcpAgentToolCatalog, EXTERNAL_MCP_MANAGE_PERMISSION } fro
 import { createServerAdmissionsReader } from "../../federation/external-mcp-admissions.js";
 import type { ExternalMcpHostCopy } from "../external-mcp-host-copy.js";
 import { buildExternalMcpOperationsRegistrations, contributeExternalMcpOperationsTools, createExternalMcpOperationsToolCatalog, externalMcpOperationsDerivedRisk, type ExternalMcpOperations } from "../operations-tools.js";
+import { assertNoConsumerNames } from '../../../../../scripts/lib/assert-no-consumer-names.mjs';
 
 /**
  * @file Model-facing external MCP text names the HOST's settings screen and read tool, which arrive
@@ -25,7 +26,8 @@ test("the setup catalog names the host's settings screen and read tool and never
   assert.match(props.id!.description, /the same PUT semantics Acme Settings → Servers itself uses/);
   assert.match(props.writeAllowedToolNames!.description, /For an UPDATE, call acme_list_servers first/);
   assert.match(catalog[3]!.description, /detect completion by calling acme_list_servers again/);
-  assert.doesNotMatch(allText(catalog), /content_read|Settings → External MCP|tovu/i);
+  assert.doesNotMatch(allText(catalog), /content_read|Settings → External MCP/i);
+  assertNoConsumerNames(allText(catalog), 'setup catalog');
 });
 
 test("external MCP management and operations publish authored, validated examples", () => {
@@ -56,7 +58,8 @@ function fixture({ allowed = true, overrides }: { allowed?: boolean; overrides?:
 
 test("the operations catalog and refusals point the model at the host's read tool and settings screen", async () => {
   assert.match(allText(createExternalMcpOperationsToolCatalog({ copy })), /from acme_list_servers\..*Use acme_list_servers for saved server configuration/);
-  assert.doesNotMatch(allText(createExternalMcpOperationsToolCatalog({ copy })), /content_read|tovu/i);
+  assert.doesNotMatch(allText(createExternalMcpOperationsToolCatalog({ copy })), /content_read/i);
+  assertNoConsumerNames(allText(createExternalMcpOperationsToolCatalog({ copy })), 'operations catalog');
   const f = fixture();
   await assert.rejects(f.call("external_mcp_probe_connection", { id: " " }), { message: "external_mcp_probe_connection: pass a non-empty saved server id. Use acme_list_servers to find it." });
   await assert.rejects(f.call("external_mcp_probe_connection", { id: "hosted" }), { name: "ToolInputError", message: "external_mcp_probe_connection: this server is disabled. Review the server in Acme Settings → Servers." });
