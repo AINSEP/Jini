@@ -122,6 +122,11 @@ describe('claudeAgentDef.buildArgs', () => {
   // not merely be stored: `claude --effort <level>` is the flag, and it is
   // probe-gated on `capabilityFlags['--effort']` because an older build
   // rejects an unknown option with exit 1 rather than degrading.
+  it.each([undefined, "default"])("leaves effort to the CLI without a model pick (%s)", model => {
+    const options = { capabilities: { effort: true }, ...(model ? { model } : {}) };
+    expect(claudeAgentDef.buildArgs({ prompt: "hi", imagePaths: [] }, { options })).not.toContain("--effort");
+  });
+
   it('adds --effort <level> for every picker level, once the probe recorded the capability', () => {
     for (const level of ['low', 'medium', 'high', 'xhigh']) {
       agentCapabilities.set('claude', { effort: true });
