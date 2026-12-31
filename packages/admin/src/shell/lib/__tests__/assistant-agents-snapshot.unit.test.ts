@@ -50,7 +50,7 @@ describe("createAssistantAgentsSnapshot", () => {
     expect(localStorage.length).toBe(1);
   });
 
-  describe("a pending first inventory (Tovu #16: send blocked ~2 min after a reload)", () => {
+  describe("a pending first inventory (CMS host issue #16: send blocked ~2 min after a reload)", () => {
     const pending = { id: "codex", name: "Codex", models: [{ id: "m", label: "M" }], discoveryPending: true };
     const selection = { agentId: "codex", model: "m" };
 

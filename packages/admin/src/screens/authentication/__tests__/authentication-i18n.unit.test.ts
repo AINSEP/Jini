@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { providerBackendNote, t } from "../authentication-i18n.js";
 import { createAuthenticationTranslator } from "../Authentication.hooks.js";
+import { assertNoConsumerNames } from "../../../../../../scripts/lib/assert-no-consumer-names.mjs";
 
 const ES_NOTE = "El inicio de sesión con {provider} aún no está disponible. Estos campos muestran lo que necesitarás; Acme no los guarda.";
 const EN_NOTE = "{provider} sign-in is not available yet. These fields show what you will need; Acme does not save them.";
@@ -59,6 +60,6 @@ describe("host product name", () => {
       const path = join(dir, name);
       return statSync(path).isDirectory() ? (name === "__tests__" ? [] : files(path)) : [path];
     });
-    for (const file of files(root)) expect(readFileSync(file, "utf8"), file).not.toMatch(/Tovu/);
+    for (const file of files(root)) assertNoConsumerNames(readFileSync(file, "utf8"), file);
   }, 60_000);
 });

@@ -101,7 +101,7 @@ describe("useCommentSettings", () => {
     expect(port.settings.spamAutoRejectScore).toBeCloseTo(0.05); // unchanged — the port was never called
   });
 
-  it("keeps a concurrent operator's committed change after a background refetch races an in-progress edit (lost-update guard, TM-TOVU-2026-08-12-A round 2)", async () => {
+  it("keeps a concurrent operator's committed change after a background refetch races an in-progress edit (lost-update guard, TM-HOST-2026-08-12-A round 2)", async () => {
     const port = createFakeCommentSettingsPort();
 
     // Render `useCommentSettings`, `useInvalidate`, and a bare `useFetchQuery` "probe" on the
