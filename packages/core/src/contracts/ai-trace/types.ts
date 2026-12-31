@@ -109,7 +109,12 @@ export interface AiTraceToolCall {
   readonly bridgeToolUseId?: string;
   readonly delegatedToolUseId?: string;
   /** Native child-thread identities and states observed on this tool result. */
-  readonly childThreads?: readonly { readonly threadId: string; readonly status?: string }[];
+  readonly childThreads?: readonly {
+    readonly threadId: string;
+    readonly status?: string;
+    readonly nativeEventType?: string;
+    readonly nativeEventText?: string;
+  }[];
   readonly turnId: string;
   readonly name: string;
   readonly input: AiCapturedText | null;
