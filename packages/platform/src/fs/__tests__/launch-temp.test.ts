@@ -5,7 +5,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createLaunchTempDirectory, sweepLaunchTempDirectories } from '../launch-temp.js';
 
 let parent: string;
-beforeEach(async () => { parent = await fs.mkdtemp(join(tmpdir(), 'launch-test-')); });
+// The sweeper refuses a parent reached through a link, which the macOS temp folder is (/var).
+beforeEach(async () => { parent = await fs.realpath(await fs.mkdtemp(join(tmpdir(), 'launch-test-'))); });
 afterEach(async () => {
   vi.restoreAllMocks();
   await fs.rm(parent, { recursive: true, force: true });

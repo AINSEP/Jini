@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
+import { mkdtemp, readFile, realpath, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promises as fs } from 'node:fs';
@@ -16,8 +16,10 @@ it('reclaims an isolation root after its creator exits while preserving live roo
     expect((await stat(abandoned)).isDirectory()).toBe(true);
     const warn = vi.fn();
     const remove = fs.rm.bind(fs);
+    // Cleanup removes by real path, which differs from the launch path where the temp folder is a link.
+    const abandonedReal = await realpath(abandoned);
     const blocked = vi.spyOn(fs, 'rm').mockImplementation(async (path, options) => {
-      if (path === abandoned) throw new Error('volume unavailable');
+      if (path === abandonedReal) throw new Error('volume unavailable');
       await remove(path, options);
     });
     try {

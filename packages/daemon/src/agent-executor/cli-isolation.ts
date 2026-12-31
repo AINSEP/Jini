@@ -1,7 +1,7 @@
 import { errorMessageOf } from '@jini-ai/core/primitives';
 import { createLaunchTempDirectory, sweepLaunchTempDirectories } from '@jini-ai/platform/fs';
 import { realpathSync } from 'node:fs';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, realpath } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
@@ -26,7 +26,11 @@ function startSweep(report: (error: unknown) => void) {
     ? join(homedir(), 'AppData', 'Local', 'Temp')
     : process.platform === 'darwin' ? '/private/var/tmp' : '/var/tmp']);
   const pending = new Map<string, Promise<void>>();
-  const sweep = (parent: string) => sweepLaunchTempDirectories({ parent, report }).catch(report);
+  // The sweeper refuses a parent reached through a link, and the macOS temp folder is one (/var), so
+  // hand it the real path. A parent that does not resolve has nothing to clean.
+  const sweep = (parent: string) => realpath(parent)
+    .then(real => sweepLaunchTempDirectories({ parent: real, report }), () => undefined)
+    .catch(report);
   for (const parent of parents) pending.set(parent, sweep(parent));
   return (parent: string) => pending.get(parent) ?? sweep(parent);
 }
