@@ -433,6 +433,23 @@ select.jini-input {
 .jini-byok-advanced > summary:hover { color: var(--jini-text-strong); }
 .jini-byok-advanced[open] > summary { margin-bottom: 12px; }
 
+/* `ExecutionTab`'s `simpleKeyConnect`: one key box and Connect, then everything else under Advanced. */
+.jini-simple-key { display: flex; flex-direction: column; gap: 12px; }
+.jini-simple-key-row { display: flex; align-items: center; gap: 8px; }
+.jini-simple-key-row > .jini-secret { flex: 1 1 auto; min-width: 0; }
+.jini-simple-key-connect { flex: 0 0 auto; }
+.jini-simple-key-provider { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; font-size: 12px; color: var(--jini-text-muted); }
+.jini-simple-key-select { width: auto; min-width: 180px; }
+.jini-simple-key-error { margin: 6px 0 0; font-size: 12px; color: var(--jini-danger); }
+.jini-simple-key-connected { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; border: 1px solid var(--jini-border); border-radius: var(--jini-radius-sm); background: var(--jini-bg-panel); }
+.jini-simple-key-connected-text { flex: 1 1 auto; font-size: 13px; color: var(--jini-text-strong); }
+.jini-simple-key-actions, .jini-simple-key-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.jini-simple-key-confirm { flex-basis: 100%; font-size: 12px; }
+.jini-byok-more > summary { cursor: pointer; width: max-content; margin-top: 4px; font-size: 12px; font-weight: var(--weight-strong, var(--jini-font-weight-semibold)); color: var(--jini-text-muted); }
+.jini-byok-more > summary:hover { color: var(--jini-text-strong); }
+.jini-byok-more[open] > summary { margin-bottom: 12px; }
+.jini-byok-more[open] { display: flex; flex-direction: column; gap: 14px; }
+
 /* `ByokProviderForm`'s `apiKeyActions`: the host's button row directly under the key input (Show
    stays on the input's line). Wraps on a narrow card. */
 .jini-byok-key-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 2px; }

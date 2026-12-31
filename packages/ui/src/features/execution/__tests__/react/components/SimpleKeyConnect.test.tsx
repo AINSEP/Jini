@@ -1,0 +1,172 @@
+import { render, screen, waitFor } from '../../../../../__tests__/ui-kit-render-support.js';
+import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
+import { describe, expect, it, vi } from 'vitest';
+import { createFakeExecutionPort } from '../../../dependencies.js';
+import type { ByokConfig, ExecutionConfig, ExecutionPort, ProviderPreset } from '@jini-ai/core/contracts/execution';
+import { ExecutionTab } from '../../../react/components/ExecutionTab.js';
+import type { SimpleKeyConnectHost } from '../../../react/components/SimpleKeyConnect.hooks.js';
+import type { ExecutionCredentialSaveState } from '../../../react/hooks/use-execution-credential.hooks.js';
+
+/**
+ * @file `ExecutionTab`'s opt-in `simpleKeyConnect`: paste a key, see which provider it is for, press
+ * Connect. The keys below are synthetic (the right start, then filler) and the port is a fake.
+ */
+
+const PRESETS: ProviderPreset[] = [
+  { id: 'anthropic', title: 'Anthropic', protocol: 'anthropic', baseUrl: 'https://anthropic.example.com', preferredModels: [], kind: 'protocol', apiKeyPrefix: 'sk-ant-' },
+  { id: 'openai', title: 'OpenAI', protocol: 'openai', baseUrl: 'https://openai.example.com/v1', preferredModels: [], kind: 'protocol', apiKeyPrefix: 'sk-' },
+  { id: 'azure-openai', title: 'Azure OpenAI', protocol: 'openai', baseUrl: '', preferredModels: [], kind: 'protocol' },
+  { id: 'openrouter', title: 'OpenRouter', protocol: 'openai', baseUrl: 'https://openrouter.example.com/v1', preferredModels: [], kind: 'gateway', apiKeyPrefix: 'sk-or-' },
+];
+const ANTHROPIC_KEY = `sk-ant-api03-${'0'.repeat(40)}`;
+const PLAIN_SK_KEY = `sk-proj-${'0'.repeat(40)}`;
+const UNKNOWN_KEY = `zz-${'0'.repeat(40)}`;
+
+const START: ExecutionConfig = {
+  mode: 'byok',
+  byok: { protocol: 'openai', providerId: 'openrouter', apiKey: '', baseUrl: 'https://openrouter.example.com/v1', model: '' },
+  localCli: { agentId: null },
+};
+
+/** A port whose probes are recorded, so a test can say exactly what was sent and where. */
+function recordingPort(overrides: Partial<ExecutionPort> = {}) {
+  const base = createFakeExecutionPort({ models: ['first-model', 'second-model'], testResult: { ok: true, message: 'ok' } });
+  const sent: Array<{ probe: string; config: ByokConfig }> = [];
+  const port: ExecutionPort = {
+    ...base,
+    listModels: vi.fn(async (config: ByokConfig) => { sent.push({ probe: 'listModels', config }); return (overrides.listModels ?? base.listModels!)(config); }),
+    testConnection: vi.fn(async (config: ByokConfig) => { sent.push({ probe: 'testConnection', config }); return (overrides.testConnection ?? base.testConnection)(config); }),
+  };
+  return { port, sent, sentKeys: () => sent.filter((entry) => entry.config.apiKey).map((entry) => entry.config) };
+}
+
+/** A host with a working credential controller: Save key and Save settings settle `saved`. */
+function Harness({ port, initial = START, onSaved }: { port: ExecutionPort; initial?: ExecutionConfig; onSaved?: (patch: ByokConfig) => void }) {
+  const [config, setConfig] = useState(initial);
+  const [saveState, setSaveState] = useState<ExecutionCredentialSaveState>({ status: 'idle' });
+  const [settingsSaveState, setSettingsSaveState] = useState<ExecutionCredentialSaveState>({ status: 'idle' });
+  const [isSet, setIsSet] = useState(false);
+  const host: SimpleKeyConnectHost = {
+    stored: { isSet, masked: isSet ? '••••0000' : '', baseUrl: config.byok.baseUrl },
+    storedKeyIsForOtherEndpoint: false,
+    saveState,
+    settingsSaveState,
+    saveKey: async () => {
+      if (!config.byok.apiKey) return;
+      setSaveState({ status: 'saved' });
+      setIsSet(true);
+      onSaved?.(config.byok);
+      setConfig((current) => ({ ...current, byok: { ...current.byok, apiKey: '' } }));
+    },
+    saveSettings: async () => { setSettingsSaveState({ status: 'saved' }); },
+    removeKey: async () => { setIsSet(false); },
+  };
+  return <ExecutionTab config={config} onConfigChange={setConfig} port={port} presets={PRESETS} simpleKeyConnect={host} />;
+}
+
+const keyBox = () => screen.getByLabelText('Paste your API key');
+const connectButton = () => screen.getByRole('button', { name: 'Connect' });
+
+describe('ExecutionTab simpleKeyConnect', () => {
+  it('names the provider of a recognised key, and sends nothing while the person types', async () => {
+    const { port, sentKeys } = recordingPort();
+    render(<Harness port={port} />);
+    await userEvent.type(keyBox(), ANTHROPIC_KEY);
+    expect(screen.getByText('Looks like a key for Anthropic.')).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Provider' })).toHaveValue('anthropic');
+    expect(connectButton()).toBeEnabled();
+    expect(sentKeys()).toEqual([]);
+  });
+
+  it('asks which service a plain sk- key is for, and sends nothing until one is picked', async () => {
+    const { port, sentKeys } = recordingPort();
+    render(<Harness port={port} />);
+    await userEvent.type(keyBox(), PLAIN_SK_KEY);
+    expect(screen.getByText(/used by more than one service/)).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Provider' })).toHaveValue('');
+    expect(connectButton()).toBeDisabled();
+    await userEvent.type(keyBox(), '{Enter}');
+    expect(sentKeys()).toEqual([]);
+
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Provider' }), 'openai');
+    await userEvent.click(connectButton());
+    await waitFor(() => expect(sentKeys().length).toBeGreaterThan(0));
+    for (const config of sentKeys()) expect(config).toMatchObject({ providerId: 'openai', baseUrl: 'https://openai.example.com/v1' });
+  });
+
+  it('asks which service an unknown key is for, without a guess', async () => {
+    const { port, sentKeys } = recordingPort();
+    render(<Harness port={port} />);
+    await userEvent.type(keyBox(), UNKNOWN_KEY);
+    expect(screen.getByText('Which service is this key for?')).toBeInTheDocument();
+    expect(connectButton()).toBeDisabled();
+    expect(sentKeys()).toEqual([]);
+  });
+
+  it('tries the key on the one provider shown, then saves it with the first listed model', async () => {
+    const { port, sent } = recordingPort();
+    const saved: ByokConfig[] = [];
+    render(<Harness port={port} onSaved={(byok) => saved.push(byok)} />);
+    await userEvent.type(keyBox(), ANTHROPIC_KEY);
+    await userEvent.click(connectButton());
+
+    await waitFor(() => expect(screen.getByText(/Connected to Anthropic/)).toHaveTextContent('Connected to Anthropic · first-model'));
+    const withKey = sent.filter((entry) => entry.config.apiKey === ANTHROPIC_KEY);
+    expect(withKey.map((entry) => entry.probe)).toEqual(['listModels', 'testConnection']);
+    for (const entry of withKey) expect(entry.config).toMatchObject({ providerId: 'anthropic', baseUrl: 'https://anthropic.example.com' });
+    expect(withKey[1]?.config.model).toBe('first-model');
+    expect(saved).toEqual([expect.objectContaining({ providerId: 'anthropic', apiKey: ANTHROPIC_KEY, model: 'first-model' })]);
+    expect(keyBox()).toHaveValue('');
+  });
+
+  it('says what failed in plain words, keeps what was typed, and saves nothing', async () => {
+    const { port } = recordingPort({ testConnection: async () => ({ ok: false, message: 'The provider did not accept this key.' }) });
+    const saved: ByokConfig[] = [];
+    render(<Harness port={port} onSaved={(byok) => saved.push(byok)} />);
+    await userEvent.type(keyBox(), ANTHROPIC_KEY);
+    await userEvent.click(connectButton());
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Could not connect: The provider did not accept this key.');
+    expect(alert.textContent).not.toContain(ANTHROPIC_KEY);
+    expect(keyBox()).toHaveValue(ANTHROPIC_KEY);
+    expect(saved).toEqual([]);
+  });
+
+  it('keeps every existing control under a closed Advanced, and Change model opens it', async () => {
+    const { port } = recordingPort();
+    render(<Harness port={port} />);
+    const advanced = screen.getByText('Advanced').closest('details')!;
+    expect(advanced).not.toHaveAttribute('open');
+    expect(advanced.querySelector('[role="tablist"][aria-label="Protocols"]')).not.toBeNull();
+
+    await userEvent.type(keyBox(), ANTHROPIC_KEY);
+    await userEvent.click(connectButton());
+    await userEvent.click(await screen.findByRole('button', { name: 'Change model' }));
+    expect(advanced).toHaveAttribute('open');
+  });
+
+  it('asks before removing the saved key', async () => {
+    const { port } = recordingPort();
+    render(<Harness port={port} />);
+    await userEvent.type(keyBox(), ANTHROPIC_KEY);
+    await userEvent.click(connectButton());
+    await userEvent.click(await screen.findByRole('button', { name: 'Remove key' }));
+    expect(screen.getByText('Remove the saved key for Anthropic?')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    await waitFor(() => expect(screen.queryByText(/Connected to/)).not.toBeInTheDocument());
+  });
+});
+
+describe('ExecutionTab without simpleKeyConnect', () => {
+  it('renders the full form as before: no key box, no Connect, no Advanced wrapper', () => {
+    const { port } = recordingPort();
+    const { container } = render(<ExecutionTab config={START} onConfigChange={() => {}} port={port} presets={PRESETS} />);
+    expect(container.querySelector('.jini-simple-key')).toBeNull();
+    expect(container.querySelector('details.jini-byok-more')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Connect' })).toBeNull();
+    const byok = container.querySelector('.jini-settings-byok')!;
+    expect(byok.firstElementChild?.tagName).not.toBe('DETAILS');
+  });
+});

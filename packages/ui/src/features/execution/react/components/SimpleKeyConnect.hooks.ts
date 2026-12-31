@@ -1,0 +1,219 @@
+import { useEffect, useState } from 'react';
+import type { ByokConfig, ExecutionConfig, ModelDiscoveryState, ProviderPreset } from '@jini-ai/core/contracts/execution';
+import { isValidApiBaseUrl, nextConfigForPresetSelect, presetRequiresApiKey, recognizeKeyProvider, resolveSelectedPreset } from '../../rules.js';
+import type { useExecutionTab } from '../hooks/useExecutionTab.js';
+import type { ExecutionCredentialController, ExecutionCredentialSaveState, ExecutionCredentialView } from '../hooks/use-execution-credential.hooks.js';
+
+/**
+ * What the paste-and-Connect form needs from the host's credential controller. The same save
+ * paths as the full form's Save key and Save settings buttons: there is no second way to store a key.
+ * `removeKey` is optional; without it the connected line offers no Remove key.
+ */
+export type SimpleKeyConnectHost =
+  Pick<ExecutionCredentialController<ExecutionCredentialView>, 'stored' | 'storedKeyIsForOtherEndpoint' | 'saveState' | 'settingsSaveState' | 'saveKey' | 'saveSettings'>
+  & { removeKey?: (() => Promise<void>) | undefined };
+
+type ConnectStep =
+  | { status: 'idle' }
+  | { status: 'listing'; byok: ByokConfig; preset: ProviderPreset }
+  | { status: 'checking'; byok: ByokConfig }
+  | { status: 'saving'; byok: ByokConfig }
+  | { status: 'storing'; keyed: boolean }
+  | { status: 'failed'; message: string };
+
+type Tab = Pick<ReturnType<typeof useExecutionTab>, 'connectionTest' | 'modelDiscovery' | 'testConnection' | 'loadModels'>;
+type CommitBaseUrl = (required: { endpoint: Pick<ByokConfig, 'providerId' | 'protocol' | 'baseUrl'> }) => void;
+
+export interface UseSimpleKeyConnectInput {
+  config: ExecutionConfig;
+  onConfigChange: (config: ExecutionConfig) => void;
+  presets: readonly ProviderPreset[];
+  tab: Tab;
+  canListModels: boolean;
+  commitBaseUrl: CommitBaseUrl;
+  host: SimpleKeyConnectHost;
+}
+
+/** A preset with no default address (a per-account endpoint) needs one typed before Connect. */
+export function presetNeedsAddress({ preset }: { preset: ProviderPreset | null }): boolean {
+  return preset !== null && !preset.custom && !preset.baseUrl.trim();
+}
+
+function firstModel(discovery: ModelDiscoveryState): string {
+  return discovery.status === 'ok' ? (discovery.models[0] ?? '') : '';
+}
+
+/** The config Connect will test: the chosen preset, through the same rule a chip click uses. */
+function candidateByok({ config, preset, apiKey, address }: { config: ByokConfig; preset: ProviderPreset; apiKey: string; address: string }): ByokConfig {
+  const next = nextConfigForPresetSelect({ config, preset });
+  const baseUrl = presetNeedsAddress({ preset }) ? address.trim() : (next.baseUrl.trim() || preset.baseUrl);
+  return { ...next, apiKey, baseUrl };
+}
+
+/** Which provider Connect would use: the person's pick, else a key start that names exactly one. */
+function useChosenPreset({ presets, draft }: { presets: readonly ProviderPreset[]; draft: string }) {
+  const [pickedId, setPickedId] = useState<string | null>(null);
+  const guess = recognizeKeyProvider({ apiKey: draft, presets });
+  const picked = pickedId === null ? null : presets.find((preset) => preset.id === pickedId) ?? null;
+  const chosen = picked ?? (guess.kind === 'recognised' ? guess.preset : null);
+  return { guess, chosen, setPickedId };
+}
+
+/** The model Connect tests and saves: one already set, else the provider's first listed, else its first preferred. */
+function defaultModel({ byok, preset, discovery }: { byok: ByokConfig; preset: ProviderPreset; discovery: ModelDiscoveryState }): string {
+  return byok.model.trim() || firstModel(discovery) || (preset.preferredModels[0] ?? '');
+}
+
+/** The model list answered: pick the default model and test with it (the test needs one), or say what failed. */
+function useListingStep({ step, setStep, input }: { step: ConnectStep; setStep: (step: ConnectStep) => void; input: UseSimpleKeyConnectInput }) {
+  const { tab } = input;
+  useEffect(() => {
+    if (step.status !== 'listing') return;
+    if (tab.modelDiscovery.status === 'error') {
+      setStep({ status: 'failed', message: tab.modelDiscovery.message });
+      return;
+    }
+    if (tab.modelDiscovery.status !== 'ok') return;
+    const model = defaultModel({ byok: step.byok, preset: step.preset, discovery: tab.modelDiscovery });
+    if (!model) {
+      setStep({ status: 'failed', message: 'No model was found to test this key with. Choose one under Advanced.' });
+      return;
+    }
+    const byok = { ...step.byok, model };
+    setStep({ status: 'checking', byok });
+    tab.testConnection(byok);
+  }, [step, tab, setStep]);
+}
+
+/** The test answered: put the tested config in place, or say what failed. */
+function useCheckingStep({ step, setStep, input }: { step: ConnectStep; setStep: (step: ConnectStep) => void; input: UseSimpleKeyConnectInput }) {
+  const { tab, config, onConfigChange } = input;
+  useEffect(() => {
+    if (step.status !== 'checking') return;
+    if (tab.connectionTest.status === 'error') {
+      setStep({ status: 'failed', message: tab.connectionTest.message });
+      return;
+    }
+    if (tab.connectionTest.status !== 'ok') return;
+    onConfigChange({ ...config, byok: step.byok });
+    setStep({ status: 'saving', byok: step.byok });
+  }, [step, tab.connectionTest, config, onConfigChange, setStep]);
+}
+
+/** Once the host renders the tested config, save it through its own Save key and Save settings. */
+function useSavingStep({ step, setStep, input }: { step: ConnectStep; setStep: (step: ConnectStep) => void; input: UseSimpleKeyConnectInput }) {
+  const { config, host } = input;
+  useEffect(() => {
+    if (step.status !== 'saving') return;
+    // The host's save functions read the config of the render they came from, so wait for this one.
+    if (config.byok.providerId !== step.byok.providerId || config.byok.apiKey !== step.byok.apiKey) return;
+    const keyed = step.byok.apiKey.trim().length > 0;
+    setStep({ status: 'storing', keyed });
+    void host.saveKey();
+    void host.saveSettings();
+  }, [step, config.byok, host, setStep]);
+}
+
+function failedSave(states: readonly ExecutionCredentialSaveState[]): string | null {
+  for (const state of states) if (state.status === 'error') return state.message;
+  return null;
+}
+
+/** Both saves answered: done (the typed key is cleared), or the host's own words for what failed. */
+function useStoringStep({ step, setStep, input, setDraft }: {
+  step: ConnectStep; setStep: (step: ConnectStep) => void; input: UseSimpleKeyConnectInput; setDraft: (draft: string) => void;
+}) {
+  const { saveState, settingsSaveState } = input.host;
+  useEffect(() => {
+    if (step.status !== 'storing') return;
+    const message = failedSave([saveState, settingsSaveState]);
+    if (message !== null) {
+      setStep({ status: 'failed', message });
+      return;
+    }
+    const keySaved = !step.keyed || saveState.status === 'saved';
+    if (!keySaved || settingsSaveState.status !== 'saved') return;
+    setDraft('');
+    setStep({ status: 'idle' });
+  }, [step, saveState, settingsSaveState, setStep, setDraft]);
+}
+
+/** Remove key: one confirm step, then the host's own removal. A failure is shown, not swallowed. */
+function useRemoveKey({ host, setStep }: { host: SimpleKeyConnectHost; setStep: (step: ConnectStep) => void }) {
+  const [confirming, setConfirming] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  const removeKey = host.removeKey;
+  const confirmRemove = () => {
+    if (!removeKey) return;
+    setRemoving(true);
+    removeKey().then(
+      () => { setRemoving(false); setConfirming(false); },
+      (error: unknown) => {
+        setRemoving(false);
+        setStep({ status: 'failed', message: error instanceof Error ? error.message : String(error) });
+      },
+    );
+  };
+  return { canRemove: Boolean(removeKey), confirming, removing, askRemove: () => setConfirming(true), cancelRemove: () => setConfirming(false), confirmRemove };
+}
+
+/** Whether the saved state is a usable connection for the selected provider. */
+function connectedPreset({ config, presets, host }: Pick<UseSimpleKeyConnectInput, 'config' | 'presets' | 'host'>): ProviderPreset | null {
+  const preset = resolveSelectedPreset({ presets, config: config.byok });
+  if (!preset) return null;
+  if (!presetRequiresApiKey({ preset })) return config.byok.model.trim() ? preset : null;
+  return host.stored?.isSet === true && !host.storedKeyIsForOtherEndpoint ? preset : null;
+}
+
+/**
+ * The paste-and-Connect flow. The typed key stays in this hook, out of the host's config, until the
+ * person presses Connect with a provider on screen, so nothing is sent while they type and a key is
+ * never tried against a provider they did not see. Connect lists the provider's models (the test
+ * needs one), tests with the first, and saves only a key that worked, through the host's own two
+ * save calls.
+ */
+export function useSimpleKeyConnect(input: UseSimpleKeyConnectInput, _optional: Record<string, never> = {}) {
+  const { config, presets, tab, canListModels, commitBaseUrl, host } = input;
+  const [draft, setDraft] = useState('');
+  const [address, setAddress] = useState('');
+  const [step, setStep] = useState<ConnectStep>({ status: 'idle' });
+  const { guess, chosen, setPickedId } = useChosenPreset({ presets, draft });
+  const needsAddress = presetNeedsAddress({ preset: chosen });
+  const busy = step.status !== 'idle' && step.status !== 'failed';
+  const hasKey = draft.trim().length > 0 || (chosen !== null && !presetRequiresApiKey({ preset: chosen }));
+  const canConnect = chosen !== null && hasKey && !busy && (!needsAddress || isValidApiBaseUrl({ raw: address.trim() }));
+
+  const connect = () => {
+    if (!canConnect || chosen === null) return;
+    const byok = candidateByok({ config: config.byok, preset: chosen, apiKey: draft.trim(), address });
+    commitBaseUrl({ endpoint: byok });
+    if (canListModels) {
+      setStep({ status: 'listing', byok, preset: chosen });
+      tab.loadModels(byok);
+      return;
+    }
+    const model = defaultModel({ byok, preset: chosen, discovery: { status: 'idle' } });
+    if (!model) {
+      setStep({ status: 'failed', message: 'No model was found to test this key with. Choose one under Advanced.' });
+      return;
+    }
+    setStep({ status: 'checking', byok: { ...byok, model } });
+    tab.testConnection({ ...byok, model });
+  };
+  useListingStep({ step, setStep, input });
+  useCheckingStep({ step, setStep, input });
+  useSavingStep({ step, setStep, input });
+  useStoringStep({ step, setStep, input, setDraft });
+  const remove = useRemoveKey({ host, setStep });
+
+  return {
+    draft,
+    setDraft: (value: string) => { setDraft(value); setPickedId(null); if (step.status === 'failed') setStep({ status: 'idle' }); },
+    address, setAddress,
+    guess, chosen, pickPreset: setPickedId, needsAddress,
+    canConnect, busy, connect,
+    error: step.status === 'failed' ? step.message : null,
+    connected: busy || draft.trim() ? null : connectedPreset({ config, presets, host }),
+    remove,
+  };
+}

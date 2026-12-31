@@ -151,6 +151,48 @@ function foreignKeyOwner(
   return owner;
 }
 
+/** What a pasted key's start says about its provider. See {@link recognizeKeyProvider}. */
+export type KeyProviderGuess =
+  | { kind: 'empty' }
+  | { kind: 'recognised'; preset: ProviderPreset }
+  | { kind: 'shared'; preset: ProviderPreset }
+  | { kind: 'unknown' };
+
+/**
+ * Which catalog row a pasted key most likely belongs to, read from the rows' own `apiKeyPrefix`.
+ * Only a guess for the person to confirm: nothing here sends the key anywhere or blocks it.
+ *
+ * The longest matching prefix wins, as in {@link foreignKeyOwner}. A prefix that is the start of a
+ * longer prefix in the same catalog (`sk-` under `sk-ant-` and `sk-or-`) is used by several services,
+ * so a key that matches only it is `shared`: the caller must ask which provider it is for.
+ *
+ * @complexity O(n²) over the catalog's rows, which are a handful of authored entries.
+ */
+export function recognizeKeyProvider(
+  { apiKey, presets }: { apiKey: string; presets: readonly ProviderPreset[] },
+  _optional: Record<string, never> = {},
+): KeyProviderGuess {
+  const key = apiKey.trim();
+  if (!key) return { kind: 'empty' };
+  let best: ProviderPreset | null = null;
+  for (const preset of presets) {
+    const prefix = preset.apiKeyPrefix;
+    if (!prefix || preset.custom || !key.startsWith(prefix)) continue;
+    if (prefix.length > (best?.apiKeyPrefix?.length ?? 0)) best = preset;
+  }
+  if (!best) return { kind: 'unknown' };
+  return prefixIsShared({ preset: best, presets }) ? { kind: 'shared', preset: best } : { kind: 'recognised', preset: best };
+}
+
+/** Whether another row's prefix starts with this row's, so this prefix alone names no one service. */
+function prefixIsShared({ preset, presets }: { preset: ProviderPreset; presets: readonly ProviderPreset[] }): boolean {
+  const own = preset.apiKeyPrefix ?? '';
+  return presets.some((other) => {
+    const prefix = other.apiKeyPrefix;
+    return other !== preset && !other.custom && prefix !== undefined && prefix.length > own.length && prefix.startsWith(own);
+  });
+}
+
 /**
  * The advisory "that key looks wrong" remark for the current draft, or `null` for silence.
  *
