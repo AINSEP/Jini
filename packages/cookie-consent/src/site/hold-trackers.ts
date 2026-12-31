@@ -111,7 +111,7 @@ interface Found { start: number; end: number; tag: string; holds: TrackerHold[] 
 
 function reportedTemplate(node: Element): Node[] | undefined {
   if (node.tagName !== 'template' || !('content' in node)) return undefined;
-  return attribute(node, 'data-jini-consent-resource') === undefined ? [] : node.content.childNodes.slice().reverse();
+  return attribute(node, 'data-jini-consent-resource') === undefined ? [] : (node as DefaultTreeAdapterMap['template']).content.childNodes.slice().reverse();
 }
 
 function findHeld(html: string, options: TrackerOptions, findings?: TrackerFinding[]): Found[] {
