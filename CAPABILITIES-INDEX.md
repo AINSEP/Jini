@@ -972,6 +972,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/agent-plugins/diagrams` | asset | universal | — |
 | `@jini-ai/agent-plugins/diagrams/*` | files under this path | universal | — |
 | `@jini-ai/agent-plugins/expo-rn` | asset | universal | — |
+| `@jini-ai/agent-plugins/expo-rn/skills/expo-build/build.mjs` | `BuildRefusal`, `submitExpoBuild` | node | — |
 | `@jini-ai/agent-plugins/expo-rn/*` | files under this path | universal | — |
 | `@jini-ai/agent-plugins/ffmpeg-transcode` | asset | universal | E |
 | `@jini-ai/agent-plugins/ffmpeg-transcode/*` | files under this path | universal | — |
