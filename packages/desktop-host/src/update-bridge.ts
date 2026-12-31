@@ -1,3 +1,4 @@
+import { describeErrorForLog } from '@jini-ai/core/model-facing-tool-errors';
 import { desktopUpdateControls } from './bridge.js';
 import { createStore } from './app-version/store.js';
 import { createPreloadSubscriber, type PreloadIpcHandler } from './electron/preload/ipc-subscribe.js';
@@ -52,7 +53,7 @@ export function createUpdateRow({ updater }: { updater: JiniHostUpdaterNamespace
       const result = await controls[action]();
       if (result && start === revision) receive(result);
     } catch (error) {
-      if (start === revision) receive({ state: 'failed', reason: error instanceof Error ? error.message : String(error) });
+      if (start === revision) receive({ state: 'failed', reason: describeErrorForLog({ err: error }) });
     }
   }
   void run('read');
