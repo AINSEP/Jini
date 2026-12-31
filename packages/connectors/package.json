@@ -30,7 +30,8 @@
     },
     "optionalPeerEntries": {
       "@jini-ai/mcp": [
-        "./mcp"
+        "./mcp",
+        "./app-link"
       ],
       "react": [
         "./react"

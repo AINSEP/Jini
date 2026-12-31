@@ -2590,7 +2590,7 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | Entry point | Key exports / assets | Runtime | Consumer imports |
 |---|---|---|---|
 | `@jini-ai/connectors/catalog` | `RegistryClient`, `RegistryClientDeps`, `RegistryListInput`, `RegistryPage`, `isReverseDnsNamespace`, `isVerifiedPublisher`, `RegistryResponseSchema`, `RegistryServerEntrySchema`, `RegistryServerRowSchema`, `RegistryResponse`, `RegistryServerEntry`, `compareVersions`, `ListingPolicy`, `ConnectorFilePreview`, `ConnectorServerFile`, `SaveConnectorFiles`, `curatedFromConfig`, `mergeCurated`, `readCuratedConfig` | universal | — |
-| `@jini-ai/connectors/app-link` | `setupAppLink`, `AppLinkOptions`, `AppIdentity`, `RecordIssue`, `AppDaemon`, `AppStorage`, `Permissions` | node | — |
+| `@jini-ai/connectors/app-link` | `setupAppLink`, `AppLinkOptions`, `AppIdentity`, `RecordIssue`, `AppDaemon`, `AppStorage`, `Permissions`, `SharedTool` | node | — |
 | `@jini-ai/connectors/folder` | `createConnectorFolder`, `writeConnectorFile` | node | — |
 | `@jini-ai/connectors/mcp` | `McpFederationInstallerDeps`, `createHostedConnectorStore`, `CheckConnectorConnection`, `ConnectorStore`, `ConnectorStoreRow`, `ConnectorStoreCreate`, `HostedConnectorStoreDeps`, `ConnectorAuthMode`, `LocalConnectorLaunch`, `DiscoverResourceMetadata` | node | — |
 | `@jini-ai/connectors/ports` | `InstalledConnector`, `ConnectResult`, `RegistryFetchResponse`, `ConnectorCatalogQuery`, `ConnectorCatalogResult`, `ConnectorFolderRow`, `ConnectorFolderPort`, `ConnectorScope` | universal | — |

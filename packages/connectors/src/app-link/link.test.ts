@@ -79,3 +79,27 @@ it('refusal leaves both stores empty', async () => {
   expect(await b.connected('a')).toBe(false);
   expect(await a.connected('b')).toBe(false);
 });
+
+it('rejects gated tools and checks the live MCP descriptor on a fresh connection', async () => {
+  const { left, right } = fixtures();
+  const tool = { id: 'lookup', description: 'Look up', inputSchema: { type: 'object' },
+    requiresConfirmation: true, call: vi.fn(async () => 'answer') };
+  right.tools = [tool];
+  await expect(start(right)).rejects.toThrow('approval: lookup');
+  tool.requiresConfirmation = false;
+  const a = await start(left);
+  const b = await start(right);
+  const session = a.mcp('b');
+  await expect(session.listTools()).rejects.toThrow('off');
+  await a.connect('b');
+  expect(await session.listTools()).toMatchObject([{ name: 'lookup' }]);
+  const call = () => session.callTool({ name: 'lookup', arguments: {} });
+  expect(await call()).toMatchObject({ content: [{ text: 'answer' }] });
+  await b.close();
+  await expect(call()).rejects.toThrow('closed');
+  tool.description = 'Changed';
+  await start(right);
+  await expect(call()).rejects.toThrow('changed');
+  expect(tool.call).toHaveBeenCalledTimes(1);
+  await session.close({});
+});

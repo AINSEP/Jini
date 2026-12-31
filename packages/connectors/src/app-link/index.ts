@@ -6,11 +6,15 @@ import { client, endpoint, json, listen, type AppDaemon } from './http.js';
 import { registry, type AppIdentity, type RecordIssue } from './records.js';
 import { pairStore, permissions, type AppStorage } from './vault.js';
 
+import { toolServer, toolSession, type SharedTool } from './tools.js';
+
+export type { SharedTool };
 export type { AppIdentity, RecordIssue, AppDaemon, AppStorage };
 export type { Permissions } from './vault.js';
 
 export interface AppLinkOptions {
   app: AppIdentity;
+  tools?: readonly SharedTool[];
   directory: string;
   daemon: AppDaemon;
   storage: AppStorage;
@@ -35,6 +39,7 @@ export async function setupAppLink(options: AppLinkOptions) {
   const { app, directory, storage, daemon, onRecordIssue, askHuman } = options;
   const id = app.id;
   const instance = randomUUID();
+  const mcp = toolServer(id, options.tools ?? []);
   const records = registry(directory, app, onRecordIssue);
   const store = pairStore(id, storage);
   const { post } = client(records, id);
@@ -112,6 +117,10 @@ export async function setupAppLink(options: AppLinkOptions) {
     }
     const { grant, revision } = await store.load(peer);
     if (!grant || !equal(grant.key, key)) throw new Error('Denied');
+    if (req.url === '/mcp' && grant.tools) {
+      delete req.headers.authorization;
+      return mcp(req, res);
+    }
     if (req.url === '/off') await store.save(peer, revision, null);
     else if (req.url !== '/status') throw new Error('Unknown method');
     res.end('true');
@@ -122,6 +131,7 @@ export async function setupAppLink(options: AppLinkOptions) {
   catch (error) { await server.close(); throw error; }
   return {
     connect, off,
+    mcp: (peer: string) => toolSession(id, peer, records, store),
     async connected(peer: string) {
       const { grant } = await store.load(peer);
       if (!grant) return false;
