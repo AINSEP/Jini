@@ -6,6 +6,15 @@ import { composerFooterLeading, executionChatPaneProps, folderWindowOpenElsewher
 
 type PaneProps = Partial<KitChatPaneProps>;
 
+function chatHydrationProps({ failureSurface, chats }: Parameters<typeof DockChatPane>[0]["dock"]) {
+  return {
+    ...(failureSurface.initialMessages === undefined ? {} : { initialMessages: failureSurface.initialMessages }),
+    ...(chats.hydrateInitialMessages ? { hydrateInitialMessages: true } : {}),
+    ...(chats.openingDraft ? { openingDraft: chats.openingDraft } : {}),
+    ...(chats.conversationLoading ? { conversationLoading: true } : {}),
+  };
+}
+
 /**
  * The runtime menu's "Use API" row while no key is stored. The key form lives on the Settings
  * page's AI agent tab, not in the dock's own chat settings dialog (display, permissions, behavior
@@ -37,10 +46,7 @@ export function chatPaneSessionProps({ dock, deps }: Parameters<typeof DockChatP
         // this literal used to hardcode, then follows saved changes after the ledger settles.
         selection: localCliSelection,
         onSelectionChange: handleSelectionChange,
-        ...(failureSurface.initialMessages === undefined ? {} : { initialMessages: failureSurface.initialMessages }),
-        ...(chats.hydrateInitialMessages ? { hydrateInitialMessages: true } : {}),
-        ...(chats.openingDraft ? { openingDraft: chats.openingDraft } : {}),
-        ...(chats.conversationLoading ? { conversationLoading: true } : {}),
+        ...chatHydrationProps(dock),
         subscribeToSurfaces: subscribeToAdminPageSurfaces,
         ...(onForkFromMessage === undefined ? {} : { onForkFromMessage }),
         // `agents`, `conversationId`, `refreshSignal` and `composerHistoryScope` are passed only
