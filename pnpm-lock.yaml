@@ -1295,6 +1295,9 @@ importers:
 
   packages/daemon:
     dependencies:
+      saxes:
+        specifier: 6.0.0
+        version: 6.0.0
       '@cfworker/json-schema':
         specifier: ^4.1.1
         version: 4.1.1
