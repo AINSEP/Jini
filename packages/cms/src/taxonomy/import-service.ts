@@ -236,6 +236,7 @@ async function writeImportedTerm(required: {
     taxonomyId,
     parentId,
     name,
+    ...(existing?.slug === undefined ? {} : { slug: existing.slug }),
     status: "active",
     updatedAt: now,
     version: existing ? existing.version + 1 : 1,
