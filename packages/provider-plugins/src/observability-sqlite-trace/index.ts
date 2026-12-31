@@ -122,13 +122,15 @@ function createTraceStore(required: Readonly<Record<string, unknown>>, optional:
   });
   if (store.fatal !== undefined) onFatalReporter?.(store.fatal);
   onSignalSink?.(store.signals);
+  const onImporter = optionalFunction<(importer: typeof store.importTrace) => void>({ bag: optional, name: 'onImporter' });
+  onImporter?.(store.importTrace);
   return store;
 }
 
 /** `ai_trace/sqlite_trace`: every AI run, turn and tool call, as rows. */
 export function createSqliteTraceProvider(required: Readonly<Record<string, unknown>>, optional: Readonly<Record<string, unknown>> = {}) {
   const store = createTraceStore(required, optional);
-  return { ...fatalOf(store), port: createSqliteAiTraceSink({ store }), droppedWrites: store.droppedWrites, dispose: (_required: Record<string, never>) => store.close({}) };
+  return { ...fatalOf(store), port: createSqliteAiTraceSink({ store }), importTrace: store.importTrace, droppedWrites: store.droppedWrites, dispose: (_required: Record<string, never>) => store.close({}) };
 }
 
 /** `observability/sqlite_trace`: request, database, outbound, agent-run and operation spans plus errors. */
@@ -148,6 +150,7 @@ export function createSqliteObservabilityProvider(required: Readonly<Record<stri
         ...(now === undefined ? {} : { now }), ...(mintId === undefined ? {} : { mintId }), recordDbQueries, repeatedQueryThreshold,
         recordOutboundFailureText: required.recordOutboundFailureText === true,
       }),
+      importTrace: store.importTrace,
       droppedWrites: store.droppedWrites,
       dispose: (_required: Record<string, never>) => store.close({}),
     };

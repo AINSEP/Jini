@@ -84,6 +84,7 @@ type TraceLoader =
   | { settings: OpenSqliteTraceSettings; loadProvider: SqliteTraceProviderLoader; loadProviders?: never };
 
 export interface SqliteTraceHandle {
+  importTrace?(request: { path: string }): Promise<{ inserted: number }>;
   aiTrace: AiTraceSink;
   observability: ObservabilityPort;
   /** For a crash handler; see `FatalCrashReporter`. Absent for a trace held only in memory. */
@@ -144,7 +145,9 @@ export async function openSqliteTrace(
   };
   let fatal: FatalCrashReporter | undefined;
   let signals: ObservabilitySignalSink | undefined;
+  let importTrace: SqliteTraceHandle['importTrace'];
   const factoryOptions = {
+    onImporter: (operation: NonNullable<SqliteTraceHandle['importTrace']>) => { importTrace ??= operation; },
     open: openSqliteTraceDatabase, exactSecrets: options.exactSecrets ?? [], failureObservability: options.failureObservability,
     onFailure: (event: SqliteTraceDiagnostic) => options.onFailure?.(event.error, event),
     // Both ports write one file, so either reporter will do.
@@ -156,7 +159,7 @@ export async function openSqliteTrace(
   const handle = loadProviders
     ? await openBatchProviders(required, loadProviders, factoryOptions)
     : await openSeparateProviders(required, loadProvider, factoryOptions);
-  return { ...handle, ...(fatal === undefined ? {} : { fatal }), ...(signals === undefined ? {} : { signals }) };
+  return { ...handle, ...(importTrace ? { importTrace } : {}), ...(fatal === undefined ? {} : { fatal }), ...(signals === undefined ? {} : { signals }) };
 }
 
 /** An option the host left out stays out, so the factories keep their own behaviour. */
