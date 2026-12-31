@@ -99,3 +99,38 @@ describe('detached SQLite surface exchanges', () => {
     expect(reopened.restore({ exchangeId: next.exchangeId, binding })).toEqual({ ...next, status: 'pending' });
   });
 });
+
+it('resumes the saved operation only once after a bound confirmation across restarts', async () => {
+  const first = open();
+  const operation = { runId: 'run', executionId: 'call', input: { ref: 'document' } };
+  const card = first.present({ ...input, operation });
+  expect(card).not.toHaveProperty('operation');
+  close(first);
+  const calls: unknown[] = [];
+  const key = { exchangeId: card.exchangeId, binding };
+  const resume = async (saved: unknown) => { calls.push(saved); };
+  const second = open();
+  expect(await second.resumeApproved({ ...key, resume })).toBe(false);
+  expect(second.answer({ ...key, params: { decision: 'confirm' } })).toBe(true);
+  close(second);
+  const third = open();
+  expect(third.listApproved({ binding })).toEqual([card.exchangeId]);
+  expect(await third.resumeApproved({ ...key, binding: { ...binding, principalId: 'other' }, resume })).toBe(false);
+  const results = await Promise.all([third, open()].map(store => store.resumeApproved({ ...key, resume })));
+  expect(results.sort()).toEqual([false, true]);
+  expect(calls).toEqual([operation]);
+});
+
+it('never resumes declined or expired operations, or retries a failed callback', async () => {
+  const store = open();
+  const operation = { runId: 'run', executionId: 'call', input: {} };
+  const resume = async () => { throw new Error('effect failed'); };
+  for (const decision of ['decline', 'confirm', 'confirm']) {
+    const { exchangeId } = store.present({ ...input, operation: { ...operation, executionId: String(nextId) } });
+    const key = { exchangeId, binding };
+    store.answer({ ...key, params: { decision } });
+    if (nextId === 2) await expect(store.resumeApproved({ ...key, resume })).rejects.toThrow('effect failed');
+    if (nextId === 3) now = input.expiresAtMs;
+    expect(await open().resumeApproved({ ...key, resume })).toBe(false);
+  }
+});
