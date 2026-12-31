@@ -104,6 +104,8 @@ export interface PostEditorPort<Row extends {
   templateChoice?: string | null;
   overridesThemePage?: boolean | null;
   publishAt?: string | null;
+  /** Editorial publication date in UTC. Future values schedule publication. */
+  publishedAt?: string | null;
   featuredMediaId?: string | null;
   author?: string | null;
   showAuthor?: boolean;
@@ -136,7 +138,7 @@ export interface PostEditorPort<Row extends {
   updatePost(
     required: {
       target: { id: string };
-      patch: Partial<Pick<Row, "title" | "slug" | "bodyJson" | "status" | "templateChoice" | "overridesThemePage" | "publishAt" | "featuredMediaId" | "author" | "showAuthor" | "featured">> & {
+      patch: Partial<Pick<Row, "title" | "slug" | "bodyJson" | "status" | "templateChoice" | "overridesThemePage" | "publishAt" | "publishedAt" | "featuredMediaId" | "author" | "showAuthor" | "featured">> & {
         expectedVersion?: number | undefined;
         hideCoverImageInBody?: boolean;
         slugFromTitle?: boolean;

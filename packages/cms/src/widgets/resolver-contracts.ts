@@ -99,6 +99,7 @@ export interface ResolveHtmlPageEmbedsDeps extends WidgetInstanceResolutionDeps 
     readonly slug: string;
     readonly updatedAt: string;
     /** The row's go-live time — the date line shows it over `updatedAt` (`postDisplayDateIso`). */
+    readonly publishedAt?: string | null;
     readonly publishAt?: string | null;
     readonly bodyJson: JsonObject;
   };

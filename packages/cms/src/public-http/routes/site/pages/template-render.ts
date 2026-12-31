@@ -123,7 +123,7 @@ export async function renderTemplateDocument<TMenu = StaticMenuContent, TAccess 
     // which entry it came from instead of repeating an anonymous line on every render.
     page: { id: post.id, slug: post.slug },
     pendingContentOverride: () => (pendingBodyJson !== undefined
-        ? { pendingContentOverride: { id: post.id, title: post.title, slug: post.slug, updatedAt: post.updatedAt, publishAt: post.publishAt ?? null, bodyJson: pendingBodyJson } }
+        ? { pendingContentOverride: { id: post.id, title: post.title, slug: post.slug, updatedAt: post.updatedAt, ...(post.publishedAt ? { publishedAt: post.publishedAt } : {}), publishAt: post.publishAt ?? null, bodyJson: pendingBodyJson } }
         : {}),
     html: withNestedContent,
   });

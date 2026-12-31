@@ -66,7 +66,12 @@ export function startPostGoLiveSweep(
     const nowIso = clockNowIso({ clock: deps.clock });
     try {
       const announce = () => announceDueGoLives({ deps, input: { workspaceId, nowIso } }, afterIso === undefined ? {} : { afterIso });
-      await (optional.tracker ? optional.tracker.trace({ name: "post.go_live.sweep", run: announce }) : announce());
+      if (optional.tracker) {
+        await optional.tracker.trace({ name: "post.go_live.sweep", run: async span => {
+          const { announced } = await announce();
+          if (announced === 0) span.setOutcome({ outcome: "idle", failed: false });
+        } });
+      } else await announce();
       afterIso = new Date(Date.parse(nowIso) - POST_GO_LIVE_LOOKBACK_MS).toISOString();
     } catch (error) {
       try { onError({ error }); } catch { /* A logging failure cannot reject timer work. */ }

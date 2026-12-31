@@ -146,7 +146,10 @@ async function openCompressedAsset(request: IncomingMessage, asset: BuiltAssetOp
   return preferences.identity === 0 ? null : undefined;
 }
 
-function builtAssetOptions({ builtAsset, builtFile }: FileResponseOptions): BuiltAssetOptions | undefined {
+function builtAssetOptions({ builtAsset, builtFile }: FileResponseOptions, { contentType, disposition }: FileResponseInput): BuiltAssetOptions | undefined {
+  // The application entry document stays on its original representation. An explicitly
+  // downloaded non-HTML attachment can share that basename.
+  if (builtFile?.name.toLowerCase() === 'index.html' && (disposition !== 'attachment' || isHtmlFile(contentType))) return {};
   if (builtAsset || !builtFile) return builtAsset;
   const { name, contentHash, openCompressed } = builtFile;
   return {
@@ -195,7 +198,7 @@ async function respond(input: FileResponseInput, options: FileResponseOptions, s
   validateFileHeader('content-type', contentType);
   validateFileHeader('content-security-policy', contentSecurityPolicy);
   validateDisposition(disposition);
-  const asset = builtAssetOptions(options);
+  const asset = builtAssetOptions(options, input);
   const html = isHtmlFile(contentType, options.builtFile?.name);
   const compressed = await openCompressedAsset(request, asset, signal);
   if (compressed === null) {

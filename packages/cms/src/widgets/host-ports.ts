@@ -13,7 +13,7 @@ import type { ForgetRemovedEntity } from "../trash/ports.js";
 /** Host-owned post snapshot: only the fields the widgets services read or forward. */
 export type PostRecord = Pick<PublicPostRecord,
   | "id" | "workspaceId" | "title" | "slug" | "bodyJson" | "status" | "kind" | "bodyFormat"
-  | "updatedAt" | "version" | "deletedAt" | "publishAt" | "templateChoice" | "overridesThemePage" | "ext"
+  | "updatedAt" | "version" | "deletedAt" | "publishedAt" | "publishAt" | "templateChoice" | "overridesThemePage" | "ext"
 >;
 
 /** Host-owned blob content-type lookup; absent sha256 keys mean the blob has not been sniffed yet.

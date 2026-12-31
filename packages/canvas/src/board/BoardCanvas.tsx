@@ -12,7 +12,7 @@ function screenContent({ element, props }: { element: BoardSceneElement; props: 
   if (!screen) return null;
   if (documents.renderScreen) return documents.renderScreen({ screen, element, board });
   const marks = documents.marks?.({ screenId: screen.id, board });
-  return <ScreenFrame screen={screen} element={element} showRulers={props.showRulers ?? false} body={documents.resolveDocument({ screen, board })} {...(marks ? { marks } : {})} />;
+  return <ScreenFrame assets={documents.assets?.({ screen, board })} screen={screen} element={element} showRulers={props.showRulers ?? false} body={documents.resolveDocument({ screen, board })} {...(marks ? { marks } : {})} />;
 }
 
 function content({ element, props }: { element: BoardSceneElement; props: BoardCanvasProps }): ReactNode {

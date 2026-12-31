@@ -355,3 +355,75 @@ it('binds the member check and adapted rendition writer to the current request',
   expect(decide).toHaveBeenCalledExactlyOnceWith({ access: memberAccess, context });
   expect(result).toEqual({ status: 200, headers: { 'Cache-Control': 'private, no-store', 'Content-Type': 'image/webp' }, body: bytes, ended: false });
 });
+
+it.each(['stripped', 'unavailable', 'failed'] as const)('reports the public video copy result %s to the host', async status => {
+  const f = mediaFixture();
+  const header = videoBox('ftyp', Buffer.from('isom0000isom'));
+  const bytes = Buffer.concat([header, videoBox('mdat', Buffer.of(1))]);
+  const copy = Buffer.concat([header, videoBox('mdat', Buffer.of(2))]);
+  await f.storeOriginal(bytes);
+  const report = vi.fn();
+  f.deps.videoCopy = { report, strip: async () => {
+    if (status === 'failed') throw new Error('remux failed');
+    return status === 'stripped' ? { status, bytes: copy } : { status };
+  } };
+  await mediaOriginalVideoRoute({ deps: f.deps, facts: f.facts, res: responseFixture().res });
+  expect(report).toHaveBeenCalledWith({ assetId: f.facts.assetId, status });
+  expect(Buffer.from(f.writeMediaOriginalReply.mock.calls[0]![0].body!)).toEqual(status === 'stripped' ? copy : bytes);
+});
+
+it.each(['stripped', 'failed'] as const)('shares one %s video across range and conditional requests', async outcome => {
+  const f = mediaFixture();
+  const header = videoBox('ftyp', Buffer.from('isom0000isom'));
+  const original = Buffer.concat([header, videoBox('mdat', Buffer.of(1, 2, 3))]);
+  const remuxed = Buffer.concat([header, videoBox('mdat', Buffer.of(5, 6, 7, 8, 9))]);
+  const expected = outcome === 'failed' ? original : remuxed;
+  const etag = `"${createHash('sha256').update(expected).digest('hex')}"`;
+  const start = original.length - 2;
+  const strip = vi.fn(async () => {
+    if (outcome === 'failed') throw new Error('remux failed');
+    return { status: 'stripped' as const, bytes: remuxed };
+  });
+  f.deps.videoCopy = { strip };
+  f.hash.mockImplementation(({ bytes }) => createHash('sha256').update(bytes!).digest('hex'));
+  await f.storeOriginal(original);
+  f.parseRangeHeader.mockReturnValue({ kind: 'range', start, end: start + 1 });
+  const request = async (validator?: string) => {
+    const { res, result } = responseFixture();
+    const facts = { ...f.facts, range: () => `bytes=${start}-${start + 1}`, ifNoneMatch: () => validator };
+    await mediaOriginalVideoRoute({ deps: f.deps, facts, res });
+    return result;
+  };
+  const responses = await Promise.all(Array.from({ length: 10 }, () => request()));
+  for (const response of responses) expect(response.headers.ETag).toBe(etag);
+  expect(await request('"stale"')).toMatchObject({ headers: { ETag: etag } });
+  expect(await request(etag)).toMatchObject({ status: 304, ended: true, headers: { ETag: etag } });
+  expect(strip).toHaveBeenCalledTimes(1);
+  expect(f.writeMediaOriginalReply).toHaveBeenCalledTimes(11);
+  for (const [reply] of f.writeMediaOriginalReply.mock.calls) {
+    expect(reply.status).toBe(206);
+    expect(Buffer.from(reply.body!)).toEqual(expected.subarray(start, start + 2));
+    expect(reply.headers).toContainEqual(['Content-Range', `bytes ${start}-${start + 1}/${expected.length}`]);
+  }
+});
+
+it('limits concurrent jobs across different digests and reuses each completed result', async () => {
+  const { PublicVideoCopies } = await import('../../../../../media/public-video-store.js');
+  const videos = new PublicVideoCopies();
+  let active = 0;
+  let peak = 0;
+  const strip = vi.fn(async ({ bytes }: { bytes: Uint8Array }) => {
+    peak = Math.max(peak, ++active);
+    await new Promise<void>(resolve => setImmediate(resolve));
+    active--;
+    return { status: 'stripped' as const, bytes };
+  });
+  const request = (digest: string) => videos.resolve({
+    digest, sniffed: 'video/mp4', bytes: Buffer.from(digest), options: { strip }, hash: () => digest,
+  });
+  const digests = ['first', 'second', 'third', 'fourth'];
+  const copies = await Promise.all(digests.map(request));
+  expect(peak).toBe(2);
+  expect(await Promise.all(digests.map(request))).toEqual(copies);
+  expect(strip).toHaveBeenCalledTimes(digests.length);
+});

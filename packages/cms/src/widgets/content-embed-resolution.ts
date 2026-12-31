@@ -42,7 +42,7 @@ function matchesPendingOverride(
 
 /** The `"post-content"` IR for one post body source (a saved post or the preview override). */
 async function postContentIr({ source, ref, deps, context }: {
-  source: Pick<PostRecord, "title" | "slug" | "updatedAt" | "bodyJson"> & { readonly publishAt?: string | null | undefined };
+  source: Pick<PostRecord, "title" | "slug" | "updatedAt" | "bodyJson"> & { readonly publishedAt?: string | null | undefined; readonly publishAt?: string | null | undefined };
   ref: PageHtmlEmbedRef;
   deps: ResolveHtmlPageEmbedsDeps;
   context: WidgetResolveContext;
@@ -54,7 +54,7 @@ async function postContentIr({ source, ref, deps, context }: {
       title: source.title,
       slug: source.slug,
       updatedAt: source.updatedAt,
-      publishAt: source.publishAt ?? null,
+      ...(source.publishedAt ? { publishedAt: source.publishedAt } : {}), publishAt: source.publishAt ?? null,
       bodyJson: source.bodyJson,
       header: ref.header,
       ...renderContext,

@@ -142,3 +142,39 @@ describe('browser capture', () => {
     expect(document.querySelector('iframe')).toBeNull();
   });
 });
+
+it('uses the same approved SVG and font bytes in board and raster documents', async () => {
+  const { offlineScreenDocument } = await import('../../../board/ScreenFrame.js');
+  const body = '<style>@font-face{font-family:Example;src:url("local.woff2")}</style><img src="mark.svg"><svg><image href="mark.svg"/></svg>';
+  const assets = new Map([
+    ['mark.svg', { mime: 'image/svg+xml', bytes: new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"/>') }],
+    ['local.woff2', { mime: 'font/woff2', bytes: Uint8Array.of(119, 79, 70, 50) }],
+  ] as const);
+  const append = frameHarness();
+  rasterize.mockResolvedValue(fakeCanvas({ width: 200, height: 100 }));
+  await createBrowserCapture({ document })({ source: { ...source(), html: body, assets } });
+  const frame = append.mock.calls[0]![0] as HTMLIFrameElement;
+  for (const html of [frame.srcdoc, offlineScreenDocument({ body, viewportWidth: 200, assets })]) {
+    expect.soft(html.match(/data:image\/svg\+xml;base64,/g)).toHaveLength(2);
+    expect.soft(html).toContain('data:font/woff2;base64,d09GMg==');
+    expect.soft(html).not.toContain('mark.svg');
+    expect.soft(html).not.toContain('local.woff2');
+  }
+});
+
+it('places only the decoded pixels of an SVG image in a static snapshot', async () => {
+  const { snapshotImageSource } = await import('../embedded-images.js');
+  const image = document.createElement('img');
+  image.src = 'data:image/svg+xml;base64,PHN2Zy8+';
+  Object.defineProperties(image, {
+    currentSrc: { value: image.src }, complete: { value: true }, naturalWidth: { value: 16 }, naturalHeight: { value: 16 },
+  });
+  const drawImage = vi.fn();
+  const canvas = document.createElement('canvas');
+  Object.assign(canvas, { getContext: () => ({ drawImage }), toDataURL: () => 'data:image/png;base64,AA==' });
+  const create = vi.spyOn(document, 'createElement').mockReturnValueOnce(canvas);
+  try {
+    expect(snapshotImageSource(image)).toBe('data:image/png;base64,AA==');
+    expect(drawImage).toHaveBeenCalledWith(image, 0, 0);
+  } finally { create.mockRestore(); }
+});

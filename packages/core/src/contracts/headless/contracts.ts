@@ -75,6 +75,7 @@ export interface AdminPostEnvelope {
 }
 
 interface ContentPostFields {
+  publishedAt?: string;
   /** Editable display credit, independent of the creator principal. */
   author?: string | null;
   showAuthor?: boolean;

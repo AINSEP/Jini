@@ -20,6 +20,7 @@ export function openCodeEvents(turn: AgentHarnessTurn, key: string) {
   const results = new Set<string>();
   const completedSteps = new Set<string>();
   let failed = false;
+  let providerError: string | undefined;
   let streamed = false;
   const startedAt = Date.now();
   function send(payload: AgentHarnessEvent['payload']) {
@@ -54,11 +55,17 @@ export function openCodeEvents(turn: AgentHarnessTurn, key: string) {
         cached_read_tokens: cache.read, cached_write_tokens: cache.write }, costUsd: part.cost, durationMs: Date.now() - startedAt });
     }
   }
+  function retry({ sessionID, status }: Extract<Event, { type: 'session.status' }>['properties'], active: string) {
+    if (sessionID !== active || status.type !== 'retry') return;
+    providerError = scrubValue(status.message, key) || providerError;
+    send({ type: 'status', label: 'Retrying', sessionId: active, attempt: status.attempt, detail: providerError });
+  }
   function sessionError({ sessionID, error }: Extract<Event, { type: 'session.error' }>['properties'], activeSession: string) {
     if (sessionID && sessionID !== activeSession) return;
     failed = true;
     const details = error?.data;
-    send({ type: 'error', message: details && 'message' in details ? details.message : 'OpenCode session failed.' });
+    const reason = details && 'message' in details ? details.message : undefined;
+    send({ type: 'error', sessionId: activeSession, message: reason || providerError || 'OpenCode session failed.' });
   }
   function delta(partId: string, text: string) {
     if (partTypes.get(partId) === 'reasoning') {
@@ -74,6 +81,13 @@ export function openCodeEvents(turn: AgentHarnessTurn, key: string) {
   return {
     send,
     failed: () => failed,
+    disconnected(sessionId: string, failure: unknown) {
+      if (failed) return;
+      failed = true;
+      const detail = providerError || (failure instanceof Error ? failure.message : undefined);
+      const message = detail ? `OpenCode closed the event stream. ${detail}` : 'OpenCode closed the event stream.';
+      send({ type: 'error', sessionId, code: 'STREAM_DISCONNECTED', message });
+    },
     map(event: Event, sessionID: string) {
       switch (event.type) {
         case 'message.part.updated':
@@ -83,6 +97,9 @@ export function openCodeEvents(turn: AgentHarnessTurn, key: string) {
           if (event.properties.sessionID === sessionID && event.properties.field === 'text') {
             delta(event.properties.partID, event.properties.delta);
           }
+          break;
+        case 'session.status':
+          retry(event.properties, sessionID);
           break;
         case 'session.error':
           sessionError(event.properties, sessionID);

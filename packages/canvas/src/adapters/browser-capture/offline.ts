@@ -1,3 +1,4 @@
+import type { ScreenAssets } from '../../offline-assets.js';
 import { isAbortError } from '@jini-ai/core/text';
 import { CanvasInputError, diagnosticLabel, rejectInput } from '../../commands/input.js';
 import type { CanvasLintRequest, CanvasSignal } from '../../ports.js';
@@ -14,6 +15,7 @@ export interface BrowserOfflineDocumentKey {
 export interface BrowserOfflineSource extends BrowserOfflineDocumentKey {
   /** Authorized, script-free HTML with the pinned screen CSS and board tokens composed in. */
   readonly html: string;
+  readonly assets?: ScreenAssets;
   readonly viewport: CaptureViewport;
   readonly assertCurrent: (options: { readonly signal: AbortSignal }) => boolean | Promise<boolean>;
 }
@@ -69,7 +71,7 @@ async function assertCurrent(source: BrowserOfflineSource, key: BrowserOfflineDo
 
 async function inspectFrame<T>(document: Document, source: BrowserOfflineSource, key: BrowserOfflineDocumentKey,
   deadline: CaptureDeadline, read: (doc: Document, deadline: CaptureDeadline) => T | Promise<T>): Promise<T> {
-  const frame = createCaptureFrame({ document, viewport: source.viewport, html: source.html });
+  const frame = createCaptureFrame({ document, assets: source.assets, viewport: source.viewport, html: source.html });
   try {
     const doc = await loadCaptureFrame({ body: document.body, frame, deadline, screenId: key.screenId });
     // Force initial layout so the font set reflects fonts used by the screen before awaiting it.

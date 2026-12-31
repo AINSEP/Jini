@@ -27,6 +27,10 @@ export interface FilesCopyToolDeps<Theme extends AssetTheme> {
   mediaVideoMaxBytes: number;
   readonly refuseUnexpectedKeys: (input: Record<string, unknown>, allowed: readonly string[]) => void;
   source: {
+    /** Resolve an opaque host grant to its single output. No caller-selected path is passed. */
+    generated?(required: { runId: string; claim: string; maxBytes: number }): Promise<{
+      runId: string; claim: string; filename: string; bytes: Buffer;
+    } | null>;
     readAsset(required: { ctx: ToolExecutionContext; input: unknown; maxBytes: number }, optional?: Record<string, never>): Promise<AssetFile<Buffer>>;
     resolveFolder(required: { ctx: ToolExecutionContext; source: Record<string, unknown> }, optional?: Record<string, never>): Promise<{ rootPath: string; relativePath: string }>;
     list(required: { rootPath: string; relativePath: string }, optional?: Record<string, never>): { files: readonly string[]; truncated: boolean };
@@ -72,7 +76,8 @@ export function buildFilesCopyAgentToolCatalog(
         type: "object", additionalProperties: false, required: ["root"], description: "One source for files.",
         properties: {
           ...sourceSchema.properties,
-          root: { type: "string", enum: [...sourceSchema.properties.root.enum, "url"], description: "Approved folder or URL source." },
+          root: { type: "string", enum: [...sourceSchema.properties.root.enum, "url", "generated"], description: "Approved folder, URL or generated output." },
+          claim: { type: "string", minLength: 1, description: "Host claim for a single generated file from this run. Use with root generated alone." },
           url: { type: "string", minLength: 1, description: "URL of an image or font when root is url." },
           glob: { type: "string", minLength: 1, maxLength: 256, description: "Optional file pattern relative to the source folder." },
         },
@@ -173,18 +178,48 @@ async function requireCopyDestination<Theme extends AssetTheme>({ deps, ctx, inp
   return { destination, prefix };
 }
 
+function requireGeneratedFilename(filename: string): void {
+  if (!filename || /[\\/]/u.test(filename) || filename === "." || filename === "..") {
+    throw new ToolInputError({ message: "Expected a generated filename" });
+  }
+}
+
+async function generatedFile<Theme extends AssetTheme>({ deps, source, runId, maxBytes }: {
+  deps: FilesCopyToolDeps<Theme>; source: Record<string, unknown>; runId: string; maxBytes: number;
+}): Promise<AssetFile<Buffer>> {
+  const { claim } = source;
+  if (typeof claim !== "string" || !claim.trim() || Object.keys(source).length !== 2) {
+    throw new ToolInputError({ message: "Generated sources require only root and claim" });
+  }
+  const file = await deps.source.generated?.({ runId, claim, maxBytes });
+  if (!file || file.runId !== runId || file.claim !== claim) {
+    throw new ToolInputError({ message: "Generated output is unavailable for this run" });
+  }
+  requireGeneratedFilename(file.filename);
+  return { path: file.filename, bytes: Buffer.from(file.bytes) };
+}
+
 /** Select a source adapter after rejecting contradictory URL fields. */
 async function readGroup<Theme extends AssetTheme>({ deps, ctx, raw, kind, maxFileBytes }: { deps: FilesCopyToolDeps<Theme>; ctx: ToolExecutionContext; raw: unknown; kind: PreparedAssets<Buffer>['destination']['kind']; maxFileBytes: number }, _options = {}): Promise<AssetFile<Buffer>[]> {
   const source = requireInputRecord({ input: raw });
+  const files = source.root === "generated"
+    ? [await generatedFile({ deps, runId: ctx.run.id, source, maxBytes: maxFileBytes })]
+    : await readExistingSource({ deps, ctx, source, kind, maxFileBytes });
+  if (kind === "media") requireMediaCopySizes({ deps, files });
+  return files;
+}
+
+async function readExistingSource<Theme extends AssetTheme>({ deps, ctx, source, kind, maxFileBytes }: {
+  deps: FilesCopyToolDeps<Theme>; ctx: ToolExecutionContext; source: Record<string, unknown>;
+  kind: PreparedAssets<Buffer>['destination']['kind']; maxFileBytes: number;
+}): Promise<AssetFile<Buffer>[]> {
   deps.refuseUnexpectedKeys(source, ["root", "path", "url", "themeId", "glob"]);
   if (source.root !== "url" && source.url !== undefined) throw new ToolInputError({ message: "url is only valid for root url" });
   if (source.root === "url" && kind === "library") throw new ToolInputError({ message: "Library copies need an allowed picked/site/theme file source, not an image URL" });
   const readLimit = kind === "media" && source.glob !== undefined ? FILES_COPY_LIMITS.maxFileBytes : maxFileBytes;
-  const files = source.root === "url"
+  return source.root === "url"
     ? [await readUrl({ deps, source, media: kind === "media", maxBytes: maxFileBytes })]
     : await readLocal({ deps, ctx, source, maxBytes: readLimit });
-  if (kind === "media") requireMediaCopySizes({ deps, files });
-  return files;
 }
 
 /** Media can exceed the ordinary per-file cap only if its validated type is video. */

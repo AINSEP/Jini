@@ -88,6 +88,15 @@ async function stopped(client: OpencodeClient, event: Event, sessionID: string, 
   return (data[sessionID]?.type ?? 'idle') === 'idle';
 }
 
+// Only iterator failures are transport errors. Exceptions while handling a frame retain their cause.
+async function* received(stream: AsyncIterable<Event>, onFailure: (error: unknown) => void) {
+  try {
+    yield* stream;
+  } catch (error) {
+    onFailure(error);
+  }
+}
+
 async function consume(input: OpenCodeTurn, sessionID: string, signal: AbortSignal, budget: TurnBudget, turnId: string) {
   const { client, cwd, options, turn } = input;
   // A refused step surfaces as a provider error. The turn reports the limit once, at the end.
@@ -126,7 +135,8 @@ async function consume(input: OpenCodeTurn, sessionID: string, signal: AbortSign
   }
   try {
     const { stream } = await client.event.subscribe({}, { signal, throwOnError: true });
-    for await (const event of stream) {
+    let readFailure: unknown;
+    for await (const event of received(stream, error => { readFailure = error; })) {
       rememberWorkdir(event, workdirs);
       if (event.type === 'session.idle' && event.properties.sessionID === sessionID) {
         return { reason: events.failed() ? 'error' as const : 'done' as const };
@@ -135,7 +145,8 @@ async function consume(input: OpenCodeTurn, sessionID: string, signal: AbortSign
       if (await stopped(client, event, sessionID, signal)) return { reason: 'error' as const };
     }
     if (signal.aborted) return { reason: 'cancelled' as const };
-    throw new Error('OpenCode closed the event stream.');
+    events.disconnected(sessionID, readFailure);
+    return { reason: 'error' as const };
   } finally {
     deleteTurn.end();
   }
