@@ -1,4 +1,4 @@
-import type { RevisionMatch } from '../storage.js';
+import type { RevisionMatch } from './storage-contracts.js';
 import { OfficeError } from './errors.js';
 
 type Target = RevisionMatch<string> & { node?: string };
