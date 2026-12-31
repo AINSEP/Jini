@@ -68,7 +68,14 @@ export function createSiteFolderGrants(host: SiteFolderGrantHost) {
   }
   const policy: ToolRegistration['policy'] = { authorize: ({ principal }) => principal.id === ownerId ? 'allow' : 'deny' };
   const tools: ToolRegistration[] = [{
-    descriptor: { id: 'list_read_folders', description: 'List the extra folders the owner granted this site for reading only.',
+    descriptor: { id: 'list_read_folders', purpose: 'List the extra folders the owner granted this site for reading only.',
+      description: `List the active read-only folder grants for this owner and site.
+Use when: Check which extra folders are already allowed before asking for another.
+Don't use when: You need file contents, a new grant or a list of every stored selection.
+Arguments: Pass an empty object.
+Returns: folders contains the granted paths in path order. readOnly is true. Missing, inaccessible or replaced directories are omitted.
+Side effects: None. Reads stored grants and checks directory identities.
+Fails when: The caller or run does not belong to the owner, the site directory changed or the grant store cannot be read.`,
       readOnly: true, inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
     policy,
     async handler(ctx) {
@@ -76,7 +83,14 @@ export function createSiteFolderGrants(host: SiteFolderGrantHost) {
       return { folders: active(), readOnly: true };
     },
   }, {
-    descriptor: { id: 'request_read_folder', description: 'Ask the owner to allow this site to read one folder on future launches. Only the owner can allow it.',
+    descriptor: { id: 'request_read_folder', purpose: 'Ask the owner to allow this site to read one folder on future launches. Only the owner can allow it.',
+      description: `Request read-only access to one extra folder for future folder-limited runs of this site.
+Use when: The site needs to read a specific directory and the owner is present to decide.
+Don't use when: You need to write files, change the current run or list existing grants.
+Arguments: folder is the absolute path of an existing directory.
+Returns: On approval, granted and readOnly are true and folder is the resolved path. The handler returns granted false for unattended or unauthorized runs or without a confirmed human answer.
+Side effects: Asks the owner for confirmation. Only the owner can allow a folder. Approval saves or refreshes the grant until removed.
+Fails when: The caller is denied, the path is invalid or disallowed, the directory changes before saving, the request is aborted or confirmation or storage fails.`,
       inputSchema: { type: 'object', required: ['folder'], properties: { folder: { type: 'string' } }, additionalProperties: false } },
     policy,
     async handler(ctx, options = {}) {

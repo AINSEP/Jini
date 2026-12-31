@@ -64,7 +64,14 @@ export function createNoteCardTool({ port }: { port?: NoteCardPort } = {}): Tool
   return {
     descriptor: {
       id: 'show_note', readOnly: true, sideEffects: 'none',
-      description: 'Use rarely, for one important point the person might miss. Give a title and one or two short lines. Never ask for approval or credentials. A suggested reply is never sent automatically.',
+      purpose: 'Show a brief, display-only note for one important point the person might miss.',
+      description: `Show a note with a title and one or two short lines in chat.
+Use when: Use rarely, for one important point the person might miss.
+Don't use when: A regular message is enough or a decision or secret is needed. Never ask for approval or credentials.
+Arguments: Give a title (up to 80 characters) and lines (one or two strings of up to 160 characters each). Optionally give either an HTTP or HTTPS link (up to 2048 characters) or a suggestedReply (up to 160 characters). Use nonempty single-line strings.
+Returns: shown is true after delivery.
+Side effects: Emits the note to the chat surface and passes the structured note to the host when configured. A suggested reply is never sent automatically.
+Fails when: Input is invalid, the request is already aborted, neither output is available or delivery fails.`,
       inputSchema: { type: 'object', additionalProperties: false, required: ['title', 'lines'], properties: {
         title: { type: 'string', maxLength: 80 },
         lines: { type: 'array', minItems: 1, maxItems: 2, items: { type: 'string', maxLength: 160 } },
