@@ -1,0 +1,44 @@
+{
+  "revision": "632c735c304bad4d0cdda487811a822b701a6e0a",
+  "parts": 34,
+  "reported": 0,
+  "statuses": [],
+  "missingMaps": 94,
+  "files": 27,
+  "total": {
+    "lines": {
+      "covered": 1140,
+      "total": 1140,
+      "pct": 100
+    },
+    "branches": {
+      "covered": 708,
+      "total": 710,
+      "pct": 99.72
+    },
+    "functions": {
+      "covered": 156,
+      "total": 156,
+      "pct": 100
+    }
+  },
+  "packages": {
+    "analytics": {
+      "lines": {
+        "covered": 1140,
+        "total": 1140,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 708,
+        "total": 710,
+        "pct": 99.72
+      },
+      "functions": {
+        "covered": 156,
+        "total": 156,
+        "pct": 100
+      }
+    }
+  }
+}
