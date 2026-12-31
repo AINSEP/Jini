@@ -33,6 +33,8 @@ export interface AgentHarnessBinding extends AgentHarnessCredentials {
   engine?: AgentHarnessEngine;
   cwd?: string;
   loadUserConfig?: boolean;
+  /** Exact tool names shown to OpenCode subagents (including server prefixes). Omit to inherit, [] for none. */
+  subagentToolAllowlist?: readonly string[];
   deleteApproval?: DeleteApprovalPort;
   /** Asked before a tool call that pays or sends money. Without it such a call is refused. */
   spendApproval?: ToolSpendApproval;
