@@ -304,9 +304,10 @@ select.jini-input {
 }
 
 /* Narrow: a caption that does not fit beside its title takes its own line. Sharing one row, a long
-   title left it too little width to read. */
+   title left it too little width to read. `align-content: center` keeps the wrapped lines in the middle
+   of a button the narrow-screen touch-target rule makes taller than its text. */
 @media (max-width: 640px) {
-  .jini-seg-btn { flex-wrap: wrap; }
+  .jini-seg-btn { flex-wrap: wrap; align-content: center; }
 }
 
 /* ============================================================
@@ -440,6 +441,8 @@ select.jini-input {
 .jini-simple-key-connect { flex: 0 0 auto; }
 .jini-simple-key-provider { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; font-size: 12px; color: var(--jini-text-muted); }
 .jini-simple-key-select { width: auto; min-width: 180px; }
+/* A saved address other than the provider's default, named before Connect. A long one breaks anywhere. */
+.jini-simple-key-sends-to { margin: 6px 0 0; font-size: 12px; color: var(--jini-text-muted); overflow-wrap: anywhere; }
 .jini-simple-key-error { margin: 6px 0 0; font-size: 12px; color: var(--jini-danger); }
 .jini-simple-key-connected { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; border: 1px solid var(--jini-border); border-radius: var(--jini-radius-sm); background: var(--jini-bg-panel); }
 .jini-simple-key-connected-text { flex: 1 1 auto; font-size: 13px; color: var(--jini-text-strong); }

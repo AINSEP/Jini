@@ -68,6 +68,30 @@ function candidateByok({ config, preset, apiKey, address, deployment }: { config
   return { ...next, apiKey, baseUrl: next.baseUrl.trim() || preset.baseUrl };
 }
 
+/**
+ * The address Connect would send the key to, when that is not the provider's own default: a saved
+ * draft for the provider can hold another one, and nothing on screen has shown it yet. `null` for the
+ * default, and for a per-account provider, whose address the person types into a field on screen.
+ */
+function addressOffDefault({ byok, preset }: { byok: ByokConfig; preset: ProviderPreset }): string | null {
+  if (presetNeedsAddress({ preset })) return null;
+  const address = byok.baseUrl.trim();
+  return address === preset.baseUrl.trim() ? null : address;
+}
+
+/**
+ * What Connect would test and send the key to, and the address to name beforehand when it is not the
+ * default. The address is named only while Connect has what it needs, so it is never a stale line.
+ */
+function connectTarget({ config, chosen, draft, address, deployment }: {
+  config: ByokConfig; chosen: ProviderPreset | null; draft: string; address: string; deployment: string;
+}): { candidate: ByokConfig | null; sendsTo: string | null } {
+  if (chosen === null) return { candidate: null, sendsTo: null };
+  const candidate = candidateByok({ config, preset: chosen, apiKey: draft.trim(), address, deployment });
+  const ready = readyToConnect({ chosen, draft, address, deployment });
+  return { candidate, sendsTo: ready ? addressOffDefault({ byok: candidate, preset: chosen }) : null };
+}
+
 /** Which provider Connect would use: the person's pick, else a key start that names exactly one. */
 function useChosenPreset({ presets, draft }: { presets: readonly ProviderPreset[]; draft: string }) {
   const [pickedId, setPickedId] = useState<string | null>(null);
@@ -203,10 +227,11 @@ export function useSimpleKeyConnect(input: UseSimpleKeyConnectInput, _optional: 
   const needsAddress = presetNeedsAddress({ preset: chosen });
   const busy = step.status !== 'idle' && step.status !== 'failed';
   const canConnect = !busy && readyToConnect({ chosen, draft, address, deployment });
+  // The line the person reads before Connect and the config Connect commits come from this one value.
+  const { candidate: byok, sendsTo } = connectTarget({ config: config.byok, chosen, draft, address, deployment });
 
   const connect = () => {
-    if (busy || chosen === null || !readyToConnect({ chosen, draft, address, deployment })) return;
-    const byok = candidateByok({ config: config.byok, preset: chosen, apiKey: draft.trim(), address, deployment });
+    if (!canConnect || chosen === null || byok === null) return;
     commitBaseUrl({ endpoint: byok });
     if (canListModels && !needsAddress) {
       setStep({ status: 'listing', byok, preset: chosen });
@@ -232,7 +257,7 @@ export function useSimpleKeyConnect(input: UseSimpleKeyConnectInput, _optional: 
     setDraft: (value: string) => { setDraft(value); setPickedId(null); if (step.status === 'failed') setStep({ status: 'idle' }); },
     address, setAddress,
     deployment, setDeployment,
-    guess, chosen, pickPreset: setPickedId, needsAddress,
+    guess, chosen, pickPreset: setPickedId, needsAddress, sendsTo,
     canConnect, busy, connect,
     error: step.status === 'failed' ? withoutKey({ message: step.message, apiKey: draft }) : null,
     connected: busy || draft.trim() ? null : connectedPreset({ config, presets, host }),

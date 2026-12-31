@@ -15,3 +15,7 @@ the tab renders as before. Also exports `recognizeKeyProvider`, `SimpleKeyConnec
 A key that is saved with no model chosen reads "Key saved for X · no model chosen", not "Connected":
 nothing has been tested yet. `ExecutionTab` also takes an optional `localCliFooter`, shown under the
 detected agents on the Local CLI side only (not on the API key side, whichever mode is saved).
+
+Before Connect, a saved address other than the provider's own default is named ("Sends to …"), and a
+provider picked by hand that differs from the key's start says where the key will go. On narrow
+screens the segmented buttons (`.jini-seg-btn`) keep their labels centred.

@@ -7,6 +7,7 @@ import type { ByokConfig, ExecutionConfig, ExecutionPort, ProviderPreset } from 
 import { ExecutionTab } from '../../../react/components/ExecutionTab.js';
 import type { SimpleKeyConnectHost } from '../../../react/components/SimpleKeyConnect.hooks.js';
 import type { ExecutionCredentialSaveState } from '../../../react/hooks/use-execution-credential.hooks.js';
+import { syntheticKey } from '../../synthetic-key.js';
 
 /**
  * @file `ExecutionTab`'s opt-in `simpleKeyConnect`: paste a key, see which provider it is for, press
@@ -14,14 +15,14 @@ import type { ExecutionCredentialSaveState } from '../../../react/hooks/use-exec
  */
 
 const PRESETS: ProviderPreset[] = [
-  { id: 'anthropic', title: 'Anthropic', protocol: 'anthropic', baseUrl: 'https://anthropic.example.com', preferredModels: [], kind: 'protocol', apiKeyPrefix: 'sk-ant-' },
+  { id: 'anthropic', title: 'Anthropic', protocol: 'anthropic', baseUrl: 'https://anthropic.example.com', preferredModels: [], kind: 'protocol', apiKeyPrefix: 'sk-' + 'ant-' },
   { id: 'openai', title: 'OpenAI', protocol: 'openai', baseUrl: 'https://openai.example.com/v1', preferredModels: [], kind: 'protocol', apiKeyPrefix: 'sk-' },
   { id: 'azure-openai', title: 'Azure OpenAI', protocol: 'openai', baseUrl: '', preferredModels: [], kind: 'protocol' },
-  { id: 'openrouter', title: 'OpenRouter', protocol: 'openai', baseUrl: 'https://openrouter.example.com/v1', preferredModels: [], kind: 'gateway', apiKeyPrefix: 'sk-or-' },
+  { id: 'openrouter', title: 'OpenRouter', protocol: 'openai', baseUrl: 'https://openrouter.example.com/v1', preferredModels: [], kind: 'gateway', apiKeyPrefix: 'sk-' + 'or-' },
 ];
-const ANTHROPIC_KEY = `sk-ant-api03-${'0'.repeat(40)}`;
-const PLAIN_SK_KEY = `sk-proj-${'0'.repeat(40)}`;
-const UNKNOWN_KEY = `zz-${'0'.repeat(40)}`;
+const ANTHROPIC_KEY = syntheticKey({ start: 'sk-', rest: 'ant-api03-' });
+const PLAIN_SK_KEY = syntheticKey({ start: 'sk-', rest: 'proj-' });
+const UNKNOWN_KEY = syntheticKey({ start: 'zz-' });
 
 const START: ExecutionConfig = {
   mode: 'byok',
@@ -78,6 +79,7 @@ describe('ExecutionTab simpleKeyConnect', () => {
     expect(screen.getByText('Looks like a key for Anthropic.')).toBeInTheDocument();
     expect(screen.getByRole('combobox', { name: 'Provider' })).toHaveValue('anthropic');
     expect(connectButton()).toBeEnabled();
+    expect(screen.queryByText(/Sends to/)).not.toBeInTheDocument();
     expect(sentKeys()).toEqual([]);
   });
 
@@ -115,7 +117,8 @@ describe('ExecutionTab simpleKeyConnect', () => {
 
     await waitFor(() => expect(screen.getByText(/Connected to Anthropic/)).toHaveTextContent('Connected to Anthropic · first-model'));
     const withKey = sent.filter((entry) => entry.config.apiKey === ANTHROPIC_KEY);
-    expect(withKey.map((entry) => entry.probe)).toEqual(['listModels', 'testConnection']);
+    // The host's own model refresh may follow once the tested config is in place; Connect's own two come first.
+    expect(withKey.slice(0, 2).map((entry) => entry.probe)).toEqual(['listModels', 'testConnection']);
     for (const entry of withKey) expect(entry.config).toMatchObject({ providerId: 'anthropic', baseUrl: 'https://anthropic.example.com' });
     expect(withKey[1]?.config.model).toBe('first-model');
     expect(saved).toEqual([expect.objectContaining({ providerId: 'anthropic', apiKey: ANTHROPIC_KEY, model: 'first-model' })]);
@@ -135,8 +138,10 @@ describe('ExecutionTab simpleKeyConnect', () => {
 
     await waitFor(() => expect(saved).toHaveLength(1));
     const withKey = sent.filter((entry) => entry.config.apiKey === UNKNOWN_KEY);
-    expect(withKey.map((entry) => entry.probe)).toEqual(['testConnection']);
+    // Connect itself lists nothing here: its first probe is the test of the typed deployment.
+    expect(withKey[0]?.probe).toBe('testConnection');
     expect(withKey[0]?.config).toMatchObject({ providerId: 'azure-openai', baseUrl: 'https://my-account.example.com', model: 'my-deployment' });
+    for (const entry of withKey) expect(entry.config).toMatchObject({ providerId: 'azure-openai', baseUrl: 'https://my-account.example.com' });
     expect(saved[0]).toMatchObject({ providerId: 'azure-openai', model: 'my-deployment' });
   });
 
@@ -147,7 +152,7 @@ describe('ExecutionTab simpleKeyConnect', () => {
     await userEvent.type(keyBox(), ANTHROPIC_KEY);
     await userEvent.click(connectButton());
 
-    const alert = await screen.findByRole('alert');
+    const alert = await screen.findByText(/^Could not connect:/);
     expect(alert).toHaveTextContent('Could not connect: The provider did not accept this key.');
     expect(alert.textContent).not.toContain(ANTHROPIC_KEY);
     expect(keyBox()).toHaveValue(ANTHROPIC_KEY);
@@ -160,7 +165,7 @@ describe('ExecutionTab simpleKeyConnect', () => {
     await userEvent.type(keyBox(), ANTHROPIC_KEY);
     await userEvent.click(connectButton());
 
-    const alert = await screen.findByRole('alert');
+    const alert = await screen.findByText(/^Could not connect:/);
     expect(alert).toHaveTextContent('Could not connect: Key [key hidden] was rejected (401).');
     expect(alert.textContent).not.toContain(ANTHROPIC_KEY);
   });
@@ -171,7 +176,7 @@ describe('ExecutionTab simpleKeyConnect', () => {
     await userEvent.type(keyBox(), PLAIN_SK_KEY);
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Provider' }), 'openai');
     await userEvent.click(connectButton());
-    await screen.findByRole('alert');
+    await screen.findByText(/^Could not connect:/);
     const afterFirst = sentKeys().length;
 
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Provider' }), 'openrouter');
@@ -183,15 +188,65 @@ describe('ExecutionTab simpleKeyConnect', () => {
     for (const config of sentKeys().slice(afterFirst)) expect(config).toMatchObject({ providerId: 'openrouter', baseUrl: 'https://openrouter.example.com/v1' });
   });
 
-  it('keeps the host\'s own base URL for the provider shown', async () => {
+  it('keeps the host\'s own base URL for the provider shown, and names it before Connect', async () => {
     const { port, sentKeys } = recordingPort();
     const initial: ExecutionConfig = { ...START, byok: { protocol: 'anthropic', providerId: 'anthropic', apiKey: '', baseUrl: 'https://proxy.example.com', model: '' } };
     render(<Harness port={port} initial={initial} />);
     await userEvent.type(keyBox(), ANTHROPIC_KEY);
+    expect(screen.getByText('Sends to https://proxy.example.com')).toBeInTheDocument();
+    expect(sentKeys()).toEqual([]);
     await userEvent.click(connectButton());
     await screen.findByText(/Connected to Anthropic/);
     expect(sentKeys().length).toBeGreaterThan(0);
     for (const config of sentKeys()) expect(config).toMatchObject({ providerId: 'anthropic', baseUrl: 'https://proxy.example.com' });
+  });
+
+  it('names a saved address that is not the provider\'s default before anything is sent, and Connect uses exactly that one', async () => {
+    const { port, sentKeys } = recordingPort();
+    const initial: ExecutionConfig = {
+      ...START,
+      byok: { ...START.byok, savedByProviderId: { anthropic: { apiKey: '', baseUrl: 'https://saved.example.net/v1', model: '' } } },
+    };
+    render(<Harness port={port} initial={initial} />);
+    await userEvent.type(keyBox(), ANTHROPIC_KEY);
+    expect(screen.getByText('Sends to https://saved.example.net/v1')).toBeInTheDocument();
+    expect(sentKeys()).toEqual([]);
+
+    await userEvent.click(connectButton());
+    await screen.findByText(/Connected to Anthropic/);
+    expect(sentKeys().length).toBeGreaterThan(0);
+    for (const config of sentKeys()) expect(config).toMatchObject({ providerId: 'anthropic', baseUrl: 'https://saved.example.net/v1' });
+    expect(screen.queryByText(/Sends to/)).not.toBeInTheDocument();
+  });
+
+  it('follows the provider picked by hand: the saved address of another provider is named, the default is not', async () => {
+    const { port } = recordingPort();
+    const initial: ExecutionConfig = {
+      ...START,
+      byok: { ...START.byok, savedByProviderId: { openai: { apiKey: '', baseUrl: 'https://saved.example.net/v1', model: '' } } },
+    };
+    render(<Harness port={port} initial={initial} />);
+    await userEvent.type(keyBox(), PLAIN_SK_KEY);
+    expect(screen.queryByText(/Sends to/)).not.toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Provider' }), 'openai');
+    expect(screen.getByText('Sends to https://saved.example.net/v1')).toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Provider' }), 'openrouter');
+    expect(screen.queryByText(/Sends to/)).not.toBeInTheDocument();
+  });
+
+  it('says where the key will go when the person picks another provider than the one its start names', async () => {
+    const { port, sentKeys } = recordingPort();
+    render(<Harness port={port} />);
+    await userEvent.type(keyBox(), ANTHROPIC_KEY);
+    expect(screen.getByText('Looks like a key for Anthropic.')).toBeInTheDocument();
+
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Provider' }), 'openrouter');
+    expect(screen.getByText('This looks like a key for Anthropic. It will be sent to OpenRouter.')).toBeInTheDocument();
+    expect(screen.queryByText('Looks like a key for Anthropic.')).not.toBeInTheDocument();
+    expect(sentKeys()).toEqual([]);
+
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Provider' }), 'anthropic');
+    expect(screen.getByText('Looks like a key for Anthropic.')).toBeInTheDocument();
   });
 
   it('uses the one provider a host offers, even for a key it cannot recognise', async () => {

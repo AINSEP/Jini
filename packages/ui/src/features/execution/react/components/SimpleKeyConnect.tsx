@@ -20,6 +20,7 @@ export interface SimpleKeyConnectProps extends UseSimpleKeyConnectInput {
 /**
  * One key box and one Connect button, for a host that wants the short way in. The provider is read
  * from the key's start and always shown before anything is sent; the person can pick another one.
+ * A saved address other than the provider's default is named too, so no key goes somewhere unseen.
  * Everything the full form offers stays in the host's Advanced section.
  */
 export function SimpleKeyConnect({ onChangeModel, agentHandle, useTHook = useT, useSimpleKeyConnectHook = useSimpleKeyConnect, ...input }: SimpleKeyConnectProps) {
@@ -59,6 +60,9 @@ export function SimpleKeyConnect({ onChangeModel, agentHandle, useTHook = useT, 
           </button>
         </div>
         <ProviderChoice flow={flow} presets={input.presets} t={t} />
+        {flow.sendsTo !== null && !flow.connected ? (
+          <p className="jini-simple-key-sends-to" role="status">{t('Sends to {address}', { address: flow.sendsTo })}</p>
+        ) : null}
         {flow.needsAddress ? <AddressField flow={flow} t={t} /> : null}
         {flow.error !== null ? (
           <p className="jini-simple-key-error" role="alert">{t('Could not connect: {message}', { message: t(flow.error) })}</p>
@@ -68,8 +72,14 @@ export function SimpleKeyConnect({ onChangeModel, agentHandle, useTHook = useT, 
   );
 }
 
-/** What the key's start says, in words, before the provider list. */
-function guessLine({ guess, t }: { guess: KeyProviderGuess; t: T }): string {
+/**
+ * What the key's start says, in words, before the provider list. When the person picked another
+ * provider than the one the start names, it says both: what the key looks like, and where it goes.
+ */
+function guessLine({ guess, chosen, t }: { guess: KeyProviderGuess; chosen: ProviderPreset | null; t: T }): string {
+  if (guess.kind === 'recognised' && chosen !== null && chosen.id !== guess.preset.id) {
+    return t('This looks like a key for {guess}. It will be sent to {provider}.', { guess: guess.preset.title, provider: chosen.title });
+  }
   if (guess.kind === 'recognised') return t('Looks like a key for {provider}.', { provider: guess.preset.title });
   if (guess.kind === 'shared') return t('Keys that start like this are used by more than one service. Which one is it for?');
   return t('Which service is this key for?');
@@ -84,7 +94,7 @@ function ProviderChoice({ flow, presets, t }: { flow: Flow; presets: readonly Pr
   const choices = [...candidates, ...presets.filter((preset) => !preset.custom && !candidates.includes(preset))];
   return (
     <div className="jini-simple-key-provider">
-      <span role="status">{guessLine({ guess: flow.guess, t })}</span>
+      <span role="status">{guessLine({ guess: flow.guess, chosen: flow.chosen, t })}</span>
       <label className="jini-sr-only" htmlFor={selectId}>{t('Provider')}</label>
       <select
         id={selectId}

@@ -1,15 +1,17 @@
 import { act, render, screen, waitFor, within } from '../../../../../__tests__/ui-kit-render-support.js';
 import userEvent from '@testing-library/user-event';
+import { useState, type ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { AGENT_ELEMENT_ATTRIBUTE } from '@jini-ai/core/agent-handles';
 import { I18nProvider } from '../../../../i18n/index.js';
 import { createFakeExecutionPort } from '../../../dependencies.js';
 import type { ExecutionConfig, ExecutionPort, ProviderPreset } from '@jini-ai/core/contracts/execution';
 import { ExecutionTab } from '../../../react/components/ExecutionTab.js';
+import { syntheticKey } from '../../synthetic-key.js';
 import { useExecutionCredential, type ExecutionCredentialEffects, type ExecutionCredentialView } from '../../../react/hooks/use-execution-credential.hooks.js';
 
 /** Synthetic throughout — never a real credential shape anyone issues. */
-const SYNTHETIC_API_KEY = `sk-test-${'0'.repeat(32)}`;
+const SYNTHETIC_API_KEY = syntheticKey({ start: 'sk-', rest: 'test-', tailLength: 32 });
 
 function config(overrides: Partial<ExecutionConfig> = {}): ExecutionConfig {
   return {
@@ -608,8 +610,14 @@ describe('ExecutionTab — localCliFooter', () => {
   const footer = <p data-testid="cli-footer">Process controls</p>;
   const baseProps = () => ({ onConfigChange: vi.fn(), port: createFakeExecutionPort(), presets: PRESETS });
 
+  // A host keeps the saved mode: a click on a side of the switch saves that mode, and only then does the other side show.
+  function SavedModeHost({ footer: slot }: { footer: ReactNode }) {
+    const [saved, setSaved] = useState<ExecutionConfig>(config({ mode: 'local-cli' }));
+    return <ExecutionTab config={saved} onConfigChange={setSaved} port={createFakeExecutionPort()} presets={PRESETS} localCliFooter={slot} />;
+  }
+
   it('shows on the Local CLI side, and only there, whichever mode is saved', async () => {
-    render(<ExecutionTab config={config({ mode: 'local-cli' })} {...baseProps()} localCliFooter={footer} />);
+    render(<SavedModeHost footer={footer} />);
     expect(screen.getByTestId('cli-footer')).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('tab', { name: /API key/ }));

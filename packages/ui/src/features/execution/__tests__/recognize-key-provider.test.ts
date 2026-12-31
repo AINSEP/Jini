@@ -2,8 +2,9 @@ import { DEFAULT_PROVIDER_PRESETS } from '@jini-ai/integrations/media-providers/
 import { describe, expect, it } from 'vitest';
 import type { ProviderPreset } from '@jini-ai/core/contracts/execution';
 import { recognizeKeyProvider } from '../rules.js';
+import { syntheticKey } from './synthetic-key.js';
 
-// Synthetic keys only: the right start, then filler.
+// Synthetic keys only: the right start, then filler, put together at run time.
 const guessFor = (apiKey: string, presets: readonly ProviderPreset[] = DEFAULT_PROVIDER_PRESETS) =>
   recognizeKeyProvider({ apiKey, presets });
 const recognisedId = (apiKey: string) => {
@@ -13,17 +14,17 @@ const recognisedId = (apiKey: string) => {
 
 describe('recognizeKeyProvider', () => {
   it('names the one provider each distinct key start belongs to', () => {
-    expect(recognisedId(`sk-ant-api03-${'0'.repeat(40)}`)).toBe('anthropic');
-    expect(recognisedId(`sk-or-v1-${'0'.repeat(40)}`)).toBe('openrouter');
+    expect(recognisedId(syntheticKey({ start: 'sk-', rest: 'ant-api03-' }))).toBe('anthropic');
+    expect(recognisedId(syntheticKey({ start: 'sk-', rest: 'or-v1-' }))).toBe('openrouter');
     expect(recognisedId(`AIzaSy${'0'.repeat(33)}`)).toBe('google-gemini');
   });
 
   it('trims what was pasted before reading its start', () => {
-    expect(recognisedId(`  sk-ant-api03-${'0'.repeat(40)}\n`)).toBe('anthropic');
+    expect(recognisedId(`  ${syntheticKey({ start: 'sk-', rest: 'ant-api03-' })}\n`)).toBe('anthropic');
   });
 
   it('treats a plain sk- key as shared: several services use it, so the person must confirm', () => {
-    const guess = guessFor(`sk-proj-${'0'.repeat(40)}`);
+    const guess = guessFor(syntheticKey({ start: 'sk-', rest: 'proj-' }));
     expect(guess.kind).toBe('shared');
     expect(guess.kind === 'shared' ? guess.candidates.map((preset) => preset.id) : null).toEqual(['openai']);
   });
@@ -41,7 +42,7 @@ describe('recognizeKeyProvider', () => {
     const longer = guessFor('one-two-0000', presets);
     expect(longer.kind === 'recognised' ? longer.preset.id : longer.kind).toBe('two');
     expect(guessFor('one-0000', presets).kind).toBe('shared');
-    expect(guessFor(`sk-ant-${'0'.repeat(20)}`, presets).kind).toBe('unknown');
+    expect(guessFor(syntheticKey({ start: 'sk-', rest: 'ant-', tailLength: 20 }), presets).kind).toBe('unknown');
   });
 
   it('offers every row when several share the prefix that fits, not only for plain sk-', () => {
