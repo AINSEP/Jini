@@ -3,7 +3,8 @@ import type { createRenditionAccess } from "../../../media/site/rendition-access
 import { guardMediaRenditionRepo, resolveMediaRendition, sniffContentType, lookupMediaOriginalBlob, PRIVATE_NO_STORE, REVALIDATING_PUBLIC, resolveRenditionTransformSpec, ifNoneMatchSatisfied, renditionCacheControl, decideMediaOriginalReply, inlineOriginalType, SVG_CONTENT_SECURITY_POLICY, type MediaRecord } from '../../../media/index.js';
 import type { RenditionAccess } from '../../../media/site/rendition-access.js';
 import type { sanitizeOriginalBytes } from '../../../media/original-response.js';
-import { publicVideoCopy } from '../../../media/public-video-copy.js';
+import { PublicVideoCopies, VideoQueueFull, type PublicVideoStore } from '../../../media/public-video-store.js';
+import type { publicVideoCopy } from '../../../media/public-video-copy.js';
 
 const CACHE_CONTROL_HEADER = 'Cache-Control';
 
@@ -18,7 +19,9 @@ export async function mediaRenditionRoute({ deps, facts, res }: {
     blobStore: Parameters<typeof resolveMediaRendition>[0]['deps']['blobStore'];
     resolveMediaRendition: typeof resolveMediaRendition;
     sanitizeOriginalBytes: typeof sanitizeOriginalBytes;
+    videoCopies?: PublicVideoCopies;
     videoCopy?: NonNullable<Parameters<typeof publicVideoCopy>[1]> & {
+      store?: PublicVideoStore;
       report?(result: { assetId: string; status: 'stripped' | 'unavailable' | 'failed' }): void;
     } | undefined;
     parseRangeHeader: Parameters<typeof decideMediaOriginalReply>[0]['deps']['parseRangeHeader'];
@@ -231,36 +234,61 @@ export async function mediaOriginalVideoRoute({ deps, facts, res }: Parameters<t
       }
       const { blob } = resolved;
 
-      const sourceBytes = await deps.blobStore.get({ storageKey: blob.storageKey });
-      const sniffed = sniffContentType({ bytes: sourceBytes });
-      if (sniffed !== "image/svg+xml" && sniffed !== "text/vtt" && !sniffed.startsWith("video/") && !sniffed.startsWith("audio/")) {
-        // Neither recognized video/audio, SVG, nor WebVTT captions (G7-9) — or an unrecognized/corrupt asset.
-        // everything else's public URL is `registerMediaRenditionRoute`'s transform-backed one.
-        // `private, no-store` for the same reason the rendition route's not-found branch uses it
-        // (2026-09-05): it must be byte-identical to this route's own gate-denied 404 just above,
-        // or the header alone tells an anonymous caller which of the two they hit.
-        sendMediaNotFound({ res, error: "video rendition not found" });
+      await sendOriginalContent({ deps, facts, res }, blob);
+    } catch (error) {
+      if (error instanceof VideoQueueFull) {
+        res.status(503).set(CACHE_CONTROL_HEADER, PRIVATE_NO_STORE).set('Retry-After', '5').end();
         return;
       }
-
-      // Reuse ingest sanitization for legacy blobs before applying byte ranges.
-      // Strip video metadata at the same point: a range can target the tags alone.
-      const bytes = await publicOriginalBytes({ deps, assetId, sniffed, sourceBytes });
-      deps.writeMediaOriginalReply(decideMediaOriginalReply({ deps: { parseRangeHeader: deps.parseRangeHeader }, bytes, rangeHeader: facts.range(), type: inlineOriginalType({ sniffed }) }));
-    } catch {
       res.status(500).json({ error: "internal error" });
     }
 }
 
-async function publicOriginalBytes({ deps, assetId, sniffed, sourceBytes }: {
-  assetId: string;
-  deps: Parameters<typeof mediaOriginalVideoRoute>[0]['deps']; sniffed: ReturnType<typeof sniffContentType>; sourceBytes: Uint8Array;
-}) {
+function supportedOriginal(sniffed: string): boolean {
+  return sniffed === "image/svg+xml" || sniffed === "text/vtt" || sniffed.startsWith("video/") || sniffed.startsWith("audio/");
+}
+
+async function sendOriginalContent({ deps, facts, res }: Parameters<typeof mediaRenditionRoute>[0],
+  blob: { storageKey: string; sha256: string }): Promise<void> {
+  const videos = deps.videoCopies ??= new PublicVideoCopies();
+  const cached = videos.find(blob.sha256);
+  if (cached) return sendPublicVideo({ deps, facts, res }, await cached);
+
+  const sourceBytes = await videos.read({ store: deps.blobStore, storageKey: blob.storageKey });
+  const sniffed = sniffContentType({ bytes: sourceBytes });
+  if (!supportedOriginal(sniffed)) {
+    // Neither recognized video/audio, SVG, nor WebVTT captions (G7-9) — or an unrecognized/corrupt asset.
+    // everything else's public URL is `registerMediaRenditionRoute`'s transform-backed one.
+    // `private, no-store` for the same reason the rendition route's not-found branch uses it
+    // (2026-09-05): it must be byte-identical to this route's own gate-denied 404 just above,
+    // or the header alone tells an anonymous caller which of the two they hit.
+    sendMediaNotFound({ res, error: "video rendition not found" });
+    return;
+  }
+
+  // Reuse ingest sanitization for legacy blobs before applying byte ranges.
+  // Strip video metadata at the same point: a range can target the tags alone.
   const bytes = await deps.sanitizeOriginalBytes({ sniffed, sourceBytes });
-  if (!sniffed.startsWith('video/')) return bytes;
-  const copy = await publicVideoCopy({ contentType: sniffed, bytes }, deps.videoCopy);
-  deps.videoCopy?.report?.({ assetId, status: copy.status });
-  return copy.bytes;
+  if (sniffed.startsWith('video/')) {
+    const video = await videos.resolve({ digest: blob.sha256, bytes, sniffed,
+      options: { reporter: deps.reporter, ...deps.videoCopy }, hash: deps.hash });
+    return sendPublicVideo({ deps, facts, res }, video);
+  }
+  deps.writeMediaOriginalReply(decideMediaOriginalReply({ deps: { parseRangeHeader: deps.parseRangeHeader }, bytes, rangeHeader: facts.range(), type: inlineOriginalType({ sniffed }) }));
+}
+
+function sendPublicVideo({ deps, facts, res }: Parameters<typeof mediaRenditionRoute>[0],
+  { status, sniffed, bytes, etag }: Awaited<ReturnType<PublicVideoCopies['resolve']>>): void {
+  deps.videoCopy?.report?.({ assetId: facts.assetId, status });
+  res.set('ETag', etag);
+  const header = facts.ifNoneMatch();
+  if (ifNoneMatchSatisfied({ header: Array.isArray(header) ? header.join(',') : header, etag })) {
+    res.status(304).set(CACHE_CONTROL_HEADER, PRIVATE_NO_STORE).end();
+    return;
+  }
+  deps.writeMediaOriginalReply(decideMediaOriginalReply({
+    deps: { parseRangeHeader: deps.parseRangeHeader }, bytes, rangeHeader: facts.range(), type: inlineOriginalType({ sniffed }),
+  }));
 }
 
 async function sendResolvedRendition(
@@ -325,21 +353,23 @@ export function createPublicMediaHandlers<TContext, TAccess, TRequest, TResponse
   sendMediaOriginalTrashed: (required: { response: TResponse }) => void;
   writeMediaOriginalReply: (required: { response: TResponse; reply: ReturnType<typeof decideMediaOriginalReply> }) => void;
 }, _optional = {}) {
+  const videoCopies = required.deps.videoCopies ?? new PublicVideoCopies();
   return {
     rendition: { method: 'get' as const, path: '/m/:assetId/:transformSpec/:filename',
       handle: (input: { request: TRequest; params: Readonly<Record<string, string | undefined>>; ifNoneMatch: () => string | string[] | undefined; range: () => string | undefined; response: TResponse }) =>
-        mediaRenditionRoute({ ...resolveMediaAccessDecision({ ports: required, request: input.request, response: input.response }), facts: { ...readRenditionRouteParams(input), ifNoneMatch: input.ifNoneMatch, range: input.range } }),
+        mediaRenditionRoute({ ...resolveMediaAccessDecision({ ports: required, videoCopies, request: input.request, response: input.response }), facts: { ...readRenditionRouteParams(input), ifNoneMatch: input.ifNoneMatch, range: input.range } }),
     },
     // Both URL generations use the same gate, byte sniffing and response headers. The suffix is
     // for static-host MIME inference; it never selects the live response's Content-Type.
     original: { method: 'get' as const, path: ['/m/:assetId/original', '/m/:assetId/original.:ext'],
       handle: (input: { request: TRequest; params: Readonly<Record<string, string | undefined>>; ifNoneMatch: () => string | string[] | undefined; range: () => string | undefined; response: TResponse }) =>
-        mediaOriginalVideoRoute({ ...resolveMediaAccessDecision({ ports: required, request: input.request, response: input.response }), facts: { ...readRenditionRouteParams(input), ifNoneMatch: input.ifNoneMatch, range: input.range } }),
+        mediaOriginalVideoRoute({ ...resolveMediaAccessDecision({ ports: required, videoCopies, request: input.request, response: input.response }), facts: { ...readRenditionRouteParams(input), ifNoneMatch: input.ifNoneMatch, range: input.range } }),
     },
   };
 }
 
-function resolveMediaAccessDecision<TContext, TAccess, TRequest, TResponse>({ ports, request, response }: {
+function resolveMediaAccessDecision<TContext, TAccess, TRequest, TResponse>({ ports, videoCopies, request, response }: {
+  videoCopies: PublicVideoCopies;
   ports: Parameters<typeof createPublicMediaHandlers<TContext, TAccess, TRequest, TResponse>>[0]; request: TRequest; response: TResponse;
 }, _optional = {}): Pick<Parameters<typeof mediaRenditionRoute>[0], 'deps' | 'res'> {
   const deps: Parameters<typeof mediaRenditionRoute>[0]['deps'] = {
@@ -348,7 +378,7 @@ function resolveMediaAccessDecision<TContext, TAccess, TRequest, TResponse>({ po
     get original() { return ports.deps.original; },
     get blobStore() { return ports.deps.blobStore; },
     resolveMediaRendition: ports.deps.resolveMediaRendition, sanitizeOriginalBytes: ports.deps.sanitizeOriginalBytes,
-    videoCopy: ports.deps.videoCopy,
+    videoCopies, videoCopy: ports.deps.videoCopy,
     parseRangeHeader: ports.deps.parseRangeHeader, hash: ports.deps.hash,
     ImageTransformUnavailableError: ports.deps.ImageTransformUnavailableError, ImageSourceCorruptError: ports.deps.ImageSourceCorruptError,
     sendMediaOriginalTrashed: () => ports.sendMediaOriginalTrashed({ response }), writeMediaOriginalReply: reply => ports.writeMediaOriginalReply({ response, reply }),
