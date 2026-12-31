@@ -905,6 +905,9 @@ export const CHAT_PANE_STYLES = `
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+/* The mic is a fixed round control, not a text chip. Clipped to its own circle, its recording dot,
+   which sits on the corner, showed as a notch. */
+.jini-chat-pane .jini-composer-footer-leading > .jini-push-to-talk { overflow: visible; }
 
 /* Give the fixed microphone its own flex item so a shrinking host chip cannot leave it
    underneath the picker. If the fixed controls fill the row, the picker and Send move together. */

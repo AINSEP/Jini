@@ -90,6 +90,20 @@ describe("PushToTalkMicButton", () => {
     expect(glyph).toHaveAttribute("height", "16");
   });
 
+  // The dot is white and mostly outside the red circle, so on a light surface it needs its own edge:
+  // without one it reads as a bite out of the button.
+  it("rings the recording dot in the recording colour so it shows whole on any surface", async () => {
+    const css = readFileSync(fileURLToPath(import.meta.url).replace(/__tests__\/[^/]+$/, "push-to-talk-mic-button.css"), "utf8");
+    render(<><style>{css}</style><PushToTalkMicButton onTranscript={vi.fn()} source={fakeSource()} /></>);
+    const button = await screen.findByRole("button", { name: "Hold to talk" });
+    await act(async () => {
+      fireEvent.pointerDown(button);
+    });
+    const dot = await waitFor(() => button.ownerDocument.querySelector(".jini-push-to-talk__dot")!);
+
+    expect(getComputedStyle(dot).boxShadow).toBe("0 0 0 2px var(--jini-control-recording-bg)");
+  });
+
   it("shows the unmistakable recording state after pointerdown, and clears it after pointerup with the transcript delivered", async () => {
     const capture = fakeCapture({ stopAndTranscribe: vi.fn().mockResolvedValue(transcript("publish the homepage")) });
     const onTranscript = vi.fn();

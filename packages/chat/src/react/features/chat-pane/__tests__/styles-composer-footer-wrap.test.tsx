@@ -1,6 +1,7 @@
 import { cleanup, render, renderHook, screen } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { Composer } from '../../../components/Composer.js';
 import { useComposer } from '../../../hooks/useComposer.js';
@@ -17,7 +18,7 @@ const reference = readFileSync(path.resolve(__dirname, '../../../styles/referenc
 // label) are the observable; real-browser geometry is in
 // examples/reference-web/e2e/composer-hit-targets.test.mjs, which also makes the coordinate clicks.
 describe('composer footer with a leading chip', () => {
-  function renderFooter(styles = CHAT_PANE_STYLES) {
+  function renderFooter(styles = CHAT_PANE_STYLES, mic: ReactNode = null) {
     const { result } = renderHook(() => useComposer());
     render(
       <div className="jini-chat-pane">
@@ -26,7 +27,7 @@ describe('composer footer with a leading chip', () => {
           composer={result.current}
           onSend={() => {}}
           slots={{
-            footerLeadingAccessory: <span>Additional Assets</span>,
+            footerLeadingAccessory: <><span>Additional Assets</span>{mic}</>,
             footerAccessories: <div className="jini-runtime-picker"><button type="button" className="jini-runtime-dropup-trigger">6.1 Sol</button></div>,
           }}
         />
@@ -129,6 +130,14 @@ describe('composer footer with a leading chip', () => {
     expect(getComputedStyle(sendGroup).gap).toBe('4px');
     expect(getComputedStyle(screen.getByText('6.1 Sol')).height).toBe('28px');
     expect(CHAT_PANE_STYLES).toMatch(/\.jini-composer-attach \{[^}]*flex: none;[^}]*width: 28px;[^}]*height: 28px;/);
+  });
+
+  // The mic's recording dot sits on the corner of its round button, so clipping the button cuts it.
+  it.each([['pane', CHAT_PANE_STYLES], ['reference', reference]])('%s styles clip the leading chip but never the mic', (_, styles) => {
+    renderFooter(styles, <button type="button" className="jini-push-to-talk">Microphone</button>);
+
+    expect(getComputedStyle(screen.getByText('Microphone')).overflow).toBe('visible');
+    expect(getComputedStyle(screen.getByText('Additional Assets')).overflow).toBe('hidden');
   });
 
   it.each([['pane', CHAT_PANE_STYLES], ['reference', reference]])(
