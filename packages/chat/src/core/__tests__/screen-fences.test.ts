@@ -29,6 +29,7 @@ it.each([
   '~~~md\n' + example + '\n~~~',
   '> ' + example.replaceAll('\n', '\n> '),
   '- Example\n  ' + example.replaceAll('\n', '\n  '),
+  '10. ' + example.replaceAll('\n', '\n    '),
   '1. ' + example.replaceAll('\n', '\n   '),
 ])('keeps quoted source as text live and saved, then accepts a separate screen: %s', quoted => {
   expect(splitScreenFences({ text: quoted })).toEqual([{ kind: 'text', text: quoted }]);

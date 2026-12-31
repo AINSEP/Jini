@@ -3,6 +3,7 @@ export interface ScreenCheckpoint {
   slot: number;
   inside: boolean;
   literal: string;
+  listIndent?: number;
   pending: string;
   midLine: boolean;
 }
@@ -27,17 +28,29 @@ type ReplyPart = ScreenBlock | { kind: 'text'; text: string };
 const header = /^`{3}screen[ \t]+([\w.-]+)@([\w.+-]+)[ \t]*\r?\n$/u;
 const closing = /^`{3}[ \t]*\r?\n?$/u;
 
+function withoutListIndent(state: ScreenCheckpoint, line: string): string {
+  if (!state.listIndent) return line;
+  const prefix = line.slice(0, state.listIndent);
+  return /^[ \t]*$/u.test(prefix) ? line.slice(prefix.length) : line;
+}
+
 function prose(state: ScreenCheckpoint, line: string): ScreenEvent {
   const text = { kind: 'text' as const, text: line };
-  const marker = /^ {0,3}(?:(?:[-+*]|\d{1,9}[.)])[ \t]+)?(`{3,}|~{3,})/u.exec(line)?.[1];
-  if (!marker) return text;
   if (state.literal) {
-    if (marker.startsWith(state.literal) && line.trim() === marker) state.literal = '';
+    const end = /^ {0,3}(`{3,}|~{3,})[ \t]*\r?\n?$/u.exec(withoutListIndent(state, line))?.[1];
+    if (end?.startsWith(state.literal)) {
+      state.literal = '';
+      delete state.listIndent;
+    }
     return text;
   }
+  const opening = /^( {0,3}(?:[-+*]|\d{1,9}[.)])[ \t]+| {0,3})(`{3,}|~{3,})/u.exec(line);
+  if (!opening) return text;
   const engine = header.exec(line);
   if (!engine) {
-    state.literal = marker;
+    state.literal = opening[2]!;
+    const prefix = opening[1]!;
+    if (prefix.trim()) state.listIndent = prefix.length;
     return text;
   }
   state.inside = true;
@@ -55,6 +68,7 @@ function consume(state: ScreenCheckpoint, line: string): ScreenEvent {
 
 function possibleMarker(state: ScreenCheckpoint, line: string): boolean {
   if (state.midLine || line.endsWith('\n')) return false;
+  if (state.literal) return /^ {0,3}(?:[`~]|$)/u.test(withoutListIndent(state, line));
   return state.inside ? /^`{1,3}[ \t]*\r?$/u.test(line) : /^ {0,3}(?:[`~]|$|(?:[-+*]|\d{1,9}[.)]?)(?:[ \t]+(?:[`~]|$)|$))/u.test(line);
 }
 
