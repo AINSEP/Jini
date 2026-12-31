@@ -561,6 +561,23 @@ The runtime popover itself is still styled by ChatPane. Electron uses the same r
 AssistantDock uses the fork action from the shared assistant chat client by
 default. Hosts may override it with `onForkFromMessage`.
 
+### Loading one admin language
+
+Await `loadAdminLocale` from `@jini-ai/admin/screens/locale` when the active locale
+changes. It returns the common dictionary and loaders for individual screens.
+Await the screen loader before rendering. Missing translations use the English
+source text. Hosts that import the synchronous dictionaries still get every locale.
+
+```ts
+const language = await loadAdminLocale({ locale });
+const { t } = await language.posts({ editorFailureDictionary, productEntries });
+const shared = await language.shared();
+const dock = await language.dock({ hostDictionary, settingsDialogKeys, settingsDialogDictionaries });
+```
+
+Use `language.plugins({ productName })` and `language.security({ productName })`
+when opening those screens. Keep host overlays scoped to the chosen locale.
+
 ### Loading plugin translations
 
 Import `loadPluginsDictionary` from the `screens/plugins/plugins-i18n-load` entry point

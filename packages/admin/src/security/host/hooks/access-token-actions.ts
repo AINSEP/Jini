@@ -1,6 +1,6 @@
 import type { AdminPublishCredentialSummary } from "../../api/security-api.types.js";
 import type { AdminSourceControlCredentialSummary } from "../../../source-control/api/source-control-api.types.js";
-import { accessTokenMakeDefaultErrorMessage, accessTokenRemoveErrorMessage } from "../../security-i18n.js";
+import { accessTokenMakeDefaultErrorMessage, accessTokenRemoveErrorMessage } from "../../security-copy.js";
 import { withDefaultHostsTaken, type AccessTokenKind, type AccessTokenRow } from "../../access-token-rows.js";
 import type { AccessTokensArgs, DraftFields } from "./use-access-tokens.hooks.js";
 import { existingTokenDraft, IDLE } from "./access-token-state.hooks.js";

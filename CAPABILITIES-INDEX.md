@@ -459,6 +459,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/admin/screens/plugins/hooks/use-plugins.hooks` | `usePlugins`, `PluginsDependencies`, `PluginsController` | browser | A |
 | `@jini-ai/admin/screens/plugins/plugins-binding` | `createPluginsBinding`, `PluginsBinding` | browser | A |
 | `@jini-ai/admin/screens/plugins/plugins-i18n` | `createPluginsDictionary`, `PLUGINS_DICT_TEMPLATE` | universal | A |
+| `@jini-ai/admin/screens/locale` | `loadAdminLocale` | universal | unscanned |
 | `@jini-ai/admin/screens/plugins/plugins-i18n-load` | `loadPluginsDictionary` | universal | unscanned |
 | `@jini-ai/admin/screens/plugins/plugins-memory-i18n` | `t`, `PLUGIN_MEMORY_DICT` | universal | A |
 | `@jini-ai/admin/screens/plugins/plugins-visuals` | `InstalledTabIcon`, `DownloadedTabIcon`, `MarketplaceTabIcon`, `IconProps`, `PluginPackageIcon`, `PluginTrashIcon`, `PluginChevronIcon` | browser | C |
@@ -1587,6 +1588,7 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | `@jini-ai/cms/admin-http/routes/assistant/execution-request-fields` | `readOptionalString`, `validateSupportedProtocol` | universal | — |
 | `@jini-ai/cms/admin-http/routes/assistant/execution-shared` | `readProbeRequestFields`, `resolveProbeCredentialOrReject`, `resolveTestAgentOutcome`, `SupportedExecutionProtocol`, `AssistantExecutionRoutePrincipal`, `authorizeAssistantExecution`, `executionActorId`, `ExecutionDetectedAgent`, `ResolveProbeCredentialFn`, `ProbeRequestFields`, `supportedProtocolOrReject`, `probeCredentialRequest` | universal | — |
 | `@jini-ai/cms/admin-http/routes/assistant/get-chat-attachment` | `createChatAttachmentReadRoute`, `CHAT_ATTACHMENT_READ_PATH`, `ChatAttachmentRange`, `ChatAttachmentReadResult`, `ChatAttachmentReadRouteDeps` | universal | A |
+| `@jini-ai/cms/admin-http/routes/assistant/execution-credential-view` | `CredentialSelection`, `credentialSelection`, `credentialView` | universal | unscanned |
 | `@jini-ai/cms/admin-http/routes/assistant/get-execution-credential` | `assistantGetExecutionCredentialRoute` | universal | A, D |
 | `@jini-ai/cms/admin-http/routes/assistant/get-settings` | `assistantGetSettingsRoute` | universal | A |
 | `@jini-ai/cms/admin-http/routes/assistant/get-site-credential` | `assistantGetSiteCredentialRoute` | universal | A |

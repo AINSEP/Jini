@@ -2,7 +2,7 @@ import { withoutUndefined } from "@jini-ai/core/records";
 import type { Translate } from "@jini-ai/core/text";
 import type { AdminPublishConnectionInput, AdminPublishCredentialSummary } from "../../api/security-api.types.js";
 import type { AdminSourceControlConnectionInput, AdminSourceControlCredentialSummary } from "../../../source-control/api/source-control-api.types.js";
-import { accessTokenDuplicateNameMessage, accessTokenSaveErrorMessage, accessTokensLoadErrorMessage } from "../../security-i18n.js";
+import { accessTokenDuplicateNameMessage, accessTokenSaveErrorMessage, accessTokensLoadErrorMessage } from "../../security-copy.js";
 import { type AccessTokenKind } from "../../access-token-rows.js";
 import type { AccessTokensPort } from "./access-tokens-port.hooks.js";
 import type { AccessTokensDependencies } from "./use-access-tokens.hooks.js";

@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { accessTokensLoadErrorMessage } from "../../security-i18n.js";
+import { accessTokensLoadErrorMessage } from "../../security-copy.js";
 import type { AccessTokensArgs } from "./use-access-tokens.hooks.js";
 import type { useAccessTokenQueries } from "./access-token-queries.hooks.js";
 import { settleAccessTokenInventory, type useAccessTokenStores } from "./access-token-stores.hooks.js";
