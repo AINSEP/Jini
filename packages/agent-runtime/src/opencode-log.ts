@@ -208,7 +208,7 @@ function sessionErrorValue({ line, sessionId, since }: { line: string; sessionId
   const fields = line.slice(0, match.index).split(' ');
   const written = Date.parse(fields[0]!.replace(/^timestamp=/, ''));
   const ours = fields.includes('level=ERROR') && fields.includes(`session.id=${sessionId}`) && !fields.includes('small=true');
-  if (!ours || !(written >= since)) return null;
+  if (!ours || Number.isNaN(written) || written < since) return null;
   try {
     return JSON.parse(`"${match[1]}"`) as string;
   } catch {
@@ -248,6 +248,6 @@ function quietStreamError(tail: string, sessionId: string | undefined, since: nu
   const last = tail.trimEnd().split(/\r?\n/).at(-1)!;
   const written = Date.parse(last.split(' ', 1)[0]!.replace(/^timestamp=/, ''));
   // Require a complete stream error at EOF. Even an unscoped retry line is evidence of activity.
-  if (!(written <= before) || !last.includes(' message="stream error" ')) return null;
+  if (Number.isNaN(written) || written > before || !last.includes(' message="stream error" ')) return null;
   return extractSessionFailure({ logTail: last, sessionId }, { since: since ?? 0 });
 }

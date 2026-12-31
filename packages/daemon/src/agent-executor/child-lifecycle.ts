@@ -375,7 +375,7 @@ function watchQuietFailure(ctx: WireChildLifecycleContext, signals: ChildRunSign
   const timer = setInterval(() => {
     const sessionId = signals.capturedSessionId ?? ctx.resumeSessionId;
     const before = Date.now() - 6000;
-    if (signals.cancelRequested) return stop();
+    if (signals.cancelRequested) { stop(); return; }
     if (!sessionId || before < since) return;
     try {
       const failure = readQuietFailure({ env: childEnv, sessionId, since, before });
@@ -385,9 +385,10 @@ function watchQuietFailure(ctx: WireChildLifecycleContext, signals: ChildRunSign
       // A status, not an error: an error frame would close the chat on a run that can still recover.
       void afterSettled({ promise: lifecycle.emit({ runId, input: { event: 'agent',
         data: { type: 'status', label: message } } }) });
-    } catch {
+    } catch (error) {
       // A diagnostic reader must never take down the executor.
       stop();
+      reportPostCloseFailure({ onCleanupFailure: ctx.onCleanupFailure, context: { runId, phase: 'failure-classification', pid: child.pid, error } });
     }
   }, 2000);
   timer.unref();

@@ -2,6 +2,7 @@ import { realpathSync, statSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { ToolInputError, type ToolExecutionContext, type ToolExecutionOptions, type ToolRegistration } from '@jini-ai/core';
+import { orFallbackSync } from '@jini-ai/core/errors/idioms';
 import type { HumanConfirmSpec } from '@jini-ai/core/contracts/site/human-confirm';
 import type { AgentRuntimePort } from './ports/agent-runtime.js';
 import type { HumanConfirmOutcome } from './surface-exchanges/human-confirm.js';
@@ -33,13 +34,11 @@ function requested(input: unknown): string {
 }
 
 function sameFolder(folder: string, identity: string): boolean {
-  try {
+  // A removed or inaccessible directory cannot be used. Keep it removable in owner settings.
+  return orFallbackSync({ step: 'Check a granted folder', fallback: false, work: () => {
     const current = identify(folder);
     return current.folder === folder && current.identity === identity;
-  } catch {
-    // A removed or inaccessible directory cannot be used. Keep it removable in owner settings.
-    return false;
-  }
+  } });
 }
 
 /** Bind once per owner and site. Mount only tools in the assistant registry. Keep add/remove in

@@ -137,6 +137,10 @@ function useKeyboardHold({ buttonRef, enabled, startHold, endHold, cancelHold }:
   };
 }
 
+function failureText({ reason, t }: { reason: string | undefined; t: (key: string) => string }): string | undefined {
+  return reason === undefined ? undefined : t(reason);
+}
+
 export function PushToTalkMicButton({
   source, onTranscript, startTimeoutMs, onHoldTiming, controller, notice, keepHoldOutside, appName, describeUnavailable, resolveTextarea, holdMs,
   useTHook = useIdentityTranslation,
@@ -185,7 +189,7 @@ export function PushToTalkMicButton({
         {hostNotice.element}
       </button>
       <MicFailureNote
-        reason={failureReason === undefined ? undefined : t(failureReason)}
+        reason={failureText({ reason: failureReason, t })}
         anchorRef={buttonRef}
         findTextarea={resolveTextarea ?? findComposerTextarea}
       />
