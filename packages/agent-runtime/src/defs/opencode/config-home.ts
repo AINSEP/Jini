@@ -1,5 +1,6 @@
+import { createLaunchTempDirectory } from '@jini-ai/platform/fs';
 import { existsSync } from 'node:fs';
-import { copyFile, lstat, mkdir, mkdtemp } from 'node:fs/promises';
+import { copyFile, lstat, mkdir } from 'node:fs/promises';
 import { homedir, tmpdir, userInfo } from 'node:os';
 import { join } from 'node:path';
 import type { AgentConfigHome, AgentConfigHomePolicy, RuntimeAgentDef, RuntimeEnv } from '@jini-ai/core/contracts/agents';
@@ -48,7 +49,7 @@ export async function stageConfigHome({ policy, hostEnv }: { policy: AgentConfig
   const providers = policy.openCodeIsolatedProviders;
   // This can only stage a plan with explicitly admitted providers and no managed configuration.
   if (providers === undefined || managedConfigExists(hostEnv.ProgramData)) throw new Error('Cannot use a private config home');
-  const home = await mkdtemp(join(tmpdir(), 'jini-opencode-'));
+  const home = await createLaunchTempDirectory({ prefix: join(tmpdir(), 'jini-opencode-') });
   await stageModelCache(home, hostEnv);
   return { home, providers, policy };
 }

@@ -666,7 +666,7 @@ function createExecutorScope({ options }: { options: CreateAgentExecutorOptions 
     },
     processTree, createCommandInvocation,
     onCleanupFailure, bufferedStdoutMaxBytes,
-    cliIsolationRoot: createCliIsolationRoot(),
+    cliIsolationRoot: createCliIsolationRoot(logger),
     configDirIsolationEnabled,
     configDirIsolation: options.claudeConfigDirIsolation,
   };

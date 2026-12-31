@@ -77,6 +77,8 @@ export type RuntimeBuildOptions = NativeToolPolicyInput & {
   filesystemReadOnlyDirs?: readonly string[];
   /** Host-scoped capability flags; absent retains the published compatibility cache. */
   capabilities?: RuntimeCapabilityMap;
+  /** Discovery supplied the entire selection. Neither a model nor an effort was requested. */
+  selectionSource?: 'discovery';
   model?: string | null;
   reasoning?: string | null;
   // Text appended to the spawned CLI's own default system prompt (never replacing it), computed

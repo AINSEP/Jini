@@ -51,10 +51,11 @@ const CLAUDE_FALLBACK_MODELS: RuntimeModelOption[] = [DEFAULT_MODEL_OPTION];
 // A launch with no level, or with a legacy one ('default', 'max'), still names the level it gets:
 // the model's own default, so the run behaves as it did when the flag was omitted.
 function claudeEffortArgs({ options, caps }: { options: RuntimeBuildOptions; caps: RuntimeCapabilityMap }): string[] {
-  if (!caps.effort) return [];
+  if (!caps.effort || options.selectionSource === 'discovery') return [];
   const reasoning = options.reasoning;
   if (typeof reasoning === 'string' && CLAUDE_EFFORT_LEVELS.has(reasoning)) return ['--effort', reasoning];
   const model = options.model && options.model !== DEFAULT_MODEL_OPTION.id ? options.model : '';
+  if (!model && !reasoning) return [];
   return ['--effort', claudeDefaultEffort({ modelId: model }) ?? CLAUDE_DEFAULT_EFFORT];
 }
 
