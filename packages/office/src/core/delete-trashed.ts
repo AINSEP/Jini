@@ -1,4 +1,4 @@
-import type { RevisionedStore, RevisionMatch, Versioned } from '../storage.js';
+import type { RevisionedStore, RevisionMatch, Versioned } from './storage-contracts.js';
 import { OfficeError } from './errors.js';
 import { matchRevision, requireRow } from './rows.js';
 

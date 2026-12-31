@@ -1,5 +1,5 @@
 import type { AgentSettingWriteRule, SettingDefinitionSpec } from '@jini-ai/core/settings';
-import type { HistoryEntry } from '../storage.js';
+import type { HistoryEntry } from './storage-contracts.js';
 import { OfficeError } from './errors.js';
 
 const day = 86_400_000;
