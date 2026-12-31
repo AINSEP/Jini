@@ -1,3 +1,23 @@
+## 0.7.66
+
+- Agent harness turns can keep one engine session per chat, carry images and text files, take step and cost limits, send the agent's questions to the host, ask before tools delete, pay, or send or post to other people, take the host's system prompt, and set a reasoning effort. Stopping a turn or disposing the agent also ends an OpenCode server that is still starting, and `env` sets that process's environment. `listModels` and `getModelInfo` describe models before an agent exists. The BYOK turn accepts the new fields. `AskChoiceQuestion` now lives in `@jini-ai/core` and is still exported by `@jini-ai/mcp`. `@jini-ai/agent-runtime/harness-hooks` also exports `listProviderModels`.
+
+- Approval cards follow one rule by name: deletes, payments, and anything sent or posted to other people.
+
+  - No card for comment moderation, message labels and read marks, saving drafts, publishing the site's
+    own content by tool name, or turning a renewal off.
+  - Approving, unapproving, rejecting, resolving or moderating an email, message or DM still asks: it can
+    release or answer a held message.
+  - A browser button labelled "Publish page" or similar still asks, because the button can be on any site.
+  - A host can pass `isKnownFreeCall` to drop the spend card for one call it has verified buys nothing.
+  - `classifyToolCallApproval` accepts `knownFree` and `connectedTool`.
+
+- Export `waitTool` (`wait_for`), and add the `includeWaitTool` option to `createCommandSurface` so a chat built on the command surface can wait for a background job. Off by default.
+
+- Export `FEDERATED_TOOL_ID_PREFIX` from `@jini-ai/mcp/federated-tool-id`, which loads no Node module.
+
+- `McpProtocolError` for a remote JSON-RPC error now carries `remoteCode` (the numeric code) and `remoteData` (with the connection's secrets removed). The message is unchanged.
+
 ## 0.7.65
 
 - Preserve saved tool grants. Ask before sending subscription confirmations, managing member access, and deleting shared exports.

@@ -1,3 +1,9 @@
+## 0.7.66
+
+- `credential_save` takes kind `cli-provider-key` (target `<cli id>/<provider id>`) through the optional `cliProviderKey` adapter; `createCliProviderKeySaveAdapter` builds it on the secret card.
+
+- A host can set the Gmail draft file limits (`maxAttachmentBytes`, `maxDraftFiles`, or `JINI_GMAIL_MAX_ATTACHMENT_BYTES` and `JINI_GMAIL_MAX_DRAFT_FILES`); the tool text and the check use them. An attached email with no size of its own shows the sum of its parts, or no size.
+
 ## 0.7.65
 
 - Replacing an Agent Plugin with one from another publisher now shows who it changed from and to, at upload preview, install, update and activation. The publisher is the declared publisher id when both revisions declare one, otherwise the manifest `author`. It is a notice only: what is admitted is unchanged.
