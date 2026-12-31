@@ -1,4 +1,5 @@
 import type { SiteAssistantCredential, SiteAssistantCredentialPatch } from "@jini-ai/core/contracts/site/api-ai-assistant-api-types";
+import { withoutKey } from "@jini-ai/core/redaction";
 import type {
   ByokConfig, ConnectionTestState, ExecutionPort, ModelDiscoveryState, SaveState, VisitorCredentialFormPort, VisitorCredentialFormRules,
 } from "./visitor-credential-form-port.js";
@@ -144,7 +145,8 @@ export async function runVisitorKeyTest(deps: ProbeDeps & {
     setDiscovery({ status: "ok", models });
     setConfig(seedDiscoveredModel({ models, preferredModel: deps.preferredModel }));
   } catch (e) {
-    setDiscovery({ status: "error", message: deps.describeProbeError({ e, fallback: "Could not reach the provider with that key" }) });
+    const message = withoutKey({ message: deps.describeProbeError({ e, fallback: "Could not reach the provider with that key" }), apiKey: config.apiKey });
+    setDiscovery({ status: "error", message });
   }
 }
 
@@ -166,8 +168,14 @@ async function refreshVisitorDiscoveryAfterTest(deps: ProbeDeps): Promise<void> 
   } catch (error) {
     // The connection result is the answer the operator asked for, so keep it. The separate
     // discovery state must still explain why the model list could not be refreshed.
-    setDiscovery({ status: "error", message: deps.describeProbeError({ e: error, fallback: "Model discovery failed" }) });
+    const message = withoutKey({ message: deps.describeProbeError({ e: error, fallback: "Model discovery failed" }), apiKey: config.apiKey });
+    setDiscovery({ status: "error", message });
   }
+}
+
+/** The port's probe result with the typed key taken out of its message. */
+function withoutKeyInResult<T extends { message?: string }>({ result, apiKey }: { result: T | undefined; apiKey: string }): T | undefined {
+  return result?.message ? { ...result, message: withoutKey({ message: result.message, apiKey }) } : result;
 }
 
 /** The explicit "Test connection" press — extracted for the same reason as
@@ -179,9 +187,10 @@ export async function runVisitorTestConnection(deps: ProbeDeps & {
   setConnectionTest({ status: "testing" });
   try {
     const result = await port.testConnection?.(config);
-    setConnectionTest(connectionTestStateFromResult({ result }));
+    setConnectionTest(connectionTestStateFromResult({ result: withoutKeyInResult({ result, apiKey: config.apiKey }) }));
     if (result?.ok) await refreshVisitorDiscoveryAfterTest(deps);
   } catch (e) {
-    setConnectionTest({ status: "error", message: deps.describeProbeError({ e, fallback: "Connection test failed" }) });
+    const message = withoutKey({ message: deps.describeProbeError({ e, fallback: "Connection test failed" }), apiKey: config.apiKey });
+    setConnectionTest({ status: "error", message });
   }
 }

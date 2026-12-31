@@ -108,6 +108,7 @@ import { type StrictToolRetryState } from './openai-chat-types.js';
 import type { ProviderToolSnapshotOptions, ProviderSchemaFallback } from './provider-tool-policy.js';
 import { emitPendingToolUseEvents, toolLoopVerdict, providerToolLoopExitReason } from './tool-loop-verdict.js';
 import { watchStreamBreak, streamBreakMessage } from './stream-break.js';
+import { recordedToolContent } from './recorded-tool-content.js';
 
 export interface GoogleTextPart {
   readonly text: string;
@@ -675,7 +676,7 @@ export async function executeGoogleToolCalls({ executeTool, calls, onEvent }: { 
   for (const call of calls) {
     const result = await executeTool(call);
     const sanitized = sanitizeGoogleToolResult(result);
-    onEvent({ type: 'tool_result', toolUseId: call.id, content: sanitized.content, isError: sanitized.isError });
+    onEvent({ type: 'tool_result', toolUseId: call.id, content: recordedToolContent({ content: sanitized.content }), isError: sanitized.isError });
     const split = splitGoogleToolResultContent(sanitized.content);
     functionResponseParts.push({
       functionResponse: {

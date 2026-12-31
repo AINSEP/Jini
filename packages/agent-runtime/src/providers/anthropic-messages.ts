@@ -89,6 +89,7 @@ import { trimCharsEnd } from '@jini-ai/core/text';
 import { emitPendingToolUseEvents, toolLoopVerdict, providerToolLoopExitReason } from './tool-loop-verdict.js';
 import { watchStreamBreak, streamBreakMessage } from './stream-break.js';
 import { omitKeys } from '@jini-ai/core/records';
+import { recordedToolContent } from './recorded-tool-content.js';
 
 export interface AnthropicTextBlockParam {
   readonly type: 'text';
@@ -676,7 +677,7 @@ export async function executeAnthropicToolCalls({ executeTool, calls, onEvent }:
   for (const call of calls) {
     const rawResult = await executeTool(call);
     const result = guardToolResult({ result: rawResult });
-    onEvent({ type: 'tool_result', toolUseId: call.id, content: result.content, isError: result.isError ?? false });
+    onEvent({ type: 'tool_result', toolUseId: call.id, content: recordedToolContent({ content: result.content }), isError: result.isError ?? false });
     toolResultBlocks.push({
       type: 'tool_result',
       tool_use_id: call.id,

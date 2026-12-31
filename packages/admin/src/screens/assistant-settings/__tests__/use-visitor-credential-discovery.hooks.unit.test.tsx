@@ -117,3 +117,21 @@ it("ignores a cancelled stored-key error and reports only the newer endpoint's r
   rerender({ baseUrl: "https://unmatched-provider.test/v1", mismatch: true });
   expect(listModels.mock.calls).toEqual([[baseline], [{ ...baseline, baseUrl: "https://other-provider.test/v1" }]]);
 });
+
+it("hides the typed key when automatic discovery fails with an error that repeats it", async () => {
+  const typedKey = ["typed", "key", "0".repeat(40)].join("-");
+  const port: ExecutionPort = { listModels: () => Promise.reject(new Error(`Key ${typedKey} was rejected.`)), testConnection: async () => ({ ok: true }) };
+  vi.useFakeTimers();
+  try {
+    const hook = renderHook(() => {
+      const { inputs, discovery } = useDraft({ ...baseline, apiKey: typedKey }, port);
+      useTypedKeyDiscovery({ ...inputs, presetSuppliedEndpoint: true });
+      return discovery;
+    });
+    await act(async () => { await vi.advanceTimersByTimeAsync(700); });
+    expect(hook.result.current).toEqual({ status: "error", message: "Key [key hidden] was rejected." });
+    hook.unmount();
+  } finally {
+    vi.useRealTimers();
+  }
+});
