@@ -1,3 +1,5 @@
+import { DatabaseSync } from "node:sqlite";
+import { toRevisionRow } from "../sql/repo.rows.js";
 import assert from "node:assert/strict";
 import { describe, expect, it } from "vitest";
 import type { MutationActor, OutboxPort } from "@jini-ai/core/contracts/events";
@@ -135,8 +137,6 @@ it("revision history retains a verified user without assuming ownership", async 
 });
 
 it("writes to a constrained revision ledger before and after enabling user attribution", async () => {
-  const { DatabaseSync } = await import("node:sqlite");
-  const { toRevisionRow } = await import("../sql/repo.rows.js");
   const db = new DatabaseSync(":memory:");
   const repo = postRepo();
   const kinds = "'owner','member','agent','plugin','system','visitor','unknown'";
