@@ -250,9 +250,13 @@ function supportedOriginal(sniffed: string): boolean {
 
 async function sendOriginalContent({ deps, facts, res }: Parameters<typeof mediaRenditionRoute>[0],
   blob: { storageKey: string; sha256: string }): Promise<void> {
-  const videos = deps.videoCopies ??= new PublicVideoCopies();
+  deps.videoCopies ??= new PublicVideoCopies();
+  const videos = deps.videoCopies;
   const cached = videos.find(blob.sha256);
-  if (cached) return sendPublicVideo({ deps, facts, res }, await cached);
+  if (cached) {
+    sendPublicVideo({ deps, facts, res }, await cached);
+    return;
+  }
 
   const sourceBytes = await videos.read({ store: deps.blobStore, storageKey: blob.storageKey });
   const sniffed = sniffContentType({ bytes: sourceBytes });
@@ -272,7 +276,8 @@ async function sendOriginalContent({ deps, facts, res }: Parameters<typeof media
   if (sniffed.startsWith('video/')) {
     const video = await videos.resolve({ digest: blob.sha256, bytes, sniffed,
       options: { reporter: deps.reporter, ...deps.videoCopy }, hash: deps.hash });
-    return sendPublicVideo({ deps, facts, res }, video);
+    sendPublicVideo({ deps, facts, res }, video);
+    return;
   }
   deps.writeMediaOriginalReply(decideMediaOriginalReply({ deps: { parseRangeHeader: deps.parseRangeHeader }, bytes, rangeHeader: facts.range(), type: inlineOriginalType({ sniffed }) }));
 }
