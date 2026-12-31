@@ -67,6 +67,9 @@ recording and transcribes it as before when live recognition is not there or fai
 a crash, a limit, a page or main process without these channels). The helper protocol is documented
 in `src/macos/speech-stream-protocol.ts`.
 
+An app that ships its own helper (`prebuiltBinaryPath`) has live words only after rebuilding it with
+`jini-voice-build-speech-helper`.
+
 Without a prebuilt helper the first use compiles it, which can take many seconds. Start that when
 the app starts, and read the state while it runs:
 
