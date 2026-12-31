@@ -186,3 +186,12 @@ describe('hex colour codes', () => {
     expect(deriveConversationTitle({ prompt })).toBe(title);
   });
 });
+
+it('lets a host choose the clause and sentence boundary independently', () => {
+  const prompt = 'Audit: app.tsx at 10:30. Then deploy.';
+  expect(deriveConversationTitle({ prompt }, { firstSentence: true, afterColon: true })).toBe('app.tsx at 10: 30');
+  expect(deriveConversationTitle({ prompt }, { firstSentence: false })).toBe('Audit: app.tsx at 10: 30 Then deploy');
+  expect(deriveConversationTitle({ prompt: '摘要：春季计划。秋季计划' }, { afterColon: true })).toBe('春季计划');
+  expect(deriveConversationTitle({ prompt: 'Meet at 10:30' }, { afterColon: true })).toBe('Meet at 10: 30');
+  expect(deriveConversationTitle({ prompt: 'Schedule:' }, { afterColon: true })).toBe('Schedule');
+});
