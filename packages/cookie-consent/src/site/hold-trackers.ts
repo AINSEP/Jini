@@ -72,7 +72,7 @@ type Page = { html: string; scripts?: readonly DeclaredScript[]; pluginScripts?:
 type Resolution = NonNullable<ReturnType<typeof resolveTracker>>;
 
 function findingsFor({ tracker, categories, decision }: Resolution, source: string): TrackerFinding[] {
-  const { host, vendor, purpose } = tracker;
+  const { host, vendor = tracker.name, purpose = tracker.name } = tracker;
   return categories.map(category => ({ host, vendor, purpose, category, source, decision }));
 }
 

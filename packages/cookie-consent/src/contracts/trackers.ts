@@ -5,7 +5,7 @@ import type { Category, DeclaredScript } from '../contract.js';
 export interface TrackerOptions { trackers?: readonly KnownTracker[] | undefined; choices?: HostChoices | undefined }
 export type TrackerCategory = Exclude<Category, 'necessary'>;
 /** `host` also covers its subdomains. `path` limits an entry on a host that serves other things too. */
-export interface KnownTracker { host: string; path?: string; name: string; vendor: string; purpose: string; category: TrackerCategory }
+export interface KnownTracker { host: string; path?: string; name: string; vendor?: string; purpose?: string; category: TrackerCategory }
 /** An owner's decision for one listed host: `keep` delivers it, `ask` holds it for `category`, `remove` never loads it. */
 export interface HostChoice { choice: 'keep' | 'ask' | 'remove'; category?: TrackerCategory | undefined }
 export type HostChoices = Readonly<Record<string, HostChoice>>;

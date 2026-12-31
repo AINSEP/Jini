@@ -134,3 +134,11 @@ it('arms only for pending resources unless the owner chose on or off', () => {
   expect(prepareConsentPage({ html: '<iframe data-src="/form" data-jini-consent="[&quot;functional&quot;]"></iframe>' }).enabled).toBe(true);
   expect(prepareConsentPage({ ...clean, scripts: [{ src: '/stats.js', consent: ['analytics'] }] }).enabled).toBe(true);
 });
+
+it('uses the tracker name for inventories built from existing tracker declarations', () => {
+  const trackers = [{ host: 'metrics.example', name: 'Site metrics', category: 'analytics' as const }];
+  const html = '<script src="https://metrics.example/count"></script>';
+  expect(pageConsentFindings({ html }, { trackers })).toEqual([
+    { host: 'metrics.example', vendor: 'Site metrics', purpose: 'Site metrics', category: 'analytics', source: 'script', decision: 'ask' },
+  ]);
+});
