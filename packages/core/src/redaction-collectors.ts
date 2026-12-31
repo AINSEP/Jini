@@ -1,6 +1,6 @@
 import { collectStrictCardSpans, isLuhnValid } from './redaction-cards.js';
 import { SECRET_SHAPE_PATTERNS } from './secret-shapes.js';
-import { PATTERNS, CATEGORY, CARD_CANDIDATE, UUID_TOKEN, API_KEY_HEADER, API_KEY_QUERY, SHORT_BEARER_RE, NON_BEARER_AUTH_RE, CUSTOM_AUTH_HEADER_RE, COOKIE_HEADER_RE, LONGER_COOKIE_HEADER_RE, PROVIDER_API_KEY_QUERY, URL_CREDENTIALS_RE, HTTP_URL_PATH_RE, URL_PATH_CREDENTIAL_RE, SIGNED_QUERY_RE, URL_SECRET_PARAM_RE, LABELED_URL_PARAM_NAME_RE, OPAQUE_TOKEN_RE, NON_SECRET_TOKEN_RE, EPOCH_TIME_RE, NO_AREA_CODE_RE, ENCODED_URL_CREDENTIALS_RE, CLOSED_STRING_RE, BARE_DELIMITER_RE, COMPLETE_HOST_RE, COMPLETE_AUTHORITY_RE, USER_AND_PORT_RE, PORT_RE, HOST_PREFIX_RE, HOST_WITH_PORT_RE, isMaskedValue, type SecretRedactionPattern, type SecretRedactionOptions } from './redaction-patterns.js';
+import { PATTERNS, CATEGORY, CARD_CANDIDATE, RECORD_ID_FIELD, UUID_TOKEN, API_KEY_HEADER, API_KEY_QUERY, SHORT_BEARER_RE, NON_BEARER_AUTH_RE, CUSTOM_AUTH_HEADER_RE, COOKIE_HEADER_RE, LONGER_COOKIE_HEADER_RE, PROVIDER_API_KEY_QUERY, URL_CREDENTIALS_RE, HTTP_URL_PATH_RE, URL_PATH_CREDENTIAL_RE, SIGNED_QUERY_RE, URL_SECRET_PARAM_RE, LABELED_URL_PARAM_NAME_RE, OPAQUE_TOKEN_RE, NON_SECRET_TOKEN_RE, EPOCH_TIME_RE, NO_AREA_CODE_RE, ENCODED_URL_CREDENTIALS_RE, CLOSED_STRING_RE, BARE_DELIMITER_RE, COMPLETE_HOST_RE, COMPLETE_AUTHORITY_RE, USER_AND_PORT_RE, PORT_RE, HOST_PREFIX_RE, HOST_WITH_PORT_RE, isMaskedValue, type SecretRedactionPattern, type SecretRedactionOptions } from './redaction-patterns.js';
 import { secretNamePosition } from './redaction-label-names.js';
 import { collectMatches, trailingValue, type Span, type AddSpan, type SpanPass } from './redaction-spans.js';
 import { collectLabeledSecrets, collectEmptyQuotedAssignments } from './redaction-labels.js';
@@ -333,6 +333,10 @@ function collectOpaqueTokens({ text, add }: SpanPass, trustedIds: ReadonlySet<st
 
 function collectPiiForPolicy(pass: SpanPass, earlier: readonly Span[], { redactPii, redactCards }: SecretRedactionOptions): void {
   if (redactPii === false) return;
+  if (redactPii === 'cards-only') {
+    collectCardNumberMatches({ pass, keepRecordIds: true });
+    return;
+  }
   collectPii(pass, earlier, redactCards === undefined);
 }
 
@@ -378,16 +382,34 @@ function isBinarySize({ digits }: { digits: string }): boolean {
 }
 
 /** Digits that stay readable even when they pass Luhn: a time, or a record id when those are kept. */
-function collectCardNumberMatches({ pass }: { pass: SpanPass }): void {
+function isExemptNumber({ match, index, keepRecordIds }: {
+  match: RegExpMatchArray; index: number; keepRecordIds: boolean | undefined;
+}): boolean {
+  return isEpochTime({ match, index }) || (keepRecordIds === true && isJsonRecordId({ match, index }));
+}
+
+function collectCardNumberMatches({ pass, keepRecordIds }: { pass: SpanPass; keepRecordIds?: boolean }): void {
   // Block UUID digits from joining a card candidate while preserving offsets and word boundaries.
   const text = pass.text.replace(UUID_TOKEN, uuid => 'x'.repeat(uuid.length));
   // The candidate already guarantees the length and ASCII digit input needed by Luhn.
   collectMatches({
     pass: { ...pass, text }, regex: CARD_CANDIDATE,
     spanOf: (match, index) =>
-      !isEpochTime({ match, index }) && isLuhnValid(match[0].replace(/\D/g, ''))
+      !isExemptNumber({ match, index, keepRecordIds }) && isLuhnValid(match[0].replace(/\D/g, ''))
         ? { start: index, end: index + match[0].length, category: CATEGORY.creditCard } : undefined,
   });
+}
+
+// Some runtimes serialize records before emitting a receipt. Protect explicitly named numeric
+// identifiers there too, even if the digits happen to pass Luhn.
+function isJsonRecordId({ match, index }: { match: RegExpMatchArray; index: number }): boolean {
+  if (!/^\d+$/.test(match[0])) return false;
+  const text = match.input ?? '';
+  const before = text.slice(Math.max(0, index - 128), index);
+  const after = text.slice(index + match[0].length, index + match[0].length + 128);
+  const field = /"([\w.-]+)"\s*:\s*("?)$/.exec(before);
+  if (!field || !RECORD_ID_FIELD.test(field[1]!)) return false;
+  return (field[2] === '"' ? /^"\s*[,}]/ : /^\s*[,}]/).test(after);
 }
 
 /** Card-number spans alone, for a caller that must leave everything else readable. */

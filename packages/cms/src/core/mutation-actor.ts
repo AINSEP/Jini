@@ -78,6 +78,9 @@ export function postEventActor(required: { actorId: string | undefined; actor: M
 }
 
 /** A user channel cannot distinguish an owner from a member in the ledger vocabulary. */
-export function ledgerActorKind(actor: MutationActor | undefined): RecordedActorKind | undefined {
+export function ledgerActorKind(actor: MutationActor | undefined): RecordedActorKind | undefined;
+export function ledgerActorKind(actor: MutationActor | undefined, options: { recordUserKind: boolean }): RecordedActorKind | "user" | undefined;
+export function ledgerActorKind(actor: MutationActor | undefined, options = { recordUserKind: false }): RecordedActorKind | "user" | undefined {
+  if (actor?.kind === "user" && !options.recordUserKind) return undefined;
   return actor?.kind;
 }

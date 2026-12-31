@@ -16,7 +16,7 @@ import { collectStrictCardSpans, isIdField } from './redaction-cards.js';
 import { maskedSpanText, mergeSpans, type Span } from './redaction-spans.js';
 import { cardPolicy, type SecretRedactionOptions } from './redaction-patterns.js';
 
-export interface TurnedRedactionOptions extends Pick<SecretRedactionOptions, 'extraPatterns' | 'redactPii' | 'redactCards' | 'exactSecrets'> {
+export interface TurnedRedactionOptions extends Pick<SecretRedactionOptions, 'extraPatterns' | 'redactPii' | 'redactCards' | 'cardMatching' | 'exactSecrets'> {
   /** Resolves once the event loop has had a turn. */
   turn: () => Promise<void>;
   /** Leave a short exact secret alone inside a longer word, as `redactValue` does. */

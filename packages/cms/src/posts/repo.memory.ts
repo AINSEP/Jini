@@ -209,6 +209,7 @@ class InMemoryPostRepo implements PostRepoPort, GoLiveCandidatesPort {
       stateJson: input.stateJson,
       contentHash,
       actorId: input.actorId,
+      ...(input.userActorKind ? { userActorKind: input.userActorKind } : {}),
       ...(input.actorKind ? { actorKind: input.actorKind } : {}),
       delegatedByWorkspaceId: input.delegatedByWorkspaceId ?? null,
       delegatedById: input.delegatedById ?? null,

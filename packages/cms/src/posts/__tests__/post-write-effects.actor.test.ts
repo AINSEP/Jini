@@ -130,5 +130,34 @@ it("links a forward restore revision to its source and records it as system when
 
 it("revision history retains a verified user without assuming ownership", async () => {
   const { ledgerActorKind } = await import("../../core/mutation-actor.js");
-  expect(ledgerActorKind({ id: "editor", kind: "user" })).toBe("user");
+  expect(ledgerActorKind({ id: "editor", kind: "user" })).toBeUndefined();
+  expect(ledgerActorKind({ id: "editor", kind: "user" }, { recordUserKind: true })).toBe("user");
+});
+
+it("writes to a constrained revision ledger before and after enabling user attribution", async () => {
+  const { DatabaseSync } = await import("node:sqlite");
+  const { toRevisionRow } = await import("../sql/repo.rows.js");
+  const db = new DatabaseSync(":memory:");
+  const repo = postRepo();
+  const kinds = "'owner','member','agent','plugin','system','visitor','unknown'";
+  db.exec(`CREATE TABLE ledger(actor_kind TEXT CHECK(actor_kind IN (${kinds})))`);
+  repo.appendRevision = async input => {
+    const row = toRevisionRow({ input, id: "rev", hashJsonText: () => "digest" });
+    db.prepare("INSERT INTO ledger VALUES (?)").run(row.actor_kind ?? null);
+    return { id: "rev", previousId: null };
+  };
+  const attribution = { actorId: "editor", actor: { id: "editor", kind: "user" as const } };
+  const write = () => appendPostRevision({ repo, post, op: "create", attribution });
+  try {
+    await write();
+    db.exec(`ALTER TABLE ledger RENAME TO prior;
+      CREATE TABLE ledger(actor_kind TEXT CHECK(actor_kind IN (${kinds},'user')));
+      INSERT INTO ledger SELECT * FROM prior;`);
+    Object.assign(repo, { recordUserKind: true });
+    await write();
+    expect(db.prepare("SELECT actor_kind FROM ledger ORDER BY rowid").all())
+      .toEqual([{ actor_kind: null }, { actor_kind: "user" }]);
+  } finally {
+    db.close();
+  }
 });

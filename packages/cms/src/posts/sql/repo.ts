@@ -45,12 +45,14 @@ const notHeldAgentSchedule = sql<boolean>`NOT (posts.created_by_kind = 'agent' A
 /** Host-supplied clock, id, hashing and lock-key policy. Named (not `SqlPostRepo["runtime"]`) because a
  * private member's type is erased from the emitted declarations, which left host callbacks untyped. */
 export interface SqlPostRepoRuntime {
+  recordUserKind?: boolean;
   monitoring?: MonitoringSymptomCounter;
   nowIso: () => string; newId: () => string; hashJsonText: (text: string) => string;
   postRevisionLockKey: (scope: { workspaceId: string; postId: string }) => string;
 }
 
 export class SqlPostRepo implements PostRepoPort, GoLiveCandidatesPort {
+  get recordUserKind(): boolean { return this.runtime.recordUserKind === true; }
   protected readonly kernel: ContentKernel;
   private readonly search: PostSearchProjection;
   /** The process-wide evidence store the composition root also hands the media-rendition reader; every write below clears the entries linked to this repo. */
