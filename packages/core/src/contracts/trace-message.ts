@@ -1,4 +1,4 @@
-import { traceIdsFromTraceparent, type ObservabilityPort } from './observability.js';
+import { traceIdsFromTraceparent, type TraceMessagePort } from './observability-module/trace-context.js';
 import { readTrackerValue, runInTracker, settleTracker, startTrackedLifecycle } from '../errors/idioms.js';
 
 function contextOf(value: unknown): { traceparent?: string } {
@@ -7,13 +7,13 @@ function contextOf(value: unknown): { traceparent?: string } {
 }
 
 /** Copy only the active W3C parent onto each worker or child message. */
-export function captureTraceContext({ observability }: { observability: Pick<ObservabilityPort, 'activeTraceparent'> }) {
+export function captureTraceContext({ observability }: { observability: Pick<TraceMessagePort, 'activeTraceparent'> }) {
   return contextOf(readTrackerValue({ read: () => observability.activeTraceparent?.() }));
 }
 
 /** Scope one received message. The receiver supplies the fixed operation name locally. */
 export async function runTracedMessage<T>({ observability, name, traceparent, work }: {
-  observability: Pick<ObservabilityPort, 'trackOperation'>;
+  observability: Pick<TraceMessagePort, 'trackOperation'>;
   name: string;
   traceparent?: unknown;
   work: () => T | Promise<T>;

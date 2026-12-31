@@ -1,3 +1,6 @@
+import type { OperationAttributes, OperationTracker, TraceIds, TraceMessagePort, TrackerScope } from './observability-module/trace-context.js';
+export type { OperationAttributes, OperationTracker, OperationTrackingInput, OperationTrackingOutcome, TraceIds, TrackerScope } from './observability-module/trace-context.js';
+export { TEST_RUN_NAME_HEADER, readTestRunHeaders, traceIdsFromTraceparent, validTestRunId, validTestRunName } from './observability-module/trace-context.js';
 export { captureTraceContext, runTracedMessage } from './trace-message.js';
 import type { AiTraceSink } from './ai-trace/types.js';
 
@@ -19,23 +22,6 @@ export interface RequestTrackingOptions {
  /** A fixed test label forwarded only by a host that enables test-run correlation. */
  testRunName?: string;
 }
-export const TEST_RUN_NAME_HEADER = 'x-observability-test-name';
-
-export function validTestRunName(value: unknown): value is string {
- return typeof value === 'string' && /^[a-z0-9][a-z0-9._-]{0,95}$/i.test(value);
-}
-
-export function validTestRunId(value: unknown): value is string {
- return typeof value === 'string' && /^(?!0{32}$)[a-f0-9]{32}$/.test(value);
-}
-
-/** Both fields are required so an ordinary distributed trace never becomes a test run. */
-export function readTestRunHeaders(traceparent: unknown, name: unknown): { traceparent: string; name: string; trace: TraceIds } | undefined {
- if (typeof traceparent !== 'string' || !validTestRunName(name)) return undefined;
- const trace = traceIdsFromTraceparent({ traceparent });
- return trace === undefined ? undefined : { traceparent, name, trace };
-}
-
 /** The mount-aware pattern is available only after routing; raw paths are known at request start.
  * Use a fixed 'unmatched' label for misses: attacker-controlled paths would make grouping unbounded. */
 export interface RequestTrackingOutcome {
@@ -72,8 +58,6 @@ export function requestDatabaseWork(attributes: Readonly<Record<string, unknown>
  if (!calls && !time) return {};
  return { ...(calls === undefined ? {} : { dbCalls: calls }), ...(time === undefined ? {} : { dbTimeMs: time }) };
 }
-/** Runs work inside a tracker's scope, so signals that work starts are attributed to it. */
-export interface TrackerScope { run<T>(fn: () => T): T; }
 export interface RequestTracker {
  readonly requestId?: string;
  // The response lifecycle owns completion; callers should end once when the response finishes.
@@ -111,26 +95,6 @@ export interface AgentRunTracker extends TrackerScope { end(outcome: AgentRunTra
 /** Fixed labels and ids only (a tool id, a run id): never user text, paths, or values a caller sent. */
 export { admitTelemetryAttributes, createTelemetryAttributeDiagnostic, isTelemetryAlias, telemetryAliasScope } from './telemetry-attributes.js';
 
-export type OperationAttributes = Readonly<Record<string, string | number>>;
-/**
- * A feature-level unit of work (one tool call, one publish, one backup) that no transport signal
- * names: the HTTP request, DB queries and outbound calls it makes nest under it. `name` is a fixed
- * dotted label (`tool.call`), never per-call text, so grouping stays bounded.
- */
-export interface OperationTrackingInput { name: string; attributes?: OperationAttributes; traceparent?: string; }
-/** `outcome` is the feature's own fixed label (`completed`, `denied`, `timed-out`); `failed` says
- * whether that outcome is a failure, which only the feature can judge (a denial is not one). */
-export interface OperationTrackingOutcome { outcome: string; failed: boolean; attributes?: OperationAttributes; }
-export interface OperationTracker extends TrackerScope { end(outcome: OperationTrackingOutcome): void; traceIds?(): TraceIds | undefined; }
-/** Correlation assigned by an active tracing implementation; readers never generate IDs. */
-export interface TraceIds { readonly traceId: string; readonly spanId: string; }
-const TRACEPARENT = /^00-(?!0{32})([0-9a-f]{32})-(?!0{16})([0-9a-f]{16})-[0-9a-f]{2}$/;
-/** The ids of a version-00 W3C `traceparent`, which is untrusted input. Undefined for anything else,
- * including the all-zero ids the standard forbids. */
-export function traceIdsFromTraceparent({ traceparent }: { traceparent: string | undefined }): TraceIds | undefined {
- const match = TRACEPARENT.exec(traceparent ?? '');
- return match ? { traceId: match[1]!, spanId: match[2]! } : undefined;
-}
 /** Work that already happened, measured where it ran (a browser page, a child process). Calling a
  * tracker's start and end back to back would time the delivery instead, so the times are handed over.
  * `kind` and `name` are fixed labels, bounded like every other signal: a route pattern, never a raw path. */
@@ -189,10 +153,9 @@ export interface FailureRecordingSettings {
  set(required: { enabled: boolean }): { enabled: boolean };
 }
 
-export interface ObservabilityPort {
+export interface ObservabilityPort extends TraceMessagePort {
  /** Current structural tracing scope, absent outside a trace. Never generates an ID. */
  activeTraceIds?(required?: Record<string, never>, optional?: Record<string, never>): TraceIds | undefined;
- activeTraceparent?(): string | undefined;
  /** Explicit capability: a callable noop metric does not imply local metric admission. */
  readonly supportsMetric?: boolean;
  /** Records one measurement; adapters without a metrics backend use a no-op. */
@@ -201,7 +164,6 @@ export interface ObservabilityPort {
  trackDbQuery(input: DbQueryTrackingInput): DbQueryTracker;
  trackOutboundCall(input: OutboundCallTrackingInput): OutboundCallTracker;
  trackAgentRun(input: AgentRunTrackingInput, options?: AgentRunTrackingOptions): AgentRunTracker;
- trackOperation(input: OperationTrackingInput): OperationTracker;
  /** Stores already finished work with its own times. Optional, so ports written before it still
   * satisfy the contract: call {@link recordFinishedOperation}, which falls back for them. */
  recordFinished?(operation: FinishedOperation): void;
