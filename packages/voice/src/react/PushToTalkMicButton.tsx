@@ -149,7 +149,7 @@ export function PushToTalkMicButton({
     describeUnavailable,
     createPreview: () => createComposerPreview(() => (resolveTextarea ?? findComposerTextarea)({ anchor: buttonRef.current })),
   });
-  const { available, unavailableReason, indicator, startHold, endHold, cancelHold } = controller ?? own;
+  const { available, unavailableReason, indicator, micFailure, startHold, endHold, cancelHold } = controller ?? own;
   const view = useMicButtonViewHook({ available, indicator, unavailableReason });
   useSpaceHoldToTalkHook(
     { anchorRef: buttonRef, enabled: available === true, onEngage: startHold, onRelease: endHold, onCancel: cancelHold },
@@ -170,7 +170,7 @@ export function PushToTalkMicButton({
       aria-pressed={view.isRecording}
       aria-label={label}
       aria-describedby={hostNotice.describedBy}
-      title={hostNotice.text ?? label}
+      title={micFailure ? label : hostNotice.text ?? label}
       {...keyboard}
       {...pointerBindings({ startHold, endHold, cancelHold }, keepHoldOutside)}
     >

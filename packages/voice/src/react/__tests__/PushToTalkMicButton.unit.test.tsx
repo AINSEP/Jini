@@ -279,3 +279,17 @@ describe("PushToTalkMicButton", () => {
     });
   });
 });
+
+it.each(["missing", "timeout"])("shows the %s start reason in the tooltip even with a host notice", async failure => {
+  const capture = fakeCapture({ start: () => failure === "timeout"
+    ? new Promise<void>(() => {})
+    : Promise.reject(new DOMException("device", "NotFoundError")) });
+  const source = fakeSource({ createCapture: () => capture });
+  render(<PushToTalkMicButton onTranscript={vi.fn()} source={source} notice="Hold to speak" startTimeoutMs={20} />);
+  const button = await screen.findByRole("button", { name: "Hold to talk" });
+  fireEvent.pointerDown(button);
+  const reason = failure === "timeout" ? /The microphone did not open/ : /No microphone was found/;
+  await screen.findByRole("button", { name: reason });
+  expect(button.getAttribute("title")).toMatch(reason);
+  expect(button).toHaveAccessibleDescription("Hold to speak");
+});
