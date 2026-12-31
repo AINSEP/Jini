@@ -127,7 +127,7 @@ function onClose({ waits, window, state, event }: { waits: Waits; window: Waitab
     return;
   }
   event.preventDefault();
-  if (state.closing || waits.options.confirmClose?.({ window }) === false) return;
+  if (state.closing || (waits.options.confirmClose && waits.options.confirmClose({ window }) !== true)) return;
   state.closing = true;
   void save({ waits, window, state }).then(() => {
     state.closing = false;
@@ -160,6 +160,18 @@ async function drain({ waits }: { waits: Waits }): Promise<void> {
   waits.required.quit();
 }
 
+function confirmedQuit(waits: Waits): boolean {
+  if (waits.installing) return true;
+  const { confirmQuit, confirmClose } = waits.options;
+  if (confirmQuit) return confirmQuit() === true;
+  if (!confirmClose) return true;
+  for (const [window, state] of waits.windows) {
+    if (state.closing || window.isDestroyed() || window.isCrashed()) continue;
+    if (confirmClose({ window }) !== true) return false;
+  }
+  return true;
+}
+
 function nothingPending(waits: Waits): boolean {
   if (waits.options.beforeQuit) return false;
   if (waits.installing) return true;
@@ -178,7 +190,7 @@ function createCloseQuitWaits(required: { quit: () => void }, optional: CloseQui
       if (action === "proceed") return;
       event.preventDefault();
       if (action === "hold") return;
-      if (!waits.installing && waits.options.confirmQuit?.() === false) return;
+      if (!confirmedQuit(waits)) return;
       waits.phase = "draining";
       void drain({ waits });
     },

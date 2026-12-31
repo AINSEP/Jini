@@ -48,7 +48,7 @@ function bindCloseDrain(window: ElectronBrowserWindowLike, handle: WindowHandle,
     if (resume) return;
     event.preventDefault();
     // Native close can repeat while asynchronous work is still pending.
-    if (draining || ports.confirmClose?.({ window: handle }) === false) return;
+    if (draining || (ports.confirmClose && ports.confirmClose({ window: handle }) !== true)) return;
     draining = true;
     observed({ promise: finishClose().catch(error => ports.reportError({ error })) });
   } });
@@ -57,7 +57,7 @@ function bindCloseDrain(window: ElectronBrowserWindowLike, handle: WindowHandle,
 function bindUnloadPrompt(window: ElectronBrowserWindowLike, confirm: (input: { window: ElectronBrowserWindowLike }) => boolean): void {
   window.webContents.onWillPreventUnload?.({ listener: event => {
     // Electron reverses the usual meaning here. Preventing the veto allows unloading.
-    if (confirm({ window })) event.preventDefault();
+    if (confirm({ window }) === true) event.preventDefault();
   } });
 }
 
