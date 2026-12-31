@@ -1,8 +1,8 @@
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { agentHandleProps, agentSubHandle } from '@jini-ai/core/agent-handles';
 import { useT } from '../../../i18n/index.js';
 import { DEFAULT_AGENT_CLI_ENV_FIELDS } from '../../constants.js';
-import type { AgentCliEnvFieldSpec, ExecutionCardAgent, ExecutionConfig, ExecutionMode, ExecutionPort, ProviderPreset } from '@jini-ai/core/contracts/execution';
+import type { AgentCliEnvFieldSpec, ExecutionCardAgent, ExecutionConfig, ExecutionPort, ProviderPreset } from '@jini-ai/core/contracts/execution';
 import {
   isValidApiBaseUrl,
   nextConfigForAgentCliEnvChange,
@@ -15,22 +15,13 @@ import {
 } from '../../rules.js';
 import type { useExecutionTab } from '../hooks/useExecutionTab.js';
 import type { ExecutionCredentialController, ExecutionCredentialView } from '../hooks/use-execution-credential.hooks.js';
-import { useByokPane, useExecutionTabView } from './ExecutionTab.hooks.js';
+import { useApiKeyView, useByokPane, useExecutionTabView } from './ExecutionTab.hooks.js';
+import type { ExecutionSegmentId, ExecutionTabExtra } from './ExecutionTab.hooks.js';
 import { ByokProviderForm } from './ByokProviderForm.js';
 import { LocalCliAgentList } from './LocalCliAgentList.js';
 import { ProviderChipGroup } from './ProviderChipGroup.js';
 
-/** A host's own extra segment on the mode switch, already translated. */
-export interface ExecutionTabExtra {
-  title: string;
-  /** The caption beside the title, in the same place the two built-in segments show theirs. */
-  meta: string;
-  /** Shown in place of the Local CLI or API key pane while the segment is selected. */
-  content: ReactNode;
-}
-
-/** A segment of the mode switch: one of the two modes, or the host's extra tab. */
-type ExecutionSegmentId = ExecutionMode | 'extra';
+export type { ExecutionTabExtra } from './ExecutionTab.hooks.js';
 
 export interface ExecutionTabProps {
   config: ExecutionConfig;
@@ -121,6 +112,7 @@ export interface ExecutionTabProps {
   agentHandle?: string;
   useTHook?: typeof useT;
   useExecutionTabViewHook?: typeof useExecutionTabView;
+  useApiKeyViewHook?: typeof useApiKeyView;
 }
 
 function modelDiscoveryAllowed({ config, presets, hostCanDiscoverModels, credentialRead }: {
@@ -157,7 +149,7 @@ export function ExecutionTab({
   renderAgentIcon,
   localCliScopeLabel,
   ariaLabel,
-  apiKeyFirst = false,
+  apiKeyFirst,
   onModeSwitchClick,
   extraTab,
   byokTabLabel,
@@ -171,69 +163,68 @@ export function ExecutionTab({
   agentHandle,
   useTHook = useT,
   useExecutionTabViewHook = useExecutionTabView,
+  useApiKeyViewHook = useApiKeyView,
 }: ExecutionTabProps) {
   const t = useTHook();
   const canDiscoverModels = modelDiscoveryAllowed({ config, presets, hostCanDiscoverModels, credentialRead });
   const { tab, selectedPreset, setMode, commitBaseUrl, isBaseUrlApproved } = useExecutionTabViewHook({ config, onConfigChange, port, presets, canDiscoverModels, describeProbeError, credentialReadSettled: credentialRead?.status === 'settled' });
 
   const modes = executionModes({ t }, { byokTabLabel, extraTab });
-  const [viewingApiKey, setViewingApiKey] = useState(apiKeyFirst);
-  const [viewingExtra, setViewingExtra] = useState(false);
-  useEffect(() => { if (apiKeyFirst) { setViewingApiKey(true); setViewingExtra(false); } }, [apiKeyFirst]);
   // View only: `config.mode` stays what is saved until the person clicks a side of the switch.
-  const shownMode = viewingApiKey ? 'byok' : config.mode;
-  const shownExtra = viewingExtra && extraTab ? extraTab : null;
+  const { shownExtra, shownSegment, selectSegment } = useApiKeyViewHook({ apiKeyFirst, savedMode: config.mode, setMode, onModeSwitchClick, extraTab });
+  // One element per segment, only the shown one renders: the choice is a lookup, not a branch of this component.
+  const panes: Record<ExecutionSegmentId, ReactNode> = {
+    'local-cli': (
+      <LocalCliPane
+        config={config}
+        onConfigChange={onConfigChange}
+        tab={tab}
+        cliEnvFields={cliEnvFields}
+        renderAgentIcon={renderAgentIcon}
+        localCliScopeLabel={localCliScopeLabel}
+        agentHandle={agentHandle}
+      />
+    ),
+    byok: (
+      <ByokPane
+        config={config}
+        onConfigChange={onConfigChange}
+        presets={presets}
+        selectedPreset={selectedPreset}
+        tab={tab}
+        canDiscoverModels={canDiscoverModels}
+        canListModels={typeof port.listModels === 'function'}
+        approval={{ commitBaseUrl, isBaseUrlApproved }}
+        formProps={{ apiKeyFooter, formFooter, apiKeyStoredExternally, apiKeyPlaceholder }}
+        agentHandle={agentHandle}
+      />
+    ),
+    extra: <ExtraTabPane extra={shownExtra} />,
+  };
 
   return (
     <div className="jini-settings-execution" aria-label={ariaLabel ?? t('Execution mode')}>
       <ExecutionModeSwitch
         modes={modes}
-        activeMode={shownExtra ? 'extra' : shownMode}
+        activeMode={shownSegment}
         localCliUnavailableReason={localCliUnavailableReason}
-        onSelect={(segment) => {
-          // The extra tab is a view: it neither saves a mode nor tells the host about a mode click.
-          if (segment === 'extra') { setViewingExtra(true); return; }
-          setViewingExtra(false);
-          setViewingApiKey(false);
-          setMode(segment);
-          onModeSwitchClick?.();
-        }}
+        onSelect={selectSegment}
         agentHandle={agentHandle}
       />
 
-      {shownExtra ? (
-        <section className="jini-settings-section jini-settings-extra">{shownExtra.content}</section>
-      ) : shownMode === 'local-cli' ? (
-        <LocalCliPane
-          config={config}
-          onConfigChange={onConfigChange}
-          tab={tab}
-          cliEnvFields={cliEnvFields}
-          renderAgentIcon={renderAgentIcon}
-          localCliScopeLabel={localCliScopeLabel}
-          agentHandle={agentHandle}
-        />
-      ) : (
-        <ByokPane
-          config={config}
-          onConfigChange={onConfigChange}
-          presets={presets}
-          selectedPreset={selectedPreset}
-          tab={tab}
-          canDiscoverModels={canDiscoverModels}
-          canListModels={typeof port.listModels === 'function'}
-          approval={{ commitBaseUrl, isBaseUrlApproved }}
-          formProps={{ apiKeyFooter, formFooter, apiKeyStoredExternally, apiKeyPlaceholder }}
-          agentHandle={agentHandle}
-        />
-      )}
+      {panes[shownSegment]}
     </div>
   );
 }
 
-/** The segments' wording: the host's where it gave some, this package's otherwise. The captions of the two modes
- *  are always this package's and short: where local-CLI detection ran can be a long sentence, and the agent list
- *  below is the one place that says it. The host's extra tab, when it gave one, comes last with its own words. */
+/** The host's extra tab, shown in place of either mode's pane. */
+function ExtraTabPane({ extra }: { extra: ExecutionTabExtra | null }) {
+  return extra ? <section className="jini-settings-section jini-settings-extra">{extra.content}</section> : null;
+}
+
+/** The segments' wording: the host's where it gave some, this package's otherwise. The captions of the two modes are
+ *  always this package's and short: where local-CLI detection ran can be a long sentence, and the agent list below is
+ *  the one place that says it. */
 function executionModes({ t }: { t: ReturnType<typeof useT> }, { byokTabLabel, extraTab }: {
   byokTabLabel?: string | undefined;
   extraTab?: ExecutionTabExtra | undefined;
@@ -245,8 +236,8 @@ function executionModes({ t }: { t: ReturnType<typeof useT> }, { byokTabLabel, e
   ];
 }
 
-/** The Local CLI ↔ API key segmented control, plus the host's extra tab when it gave one. Local CLI is
- *  disabled, with the host's reason as its tooltip and caption, while the host says it is unavailable. */
+/** The Local CLI ↔ API key segmented control. Local CLI is disabled, with the host's reason as its
+ *  tooltip and caption, while the host says it is unavailable. */
 function ExecutionModeSwitch({ modes, activeMode, localCliUnavailableReason, onSelect, agentHandle, useTHook = useT }: {
   modes: ReadonlyArray<{ id: ExecutionSegmentId; title: string; meta: string }>;
   activeMode: ExecutionSegmentId;

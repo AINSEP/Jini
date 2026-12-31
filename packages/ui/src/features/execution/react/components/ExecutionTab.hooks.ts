@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { groupPresets, isProviderConfigured, isValidApiBaseUrl, nextConfigForModeChange, nextConfigForPresetSelect, resolveSelectedPreset } from '../../rules.js';
 import type { ByokConfig, ExecutionConfig, ExecutionMode, ExecutionPort, ProviderPreset } from '@jini-ai/core/contracts/execution';
 import { useExecutionTab } from '../hooks/useExecutionTab.js';
@@ -47,6 +47,45 @@ function useEndpointApproval({ initial }: { initial: DiscoveryEndpoint }, _optio
     setApproved((current) => (current.get(key) === url ? current : new Map(current).set(key, url)));
   }, []);
   return { isBaseUrlApproved, commitBaseUrl };
+}
+
+/** A host's own extra segment on the mode switch, already translated. */
+export interface ExecutionTabExtra {
+  title: string;
+  /** The caption beside the title, in the same place the two built-in segments show theirs. */
+  meta: string;
+  /** Shown in place of the Local CLI or API key pane while the segment is selected. */
+  content: ReactNode;
+}
+
+/** A segment of the mode switch: one of the two modes, or the host's extra tab. */
+export type ExecutionSegmentId = ExecutionMode | 'extra';
+
+/**
+ * Which segment of the mode switch is shown. A host can send someone here with `apiKeyFirst` to enter a key while the
+ * saved mode is still Local CLI: the API key side shows, nothing is saved, and the first click on a side of the switch
+ * saves that mode as usual and ends the view. `apiKeyFirst` is read when it turns `true`, so a host may drop it again.
+ * The host's extra tab is a view too: selecting it saves nothing and tells the host nothing, and a click on either mode
+ * afterwards works as above. `apiKeyFirst` turning `true` takes the view back to the API key side.
+ */
+export function useApiKeyView({ apiKeyFirst, savedMode, setMode, onModeSwitchClick, extraTab }: {
+  apiKeyFirst: boolean | undefined; savedMode: ExecutionMode; setMode: (mode: ExecutionMode) => void; onModeSwitchClick: (() => void) | undefined;
+  extraTab: ExecutionTabExtra | undefined;
+}, _optional = {}) {
+  const [viewingApiKey, setViewingApiKey] = useState(apiKeyFirst === true);
+  const [viewingExtra, setViewingExtra] = useState(false);
+  useEffect(() => { if (apiKeyFirst) { setViewingApiKey(true); setViewingExtra(false); } }, [apiKeyFirst]);
+  const selectSegment = (segment: ExecutionSegmentId) => {
+    if (segment === 'extra') { setViewingExtra(true); return; }
+    setViewingExtra(false);
+    setViewingApiKey(false);
+    setMode(segment);
+    onModeSwitchClick?.();
+  };
+  const shownMode = viewingApiKey ? 'byok' as const : savedMode;
+  // A host that stops passing `extraTab` while it is shown falls back to the saved mode's side.
+  const shownExtra = viewingExtra && extraTab ? extraTab : null;
+  return { shownExtra, shownSegment: shownExtra ? 'extra' as const : shownMode, selectSegment };
 }
 
 /** Wire execution state and preserve the existing model-discovery triggers. */

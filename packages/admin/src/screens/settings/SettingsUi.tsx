@@ -19,6 +19,7 @@ type NotificationsPreferences = { soundEnabled: boolean; successSoundId: string;
 export interface SettingsUiProps {
   tabId?: string | null;
   useSettingsChromeDictionaryHook?: typeof useSettingsChromeDictionary;
+  useRouteLocationHook?: typeof useRouteLocation;
   hooks: {
     useAdminThemeBoundaryHook: (required: Record<string, never>, optional: Record<string, never>) => { "data-theme"?: string; style?: CSSProperties };
     useSettingsUiHook: () => {
@@ -124,7 +125,7 @@ function SettingsLocaleSync({
   return null;
 }
 
-export function SettingsUi({ hooks, kit, deps, useSettingsChromeDictionaryHook = useSettingsChromeDictionary, ...props }: SettingsUiProps, _optional = {}) {
+export function SettingsUi({ hooks, kit, deps, useSettingsChromeDictionaryHook = useSettingsChromeDictionary, useRouteLocationHook = useRouteLocation, ...props }: SettingsUiProps) {
   const { useAdminThemeBoundaryHook, useSettingsUiHook, useSettingsActiveTabScrollHook, useSettingsExecutionHook, useAiAgentPresentationHook, useAdminExecutionCredentialHook } = hooks;
   const themeBoundary = useAdminThemeBoundaryHook({}, {});
   const tabId = props.tabId ?? null;
@@ -135,7 +136,7 @@ export function SettingsUi({ hooks, kit, deps, useSettingsChromeDictionaryHook =
   // The chat menu's "Set up" row opens this tab with `&view=api-key` so the key form is in view without the saved
   // mode changing. The tab keeps that view itself and the AI agent panel drops the value from the address once it
   // shows, so Back and a reload open the tab the normal way. Any other value, or any other tab, behaves as before.
-  const search = useRouteLocation().split("?")[1];
+  const search = useRouteLocationHook().split("?")[1];
   const apiKeyFirst = props.tabId === "execution" && new URLSearchParams(search).get("view") === "api-key";
   const openedForKey = useRef(false);
   useEffect(() => {
@@ -195,7 +196,7 @@ export function SettingsUi({ hooks, kit, deps, useSettingsChromeDictionaryHook =
      * its live `core.language` subscription. Keeping this nested provider
      * from writing the document avoids competing locale owners.
      */
-function SettingsUiPage(props: SettingsUiView, _optional = {}) {
+function SettingsUiPage(props: SettingsUiView) {
   const { s, tabId, t, executionPolicy, settingsRootRef, themeBoundary, hooks, kit, deps } = props;
   // Every slice starts `null` and settles independently. Gate on the whole set
   // so tabs don't pop in one at a time as their namespaces resolve.

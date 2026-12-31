@@ -21,7 +21,7 @@ export type SettingsUiView = Pick<SettingsUiProps, "hooks" | "kit" | "deps"> & {
 };
 
 /** Shared 16px icon frame, so a tab's glyph can be written as bare path data. */
-function TabIcon({ children }: { children: ReactNode }, _optional = {}) {
+function TabIcon({ children }: { children: ReactNode }) {
   return (
     <svg width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.5">
       {children}
@@ -361,7 +361,7 @@ function aboutTab(props: SettingsUiView, _optional = {}): SettingsDialogTab {
 }
 
 
-function SettingsExecutionPanel({ adminCredential, agentPresentation, executionPolicy, tExecution, hooks, kit, deps, apiKeyFirst, onModeSwitchClick }: Pick<SettingsUiView, "adminCredential" | "agentPresentation" | "executionPolicy" | "tExecution" | "hooks" | "kit" | "deps" | "apiKeyFirst" | "onModeSwitchClick">, _optional = {}) {
+function SettingsExecutionPanel({ adminCredential, agentPresentation, executionPolicy, tExecution, hooks, kit, deps, apiKeyFirst, onModeSwitchClick }: Pick<SettingsUiView, "adminCredential" | "agentPresentation" | "executionPolicy" | "tExecution" | "hooks" | "kit" | "deps" | "apiKeyFirst" | "onModeSwitchClick">) {
   const { AdminByokMigrationPrompt, AdminByokKeyFooter, AdminByokSettingsFooter, ExecutionTab } = kit;
   const { useAdminLocale } = hooks;
   const { DEFAULT_PROVIDER_PRESETS, SETTINGS_EXECUTION_PRODUCT_VARS, createProbeErrorDescriber, resolveAdminByokFooterStatusLine, createAdminByokKeyPanelTranslator } = deps;
