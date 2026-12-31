@@ -4,9 +4,9 @@ Status: proposal for the owner. Build target: 12-18 night pass.
 
 ## Why
 Self-audits on 12-17 (TOOL-DESC-AUDIT.md in handoff/stress-test-2026-12-17):
-- OM: 140 of 216 boilerplate descriptions.
-- DIFM: 5/10 over 406 tools; 78% have no keywords.
-- Jenzi: 6/10 over 98 tools; none has keywords.
+- Second consumer: 140 of 216 boilerplate descriptions.
+- Consumer C: 5/10 over 406 tools; 78% have no keywords.
+- Consumer A: 6/10 over 98 tools; none has keywords.
 
 Nobody has a findability test. On the Jini side, `search.queries` exists in ToolMetadata, but nothing indexes it or tests it.
 
@@ -48,14 +48,14 @@ Fails when: <refusals and their error codes>.
    - at least 8 keywords and 3 queries
    - every input property has a description
    - "Use when / Returns / Fails when" are present
-   - no description suffix is shared by more than 3 tools (catches OM's boilerplate)
+   - no description suffix is shared by more than 3 tools (catches a second consumer's boilerplate)
 2. Findability test helper in `@jini-ai/registry/tool-catalog-builder`: seed the catalog, then run every tool's queries through searchToolCatalog. Each tool must rank in the top 3 for its own queries, and it reports confusable pairs (tools that win each other's queries). Apps run it over their own catalog in CI.
 
 ## Rewrite flow per app
 A model writes descriptions in batches by domain from the tool's source, the lint and test gate them, and the app's Claude session spot-checks. Which model does the writing gets picked by a small bake-off on 20 tools, scored by the findability test.
 
 ## Prior art to reuse
-- Tovu already has per-case findability tests against its real catalog, requiring a top-3 rank: apps/website/src/assistant/__tests__/tool-search-keywords.operator-requests.test.ts. It does not require every tool to be findable. Start the Jini helper from this file.
+- The CMS host already has per-case findability tests against its real catalog, requiring a top-3 rank: apps/website/src/assistant/__tests__/tool-search-keywords.operator-requests.test.ts. It does not require every tool to be findable. Start the Jini helper from this file.
 
 ## Swappable search pipeline (owner direction, 12-17, jini-e6)
 The owner wants every piece swappable so it can keep improving until top-1 reaches 100%: the prompts, the writer model, the search engine, the database, the keyword weights, and later paradigms nobody has named yet. Until then this step is prone to error, so no stage may be hard-wired.
@@ -80,7 +80,7 @@ The harness (`scripts/tool-search-eval`) is the gate:
 - Every production miss found in the SQLite trace file is added to the query set.
 - A held-out share of the queries is never shown to writers or used for tuning, so the score doesn't measure overfitting.
 
-### Evidence, 12-17 (81 Tovu sample queries, top-1 / R@5)
+### Evidence, 12-17 (81 CMS host sample queries, top-1 / R@5)
 | text | bm25f | MiniSearch | FTS5 | Orama | Fuse |
 |---|---|---|---|---|---|
 | original | 55.6 / 81.5 | 60.5 / 84.0 | 54.3 / 84.0 | 51.9 / 76.5 | 32.1 / 55.6 |
@@ -90,7 +90,7 @@ The harness (`scripts/tool-search-eval`) is the gate:
 
 The reranker on bm25f top-5 (savant-oc text) lifts top-1 from 63.0 to 90.1 with Jev, and to 88.9 with Snap. Both hit the R@5 ceiling, fixing 22 queries and breaking 0 (Jev) or 1 (Snap). Wrong-sibling falls from 30.8% to 7.7% (Jev) and 3.8% (Snap). Each costs about 6–10 s for 156 calls in parallel.
 
-On the full 140 matched Tovu queries, top-1 goes from 66.4 to 87.9 (Jev) and 87.1 (Snap). The reranker's confidence also flags no-match queries: a mean of 0.64 on them vs 0.93 on matched ones.
+On the full 140 matched the CMS host queries, top-1 goes from 66.4 to 87.9 (Jev) and 87.1 (Snap). The reranker's confidence also flags no-match queries: a mean of 0.64 on them vs 0.93 on matched ones.
 
 What this means:
 - The reranker is the largest single lever.
@@ -104,8 +104,8 @@ The owner's intent: Jev or SubQ Snap receives the whole catalog and picks the to
 |---|---|---|---|---|
 | 40 sample tools (81 queries) | original | 98.8 | 100 | ~5K |
 | 40 sample tools | Sonnet or Savant rewrite | 100 | 100 | ~2.5–3K |
-| all 352 Tovu tools (140 queries) | original | 98.6 | 97.9 | ~40–45K |
-| all 352 Tovu tools | Sonnet rewrite of the 40 | 99.3 | 99.3 | ~38–42K |
+| all 352 CMS host tools (140 queries) | original | 98.6 | 97.9 | ~40–45K |
+| all 352 CMS host tools | Sonnet rewrite of the 40 | 99.3 | 99.3 | ~38–42K |
 
 Wrong-sibling was 0% in every run.
 - Jev caps a question at 255 options, so for 352 tools it ran two halves plus a final two-way pick. Snap takes up to 2,500 options in one question.

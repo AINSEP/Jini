@@ -23,7 +23,7 @@ The kernel's event architecture expects a durable consumer; the frontend archite
 
 ### Consumer packaging ↔ Frontend/Desktop dev loop
 The CI requirement to prove neutrality via `npm pack` tarballs solves the repository boundary problem but severely degrades the developer experience.
-- **The Seam**: Moving to packed tarballs means consumer repos (OD, Open-Marketing) must import transpiled ESM/CJS for React packages like `@jini/chat-react` and `@jini/renderers-react`. If an OD developer spots a UI bug, they cannot hot-reload a fix. They must switch to the Jini repo, rebuild the packages, pack them, install the tarballs in OD, and restart the Vite/Next bundler. This iteration loop is prohibitively slow for frontend development, where instant visual feedback (HMR) is mandatory.
+- **The Seam**: Moving to packed tarballs means consumer repos (OD, a second consumer) must import transpiled ESM/CJS for React packages like `@jini/chat-react` and `@jini/renderers-react`. If an OD developer spots a UI bug, they cannot hot-reload a fix. They must switch to the Jini repo, rebuild the packages, pack them, install the tarballs in OD, and restart the Vite/Next bundler. This iteration loop is prohibitively slow for frontend development, where instant visual feedback (HMR) is mandatory.
 
 ### `project-runner` Task Ledger ↔ The Extraction Tasks
 - **The Seam**: The 10 extraction tasks outlined in the Jini plan (e.g., "strangler-fig OD adapter", "verify patch canary") are highly contextual, repo-spanning human-architectural milestones. `project-runner` task ledgers assume programmatic, isolated, verifiable steps with clear "Done" states. Attempting to force the Jini extraction through the rigid `project-runner` pipeline will cause the extraction to stall, as dev agents cannot easily arbitrate the subjective strangler-fig migration paths required by the patch canary.
@@ -40,7 +40,7 @@ However, the UI is undergoing a paradigm shift: from a tightly-coupled Next.js m
 
 **Concrete Improvements:**
 1. **The Strangler-Fig UI**: To honor the locked OD-sync constraint, the frontend extraction *must not* be a clean-break rewrite on day one. You must path-mirror the messy OD React components verbatim into `@jini/chat-react` first, establish the patch canary, and *then* incrementally build the headless hooks alongside them. Only once the headless hooks reach parity can you migrate OD to use them and drop the mirrored legacy files.
-2. **Compound Components over Slots**: "Slots" (passing React nodes as props) scale poorly and often lead to prop-drilling nightmares. `@jini/chat-react` should export Compound Components (e.g., `<Chat>`, `<Chat.Composer>`, `<Chat.MessageList>`) paired with React Contexts. This provides the styling flexibility Open-Marketing needs without forcing them to manually wire 15 slot props.
+2. **Compound Components over Slots**: "Slots" (passing React nodes as props) scale poorly and often lead to prop-drilling nightmares. `@jini/chat-react` should export Compound Components (e.g., `<Chat>`, `<Chat.Composer>`, `<Chat.MessageList>`) paired with React Contexts. This provides the styling flexibility a second consumer needs without forcing them to manually wire 15 slot props.
 
 ---
 
@@ -77,12 +77,12 @@ Publishing ~14 packages as independent entities creates a devastating dependency
 **Fix:** Implement **Lockstep Versioning** (similar to React or Babel). All `@jini/*` packages must publish simultaneously under the exact same semantic version, enforcing a single unified engine version across the consumer's dependency tree.
 
 ### Observability
-The kernel cannot rely on `console.log` or hardcoded telemetry sinks. Consumers like OD and Tovu-Runner will have entirely different observability stacks (PostHog, Datadog, custom metrics).
+The kernel cannot rely on `console.log` or hardcoded telemetry sinks. Consumers like OD and the runner host will have entirely different observability stacks (PostHog, Datadog, custom metrics).
 **Fix:** The kernel must export a `Logger` DI token and a standardized telemetry event union in `@jini/protocol`. Feature packs emit to this token, and the host preset binds it to their specific observability sink, keeping Jini perfectly agnostic.
 
 ### Security and Sandboxing
 - **Verified state**: `@jini/platform` verbatim-lifts OS process/file primitives. 
-- **The Seam**: Handing raw Node `child_process` execution to the `ToolExecutor` is acceptable for a local desktop daemon, but catastrophic for a cloud consumer like Tovu-Runner. 
+- **The Seam**: Handing raw Node `child_process` execution to the `ToolExecutor` is acceptable for a local desktop daemon, but catastrophic for a cloud consumer like the runner host. 
 **Fix:** The kernel must define a `SandboxExecution` DI token. Local hosts bind it to `@jini/platform` directly; cloud consumers bind it to an isolated container runtime. The kernel must never assume it has native host OS privileges.
 
 ---

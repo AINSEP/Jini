@@ -7,16 +7,16 @@
 > baseline-tracked violations**: `admin`→`@jini-ai/ui/html-editor` (1) and
 > `chat/react/features/chat-pane/**`→`@jini-ai/chat/core` (7, across 5 files, chat's own react
 > subtree reaching its own core subtree via full specifier instead of relative import). These are
-> tracked, accepted debt as of the 2026-08-16 guard baseline — not a clean result. The Tovu-consumer
+> tracked, accepted debt as of the 2026-08-16 guard baseline — not a clean result. The CMS-host-consumer
 > half of the finding (533 real imports, 12 packages, checked against declared `exports` keys, 0
 > violations) stays valid as a separate, correct question — `guard` only scans `packages/**`, never
-> external consumers, so "does Tovu reach past Jini's declared public surface" is a real gap `guard`
-> doesn't cover and Tovu came back clean on it. Also see the Recommendation section's revision below:
-> don't port a Tovu-style gate as a *replacement* — `guard`'s R2 already does deep-path/exported-
+> external consumers, so "does the CMS host reach past Jini's declared public surface" is a real gap `guard`
+> doesn't cover and the CMS host came back clean on it. Also see the Recommendation section's revision below:
+> don't port a CMS-host-style gate as a *replacement* — `guard`'s R2 already does deep-path/exported-
 > surface enforcement more strictly than what was originally proposed. The genuine gap is general
 > cross-package dependency-direction/cycle checking across the full 29-package DAG, which none of
 > guard's 12 rules currently cover except for 2 of 29 packages (`protocol` purity, one `core/internal`
-> leak) — Tovu's graph-metric approach would be a complementary addition there, not a duplicate.
+> leak) — the CMS host's graph-metric approach would be a complementary addition there, not a duplicate.
 
 # Codebase Analysis: Jini cross-package architecture health
 
@@ -29,13 +29,13 @@
 not tied to a pending feature/spec. Analysis only, no migration plan, no production code changed.
 
 **Note:** this agent's tool policy blocked writing its own report file mid-run, so its findings were
-returned as a text message to the dispatching (Tovu-side) session and persisted to this file by that
+returned as a text message to the dispatching (CMS-host-side) session and persisted to this file by that
 session afterward, verbatim.
 
 ## Sampling Notice
 
 Sampled: all 29 `package.json` manifests (deps/exports/main); full grep-verified extraction of every
-real (non-comment) `@jini-ai/*` import in `packages/*/src` (258 statements) and in Tovu's `src/` (533
+real (non-comment) `@jini-ai/*` import in `packages/*/src` (258 statements) and in the CMS host's `src/` (533
 statements, only external consumer checked); source/test file counts for all 29 packages; targeted
 hidden-I/O greps in `core`/`protocol`/`platform`/`daemon`/`http-kit`; the codebase-memory-mcp `Jini`
 graph project (already indexed, fresh — head_sha matched live HEAD).
@@ -61,7 +61,7 @@ High-confidence-unreliable (see Finding 1).
   never bare `@jini-ai/*` specifiers, so cross-package structure had to be reconstructed by grep
   instead of trusted from the graph.
 - **Exported surface is well-disciplined: zero violations.** 258 real Jini-internal cross-package
-  imports + 533 real Tovu-consumer imports (12 distinct packages) all resolve to a declared `exports`
+  imports + 533 real CMS-host-consumer imports (12 distinct packages) all resolve to a declared `exports`
   key. No deep-path `/src` or `/dist` reaches anywhere in the sample.
 - **Testability of the foundational leaves (`core`/`protocol`/`platform`) is good** — I/O
   consistently injected via default params; `protocol` (906 lines) has zero I/O calls at all.
@@ -117,7 +117,7 @@ one-line ADR note, not urgent.
 All 29 packages declare `exports` or `main`+`types`; several are intentionally subpath-only with no
 root `.` (`infra`, `plugins`, `integrations`, `sandbox` — consistent with the already-recorded
 npm-subpaths-over-separate-packages decision). Checked every real cross-package import against
-target's declared `exports` keys: Jini-internal 258/258 compliant, Tovu-consumer 533/533 compliant
+target's declared `exports` keys: Jini-internal 258/258 compliant, CMS-host-consumer 533/533 compliant
 across 12 packages including deep subpaths like `ui/mcp-ui/surfaces`, `chat/core`,
 `cms/identity/hasher`, `devops/deploy` — all declared keys, never raw `/src` or `/dist` reaches. One
 dynamic `require.resolve("@jini-ai/mcp")` spot-checked, also compliant.
@@ -142,7 +142,7 @@ Lowest among packages with real logic: `sidecar` 2/10 (0.20), `sqlite` 7/26 (0.2
 above. No module-level singleton state (`const x = new Map()` at module scope) found in `daemon` or
 `http-kit` via targeted grep.
 
-## Recommendation: port a Tovu-style gate?
+## Recommendation: port a CMS-host-style gate?
 
 **Yes**, narrow first cut, starting green (no grandfathering needed):
 

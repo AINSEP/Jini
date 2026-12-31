@@ -43,7 +43,7 @@ Three for three: the pattern did not unlock coverage that wasn't already reachab
 
 ## The real cost
 
-Each hook's exact call signature is now indirectly part of the package's public API. All three prop types live on exported interfaces re-exported from the barrel (`index.ts`), consumed by Tovu via `dist`:
+Each hook's exact call signature is now indirectly part of the package's public API. All three prop types live on exported interfaces re-exported from the barrel (`index.ts`), consumed by the CMS host via `dist`:
 
 - `ConfirmDialogProps.useDialog?: typeof useConfirmDialog`
 - `RowMenuProps.useRowMenu?: typeof useRowMenu`

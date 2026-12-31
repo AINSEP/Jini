@@ -1,7 +1,7 @@
 # R1c — Engine agent/CLI discovery + capability negotiation subsystem
 
-Design for a core engine capability (`@jini/agent-runtime` discovery layer) that OD / Zana /
-Open-Marketing / Tovu-Runner all consume. Grounded in OD's verified source; **(current)** = as-built in
+Design for a core engine capability (`@jini/agent-runtime` discovery layer) that OD / the desktop host /
+a second consumer / the runner host all consume. Grounded in OD's verified source; **(current)** = as-built in
 OD, **(proposed)** = new engine design that OD doesn't do yet. Cited files:
 `runtimes/{detection,capabilities,models,auth,executables,registry,types}.ts`, `defs/*`,
 `routes/static-resource.ts`, `agents.ts`.

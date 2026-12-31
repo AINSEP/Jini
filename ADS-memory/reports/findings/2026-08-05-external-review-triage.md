@@ -1,8 +1,8 @@
 # External code-review triage — 2026-08-05 (Jini side)
 
 Verification of the Jini findings raised by an external AI reviewer. Full cross-repo triage,
-including the Tovu findings and the verdict table, lives in
-`Tovu/ADS-memory/reports/findings/2026-08-05-external-review-triage.md` — this file is the Jini
+including the CMS host findings and the verdict table, lives in
+`<cms-host>/ADS-memory/reports/findings/2026-08-05-external-review-triage.md` — this file is the Jini
 copy so the deferred items are visible from this repo.
 
 Source reports (written by the reviewer, not by this session):

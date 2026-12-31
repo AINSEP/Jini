@@ -44,7 +44,7 @@ published file count changes from 50 to 54 because its four attribution/document
 - Old names remain only where they are negative regression inputs or historical records. No
   active manifest, provider catalog record or consumer import names the six wrappers.
 
-## Tovu
+## CMS host
 
 Removed the development OTLP wrapper dependency and the two old wrapper entries from the local,
 ignored `development/.jini-link-state.json`. Both distribution dependencies already existed.
@@ -64,7 +64,7 @@ No edits to the concurrently owned backup/share/registry files, or the unrelated
 - `git diff --check` in both clones: clean.
 - Static declaration counts in all migrated wrapper test files: Langfuse 2→2, PostHog 4→4,
   OpenTelemetry 4→4, Sentry 4→4, Stripe 2→2. These are source declaration counts, not executed tests.
-- Tests, packing, builds, Tovu checks and release gates were not run, as instructed. No process
+- Tests, packing, builds, the CMS host checks and release gates were not run, as instructed. No process
   started by this task remains running.
 - Coordinator must refresh lockfiles, build provider artifacts, regenerate the catalog and run
   release/package/consumer tests. Updated catalog entries carry pending `expectedDigests: null`

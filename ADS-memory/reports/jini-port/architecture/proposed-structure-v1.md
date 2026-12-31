@@ -4,7 +4,7 @@ Grounded in read-only recon of open-design (OD), open-design-agentic, and the fo
 
 ## Goal (binding)
 
-Jini = a general-purpose reusable engine for MANY products, with NO Open Design tilt. OD is one consumer. Confirmed consumers: **Open Design** (design tool), **Open-Marketing** (OD-for-marketing; a full engine fork), **Zana** (bolt/lovable/replit-on-desktop; independent, re-derived the arch with zero @open-design imports), **Tovu-Runner** (desktop operator host; reuses engine, swaps only apps/web/src). Frontend must move to **Vite** (not Next; less memory). Chat UI = **refactored ChatPane/ChatComposer**, NOT CopilotKit (AG-UI only as an interop protocol via the existing agui-adapter).
+Jini = a general-purpose reusable engine for MANY products, with NO Open Design tilt. OD is one consumer. Confirmed consumers: **Open Design** (design tool), **a second consumer** (OD-for-marketing; a full engine fork), **the desktop host** (bolt/lovable/replit-on-desktop; independent, re-derived the arch with zero @open-design imports), **the runner host** (desktop operator host; reuses engine, swaps only apps/web/src). Frontend must move to **Vite** (not Next; less memory). Chat UI = **refactored ChatPane/ChatComposer**, NOT CopilotKit (AG-UI only as an interop protocol via the existing agui-adapter).
 
 ## Harvest source
 
@@ -34,9 +34,9 @@ jini/
 │   ├── components/                   # generic primitives
 │   ├── agui-adapter/                 # AG-UI event encoder (existing, de-OD'd) — interop seam
 │   ├── plugin-runtime/ registry-protocol/ metatool/ download/ diagnostics/ release/
-│   ├── code-exec/                    # sandboxed exec + live dev-server preview (Zana needs; OD lacks) — CANDIDATE
-│   ├── terminal/                     # PTY port (Zana/OM) — CANDIDATE
-│   └── capability-registry/          # auth/storage/payments/db providers (Tovu/Zana) — CANDIDATE
+│   ├── code-exec/                    # sandboxed exec + live dev-server preview (the desktop host needs; OD lacks) — CANDIDATE
+│   ├── terminal/                     # PTY port (desktop host/second consumer) — CANDIDATE
+│   └── capability-registry/          # auth/storage/payments/db providers (CMS host/desktop host) — CANDIDATE
 │
 ├── integrations/
 │   └── open-design/                  # THE OD ADAPTER (product-coupled)
@@ -62,8 +62,8 @@ jini/
 ## Key architecture decisions
 
 1. **Ports/adapters daemon.** `createDaemon({ports})` factory; OD product routes register via a `routeModules` opt-in array from foundry/integrations/open-design. `PortsCoverRoutes<>` compile-time check.
-2. **Engine needs ports OD lacks** (code-exec/live-preview, terminal/PTY, capability-registry) so it isn't OD-shaped — driven by Zana/Tovu/OM.
-3. **Boundary lint from commit 1** (R1 engine isolation, R3 protocol purity downward-only, R5 product-neutrality string scan — harvest Open-Marketing's existing `product-neutrality.test.ts`).
+2. **Engine needs ports OD lacks** (code-exec/live-preview, terminal/PTY, capability-registry) so it isn't OD-shaped — driven by desktop host/CMS host/second consumer.
+3. **Boundary lint from commit 1** (R1 engine isolation, R3 protocol purity downward-only, R5 product-neutrality string scan — harvest a second consumer's existing `product-neutrality.test.ts`).
 4. **Frontend = hybrid**: engine ships headless packages; each product is a Vite feature-sliced app implementing slots. Frontend restructuring (App shell, providers, state, router, all features) is a MAJOR workstream, not just ChatPane/Composer.
 5. **Automation adopted, not invented**: AI-Dev-Shop + ADS-memory come from open-design-agentic; project-runner is the thin durable execution/lease runtime on top.
 6. **Extraction = strangler**: OD stays green until the final adapter-wiring flip; every task carries characterization tests + mock-replay parity.

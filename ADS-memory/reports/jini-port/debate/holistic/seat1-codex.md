@@ -19,11 +19,11 @@ You are ONE independent expert. You will NOT see other reviewers' answers. The d
 
 - THE LOCKED PLAN (improve the non-kernel parts + the seams): `/Users/la/Desktop/Programming/OSS-Repos/open-design/docs/jini-extraction-plan.md`
 - Constraint: no OD tilt; many consumers: `/Users/la/.claude/harness-tmp/claude-501/-Users-la-Desktop-Programming-OSS-Repos-open-design/c1b8b62a-a134-4b5a-8e28-7380f8b7ae05/scratchpad/jini-debate/round2-constraint.md`
-- Grounding (read-only): `/Users/la/Desktop/Programming/OSS-Repos/{open-design,open-design-agentic}`, `/Users/la/Desktop/Programming/{Open-Marketing,Tovu-Runner}`. Tools available: `graphify`, `codebase-memory-mcp` (bolt.diy pre-indexed).
+- Grounding (read-only): `/Users/la/Desktop/Programming/OSS-Repos/{open-design,open-design-agentic}`, `/Users/la/Desktop/Programming/{<second-consumer>,<runner-host>}`. Tools available: `graphify`, `codebase-memory-mcp` (bolt.diy pre-indexed).
 
 ## DECIDED / LOCKED — do not relitigate (this is what we've settled so far)
 
-1. Jini = general reusable engine, **no OD tilt**. OD is one consumer of many (Open-Marketing, Tovu-Runner, Zana[aspirational], future). Harvest source = open-design-agentic (most advanced trunk).
+1. Jini = general reusable engine, **no OD tilt**. OD is one consumer of many (a second consumer, the runner host, the desktop host[aspirational], future). Harvest source = open-design-agentic (most advanced trunk).
 2. Repo: **fresh `git init`**; OD ejected to its OWN repo; Jini **publishes `@jini/*`**; every consumer is external and consumes packed/published packages; no consumer-shaped folders in the engine — only `examples/minimal-host`.
 3. **Architecture = Option A**: small neutral kernel + typed registration contract (chosen over fixed-ports, microkernel, thin-protocol).
 4. **Composition = typed DI tokens** (not structural union, not a reflection container). `createDaemon` checks `Required − Bound = never` at compile + runtime.
@@ -37,7 +37,7 @@ You are ONE independent expert. You will NOT see other reviewers' answers. The d
 12. **Automation = separate repo**: AI-Dev-Shop (pipeline/HOW) + ADS-memory (durable decisions) + project-runner (execution runtime). One job state machine. (ADS-memory today is aspirational/duplicated — reconcile.)
 13. Neutrality is proven, not asserted: `minimal-host` packed-tarball boot in CI + OD-noun/`any` lints + API snapshots + two-consumer rule for new kernel/protocol nouns.
 14. Packages (~14): `protocol, core, daemon, agent-runtime, sqlite, http, cli, platform, sidecar, node-host, chat-core, chat-react, renderers-react, components`. `desktop-host` deferred (electron now, Tauri = low-priority experiment; `RenderService` port so export isn't Electron-locked).
-15. bolt.diy = **feature wishlist** (deploy Netlify/Vercel/GH-Pages, code-exec/live-preview, terminal/PTY, diff/lock), **not architecture**. Zana = aspirational, not authoritative.
+15. bolt.diy = **feature wishlist** (deploy Netlify/Vercel/GH-Pages, code-exec/live-preview, terminal/PTY, diff/lock), **not architecture**. The desktop host = aspirational, not authoritative.
 
 ## Your focus — the under-scrutinized parts + the seams
 
@@ -306,7 +306,7 @@ Pass these parameters in the dispatch prompt:
 Date: 2026-07-16
 Status: Architecture LOCKED (Option A + round-2 lock-in fixes). Supersedes `jini-open-design-porting-plan.md`.
 
-Jini = a general-purpose reusable engine extracted from Open Design (OD). OD is the first of many consumers (Open-Marketing, Tovu-Runner, Zana, future products), each in its own repo consuming published `@jini/*` packages. No OD tilt in the engine.
+Jini = a general-purpose reusable engine extracted from Open Design (OD). OD is the first of many consumers (a second consumer, the runner host, the desktop host, future products), each in its own repo consuming published `@jini/*` packages. No OD tilt in the engine.
 
 ---
 
@@ -412,7 +412,7 @@ Note (verified): OD's `agent-runtime` zone is HIGH-churn (stream parsers, the `m
 
 ## 5. Consumers
 
-External repos consuming packed/published `@jini/*`: OD, Open-Marketing, Tovu-Runner, Zana (aspirational). NO consumer-shaped folders in the engine. In-repo, only `examples/minimal-host/` (imports ONLY `@jini/*`; the neutrality lint target + CI smoke).
+External repos consuming packed/published `@jini/*`: OD, a second consumer, the runner host, the desktop host (aspirational). NO consumer-shaped folders in the engine. In-repo, only `examples/minimal-host/` (imports ONLY `@jini/*`; the neutrality lint target + CI smoke).
 
 ## 6. Automation (separate repo)
 
@@ -440,7 +440,7 @@ Two standing gates on every task — **N**: `examples/minimal-host` installs onl
 7. **`@jini/agent-runtime`** with instance registry (built-ins generated; external agent packs). Gate: minimal-host drives OD's `mocks/` replay CLIs end-to-end; a historical `runtimes/defs/*` patch re-targets via the router; delegated-path security patches update both OD mapping and Jini.
 8. **Store ports + `@jini/sqlite`.** Gate: minimal-host survives restart + cursor replay; a Postgres *stub* compiles against the async ports; conformance suite has no OD schema nouns.
 9. **Runs + chat app-services (no HTTP yet), then `@jini/http` + `@jini/cli`.** Gate: same fixture run works via HTTP and CLI `--json --prompt-file`; adding a command pack needs no central `SUBCOMMAND_MAP` edit.
-10. **`products/open-design/daemon/` adapter behind the facade + external-consumption proof.** Gate: OD boots green; OD/Open-Marketing/Tovu consume packed tarballs; a representative upstream security patch applies and tests the RUNNING impl (not a dead copy). This canary stays in CI permanently.
+10. **`products/open-design/daemon/` adapter behind the facade + external-consumption proof.** Gate: OD boots green; OD/second consumer/CMS host consume packed tarballs; a representative upstream security patch applies and tests the RUNNING impl (not a dead copy). This canary stays in CI permanently.
 
 ## 9. The 2-year rot vector + guardrail
 
@@ -460,18 +460,18 @@ Features to add later as `ProviderRegistry`/`ToolRegistry` entries or small modu
 - Typed tokens over structural union — verified failure mode in OD's `ServerContext`.
 - OD ejected to its own repo; `@jini/*` published; consumers external.
 - Automation in its own repo.
-- bolt.diy = wishlist, not template. Zana = aspirational, not authoritative (early-stage).
+- bolt.diy = wishlist, not template. The desktop host = aspirational, not authoritative (early-stage).
 # Round 2 — Binding constraint added by the user (applies to ALL seats)
 
 The user has clarified the single most important requirement, and it overrides any round-1 assumption to the contrary:
 
-**Jini is a GENERAL-PURPOSE reusable engine intended for MANY future projects — not for Open Design, and not for "Open Design + Tovu" specifically. The engine core must have NO Open Design tilt.**
+**Jini is a GENERAL-PURPOSE reusable engine intended for MANY future projects — not for Open Design, and not for "Open Design + CMS host" specifically. The engine core must have NO Open Design tilt.**
 
 Concretely:
 
 1. **No OD tilt in the core.** Nothing Open-Design-specific may live in the engine packages. The core is designed to be adopted by arbitrary future products that are not yet known.
 2. **Open Design is just the first consumer.** All OD-specific behavior — design systems, brands, design templates, figma, deploy, critique, marketplace, media pipeline, OD analytics, OD route shapes, OD data-root semantics — lives under `foundry/integrations/open-design/` (adapter + product data), NOT in the engine.
-3. **Tovu (and any other current app) is another consumer, not a co-designer of the core.** Do NOT shape the core around the specific needs of OD or Tovu. The "two-consumer rule" is fine as an anti-over-abstraction check, but the target is genuine multi-project reusability, not a bespoke OD/Tovu shared core.
+3. **The CMS host (and any other current app) is another consumer, not a co-designer of the core.** Do NOT shape the core around the specific needs of OD or the CMS host. The "two-consumer rule" is fine as an anti-over-abstraction check, but the target is genuine multi-project reusability, not a bespoke OD/CMS host shared core.
 4. **This re-weights the evaluation.** Reusability and boundary-clarity (a second, third, Nth unrelated product can adopt the engine without importing product assumptions) now dominate. Any recommendation that gets the engine "born inside" the OD monorepo, or that treats OD product structure as the engine's natural shape, is disfavored unless it can show the core stays product-agnostic.
 
 Every seat must now RE-EVALUATE its round-1 recommendation under this constraint: keep it, amend it, or change strategy — and say explicitly what changes and why.
@@ -1423,25 +1423,25 @@ mcp: codebase-memory-mcp/search_graph (completed)
 mcp: codebase-memory-mcp/search_graph started
 mcp: codebase-memory-mcp/search_graph (completed)
 exec
-/bin/bash -lc "find /Users/la/Desktop/Programming /Users/la/Desktop/'Multi-Agent Swarm Foundation' -maxdepth 4 -type d \\( -iname '*project*runner*' -o -iname '*ADS*memory*' -o -iname '*AI*Dev*Shop*' -o -iname '*Tovu*Runner*' \\) 2>/dev/null | head -100
+/bin/bash -lc "find /Users/la/Desktop/Programming /Users/la/Desktop/'Multi-Agent Swarm Foundation' -maxdepth 4 -type d \\( -iname '*project*runner*' -o -iname '*ADS*memory*' -o -iname '*AI*Dev*Shop*' -o -iname '*the CMS host*Runner*' \\) 2>/dev/null | head -100
 rg --files apps/web/src apps/daemon/src packages tools | rg '(ChatPane|ChatComposer|daemon-sse|sse/chat|sidecar|host|release|run-event|events|package\\.json"'$|next'"\\.config|vite)' | head -240
-for d in /Users/la/Desktop/Programming/OSS-Repos/open-design-agentic /Users/la/Desktop/Programming/Open-Marketing /Users/la/Desktop/Programming/Tovu-Runner; do echo \"REPO:"'$d"; test -d "$d" && (find "$d" -maxdepth 2 -name AGENTS.md -o -name package.json -o -name pyproject.toml | head -80); done' in /Users/la/Desktop/Programming/OSS-Repos/open-design
+for d in /Users/la/Desktop/Programming/OSS-Repos/open-design-agentic /Users/la/Desktop/Programming/<second-consumer> /Users/la/Desktop/Programming/<runner-host>; do echo \"REPO:"'$d"; test -d "$d" && (find "$d" -maxdepth 2 -name AGENTS.md -o -name package.json -o -name pyproject.toml | head -80); done' in /Users/la/Desktop/Programming/OSS-Repos/open-design
  succeeded in 5353ms:
-/Users/la/Desktop/Programming/Open-Marketing/AI-Dev-Shop
+/Users/la/Desktop/Programming/<second-consumer>/AI-Dev-Shop
 /Users/la/Desktop/Programming/AIfolio/AI-Dev-Shop-speckit
 /Users/la/Desktop/Programming/Cloud ERP/AI-Dev-Shop
 /Users/la/Desktop/Programming/All-GDate/GDate-test/AI-Dev-Shop
 /Users/la/Desktop/Programming/All-GDate/GDate/AI-Dev-Shop
-/Users/la/Desktop/Programming/Tovu/ADS-memory
-/Users/la/Desktop/Programming/Tovu/AI-Dev-Shop
-/Users/la/Desktop/Programming/Tovu/AI-Dev-Shop/ADS-memory
+/Users/la/Desktop/Programming/<cms-host>/ADS-memory
+/Users/la/Desktop/Programming/<cms-host>/AI-Dev-Shop
+/Users/la/Desktop/Programming/<cms-host>/AI-Dev-Shop/ADS-memory
 /Users/la/Desktop/Programming/Cloud/AI-Dev-Shop
 /Users/la/Desktop/Programming/AISELC/AI-Dev-Shop
 /Users/la/Desktop/Programming/Jini/AI-Dev-Shop
-/Users/la/Desktop/Programming/Zana/AI-Dev-Shop
-/Users/la/Desktop/Programming/Tovu-Runner
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop
-/Users/la/Desktop/Programming/delete-later/Open-Marketing-bare/AI-Dev-Shop
+/Users/la/Desktop/Programming/<desktop-host>/AI-Dev-Shop
+/Users/la/Desktop/Programming/<runner-host>
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop
+/Users/la/Desktop/Programming/delete-later/second-consumer-bare/AI-Dev-Shop
 /Users/la/Desktop/Programming/OSS-Repos/open-design/AI-Dev-Shop
 /Users/la/Desktop/Programming/OSS-Repos/open-design/AI-Dev-Shop/ADS-memory
 /Users/la/Desktop/Programming/OSS-Repos/AI-Dev-Shop
@@ -1598,25 +1598,25 @@ REPO:/Users/la/Desktop/Programming/OSS-Repos/open-design-agentic
 /Users/la/Desktop/Programming/OSS-Repos/open-design-agentic/e2e/package.json
 /Users/la/Desktop/Programming/OSS-Repos/open-design-agentic/e2e/AGENTS.md
 /Users/la/Desktop/Programming/OSS-Repos/open-design-agentic/apps/AGENTS.md
-REPO:/Users/la/Desktop/Programming/Open-Marketing
-/Users/la/Desktop/Programming/Open-Marketing/tools/AGENTS.md
-/Users/la/Desktop/Programming/Open-Marketing/plugins/AGENTS.md
-/Users/la/Desktop/Programming/Open-Marketing/AI-Dev-Shop/AGENTS.md
-/Users/la/Desktop/Programming/Open-Marketing/package.json
-/Users/la/Desktop/Programming/Open-Marketing/design-templates/AGENTS.md
-/Users/la/Desktop/Programming/Open-Marketing/packages/AGENTS.md
-/Users/la/Desktop/Programming/Open-Marketing/.github/AGENTS.md
-/Users/la/Desktop/Programming/Open-Marketing/skills/AGENTS.md
-/Users/la/Desktop/Programming/Open-Marketing/AGENTS.md
-/Users/la/Desktop/Programming/Open-Marketing/e2e/package.json
-/Users/la/Desktop/Programming/Open-Marketing/e2e/AGENTS.md
-/Users/la/Desktop/Programming/Open-Marketing/apps/AGENTS.md
-REPO:/Users/la/Desktop/Programming/Tovu-Runner
-/Users/la/Desktop/Programming/Tovu-Runner/web/package.json
-/Users/la/Desktop/Programming/Tovu-Runner/web/AGENTS.md
-/Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/AGENTS.md
-/Users/la/Desktop/Programming/Tovu-Runner/package.json
-/Users/la/Desktop/Programming/Tovu-Runner/AGENTS.md
+REPO:/Users/la/Desktop/Programming/<second-consumer>
+/Users/la/Desktop/Programming/<second-consumer>/tools/AGENTS.md
+/Users/la/Desktop/Programming/<second-consumer>/plugins/AGENTS.md
+/Users/la/Desktop/Programming/<second-consumer>/AI-Dev-Shop/AGENTS.md
+/Users/la/Desktop/Programming/<second-consumer>/package.json
+/Users/la/Desktop/Programming/<second-consumer>/design-templates/AGENTS.md
+/Users/la/Desktop/Programming/<second-consumer>/packages/AGENTS.md
+/Users/la/Desktop/Programming/<second-consumer>/.github/AGENTS.md
+/Users/la/Desktop/Programming/<second-consumer>/skills/AGENTS.md
+/Users/la/Desktop/Programming/<second-consumer>/AGENTS.md
+/Users/la/Desktop/Programming/<second-consumer>/e2e/package.json
+/Users/la/Desktop/Programming/<second-consumer>/e2e/AGENTS.md
+/Users/la/Desktop/Programming/<second-consumer>/apps/AGENTS.md
+REPO:/Users/la/Desktop/Programming/<runner-host>
+/Users/la/Desktop/Programming/<runner-host>/web/package.json
+/Users/la/Desktop/Programming/<runner-host>/web/AGENTS.md
+/Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/AGENTS.md
+/Users/la/Desktop/Programming/<runner-host>/package.json
+/Users/la/Desktop/Programming/<runner-host>/AGENTS.md
 
 exec
 /bin/bash -lc "rg --files apps/web/src/providers apps/web/src/components/workspace | sort
@@ -4063,13 +4063,13 @@ mcp: codebase-memory-mcp/search_graph (completed)
 codex
 A concrete mismatch is already verified: OD’s browser stream has two cancellation channels (detach versus cancel), carries a string cursor in persisted messages, reconnects only five times, and consumes OD-specific `ChatSseEvent`; the daemon’s replay index is numeric and its AG-UI endpoint is a separate projection. That is not yet a reusable `chat-react` contract—it needs an explicit neutral client protocol and projection boundary. Next I’m checking whether automation and packaging have similarly implicit adapters.
 exec
-/bin/bash -lc "sed -n '1,320p' /Users/la/Desktop/Programming/Tovu-Runner/AGENTS.md
-sed -n '1,280p' /Users/la/Desktop/Programming/Tovu-Runner/package.json
-find /Users/la/Desktop/Programming/Tovu-Runner -maxdepth 3 -type f \\( -name '*.md' -o -name '*.json' -o -name '*.ts' -o -name '*.py' \\) | sed 's#"'^/Users/la/Desktop/Programming/Tovu-Runner/##'"' | sort | head -260
-rg -n -i \"task ledger|ledger|job state|state machine|lease|sandbox|agent|tool|skill|run\" /Users/la/Desktop/Programming/Tovu-Runner --glob '"'!node_modules/**'"' --glob '"'!dist/**'"' --glob '"'!build/**'"' --glob '"'!AI-Dev-Shop/**'"' | head -500
+/bin/bash -lc "sed -n '1,320p' /Users/la/Desktop/Programming/<runner-host>/AGENTS.md
+sed -n '1,280p' /Users/la/Desktop/Programming/<runner-host>/package.json
+find /Users/la/Desktop/Programming/<runner-host> -maxdepth 3 -type f \\( -name '*.md' -o -name '*.json' -o -name '*.ts' -o -name '*.py' \\) | sed 's#"'^/Users/la/Desktop/Programming/<runner-host>/##'"' | sort | head -260
+rg -n -i \"task ledger|ledger|job state|state machine|lease|sandbox|agent|tool|skill|run\" /Users/la/Desktop/Programming/<runner-host> --glob '"'!node_modules/**'"' --glob '"'!dist/**'"' --glob '"'!build/**'"' --glob '"'!AI-Dev-Shop/**'"' | head -500
 sed -n '1,300p' AI-Dev-Shop/AGENTS.md
 find AI-Dev-Shop -maxdepth 3 -type f \\( -name '*.md' -o -name '*.json' -o -name '*.yaml' -o -name '*.yml' \\) | sort | head -260
-find ADS-memory AI-Dev-Shop/ADS-memory /Users/la/Desktop/'Multi-Agent Swarm Foundation'/AI-Dev-Shop/ADS-memory /Users/la/Desktop/Programming/Tovu/ADS-memory -maxdepth 2 -type f 2>/dev/null | sort | head -300" in /Users/la/Desktop/Programming/OSS-Repos/open-design
+find ADS-memory AI-Dev-Shop/ADS-memory /Users/la/Desktop/'Multi-Agent Swarm Foundation'/AI-Dev-Shop/ADS-memory /Users/la/Desktop/Programming/<cms-host>/ADS-memory -maxdepth 2 -type f 2>/dev/null | sort | head -300" in /Users/la/Desktop/Programming/OSS-Repos/open-design
  succeeded in 114ms:
 /Users/la/Desktop/Multi-Agent Swarm Foundation/AI-Dev-Shop/ADS-memory/.gitignore
 /Users/la/Desktop/Multi-Agent Swarm Foundation/AI-Dev-Shop/ADS-memory/.local-artifacts/codebase-memory-capability.json
@@ -4113,24 +4113,24 @@ find ADS-memory AI-Dev-Shop/ADS-memory /Users/la/Desktop/'Multi-Agent Swarm Foun
 /Users/la/Desktop/Multi-Agent Swarm Foundation/AI-Dev-Shop/ADS-memory/specs_as_built/system-overview.md
 /Users/la/Desktop/Multi-Agent Swarm Foundation/AI-Dev-Shop/ADS-memory/workflows/README.md
 /Users/la/Desktop/Multi-Agent Swarm Foundation/AI-Dev-Shop/ADS-memory/workflows/contract-bounded-slice-rewrite.md
-/Users/la/Desktop/Programming/Tovu/ADS-memory/.gitignore
-/Users/la/Desktop/Programming/Tovu/ADS-memory/README.md
-/Users/la/Desktop/Programming/Tovu/ADS-memory/governance/README.md
-/Users/la/Desktop/Programming/Tovu/ADS-memory/governance/constitution.md
-/Users/la/Desktop/Programming/Tovu/ADS-memory/knowledge/README.md
-/Users/la/Desktop/Programming/Tovu/ADS-memory/knowledge/learnings.md
-/Users/la/Desktop/Programming/Tovu/ADS-memory/knowledge/memory-store.md
-/Users/la/Desktop/Programming/Tovu/ADS-memory/knowledge/project_memory.md
-/Users/la/Desktop/Programming/Tovu/ADS-memory/knowledge/project_notes.md
-/Users/la/Desktop/Programming/Tovu/ADS-memory/meta/README.md
-/Users/la/Desktop/Programming/Tovu/ADS-memory/reports/README.md
-/Users/la/Desktop/Programming/Tovu/ADS-memory/sessions/README.md
-/Users/la/Desktop/Programming/Tovu/ADS-memory/specs/README.md
-/Users/la/Desktop/Programming/Tovu/ADS-memory/specs_as_built/README.md
-/Users/la/Desktop/Programming/Tovu/ADS-memory/specs_as_built/architecture.md
-/Users/la/Desktop/Programming/Tovu/ADS-memory/specs_as_built/dependency-graph.yaml
-/Users/la/Desktop/Programming/Tovu/ADS-memory/specs_as_built/global-ubiquitous-language.md
-/Users/la/Desktop/Programming/Tovu/ADS-memory/specs_as_built/system-overview.md
+/Users/la/Desktop/Programming/<cms-host>/ADS-memory/.gitignore
+/Users/la/Desktop/Programming/<cms-host>/ADS-memory/README.md
+/Users/la/Desktop/Programming/<cms-host>/ADS-memory/governance/README.md
+/Users/la/Desktop/Programming/<cms-host>/ADS-memory/governance/constitution.md
+/Users/la/Desktop/Programming/<cms-host>/ADS-memory/knowledge/README.md
+/Users/la/Desktop/Programming/<cms-host>/ADS-memory/knowledge/learnings.md
+/Users/la/Desktop/Programming/<cms-host>/ADS-memory/knowledge/memory-store.md
+/Users/la/Desktop/Programming/<cms-host>/ADS-memory/knowledge/project_memory.md
+/Users/la/Desktop/Programming/<cms-host>/ADS-memory/knowledge/project_notes.md
+/Users/la/Desktop/Programming/<cms-host>/ADS-memory/meta/README.md
+/Users/la/Desktop/Programming/<cms-host>/ADS-memory/reports/README.md
+/Users/la/Desktop/Programming/<cms-host>/ADS-memory/sessions/README.md
+/Users/la/Desktop/Programming/<cms-host>/ADS-memory/specs/README.md
+/Users/la/Desktop/Programming/<cms-host>/ADS-memory/specs_as_built/README.md
+/Users/la/Desktop/Programming/<cms-host>/ADS-memory/specs_as_built/architecture.md
+/Users/la/Desktop/Programming/<cms-host>/ADS-memory/specs_as_built/dependency-graph.yaml
+/Users/la/Desktop/Programming/<cms-host>/ADS-memory/specs_as_built/global-ubiquitous-language.md
+/Users/la/Desktop/Programming/<cms-host>/ADS-memory/specs_as_built/system-overview.md
 AI-Dev-Shop/ADS-memory/.gitignore
 AI-Dev-Shop/ADS-memory/README.md
 AI-Dev-Shop/ADS-memory/governance/README.md
@@ -4151,13 +4151,13 @@ AI-Dev-Shop/ADS-memory/specs_as_built/global-ubiquitous-language.md
 AI-Dev-Shop/ADS-memory/specs_as_built/system-overview.md
 
 exec
-/bin/bash -lc "sed -n '1,360p' /Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/AGENTS.md
-sed -n '1,260p' /Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/README.md
-sed -n '1,260p' /Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/framework/workflows/job-lifecycle.md
-sed -n '1,300p' /Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/framework/workflows/pipeline-state-format.md
-sed -n '1,260p' /Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/framework/workflows/multi-agent-pipeline.md
-sed -n '1,240p' /Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/framework/templates/tasks-template.md
-sed -n '1,240p' /Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop/framework/templates/progress-ledger-template.md
+/bin/bash -lc "sed -n '1,360p' /Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/AGENTS.md
+sed -n '1,260p' /Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/README.md
+sed -n '1,260p' /Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/framework/workflows/job-lifecycle.md
+sed -n '1,300p' /Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/framework/workflows/pipeline-state-format.md
+sed -n '1,260p' /Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/framework/workflows/multi-agent-pipeline.md
+sed -n '1,240p' /Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/framework/templates/tasks-template.md
+sed -n '1,240p' /Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop/framework/templates/progress-ledger-template.md
 rg -n -i \"project-runner|task ledger|canonical job|queue.*lease|lease.*sandbox|job state machine\" /Users/la/Desktop/Programming /Users/la/Desktop/'Multi-Agent Swarm Foundation' --glob '"'!node_modules/**'"' --glob '"'!dist/**'"' --glob '"'!build/**'"' --glob '"'!vendor/**'"' --glob '"'!coverage/**'"' --glob '*.md' --glob '*.json' --glob '*.yaml' --glob '*.yml' 2>/dev/null | head -500" in /Users/la/Desktop/Programming/OSS-Repos/open-design
  succeeded in 15420ms:
 /Users/la/Desktop/Multi-Agent Swarm Foundation/AI-Dev-Shop/skills/gstack-release/SKILL.md:23:- Do not assume gstack version queues, release scripts, workspace-aware ship internals, or deployment binaries exist.
@@ -4204,11 +4204,11 @@ rg -n -i \"project-runner|task ledger|canonical job|queue.*lease|lease.*sandbox|
 /Users/la/Desktop/Programming/Cloud ERP/AI-Dev-Shop/skills/gstack-release/SKILL.md:23:- Do not assume gstack version queues, release scripts, workspace-aware ship internals, or deployment binaries exist.
 /Users/la/Desktop/Programming/Cloud ERP/AI-Dev-Shop/skills/gstack-release/references/upstream-notes.md:22:- gstack version queue scripts, workspace-aware ship internals, and hardcoded release binaries
 /Users/la/Desktop/Programming/Cloud ERP/AI-Dev-Shop/skills/gstack-release/references/landing-report.md:5:Use for a read-only view of what is ready, queued, recently landed, or blocked in a release flow.
-/Users/la/Desktop/Programming/Open-Marketing/CHANGELOG.md:1143:First public release of Open Design — a local-first, open-source alternative to Anthropic's Claude Design. It detects your installed code-agent CLI, runs design skills against curated design systems, and streams artifacts into a sandboxed in-app preview.
+/Users/la/Desktop/Programming/<second-consumer>/CHANGELOG.md:1143:First public release of Open Design — a local-first, open-source alternative to Anthropic's Claude Design. It detects your installed code-agent CLI, runs design skills against curated design systems, and streams artifacts into a sandboxed in-app preview.
 
 exec
 /bin/bash -lc "find /Users/la/Desktop/Programming /Users/la/Desktop/'Multi-Agent Swarm Foundation' -maxdepth 6 -type d -name 'project-runner' 2>/dev/null
-rg -n -i \"project-runner\" docs AI-Dev-Shop ADS-memory /Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop /Users/la/Desktop/'Multi-Agent Swarm Foundation'/AI-Dev-Shop /Users/la/.claude/harness-tmp/claude-501/-Users-la-Desktop-Programming-OSS-Repos-open-design/c1b8b62a-a134-4b5a-8e28-7380f8b7ae05/scratchpad/jini-debate --glob '*.md' --glob '*.json' --glob '*.yaml' --glob '*.yml' | head -300
+rg -n -i \"project-runner\" docs AI-Dev-Shop ADS-memory /Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop /Users/la/Desktop/'Multi-Agent Swarm Foundation'/AI-Dev-Shop /Users/la/.claude/harness-tmp/claude-501/-Users-la-Desktop-Programming-OSS-Repos-open-design/c1b8b62a-a134-4b5a-8e28-7380f8b7ae05/scratchpad/jini-debate --glob '*.md' --glob '*.json' --glob '*.yaml' --glob '*.yml' | head -300
 for f in AI-Dev-Shop/framework/workflows/job-lifecycle.md AI-Dev-Shop/framework/workflows/pipeline-state-format.md AI-Dev-Shop/framework/templates/tasks-template.md AI-Dev-Shop/framework/templates/progress-ledger-template.md AI-Dev-Shop/ADS-memory/README.md ADS-memory/README.md; do echo \"FILE:"'$f"; sed -n '"'1,260p' \""'$f"; done' in /Users/la/Desktop/Programming/OSS-Repos/open-design
 exec
 /bin/bash -lc "pwd; ls -ld AI-Dev-Shop ADS-memory; wc -l AI-Dev-Shop/framework/workflows/job-lifecycle.md AI-Dev-Shop/framework/workflows/pipeline-state-format.md AI-Dev-Shop/framework/templates/tasks-template.md AI-Dev-Shop/framework/templates/progress-ledger-template.md AI-Dev-Shop/ADS-memory/README.md ADS-memory/README.md; sed -n '1,240p' AI-Dev-Shop/framework/workflows/job-lifecycle.md; sed -n '1,280p' AI-Dev-Shop/framework/workflows/pipeline-state-format.md" in /Users/la/Desktop/Programming/OSS-Repos/open-design
@@ -4658,21 +4658,21 @@ sed -n '1,160p' AI-Dev-Shop/framework/templates/progress-ledger-template.md
 sed -n '1,220p' AI-Dev-Shop/ADS-memory/README.md
 find AI-Dev-Shop/ADS-memory -maxdepth 2 -type f | sort | sed -n '1,220p'
 find /Users/la/Desktop/'Multi-Agent Swarm Foundation'/AI-Dev-Shop/ADS-memory -maxdepth 2 -type f | sort | sed -n '1,220p'
-for d in AI-Dev-Shop /Users/la/Desktop/'Multi-Agent Swarm Foundation'/AI-Dev-Shop /Users/la/Desktop/Programming/Tovu/AI-Dev-Shop /Users/la/Desktop/Programming/Open-Marketing/AI-Dev-Shop; do echo \"TREE:"'$d"; git -C "$d" rev-parse --show-toplevel 2>/dev/null || true; git -C "$d" rev-parse HEAD 2>/dev/null || true; done' in /Users/la/Desktop/Programming/OSS-Repos/open-design
+for d in AI-Dev-Shop /Users/la/Desktop/'Multi-Agent Swarm Foundation'/AI-Dev-Shop /Users/la/Desktop/Programming/<cms-host>/AI-Dev-Shop /Users/la/Desktop/Programming/<second-consumer>/AI-Dev-Shop; do echo \"TREE:"'$d"; git -C "$d" rev-parse --show-toplevel 2>/dev/null || true; git -C "$d" rev-parse HEAD 2>/dev/null || true; done' in /Users/la/Desktop/Programming/OSS-Repos/open-design
 exec
-/bin/bash -lc "sed -n '1,260p' /Users/la/Desktop/Programming/Tovu-Runner/web/package.json
-sed -n '1,280p' /Users/la/Desktop/Programming/Tovu-Runner/web/vite.config.ts
-sed -n '1,260p' /Users/la/Desktop/Programming/Tovu-Runner/web/src/index.ts
-sed -n '1,220p' /Users/la/Desktop/Programming/Tovu-Runner/web/README.md
-sed -n '1,240p' /Users/la/Desktop/Programming/Tovu-Runner/docs/handoffs/2026-07-06.md
-sed -n '1,180p' /Users/la/Desktop/Programming/Tovu-Runner/todos.md
-sed -n '1,260p' /Users/la/Desktop/Programming/Open-Marketing/package.json
+/bin/bash -lc "sed -n '1,260p' /Users/la/Desktop/Programming/<runner-host>/web/package.json
+sed -n '1,280p' /Users/la/Desktop/Programming/<runner-host>/web/vite.config.ts
+sed -n '1,260p' /Users/la/Desktop/Programming/<runner-host>/web/src/index.ts
+sed -n '1,220p' /Users/la/Desktop/Programming/<runner-host>/web/README.md
+sed -n '1,240p' /Users/la/Desktop/Programming/<runner-host>/docs/handoffs/2026-07-06.md
+sed -n '1,180p' /Users/la/Desktop/Programming/<runner-host>/todos.md
+sed -n '1,260p' /Users/la/Desktop/Programming/<second-consumer>/package.json
 sed -n '1,260p' /Users/la/Desktop/Programming/OSS-Repos/open-design-agentic/package.json
 sed -n '1,240p' pnpm-workspace.yaml
 sed -n '1,260p' packages/release/src/index.ts" in /Users/la/Desktop/Programming/OSS-Repos/open-design
  succeeded in 0ms:
 {
-  "name": "tovu",
+  "name": "cms-host",
   "version": "0.1.0",
   "private": true,
   "scripts": {
@@ -4707,7 +4707,7 @@ sed -n '1,260p' packages/release/src/index.ts" in /Users/la/Desktop/Programming/
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
-// Thin front-end-only dev server for web/src. Serves the Tovu SPA and proxies
+// Thin front-end-only dev server for web/src. Serves the CMS host SPA and proxies
 // backend paths to the open-design daemon (default :7456). No CMS/backend code
 // is bundled — the front end imports none of it.
 const DAEMON = process.env.OD_PROXY ?? 'http://127.0.0.1:7456';
@@ -4745,9 +4745,9 @@ import { createApp } from "./server/app";
 const port = Number(process.env.PORT ?? 3000);
 const app = createApp();
 app.listen(port, () => {
-  console.log(`tovu server running on http://localhost:${port}`);
+  console.log(`cms-host server running on http://localhost:${port}`);
 });
-# Tovu (Core TS Playground)
+# CMS host (Core TS Playground)
 
 Minimal core-first TypeScript scaffold with:
 
@@ -4784,7 +4784,7 @@ In a second terminal:
 ```bash
 cd nextjs
 npm install
-NEXT_PUBLIC_TOVU_API_BASE_URL=http://localhost:3000 npm run dev
+NEXT_PUBLIC_CMS_HOST_API_BASE_URL=http://localhost:3000 npm run dev
 ```
 
 ## Vue Shell
@@ -4794,7 +4794,7 @@ In another terminal:
 ```bash
 cd vue
 npm install
-VITE_TOVU_API_BASE_URL=http://localhost:3000 npm run dev
+VITE_CMS_HOST_API_BASE_URL=http://localhost:3000 npm run dev
 ```
 
 ## Test
@@ -4832,8 +4832,8 @@ don't re-explain them here.
 - UI: `docs/design/rail-pages-ui-brief.md`, `docs/design/admin-sections-ui-brief.md`,
   `admin-sitemap.md`.
 - Backlog↔ADR map: the "Canonical Architecture Decisions" block in `todos.md`.
-- Memories: `tovu-assistant-agui-copilotkit`, `tovu-web-lean-rebuild`, `jini-generic-engine`.
-- Conventions: `web/AGENTS.md` (note: the memory saying `tovu/AGENTS.md` is stale — `tovu/`
+- Memories: `cms-host-assistant-agui-copilotkit`, `cms-host-web-lean-rebuild`, `jini-generic-engine`.
+- Conventions: `web/AGENTS.md` (note: the memory saying `<cms-host>/AGENTS.md` is stale — `<cms-host>/`
   was removed; canonical code is `web/src`).
 
 ## Gotcha
@@ -4850,12 +4850,12 @@ All WordPress spec work is complete. See `wordpress_specs/` for the full library
 - ✓ Headless CMS paradigm
 
 ## Completed (Architecture)
-- ✓ `tovu-architecture.md` — combined, renamed Forge→Tovu, includes appendix of all general patterns
+- ✓ `cms-host-architecture.md` — combined, renamed Forge→the CMS host, includes appendix of all general patterns
 - ✓ `competitor-analysis.md` — Ghost, Payload, Directus breakdown
-- ✓ `tovu/` scaffold initialized (TypeScript, Express, tests, modular structure)
-- ✓ `tovu/` conventions captured (`PROJECT_MEMORY.md`, local `AGENTS.md`, module `INFO.md`)
+- ✓ `<cms-host>/` scaffold initialized (TypeScript, Express, tests, modular structure)
+- ✓ `<cms-host>/` conventions captured (`PROJECT_MEMORY.md`, local `AGENTS.md`, module `INFO.md`)
 
-Prioritization source: `tovu-architecture.md` section 13 (User Friction Coverage).
+Prioritization source: `cms-host-architecture.md` section 13 (User Friction Coverage).
 
 ---
 
@@ -4904,13 +4904,13 @@ A "site" everywhere below = **a folder (install dir) with its own `content.db` +
 - Contract testing vs integration testing
 
 ### Platform and runtime choices
-- Express vs Fastify vs Hono tradeoffs for Tovu
+- Express vs Fastify vs Hono tradeoffs for the CMS host
 - Outbox implementations (in-memory now, Postgres later)
 - Queue/event delivery options (retries, backoff, dead-letter strategy)
 
 ### Product + ecosystem
 - Directus internals (especially AI layer)
-- WordPress pain clusters and how each maps to Tovu capabilities
+- WordPress pain clusters and how each maps to the CMS host capabilities
 - Spec-first workflow (Spec Kit commands and artifacts)
 
 ---
@@ -4947,11 +4947,11 @@ Directus is still valuable for reference and can run in parallel with implementa
 
 ## Backlog: Admin IA Research (Needed Before Admin Build)
 
-Placeholder admin structure exists at `tovu/apps/admin/sections/` (one INFO.md per section, WordPress-derived). It is a DRAFT until this research lands.
+Placeholder admin structure exists at `<cms-host>/apps/admin/sections/` (one INFO.md per section, WordPress-derived). It is a DRAFT until this research lands.
 
 - [ ] Capture the admin information architecture of Directus, Ghost, Payload, Strapi, and WordPress (specs already in `other-repos-specs/wordpress_specs/wp-admin/`): sidebar taxonomy, screen inventory per section, navigation depth, and where each puts settings vs content vs system surfaces. CBM indexes exist for all five repos.
 - [ ] Capture each CMS's admin *extension* pattern (how plugins contribute panels/menu items/dashboard widgets): WP menu/meta-box registration, Directus extensions-sdk app surfaces, Payload admin components, Strapi admin plugin API, Ghost admin-x apps.
-- [ ] Synthesize into a Tovu admin IA spec: confirm/adjust the `apps/admin/sections/` placeholder set, define the surface-descriptor types each section needs (feeds Master Build Inventory §11 Admin UI), and mark which sections are core vs registry-contributed vs plugin-shipped.
+- [ ] Synthesize into a CMS host admin IA spec: confirm/adjust the `apps/admin/sections/` placeholder set, define the surface-descriptor types each section needs (feeds Master Build Inventory §11 Admin UI), and mark which sections are core vs registry-contributed vs plugin-shipped.
 
 ## Backlog: Shopify Research (Still Needed)
 
@@ -4969,7 +4969,7 @@ Medusa follow-on decomposition notes live in `other-repos-specs/medusa_specs/TOD
 
 Shopify + Medusa synthesis notes live in `other-repos/TODO.md`.
 
-- [ ] Review the Shopify + Medusa follow-on TODO before turning commerce research into a Tovu capability map or V1 commerce platform architecture.
+- [ ] Review the Shopify + Medusa follow-on TODO before turning commerce research into a CMS host capability map or V1 commerce platform architecture.
 
 ---
 
@@ -5019,7 +5019,7 @@ Shopify + Medusa synthesis notes live in `other-repos/TODO.md`.
 ### 5) Storage / Media
 - [ ] Define media object model and metadata schema
 {
-  "name": "open-marketing",
+  "name": "second-consumer",
   "version": "0.12.1",
   "private": true,
   "packageManager": "pnpm@10.33.2",
@@ -5429,9 +5429,9 @@ rg: ADS-memory: No such file or directory (os error 2)
 /Users/la/.claude/harness-tmp/claude-501/-Users-la-Desktop-Programming-OSS-Repos-open-design/c1b8b62a-a134-4b5a-8e28-7380f8b7ae05/scratchpad/jini-debate/proposed-structure.md:55:│   └── project-runner/               # the MISSING durable execution runtime: leases (git-ref CAS), queue, sandbox, resumable claim, sync-od, refresh-context
 /Users/la/.claude/harness-tmp/claude-501/-Users-la-Desktop-Programming-OSS-Repos-open-design/c1b8b62a-a134-4b5a-8e28-7380f8b7ae05/scratchpad/jini-debate/proposed-structure.md:68:5. **Automation adopted, not invented**: AI-Dev-Shop + ADS-memory come from open-design-agentic; project-runner is the thin durable execution/lease runtime on top.
 /Users/la/.claude/harness-tmp/claude-501/-Users-la-Desktop-Programming-OSS-Repos-open-design/c1b8b62a-a134-4b5a-8e28-7380f8b7ae05/scratchpad/jini-debate/proposed-structure.md:73:protocol → agent-runtime ∥ persistence → daemon-core → generic routes → OD adapter wiring; in parallel: platform/sidecar/components leaves → desktop-host; chat-core → chat-react/artifacts-react → workspace-react → reference-web/minimal-host. Automation layer (AI-Dev-Shop/ADS-memory adopt + project-runner build) can proceed independently.
-/Users/la/.claude/harness-tmp/claude-501/-Users-la-Desktop-Programming-OSS-Repos-open-design/c1b8b62a-a134-4b5a-8e28-7380f8b7ae05/scratchpad/jini-debate/recon/r5-tovu.md:160:## 3d. Is Tovu-Runner the "project-runner" prototype we want?
-/Users/la/.claude/harness-tmp/claude-501/-Users-la-Desktop-Programming-OSS-Repos-open-design/c1b8b62a-a134-4b5a-8e28-7380f8b7ae05/scratchpad/jini-debate/recon/r5-tovu.md:165:- The **closest prototype to a Jini `project-runner` (cloud agent work + ledgers)**
-/Users/la/.claude/harness-tmp/claude-501/-Users-la-Desktop-Programming-OSS-Repos-open-design/c1b8b62a-a134-4b5a-8e28-7380f8b7ae05/scratchpad/jini-debate/recon/r5-tovu.md:248:7. **Runner ≠ cloud project-runner.** If Jini wants a cloud runner with ledgers,
+/Users/la/.claude/harness-tmp/claude-501/-Users-la-Desktop-Programming-OSS-Repos-open-design/c1b8b62a-a134-4b5a-8e28-7380f8b7ae05/scratchpad/jini-debate/recon/r5-cms-host.md:160:## 3d. Is the runner host the "project-runner" prototype we want?
+/Users/la/.claude/harness-tmp/claude-501/-Users-la-Desktop-Programming-OSS-Repos-open-design/c1b8b62a-a134-4b5a-8e28-7380f8b7ae05/scratchpad/jini-debate/recon/r5-cms-host.md:165:- The **closest prototype to a Jini `project-runner` (cloud agent work + ledgers)**
+/Users/la/.claude/harness-tmp/claude-501/-Users-la-Desktop-Programming-OSS-Repos-open-design/c1b8b62a-a134-4b5a-8e28-7380f8b7ae05/scratchpad/jini-debate/recon/r5-cms-host.md:248:7. **Runner ≠ cloud project-runner.** If Jini wants a cloud runner with ledgers,
 /Users/la/.claude/harness-tmp/claude-501/-Users-la-Desktop-Programming-OSS-Repos-open-design/c1b8b62a-a134-4b5a-8e28-7380f8b7ae05/scratchpad/jini-debate/structure-debate/seat1-codex.md:21:- Grounding recon/design docs (optional, same dir `.../jini-debate/recon/`): r1b-daemon-design, r2b-packages-design, r2c-repo-skeleton, r3b-sidecar-design, r4b-webui-design, r4c-vite-reference, r5b-consumers-matrix, r6-project-runner, r1c-discovery-capabilities.
 /Users/la/.claude/harness-tmp/claude-501/-Users-la-Desktop-Programming-OSS-Repos-open-design/c1b8b62a-a134-4b5a-8e28-7380f8b7ae05/scratchpad/jini-debate/structure-debate/seat1-codex.md:32:3. **The open questions** — give a decisive answer to each with reasoning: (a) is workspace-react engine or per-product? (b) code-exec/terminal/capability-registry in v1 or parked? (c) ~19 packages — which merge? (d) does automation/ (AI-Dev-Shop+ADS-memory+project-runner) belong IN the Jini repo or a separate repo? (e) monorepo-with-integrations vs each consumer in its own repo consuming published @jini/*?
 /Users/la/.claude/harness-tmp/claude-501/-Users-la-Desktop-Programming-OSS-Repos-open-design/c1b8b62a-a134-4b5a-8e28-7380f8b7ae05/scratchpad/jini-debate/structure-debate/seat1-codex.md:33:4. **Automation layer** — given AI-Dev-Shop + ADS-memory already exist in open-design-agentic, is folding them under `automation/` right? What's the correct relationship between AI-Dev-Shop (pipeline), ADS-memory (durable memory/ledger), and the new project-runner (execution runtime)? Any duplication or missing piece?
@@ -5530,7 +5530,7 @@ docs/jini-extraction-plan.md:116:AI-Dev-Shop (pipeline defs — HOW) + ADS-memor
 /Users/la/.claude/harness-tmp/claude-501/-Users-la-Desktop-Programming-OSS-Repos-open-design/c1b8b62a-a134-4b5a-8e28-7380f8b7ae05/scratchpad/jini-debate/holistic/seat1-codex.md:4200:/Users/la/Desktop/Programming/Jini/docs/jini-architecture-blind-debate-brief.md:118:- A top-level `project-runner/` must be present.
 /Users/la/.claude/harness-tmp/claude-501/-Users-la-Desktop-Programming-OSS-Repos-open-design/c1b8b62a-a134-4b5a-8e28-7380f8b7ae05/scratchpad/jini-debate/holistic/seat1-codex.md:4202:/Users/la/Desktop/Programming/Jini/docs/jini-architecture-blind-debate-brief.md:300:- A project-runner and task-ledger contract.
 /Users/la/.claude/harness-tmp/claude-501/-Users-la-Desktop-Programming-OSS-Repos-open-design/c1b8b62a-a134-4b5a-8e28-7380f8b7ae05/scratchpad/jini-debate/holistic/seat1-codex.md:4210:/bin/bash -lc "find /Users/la/Desktop/Programming /Users/la/Desktop/'Multi-Agent Swarm Foundation' -maxdepth 6 -type d -name 'project-runner' 2>/dev/null
-/Users/la/.claude/harness-tmp/claude-501/-Users-la-Desktop-Programming-OSS-Repos-open-design/c1b8b62a-a134-4b5a-8e28-7380f8b7ae05/scratchpad/jini-debate/holistic/seat1-codex.md:4211:rg -n -i \"project-runner\" docs AI-Dev-Shop ADS-memory /Users/la/Desktop/Programming/Tovu-Runner/AI-Dev-Shop /Users/la/Desktop/'Multi-Agent Swarm Foundation'/AI-Dev-Shop /Users/la/.claude/harness-tmp/claude-501/-Users-la-Desktop-Programming-OSS-Repos-open-design/c1b8b62a-a134-4b5a-8e28-7380f8b7ae05/scratchpad/jini-debate --glob '*.md' --glob '*.json' --glob '*.yaml' --glob '*.yml' | head -300
+/Users/la/.claude/harness-tmp/claude-501/-Users-la-Desktop-Programming-OSS-Repos-open-design/c1b8b62a-a134-4b5a-8e28-7380f8b7ae05/scratchpad/jini-debate/holistic/seat1-codex.md:4211:rg -n -i \"project-runner\" docs AI-Dev-Shop ADS-memory /Users/la/Desktop/Programming/<runner-host>/AI-Dev-Shop /Users/la/Desktop/'Multi-Agent Swarm Foundation'/AI-Dev-Shop /Users/la/.claude/harness-tmp/claude-501/-Users-la-Desktop-Programming-OSS-Repos-open-design/c1b8b62a-a134-4b5a-8e28-7380f8b7ae05/scratchpad/jini-debate --glob '*.md' --glob '*.json' --glob '*.yaml' --glob '*.yml' | head -300
 /Users/la/.claude/harness-tmp/claude-501/-Users-la-Desktop-Programming-OSS-Repos-open-design/c1b8b62a-a134-4b5a-8e28-7380f8b7ae05/scratchpad/jini-debate/round1/seat2-agy.md:5:I recommend the **blank-engine-with-OD-as-reference** strategy using a **package-first extraction** model. Copying Open Design's 5.5GB repository to mutate it into Jini (copy-then-refactor) creates an immediate, unmergeable fork that will inevitably drift from active upstream Open Design development. Instead, Jini must start as a clean repository containing only the generic engine packages and a `project-runner` control plane. Open Design is pulled in strictly as a Git sparse-clone under an ignored `references/` directory to run contract tests. This forces rigorous dependency inversion from day one: Open Design remains the primary application and consumes Jini's generic packages via adapters, ensuring Jini is genuinely reusable and not just Open Design with a different name.
 /Users/la/.claude/harness-tmp/claude-501/-Users-la-Desktop-Programming-OSS-Repos-open-design/c1b8b62a-a134-4b5a-8e28-7380f8b7ae05/scratchpad/jini-debate/round1/seat2-agy.md:14:├── project-runner/               # Orchestration and task ledger control plane
 /Users/la/.claude/harness-tmp/claude-501/-Users-la-Desktop-Programming-OSS-Repos-open-design/c1b8b62a-a134-4b5a-8e28-7380f8b7ae05/scratchpad/jini-debate/round1/seat2-agy.md:64:The `project-runner` is a repo-local control plane (not a CI system).
@@ -9617,11 +9617,11 @@ user cancelled MCP tool call
 TREE:/Users/la/Desktop/Multi-Agent Swarm Foundation/AI-Dev-Shop
 /Users/la/Desktop/Multi-Agent Swarm Foundation/AI-Dev-Shop
 a1c8a8980eac744a8147e029fc19bb509d88a274
-TREE:/Users/la/Desktop/Programming/Tovu/AI-Dev-Shop
-/Users/la/Desktop/Programming/Tovu/AI-Dev-Shop
+TREE:/Users/la/Desktop/Programming/<cms-host>/AI-Dev-Shop
+/Users/la/Desktop/Programming/<cms-host>/AI-Dev-Shop
 f1282b7fd5259eaa01664cd533cef072ee07bfc3
-TREE:/Users/la/Desktop/Programming/Open-Marketing/AI-Dev-Shop
-/Users/la/Desktop/Programming/Open-Marketing/AI-Dev-Shop
+TREE:/Users/la/Desktop/Programming/<second-consumer>/AI-Dev-Shop
+/Users/la/Desktop/Programming/<second-consumer>/AI-Dev-Shop
 a82371d8d590ff47aecf3aa259d7c78d2e31ff85
 
 codex
@@ -9656,13 +9656,13 @@ Its wire envelope needs an opaque cursor, event ID, run ID, protocol version, ti
 
 AG-UI should project this canonical stream, not originate a second lifecycle. Its adapter must declare which native events are lossy and how cancellation, errors, confirmations, and unknown versions map.
 
-The packaging seam is already demonstrably broken as a model for Jini. **Verified:** `@open-design/components` exports `development: ./src/index.ts`, but its `files` list does not include that file; Next transpiles the workspace source directly. That works in the monorepo and can fail from an actual tarball. OD is still Next 16, Open-Marketing has a Vite development loop, and Tovu-Runner uses Vite 6 while also retaining separate Next and Vue shells. A source-transpilation assumption cannot survive external consumers.
+The packaging seam is already demonstrably broken as a model for Jini. **Verified:** `@open-design/components` exports `development: ./src/index.ts`, but its `files` list does not include that file; Next transpiles the workspace source directly. That works in the monorepo and can fail from an actual tarball. OD is still Next 16, a second consumer has a Vite development loop, and the runner host uses Vite 6 while also retaining separate Next and Vue shells. A source-transpilation assumption cannot survive external consumers.
 
 Finally, the extraction tasks and automation ledger do not map. The plan’s ten items are milestones containing several gates; AI-Dev-Shop’s `tasks.md` expects file-scoped task IDs, acceptance references, dependencies, tests, and write ownership. Its current workflow also records status in `pipeline-state.md`, task checkboxes, and a progress ledger. **Verified:** ADS-memory appears as multiple copied/template trees, and I found no implemented project-runner queue/lease/sandbox runtime in the grounded repos. Therefore the ten plan items are not executable jobs yet.
 
 ## 2. Frontend reuse model
 
-Headless hooks plus slots is right for React consumers, but not for all consumers. Tovu already documents a Vue shell, so the reusable center must be `chat-core`, not `chat-react`.
+Headless hooks plus slots is right for React consumers, but not for all consumers. The CMS host already documents a Vue shell, so the reusable center must be `chat-core`, not `chat-react`.
 
 `chat-core` should own a framework-free `ChatController`: transport calls, event reduction, cursor persistence, deduplication, reconnect policy, cancellation state, message projection, and buffered delta aggregation. It should expose immutable snapshots and subscriptions. `chat-react` then becomes a thin `useSyncExternalStore` binding plus accessible primitive components and slots.
 
@@ -9708,7 +9708,7 @@ Every release should:
 - Install them into `minimal-host` and consumer fixtures without workspace links.
 - Run API snapshots, export-map validation, duplicate-React detection, and Node/React/Vite compatibility checks.
 - Publish canaries such as `0.x.y-canary.<sha>` with provenance and an SBOM.
-- Run scheduled compatibility jobs against pinned OD, Open-Marketing, and Tovu revisions.
+- Run scheduled compatibility jobs against pinned OD, a second consumer, and the CMS host revisions.
 
 For local development, provide a local-registry or yalc-style packed-package loop: watch-build Jini, repack/publish a dev version, update the consumer, and invalidate Vite dependency optimization. Never use a `development` export pointing to unpublished source.
 
@@ -9762,13 +9762,13 @@ Its wire envelope needs an opaque cursor, event ID, run ID, protocol version, ti
 
 AG-UI should project this canonical stream, not originate a second lifecycle. Its adapter must declare which native events are lossy and how cancellation, errors, confirmations, and unknown versions map.
 
-The packaging seam is already demonstrably broken as a model for Jini. **Verified:** `@open-design/components` exports `development: ./src/index.ts`, but its `files` list does not include that file; Next transpiles the workspace source directly. That works in the monorepo and can fail from an actual tarball. OD is still Next 16, Open-Marketing has a Vite development loop, and Tovu-Runner uses Vite 6 while also retaining separate Next and Vue shells. A source-transpilation assumption cannot survive external consumers.
+The packaging seam is already demonstrably broken as a model for Jini. **Verified:** `@open-design/components` exports `development: ./src/index.ts`, but its `files` list does not include that file; Next transpiles the workspace source directly. That works in the monorepo and can fail from an actual tarball. OD is still Next 16, a second consumer has a Vite development loop, and the runner host uses Vite 6 while also retaining separate Next and Vue shells. A source-transpilation assumption cannot survive external consumers.
 
 Finally, the extraction tasks and automation ledger do not map. The plan’s ten items are milestones containing several gates; AI-Dev-Shop’s `tasks.md` expects file-scoped task IDs, acceptance references, dependencies, tests, and write ownership. Its current workflow also records status in `pipeline-state.md`, task checkboxes, and a progress ledger. **Verified:** ADS-memory appears as multiple copied/template trees, and I found no implemented project-runner queue/lease/sandbox runtime in the grounded repos. Therefore the ten plan items are not executable jobs yet.
 
 ## 2. Frontend reuse model
 
-Headless hooks plus slots is right for React consumers, but not for all consumers. Tovu already documents a Vue shell, so the reusable center must be `chat-core`, not `chat-react`.
+Headless hooks plus slots is right for React consumers, but not for all consumers. The CMS host already documents a Vue shell, so the reusable center must be `chat-core`, not `chat-react`.
 
 `chat-core` should own a framework-free `ChatController`: transport calls, event reduction, cursor persistence, deduplication, reconnect policy, cancellation state, message projection, and buffered delta aggregation. It should expose immutable snapshots and subscriptions. `chat-react` then becomes a thin `useSyncExternalStore` binding plus accessible primitive components and slots.
 
@@ -9814,7 +9814,7 @@ Every release should:
 - Install them into `minimal-host` and consumer fixtures without workspace links.
 - Run API snapshots, export-map validation, duplicate-React detection, and Node/React/Vite compatibility checks.
 - Publish canaries such as `0.x.y-canary.<sha>` with provenance and an SBOM.
-- Run scheduled compatibility jobs against pinned OD, Open-Marketing, and Tovu revisions.
+- Run scheduled compatibility jobs against pinned OD, a second consumer, and the CMS host revisions.
 
 For local development, provide a local-registry or yalc-style packed-package loop: watch-build Jini, repack/publish a dev version, update the consumer, and invalidate Vite dependency optimization. Never use a `development` export pointing to unpublished source.
 
