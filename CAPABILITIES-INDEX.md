@@ -1588,7 +1588,6 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | `@jini-ai/cms/admin-http/routes/assistant/execution-request-fields` | `readOptionalString`, `validateSupportedProtocol` | universal | — |
 | `@jini-ai/cms/admin-http/routes/assistant/execution-shared` | `readProbeRequestFields`, `resolveProbeCredentialOrReject`, `resolveTestAgentOutcome`, `SupportedExecutionProtocol`, `AssistantExecutionRoutePrincipal`, `authorizeAssistantExecution`, `executionActorId`, `ExecutionDetectedAgent`, `ResolveProbeCredentialFn`, `ProbeRequestFields`, `supportedProtocolOrReject`, `probeCredentialRequest` | universal | — |
 | `@jini-ai/cms/admin-http/routes/assistant/get-chat-attachment` | `createChatAttachmentReadRoute`, `CHAT_ATTACHMENT_READ_PATH`, `ChatAttachmentRange`, `ChatAttachmentReadResult`, `ChatAttachmentReadRouteDeps` | universal | A |
-| `@jini-ai/cms/admin-http/routes/assistant/execution-credential-view` | `CredentialSelection`, `credentialSelection`, `credentialView` | universal | unscanned |
 | `@jini-ai/cms/admin-http/routes/assistant/get-execution-credential` | `assistantGetExecutionCredentialRoute` | universal | A, D |
 | `@jini-ai/cms/admin-http/routes/assistant/get-settings` | `assistantGetSettingsRoute` | universal | A |
 | `@jini-ai/cms/admin-http/routes/assistant/get-site-credential` | `assistantGetSiteCredentialRoute` | universal | A |
