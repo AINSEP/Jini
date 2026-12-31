@@ -710,6 +710,45 @@ describe('ExecutionTab — extraTab', () => {
   });
 });
 
+describe('ExecutionTab — localCliFooter', () => {
+  const footer = <p data-testid="cli-footer">Process controls</p>;
+  const extraTab = { title: 'Extras', meta: 'Things the host adds', content: <div data-testid="extra-content">Host content</div> };
+  const baseProps = () => ({ onConfigChange: vi.fn(), port: createFakeExecutionPort(), presets: PRESETS });
+
+  it('shows on the Local CLI side, and only there, whichever mode is saved', async () => {
+    render(<ExecutionTab config={config({ mode: 'local-cli' })} {...baseProps()} localCliFooter={footer} extraTab={extraTab} />);
+    expect(screen.getByTestId('cli-footer')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('tab', { name: /Extras/ }));
+    expect(screen.getByTestId('extra-content')).toBeInTheDocument();
+    expect(screen.queryByTestId('cli-footer')).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('tab', { name: /API key/ }));
+    expect(screen.queryByTestId('cli-footer')).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('tab', { name: /Local CLI/ }));
+    expect(screen.getByTestId('cli-footer')).toBeInTheDocument();
+  });
+
+  it('is absent on the API key side of a saved API key mode', () => {
+    render(<ExecutionTab config={config({ mode: 'byok' })} {...baseProps()} localCliFooter={footer} />);
+    expect(screen.queryByTestId('cli-footer')).not.toBeInTheDocument();
+  });
+
+  it('is absent while apiKeyFirst holds the API key side open over a saved Local CLI mode', async () => {
+    render(<ExecutionTab config={config({ mode: 'local-cli' })} {...baseProps()} apiKeyFirst localCliFooter={footer} />);
+    expect(screen.queryByTestId('cli-footer')).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('tab', { name: /Local CLI/ }));
+    expect(screen.getByTestId('cli-footer')).toBeInTheDocument();
+  });
+
+  it('adds nothing to the Local CLI side when the host gives no footer', () => {
+    render(<ExecutionTab config={config({ mode: 'local-cli' })} {...baseProps()} />);
+    expect(screen.getByRole('tab', { name: /Local CLI/ })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByTestId('cli-footer')).not.toBeInTheDocument();
+  });
+});
+
 /**
  * Host-gated discovery. Reported in a host (2026-09-13): the host's server held a key saved for
  * one endpoint, the operator picked another provider, and the endpoint-change discovery below asked the

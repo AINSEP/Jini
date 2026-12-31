@@ -114,6 +114,10 @@ export interface ExecutionTabProps {
    * through the controller's own `saveKey` and `saveSettings`. Omitted: the tab renders as before.
    */
   simpleKeyConnect?: SimpleKeyConnectHost | undefined;
+  /** Shown under the detected agents on the Local CLI side only: not on the API key side, not on the host's
+   *  `extraTab`, and not while `apiKeyFirst` holds the API key side open, whichever mode is saved. For controls
+   *  that are about the local CLI process itself. Omitted, that side is the agent list alone. */
+  localCliFooter?: ReactNode;
   /**
    * This tab's own agent handle, published by the host. Every interactive control below — the mode
    * switch, every provider chip, the whole BYOK card, and every detected-CLI card — derives its own
@@ -172,6 +176,7 @@ export function ExecutionTab({
   credentialRead,
   describeProbeError,
   simpleKeyConnect,
+  localCliFooter,
   agentHandle,
   useTHook = useT,
   useExecutionTabViewHook = useExecutionTabView,
@@ -187,15 +192,18 @@ export function ExecutionTab({
   // One element per segment, only the shown one renders: the choice is a lookup, not a branch of this component.
   const panes: Record<ExecutionSegmentId, ReactNode> = {
     'local-cli': (
-      <LocalCliPane
-        config={config}
-        onConfigChange={onConfigChange}
-        tab={tab}
-        cliEnvFields={cliEnvFields}
-        renderAgentIcon={renderAgentIcon}
-        localCliScopeLabel={localCliScopeLabel}
-        agentHandle={agentHandle}
-      />
+      <>
+        <LocalCliPane
+          config={config}
+          onConfigChange={onConfigChange}
+          tab={tab}
+          cliEnvFields={cliEnvFields}
+          renderAgentIcon={renderAgentIcon}
+          localCliScopeLabel={localCliScopeLabel}
+          agentHandle={agentHandle}
+        />
+        {localCliFooter}
+      </>
     ),
     byok: (
       <ByokPane

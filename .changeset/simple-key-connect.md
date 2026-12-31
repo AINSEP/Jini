@@ -11,3 +11,8 @@ passes, through the host's existing Save key and Save settings. A failed Connect
 and keeps the typed key. Pass `removeKey` to offer Remove key with a confirm step. Without the prop
 the tab renders as before. Also exports `recognizeKeyProvider`, `SimpleKeyConnect` and
 `SimpleKeyConnectHost`.
+
+A key that is saved with no model chosen reads "Key saved for X · no model chosen", not "Connected":
+nothing has been tested yet. `ExecutionTab` also takes an optional `localCliFooter`, shown under the
+detected agents on the Local CLI side only (not on the API key side or the host's extra tab,
+whichever mode is saved).
