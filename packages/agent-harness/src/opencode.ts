@@ -20,6 +20,7 @@ export type {
 export { deleteAgentHarnessSession } from './sessions.js';
 
 async function startEngine(options: AgentHarnessOptions, cwd: string, provider: ReturnType<typeof relayProvider>, signal: AbortSignal) {
+  await checkEffort(options, signal);
   const env = options.env ?? readProcessEnvironment();
   const home = await createOpenCodeHome();
   const slot: TurnSlot = {};
@@ -66,7 +67,6 @@ export function createAgentHarness(input: AgentHarnessOptions): AgentHarness {
         await active.dispose();
         active = undefined;
       }
-      if (!active) await checkEffort(options, signal);
       active ??= await startEngine(options, cwd, provider, signal);
       const { client, target, slot } = active;
       return await inChatSession<OpenCodeSnapshot>({ options, engine: 'opencode', turn: { ...turn, signal } },
