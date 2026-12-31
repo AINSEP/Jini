@@ -65,3 +65,13 @@ it("returns to the provider tab for an unknown selection without changing anothe
   act(() => first.result.current.select("stale-tab"));
   expect(first.result.current.active).toBe("provider");
 });
+
+it("links the visible panel to its selected tab", () => {
+  mount();
+  const active = screen.getByRole("tab", { selected: true });
+  const panel = screen.getByRole("tabpanel");
+  expect(active.id).not.toBe("");
+  expect(panel.id).not.toBe("");
+  expect(panel.getAttribute("aria-labelledby")).toBe(active.id);
+  for (const tab of screen.getAllByRole("tab")) expect(tab.getAttribute("aria-controls")).toBe(panel.id);
+});

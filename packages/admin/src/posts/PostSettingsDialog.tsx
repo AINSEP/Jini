@@ -1,3 +1,4 @@
+import { useId } from "react";
 import { agentHandle } from "@jini-ai/core/agent-handles";
 import { Dialog, type AdminKitHooks, type AdminKitValues } from "../react/kit.js";
 
@@ -45,6 +46,7 @@ export interface PostSettingsDialogProps extends Omit<PostPublishAtFieldProps, "
 }
 
 export function PostSettingsDialog({ dialog, kindLabel, author, setAuthor, showAuthor, setShowAuthor, featured, setFeatured, t, hooks, resolveTabBarTabIndex, ...publishing }: PostSettingsDialogProps) {
+  const panelId = useId();
   const { onKeyDown } = hooks.useTabBarKeyboard({ tabs: TABS, activeId: dialog.tab, onChange: (id) => dialog.setTab(id as PostSettingsTab) });
   if (!dialog.open) return null;
   return (
@@ -60,6 +62,8 @@ export function PostSettingsDialog({ dialog, kindLabel, author, setAuthor, showA
             key={tab.id}
             type="button"
             role="tab"
+            id={`${panelId}-${tab.id}`}
+            aria-controls={panelId}
             aria-selected={dialog.tab === tab.id}
             tabIndex={resolveTabBarTabIndex({ tabs: TABS, activeId: dialog.tab, tab })}
             onClick={() => dialog.setTab(tab.id)}
@@ -69,7 +73,7 @@ export function PostSettingsDialog({ dialog, kindLabel, author, setAuthor, showA
           </button>
         ))}
       </div>
-      <div className="jini-post-settings-panel" role="tabpanel">
+      <div className="jini-post-settings-panel" role="tabpanel" id={panelId} aria-labelledby={`${panelId}-${dialog.tab}`}>
         {dialog.tab === "author" ? (
           <PostAuthorFields author={author} setAuthor={setAuthor} showAuthor={showAuthor} setShowAuthor={setShowAuthor} t={t} agentHandle={agentHandle} />
         ) : null}

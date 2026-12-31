@@ -98,3 +98,13 @@ it("shows the featured checkbox in post publishing settings when the host binds 
   rerender(<PostSettingsDialog {...props} kindLabel="page" />);
   expect(screen.queryByRole("checkbox", { name: "~Feature this post" })).toBeNull();
 });
+
+it("links the visible panel to its selected tab", () => {
+  renderDialog();
+  const active = screen.getByRole("tab", { selected: true });
+  const panel = screen.getByRole("tabpanel");
+  expect(active.id).not.toBe("");
+  expect(panel.id).not.toBe("");
+  expect(panel.getAttribute("aria-labelledby")).toBe(active.id);
+  for (const tab of screen.getAllByRole("tab")) expect(tab.getAttribute("aria-controls")).toBe(panel.id);
+});

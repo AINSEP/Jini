@@ -40,13 +40,14 @@ export function VisitorAssistantTabs(props: VisitorAssistantTabsProps) {
       <div className="jini-chat-settings-segmented" role="tablist" aria-label={t("Visitor's AI Assistant")} onKeyDown={onKeyDown}>
         {tabs.map(tab => (
           <button key={tab.id} type="button" role="tab" className="jini-chat-settings-segment"
+            id={`${panelId}-${tab.id}`} aria-controls={panelId}
             aria-selected={active === tab.id} tabIndex={resolveTabIndex({ tabs, activeId: active, tab })}
             onClick={() => select(tab.id)} {...agentHandle({ handle: tab.handle }, { role: "button", label: tab.handleLabel })}>
             {tab.label}
           </button>
         ))}
       </div>
-      <div id={panelId} role="tabpanel" aria-label={active === "tools" ? t("Visitor tools") : t("AI provider")}>
+      <div id={panelId} role="tabpanel" aria-labelledby={`${panelId}-${active}`} aria-label={active === "tools" ? t("Visitor tools") : t("AI provider")}>
         {active === "tools" ? toolsPanel : providerPanel}
       </div>
     </div>
