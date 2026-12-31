@@ -83,6 +83,10 @@ const CLAUDE_EFFORT_LEVELS: ReadonlySet<string> = new Set(CLAUDE_REASONING_OPTIO
  */
 const CLAUDE_FALLBACK_MODELS: RuntimeModelOption[] = [DEFAULT_MODEL_OPTION];
 
+function selectedEffortModel(model: RuntimeBuildOptions['model']) {
+  return model === DEFAULT_MODEL_OPTION.id ? '' : model ?? '';
+}
+
 // `--effort` is newer than `--model`, so it gets the same probe gate as
 // `--include-partial-messages`: an older build rejects an unknown option
 // with exit 1, which kills the chat rather than degrading it.
@@ -92,7 +96,7 @@ function claudeEffortArgs({ options, caps }: { options: RuntimeBuildOptions; cap
   if (!caps.effort || options.selectionSource === 'discovery') return [];
   const reasoning = options.reasoning;
   if (typeof reasoning === 'string' && CLAUDE_EFFORT_LEVELS.has(reasoning)) return ['--effort', reasoning];
-  const model = options.model === DEFAULT_MODEL_OPTION.id ? '' : options.model ?? '';
+  const model = selectedEffortModel(options.model);
   // Scoped probes leave an unselected model to the CLI. Legacy hosts use the cached default.
   if (options.capabilities && !model && !reasoning) return [];
   return ['--effort', claudeDefaultEffort({ modelId: model }) ?? CLAUDE_DEFAULT_EFFORT];
