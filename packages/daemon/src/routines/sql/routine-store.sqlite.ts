@@ -1,3 +1,4 @@
+import { withPrivateCause } from '@jini-ai/core/redaction';
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { ToolInputError } from '@jini-ai/core';
@@ -81,7 +82,7 @@ function decodeRunsCursor(cursor: string, routineId: string): RunsPosition {
     if (!hasRunsCursorScope(value, routineId) || !Number.isSafeInteger(value.s)
       || typeof value.i !== 'string' || !value.i) throw new Error();
     return value;
-  } catch { throw new ToolInputError({ message: 'Invalid routine history cursor' }); }
+  } catch (cause) { throw withPrivateCause({ error: new ToolInputError({ message: 'Invalid routine history cursor' }), cause }); }
 }
 
 function hasRunsCursorScope(value: { routine?: unknown } | null, routineId: string): boolean {

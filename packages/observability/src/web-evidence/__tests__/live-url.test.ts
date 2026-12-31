@@ -350,3 +350,33 @@ test("the connected peer is the row the injected rule returns, compared by ident
   assert.deepEqual(seen, [rows]);
   assert.deepEqual(await listKnownLiveOrigins({ ...deps, selectConnectedDestination: () => ({ ...chosen }) }), ['https://keyed.example']);
 });
+
+test("saved address errors retain the parse failure", async () => {
+  await assert.rejects(listKnownLiveOrigins({ workspaceId: "w", selectConnectedDestination,
+    publishHistoryStore: { listLiveUrls: async () => ["invalid"] } }),
+  error => error instanceof ToolInputError && error.cause instanceof TypeError);
+});
+
+test("redirect errors retain the parse failure", async () => {
+  const { deps } = fake([origin], [{ status: 302, headers: { location: "https://[" }, bodyText: "" }]);
+  await assert.rejects(fetchLiveUrl({ deps, input: { origin, path: "/" } }),
+    error => error instanceof ToolInputError && error.cause instanceof TypeError);
+});
+
+test('a refused page read preserves the original refusal when its recorder fails', async () => {
+  const cause = egressRefusal({ callerSafeMessage: 'unavailable' });
+  const deps = { ...fake().deps, httpClient: { send: async () => { throw cause; } },
+    observeFetch: () => { throw new Error('recorder failed'); } };
+  await assert.rejects(fetchLiveUrl({ deps, input: { path: '/' } }),
+    error => error instanceof ToolInputError && error.cause === cause);
+});
+
+test('a page read survives a throwing recorder', async () => {
+  const deps = { ...fake().deps, observeFetch: () => { throw new Error('recorder failed'); } };
+  assert.equal((await fetchLiveUrl({ deps, input: { path: '/' } })).status, 200);
+});
+
+test('path errors retain their cause', async () => {
+  await assert.rejects(fetchLiveUrl({ deps: fake().deps, input: { path: 'not-a-path' } }),
+    error => error instanceof ToolInputError && error.cause instanceof Error);
+});

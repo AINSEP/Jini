@@ -159,3 +159,14 @@ describe.runIf(process.platform === 'win32')('readLoginShellEnvironment on the r
     expect(keys.has('OS') || keys.has('PROCESSOR_ARCHITECTURE')).toBe(true);
   }, 15_000);
 });
+
+it('keeps login failures for fallback diagnostics without quoting profile output', async () => {
+  const { thrownStack } = await import('@jini-ai/core/redaction');
+  const cause = Object.assign(new Error('private shell output'), { code: 'EIO' });
+  const result = readLoginShellEnvironment({ baseEnv: {}, excludedPrefixes: [], excludedKeys: [] }, {
+    read: async () => { throw cause; },
+  });
+  await expect(result).rejects.toHaveProperty('cause', cause);
+  const error = await result.catch(error => error);
+  expect(thrownStack({ error })).not.toContain('private shell output');
+});

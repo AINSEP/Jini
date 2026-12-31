@@ -1,3 +1,4 @@
+import { withPrivateCause } from '@jini-ai/core/redaction';
 import { execFile } from 'node:child_process';
 import { userInfo } from 'node:os';
 import { promisify } from 'node:util';
@@ -106,7 +107,7 @@ export async function readLoginShellEnvironment(required: {
   const read = optional.read ?? ((input: { shell: string; env: Record<string, string> }) => readHostLoginEnvironment(input, ports));
   let env: Record<string, string>;
   try { env = await read({ shell, env: baseline }, {}); }
-  catch { throw new Error('Login shell environment unavailable'); }
+  catch (cause) { throw withPrivateCause({ error: new Error('Login shell environment unavailable'), cause }); }
   return Object.fromEntries(Object.entries(env).filter(([key, value]) => typeof value === 'string' &&
     !isExcludedEnvironmentKey({ key, required })));
 }
