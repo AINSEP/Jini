@@ -135,8 +135,19 @@ describe('shared adapter conformance', () => {
   it('includes Gemini 4 Argon variants in the offline Antigravity catalog', async () => {
     const fake = fakeDeps();
     fake.fail(new Error('offline'));
-    const catalog = await antigravityAgentDef.discoverModels({ context }, { deps: fake.deps });
-    expect(catalog.freshness).toBe('offline-fallback');
+    const cold = await antigravityAgentDef.discoverModels({ context }, { deps: fake.deps });
+    expect(cold.freshness).toBe('offline-fallback');
+    expect(cold.models).toEqual([]);
+    const offline = fake.deps.process.run;
+    fake.deps.process.run = async () => ({
+      stdout: ['High', 'Medium', 'Low'].map(level => `gemini-4-argon-${level.toLowerCase()}\tGemini 4 Argon ${level}`).join('\n'),
+      stderr: '',
+    });
+    const fresh = await antigravityAgentDef.discoverModels({ context }, { deps: fake.deps, force: true });
+    expect(fresh.freshness).toBe('fresh');
+    fake.deps.process.run = offline;
+    const catalog = await antigravityAgentDef.discoverModels({ context }, { deps: fake.deps, force: true });
+    expect(catalog.freshness).toBe('stale');
     expect(catalog.models.map(model => model.id)).toContain('gemini-4-argon-high');
     expect(catalog.models).toEqual(expect.arrayContaining([
       { id: 'gemini-4-argon-high', label: 'Gemini 4 Argon High', identityKind: 'concrete' },
