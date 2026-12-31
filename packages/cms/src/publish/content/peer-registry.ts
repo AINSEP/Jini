@@ -104,7 +104,7 @@ export interface PublishContentPeerRepoPort {
   readonly binding: PublishContentPeerVaultBinding;
   insert(required: { record: PublishContentPeerRecord }, optional?: {}): Promise<void>;
   /** Full-row replace by `(workspaceId, id)`. */
-  update(required: { record: PublishContentPeerRecord }, optional?: {}): Promise<void>;
+  update(required: { record: PublishContentPeerRecord }, optional?: { preserveCredential?: boolean }): Promise<void>;
   findById(input: { workspaceId: string; id: string }, optional?: {}): Promise<PublishContentPeerRecord | null>;
   /** Every peer a workspace has saved. Inherently small — bounded by how many peers a human types
    *  into this one form, never by a caller-supplied N — so no pagination or cap, the same reasoning
@@ -290,7 +290,9 @@ export async function updatePublishContentPeer(
   const now = nowIso({ clock: deps.clock });
   if (input.apiKey === undefined) {
     await updatePeerMetadata(deps, { record: { ...existing, label, baseUrl, remoteWorkspaceId, updatedAt: now } });
-    return toPeerSummary({ record: { ...existing, label, baseUrl, remoteWorkspaceId } });
+    const saved = await getPublishContentPeerSummary({ deps, input: { workspaceId: input.workspaceId, id: input.id } });
+    if (!saved) throw new PublishContentPeerNotFoundError({ message: `peer '${input.id}' was not found` });
+    return saved;
   }
   const apiKey = requireBoundedField({ value: input.apiKey, field: "apiKey" });
   const current = await deps.repo.vault.find({ workspaceId: input.workspaceId, id: input.id });
@@ -407,16 +409,20 @@ export class VaultPublishContentPeerRepo implements PublishContentPeerRepoPort {
   readonly binding: PublishContentPeerVaultBinding;
 
   async insert({ record }: { record: PublishContentPeerRecord }): Promise<void> { await this.write({ record, insert: true }); }
-  async update({ record }: { record: PublishContentPeerRecord }): Promise<void> { await this.write({ record, insert: false }); }
+  async update({ record }: { record: PublishContentPeerRecord }, { preserveCredential = false } = {}): Promise<void> {
+    await this.write({ record, insert: false }, { preserveCredential });
+  }
 
   /** Preserve opaque bytes for metadata edits; Jini guards the replacement revision.
    * @complexity O(metadata size), one read and one CAS write; only conflicts query labels.
    */
-  private async write({ record, insert }: { record: PublishContentPeerRecord; insert: boolean }, _options = {}): Promise<void> {
+  private async write({ record, insert }: { record: PublishContentPeerRecord; insert: boolean }, { preserveCredential = false } = {}): Promise<void> {
     const existing = insert ? null : await this.vault.find(record);
     if (!insert && !existing) return;
     if (existing) peerRecord({ record: existing, binding: this.binding });
-    const saved = replacementPeerRecord({ record, existing, binding: this.binding });
+    // Keep the credential and the revision used for this write from the same read.
+    const current = existing && preserveCredential ? { ...record, sealed: existing.sealed } : record;
+    const saved = replacementPeerRecord({ record: current, existing, binding: this.binding });
     try { await this.vault.put({ record: saved, expectedRevision: existing?.revision ?? null }); }
     catch (err) {
       if (await vaultLabelConflicts({ vault: this.vault, err, record, binding: this.binding })) {
@@ -601,7 +607,7 @@ async function rethrowPeerWriteError(
 }
 
 async function updatePeerMetadata({ repo }: PublishContentPeerReadDeps, { record }: { record: PublishContentPeerRecord }): Promise<void> {
-  try { await repo.update({ record }); }
+  try { await repo.update({ record }, { preserveCredential: true }); }
   catch (err) {
     if (isUniqueViolation({ err })) throw new PublishContentPeerDuplicateLabelError({ message: `a peer labelled '${record.label}' already exists in this workspace` });
     throw err;
