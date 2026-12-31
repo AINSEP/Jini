@@ -55,6 +55,8 @@ it.each([true, false])('gives discovery and the run only the host model cache (X
   writeFileSync(join(dir, 'opencode.json'), '{}');
   const { env, probe } = await launch({ HOME: home, ...(override ? { XDG_CACHE_HOME: cache } : {}) }, 'opencode/new-free');
   expect(probe.XDG_CACHE_HOME).toBe(env.XDG_CACHE_HOME);
+  const owner = JSON.parse(readFileSync(join(env.XDG_CACHE_HOME!, "..", ".jini-owner.json"), "utf8"));
+  expect(owner).toMatchObject({ pid: process.pid, start: expect.any(String) });
   const staged = join(env.XDG_CACHE_HOME!, 'opencode');
   expect(staged).not.toBe(dir);
   expect(readdirSync(staged)).toEqual(['models.json']);
