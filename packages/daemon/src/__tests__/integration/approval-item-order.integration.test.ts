@@ -210,3 +210,47 @@ it('reserves order before asynchronous authorization finishes', async () => {
   await Promise.all([first, later]);
   expect(h.log).toEqual(['update_post:b', 'delayed', 'update_post:a']);
 });
+
+for (const input of [{ prompt: 'draw' }, { id: 'a' }]) {
+  it(`starts parallel writes without approval for ${JSON.stringify(input)}`, async () => {
+    const h = setup();
+    let finish!: () => void;
+    const running = new Promise<void>(resolve => { finish = resolve; });
+    h.registry.register({
+      descriptor: { id: 'draw' }, policy: { authorize: () => 'allow' },
+      handler: async () => { h.log.push('started'); await running; return 'done'; },
+    });
+    const calls = [h.call('draw', input), h.call('draw', input)];
+    await settle();
+    try {
+      expect(h.log).toEqual(['started', 'started']);
+      expect(h.cards).toHaveLength(0);
+    } finally {
+      finish();
+      await Promise.all(calls);
+    }
+  });
+}
+
+it('holds a write until approval and releases it before the approved handler finishes', async () => {
+  const h = setup();
+  let finish!: () => void;
+  const running = new Promise<void>(resolve => { finish = resolve; });
+  h.registry.register({
+    descriptor: { id: 'publish', requiresConfirmation: true }, policy: { authorize: () => 'allow' },
+    handler: async () => { h.log.push('publishing'); await running; return 'done'; },
+  });
+  const first = h.call('publish', { id: 'a' });
+  const later = h.call('update_post', { id: 'a' });
+  await settle();
+  expect(h.cards).toHaveLength(1);
+  expect(h.log).toEqual([]);
+  h.answer(0, 'confirm');
+  await settle();
+  try {
+    expect(h.log).toEqual(['publishing', 'update_post:a']);
+  } finally {
+    finish();
+    await Promise.all([first, later]);
+  }
+});

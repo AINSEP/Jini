@@ -260,6 +260,7 @@ export function createExecutionRunHandler({ wantsGuidance, prepareGuidanceSafely
       // `emitSurface` is spread in only when the transport supplied one, so a handler can test
       // `options.emitSurface` and get a truthful answer about whether a surface it emits would actually
       // reach anybody. An always-present no-op would read as "yes" and let a handler park forever.
+      call.order.cleared();
       const work = handler({
         ...change.context, ...card.context, executionId, ...(call.assistantApproval && { assistantApproval: call.assistantApproval }), ...(operationId === undefined ? {} : { operationId }),
         principal,
@@ -271,7 +272,10 @@ export function createExecutionRunHandler({ wantsGuidance, prepareGuidanceSafely
         ...(call.spend && { spend: call.spend }),
         onApprovalStateChange: ({ pending, decision }) => {
           if (settled || controller.signal.aborted) return;
-          if (pending) controller.signal.addEventListener('abort', abandon, { once: true });
+          if (pending) {
+            call.order.holdForApproval();
+            controller.signal.addEventListener('abort', abandon, { once: true });
+          }
           else controller.signal.removeEventListener('abort', abandon);
           // The tab owns human confirmation; retain its outcome without opening a chat surface.
           if (decision) appendEvent(executionId, 'approval-recorded', `frontend approval: ${decision}`);

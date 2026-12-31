@@ -184,6 +184,7 @@ export type AllowedInvocation = Extract<ToolInvocationAuthorization, { decision:
 
 /** Everything `runHandler` needs about one authorized (and, if required, confirmed) call. */
 export interface AdmittedCall {
+  readonly order: { cleared(): void; holdForApproval(): void };
   readonly assistantApproval?: AssistantApprovalCopy;
   readonly executionId: string;
   readonly operationId?: string | undefined;

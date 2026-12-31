@@ -143,6 +143,7 @@ async function confirmCommand({ call, commandInvocation, commandScope, confirmGa
     await commandInvocation.retire(key, retirement(declined));
     return declined;
   }
+  call.order.cleared();
   appendEvent(executionId, 'started');
   return completedCommand(await commandInvocation.commit(key, binding, controller.signal), executionId, appendEvent);
 }
@@ -369,9 +370,10 @@ export function createExecutionExecute({ order, commandInvocation, registry, ope
       }
       const admitted = gate.allowed;
       if (isReadOnlyTool({ descriptor: admitted.descriptor })) place.leave();
-      const waiting = place.turn(controller.signal);
-      if (waiting) {
+      let waiting = place.turn(controller.signal);
+      while (waiting) {
         await waiting;
+        waiting = place.turn(controller.signal);
         if (controller.signal.aborted) {
           cleanupCancellation();
           return settleEarlyRefusal(commandInvocation, invocation, terminal({ executionId, status: 'cancelled' }));
@@ -389,7 +391,7 @@ export function createExecutionExecute({ order, commandInvocation, registry, ope
         cleanupCancellation();
         return prepared.failure;
       }
-      const call: AdmittedCall = { ...approval, executionId, controller, principal, run, toolId, input: prepared.input, descriptor: askableDescriptor({ descriptor: admitted.descriptor, canAsk, run }), handler: admitted.handler,
+      const call: AdmittedCall = { order: place, ...approval, executionId, controller, principal, run, toolId, input: prepared.input, descriptor: askableDescriptor({ descriptor: admitted.descriptor, canAsk, run }), handler: admitted.handler,
           summarizeApproval: admitted.summarizeApproval, describeApproval: admitted.describeApproval, quote: admitted.quote, normalizationNotes: admitted.normalizationNotes, invocationRegistry, operationId, nestedReadScope, ancestorExecutionIds };
       return dispatchAdmitted({
         call, commandInvocation, commandScope, confirmGate, appendEvent, cleanupCancellation, failureResult, runHandler,

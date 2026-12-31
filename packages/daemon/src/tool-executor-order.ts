@@ -48,7 +48,13 @@ interface Entry {
   toolId: string;
   keys: ReadonlySet<string>;
   ancestors: readonly string[];
-  done: Promise<void>;
+  hold: ReturnType<typeof reservation> | undefined;
+}
+
+function reservation() {
+  let release!: () => void;
+  const ready = new Promise<void>(resolve => { release = resolve; });
+  return { ready, release };
 }
 
 function overlaps(a: Entry, b: Entry) {
@@ -78,25 +84,32 @@ export function createToolCallOrder(writeKeys: CreateToolExecutorOptions['writeK
   }) {
     const keys = writeKeys?.({ toolId, input }) ?? changedItemKeys({ toolId, input });
     const entries = runs.get(runId) ?? new Map<string, Entry>();
-    let release!: () => void;
-    const done = new Promise<void>(resolve => { release = resolve; });
-    const entry = { toolId, keys: new Set(keys), ancestors, done };
+    const entry: Entry = { toolId, keys: new Set(keys), ancestors, hold: reservation() };
+    function cleared() {
+      entry.hold?.release();
+      entry.hold = undefined;
+    }
     entries.set(executionId, entry);
     runs.set(runId, entries);
     return {
+      cleared,
+      // A handler can open its own approval after dispatch. Keep that write ahead until it settles.
+      holdForApproval() {
+        entry.hold ??= reservation();
+      },
       turn(signal: AbortSignal) {
         if (!entries.has(executionId) || ancestors.length || signal.aborted) return undefined;
         const ahead: Promise<void>[] = [];
         for (const earlier of entries.values()) {
           if (earlier === entry) break;
-          if (overlaps(earlier, entry)) ahead.push(earlier.done);
+          if (earlier.hold && overlaps(earlier, entry)) ahead.push(earlier.hold.ready);
         }
         return ahead.length ? waitForCalls(ahead, signal) : undefined;
       },
       leave() {
         if (!entries.delete(executionId)) return;
         if (entries.size === 0) runs.delete(runId);
-        release();
+        cleared();
       },
     };
   }
