@@ -147,6 +147,16 @@ export interface ToolOutputValidation {
 }
 
 export interface CreateToolExecutorOptions {
+  /** Stable affected resources across tools. Undefined uses common item identifiers. */
+  readonly writeKeys?: (call: { toolId: string; input: unknown }) => readonly string[] | undefined;
+  /** Durable card store scoped to one executor owner. Commit synchronously or throw.
+   * Save before rendering. Take atomically removes a live wait exactly once.
+   * On startup, atomically close leftover cards and retire their waits without dispatch. */
+  readonly confirmations?: {
+    save(card: { executionId: string; runId: string; toolId: string; principalId: string }): void;
+    take(card: { executionId: string }): boolean;
+    closePending(input: { reason: string }): void;
+  };
   /** Observe actual confirmation waits without changing the gate's decision. */
   readonly onApprovalWait?: (args: { runId: string; id: string; pending: boolean }) => void;
   /** Opt-in reversible command lifecycle. Its journal owns the transaction and replay state. */
@@ -174,6 +184,7 @@ export type AllowedInvocation = Extract<ToolInvocationAuthorization, { decision:
 
 /** Everything `runHandler` needs about one authorized (and, if required, confirmed) call. */
 export interface AdmittedCall {
+  readonly order: { cleared(): void; holdForApproval(): void };
   readonly assistantApproval?: AssistantApprovalCopy;
   readonly executionId: string;
   readonly operationId?: string | undefined;
@@ -190,10 +201,11 @@ export interface AdmittedCall {
   readonly describeApproval?: ToolRegistration['describeApproval'];
   readonly normalizationNotes: readonly string[];
   readonly invocationRegistry: ToolRegistry;
+  readonly ancestorExecutionIds?: readonly string[];
   readonly nestedReadScope?: NestedReadScope | undefined;
 }
 
-export type ExecutorExecute = (required: Parameters<ToolExecutor['execute']>[0], optional?: NonNullable<Parameters<ToolExecutor['execute']>[1]> & { invocationRegistry?: ToolRegistry }) => Promise<ToolExecutionResult>;
+export type ExecutorExecute = (required: Parameters<ToolExecutor['execute']>[0], optional?: NonNullable<Parameters<ToolExecutor['execute']>[1]> & { invocationRegistry?: ToolRegistry; ancestorExecutionIds?: readonly string[] }) => Promise<ToolExecutionResult>;
 
 /** Compatibility name for Core's canonical executor authorization context. */
 export type ToolAuthorizationRequest = ToolAuthorizationContext;

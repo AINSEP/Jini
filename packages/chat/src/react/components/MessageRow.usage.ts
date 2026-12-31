@@ -19,7 +19,7 @@ function terminalUsageLabel(message: ChatMessage | undefined): string | undefine
   if (message.runStatus === 'canceled') {
     return /stopped/i.test(terminalMessageNotice({ message }) ?? '') ? 'Stopped' : 'Canceled';
   }
-  if (message.runStatus === 'succeeded' && outputLimitNotice(message.events) !== null) return 'Reply length limit reached';
+  if (message.runStatus === 'succeeded') return outputLimitNotice(message.events) !== null ? 'Reply length limit reached' : 'Done';
   return undefined;
 }
 

@@ -43,6 +43,7 @@
  * transport-supplied seam that does, and `resumeConfirmation` is how its
  * answer gets back in.
  */
+import { createToolCallOrder } from './tool-executor-order.js';
 import type { CreateToolExecutorOptions, ExecutorExecute, ToolExecutor } from './tool-executor-types.js';
 import { prepareToolRegistry } from '@jini-ai/core/composition';
 import { inspectRegisteredCommand, reportIgnoredCommandExample } from './tool-command-validation.js';
@@ -72,7 +73,7 @@ import { createExecutionExecute } from './tool-executor-invocation.js';
  * @complexity Known-id `execute` adds schema-guided normalization to the handler's cost; unknown ids scan O(n) descriptors for hints. `resumeConfirmation`/`cancel`/`getAuditRecord` are O(1) map lookups.
  * @overallScore 100/100
  */
-export function createToolExecutor(requiredArgs: Pick<CreateToolExecutorOptions, "registry">, optionalArgs: Pick<CreateToolExecutorOptions, "delegate" | "now" | "prepareGuidance" | "redactNestedFailure" | "settleNestedFailure" | "failureReporting" | "maxAuditRecords" | "outputValidation" | "commandLifecycle" | "onApprovalWait"> = {}): ToolExecutor & { execute: ExecutorExecute } {
+export function createToolExecutor(requiredArgs: Pick<CreateToolExecutorOptions, "registry">, optionalArgs: Pick<CreateToolExecutorOptions, "delegate" | "now" | "prepareGuidance" | "redactNestedFailure" | "settleNestedFailure" | "failureReporting" | "maxAuditRecords" | "outputValidation" | "commandLifecycle" | "onApprovalWait" | "confirmations" | "writeKeys"> = {}): ToolExecutor & { execute: ExecutorExecute } {
   const options: CreateToolExecutorOptions = { ...requiredArgs, ...optionalArgs };
   const { registry, delegate, now, maxAuditRecords, audits, finishedAudits, pendingConfirmations, approvalWaits, activeControllers } = createExecutionState(options);
   prepareToolRegistry({ registry, inspect: descriptor => {
@@ -80,10 +81,12 @@ export function createToolExecutor(requiredArgs: Pick<CreateToolExecutorOptions,
     reportIgnoredCommandExample({ inspection, reporter: options.failureReporting?.reporter });
     return inspection;
   } });
+  options.confirmations?.closePending({ reason: 'The service restarted while waiting for your answer. The action did not run. Please ask again.' });
   const approvalStateChange = createExecutionApprovalStateChange({ approvalWaits, onApprovalWait: options.onApprovalWait });
   const retireAudit = createExecutionRetireAudit({ finishedAudits, maxAuditRecords, audits });
   const appendEvent = createExecutionAppendEvent({ audits, now, retireAudit });
-  const approvalRefusal = createExecutionApprovalRefusal({ approvalWaits, appendEvent });
+  const order = createToolCallOrder(options.writeKeys);
+  const approvalRefusal = createExecutionApprovalRefusal({ order, approvalWaits, appendEvent });
   const openAudit = createExecutionOpenAudit({ audits, appendEvent });
   const authorize = createExecutionAuthorize({ delegate });
   const failureReporting = options.failureReporting && { ...options.failureReporting, ownershipOf: (executionId: string) => audits.get(executionId) };
@@ -95,7 +98,7 @@ export function createToolExecutor(requiredArgs: Pick<CreateToolExecutorOptions,
   const watchTransportAbort = createExecutionWatchTransportAbort({ cancel });
   const authorizationFailure = createExecutionAuthorizationFailure({ failureResult, operationalFailure });
   const admitAuthorized = createExecutionAdmitAuthorized({ terminal, appendEvent, approvalRefusal });
-  const confirmGate = createExecutionConfirmGate({ approvalStateChange, delegate, pendingConfirmations, operationalFailure, appendEvent, terminal });
+  const confirmGate = createExecutionConfirmGate({ confirmations: options.confirmations, approvalStateChange, delegate, pendingConfirmations, operationalFailure, appendEvent, terminal });
   const prepareGuidanceSafely = createExecutionPrepareGuidanceSafely({ options });
   const wantsGuidance = createExecutionWantsGuidance({ options });
   const nestedFailureMessage = createExecutionNestedFailureMessage({ options });
@@ -104,7 +107,7 @@ export function createToolExecutor(requiredArgs: Pick<CreateToolExecutorOptions,
   const runHandler = createExecutionRunHandler({ wantsGuidance, prepareGuidanceSafely, terminal, approvalRefusal, approvalStateChange, appendEvent, nestedInvoker, settleOutput, failureResult });
   // Legacy handlers retain their established execution path when the host has no journal.
   const commandInvocation = options.commandLifecycle && createCommandInvocation(options.commandLifecycle);
-  const execute = createExecutionExecute({ commandInvocation, registry, openAudit, terminal, appendEvent, activeControllers, watchTransportAbort, authorize, authorizationFailure, admitAuthorized, confirmGate, runHandler, failureResult,
+  const execute = createExecutionExecute({ order, commandInvocation, registry, openAudit, terminal, appendEvent, activeControllers, watchTransportAbort, authorize, authorizationFailure, admitAuthorized, confirmGate, runHandler, failureResult,
     canAsk: delegate.onConfirm !== undefined });
   const getAuditRecord: ToolExecutor['getAuditRecord'] = ({ executionId }) => audits.get(executionId) ?? null;
   return { execute, resumeConfirmation, cancel, getAuditRecord };

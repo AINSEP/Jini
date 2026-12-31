@@ -1,8 +1,8 @@
 /**
- * Bounded, process-local admission for repeated delivery of the SAME attempt.
+ * Bounded, single-writer admission for repeated delivery of the SAME attempt.
  * Validation and scope policy belong to hosts.
  * Explicit Retry supplies a fresh attemptId even when turnId (the user message) is unchanged.
- * Entries expire, can be evicted at capacity, and do not survive restart or span processes.
+ * Entries expire, can be evicted at capacity, and survive restart with host persistence.
  * This guard neither provides permanent exactly-once execution nor stores/replays lost replies.
  */
 export const TURN_DEDUPE_TTL_MS = 10 * 60_000;
@@ -20,14 +20,43 @@ export interface TurnDedupePort {
   size(): number;
 }
 interface Entry { state: 'in-flight' | 'finished'; expiresAtMs: number; providerStarted: boolean }
-interface Store { entries: Map<string, Entry>; clock: { nowMs(): number }; ttlMs: number; inFlightCeilingMs: number; maxEntries: number }
+/** One writer per namespace. Writes commit synchronously before admission returns.
+ * Load in insertion order so the same oldest entry is evicted after restart. */
+export interface TurnPersistence {
+  load(): Iterable<readonly [string, string]>;
+  put(key: string, value: string): void;
+  remove(key: string): void;
+}
 
-function makeRoom({ entries, nowMs, maxEntries }: {
+function restore(persistence: TurnPersistence | undefined, now: number, maxEntries: number) {
+  const entries = new Map<string, Entry>();
+  if (!persistence) return entries;
+  for (const [key, value] of persistence.load()) {
+    const entry = JSON.parse(value) as Entry;
+    if (!Number.isFinite(entry.expiresAtMs) || !['finished', 'in-flight'].includes(entry.state)) {
+      throw new Error('Invalid saved turn');
+    }
+    if (entry.expiresAtMs <= now) persistence.remove(key);
+    else entries.set(key, entry);
+  }
+  while (entries.size > maxEntries) forget(entries, persistence, entries.keys().next().value!);
+  return entries;
+}
+
+function forget(entries: Map<string, Entry>, persistence: TurnPersistence | undefined, key: string) {
+  persistence?.remove(key);
+  entries.delete(key);
+}
+
+interface Store { persistence: TurnPersistence | undefined; entries: Map<string, Entry>; clock: { nowMs(): number }; ttlMs: number; inFlightCeilingMs: number; maxEntries: number }
+
+function makeRoom({ entries, nowMs, maxEntries, persistence }: {
+  persistence: TurnPersistence | undefined;
   entries: Map<string, Entry>; nowMs: number; maxEntries: number;
 }, _options = {}): void {
   if (entries.size < maxEntries) return;
-  for (const [key, entry] of entries) if (entry.expiresAtMs <= nowMs) entries.delete(key);
-  while (entries.size >= maxEntries) entries.delete(entries.keys().next().value!);
+  for (const [key, entry] of entries) if (entry.expiresAtMs <= nowMs) forget(entries, persistence, key);
+  while (entries.size >= maxEntries) forget(entries, persistence, entries.keys().next().value!);
 }
 
 function admissionHandle({ store, key, entry }: { store: Store; key: string; entry: Entry }, _options = {}): TurnAdmission {
@@ -37,9 +66,10 @@ function admissionHandle({ store, key, entry }: { store: Store; key: string; ent
     finish({ delivered }) {
       // A stale handle cannot finish or release a replacement after expiry/eviction.
       if (entry.state !== 'in-flight' || store.entries.get(key) !== entry) return;
-      if (!delivered && !entry.providerStarted) { store.entries.delete(key); return; }
-      entry.state = 'finished';
-      entry.expiresAtMs = store.clock.nowMs() + store.ttlMs;
+      if (!delivered && !entry.providerStarted) { forget(store.entries, store.persistence, key); return; }
+      const finished = { ...entry, state: 'finished' as const, expiresAtMs: store.clock.nowMs() + store.ttlMs };
+      store.persistence?.put(key, JSON.stringify(finished));
+      store.entries.set(key, finished);
     },
   };
 }
@@ -53,9 +83,10 @@ function admitAttempt({ store, scope, turnId, attemptId }: {
   const nowMs = store.clock.nowMs();
   const existing = store.entries.get(key);
   if (existing && existing.expiresAtMs > nowMs) return { admitted: false, state: existing.state };
-  store.entries.delete(key);
-  makeRoom({ entries: store.entries, nowMs, maxEntries: store.maxEntries });
+  if (existing) forget(store.entries, store.persistence, key);
+  makeRoom({ persistence: store.persistence, entries: store.entries, nowMs, maxEntries: store.maxEntries });
   const entry: Entry = { state: 'in-flight', expiresAtMs: nowMs + store.inFlightCeilingMs, providerStarted: false };
+  store.persistence?.put(key, JSON.stringify(entry));
   store.entries.set(key, entry);
   return admissionHandle({ store, key, entry });
 }
@@ -63,10 +94,10 @@ function admitAttempt({ store, scope, turnId, attemptId }: {
 /** Admission is O(1) amortised; the sweep at capacity is O(maxEntries). */
 export function createTurnDedupe(
   { clock }: { clock: { nowMs(): number } },
-  { ttlMs = TURN_DEDUPE_TTL_MS, inFlightCeilingMs = TURN_IN_FLIGHT_CEILING_MS, maxEntries = TURN_DEDUPE_MAX_ENTRIES }:
-    { ttlMs?: number; inFlightCeilingMs?: number; maxEntries?: number } = {},
+  { persistence, ttlMs = TURN_DEDUPE_TTL_MS, inFlightCeilingMs = TURN_IN_FLIGHT_CEILING_MS, maxEntries = TURN_DEDUPE_MAX_ENTRIES }:
+    { persistence?: TurnPersistence; ttlMs?: number; inFlightCeilingMs?: number; maxEntries?: number } = {},
 ): TurnDedupePort {
   if (!Number.isSafeInteger(maxEntries) || maxEntries < 1) throw new RangeError('maxEntries must be a positive safe integer');
-  const store: Store = { entries: new Map(), clock, ttlMs, inFlightCeilingMs, maxEntries };
+  const store: Store = { entries: restore(persistence, clock.nowMs(), maxEntries), persistence, clock, ttlMs, inFlightCeilingMs, maxEntries };
   return { admit: identity => admitAttempt({ store, ...identity }), size: () => store.entries.size };
 }
