@@ -116,3 +116,15 @@ it('treats unrelated controls on a directly supplied host updater as unsupported
   expect(row.getSnapshot().state).toBe('unsupported');
   row.dispose();
 });
+
+it('describes a rejected update IPC call without storing transport details', async () => {
+  const updater = createUpdatePreload({ ipcRenderer: {
+    invoke: async () => { throw new Error('transport detail'); },
+    on: vi.fn(), removeListener: vi.fn(),
+  } });
+  const row = createUpdateRow({ updater });
+  await row.check();
+  expect(row.getSnapshot().state).toBe('failed');
+  expect(JSON.stringify(row.getSnapshot())).not.toContain('transport detail');
+  row.dispose();
+});
