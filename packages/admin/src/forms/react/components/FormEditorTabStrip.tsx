@@ -1,11 +1,13 @@
 import { useFormTabStripView } from "../hooks/forms-view.hooks.js";
+import type { FormTab } from '../../rules.js';
 import type * as React from 'react';
 import { agentHandle } from '@jini-ai/core/agent-handles';
 
-export function FormEditorTabStrip({ showTabs, tab, onTabChange, tabRefs, onTabsKeyDown, t, useFormTabStripViewHook = useFormTabStripView }: {
+export function FormEditorTabStrip({ emailTab = false, showTabs, tab, onTabChange, tabRefs, onTabsKeyDown, t, useFormTabStripViewHook = useFormTabStripView }: {
   showTabs: boolean;
-  tab: "fields" | "submissions";
-  onTabChange: (tab: "fields" | "submissions") => void;
+  emailTab?: boolean;
+  tab: FormTab;
+  onTabChange: (tab: FormTab) => void;
   tabRefs: React.MutableRefObject<Array<HTMLButtonElement | null>>;
   onTabsKeyDown: (e: React.KeyboardEvent) => void;
   /** Translator closure — see `FormEditor()`'s own `t`. */
@@ -13,7 +15,7 @@ export function FormEditorTabStrip({ showTabs, tab, onTabChange, tabRefs, onTabs
   /** Dependency injection seam for tests; defaulted to the real hook. */
   useFormTabStripViewHook?: typeof useFormTabStripView;
 }) {
-  const tabs = useFormTabStripViewHook({ onTabChange, tabRefs });
+  const tabs = useFormTabStripViewHook({ emailTab, onTabChange, tabRefs });
   if (!showTabs) return null;
 
   return (
@@ -32,7 +34,7 @@ export function FormEditorTabStrip({ showTabs, tab, onTabChange, tabRefs, onTabs
           onClick={formTab.onClick}
           {...agentHandle({ handle: `form-tab-${formTab.id}` }, {
             role: "button",
-            label: formTab.id === "fields" ? "Switch to this form's Fields tab" : "Switch to this form's Submissions tab",
+            label: `Switch to this form's ${formTab.label} tab`,
           })}
         >
           {t(formTab.label)}

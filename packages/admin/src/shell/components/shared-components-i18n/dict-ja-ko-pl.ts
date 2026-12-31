@@ -2,6 +2,7 @@
  *  ratchet); that file is the public entry and documents the dictionary. */
 export const SHARED_COMPONENTS_JA_KO_PL: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   ja: {
+    "Reusable block": "再利用可能なブロック",
     "Dismiss error": "エラーを閉じる",
     "Show {label}": "{label}を表示",
     "Hide {label}": "{label}を隠す",
@@ -164,6 +165,7 @@ export const SHARED_COMPONENTS_JA_KO_PL: Readonly<Record<string, Readonly<Record
     "Custom for this post": "この投稿用にカスタマイズ",
   },
   ko: {
+    "Reusable block": "재사용 가능한 블록",
     "Dismiss error": "오류 닫기",
     "Show {label}": "{label} 표시",
     "Hide {label}": "{label} 숨기기",
@@ -326,6 +328,7 @@ export const SHARED_COMPONENTS_JA_KO_PL: Readonly<Record<string, Readonly<Record
     "Custom for this post": "이 게시물 전용",
   },
   pl: {
+    "Reusable block": "Blok wielokrotnego użytku",
     "Dismiss error": "Zamknij komunikat błędu",
     "Show {label}": "Pokaż: {label}",
     "Hide {label}": "Ukryj: {label}",

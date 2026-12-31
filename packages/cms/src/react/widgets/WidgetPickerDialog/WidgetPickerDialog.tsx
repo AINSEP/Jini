@@ -56,8 +56,12 @@ function subHandle({ base, suffix }: { base: string | undefined; suffix: string 
 /** The existing-instance `Select`'s options as a named helper — the map's shape conversion, out
  *  of `WidgetPickerDialog`'s own scope: one `SelectOption` per loaded instance. It used to take
  *  `instances ?? []`; its only caller renders after `hasExisting`, so it now takes the loaded list. */
-function toExistingOptions(instances: readonly AdminWidget[]): SelectOption[] {
-  return instances.map((instance) => ({ value: instance.id, label: instance.title }));
+function toExistingOptions(instances: readonly AdminWidget[], blockLabel?: string): SelectOption[] {
+  return instances.map(({ id, title, widgetType, slug }) => ({
+    value: id,
+    label: blockLabel && widgetType === "media" && slug.startsWith("reusable-block-")
+      ? `${blockLabel} · ${title}` : title,
+  }));
 }
 
 export interface WidgetPickerDialogProps {
@@ -86,7 +90,7 @@ export interface WidgetPickerDialogProps {
 export function WidgetPickerDialog({ useDialog, agentHandle: base, ...props }: WidgetPickerDialogProps, _optional = {}) {
   const { Dialog } = props.kit;
   const {
-    instances, loadError, selectedExistingId, setSelectedExistingId, newTitle, setNewTitle, newConfig, setNewConfig, error, existingSelectId, newTitleInputId,
+    instances, blockLabel, loadError, selectedExistingId, setSelectedExistingId, newTitle, setNewTitle, newConfig, setNewConfig, error, existingSelectId, newTitleInputId,
     newTitleInputRef, typeLabel, hasExisting, submitUseExisting, submitCreateNew, t,
   } = useDialog(props);
   // Native modality keeps Tab inside; Jini also restores the opener when this dialog unmounts.
@@ -102,7 +106,7 @@ export function WidgetPickerDialog({ useDialog, agentHandle: base, ...props }: W
             </span>
           ) : null}
 
-          {hasExisting && instances ? renderExistingWidgetForm({ submitUseExisting, t, existingSelectId, typeLabel, selectedExistingId, setSelectedExistingId, instances, base, kit: props.kit }) : null}
+          {hasExisting && instances ? renderExistingWidgetForm({ submitUseExisting, t, existingSelectId, typeLabel, selectedExistingId, setSelectedExistingId, instances, blockLabel, base, kit: props.kit }) : null}
 
           {renderNewWidgetForm({ submitCreateNew, t, newTitleInputId, newTitleInputRef, newTitle, setNewTitle, base, props, newConfig, setNewConfig })}
         </div>
@@ -178,9 +182,9 @@ function renderNewWidgetForm(
 }
 
 function renderExistingWidgetForm(
-  { submitUseExisting, t, existingSelectId, typeLabel, selectedExistingId, setSelectedExistingId, instances, base, kit }:
+  { submitUseExisting, t, existingSelectId, typeLabel, selectedExistingId, setSelectedExistingId, instances, blockLabel, base, kit }:
     Pick<ReturnType<NonNullable<WidgetPickerDialogProps["useDialog"]>>, "submitUseExisting" | "t" | "existingSelectId" | "typeLabel" | "selectedExistingId"
-    | "setSelectedExistingId"> &
+    | "setSelectedExistingId"> & { blockLabel: string | undefined } &
     { instances: NonNullable<ReturnType<NonNullable<WidgetPickerDialogProps["useDialog"]>>["instances"]>; base: WidgetPickerDialogProps["agentHandle"]; kit: WidgetPickerDialogProps["kit"] }
 ) {
   const { Select } = kit;
@@ -197,7 +201,7 @@ function renderExistingWidgetForm(
           onChange={setSelectedExistingId}
           // `hasExisting` is `(instances?.length ?? 0) > 0` (the hook), so this section only
           // renders once `instances` is a loaded, non-empty list; the old `?? []` here could not fire.
-          options={toExistingOptions(instances)}
+          options={toExistingOptions(instances, blockLabel)}
           placeholder={t("Choose a widget…")}
           agentHandle={subHandle({ base, suffix: "existing-select" })}
           translate={t}

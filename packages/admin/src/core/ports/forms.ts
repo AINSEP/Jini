@@ -98,6 +98,7 @@ export interface AdminFormField {
 export interface AdminFormNotifyConfig {
   readonly enabled: boolean;
   readonly recipients: readonly string[];
+  readonly routes?: NonNullable<import("@jini-ai/core/contracts/site/cms-forms").NotifyConfig["routes"]>;
 }
 
 /** Public collection choice; omitted means built-in collection. No secrets belong in this object. */

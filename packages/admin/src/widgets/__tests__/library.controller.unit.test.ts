@@ -164,3 +164,33 @@ describe('createWidgetsLibraryController trash flow', () => {
     expect(c.getSnapshot().createType).toBe('social-links');
   });
 });
+
+it('settles a late block conflict without replacing another widget’s confirmation', async () => {
+  const block = { ...w1, widgetType: 'media', slug: 'reusable-block-faq' };
+  const lookup = deferred<Awaited<ReturnType<AdminWidgetsPort['getWidget']>>>();
+  const getWidget = vi.fn(() => lookup.promise);
+  const api = { ...createMemoryWidgetsApi({}, { reusableBlocks: true }), getWidget,
+    trashWidget: async () => { throw new AdminApiError({ status: 409, message: 'Conflict' }); } };
+  const c = createWidgetsLibraryController({ api });
+  c.requestTrash({ widget: block });
+  const run = c.confirmTrash();
+  await flush();
+  expect(getWidget).toHaveBeenCalledTimes(1);
+  c.requestTrash({ widget: w2 });
+  lookup.resolve({ widget: block, whereUsed: { count: 0, references: [] } });
+  await run;
+  expect(c.getSnapshot()).toMatchObject({ pendingTrash: w2, conflict: null, trashingId: null });
+});
+
+it('uses the structured references supplied with a 409 even when widget reads are unavailable', async () => {
+  const block = { ...w1, widgetType: 'media', slug: 'reusable-block-faq' };
+  const references = [{ kind: 'embed', sourceEntryId: 'home', fieldPath: 'body', title: 'Welcome' }];
+  const error = new AdminApiError({ status: 409, message: 'Internal detail' }, { body: { details: { uses: references } } });
+  const getWidget = vi.fn(async () => { throw new Error('offline'); });
+  const api = { ...createMemoryWidgetsApi({}, { reusableBlocks: true }), getWidget, trashWidget: async () => { throw error; } };
+  const c = createWidgetsLibraryController({ api });
+  c.requestTrash({ widget: block });
+  await c.confirmTrash();
+  expect(c.getSnapshot()).toMatchObject({ pendingTrash: block, error: null, conflict: { uses: { count: 1, references } } });
+  expect(getWidget).not.toHaveBeenCalled();
+});

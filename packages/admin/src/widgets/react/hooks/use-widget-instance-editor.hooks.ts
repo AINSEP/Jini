@@ -1,7 +1,9 @@
+import { blockPort } from '../../blocks.js';
 import { useWidgetInstanceQuery } from './WidgetsQuery.hooks.js';
 import type { AdminWidget, AdminWidgetType, AdminWidgetWhereUsed, WidgetsTranslate as Translate } from '../../models.js';
 import type { DirtyGuard } from '../../../react/kit.js';
 export interface WidgetInstanceEditorController {
+  blocks?: AdminWidgetsPort | undefined;
   inTrash?: boolean;
   isNew: boolean;
   widget: AdminWidget | null;
@@ -71,7 +73,7 @@ export function useWidgetInstanceEditor(
   // New unsaved widgets have no original to compare with and leave without a prompt.
   const { isDirty, confirmLeave } = useDirtyGuard({ current: { title: state.title, config: state.config }, original: state.widget ? { title: state.widget.title, config: state.widget.config } : null }, { host: window, translate: t });
   useLeaveWhenTrashed({ inTrash: state.inTrash, leaveIfClean: () => { if (!isDirty) latest.current.navigate?.('/widgets', { replace: true }); } });
-  return { ...state, widgetType: state.widgetType as AdminWidgetType | null, setTitle: title => controller?.setTitle({ title }), setConfig: config => controller?.setConfig({ config }), save: async () => { await controller?.save(); }, reload: () => controller?.load(), confirmLeave, t };
+  return { blocks: blockPort(api), ...state, widgetType: state.widgetType as AdminWidgetType | null, setTitle: title => controller?.setTitle({ title }), setConfig: config => controller?.setConfig({ config }), save: async () => { await controller?.save(); }, reload: () => controller?.load(), confirmLeave, t };
 }
 /** The saved widget this route names; a row from the previous route is not reported while the next loads. */
 function screenEntry({ widget, routeId }: { widget: AdminWidget | null; routeId: string | null }) {

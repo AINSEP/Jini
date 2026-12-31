@@ -7,14 +7,23 @@ export interface WidgetsTransportPort {
   url(required: { path: string }, optional?: Record<string, never> | undefined): string;
 }
 /** basePath is the host workspace root; the adapter adds /widgets and the shared /trash/items. */
-export function createHttpWidgetsApi({ transport, basePath }: { transport: WidgetsTransportPort; basePath: string }, _optional: Record<string, never> = {}): AdminWidgetsPort {
+export function createHttpWidgetsApi({ transport, basePath }: { transport: WidgetsTransportPort; basePath: string }, { reusableBlocks = false }: { reusableBlocks?: boolean } = {}): AdminWidgetsPort {
   const root = basePath.replace(/\/$/, '');
   const base = `${root}/widgets`;
   const request = <T>(path: string, method: 'GET' | 'POST' | 'PUT', body: unknown, options: WidgetsRequestOptions): Promise<T> => {
     options.signal?.throwIfAborted();
     return transport.request<T>({ path, method, ...(body === undefined ? {} : { body }) }, options);
   };
+  const blocks: Pick<AdminWidgetsPort, 'createBlock' | 'separateBlock'> = reusableBlocks ? {
+    createBlock(input, options = {}) {
+      return request<Awaited<ReturnType<NonNullable<AdminWidgetsPort['createBlock']>>>>(`${base}/blocks`, 'POST', input, options);
+    },
+    separateBlock({ id, ...body }, options = {}) {
+      return request(`${base}/${encodeURIComponent(id)}/separate`, 'POST', body, options);
+    },
+  } : {};
   return {
+    ...blocks,
     listWidgets({ widgetType, includeInactive }, options = {}) {
       const query = new URLSearchParams();
       if (widgetType) query.set('widgetType', widgetType);

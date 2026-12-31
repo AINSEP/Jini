@@ -40,3 +40,11 @@ it("switches the editor query tab without changing the mounted form identity", (
   ]);
   expect(screen.getByRole("region", { name: "editor" }).textContent).toBe("Loading form editor");
 });
+
+it("forwards the opt-in Email route to the same editor", () => {
+  const useModulePanel = mountPanel();
+  render(<FormEditor formId="contact" tab="email" useModulePanel={useModulePanel} ModuleLoading={ModuleLoading} />);
+  const [target] = useModulePanel.mock.calls[0]!;
+  expect(target).toMatchObject({ moduleId: "forms", pageId: "editor", params: { formId: "contact" } });
+  expect([...target.route.query]).toEqual([["tab", "email"]]);
+});

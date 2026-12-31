@@ -2,6 +2,7 @@
  *  ratchet); that file is the public entry and documents the dictionary. */
 export const SHARED_COMPONENTS_ES_ID_DE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   es: {
+    "Reusable block": "Bloque reutilizable",
     "Dismiss error": "Descartar error",
     "Show {label}": "Mostrar {label}",
     "Hide {label}": "Ocultar {label}",
@@ -164,6 +165,7 @@ export const SHARED_COMPONENTS_ES_ID_DE: Readonly<Record<string, Readonly<Record
     "Custom for this post": "Personalizado para esta entrada",
   },
   id: {
+    "Reusable block": "Blok yang dapat digunakan kembali",
     "Dismiss error": "Tutup galat",
     "Show {label}": "Tampilkan {label}",
     "Hide {label}": "Sembunyikan {label}",
@@ -326,6 +328,7 @@ export const SHARED_COMPONENTS_ES_ID_DE: Readonly<Record<string, Readonly<Record
     "Custom for this post": "Khusus untuk pos ini",
   },
   de: {
+    "Reusable block": "Wiederverwendbarer Block",
     "Dismiss error": "Fehlermeldung schließen",
     "Show {label}": "{label} anzeigen",
     "Hide {label}": "{label} ausblenden",

@@ -2,6 +2,7 @@
  *  ratchet); that file is the public entry and documents the dictionary. */
 export const SHARED_COMPONENTS_HU_FR_UK: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   hu: {
+    "Reusable block": "Újrafelhasználható blokk",
     "Dismiss error": "Hibaüzenet bezárása",
     "Show {label}": "{label} megjelenítése",
     "Hide {label}": "{label} elrejtése",
@@ -164,6 +165,7 @@ export const SHARED_COMPONENTS_HU_FR_UK: Readonly<Record<string, Readonly<Record
     "Custom for this post": "Egyedi ehhez a bejegyzéshez",
   },
   fr: {
+    "Reusable block": "Bloc réutilisable",
     "Dismiss error": "Fermer le message d’erreur",
     "Show {label}": "Afficher : {label}",
     "Hide {label}": "Masquer : {label}",
@@ -326,6 +328,7 @@ export const SHARED_COMPONENTS_HU_FR_UK: Readonly<Record<string, Readonly<Record
     "Custom for this post": "Personnalisé pour cet article",
   },
   uk: {
+    "Reusable block": "Блок багаторазового використання",
     "Dismiss error": "Закрити повідомлення про помилку",
     "Show {label}": "Показати: {label}",
     "Hide {label}": "Приховати: {label}",

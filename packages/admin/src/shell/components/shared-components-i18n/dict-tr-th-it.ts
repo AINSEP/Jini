@@ -2,6 +2,7 @@
  *  ratchet); that file is the public entry and documents the dictionary. */
 export const SHARED_COMPONENTS_TR_TH_IT: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   tr: {
+    "Reusable block": "Yeniden kullanılabilir blok",
     "Dismiss error": "Hata iletisini kapat",
     "Show {label}": "{label} göster",
     "Hide {label}": "{label} gizle",
@@ -164,6 +165,7 @@ export const SHARED_COMPONENTS_TR_TH_IT: Readonly<Record<string, Readonly<Record
     "Custom for this post": "Bu yazıya özel",
   },
   th: {
+    "Reusable block": "บล็อกที่ใช้ซ้ำได้",
     "Dismiss error": "ปิดข้อความข้อผิดพลาด",
     "Show {label}": "แสดง{label}",
     "Hide {label}": "ซ่อน{label}",
@@ -326,6 +328,7 @@ export const SHARED_COMPONENTS_TR_TH_IT: Readonly<Record<string, Readonly<Record
     "Custom for this post": "กำหนดเองสำหรับโพสต์นี้",
   },
   it: {
+    "Reusable block": "Blocco riutilizzabile",
     "Dismiss error": "Chiudi il messaggio di errore",
     "Show {label}": "Mostra {label}",
     "Hide {label}": "Nascondi {label}",

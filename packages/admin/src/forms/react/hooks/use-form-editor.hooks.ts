@@ -6,8 +6,8 @@ import { useFormsPorts, useFormsOptions } from "./FormsPorts.hooks.js";
 import { useFormsController } from "./FormsPorts.hooks.js";
 import { createFormEditorController, initialFormEditorState } from "../../controllers/form-editor.controller.js";
 import { formAnswerColumns, type FormAnswerColumn } from "../../html-rules.js";
-import type { AdminFormDefinition, AdminFormField } from "../../models.js";
-import { existingFieldIdsOf } from "../../rules.js";
+import type { AdminFormDefinition, AdminFormField, AdminFormNotify } from "../../models.js";
+import { existingFieldIdsOf, type FormTab } from "../../rules.js";
 import type { FormsEventsPort, FormsNavigationPort } from "../../ports.js";
 import {
   useFormEditorActions, useFormEditorLeave, useFormEditorMutations, useFormEditorOutcome, useFormEditorQueries, useFormEditorSetters, useFormEditorTabs,
@@ -97,13 +97,16 @@ export interface FormEditorController {
   answerColumns: FormAnswerColumn[];
   fields: AdminFormField[];
   setFields: (fields: AdminFormField[]) => void;
-  tab: "fields" | "submissions";
+  emailTab: boolean;
+  notify: AdminFormNotify;
+  setNotify: (notify: AdminFormNotify) => void;
+  tab: FormTab;
   /** Navigates to this form's Fields or Submissions route — real `navigate()`, not local state
    *  (Submissions has its own independent fetch, so a tab switch is a genuine route
    *  change, the same idiom `Deployment.tsx`'s tab strip uses). Pushes a history entry (no
    *  `replace`) so browser back/forward move naturally between the two routes, unlike the
    *  `?tab=` screens' `replace: true` view-filter switches. */
-  onTabChange: (tab: "fields" | "submissions") => void;
+  onTabChange: (tab: FormTab) => void;
   error: string | null;
   /** The server's reason per field from a refused save, shown beside each input. */
   fieldErrors?: Readonly<Record<string, string>> | undefined;
@@ -139,15 +142,16 @@ export interface FormEditorController {
  * @complexity O(f + b) draft state for fields/HTML bytes; one definition request per save, no provider I/O.
  * @overallScore 95 — Low: the existing screen lifecycle remains one hook with independently tested callbacks. */
 export function useFormEditor(
-  props: { formId: string; tab: "fields" | "submissions"; port: AdminFormsPort; catalog: FormsCatalogPort; navigate: (path: string, options?: Parameters<FormsNavigationPort["navigate"]>[1]) => void; t: (key: string) => string; events?: FormsEventsPort | undefined },
+  props: { formId: string; tab: FormTab; emailTab?: boolean; port: AdminFormsPort; catalog: FormsCatalogPort; navigate: (path: string, options?: Parameters<FormsNavigationPort["navigate"]>[1]) => void; t: (key: string) => string; events?: FormsEventsPort | undefined },
   { clipboard }: { clipboard?: { writeText: (text: string) => Promise<void> } } = {},
 ): FormEditorController {
-  const { port, catalog, navigate, t, tab } = props;
+  const { port, catalog, navigate, t, emailTab = false } = props;
   const isNew = props.formId === "new";
   const { controller: stateController, snapshot: stateSnapshot } = useFormsController({ create: () => createFormEditorController({ catalog }), dependencies: [] });
   const state = stateSnapshot ?? initialFormEditorState({});
   const { form, mode, html, copyFeedback, name, slug, fields, provider } = state;
   const setters = useFormEditorSetters({ stateController });
+  // The original Fields rationale below still applies to hosts without the opt-in Email route.
   // No UI edits `notify` (owner ask 2026-09-22 removed the notify checkbox/recipients input from the
   // Fields tab — a future outside mail integration will design its own way to set it). Seeded from
   // the loaded form and carried through unchanged on every save, so an operator saving a form never
@@ -161,7 +165,7 @@ export function useFormEditor(
   const actions = useFormEditorActions({ isNew, state, stateController, setters, mutations, navigate, t, clipboard, generation, refresh });
   const leave = useFormEditorLeave({ state, isNew, inTrash: refresh.inTrash, navigate });
   const { saving, error, fieldErrors } = useFormEditorOutcome({ mutations, list, form, t });
-  const tabs = useFormEditorTabs({ tab, formId: props.formId, navigate });
+  const tabs = useFormEditorTabs({ tab: props.tab, emailTab, formId: props.formId, navigate });
 
   return {
     isNew,
@@ -173,7 +177,8 @@ export function useFormEditor(
     mode, onModeChange: actions.onModeChange, html, setHtml: setters.setHtml, copyEmbed: actions.copyEmbed, copyFeedback,
     answerColumns: formAnswerColumns({ fields: form?.fields ?? [] }, { yes: t("Yes"), no: t("No") }),
     name, setName: setters.setName, slug, setSlug: setters.setSlug, fields, setFields: setters.setFields,
-    tab, onTabChange: tabs.onTabChange, error, fieldErrors, saving,
+    emailTab, notify: state.notify, setNotify: setters.setNotify,
+    tab: tabs.activeTab, onTabChange: tabs.onTabChange, error, fieldErrors, saving,
     existingFieldIds: existingFieldIdsOf({ form }),
     showTabs: !isNew && form !== null,
     tabRefs: tabs.tabRefs, onTabsKeyDown: tabs.onTabsKeyDown,
@@ -190,9 +195,9 @@ export function useFormEditor(
  * `FormEditor.tsx` composes this and a test composes {@link useFormEditor} with
  * `the memory adapter`, a fake `navigate`, and a fake `t`.
  */
-export function useWiredFormEditor(props: { formId: string; tab: "fields" | "submissions" }, _optional = {}): FormEditorController {
+export function useWiredFormEditor(props: { formId: string; tab: FormTab }, _optional = {}): FormEditorController {
   const { formsApi, formsCatalog, formsNavigation, formsEvents } = useFormsPorts();
-  const { t, clipboard, adminBase } = useFormsOptions();
+  const { t, clipboard, adminBase, emailTab = false } = useFormsOptions();
   const navigate = (routePath: string, options?: Parameters<FormsNavigationPort["navigate"]>[1]) => {
     if (!formsNavigation) throw new Error('Missing forms navigation port');
     const target = { base: adminBase, routePath };
@@ -200,5 +205,5 @@ export function useWiredFormEditor(props: { formId: string; tab: "fields" | "sub
     else formsNavigation.navigate(target, options);
   };
   // Forwards the already-injected scoped refresh events, as the list does.
-  return useFormEditor({ ...props, port: formsApi, catalog: formsCatalog, navigate, t, ...(formsEvents === undefined ? {} : { events: formsEvents }) }, clipboard ? { clipboard } : {});
+  return useFormEditor({ ...props, emailTab, port: formsApi, catalog: formsCatalog, navigate, t, ...(formsEvents === undefined ? {} : { events: formsEvents }) }, clipboard ? { clipboard } : {});
 }

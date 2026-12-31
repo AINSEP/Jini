@@ -19,6 +19,13 @@ export interface AdminWidget {
 export interface AdminWidgetWhereUsedReference {
   kind: "region" | "embed";
   sourceEntryId: string;
+  title?: string;
+  entryKind?: string;
+  slug?: string;
+  hostEntryId?: string;
+  baseVersion?: number;
+  placementId?: string;
+  occurrence?: number;
   fieldPath: string;
 }
 

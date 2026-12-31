@@ -8,28 +8,29 @@ import { createFormsDictionary } from "../create-forms-dictionary.js";
 // -9 in es/hi/ur/bn: identical shared words now use common-dictionary fallback (w2-015 A04).
 // +3 per locale: the form editor reload notice, its button and its confirmation (version-aware refresh).
 // +9 per locale: the form provider settings and spam-protection notes. +2: the submission's technical details.
+// +19 per locale: Email tab and recipient rules.
 const EXPECTED_KEYS_PER_LOCALE: Record<string, number> = {
-  es: 150,
-  id: 150,
-  de: 150,
-  "zh-CN": 150,
-  "zh-TW": 150,
-  "pt-BR": 150,
-  ru: 150,
-  fa: 150,
-  ar: 150,
-  ja: 150,
-  ko: 150,
-  pl: 150,
-  hu: 150,
-  fr: 150,
-  uk: 150,
-  tr: 150,
-  th: 150,
-  it: 150,
-  hi: 150,
-  ur: 150,
-  bn: 150,
+  es: 169,
+  id: 169,
+  de: 169,
+  "zh-CN": 169,
+  "zh-TW": 169,
+  "pt-BR": 169,
+  ru: 169,
+  fa: 169,
+  ar: 169,
+  ja: 169,
+  ko: 169,
+  pl: 169,
+  hu: 169,
+  fr: 169,
+  uk: 169,
+  tr: 169,
+  th: 169,
+  it: 169,
+  hi: 169,
+  ur: 169,
+  bn: 169,
 };
 
 describe("createFormsDictionary", () => {
@@ -43,6 +44,7 @@ describe("createFormsDictionary", () => {
 
   it("translates a feature key, falls back to the common dictionary, then to the key itself", () => {
     const { t } = createFormsDictionary({ commonDictionary });
+    expect(t({ locale: "es", key: "Add condition" })).toBe("Añadir condición");
     expect(t({ locale: "es", key: "Unknown field" })).toBe("Campo desconocido");
     expect(t({ locale: "es", key: "Zzz shared word" })).toBe("Palabra compartida");
     expect(t({ locale: "es", key: "Zzz unknown" })).toBe("Zzz unknown");
@@ -55,7 +57,7 @@ describe("createFormsDictionary", () => {
     });
     expect(dictionary.es?.["Unknown field"]).toBe("Texto del producto");
     expect(dictionary.es?.["Zzz product"]).toBe("Producto");
-    expect(Object.keys(dictionary.es ?? {})).toHaveLength(150 + 1);
+    expect(Object.keys(dictionary.es ?? {})).toHaveLength(169 + 1);
   });
 
   it.each([
