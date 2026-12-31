@@ -3,23 +3,23 @@
   "parts": 34,
   "reported": 0,
   "statuses": [],
-  "missingMaps": 94,
-  "files": 27,
+  "missingMaps": 58,
+  "files": 97,
   "total": {
     "lines": {
-      "covered": 1140,
-      "total": 1140,
-      "pct": 100
+      "covered": 4681,
+      "total": 4735,
+      "pct": 98.86
     },
     "branches": {
-      "covered": 708,
-      "total": 710,
-      "pct": 99.72
+      "covered": 3036,
+      "total": 3094,
+      "pct": 98.13
     },
     "functions": {
-      "covered": 156,
-      "total": 156,
-      "pct": 100
+      "covered": 711,
+      "total": 748,
+      "pct": 95.05
     }
   },
   "packages": {
@@ -38,6 +38,40 @@
         "covered": 156,
         "total": 156,
         "pct": 100
+      }
+    },
+    "cms/forms": {
+      "lines": {
+        "covered": 557,
+        "total": 557,
+        "pct": 100
+      },
+      "branches": {
+        "covered": 220,
+        "total": 220,
+        "pct": 100
+      },
+      "functions": {
+        "covered": 47,
+        "total": 47,
+        "pct": 100
+      }
+    },
+    "cookie-consent": {
+      "lines": {
+        "covered": 2984,
+        "total": 3038,
+        "pct": 98.22
+      },
+      "branches": {
+        "covered": 2108,
+        "total": 2164,
+        "pct": 97.41
+      },
+      "functions": {
+        "covered": 508,
+        "total": 545,
+        "pct": 93.21
       }
     }
   }
