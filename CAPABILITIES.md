@@ -791,6 +791,7 @@ After `runProgram` rejects, read the bounded stderr from `stderr` on the origina
 
 | Entry point | What it does | Key exports |
 |---|---|---|
+| `@jini-ai/chat/react/openui` | Lazy Open UI engine for reply screens. | `openUI` |
 | `@jini-ai/chat` | Chat contracts, transcript projection and streaming parsers. | `ChatTransport`, `buildTranscript`, `parsePartialJson`, `splitOnQuestionForms` |
 | `@jini-ai/chat/browser/frontend-session-bridge` | Framework-free, scoped page-control transport shared by React and vanilla hosts. | `createFrontendSessionBridge`, `openFetchFrontendStream` |
 | `@jini-ai/chat/browser/session-store` | Persist embed/session state through browser storage ports. | `createBrowserSessionStore` |
@@ -808,6 +809,7 @@ After `runProgram` rejects, read the bounded stderr from `stderr` on the origina
 | `@jini-ai/chat/react/conversations` | Store, select and delete conversations | `createConversationController`, `useStoredConversations`, `useConversationDeleteConfirmation` |
 | `@jini-ai/chat/react/embed` | Mount an embeddable chat widget with host copy and header. | `EmbedChatWidget`, `mountEmbedChat` |
 | `@jini-ai/chat/react/styles/reference.css` | Optional reference stylesheet. | stylesheet |
+| `@jini-ai/chat/react/styles/screens.css` | Styles for Open UI reply screens: the library stylesheet, video player sizing and wide-table scrolling. | stylesheet |
 | `@jini-ai/chat/react/styles/todo-card.css` | Optional styles for the to-do card: toggle, scrolling list, status marks and done button. | stylesheet |
 | `@jini-ai/chat/server/ag-ui/run-input` | Bound AG-UI history, IDs, forwarded agent and tab binding. | `resolveAgUiRunInput`, `resolveAgUiMessages` |
 | `@jini-ai/chat/server/durable-runs` | Recover interrupted runs and retain the failed attempt’s saved exit code and signal in its terminal notice. | `createDurableRecovery` |

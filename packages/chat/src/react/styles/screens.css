@@ -1,0 +1,40 @@
+/* Styles for Open UI reply screens. Without this file the screens draw as bare browser controls.
+   Its only page-wide rules are --openui-* variables; everything else is scoped to openui classes. */
+@import '@openuidev/react-ui/components.css';
+
+/* A bare iframe is 150px high whatever its width, which cuts the player to a strip. */
+.jini-screen-player {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  border: 0;
+  border-radius: 8px;
+}
+
+iframe.jini-screen-player {
+  flex-shrink: 0;
+  aspect-ratio: 16 / 9;
+}
+
+/* The library hides the scrollbar of a wide table and lays arrow buttons over its headings, where
+   they cover the text. Show a scrollbar instead. It is styled because an unstyled one stays hidden
+   on a Mac until you scroll. */
+.openui-scrollable-table-wrapper > .openui-scrollable-table-control {
+  display: none;
+}
+
+.openui-scrollable-table-wrapper > .openui-scrollable-table-scroll-container {
+  scrollbar-width: auto;
+}
+
+.openui-scrollable-table-wrapper > .openui-scrollable-table-scroll-container::-webkit-scrollbar {
+  display: block;
+  height: 8px;
+}
+
+.openui-scrollable-table-wrapper > .openui-scrollable-table-scroll-container::-webkit-scrollbar-thumb {
+  border-radius: 4px;
+  background: color-mix(in srgb, currentColor 35%, transparent);
+}

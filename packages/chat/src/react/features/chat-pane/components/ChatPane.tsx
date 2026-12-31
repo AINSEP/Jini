@@ -1,6 +1,7 @@
+import { ReplyContext, ScreenSettings } from "../../../components/ReplyScreen.js";
 import { useChatPaneTransport } from '../hooks/useChatPaneTransport.hooks.js';
 import type { ChatTransport } from '../../../../core/transport.js';
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useContext, useEffect, useRef, type ReactNode } from 'react';
 import { useAgentHandle } from '@jini-ai/ui';
 
 import { appendComposerDiscovery } from '../../../components/composer-discovery.js';
@@ -251,6 +252,8 @@ export function ChatPane({ useAgentHandleHook = useAgentHandle, useTHook = useT,
   const controlWarning = resolveControlWarning({ props, useControlWarningHook: useMissingControlWarningHook });
   controlWarning.useControlWarningHook(controlWarning.input);
   const p = applyChatPaneDefaults(props);
+  const shared = useContext(ScreenSettings);
+  const screens = p.screens ?? shared;
   const transport = useChatPaneTransportHook(p);
   const base = useAgentHandleHook({ agentHandle: p.agentHandle });
   const t = useTHook();
@@ -285,7 +288,7 @@ export function ChatPane({ useAgentHandleHook = useAgentHandle, useTHook = useT,
         popoverContainer: p.runtimePopoverContainer, modelMenuFooter: p.runtimeModelMenuFooter, effortMenuFooter: p.runtimeEffortMenuFooter,
       } })} />
   ) }, { leadingAccessory: p.leadingAccessory });
-  return <ChatPaneLayout p={p} pane={pane} surface={surface} runtimeView={runtimeView} base={base} unavailable={unavailable}
+  return <ReplyContext.Provider value={screens && { ...screens, send: pane.sendPrompt }}><ChatPaneLayout p={p} pane={pane} surface={surface} runtimeView={runtimeView} base={base} unavailable={unavailable}
     fileDrop={fileDrop} inventory={inventory} t={t} slots={slots} composerPlaceholder={composerPlaceholder}
-    {...definedProps({ source: { useChatPaneControlsHeightHook, useChatPaneSuggestionHook, useChatPaneNewTabLinksHook, useChatPaneTranscriptPropsHook } })} />;
+    {...definedProps({ source: { useChatPaneControlsHeightHook, useChatPaneSuggestionHook, useChatPaneNewTabLinksHook, useChatPaneTranscriptPropsHook } })} /></ReplyContext.Provider>;
 }

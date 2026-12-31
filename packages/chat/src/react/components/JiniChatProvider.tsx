@@ -1,3 +1,4 @@
+import { ScreenSettings, type ReplyScreens } from './ReplyScreen.js';
 import type { ChatObserver } from '@jini-ai/core/contracts/site/chat-core';
 /**
  * @module JiniChatProvider
@@ -39,6 +40,7 @@ export interface JiniChatSlots {
 
 export interface JiniChatProviderProps {
   transport: ChatTransport;
+  screens?: ReplyScreens;
   observer?: ChatObserver;
   project?: ProjectContextValue;
   analytics?: AnalyticsAdapter;
@@ -68,7 +70,7 @@ function ChatI18nBoundary({ i18n, locale, children, useChatI18nHook = useChatI18
   return adapter ? <I18nContext.Provider value={adapter}>{children}</I18nContext.Provider> : children;
 }
 
-export function JiniChatProvider({ transport, observer, project, analytics, i18n, locale, artifactRegistry, toolRendererRegistry, extEventRendererRegistry, slots, onFeedback, children }: JiniChatProviderProps) {
+export function JiniChatProvider({ screens, transport, observer, project, analytics, i18n, locale, artifactRegistry, toolRendererRegistry, extEventRendererRegistry, slots, onFeedback, children }: JiniChatProviderProps) {
   let tree = (
     <ChatTransportContext.Provider value={transport}>
       <JiniChatSlotsContext.Provider value={slots ?? {}}>
@@ -76,6 +78,8 @@ export function JiniChatProvider({ transport, observer, project, analytics, i18n
       </JiniChatSlotsContext.Provider>
     </ChatTransportContext.Provider>
   );
+  const inherited = useContext(ScreenSettings);
+  tree = <ScreenSettings.Provider value={screens ?? inherited}>{tree}</ScreenSettings.Provider>;
   if (observer) tree = <ChatObserverContext.Provider value={observer}>{tree}</ChatObserverContext.Provider>;
   if (toolRendererRegistry) tree = <ToolRendererRegistryContext.Provider value={toolRendererRegistry}>{tree}</ToolRendererRegistryContext.Provider>;
   if (extEventRendererRegistry) tree = <ExtEventRendererRegistryContext.Provider value={extEventRendererRegistry}>{tree}</ExtEventRendererRegistryContext.Provider>;

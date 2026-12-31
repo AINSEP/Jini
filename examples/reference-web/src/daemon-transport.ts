@@ -213,12 +213,13 @@ function nonEmptyRunOption(value: unknown): string | undefined {
   return typeof value === 'string' && value.length > 0 ? value : undefined;
 }
 
-export function createDaemonChatTransport(): ChatTransport {
+export function createDaemonChatTransport(instructions?: () => Promise<string>): ChatTransport {
   return {
     async startRun(input: StartRunInput, handlers: RunHandlers) {
       const agentId = input.agentId ?? 'playground-demo';
       const prompt = composeRunPrompt({ history: input.history, agentId });
       if (!prompt) throw new Error('A prompt is required');
+      const guidance = await instructions?.();
       const context = (input.context ?? {}) as PlaygroundContext;
       const project = typeof context.project === 'string' ? context.project : 'starter-site';
       const model = nonEmptyRunOption(context.model);
@@ -232,7 +233,7 @@ export function createDaemonChatTransport(): ChatTransport {
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({
             contextRef: encodeRunContext(
-              prompt,
+              guidance ? guidance + "\n\n" + prompt : prompt,
               project,
               model,
               reasoning,
