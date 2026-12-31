@@ -1,3 +1,4 @@
+import { recordedOutcome } from '@jini-ai/core/contracts/observability-module';
 /** @file Builds export records from the closed field lists in core. Every field is copied by name
  * and checked; nothing is spread from what a caller passed, and there is no field for prompt, reply or
  * cost. An error's message and stack arrive here already masked. */
@@ -68,13 +69,14 @@ export type SpanFields = Omit<ExportedSpan, 'kind' | 'agentId' | 'ai' | keyof Ex
 
 export function spanRecord(base: ExportedRecordBase, fields: SpanFields): ExportedSpan {
   const { agentId, ai, durationMs } = fields;
+  const result = recordedOutcome({ outcome: fields.outcome, failed: fields.failed, code: fields.errorCode });
   return {
     kind: 'span', at: base.at, appVersion: base.appVersion, role: base.role,
     traceId: fields.traceId, spanId: fields.spanId, parentSpanId: fields.parentSpanId,
     operation: fields.operation, name: fields.name,
     ...(fields.errorMessage === undefined ? {} : { errorMessage: fields.errorMessage }),
     durationMs: Number.isFinite(durationMs) ? Math.max(0, Math.round(durationMs)) : 0,
-    outcome: fields.outcome, failed: fields.failed, errorCode: fields.errorCode,
+    ...result, outcome: fields.outcome, failed: fields.failed || ['refused', 'failed', 'limited'].includes(result.result), errorCode: fields.errorCode,
     ...(fields.dbCalls === undefined ? {} : { dbCalls: fields.dbCalls }),
     ...(fields.dbTimeMs === undefined ? {} : { dbTimeMs: fields.dbTimeMs }),
     ...(agentId === undefined ? {} : { agentId }),

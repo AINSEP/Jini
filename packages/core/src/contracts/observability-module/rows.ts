@@ -1,3 +1,4 @@
+import type { RecordedOutcome } from './outcome.js';
 /** @file What a reader hands to a page, a route or an exporter. Draft, see `./index.ts`.
  * Times are epoch milliseconds. `null` means "not known", so a page can say so. */
 import type { AiRunOutcome, AiTokenUsage } from '../ai-trace/index.js';
@@ -28,7 +29,7 @@ export interface AiIdentity {
 }
 
 /** One AI run, joined from its trace events and its timing signals. */
-export interface AiRunRow extends AiIdentity {
+export interface AiRunRow extends AiIdentity, Partial<RecordedOutcome> {
   readonly runId: string;
   readonly traceId: string;
   readonly launchId: string | null;
@@ -136,7 +137,7 @@ export interface ErrorOccurrenceRow {
 }
 
 /** One attempt of a job at its latest state. */
-export interface JobRunRow extends JobRunSignal {
+export interface JobRunRow extends JobRunSignal, Partial<RecordedOutcome> {
   /** From being queued to starting, or to now while it still waits. */
   readonly waitedMs: number | null;
   /** The reader's judgement that it has waited or run too long, from `JobsQuery.stuckAfterMs`. */

@@ -83,7 +83,7 @@ function requestPort(port: ObservabilityPort, sink: ExportSink): Wrapped['trackR
       ...requestDatabaseWork({ ...attributes }),
       operation: 'http.request',
       name: [method(input.method), safeRoute(routePattern)].filter(Boolean).join(' ') || 'http.request',
-      outcome: String(Number(statusCode)), failed: statusCode >= 500, errorCode: null,
+      outcome: String(Number(statusCode)), failed: statusCode >= 400, errorCode: null,
     }) });
     return { ...(tracker.requestId === undefined ? {} : { requestId: tracker.requestId }), run: span.run, end: span.end };
   };

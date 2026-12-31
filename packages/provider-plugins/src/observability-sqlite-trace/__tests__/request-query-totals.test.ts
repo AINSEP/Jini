@@ -1,3 +1,4 @@
+import { readTraceTimeline } from '../reader.js';
 import { sqliteObservedQueryLabel } from '@jini-ai/core/contracts/storage';
 import { expect, it } from 'vitest';
 import { createSqliteTraceObservabilityPort } from '../observability-port.js';
@@ -88,5 +89,21 @@ it('keeps a quiet request with repeated fast queries and saves only aggregate co
     'db.query_count': 11, 'db.repeated_query_shape_count': 1, 'db.max_query_shape_count': 10,
   }));
   expect(String(rows[0]!.attributes)).not.toMatch(/private-|WHERE|[0-9a-f]{16}/);
+  await store.close({});
+});
+
+it('reads legacy refused requests without updating the saved failed flag', async () => {
+  using memory = openTestTraceDatabase();
+  const { db } = memory;
+  const store = createSqliteTraceStore({ open: () => db, path: ':memory:', tags: { app: 'test', scenario: 'unit', commit: 'abc' } });
+  const port = createSqliteTraceObservabilityPort({ store });
+  port.trackRequest({ method: 'GET', path: '/test' }).end({ statusCode: 403, routePattern: '/test' });
+  await store.flush({});
+  const [row] = await db.query({ sql: 'SELECT trace_id, failed FROM spans' });
+  expect.soft(row?.failed).toBe(1);
+  await db.exec({ sql: 'UPDATE spans SET failed = 0' });
+  const trace = await readTraceTimeline({ db, by: { traceId: String(row?.trace_id) } });
+  expect(trace.events[0]).toMatchObject({ outcome: '403', result: 'refused', reasonCode: 'HTTP_403' });
+  expect(await db.query({ sql: 'SELECT failed FROM spans' })).toEqual([{ failed: 0 }]);
   await store.close({});
 });

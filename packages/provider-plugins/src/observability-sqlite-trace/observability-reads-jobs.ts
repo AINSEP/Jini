@@ -1,3 +1,4 @@
+import { recordedOutcome } from '@jini-ai/core/contracts/observability-module';
 /**
  * @file Job runs and totals. A job still queued or running counts whatever its age: that is the
  * backlog. Only the latest attempt of a job can be waiting, running or stuck.
@@ -50,6 +51,7 @@ function jobRow(row: SqliteTraceRow, judgement: Judgement): JobRunRow {
   const traceId = textOf(row.trace_id);
   return {
     kind: 'job_run', at: Number(row.at), jobId: String(row.job_id), name: String(row.name), queue: textOf(row.queue),
+    ...recordedOutcome({ outcome: row.state, code: row.error_code, missing: row.ended_at == null }),
     state: String(row.state) as JobRunState, attempt: Number(row.attempt), maxAttempts: numberOf(row.max_attempts),
     enqueuedAt: numberOf(row.enqueued_at), startedAt: numberOf(row.started_at), endedAt: numberOf(row.ended_at),
     errorCode: textOf(row.error_code), ...(traceId === null ? {} : { traceId }),

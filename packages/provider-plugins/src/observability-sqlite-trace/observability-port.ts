@@ -218,7 +218,7 @@ function requestTracking({ span, totals, spans, threshold = DEFAULT_REPEATED_QUE
         if (hasRepeats) spans.keep(tracked.ids);
         const { statusCode, routePattern, attributes } = request;
         const route = exportSafeRoute(routePattern.split(/[?#]/, 1)[0]);
-        tracked.end({ outcome: String(statusCode), failed: statusCode >= 500,
+        tracked.end({ outcome: String(statusCode), failed: statusCode >= 400,
           ...(route === undefined ? {} : { name: `${method} ${route}` }),
           attributes: { 'http.status_code': statusCode,
             ...(route === undefined ? {} : { 'http.route': route }),

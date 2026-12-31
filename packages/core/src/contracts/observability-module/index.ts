@@ -17,3 +17,4 @@ export type * from './runaway.js';
 export type * from './monitoring.js';
 export { createMonitoringSymptomCounter, observeMonitoringFailure, recordMonitoringSymptom } from './monitoring.js';
 export { createCpuShareReader } from './cpu-share.js';
+export { recordedOutcome, type RecordedOutcome } from './outcome.js';
