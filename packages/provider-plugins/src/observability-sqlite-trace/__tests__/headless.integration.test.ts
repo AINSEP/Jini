@@ -205,3 +205,27 @@ it.each([
     await rm(root, { recursive: true, force: true });
   }
 });
+
+it('records costs and short standalone queries together', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'trace-settings-'));
+  try {
+    const settings = { path: path.join(root, 'trace.sqlite'), recordAiCost: true, recordDbQueries: 'every' as const };
+    const trace = await openSqliteTrace({
+      settings, loadProvider: async ({ settings }, { factoryOptions }) => createSqliteTraceProvider(settings, factoryOptions),
+    }, { manifestPath: 'unused-by-test-loader' });
+    try {
+      trace.aiTrace.record({ kind: 'run_started', traceId: 'trace', runId: 'run', at: 123,
+        agentId: 'agent', provider: 'provider', model: 'model', sessionId: null, input: null, tags: [] });
+      trace.aiTrace.record({ kind: 'run_finished', traceId: 'trace', at: 124, outcome: 'succeeded', error: null,
+        totals: { turns: 1, toolCalls: 0, toolErrors: 0, inputTokens: null, outputTokens: null, costUsd: 0.0123 } });
+      trace.observability.recordFinished!({ kind: 'db.query', name: 'db', startedAt: 125, durationMs: 0, failed: false, outcome: 'select' });
+    } finally {
+      await trace.close();
+    }
+    using db = new DatabaseSync(settings.path, { readOnly: true });
+    expect(db.prepare('SELECT cost_usd FROM runs').get()).toEqual({ cost_usd: 0.0123 });
+    expect(db.prepare("SELECT kind FROM spans WHERE kind = 'db.query'").all()).toEqual([{ kind: 'db.query' }]);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
