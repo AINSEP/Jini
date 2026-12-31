@@ -1,3 +1,4 @@
+import { savedChoices, afterDiscovery } from './previous-models.js';
 import { isolatedOpenCodePermissions } from '../opencode/mcp-config.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { agentCapabilities } from '../../runtime-state.js';
@@ -140,7 +141,7 @@ describe('opencodeAgentDef shape', () => {
     // `CLAUDE_FALLBACK_MODELS`, the source of truth for which Anthropic id is
     // current) so this fallback doesn't silently go stale the way
     // `claude-sonnet-4-5` did.
-    expect(opencodeAgentDef.fallbackModels.map((m) => m.id)).toContain('anthropic/claude-sonnet-5');
+    expect(savedChoices(opencodeAgentDef).map((m) => m.id)).toContain('anthropic/claude-sonnet-5');
     expect(opencodeAgentDef.promptViaStdin).toBe(true);
     expect(opencodeAgentDef.resumesSessionViaCli).toBe(true);
     expect(opencodeAgentDef.capturesSessionIdFromStream).toBe(true);
@@ -154,7 +155,9 @@ describe('opencodeAgentDef.discoverModels', () => {
   it('falls back to the def\'s fallbackModels (minus the synthetic default) when the CLI is offline', async () => {
     const catalog = await opencodeAgentDef.discoverModels({ context: discoveryContext }, { deps: offlineDiscoveryDeps() });
     expect(catalog.freshness).toBe('offline-fallback');
-    expect(catalog.models.map((model) => model.id)).toEqual(['anthropic/claude-sonnet-5', 'openai/gpt-5', 'google/gemini-2.5-pro']);
+    expect(catalog.models).toEqual([]);
+    const stale = await afterDiscovery(opencodeAgentDef);
+    expect(stale.models.map((model) => model.id)).toEqual(['anthropic/claude-sonnet-5', 'openai/gpt-5', 'google/gemini-2.5-pro']);
   });
 
   it('uses the CLI metadata when it reports rates and leaves unknown pricing absent', async () => {

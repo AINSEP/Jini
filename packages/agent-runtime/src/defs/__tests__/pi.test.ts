@@ -1,3 +1,4 @@
+import { savedChoices, afterDiscovery } from './previous-models.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { RuntimeModelOption } from '@jini-ai/core/contracts/agents';
 
@@ -164,7 +165,7 @@ describe('piAgentDef shape', () => {
     // `CLAUDE_FALLBACK_MODELS`, the source of truth for which Anthropic ids
     // are current) so this fallback doesn't silently go stale the way
     // `claude-sonnet-4-5`/`claude-opus-4-5` did.
-    expect(piAgentDef.fallbackModels.map((m) => m.id)).toEqual(
+    expect(savedChoices(piAgentDef).map((m) => m.id)).toEqual(
       expect.arrayContaining(['anthropic/claude-sonnet-5', 'anthropic/claude-opus-5']),
     );
     expect(piAgentDef.reasoningOptions?.map((option) => option.id)).toEqual(['low', 'medium', 'high', 'xhigh']);
@@ -180,6 +181,8 @@ describe('piAgentDef.discoverModels', () => {
   it('falls back to the def\'s fallbackModels (minus the synthetic default) when pi is offline', async () => {
     const catalog = await piAgentDef.discoverModels({ context: discoveryContext }, { deps: offlineDiscoveryDeps() });
     expect(catalog.freshness).toBe('offline-fallback');
-    expect(catalog.models.map((model) => model.id)).toEqual(['anthropic/claude-sonnet-5', 'anthropic/claude-opus-5', 'openai/gpt-5', 'openai/gpt-5.6-terra', 'google/gemini-2.5-pro', 'google/gemini-2.5-flash']);
+    expect(catalog.models).toEqual([]);
+    const stale = await afterDiscovery(piAgentDef);
+    expect(stale.models.map((model) => model.id)).toEqual(['anthropic/claude-sonnet-5', 'anthropic/claude-opus-5', 'openai/gpt-5', 'openai/gpt-5.6-terra', 'google/gemini-2.5-pro', 'google/gemini-2.5-flash']);
   });
 });

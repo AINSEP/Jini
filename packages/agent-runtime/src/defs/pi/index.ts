@@ -44,22 +44,7 @@ export const piAgentDef = {
     },
     // Fallback models — the most commonly used providers/models when
     // `pi --list-models` fails or times out.
-    fallbackModels: [
-      DEFAULT_MODEL_OPTION,
-      {
-        id: 'anthropic/claude-sonnet-5',
-        label: 'Claude Sonnet 5 (anthropic)',
-      },
-      { id: 'anthropic/claude-opus-5', label: 'Claude Opus 5 (anthropic)' },
-      { id: 'openai/gpt-5', label: 'GPT-5 (openai)' },
-      // `o4-mini` is stale — OpenAI's GPT-5.6 family replaced the old flagship/mini/nano naming
-      // with named tiers (sol/terra/luna); `terra` is the mid tier `o4-mini` mapped to. See
-      // `packages/ui/src/features/execution/constants.ts`'s OpenAI preset and
-      // `scripts/check-model-fallback-freshness.ts`.
-      { id: 'openai/gpt-5.6-terra', label: 'GPT-5.6 Terra (openai)' },
-      { id: 'google/gemini-2.5-pro', label: 'Gemini 2.5 Pro (google)' },
-      { id: 'google/gemini-2.5-flash', label: 'Gemini 2.5 Flash (google)' },
-    ],
+    fallbackModels: [DEFAULT_MODEL_OPTION],
     // Asserted against `packages/ui/src/features/execution/constants.ts`'s current OpenAI preset
     // (gpt-5.6-sol/terra/luna). See `RuntimeAgentDef.fallbackModelsAssertedAt` and
     // `scripts/check-model-fallback-freshness.ts`.

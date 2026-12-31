@@ -61,36 +61,7 @@ const CLAUDE_EFFORT_LEVELS: ReadonlySet<string> = new Set(CLAUDE_REASONING_OPTIO
  * **This list WILL go stale, and that is now a detectable event rather than a silent one** — see
  * `fallbackModelsAssertedAt` on the def below and `scripts/check-model-fallback-freshness.ts`.
  */
-const CLAUDE_FALLBACK_MODELS: RuntimeModelOption[] = [
-  DEFAULT_MODEL_OPTION,
-  { id: 'fable', label: 'Fable (alias)' },
-  { id: 'sonnet', label: 'Sonnet (alias)' },
-  { id: 'opus', label: 'Opus (alias)' },
-  { id: 'haiku', label: 'Haiku (alias)' },
-  // Current picker cache additions; older selectable IDs remain below for pinned installs.
-  { id: 'claude-opus-5-6', label: 'claude-opus-5-6' },
-  { id: 'claude-sonnet-5-6', label: 'claude-sonnet-5-6' },
-  { id: 'claude-opus-5-5', label: 'claude-opus-5-5' },
-  { id: 'claude-sonnet-5-5', label: 'claude-sonnet-5-5' },
-  { id: 'claude-haiku-5-5', label: 'claude-haiku-5-5' },
-  { id: 'claude-haiku-4-5-20251001', label: 'claude-haiku-4-5-20251001' },
-  { id: 'claude-fable-5-2', label: 'claude-fable-5-2' },
-  { id: 'claude-fable-5-1', label: 'claude-fable-5-1' },
-  { id: 'claude-fable-5', label: 'claude-fable-5' },
-  { id: 'claude-opus-5', label: 'claude-opus-5' },
-  { id: 'claude-sonnet-5', label: 'claude-sonnet-5' },
-  { id: 'claude-haiku-4-5', label: 'claude-haiku-4-5' },
-  { id: 'claude-opus-4-8', label: 'claude-opus-4-8' },
-  { id: 'claude-opus-4-7', label: 'claude-opus-4-7' },
-  { id: 'claude-opus-4-6', label: 'claude-opus-4-6' },
-  { id: 'claude-sonnet-4-6', label: 'claude-sonnet-4-6' },
-  { id: 'claude-opus-4-5', label: 'claude-opus-4-5' },
-  { id: 'claude-sonnet-4-5', label: 'claude-sonnet-4-5' },
-].map(row => {
-  // Each row carries the level Claude Code runs it at with no `--effort`, for the picker to preselect.
-  const level = claudeDefaultEffort({ modelId: row.id });
-  return level ? { ...row, defaultReasoning: level } : row;
-});
+const CLAUDE_FALLBACK_MODELS: RuntimeModelOption[] = [DEFAULT_MODEL_OPTION];
 
 // `--effort` is newer than `--model`, so it gets the same probe gate as
 // `--include-partial-messages`: an older build rejects an unknown option

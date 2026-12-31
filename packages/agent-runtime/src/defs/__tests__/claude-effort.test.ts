@@ -1,3 +1,4 @@
+import { savedChoices } from './previous-models.js';
 import { describe, expect, it } from 'vitest';
 import { CLAUDE_DEFAULT_EFFORT, CLAUDE_REASONING_OPTIONS, claudeDefaultEffort } from '../claude/effort.js';
 import { claudeAgentDef } from '../claude/index.js';
@@ -39,13 +40,13 @@ describe('Claude effort options', () => {
   });
 
   it('annotates every concrete fallback model with its own default level, and no alias row', () => {
-    const byId = new Map(claudeAgentDef.fallbackModels.map((model) => [model.id, model.defaultReasoning]));
+    const byId = new Map(savedChoices(claudeAgentDef).map((model) => [model.id, model.defaultReasoning]));
     expect(byId.get('claude-opus-4-7')).toBe('xhigh');
     expect(byId.get('claude-opus-5-5')).toBe('medium');
     expect(byId.get('claude-fable-5-2')).toBe('medium');
     expect(byId.get('claude-sonnet-4-6')).toBe('high');
     for (const alias of ['default', 'fable', 'sonnet', 'opus', 'haiku']) expect(byId.get(alias)).toBeUndefined();
-    for (const model of claudeAgentDef.fallbackModels) {
+    for (const model of savedChoices(claudeAgentDef)) {
       if (model.id.startsWith('claude-')) expect(model.defaultReasoning).toMatch(/^(medium|high|xhigh)$/);
     }
   });

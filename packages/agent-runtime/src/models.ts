@@ -7,7 +7,7 @@ import { defaultRuntimeState, type AgentRuntimeState } from './runtime-state.js'
 import type { DetectedAgent } from './types.js';
 import type { RuntimeAgentDef, RuntimeModelOption } from '@jini-ai/core/contracts/agents';
 
-type SelectableAgent = Pick<DetectedAgent, 'id' | 'available' | 'models' | 'modelsSource' | 'reasoningOptions' | 'reasoningInModelId' | 'authStatus' | 'supportsConcreteModelSelection' | 'defaultModelResolution'>;
+type SelectableAgent = Pick<DetectedAgent, 'supportsCustomModel' | 'id' | 'available' | 'models' | 'modelsSource' | 'reasoningOptions' | 'reasoningInModelId' | 'authStatus' | 'supportsConcreteModelSelection' | 'defaultModelResolution'>;
 type SelectionRequest = { agent: SelectableAgent; agentId: string; modelId?: string | undefined; effort?: string | undefined };
 
 /** Refusal for an agent that cannot take this pick at all, before any model lookup. */
@@ -16,7 +16,7 @@ function agentReadinessRefusal({ agent, agentId, modelId, effort }: SelectionReq
   if (agent.authStatus !== 'ok') return `Credentials for '${agentId}' are not ready (${agent.authStatus ?? 'unverified'}). Sign in and rescan the chat picker.`;
   if (agent.supportsConcreteModelSelection === false) return `Agent '${agentId}' cannot pin a concrete starting model.`;
   // A detector's static fallback is useful for display, but is not live evidence of a valid pick.
-  if ((modelId || effort) && agent.modelsSource !== 'live') return `Live model catalog for '${agentId}' is unavailable. Rescan the chat picker before choosing a model or effort.`;
+  if (!acceptsSaved(agent, modelId) && (modelId || effort) && agent.modelsSource !== 'live') return `Live model catalog for '${agentId}' is unavailable. Rescan the chat picker before choosing a model or effort.`;
   return null;
 }
 
@@ -34,7 +34,14 @@ export function validateRuntimeSelection({ agents, agentId, modelId, effort }: {
   const agent = agents.find(candidate => candidate.id === agentId && candidate.available);
   if (!agent) return `Unknown or unavailable agent '${agentId}'. Available agents: ${agents.filter(candidate => candidate.available).map(candidate => candidate.id).join(', ')}.`;
   const request = { agent, agentId, modelId, effort };
-  return agentReadinessRefusal(request) ?? validateRuntimeModelSelection(request);
+  const refusal = agentReadinessRefusal(request);
+  if (refusal) return refusal;
+  if (acceptsSaved(agent, modelId) && !agent.models.some(row => row.id === modelId)) return null;
+  return validateRuntimeModelSelection(request);
+}
+
+function acceptsSaved(agent: SelectableAgent, id?: string) {
+  return (agent.supportsCustomModel === true || agent.id === 'antigravity') && !!id && id !== 'default' && sanitizeCustomModel({ id }) === id;
 }
 
 export const DEFAULT_MODEL_OPTION: RuntimeModelOption = {

@@ -48,15 +48,7 @@ export const opencodeAgentDef = {
       [SKIP_PERMISSIONS_FLAG]: 'skipPermissions',
       [AUTO_APPROVE_FLAG]: 'autoApprove',
     },
-    fallbackModels: [
-      DEFAULT_MODEL_OPTION,
-      {
-        id: 'anthropic/claude-sonnet-5',
-        label: 'anthropic/claude-sonnet-5',
-      },
-      { id: 'openai/gpt-5', label: 'openai/gpt-5' },
-      { id: 'google/gemini-2.5-pro', label: 'google/gemini-2.5-pro' },
-    ],
+    fallbackModels: [DEFAULT_MODEL_OPTION],
     // Checked against `packages/ui/src/features/execution/constants.ts`'s current OpenAI preset —
     // `gpt-5` is a distinct, still-current generation from the newer gpt-5.6 sol/terra/luna tier
     // names, so it is not stale. See `RuntimeAgentDef.fallbackModelsAssertedAt` and

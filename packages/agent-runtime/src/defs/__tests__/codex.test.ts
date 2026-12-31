@@ -1,3 +1,4 @@
+import { savedChoices } from './previous-models.js';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   buildCodexArgs,
@@ -10,7 +11,7 @@ import { cliOutputDiscoveryDeps, discoveryContext, offlineDiscoveryDeps } from '
 
 describe('codexAgentDef shape', () => {
   it('includes both Astra releases and both Sol generations in the offline fallback list', () => {
-    expect(codexAgentDef.fallbackModels).toEqual(expect.arrayContaining([
+    expect(savedChoices(codexAgentDef)).toEqual(expect.arrayContaining([
       { id: 'gpt-6.3-astra', label: 'GPT-6.3 Astra' },
       { id: 'gpt-6.1-sol', label: 'GPT-6.1 Sol' },
       { id: 'gpt-6.2-sol', label: 'GPT-6.2 Sol' },

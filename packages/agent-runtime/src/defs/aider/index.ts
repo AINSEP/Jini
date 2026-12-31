@@ -16,18 +16,7 @@ export const aiderAgentDef = {
     // aider.chat/docs; users can paste anything else through the custom-
     // model input. The id strings follow LiteLLM provider/model spelling
     // so Aider parses them without an extra `--provider` flag.
-    fallbackModels: [
-      DEFAULT_MODEL_OPTION,
-      { id: 'sonnet', label: 'sonnet' },
-      // `gpt-4o` is stale — OpenAI's GPT-5.6 family replaced the old flagship/mini/nano naming
-      // with named tiers (sol/terra/luna); `sol` is the flagship `gpt-4o` mapped to, bare (no
-      // `openai/` prefix) to match this list's existing LiteLLM-provider-default spelling. See
-      // `packages/ui/src/features/execution/constants.ts`'s OpenAI preset and
-      // `scripts/check-model-fallback-freshness.ts`.
-      { id: 'gpt-5.6-sol', label: 'gpt-5.6-sol' },
-      { id: 'deepseek/deepseek-chat', label: 'deepseek/deepseek-chat' },
-      { id: 'gemini/gemini-2.0-flash', label: 'gemini/gemini-2.0-flash' },
-    ],
+    fallbackModels: [DEFAULT_MODEL_OPTION],
     // Asserted against `packages/ui/src/features/execution/constants.ts`'s current OpenAI preset
     // (gpt-5.6-sol/terra/luna). See `RuntimeAgentDef.fallbackModelsAssertedAt` and
     // `scripts/check-model-fallback-freshness.ts`.

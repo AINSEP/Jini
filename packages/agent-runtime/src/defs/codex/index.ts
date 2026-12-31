@@ -465,34 +465,7 @@ export const codexAgentDef = {
     // Kept current anyway — a stale fallback is invisible until the day the catalog probe fails, and
     // that is the worst moment to discover it. Current entries first, superseded ones kept below
     // rather than dropped.
-    fallbackModels: [
-      DEFAULT_MODEL_OPTION,
-      { id: 'gpt-6.3-astra', label: 'GPT-6.3 Astra' },
-      { id: 'gpt-6.2-sol', label: 'GPT-6.2 Sol' },
-      { id: 'gpt-6.2-astra', label: 'GPT-6.2 Astra' },
-      { id: 'gpt-6.1-sol', label: 'GPT-6.1 Sol' },
-      { id: 'gpt-6.1-terra', label: 'GPT-6.1 Terra' },
-      { id: 'gpt-6-sol', label: 'GPT-6 Sol' },
-      { id: 'gpt-6-luna', label: 'GPT-6 Luna' },
-      { id: 'gpt-6-astra', label: 'gpt-6-astra' },
-      { id: 'gpt-5.6-sol', label: 'gpt-5.6-sol' },
-      { id: 'gpt-5.6-terra', label: 'gpt-5.6-terra' },
-      { id: 'gpt-5.6-luna', label: 'gpt-5.6-luna' },
-      { id: 'gpt-5.5', label: 'gpt-5.5' },
-      { id: 'gpt-5.4', label: 'gpt-5.4' },
-      { id: 'gpt-5.4-mini', label: 'gpt-5.4-mini' },
-      { id: 'gpt-5.3-codex', label: 'gpt-5.3-codex' },
-      // Found by the freshness guard (R13/MF3) against an older Codex install's BUNDLED catalog:
-      // codex-cli 0.140.0 lists gpt-5.2 as visible when it cannot reach the backend, which is
-      // exactly the population this fallback list serves.
-      { id: 'gpt-5.2', label: 'gpt-5.2' },
-      { id: 'gpt-5.1', label: 'gpt-5.1' },
-      { id: 'gpt-5.1-codex-mini', label: 'gpt-5.1-codex-mini' },
-      { id: 'gpt-5-codex', label: 'gpt-5-codex' },
-      { id: 'gpt-5', label: 'gpt-5' },
-      { id: 'o3', label: 'o3' },
-      { id: 'o4-mini', label: 'o4-mini' },
-    ],
+    fallbackModels: [DEFAULT_MODEL_OPTION],
     // Asserted against every model `codex debug models` (codex-cli 0.177.3) lists as visible. See
     // `RuntimeAgentDef.fallbackModelsAssertedAt` and `scripts/check-model-fallback-freshness.ts`.
     fallbackModelsAssertedAt: '2026-12-24',

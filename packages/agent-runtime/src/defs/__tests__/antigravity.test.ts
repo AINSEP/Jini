@@ -1,3 +1,4 @@
+import { savedChoices } from './previous-models.js';
 import { describe, expect, it } from 'vitest';
 import type { ModelDiscoveryDeps } from '@jini-ai/core/contracts/agents';
 import { antigravityAgentDef, parseAgyModels, redactAntigravityAuthUrls, sanitizeAntigravityWireLine } from '../antigravity/index.js';
@@ -339,7 +340,7 @@ describe('antigravityAgentDef reasoning-effort declaration', () => {
   });
 
   it('lists the current Gemini families offline, with XHigh only where agy has it', () => {
-    const ids = antigravityAgentDef.fallbackModels.map((model) => model.id);
+    const ids = savedChoices(antigravityAgentDef).map((model) => model.id);
     for (const base of ['gemini-4-neon', 'gemini-4-carbon', 'gemini-helium', 'gemini-4-hydrogen']) {
       expect(ids).toEqual(expect.arrayContaining([`${base}-high`, `${base}-medium`, `${base}-low`]));
     }

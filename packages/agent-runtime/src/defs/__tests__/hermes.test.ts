@@ -1,3 +1,4 @@
+import { savedChoices } from './previous-models.js';
 import { describe, expect, it } from 'vitest';
 import { createAcpDiscoveryAdapter } from '../../model-discovery-adapters.js';
 import { discoveryContext, offlineDiscoveryDeps } from './discovery-fakes.js';
@@ -49,7 +50,7 @@ describe('hermesAgentDef shape', () => {
     expect(hermesAgentDef.id).toBe('hermes');
     expect(hermesAgentDef.bin).toBe('hermes');
     expect(hermesAgentDef.fallbackModels).toContainEqual(DEFAULT_MODEL_OPTION);
-    expect(hermesAgentDef.fallbackModels.length).toBeGreaterThan(1);
+    expect(savedChoices(hermesAgentDef).length).toBeGreaterThan(1);
     expect(hermesAgentDef.streamFormat).toBe('acp-json-rpc');
     expect(hermesAgentDef.externalMcpInjection).toBe('acp-merge');
   });

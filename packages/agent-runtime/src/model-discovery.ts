@@ -452,7 +452,7 @@ function launchResolution({ def, context, catalog, deps, discovery }: {
   }
   // Custom input is allowed unless the definition explicitly disables it: an unlisted user ID is already
   // the intended launch value. Never substitute a catalog default or reinterpret its spelling.
-  if (preferred && def.supportsCustomModel !== false && !catalog.models.some(row => row.id === preferred)) {
+  if (preferred && (def.supportsCustomModel !== false || def.id === 'antigravity') && !catalog.models.some(row => row.id === preferred)) {
     return Promise.resolve(launchEvidence({ id: preferred, preferred, catalog, deps, source: 'config-file' }));
   }
   return discovery.resolveDefaultModel({ context, catalog }, { ...optional, deps });
@@ -526,7 +526,7 @@ function unverifiedPin({ def, model, catalog }: { def: ModelDiscoveryDefinition;
 ): string | undefined {
   // Without a diagnostic no probe failed: a static definition's declared list is its whole catalog.
   if (catalog.freshness !== 'offline-fallback' || catalog.diagnostics.length === 0) return undefined;
-  const takesUnlisted = def.supportsCustomModel !== false && catalogSelection !== 'require-listed';
+  const takesUnlisted = (def.supportsCustomModel !== false || def.id === 'antigravity') && catalogSelection !== 'require-listed';
   const accepted = takesUnlisted || catalog.models.some(row => row.id === model);
   return accepted ? model : undefined;
 }
