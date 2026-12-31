@@ -1,6 +1,6 @@
 {
   "name": "@jini-ai/core",
-  "version": "0.7.65",
+  "version": "0.7.66",
   "description": "The Jini kernel: typed DI tokens, pack composition and lifecycle, the tool registry, redaction, and origin/API-token auth primitives. Zero dependencies.",
   "license": "Apache-2.0",
   "repository": {

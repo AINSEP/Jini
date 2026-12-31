@@ -1,3 +1,7 @@
+## 0.7.66
+
+- The `shell/auto-update-controller` wrapper accepts `describeErrorForLog` and passes it to the controller, as the inner controller already allowed.
+
 ## 0.7.65
 
 - Let hosts format the original background updater failure for their own redacted logs, using the same formatter shape as manual update checks.

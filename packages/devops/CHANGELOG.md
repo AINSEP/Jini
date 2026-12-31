@@ -1,3 +1,11 @@
+## 0.7.66
+
+- Member delete, disable and enable, export revoke, and newsletter subscription create and import no longer wait for a prompt nobody can answer. They now set `confirmationNeedsDelegate` beside `requiresConfirmation`: an executor with an `ExecutionDelegate` asks as before; one without runs the call, and `applyApprovalPolicy` shows the one card for a class the host asks for (and takes over the delegate's question, so there are never two).
+
+- Add `dns_replace_nameservers` and the `DnsRegistrar` port (`planNameserverChange`, `applyNameserverChange`). A host supplies `registrarFor` (its registrar adapter and saved credentials) and `approvalToolHandler`; with no adapter the tool returns manual steps. No registrar adapter ships with this release.
+
+- Adds the `skills_check_update` and `skills_update` assistant tools and the `GET`/`POST` `skills/:toolId/update` admin routes.
+
 ## 0.7.65
 
 - Preserve saved tool grants. Ask before sending subscription confirmations, managing member access, and deleting shared exports.

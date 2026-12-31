@@ -1,3 +1,31 @@
+## 0.7.66
+
+- Agent harness turns can keep one engine session per chat, carry images and text files, take step and cost limits, send the agent's questions to the host, ask before tools delete, pay, or send or post to other people, take the host's system prompt, and set a reasoning effort. Stopping a turn or disposing the agent also ends an OpenCode server that is still starting, and `env` sets that process's environment. `listModels` and `getModelInfo` describe models before an agent exists. The BYOK turn accepts the new fields. `AskChoiceQuestion` now lives in `@jini-ai/core` and is still exported by `@jini-ai/mcp`. `@jini-ai/agent-runtime/harness-hooks` also exports `listProviderModels`.
+
+- Member delete, disable and enable, export revoke, and newsletter subscription create and import no longer wait for a prompt nobody can answer. They now set `confirmationNeedsDelegate` beside `requiresConfirmation`: an executor with an `ExecutionDelegate` asks as before; one without runs the call, and `applyApprovalPolicy` shows the one card for a class the host asks for (and takes over the delegate's question, so there are never two).
+
+- Approval cards follow one rule by name: deletes, payments, and anything sent or posted to other people.
+
+  - No card for comment moderation, message labels and read marks, saving drafts, publishing the site's
+    own content by tool name, or turning a renewal off.
+  - Approving, unapproving, rejecting, resolving or moderating an email, message or DM still asks: it can
+    release or answer a held message.
+  - A browser button labelled "Publish page" or similar still asks, because the button can be on any site.
+  - A host can pass `isKnownFreeCall` to drop the spend card for one call it has verified buys nothing.
+  - `classifyToolCallApproval` accepts `knownFree` and `connectedTool`.
+
+- A browser's own `fetch` now works everywhere a port holds it. It was called as a method of the object that stored it, which browsers reject with `Illegal invocation`: a tab stream opened with headers never attached, and a host passing `window.fetch` to the chat transport, the BYOK turn, the A2UI action poster, the attachment validator or the embed widget's stream transport saw every request fail. `@jini-ai/core/contracts/runtime/testing` adds `browserLikeFetch`, a test `fetch` with that rule.
+
+- Agent definitions can declare `providerKeys`; OpenCode declares Google Gemini. A forwarded `GEMINI_API_KEY` is also passed to the OpenCode child as `GOOGLE_GENERATIVE_AI_API_KEY`, which it reads.
+
+- Add `dns_replace_nameservers` and the `DnsRegistrar` port (`planNameserverChange`, `applyNameserverChange`). A host supplies `registrarFor` (its registrar adapter and saved credentials) and `approvalToolHandler`; with no adapter the tool returns manual steps. No registrar adapter ships with this release.
+
+- A bare `cancel` argument value, or one that only removes or revokes a permission or access, no longer asks a delete card. Tool names and generic executor actions are unchanged.
+
+- Skills installed from GitHub can be checked for updates and updated. `checkSkillUpdate` reports the folder's newest commit, the changes file by file with a text diff, and whether the installed copy was edited; `applySkillUpdate` replaces the copy only with the checked commit and puts it back if anything fails. `SkillFilesystemPort` gains an optional `readdir`, which updating needs.
+
+- Adds the `skills_check_update` and `skills_update` assistant tools and the `GET`/`POST` `skills/:toolId/update` admin routes.
+
 ## 0.7.65
 
 - Replacing an Agent Plugin with one from another publisher now shows who it changed from and to, at upload preview, install, update and activation. The publisher is the declared publisher id when both revisions declare one, otherwise the manifest `author`. It is a notice only: what is admitted is unchanged.

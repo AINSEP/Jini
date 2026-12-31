@@ -1,3 +1,7 @@
+## 0.7.66
+
+- The log-file sinks accept `extra`: host fields kept at the top level of a record, redacted, never replacing a built-in field; `hostLogFields` reads them back. The console tee takes an optional `formatLine` for the terminal copy, so an app can print structured lines.
+
 ## 0.7.65
 
 - Record anonymous page-view counts locally in the standard observability server. Use a shared per-user trace location when a host omits its data directory. Report when retained page timings cannot supply a view count, and populate the version selector from retained versions.

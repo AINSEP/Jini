@@ -1,3 +1,19 @@
+## 0.7.66
+
+- A browser's own `fetch` now works everywhere a port holds it. It was called as a method of the object that stored it, which browsers reject with `Illegal invocation`: a tab stream opened with headers never attached, and a host passing `window.fetch` to the chat transport, the BYOK turn, the A2UI action poster, the attachment validator or the embed widget's stream transport saw every request fail. `@jini-ai/core/contracts/runtime/testing` adds `browserLikeFetch`, a test `fetch` with that rule.
+
+- A host `refreshSignal.subscribe` now refreshes the whole saved history for every agent, including during a local turn. An older snapshot never overwrites or drops the person's unsent, in-progress or just-sent turns.
+
+- On Postgres and PGlite, `messagesVersion` can read one counter instead of every message. Run `CHAT_MESSAGES_VERSION_STATEMENTS` (exported from `store/postgres` and `store/pglite`) in one of your migrations: it adds `ai_chats.messages_version` and a trigger that bumps it on every message write, and is safe for existing chats and to repeat. Unmigrated databases keep working as before.
+
+- Accepting a reused reply ID with a different request now throws `RunInputConflictError` (`code: 'run_input_conflict'`, `runId` of the run that keeps the ID) instead of returning the old run. An identical retry still returns the same run. "Different" means another agent, user message, attachments, folders or queued inputs (the prompt, for clients that send no user message). Hosts: catch it around `createRunAcceptance(...).accept` / `store.accept` and answer with a conflict (for example HTTP 409) so the client can send again under a new ID. `createDurableRunImport(...).importRun(...)` brings a host's finished runs into the store without launching them.
+
+- The AG-UI client keeps the server's `errorId` on the errors it raises, quotes it in the shown message and records the failure under it.
+
+- `ChatSettingsDialog` takes `keepSubagentsRow` to show a host's `subagents` permission row as written. A passed `multipleAgents` port now wins over that row instead of being ignored.
+
+- The chat's runtime menu no longer shows a dead "Use API · BYOK — not configured" row. `ChatPane` takes an optional `onConfigureApi`; while API mode is unavailable the row reads "Set up", is clickable, closes the menu and calls it, and leaves the execution mode alone. Without the prop the row stays disabled as before, and once API mode is available it switches modes as before. `KitChatPaneProps` gains the prop. The admin assistant dock passes it and opens Settings > AI agent with `view=api-key` next to `tab=execution`. `ExecutionTab` takes an optional `apiKeyFirst` and, when it is set, shows the API key side with the key form even while the saved mode is Local CLI; arriving saves nothing. A click on either side of the switch, the highlighted "API key" side included, saves that mode as before and ends the view; an optional `onModeSwitchClick` tells the host about that click, and only that click. The settings screen drops the `view` value from the address (replace, not push) once the AI agent panel shows, so Back and a reload open the tab the normal way, and an unknown value is ignored. A key saved while the saved mode is Local CLI (only possible from that view, and not after a click on the switch) also makes API the mode; a failed save changes nothing.
+
 ## 0.7.65
 
 - A host that can announce conversation changes (`refreshSignal.subscribe`, or `subscribeMessages` on the admin chats port) now replaces the five-second idle reload of the open chat.
