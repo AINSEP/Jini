@@ -15,7 +15,7 @@ let f: RuntimeFixture;
 afterEach(() => { f?.close(); });
 
 /** Acceptance over the real SQLite durable store, with recording launch/attach ports. */
-async function harness({ launch, onAccepted }: { launch?: RunAcceptancePorts['launch']; onAccepted?: NonNullable<RunAcceptancePorts['onAccepted']> } = {}) {
+async function harness({ launch, onAccepted, sameInput }: { sameInput?: RunAcceptancePorts["sameInput"]; launch?: RunAcceptancePorts['launch']; onAccepted?: NonNullable<RunAcceptancePorts['onAccepted']> } = {}) {
   f = runtimeFixture();
   await createChatHistoryStore({ kernel: f.kernel, scope: { scopeId: 'ws', ownerKind: 'user', ownerId: 'alice' }, isDaemonRunId }).create({ id: 'c' });
   const ledger = createChatRunLedger({ kernel: f.kernel, isDaemonRunId }, { now: () => 150 });
@@ -25,7 +25,7 @@ async function harness({ launch, onAccepted }: { launch?: RunAcceptancePorts['la
   const attached: DurableRun[] = [];
   let minted = 0;
   const ports: RunAcceptancePorts = {
-    store,
+    store, ...(sameInput && { sameInput }),
     ...(onAccepted ? { onAccepted } : {}),
     // Hosts strip host-only envelope fields before anything is persisted.
     sanitizeContextRef: ({ contextRef }) => { sanitized.push(contextRef); const { hostOnly: _drop, ...rest } = JSON.parse(contextRef); return JSON.stringify(rest); },
@@ -146,4 +146,21 @@ it('dispatches and attaches the committed run even when the acceptance observer 
   expect(h.launched.map(({ run: launched }) => launched.runId)).toEqual(['daemon-1']);
   expect(h.attached.map(({ runId }) => runId)).toEqual(['daemon-1']);
   expect((await h.store.load({ messageId: 'a1' }, {}))?.runId).toBe('daemon-1');
+});
+
+it('optionally rejects conflicting reply IDs before launch or attachment', async () => {
+  const h = await harness({ sameInput: ({ saved, incoming }) =>
+    saved.agentId === incoming.agentId && saved.contextRef === incoming.contextRef });
+  const first = await h.acceptance.accept(input());
+  // A host store can return the first committed run for every duplicate identifier.
+  h.store.accept = async () => first;
+  for (const changed of [{ ...request(), agentId: 'other' }, request(JSON.stringify({ userMessage: { ...userMessage, content: 'changed' } }))]) {
+    await expect(h.acceptance.accept({ ...input(), request: changed })).rejects.toMatchObject({
+      code: 'run_input_conflict', message: expect.stringMatching(/reply ID.*different request/i), runId: first!.runId,
+    });
+  }
+  expect(h.launched).toHaveLength(1);
+  expect(h.attached).toHaveLength(1);
+  const same = await h.acceptance.accept({ ...input(), request: request(JSON.stringify({ userMessage, hostOnly: 'changed' })) });
+  expect(same?.runId).toBe(first?.runId);
 });

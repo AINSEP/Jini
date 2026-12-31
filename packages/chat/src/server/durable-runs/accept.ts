@@ -1,3 +1,4 @@
+import { RunInputConflictError } from "../../core/durable-runs/input-conflict.js";
 import type { AcceptedRunRequest, DurableLaunch, DurableRun, DurableRunStore } from "../../core/durable-runs/ports.js";
 
 export function durableLaunch({ run, request }: Pick<DurableLaunch, "run" | "request">): DurableLaunch {
@@ -6,6 +7,8 @@ export function durableLaunch({ run, request }: Pick<DurableLaunch, "run" | "req
 }
 
 export interface RunAcceptancePorts {
+  /** Compare stored input with the sanitized retry when a host store deduplicates by reply ID alone. */
+  readonly sameInput?: (input: { saved: AcceptedRunRequest; incoming: AcceptedRunRequest }) => boolean;
   readonly store: DurableRunStore;
   /** Sanitize the host envelope before it is durably accepted. */
   readonly sanitizeContextRef: (required: { contextRef: string }, optional: {}) => string;
@@ -24,6 +27,9 @@ export function createRunAcceptance(ports: RunAcceptancePorts, _optional = {}) {
       const runId = ports.mintRunId();
       const run = await ports.store.accept({ ...required, request, runId, now: ports.now() }, {});
       if (!run) return null;
+      if (run.runId !== runId && ports.sameInput && !ports.sameInput({ saved: run.request, incoming: request })) {
+        throw new RunInputConflictError({ runId: run.runId });
+      }
       if (run.runId === runId) {
         try { ports.onAccepted?.({ run }, {}); }
         catch { /* An optional observer cannot prevent dispatch of a committed run. */ }
