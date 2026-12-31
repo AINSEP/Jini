@@ -118,7 +118,7 @@ export class SqlPostRepo implements PostRepoPort, GoLiveCandidatesPort {
   /** See `PostRepoPort.listPublishedPreviews`'s own doc for the exact contract. Every filter
    *  (workspace, `status`, `kind`, non-trashed) and the `LIMIT` are pushed into the ONE query — no
    *  in-JS filter or slice after the fact, the discipline that method's doc requires. */
-  async listPublishedPreviews(required: { workspaceId: string; limit: number; nowIso?: string; offset?: number }): Promise<PostRecord[]> {
+  async listPublishedPreviews(required: { workspaceId: string; limit: number; nowIso?: string; offset?: number; featuredFirst?: boolean }): Promise<PostRecord[]> {
     const nowIso = required.nowIso ?? this.runtime.nowIso();
     const rows = await this.kernel.run((db) =>
       db.withTables<PostTables>()
@@ -131,6 +131,7 @@ export class SqlPostRepo implements PostRepoPort, GoLiveCandidatesPort {
         // Scheduled publishing: same rule as `isLiveAt` — ISO UTC strings compare in time order.
         .where((eb) => eb.or([eb("publish_at", "is", null), eb("publish_at", "<=", nowIso)]))
         .where(notHeldAgentSchedule)
+        .$if(required.featuredFirst === true, query => query.orderBy("featured", "desc"))
         // Display-date order (`postDisplayDateIso`): go-live time when set, else `updated_at`; `id`
         // breaks ties so OFFSET batches never repeat or skip a row.
         .orderBy(sql`coalesce(publish_at, updated_at)`, "desc")
