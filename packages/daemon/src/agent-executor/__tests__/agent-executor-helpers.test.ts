@@ -432,3 +432,14 @@ describe('spawnAgentChildProcess', () => {
     expect(result).not.toHaveProperty('then');
   });
 });
+
+it('keeps spawn errors intact and reports that the agent never started', () => {
+  const error = new Error('spawn refused');
+  const recordFinished = vi.fn();
+  const result = spawnAgentChildProcess({
+    input: { cwd: '.', childEnv: {}, invocation: { command: 'probe', args: [], windowsVerbatimArguments: false } },
+    deps: { spawn: () => { throw error; }, processRecorder: { recordFinished } },
+  });
+  expect(result).toEqual({ kind: 'error', error });
+  expect(recordFinished).toHaveBeenCalledWith(expect.objectContaining({ attributes: { started: 0, stoppedBy: 'self' } }));
+});

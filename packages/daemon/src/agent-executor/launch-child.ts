@@ -1,4 +1,4 @@
-import { launchChild } from '@jini-ai/platform/process';
+import { launchChild, startProcessTrace } from '@jini-ai/platform/process';
 import type { ChildProcess, StdioOptions } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
@@ -60,15 +60,24 @@ export function spawnAgentChildProcess({ input, deps }: { readonly input: {
     readonly cwd: string;
     readonly childEnv: NodeJS.ProcessEnv;
     readonly invocation: CommandInvocation;
-  }; readonly deps: { readonly spawn: ProcessSpawnPort; readonly processSupervisor?: CreateAgentExecutorOptions['processSupervisor'] } }
+  }; readonly deps: { readonly spawn: ProcessSpawnPort; readonly reusable?: boolean;
+    readonly processRecorder?: CreateAgentExecutorOptions['processRecorder']; readonly processSupervisor?: CreateAgentExecutorOptions['processSupervisor'] } }
 ): SpawnAgentChildProcessResult {
+  const trace = startProcessTrace({ port: deps.processRecorder, label: 'agent' }, { reusable: deps.reusable === true });
+  const attach = (child: ChildProcess): SpawnAgentChildProcessResult => {
+    if (trace) child.once('close', (code, signal) => trace.finish({
+      started: child.pid !== undefined, code, signal, stoppedBy: child.killed ? 'host' : 'self',
+    }));
+    return { kind: 'ok', child };
+  };
   try {
     const { command, args, windowsVerbatimArguments } = input.invocation;
     const stdio: StdioOptions = ['pipe', 'pipe', 'pipe'];
-    const settings = { cwd: input.cwd, env: input.childEnv, stdio, windowsVerbatimArguments };
+    const env = trace?.traceparent ? { ...input.childEnv, TRACEPARENT: trace.traceparent } : input.childEnv;
+    const settings = { cwd: input.cwd, env, stdio, windowsVerbatimArguments };
     // An explicit opt-out launches the CLI without parent-death monitoring.
     if (deps.processSupervisor?.wrapper === 'none') {
-      return { kind: 'ok', child: deps.spawn({ command, args }, { ...settings, detached: process.platform !== 'win32' }) };
+      return attach(deps.spawn({ command, args }, { ...settings, detached: process.platform !== 'win32' }));
     }
     // Platform helpers register managed group shutdown for agent launches. A bundled host can name its own sibling guard script.
 
@@ -77,8 +86,9 @@ export function spawnAgentChildProcess({ input, deps }: { readonly input: {
     const { child } = launchChild({ command, args, ...settings }, {
       spawn: deps.spawn, wrapper: 'sibling', supervisorPath: deps.processSupervisor?.supervisorPath,
     });
-    return { kind: 'ok', child };
+    return attach(child);
   } catch (error) {
+    trace?.finish({ started: false, code: null, signal: null, stoppedBy: 'self' });
     return { kind: 'error', error };
   }
 }
@@ -150,7 +160,8 @@ export async function handoffLaunch({ scope, staged }: { scope: ExecutorScope; s
   // the microtask-timing race this avoids. The error branch's own cleanup/failBeforeSpawn calls are
   // async, which is fine: no child exists yet on that path, so nothing is racing a listener.
   const spawn = (command: CommandInvocation, env = childEnv) => measureChildSpawn({ trace: scope.startupTrace,
-    spawn: () => spawnAgentChildProcess({ input: { cwd: input.cwd, childEnv: env, invocation: command }, deps: { spawn: scope.runtime.spawn, processSupervisor: scope.options.processSupervisor } }),
+    spawn: () => spawnAgentChildProcess({ input: { cwd: input.cwd, childEnv: env, invocation: command }, deps: {
+      spawn: scope.runtime.spawn, reusable: !!scope.warm, processRecorder: scope.options.processRecorder, processSupervisor: scope.options.processSupervisor } }),
   });
   // A live session can take ownership of the staged home during acquire.
   const scratchSession = staged.prepared.resources.preparedRunHome?.sessionPersistence === 'scratch';

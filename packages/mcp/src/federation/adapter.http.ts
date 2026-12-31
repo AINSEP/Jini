@@ -1,3 +1,4 @@
+import { messageContext } from './message-context.js';
 import type { McpBearerTokenSupplier } from "@jini-ai/core/contracts/hosted-mcp";
 import type { HttpFetchPort } from "@jini-ai/core/contracts/runtime";
 import { redactSecrets } from '@jini-ai/core';
@@ -162,6 +163,7 @@ export type McpAuthenticationChallengeHook = (request: {
   readonly wwwAuthenticate: string | undefined;
 }, options?: { readonly signal?: AbortSignal | undefined }) => void | Promise<void>;
 export interface McpHttpSessionDependencies {
+  readonly activeTraceparent?: (() => string | undefined) | undefined;
   readonly messages: FederationMessages;
   readonly exchange: McpHttpExchange;
   readonly spec: McpHttpLaunchSpec;
@@ -253,6 +255,7 @@ class McpHttpSession implements McpSessionPort {
   private baseHeaders(): Record<string, string> {
     return {
       ...this.deps.spec.headers,
+      ...messageContext(this.deps.activeTraceparent),
       "content-type": "application/json",
       accept: ACCEPT_BOTH,
       // Required from the negotiated version onward, and harmless before it. Sent on every request

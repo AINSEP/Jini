@@ -560,3 +560,4 @@ export {
   createHelperProcessSupervisor, type HelperChild, type HelperProcessLoss, type HelperProcessState,
   type HelperProcessSupervisor, type HelperProcessSupervisorOptions, type HelperProcessSupervisorPorts,
 } from './process/helper-supervisor.js';
+export { startProcessTrace } from "./process/recording.js";

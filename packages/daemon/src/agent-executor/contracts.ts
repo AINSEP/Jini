@@ -753,6 +753,7 @@ export interface CreateAgentExecutorOptions extends ClaudeExecutorOptions {
   /** Inherit personal CLI config by default. A reader is sampled once per CLI launch. */
   readonly cliIsolation?: 'app' | 'inherit-user' | (() => 'app' | 'inherit-user' | Promise<'app' | 'inherit-user'>);
   /** Receives payload-free launch and child-driven stream marks. Do not do blocking I/O here. */
+  readonly processRecorder?: Pick<import('@jini-ai/core/contracts/observability').ObservabilityPort, 'recordFinished' | 'activeTraceparent'> | undefined;
   readonly startupSpanSink?: StartupSpanSink;
   /** Monotonic milliseconds for startup measurement. Defaults to the process monotonic clock. */
   readonly startupNowMs?: () => number;

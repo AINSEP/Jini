@@ -337,3 +337,19 @@ test('real stdout framing closes on an unterminated message over the 4 MiB cap',
     channel.close({});
   }
 });
+
+test('uses the current trace for each stdio request', async () => {
+  const sent: unknown[] = [];
+  const channel = new ScriptedMcpStdioChannel({ messages: federationMessages, respond: ({ message }) => {
+    if (message.method === 'tools/list') sent.push(message.params);
+    return politeServer()(message);
+  } });
+  let parent: string | undefined;
+  const session = await connectMcpStdioSession({ clientInfo, messages: federationMessages, channel, requestTimeoutMs: 1000,
+    activeTraceparent: () => parent });
+  for (const digit of ['1', '2']) {
+    parent = '00-' + digit.repeat(32) + '-' + '3'.repeat(16) + '-01';
+    await session.listTools();
+    assert.deepEqual(sent.at(-1), { _meta: { traceparent: parent } });
+  }
+});

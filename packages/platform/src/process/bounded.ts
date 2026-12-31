@@ -1,9 +1,11 @@
+import { startProcessTrace } from './recording.js';
 import { spawn, type ChildProcess, type ChildProcessByStdio } from 'node:child_process';
 import { isAbsolute } from 'node:path';
 import type { Readable, Writable } from 'node:stream';
 import { StringDecoder } from 'node:string_decoder';
 
 export interface ProgramRequest {
+  observability?: Parameters<typeof startProcessTrace>[0]['port'];
   command: string;
   args: readonly string[];
   signal: AbortSignal;
@@ -157,7 +159,14 @@ async function executeProgram(request: ProgramRequest, failed: (stderr: string) 
     throw new RangeError('Invalid process timeout.');
   }
   const diagnosticOutput = createDiagnosticOutput(request);
-  const child = launch(request);
+  const trace = startProcessTrace({ port: request.observability, label: 'helper' });
+  let child: RunningChild;
+  try {
+    child = trace?.traceparent ? launch({ ...request, env: { ...request.env, TRACEPARENT: trace.traceparent } }) : launch(request);
+  } catch (error) {
+    trace?.finish({ started: false, code: null, signal: null, stoppedBy: 'self' });
+    throw error;
+  }
   return new Promise((resolve, reject) => {
     const output = outputCollector(request);
     const timers: NodeJS.Timeout[] = [];
@@ -186,6 +195,8 @@ async function executeProgram(request: ProgramRequest, failed: (stderr: string) 
     function finish(code: number | null, signal: NodeJS.Signals | null) {
       if (finished) return;
       finished = true;
+      trace?.finish({ started: child.pid !== undefined, code, signal, stderr: stderr.toString('utf8'),
+        secrets: Object.values(request.env ?? {}), stoppedBy: stopOwner(child, stopped) });
       timers.forEach(clearTimeout);
       request.signal.removeEventListener('abort', abort);
       // Descendants may still be alive after the leader exits.
@@ -227,6 +238,11 @@ async function executeProgram(request: ProgramRequest, failed: (stderr: string) 
     later(request.timeout, () => stop(new ProgramRefusal('timeout', request.messages.timeout)));
     notifyStarted(child, request, stop);
   });
+}
+
+function stopOwner(child: ChildProcess, stopped?: { reason: unknown }) {
+  if (!stopped || child.pid === undefined) return 'self';
+  return stopped.reason instanceof ProgramRefusal && stopped.reason.reason === 'timeout' ? 'timeout' : 'host';
 }
 
 function observe({ child, stop, finish, onExit, push, diagnostic }: {

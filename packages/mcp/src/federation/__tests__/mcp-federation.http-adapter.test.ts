@@ -753,3 +753,15 @@ test('plugin calls receive only explicitly requested run-granted attachments in 
     } },
   }, { name: 'read_notes', arguments: {} }]);
 });
+
+test('uses the current trace on each HTTP request of a reused session', async () => {
+  const exchange = new ScriptedMcpHttpExchange({ respond: ({ request }) => politeServer()(request) });
+  let parent: string | undefined;
+  const session = await connectMcpHttpSession({ messages: defaultFederationMessages, clientInfo, bearerToken: () => undefined,
+    exchange, spec: SPEC, requestTimeoutMs: 1000, activeTraceparent: () => parent });
+  for (const digit of ['1', '2']) {
+    parent = '00-' + digit.repeat(32) + '-' + '3'.repeat(16) + '-01';
+    await session.listTools();
+    assert.equal(exchange.lastRequestFor({ method: 'tools/list' })?.headers.traceparent, parent);
+  }
+});

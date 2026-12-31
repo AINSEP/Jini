@@ -336,6 +336,7 @@ function bindKernelExecutor(
   const { reporter, observability } = errors ?? {};
   const startup = startupSpanSink ?? kernelStartupSink({ observability });
   return services.bindAgentExecutor({ runtime, hostEnv: agentRuntime.hostEnv, agentRuntime: decorated ?? binding }, {
+    processRecorder: observability,
     ...(startup === undefined ? {} : { startupSpanSink: startup }),
     ...(reporter === undefined ? {} : { reporter }),
     ...executorOptions, ...(cliIsolation === undefined ? {} : { cliIsolation }), journal, classifyFailure: classifyRunFailureForRetry,
