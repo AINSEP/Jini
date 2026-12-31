@@ -8,8 +8,16 @@
 /** Successful recognition of silence returns empty text, never null; elapsedMs supports latency logs. */
 export interface TranscriptionResult { text: string; elapsedMs: number }
 
-/** Whether the recognizer can run now; `reason` carries a host-owned code explaining why not. */
-export interface TranscriptionAvailability { available: boolean; reason?: string | undefined }
+/**
+ * Whether the recognizer can run now; `reason` carries a host-owned code explaining why not.
+ * `permission` is set when the recognizer is available but the operating system has not yet been
+ * asked for permission: the first recording asks.
+ */
+export interface TranscriptionAvailability {
+  available: boolean;
+  reason?: string | undefined;
+  permission?: "not-determined" | undefined;
+}
 
 /** One captured utterance: mono PCM samples and the rate they were captured at. */
 export interface SpeechTranscribeRequest { samples: Float32Array | readonly number[]; sampleRate: number }

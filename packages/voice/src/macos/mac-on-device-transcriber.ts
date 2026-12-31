@@ -56,6 +56,7 @@ interface MacTranscriberDeps extends AvailabilityDeps {
 interface HelperPayload {
   available?: unknown;
   reason?: string | null;
+  permission?: unknown;
   ok?: boolean;
   text?: string;
   elapsedMs?: number;
@@ -150,7 +151,16 @@ async function checkAvailability(deps: AvailabilityDeps): Promise<TranscriptionA
 
   const result = await runHelperJson({ execFileAsync: deps.execFileAsync, binaryPath: deps.binaryPath, args: ["check", deps.locale], messages: deps.messages });
   if (typeof result.available !== "boolean" || (result.reason != null && typeof result.reason !== "string")) throw new Error(deps.messages.invalidOutput({ stdout: JSON.stringify(result) }));
-  return { available: result.available, reason: result.reason ?? undefined };
+  return readAvailability({ available: result.available, reason: result.reason ?? undefined, permission: result.permission });
+}
+
+// Helpers built from earlier sources report an unasked permission as unavailable.
+const UNASKED_REASON = "speech-recognition-not-authorized:not-determined";
+
+function readAvailability({ available, reason, permission }: { available: boolean; reason: string | undefined; permission: unknown }): TranscriptionAvailability {
+  if (reason === UNASKED_REASON) return { available: true, reason: undefined, permission: "not-determined" };
+  if (available && permission === "not-determined") return { available, reason, permission };
+  return { available, reason };
 }
 
 function readSuccessfulTranscription({ result, messages }: { result: HelperPayload; messages: MacTranscriberMessages }, _options = {}): TranscriptionResult {

@@ -65,7 +65,9 @@ func jsonEscape(_ text: String) -> String {
 // host decide whether to offer recording before starting recognition or prompting the user.
 func runCheck(locale: String) -> Never {
     let status = SFSpeechRecognizer.authorizationStatus()
-    guard status == .authorized else {
+    // "Not asked yet" must count as available: only a transcription asks macOS, so a host that
+    // trusted an unavailable answer here would never ask and the microphone would stay off.
+    guard status == .authorized || status == .notDetermined else {
         print("{\"available\":false,\"reason\":\"speech-recognition-not-authorized:\(describeAuthStatus(status))\"}")
         exit(0)
     }
@@ -75,6 +77,10 @@ func runCheck(locale: String) -> Never {
     }
     if !recognizer.supportsOnDeviceRecognition {
         print("{\"available\":false,\"reason\":\"on-device-recognition-unavailable\"}")
+        exit(0)
+    }
+    if status == .notDetermined {
+        print("{\"available\":true,\"reason\":null,\"permission\":\"not-determined\"}")
         exit(0)
     }
     print("{\"available\":true,\"reason\":null}")

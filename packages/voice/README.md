@@ -40,6 +40,11 @@ override and point it to the packaged asset. In each host preload, call
 Set `binaryPath` to a nominal helper path in a writable directory outside ASAR. The port inserts
 a Swift source hash directory before the executable filename, including when `binaryPath` is overridden.
 
+On a Mac that has not yet been asked for speech recognition permission, `isAvailable()` answers
+`{ available: true, permission: "not-determined" }`; the first recording shows the macOS question.
+Only a denied or restricted permission is unavailable. A helper built from an earlier release is
+read the same way.
+
 A Mac without Apple's developer tools has no `swiftc`, so a packaged app should ship the helper.
 While packaging, on a Mac with those tools, run:
 
