@@ -32,3 +32,4 @@ export { createSmsDelivery, type SmsDeliveryDependencies, type SmsDeliveryResult
 export { createSmsEngine, estimateSms, twilioSmsProvider, type SmsEngineHost, type SmsProvider } from './sms-engine.js';
 export type { MessageHost, Delivery } from './message-delivery.js';
 export { createGroupSender, type GroupMessage, type MessageChannel } from './group-message.js';
+export { createMessageJourneys, type JourneyStep, type MessageJourney } from './message-journey.js';

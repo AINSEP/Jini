@@ -31,8 +31,8 @@ async function transport(host: MessageChannel, message: Delivery, subject: strin
   return result.unknown ? { status: 'unknown' } : { status: 'failed', retryable: result.retryable };
 }
 
-export async function deliverRecipient(host: MessageChannel, message: Delivery, subject: string, signal: AbortSignal) {
-  if (!await eligible(host, message)) return { status: 'suppressed' as const };
+export async function deliverRecipient(host: MessageChannel, message: Delivery, subject: string, signal: AbortSignal, stopped = () => false) {
+  if (!await eligible(host, message) || stopped()) return { status: 'suppressed' as const };
   signal.throwIfAborted();
   return dispatchOnce(host.db, message, () => transport(host, message, subject, signal));
 }
