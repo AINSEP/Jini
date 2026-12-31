@@ -1,4 +1,4 @@
-import { createLaunchTempDirectory } from '@jini-ai/platform/fs';
+import { createLaunchTempDirectory } from '@jini-ai/platform/process';
 import { recordFailureCopy, type ErrorReporter } from '@jini-ai/core/errors/reporter';
 import { promises as fsPromises } from 'node:fs';
 import {

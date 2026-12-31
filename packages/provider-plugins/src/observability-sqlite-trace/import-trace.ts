@@ -19,8 +19,11 @@ function distinctFiles(path: string, destination: string) {
 
 export async function importTraceFile(source: ImportSource) {
   distinctFiles(source.path, source.destination);
-  return withTraceFile(source, query => source.use(db => serializeTraceAccess(db, () =>
-    db.transaction({ work: () => merge(db, query) }))));
+  return withTraceFile(source, query => source.use(db => mergeInTransaction(db, query)));
+}
+
+function mergeInTransaction(db: SqliteTraceDatabase, query: Query) {
+  return serializeTraceAccess(db, () => db.transaction({ work: () => merge(db, query) }));
 }
 
 async function merge(db: SqliteTraceDatabase, query: Query) {

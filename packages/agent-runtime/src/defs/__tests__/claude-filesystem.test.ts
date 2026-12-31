@@ -4,7 +4,7 @@ import { claudeFilesystemAdapter, type ClaudeFilesystemRunInput } from '../claud
 
 // The scratch paths here are synthetic. Record the ownership request before handing the path to the CLI.
 const record = vi.hoisted(() => vi.fn(async ({ directory }: { directory: string }) => directory));
-vi.mock('@jini-ai/platform/fs', () => ({ recordLaunchTempOwner: record }));
+vi.mock('@jini-ai/platform/process', () => ({ recordLaunchTempOwner: record }));
 
 function withPlatform(platform: NodeJS.Platform): () => void {
   const original = Object.getOwnPropertyDescriptor(process, 'platform')!;

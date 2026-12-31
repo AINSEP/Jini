@@ -1,4 +1,4 @@
-import { recordLaunchTempOwner } from '@jini-ai/platform/fs';
+import { recordLaunchTempOwner } from '@jini-ai/platform/process';
 import { promises as fs } from 'node:fs';
 import { homedir } from 'node:os';
 import { win32 } from 'node:path';

@@ -38,8 +38,8 @@ function usesCliModel({ input, def, trace }: {
 }
 
 function permitsCliDefault(input: LaunchSelectionInput): boolean {
-  return Boolean(input.reasoning || input.cliParity === false || input.allowedTools || input.disallowedTools ||
-    input.disableNativeBuiltins || input.nativeCapabilities);
+  const tools = input.allowedTools || input.disallowedTools || input.disableNativeBuiltins || input.nativeCapabilities;
+  return Boolean(input.reasoning || input.cliParity === false || tools);
 }
 
 export async function selectRunModel({ scope, input, def, launch, spawnEnv }: {

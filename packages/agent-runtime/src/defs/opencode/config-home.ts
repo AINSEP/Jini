@@ -1,6 +1,6 @@
 import { channel } from 'node:diagnostics_channel';
 import { describeErrorForLog } from '@jini-ai/core/model-facing-tool-errors';
-import { createLaunchTempDirectory } from '@jini-ai/platform/fs';
+import { createLaunchTempDirectory } from '@jini-ai/platform/process';
 import { existsSync } from 'node:fs';
 import { copyFile, lstat, mkdir } from 'node:fs/promises';
 import { homedir, tmpdir, userInfo } from 'node:os';

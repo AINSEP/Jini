@@ -116,13 +116,14 @@ export function cachedCatalog({ load = fetchModelCatalog, now = Date.now }:
   };
   return (): Promise<ModelCatalog> => {
     if (good && now() < until) return Promise.resolve(good);
-    return pending ??= load()
+    pending ??= load()
       .then(catalog => keep(catalog, catalogTtlMs))
       .catch(error => {
         if (!good) throw error;
         return keep(good, catalogRetryMs);
       })
       .finally(() => { pending = undefined; });
+    return pending;
   };
 }
 
