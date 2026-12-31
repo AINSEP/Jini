@@ -77,7 +77,7 @@ function rejectDefinitionField(
   throw new FormFieldValidationError({ message, fieldErrors: [{ field, reason }] });
 }
 
-const ROUTE_OPS = new Set(["equals", "notEquals", "empty", "notEmpty"]);
+const ROUTE_OPS: ReadonlySet<string> = new Set(["equals", "notEquals", "empty", "notEmpty"]);
 type NotifyRoute = NonNullable<NotifyConfig["routes"]>[number];
 
 function validAddress(recipient: unknown): boolean {
