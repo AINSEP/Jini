@@ -1,3 +1,4 @@
+import { PLACEHOLDER_ENDPOINTS } from '../../../utils/catalog/placeholder-endpoints.js';
 import type { TranslationDict } from '../types.js';
 
 // Keep the inventory local so English never downloads another language.
@@ -197,7 +198,7 @@ const keys = [
   "Your editor will ask you to approve the install.",
   "e.g. Always respond concisely and avoid unnecessary caveats.",
   "e.g. my-fine-tuned-model",
-  "https://api.example.com",
+  PLACEHOLDER_ENDPOINTS.apiBaseUrl,
   "user",
   "↻ Rescan",
   "System",
