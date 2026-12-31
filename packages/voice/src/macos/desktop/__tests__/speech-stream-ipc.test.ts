@@ -210,3 +210,21 @@ describe("live recognition over speech IPC", () => {
     await expect(open(fakeWindow(new Map()))).resolves.toBeUndefined();
   });
 });
+
+it("calls a host's ipc port as methods, so one written as a class keeps its state", async () => {
+  class Port {
+    readonly calls: string[] = [];
+    async invoke({ channel }: { channel: string }) {
+      this.calls.push(channel);
+      return channel.endsWith("streamStart") ? "id" : true;
+    }
+    on({ channel }: { channel: string; listener: (payload: unknown) => void }) {
+      this.calls.push(channel);
+      return () => {};
+    }
+  }
+  const port = new Port();
+  const stream = await createSpeechBridge({ channelNamespace: NS, ipcRenderer: port }).openStream!({ sampleRate: 48000, onPartial: () => {} });
+  stream!.cancel();
+  expect(port.calls).toEqual(["test:streamStart", "test:streamPartial", "test:streamCancel"]);
+});

@@ -3,7 +3,9 @@
  * can go wrong ends the same way, with the process killed and `finish` rejected, because the
  * caller still holds the whole recording.
  */
-import { observed } from "@jini-ai/core/errors/idioms";
+import { observed, orFallbackSync } from "@jini-ai/core/errors/idioms";
+import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
+import { createConsoleLogger } from "@jini-ai/core/primitives";
 import type { TranscriptionStream, TranscriptionStreamRequest } from "../contracts/speech-stream.js";
 import type { TranscriptionResult } from "../contracts/speech-transcription.js";
 import { audioFrame, createMessageReader, endFrame, type HelperStreamMessage } from "./speech-stream-protocol.js";
@@ -33,6 +35,13 @@ export interface HelperStreamLimits {
 const READY_TIMEOUT_MS = 20_000;
 const FINAL_TIMEOUT_MS = 8_000;
 const MAX_BUFFERED_BYTES = 8 * 1024 * 1024;
+
+const logger = createConsoleLogger({ prefix: "[voice]" });
+
+/** Only the class of failure is logged: the message can quote a path or the words. */
+function logStreamProblem({ error, step }: { error: unknown; step: string }): void {
+  logger.warn({ message: `Could not ${step}` }, { meta: { failureClass: describeErrorForLog({ err: error }) } });
+}
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -110,13 +119,9 @@ export async function openHelperStream(
   { spawn, file, args, onPartial }: { spawn: SpawnHelperStream; file: string; args: string[]; onPartial: TranscriptionStreamRequest["onPartial"] },
   { readyTimeoutMs = READY_TIMEOUT_MS, finalTimeoutMs = FINAL_TIMEOUT_MS, maxBufferedBytes = MAX_BUFFERED_BYTES }: HelperStreamLimits = {},
 ): Promise<TranscriptionStream | undefined> {
-  let child: HelperStreamProcess;
-  try {
-    child = spawn({ file, args });
-  } catch {
-    // Not being able to start it is the same as not having it; the finished recording reports why.
-    return undefined;
-  }
+  // Not being able to start it is the same as not having it; the finished recording reports why.
+  const child = orFallbackSync<HelperStreamProcess | undefined>({ work: () => spawn({ file, args }), fallback: undefined, step: "start the speech helper" }, { observe: logStreamProblem });
+  if (!child) return undefined;
   const session = createSession(child, onPartial, { readyTimeoutMs, finalTimeoutMs, maxBufferedBytes });
   return await session.ready ? session.stream : undefined;
 }

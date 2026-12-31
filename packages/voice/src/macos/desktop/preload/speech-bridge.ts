@@ -12,9 +12,15 @@ export interface SpeechRendererIpcPort {
 /** Build a narrow renderer bridge. Bundle into sandboxed preloads before loading. */
 export function createSpeechBridge({ ipcRenderer, channelNamespace }: { ipcRenderer: SpeechRendererIpcPort; channelNamespace: string }): SpeechBridge {
   const channels = speechChannels({ channelNamespace });
-  const { on } = ipcRenderer;
   return {
-    ...(on ? { openStream: createSpeechStreamOpener({ ipcRenderer: { ...ipcRenderer, on }, channelNamespace }) } : {}),
+    ...(ipcRenderer.on ? { openStream: createSpeechStreamOpener({
+      // Called as methods: a host may implement the port as a class.
+      ipcRenderer: {
+        invoke: (required, optional) => ipcRenderer.invoke(required, optional),
+        on: (required) => ipcRenderer.on!(required),
+      },
+      channelNamespace,
+    }) } : {}),
     isAvailable: () => ipcRenderer.invoke({ channel: channels.isAvailable }) as Promise<TranscriptionAvailability>,
     transcribe: ({ samples, sampleRate }) => ipcRenderer.invoke({ channel: channels.transcribe }, { args: [samples, sampleRate] }) as Promise<TranscriptionResult>,
   };

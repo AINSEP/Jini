@@ -4,6 +4,9 @@
  * time. A stream that breaks any limit is dropped, not queued: the page still holds the whole
  * recording and transcribes that instead. Electron is injected, never imported.
  */
+import { orFallback } from "@jini-ai/core/errors/idioms";
+import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
+import { createConsoleLogger } from "@jini-ai/core/primitives";
 import type { TranscriptionResult, TranscriptionStream } from "../../index.js";
 import { MAX_STREAM_CHUNK_SAMPLES, speechStreamChannels } from "./preload/channels.js";
 import { runSpeechIpc, type SpeechIpcErrorOptions } from "./speech-ipc-errors.js";
@@ -25,6 +28,12 @@ export interface SpeechStreamLimits {
   /** A recording with no audio or release for this long is dropped. */
   idleTimeoutMs?: number | undefined;
   now?: (() => number) | undefined;
+}
+
+const logger = createConsoleLogger({ prefix: "[voice]" });
+
+function logOpenProblem({ error, step }: { error: unknown; step: string }): void {
+  logger.warn({ message: `Could not ${step}` }, { meta: { failureClass: describeErrorForLog({ err: error }) } });
 }
 
 const IDLE_TIMEOUT_MS = 15_000;
@@ -121,7 +130,10 @@ async function openEntry(args: StreamArgs, table: StreamTable, id: string, entry
   };
   // Failing to open is not an error for the page: it transcribes the finished recording, which
   // reports whatever is wrong.
-  const stream = await args.openStream({ sampleRate: entry.sampleRate, onPartial }).catch(() => undefined);
+  const stream = await orFallback(
+    { work: () => args.openStream({ sampleRate: entry.sampleRate, onPartial }), fallback: undefined, step: "open a live recognizer" },
+    { observe: logOpenProblem },
+  );
   // The page reloaded, or started another hold, while the recognizer was starting.
   if (!table.has(id)) {
     stream?.cancel();

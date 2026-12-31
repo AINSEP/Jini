@@ -123,3 +123,21 @@ describe("live words from a recording", () => {
     expect(speech.openStream).not.toHaveBeenCalled();
   });
 });
+
+it("calls a host's bridge as a method, so one written as a class keeps its state", async () => {
+  microphone();
+  class Bridge implements SpeechBridge {
+    readonly opened: number[] = [];
+    isAvailable = async () => ({ available: true });
+    transcribe = async () => ({ text: "", elapsedMs: 0 });
+    async openStream({ sampleRate }: TranscriptionStreamRequest) {
+      this.opened.push(sampleRate);
+      return undefined;
+    }
+  }
+  const speech = new Bridge();
+  const capture = createMicPushToTalkCapture(speech);
+  await capture.start({ onPreview: () => {} });
+  expect(speech.opened).toEqual([48000]);
+  await capture.cancel();
+});

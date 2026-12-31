@@ -3,12 +3,22 @@
  * folder. Audio is sent one message at a time; whatever arrives meanwhile is joined into the next,
  * so a slow main process is never handed an unbounded queue of messages.
  */
+import { orFallback } from "@jini-ai/core/errors/idioms";
+import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
+import { createConsoleLogger } from "@jini-ai/core/primitives";
 import { MAX_STREAM_CHUNK_SAMPLES, speechStreamChannels } from "./channels.js";
 import type { SpeechRendererIpcPort } from "./speech-bridge.js";
 import type { OpenTranscriptionStream, TranscriptionResult, TranscriptionStream } from "../../../index.js";
 
 // A minute of capture at 48 kHz, plus room. Waiting audio past this means main has stopped reading.
 const MAX_WAITING_SAMPLES = 48_000 * 90;
+
+const logger = createConsoleLogger({ prefix: "[voice]" });
+
+/** Only the class of failure is logged: the message can quote a path or the words. */
+function logStreamProblem({ error, step }: { error: unknown; step: string }): void {
+  logger.warn({ message: `Could not ${step}` }, { meta: { failureClass: describeErrorForLog({ err: error }) } });
+}
 
 type Invoke = (channel: string, ...args: unknown[]) => Promise<unknown>;
 
@@ -87,7 +97,7 @@ export function createSpeechStreamOpener({ ipcRenderer, channelNamespace }: {
   const invoke: Invoke = (channel, ...args) => ipcRenderer.invoke({ channel }, { args });
   return async ({ sampleRate, onPartial }) => {
     // A main process without these handlers rejects: there is no live recognition to be had.
-    const id = await invoke(channels.start, sampleRate).catch(() => undefined);
+    const id = await orFallback({ work: () => invoke(channels.start, sampleRate), fallback: undefined, step: "start live speech recognition" }, { observe: logStreamProblem });
     if (typeof id !== "string") return undefined;
     const unsubscribe = ipcRenderer.on({ channel: channels.partial, listener: (payload) => {
       const { streamId, text } = payload as { streamId?: unknown; text?: unknown };

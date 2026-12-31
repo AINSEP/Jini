@@ -95,9 +95,8 @@ function boundPcmDuration(graph: PcmGraph, onDurationLimit?: () => void): void {
 
 /** Only a caller that shows words, over a bridge that can stream, gets a live recognizer. */
 function liveWords(voicePort: SpeechBridge, graph: PcmGraph, onPreview: ((text: string) => void) | undefined): LiveWords | undefined {
-  const { openStream } = voicePort;
-  if (!openStream || !onPreview || !graph.context) return undefined;
-  return startLiveWords({ open: (request) => openStream(request), sampleRate: graph.context.sampleRate, onWords: onPreview });
+  if (!voicePort.openStream || !onPreview || !graph.context) return undefined;
+  return startLiveWords({ open: (request) => voicePort.openStream!(request), sampleRate: graph.context.sampleRate, onWords: onPreview });
 }
 
 /**
