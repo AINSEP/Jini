@@ -34,6 +34,7 @@
 .jini-obs input::placeholder { color: var(--jini-observability-muted); opacity: 1; }
 .jini-obs button { cursor: pointer; }
 .jini-obs :focus-visible { outline: 2px solid var(--jini-primary, Highlight); outline-offset: -2px; }
+.jini-obs [role='tab'][data-pointer]:focus-visible { outline: none; }
 
 .jini-obs-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; padding: 0.25rem 0.75rem; }
 .jini-obs .jini-obs-title { margin: 0; }
