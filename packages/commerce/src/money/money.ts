@@ -35,6 +35,9 @@ export function isCurrencyCode({ currency }: { currency: string }, _optional: Re
   return CURRENCY.test(currency);
 }
 
+// Original range before four-place currencies were included.
+/** The currency's minor-unit exponent (0, 2 or 3). */
+
 /** The currency's minor-unit exponent (0, 2, 3 or 4). */
 export function exponentOf({ currency }: { currency: string }, _optional: Record<string, never> = {}): 0 | 2 | 3 | 4 {
   return EXPONENT[currency] ?? 2;

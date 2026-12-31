@@ -15,6 +15,24 @@ export const aiderAgentDef = {
     // partial: only the CLI default is listed, and users can paste any id through
     // the custom-model input. LiteLLM provider/model spelling is accepted without
     // an extra `--provider` flag.
+    // Historical selection criteria for the static rows replaced by live discovery.
+    // Aider proxies to whatever LLM the user configures via `--model` and
+    // routes through LiteLLM, so any concrete fallback list is necessarily
+    // partial. These are the commonly recommended starting points from
+    // aider.chat/docs; users can paste anything else through the custom-
+    // model input. The id strings follow LiteLLM provider/model spelling
+    // so Aider parses them without an extra `--provider` flag.
+
+      // `gpt-4o` is stale — OpenAI's GPT-5.6 family replaced the old flagship/mini/nano naming
+      // with named tiers (sol/terra/luna); `sol` is the flagship `gpt-4o` mapped to, bare (no
+      // `openai/` prefix) to match this list's existing LiteLLM-provider-default spelling. See
+      // `packages/ui/src/features/execution/constants.ts`'s OpenAI preset and
+      // `scripts/check-model-fallback-freshness.ts`.
+
+    // Asserted against `packages/ui/src/features/execution/constants.ts`'s current OpenAI preset
+    // (gpt-5.6-sol/terra/luna). See `RuntimeAgentDef.fallbackModelsAssertedAt` and
+    // `scripts/check-model-fallback-freshness.ts`.
+
     fallbackModels: [DEFAULT_MODEL_OPTION],
     // Aider's one-shot mode requires the prompt as `--message <text>` on
     // argv; neither `--message` nor `--message-file` accept `-` as a stdin

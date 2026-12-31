@@ -42,6 +42,9 @@ describe('claudeAgentDef shape', () => {
     expect(claudeAgentDef.externalMcpInjection).toBe('claude-mcp-json');
     expect(claudeAgentDef.resumesSessionViaCli).toBe(true);
     expect(claudeAgentDef.authProbe).toEqual({ args: ['auth', 'status'], timeoutMs: 5000 });
+    // Previous expectations for the offline list.
+      // The 2026-10-07 picker refresh adds current IDs ahead of retained pinned selections.
+
     expect(claudeAgentDef.fallbackModels).toEqual([DEFAULT_MODEL_OPTION]);
   });
 
@@ -447,6 +450,16 @@ describe('claudeAgentDef.fetchModels', () => {
 describe('claudeAgentDef.discoverModels', () => {
   const discover = (models: unknown[]) => claudeAgentDef.discoverModels(
     { context: discoveryContext }, { deps: cliOutputDiscoveryDeps({ stdout: initializeStdout({ models }) }) });
+
+  // These cases previously exercised the packaged picker rows.
+/**
+ * The reported symptom, pinned. The Local-CLI picker renders `fallbackModels` verbatim whenever no
+ * live source answers, which is the ordinary case for a subscription-authenticated `claude` with no
+ * mmd routes file and no API key — so an id absent from this list is an id the operator cannot pick.
+ */
+
+    // `~/.claude.json`'s server-fetched cache spells Fable `claude-fable-5-1[1m]`. Copying that
+    // verbatim would put an id in the picker that the chat path then refuses.
 
   it('lists an alias beside the concrete model it resolves to', async () => {
     const catalog = await discover([

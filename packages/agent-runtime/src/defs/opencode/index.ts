@@ -48,6 +48,12 @@ export const opencodeAgentDef = {
       [SKIP_PERMISSIONS_FLAG]: 'skipPermissions',
       [AUTO_APPROVE_FLAG]: 'autoApprove',
     },
+    // Historical selection criteria for the static rows replaced by live discovery.
+    // Checked against `packages/ui/src/features/execution/constants.ts`'s current OpenAI preset —
+    // `gpt-5` is a distinct, still-current generation from the newer gpt-5.6 sol/terra/luna tier
+    // names, so it is not stale. See `RuntimeAgentDef.fallbackModelsAssertedAt` and
+    // `scripts/check-model-fallback-freshness.ts`.
+
     fallbackModels: [DEFAULT_MODEL_OPTION],
     // OpenCode's CLI help currently exposes model selection and session
     // controls, but not an explicit per-run reasoning / effort flag. Keep

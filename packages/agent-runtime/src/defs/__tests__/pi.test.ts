@@ -160,6 +160,12 @@ describe('piAgentDef shape', () => {
     expect(piAgentDef.id).toBe('pi');
     expect(piAgentDef.bin).toBe('pi');
     expect(piAgentDef.versionProbeTimeoutMs).toBe(15_000);
+    // Previous expectations for the offline list.
+    // Pins both Claude entries to the current generation (see `claude.ts`'s
+    // `CLAUDE_FALLBACK_MODELS`, the source of truth for which Anthropic ids
+    // are current) so this fallback doesn't silently go stale the way
+    // `claude-sonnet-4-5`/`claude-opus-4-5` did.
+
     expect(piAgentDef.fallbackModels).toEqual([DEFAULT_MODEL_OPTION]);
     expect(piAgentDef.reasoningOptions?.map((option) => option.id)).toEqual(['low', 'medium', 'high', 'xhigh']);
     expect(piAgentDef.reasoningOptions?.map((option) => option.label)).toEqual(['Low', 'Medium', 'High', 'XHigh']);

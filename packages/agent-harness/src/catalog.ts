@@ -58,6 +58,9 @@ export function catalogEffortLevels(entry: CatalogModel, provider: string): stri
   const named = options.find(option => option.type === 'effort')?.values;
   if (named) return [...named];
   if (!options.some(option => option.type === 'budget_tokens')) return entry.reasoning === false ? [] : null;
+  // Earlier effort mapping before the providers distinguished budgets from levels.
+  // Both engines turn these three into a thinking budget for models that only take a budget.
+
   // Google's levels stand for thinking budgets. Anthropic rejects an effort setting on a budget-only model.
   return provider === 'google' ? ['low', 'medium', 'high'] : [];
 }
@@ -77,6 +80,12 @@ function modelInfo(entry: CatalogModel, provider: string): AgentModelInfo {
     ...(cost ? { cost } : {}),
   };
 }
+
+// Original download behavior before the shared cache.
+/**
+ * What the models.dev catalog knows about a model, or undefined for one it does not list.
+ * Each call downloads the catalog. A host that asks often passes `loadCatalog` with its own copy.
+ */
 
 /**
  * What the models.dev catalog knows about a model, or undefined for one it does not list.

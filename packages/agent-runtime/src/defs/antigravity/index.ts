@@ -181,6 +181,11 @@ export const antigravityAgentDef = {
   // Keep separate mutable arrays for the public release probe and discovery.
   listModels: { ...AGY_MODEL_LISTING, args: [...AGY_MODEL_LISTING.args] },
   // Checked against agy 1.4.2 and https://antigravity.google/docs/cli/headless/.
+  // Historical selection criteria for the static rows replaced by live discovery.
+  // Checked against agy 1.4.2 and https://antigravity.google/docs/cli/headless/.
+  // The model rows were checked again on 2026-12-22 against `agy models` from agy 1.6.2. Rows it no
+  // longer lists stay for people who saved one.
+
   fallbackModels: [DEFAULT_MODEL_OPTION],
   supportsCustomModel: false,
   // A saved slug stays selectable when a listing drops it: agy refuses an unknown one loudly.

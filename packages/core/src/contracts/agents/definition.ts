@@ -403,6 +403,20 @@ export type RuntimeAgentDef = Partial<AgentModelDiscoveryPort> & {
   fallbackModels: RuntimeModelOption[];
   /** False when the native CLI exposes only routing modes and cannot pin a concrete ID. */
   supportsConcreteModelSelection?: boolean;
+  // Original freshness contract for the packaged lists.
+  /**
+   * `YYYY-MM-DD` — when this def's hardcoded `fallbackModels` list was last checked against the
+   * vendor's own current list.
+   *
+   * Required (by `scripts/check-model-fallback-freshness.ts`, not by this type) of any def whose
+   * fallback array is what a picker RENDERS when no live source answers. It exists because a
+   * hand-written list of vendor model ids has no other way to fail: it drifts from reality the day
+   * a model ships, and before this marker nothing anywhere went red when it did.
+   *
+   * Bump it only after actually comparing the list against a live source — the guard's MF3 rule
+   * does that comparison for you whenever the relevant CLI is installed.
+   */
+
   /**
    * `YYYY-MM-DD` — when this def's hardcoded `fallbackModels` list was last checked against the
    * vendor's own current list.

@@ -135,6 +135,12 @@ describe('opencodeAgentDef shape', () => {
     expect(opencodeAgentDef.id).toBe('opencode');
     expect(opencodeAgentDef.bin).toBe('opencode-cli');
     expect(opencodeAgentDef.fallbackBins).toEqual(['opencode']);
+    // Previous expectations for the offline list.
+    // Pins the Claude entry to the current generation (see `claude.ts`'s
+    // `CLAUDE_FALLBACK_MODELS`, the source of truth for which Anthropic id is
+    // current) so this fallback doesn't silently go stale the way
+    // `claude-sonnet-4-5` did.
+
     expect(opencodeAgentDef.fallbackModels).toEqual([DEFAULT_MODEL_OPTION]);
     expect(opencodeAgentDef.promptViaStdin).toBe(true);
     expect(opencodeAgentDef.resumesSessionViaCli).toBe(true);

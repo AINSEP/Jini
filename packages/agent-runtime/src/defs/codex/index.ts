@@ -463,6 +463,22 @@ export const codexAgentDef = {
     },
     // The cold-start list, and all that a build too old for `debug models` offers: only the CLI
     // default, so no hand-written id can go stale or be refused by the installed build.
+    // Historical selection criteria for the static rows replaced by live discovery.
+    // Codex exposes its installed model catalog through `debug models` on
+    // recent CLIs. Older builds fall back to these static hints.
+
+    // The OLD-CLI path: a Codex build new enough to answer `debug models` never renders this list.
+    // Kept current anyway — a stale fallback is invisible until the day the catalog probe fails, and
+    // that is the worst moment to discover it. Current entries first, superseded ones kept below
+    // rather than dropped.
+
+      // Found by the freshness guard (R13/MF3) against an older Codex install's BUNDLED catalog:
+      // codex-cli 0.140.0 lists gpt-5.2 as visible when it cannot reach the backend, which is
+      // exactly the population this fallback list serves.
+
+    // Asserted against every model `codex debug models` (codex-cli 0.177.3) lists as visible. See
+    // `RuntimeAgentDef.fallbackModelsAssertedAt` and `scripts/check-model-fallback-freshness.ts`.
+
     fallbackModels: [DEFAULT_MODEL_OPTION],
     // The OLD-CLI path only. A Codex build new enough to answer `debug models` gets its effort list
     // derived from that catalog instead (see `deriveReasoningOptions` below), which is what made

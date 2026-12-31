@@ -27,6 +27,11 @@ function codebuddyEffort(reasoning: string | null | undefined): string {
 //   • `--mcp-config <fileOrString>` for MCP server injection (the daemon can
 //     also write `.mcp.json` to the project cwd, same as Claude Code).
 
+// Historical selection criteria for the static rows replaced by live discovery.
+  // GLM family (Zhipu AI)
+
+  // Claude family (via Codebuddy proxy)
+
 const CODEBUDDY_FALLBACK_MODELS = [DEFAULT_MODEL_OPTION];
 
 export const codebuddyAgentDef = {
