@@ -15,6 +15,7 @@ import { createInMemoryEventLog } from '../../event-log.js';
 import { createRunLifecycle } from '../../run-lifecycle.js';
 import { createAgentExecutor } from '../../index.js';
 import { prepareSystemPromptOverlayFileIfNeeded } from '../launch-configuration.js';
+import { readWaivedDeleteCard } from './unheld-deletes-fixture.js';
 import { fixtureLaunchModel, fixtureModelDiscovery } from './model-discovery-fixture.js';
 import { runtimeFixture, agentRuntimeFixture } from './runtime-fixture.js';
 
@@ -377,7 +378,7 @@ it.each(['complete', 'manifest', 'oversized', 'staging-failure', 'subagents-deni
       directory = join(site, '.agent-runtime', readdirSync(join(site, '.agent-runtime')).find(name => name.startsWith('tmp-'))!);
       if (scenario === 'staging-failure') writeFileSync(join(directory, 'subagent-start.json'), 'reserved');
       return 'FULL_OVERLAY_AND_SKILL_TEXT';
-    } } });
+    } }, readAgentBehavior: readWaivedDeleteCard });
   const { run } = await lifecycle.start({ contextRef: scenario });
   const launch = executor.run({ runId: run.id, agentId: def.id, prompt: 'hello', cwd: site }, {
     filesystemRoot: site, nativeToolAccess: true, nativeCapabilities: { subagents: scenario !== 'subagents-denied', userMcp: false }, permissionMode: 'bypass',
