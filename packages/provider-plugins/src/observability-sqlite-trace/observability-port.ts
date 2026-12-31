@@ -266,9 +266,9 @@ function databaseTracking({ span, totals, now }: {
     const tracked = span({ kind: 'db.query', name: 'db', attributes: definedAttributes({ entries: { 'db.system': queryLabel(system) } }) });
     return {
       run: tracked.run,
-      end: ({ operation, table, error, shape }) => {
+      end: ({ operation, table, error, shape, failed = error !== undefined }) => {
         count(shape);
-        tracked.end({ outcome: queryLabel(operation) ?? 'statement', failed: error !== undefined,
+        tracked.end({ outcome: queryLabel(operation) ?? 'statement', failed,
           // The query outcome may carry SQL, binds, or an error message that echoes SQL.
           attributes: { ...definedAttributes({ entries: { 'db.operation': queryLabel(operation), 'db.table': queryLabel(table) } }),
             ...sqliteErrorAttributes(system, error) },
@@ -289,9 +289,9 @@ function outboundTracking({ span, keepText }: { span: StartSpan; keepText: boole
     const tracked = span({ kind: 'http.outbound', name: `${method} ${target['server.address'] ?? 'unknown'}`, attributes: { 'http.request.method': method, ...target } });
     return {
       run: tracked.run,
-      end: ({ statusCode, error }) => tracked.end({
-        outcome: String(statusCode ?? (error === undefined ? 'completed' : 'failed')),
-        failed: error !== undefined || (statusCode ?? 0) >= 400,
+      end: ({ statusCode, error, failed = error !== undefined }) => tracked.end({
+        outcome: String(statusCode ?? (failed ? 'failed' : 'completed')),
+        failed: failed || (statusCode ?? 0) >= 400,
         attributes: definedAttributes({ entries: { 'http.response.status_code': statusCode } }),
         errorType: errorTypeOf({ error }),
         ...(keepText && { errorMessage: outboundFailureText(error) }),

@@ -89,7 +89,7 @@ function trackQuery<T>(
  { start, describe, work }: { start: () => DbQueryTracker; describe: () => QueryDescription; work: () => Promise<T> },
 ): Promise<T> {
  const labels = (): QueryDescription => readTrackerValue({ read: describe }) ?? { operation: 'query' };
- return trackedWork<T, QueryDescription & { error?: unknown }>({ start, work, completed: labels, failed: error => ({ ...labels(), error }) });
+ return trackedWork<T, QueryDescription & { error?: unknown; failed?: boolean }>({ start, work, completed: labels, failed: error => ({ ...labels(), failed: true, error }) });
 }
 function rawDescription(statement: unknown): QueryDescription {
  const toNode = (statement as { toOperationNode?: unknown } | null)?.toOperationNode;
@@ -177,6 +177,6 @@ function trackOutbound<T extends { status: number }>(
  { start, work }: { start: () => ReturnType<ObservabilityPort['trackOutboundCall']>; work: () => Promise<T> },
 ): Promise<T> {
  return trackedWork<T, OutboundCallTrackingOutcome>({
-  start, work, completed: response => ({ statusCode: response.status }), failed: error => ({ error }),
+  start, work, completed: response => ({ statusCode: response.status }), failed: error => ({ failed: true, error }),
  });
 }
