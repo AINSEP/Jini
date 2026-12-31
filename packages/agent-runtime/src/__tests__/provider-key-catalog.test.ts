@@ -38,7 +38,7 @@ describe('OpenCode provider catalog', () => {
     const linked = ['anthropic', 'cohere', 'deepseek', 'groq', 'huggingface', 'mistral', 'openai', 'opencode', 'opencode-go', 'openrouter', 'togetherai', 'xai'];
     expect(linked.filter(id => provider(id).helpKind)).toEqual([]);
     // A provider given its own address here must keep reading the variable the catalog names.
-    for (const id of linked) expect(names(id)).toEqual(PROVIDER_CATALOG_SNAPSHOT[id as keyof typeof PROVIDER_CATALOG_SNAPSHOT].env);
+    for (const id of linked) expect(names(id)).toEqual(PROVIDER_CATALOG_SNAPSHOT[id as keyof typeof PROVIDER_CATALOG_SNAPSHOT]?.env);
   });
 
   it('gives multi-value providers named fields, marking secrets and alternatives', () => {
