@@ -1421,6 +1421,9 @@ importers:
 
   packages/desktop-host:
     dependencies:
+      '@jini-ai/sidecar':
+        specifier: workspace:^
+        version: link:../sidecar
       '@jini-ai/core':
         specifier: workspace:^
         version: link:../core

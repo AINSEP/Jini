@@ -2,6 +2,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawn } from 'node:child_process';
+import { createNodeIpcChannel } from "@jini-ai/sidecar/supervisor/node";
 import { expect, it } from 'vitest';
 import { createNodeSidecarLauncher } from '../sidecar.js';
 
@@ -75,5 +76,27 @@ it('relays child stderr through its parent process', async () => {
     expect(stderr).toContain('inherited-marker');
   } finally {
     await rm(directory, { recursive: true, force: true });
+  }
+}, processTestBudgetMs);
+
+it('exchanges requests and releases pending replies on shutdown', async () => {
+  const handle = await launch(`
+    process.on('message', ({ id, payload }) => {
+      if (payload === 'ping') process.send({ jiniIpc: 1, kind: 'reply', id, ok: true, payload: 'pong' });
+    });
+    process.send('ready');
+  `);
+  const channel = createNodeIpcChannel({ peer: handle.peer });
+  try {
+    await handle.ready;
+    await expect(channel.request({ payload: 'ping' })).resolves.toBe('pong');
+    const pending = expect(channel.request({ payload: 'wait' })).rejects.toThrow(/disconnect/i);
+    await handle.shutdown({});
+    await pending;
+    await handle.closed;
+    expect(handle.peer.connected).toBe(false);
+  } finally {
+    channel.dispose({});
+    await handle.shutdown({});
   }
 }, processTestBudgetMs);

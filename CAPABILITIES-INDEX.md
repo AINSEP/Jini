@@ -3145,7 +3145,7 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | Entry point | Capability |
 |---|---|
 | `@jini-ai/desktop-host/electron` | Register custom scheme privileges before readiness, then install an authority-checked proxy with request rules, credential forwarding, redirect rejection and a host-defined failure response. |
-| `@jini-ai/desktop-host` | Launch sidecars with validated IPC readiness, a readiness deadline, inherited stderr, disconnect-first shutdown, timed kill and native close notification. |
+| `@jini-ai/desktop-host` | Launch sidecars with a typed request/reply peer, validated IPC readiness, a readiness deadline, inherited stderr, disconnect-first shutdown, timed kill and native close notification. |
 | `@jini-ai/desktop-host` | Desktop shell ports, host bridge, paths, logging, single instance and sidecar launch. |
 | `@jini-ai/desktop-host/electron` | Assemble injected Electron window, protocol, shell and render-service ports. |
 | `@jini-ai/desktop-host/electron/memory-sampler` | Batch process memory readings with RSS fallback |
