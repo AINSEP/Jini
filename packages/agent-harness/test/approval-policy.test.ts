@@ -57,3 +57,12 @@ test('a policy that fails refuses the call instead of running it unchecked', asy
   assert.match((await reviewToolCall(call('publish_page'), options, context))!, /could not be checked/u);
   assert.deepEqual(asked, []);
 });
+
+test('a tool the host gates gets no card from Jini, and the host policy can still add one', async () => {
+  const quiet = harness({});
+  assert.equal(await reviewToolCall({ ...call('delete_record'), hostGated: true }, quiet.options, context), undefined);
+  assert.deepEqual(quiet.asked, []);
+  const policy = harness({ approvalPolicy: () => 'send' });
+  await reviewToolCall({ ...call('delete_record'), hostGated: true }, policy.options, context);
+  assert.deepEqual(policy.asked, ['send']);
+});
