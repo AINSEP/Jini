@@ -129,3 +129,17 @@ test("checkedAt comes from the system clock when no clock is injected", async ()
     vi.useRealTimers();
   }
 });
+
+test("routing alone configures a form once, even with several destinations", async () => {
+  const when = { match: "all", rules: [{ field: "topic", op: "equals", value: "orders" }] };
+  const routes = [{ when, recipients: ["orders@site.test"] }, { when, recipients: ["team@site.test"] }];
+  const rows = await byUse(deps({
+    formDefinitionRepo: { list: async () => [
+      { notify: { enabled: true, recipients: [], routes } },
+      { notify: { enabled: false, recipients: [], routes } },
+      { notify: { enabled: true, recipients: [], routes: [] } },
+    ] as never },
+  }));
+  assert.equal(rows.form_notifications!.formsConfigured, 1);
+  assert.equal(rows.form_notifications!.state, "ready");
+});
