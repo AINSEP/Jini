@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { sha256Hex } from "./digest.js";
 import path from "node:path";
 import type { ArchiveMedia } from "./archive-manifest.js";
 import { SiteShareRefusal } from "./share-refusal.js";
@@ -81,7 +81,7 @@ export async function bufferArchiveMedia<TLedger, TBlobStore, TParams extends Ar
     const original = await readCopy({ context, source });
     const selected = await publicCopy({ context, source, original });
     const file = mediaPath({ host, source, extension: selected.extension, aliases });
-    const sha256 = createHash("sha256").update(selected.bytes).digest("hex");
+    const sha256 = sha256Hex({ bytes: selected.bytes });
     const storageKey = host.operations.computeBlobStorageKey({ workspaceId: source.workspaceId, sha256 });
     host.paths.validateSharePath({ path: "uploads/" + storageKey });
     host.sharePolicy.addBuffered({ ledger: required.ledger, file: { path: file, content: selected.bytes } });

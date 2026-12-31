@@ -1,3 +1,4 @@
+import { redactValue, redactSecrets } from "@jini-ai/core/redaction";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import type { EvalScenario } from "./scenario.js";
@@ -34,7 +35,7 @@ export async function recordErrorsShown({
 }): Promise<void> {
   const texts = new Set(await readers.errorTexts());
   recordIds(s, incidentIds, [await readers.pageText().catch(() => ""), ...texts]);
-  for (const text of texts) sink.appendError({ scenario: s.id, text });
+  for (const text of texts) sink.appendError({ scenario: s.id, text: redactSecrets({ input: text }) });
 }
 
 export async function runEvents({
@@ -84,10 +85,10 @@ export async function dumpEvidence({
   const transcript = await readers.transcript().catch(() => null);
   const toolAttempts = await s.toolAttempts(s.runIds).catch((error: unknown) => `unavailable: ${String(error)}`);
   const { events, persisted } = await collectIncidents({ scenario: s, readers, incidentIds });
-  const body = JSON.stringify({
+  const body = JSON.stringify(redactValue({ value: {
     scenario: s.id, turns: s.turns, runIds: [...s.runIds], conversationIds: [...s.conversationIds],
-    cardsSeen: s.cardsSeen, incidents: [...s.incidents], transcript, persisted, toolAttempts, runEvents: events,
-  }, null, 2);
+    cardsSeen: s.cardsSeen, ...(s.cardIds?.length ? { cardIds: s.cardIds } : {}), incidents: [...s.incidents], transcript, persisted, toolAttempts, runEvents: events,
+  } }), null, 2);
   await sink.attach({ name: `${s.id}-transcript.json`, contentType: "application/json", body });
   const screenshot = await readers.screenshot().catch(() => null);
   // Saving the transcript still succeeds when the browser page has closed.

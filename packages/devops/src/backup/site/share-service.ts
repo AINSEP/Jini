@@ -1,5 +1,6 @@
 import type { CredentialWarning } from "./credential-warnings.js";
-import { createHash, randomUUID } from "node:crypto";
+import { sha256Hex } from "./digest.js";
+import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { SiteShareRegistry, newShareIdentity, type SiteShareRecord } from "./share-registry.js";
 import type { ShareDelivery } from "./share-hosting.js";
@@ -34,7 +35,7 @@ function privateExportMetadata(required: { sealedPassword?: SiteShareRecord["sea
 
 /** The one receiver for locally generated and authenticated management-uploaded artifacts. */
 export async function receiveSiteShareArtifact(required: { host: ShareServiceHost; registry: SiteShareRegistry; site: string; token: string; file: string; archive: Buffer }, optional: { storage?: SiteShareRecord["storage"]; shareId?: string; expiresAt?: string | null | undefined; sealedPassword?: SiteShareRecord["sealedPassword"] | undefined; notices?: readonly string[] | undefined; notes?: readonly string[] | undefined; credentialWarnings?: readonly CredentialWarning[] | undefined } = {}): Promise<SiteShareRecord> {
-  const row: SiteShareRecord = { shareId: optional.shareId ?? randomUUID(), token: required.token, site: required.site, file: required.file, bytes: required.archive.length, sha256: createHash("sha256").update(required.archive).digest("hex"), url: null, status: "active", createdAt: new Date().toISOString(), revokedAt: null, ...(optional.storage ? { storage: optional.storage } : {}), ...(optional.expiresAt ? { expiresAt: optional.expiresAt } : {}), ...privateExportMetadata(optional) };
+  const row: SiteShareRecord = { shareId: optional.shareId ?? randomUUID(), token: required.token, site: required.site, file: required.file, bytes: required.archive.length, sha256: sha256Hex({ bytes: required.archive }), url: null, status: "active", createdAt: new Date().toISOString(), revokedAt: null, ...(optional.storage ? { storage: optional.storage } : {}), ...(optional.expiresAt ? { expiresAt: optional.expiresAt } : {}), ...privateExportMetadata(optional) };
   if (!required.host.shareFile.test(row.file)) throw new SiteShareRefusal({ code: "INVALID_INPUT", message: "Invalid share file name." });
   await required.registry.reserveToken(row);
   try {

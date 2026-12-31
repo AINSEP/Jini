@@ -1,0 +1,38 @@
+
+export const SETTINGS_MEMORY_LOCALES_A = {
+    "Memory": "Pamięć",
+    "Control whether saved facts, preferences, and project context are reused in future chats.": "Określ, czy zapisane fakty, preferencje i kontekst projektu mają być ponownie używane w przyszłych czatach.",
+    "Memory view": "Widok pamięci",
+    "Memories": "Wspomnienia",
+    "How it works": "Jak to działa",
+    "Add memory": "Dodaj wspomnienie",
+    "Advanced": "Zaawansowane",
+    "On": "Wł.",
+    "Enable memory": "Włącz pamięć",
+    "Saved memory": "Zapisana pamięć",
+    "Saved facts, preferences, and project context available to future chats.": "Zapisane fakty, preferencje i kontekst projektu dostępne w przyszłych czatach.",
+    "saved": "zapisanych",
+    "All": "Wszystkie",
+    "No saved memories yet": "Brak zapisanych wspomnień",
+    "Tell the assistant a fact in chat — e.g.": "Przekaż asystentowi fakt na czacie — np.",
+    "I prefer dark mode": "Wolę tryb ciemny",
+    "— and it will be saved here automatically.": "— a zostanie on tu automatycznie zapisany.",
+    "Onboarding": "Wdrożenie",
+    "Brand context": "Kontekst marki",
+    "Chat signals": "Sygnały z czatu",
+    "Memory is gathered automatically from profile setup, project and brand extraction, connected apps, and useful facts learned during chats. The saved list below is the review surface; everything else stays quiet unless you open Add or Advanced.": "Pamięć jest gromadzona automatycznie z konfiguracji profilu, wyodrębniania danych projektu i marki, połączonych aplikacji oraz przydatnych faktów poznanych podczas czatów. Zapisana lista poniżej służy do przeglądu; reszta działa po cichu, dopóki nie otworzysz opcji Dodaj lub Zaawansowane.",
+    "Memory hooks": "Haki pamięci",
+    "Fine-tune how memory is captured and used, without turning it off entirely.": "Dostosuj sposób zapisywania i używania pamięci bez całkowitego jej wyłączania.",
+    "Profile injection": "Wstawianie profilu",
+    "Include your saved profile in the prompt.": "Dołącza zapisany profil do promptu.",
+    "Query rewrite": "Przeredagowanie zapytania",
+    "Expand short requests into a fuller task brief first.": "Najpierw rozwija krótkie prośby w pełniejszy opis zadania.",
+    "Self-verify": "Samoweryfikacja",
+    "Check responses against saved rules and report a scorecard.": "Sprawdza odpowiedzi względem zapisanych reguł i przedstawia ocenę.",
+    "Chat extraction": "Wyodrębnianie z czatu",
+    "Learn new facts and preferences from chat turns.": "Uczy się nowych faktów i preferencji z wypowiedzi na czacie.",
+  };
+
+export const copy = {
+  ...SETTINGS_MEMORY_LOCALES_A,
+};

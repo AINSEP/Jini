@@ -1,11 +1,11 @@
-import { createHash } from "node:crypto";
+import { sha256Hex } from '@jini-ai/core/primitives/node';
 import { isAbsolute, resolve } from "node:path";
 import { pathContains } from "./fs.js";
 import { type ManagedDownloadChecksum, ManagedDownloadError, MANAGED_DOWNLOAD_ERROR_CODES, type ManagedDownloadOptions, type NormalizedTarget, STATE_DIR, PARTIAL_DIR, LOCK_DIR, type RemoveManagedDownloadOptions } from './download-types.js';
 import { errorMessage } from './download-store.js';
 
 export function digest({ value }: { value: string }, _optional: Record<string, never> = {}): string {
-  return createHash("sha256").update(value).digest("hex");
+  return sha256Hex({ bytes: value });
 }
 
 function normalizeChecksum(input: ManagedDownloadChecksum): ManagedDownloadChecksum {

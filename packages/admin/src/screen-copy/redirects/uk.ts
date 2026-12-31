@@ -1,0 +1,37 @@
+
+export const REDIRECTS_LOCALES_B = {
+  "Loading…": "Завантаження…",
+  "Load hits": "Завантажити звернення",
+  "Bulk import": "Масовий імпорт",
+  "Importing…": "Імпортування…",
+  Import: "Імпортувати",
+  Marketing: "Маркетинг",
+  Redirects: "Переспрямування",
+  "Manage URL redirects, including those created automatically when a page's address changes.": "Керуйте переспрямуваннями URL, включно зі створеними автоматично після зміни адреси сторінки.",
+  "Match type": "Тип відповідності",
+  "From path": "Вихідний шлях",
+  "To target": "Цільова адреса",
+  "Status code": "Код статусу",
+  "301 (permanent)": "301 (постійне)",
+  "302 (temporary)": "302 (тимчасове)",
+  "307 (temporary, method-preserving)": "307 (тимчасове, зі збереженням методу)",
+  "308 (permanent, method-preserving)": "308 (постійне, зі збереженням методу)",
+  "Add redirect": "Додати переспрямування",
+  "No redirect rules yet.": "Поки що немає правил переспрямування.",
+  From: "Звідки",
+  To: "Куди",
+  Type: "Тип",
+  Code: "Код",
+  Source: "Джерело",
+  Hits: "Звернення",
+  "Delete redirect rule?": "Видалити правило переспрямування?",
+  "Loading redirects…": "Завантаження переспрямувань…",
+  "Not valid JSON.": "Некоректний JSON.",
+  "Must be a JSON array of rule objects.": "Має бути JSON-масивом об’єктів правил.",
+  exact: "точний", prefix: "префікс", wildcard: "символ узагальнення",
+  "Only the first 500 active wildcard redirects are used. Turn off or merge some.": "Використовуються лише перші 500 активних переспрямувань із символом узагальнення. Вимкніть або об'єднайте деякі.",
+  };
+
+export const copy = {
+  ...REDIRECTS_LOCALES_B,
+};

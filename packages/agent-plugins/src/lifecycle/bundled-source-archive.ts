@@ -41,6 +41,7 @@
  *  above any real plugin; below `install.ts`'s own `maxEntries` of 4096 so the friendlier error
  *  comes from here. */
 /** Extracted from the host plugin lifecycle. Effects are supplied per host context. */
+import { sha256Hex } from '@jini-ai/core/primitives/node';
 import { createHash } from "node:crypto";
 import { constants } from "node:fs";
 import path from "node:path";
@@ -148,7 +149,7 @@ async function packAgentPluginDirectory({ ports, sourceDir }: {
   const bytes = canonical ? digest.digest() : Buffer.concat(chunks);
   return {
     bytes: new Uint8Array(bytes),
-    sha256: createHash("sha256").update(bytes).digest("hex"),
+    sha256: sha256Hex({ bytes }),
     files: relativePaths,
     ...(canonical ? { archiveReader: createSnapshotReader({ token: bytes, snapshot }) } : {}),
   };

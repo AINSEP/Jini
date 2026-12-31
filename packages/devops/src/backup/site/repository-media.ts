@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { sha256Hex } from "./digest.js";
 import { SiteShareRefusal } from "./share-refusal.js";
 import type { PlannedDiskFile, ReadPlannedFileResult, SiteBackupSources } from "./sources.js";
 
@@ -42,7 +42,7 @@ function plannedObject(source: RepositoryMediaSource, input: RepositoryMediaObje
     async readObject() {
       const bytes = await source.read(object);
       // Planning and push must see the same bytes even if the object changed between the two reads.
-      if (bytes?.length === object.bytes && createHash("sha256").update(bytes).digest("hex") === object.sha256) {
+      if (bytes?.length === object.bytes && sha256Hex({ bytes: bytes }) === object.sha256) {
         return { ok: true, bytes };
       }
       return { ok: false, message: `'${path}' changed since the plan was made. Plan the backup again.` };

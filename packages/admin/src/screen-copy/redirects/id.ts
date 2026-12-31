@@ -1,0 +1,37 @@
+
+export const REDIRECTS_LOCALES_A = {
+  "Loading…": "Memuat…",
+  "Load hits": "Muat statistik klik",
+  "Bulk import": "Impor massal",
+  "Importing…": "Mengimpor…",
+  Import: "Impor",
+  Marketing: "Pemasaran",
+  Redirects: "Pengalihan",
+  "Manage URL redirects, including those created automatically when a page's address changes.": "Kelola pengalihan URL, termasuk yang dibuat otomatis saat alamat halaman berubah.",
+  "Match type": "Jenis kecocokan",
+  "From path": "Jalur asal",
+  "To target": "Target tujuan",
+  "Status code": "Kode status",
+  "301 (permanent)": "301 (permanen)",
+  "302 (temporary)": "302 (sementara)",
+  "307 (temporary, method-preserving)": "307 (sementara, mempertahankan metode)",
+  "308 (permanent, method-preserving)": "308 (permanen, mempertahankan metode)",
+  "Add redirect": "Tambah pengalihan",
+  "No redirect rules yet.": "Belum ada aturan pengalihan.",
+  From: "Dari",
+  To: "Ke",
+  Type: "Jenis",
+  Code: "Kode",
+  Source: "Sumber",
+  Hits: "Klik",
+  "Delete redirect rule?": "Hapus aturan pengalihan?",
+  "Loading redirects…": "Memuat pengalihan…",
+  "Not valid JSON.": "JSON tidak valid.",
+  "Must be a JSON array of rule objects.": "Harus berupa array JSON berisi objek aturan.",
+  exact: "tepat", prefix: "awalan", wildcard: "karakter pengganti",
+  "Only the first 500 active wildcard redirects are used. Turn off or merge some.": "Hanya 500 pengalihan karakter pengganti aktif pertama yang digunakan. Nonaktifkan atau gabungkan beberapa.",
+  };
+
+export const copy = {
+  ...REDIRECTS_LOCALES_A,
+};

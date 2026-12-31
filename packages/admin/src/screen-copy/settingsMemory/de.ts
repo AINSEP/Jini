@@ -1,0 +1,38 @@
+
+export const SETTINGS_MEMORY_LOCALES_A = {
+    "Memory": "Gedächtnis",
+    "Control whether saved facts, preferences, and project context are reused in future chats.": "Legen Sie fest, ob gespeicherte Fakten, Vorlieben und Projektkontext in künftigen Chats wiederverwendet werden.",
+    "Memory view": "Gedächtnisansicht",
+    "Memories": "Erinnerungen",
+    "How it works": "So funktioniert es",
+    "Add memory": "Erinnerung hinzufügen",
+    "Advanced": "Erweitert",
+    "On": "Ein",
+    "Enable memory": "Gedächtnis aktivieren",
+    "Saved memory": "Gespeichertes Gedächtnis",
+    "Saved facts, preferences, and project context available to future chats.": "Gespeicherte Fakten, Vorlieben und Projektkontext, die künftigen Chats zur Verfügung stehen.",
+    "saved": "gespeichert",
+    "All": "Alle",
+    "No saved memories yet": "Noch keine gespeicherten Erinnerungen",
+    "Tell the assistant a fact in chat — e.g.": "Nennen Sie dem Assistenten im Chat eine Tatsache — z. B.",
+    "I prefer dark mode": "Ich bevorzuge den Dunkelmodus",
+    "— and it will be saved here automatically.": "— und sie wird hier automatisch gespeichert.",
+    "Onboarding": "Onboarding",
+    "Brand context": "Markenkontext",
+    "Chat signals": "Chat-Signale",
+    "Memory is gathered automatically from profile setup, project and brand extraction, connected apps, and useful facts learned during chats. The saved list below is the review surface; everything else stays quiet unless you open Add or Advanced.": "Das Gedächtnis wird automatisch aus der Profileinrichtung, der Projekt- und Markenextraktion, verbundenen Apps und nützlichen, in Chats gelernten Fakten zusammengetragen. Die gespeicherte Liste unten dient zur Überprüfung; alles andere läuft unauffällig im Hintergrund, solange Sie nicht „Hinzufügen“ oder „Erweitert“ öffnen.",
+    "Memory hooks": "Gedächtnis-Hooks",
+    "Fine-tune how memory is captured and used, without turning it off entirely.": "Passen Sie an, wie das Gedächtnis erfasst und genutzt wird, ohne es ganz abzuschalten.",
+    "Profile injection": "Profil einbinden",
+    "Include your saved profile in the prompt.": "Ihr gespeichertes Profil in den Prompt aufnehmen.",
+    "Query rewrite": "Anfrage umschreiben",
+    "Expand short requests into a fuller task brief first.": "Kurze Anfragen zuerst zu einem ausführlicheren Aufgabenbriefing erweitern.",
+    "Self-verify": "Selbstprüfung",
+    "Check responses against saved rules and report a scorecard.": "Antworten anhand gespeicherter Regeln prüfen und eine Bewertung ausgeben.",
+    "Chat extraction": "Chat-Extraktion",
+    "Learn new facts and preferences from chat turns.": "Neue Fakten und Vorlieben aus Chat-Beiträgen lernen.",
+  };
+
+export const copy = {
+  ...SETTINGS_MEMORY_LOCALES_A,
+};

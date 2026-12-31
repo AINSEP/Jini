@@ -1,0 +1,37 @@
+
+export const REDIRECTS_LOCALES_A = {
+  "Loading…": "Cargando…",
+  "Load hits": "Cargar visitas",
+  "Bulk import": "Importación masiva",
+  "Importing…": "Importando…",
+  Import: "Importar",
+  Marketing: "Marketing",
+  Redirects: "Redirecciones",
+  "Manage URL redirects, including those created automatically when a page's address changes.": "Administra las redirecciones de URL, incluidas las creadas automáticamente cuando cambia la dirección de una página.",
+  "Match type": "Tipo de coincidencia",
+  "From path": "Ruta de origen",
+  "To target": "Destino",
+  "Status code": "Código de estado",
+  "301 (permanent)": "301 (permanente)",
+  "302 (temporary)": "302 (temporal)",
+  "307 (temporary, method-preserving)": "307 (temporal, conserva el método)",
+  "308 (permanent, method-preserving)": "308 (permanente, conserva el método)",
+  "Add redirect": "Agregar redirección",
+  "No redirect rules yet.": "Aún no hay reglas de redirección.",
+  From: "Desde",
+  To: "Hasta",
+  Type: "Tipo",
+  Code: "Código",
+  Source: "Origen",
+  Hits: "Visitas",
+  "Delete redirect rule?": "¿Eliminar regla de redirección?",
+  "Loading redirects…": "Cargando redirecciones…",
+  "Not valid JSON.": "JSON no válido.",
+  "Must be a JSON array of rule objects.": "Debe ser una matriz JSON de objetos de regla.",
+  exact: "exacta", prefix: "prefijo", wildcard: "comodín",
+  "Only the first 500 active wildcard redirects are used. Turn off or merge some.": "Solo se usan las primeras 500 redirecciones comodín activas. Desactiva o combina algunas.",
+  };
+
+export const copy = {
+  ...REDIRECTS_LOCALES_A,
+};

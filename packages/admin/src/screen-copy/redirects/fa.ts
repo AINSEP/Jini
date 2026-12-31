@@ -1,0 +1,37 @@
+
+export const REDIRECTS_LOCALES_A = {
+  "Loading…": "در حال بارگذاری…",
+  "Load hits": "بارگذاری بازدیدها",
+  "Bulk import": "درون‌ریزی دسته‌ای",
+  "Importing…": "در حال درون‌ریزی…",
+  Import: "درون‌ریزی",
+  Marketing: "بازاریابی",
+  Redirects: "تغییرمسیرها",
+  "Manage URL redirects, including those created automatically when a page's address changes.": "تغییرمسیرهای URL، از جمله مواردی که با تغییر نشانی صفحه خودکار ساخته می‌شوند، را مدیریت کنید.",
+  "Match type": "نوع تطبیق",
+  "From path": "مسیر مبدأ",
+  "To target": "مقصد",
+  "Status code": "کد وضعیت",
+  "301 (permanent)": "301 (دائمی)",
+  "302 (temporary)": "302 (موقت)",
+  "307 (temporary, method-preserving)": "307 (موقت، حفظ متد)",
+  "308 (permanent, method-preserving)": "308 (دائمی، حفظ متد)",
+  "Add redirect": "افزودن تغییرمسیر",
+  "No redirect rules yet.": "هنوز قانون تغییرمسیری وجود ندارد.",
+  From: "از",
+  To: "به",
+  Type: "نوع",
+  Code: "کد",
+  Source: "مبدأ",
+  Hits: "بازدیدها",
+  "Delete redirect rule?": "قانون تغییرمسیر حذف شود؟",
+  "Loading redirects…": "در حال بارگذاری تغییرمسیرها…",
+  "Not valid JSON.": "JSON معتبر نیست.",
+  "Must be a JSON array of rule objects.": "باید یک آرایه JSON از اشیای قانون باشد.",
+  exact: "دقیق", prefix: "پیشوند", wildcard: "عام",
+  "Only the first 500 active wildcard redirects are used. Turn off or merge some.": "فقط 500 تغییر مسیر عام فعال اول استفاده می‌شوند. برخی را غیرفعال یا ادغام کنید.",
+  };
+
+export const copy = {
+  ...REDIRECTS_LOCALES_A,
+};

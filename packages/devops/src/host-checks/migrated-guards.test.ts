@@ -211,3 +211,44 @@ describe('trusted debt and weighted findings', () => {
     expect(() => readFindingRows([{ ...old, value: 0 }])).toThrow('Invalid finding')
   })
 })
+
+it('does not trust a local function shadowing the reporter import', () => {
+  const code = "import { describeFailure } from 'reports'; function f() { function describeFailure(e) { return String(e) } try {} catch(e) { setError(describeFailure(e)) } }"
+  expect(scanErrorSource('worker.ts', code).map(row => row.rule)).toEqual(['errors/catch-reporter-copy'])
+})
+
+it('recognizes a trusted imported formatter through an alias', () => {
+  const code = "import { describeFailure as format } from 'reports'; try {} catch(e) { setError(format(e)) }"
+  expect(scanErrorSource('worker.ts', code)).toEqual([])
+})
+
+it('checks committed rewordings against actual replacement comments and reports stale pairs', async () => {
+  const { reviewCommittedRationale } = await import('./index.js')
+  const repo = repository()
+  repo.put('a.ts', rationale + body)
+  const baseRef = repo.commit()
+  const replacement = '// Keep the original spelling in displayed labels.'
+  const pair = { from: classifyBlock(rationale).id, to: classifyBlock(replacement).id }
+  repo.put('a.ts', replacement + '\n' + body)
+  repo.put('words.json', JSON.stringify([pair]))
+  const options = { root: repo.root, baseRef, rewordingsPath: 'words.json', targetRef: repo.commit(), include: () => true }
+  repo.put('a.ts', body)
+  const result = reviewCommittedRationale(options)
+  expect(result.removed).toEqual([{ file: 'a.ts', line: 1, ...classifyBlock(rationale) }])
+  expect(result.missing).toEqual([])
+  expect(result.stale).toEqual([])
+  const changed = reviewCommittedRationale({ ...options, targetRef: repo.commit() })
+  expect(changed.stale).toEqual([pair])
+  expect(changed.missing).toEqual(result.removed)
+})
+
+it('runs Oxlint hook and host rules with keys independent of source locations', async () => {
+  const { checkOxlintHooks } = await import('./ast.js')
+  const code = "import { useState } from 'react'; function Widget({ visible }) { if (visible) useState(1); debugger; return null }"
+  const scan = (file: string, text: string) => checkOxlintHooks({ sources: { [file]: text } }, { rules: { 'no-debugger': 'error' } })
+  const first = await scan('widget.tsx', code)
+  const moved = await scan('other.tsx', '\n\n' + code)
+  expect(first.some(row => row.rule.includes('rules-of-hooks'))).toBe(true)
+  expect(first.some(row => row.rule.includes('no-debugger'))).toBe(true)
+  expect(moved.map(row => row.key)).toEqual(first.map(row => row.key))
+})

@@ -1,0 +1,38 @@
+
+export const SETTINGS_MEMORY_LOCALES_B = {
+    "Memory": "Bellek",
+    "Control whether saved facts, preferences, and project context are reused in future chats.": "Kaydedilen bilgilerin, tercihlerin ve proje bağlamının gelecekteki sohbetlerde yeniden kullanılıp kullanılmayacağını belirleyin.",
+    "Memory view": "Bellek görünümü",
+    "Memories": "Anılar",
+    "How it works": "Nasıl çalışır",
+    "Add memory": "Anı ekle",
+    "Advanced": "Gelişmiş",
+    "On": "Açık",
+    "Enable memory": "Belleği etkinleştir",
+    "Saved memory": "Kaydedilen bellek",
+    "Saved facts, preferences, and project context available to future chats.": "Gelecekteki sohbetlerde kullanılabilecek kaydedilmiş bilgiler, tercihler ve proje bağlamı.",
+    "saved": "kaydedildi",
+    "All": "Tümü",
+    "No saved memories yet": "Henüz kaydedilmiş anı yok",
+    "Tell the assistant a fact in chat — e.g.": "Sohbette asistana bir bilgi söyleyin — ör.",
+    "I prefer dark mode": "Karanlık modu tercih ederim",
+    "— and it will be saved here automatically.": "— ve bu bilgi otomatik olarak buraya kaydedilir.",
+    "Onboarding": "İlk kurulum",
+    "Brand context": "Marka bağlamı",
+    "Chat signals": "Sohbet sinyalleri",
+    "Memory is gathered automatically from profile setup, project and brand extraction, connected apps, and useful facts learned during chats. The saved list below is the review surface; everything else stays quiet unless you open Add or Advanced.": "Bellek; profil kurulumundan, proje ve marka çıkarımından, bağlı uygulamalardan ve sohbetlerde öğrenilen faydalı bilgilerden otomatik olarak toplanır. Aşağıdaki kayıtlı liste inceleme alanıdır; Ekle veya Gelişmiş'i açmadığınız sürece geri kalan her şey sessizce çalışır.",
+    "Memory hooks": "Bellek kancaları",
+    "Fine-tune how memory is captured and used, without turning it off entirely.": "Belleği tamamen kapatmadan nasıl yakalandığını ve kullanıldığını ince ayarlayın.",
+    "Profile injection": "Profil ekleme",
+    "Include your saved profile in the prompt.": "Kaydedilmiş profilinizi isteme dahil eder.",
+    "Query rewrite": "Sorguyu yeniden yazma",
+    "Expand short requests into a fuller task brief first.": "Kısa istekleri önce daha kapsamlı bir görev özetine genişletir.",
+    "Self-verify": "Kendini doğrulama",
+    "Check responses against saved rules and report a scorecard.": "Yanıtları kaydedilmiş kurallara göre kontrol eder ve bir puan kartı sunar.",
+    "Chat extraction": "Sohbetten çıkarım",
+    "Learn new facts and preferences from chat turns.": "Sohbet mesajlarından yeni bilgiler ve tercihler öğrenir.",
+  };
+
+export const copy = {
+  ...SETTINGS_MEMORY_LOCALES_B,
+};

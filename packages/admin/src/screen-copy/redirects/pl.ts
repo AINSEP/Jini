@@ -1,0 +1,37 @@
+
+export const REDIRECTS_LOCALES_B = {
+  "Loading…": "Wczytywanie…",
+  "Load hits": "Wczytaj odsłony",
+  "Bulk import": "Import zbiorczy",
+  "Importing…": "Importowanie…",
+  Import: "Importuj",
+  Marketing: "Marketing",
+  Redirects: "Przekierowania",
+  "Manage URL redirects, including those created automatically when a page's address changes.": "Zarządzaj przekierowaniami URL, w tym tworzonymi automatycznie po zmianie adresu strony.",
+  "Match type": "Typ dopasowania",
+  "From path": "Ścieżka źródłowa",
+  "To target": "Cel docelowy",
+  "Status code": "Kod statusu",
+  "301 (permanent)": "301 (trwałe)",
+  "302 (temporary)": "302 (tymczasowe)",
+  "307 (temporary, method-preserving)": "307 (tymczasowe, zachowuje metodę)",
+  "308 (permanent, method-preserving)": "308 (trwałe, zachowuje metodę)",
+  "Add redirect": "Dodaj przekierowanie",
+  "No redirect rules yet.": "Brak jeszcze reguł przekierowań.",
+  From: "Z",
+  To: "Do",
+  Type: "Typ",
+  Code: "Kod",
+  Source: "Źródło",
+  Hits: "Odsłony",
+  "Delete redirect rule?": "Usunąć regułę przekierowania?",
+  "Loading redirects…": "Wczytywanie przekierowań…",
+  "Not valid JSON.": "Nieprawidłowy JSON.",
+  "Must be a JSON array of rule objects.": "Musi być tablicą JSON obiektów reguł.",
+  exact: "dokładne", prefix: "prefiks", wildcard: "symbol wieloznaczny",
+  "Only the first 500 active wildcard redirects are used. Turn off or merge some.": "Używanych jest tylko pierwszych 500 aktywnych przekierowań z symbolem wieloznacznym. Wyłącz lub scal niektóre.",
+  };
+
+export const copy = {
+  ...REDIRECTS_LOCALES_B,
+};

@@ -3,6 +3,7 @@ const POLL_MS = 1_000;
 const TERMINAL: ReadonlySet<string> = new Set(["succeeded", "failed", "canceled", "cancelled", "error"]);
 
 export interface EvalCard {
+  readonly id?: string;
   readonly label: string;
   readonly approve: () => Promise<void>;
 }
@@ -31,6 +32,7 @@ export interface EvalScenario {
   readonly conversationIds: Set<string>;
   readonly incidents: Set<string>;
   readonly cardsSeen: string[];
+  readonly cardIds?: string[];
   readonly now: () => number;
   readonly wait: (ms: number) => Promise<void>;
   readonly toolAttempts: (runIds: ReadonlySet<string>) => Promise<readonly ToolAttempt[]>;
@@ -44,6 +46,7 @@ export interface RunResult {
   readonly messageId: string;
   readonly runId: string | null;
   readonly cardsSeen: readonly string[];
+  readonly cardIds?: readonly string[];
 }
 
 export type CardPolicy = (label: string) => "approve" | "leave";
@@ -54,7 +57,7 @@ export function scenario(
 ): EvalScenario {
   return {
     id, chat, toolAttempts, turns: 0,
-    runIds: new Set(), conversationIds: new Set(), incidents: new Set(), cardsSeen: [],
+    runIds: new Set(), conversationIds: new Set(), incidents: new Set(), cardsSeen: [], cardIds: [],
     now: options.now ?? Date.now,
     wait: options.wait ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms))),
     // Gap records describe an attempted native call and can duplicate its request audit row.
@@ -77,24 +80,32 @@ export function countTurn({ scenario: s }: { scenario: EvalScenario }): void {
   if (s.turns > TURN_CAP) throw new Error(`turn cap hit: scenario ${s.id} needed more than ${TURN_CAP} agent turns`);
 }
 
-async function handleCards(s: EvalScenario, seen: Set<string>, policy: CardPolicy): Promise<void> {
+async function handleCards(s: EvalScenario, seen: Map<string, EvalCard>, policy: CardPolicy): Promise<void> {
   for (const card of await s.chat.actionCards()) {
     // Pending action cards contribute evidence once even when policy leaves them open.
-    if (seen.has(card.label)) continue;
-    seen.add(card.label);
+    const key = card.id ? 'id:' + card.id : 'label:' + card.label;
+    if (seen.has(key)) continue;
+    seen.set(key, card);
+    if (card.id) s.cardIds?.push(card.id);
     s.cardsSeen.push(card.label);
     if (policy(card.label) === "approve") await card.approve().catch(() => {});
   }
+  await handleConsent(s, seen, policy);
+}
+
+async function handleConsent(s: EvalScenario, seen: Map<string, EvalCard>, policy: CardPolicy): Promise<void> {
   const consent = await s.chat.consent();
   // Unlike action cards, consent is recorded only when the policy asks us to act.
-  if (consent && !seen.has("consent") && policy("consent") === "approve") {
-    seen.add("consent");
+  const consentKey = consent?.id ? "consent:" + consent.id : "consent";
+  if (consent && !seen.has(consentKey) && policy("consent") === "approve") {
+    seen.set(consentKey, { ...consent, label: "consent" });
+    if (consent.id) s.cardIds?.push(consent.id);
     s.cardsSeen.push("consent");
     await consent.approve().catch(() => {});
   }
 }
 
-async function terminalRun(s: EvalScenario, messageId: string, status: string, seen: Set<string>): Promise<RunResult> {
+async function terminalRun(s: EvalScenario, messageId: string, status: string, seen: Map<string, EvalCard>): Promise<RunResult> {
   const runId = await s.chat.runId(messageId);
   if (runId) s.runIds.add(runId);
   const conversation = await s.chat.conversationId();
@@ -105,14 +116,16 @@ async function terminalRun(s: EvalScenario, messageId: string, status: string, s
     if (steps > TURN_CAP) throw new Error(`turn cap hit: run ${runId} made ${steps} tool calls (cap ${TURN_CAP})`);
   }
   await s.recordErrors(s);
-  return { status, messageId, runId, cardsSeen: [...seen] };
+  const cards = [...seen.values()];
+  const cardIds = cards.flatMap(card => card.id ? [card.id] : []);
+  return { status, messageId, runId, cardsSeen: cards.map(card => card.label), ...(cardIds.length ? { cardIds } : {}) };
 }
 
 export async function awaitRun(
   { scenario: s, before }: { scenario: EvalScenario; before: ReadonlySet<string> },
   { policy = () => "approve", timeoutMs = 600_000 }: { policy?: CardPolicy; timeoutMs?: number } = {},
 ): Promise<RunResult> {
-  const seen = new Set<string>();
+  const seen = new Map<string, EvalCard>();
   const deadline = s.now() + timeoutMs;
   let status = "";
   while (s.now() < deadline) {
@@ -142,12 +155,12 @@ export async function askUntilCard(
 ): Promise<string> {
   countTurn({ scenario: s });
   await s.chat.send(text);
-  const seen = new Set<string>();
+  const seen = new Map<string, EvalCard>();
   const deadline = s.now() + timeoutMs;
   while (s.now() < deadline) {
     // Consent can be needed to expose the action card we want the host to inspect.
     await handleCards(s, seen, (label) => label === "consent" ? "approve" : "leave");
-    const pending = [...seen].find((label) => label !== "consent");
+    const pending = [...seen].find(([key]) => !key.startsWith("consent"))?.[1].label;
     if (pending) return pending;
     await s.wait(POLL_MS);
   }

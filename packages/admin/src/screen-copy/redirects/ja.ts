@@ -1,0 +1,37 @@
+
+export const REDIRECTS_LOCALES_A = {
+  "Loading…": "読み込み中…",
+  "Load hits": "ヒット数を読み込む",
+  "Bulk import": "一括インポート",
+  "Importing…": "インポート中…",
+  Import: "インポート",
+  Marketing: "マーケティング",
+  Redirects: "リダイレクト",
+  "Manage URL redirects, including those created automatically when a page's address changes.": "ページのアドレス変更時に自動作成されるものを含め、URLのリダイレクトを管理します。",
+  "Match type": "一致タイプ",
+  "From path": "元のパス",
+  "To target": "リダイレクト先",
+  "Status code": "ステータスコード",
+  "301 (permanent)": "301（恒久的）",
+  "302 (temporary)": "302（一時的）",
+  "307 (temporary, method-preserving)": "307（一時的、メソッド保持）",
+  "308 (permanent, method-preserving)": "308（恒久的、メソッド保持）",
+  "Add redirect": "リダイレクトを追加",
+  "No redirect rules yet.": "まだリダイレクトルールがありません。",
+  From: "元",
+  To: "先",
+  Type: "タイプ",
+  Code: "コード",
+  Source: "ソース",
+  Hits: "ヒット数",
+  "Delete redirect rule?": "リダイレクトルールを削除しますか？",
+  "Loading redirects…": "リダイレクトを読み込み中…",
+  "Not valid JSON.": "有効な JSON ではありません。",
+  "Must be a JSON array of rule objects.": "ルールオブジェクトの JSON 配列である必要があります。",
+  exact: "完全一致", prefix: "前方一致", wildcard: "ワイルドカード",
+  "Only the first 500 active wildcard redirects are used. Turn off or merge some.": "使用されるのは有効なワイルドカードリダイレクトの最初の 500 件のみです。一部を無効にするか統合してください。",
+  };
+
+export const copy = {
+  ...REDIRECTS_LOCALES_A,
+};

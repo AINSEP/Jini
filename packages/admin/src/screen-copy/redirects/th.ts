@@ -1,0 +1,37 @@
+
+export const REDIRECTS_LOCALES_B = {
+  "Loading…": "กำลังโหลด…",
+  "Load hits": "โหลดจำนวนการเข้าชม",
+  "Bulk import": "นำเข้าจำนวนมาก",
+  "Importing…": "กำลังนำเข้า…",
+  Import: "นำเข้า",
+  Marketing: "การตลาด",
+  Redirects: "การเปลี่ยนเส้นทาง",
+  "Manage URL redirects, including those created automatically when a page's address changes.": "จัดการการเปลี่ยนเส้นทาง URL รวมถึงรายการที่สร้างโดยอัตโนมัติเมื่อที่อยู่ของหน้าเปลี่ยนแปลง",
+  "Match type": "ประเภทการจับคู่",
+  "From path": "เส้นทางต้นทาง",
+  "To target": "เป้าหมาย",
+  "Status code": "รหัสสถานะ",
+  "301 (permanent)": "301 (ถาวร)",
+  "302 (temporary)": "302 (ชั่วคราว)",
+  "307 (temporary, method-preserving)": "307 (ชั่วคราว คงวิธีการไว้)",
+  "308 (permanent, method-preserving)": "308 (ถาวร คงวิธีการไว้)",
+  "Add redirect": "เพิ่มการเปลี่ยนเส้นทาง",
+  "No redirect rules yet.": "ยังไม่มีกฎการเปลี่ยนเส้นทาง",
+  From: "จาก",
+  To: "ไปยัง",
+  Type: "ประเภท",
+  Code: "รหัส",
+  Source: "แหล่งที่มา",
+  Hits: "จำนวนการเข้าชม",
+  "Delete redirect rule?": "ลบกฎการเปลี่ยนเส้นทางหรือไม่?",
+  "Loading redirects…": "กำลังโหลดการเปลี่ยนเส้นทาง…",
+  "Not valid JSON.": "JSON ไม่ถูกต้อง.",
+  "Must be a JSON array of rule objects.": "ต้องเป็นอาร์เรย์ JSON ของออบเจ็กต์กฎ",
+  exact: "ตรงกันทุกประการ", prefix: "คำนำหน้า", wildcard: "ไวลด์การ์ด",
+  "Only the first 500 active wildcard redirects are used. Turn off or merge some.": "ใช้เฉพาะการเปลี่ยนเส้นทางแบบไวลด์การ์ดที่เปิดใช้งาน 500 รายการแรกเท่านั้น ปิดหรือรวมบางรายการ",
+  };
+
+export const copy = {
+  ...REDIRECTS_LOCALES_B,
+};

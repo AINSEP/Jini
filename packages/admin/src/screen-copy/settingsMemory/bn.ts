@@ -1,0 +1,38 @@
+
+export const SETTINGS_MEMORY_LOCALES_B = {
+    "Memory": "মেমরি",
+    "Control whether saved facts, preferences, and project context are reused in future chats.": "সংরক্ষিত তথ্য, পছন্দ এবং প্রজেক্টের প্রসঙ্গ ভবিষ্যতের চ্যাটে আবার ব্যবহার হবে কি না তা নিয়ন্ত্রণ করুন।",
+    "Memory view": "মেমরি ভিউ",
+    "Memories": "স্মৃতি",
+    "How it works": "কীভাবে কাজ করে",
+    "Add memory": "স্মৃতি যোগ করুন",
+    "Advanced": "উন্নত",
+    "On": "চালু",
+    "Enable memory": "মেমরি চালু করুন",
+    "Saved memory": "সংরক্ষিত মেমরি",
+    "Saved facts, preferences, and project context available to future chats.": "ভবিষ্যতের চ্যাটে ব্যবহারযোগ্য সংরক্ষিত তথ্য, পছন্দ এবং প্রজেক্টের প্রসঙ্গ।",
+    "saved": "সংরক্ষিত",
+    "All": "সব",
+    "No saved memories yet": "এখনও কোনো সংরক্ষিত স্মৃতি নেই",
+    "Tell the assistant a fact in chat — e.g.": "চ্যাটে সহকারীকে একটি তথ্য জানান — যেমন",
+    "I prefer dark mode": "আমি ডার্ক মোড পছন্দ করি",
+    "— and it will be saved here automatically.": "— এবং এটি এখানে স্বয়ংক্রিয়ভাবে সংরক্ষিত হবে।",
+    "Onboarding": "অনবোর্ডিং",
+    "Brand context": "ব্র্যান্ডের প্রসঙ্গ",
+    "Chat signals": "চ্যাটের সংকেত",
+    "Memory is gathered automatically from profile setup, project and brand extraction, connected apps, and useful facts learned during chats. The saved list below is the review surface; everything else stays quiet unless you open Add or Advanced.": "প্রোফাইল সেটআপ, প্রজেক্ট ও ব্র্যান্ড নিষ্কাশন, সংযুক্ত অ্যাপ এবং চ্যাটের সময় শেখা দরকারি তথ্য থেকে মেমরি স্বয়ংক্রিয়ভাবে সংগ্রহ করা হয়। নিচের সংরক্ষিত তালিকাটি পর্যালোচনার জন্য; আপনি যোগ করুন বা উন্নত না খুললে বাকি সবকিছু নীরবে চলে।",
+    "Memory hooks": "মেমরি হুক",
+    "Fine-tune how memory is captured and used, without turning it off entirely.": "মেমরি পুরোপুরি বন্ধ না করে এটি কীভাবে সংগ্রহ ও ব্যবহার হয় তা সূক্ষ্মভাবে ঠিক করুন।",
+    "Profile injection": "প্রোফাইল যুক্ত করা",
+    "Include your saved profile in the prompt.": "আপনার সংরক্ষিত প্রোফাইল প্রম্পটে অন্তর্ভুক্ত করে।",
+    "Query rewrite": "কোয়েরি পুনর্লিখন",
+    "Expand short requests into a fuller task brief first.": "ছোট অনুরোধগুলোকে প্রথমে আরও পূর্ণাঙ্গ কাজের বিবরণে রূপান্তর করে।",
+    "Self-verify": "স্ব-যাচাই",
+    "Check responses against saved rules and report a scorecard.": "সংরক্ষিত নিয়মের সঙ্গে উত্তর মিলিয়ে দেখে এবং একটি স্কোরকার্ড দেয়।",
+    "Chat extraction": "চ্যাট থেকে নিষ্কাশন",
+    "Learn new facts and preferences from chat turns.": "চ্যাটের বার্তা থেকে নতুন তথ্য ও পছন্দ শেখে।",
+  };
+
+export const copy = {
+  ...SETTINGS_MEMORY_LOCALES_B,
+};

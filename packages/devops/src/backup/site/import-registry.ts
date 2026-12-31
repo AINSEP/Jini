@@ -2,7 +2,7 @@ import { orFallback, orFallbackSync } from "@jini-ai/core/errors/idioms";
 import { formatIncidentCopy, type ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { createConsoleLogger } from "@jini-ai/core/primitives";
 import fs from "node:fs";
-import { createHash } from "node:crypto";
+import { sha256Hex } from "./digest.js";
 import path from "node:path";
 import type { FileLockPort } from "@jini-ai/core/contracts/runtime";
 import type { JsonFileRead } from "@jini-ai/core/contracts/site/fs-durable-json";
@@ -28,7 +28,7 @@ export function withoutQuery(required: { source: SiteImportRecord["source"] }): 
 export function importSourceDigest(required: { source: SiteImportRecord["source"] }, _optional = {}): string | undefined {
   if (!("url" in required.source)) return undefined;
   const url = new URL(required.source.url);
-  return createHash("sha256").update(url.href).digest("hex");
+  return sha256Hex({ bytes: url.href });
 }
 /** The import id behind an `<id>.json` history record name; undefined for every other file. */
 function recordIdOf({ name }: { name: string }, _optional: Record<string, never> = {}): string | undefined {

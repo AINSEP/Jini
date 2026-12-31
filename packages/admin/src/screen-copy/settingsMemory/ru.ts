@@ -1,0 +1,38 @@
+
+export const SETTINGS_MEMORY_LOCALES_A = {
+    "Memory": "Память",
+    "Control whether saved facts, preferences, and project context are reused in future chats.": "Определяет, будут ли сохранённые факты, предпочтения и контекст проекта использоваться в будущих чатах.",
+    "Memory view": "Вид памяти",
+    "Memories": "Воспоминания",
+    "How it works": "Как это работает",
+    "Add memory": "Добавить запись",
+    "Advanced": "Дополнительно",
+    "On": "Вкл.",
+    "Enable memory": "Включить память",
+    "Saved memory": "Сохранённая память",
+    "Saved facts, preferences, and project context available to future chats.": "Сохранённые факты, предпочтения и контекст проекта, доступные в будущих чатах.",
+    "saved": "сохранено",
+    "All": "Все",
+    "No saved memories yet": "Сохранённых записей пока нет",
+    "Tell the assistant a fact in chat — e.g.": "Сообщите ассистенту факт в чате — например,",
+    "I prefer dark mode": "Я предпочитаю тёмную тему",
+    "— and it will be saved here automatically.": "— и он будет сохранён здесь автоматически.",
+    "Onboarding": "Начальная настройка",
+    "Brand context": "Контекст бренда",
+    "Chat signals": "Сигналы из чата",
+    "Memory is gathered automatically from profile setup, project and brand extraction, connected apps, and useful facts learned during chats. The saved list below is the review surface; everything else stays quiet unless you open Add or Advanced.": "Память собирается автоматически из настройки профиля, извлечения данных о проекте и бренде, подключённых приложений и полезных фактов, полученных в чатах. Сохранённый список ниже служит для проверки; всё остальное работает незаметно, пока вы не откроете «Добавить» или «Дополнительно».",
+    "Memory hooks": "Хуки памяти",
+    "Fine-tune how memory is captured and used, without turning it off entirely.": "Тонкая настройка того, как память собирается и используется, без её полного отключения.",
+    "Profile injection": "Подстановка профиля",
+    "Include your saved profile in the prompt.": "Включать ваш сохранённый профиль в промпт.",
+    "Query rewrite": "Переформулировка запроса",
+    "Expand short requests into a fuller task brief first.": "Сначала разворачивать короткие запросы в более полное описание задачи.",
+    "Self-verify": "Самопроверка",
+    "Check responses against saved rules and report a scorecard.": "Проверять ответы по сохранённым правилам и выдавать оценочную таблицу.",
+    "Chat extraction": "Извлечение из чата",
+    "Learn new facts and preferences from chat turns.": "Узнавать новые факты и предпочтения из реплик в чате.",
+  };
+
+export const copy = {
+  ...SETTINGS_MEMORY_LOCALES_A,
+};

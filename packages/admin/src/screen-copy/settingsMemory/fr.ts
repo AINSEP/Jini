@@ -1,0 +1,38 @@
+
+export const SETTINGS_MEMORY_LOCALES_B = {
+    "Memory": "Mémoire",
+    "Control whether saved facts, preferences, and project context are reused in future chats.": "Choisissez si les faits, préférences et contexte de projet enregistrés sont réutilisés dans les futures discussions.",
+    "Memory view": "Vue de la mémoire",
+    "Memories": "Souvenirs",
+    "How it works": "Fonctionnement",
+    "Add memory": "Ajouter un souvenir",
+    "Advanced": "Avancé",
+    "On": "Activé",
+    "Enable memory": "Activer la mémoire",
+    "Saved memory": "Mémoire enregistrée",
+    "Saved facts, preferences, and project context available to future chats.": "Faits, préférences et contexte de projet enregistrés, disponibles pour les futures discussions.",
+    "saved": "enregistrés",
+    "All": "Tout",
+    "No saved memories yet": "Aucun souvenir enregistré pour l’instant",
+    "Tell the assistant a fact in chat — e.g.": "Indiquez un fait à l’assistant dans la discussion — p. ex.",
+    "I prefer dark mode": "Je préfère le mode sombre",
+    "— and it will be saved here automatically.": "— et il sera enregistré ici automatiquement.",
+    "Onboarding": "Prise en main",
+    "Brand context": "Contexte de marque",
+    "Chat signals": "Signaux de discussion",
+    "Memory is gathered automatically from profile setup, project and brand extraction, connected apps, and useful facts learned during chats. The saved list below is the review surface; everything else stays quiet unless you open Add or Advanced.": "La mémoire est collectée automatiquement à partir de la configuration du profil, de l’extraction du projet et de la marque, des applications connectées et des faits utiles appris pendant les discussions. La liste enregistrée ci-dessous sert à la vérification ; tout le reste fonctionne discrètement, sauf si vous ouvrez Ajouter ou Avancé.",
+    "Memory hooks": "Crochets de mémoire",
+    "Fine-tune how memory is captured and used, without turning it off entirely.": "Ajustez la façon dont la mémoire est capturée et utilisée sans la désactiver complètement.",
+    "Profile injection": "Injection du profil",
+    "Include your saved profile in the prompt.": "Inclut votre profil enregistré dans le prompt.",
+    "Query rewrite": "Reformulation de la requête",
+    "Expand short requests into a fuller task brief first.": "Développe d’abord les demandes courtes en un brief de tâche plus complet.",
+    "Self-verify": "Auto-vérification",
+    "Check responses against saved rules and report a scorecard.": "Vérifie les réponses par rapport aux règles enregistrées et fournit une grille d’évaluation.",
+    "Chat extraction": "Extraction de la discussion",
+    "Learn new facts and preferences from chat turns.": "Apprend de nouveaux faits et préférences à partir des messages de la discussion.",
+  };
+
+export const copy = {
+  ...SETTINGS_MEMORY_LOCALES_B,
+};

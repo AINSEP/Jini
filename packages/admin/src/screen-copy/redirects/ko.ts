@@ -1,0 +1,37 @@
+
+export const REDIRECTS_LOCALES_B = {
+  "Loading…": "불러오는 중…",
+  "Load hits": "히트 수 불러오기",
+  "Bulk import": "일괄 가져오기",
+  "Importing…": "가져오는 중…",
+  Import: "가져오기",
+  Marketing: "마케팅",
+  Redirects: "리디렉션",
+  "Manage URL redirects, including those created automatically when a page's address changes.": "페이지 주소가 변경될 때 자동으로 생성되는 항목을 포함하여 URL 리디렉션을 관리하세요.",
+  "Match type": "일치 유형",
+  "From path": "원본 경로",
+  "To target": "대상",
+  "Status code": "상태 코드",
+  "301 (permanent)": "301(영구)",
+  "302 (temporary)": "302(임시)",
+  "307 (temporary, method-preserving)": "307(임시, 메서드 유지)",
+  "308 (permanent, method-preserving)": "308(영구, 메서드 유지)",
+  "Add redirect": "리디렉션 추가",
+  "No redirect rules yet.": "아직 리디렉션 규칙이 없습니다.",
+  From: "출발",
+  To: "도착",
+  Type: "유형",
+  Code: "코드",
+  Source: "출처",
+  Hits: "히트 수",
+  "Delete redirect rule?": "리디렉션 규칙을 삭제하시겠습니까?",
+  "Loading redirects…": "리디렉션을 불러오는 중…",
+  "Not valid JSON.": "유효한 JSON이 아닙니다.",
+  "Must be a JSON array of rule objects.": "규칙 객체의 JSON 배열이어야 합니다.",
+  exact: "정확히 일치", prefix: "접두사", wildcard: "와일드카드",
+  "Only the first 500 active wildcard redirects are used. Turn off or merge some.": "활성 와일드카드 리디렉션은 처음 500개만 사용됩니다. 일부를 끄거나 병합하세요.",
+  };
+
+export const copy = {
+  ...REDIRECTS_LOCALES_B,
+};

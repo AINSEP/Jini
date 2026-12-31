@@ -1,5 +1,5 @@
 import type TS from 'typescript'
-import { calleeName, fingerprint, locate, parseGuardSource, walk } from './guard-ast.js'
+import { checkerFor, calleeName, fingerprint, locate, parseGuardSource, walk } from './guard-ast.js'
 import type { GuardFinding } from './finding-ratchet.js'
 import { deferredTypeScript } from '../checker-libraries.js'
 
@@ -34,14 +34,6 @@ function declaredComponent(node: TS.Node): Component | undefined {
   if (!ts.isVariableDeclaration(node) || !ts.isIdentifier(node.name) || !node.initializer) return
   const fn = componentFunction(node.initializer)
   return fn && { name: node.name.text, fn }
-}
-
-function checkerFor(source: TS.SourceFile): TS.TypeChecker {
-  // Binding a single in-memory file gives real lexical shadowing without resolving imports or touching disk.
-  const options = { noLib: true, noResolve: true, jsx: ts.JsxEmit.Preserve, allowJs: true }
-  const host = ts.createCompilerHost(options)
-  host.getSourceFile = file => file === source.fileName ? source : undefined
-  return ts.createProgram([source.fileName], options, host).getTypeChecker()
 }
 
 function constAlias(node: TS.Node): TS.Expression | undefined {

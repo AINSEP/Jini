@@ -1,0 +1,37 @@
+
+export const REDIRECTS_LOCALES_B = {
+  "Loading…": "লোড হচ্ছে…",
+  "Load hits": "হিট লোড করুন",
+  "Bulk import": "বাল্ক আমদানি",
+  "Importing…": "আমদানি হচ্ছে…",
+  Import: "আমদানি করুন",
+  Marketing: "মার্কেটিং",
+  Redirects: "রিডাইরেক্ট",
+  "Manage URL redirects, including those created automatically when a page's address changes.": "URL রিডাইরেক্ট পরিচালনা করুন, পৃষ্ঠার ঠিকানা বদলালে স্বয়ংক্রিয়ভাবে তৈরি হওয়াগুলোসহ।",
+  "Match type": "মিলের ধরন",
+  "From path": "উৎস পথ",
+  "To target": "লক্ষ্য",
+  "Status code": "অবস্থা কোড",
+  "301 (permanent)": "301 (স্থায়ী)",
+  "302 (temporary)": "302 (অস্থায়ী)",
+  "307 (temporary, method-preserving)": "307 (অস্থায়ী, পদ্ধতি-সংরক্ষণকারী)",
+  "308 (permanent, method-preserving)": "308 (স্থায়ী, পদ্ধতি-সংরক্ষণকারী)",
+  "Add redirect": "রিডাইরেক্ট যোগ করুন",
+  "No redirect rules yet.": "এখনও কোনো রিডাইরেক্ট নিয়ম নেই।",
+  From: "উৎস",
+  To: "গন্তব্য",
+  Type: "ধরন",
+  Code: "কোড",
+  Source: "মূল",
+  Hits: "হিট",
+  "Delete redirect rule?": "রিডাইরেক্ট নিয়ম মুছবেন?",
+  "Loading redirects…": "রিডাইরেক্ট লোড হচ্ছে…",
+  "Not valid JSON.": "JSON বৈধ নয়।",
+  "Must be a JSON array of rule objects.": "নিয়ম অবজেক্টের একটি JSON অ্যারে হতে হবে।",
+  exact: "হুবহু", prefix: "উপসর্গ", wildcard: "ওয়াইল্ডকার্ড",
+  "Only the first 500 active wildcard redirects are used. Turn off or merge some.": "শুধু প্রথম 500টি সক্রিয় ওয়াইল্ডকার্ড রিডাইরেক্ট ব্যবহার করা হয়। কিছু বন্ধ করুন বা একত্র করুন।",
+  };
+
+export const copy = {
+  ...REDIRECTS_LOCALES_B,
+};

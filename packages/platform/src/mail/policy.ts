@@ -6,7 +6,7 @@
  * limit → ledger reserve → send → ledger mark. Refusals before the reserve leave no ledger row, so a
  * corrected retry under the same idempotency key is not mistaken for a duplicate.
  */
-import { createHash } from "node:crypto";
+import { sha256Hex } from '@jini-ai/core/primitives/node';
 import { safeMailProviderText } from "./provider-error.js";
 import type { MailCapturePort, MailDeliveryLane, MailerPort, MailSendLedgerPort, MailSuppressionRepoPort } from "@jini-ai/core/contracts/mail";
 import type { MailLaneLimiter } from "./rate-limit.js";
@@ -66,9 +66,6 @@ export function hasOneClickUnsubscribe({ headers }: { headers: OutboundEmail["he
   return names.has("list-unsubscribe") && names.has("list-unsubscribe-post");
 }
 
-function sha256(value: string): string {
-  return createHash("sha256").update(value).digest("hex");
-}
 
 function canonicalAddress(address: EmailAddress | undefined): readonly [string, string | null] | null {
   return address === undefined ? null : [address.email, address.name ?? null];
@@ -83,8 +80,8 @@ function canonicalAddress(address: EmailAddress | undefined): readonly [string, 
  */
 export function mailPayloadHash({ message }: { message: OutboundEmail }): string {
   const { subject, html, text, headers, from, to, replyTo, attachments } = message;
-  const files = (attachments ?? []).map((a) => [a.filename, a.contentType, sha256(a.contentBase64)]);
-  return sha256(JSON.stringify([canonicalAddress(from), canonicalAddress(to), canonicalAddress(replyTo), subject, html ?? null, text ?? null, Object.entries(headers ?? {}).sort(), files]));
+  const files = (attachments ?? []).map((a) => [a.filename, a.contentType, sha256Hex({ bytes: a.contentBase64 })]);
+  return sha256Hex({ bytes: JSON.stringify([canonicalAddress(from), canonicalAddress(to), canonicalAddress(replyTo), subject, html ?? null, text ?? null, Object.entries(headers ?? {}).sort(), files]) });
 }
 
 function refuse(errorCode: string, message: string, extra: { retryable?: boolean; retryAfterMs?: number; unknown?: boolean } = {}): MailerSendResult {

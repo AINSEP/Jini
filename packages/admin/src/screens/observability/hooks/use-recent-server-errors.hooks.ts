@@ -3,7 +3,7 @@ import { useMemo } from "react";
 import { useFetchQuery } from "../../../react/kit.js";
 
 import type { ServerLogEntry, ServerLogsResult } from "@jini-ai/core/contracts/site/platform-server-logs";
-import { t as translateObservability } from "../observability-i18n.js";
+import { loadScreenLocale } from "../../screen-locale.js";
 import {
   formatErrorCopyText,
   groupErrorEntries,
@@ -75,7 +75,10 @@ export interface RecentServerErrorsController {
 export function useRecentServerErrors({ port, locale, t, describeError }: RecentServerErrorsDependencies): RecentServerErrorsController {
   const queryFetch = useQueryFetchCallback(async () => {
     try { return await port.getServerLogs({ level: "error", limit: RECENT_ERRORS_LIMIT }); }
-    catch (error) { throw new Error(describeError({ e: error, fallback: translateObservability({ locale, key: "failed to load recent server errors" }) })); }
+    catch (error) {
+      const { t: translateObservability } = await loadScreenLocale({ screen: "observability", locale });
+      throw new Error(describeError({ e: error, fallback: translateObservability({ locale, key: "failed to load recent server errors" }) }));
+    }
   }, [port, locale, describeError]);
   const query = useFetchQuery({ key: ["observability", "server-errors", RECENT_ERRORS_LIMIT], fetch: queryFetch }, { staleTime: 0 });
   const logs = query.data ?? null;

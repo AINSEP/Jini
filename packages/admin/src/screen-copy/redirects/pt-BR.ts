@@ -1,0 +1,37 @@
+
+export const REDIRECTS_LOCALES_A = {
+  "Loading…": "Carregando…",
+  "Load hits": "Carregar acessos",
+  "Bulk import": "Importação em massa",
+  "Importing…": "Importando…",
+  Import: "Importar",
+  Marketing: "Marketing",
+  Redirects: "Redirecionamentos",
+  "Manage URL redirects, including those created automatically when a page's address changes.": "Gerencie redirecionamentos de URL, incluindo os criados automaticamente quando o endereço de uma página muda.",
+  "Match type": "Tipo de correspondência",
+  "From path": "Caminho de origem",
+  "To target": "Destino",
+  "Status code": "Código de status",
+  "301 (permanent)": "301 (permanente)",
+  "302 (temporary)": "302 (temporário)",
+  "307 (temporary, method-preserving)": "307 (temporário, preserva o método)",
+  "308 (permanent, method-preserving)": "308 (permanente, preserva o método)",
+  "Add redirect": "Adicionar redirecionamento",
+  "No redirect rules yet.": "Ainda não há regras de redirecionamento.",
+  From: "De",
+  To: "Para",
+  Type: "Tipo",
+  Code: "Código",
+  Source: "Origem",
+  Hits: "Acessos",
+  "Delete redirect rule?": "Excluir regra de redirecionamento?",
+  "Loading redirects…": "Carregando redirecionamentos…",
+  "Not valid JSON.": "JSON inválido.",
+  "Must be a JSON array of rule objects.": "Deve ser uma matriz JSON de objetos de regra.",
+  exact: "exata", prefix: "prefixo", wildcard: "curinga",
+  "Only the first 500 active wildcard redirects are used. Turn off or merge some.": "Apenas os primeiros 500 redirecionamentos curinga ativos são usados. Desative ou combine alguns.",
+  };
+
+export const copy = {
+  ...REDIRECTS_LOCALES_A,
+};

@@ -1,0 +1,38 @@
+
+export const SETTINGS_MEMORY_LOCALES_A = {
+    "Memory": "الذاكرة",
+    "Control whether saved facts, preferences, and project context are reused in future chats.": "تحكّم في ما إذا كانت الحقائق والتفضيلات وسياق المشروع المحفوظة تُستخدم مجددًا في المحادثات المستقبلية.",
+    "Memory view": "عرض الذاكرة",
+    "Memories": "الذكريات",
+    "How it works": "كيف تعمل",
+    "Add memory": "إضافة ذكرى",
+    "Advanced": "متقدم",
+    "On": "تشغيل",
+    "Enable memory": "تفعيل الذاكرة",
+    "Saved memory": "الذاكرة المحفوظة",
+    "Saved facts, preferences, and project context available to future chats.": "الحقائق والتفضيلات وسياق المشروع المحفوظة والمتاحة للمحادثات المستقبلية.",
+    "saved": "محفوظة",
+    "All": "الكل",
+    "No saved memories yet": "لا توجد ذكريات محفوظة بعد",
+    "Tell the assistant a fact in chat — e.g.": "أخبر المساعد بحقيقة في المحادثة — مثلًا",
+    "I prefer dark mode": "أفضّل الوضع الداكن",
+    "— and it will be saved here automatically.": "— وستُحفظ هنا تلقائيًا.",
+    "Onboarding": "الإعداد الأولي",
+    "Brand context": "سياق العلامة التجارية",
+    "Chat signals": "إشارات المحادثة",
+    "Memory is gathered automatically from profile setup, project and brand extraction, connected apps, and useful facts learned during chats. The saved list below is the review surface; everything else stays quiet unless you open Add or Advanced.": "تُجمع الذاكرة تلقائيًا من إعداد الملف الشخصي، واستخراج بيانات المشروع والعلامة التجارية، والتطبيقات المتصلة، والحقائق المفيدة المستفادة أثناء المحادثات. القائمة المحفوظة أدناه هي مكان المراجعة؛ وكل ما عداها يعمل بهدوء ما لم تفتح «إضافة» أو «متقدم».",
+    "Memory hooks": "خطافات الذاكرة",
+    "Fine-tune how memory is captured and used, without turning it off entirely.": "اضبط كيفية التقاط الذاكرة واستخدامها دون إيقافها بالكامل.",
+    "Profile injection": "إدراج الملف الشخصي",
+    "Include your saved profile in the prompt.": "يضمّن ملفك الشخصي المحفوظ في الموجّه.",
+    "Query rewrite": "إعادة صياغة الطلب",
+    "Expand short requests into a fuller task brief first.": "يوسّع الطلبات القصيرة أولًا إلى وصف أكمل للمهمة.",
+    "Self-verify": "التحقق الذاتي",
+    "Check responses against saved rules and report a scorecard.": "يفحص الردود وفق القواعد المحفوظة ويعرض بطاقة تقييم.",
+    "Chat extraction": "الاستخراج من المحادثة",
+    "Learn new facts and preferences from chat turns.": "يتعلّم حقائق وتفضيلات جديدة من رسائل المحادثة.",
+  };
+
+export const copy = {
+  ...SETTINGS_MEMORY_LOCALES_A,
+};

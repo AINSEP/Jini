@@ -1,0 +1,18 @@
+export const screens = {
+  externalMcp: () => import("./externalMcp.js"),
+  settingsMemory: () => import("./settingsMemory.js"),
+  settings: () => import("./settings.js"),
+  settingsInterface: () => import("./settingsInterface.js"),
+  settingsExecution: () => import("./settingsExecution.js"),
+  seo: () => import("./seo.js"),
+  analytics: () => import("./analytics.js"),
+  authentication: () => import("./authentication.js"),
+  library: () => import("./library.js"),
+  trash: () => import("./trash.js"),
+  redirects: () => import("./redirects.js"),
+  observability: () => import("./observability.js"),
+  email: () => import("./email.js"),
+  collections: () => import("./collections.js"),
+  taxonomy: () => import("./taxonomy.js"),
+  menus: () => import("./menus.js"),
+};

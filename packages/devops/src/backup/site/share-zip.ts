@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { sha256Hex } from "./digest.js";
 import { ARCHIVE_DATABASE_PATH as SITE_BACKUP_DATABASE_PATH, ARCHIVE_MANIFEST_PATH as SITE_BACKUP_MANIFEST_PATH, type ArchiveManifest, type ArchiveMedia, type ArchivePlugin, type ArchiveSchemaIdentity } from "./archive-manifest.js";
 import type { PlannedDiskFile, ReadPlannedFileResult } from "./sources.js";
 import { SiteShareRefusal } from "./share-refusal.js";
@@ -86,7 +86,7 @@ function addEntry(required: { entry: ShareZipEntry; collected: CollectedShareEnt
   // explicitly so archive paths keep their first scope segment (media/, themes/, plugins/).
   Object.defineProperty(picked, "webkitRelativePath", { value: `share/${entry.path}` });
   collected.files.push(picked);
-  collected.inventory.push({ path: entry.path, bytes: entry.content.length, sha256: createHash("sha256").update(entry.content).digest("hex") });
+  collected.inventory.push({ path: entry.path, bytes: entry.content.length, sha256: sha256Hex({ bytes: entry.content }) });
   if (optional.progress) { optional.progress.filesDone++; optional.progress.bytesDone += entry.content.length; }
 }
 

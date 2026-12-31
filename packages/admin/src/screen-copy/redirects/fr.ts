@@ -1,0 +1,37 @@
+
+export const REDIRECTS_LOCALES_B = {
+  "Loading…": "Chargement…",
+  "Load hits": "Charger les visites",
+  "Bulk import": "Import groupé",
+  "Importing…": "Importation…",
+  Import: "Importer",
+  Marketing: "Marketing",
+  Redirects: "Redirections",
+  "Manage URL redirects, including those created automatically when a page's address changes.": "Gérez les redirections d’URL, y compris celles créées automatiquement lorsque l’adresse d’une page change.",
+  "Match type": "Type de correspondance",
+  "From path": "Chemin source",
+  "To target": "Cible",
+  "Status code": "Code de statut",
+  "301 (permanent)": "301 (permanente)",
+  "302 (temporary)": "302 (temporaire)",
+  "307 (temporary, method-preserving)": "307 (temporaire, préserve la méthode)",
+  "308 (permanent, method-preserving)": "308 (permanente, préserve la méthode)",
+  "Add redirect": "Ajouter une redirection",
+  "No redirect rules yet.": "Aucune règle de redirection pour le moment.",
+  From: "De",
+  To: "Vers",
+  Type: "Type",
+  Code: "Code",
+  Source: "Source",
+  Hits: "Visites",
+  "Delete redirect rule?": "Supprimer la règle de redirection ?",
+  "Loading redirects…": "Chargement des redirections…",
+  "Not valid JSON.": "JSON non valide.",
+  "Must be a JSON array of rule objects.": "Doit être un tableau JSON d’objets de règle.",
+  exact: "exacte", prefix: "préfixe", wildcard: "caractère générique",
+  "Only the first 500 active wildcard redirects are used. Turn off or merge some.": "Seules les 500 premières redirections génériques actives sont utilisées. Désactivez-en ou fusionnez-en certaines.",
+  };
+
+export const copy = {
+  ...REDIRECTS_LOCALES_B,
+};

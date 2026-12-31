@@ -1,6 +1,6 @@
 import type { RepositoryMediaSource } from "./repository-media.js";
 import { reportBackupFailure, snapshotFailure, type BackupDiagnostics } from "./source-diagnostics.js";
-import { createHash } from "node:crypto";
+import { sha256Hex } from "./digest.js";
 import type { BigIntStats, Dirent, Stats } from "node:fs";
 import { lstat, mkdtemp, readdir, readFile, realpath, rm, stat, unlink } from "node:fs/promises";
 import path from "node:path";
@@ -560,9 +560,6 @@ async function pinSitePluginFiles({ files, listed, deps }: { files: PlannedDiskF
   return pinned;
 }
 
-function sha256Hex({ bytes }: { bytes: Buffer }, _optional: Record<string, never> = {}): string {
-  return createHash("sha256").update(bytes).digest("hex");
-}
 
 export type DatabaseSnapshotResult = { ok: true; bytes: Buffer; watermarkAtCapture: number } | { ok: false; message: string; logDetail?: string };
 

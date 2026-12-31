@@ -20,7 +20,7 @@
  */
 import type { AgentPluginOutboundGuardPort, AgentPluginFetchPort } from "./ports.js";
 
-import { createHash } from "node:crypto";
+import { sha256Hex } from '@jini-ai/core/primitives/node';
 import { STATUS_CODES } from "node:http";
 
 /**
@@ -152,7 +152,7 @@ export async function fetchAgentPluginArchive(
 
   return {
     archive,
-    sha256: createHash("sha256").update(archive).digest("hex"),
+    sha256: sha256Hex({ bytes: archive }),
     resolvedUrl,
   };
 }

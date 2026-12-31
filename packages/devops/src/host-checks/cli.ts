@@ -1,3 +1,4 @@
+import { loadOptionalPeer } from '@jini-ai/core/optional-peer'
 import type { CheckId, CheckResult, Finding } from './profile.js'
 
 const requiredFlags = ['--root', '--profile', '--base', '--head'] as const
@@ -67,6 +68,7 @@ export async function runHostCheckCli(argv: readonly string[]): Promise<number> 
   }
   switch (argv.join(' ')) {
     case 'ci-workflow':
+      await loadOptionalPeer({ feature: 'CI workflow inspection', dependency: 'yaml', load: () => import('yaml') })
       return (await import('../ci-workflow/repository.js')).runCiWorkflowCli(process.cwd())
     case 'ci-workflow --help':
       process.stdout.write('Usage: jini-host-checks ci-workflow (run from the repository root)\n')

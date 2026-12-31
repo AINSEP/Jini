@@ -1,0 +1,37 @@
+
+export const REDIRECTS_LOCALES_A = {
+  "Loading…": "加载中…",
+  "Load hits": "加载命中次数",
+  "Bulk import": "批量导入",
+  "Importing…": "正在导入…",
+  Import: "导入",
+  Marketing: "营销",
+  Redirects: "重定向",
+  "Manage URL redirects, including those created automatically when a page's address changes.": "管理 URL 重定向，包括页面地址更改时自动创建的重定向。",
+  "Match type": "匹配类型",
+  "From path": "源路径",
+  "To target": "目标",
+  "Status code": "状态码",
+  "301 (permanent)": "301（永久）",
+  "302 (temporary)": "302（临时）",
+  "307 (temporary, method-preserving)": "307（临时，保留方法）",
+  "308 (permanent, method-preserving)": "308（永久，保留方法）",
+  "Add redirect": "添加重定向",
+  "No redirect rules yet.": "尚无重定向规则。",
+  From: "来自",
+  To: "目标",
+  Type: "类型",
+  Code: "代码",
+  Source: "来源",
+  Hits: "命中次数",
+  "Delete redirect rule?": "删除重定向规则？",
+  "Loading redirects…": "正在加载重定向…",
+  "Not valid JSON.": "JSON 无效。",
+  "Must be a JSON array of rule objects.": "必须是规则对象的 JSON 数组。",
+  exact: "精确", prefix: "前缀", wildcard: "通配符",
+  "Only the first 500 active wildcard redirects are used. Turn off or merge some.": "仅使用前 500 条启用的通配符重定向。请停用或合并部分重定向。",
+  };
+
+export const copy = {
+  ...REDIRECTS_LOCALES_A,
+};

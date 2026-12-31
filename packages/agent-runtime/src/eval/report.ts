@@ -1,3 +1,4 @@
+import { redactSecrets } from "@jini-ai/core/redaction";
 import type { EvalCaseResult } from "./runner.js";
 
 interface ReportAnnotation { readonly type: string; readonly description?: string }
@@ -71,15 +72,19 @@ export function summarizeEvalReport({
   // A missing report and an empty report are both failed runs, with distinct diagnostics.
   if (!report) {
     const location = reportPath ? ` at \`${reportPath}\`` : "";
-    return { markdown: `## ${title}\n\nNo test JSON report${location}: the suite did not run.\n`, ok: false, rows: [] };
+    return { markdown: redactSecrets({ input: `## ${title}\n\nNo test JSON report${location}: the suite did not run.\n` }), ok: false, rows: [] };
   }
   const rows = (report.suites ?? []).flatMap(suiteRows);
   return formatEvalRows({ rows, title, model });
 }
 
-function formatEvalRows({ rows, title, model }: { rows: readonly EvalReportRow[]; title: string; model?: string | undefined }) {
+function formatEvalRows({ rows: raw, title, model }: { rows: readonly EvalReportRow[]; title: string; model?: string | undefined }) {
+  const rows = raw.map(row => ({
+    ...row, title: redactSecrets({ input: row.title }), failed: redactSecrets({ input: row.failed }),
+    incidents: redactSecrets({ input: row.incidents }),
+  }));
   const passed = rows.filter((row) => row.status === "pass").length;
-  const heading = model ? `${title} (${model})` : title;
+  const heading = redactSecrets({ input: model ? `${title} (${model})` : title });
   const markdown = [
     `## ${heading}\n\n${passed}/${rows.length} passed.\n`,
     "| Scenario | Result | Saved-state check that failed | Incident ids seen |",

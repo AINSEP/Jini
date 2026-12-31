@@ -276,6 +276,7 @@ branch and approve the PR with the gap label.
 
 | Task | Entry point | Use |
 |---|---|---|
+| Load one language per admin screen before mounting | `@jini-ai/admin/screens/screen-locale` | `loadScreenLocale` |
 | Cancel a stalled bounded MCP response read | `@jini-ai/mcp/federation` | `createFetchMcpHttpExchange` |
 | Bind surface callbacks to MCP UI and choose the undelivered status | `@jini-ai/daemon/http` | `deliverSurfaceCallback` |
 | Distinguish SQLite transaction start failures from body failures | `@jini-ai/db/sqlite` | `SqliteClientError`, `withSqliteTransaction` |
@@ -361,6 +362,7 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 | `@jini-ai/core/redaction` | Apply streaming redaction across text deltas. | `createStreamingRedactor`, `redactVendorKeys`, `VENDOR_KEY_RULES` |
 | `@jini-ai/core/redaction` | Redact environment values, paths and opaque credentials before returning a bounded diagnostic line. | `redactDiagnosticDetail` |
 | `@jini-ai/core/errors/error-id` | Mint a portable ERR incident ID | `mintToolErrorId` |
+| `@jini-ai/core/primitives/node` | Hash bytes or UTF-8 text in Node | `sha256Hex` |
 | `@jini-ai/core/primitives/errors` | Read the code and a readable message from an unknown thrown value. | `errorCodeOf`, `errorMessageOf` |
 | `@jini-ai/core/primitives/logger` | Log through a host-independent contract; the console adapter prints safe metadata and hands full records to a host sink. | `Logger`, `LogDiagnosticRecord`, `LogDiagnosticsSink`, `describeLogMeta`, `createConsoleLogger` |
 | `@jini-ai/core/text/line-tail` | Capture the rest of a line in linear time, without a backtracking regex. | `captureLineTail` |
@@ -1312,7 +1314,7 @@ Bind `createCustomViews` to a `CustomViewStore` for revision-checked writes. Ass
 |---|---|
 |`.`|`agent-jobs` `deploy` `dns` `local-dev` `local-dev/dev-proxy-upstream` `react/site-share-expiry` `source-control` `static-export`|
 |`backup`|`plan-store` `push-jobs` `upload`|
-|`backup/site`|`archive-extensions` `archive-manifest` `archive-media` `backup-service` `bundled-export-file-policy` `credential-warnings` `import-backend` `import-backend-steps` `import-database` `import-keep-off` `import-plugin-state`|
+|`backup/site`|`archive-extensions` `archive-manifest` `archive-media` `backup-service` `bundled-export-file-policy` `credential-warnings` `digest` `import-backend` `import-backend-steps` `import-database` `import-keep-off` `import-plugin-state`|
 |`backup/site`|`import-registry` `import-restore` `import-restore-placement` `import-verifier` `import-verifier-inventory` `import-verifier-projection` `owned-temp-root` `package-file-inventory` `push-content` `react/ShowMoreImports`|
 |`backup/site`|`saved-keys` `saved-keys-port` `service-bindings` `share-backend` `share-database/projection` `share-expiry` `share-export-failure` `share-file-policy` `share-hosting` `share-preparation` `share-preparation-steps`|
 |`backup/site`|`share-refusal` `share-registry` `share-retention` `share-service` `share-zip` `sources` `static-copy` `static-download-html` `static-download-landing` `static-download-layout` `static-export-selection`|

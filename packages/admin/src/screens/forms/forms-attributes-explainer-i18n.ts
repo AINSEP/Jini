@@ -1,27 +1,48 @@
+import { FORMS_ATTRIBUTES_EXPLAINER_I18N as copyes } from "../../screen-copy/forms/es.js";
+import { FORMS_ATTRIBUTES_EXPLAINER_I18N as copyid } from "../../screen-copy/forms/id.js";
+import { FORMS_ATTRIBUTES_EXPLAINER_I18N as copyde } from "../../screen-copy/forms/de.js";
+import { FORMS_ATTRIBUTES_EXPLAINER_I18N as copyzhCN } from "../../screen-copy/forms/zh-CN.js";
+import { FORMS_ATTRIBUTES_EXPLAINER_I18N as copyzhTW } from "../../screen-copy/forms/zh-TW.js";
+import { FORMS_ATTRIBUTES_EXPLAINER_I18N as copyptBR } from "../../screen-copy/forms/pt-BR.js";
+import { FORMS_ATTRIBUTES_EXPLAINER_I18N as copyru } from "../../screen-copy/forms/ru.js";
+import { FORMS_ATTRIBUTES_EXPLAINER_I18N as copyfa } from "../../screen-copy/forms/fa.js";
+import { FORMS_ATTRIBUTES_EXPLAINER_I18N as copyar } from "../../screen-copy/forms/ar.js";
+import { FORMS_ATTRIBUTES_EXPLAINER_I18N as copyja } from "../../screen-copy/forms/ja.js";
+import { FORMS_ATTRIBUTES_EXPLAINER_I18N as copyko } from "../../screen-copy/forms/ko.js";
+import { FORMS_ATTRIBUTES_EXPLAINER_I18N as copypl } from "../../screen-copy/forms/pl.js";
+import { FORMS_ATTRIBUTES_EXPLAINER_I18N as copyhu } from "../../screen-copy/forms/hu.js";
+import { FORMS_ATTRIBUTES_EXPLAINER_I18N as copyfr } from "../../screen-copy/forms/fr.js";
+import { FORMS_ATTRIBUTES_EXPLAINER_I18N as copyuk } from "../../screen-copy/forms/uk.js";
+import { FORMS_ATTRIBUTES_EXPLAINER_I18N as copytr } from "../../screen-copy/forms/tr.js";
+import { FORMS_ATTRIBUTES_EXPLAINER_I18N as copyth } from "../../screen-copy/forms/th.js";
+import { FORMS_ATTRIBUTES_EXPLAINER_I18N as copyit } from "../../screen-copy/forms/it.js";
+import { FORMS_ATTRIBUTES_EXPLAINER_I18N as copyhi } from "../../screen-copy/forms/hi.js";
+import { FORMS_ATTRIBUTES_EXPLAINER_I18N as copyur } from "../../screen-copy/forms/ur.js";
+import { FORMS_ATTRIBUTES_EXPLAINER_I18N as copybn } from "../../screen-copy/forms/bn.js";
 /**
  * @file Forms screens dictionary slice — the field attributes dialog's `<SeeMore>` explainer, in every locale. Merged over the main slices by
  * `create-forms-dictionary.ts`, so an entry here wins on a key collision.
  */
 export const FORMS_ATTRIBUTES_EXPLAINER_I18N: Record<string, Record<string, string>> = {
-  es: { Attribute: "Atributo", "e.g. Enter your work email": "p. ej., Introduce tu correo de trabajo", "Existing fields cannot be removed once created": "Los campos existentes no se pueden eliminar una vez creados", "Loading submission…": "Cargando envío…", "Loading submissions…": "Cargando envíos…", "Form sections": "Secciones del formulario", "Loading form…": "Cargando formulario…", "Loading forms…": "Cargando formularios…" },
-  id: { Attribute: "Atribut", "e.g. Enter your work email": "misalnya Masukkan email kerja Anda", "Existing fields cannot be removed once created": "Bidang yang sudah ada tidak dapat dihapus setelah dibuat", "Loading submission…": "Memuat kiriman…", "Loading submissions…": "Memuat kiriman…", "Form sections": "Bagian formulir", "Loading form…": "Memuat formulir…", "Loading forms…": "Memuat formulir…" },
-  de: { Attribute: "Attribut", "e.g. Enter your work email": "z. B. Geben Sie Ihre geschäftliche E-Mail ein", "Existing fields cannot be removed once created": "Vorhandene Felder können nach der Erstellung nicht entfernt werden", "Loading submission…": "Einsendung wird geladen…", "Loading submissions…": "Einsendungen werden geladen…", "Form sections": "Formularbereiche", "Loading form…": "Formular wird geladen…", "Loading forms…": "Formulare werden geladen…" },
-  "zh-CN": { Attribute: "属性", "e.g. Enter your work email": "例如：输入您的工作邮箱", "Existing fields cannot be removed once created": "现有字段创建后无法删除", "Loading submission…": "正在加载提交内容…", "Loading submissions…": "正在加载提交内容…", "Form sections": "表单部分", "Loading form…": "正在加载表单…", "Loading forms…": "正在加载表单…" },
-  "zh-TW": { Attribute: "屬性", "e.g. Enter your work email": "例如：輸入您的工作電子郵件", "Existing fields cannot be removed once created": "既有欄位建立後無法移除", "Loading submission…": "正在載入提交內容…", "Loading submissions…": "正在載入提交內容…", "Form sections": "表單區段", "Loading form…": "正在載入表單…", "Loading forms…": "正在載入表單…" },
-  "pt-BR": { Attribute: "Atributo", "e.g. Enter your work email": "ex.: Informe seu e-mail profissional", "Existing fields cannot be removed once created": "Campos existentes não podem ser removidos depois de criados", "Loading submission…": "Carregando envio…", "Loading submissions…": "Carregando envios…", "Form sections": "Seções do formulário", "Loading form…": "Carregando formulário…", "Loading forms…": "Carregando formulários…" },
-  ru: { Attribute: "Атрибут", "e.g. Enter your work email": "например, Введите рабочий адрес эл. почты", "Existing fields cannot be removed once created": "Существующие поля нельзя удалить после создания", "Loading submission…": "Загрузка отправки…", "Loading submissions…": "Загрузка отправок…", "Form sections": "Разделы формы", "Loading form…": "Загрузка формы…", "Loading forms…": "Загрузка форм…" },
-  fa: { Attribute: "ویژگی", "e.g. Enter your work email": "مثلاً ایمیل کاری خود را وارد کنید", "Existing fields cannot be removed once created": "فیلدهای موجود پس از ایجاد قابل حذف نیستند", "Loading submission…": "در حال بارگیری ارسال…", "Loading submissions…": "در حال بارگیری ارسال‌ها…", "Form sections": "بخش‌های فرم", "Loading form…": "در حال بارگیری فرم…", "Loading forms…": "در حال بارگیری فرم‌ها…" },
-  ar: { Attribute: "سمة", "e.g. Enter your work email": "مثال: أدخل بريد عملك الإلكتروني", "Existing fields cannot be removed once created": "لا يمكن إزالة الحقول الموجودة بعد إنشائها", "Loading submission…": "جارٍ تحميل الإرسال…", "Loading submissions…": "جارٍ تحميل الإرسالات…", "Form sections": "أقسام النموذج", "Loading form…": "جارٍ تحميل النموذج…", "Loading forms…": "جارٍ تحميل النماذج…" },
-  ja: { Attribute: "属性", "e.g. Enter your work email": "例: 仕事用メールアドレスを入力", "Existing fields cannot be removed once created": "既存のフィールドは作成後に削除できません", "Loading submission…": "送信内容を読み込み中…", "Loading submissions…": "送信内容を読み込み中…", "Form sections": "フォームのセクション", "Loading form…": "フォームを読み込み中…", "Loading forms…": "フォームを読み込み中…" },
-  ko: { Attribute: "속성", "e.g. Enter your work email": "예: 회사 이메일을 입력하세요", "Existing fields cannot be removed once created": "기존 필드는 생성 후 제거할 수 없습니다", "Loading submission…": "제출 내용을 불러오는 중…", "Loading submissions…": "제출 내용을 불러오는 중…", "Form sections": "양식 섹션", "Loading form…": "양식을 불러오는 중…", "Loading forms…": "양식을 불러오는 중…" },
-  pl: { Attribute: "Atrybut", "e.g. Enter your work email": "np. Wpisz służbowy e-mail", "Existing fields cannot be removed once created": "Istniejących pól nie można usunąć po utworzeniu", "Loading submission…": "Ładowanie zgłoszenia…", "Loading submissions…": "Ładowanie zgłoszeń…", "Form sections": "Sekcje formularza", "Loading form…": "Ładowanie formularza…", "Loading forms…": "Ładowanie formularzy…" },
-  hu: { Attribute: "Attribútum", "e.g. Enter your work email": "pl. Adja meg munkahelyi e-mail-címét", "Existing fields cannot be removed once created": "A meglévő mezők létrehozás után nem távolíthatók el", "Loading submission…": "Beküldés betöltése…", "Loading submissions…": "Beküldések betöltése…", "Form sections": "Űrlapszakaszok", "Loading form…": "Űrlap betöltése…", "Loading forms…": "Űrlapok betöltése…" },
-  fr: { Attribute: "Attribut", "e.g. Enter your work email": "p. ex. Saisissez votre e-mail professionnel", "Existing fields cannot be removed once created": "Les champs existants ne peuvent pas être supprimés après leur création", "Loading submission…": "Chargement de l’envoi…", "Loading submissions…": "Chargement des envois…", "Form sections": "Sections du formulaire", "Loading form…": "Chargement du formulaire…", "Loading forms…": "Chargement des formulaires…" },
-  uk: { Attribute: "Атрибут", "e.g. Enter your work email": "наприклад, Введіть робочу електронну пошту", "Existing fields cannot be removed once created": "Наявні поля не можна видалити після створення", "Loading submission…": "Завантаження подання…", "Loading submissions…": "Завантаження подань…", "Form sections": "Розділи форми", "Loading form…": "Завантаження форми…", "Loading forms…": "Завантаження форм…" },
-  tr: { Attribute: "Öznitelik", "e.g. Enter your work email": "ör. İş e-postanızı girin", "Existing fields cannot be removed once created": "Mevcut alanlar oluşturulduktan sonra kaldırılamaz", "Loading submission…": "Gönderim yükleniyor…", "Loading submissions…": "Gönderimler yükleniyor…", "Form sections": "Form bölümleri", "Loading form…": "Form yükleniyor…", "Loading forms…": "Formlar yükleniyor…" },
-  th: { Attribute: "แอตทริบิวต์", "e.g. Enter your work email": "เช่น ป้อนอีเมลที่ทำงานของคุณ", "Existing fields cannot be removed once created": "ไม่สามารถลบฟิลด์ที่มีอยู่หลังจากสร้างแล้ว", "Loading submission…": "กำลังโหลดการส่ง…", "Loading submissions…": "กำลังโหลดการส่ง…", "Form sections": "ส่วนของแบบฟอร์ม", "Loading form…": "กำลังโหลดแบบฟอร์ม…", "Loading forms…": "กำลังโหลดแบบฟอร์ม…" },
-  it: { Attribute: "Attributo", "e.g. Enter your work email": "es. Inserisci la tua e-mail di lavoro", "Existing fields cannot be removed once created": "I campi esistenti non possono essere rimossi dopo la creazione", "Loading submission…": "Caricamento dell’invio…", "Loading submissions…": "Caricamento degli invii…", "Form sections": "Sezioni del modulo", "Loading form…": "Caricamento del modulo…", "Loading forms…": "Caricamento dei moduli…" },
-  hi: { Attribute: "विशेषता", "e.g. Enter your work email": "जैसे, अपना कार्य ईमेल दर्ज करें", "Existing fields cannot be removed once created": "मौजूदा फ़ील्ड बनाए जाने के बाद हटाए नहीं जा सकते", "Loading submission…": "सबमिशन लोड हो रहा है…", "Loading submissions…": "सबमिशन लोड हो रहे हैं…", "Form sections": "फ़ॉर्म अनुभाग", "Loading form…": "फ़ॉर्म लोड हो रहा है…", "Loading forms…": "फ़ॉर्म लोड हो रहे हैं…" },
-  ur: { Attribute: "خصوصیت", "e.g. Enter your work email": "مثلاً اپنا دفتری ای میل درج کریں", "Existing fields cannot be removed once created": "موجودہ فیلڈز بننے کے بعد ہٹائے نہیں جا سکتے", "Loading submission…": "جمع کرانا لوڈ ہو رہا ہے…", "Loading submissions…": "جمع کرانے لوڈ ہو رہے ہیں…", "Form sections": "فارم کے حصے", "Loading form…": "فارم لوڈ ہو رہا ہے…", "Loading forms…": "فارمز لوڈ ہو رہے ہیں…" },
-  bn: { Attribute: "বৈশিষ্ট্য", "e.g. Enter your work email": "যেমন, আপনার কর্মস্থলের ইমেল লিখুন", "Existing fields cannot be removed once created": "তৈরি হওয়ার পর বিদ্যমান ফিল্ড সরানো যায় না", "Loading submission…": "জমা লোড হচ্ছে…", "Loading submissions…": "জমাগুলো লোড হচ্ছে…", "Form sections": "ফর্মের বিভাগ", "Loading form…": "ফর্ম লোড হচ্ছে…", "Loading forms…": "ফর্মগুলো লোড হচ্ছে…" },
+  "es": copyes,
+  "id": copyid,
+  "de": copyde,
+  "zh-CN": copyzhCN,
+  "zh-TW": copyzhTW,
+  "pt-BR": copyptBR,
+  "ru": copyru,
+  "fa": copyfa,
+  "ar": copyar,
+  "ja": copyja,
+  "ko": copyko,
+  "pl": copypl,
+  "hu": copyhu,
+  "fr": copyfr,
+  "uk": copyuk,
+  "tr": copytr,
+  "th": copyth,
+  "it": copyit,
+  "hi": copyhi,
+  "ur": copyur,
+  "bn": copybn,
 };

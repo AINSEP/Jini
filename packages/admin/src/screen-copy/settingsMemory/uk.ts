@@ -1,0 +1,38 @@
+
+export const SETTINGS_MEMORY_LOCALES_B = {
+    "Memory": "Пам'ять",
+    "Control whether saved facts, preferences, and project context are reused in future chats.": "Визначає, чи використовуватимуться збережені факти, вподобання та контекст проєкту в майбутніх чатах.",
+    "Memory view": "Вигляд пам'яті",
+    "Memories": "Спогади",
+    "How it works": "Як це працює",
+    "Add memory": "Додати спогад",
+    "Advanced": "Додатково",
+    "On": "Увімк.",
+    "Enable memory": "Увімкнути пам'ять",
+    "Saved memory": "Збережена пам'ять",
+    "Saved facts, preferences, and project context available to future chats.": "Збережені факти, вподобання та контекст проєкту, доступні в майбутніх чатах.",
+    "saved": "збережено",
+    "All": "Усі",
+    "No saved memories yet": "Збережених спогадів ще немає",
+    "Tell the assistant a fact in chat — e.g.": "Повідомте асистенту факт у чаті — наприклад,",
+    "I prefer dark mode": "Я віддаю перевагу темній темі",
+    "— and it will be saved here automatically.": "— і його буде автоматично збережено тут.",
+    "Onboarding": "Початкове налаштування",
+    "Brand context": "Контекст бренду",
+    "Chat signals": "Сигнали з чату",
+    "Memory is gathered automatically from profile setup, project and brand extraction, connected apps, and useful facts learned during chats. The saved list below is the review surface; everything else stays quiet unless you open Add or Advanced.": "Пам'ять збирається автоматично з налаштування профілю, видобування даних про проєкт і бренд, підключених застосунків і корисних фактів, отриманих під час чатів. Збережений список нижче призначений для перегляду; усе інше працює непомітно, доки ви не відкриєте «Додати» або «Додатково».",
+    "Memory hooks": "Хуки пам'яті",
+    "Fine-tune how memory is captured and used, without turning it off entirely.": "Точно налаштуйте, як пам'ять збирається й використовується, не вимикаючи її повністю.",
+    "Profile injection": "Підстановка профілю",
+    "Include your saved profile in the prompt.": "Додавати ваш збережений профіль до промпту.",
+    "Query rewrite": "Переформулювання запиту",
+    "Expand short requests into a fuller task brief first.": "Спершу розгортати короткі запити в повніший опис завдання.",
+    "Self-verify": "Самоперевірка",
+    "Check responses against saved rules and report a scorecard.": "Перевіряти відповіді за збереженими правилами й надавати оцінювальну таблицю.",
+    "Chat extraction": "Видобування з чату",
+    "Learn new facts and preferences from chat turns.": "Дізнаватися нові факти й вподобання з реплік у чаті.",
+  };
+
+export const copy = {
+  ...SETTINGS_MEMORY_LOCALES_B,
+};
