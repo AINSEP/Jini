@@ -59,3 +59,9 @@ Use createScreenPreference from @jini-ai/chat/core with a storage port
 that reads a boolean or undefined and writes a boolean. An unset preference
 defaults to off. Pass defaultEnabled: true for a host that starts enabled.
 The reference daemon keeps the value in its data directory.
+
+For replay outside chat, import SavedScreen from @jini-ai/chat/react.
+Pass id, version, the saved source without fences, and screens containing
+the usual registry, host and openLink plus an async send(message) handler.
+The optional removeAction is a host-rendered control. The host decides
+what removal does and when to unmount the screen.

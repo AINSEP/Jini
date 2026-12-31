@@ -43,3 +43,18 @@ export function ReplyScreen({ block, streaming }: { block: ScreenBlock; streamin
     {failure}
   </ExtEventErrorBoundary>;
 }
+
+/** Replay a saved screen with the same registry and action handling as a chat row. */
+export function SavedScreen({ id, version, source, screens, removeAction }: {
+  id: string;
+  version: string;
+  source: string;
+  screens: ReplyScreens & { send(message: string): Promise<void> };
+  removeAction?: React.ReactNode;
+}) {
+  const block = { kind: 'screen', id, version, source, slot: 0, offset: 0, closed: true } as const;
+  return <ReplyContext.Provider value={screens}>
+    <ReplyScreen key={id + '@' + version} block={block} streaming={false} />
+    {removeAction}
+  </ReplyContext.Provider>;
+}

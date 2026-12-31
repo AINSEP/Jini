@@ -38,3 +38,19 @@ it('passes only web links and submits values as ordinary text', () => {
   dispatchScreenAction({ action: { type: 'send_to_assistant', message: 'Save', values: { n: 2 } }, send, openLink });
   expect(send).toHaveBeenCalledWith('Save\n{"n":2}');
 });
+
+it('places a saved version outside chat and leaves removal to its host', async () => {
+  const { SavedScreen } = await import('../ReplyScreen.js');
+  const load = vi.fn(async () => ({ ...block, instructions: '', Screen: ({ source }: { source: string }) => <span>{source}</span> }));
+  const registry = createScreenRegistry({ entries: [{ ...block, version: '2', load: vi.fn() }, { ...block, load }] });
+  const remove = vi.fn();
+  const screens = { registry, host: { colorScheme: 'light' as const, theme: {} }, send: vi.fn(), openLink: vi.fn() };
+  const saved = { id: block.id, version: block.version, source: block.source, screens };
+  const { rerender } = render(<SavedScreen {...saved} />);
+  expect(await screen.findByText('demo')).toBeTruthy();
+  expect(screen.queryByRole('button')).toBeNull();
+  rerender(<SavedScreen {...saved} removeAction={<button onClick={remove}>Remove</button>} />);
+  screen.getByRole('button').click();
+  expect(remove).toHaveBeenCalledTimes(1);
+  expect(load).toHaveBeenCalledTimes(1);
+});
