@@ -1,7 +1,7 @@
 /** @file What a reader hands to a page, a route or an exporter. Draft, see `./index.ts`.
  * Times are epoch milliseconds. `null` means "not known", so a page can say so. */
 import type { AiRunOutcome, AiTokenUsage } from '../ai-trace/index.js';
-import type { ErrorOrigin, FailureFacts } from '../observability.js';
+import type { ErrorOrigin, FailureFacts } from './ports.js';
 import type {
   AppStartupStepSignal, FreezeSignal, JobRunSignal, ObservabilityProcessRole, PagePaintSignal, ProcessCrashSignal,
   ResourceSampleSignal,

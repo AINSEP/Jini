@@ -4,7 +4,7 @@
 import type { AiRunOutcome, AiTraceSink } from '../ai-trace/index.js';
 import type {
   LocalTraceOpenOptions, ObservabilityPort, ProductAnalyticsPort, TraceClearRequest, TraceClearResult, TraceSpans, TraceTimingsReader,
-} from '../observability.js';
+} from './ports.js';
 import type { ObservabilityBaselineWriter, RecordedVersion, VersionComparison, VersionComparisonQuery } from './version-comparison.js';
 import type { TestRunEvidence, TestRunQuery } from './test-run-evidence.js';
 import type { FatalCrashReporter } from './fatal.js';

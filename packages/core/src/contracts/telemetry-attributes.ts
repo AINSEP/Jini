@@ -1,4 +1,4 @@
-import type { OperationAttributes } from './observability.js';
+import type { OperationAttributes } from './observability-module/trace-context.js';
 
 const PRIVATE_WORDS: ReadonlySet<string> = new Set([
   'prompt', 'prompts', 'completion', 'completions', 'content', 'message', 'messages', 'text',
