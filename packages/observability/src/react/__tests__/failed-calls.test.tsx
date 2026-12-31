@@ -95,7 +95,7 @@ it('opens a failed call under the selected machine filters alongside a host acti
 
 it('shares one partial trace read without claiming a later failure was never stored', async () => {
   const steps = Array.from({ length: 501 }, (_, i) => span(String(i), 'call', i === 500));
-  const readTraceSpans = vi.fn(async ({ limit }: { limit: number }) =>
+  const readTraceSpans = vi.fn(async ({ limit = steps.length }: { limit?: number }) =>
     ({ truncated: limit < steps.length, spans: steps.slice(0, limit) }));
   render(<ObservabilityPage data={{ readAiRuns: answer([run('long', 1)]), readTraceSpans }} />);
   fireEvent.click(await screen.findByRole('button', { name: 'long' }));
