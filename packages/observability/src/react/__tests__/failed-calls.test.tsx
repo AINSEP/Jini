@@ -79,3 +79,16 @@ describe('a row with nothing more to show', () => {
     expect(container.querySelector('.jini-obs-more')?.getAttribute('class') ?? null).toBe(classes);
   });
 });
+
+it('opens a failed call under the selected machine filters alongside a host action', async () => {
+  const readAiRuns = vi.fn(answer([run('scoped', 1)]));
+  const readTraceSpans = vi.fn(async () => ({ truncated: false, spans: [span('s', 'files.read', true)] }));
+  const machine = { arch: 'arm64', computerFamily: 'Laptop' };
+  render(<ObservabilityPage {...machine} data={{ readAiRuns, readTraceSpans }} actions={<button type="button">Inspect</button>} />);
+  await screen.findByRole('button', { name: 'scoped' });
+  expect(readAiRuns).toHaveBeenCalledWith(expect.objectContaining(machine));
+  fireEvent.click(button('scoped')!);
+  await screen.findByText('files.read');
+  expect(readTraceSpans).toHaveBeenCalledWith({ traceId: 'trace-scoped', limit: 500 });
+  expect(screen.getByRole('button', { name: 'Inspect' }).previousElementSibling).toBe(screen.getByRole('button', { name: 'Refresh' }));
+});
