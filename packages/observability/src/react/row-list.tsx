@@ -94,6 +94,22 @@ function viewOf<Row>({ value, specs, sort, rowKey, translate, repeated }: {
   return { view, shownSort, pressed };
 }
 
+/** The row the table means by a place in the order it was given them. */
+function rowAt<Row>({ rows, rowKeys }: { rows: readonly Row[]; rowKeys: readonly string[] | undefined },
+  rowKey: (row: Row) => string, index: number): Row | undefined {
+  return rows.find(candidate => rowKey(candidate) === rowKeys![index]);
+}
+
+/** The table's extra detail for a row, only when the panel has some and each row has a key. */
+function rowDetailProps<Row>(
+  held: { rows: readonly Row[]; rowKeys: readonly string[] | undefined },
+  { rowKey, rowDetail }: { rowKey: ((row: Row) => string) | undefined; rowDetail: ((row: Row) => ReactNode | undefined) | undefined },
+) {
+  if (rowDetail === undefined) return {};
+  // A panel with extra detail keys its rows, and every key the table holds came from one of them.
+  return { rowDetail: (index: number) => rowDetail(rowAt(held, rowKey!, index)!) };
+}
+
 /** The table's open handler, only when the host opens rows and each row has a key to find it by. */
 function openRowProps<Row>(
   { rows, rowKeys }: { rows: readonly Row[]; rowKeys: readonly string[] | undefined },
@@ -101,12 +117,12 @@ function openRowProps<Row>(
 ) {
   if (onOpenRow === undefined || rowKey === undefined) return {};
   return { onOpenRow: (index: number) => {
-    const row = rows.find(candidate => rowKey(candidate) === rowKeys![index]);
+    const row = rowAt({ rows, rowKeys }, rowKey, index);
     if (row !== undefined) onOpenRow(row);
   } };
 }
 
-export function RowList<Row>({ state, specs, rowKey, text, context, onOpenRow, dropRepeated }: {
+export function RowList<Row>({ state, specs, rowKey, text, context, onOpenRow, dropRepeated, rowDetail }: {
   state: ReadState<ObservabilityRows<Row>>;
   specs: readonly ColumnSpec<Row>[];
   rowKey?: (row: Row) => string;
@@ -116,6 +132,8 @@ export function RowList<Row>({ state, specs, rowKey, text, context, onOpenRow, d
   onOpenRow?: (row: Row) => void;
   /** For a summary list: also leave out a description that every row repeats. */
   dropRepeated?: boolean | undefined;
+  /** More about one row, shown when it is opened. `undefined` for a row with nothing more. */
+  rowDetail?: ((row: Row) => ReactNode | undefined) | undefined;
 }) {
   const { translate, Table } = context.slots;
   const [sort, setSort] = useState<Sort | undefined>(() => firstSort(specs));
@@ -132,6 +150,7 @@ export function RowList<Row>({ state, specs, rowKey, text, context, onOpenRow, d
         columns={view.columns}
         {...(view.rowKeys === undefined ? {} : { rowKeys: view.rowKeys })}
         {...openRowProps({ rows: value.rows, rowKeys: view.rowKeys }, { rowKey, onOpenRow })}
+        {...rowDetailProps({ rows: value.rows, rowKeys: view.rowKeys }, { rowKey, rowDetail })}
         mark={view.mark}
         emptyText={translate(value.recording === false && text.recording === undefined ? 'Nothing was recorded, because recording is off.' : text.empty)}
         {...(context.locale === undefined ? {} : { locale: context.locale })}

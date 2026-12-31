@@ -380,6 +380,9 @@ export interface TimedTraceSpan {
  failed: boolean;
  /** A diagnostic explicitly recorded for a failed step. */
  reason?: string;
+ /** A failed tool call's input, as the capture level recorded it, already masked. Only a trace read
+  * gives it; absent when it was not recorded. */
+ input?: string;
  /** A request span's database work. Absent when it was not measured. */
  dbCalls?: number;
  dbTimeMs?: number;

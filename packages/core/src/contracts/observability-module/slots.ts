@@ -44,7 +44,7 @@ export interface ObservabilityCellMark {
   readonly share?: number;
 }
 
-export interface ObservabilityTableProps {
+export interface ObservabilityTableProps<Node = unknown> {
   readonly caption: string;
   readonly data: TableData;
   /** Translated heading and unit per `data.columns` entry, in the same order. */
@@ -62,6 +62,9 @@ export interface ObservabilityTableProps {
   readonly mark?: (rowIndex: number, columnIndex: number) => ObservabilityCellMark | undefined;
   /** Shown instead of rows. Says whether nothing happened or nothing was recorded. */
   readonly emptyText: string;
+  /** More about one row, shown when it is opened in place. `undefined` for a row with nothing more.
+   * A table with no way to open a row may leave it out. */
+  readonly rowDetail?: (rowIndex: number) => Node | undefined;
   /** Present when a row opens a detail view. */
   readonly onOpenRow?: (rowIndex: number) => void;
 }
@@ -89,7 +92,7 @@ export interface ObservabilityConfirmRequest {
 /** Everything the page needs from the host's own interface kit. */
 export interface ObservabilityUiSlots<Node> {
   readonly translate: Translate;
-  readonly Table: ObservabilitySlot<ObservabilityTableProps, Node>;
+  readonly Table: ObservabilitySlot<ObservabilityTableProps<Node>, Node>;
   readonly Card: ObservabilitySlot<ObservabilityCardProps<Node>, Node>;
   readonly Chart: ObservabilitySlot<ObservabilityChartProps, Node>;
   /** Asks the person; `true` only when they agreed. Without it the page leaves out the button that

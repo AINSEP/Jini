@@ -4,6 +4,7 @@ import type { AiRunRow } from '@jini-ai/core/contracts/observability-module';
 import { ANY_AI, AiFilters, aiKey, aiQuery, narrowedAi } from './ai-filter.js';
 import { aiRunColumns, runName, runResult, runTook } from './columns-lists.js';
 import { DetailView, Drill } from './drill.js';
+import { FailedCalls } from './failed-calls.js';
 import { FailureWhy } from './failure-why.js';
 import { NOTHING_MATCHES } from './filters.js';
 import { costInUsd, counted, duration, formatTime } from './model.js';
@@ -17,13 +18,15 @@ export function AiRuns(context: Context & ReadHooked) {
   const state = useReadHook(() => context.data.readAiRuns!({ ...timeQuery(context.scope), ...aiQuery(picked) }),
     context.scope, aiKey(picked));
   const empty = narrowedAi(picked) ? NOTHING_MATCHES : 'No AI runs in this time range.';
+  const failedCalls = context.data.readTraceSpans === undefined ? undefined : (run: AiRunRow) => (run.toolErrors > 0
+    ? <FailedCalls context={context} traceId={run.traceId} useReadHook={useReadHook} /> : undefined);
   return (
     <Drill<AiRunRow>
       list={open => (
         <>
           <AiFilters picked={picked} pick={pick} state={state} translate={context.slots.translate} byResult />
           <RowList state={state} context={context} specs={aiRunColumns(columnContext(context))} rowKey={row => row.runId}
-            text={{ caption: 'AI runs', empty }} onOpenRow={open} />
+            text={{ caption: 'AI runs', empty }} onOpenRow={open} rowDetail={failedCalls} />
         </>
       )}
       detail={(run, close) => <RunDetail key={run.runId} context={context} run={run} close={close} />}
@@ -80,6 +83,7 @@ function ToolFailures({ context, run }: { context: Context; run: AiRunRow }) {
         kind: translate('Tool calls'), name: `${runName(run)} (${run.runId})`,
         runs: run.toolCalls, failed: run.toolErrors, failure: run.toolFailure ?? {},
       }} />
+      {context.data.readTraceSpans === undefined ? null : <FailedCalls context={context} traceId={run.traceId} />}
     </>
   );
 }

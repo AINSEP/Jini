@@ -6,7 +6,7 @@ import { columnScale, counted, duration, formatCell, type ColumnScale } from './
 import { Failure, type Context } from './row-list.js';
 import { useRead, type ReadHooked } from './use-read.js';
 
-const STEPS = 500;
+export const TRACE_STEPS = 500;
 /** Deeper steps keep this indent, so that a long chain still fits a phone. */
 const DEEPEST = 6;
 
@@ -94,7 +94,7 @@ function Step({ step, timeline, context }: { step: TreeStep; timeline: Timeline;
 export function TraceSteps({ context, traceId, useReadHook = useRead }: ReadHooked & { context: Context; traceId: string }) {
   const { translate } = context.slots;
   const { value, error, retry } = useReadHook<TraceSpans>(
-    () => context.data.readTraceSpans!({ traceId, limit: STEPS }), context.scope);
+    () => context.data.readTraceSpans!({ traceId, limit: TRACE_STEPS }), context.scope);
   if (error !== undefined) return <Failure failure={error} retry={retry} translate={translate} />;
   if (value === undefined) return <p role="status" className="jini-obs-empty">{translate('Loading')}</p>;
   if (value.spans.length === 0) return <p className="jini-obs-note">{translate('No steps were stored for this trace.')}</p>;
