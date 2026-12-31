@@ -24,6 +24,7 @@ export type PdfPageOptions<Types extends PdfPageTypes = PdfPageTypes> = {
 export type PdfShellMount = {
   root: HTMLElement;
   route: { view: 'list' | 'viewer' | 'signing'; params?: { id?: string; ref?: string } };
+  guardClose?(guard: { unsaved(): boolean; version(): unknown; save(): Promise<unknown> }): () => void;
   open(piece: 'pdf', view: 'list' | 'viewer', params?: { id: string }): Promise<unknown>;
 };
 

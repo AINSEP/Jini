@@ -50,13 +50,14 @@ type PdfMountOptions = Omit<Parameters<typeof mountPdf>[0], 'root'>;
 type PdfShellMount = {
   root: HTMLElement;
   route: { view: 'list' | 'viewer' | 'signing'; params?: { id?: string; ref?: string } };
+  guardClose?(guard: { unsaved(): boolean; version(): unknown; save(): Promise<unknown> }): () => void;
   open(piece: 'pdf', view: 'list' | 'viewer', params?: { id: string }): Promise<unknown>;
 };
 
 export function createPdfPageAdapter(options: PdfMountOptions) {
   return {
-    mount({ root, route, open }: PdfShellMount) {
-      const ui = options.ui && { ...options.ui,
+    mount({ root, route, open, guardClose }: PdfShellMount) {
+      const ui = options.ui && { ...options.ui, ...(guardClose && { guardClose }),
         usePageHash: () => routeHash(route),
         openPdfRoute: (id?: string) => {
           if (id) void open('pdf', 'viewer', { id });
