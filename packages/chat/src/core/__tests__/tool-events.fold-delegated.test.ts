@@ -322,3 +322,35 @@ describe('foldDelegatedWrapperCalls — server-prefixed toolId', () => {
     expect(foldDelegatedWrapperCalls({ events })).toEqual([canonical]);
   });
 });
+
+describe('Claude delegated receipts', () => {
+  const receipt = (id: string): AgentEvent[] => [
+    { kind: 'tool_use', toolOrigin: 'bridge', id, name: 'lookup', input: { query: 'one' } },
+    { kind: 'tool_result', toolUseId: id, content: 'found', isError: false },
+  ];
+  const wrapper = (id: string): AgentEvent => ({
+    kind: 'tool_use', id, name: 'mcp__jini__execute_readonly_delegated_tool',
+    input: { toolId: 'lookup', input: { query: 'one' } },
+  });
+  const first = receipt('a');
+  const late = wrapper('toolu_late');
+  it.each([
+    ['early', [late, ...first]],
+    ['late', [...first, late]],
+    ['absent', first],
+  ] as const)('keeps the receipt when the wrapper is %s', (_, events) => {
+    expect(foldDelegatedWrapperCalls({ events: [...events] })).toEqual(first);
+  });
+
+  it('pairs equal inputs once each, dropping the wrapper results too', () => {
+    const both = [...first, ...receipt('b')];
+    const events: AgentEvent[] = [...both, late, wrapper('toolu_other'),
+      { kind: 'tool_result', toolUseId: 'toolu_late', content: 'ok', isError: false }];
+    expect(foldDelegatedWrapperCalls({ events })).toEqual(both);
+  });
+
+  it('keeps an independent call with different input', () => {
+    const events: AgentEvent[] = [{ kind: 'tool_use', toolOrigin: 'bridge', id: 'a', name: 'lookup', input: {} }, late];
+    expect(foldDelegatedWrapperCalls({ events })).toBe(events);
+  });
+});
