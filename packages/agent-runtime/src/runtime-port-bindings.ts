@@ -1,3 +1,5 @@
+import { getAgentDef } from './registry.js';
+import { withProviderKeyAliases } from './provider-keys.js';
 import type { OpenCodeLaunchPolicy } from './defs/opencode/mcp-config.js';
 /** @file One binding of the agent runtime to daemon's `AgentRuntimePort` shape, shared by every host (a product, the
  * `server` preset). It imports nothing from daemon: the result is checked with `satisfies AgentRuntimePort` by the host.
@@ -75,7 +77,9 @@ function bindLaunch({ runtime }: { runtime: NativeAgentRuntime }, _optional: Rec
     resolve: (required: { def: RuntimeAgentDef }, optional: { configuredEnv?: Record<string, string>; env?: RuntimeEnv } = {}) => runtime.resolveAgentLaunch(required, optional),
     // The toolchain dirs come from this runtime's state and host env, never from the process defaults.
     applyEnv: (required: { env: RuntimeEnv; launch: Pick<AgentLaunchResolution, 'childPathPrepend'>; agentId?: string; configHome?: AgentConfigHome; openCodeIsolation?: { home: string; providers: Readonly<Record<string, unknown>>; policy: OpenCodeLaunchPolicy } }, optional: { nodeBinDir?: string; appendPathDirs?: string[] } = {}) =>
-      applyAgentLaunchEnv({ ...required, env: prepareLaunchEnv(required) }, { appendPathDirs: userToolchainBinDirs({}, { state, env: hostEnv }), ...optional }),
+      applyAgentLaunchEnv({ ...required, env: withProviderKeyAliases({
+        env: prepareLaunchEnv(required), keys: required.agentId ? getAgentDef({ id: required.agentId })?.providerKeys : undefined,
+      }) }, { appendPathDirs: userToolchainBinDirs({}, { state, env: hostEnv }), ...optional }),
     planConfigHome,
     stageConfigHome,
     toolchainBinDirs: (_required: Record<string, never>, optional: { env?: RuntimeEnv } = {}) => userToolchainBinDirs({}, { env: hostEnv, ...optional, state }),

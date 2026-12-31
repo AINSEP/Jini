@@ -85,6 +85,7 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Use an API key the user typed for one request, or a stored key | `@jini-ai/agent-runtime/providers/credentials` | `createRequestSuppliedExecutionCredentialPort`, `createStoredExecutionCredentialPort` |
 | Ask for an API key inside the chat and save it | `@jini-ai/ui/mcp-ui/credential-card` | `buildPluginCredentialForm`, `applyPluginCredentialCard` |
 | Show a card only a human can type a secret into | `@jini-ai/ui/mcp-ui/secret-card` | `defineSecretCardTool` |
+| Save a provider API key once and give it to a chat CLI on every run | `@jini-ai/agent-plugins/connect`, `@jini-ai/agent-runtime/provider-env` | `createCliProviderKeySaveAdapter`, the `savedKeys` source, [wiring](packages/agent-runtime/README.md#keys-a-person-saves-once) |
 | Encrypt stored secrets | `@jini-ai/platform/secrets` | `AesGcmSecretSealer`, `sealWithPassphrase` |
 | Let the agent search tools instead of loading every schema | `@jini-ai/mcp` | `createToolCatalogTools` |
 | Set or clear the working directory for a local MCP server in Admin | `@jini-ai/admin/screens/settings/rules` | Optional Working directory control for stdio connections |

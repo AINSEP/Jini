@@ -1,4 +1,5 @@
 export { createCredentialSaveTools, type CredentialSaveMessages, type CredentialSaveAdapters } from './credential-save-tool.js';
+export { createCliProviderKeySaveAdapter, type CliProviderKeyCli, type CliProviderKeySaveDeps } from './cli-provider-key-save.js';
 export { createPluginCredentialCardOperations, findPluginCredentialCard, loadPluginCredentialCardsSafely, type LoadPluginCredentialCards, type PluginCredentialCardPorts } from './plugin-credential-card.js';
 export { parsePluginCredentialCards, parseCredentialCardUsedFor, createCredentialCardsContribution, credentialCardsContribution, mergePluginCredentialCards } from './credential-cards.js';
 export * from './ports.js';
