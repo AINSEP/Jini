@@ -17,28 +17,30 @@ function managedConfigExists(programData: string | undefined): boolean {
 /** A tool name or a `*` pattern. A selector with arguments, such as `Read(/secret)`, is not one. */
 const TOOL_NAME = /^[\w*?-]+$/u;
 
-/**
- * Determine whether a run's policy can be safely applied in a private home before starting launch
- * work. Both permission modes are accepted; `bypass` allows what is not denied, so it refuses a
- * `disallowedTools` entry that OpenCode can not deny by name.
- */
+/** A new private home takes a new session in either permission mode; `bypass` allows what is not
+ * denied, so it refuses a `disallowedTools` entry that OpenCode can not deny by name. */
+function planIsolatedHome(policy: AgentConfigHomePolicy, supported: boolean): true | string {
+  const { permissionMode, resumeSessionId, disallowedTools } = policy;
+  const bypass = permissionMode === 'bypass';
+  // The data store is private too, so a resume token from another home cannot be honored.
+  if (!supported || !(bypass || permissionMode === 'restricted') || resumeSessionId) {
+    return 'An isolated OpenCode configuration requires a new OpenCode session with a restricted or bypass permission mode.';
+  }
+  const selector = bypass ? disallowedTools?.find(name => !TOOL_NAME.test(name)) : undefined;
+  return selector === undefined ? true
+    : `An isolated OpenCode configuration with full access can not deny "${selector}". Name whole tools in disallowedTools, or use the restricted permission mode.`;
+}
+
+/** Determine whether a run's policy can be safely applied in a private home before starting launch work. */
 export function planConfigHome({ def, policy }: { def: RuntimeAgentDef; policy: AgentConfigHomePolicy }): boolean | string {
-  const restricted = policy.permissionMode === 'restricted';
   const supported = def.id === 'opencode';
   // An OpenCode allow-list cannot be enforced if ambient settings or plugins can add rules afterward.
   // An explicit host provider map opts in. Existing runs retain access to their configured login and sessions.
   if (policy.openCodeIsolatedProviders === undefined) {
-    return supported && restricted && policy.allowedTools !== undefined
+    return supported && policy.permissionMode === 'restricted' && policy.allowedTools !== undefined
       ? 'An OpenCode native tool allow-list needs an isolated provider configuration.' : false;
   }
-  const bypass = policy.permissionMode === 'bypass';
-  // The data store is private too, so a resume token from another home cannot be honored.
-  if (!supported || !(restricted || bypass) || policy.resumeSessionId) {
-    return 'An isolated OpenCode configuration requires a new OpenCode session with a restricted or bypass permission mode.';
-  }
-  const selector = bypass ? policy.disallowedTools?.find(name => !TOOL_NAME.test(name)) : undefined;
-  return selector === undefined ? true
-    : `An isolated OpenCode configuration with full access can not deny "${selector}". Name whole tools in disallowedTools, or use the restricted permission mode.`;
+  return planIsolatedHome(policy, supported);
 }
 
 export async function stageConfigHome({ policy, hostEnv }: { policy: AgentConfigHomePolicy; hostEnv: RuntimeEnv }): Promise<AgentConfigHome> {
