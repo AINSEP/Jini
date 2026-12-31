@@ -1,6 +1,6 @@
 import { describeErrorForLog } from '@jini-ai/core/model-facing-tool-errors';
 import { errorCodeOf } from '@jini-ai/core/primitives';
-import { createLaunchTempDirectory, sweepLaunchTempDirectories } from '@jini-ai/platform/fs';
+import { createLaunchTempDirectory, sweepLaunchTempDirectories } from '@jini-ai/platform/process';
 import { realpathSync } from 'node:fs';
 import { mkdir, realpath } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';

@@ -3,7 +3,7 @@ import { constants, promises as fs, type Stats } from 'node:fs';
 import { hostname, platform } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
-import { windowsPowerShell } from '../windows-system-tools.js';
+import { readProcessEnvironment, windowsPowerShell } from '../windows-system-tools.js';
 import { readBootIdentity } from './boot-identity.js';
 import { errorCodeOf } from './errno.js';
 
@@ -50,7 +50,6 @@ async function processStart(pid: number): Promise<string | undefined> {
   return Number.isFinite(time) ? 'unix:' + time : undefined;
 }
 
-let ownStart: Promise<string> | undefined;
 async function writerStart() {
   // A restricted host can deny process metadata. Such a record permits only a definite ESRCH.
   const estimate = 'estimated:' + Math.round(Date.now() - process.uptime() * 1000);
@@ -61,8 +60,7 @@ async function writerStart() {
 export async function recordLaunchTempOwner({ directory }: { directory: string }, _options = {}): Promise<string> {
   const info = await fs.lstat(directory);
   if (!info.isDirectory()) throw new Error('Expected a private launch directory');
-  ownStart ??= writerStart();
-  const start = await ownStart;
+  const start = await writerStart();
   const owner = { version: 1, host, namespace: await pidNamespace(), pid: process.pid, start, name: basename(directory), dev: info.dev, ino: info.ino };
   await fs.writeFile(join(directory, marker), JSON.stringify(owner), { flag: 'wx', mode: 0o600 });
   return directory;
@@ -111,7 +109,7 @@ async function ours(path: string, info: Stats) {
   // Node's Windows uid is always zero. Compare the actual ACL owner to our account SID.
   const command = '(Get-Acl -LiteralPath $env:LAUNCH_PATH).GetOwner([System.Security.Principal.SecurityIdentifier]).Value -eq [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value';
   const { stdout } = await execute(windowsPowerShell(), [...powershell, command],
-    { ...commandOptions, env: { ...process.env, LAUNCH_PATH: path } });
+    { ...commandOptions, env: { ...readProcessEnvironment(), LAUNCH_PATH: path } });
   return stdout.trim() === 'True';
 }
 
