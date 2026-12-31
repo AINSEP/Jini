@@ -246,12 +246,12 @@
     "version": "0.7.69",
     "description": "Stores calendar events in this workspace, expands their recurrence, and shows them in the host’s calendar page.",
     "expectedDigests": {
-      "README.md": "sha256-6ddc5a525b863883645e20435c25d34977d21d73780b050ba1f6eee2afa7cdd2",
+      "README.md": "sha256-3d7a1c0f52d27b1a355409b5d83faa00b7580ce3ed0b917f78adf7ca34e0d463",
       "exports/events-calendar.css": "sha256-8d78e49c076d40d9536d2f6435114ef70babb42ce4a5eeb1efe8a6039c4c8175",
       "exports/events-calendar.html": "sha256-b9ab8172567b99b317b8224156aeb0293bde9570ca98685889dd4bd5dfe5437b",
       "jini-agent-tools.json": "sha256-a69b3776c4f99491952470701542da652d3b8e47f3917cb1d1202bbc7c28f669",
       "jini-calendar-sources.json": "sha256-1fee4b66e5c3accdeefb731ec648cfc22ced77323e8ffda9245ce819b6caec3c",
-      "lib/availability.mjs": "sha256-fa65de4d72529a5381dc13ede2b2cea0adc2c6d1d952fbceacc60eca6e4bf815",
+      "lib/availability.mjs": "sha256-1ea8c93f76283ab04a1dafff8fc2794fa240fb105f45d513062118cc83bc0f59",
       "lib/event-source.mjs": "sha256-8637c14c7fb15702c38cc32ca0ad2256ba05f767c631331733454de2db7e5b93",
       "lib/export.mjs": "sha256-e14f2b51bcfef0b7e1395576063eef516e8245434a3acf7f2cbeaff584d4c000",
       "lib/host-event-link.mjs": "sha256-e38bbe31dd1943cdf839e9ba7df876ee315f1aa2538fa08ceadd45632fa6e358",
@@ -260,15 +260,16 @@
       "lib/import-events.mjs": "sha256-04a13ffb7f2695569d031b7462ea0e76c8d62393c939394c3391857300f43150",
       "lib/intervals.mjs": "sha256-5e257c1763b298a19c27c712caaf7966bee979779c05db8dc6a18e999068acd4",
       "lib/range.mjs": "sha256-71360da7de1d80627bcc7da2b1c14673f78386ded3447f0a8bbb3ad46f124169",
-      "lib/recurrence-rule.mjs": "sha256-6efe72a9c9503f150cd59b698cbc156764f8573c0fff1e0b574cec3100f0a7e8",
-      "lib/recurrence.mjs": "sha256-35345376a5609f36405f96c94a7440eaf76bf3ac568b7545e6d0156b40078f8d",
+      "lib/recurrence-rule.mjs": "sha256-4c08f71d4e72047f008b008d0d81ebc9d086d50e8dec13c528c839974ab3dcc4",
+      "lib/recurrence.mjs": "sha256-8747ddc5e287283467dc076902f03ea2833615be9a8e38544bb264ccdc2d5b0b",
       "lib/schema.mjs": "sha256-230960afd7e5bb54dd05e752632404de8e081fde2d87cdc7d71066abc2411072",
       "lib/schemas.mjs": "sha256-2f4562ead71e767b3d730ec1f403c7af892ed4a872942890ed65982ec1fc5f81",
-      "lib/sqlite-store.d.mts": "sha256-05f6b251ab2ad36fa9fff0d50ccfa3203e49c38990d5dc038a074bc148f91073",
+      "lib/sqlite-store.d.mts": "sha256-ad0bac7d6b9254985eb66ccb7c134500c9c4e4684b6a793761f64e3366e9cfb0",
       "lib/sqlite-store.mjs": "sha256-741c8287868f813f4a271aea007270565d2c38b189b757ee21519285a80a7608",
-      "lib/store.mjs": "sha256-479ece955fb33b683785279869c04ea610a540eeb3913b8a991e7d1ca2cf44ee",
+      "lib/store.mjs": "sha256-974fe9b21fb61112d79b3c5888078cce3fc4d5337d605e3f702f3600fcfb9905",
+      "lib/temporal.bundle.mjs": "sha256-fa4f629e048c896abd0275fb2316da3d0414382b09ad9b3a518d215dc93d367c",
       "lib/timing.mjs": "sha256-e2e01d4efcba6f70e7e3b08ea3225d35687314cbb47c85c47f8b6a3bab2c1f45",
-      "lib/types.d.ts": "sha256-c67785d2342d9bd5ba3f1efe7dd7302b6109a5e00e06ec5af611b9e0f0efe473",
+      "lib/types.d.ts": "sha256-de7045499a46fcf14f1209be64d5a5d04e166736caee0f59e29071425f2cefbd",
       "lib/validate.mjs": "sha256-1fe332df26eab959db64b7e884b3b60e075538b7ca18ee9b2eb04fb9740145a3",
       "mcp.json": "sha256-91496bc8fd78bcacda833adf19c93f33c95154981ef617c6159cff0fa6eead13",
       "oauth-proxy.mjs": "sha256-57e0dde572945bc9cf3967171cdca017c6c2c3481547d4b39e368cd2c90503f7",
@@ -290,8 +291,8 @@
       "tools/control-page.mjs": "sha256-a0dfa612a9d4a9a32aa0a3ccb4011ec9b99fec3a317bd148d5ee491a463035f4",
       "tools/create-event.mjs": "sha256-3f4d0fddbb01569ddc47ee0dcfa8234db06dcba56412cc6c64395c9fc4d87149",
       "tools/delete-event.mjs": "sha256-079eca10d4f046e20621b61c553cc0a479d41ab46b77c113052878361fe9abc8",
-      "tools/find-time.mjs": "sha256-f2beac5fc325ed2e8a47cca3fafbf2cf46f2aec7b20fb9e6824a6079894be241",
-      "tools/free-busy.mjs": "sha256-c83f95c5ed1560faab33bd506a1129067d77a059858b8e79b2bd46209097dcf8",
+      "tools/find-time.mjs": "sha256-b25621ae4408bd9a44aa3cdb116460fe784375d5d9b0893ad7f178ddeda69fb8",
+      "tools/free-busy.mjs": "sha256-c3f4c18ba3b3941fc96d784c35e7fe3c2c6d568d1145ae21b8305a02b8db173e",
       "tools/get-event.mjs": "sha256-4bed5b3f0b66cfe44462060395ef05215d6530f92983bcafe754f5cc924d78aa",
       "tools/get-kind-visibility.mjs": "sha256-1c1b2a9f1495747faa61dccf8b9b417cd079a197c022c3b37b87d3ff6329f16d",
       "tools/get-page-state.mjs": "sha256-f576cc5eb0be1e9217b9effbe0de297136c18710e1fe97abc8def52db1724eb0",
@@ -1664,7 +1665,7 @@
       "licenses/_opentelemetry_sdk-trace-node/package-license.json": "sha256-a9e210dd7a5ae500f89190574449fcfc99d2f9ad8a44bf83e4e81a889841af78",
       "licenses/_opentelemetry_semantic-conventions/LICENSE": "sha256-c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
       "licenses/_opentelemetry_semantic-conventions/package-license.json": "sha256-0ec80485a2d86ac074d8840badc0243f5c4481e542dfb9c3aa5d9dcbed96c386",
-      "server/index.mjs": "sha256-954de1de5d78c22bb2f628b979b0a85d8808d35d4c768dcff3173770fd502c52"
+      "server/index.mjs": "sha256-a58ed72cb9a759e1eb9f30bb1a3a1a44554bc0a53f9b65d40c760eb43fae31d5"
     }
   },
   {
@@ -1704,7 +1705,7 @@
       "licenses/_sentry_server-runtime-injection/package-license.json": "sha256-d852acc4b363d34a0127cc6cfe36ec17058f3991d7a6a6dc61f16af156b64f5d",
       "licenses/_sentry_server-utils/LICENSE": "sha256-b6d1586282dc00c1c830bd4c6c4a122e8e8c4b898fd42a5f4ee99870374f2d3d",
       "licenses/_sentry_server-utils/package-license.json": "sha256-f20edcc9654fe79fd7bbcf78e795244eae25e5df8cf9c05989f24774811b4db0",
-      "server/index.mjs": "sha256-305ea4339529b3098114c35051d344fe4621eabaf5e5cc20a58a48eaae04fbdf"
+      "server/index.mjs": "sha256-4af8fa03568c35e83d8687e00f063a4cdca49148d7d3a76135a02c4df60161b4"
     }
   },
   {
@@ -1721,14 +1722,14 @@
     "version": "0.7.69",
     "description": "SQLite trace",
     "expectedDigests": {
-      "README.md": "sha256-386b38f6dd2076fee8f98d52da26d72a9ee0c7b9cdc28411e7d1150a321252fd",
+      "README.md": "sha256-0899244bb572206c960c4ce2800fe6251bf4108fb4ca9171a738af81dc59f8a8",
       "licenses/_jini-ai_core/LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
       "licenses/_jini-ai_core/package-license.json": "sha256-4e48447877f77d74d693cc1d42ed627587ea04175a465517fd7842cc52a4f06d",
       "licenses/_jini-ai_provider-plugins/LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
       "licenses/_jini-ai_provider-plugins/NOTICE": "sha256-41f25c5b9af4c8e8e98e2a7c658b3922253c760686e17e0ef7fa003fae83cb95",
       "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-a298eaed351dd91ae3a377db5bb9ff5737806b83ceca322520ba832a65bd16df",
-      "server/index.mjs": "sha256-4635e5a099f909951283328c6a4cd13e139354a817eb58ba45abbb88a3712793",
-      "trace-run.mjs": "sha256-286c223d82144618e6db7ef65037aa1010847c3ce5e461233c65b8bb832cc07b"
+      "server/index.mjs": "sha256-ebf171c7705c039a8aba55bdff7886e16793c5b1ee37976ab53ef793fb67ad9d",
+      "trace-run.mjs": "sha256-89be3f10e3480eb4808231d85a398b18b14b8a6d04953d6d8e9957a421dbfc5a"
     }
   },
   {

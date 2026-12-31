@@ -1,4 +1,4 @@
-import { Temporal } from '@js-temporal/polyfill';
+import { Temporal } from './temporal.bundle.mjs';
 import { workspaceFreeBusy, workspaceOccurrences, workspaceSlots } from './availability.mjs';
 import { importEvents } from './import-events.mjs';
 import { bounds, dayBounds, overlaps } from './range.mjs';
