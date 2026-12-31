@@ -71,8 +71,10 @@ function assertDocument(doc: Document): string {
 
 function embeddedFont(rule: CSSFontFaceRule): string {
   const src = rule.style.getPropertyValue('src').trim();
-  const font = /^url\(["']?data:font\/(?:woff2?|ttf|otf);base64,[a-z0-9+/]+={0,2}["']?\)(?:\s+format\(["']?[a-z0-9-]+["']?\))?$/iu;
-  if (!font.test(src)) unsupported('unresolved fonts');
+  const end = src.indexOf(')') + 1;
+  const font = /^url\(["']?data:font\/(?:woff2?|ttf|otf);base64,[a-z0-9+/]+={0,2}["']?\)$/iu;
+  const format = /^\s+format\(["']?[a-z0-9-]+["']?\)$/iu;
+  if (!font.test(src.slice(0, end)) || (end < src.length && !format.test(src.slice(end)))) unsupported('unresolved fonts');
   return rule.cssText;
 }
 

@@ -18,7 +18,7 @@ function assetResolver(assets: ScreenAssets, remaining: number) {
   const urls = new Map<string, string>();
   return (key: string, kind?: 'font' | 'image') => {
     const asset = assets.get(key);
-    if (!asset || !supported.has(asset.mime) || (kind && !asset.mime.startsWith(kind))) return;
+    if (!asset || !supported.has(asset.mime) || (kind && !asset.mime.startsWith(kind))) return undefined;
     remaining -= 4 * Math.ceil(asset.bytes.length / 3);
     if (remaining < 0) throw new ToolInputError({ message: 'The offline capture document exceeds the HTML size budget.' });
     const url = urls.get(key) ?? `data:${asset.mime};base64,${encode(asset.bytes)}`;
