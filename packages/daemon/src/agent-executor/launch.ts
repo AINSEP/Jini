@@ -302,7 +302,7 @@ async function enforceFilesystemPaths({ scope, input, def }: { scope: ExecutorSc
       ...(imageDelivery.extraAllowedDirs ? { extraAllowedDirs: imageDelivery.extraAllowedDirs } : {}),
       ...(input.imagePaths ? { imagePaths: input.imagePaths } : {}),
     });
-    if (input.readOnlyExtraDirs) input.readOnlyExtraDirs = scope.agentRuntime.filesystem.validateReadOnlyExtraDirs({ filesystemRoot: input.filesystemRoot, dirs: input.readOnlyExtraDirs });
+    await applyReadFolders(scope, input, input.filesystemRoot);
     input.cwd = input.filesystemRoot;
   } catch (cause) {
     await scope.failBeforeSpawn({ runId: input.runId, code: 'FILESYSTEM_POLICY_INVALID', cause, message: 'Folder-limited launch refused: invalid filesystem root, working directory or attachment path.' });
@@ -691,7 +691,7 @@ function createExecutorMessaging({ scope }: { scope: ExecutorScope }, _optional 
  * @complexity `run()`'s own setup is O(1); steady-state cost is the chosen stream parser's.
  * @overallScore 100/100
  */
-export function createAgentExecutor(requiredArgs: Pick<CreateAgentExecutorOptions, "lifecycle" | "runtime" | "hostEnv" | "agentRuntime">, optionalArgs: Pick<CreateAgentExecutorOptions, "personalToolApproval" | "readAgentBehavior" | "nativeDeleteApproval" | "liveChats" | typeof legacyWarmOption | "probeMcpBridge" | "acpPermissionHandler" | "onCleanupFailure" | "logger" | "reporter" | "journal" | "delegatedResultCorrelation" | "stdoutJournalBlobs" | "continuation" | "classifyFailure" | "mcpJsonInjection" | "mcpServerName" | "cliIsolation" | "processSupervisor" | "claudeConfigDirIsolation" | "claudeConfigDirIsolationEnabled" | "bufferedStdoutMaxBytes" | "promptAugmenter" | "startupSpanSink" | "startupNowMs"> = {}): AgentExecutor {
+export function createAgentExecutor(requiredArgs: Pick<CreateAgentExecutorOptions, "lifecycle" | "runtime" | "hostEnv" | "agentRuntime">, optionalArgs: Pick<CreateAgentExecutorOptions, "readFolderGrants" | "personalToolApproval" | "readAgentBehavior" | "nativeDeleteApproval" | "liveChats" | typeof legacyWarmOption | "probeMcpBridge" | "acpPermissionHandler" | "onCleanupFailure" | "logger" | "reporter" | "journal" | "delegatedResultCorrelation" | "stdoutJournalBlobs" | "continuation" | "classifyFailure" | "mcpJsonInjection" | "mcpServerName" | "cliIsolation" | "processSupervisor" | "claudeConfigDirIsolation" | "claudeConfigDirIsolationEnabled" | "bufferedStdoutMaxBytes" | "promptAugmenter" | "startupSpanSink" | "startupNowMs"> = {}): AgentExecutor {
   const options: CreateAgentExecutorOptions = { ...requiredArgs, ...optionalArgs };
   const scope = createExecutorScope({ options });
   const messaging = createExecutorMessaging({ scope });
@@ -729,4 +729,10 @@ export function createAgentExecutor(requiredArgs: Pick<CreateAgentExecutorOption
   });
 
   return { run, ...messaging, ...liveChatControls({ scope }) };
+}
+
+async function applyReadFolders(scope: ExecutorScope, input: MutableRunInput, filesystemRoot: string): Promise<void> {
+  const folders = await scope.options.readFolderGrants?.({ runId: input.runId, filesystemRoot });
+  if (folders?.length) input.readOnlyExtraDirs = [...new Set([...(input.readOnlyExtraDirs ?? []), ...folders])];
+  if (input.readOnlyExtraDirs) input.readOnlyExtraDirs = scope.agentRuntime.filesystem.validateReadOnlyExtraDirs({ filesystemRoot, dirs: input.readOnlyExtraDirs });
 }

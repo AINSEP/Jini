@@ -41,6 +41,8 @@ export interface PushToTalkController extends AvailabilityView, HoldActions {
   indicator: PushToTalkIndicator;
   /** Set while the indicator shows that the microphone did not open. */
   micFailure?: MicFailure | undefined;
+  /** Why the last hold failed, until the next one starts. */
+  failureReason?: string | undefined;
 }
 
 /**
@@ -105,6 +107,7 @@ export function usePushToTalk(
     ...describeAvailability({ availability: visible.availability }, options),
     indicator: describePushToTalkIndicator(visible.state),
     micFailure: visible.state.micFailure,
+    failureReason: visible.state.errorReason,
     startHold,
     endHold,
     cancelHold,

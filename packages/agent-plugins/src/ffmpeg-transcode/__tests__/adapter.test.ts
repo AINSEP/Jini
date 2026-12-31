@@ -422,3 +422,21 @@ test('scratch cleanup failure preserves a successful conversion and releases the
     assert.deepEqual((await readdir(join(root, leftover[0]!))).sort(), ['input', 'output.mp4']);
   } finally { cleanup.mockReset(); cleanup.mockImplementation(filesystem.rm); }
 });
+
+test("A call can override the host encoder and unavailable hardware is named.", async () => {
+  const encoders: string[] = [];
+  const runProcess: VideoProcessRunner = async ({ args }) => {
+    const codec = args[args.indexOf("-c:v") + 1]!;
+    encoders.push(codec);
+    if (codec === "h264_nvenc") throw new Error("device unavailable");
+    if (args.at(-1) !== "-") await writeFile(args.at(-1)!, mp4());
+    return new Uint8Array();
+  };
+  const adapter = createFfmpegMediaTranscoder(deps({ runProcess }), { videoEncoder: "h264_qsv" });
+  assert.equal((await adapter.transcode(request)).ok, true);
+  const result = await adapter.transcode(request, { videoEncoder: "h264_nvenc" });
+  assert.equal(result.ok, false);
+  assert.match(result.message, /h264_nvenc.*unavailable/);
+  assert.equal((await adapter.transcode(request, { videoEncoder: "libx264" })).ok, true);
+  assert.deepEqual(encoders, ["h264_qsv", "h264_qsv", "h264_nvenc", "libx264"]);
+});

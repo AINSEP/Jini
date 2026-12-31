@@ -1,3 +1,4 @@
+import { translateRunAgentPayload } from '../run-events/entry.js';
 import { describe, expect, it } from 'vitest';
 import { deriveRunActivity, describeRunActivity, formatActivityClock, humanizeToolName, isAwaitingAnswer } from '../run-activity.js';
 import { acceptedInputUserEvent } from '../accepted-input.js';
@@ -298,4 +299,13 @@ describe('run activity boundaries', () => {
   it('falls back to the wrapper name when its input names no toolId', () => {
     expect(humanizeToolName({ name: 'execute_readonly_delegated_tool' }, { input: { toolId: '' } })).toBe('Execute Readonly Delegated Tool');
   });
+});
+
+it('keeps a note as a distinct part across replay without waiting for an answer', () => {
+  const note = { kind: 'note', title: 'Timing', lines: ['Today'] };
+  const resource = { type: 'resource', resource: { uri: 'ui://jini/note/one', _meta: { note } } };
+  const event = translateRunAgentPayload({ payload: { type: 'mcp-ui', toolUseId: 'one', resource } });
+  const events = JSON.parse(JSON.stringify([event]));
+  expect(events).toEqual([{ kind: 'ext', name: 'note-card', data: resource }]);
+  expect(isAwaitingAnswer({ events })).toBe(false);
 });

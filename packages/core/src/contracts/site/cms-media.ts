@@ -359,7 +359,7 @@ export type VideoTranscodeResult =
 export interface MediaTranscoderPort {
   transcode(
     required: { input: Uint8Array; target: VideoTranscodeTarget },
-    optional?: { signal?: AbortSignal | undefined; maxOutputBytes?: number | undefined },
+    optional?: { videoEncoder?: string | undefined; signal?: AbortSignal | undefined; maxOutputBytes?: number | undefined },
   ): Promise<VideoTranscodeResult>;
 }
 
@@ -376,7 +376,7 @@ export interface StagedMediaTranscoderPort {
   transcodeStaged<T>(required: {
     input: StagedMediaFile; target: VideoTranscodeTarget;
     consume: (output: StagedMediaFile) => Promise<T>;
-  }, optional?: { signal?: AbortSignal | undefined; maxOutputBytes?: number | undefined }): Promise<
+  }, optional?: { videoEncoder?: string | undefined; signal?: AbortSignal | undefined; maxOutputBytes?: number | undefined }): Promise<
     { readonly ok: true; readonly value: T } | Extract<VideoTranscodeResult, { ok: false }>
   >;
 }
