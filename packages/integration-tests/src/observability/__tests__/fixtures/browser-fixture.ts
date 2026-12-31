@@ -15,3 +15,16 @@ document.querySelector('#finish')!.addEventListener('click', () => {
     document.body.dataset.dropped = String(port.droppedCount());
   });
 });
+
+window.addEventListener('burst', () => {
+  const burst = createBrowserObservabilityPort({ path: '/observability/browser' });
+  const report = (error: string) => burst.reportError({ error, context: { operation: 'refresh' } });
+  for (let index = 0; index < 500; index++) {
+    if (index === 200) report('One invoice could not be saved');
+    report('Refresh failed');
+  }
+  void burst.flush().then(() => {
+    document.body.dataset.burst = String(burst.droppedCount());
+    burst.dispose();
+  });
+});

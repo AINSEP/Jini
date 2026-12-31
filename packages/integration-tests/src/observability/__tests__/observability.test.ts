@@ -336,3 +336,23 @@ check('Retention / Host settings save and cleanup', async () => {
 });
 
 statuses.set('Host-only server logs, missing tools and saved reports other than error IDs', 'cannot be tested here');
+
+check('A single distinct failure survives a burst of 500 browser errors', async () => {
+  const host = await start('2.0.0', 'paused');
+  const executablePath = process.env.OBSERVABILITY_TEST_BROWSER;
+  const browser = await chromium.launch({ args: ['--mute-audio'], ...(executablePath ? { executablePath } : { channel: 'chrome' }) });
+  try {
+    const page = await browser.newPage();
+    await page.goto(host.origin + '/fixture');
+    await page.evaluate(() => window.dispatchEvent(new Event('burst')));
+    await page.waitForSelector('body[data-burst]', { state: 'attached' });
+    const lost = Number(await page.locator('body').getAttribute('data-burst'));
+    const groups = await host.reader.readErrorGroups!({ since: 0, origins: BROWSER });
+    expect(groups.rows.map(row => [row.message, row.count]).sort()).toEqual([
+      ['One invoice could not be saved', 1], ['Refresh failed', 500 - lost],
+    ]);
+  } finally {
+    await browser.close();
+    await host.stop('SIGTERM');
+  }
+});
