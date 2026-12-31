@@ -65,6 +65,7 @@ export interface JiniHostUpdaterAvailability {
  * own implementation behind this single method.
  */
 export interface JiniHostUpdaterNamespace {
+  controls?: DesktopUpdateControls;
   checkAvailability(): Promise<JiniHostUpdaterAvailability>;
 }
 
@@ -122,6 +123,7 @@ export function isJiniHostBridge(requiredArgs: { value: unknown }): requiredArgs
   if (value.updater !== undefined) {
     const updater = value.updater;
     if (!isRecord(updater) || !hasFunction(updater, 'checkAvailability')) return false;
+    if (updater.controls !== undefined && !isControls(updater.controls)) return false;
   }
 
   return true;
@@ -177,4 +179,23 @@ export async function checkJiniHostUpdaterAvailability(_requiredArgs: Record<str
   } catch (error) {
     return failure(error instanceof Error ? error.message : String(error));
   }
+}
+
+export type DesktopUpdateState =
+  | { state: 'idle' | 'checking' | 'up-to-date' | 'unsupported' }
+  | { state: 'available' | 'ready' | 'installing'; version: string }
+  | { state: 'downloading'; version: string; percent: number }
+  | { state: 'waiting'; version: string; reason: string }
+  | { state: 'failed'; reason: string };
+
+export interface DesktopUpdateControls {
+  read(): Promise<DesktopUpdateState>;
+  subscribe(listener: (state: DesktopUpdateState) => void): () => void;
+  check(): Promise<void>;
+  download(): Promise<void>;
+  install(): Promise<void>;
+}
+
+function isControls(value: unknown): boolean {
+  return isRecord(value) && ['read', 'subscribe', 'check', 'download', 'install'].every(key => hasFunction(value, key));
 }
