@@ -27,6 +27,14 @@ export interface BrowserIngestOptions {
   readonly now?: (() => number) | undefined;
 }
 
+function countBrowserLosses(signals: ObservabilitySignalSink | undefined, headers: Headers, skipped: number) {
+  const dropped = Number(headers.get('x-jini-observability-dropped'));
+  try {
+    if (Number.isSafeInteger(dropped) && dropped > 0 && dropped <= 2147483647) signals?.countLost?.({ count: dropped, source: 'browser' });
+    if (skipped > 0) signals?.countLost?.({ count: skipped });
+  } catch { /* Keep delivering accepted measurements. */ }
+}
+
 export function browserIngestRoute(options: BrowserIngestOptions): RouteDefinition {
   const { observability, signals, errorOrigin = 'page', now = Date.now } = options;
   const accept = (body: unknown, appName: string) => {
@@ -47,11 +55,7 @@ export function browserIngestRoute(options: BrowserIngestOptions): RouteDefiniti
       const events = accept(body, options.appName ?? new URL(request.url).origin);
       // An accepted body is a list, and what it has beyond `events` are kinds nobody here can record.
       const skipped = (body as readonly unknown[]).length - events.length;
-      const dropped = Number(request.headers.get('x-jini-observability-dropped'));
-      try {
-        if (Number.isSafeInteger(dropped) && dropped > 0 && dropped <= 2147483647) signals?.countLost?.({ count: dropped, source: 'browser' });
-        if (skipped > 0) signals?.countLost?.({ count: skipped });
-      } catch { /* Keep delivering accepted measurements. */ }
+      countBrowserLosses(signals, request.headers, skipped);
       const testRun = options.testRunCorrelation === true
         ? readTestRunHeaders(request.headers.get('traceparent'), request.headers.get(TEST_RUN_NAME_HEADER)) : undefined;
       const receipts = await deliverBatch({ observability, signals, errorOrigin, now, testRun }, events);

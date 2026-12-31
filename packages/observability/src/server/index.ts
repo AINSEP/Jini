@@ -130,9 +130,20 @@ function requireErrorText(store: ObservabilityStore, asked: StoredErrorText | un
 
 const UNCOUNTED = 'Records still waiting to be written when a process was killed are lost and are not counted.';
 
+function localStatus(store: ObservabilityStore | undefined) {
+  if (!store) return 'store unavailable';
+  try { return store.opened?.() === false ? 'store not open' : 'connected'; }
+  catch { return 'status unavailable'; }
+}
+
+function runtimeStats(store: ObservabilityStore | undefined, note = UNCOUNTED) {
+  try { return { note, ...store?.recordingStats?.() }; }
+  catch { return { note: note + ' Recorder statistics unavailable.' }; }
+}
+
 /** The store counts what it could not save; this adds what was left out before reaching it. */
 function connections({ store, sending }: ServerParts, closed: boolean) {
-  const local = closed ? 'closed' : !store ? 'store unavailable' : store.opened?.() === false ? 'store not open' : 'connected';
+  const local = closed ? 'closed' : localStatus(store);
   return { local, ai: store?.aiTraceSink ? local : 'no sink', signals: store?.signals ? local : 'no sink',
     export: sending ? (closed ? 'closed' : 'connected') : 'not configured' };
 }
@@ -154,11 +165,11 @@ function countLosses({ store }: ServerParts, recorders: () => Record<string, str
     },
     readLosses: async (): Promise<ObservabilityLosses> => {
       const written = await writtenLosses(store);
-      const stats = store?.recordingStats?.();
+      const stats = runtimeStats(store, written.note);
       return { ...written, ...stats, notSaved: (store?.droppedWrites?.() ?? 0) + skipped,
         browserDropped: counts.browser, recorders: recorders(),
-        dropped: (stats?.dropped ?? 0) + counts.dropped, refused: (stats?.refused ?? 0) + counts.refused,
-        failedToSave: (stats?.failedToSave ?? 0) + counts.save };
+        dropped: (stats.dropped ?? 0) + counts.dropped, refused: (stats.refused ?? 0) + counts.refused,
+        failedToSave: (stats.failedToSave ?? 0) + counts.save };
     },
   };
 }
