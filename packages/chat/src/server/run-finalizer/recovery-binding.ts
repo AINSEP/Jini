@@ -1,3 +1,5 @@
+import type { RunTimerPort } from "../../core/durable-runs/run-finalizer.js";
+import { withinDeadline } from "./bounded-follow.js";
 import type { ChatMessage } from "../../core/messages.js";
 import { createDurableRecovery } from "../durable-runs/recover.js";
 import type { DurableRecovery, RecoveryPorts } from "../durable-runs/entry.js";
@@ -16,6 +18,8 @@ import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
  */
 
 interface RecoveryBindingPorts {
+  readonly timers: RunTimerPort;
+  readonly launchTimeoutMs: number;
   /** Called as `ledger.checkpoint(...)` / `ledger.settle(...)` at every write, on the host's own object. */
   readonly ledger: Pick<ChatRunLedger, "checkpoint" | "settle">;
   /** The durable store as the assembly read it, once. Without one there is no recovery. */
@@ -70,7 +74,14 @@ export function createRecoveryBinding(ports: RecoveryBindingPorts, _optional = {
       // Surface missing launch as unconfirmed rather than claiming the continuation started.
       if (!daemon.launch) throw new Error("daemon continuation port is unavailable");
       newAttempts.add(required.run.runId);
-      await daemon.launch(required, optional);
+      const result = await withinDeadline<void | "timed-out">({
+        timers: ports.timers, timeoutMs: ports.launchTimeoutMs, work: daemon.launch(required, optional),
+      }, { fallback: "timed-out" });
+      if (result === "timed-out") {
+        newAttempts.delete(required.run.runId);
+        return result;
+      }
+      return undefined;
     },
     cancelAttempt: async (run, optional) => {
       const client = clientFor({ runId: run.runId });

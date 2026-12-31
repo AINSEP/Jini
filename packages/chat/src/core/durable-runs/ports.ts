@@ -72,7 +72,7 @@ export interface RecoveryPorts {
   readonly mintRunId: () => string;
   readonly probe: (required: DurableRun, optional: {}) => Promise<RunProbe>;
   readonly attach: (required: DurableRun, optional: {}) => void;
-  readonly launch: (required: DurableLaunch, optional: {}) => Promise<void>;
+  readonly launch: (required: DurableLaunch, optional: {}) => Promise<void | "timed-out">;
   /** Save a launch-response diagnostic without declaring the uncertain attempt dead. Uses the
    * host's existing fenced ledger checkpoint; no new storage format or polling is required. */
   readonly checkpoint?: (required: RunProgress, optional: {}) => Promise<boolean>;

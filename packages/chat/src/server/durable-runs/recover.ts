@@ -269,10 +269,11 @@ async function nativeAllowed({ ports, run }: { ports: RecoveryPorts; run: Durabl
 }
 
 /** Persist rejection evidence but leave liveness and retry decisions to the existing probe. */
-async function launchNext({ ports, run, next, native }: { ports: RecoveryPorts; run: DurableRun; next: DurableRun; native: boolean }, _optional = {}): Promise<DurableRun> {
+async function launchNext({ ports, run, next, native }: { ports: RecoveryPorts; run: DurableRun; next: DurableRun; native: boolean }, _optional = {}): Promise<DurableRun | null> {
   let stage = 'recovery launch';
   try {
-    await ports.launch(durableLaunch({ run: next, request: continuationRequest({ run: { ...run, message: next.message, transcript: next.transcript }, native }, {}) }), {});
+    const result = await ports.launch(durableLaunch({ run: next, request: continuationRequest({ run: { ...run, message: next.message, transcript: next.transcript }, native }, {}) }), {});
+    if (result === "timed-out") return null;
     stage = 'recovery clock';
     await ports.store.recoveryClock({ runId: next.runId, now: ports.now(), active: false }, {});
   } catch (error) {
@@ -319,6 +320,14 @@ async function continueDead({ ports, run }: { ports: RecoveryPorts; run: Durable
   if (!isActive({ run: next })) return "terminal";
   if (next.cancelReason) return finalize({ ports, run: next, notice: STOPPED_NOTICE, canceled: true });
   const launched = await launchNext({ ports, run, next, native });
+  if (!launched) {
+    // Fence this generation without waiting for a daemon that may still accept its launch.
+    const events: AgentEvent[] = [...(next.message.events ?? []), {
+      kind: "status", label: SAVED_WORK_NOTICE, code: "run_terminal_launch_interrupted",
+    }];
+    const settled = await ports.settle({ ...next, content: next.message.content, events, status: "failed", endedAt: ports.now() }, {});
+    return settled ? "finalized" : "superseded";
+  }
   const ended = await abandonIfEnded({ ports, run: launched });
   if (ended) return ended;
   attach({ ports, run: launched });
