@@ -27,7 +27,7 @@ function postColumns(input: ColumnsInput, _options = {}): DataTableColumn<AdminP
     {
       key: "slug", header: "Slug",
       sort: { compare: deps.sorting.compareAdminPostsBySlug, label: (direction) => deps.sorting.columnSortLabel({ t, columnName: t("Slug"), direction }) },
-      cell: (post) => (
+      cell: (post) => post.status !== "published" ? `/${post.slug}` : (
         <a href={deps.siteUrl({ path: `/${post.slug}` })} target="_blank" rel="noreferrer"
           {...agentHandle({ handle: `${rowMenuHandleById.get(post.id)}-view-live` }, { role: "link", label: "Open this post on the live public site" })}>
           /{post.slug}
