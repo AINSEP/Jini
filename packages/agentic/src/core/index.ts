@@ -101,3 +101,4 @@ export { defaultAgenticMessages } from './messages.js';
 export { runWatchedAction, type WatchBinding, type WatchedActionOutcome } from './watch-action.js';
 export { matchesSavedChartWords, createSavedCharts, createSavedChartToolRegistrations, type ChartStore, type ChartChange, type ChartKey, type ChartList, type ChartMetadataPatch, type ChartMutation, type ChartWrite, type SavedChart, type VisualizationSnapshot } from './saved-charts.js';
 export { createMappedChartStore, type ChartRecordMapping, type ChartRecordStore, type ChartRecordWrite } from './mapped-chart-store.js';
+export { createSqliteChartStore } from './sqlite-charts.js';
