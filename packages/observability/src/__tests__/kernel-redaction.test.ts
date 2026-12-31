@@ -11,7 +11,7 @@ it('pins all eleven credential regex sources byte for byte', () => {
   const expected = [
   "(?<![A-Za-z0-9_-])AIza[0-9A-Za-z_-]{35}(?![A-Za-z0-9_-])",
   "(?<![A-Za-z0-9_-])sk-ant-[A-Za-z0-9_-]{90,}",
-  "(?<![A-Za-z0-9_-])sk-[A-Za-z0-9]{40,}",
+  "(?<![A-Za-z0-9_-])sk-(?:(?:proj|svcacct|admin)-[A-Za-z0-9_-]{40,}|or-v1-[A-Za-z0-9]{40,}|[A-Za-z0-9]{40,})",
   "(?<!\\w)ghp_\\w{36}(?!\\w)",
   "(?<!\\w)gho_\\w{36}(?!\\w)",
   "(?<!\\w)github_pat_\\w{80,}",
