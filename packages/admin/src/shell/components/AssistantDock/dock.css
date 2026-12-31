@@ -99,7 +99,9 @@
 
 /* Transcript rows must retain their content height when scrollback exceeds the panel. */
 .admin-chat-dock .jini-message-list > * { flex-shrink: 0; }
-.admin-chat-dock .jini-message-list > .jini-message:nth-last-child(1 of .jini-message) {
+/* The list gap is the only space between messages here. The chat pane's own bottom margin would
+   add to it and set an answer far from its question. */
+.admin-chat-dock .jini-chat-pane .jini-message-list > .jini-message {
   margin-block-end: 0;
 }
 
@@ -132,10 +134,10 @@
 
 .admin-chat-dock .jini-message-list__jump-btn svg { width: 16px; height: 16px; }
 
-/* Ordinary rows get the injected 20px bottom margin plus the dock's list gap. A mid-run user
-   row follows tool/text blocks inside a turn, so it gets neither contribution by default. */
+/* Ordinary rows are separated by the dock's list gap. A mid-run user row follows tool/text
+   blocks inside a turn, outside that gap, so it takes the same space as margins. */
 .admin-chat-dock .jini-chat-pane .jini-message-user--mid-run {
-  margin-block-start: calc(var(--jini-space-5) + var(--jini-space-3));
+  margin-block: var(--jini-space-3);
 }
 
 /* Assistant replies use the full row rather than wearing user-bubble chrome. Collapse the gap

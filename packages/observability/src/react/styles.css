@@ -34,6 +34,7 @@
 .jini-obs input::placeholder { color: var(--jini-observability-muted); opacity: 1; }
 .jini-obs button { cursor: pointer; }
 .jini-obs :focus-visible { outline: 2px solid var(--jini-primary, Highlight); outline-offset: -2px; }
+.jini-obs [role='tab'][data-pointer]:focus-visible { outline: none; }
 
 .jini-obs-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; padding: 0.25rem 0.75rem; }
 .jini-obs .jini-obs-title { margin: 0; }
@@ -257,12 +258,21 @@ a.jini-obs-button { display: inline-flex; align-items: center; text-decoration: 
 
 .jini-obs-detail,
 .jini-obs-detail .jini-obs-phone-item { display: none; }
-.jini-obs-fitted .jini-obs-detail { display: table-row; }
-.jini-obs .jini-obs-fitted .jini-obs-more { display: inline-block; }
+.jini-obs-fitted .jini-obs-detail:not(.jini-obs-detail--phone),
+.jini-obs-detail.jini-obs-detail--always { display: table-row; }
+.jini-obs .jini-obs-fitted .jini-obs-more:not(.jini-obs-more--phone),
+.jini-obs .jini-obs-more.jini-obs-more--always { display: inline-block; }
 .jini-obs-under.jini-obs-under--shown { display: block; }
 .jini-obs-detail dl { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.25rem 1rem; margin: 0.25rem 0; }
 .jini-obs-detail dt { color: var(--jini-observability-muted); }
 .jini-obs-detail dd { margin: 0; text-align: end; overflow-wrap: anywhere; }
+.jini-obs-calls { margin: 0.5rem 0.75rem; padding: 0; list-style: none; }
+.jini-obs-calls li { padding-block: 0.375rem; border-block-end: 1px solid var(--jini-observability-border); overflow-wrap: anywhere; }
+.jini-obs-calls li:last-child { border-block-end: 0; }
+.jini-obs-calls dl { display: block; margin: 0.25rem 0 0; }
+.jini-obs-calls dt { color: var(--jini-observability-muted); font-size: 0.8125rem; }
+.jini-obs-calls dd { margin: 0 0 0.25rem; text-align: start; }
+.jini-obs-calls pre { max-block-size: 8rem; overflow: auto; margin: 0; white-space: pre-wrap; font-family: var(--jini-font-mono, monospace); font-size: 0.8125rem; }
 
 .jini-obs-chart { margin: 0; padding: 0.75rem; }
 .jini-obs-chart figcaption { margin-block-end: 1rem; font-size: 1rem; font-weight: 600; }

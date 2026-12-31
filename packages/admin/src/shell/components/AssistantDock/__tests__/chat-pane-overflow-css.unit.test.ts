@@ -137,6 +137,16 @@ describe("chat dock assistant footer", () => {
   });
 });
 
+describe("chat dock message spacing", () => {
+  it("takes the space between messages from the list gap alone", () => {
+    expect(lastDeclaration(ruleFor(".admin-chat-dock .jini-chat-pane .jini-message-list"), "gap")).toBe("var(--jini-space-3)");
+    const row = ruleFor(".admin-chat-dock .jini-chat-pane .jini-message-list > .jini-message");
+    expect(lastDeclaration(row, "margin-block-end")).toBe("0");
+    // A bubble nested inside a reply sits outside the list gap, so it takes the same space itself.
+    expect(lastDeclaration(ruleFor(".admin-chat-dock .jini-chat-pane .jini-message-user--mid-run"), "margin-block")).toBe("var(--jini-space-3)");
+  });
+});
+
 describe("chat pane horizontal-overflow fix", () => {
   it("stops .jini-message-list from becoming a horizontal scroll container for the whole transcript", () => {
     const rule = ruleFor(".admin-chat-dock .jini-chat-pane .jini-message-list");

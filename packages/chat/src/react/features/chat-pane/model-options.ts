@@ -44,6 +44,8 @@ const BAR_VENDOR_WORDS: Readonly<Record<string, readonly string[]>> = {
 // A bare catalog id ("claude-opus-5-5", "gpt-6-astra[1m]", "anthropic/claude-sonnet-5") rather than a display name.
 const RAW_MODEL_ID = /^(?:[a-z0-9._-]+\/)*[a-z0-9][a-z0-9._-]*(?:\[[^\]]*\])?$/;
 const BRAND_CASING: Readonly<Record<string, string>> = { gpt: 'GPT' };
+// The routing prefix of an id written inside a display name ("Team · openrouter/llama-4").
+const INLINE_ROUTE_PREFIX = /(^|\s)(?:[a-z0-9][a-z0-9._-]*\/)+(?=[a-z0-9])/g;
 
 function prettifyRawModelId(id: string, { keepDates = false }: { keepDates?: boolean } = {}): string[] {
   // A routing prefix ("anthropic/") is the full name's job; the bar names only the model.
@@ -76,10 +78,13 @@ export function friendlyModelLabel({ label }: { label: string }, _options: Recor
 
 /**
  * The composer bar's compact model name: the catalog label (or a prettified raw id when the catalog
- * has no label), minus the leading vendor word the agent's icon already conveys, capped with "…".
- * The full label stays in the drop-up list and the trigger's tooltip.
+ * has no label), minus the leading vendor word the agent's icon already conveys and any routing
+ * prefix. Length is left to CSS, which cuts only what does not fit: a character cap cut the model
+ * name off in a bar with room to spare. The full label stays in the drop-up list and the trigger's
+ * tooltip.
  * @example shortModelLabel({ label: 'GPT-6.1-Sol', agentId: 'codex' }) // "6.1 Sol"
  * @example shortModelLabel({ label: 'claude-opus-5-5', agentId: 'claude' }) // "Opus 5.5"
+ * @example shortModelLabel({ label: 'Team · openrouter/llama-4' }) // "Team · llama-4"
  * @complexity O(n) in the label length. Pure.
  */
 export function shortModelLabel({ label, agentId }: { label: string; agentId?: string | undefined }, _options: Record<string, never> = {}): string {
@@ -89,7 +94,6 @@ export function shortModelLabel({ label, agentId }: { label: string; agentId?: s
   const vendors = (agentId && BAR_VENDOR_WORDS[agentId]) || [];
   const dropVendor = words.length > 1 && vendors.includes(words[0]!.toLowerCase());
   // A display name with no vendor word to drop is shown as the catalog wrote it.
-  const normalized = raw ? words.join(' ') : trimmed;
-  const short = dropVendor ? words.slice(1).join(' ') : normalized;
-  return short.length > 16 ? `${short.slice(0, 15).trimEnd()}…` : short;
+  const normalized = raw ? words.join(' ') : trimmed.replace(INLINE_ROUTE_PREFIX, '$1');
+  return dropVendor ? words.slice(1).join(' ') : normalized;
 }

@@ -93,7 +93,9 @@ describe('McpUiHost', () => {
     expect(alert.textContent).toContain('Could not load this view.');
     expect(alert.textContent).toContain('Unavailable');
     expect(alert.textContent).not.toContain('reload the page');
-    expect(onEvent.mock.calls).toEqual([[{ direction: 'rejected', note: 'The view renderer failed to load: Unavailable' }]]);
+    // The alert is on the page before the effect that reports it has run.
+    await waitFor(() => expect(onEvent.mock.calls)
+      .toEqual([[{ direction: 'rejected', note: 'The view renderer failed to load: Unavailable' }]]));
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     await waitFor(() => expect(container.querySelector('iframe')).not.toBeNull());
     expect(load).toHaveBeenCalledTimes(2);

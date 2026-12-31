@@ -24,7 +24,9 @@ export const LocaleContext = createContext<string | undefined>(undefined);
  * implements does not change. */
 export const OneLineNames = createContext(false);
 
-interface Shape extends ObservabilityTableProps {
+type TableProps = ObservabilityTableProps<ReactNode>;
+
+interface Shape extends TableProps {
   readonly translate: (key: string) => string;
   readonly scales: readonly ColumnScale[];
   /** Columns with a `dropOrder` up to this are in the opened row, so that the table fits. */
@@ -108,7 +110,9 @@ function nameTitle(shape: Shape, row: number, oneLine: boolean): string | undefi
   return shape.mark?.(row, 0)?.hint ?? (oneLine ? String(shape.data.rows[row]![0] ?? '') || undefined : undefined);
 }
 
-function Name({ shape, row, open, onToggle }: { shape: Shape; row: number; open: boolean; onToggle: () => void }) {
+function Name({ shape, row, open, onToggle, opens }: {
+  shape: Shape; row: number; open: boolean; onToggle: () => void; opens: Opens;
+}) {
   const text = figure(shape, shape.data.rows[row]![0]!, 0);
   const { onOpenRow } = shape;
   const oneLine = useContext(OneLineNames);
@@ -118,9 +122,11 @@ function Name({ shape, row, open, onToggle }: { shape: Shape; row: number; open:
       <span className="jini-obs-name">
         {onOpenRow === undefined ? <span className={classes(oneLine && 'jini-obs-one-line')} title={whole}>{text}</span>
           : <button type="button" className={classes('jini-obs-link', oneLine && 'jini-obs-one-line')} title={whole} onClick={() => onOpenRow(row)}>{text}</button>}
-        <button type="button" className="jini-obs-more" aria-expanded={open} aria-label={shape.translate('Show all figures')} onClick={onToggle}>
-          {open ? '\u2212' : '+'}
-        </button>
+        {opens === undefined ? null : (
+          <button type="button" className={`jini-obs-more jini-obs-more--${opens}`} aria-expanded={open} aria-label={shape.translate('Show all figures')} onClick={onToggle}>
+            {open ? '\u2212' : '+'}
+          </button>
+        )}
       </span>
       {shape.columns.map((spec, column) => (spec.underName === true
         ? <span key={spec.label} className={classes('jini-obs-under', dropped(shape, column) && 'jini-obs-under--shown', toneClass(shape.mark?.(row, column)?.tone))}>{figure(shape, shape.data.rows[row]![column]!, column)}</span>
@@ -151,15 +157,28 @@ function DetailValue({ shape, row, column }: { shape: Shape; row: number; column
   );
 }
 
+/** Where opening a row shows something: at every width, where a column is put away, on a narrow
+ * screen alone, or nowhere. */
+type Opens = 'always' | 'fitted' | 'phone' | undefined;
+
+const listedFor = (shape: Shape, row: number) => shape.columns.map((spec, column) => ({ spec, column }))
+  .filter(({ column }) => inDetail(shape, { row, column }));
+
+type Listed = ReturnType<typeof listedFor>;
+
+function figuresOpen(shape: Shape, listed: Listed): Opens {
+  if (listed.some(({ column }) => dropped(shape, column))) return 'fitted';
+  return listed.length > 0 ? 'phone' : undefined;
+}
+
 /** The figures the table has no column for, under the row they belong to. */
-function Detail({ shape, row }: { shape: Shape; row: number }) {
-  const listed = shape.columns.map((spec, column) => ({ spec, column })).filter(({ column }) => inDetail(shape, { row, column }));
+function Figures({ shape, row, listed }: { shape: Shape; row: number; listed: Listed }) {
   // The cell spans only the columns a narrow screen keeps, so it adds none there; an empty cell
   // that hides with each other column fills the rest of a wider table.
   const kept = placed(shape).filter(column => column === 0 || shape.columns[column]!.primary === true);
   const rest = placed(shape).filter(column => !kept.includes(column));
   return (
-    <tr className="jini-obs-detail">
+    <tr className={`jini-obs-detail jini-obs-detail--${figuresOpen(shape, listed)}`}>
       <td colSpan={kept.length}>
         <dl>
           {listed.map(({ spec, column }) => (
@@ -175,7 +194,25 @@ function Detail({ shape, row }: { shape: Shape; row: number }) {
   );
 }
 
-function DefaultTable(props: ObservabilityTableProps & { useFitHook?: typeof useFit | undefined }) {
+function Row({ shape, row, open, onToggle }: { shape: Shape; row: number; open: boolean; onToggle: () => void }) {
+  const listed = listedFor(shape, row);
+  const more = shape.rowDetail?.(row) ?? undefined;
+  const shown = placed(shape);
+  return (
+    <>
+      <tr>
+        <Name shape={shape} row={row} open={open} onToggle={onToggle} opens={more === undefined ? figuresOpen(shape, listed) : 'always'} />
+        {shown.slice(1).map(column => <Cell key={shape.columns[column]!.label} shape={shape} row={row} column={column} />)}
+      </tr>
+      {open && listed.length > 0 ? <Figures shape={shape} row={row} listed={listed} /> : null}
+      {open && more !== undefined ? (
+        <tr className="jini-obs-detail jini-obs-detail--always"><td colSpan={shown.length}>{more}</td></tr>
+      ) : null}
+    </>
+  );
+}
+
+function DefaultTable(props: TableProps & { useFitHook?: typeof useFit | undefined }) {
   const { useFitHook = useFit } = props;
   const translate = useContext(TranslateContext);
   const [opened, setOpened] = useState<string | undefined>(undefined);
@@ -185,25 +222,16 @@ function DefaultTable(props: ObservabilityTableProps & { useFitHook?: typeof use
   // Without the host's keys, a row is known by what it holds, so a changed row closes.
   const keys = props.rowKeys ?? data.rows.map(cells => JSON.stringify(cells));
   if (data.rows.length === 0) return <p className="jini-obs-empty">{emptyText}</p>;
-  const shown = placed(shape);
   return (
     <div ref={box} className="jini-obs-scroll">
       <table className={classes('jini-obs-table', level > 0 && 'jini-obs-fitted')}>
         <caption>{caption}</caption>
-        <thead><tr>{shown.map(column => <Heading key={columns[column]!.label} shape={shape} column={column} />)}</tr></thead>
+        <thead><tr>{placed(shape).map(column => <Heading key={columns[column]!.label} shape={shape} column={column} />)}</tr></thead>
         <tbody>
           {data.rows.map((_, row) => {
             const key = keys[row]!;
             const open = opened === key;
-            return (
-              <Fragment key={row}>
-                <tr>
-                  <Name shape={shape} row={row} open={open} onToggle={() => setOpened(open ? undefined : key)} />
-                  {shown.slice(1).map(column => <Cell key={columns[column]!.label} shape={shape} row={row} column={column} />)}
-                </tr>
-                {open ? <Detail shape={shape} row={row} /> : null}
-              </Fragment>
-            );
+            return <Row key={row} shape={shape} row={row} open={open} onToggle={() => setOpened(open ? undefined : key)} />;
           })}
         </tbody>
       </table>

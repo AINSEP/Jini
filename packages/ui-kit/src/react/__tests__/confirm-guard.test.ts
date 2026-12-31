@@ -117,6 +117,11 @@ describe('inspectConfirm', () => {
 
   describe('consequence', () => {
     const consequence = 'Removes 3 files forever';
+    it('matches a line shown as a sentence against the clause in the label', () => {
+      mount();
+      part('confirm.confirm').setAttribute('aria-label', `Delete; removes 3 files forever`);
+      expect(inspectConfirm({ controller: controller({ consequence: `${consequence}.` }), checkFocus: false })).toEqual([]);
+    });
     const described = () => part('confirm.confirm').setAttribute('aria-describedby', 'other consequence');
 
     it('is satisfied by an accessible name that already states it', () => {

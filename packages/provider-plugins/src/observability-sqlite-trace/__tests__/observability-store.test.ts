@@ -434,6 +434,22 @@ it('projects model turns and named tools into a trace in start order with startu
   expect(await reader.readTraceSpans({ traceId, limit: 2 })).toEqual({ spans: result.spans.slice(0, 2), truncated: true });
 });
 
+it('gives a failed tool call the input it was recorded with, cut to fit, and no other step any', async () => {
+  const { store, reader } = open();
+  const traceId = 'run-inputs';
+  const call = (toolCallId: string, text: string, isError: boolean, startedAt: number) => store.recordAiTrace({ event: {
+    kind: 'tool_call', traceId, toolCallId, turnId: 'turn-1', name: toolCallId, input: { chars: text.length, text }, output: null,
+    isError, errorClass: isError ? 'execution' : null, startedAt, endedAt: startedAt + 1 } });
+  call('worked', '{"ok":true}', false, 100);
+  call('failed', '{"path":"a"}', true, 200);
+  call('long', 'x'.repeat(2_001), true, 300);
+
+  const { spans } = await reader.readTraceSpans({ traceId });
+  expect(spans.map(span => [span.name, span.input])).toEqual([
+    ['worked', undefined], ['failed', '{"path":"a"}'], ['long', `${'x'.repeat(2_000)}\u2026`],
+  ]);
+});
+
 it('reports total prompt input consistently for usage that credits cache separately or inside input', async () => {
   const { store, reader } = open();
   for (const [agentId, inputTokens] of [['claude', 13], ['codex', 29], ['opencode', 13]] as const) {
