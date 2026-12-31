@@ -66,3 +66,19 @@ export function createScreenRegistry({ entries }: { entries: readonly ScreenEntr
     find: ({ id, version }) => cached.find(entry => entry.id === id && entry.version === version),
   };
 }
+
+/** Resolve at the start of each turn. The host keeps its setting outside saved transcripts. */
+export async function screenRunInstructions({ enabled, registry }: {
+  enabled: boolean; registry: ScreenRegistry;
+}): Promise<string> {
+  if (!enabled || !registry.current) return '';
+  const engine = await registry.current.load();
+  return [
+    'For an interactive display write a fenced block in your reply. Start with the exact line',
+    '```screen ' + engine.id + '@' + engine.version,
+    'then the source, then a line containing only ```.',
+    'Use one display per result. Do not also call card, chart or form tools for the same content.',
+    'Keep existing approval and confirmation flows. Screen submissions are ordinary chat messages.',
+    engine.instructions,
+  ].join('\n');
+}

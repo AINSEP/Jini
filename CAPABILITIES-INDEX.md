@@ -1449,6 +1449,7 @@ The board entry projects and renders saved vectors in both standard and overlay 
 
 | Entry point | Key exports / assets | Runtime | Consumer imports |
 |---|---|---|---|
+| `@jini-ai/chat/react` | `screenRunInstructions` | browser | — |
 | `@jini-ai/chat/core` | `streamScreenFences`, `ScreenCheckpoint`, `ScreenEvent` | universal | — |
 | `@jini-ai/chat/react` | `ReplyScreens` | browser | — |
 | `@jini-ai/chat/react` | `ScreenEntry`, `ScreenRegistry`, `createScreenRegistry` | browser | — |

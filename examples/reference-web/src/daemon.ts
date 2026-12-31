@@ -1,3 +1,4 @@
+import { createScreenSetting } from "./screen-setting.js";
 import { createAnthropicProxyRegistration } from '@jini-ai/provider-plugins/model-proxy-anthropic';
 import { createAzureProxyRegistration } from '@jini-ai/provider-plugins/model-proxy-azure';
 import { createGoogleProxyRegistration } from '@jini-ai/provider-plugins/model-proxy-google';
@@ -407,6 +408,7 @@ async function main(): Promise<void> {
    * Agent-driven frontend control. The playground allows every capability outright because it is a
    * demo on loopback; a real product supplies a policy that consults its own roles.
    */
+  const screens = createScreenSetting();
   const frontendControl = createFrontendControl({
     setTimer: nodeSessionTimer,
     // The lab binds a DOM driver without a host file resolver.
@@ -452,7 +454,7 @@ async function main(): Promise<void> {
       env,
       resolveWorkspaceRoot: ({ request: { resourceRef } }) =>
         PROJECTS.has(resourceRef) ? resolve(repoRoot, 'examples/sample-projects', resourceRef) : undefined,
-      toolRegistrations: [...frontendControl.toolRegistrations, showMcpUiWidgetTool],
+      toolRegistrations: [...frontendControl.toolRegistrations, showMcpUiWidgetTool, screens.tool],
       httpExtensions: [
         (app) => {
           app.get(PLAYGROUND_SIGN_IN_PATH, (request, response) => {
@@ -473,6 +475,7 @@ async function main(): Promise<void> {
           // `sandbox="allow-scripts allow-same-origin"` safe to use on the embedding iframe
           // Deliberately NOT added to `vite.config.ts`'s `/api` proxy —
           // proxying it would put it on the Vite origin instead, defeating the whole point.
+          app.get("/api/playground/screens", (_request, response) => { response.set("Cache-Control", "no-store").json(screens.read()); });
           app.get(MCPUI_LAB_VIEW_ROUTE, (_request, response) => {
             // Read fresh per-request (not cached at startup) so rebuilding the View during a
             // live session — `pnpm build:mcpui-view` — shows up on the next iframe load without
