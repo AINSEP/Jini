@@ -170,3 +170,17 @@ export function fakeGuardedHttp(required: { readonly routes: FakeGuardedRoutes }
     },
   };
 }
+
+/**
+ * A `fetch` that refuses any `this` but `undefined` or the global object, as a browser's own does.
+ * Node's does not check, so a test that needs to catch `port.fetch(url)` must use this one.
+ */
+export function browserLikeFetch(
+  { respond }: { readonly respond: (url: string, init: RequestInit | undefined) => Response | Promise<Response> },
+  _optional: Record<string, never> = {},
+): typeof globalThis.fetch {
+  return async function fetch(this: unknown, input, init) {
+    if (this !== undefined && this !== globalThis) throw new TypeError("Failed to execute 'fetch' on 'Window': Illegal invocation");
+    return respond(String(input), init);
+  };
+}
