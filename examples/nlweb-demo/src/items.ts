@@ -1,7 +1,7 @@
 /**
  * The site's content, as Schema.org items.
  *
- * This file is the part a real consumer owns. Tovu would generate these from its articles and
+ * This file is the part a real consumer owns. A CMS host would generate these from its articles and
  * products table; a docs site would generate them from its pages. The engine side must never
  * know what an "article" means to a particular product — it only sees `SchemaOrgItem`.
  *
