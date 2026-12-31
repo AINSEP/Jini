@@ -37,6 +37,14 @@ function sameQueueScope(
   return options.conversationId === token.conversationId && options.storageOwner === token.storageOwner;
 }
 
+/** Whether a row this flush was offered has since been removed, or (for an older callback) sent or changed. */
+function offeredRowsGone({ owner, offered, ids }: {
+  owner: QueueActionOwner; offered: UseQueuedMessagesOptions; ids: ReadonlySet<string> | undefined;
+}): boolean {
+  if (offered.inputs.some(input => owner.removed.has(input.id))) return true;
+  return owner.current !== offered && !stillQueued({ offered: offered.inputs, current: owner.current.inputs, ids });
+}
+
 /** Whether every row an older callback would send is still queued, as the very entry it was offered. */
 function stillQueued({ offered, current, ids }: {
   offered: readonly QueuedActionInput[];
@@ -156,8 +164,7 @@ export function useQueuedMessages(options: UseQueuedMessagesOptions, {
     // Later renders of the same conversation and storage owner keep it valid; rows it offered that
     // have since been removed, sent or changed still refuse it.
     if (!owner.mounted || !sameQueueScope(owner.current, options) || blocksFlush(owner.reservation, recover)) return null;
-    if (options.inputs.some(input => owner.removed.has(input.id))) return null;
-    if (owner.current !== options && !stillQueued({ offered: options.inputs, current: owner.current.inputs, ids })) return null;
+    if (offeredRowsGone({ owner, offered: options, ids })) return null;
     const token: Reservation = { id: null, conversationId: owner.current.conversationId, storageOwner: owner.current.storageOwner, canceled: false, failed: false };
     owner.reservation = token;
     if (ids?.size) setAction({ ...EMPTY_ACTION, pendingBatchIds: ids });
