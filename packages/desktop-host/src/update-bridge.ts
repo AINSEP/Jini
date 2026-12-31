@@ -1,7 +1,7 @@
 import { describeErrorForLog } from '@jini-ai/core/model-facing-tool-errors';
-import { desktopUpdateControls } from './bridge.js';
-import { createStore } from './app-version/store.js';
-import { createPreloadSubscriber, type PreloadIpcHandler } from './electron/preload/ipc-subscribe.js';
+import { desktopUpdateControls } from './core/update-controls.js';
+import { createStore } from './core/store.js';
+import { createPreloadSubscriber, type PreloadIpcHandler } from './core/preload-subscriber.js';
 import type { DesktopUpdateControls, DesktopUpdateState, JiniHostUpdaterNamespace } from './bridge.js';
 
 export const channels = {
