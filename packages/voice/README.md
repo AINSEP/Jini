@@ -101,6 +101,22 @@ the hold, previewing stops and their text is left alone: if at least half of the
 in the box only the later words are inserted, otherwise the whole transcript is. Undo does not step
 through the preview writes.
 
+### One recording for the button and the host
+
+Pass `controller` to make the button drive a recording the host owns, for example to also start it
+from a shortcut. The button and its Space hold then use it, and unmounting the button does not
+dispose of it. `createComposerPreview` keeps the live words in the textarea:
+
+```tsx
+import { createComposerPreview, PushToTalkMicButton, usePushToTalk } from "@jini-ai/voice/react";
+
+const controller = usePushToTalk({ source, onTranscript }, {
+  createPreview: () => createComposerPreview(() => textareaRef.current),
+});
+
+<PushToTalkMicButton source={source} onTranscript={onTranscript} controller={controller} />
+```
+
 The composer hook needs only a structural `insertText` handle. The owning composer bounds the
 Space gesture to its own textarea. A quick tap still types a space, anywhere in the text. A hold
 works with text already in the box: when it engages, the draft and selection are put back as they
