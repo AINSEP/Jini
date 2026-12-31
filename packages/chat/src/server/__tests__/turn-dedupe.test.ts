@@ -1,3 +1,8 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import Database from 'better-sqlite3';
+import { createSqliteTurnPersistence } from '../../store/sqlite/index.js';
 import { describe, expect, it } from 'vitest';
 import { createTurnDedupe, TURN_DEDUPE_TTL_MS, TURN_IN_FLIGHT_CEILING_MS, TURN_DEDUPE_MAX_ENTRIES } from '../turn-dedupe.js';
 
@@ -144,4 +149,34 @@ it('remembers active and finished attempts across restarts until their deadlines
   expect(restart().admit(key)).toEqual({ admitted: false, state: 'finished' });
   now += TURN_DEDUPE_TTL_MS;
   expect(restart().admit(key).admitted).toBe(true);
+});
+
+it('restores admission order and releases unspent attempts after reopening SQLite', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'saved-turns-'));
+  const reopen = (work: (port: ReturnType<typeof createTurnDedupe>) => void) => {
+    const db = new Database(join(dir, 'turns.sqlite'));
+    try {
+      const persistence = createSqliteTurnPersistence({ db, namespace: 'chat' });
+      work(createTurnDedupe({ clock: { nowMs: () => 1 } }, { persistence, maxEntries: 2 }));
+    } finally { db.close(); }
+  };
+  const retry = { ...key, attemptId: 'retry' };
+  try {
+    reopen(port => {
+      const first = port.admit(key);
+      const second = port.admit(retry);
+      if (!first.admitted || !second.admitted) throw new Error('expected new attempts');
+      second.finish({ delivered: false });
+      first.finish({ delivered: true });
+    });
+    reopen(port => {
+      expect(port.admit(key)).toEqual({ admitted: false, state: 'finished' });
+      expect(port.admit(retry).admitted).toBe(true);
+    });
+    reopen(port => {
+      expect(port.admit({ ...key, attemptId: 'fresh' }).admitted).toBe(true);
+      expect(port.admit(retry)).toEqual({ admitted: false, state: 'in-flight' });
+      expect(port.admit(key).admitted).toBe(true);
+    });
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
