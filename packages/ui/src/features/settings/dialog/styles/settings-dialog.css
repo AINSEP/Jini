@@ -4463,6 +4463,15 @@ button.jini-connector-action.is-loading { cursor: wait; }
   flex: 0 0 auto;
 }
 
+/* A name and its badge on a card with nothing to expand: spaced as the summary button spaces them. */
+.jini-ui-source-config-item-card-identity {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
 .jini-source-config-item-card-summary {
   display: flex;
   flex-wrap: wrap;
