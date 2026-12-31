@@ -1,3 +1,7 @@
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { expect, it, vi } from "vitest";
 import { createRepoSecretCheck, scanRepoForSecrets, scanGitHistoryForSecrets } from "../repo-secret-scan.node.js";
 
@@ -136,4 +140,34 @@ it("reads history in smaller batches when one Git reply is too long for a string
     policy: { selectPath: () => true, maxScanBytes: 1024, isAllowlisted: () => false },
   });
   expect(found.map(({ file }) => file)).toEqual(["sha1.txt", "sha449.txt"]);
+});
+
+// Real Git, because what it prints for one blob saved under two names is the point.
+it("scans bytes saved under both a skipped and a scanned name, however Git lists them", () => {
+  const repoRoot = mkdtempSync(path.join(tmpdir(), "secret-history-"));
+  const runner: Parameters<typeof scanGitHistoryForSecrets>[0]["runner"] = (args, options) =>
+    execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", ...args],
+      { ...options, env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" } });
+  const git = (...args: string[]) => runner(args, { cwd: repoRoot, encoding: "utf8" });
+  const save = (name: string, content: string) => {
+    writeFileSync(path.join(repoRoot, name), content);
+    git("add", name);
+    git("commit", "-q", "-m", name);
+  };
+  try {
+    git("init", "-q");
+    const secret = "ghp_" + "E".repeat(36);
+    save("a.png", secret);
+    save("b.txt", secret);
+    save("only.png", "ghp_" + "F".repeat(36));
+    git("rm", "-q", "a.png", "b.txt", "only.png");
+    git("commit", "-q", "-m", "remove");
+    expect(git("rev-list", "--objects", "--all")).not.toContain("b.txt");
+    const found = scanGitHistoryForSecrets({ repoRoot, runner,
+      policy: { selectPath: ({ file }) => !file.endsWith(".png"), maxScanBytes: 1024, isAllowlisted: () => false },
+    });
+    expect(found).toEqual([{ file: "b.txt", patternName: "GitHub personal access token (classic, ghp_)", line: 1 }]);
+  } finally {
+    rmSync(repoRoot, { recursive: true, force: true });
+  }
 });
