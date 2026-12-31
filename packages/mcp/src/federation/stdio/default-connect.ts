@@ -6,6 +6,10 @@ import type { ResolvedFederatedConnection } from "../config.js";
 import type { McpSessionPort, McpStdioChannel, McpStdioLaunchSpec, McpClientInfo } from "../ports.js";
 import type { McpStdioLaunchResolver, ResolvedStdioLaunch } from "./stdio-launch-resolver.js";
 
+function traceReader(port: Parameters<typeof spawnMcpStdioChannel>[0]['processRecorder']) {
+  return port?.activeTraceparent?.bind(port);
+}
+
 /** Builds a transport session factory; warning deduplication is local to this instance.
  * @complexity O(1) to construct; connection work is bounded by the configured timeouts.
  */
@@ -17,7 +21,7 @@ export function createDefaultConnect(
     bearerToken: McpBearerTokenSupplier;
   },
   { processRecorder, spawnChannel = ({ resolved }: { resolved: ResolvedStdioLaunch }) => spawnMcpStdioChannel({ ...resolved, messages, processRecorder }), fetch: fetchImpl = globalThis.fetch,
-    connectHttp = connectMcpHttpSession, onAuthenticationChallenge, trackFetch, activeTraceparent = processRecorder?.activeTraceparent?.bind(processRecorder), logger = createConsoleLogger({ prefix: '' }) }: {
+    connectHttp = connectMcpHttpSession, onAuthenticationChallenge, trackFetch, activeTraceparent = traceReader(processRecorder), logger = createConsoleLogger({ prefix: '' }) }: {
     spawnChannel?: ((required: { resolved: ResolvedStdioLaunch }) => McpStdioChannel) | undefined;
     fetch?: typeof fetch | undefined;
     /** Hosted HTTP only. The stdio adapter does not use fetch. */

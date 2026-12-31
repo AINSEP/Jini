@@ -41,18 +41,21 @@ const ONE_TOOL = [{ name: "generate_image", description: "d", inputSchema: OBJEC
 /** A well-behaved server: answers initialize, the initialized notification, tools/list and
  *  tools/call. Overrides let one test change one thing. */
 function politeServer(options: { tools?: unknown[] | undefined; callResult?: unknown | undefined; sessionId?: string | undefined } = {}) {
+  const sessionId = options.sessionId ?? "sess-1";
+  const tools = options.tools ?? ONE_TOOL;
+  const result = options.callResult ?? { content: [{ type: "text", text: "ok" }] };
   return (request: CapturedHttpRequest): ScriptedHttpReply | undefined => {
     const method = request.message?.method;
     if (method === "initialize") {
-      return { body: { jsonrpc: "2.0", id: request.message?.id, result: INIT_RESULT }, sessionId: options.sessionId ?? "sess-1" };
+      return { body: { jsonrpc: "2.0", id: request.message?.id, result: INIT_RESULT }, sessionId };
     }
     // A notification has no id and, per the spec, gets an empty 202 rather than a JSON-RPC frame.
     if (method === "notifications/initialized") return { status: 202, contentType: "", body: "" };
     if (method === "tools/list") {
-      return { body: { jsonrpc: "2.0", id: request.message?.id, result: { tools: options.tools ?? ONE_TOOL } } };
+      return { body: { jsonrpc: "2.0", id: request.message?.id, result: { tools } } };
     }
     if (method === "tools/call") {
-      return { body: { jsonrpc: "2.0", id: request.message?.id, result: options.callResult ?? { content: [{ type: "text", text: "ok" }] } } };
+      return { body: { jsonrpc: "2.0", id: request.message?.id, result } };
     }
     if (request.method === "DELETE") return { status: 200, body: "" };
     return undefined;

@@ -16,6 +16,11 @@ function httpResult(status: number, failed: boolean): RecordedOutcome['result'] 
   return failed ? 'failed' : 'succeeded';
 }
 
+function resultForCode(code: string | undefined, label: string) {
+  if (code === 'RUN_INTERRUPTED') return 'interrupted';
+  return labels.get(code?.toLowerCase() ?? '') ?? labels.get(label);
+}
+
 /** Interpret legacy labels without changing the recorded status or inventing an end. */
 export function recordedOutcome(input: {
   outcome?: unknown; failed?: boolean; missing?: boolean; code?: unknown;
@@ -24,7 +29,7 @@ export function recordedOutcome(input: {
   const label = typeof input.outcome === 'string' ? input.outcome.toLowerCase() : '';
   if (/^[1-5]\d\d$/.test(label)) return { result: httpResult(Number(label), !!input.failed), reasonCode: 'HTTP_' + label };
   const code = typeof input.code === 'string' && /^[a-z0-9_.:-]{1,64}$/i.test(input.code) ? input.code : undefined;
-  const known = code === 'RUN_INTERRUPTED' ? 'interrupted' : labels.get(code?.toLowerCase() ?? '') ?? labels.get(label);
+  const known = resultForCode(code, label);
   const result = known ?? (input.failed ? 'failed' : 'succeeded');
   return { result, reasonCode: code ?? result.toUpperCase() };
 }

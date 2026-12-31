@@ -606,6 +606,11 @@ function attemptHistory(c: RecorderCtx, outcome: AiRunOutcome, code: string | nu
   })) };
 }
 
+function finalError(c: RecorderCtx, outcome: AiRunOutcome, terminal: ReturnType<typeof terminalError>, failure: FailureRecord | undefined) {
+  if (outcome !== 'failed') return terminal;
+  return traceError(c, withFailureText(c, terminal, failure), capturedFailure(c, failure));
+}
+
 function finishRun({ c, outcome }: { c: RecorderCtx; outcome: AiRunOutcome }, { error = null, fallbackErrorCode = null, failure }: { failure?: FailureRecord | undefined; error?: RunError; fallbackErrorCode?: string | null } = {}): void {
   if (c.finished) return;
   if (!c.started) startRun(c, {});
@@ -614,9 +619,7 @@ function finishRun({ c, outcome }: { c: RecorderCtx; outcome: AiRunOutcome }, { 
   if (error || distinctFailure(c, failure)) clearFailure(c);
   failure ??= c.lastFailure;
   const terminal = terminalError(c, { outcome, error, fallbackErrorCode });
-  const evidence = outcome === 'failed' ? capturedFailure(c, failure) : undefined;
-  const explained = outcome === 'failed' ? withFailureText(c, terminal, failure) : terminal;
-  const result = withIncidentId(c, traceError(c, explained, evidence), { outcome, error });
+  const result = withIncidentId(c, finalError(c, outcome, terminal, failure), { outcome, error });
   const at = c.now();
   record(c, { kind: 'run_finished', traceId: c.traceId, at, ...attemptHistory(c, outcome, result?.code, at), outcome, error: result, totals: { ...c.totals } });
 }

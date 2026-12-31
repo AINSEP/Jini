@@ -86,7 +86,8 @@ function nativeProviderEnv({ env, options }: { env: RuntimeEnv; options: NativeP
 }
 
 /** Without the option the host env is copied as-is and no resolver exists. */
-function runtimeHostEnv({ env, options }: { env: RuntimeEnv; options: NativeProviderEnvOptions | undefined }): { hostEnv: RuntimeEnv; providerEnv: ProviderEnvResolver | undefined } {
+function runtimeHostEnv({ env, options }: { env: RuntimeEnv; options: NativeProviderEnvOptions | undefined }, observability: NativeProviderEnvOptions['observability']): { hostEnv: RuntimeEnv; providerEnv: ProviderEnvResolver | undefined } {
+  if (options && observability && !options.observability) options = { ...options, observability };
   return options ? nativeProviderEnv({ env, options }) : { hostEnv: { ...env }, providerEnv: undefined };
 }
 
@@ -129,9 +130,7 @@ export function createNativeAgentRuntime(
     codex: codexOptions = codexDefOptionsFromEnv({ env }), pi = piDefOptionsFromEnv({ env }), appDataDir, codexSessionStoreDir,
     providerEnv: providerOptions,
   } = options;
-  const provider = providerOptions && options.observability && !providerOptions.observability
-    ? { ...providerOptions, observability: options.observability } : providerOptions;
-  const { hostEnv, providerEnv } = runtimeHostEnv({ env, options: provider });
+  const { hostEnv, providerEnv } = runtimeHostEnv({ env, options: providerOptions }, options.observability);
   const driver = hostDriver({ hostEnv: env, launchEnv: hostEnv, options });
   /** Opted-in values under each agent's configured env; the caller's explicit entries win. */
   async function withProviderEnv(configured: Record<string, Record<string, string>> | undefined, resolveOptions: { agentIds?: readonly string[] } = {}) {

@@ -29,8 +29,7 @@ export function createDefaultLocalObservability(
     aiTraceSinks.unshift(local.aiTraceSink);
   }
   const observability = combineObservabilityPorts({ ports });
-  if (!local && failure) recordFallback({ port: observability, wanted: 'local-trace', used: ports.length ? 'extra-sinks' : 'noop',
-    reasonCode: 'STORE_UNAVAILABLE', error: failure });
+  if (!local) reportUnavailableStore(observability, ports.length, failure);
   const productAnalytics = local?.productAnalytics;
   return {
     observability,
@@ -40,4 +39,9 @@ export function createDefaultLocalObservability(
     tracker: createTracker({ observability, ...(productAnalytics === undefined ? {} : { productAnalytics }) }),
     close: async () => { await local?.close(); },
   };
+}
+
+function reportUnavailableStore(observability: ObservabilityPort, sinks: number, failure: Error | undefined) {
+  if (failure) recordFallback({ port: observability, wanted: 'local-trace', used: sinks ? 'extra-sinks' : 'noop',
+    reasonCode: 'STORE_UNAVAILABLE', error: failure });
 }
