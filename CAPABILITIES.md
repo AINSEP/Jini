@@ -116,6 +116,7 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Offer saved API token tools and private entry | `@jini-ai/integrations/credentialed-http/tools` | `createSavedTokenTools` |
 | Attach and detach a glue module | `@jini-ai/server` | `attachGlue` validates the manifest and feature policy, admits contributions and unwinds host cleanup |
 | Embed OpenCode in a Node host | `@jini-ai/agent-harness/opencode` | `createAgentHarness` with isolated configuration, a provider relay, and a managed server; optional OpenCode packages |
+| Supply the OpenCode SDK from a bundled host | `@jini-ai/agent-harness/opencode/host` | `createOpenCodeHarness` accepts the host SDK loader and keeps the same turn and approval ports. |
 | Embed Pi in a Node host | `@jini-ai/agent-harness/pi` | `createAgentHarness` with optional Pi peers and in-memory sessions |
 | Ask once for the tools of a host MCP server that shows its own approval cards | `@jini-ai/agent-harness` | Set hostGated on that entry of mcpServers; the person's own servers are carded as before |
 | Reuse live delete policy and Pi event mapping in an agent harness | `@jini-ai/agent-runtime/harness-hooks` | `NativeDeleteTurn`, `classifyDeleteShell`, `mapPiRpcEvent` |

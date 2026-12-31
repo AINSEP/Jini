@@ -1,6 +1,6 @@
 import {
-  bundledOpenCode, createAgentHarness, type AgentHarnessFactory, type AgentHarnessOptions,
-} from '@jini-ai/agent-harness/opencode';
+  bundledOpenCode, createOpenCodeHarness, type AgentHarnessFactory, type AgentHarnessOptions,
+} from '@jini-ai/agent-harness/opencode/host';
 
 export { bundledOpenCode };
 
@@ -11,11 +11,11 @@ export function createBundledOpenCode(
   const openCodeBinaryPath = bundledOpenCode();
   return {
     engine: 'opencode',
-    createAgent: binding => createAgentHarness({
+    createAgent: binding => createOpenCodeHarness({
       ...binding, engine: 'opencode', openCodeBinaryPath,
       ...(mcpServers && { mcpServers }),
       ...(tools && { tools }),
       ...(approvalPolicy && { approvalPolicy }),
-    }),
+    }, () => import('@opencode-ai/sdk/v2')),
   };
 }
