@@ -90,6 +90,38 @@ function filterBlobShas(
   return blobs;
 }
 
+/** Every path each blob was committed at. `rev-list --objects` prints one path per object, so the
+ *  others come from the commit diffs (root and merge diffs included). */
+function listPathsByBlob({ repoRoot, runner }: { repoRoot: string; runner: Parameters<typeof scanRepoForSecrets>[0]["runner"] }, _optional = {}): Map<string, string[]> {
+  const out = runner(["log", "--all", "-m", "--root", "--no-renames", "--no-abbrev", "--format=", "--raw", "-z"], {
+    cwd: repoRoot,
+    encoding: "utf8",
+    maxBuffer: 256 * 1024 * 1024,
+  });
+  const pathsBySha = new Map<string, string[]>();
+  // One record is `:<old mode> <new mode> <old sha> <new sha> <status>`, NUL, path, NUL.
+  for (const [, sha, path] of out.matchAll(/:\d{6} \d{6} [0-9a-f]+ ([0-9a-f]+) [A-Z]\0([^\0]+)\0/g)) {
+    pathsBySha.set(sha!, [...(pathsBySha.get(sha!) ?? []), path!]);
+  }
+  return pathsBySha;
+}
+
+/** A blob whose printed path the policy passes over is still scanned when the same bytes were also
+ *  committed at a selected path, and is reported under that one. The extra Git call is only made
+ *  when some blob needs it. */
+function preferSelectedPaths(
+  { blobs, selectPath, repoRoot, runner }: { blobs: HistoricalBlob[]; selectPath: (required: { file: string }) => boolean; repoRoot: string; runner: Parameters<typeof scanRepoForSecrets>[0]["runner"] },
+  _optional = {}
+): HistoricalBlob[] {
+  if (blobs.every(({ path: file }) => selectPath({ file }))) return blobs;
+  const pathsBySha = listPathsByBlob({ repoRoot, runner });
+  return blobs.map((blob) => {
+    if (selectPath({ file: blob.path })) return blob;
+    const other = pathsBySha.get(blob.sha)?.find((file) => selectPath({ file }));
+    return other === undefined ? blob : { sha: blob.sha, path: other };
+  });
+}
+
 function listHistoricalBlobs({ repoRoot, runner }: { repoRoot: string; runner: Parameters<typeof scanRepoForSecrets>[0]["runner"] }, _optional = {}): HistoricalBlob[] {
   const objectsOut = runner(["rev-list", "--objects", "--all"], {
     cwd: repoRoot,
@@ -186,7 +218,7 @@ export function scanGitHistoryForSecrets({ repoRoot, runner, policy }: Pick<Para
   return scanRepoHistory({
     ports: {
       historicalPaths: () => listHistoricalPaths({ repoRoot, runner }),
-      historicalBlobs: () => listHistoricalBlobs({ repoRoot, runner }),
+      historicalBlobs: () => preferSelectedPaths({ blobs: listHistoricalBlobs({ repoRoot, runner }), selectPath: policy.selectPath, repoRoot, runner }),
       readBlobContents: ({ shas }) => readBlobContents({ repoRoot, shas, runner, maxScanBytes: policy.maxScanBytes }),
     },
     policy,

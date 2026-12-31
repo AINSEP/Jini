@@ -8,6 +8,7 @@ import type { AgentHarnessOptions, AgentHarnessResult, AgentHarnessTurn } from '
 import { splitAttachments } from '../../attachments.js';
 import { answerQuestions } from '../../questions.js';
 import { reviewToolCall } from '../../approvals.js';
+import { fromGatedServer, gatedServers } from '../../host-gated.js';
 import { getModelInfo } from '../../catalog.js';
 import { scrubValue } from '../../stream-redaction.js';
 import { unattendedDelete } from '../../shell-policy.js';
@@ -189,16 +190,25 @@ const serverPrefix = (name: string) => `${name.replace(/[^\w-]/gu, '_')}_`;
 async function ownName(client: OpencodeClient, tool: string) {
   const { data } = await client.mcp.status({}, { throwOnError: true });
   const server = Object.keys(data).find(candidate => tool.startsWith(serverPrefix(candidate)));
-  return server ? { server, name: tool.slice(serverPrefix(server).length) } : { server: 'opencode', name: tool };
+  const found = server ? { server, name: tool.slice(serverPrefix(server).length) } : { server: 'opencode', name: tool };
+  return { ...found, servers: Object.keys(data) };
+}
+
+/** A plugin's tool can be named like a server's tool, so a name OpenCode lists as its own is never gated. */
+async function gatedByHost(client: OpencodeClient, options: AgentHarnessOptions, tool: string, servers: string[]) {
+  if (!fromGatedServer(tool, servers, gatedServers(options.mcpServers), serverPrefix)) return false;
+  const { data } = await client.tool.ids({}, { throwOnError: true });
+  return !data.includes(tool);
 }
 
 function toolReview({ client, options, cwd, turn }: OpenCodeTurn, context: { turnId: string; signal: AbortSignal }) {
   return async (tool: string, args: unknown) => {
     // Shell commands are asked about through OpenCode's permission events.
     if (tool === 'bash') return undefined;
-    const { server, name } = await ownName(client, tool);
+    const { server, name, servers } = await ownName(client, tool);
+    const hostGated = await gatedByHost(client, options, tool, servers);
     const sideEffects = tool.startsWith('jini_host_') ? options.tools?.find(candidate => candidate.name === name)?.sideEffects : undefined;
-    return reviewToolCall({ name, server, args, sideEffects }, options, { ...context, chatId: turn.chatId, cwd });
+    return reviewToolCall({ name, server, args, sideEffects, hostGated }, options, { ...context, chatId: turn.chatId, cwd });
   };
 }
 

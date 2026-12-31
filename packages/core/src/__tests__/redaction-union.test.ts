@@ -145,7 +145,12 @@ describe('redaction union', () => {
     expect(SECRET_SHAPE_PATTERNS).toHaveLength(11);
     const unchanged = (patterns: typeof SECRET_SHAPE_PATTERNS) => patterns.filter(({ name }) => name !== 'PEM private key block')
       .map(({ name, pattern }) => [name, pattern.source, pattern.flags]);
-    expect(unchanged(SECRET_SHAPE_PATTERNS)).toEqual(unchanged(LEGACY_SECRET_SHAPE_PATTERNS));
+    // The one deliberate difference from the frozen list: the `sk-` shape also covers hyphenated key types.
+    const widened = 'generic sk- secret key (OpenAI-shaped)';
+    const source = String.raw`(?<![A-Za-z0-9_-])sk-(?:(?:proj|svcacct|admin)-[A-Za-z0-9_-]{40,}|or-v1-[A-Za-z0-9]{40,}|[A-Za-z0-9]{40,})`;
+    expect(unchanged(SECRET_SHAPE_PATTERNS)).toEqual(
+      unchanged(LEGACY_SECRET_SHAPE_PATTERNS).map(entry => (entry[0] === widened ? [widened, source, ''] : entry)),
+    );
     const pem = SECRET_SHAPE_PATTERNS.find(({ name }) => name === 'PEM private key block')!;
     const block = '-----BEGIN RSA PRIVATE KEY-----\nYm9keQ==\n-----END RSA PRIVATE KEY-----';
     expect(pem.pattern.exec(`before\n${block}\nafter`)?.[0]).toBe(block);

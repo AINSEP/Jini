@@ -296,6 +296,7 @@
     "@jini-ai/platform": "workspace:^",
     "smol-toml": "1.9.1",
     "undici-types": "^7.18.2",
-    "unbash": "6.0.6"
+    "unbash": "6.0.6",
+    "yaml": "2.9.0"
   }
 }
