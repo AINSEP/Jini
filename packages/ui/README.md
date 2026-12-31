@@ -425,8 +425,7 @@ port. `AdminShell` subscribes to system changes and cleans up on unmount. Inject
 root when components portal so dialogs share the palette. Former `data-theme` attributes must be
 migrated to this resolved attribute. Independent theme scopes can use different target elements.
 
-The `ZANA-THEME.md` and `the host-THEME.md` files preserve product data for later host adoption;
-they are documentation, not runtime themes. Derived ramps/radius scales and the neutral defaults
+Former host theme data is kept for later host adoption as documentation, not as runtime themes. Derived ramps/radius scales and the neutral defaults
 change the previous look, so review both schemes during adoption. Verification was not run in the
 extraction job at the owner's direction.
 
@@ -563,7 +562,7 @@ The unused resource dashboard, project locations tab, progress card and referenc
 adapters have been retired. The unused panel-kit polling and optimistic stored-value
 hooks and bulk privacy actions have also been removed. Import query hooks and
 `FetchQueryProvider` from `@jini-ai/ui/fetch-query`; panel-kit and the package root
-no longer re-export that API. `SettingsSliceOptions` remains exported for Tovu's
+no longer re-export that API. `SettingsSliceOptions` remains exported for the CMS host's
 settings adapter.
 
 The controlled `ThemeGalleryPicker` from `@jini-ai/ui/theme` displays a host
