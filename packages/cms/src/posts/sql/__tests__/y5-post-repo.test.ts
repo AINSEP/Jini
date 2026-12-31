@@ -311,3 +311,19 @@ test("a featured post round-trips on the migrated schema and can be cleared with
     await kernel.close();
   }
 });
+
+test("paging excludes snapshot bytes and reads a single scoped version", async () => {
+  const f = await fixture();
+  try {
+    const scope = { workspaceId: "site", postId: "post" };
+    const first = await f.repo.appendRevision({ ...scope, seq: 1, op: "create", stateJson: row, actorId: "editor", recordedAt: row.updatedAt });
+    await f.repo.appendRevision({ ...scope, seq: 2, op: "update", stateJson: row, actorId: "editor", recordedAt: row.updatedAt });
+    await f.kernel.execute(sql`UPDATE post_revisions SET state_json = 'unreadable' WHERE seq = 2`);
+    const page = await f.repo.versionPage({ ...scope, limit: 1 });
+    expect(page.map(item => item.seq)).toEqual([2]);
+    expect(page[0]).not.toHaveProperty("stateJson");
+    expect(await f.repo.versionPage({ ...scope, before: 2, limit: 1 })).toMatchObject([{ id: first.id }]);
+    expect(await f.repo.versionById({ ...scope, revisionId: first.id })).toMatchObject({ stateJson: row });
+    expect(await f.repo.versionById({ ...scope, workspaceId: "other", revisionId: first.id })).toBeUndefined();
+  } finally { await f.kernel.close(); }
+});

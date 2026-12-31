@@ -23,7 +23,7 @@ export function settleFromCache(
   { controller, query }: { controller: ReturnType<typeof createLibraryController> | null; query: ReturnType<typeof useMediaLibraryQuery>['query'] },
   _optional: Record<string, never> = {},
 ) {
-  controller?.settleLibrary({ ...(query.data ? { all: query.data } : {}), error: query.error });
+  controller?.settleLibrary({ ...(query.data && !query.error ? { all: query.data } : {}), error: query.error });
 }
 export interface MediaPageProps extends TabbedPageProps { readonly headerActions?: ReactNode }
 

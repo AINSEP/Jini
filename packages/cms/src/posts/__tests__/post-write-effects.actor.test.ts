@@ -127,3 +127,8 @@ it("links a forward restore revision to its source and records it as system when
     { id: "revision-1", actorId: "creator", actorKind: "agent", seq: 4 }, { id: "revision-2", op: "restore", stateJson: later, actorId: "system", seq: 5, recordedAt: NOW, restoredFrom: "revision-1", delegatedByWorkspaceId: null, delegatedById: null },
   ]);
 });
+
+it("revision history retains a verified user without assuming ownership", async () => {
+  const { ledgerActorKind } = await import("../../core/mutation-actor.js");
+  expect(ledgerActorKind({ id: "editor", kind: "user" })).toBe("user");
+});

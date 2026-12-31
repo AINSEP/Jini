@@ -72,3 +72,19 @@ it("reads private history and restores through the command gateway", async () =>
     expect.objectContaining({ op: "restore", restoredFrom: revisionId }),
   ]));
 });
+
+it("lists and reads a version with the same editorial grants and private caching", async () => {
+  const { postVersionsRoute, postVersionRoute } = await import("../get-by-id.js");
+  const deps = services();
+  const workspaceId = WORKSPACE_ID;
+  const { post, revisionId } = await createPost({ deps, input: { workspaceId, id: "article", title: "Title" } });
+  const authorize = vi.fn(async () => {});
+  const args = { context: PRINCIPAL, deps: { workspaceId, repo: deps.repo }, authorize };
+  const listed = await postVersionsRoute.handle({ ...args, input: { postId: post.id } });
+  expect(listed).toMatchObject({ ok: true, value: { body: { items: [{ id: revisionId }] } } });
+  const read = await postVersionRoute.handle({ ...args, input: { postId: post.id, revisionId, compareWith: revisionId } });
+  expect(read).toMatchObject({ ok: true, value: { headers: { "Cache-Control": "private, no-store" }, body: {
+    revision: { id: revisionId }, differences: [],
+  } } });
+  expect(authorize).toHaveBeenCalledTimes(4);
+});

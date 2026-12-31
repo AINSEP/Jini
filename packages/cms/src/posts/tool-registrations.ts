@@ -224,7 +224,7 @@ export async function deletePostToolPost({ routeDeps, ctx }: { routeDeps: PostTo
  * fallback for a missing store the way there is for a missing `ctx.emitSurface` per call (see the
  * handler below), because a domain with no store at all could never wire this tool's gate.
  */
-export function buildPostRegistrations(routeDeps: PostToolDeps, surfaces: AssistantSurfaceDeps): ToolRegistration[] {
+export function buildPostRegistrations(routeDeps: PostToolDeps, _surfaces: AssistantSurfaceDeps): ToolRegistration[] {
   const handlers = buildPostHandlers({ routeDeps, listPostToolPosts, createPostToolPost, deletePostToolPost });
 
   // No `unwiredToolIds`: Posts/Pages wires its ENTIRE catalog, same tripwire discipline as
@@ -267,3 +267,4 @@ export function bindPostTools<D extends PostToolRuntimeDeps = PostToolRuntimeDep
       ({ domain: "post", build, risk: postDerivedRisk }),
   };
 }
+export { buildPostVersionTools } from "./version-tools.js";

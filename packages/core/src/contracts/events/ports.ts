@@ -32,7 +32,7 @@ export interface MutationActor {
  * "the writer could not tell"; a row written before the column existed stays NULL instead, and
  * neither is ever guessed from the shape of an id. Hosts import this list; they never copy it.
  */
-export const RECORDED_ACTOR_KINDS = ["owner", "member", "agent", "plugin", "system", "visitor", "unknown"] as const;
+export const RECORDED_ACTOR_KINDS = ["user", "owner", "member", "agent", "plugin", "system", "visitor", "unknown"] as const;
 
 /** One member of {@link RECORDED_ACTOR_KINDS}. */
 export type RecordedActorKind = (typeof RECORDED_ACTOR_KINDS)[number];

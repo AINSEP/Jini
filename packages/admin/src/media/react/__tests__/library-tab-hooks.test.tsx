@@ -357,3 +357,34 @@ it('invalidates the host media list contract after a library write', async () =>
   await act(async () => { await view.actions.find(action => action.item.id === 'a')!.onTrash!(); });
   await waitFor(() => expect(hostItems?.find(item => item.id === 'a')?.status).toBe('trashed'));
 });
+
+it('keeps stale rows out of a failed cache settlement', async () => {
+  const { settleFromCache } = await import('../hooks/MediaPage.hooks.js');
+  const { createLibraryController } = await import('../../controllers/library.controller.js');
+  const controller = createLibraryController({ api: createMemoryMediaApi({}) });
+  const query = { data: seed(), error: new Error('offline') } as unknown as Parameters<typeof settleFromCache>[0]['query'];
+  settleFromCache({ controller, query });
+  expect(controller.getSnapshot().items).toBeNull();
+  controller.dispose();
+});
+
+it('does not describe a failed read as an empty library', async () => {
+  const api = createMemoryMediaApi({});
+  const f = mount({ api: { ...api, list: async () => { throw new Error('offline'); } } });
+  await waitFor(() => expect(f.vm().snapshot?.error).toBeTruthy());
+  expect(f.vm().emptyLabel).toBe('');
+});
+
+it('lets a host review cancel without opening another dialog or reporting failure', async () => {
+  const api = createMemoryMediaApi({ assets: [asset('a', 'Alpha', '2026-01-01T00:00:00Z', { status: 'trashed' })] });
+  const reviewDelete = vi.fn(async () => false);
+  const remove = vi.fn(api.delete);
+  const port = { ...api, reviewDelete, delete: remove };
+  const f = mount({ api: port });
+  await f.ready();
+  await act(async () => { await f.vm().actions[0]!.onPurge!(); });
+  expect(f.vm().purgeDialog.open).toBe(false);
+  expect(reviewDelete).toHaveBeenCalledOnce();
+  expect(remove).not.toHaveBeenCalled();
+  expect(f.vm().snapshot?.error).toBeNull();
+});
