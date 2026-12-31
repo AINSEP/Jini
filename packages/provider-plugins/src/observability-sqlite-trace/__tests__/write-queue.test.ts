@@ -291,3 +291,23 @@ it('keeps the first rare failure when repeats fill the incident reserve', async 
     .toEqual([{ error_id: '0' }, { error_id: 'rare' }]);
   await store.close({});
 });
+
+it('counts each shortened record once after commit and separates refused payloads', async () => {
+  using database = openTestTraceDatabase();
+  const store = createSqliteTraceStore({ open: () => database.db, path: ':memory:', tags, capture: 'full' });
+  const attributes = { summary: 'word '.repeat(200), ['field'.repeat(15)]: 2 };
+  const common = { operation: 'check', occurredAt: 1, message: 'ok' };
+  store.recordError({ ...common, errorId: 'small', details: 'unchanged' });
+  store.recordError({ ...common, errorId: 'details', details: 'word '.repeat(4000) });
+  store.recordError({ ...common, errorId: 'attributes', attributes });
+  store.recordSpan({ spanId: 'span', parentSpanId: null, traceId: null, name: 'work', kind: 'operation', startedAt: 2, attributes });
+  store.recordAiTrace({ event: { kind: 'run_started', agentId: 'agent', traceId: 'trace', runId: 'run',
+    at: 3, provider: null, model: null, sessionId: null, tags: [], input: { text: 'part', chars: 100, truncated: true } } });
+  store.recordTurnPayload({ traceId: 'trace', turnId: 'turn', rawBytes: -1 });
+  expect(store.recordingStats().cutShort).toBe(0);
+  await store.flush({});
+  expect.soft(store.recordingStats().cutShort).toBe(4);
+  expect.soft(store.recordingStats().refused).toBe(1);
+  expect.soft(store.droppedWrites({})).toBe(1);
+  await store.close({});
+});

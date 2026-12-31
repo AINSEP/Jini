@@ -17,6 +17,7 @@ import type { TraceClearRequest, TraceClearResult, TraceSqliteSynchronous } from
 import type { ErrorOrigin, FatalCrashReporter, ObservabilitySignalSink } from '@jini-ai/core/contracts/observability-module';
 import type { OpenSqliteTraceDatabase, ResourceSampleRecord, SqliteTraceDatabase, SqliteTraceTags, SpanEnd, SpanStart, TraceErrorRecord } from './contract.js';
 import { aiTraceStatement, attemptStatements, fillRunInput, fillRunModel, interruptedRunUpdate, turnPayloadStatement, type AiTraceRowSettings } from './ai-trace-rows.js';
+import { shortened } from './redaction.js';
 import { maskStatement } from './evidence-masking.js';
 import { toolFailureStatements } from './tool-failure-rows.js';
 import { incidentIdOf, runFailureStatements } from './run-failure-rows.js';
@@ -213,7 +214,7 @@ class InvalidTracePayloadSize extends RangeError {
   readonly code = 'INVALID_TRACE_PAYLOAD_SIZE';
 }
 
-function hasPayloadMeasurements(input: AiTracePayloadSizes, report: FailureReporter): boolean {
+function hasPayloadMeasurements(input: AiTracePayloadSizes, report: FailureReporter, refused: () => void): boolean {
   let measured = false;
   for (const field of PAYLOAD_COUNTERS) {
     const value = input[field];
@@ -221,6 +222,7 @@ function hasPayloadMeasurements(input: AiTracePayloadSizes, report: FailureRepor
     if (value === undefined) continue;
     if (value !== null && (!Number.isSafeInteger(value) || value < 0)) {
       // Reject the whole report before it can roll back neighboring writes in SQLite.
+      refused();
       report({ error: new InvalidTracePayloadSize(field + ' must be a non-negative safe integer or null') });
       return false;
     }
@@ -287,6 +289,13 @@ async function saveRunFailure(db: SqliteTraceDatabase, cache: TraceOwners, input
   await writeEvidence(db, runFailureStatements({ event, settings, rule }), rule);
 }
 
+function shortenedEvent(event: AiTraceEvent): boolean {
+  if (event.kind === 'run_finished') return event.error?.content?.truncated === true;
+  if (event.kind === 'run_started') return event.input?.truncated === true;
+  if (event.kind === 'tool_call') return [event.input, event.output].some(field => field?.truncated);
+  return [event.input, event.output, event.reasoning, event.errorContent].some(field => field?.truncated);
+}
+
 /** Writes one AI event's rows, then tells the sampler about the run boundary it marks. */
 function aiEventRecorder({ queue, settings: defaults, sampler, evidence }: AiRecording) {
   return (event: AiTraceEvent): void => {
@@ -306,6 +315,7 @@ function aiEventRecorder({ queue, settings: defaults, sampler, evidence }: AiRec
       if (event.kind === 'run_finished' && event.outcome === 'failed') {
         await saveRunFailure(db, cache, { event, settings: defaults, evidence });
       }
+      if (shortenedEvent(event)) return queue.countCut;
     });
     // Sampler context is already normalized by admission and is passed directly to its row writer.
     if (event.kind === 'run_started') sampler?.runStarted({ traceId: event.traceId, runId: event.runId });
@@ -341,8 +351,10 @@ function spanPorts({ queue, settings, ids, admit, evidence }: {
   evidence: ReturnType<typeof createEvidenceMasking>;
 }): Pick<SqliteTraceStore, 'recordSpan' | 'finishSpan' | 'discardSpan'> {
   return {
-    recordSpan: admit(ids.span, input => queue.writeRecord((db, cache) =>
-      protectedSpanStart(db, cache, input, settings, evidence))),
+    recordSpan: admit(ids.span, input => queue.writeRecord(async (db, cache) => {
+      await protectedSpanStart(db, cache, input, settings, evidence);
+      if (input.attributes && shortened.has(input.attributes)) return queue.countCut;
+    })),
     finishSpan: admit(ids.spanEnd, input => queue.writeRecord(async (db, cache) => {
       // Span ends name only the span. Read its trace after earlier writes in this batch have landed.
       const [span] = await db.query({
@@ -351,6 +363,7 @@ function spanPorts({ queue, settings, ids, admit, evidence }: {
       });
       const rule = await evidence.rule(db, cache, traceOf(span));
       await writeEvidence(db, [spanEndStatement({ input, settings })], rule);
+      if (input.attributes && shortened.has(input.attributes)) return queue.countCut;
     })),
     discardSpan: admit(ids.spanRef, input => queue.write(() => spanDiscardStatement({ input, settings }))),
   };
@@ -388,7 +401,7 @@ function aiRecordingPorts({ queue, settings, sampler, ids, admit, report, eviden
     turnStarted: admit(ids.turn<{ traceId: string; turnId: string }>, input => sampler?.turnStarted(input)),
     recordTurnPayload: admit(ids.turn<AiTracePayloadSizes>, input => {
       // An IDs-only report has no SQL assignments to enqueue.
-      if (hasPayloadMeasurements(input, report)) queue.writeRecord(async (db, cache) => {
+      if (hasPayloadMeasurements(input, report, queue.countRefused)) queue.writeRecord(async (db, cache) => {
         const rule = await evidence.rule(db, cache, input.traceId);
         await writeEvidence(db, [turnPayloadStatement({ payload: input, settings })], rule);
       });

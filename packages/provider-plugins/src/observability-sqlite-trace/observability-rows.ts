@@ -1,5 +1,5 @@
 import type { ResourceSampleRecord, SpanEnd, SpanStart, SqliteTraceTags, TraceErrorRecord } from './contract.js';
-import { attributeJson, isTracePseudonym, mask, maskErrorText } from './redaction.js';
+import { boundedField, shortened, attributeJson, isTracePseudonym, mask, maskErrorText } from './redaction.js';
 import { ERROR_KEY, SPAN_KEY, remove, update, upsert, type Statement } from './statements.js';
 
 /** Evidence text is bounded like a stack: a guard's samples must fit one row, not grow the file. */
@@ -50,16 +50,19 @@ export function spanDiscardStatement({ input, settings }: { input: { readonly sp
 }
 
 // Mask strings before serialization. A ten-digit RSS value can look like a phone number.
-function errorDetails({ details, masked }: { details: TraceErrorRecord['details']; masked: Masked }): string | null {
+function errorDetails(input: TraceErrorRecord, masked: Masked): string | null {
+  const { details } = input;
   if (details === undefined) return null;
-  if (typeof details === 'string') return masked(details).slice(0, MAX_DETAILS_CHARS);
+  if (typeof details === 'string') return boundedField(input, masked(details), MAX_DETAILS_CHARS);
   const json = JSON.stringify(details, (key, value: unknown) => {
     if (typeof value !== 'string') return value;
     // Structured guard identifiers have already passed admission. Preserve their joins.
     if (GUARD_ID_FIELDS.has(key) && isTracePseudonym(value)) return value;
     return masked(value);
   });
-  return json.length <= MAX_DETAILS_CHARS ? json : '{"truncated":true}';
+  if (json.length <= MAX_DETAILS_CHARS) return json;
+  shortened.add(input);
+  return '{"truncated":true}';
 }
 
 /** A saved row gives way only to the real cause of a placeholder, or, when its ID came from outside
@@ -92,9 +95,9 @@ export function errorStatement({ input, settings, blank }: { input: TraceErrorRe
     level: optionalText(input.level, masked),
     code: optionalText(input.code, masked),
     trace_id: input.traceId ?? null, span_id: input.spanId ?? null,
-    message: masked(input.message).slice(0, 8_192),
-    stack: optionalText(input.stack, text => masked(text).slice(0, 32_768)),
-    details: errorDetails({ details: input.details, masked }),
+    message: boundedField(input, masked(input.message), 8_192),
+    stack: optionalText(input.stack, text => boundedField(input, masked(text), 32_768)),
+    details: errorDetails(input, masked),
     attributes: attributeJson({ value: input.attributes, masked }), occurred_at: input.occurredAt,
   } });
 }

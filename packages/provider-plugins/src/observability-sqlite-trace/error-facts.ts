@@ -9,7 +9,7 @@ import type { SqliteTraceTags, TraceErrorRecord } from './contract.js';
 import { errorGroup } from './error-group.js';
 import { label } from './launch.js';
 import { errorStatement } from './observability-rows.js';
-import { maskErrorText } from './redaction.js';
+import { maskErrorText, shortened } from './redaction.js';
 import { createSignalTable } from './signal-tables.js';
 import { ERROR_KEY, upsert, type Statement } from './statements.js';
 import { combineRules, traceOf, writeEvidence, type createEvidenceMasking, type TraceOwners } from './withheld-evidence.js';
@@ -152,11 +152,12 @@ export function errorRecorder({ queue, settings, factSettings, evidence }: {
     const superseded = input.keepExisting ? [] : supersededFactStatements({ errorId: input.errorId, tags: settings.tags });
     const write: QueuedWrite = async (db, cache) => {
       const rule = await reportRule({ db, cache, evidence, tags: settings.tags, input, secrets });
-      const row = errorStatement({ input: summarized(input, occurrence), settings, blank: rule === null });
+      const saved = summarized(input, occurrence);
+      const row = errorStatement({ input: saved, settings, blank: rule === null });
       // The facts of a report that must not replace a row look for that row, so they run first.
       const statements = input.keepExisting ? [...facts, row] : [...superseded, row, ...facts];
       await writeEvidence(db, statements, rule);
-      if (input.message.length > 8192 || (input.stack?.length ?? 0) > 32768) return queue.countCut;
+      if (shortened.has(saved) || (saved.attributes && shortened.has(saved.attributes))) return queue.countCut;
     };
     if (occurrence) return queue.writeRecord(Object.assign(write, { occurrence }), true);
     if (secrets.length === 0) return queue.writeRecord(write, true);

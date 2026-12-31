@@ -24,6 +24,16 @@ export function maskErrorText({ text, secrets, homeDir }: { text: string; secret
   return redactErrorText({ text }, { exactSecrets: secrets, homeDir });
 }
 
+// Admission creates fresh row inputs and attribute maps. Track a cut across stages
+// without persisting a marker or incrementing counters before the transaction commits.
+export const shortened = new WeakSet<object>();
+
+export function boundedField(owner: object, text: string, limit: number): string {
+  if (text.length <= limit) return text;
+  shortened.add(owner);
+  return text.slice(0, limit);
+}
+
 /** Attribute values are masked before they are serialized; numbers stay numbers. */
 export function attributeJson({ value, masked }: {
   value: OperationAttributes | undefined;
@@ -37,8 +47,8 @@ export function attributeJson({ value, masked }: {
     // Keep admitted pseudonyms and their fixed field names stable for the reader's joins.
     if (isIdentityAttribute(name) && typeof entry === 'string' && isTracePseudonym(entry)) return [name, entry];
     return [
-      masked(name).slice(0, 64),
-      typeof entry === 'number' ? entry : masked(entry).slice(0, 512),
+      boundedField(value, masked(name), 64),
+      typeof entry === 'number' ? entry : boundedField(value, masked(entry), 512),
     ];
   })));
 }
