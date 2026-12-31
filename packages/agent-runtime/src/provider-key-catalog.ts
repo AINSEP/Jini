@@ -58,6 +58,19 @@ const SHAPES: Readonly<Record<string, ProviderShape>> = {
   neon: { fields: [setting('NEON_AI_GATEWAY_BASE_URL', 'Gateway base URL'), key('NEON_AI_GATEWAY_TOKEN', 'Token')] },
   'snowflake-cortex': { fields: [setting('SNOWFLAKE_ACCOUNT', 'Account'), key('SNOWFLAKE_CORTEX_PAT', 'Token')] },
   watsonx: { fields: [key('WATSONX_AI_APIKEY'), setting('WATSONX_AI_PROJECT_ID', 'Project ID')] },
+  // Addresses of the page that makes the key. The catalog only has documentation pages.
+  anthropic: { fields: [key('ANTHROPIC_API_KEY')], helpUrl: 'https://platform.claude.com/settings/keys' },
+  cohere: { fields: [key('COHERE_API_KEY')], helpUrl: 'https://dashboard.cohere.com/api-keys' },
+  deepseek: { fields: [key('DEEPSEEK_API_KEY')], helpUrl: 'https://platform.deepseek.com/api_keys' },
+  groq: { fields: [key('GROQ_API_KEY')], helpUrl: 'https://console.groq.com/keys' },
+  huggingface: { fields: [key('HF_TOKEN')], helpUrl: 'https://huggingface.co/settings/tokens' },
+  mistral: { fields: [key('MISTRAL_API_KEY')], helpUrl: 'https://console.mistral.ai/api-keys' },
+  openai: { fields: [key('OPENAI_API_KEY')], helpUrl: 'https://platform.openai.com/api-keys' },
+  opencode: { fields: [key('OPENCODE_API_KEY')], helpUrl: 'https://opencode.ai/auth' },
+  'opencode-go': { fields: [key('OPENCODE_API_KEY')], helpUrl: 'https://opencode.ai/auth' },
+  openrouter: { fields: [key('OPENROUTER_API_KEY')], helpUrl: 'https://openrouter.ai/keys' },
+  togetherai: { fields: [key('TOGETHER_API_KEY')], helpUrl: 'https://api.together.ai/settings/api-keys' },
+  xai: { fields: [key('XAI_API_KEY')], helpUrl: 'https://console.x.ai' },
   zenifra: { fields: [key('ZENIFRA_AI_API_KEY', 'API key', ['ZENIFRA_AI_KEY'])] },
 };
 
@@ -87,9 +100,16 @@ function shapeFor(id: string, listed: readonly string[]): ProviderShape | undefi
   return names.length > 0 ? derivedShape(names) : undefined;
 }
 
+/** A catalog address is documentation; only an address listed above is the page that makes a key. */
+function helpFor(shape: ProviderShape, doc: unknown): Pick<RuntimeProviderKey, 'helpUrl' | 'helpKind'> {
+  if (shape.helpUrl) return { helpUrl: shape.helpUrl };
+  const helpUrl = webAddress(doc);
+  return helpUrl ? { helpUrl, helpKind: 'docs' } : { helpUrl };
+}
+
 function entry(id: string, shape: ProviderShape, { name, doc }: NonNullable<ProviderCatalog[string]>): RuntimeProviderKey {
   const primary = shape.fields.find(item => item.secret) ?? shape.fields[0]!;
-  const base = { providerId: id, envName: primary.envName, label: shape.label ?? line(name, id), helpUrl: shape.helpUrl ?? webAddress(doc) };
+  const base = { providerId: id, envName: primary.envName, label: shape.label ?? line(name, id), ...helpFor(shape, doc) };
   const [only] = shape.fields;
   // A single secret keeps the original single-key form, so existing callers and saved keys read the same.
   if (shape.fields.length === 1 && only!.secret) return { ...base, ...(only!.alsoReadFrom ? { alsoReadFrom: only!.alsoReadFrom } : {}) };

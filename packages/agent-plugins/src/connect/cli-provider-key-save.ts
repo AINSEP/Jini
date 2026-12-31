@@ -119,14 +119,13 @@ function result({ prep, run }: { prep: Target; run: SurfaceCardSecretRun<null> }
 function form({ prep: { cli, provider }, app }: { prep: Target; app: SurfaceCardApp }): SurfaceCardSecretForm {
   const single = isSingleKey(provider);
   return {
-    title: `Save a ${provider.label} key for ${cli.name}`,
-    description: `${cli.name}, and the commands it runs, can read ${single ? 'this key' : 'these values'}. `
-      + `${single ? 'It is' : 'They are'} sealed on the server when you submit; `
-      + `the assistant never sees ${single ? 'it' : 'them'}. Saving again replaces ${single ? 'the saved key' : 'what you fill in'}.`,
-    details: [
-      { label: 'CLI', value: cli.name }, { label: 'Provider', value: provider.label },
-      ...(provider.helpUrl ? [{ label: 'Get a key', value: provider.helpUrl }] : []),
-    ],
+    title: `Save your ${provider.label} key for ${cli.name}`,
+    description: `${cli.name} and the commands it runs can read ${single ? 'this key' : 'these values'}. `
+      + `The assistant never sees ${single ? 'it' : 'them'}. Saving replaces ${single ? 'any key already saved' : 'what you fill in'}.`,
+    // The title already names the CLI and the provider, so the only row is the link.
+    details: provider.helpUrl
+      ? [{ label: provider.helpKind === 'docs' ? 'Provider docs' : 'Get a key', value: provider.helpUrl, format: 'link' }]
+      : [],
     submitLabel: 'Save key',
     fields: formFields(provider),
     app,

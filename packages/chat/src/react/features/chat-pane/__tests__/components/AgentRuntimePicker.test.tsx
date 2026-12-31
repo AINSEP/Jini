@@ -495,7 +495,8 @@ describe('AgentRuntimePicker', () => {
     );
     expect(screen.queryByRole('button', { name: /^Model:/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Reasoning:/ })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Choose agent' })).toHaveTextContent('gemini-2.5-flash-lite');
+    expect(screen.getByRole('button', { name: 'Choose agent' })).toHaveTextContent('2.5 Flash…');
+    expect(screen.getByRole('button', { name: 'Choose agent' })).toHaveAttribute('title', 'Google Gemini · gemini-2.5-flash-lite');
     expect(screen.getByRole('button', { name: 'Choose agent' })).not.toHaveClass('jini-runtime-trigger--icon-only');
   });
 
@@ -618,7 +619,9 @@ describe('AgentRuntimePicker', () => {
 
       const trigger = screen.getByRole('button', { name: 'Choose agent' });
       expect(within(trigger).getByText('Google Gemini')).toBeInTheDocument();
-      expect(within(trigger).getByText('gemini-2.5-flash-lite')).toBeInTheDocument();
+      // The bar shows at most 10 characters of the model; the full name stays in the tooltip.
+      expect(within(trigger).getByText('2.5 Flash…')).toBeInTheDocument();
+      expect(trigger).toHaveAttribute('title', 'Google Gemini · gemini-2.5-flash-lite');
       expect(within(trigger).queryByText('Claude Code')).not.toBeInTheDocument();
       expect(within(trigger).queryByText('Default model')).not.toBeInTheDocument();
     });

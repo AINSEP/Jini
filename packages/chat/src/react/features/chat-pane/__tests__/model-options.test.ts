@@ -124,7 +124,7 @@ describe('concrete starting-model choices', () => {
 describe('shortModelLabel (composer bar)', () => {
   it('drops the vendor word the agent icon already shows', () => {
     expect(shortModelLabel({ label: 'GPT-6.1-Sol', agentId: 'codex' })).toBe('6.1 Sol');
-    expect(shortModelLabel({ label: 'Gemini 4 Argon High', agentId: 'antigravity' })).toBe('4 Argon High');
+    expect(shortModelLabel({ label: 'Gemini 4 Argon High', agentId: 'antigravity' })).toBe('4 Argon Hi…');
     expect(shortModelLabel({ label: 'Claude Sonnet 5', agentId: 'claude' })).toBe('Sonnet 5');
     expect(shortModelLabel({ label: 'Opus 5.5', agentId: 'claude' })).toBe('Opus 5.5');
   });
@@ -133,18 +133,25 @@ describe('shortModelLabel (composer bar)', () => {
     expect(shortModelLabel({ label: 'claude-opus-5-5[1m]', agentId: 'claude' })).toBe('Opus 5.5');
     expect(shortModelLabel({ label: 'claude-haiku-4-5-20251001', agentId: 'claude' })).toBe('Haiku 4.5');
     expect(shortModelLabel({ label: 'gpt-6-astra', agentId: 'codex' })).toBe('6 Astra');
-    expect(shortModelLabel({ label: 'anthropic/claude-sonnet-5', agentId: 'opencode' })).toBe('Claude Sonnet 5');
+    expect(shortModelLabel({ label: 'anthropic/claude-sonnet-5', agentId: 'opencode' })).toBe('Sonnet 5');
   });
   it('keeps the vendor word for an agent whose icon does not convey it', () => {
-    expect(shortModelLabel({ label: 'GPT-6.1-Sol', agentId: 'cursor-agent' })).toBe('GPT-6.1-Sol');
-    expect(shortModelLabel({ label: 'gpt-6-astra' })).toBe('GPT 6 Astra');
+    expect(shortModelLabel({ label: 'GPT-6.1', agentId: 'cursor-agent' })).toBe('GPT-6.1');
+    expect(shortModelLabel({ label: 'gpt-6-sol' })).toBe('GPT 6 Sol');
     expect(shortModelLabel({ label: 'Gemini', agentId: 'antigravity' })).toBe('Gemini');
   });
-  it('caps a long name at 16 characters with an ellipsis', () => {
+  it('drops the provider route, so the bar names the model', () => {
+    expect(shortModelLabel({ label: 'openai / gpt-5.2' })).toBe('GPT 5.2');
+    expect(shortModelLabel({ label: 'openrouter/openai/gpt-5.2', agentId: 'opencode' })).toBe('GPT 5.2');
+  });
+  it('gives up the vendor word before cutting the model', () => {
+    expect(shortModelLabel({ label: 'GPT-6.1-Sol', agentId: 'cursor-agent' })).toBe('6.1 Sol');
+    expect(shortModelLabel({ label: 'Claude Opus 5.5', agentId: 'opencode' })).toBe('Opus 5.5');
+  });
+  it('shows a 10 character name whole and cuts a longer one after 10', () => {
+    expect(shortModelLabel({ label: 'Sonnet 5.6', agentId: 'claude' })).toBe('Sonnet 5.6');
     const capped = shortModelLabel({ label: 'Gemini 4 Argon Ultra Thinking High', agentId: 'antigravity' });
-    expect(capped).toBe('4 Argon Ultra T…');
-    expect(capped).toHaveLength(16);
-    expect(shortModelLabel({ label: 'Choose model' })).toBe('Choose model');
+    expect(capped).toBe('4 Argon Ul…');
   });
 });
 

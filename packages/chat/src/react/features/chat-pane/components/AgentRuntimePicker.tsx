@@ -7,6 +7,7 @@ import { NativeToolPolicyWarning, RuntimeModeButtons, RuntimeAgentList, RuntimeB
 import { Icon } from '../../../components/Icon.js';
 import { useT } from '../../../hooks/context.js';
 import { definedProps } from '../../../util/defined-props.js';
+import { shortModelLabel } from '../model-options.js';
 import {
   useAgentRuntimePicker,
   type UseAgentRuntimePickerResult,
@@ -73,7 +74,8 @@ function RuntimeTrigger(props: RuntimeTriggerProps): ReactNode {
           API mode shows the model here — its picker still lives in the popover. */}
       <span className="jini-runtime-trigger__copy">
         <strong>{picker.triggerTitle}</strong>
-        {isApi ? <small>{picker.modelLabel}</small> : null}
+        {/* Only a configured model is shortened; "No model configured" is a message. */}
+        {isApi ? <small>{byokRuntime?.model?.trim() ? shortModelLabel({ label: picker.modelLabel }) : picker.modelLabel}</small> : null}
       </span>
       {isApi ? (
         <RemixIcon

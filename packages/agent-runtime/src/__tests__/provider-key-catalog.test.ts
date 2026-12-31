@@ -30,6 +30,17 @@ describe('OpenCode provider catalog', () => {
     });
   });
 
+  it('links the page that makes a key where one is known, and marks other addresses as docs', () => {
+    expect(provider('openai')).toEqual({
+      providerId: 'openai', envName: 'OPENAI_API_KEY', label: 'OpenAI', helpUrl: 'https://platform.openai.com/api-keys',
+    });
+    expect(provider('abacus')).toMatchObject({ helpUrl: 'https://abacus.ai/help/api', helpKind: 'docs' });
+    const linked = ['anthropic', 'cohere', 'deepseek', 'groq', 'huggingface', 'mistral', 'openai', 'opencode', 'opencode-go', 'openrouter', 'togetherai', 'xai'];
+    expect(linked.filter(id => provider(id).helpKind)).toEqual([]);
+    // A provider given its own address here must keep reading the variable the catalog names.
+    for (const id of linked) expect(names(id)).toEqual(PROVIDER_CATALOG_SNAPSHOT[id as keyof typeof PROVIDER_CATALOG_SNAPSHOT]?.env);
+  });
+
   it('gives multi-value providers named fields, marking secrets and alternatives', () => {
     expect(names('azure')).toEqual(['AZURE_RESOURCE_NAME', 'AZURE_API_KEY']);
     expect(provider('azure').envName).toBe('AZURE_API_KEY');
@@ -55,7 +66,7 @@ describe('OpenCode provider catalog', () => {
     } });
     expect(keys).toEqual([
       { providerId: 'mixed', envName: 'MIXED_API_KEY', label: 'mixed', helpUrl: '' },
-      { providerId: 'pair', envName: 'PAIR_TOKEN', label: 'pair', helpUrl: 'https://pair.invalid/docs', fields: [
+      { providerId: 'pair', envName: 'PAIR_TOKEN', label: 'pair', helpUrl: 'https://pair.invalid/docs', helpKind: 'docs', fields: [
         { envName: 'PAIR_HOST', label: 'PAIR_HOST', secret: false, required: false },
         { envName: 'PAIR_TOKEN', label: 'PAIR_TOKEN', secret: true, required: false },
       ] },

@@ -328,6 +328,8 @@ export interface RuntimeProviderKey {
   readonly label: string;
   /** Where a person gets a key. */
   readonly helpUrl: string;
+  /** Set when `helpUrl` is only the provider's documentation, not the page that makes a key. */
+  readonly helpKind?: 'docs';
   /** Other names a host may already forward for this key. The CLI does not read them, so their value
    *  is passed under `envName` too when `envName` is absent. */
   readonly alsoReadFrom?: readonly string[];
