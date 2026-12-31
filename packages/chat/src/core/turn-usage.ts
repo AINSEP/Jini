@@ -59,12 +59,13 @@ function producesReplyOutput({ event }: { event: AgentEvent }, _optional = {}): 
 /** Resolve one charge against this agent/session's last snapshot. State is local to an
  * ordered transcript projection; revisiting a session keeps its baseline. A lower snapshot
  * starts a new counter epoch (some CLIs reset their counter on resume). O(1) map access. */
-function usageCost({ event, agentId, sessions }: { event: UsageEvent; agentId: string; sessions: Map<string, SessionCost> }, _optional = {}): number | undefined {
+function usageCost({ event, agentId, sessions, currency = 'USD' }: { currency?: string; event: UsageEvent; agentId: string; sessions: Map<string, SessionCost> }, _optional = {}): number | undefined {
   const sessionId = event.costSessionId;
   if (!sessionId) return validCost(event.costUsd);
-  const key = JSON.stringify([agentId, sessionId]);
+  const key = JSON.stringify([agentId, sessionId, currency]);
   const chargedUsd = sessions.get(key)?.chargedUsd ?? 0;
-  const cumulative = validCost(event.cumulativeCostUsd);
+  const cumulative = validCost(event.cumulativeCostUsd) ??
+    (event.sessionCost?.currency === 'USD' ? validCost(event.sessionCost.amount) : undefined);
   let snapshotCost: number | undefined;
   if (cumulative !== undefined) snapshotCost = cumulative < chargedUsd ? cumulative : cumulative - chargedUsd;
   const cost = cumulative === undefined ? validCost(event.costUsd) : snapshotCost;
@@ -79,22 +80,40 @@ function validCost(value: number | undefined): number | undefined {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined;
 }
 
+function addCurrency(total: UsageEvent, currency: string, amount: number) {
+  const costs = total.costs ??= [];
+  const previous = costs.find(item => item.currency === currency);
+  if (previous) previous.amount += amount;
+  else costs.push({ currency, amount });
+}
+
 function accumulateCostAndStopReason({ total, event, agentId, sessions }: {
   total: UsageEvent; event: UsageEvent; agentId: string; sessions: Map<string, SessionCost>;
 }, _optional = {}): void {
   if (event.stopReason !== undefined) total.stopReason = event.stopReason;
   const cost = usageCost({ event, agentId, sessions });
   if (cost !== undefined) total.costUsd = (total.costUsd ?? 0) + cost;
+  const snapshot = event.sessionCost;
+  if (!snapshot || snapshot.currency === 'USD' || !event.costSessionId) return;
+  const delta = usageCost({ agentId, sessions, event: {
+    kind: 'usage', costSessionId: event.costSessionId, cumulativeCostUsd: snapshot.amount,
+  }, currency: snapshot.currency });
+  if (delta !== undefined) addCurrency(total, snapshot.currency, delta);
 }
 
 /** Sum reported segment usage for a turn, including aborted segments and recovered attempts.
  * Optional projection state is updated to reconcile session snapshots across turns.
  * Missing fields stay absent; money is never inferred. O(n) time for n events.
  * @example turnUsage({ events: message.events }) */
-export function turnUsage({ events }: { events: readonly AgentEvent[] | undefined }, { sessions = new Map<string, SessionCost>(), agentId = '' }: { sessions?: Map<string, SessionCost>; agentId?: string } = {}): UsageEvent | undefined {
+export function turnUsage({ events }: { events: readonly AgentEvent[] | undefined }, { sessions = new Map<string, SessionCost>(), agentId = '', seen = new Set<string>() }: { seen?: Set<string>; sessions?: Map<string, SessionCost>; agentId?: string } = {}): UsageEvent | undefined {
   let total: UsageEvent | undefined;
   for (const event of events ?? []) {
     if (event.kind !== 'usage') continue;
+    if (event.usageId) {
+      const key = JSON.stringify([agentId, event.costSessionId, event.usageId]);
+      if (seen.has(key)) continue;
+      seen.add(key);
+    }
     total ??= { kind: 'usage' };
     addCounts({ total, from: event });
     accumulateCostAndStopReason({ total, event, agentId, sessions });
@@ -111,7 +130,7 @@ function isCount(value: unknown): value is number {
  * that figure instead of being added a second time; the total then carries the same mark. */
 function addCounts({ total, from }: { total: UsageEvent; from: UsageEvent }, _optional = {}): void {
   if (from.includesEarlierTurns) total.includesEarlierTurns = true;
-  for (const field of ['inputTokens', 'outputTokens', 'durationMs'] as const) {
+  for (const field of ['inputTokens', 'outputTokens', 'totalTokens', 'durationMs'] as const) {
     const value = from[field];
     if (!isCount(value)) continue;
     const overlaps = from.includesEarlierTurns && field !== 'durationMs';
@@ -137,6 +156,7 @@ export function contextInputTokens({ event }: { event: AgentEvent }, _optional =
 function addUsage({ total, usage }: { total: UsageEvent | undefined; usage: UsageEvent | undefined }, _optional = {}): UsageEvent | undefined {
   if (!usage) return total;
   const next: UsageEvent = { ...(total ?? { kind: 'usage' }) };
+  for (const { currency, amount } of usage.costs ?? []) addCurrency(next, currency, amount);
   if (usage.stopReason !== undefined) next.stopReason = usage.stopReason;
   addCounts({ total: next, from: usage });
   if (usage.costUsd !== undefined) next.costUsd = (next.costUsd ?? 0) + usage.costUsd;
@@ -150,11 +170,12 @@ function addUsage({ total, usage }: { total: UsageEvent | undefined; usage: Usag
  * @example conversationUsage({ messages: savedMessages }).get('assistant-2') */
 export function conversationUsage({ messages }: { messages: readonly ChatMessage[] }, _optional = {}): Map<string, ChatUsageSummary> {
   const sessions = new Map<string, SessionCost>();
+  const seen = new Set<string>();
   const summaries = new Map<string, ChatUsageSummary>();
   let totalCostUsd: number | undefined;
   for (const message of messages) {
     if (message.role !== 'assistant') continue;
-    const result = messageUsage({ message, sessions, totalCostUsd });
+    const result = messageUsage({ message, sessions, totalCostUsd, seen });
     totalCostUsd = result.totalCostUsd;
     if (result.usage) summaries.set(message.id, messageSummary({ ...result, usage: result.usage, message }));
   }
@@ -182,7 +203,7 @@ function messageSummary(
 
 /** One assistant message's summed usage and per-reply summaries, advancing the conversation's prefix total. */
 function messageUsage(
-  { message, sessions, totalCostUsd }: { message: ChatMessage; sessions: Map<string, SessionCost>; totalCostUsd: number | undefined },
+  { message, sessions, totalCostUsd, seen }: { seen: Set<string>; message: ChatMessage; sessions: Map<string, SessionCost>; totalCostUsd: number | undefined },
   _optional = {},
 ): { usage: UsageEvent | undefined; segments: (ChatUsageSummary | undefined)[]; totalCostUsd: number | undefined } {
   // Replies run in event order through one session map, so their sum equals the whole-message charge.
@@ -190,7 +211,7 @@ function messageUsage(
   let usage: UsageEvent | undefined;
   let prefixTotal = totalCostUsd;
   for (const events of replySegments({ events: message.events })) {
-    const segment = turnUsage({ events }, { sessions, agentId: message.agentId ?? '' });
+    const segment = turnUsage({ events }, { sessions, seen, agentId: message.agentId ?? '' });
     usage = addUsage({ total: usage, usage: segment });
     if (segment?.costUsd !== undefined) prefixTotal = (prefixTotal ?? 0) + segment.costUsd;
     segments.push(segment && { ...segment, ...(prefixTotal === undefined ? {} : { totalCostUsd: prefixTotal }) });
