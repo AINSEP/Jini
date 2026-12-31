@@ -1,3 +1,4 @@
+import type { createToolCallOrder } from './tool-executor-order.js';
 import { describeToolApprovalAsync, type ToolApprovalDescriber, APPROVAL_WAIT_TIMEOUT_MS, type RunRef, type ToolDescriptor, isReadOnlyTool } from '@jini-ai/core';
 import type { createExecutionAppendEvent } from './tool-executor-audit.js';
 import type { CreateToolExecutorOptions, ToolExecutionResult, ExecutionDelegate, ConfirmationDecision, ToolConfirmationRequest } from './tool-executor-types.js';
@@ -37,7 +38,7 @@ export function createExecutionApprovalStateChange({ approvalWaits, onApprovalWa
   return approvalStateChange;
 }
 
-export function createExecutionApprovalRefusal({ approvalWaits, appendEvent }: { approvalWaits: Map<string, Map<string, string>>; appendEvent: ReturnType<typeof createExecutionAppendEvent> }) {
+export function createExecutionApprovalRefusal({ order, approvalWaits, appendEvent }: { order: ReturnType<typeof createToolCallOrder>; approvalWaits: Map<string, Map<string, string>>; appendEvent: ReturnType<typeof createExecutionAppendEvent> }) {
   /** Refuses writes using the registered read-only contract, never a model's claim.
    * The validation result reaches every delegated transport as an actionable error, without
    * resolving or approving the original call. @complexity O(1) time/space. */
@@ -45,7 +46,8 @@ export function createExecutionApprovalRefusal({ approvalWaits, appendEvent }: {
     { executionId, run, descriptor }: { executionId: string; run: RunRef; descriptor: ToolDescriptor },
     _optional = {},
   ): ToolExecutionResult | undefined {
-    const pendingToolId = approvalWaits.get(run.id)?.values().next().value;
+    const waiting = approvalWaits.get(run.id);
+    const pendingToolId = waiting && order.conflict(run.id, executionId, waiting);
     if (pendingToolId === undefined || isReadOnlyTool({ descriptor })) return undefined;
     const error = JSON.stringify({
       status: 'awaiting_approval', started: false, toolId: descriptor.id, pendingToolId,

@@ -147,6 +147,8 @@ export interface ToolOutputValidation {
 }
 
 export interface CreateToolExecutorOptions {
+  /** Stable affected resources across tools. Undefined uses common item identifiers. */
+  readonly writeKeys?: (call: { toolId: string; input: unknown }) => readonly string[] | undefined;
   /** Durable card store scoped to one executor owner. Commit synchronously or throw.
    * Save before rendering. Take atomically removes a live wait exactly once.
    * On startup, atomically close leftover cards and retire their waits without dispatch. */
@@ -198,10 +200,11 @@ export interface AdmittedCall {
   readonly describeApproval?: ToolRegistration['describeApproval'];
   readonly normalizationNotes: readonly string[];
   readonly invocationRegistry: ToolRegistry;
+  readonly ancestorExecutionIds?: readonly string[];
   readonly nestedReadScope?: NestedReadScope | undefined;
 }
 
-export type ExecutorExecute = (required: Parameters<ToolExecutor['execute']>[0], optional?: NonNullable<Parameters<ToolExecutor['execute']>[1]> & { invocationRegistry?: ToolRegistry }) => Promise<ToolExecutionResult>;
+export type ExecutorExecute = (required: Parameters<ToolExecutor['execute']>[0], optional?: NonNullable<Parameters<ToolExecutor['execute']>[1]> & { invocationRegistry?: ToolRegistry; ancestorExecutionIds?: readonly string[] }) => Promise<ToolExecutionResult>;
 
 /** Compatibility name for Core's canonical executor authorization context. */
 export type ToolAuthorizationRequest = ToolAuthorizationContext;

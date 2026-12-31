@@ -1,3 +1,6 @@
+import type { createToolCallOrder } from './tool-executor-order.js';
+import { isReadOnlyTool } from '@jini-ai/core';
+
 import { canonicalCommandInput, CommandInvocationError, describeToolApproval, readAssistantApprovalCopy, ToolInputError, type CommandCommit, type InvocationRetirement, type ToolRegistry, type SurfaceEmitter } from '@jini-ai/core';
 import type { createExecutionOpenAudit, createExecutionAppendEvent } from './tool-executor-audit.js';
 import type { createExecutionFailureResult, createExecutionTerminal } from './tool-executor-output.js';
@@ -284,8 +287,8 @@ function useRegisteredSchema(commandInvocation: CommandInvocation | undefined, t
   return commandInvocation?.handles(toolId) ? true : requested;
 }
 
-export function createExecutionExecute({ commandInvocation, registry, openAudit, terminal, appendEvent, activeControllers, watchTransportAbort, authorize, authorizationFailure, admitAuthorized, confirmGate, runHandler, failureResult, canAsk }: { canAsk: boolean; commandInvocation: CommandInvocation | undefined; registry: ToolRegistry; openAudit: ReturnType<typeof createExecutionOpenAudit>; terminal: ReturnType<typeof createExecutionTerminal>; appendEvent: ReturnType<typeof createExecutionAppendEvent>; activeControllers: Map<string, AbortController>; watchTransportAbort: ReturnType<typeof createExecutionWatchTransportAbort>; authorize: ReturnType<typeof createExecutionAuthorize>; authorizationFailure: ReturnType<typeof createExecutionAuthorizationFailure>; admitAuthorized: ReturnType<typeof createExecutionAdmitAuthorized>; confirmGate: ReturnType<typeof createExecutionConfirmGate>; runHandler: ReturnType<typeof createExecutionRunHandler>; failureResult: ReturnType<typeof createExecutionFailureResult> }): ExecutorExecute {
-  async function execute(invocation: Parameters<ToolExecutor['execute']>[0], { signal, emitSurface, invocationRegistry = registry, requireConfirmation, validateCommandInput: requestedValidation, commandContract, nestedReadScope }: NonNullable<Parameters<ExecutorExecute>[1]> = {}
+export function createExecutionExecute({ order, commandInvocation, registry, openAudit, terminal, appendEvent, activeControllers, watchTransportAbort, authorize, authorizationFailure, admitAuthorized, confirmGate, runHandler, failureResult, canAsk }: { order: ReturnType<typeof createToolCallOrder>; canAsk: boolean; commandInvocation: CommandInvocation | undefined; registry: ToolRegistry; openAudit: ReturnType<typeof createExecutionOpenAudit>; terminal: ReturnType<typeof createExecutionTerminal>; appendEvent: ReturnType<typeof createExecutionAppendEvent>; activeControllers: Map<string, AbortController>; watchTransportAbort: ReturnType<typeof createExecutionWatchTransportAbort>; authorize: ReturnType<typeof createExecutionAuthorize>; authorizationFailure: ReturnType<typeof createExecutionAuthorizationFailure>; admitAuthorized: ReturnType<typeof createExecutionAdmitAuthorized>; confirmGate: ReturnType<typeof createExecutionConfirmGate>; runHandler: ReturnType<typeof createExecutionRunHandler>; failureResult: ReturnType<typeof createExecutionFailureResult> }): ExecutorExecute {
+  async function execute(invocation: Parameters<ToolExecutor['execute']>[0], { signal, emitSurface, invocationRegistry = registry, requireConfirmation, validateCommandInput: requestedValidation, commandContract, nestedReadScope, ancestorExecutionIds = [] }: NonNullable<Parameters<ExecutorExecute>[1]> = {}
   ): Promise<ToolExecutionResult> {
     const { principal, run, toolId, input, operationId, commandScope } = invocation;
     // Existence is checked separately from — and before — authorization so the audit record can
@@ -324,50 +327,74 @@ export function createExecutionExecute({ commandInvocation, registry, openAudit,
       activeControllers.delete(executionId);
     };
 
-    // Both gates below can throw on INFRASTRUCTURE failure — a policy that rejects, a confirmation
-    // transport that drops. Those throws used to escape `execute` entirely, which cost two things:
-    // the audit record stayed open forever at `requested`/`authorized` with no terminal transition
-    // (the comment above only ever guarded against leaving NO record, not against leaving an
-    // unfinished one), and the raw exception text travelled outward to become tool-result content
-    // an agent reads — an authorization or transport internal surfaced to the model verbatim.
-    //
-    // Recorded terminal and returned as `failed` with a fixed message. `failed` is the right state:
-    // this execution ended, and it ended for an operational reason rather than a decision. The real
-    // exception stays server-side. Deliberately narrower than the `unknown tool` throw above, which
-    // stays a typed input-error throw because no tool execution exists to settle.
-    const validateCommandInput = useRegisteredSchema(commandInvocation, toolId, requestedValidation);
-    let resolved: Awaited<ReturnType<typeof authorize>>;
+    let place: ReturnType<typeof order.join>;
     try {
-      resolved = await authorize({ principal, run, toolId, input, registry: invocationRegistry, validateCommandInput, commandContract });
-    } catch (error) {
-      cleanupCancellation();
-      return authorizationFailure({ executionId, error });
-    }
-    // assertKnownTool checked this id on the same append-only registry before authorization.
-    // No unregister operation exists, so authorization cannot resolve to undefined here.
-    const gate = admitAuthorized({ executionId, resolved: resolved!, signal: controller.signal, run });
-    if ('refusal' in gate) {
-      cleanupCancellation();
-      return settleEarlyRefusal(commandInvocation, invocation, gate.refusal);
-    }
-    const admitted = gate.allowed;
-    const approval = approvalCopyOption(invocation);
-    let prepared: ReturnType<typeof prepareAdmittedInput>;
-    try {
-      prepared = prepareAdmittedInput({ admitted, executionId, appendEvent, validateCommandInput, requireConfirmation, hasAssistantApproval: approval.assistantApproval !== undefined });
+      place = order.join({ runId: run.id, toolId, executionId, input, ancestors: ancestorExecutionIds });
     } catch (err) {
       cleanupCancellation();
       return failureResult({ executionId, err, timedOut: false, aborted: false });
     }
-    if ('failure' in prepared) {
-      cleanupCancellation();
-      return prepared.failure;
+    try {
+      return await dispatch();
+    } finally {
+      place.leave();
     }
-    const call: AdmittedCall = { ...approval, executionId, controller, principal, run, toolId, input: prepared.input, descriptor: askableDescriptor({ descriptor: admitted.descriptor, canAsk, run }), handler: admitted.handler,
-        summarizeApproval: admitted.summarizeApproval, describeApproval: admitted.describeApproval, quote: admitted.quote, normalizationNotes: admitted.normalizationNotes, invocationRegistry, operationId, nestedReadScope };
-    return dispatchAdmitted({
-      call, commandInvocation, commandScope, confirmGate, appendEvent, cleanupCancellation, failureResult, runHandler,
-    }, { requireConfirmation, emitSurface });
+
+    async function dispatch() {
+      // Both gates below can throw on INFRASTRUCTURE failure — a policy that rejects, a confirmation
+      // transport that drops. Those throws used to escape `execute` entirely, which cost two things:
+      // the audit record stayed open forever at `requested`/`authorized` with no terminal transition
+      // (the comment above only ever guarded against leaving NO record, not against leaving an
+      // unfinished one), and the raw exception text travelled outward to become tool-result content
+      // an agent reads — an authorization or transport internal surfaced to the model verbatim.
+      //
+      // Recorded terminal and returned as `failed` with a fixed message. `failed` is the right state:
+      // this execution ended, and it ended for an operational reason rather than a decision. The real
+      // exception stays server-side. Deliberately narrower than the `unknown tool` throw above, which
+      // stays a typed input-error throw because no tool execution exists to settle.
+      const validateCommandInput = useRegisteredSchema(commandInvocation, toolId, requestedValidation);
+      let resolved: Awaited<ReturnType<typeof authorize>>;
+      try {
+        resolved = await authorize({ principal, run, toolId, input, registry: invocationRegistry, validateCommandInput, commandContract });
+      } catch (error) {
+        cleanupCancellation();
+        return authorizationFailure({ executionId, error });
+      }
+      // assertKnownTool checked this id on the same append-only registry before authorization.
+      // No unregister operation exists, so authorization cannot resolve to undefined here.
+      const gate = admitAuthorized({ executionId, resolved: resolved!, signal: controller.signal, run });
+      if ('refusal' in gate) {
+        cleanupCancellation();
+        return settleEarlyRefusal(commandInvocation, invocation, gate.refusal);
+      }
+      const admitted = gate.allowed;
+      if (isReadOnlyTool({ descriptor: admitted.descriptor })) place.leave();
+      const waiting = place.turn(controller.signal);
+      if (waiting) {
+        await waiting;
+        if (controller.signal.aborted) {
+          cleanupCancellation();
+          return settleEarlyRefusal(commandInvocation, invocation, terminal({ executionId, status: 'cancelled' }));
+        }
+      }
+      const approval = approvalCopyOption(invocation);
+      let prepared: ReturnType<typeof prepareAdmittedInput>;
+      try {
+        prepared = prepareAdmittedInput({ admitted, executionId, appendEvent, validateCommandInput, requireConfirmation, hasAssistantApproval: approval.assistantApproval !== undefined });
+      } catch (err) {
+        cleanupCancellation();
+        return failureResult({ executionId, err, timedOut: false, aborted: false });
+      }
+      if ('failure' in prepared) {
+        cleanupCancellation();
+        return prepared.failure;
+      }
+      const call: AdmittedCall = { ...approval, executionId, controller, principal, run, toolId, input: prepared.input, descriptor: askableDescriptor({ descriptor: admitted.descriptor, canAsk, run }), handler: admitted.handler,
+          summarizeApproval: admitted.summarizeApproval, describeApproval: admitted.describeApproval, quote: admitted.quote, normalizationNotes: admitted.normalizationNotes, invocationRegistry, operationId, nestedReadScope, ancestorExecutionIds };
+      return dispatchAdmitted({
+        call, commandInvocation, commandScope, confirmGate, appendEvent, cleanupCancellation, failureResult, runHandler,
+      }, { requireConfirmation, emitSurface });
+    }
   }
   return execute;
 }
