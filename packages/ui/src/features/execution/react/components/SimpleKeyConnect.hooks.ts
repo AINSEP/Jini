@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ByokConfig, ExecutionConfig, ModelDiscoveryState, ProviderPreset } from '@jini-ai/core/contracts/execution';
 import { isValidApiBaseUrl, nextConfigForPresetSelect, presetRequiresApiKey, recognizeKeyProvider, resolveSelectedPreset } from '../../rules.js';
 import type { useExecutionTab } from '../hooks/useExecutionTab.js';
@@ -173,6 +173,8 @@ function useStoringStep({ step, setStep, input, setDraft }: {
     if (step.status !== 'storing') return;
     const message = failedSave([saveState, settingsSaveState]);
     if (message !== null) {
+      // Let Connect's own key save answer first, so its success is not later read as a newer save.
+      if (saveState.status === 'saving') return;
       setStep({ status: 'failed', message });
       return;
     }
@@ -181,6 +183,21 @@ function useStoringStep({ step, setStep, input, setDraft }: {
     setDraft('');
     setStep({ status: 'idle' });
   }, [step, saveState, settingsSaveState, setStep, setDraft]);
+}
+
+/**
+ * A key save that succeeds after a failure (the full form's Save key) makes the failure line stale.
+ * Only a change to `saved` counts, so an older success never hides a fresh failure.
+ */
+function useLaterSaveClearsFailure({ step, setStep, saveStatus }: {
+  step: ConnectStep; setStep: (step: ConnectStep) => void; saveStatus: ExecutionCredentialSaveState['status'];
+}) {
+  const previous = useRef(saveStatus);
+  useEffect(() => {
+    const before = previous.current;
+    previous.current = saveStatus;
+    if (before !== 'saved' && saveStatus === 'saved' && step.status === 'failed') setStep({ status: 'idle' });
+  }, [saveStatus, step.status, setStep]);
 }
 
 /** Remove key: one confirm step, then the host's own removal. A failure is shown, not swallowed. */
@@ -250,6 +267,7 @@ export function useSimpleKeyConnect(input: UseSimpleKeyConnectInput, _optional: 
   useCheckingStep({ step, setStep, input });
   useSavingStep({ step, setStep, input });
   useStoringStep({ step, setStep, input, setDraft });
+  useLaterSaveClearsFailure({ step, setStep, saveStatus: host.saveState.status });
   const remove = useRemoveKey({ host, setStep });
 
   return {
