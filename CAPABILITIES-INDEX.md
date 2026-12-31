@@ -3206,7 +3206,7 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | `@jini-ai/devops/backup/site/share-export-failure` | `SiteShareExportFailure`, `SiteShareExportStep` | universal | A |
 | `@jini-ai/devops/backup/site/share-file-policy` | `createShareFilePolicy`, `sharePathAlias`, `SHARED_PLUGIN_MEMORY`, `ShareFilePolicyDeps`, `PackageFileInventory`, `ShareFilePolicy` | node | A, D |
 | `@jini-ai/devops/backup/site/share-hosting` | `createShareHosting`, `ShareDelivery`, `ShareHostingRegistry`, `SharePeerDeps`, `SharePeerRequest`, `ShareHostingDeps`, `ShareHosting` | node | A |
-| `@jini-ai/devops/backup/site/share-preparation` | `prepareShareContent`, `SharePreparationDeps`, `SharePreparationPorts`, `SharePreparedContent`, `readSiteCopyId` | node | A |
+| `@jini-ai/devops/backup/site/share-preparation` | `prepareShareContent`, `SharePreparationDeps`, `SharePreparationPorts`, `SharePreparedContent`, `readSiteCopyId`, `ensureSiteCopyId` | node | A |
 | `@jini-ai/devops/backup/site/share-preparation-steps` | `createShareSteps`, `ShareBlobStore`, `ShareLedger`, `ShareMediaReference`, `ShareDatabaseProjection`, `ShareDatabaseSanitizer`, `SharePlannedFile`, `ShareCollectedFiles`, `ShareSnapshotResult`, `ShareStepsDeps`, `ShareSteps` | node | A |
 | `@jini-ai/devops/backup/site/share-refusal` | `archiveRefusalName`, `SiteShareRefusal` | universal | A |
 | `@jini-ai/devops/backup/site/share-registry` | `newShareIdentity`, `SiteShareRegistry`, `SHARE_TOKEN_ALPHABET`, `ShareRegistryHost`, `SiteShareRecord`, `SHARE_TOKEN_LENGTH`, `SHARE_TOKEN_PATTERN`, `SHARE_TOKEN` | node | A |
