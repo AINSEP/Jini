@@ -1,5 +1,5 @@
 import { getAgentDef } from './registry.js';
-import { withProviderKeyAliases } from './provider-keys.js';
+import { OPENCODE_PROVIDER_KEYS, withProviderKeyAliases } from './provider-keys.js';
 import type { OpenCodeLaunchPolicy } from './defs/opencode/mcp-config.js';
 /** @file One binding of the agent runtime to daemon's `AgentRuntimePort` shape, shared by every host (a product, the
  * `server` preset). It imports nothing from daemon: the result is checked with `satisfies AgentRuntimePort` by the host.
@@ -60,13 +60,25 @@ function bindDefs({ runtime }: { runtime: NativeAgentRuntime }, { codex }: { cod
   };
 }
 
-function prepareLaunchEnv({ env, agentId, configHome = undefined, openCodeIsolation = configHome }: {
-  env: RuntimeEnv; agentId?: string; configHome?: AgentConfigHome; openCodeIsolation?: { home: string; providers: Readonly<Record<string, unknown>>; policy: OpenCodeLaunchPolicy };
-}, _options = {}): RuntimeEnv {
+function openCodeKeyProvider(model: string | undefined): string | undefined {
+  return OPENCODE_PROVIDER_KEYS.find(({ providerId, envName }) =>
+    envName === 'OPENCODE_API_KEY' && model?.startsWith(providerId + '/'))?.providerId;
+}
+
+type LaunchEnvironment = {
+  env: RuntimeEnv;
+  agentId?: string;
+  model?: string | undefined;
+  configHome?: AgentConfigHome;
+  openCodeIsolation?: { home: string; providers: Readonly<Record<string, unknown>>; policy: OpenCodeLaunchPolicy };
+};
+
+function prepareLaunchEnv({ env, agentId, model, configHome, openCodeIsolation = configHome }: LaunchEnvironment, _options = {}): RuntimeEnv {
   // OpenCode must receive the same housekeeping on real launches as on discovery probes.
-  if (openCodeIsolation) return isolatedOpenCodeEnv({ env, ...openCodeIsolation });
+  if (openCodeIsolation) return isolatedOpenCodeEnv({ env, ...openCodeIsolation, keyProvider: openCodeKeyProvider(model) });
   if (agentId !== 'opencode' && agentId !== 'opencode-acp') return env;
   const prepared = { ...env };
+  if (model && !openCodeKeyProvider(model)) delete prepared.OPENCODE_API_KEY;
   applyAgentHousekeeping({ env: prepared, agentId });
   return prepared;
 }
@@ -74,9 +86,14 @@ function prepareLaunchEnv({ env, agentId, configHome = undefined, openCodeIsolat
 function bindLaunch({ runtime }: { runtime: NativeAgentRuntime }, _optional: Record<string, never> = {}) {
   const { state, hostEnv } = runtime;
   return {
+    async modelCredentials({ agentId, model }: { agentId: string; model: string }): Promise<Record<string, string>> {
+      if (!runtime.providerEnv || (agentId !== 'opencode' && agentId !== 'opencode-acp') || !openCodeKeyProvider(model)) return {};
+      const { env } = await runtime.providerEnv.credentialEnv({ agentId });
+      return env.OPENCODE_API_KEY ? { OPENCODE_API_KEY: env.OPENCODE_API_KEY } : {};
+    },
     resolve: (required: { def: RuntimeAgentDef }, optional: { configuredEnv?: Record<string, string>; env?: RuntimeEnv } = {}) => runtime.resolveAgentLaunch(required, optional),
     // The toolchain dirs come from this runtime's state and host env, never from the process defaults.
-    applyEnv: (required: { env: RuntimeEnv; launch: Pick<AgentLaunchResolution, 'childPathPrepend'>; agentId?: string; configHome?: AgentConfigHome; openCodeIsolation?: { home: string; providers: Readonly<Record<string, unknown>>; policy: OpenCodeLaunchPolicy } }, optional: { nodeBinDir?: string; appendPathDirs?: string[] } = {}) =>
+    applyEnv: (required: LaunchEnvironment & { launch: Pick<AgentLaunchResolution, 'childPathPrepend'> }, optional: { nodeBinDir?: string; appendPathDirs?: string[] } = {}) =>
       applyAgentLaunchEnv({ ...required, env: withProviderKeyAliases({
         env: prepareLaunchEnv(required), keys: required.agentId ? getAgentDef({ id: required.agentId })?.providerKeys : undefined,
       }) }, { appendPathDirs: userToolchainBinDirs({}, { state, env: hostEnv }), ...optional }),

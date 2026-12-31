@@ -1,4 +1,5 @@
 import { createAgentRuntimeBindings, createNativeAgentRuntime } from '@jini-ai/agent-runtime';
+import { createProviderEnvResolver } from '@jini-ai/agent-runtime/provider-env';
 import type { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -58,4 +59,25 @@ it.each([true, false])('gives discovery and the run only the host model cache (X
   expect(staged).not.toBe(dir);
   expect(readdirSync(staged)).toEqual(['models.json']);
   expect(readFileSync(join(staged, 'models.json'), 'utf8')).toBe(catalog);
+});
+
+it.each(['opencode', 'openai'])('keeps the delegated OpenCode key only for its selected provider (%s)', async provider => {
+  const key = 'fixture-from-shell';
+  const resolver = createProviderEnvResolver({
+    cliProviderKeys: { opencode: ['OPENCODE_API_KEY'] }, baseEnv: {},
+    loginShell: async () => ({ OPENCODE_API_KEY: key }),
+  });
+  const { env: credentials } = await resolver.credentialEnv({ agentId: 'opencode' });
+  const { env, probe } = await launch({}, provider + '/model', credentials);
+  expect(probe.OPENCODE_API_KEY).toBe(provider === 'opencode' ? key : undefined);
+  expect(env.OPENCODE_API_KEY).toBe(probe.OPENCODE_API_KEY);
+  expect(env.OPENCODE_CONFIG_CONTENT).not.toContain(key);
+});
+
+it.each(['opencode', 'openai'])('uses the picker runtime’s opted-in environment for %s', async provider => {
+  const key = 'fixture-from-env';
+  const { env, probe } = await launch({ OPENCODE_API_KEY: key }, provider + '/model');
+  expect(probe.OPENCODE_API_KEY).toBe(provider === 'opencode' ? key : undefined);
+  expect(env.OPENCODE_API_KEY).toBe(probe.OPENCODE_API_KEY);
+  expect(env.OPENCODE_CONFIG_CONTENT).not.toContain(key);
 });

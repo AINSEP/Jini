@@ -92,11 +92,14 @@ export function applyAgentHousekeeping({ env, agentId }: { env: NodeJS.ProcessEn
 }
 
 /** Isolate all OpenCode configuration sources that belong to the current user. */
-export function isolatedOpenCodeEnv({ env, home, providers, policy }: {
+export function isolatedOpenCodeEnv({ env, home, providers, policy, keyProvider }: {
+  keyProvider?: string | undefined;
   env: NodeJS.ProcessEnv; home: string; providers: Readonly<Record<string, unknown>>; policy: OpenCodeLaunchPolicy;
 }, _options = {}): NodeJS.ProcessEnv {
   const ownedKeys = new Set(['HOME', 'USERPROFILE', 'XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_STATE_HOME', 'XDG_CACHE_HOME']);
   const isolated = Object.fromEntries(Object.entries(env).filter(([key]) => {
+    // The run environment already holds only delegated credentials. Keep this one for its admitted provider.
+    if (key === 'OPENCODE_API_KEY') return keyProvider !== undefined && Object.hasOwn(providers, keyProvider);
     const upper = key.toUpperCase();
     return !ownedKeys.has(upper) && upper !== 'OPENCODE' && !upper.startsWith('OPENCODE_');
   }));
