@@ -188,6 +188,28 @@ describe('persistUserTurn', () => {
 });
 
 describe('save reports', () => {
+  it('keeps the exhausted save reason on just that message until a successful flush', async () => {
+    const { result, port } = await mountOn('a', { conversations: [conv('a'), conv('b')] });
+    port.saveMessage.mockRejectedValue(new StatusError(503));
+    const message = userTurn('u1');
+    const failure = { outcome: 'exhausted', reason: 'HTTP 503', code: 'HTTP_503' };
+    await act(async () => {
+      await expect(result.current.persistUserTurn({ conversationId: 'a', message })).resolves.toEqual(failure);
+    });
+    expect(result.current.messageSaveFailures.get('u1')).toEqual(failure);
+    expect(result.current.messageSaveFailures.has('u2')).toBe(false);
+    act(() => result.current.select({ id: 'b' }));
+    await settle();
+    expect(result.current.messageSaveFailures.has('u1')).toBe(false);
+    act(() => result.current.select({ id: 'a' }));
+    await settle();
+    expect(result.current.messageSaveFailures.get('u1')).toEqual(failure);
+    port.saveMessage.mockResolvedValue(undefined);
+    act(() => result.current.onMessagesChange({ messages: [message] }));
+    await settle();
+    expect(result.current.messageSaveFailures.has('u1')).toBe(false);
+  });
+
   it('tells the host about a failed save and then about the later flush that succeeds', async () => {
     const { client } = makeClient();
     const { port } = createFakePort({ conversations: [conv('a')] });
