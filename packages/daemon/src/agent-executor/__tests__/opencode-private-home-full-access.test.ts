@@ -53,7 +53,7 @@ const exists = () => access(target).then(() => true, () => false);
 
 /** An OpenCode that loads the staged plugin and then asks its shell to delete `target`. */
 function fakeCli({ loadsHook = true }: { loadsHook?: boolean } = {}) {
-  const seen: { loaded?: Config; released?: Config; refusal?: string; pure?: string | undefined } = {};
+  const seen: { loaded?: Config; released?: Config; refused?: unknown; pure?: string | undefined } = {};
   let plugin: Plugin | undefined;
   const cli = scriptedOpenCode({ loadsHook,
     load: async env => {
@@ -71,7 +71,7 @@ function fakeCli({ loadsHook = true }: { loadsHook?: boolean } = {}) {
       try {
         await plugin!['tool.execute.before']({ tool: 'bash', callID: 'delete' }, { args: { command: 'rm target.txt' } });
         await unlink(target);
-      } catch (error) { seen.refusal = (error as Error).message; }
+      } catch (error) { seen.refused = error; }
     } });
   return { cli, seen };
 }
@@ -131,7 +131,7 @@ describe.each(transports)('a %s turn with full access in a private home', (_name
     const { cli, seen } = fakeCli();
     const result = await host(cli, { requestApproval: async () => ({ approved: false, reason: 'Fixture denied' }) })(input);
     expect(result.status).toBe('succeeded');
-    expect(seen.refusal).toContain('Fixture denied');
+    expect(seen.refused).toMatchObject({ message: expect.stringContaining('Fixture denied') });
     expect(await exists()).toBe(true);
   }, 20_000);
 
@@ -162,7 +162,7 @@ it.each(transports)('fails a %s turn, deleting nothing, when the plugin does not
   const result = await host(cli)(input);
   expect(result.status).toBe('failed');
   expect(await exists()).toBe(true);
-  expect(seen.refusal).toBeUndefined();
+  expect(seen.refused).toBeUndefined();
 }, 20_000);
 
 it.each([
