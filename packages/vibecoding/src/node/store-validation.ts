@@ -45,7 +45,7 @@ export function checkCurrent({ value, root }: { value: unknown; root: string }):
   checkObserved(current.observed);
   checkRevisionPins(current.revisionPins);
   const { prior, priorRevisions: canonical, ...journal } = current;
-  // Jenzi wrote durable restore points as `prior` in version 1 journals.
+  // The app-builder host wrote durable restore points as `prior` in version 1 journals.
   const priorRevisions = canonical === undefined ? prior : canonical;
   // Version 1 pointers written before durable retention have no prior revisions.
   if (priorRevisions === undefined) return journal;
