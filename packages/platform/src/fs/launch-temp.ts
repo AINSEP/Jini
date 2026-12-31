@@ -74,7 +74,7 @@ export async function createLaunchTempDirectory({ prefix }: { prefix: string }, 
     try { await fs.rmdir(directory); }
     catch (cleanup) {
       if (errorCodeOf({ error: cleanup }) !== 'ENOENT') {
-        throw new AggregateError([error, cleanup], 'Launch directory setup and rollback failed');
+        throw new AggregateError([error, cleanup], 'Launch directory setup and rollback failed', { cause: error });
       }
     }
     throw error;

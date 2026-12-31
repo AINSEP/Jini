@@ -86,6 +86,7 @@ it('declares ./credentialed-http/sets like the other node entries, with a source
   // Node media dispatch and saved-request validation install their own runtime libraries.
   expect(manifest.dependencies).toEqual({
     '@jini-ai/core': 'workspace:^', '@jini-ai/platform': 'workspace:^', '@cfworker/json-schema': '^4.1.1',
+    'standardwebhooks': '1.4.2',
   });
 });
 
