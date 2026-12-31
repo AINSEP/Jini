@@ -2441,6 +2441,7 @@
     "@jini-ai/core": "workspace:^",
     "@noble/hashes": "^2.4.0",
     "@sindresorhus/slugify": "^3.0.1",
+    "image-size": "2.3.0",
     "parse5": "8.1.1",
     "dompurify": "^3.5.0",
     "@cfworker/json-schema": "^4.1.1"

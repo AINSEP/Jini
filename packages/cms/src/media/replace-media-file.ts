@@ -1,3 +1,4 @@
+import { checkMediaIntake } from "./intake.js";
 import type { createHash as CreateHash } from "node:crypto";
 import type { BlobJournalEligibility } from "@jini-ai/core/contracts/blob-gc";
 import { nowIso, type Clock, type IdGenerator } from '@jini-ai/core/primitives';
@@ -96,6 +97,7 @@ async function validatedReplacementBytes({ bytes, contentType, maxUploadBytes }:
   if (bytes.byteLength > maxUploadBytes) {
     throw new MediaUploadSizeError({ message: 'replacement file is empty or exceeds the upload size cap', fileBytes: bytes.byteLength, limitBytes: maxUploadBytes });
   }
+  checkMediaIntake({ bytes, declared: contentType });
   // Replacement bypasses uploadMedia, so it must call the same SVG sanitizer before hashing.
   const safeBytes = contentType === 'image/svg+xml' ? await sanitizeSvg({ bytes }) : bytes;
   if (safeBytes.byteLength > maxUploadBytes) {

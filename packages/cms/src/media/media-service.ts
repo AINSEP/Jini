@@ -1,3 +1,4 @@
+import { checkMediaIntake } from "./intake.js";
 import { trimChars, trimCharsEnd } from "@jini-ai/core/primitives";
 import type { BlobJournalEligibility, BlobPurgeReason } from "@jini-ai/core/contracts/blob-gc";
 import { describeUploadOverLimit } from "@jini-ai/core/text";
@@ -474,6 +475,7 @@ export async function uploadMedia(
   if (kind === "document") await validateDocumentIngress({ filename: input.filename, bytes: input.bytes }, { archiveReader: deps.documentArchiveReader, maxDocumentBytes: optional.maxDocumentBytes });
   const maxUploadBytes = assertUploadAdmissible({ input, kind, byteLength: input.bytes.byteLength }, optional);
 
+  if (kind === "media") checkMediaIntake({ bytes: input.bytes, declared: input.contentType });
   const bytes = await storedUploadBytes({ input, kind });
   assertWithinUploadCap(bytes.byteLength, maxUploadBytes);
   const contentType = kind === "document" ? documentContentType({ filename: input.filename }) : sniffContentType({ bytes });
