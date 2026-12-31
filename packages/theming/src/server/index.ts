@@ -146,7 +146,7 @@ function pastedRecord(input: Input, stored: Stored, id: string, context: StoreCo
   if (!checked.ok) return refuse(checked.error, 'css-invalid');
   const name = typeof input.name === 'string' ? input.name.trim().slice(0, 60) : '';
   // Pasted CSS is a layer on the active built-in. A whole package uses the host default.
-  return { id, base: activeCustom(stored)?.base ?? stored.theme, name: name || 'Imported theme', css };
+  return { id, layer: true, base: activeCustom(stored)?.base ?? stored.theme, name: name || 'Imported theme', css };
 }
 
 async function persistPackageFiles(store: AppearanceStore, theme: ImportedTheme, { fonts, images, backdrop }: CheckedPackage): Promise<void> {

@@ -85,7 +85,7 @@ function storedTheme(input: unknown, context: StoreContext): ImportedTheme | und
   const { id, name, base, css } = raw;
   if (typeof id !== 'string' || !customId.test(id) || typeof name !== 'string') return undefined;
   if (!themeExists(base, [], context) || typeof css !== 'string' || !validateThemeCss(css, context.options).ok) return undefined;
-  return { id, name, base, css, ...themeMetadata(raw), ...themeFrame(raw) };
+  return { id, name, base, css, ...(raw.layer === true ? { layer: true } : {}), ...themeMetadata(raw), ...themeFrame(raw) };
 }
 
 function themeFrame(raw: Record<string, unknown>): Pick<ImportedTheme, 'backdrop' | 'layout'> {

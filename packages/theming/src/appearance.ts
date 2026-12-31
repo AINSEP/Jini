@@ -12,6 +12,8 @@ export type BuiltInTheme = {
   fonts?: Readonly<Record<string, Uint8Array>>;
 };
 export type ImportedTheme = {
+  /** Pasted CSS on top of a built-in theme. */
+  layer?: true;
   id: string; name: string; base: string; css: string;
   description?: string; preview?: Preview; fonts?: ThemeFont[];
   backdrop?: ThemeBackdrop; layout?: ThemeLayout;
