@@ -46,11 +46,17 @@ function guarded(name: string) {
 const names = Object.keys(openuiLibrary.components).filter(name => !/html|video/i.test(name));
 const library = { ...openuiLibrary, components: Object.fromEntries(names.map(name => [name, guarded(name)])) };
 
-export const instructions = openuiLibrary.prompt({
+const guide = openuiLibrary.prompt({
   preamble: 'Inside a screen fence use OpenUI Lang.',
   bindings: true,
   toolCalls: false,
 });
+
+// Keep every positional signature and the binding and action rules. Drop duplicate prose.
+export const instructions = guide.split('\n').map(line => {
+  const name = line.slice(0, line.indexOf('('));
+  return Object.hasOwn(library.components, name) ? line.split(' — ')[0] : line;
+}).join('\n');
 
 function action(event: ActionEvent, send: ScreenProps['onAction']) {
   if (event.type === BuiltinActionType.OpenUrl && typeof event.params.url === 'string') {

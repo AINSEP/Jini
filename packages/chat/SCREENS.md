@@ -1,0 +1,44 @@
+# Reply screens
+
+Skip the optional entry and its peers for plain chat. To use Open UI, set
+`OPENUI_TELEMETRY_DISABLED=1` **before installation**, including in CI and
+during upgrades. Keep it set for builds and runtime. Install the matching peers
+with `pnpm add @openuidev/react-ui@0.20.6 @openuidev/react-components@0.0.8 @openuidev/react-lang@1.3.1`.
+
+The published lang-core 1.3.1 postinstall script sends installation data unless
+`OPENUI_TELEMETRY_DISABLED` or `DO_NOT_TRACK` is set to 1. Leave lang-core out
+of the pnpm build allowlist as this workspace does. Runtime reporting is
+opt-in. Leave `OPENUI_RUNTIME_TELEMETRY_ENABLED` unset.
+
+Import only `openUI` from `@jini-ai/chat/react/openui`. The lazy entry sets
+`globalThis[Symbol.for("openui.devtools.autoMount")] = true` before react-lang
+evaluates. If the host imports Open UI elsewhere, set this flag in the browser
+bootstrap **before** those imports. The development bootstrap in react-lang
+1.3.1 checks it before loading devtools 0.3.2, whose mount function imports a
+browser script from jsDelivr. Recheck both sources when upgrading.
+
+Create a registry with `createScreenRegistry({ entries: [openUI] })` once.
+Supply it to `ChatPane.screens` only while enabled, along with the host's
+colorScheme, theme tokens, image resolver and openLink handler. Return null
+for any image the host does not admit. Use Open UI color token names such as
+background and foreground. Add `screenRunInstructions({ enabled, registry })`
+to the current run only. The first entry is current. Retain earlier versions
+after it for replay. Store the complete reply verbatim.
+
+````text
+```screen openui@1
+root = Stack([ask])
+ask = Button("Continue", @ToAssistant("Continue"))
+```
+````
+
+For incremental consumers pass each delta to `streamScreenFences` and feed
+its checkpoint into the next call. Send done on the last call. Keep the
+checkpoint with the cursor for tail-only recovery. Source offsets count
+UTF-16 code units. A slot is local to one reply.
+
+The Stack library prompt with bindings measured 31,941 characters before
+removing redundant descriptions and 25,172 after, retaining all 82 signatures.
+A minified esbuild 0.28.1 browser ESM build with splitting and external React
+and React DOM produced a 1,669,665-byte engine chunk (430,537 bytes gzip).
+All emitted JS including on-demand icon and language chunks totaled 4,853,711 bytes.
