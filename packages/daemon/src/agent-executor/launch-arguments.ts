@@ -74,7 +74,7 @@ function settingsBuildOptions({ input }: { input: AgentBuildInput }, _options = 
 
 /** Phase 9a: the def's `buildArgs` 4th argument. Always supplies the validated permission mode, so a
  * def never has to guess what an absent one means. Pure. */
-export function buildAgentBuildArgsOptions({ input, systemPromptOverlay }: { readonly input: Pick<AgentExecutorRunInput, 'filesystemRoot' | 'filesystemAccess' | 'readOnlyExtraDirs' | 'model' | 'reasoning' | 'permissionMode' | 'nativeToolAccess' | 'nativeCapabilities' | 'cliParity' | 'disallowedTools' | 'allowedTools' | 'disableNativeBuiltins' | 'settingSources' | 'settings' | 'chromeIntegration'> & { filesystemRuntimeReadPaths?: readonly string[]; filesystemTempDir?: string; filesystemSharedTempRoots?: readonly string[]; filesystemRuntimeTempBase?: string; filesystemNotice?: string }; readonly systemPromptOverlay: string | null | undefined }, _options = {}
+export function buildAgentBuildArgsOptions({ input, systemPromptOverlay }: { readonly input: Pick<AgentExecutorRunInput, 'filesystemRoot' | 'filesystemAccess' | 'readOnlyExtraDirs' | 'model' | 'reasoning' | 'permissionMode' | 'nativeToolAccess' | 'nativeCapabilities' | 'cliParity' | 'disallowedTools' | 'allowedTools' | 'disableNativeBuiltins' | 'settingSources' | 'settings' | 'chromeIntegration'> & Pick<RuntimeBuildOptions, 'selectionSource'> & { filesystemRuntimeReadPaths?: readonly string[]; filesystemTempDir?: string; filesystemSharedTempRoots?: readonly string[]; filesystemRuntimeTempBase?: string; filesystemNotice?: string }; readonly systemPromptOverlay: string | null | undefined }, _options = {}
 ): RuntimeBuildOptions {
   const permissionMode = defaultPermissionMode(input);
   if (permissionMode !== 'restricted' && permissionMode !== 'bypass') {
@@ -82,6 +82,7 @@ export function buildAgentBuildArgsOptions({ input, systemPromptOverlay }: { rea
   }
   const hasOverlay = systemPromptOverlay !== undefined && systemPromptOverlay !== null;
   const options: RuntimeBuildOptions = {
+    ...(input.selectionSource ? { selectionSource: input.selectionSource } : {}),
     ...(input.model !== undefined ? { model: input.model } : {}),
     ...(input.reasoning !== undefined ? { reasoning: input.reasoning } : {}),
     permissionMode,

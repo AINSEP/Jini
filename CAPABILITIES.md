@@ -68,7 +68,7 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Review all delete targets in one assistant message | `@jini-ai/agent-runtime` | `runProviderToolTurn`, `prepareDeleteMessage`, `DeleteApprovalPort`, `readDeleteRevision`, `createNativeDeleteHook`, `createMcpDeleteHook` Search for approve one delete that covers several files or bulk delete approval. |
 | Check shell and native file deletes before launch | `@jini-ai/agent-runtime/native-tool-policy` | `executeNativeWithPolicy`, `classifyDeleteShell` |
 | Gate direct and delegated MCP deletes before dispatch | `@jini-ai/mcp` | `createMcpToolServer`, `assembleRunToolHost` |
-| Start a restricted OpenCode run with a fresh config home and an admitted provider map | `@jini-ai/daemon` | the agent executor run option openCodeIsolatedProviders (built on isolatedOpenCodeEnv from @jini-ai/agent-runtime) |
+| Start a restricted or full-access OpenCode run with a fresh config home and an admitted provider map | `@jini-ai/daemon` | the agent executor run option openCodeIsolatedProviders (built on isolatedOpenCodeEnv from @jini-ai/agent-runtime) |
 | Disable all Claude Code built-ins for an MCP-only run | `@jini-ai/daemon`, `@jini-ai/agent-runtime` | `disableNativeBuiltins: true` |
 | Let an agent manage routines through the host scheduler and approval policy | `@jini-ai/daemon/http` | `createRoutineToolRegistrations` |
 | Mount a native agent’s run-scoped command surface | `@jini-ai/daemon/host` | `createAssistantHost` with its MCP mountCommandSurface option |
@@ -114,6 +114,7 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Type a tool-using BYOK harness without installing an engine | `@jini-ai/agent-harness` | Shared types; `createAgentHarness` here only throws, naming the engine subpath to import |
 | Embed OpenCode in a Node host | `@jini-ai/agent-harness/opencode` | `createAgentHarness` with isolated configuration, a provider relay, and a managed server; optional OpenCode packages |
 | Embed Pi in a Node host | `@jini-ai/agent-harness/pi` | `createAgentHarness` with optional Pi peers and in-memory sessions |
+| Ask once for the tools of a host MCP server that shows its own approval cards | `@jini-ai/agent-harness` | Set hostGated on that entry of mcpServers; the person's own servers are carded as before |
 | Reuse live delete policy and Pi event mapping in an agent harness | `@jini-ai/agent-runtime/harness-hooks` | `NativeDeleteTurn`, `classifyDeleteShell`, `mapPiRpcEvent` |
 | Start the scripted MCP fixture as a Node subprocess. | `@jini-ai/agent-runtime/eval/fake-mcp-cli` | Resolve this entry and pass it to Node to start the stdio fixture. |
 | Run a scripted stdio MCP fixture and read its tool-call log. | `@jini-ai/agent-runtime/eval/fake-mcp` | `runFakeMcpServer`, `fakeMcpCalls` |
@@ -876,7 +877,7 @@ After `runProgram` rejects, read the bounded stderr from `stderr` on the origina
 |`recovery/hooks`|`recovery-port.hooks` `restore-flow-port.hooks` `use-recovery-navigation.hooks` `use-recovery.hooks` `use-restore-flow.hooks`|
 |`redirects`|`adapters/http` `adapters/memory` `conformance` `react`|
 |`roles`|`PolicyRow` `Roles` `Roles.hooks` `RolesSection` `hooks/use-roles.hooks` `i18n/roles-sentence-parts` `roles-i18n` `rules`|
-|`screens`|`analytics` `comments` `comments/api/comments-api` `comments/api/comments-api.types` `forms` `redirects` `redirects/redirects-i18n` `seo` `seo/seo-i18n` `webmcp/BrowserAgentSettingsPanel`|
+|`screens`|`analytics` `comments` `comments/api/comments-api` `comments/api/comments-api.types` `forms` `locale` `redirects` `redirects/redirects-i18n` `seo` `seo/seo-i18n` `webmcp/BrowserAgentSettingsPanel`|
 |`screens`|`webmcp/browser-agent-settings.hooks` `webmcp/webmcp-i18n` `widgets` `widgets/api/widgets-api` `widgets/api/widgets-api.types`|
 |`screens/analytics`|`analytics-i18n` `api/analytics-api` `api/analytics-api.types` `hooks/analytics-dependencies.hooks` `hooks/analytics-port.hooks` `hooks/use-analytics.hooks`|
 |`screens/assistant-settings`|`AdminAssistantSwitch` `AdminPermanentDeletes` `AdminSubagents` `AssistantDaemonRestart` `AssistantToggleRow` `OwnerGrantStatus` `VisitorAssistantPanel` `VisitorAssistantTabs` `VisitorToolsPanel` `admin-subagents.types`|

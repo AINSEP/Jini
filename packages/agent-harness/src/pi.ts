@@ -136,12 +136,13 @@ function piTool(tool: AgentHarnessTool): ToolDefinition {
 
 /** Shell tools ask through their own operations. MCP tools are reviewed under their own names. */
 function toolReview(options: AgentHarnessOptions, context: ApprovalContext): ToolReview {
-  return async (toolName, args) => {
+  return async (toolName, args, hostGated) => {
     if (toolName === 'bash' || toolName === 'powershell') return undefined;
     const [prefix = '', server] = /^mcp__(.+?)__/u.exec(toolName) ?? [];
     const name = toolName.slice(prefix.length);
     const hostTool = options.tools?.find(tool => tool.name === toolName);
-    return reviewToolCall({ name, server: server ?? (hostTool ? 'host' : 'pi'), args, sideEffects: hostTool?.sideEffects }, options, context);
+    const call = { name, server: server ?? (hostTool ? 'host' : 'pi'), args, sideEffects: hostTool?.sideEffects, hostGated };
+    return reviewToolCall(call, options, context);
   };
 }
 

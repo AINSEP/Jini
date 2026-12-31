@@ -1,3 +1,4 @@
+import { inlineScreenAssets, type ScreenAssets } from '../../offline-assets.js';
 import { ToolInputError } from '@jini-ai/core';
 import { diagnosticLabel, rejectInput } from '../../commands/input.js';
 import type { CaptureDeadline } from './deadline.js';
@@ -17,7 +18,8 @@ function captureHtml(html: string): string {
   return `<!doctype html>${policy}${html.replace(/^\s*<!doctype html\s*>/iu, '')}`;
 }
 
-export function createCaptureFrame({ document, html, viewport }: {
+export function createCaptureFrame({ document, html, assets, viewport }: {
+  assets?: ScreenAssets | undefined;
   document: Document;
   html: string;
   viewport: CaptureViewport;
@@ -27,7 +29,9 @@ export function createCaptureFrame({ document, html, viewport }: {
   frame.setAttribute('sandbox', 'allow-same-origin');
   frame.setAttribute('aria-hidden', 'true');
   frame.style.cssText = `position:fixed;left:-30000px;top:0;width:${viewport.width}px;height:${viewport.height}px;border:0;pointer-events:none`;
-  frame.srcdoc = captureHtml(html);
+  const source = inlineScreenAssets({ html, assets, document });
+  if (source.length > 4_000_000) throw new ToolInputError({ message: 'The offline capture document exceeds the HTML size budget.' });
+  frame.srcdoc = captureHtml(source);
   return frame;
 }
 

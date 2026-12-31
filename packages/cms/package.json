@@ -923,7 +923,8 @@
           "src/presentation"
         ],
         "settings": [
-          "src/settings"
+          "src/settings",
+          "src/admin-http/routes/assistant/execution-credential-view.ts"
         ],
         "taxonomy": [
           "src/taxonomy"
@@ -1561,6 +1562,7 @@
     "./admin-http/routes/agent-plugins/install-incident": null,
     "./admin-http/routes/agent-plugins/shared": null,
     "./admin-http/routes/assistant/__tests__/*": null,
+    "./admin-http/routes/assistant/execution-credential-view": null,
     "./admin-http/routes/ceremony-shared": null,
     "./admin-http/routes/change-sets/__tests__/*": null,
     "./admin-http/routes/change-sets/shared": null,
@@ -1995,6 +1997,7 @@
       "default": "./dist/publish/content/*.js"
     },
     "./publish/content/__tests__/*": null,
+    "./publish/content/peer-vault": null,
     "./publish/content/peer-http": null,
     "./publish/content/sql/__tests__/raw-row-sqlite.test": null,
     "./publish/content/ui": {
@@ -2383,6 +2386,7 @@
   },
   "files": [
     "dist",
+    "migrations",
     "README.md",
     "CHANGELOG.md",
     "LICENSE",

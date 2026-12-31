@@ -29,7 +29,8 @@ describe('stageClaudeConfigDir', () => {
       const staged = await stageClaudeConfigDir({ runId: '../run/blue', hostEnv: { CLAUDE_CONFIG_DIR: source } });
       try {
         expect(path.basename(staged.path)).toMatch(/^jini-claude-config----run-blue-/);
-        expect(await readdir(staged.path)).toEqual(['.credentials.json']);
+        expect((await readdir(staged.path)).sort()).toEqual(['.credentials.json', '.jini-owner.json']);
+        expect(JSON.parse(await readFile(path.join(staged.path, '.jini-owner.json'), 'utf8'))).toMatchObject({ pid: process.pid, start: expect.any(String) });
         expect(await readFile(path.join(staged.path, '.credentials.json'), 'utf8')).toBe(credentials);
       } finally {
         await staged.cleanup();
@@ -43,13 +44,14 @@ describe('stageClaudeConfigDir', () => {
     }
   });
 
-  it('starts with an empty private directory when there is no file-based login', async () => {
+  it('starts with only an owner record when there is no file-based login', async () => {
     const source = await mkdtemp(path.join(os.tmpdir(), 'claude-config-uncredentialed-'));
     try {
       const staged = await stageClaudeConfigDir({ runId: '', hostEnv: { CLAUDE_CONFIG_DIR: source } });
       try {
         expect(path.basename(staged.path)).toMatch(/^jini-claude-config-run-/);
-        expect(await readdir(staged.path)).toEqual([]);
+        expect(await readdir(staged.path)).toEqual(['.jini-owner.json']);
+        expect(JSON.parse(await readFile(path.join(staged.path, '.jini-owner.json'), 'utf8'))).toMatchObject({ pid: process.pid, start: expect.any(String) });
       } finally {
         await staged.cleanup();
       }

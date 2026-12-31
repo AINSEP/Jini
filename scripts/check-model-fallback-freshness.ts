@@ -1,6 +1,10 @@
 /**
  * R13 — model-fallback freshness.
  *
+ * Today every shipped definition's cold-start list is only the CLI default (live discovery supplies
+ * the models), and that is all this check asserts for them. The three rules below, and the history
+ * that explains them, apply to a caller-supplied `guarded` set.
+ *
  * Some runtime defs ship a hand-written `fallbackModels` array that IS the list a picker renders
  * whenever nothing live answers. `claude` is the clearest case: the CLI has no list-models
  * subcommand, so on an ordinary install (no `~/.config/mms/model-routes.json`, no
@@ -112,6 +116,11 @@ interface GuardedDef {
 }
 
 const GUARDED_DEFS: readonly GuardedDef[] = [
+  ...['codebuddy', 'hermes', 'cursor-agent'].map(agentId => {
+    const file = `packages/agent-runtime/src/defs/${agentId}/index.ts`;
+    return { agentId, file, modulePath: join(REPO_ROOT, file), liveSource: 'none' as const,
+      exportName: (agentId === 'cursor-agent' ? 'cursor' : agentId) + 'AgentDef' };
+  }),
   {
     agentId: 'claude',
     file: 'packages/agent-runtime/src/defs/claude/index.ts',
@@ -369,6 +378,13 @@ export async function checkModelFallbackFreshness(options?: FallbackFreshnessOpt
     const loaded = await loadDef(target);
     if ('rule' in loaded) {
       violations.push(loaded);
+      continue;
+    }
+    if (GUARDED_DEFS.includes(target)) {
+      if (loaded.fallbackIds.length !== 1 || loaded.fallbackIds[0] !== 'default') {
+        violations.push(violation(target, 'Live discovery must start with only the CLI default.'));
+      }
+      report(`[guard] ${RULE} ${target.agentId}: checked the cold start list for live discovery.`);
       continue;
     }
     const assertion = checkAssertion(target, loaded.assertedAt, now, maxAgeDays);

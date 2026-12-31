@@ -1,5 +1,8 @@
+import { describeErrorForLog } from '@jini-ai/core/model-facing-tool-errors';
+import { errorCodeOf } from '@jini-ai/core/primitives';
+import { createLaunchTempDirectory, sweepLaunchTempDirectories } from '@jini-ai/platform/fs';
 import { realpathSync } from 'node:fs';
-import { mkdtemp, mkdir } from 'node:fs/promises';
+import { mkdir, realpath } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
@@ -19,13 +22,31 @@ function createPartialIsolationReporter() {
 
 const warnPartial = createPartialIsolationReporter();
 
-export function createCliIsolationRoot(): (parent?: string) => Promise<string> {
+function startSweep(report: (error: unknown) => void) {
+  const parents = new Set([tmpdir(), process.platform === 'win32'
+    ? join(homedir(), 'AppData', 'Local', 'Temp')
+    : process.platform === 'darwin' ? '/private/var/tmp' : '/var/tmp']);
+  const pending = new Map<string, Promise<void>>();
+  // The sweeper refuses a parent reached through a link, and the macOS temp folder is one (/var), so
+  // hand it the real path. A parent that does not resolve has nothing to clean.
+  const sweep = (parent: string) => realpath(parent)
+    .then(real => sweepLaunchTempDirectories({ parent: real, report }), () => undefined)
+    .catch(report);
+  for (const parent of parents) pending.set(parent, sweep(parent));
+  return (parent: string) => pending.get(parent) ?? sweep(parent);
+}
+
+export function createCliIsolationRoot(logger?: ExecutorScope['logger']): (parent?: string) => Promise<string> {
+  const swept = startSweep(error => {
+    const reason = errorCodeOf({ error }) === 'ENODEV' ? 'volume unavailable' : describeErrorForLog({ err: error });
+    logger?.warn({ message: 'Launch temporary directory cleanup failed: ' + reason });
+  });
   const roots = new Map<string, Promise<string>>();
   return (parent = tmpdir()) => {
     const existing = roots.get(parent);
     // Concurrent starts must agree on the app's workspace and memory paths.
     if (existing) return existing;
-    const root = mkdtemp(join(parent, 'jini-cli-app-')).catch(error => {
+    const root = swept(parent).then(() => createLaunchTempDirectory({ prefix: join(parent, 'jini-cli-app-') })).catch(error => {
       // A transient filesystem failure should not poison subsequent runs.
       roots.delete(parent);
       throw error;

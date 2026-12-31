@@ -4,6 +4,7 @@ import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parse } from 'jsonc-parser';
 import type { AgentHarnessOptions, AgentHarnessMcpServer } from '../../contracts.js';
+import { fetchModelCatalog } from '../../catalog.js';
 import { scrubValue } from '../../stream-redaction.js';
 import { approvalRulesSource } from './approval-rules.js';
 
@@ -114,7 +115,16 @@ const effortOptions = {
   google: (effort: string) => ({ thinkingConfig: { thinkingLevel: effort, includeThoughts: true } }),
 };
 
-function reasoningModel({ provider, reasoningEffort }: AgentHarnessOptions) {
+async function supportsAdaptiveThinking(model: string): Promise<boolean> {
+  // The picker also offers synthetic levels for budgets. Only native effort enables adaptive thinking.
+  const catalog = await fetchModelCatalog().catch(() => undefined);
+  const entry = catalog?.anthropic?.models?.[model];
+  if (!entry) return true;
+  return entry.reasoning_options?.some(option => option.type === 'effort' && Boolean(option.values?.length)) ?? false;
+}
+
+async function reasoningModel({ provider, model, reasoningEffort }: AgentHarnessOptions) {
+  if (reasoningEffort && provider === 'anthropic' && !await supportsAdaptiveThinking(model)) return {};
   return reasoningEffort ? { reasoning: true, options: effortOptions[provider](reasoningEffort) } : {};
 }
 
@@ -156,7 +166,7 @@ export default async () => {
       [opencodeProviderId]: {
         npm: endpoint.npm, name: options.provider,
         options: { baseURL: endpoint.baseUrl, apiKey: endpoint.placeholder },
-        models: { [model]: { name: model, tool_call: true, ...imageModel(options), ...reasoningModel(options) } },
+        models: { [model]: { name: model, tool_call: true, ...imageModel(options), ...await reasoningModel(options) } },
       },
     },
     plugin: [...plugin, pathToFileURL(plug).href],

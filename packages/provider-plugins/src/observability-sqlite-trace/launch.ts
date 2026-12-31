@@ -127,16 +127,18 @@ async function ensureLaunchColumns(db: SqliteTraceDatabase) {
 }
 
 async function addLaunchSchema(db: SqliteTraceDatabase): Promise<void> {
-  await db.transaction({ work: async () => {
-    await db.exec({ sql: CREATE_LAUNCHES });
-    await ensureLaunchColumns(db);
-    for (const table of LAUNCH_TABLES) {
-      const columns = await db.query({ sql: `PRAGMA table_info(${table})` });
-      if (!columns.some(column => column.name === 'launch_id')) {
-        await db.exec({ sql: `ALTER TABLE ${table} ADD COLUMN launch_id TEXT` });
-      }
+  await db.transaction({ work: () => installLaunchSchema(db) });
+}
+
+export async function installLaunchSchema(db: SqliteTraceDatabase): Promise<void> {
+  await db.exec({ sql: CREATE_LAUNCHES });
+  await ensureLaunchColumns(db);
+  for (const table of LAUNCH_TABLES) {
+    const columns = await db.query({ sql: `PRAGMA table_info(${table})` });
+    if (!columns.some(column => column.name === 'launch_id')) {
+      await db.exec({ sql: `ALTER TABLE ${table} ADD COLUMN launch_id TEXT` });
     }
-  } });
+  }
 }
 
 /**

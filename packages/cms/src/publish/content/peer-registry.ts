@@ -2,7 +2,9 @@ import type { PublishContentPeerView } from "@jini-ai/core/contracts/site/cms-pu
 import type { ResolvedDestinationCredential } from "./destination-credential.js";
 import { nowIso, type Clock } from "@jini-ai/core/primitives";
 import { isUniqueViolation } from "@jini-ai/core/contracts/storage";
-import { VaultError, type KeyringPort, type SealedSecret, type SecretSealerPort, type VaultIdentity, type VaultKind, type VaultMeta, type VaultRecord, type VaultRepoPort } from "@jini-ai/core/contracts/vault";
+import { VaultError, type KeyringPort, type SecretSealerPort } from "@jini-ai/core/contracts/vault";
+import { peerScope, type PeerVaultServicePort, type PublishContentPeerVaultBinding, type PublishContentPeerRecord, type PublishContentPeerRepoPort } from "./peer-vault.js";
+export { VaultPublishContentPeerRepo, type PeerVaultServiceOptions, type PeerVaultServicePort, type PublishContentPeerVaultBinding, type PublishContentPeerRecord, type PublishContentPeerRepoPort } from "./peer-vault.js";
 import { hasForbiddenRawUrlCharacter } from "@jini-ai/core/contracts/server/verified-origin";
 import { normalizePeerBaseUrl } from "./peer-url.js";
 import { PublishContentPeerCredentialMissingError, PublishContentPeerDuplicateLabelError, PublishContentPeerNotFoundError, PublishContentPeerSecretStoreUnconfiguredError, PublishContentPeerValidationError } from "./peers.js";
@@ -36,56 +38,6 @@ import { PublishContentPeerCredentialMissingError, PublishContentPeerDuplicateLa
  * {@link PublishContentPeerVaultBinding} on the repository.
  */
 
-/** The opened-credential vault lifecycle the host supplies (seal on put, open on get). */
-export interface PeerVaultServicePort {
-  put(input: VaultIdentity & { provider: null; expectedRevision: number | null; label: string; meta: VaultMeta; payload: VaultMeta; hintToken: string }): Promise<unknown>;
-  get(input: VaultIdentity): Promise<{ payload: VaultMeta | null } | null>;
-}
-
-/** What the adapter hands the host's service factory; the host adds its own metadata parsers. */
-export interface PeerVaultServiceOptions {
-  readonly repo: VaultRepoPort;
-  readonly sealer: SecretSealerPort;
-  readonly keyring: KeyringPort;
-  now(): string;
-  newId(): string;
-  authorize(input: { context: { kind: string; ownerKey: string; principalId: string | null } }): Promise<void>;
-}
-
-/**
- * Host vault wiring for peers. `kind` and `ownerKey` are bound into every sealed peer record's AAD:
- * a peer key already at rest only opens under the exact values it was sealed with.
- */
-export interface PublishContentPeerVaultBinding {
-  readonly kind: VaultKind;
-  readonly ownerKey: string;
-  /** Host complete-shape metadata parser for `kind` (applied on writes and on every read). */
-  parseMeta(input: { meta: unknown }): VaultMeta;
-  createService(options: PeerVaultServiceOptions): PeerVaultServicePort;
-  /** Host hint-length policy for the display suffix of a key. */
-  tokenHint(input: { token: string }): { last4: string | null };
-  compareByLabel(a: VaultRecord, b: VaultRecord): number;
-}
-
-/** The existing peer record projected from the vault (`sealed` is the DB's opaque {@link SealedSecret};
- *  the raw API key only exists in memory after {@link resolvePeerCredential} opens it). */
-export interface PublishContentPeerRecord {
-  readonly workspaceId: string;
-  readonly id: string;
-  readonly label: string;
-  readonly baseUrl: string;
-  readonly remoteWorkspaceId: string;
-  readonly sealed: SealedSecret | null;
-  /** Display-only hint derived from the key at seal time (see {@link maskApiKey}) — held in the
-   *  clear deliberately, the same "public label, not secret material" reasoning
-   *  `publishCredentialSets.accountLabel` documents. */
-  readonly masked: string | null;
-  /** Compatibility version; vault AAD is owned by Jini. */
-  readonly aadVersion: number;
-  readonly createdAt: string;
-  readonly updatedAt: string;
-}
-
 /**
  * The read model every peers route returns. FROZEN CONTRACT (Task 10's dispatch): `masked` and
  * `hasCredential` are the only credential-shaped fields that ever leave the server — no
@@ -94,25 +46,6 @@ export interface PublishContentPeerRecord {
  * carrying one.
  */
 export type PublishContentPeerSummary = PublishContentPeerView;
-
-/** Workspace-scoped persistence for {@link PublishContentPeerRecord} (ADR-007 §1). `insert`/`update`
- *  may reject on the `(workspace_id, label)` UNIQUE index; this module turns that driver error into
- *  {@link PublishContentPeerDuplicateLabelError} rather than propagating it raw. */
-export interface PublishContentPeerRepoPort {
-  readonly vault: VaultRepoPort;
-  /** The host vault wiring sealing and projection share, so both use one AAD scope. */
-  readonly binding: PublishContentPeerVaultBinding;
-  insert(required: { record: PublishContentPeerRecord }, optional?: {}): Promise<void>;
-  /** Full-row replace by `(workspaceId, id)`. */
-  update(required: { record: PublishContentPeerRecord }, optional?: {}): Promise<void>;
-  findById(input: { workspaceId: string; id: string }, optional?: {}): Promise<PublishContentPeerRecord | null>;
-  /** Every peer a workspace has saved. Inherently small — bounded by how many peers a human types
-   *  into this one form, never by a caller-supplied N — so no pagination or cap, the same reasoning
-   *  `VendorCredentialSetRepoPort.listByWorkspace` records. */
-  listByWorkspace(input: { workspaceId: string }, optional?: {}): Promise<PublishContentPeerRecord[]>;
-  /** No-op (not an error) if no row exists — matches this feature's DELETE route contract. */
-  delete(input: { workspaceId: string; id: string }, optional?: {}): Promise<void>;
-}
 
 /** Read-side deps: NO sealer, NO keyring — see this file's header. */
 export interface PublishContentPeerReadDeps {
@@ -135,11 +68,6 @@ export function maskApiKey({ apiKey, binding }: { apiKey: string; binding: Pick<
   return `••••${hint.last4 ?? ""}`;
 }
 
-/** The fixed vault context every peer row lives in. @complexity O(1). */
-function peerScope({ binding }: { binding: PublishContentPeerVaultBinding }, _options = {}) {
-  return { kind: binding.kind, ownerKey: binding.ownerKey, principalId: null, provider: null } as const;
-}
-
 /** Keep feature permissions at the calling route/tool; restrict this adapter to its own kind.
  * @complexity O(1); constructing a service performs no I/O.
  */
@@ -155,19 +83,6 @@ function peerVault({ repo, sealer, keyring, now }: {
       if (context.kind !== scope.kind || context.ownerKey !== scope.ownerKey || context.principalId !== null) throw new VaultError({ code: "context" });
     },
   });
-}
-
-/** Vault to the existing internal record; summaries never expose the envelope.
- * @complexity O(metadata size) validation, then fixed projection.
- */
-function peerRecord({ record, binding }: { record: VaultRecord; binding: PublishContentPeerVaultBinding }, _options = {}): PublishContentPeerRecord {
-  const wrongKind = record.kind !== binding.kind || record.ownerKey !== binding.ownerKey;
-  if (wrongKind || record.principalId !== null || record.provider !== null || record.binding !== null) throw new VaultError({ code: "context" });
-  const meta = binding.parseMeta({ meta: record.meta });
-  return { workspaceId: record.workspaceId, id: record.id, label: record.label, baseUrl: meta.baseUrl as string,
-    remoteWorkspaceId: meta.remoteWorkspaceId as string, sealed: record.sealed,
-    masked: peerRecordHint({ record }),
-    aadVersion: 1, createdAt: record.createdAt, updatedAt: record.updatedAt };
 }
 
 /**
@@ -290,7 +205,9 @@ export async function updatePublishContentPeer(
   const now = nowIso({ clock: deps.clock });
   if (input.apiKey === undefined) {
     await updatePeerMetadata(deps, { record: { ...existing, label, baseUrl, remoteWorkspaceId, updatedAt: now } });
-    return toPeerSummary({ record: { ...existing, label, baseUrl, remoteWorkspaceId } });
+    const saved = await getPublishContentPeerSummary({ deps, input: { workspaceId: input.workspaceId, id: input.id } });
+    if (!saved) throw new PublishContentPeerNotFoundError({ message: `peer '${input.id}' was not found` });
+    return saved;
   }
   const apiKey = requireBoundedField({ value: input.apiKey, field: "apiKey" });
   const current = await deps.repo.vault.find({ workspaceId: input.workspaceId, id: input.id });
@@ -394,51 +311,6 @@ export async function resolvePeerCredential(
     remoteWorkspaceId: record.remoteWorkspaceId,
     apiKey,
   };
-}
-
-/** Thin compatibility facade: Jini owns storage, uniqueness, defaults and revision CAS.
- * Metadata-only connected destinations retain the nullable envelope marker.
- * The host supplies the vault adapter and the {@link PublishContentPeerVaultBinding} (kind, owner key,
- * metadata parser, lifecycle service) that every existing sealed row was written under.
- */
-export class VaultPublishContentPeerRepo implements PublishContentPeerRepoPort {
-  constructor({ vault, binding }: { vault: VaultRepoPort; binding: PublishContentPeerVaultBinding }, _options = {}) { this.vault = vault; this.binding = binding; }
-  readonly vault: VaultRepoPort;
-  readonly binding: PublishContentPeerVaultBinding;
-
-  async insert({ record }: { record: PublishContentPeerRecord }): Promise<void> { await this.write({ record, insert: true }); }
-  async update({ record }: { record: PublishContentPeerRecord }): Promise<void> { await this.write({ record, insert: false }); }
-
-  /** Preserve opaque bytes for metadata edits; Jini guards the replacement revision.
-   * @complexity O(metadata size), one read and one CAS write; only conflicts query labels.
-   */
-  private async write({ record, insert }: { record: PublishContentPeerRecord; insert: boolean }, _options = {}): Promise<void> {
-    const existing = insert ? null : await this.vault.find(record);
-    if (!insert && !existing) return;
-    if (existing) peerRecord({ record: existing, binding: this.binding });
-    const saved = replacementPeerRecord({ record, existing, binding: this.binding });
-    try { await this.vault.put({ record: saved, expectedRevision: existing?.revision ?? null }); }
-    catch (err) {
-      if (await vaultLabelConflicts({ vault: this.vault, err, record, binding: this.binding })) {
-        throw new Error("UNIQUE constraint failed: publish_content_peers.workspace_id, publish_content_peers.label");
-      }
-      throw err;
-    }
-  }
-  async findById(input: { workspaceId: string; id: string }): Promise<PublishContentPeerRecord | null> {
-    const record = await this.vault.find(input);
-    return record ? peerRecord({ record, binding: this.binding }) : null;
-  }
-  async listByWorkspace(input: { workspaceId: string }): Promise<PublishContentPeerRecord[]> {
-    // Label order, as before the vault (the label index drove the scan); the vault lists by id.
-    return (await this.vault.list({ ...peerScope({ binding: this.binding }), ...input })).sort((a, b) => this.binding.compareByLabel(a, b)).map(record => peerRecord({ record, binding: this.binding }));
-  }
-  async delete(input: { workspaceId: string; id: string }): Promise<void> {
-    const existing = await this.vault.find(input);
-    if (!existing) return;
-    peerRecord({ record: existing, binding: this.binding });
-    await this.vault.delete({ ...input, expectedRevision: existing.revision });
-  }
 }
 
 /**
@@ -576,13 +448,6 @@ export async function removeConnectedDestination(
   return true;
 }
 
-/** Read-only hint projection retains the legacy length threshold without opening the envelope. */
-function peerRecordHint({ record }: { record: VaultRecord }, _options = {}): string | null {
-  if (!record.sealed) return null;
-  const last4 = record.tokenLength !== null && record.tokenLength >= 12 ? record.last4?.slice(-4) ?? "" : "";
-  return `••••${last4}`;
-}
-
 /** The same vault-write failure policy governs create and credential replacement.
  * Recognises the `(workspace_id, label)` UNIQUE index rejecting a write, from any database
  * (`isUniqueViolation`, storage kernel: SQLite's message, Postgres SQLSTATE 23505).
@@ -601,27 +466,9 @@ async function rethrowPeerWriteError(
 }
 
 async function updatePeerMetadata({ repo }: PublishContentPeerReadDeps, { record }: { record: PublishContentPeerRecord }): Promise<void> {
-  try { await repo.update({ record }); }
+  try { await repo.update({ record }, { preserveCredential: true }); }
   catch (err) {
     if (isUniqueViolation({ err })) throw new PublishContentPeerDuplicateLabelError({ message: `a peer labelled '${record.label}' already exists in this workspace` });
     throw err;
   }
-}
-
-/** Preserve opaque envelope bytes and vault defaults when the feature edits metadata. */
-function replacementPeerRecord({ record, existing, binding }: { record: PublishContentPeerRecord; existing: VaultRecord | null; binding: PublishContentPeerVaultBinding }, _options = {}): VaultRecord {
-  const meta = binding.parseMeta({ meta: { ...existing?.meta, baseUrl: record.baseUrl, remoteWorkspaceId: record.remoteWorkspaceId } });
-  return { ...peerScope({ binding }), workspaceId: record.workspaceId, id: record.id, binding: null,
-    label: record.label, meta, sealed: record.sealed, updatedAt: record.updatedAt,
-    ...peerRevisionFields({ record, existing }),
-    ...(record.sealed ? { last4: existing?.last4 ?? null, tokenLength: existing?.tokenLength ?? null } : { last4: null, tokenLength: null }) };
-}
-
-function peerRevisionFields({ record, existing }: { record: PublishContentPeerRecord; existing: VaultRecord | null }, _options = {}): Pick<VaultRecord, "isDefault" | "revision" | "createdAt"> {
-  return { isDefault: existing?.isDefault ?? false, revision: (existing?.revision ?? 0) + 1, createdAt: existing?.createdAt ?? record.createdAt };
-}
-
-async function vaultLabelConflicts({ vault, err, record, binding }: { vault: VaultRepoPort; err: unknown; record: PublishContentPeerRecord; binding: PublishContentPeerVaultBinding }, _options = {}): Promise<boolean> {
-  return err instanceof VaultError && err.code === "conflict" &&
-    (await vault.list({ ...peerScope({ binding }), workspaceId: record.workspaceId })).some(row => row.id !== record.id && row.label === record.label);
 }

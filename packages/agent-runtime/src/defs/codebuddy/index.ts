@@ -27,31 +27,12 @@ function codebuddyEffort(reasoning: string | null | undefined): string {
 //   • `--mcp-config <fileOrString>` for MCP server injection (the daemon can
 //     also write `.mcp.json` to the project cwd, same as Claude Code).
 
-const CODEBUDDY_FALLBACK_MODELS = [
-  DEFAULT_MODEL_OPTION,
+// Historical selection criteria for the static rows replaced by live discovery.
   // GLM family (Zhipu AI)
-  { id: 'glm-5.1-ioa', label: 'glm-5.1-ioa' },
-  { id: 'glm-5v-turbo-ioa', label: 'glm-5v-turbo-ioa' },
+
   // Claude family (via Codebuddy proxy)
-  { id: 'claude-opus-4.8-1m', label: 'claude-opus-4.8-1m' },
-  { id: 'claude-opus-4.8', label: 'claude-opus-4.8' },
-  { id: 'claude-sonnet-4.6-1m', label: 'claude-sonnet-4.6-1m' },
-  { id: 'claude-haiku-4.5', label: 'claude-haiku-4.5' },
-  // GPT family
-  { id: 'gpt-5.5', label: 'gpt-5.5' },
-  { id: 'gpt-5.4', label: 'gpt-5.4' },
-  { id: 'gpt-5.3-codex', label: 'gpt-5.3-codex' },
-  // Gemini family
-  { id: 'gemini-3.5-flash', label: 'gemini-3.5-flash' },
-  // DeepSeek family
-  { id: 'deepseek-v4-pro-ioa', label: 'deepseek-v4-pro-ioa' },
-  { id: 'deepseek-v4-flash-ioa', label: 'deepseek-v4-flash-ioa' },
-  // Kimi family
-  { id: 'kimi-k2.6-ioa', label: 'kimi-k2.6-ioa' },
-  // MiniMax family
-  { id: 'minimax-m3-ioa', label: 'minimax-m3-ioa' },
-  { id: 'minimax-m2.7-ioa', label: 'minimax-m2.7-ioa' },
-];
+
+const CODEBUDDY_FALLBACK_MODELS = [DEFAULT_MODEL_OPTION];
 
 export const codebuddyAgentDef = {
   // UNVERIFIED live integration locally; source/category and limits are documented in model-discovery-adapters.ts.
@@ -71,9 +52,9 @@ export const codebuddyAgentDef = {
       '--add-dir': 'addDir',
     },
     fallbackModels: CODEBUDDY_FALLBACK_MODELS,
-    // Codebuddy CLI does not ship a `models` subcommand; the supported model
-    // ids are advertised in `--help` output. Fallback list above covers the
-    // current set; users can type custom ids through the "Custom" input.
+    // Codebuddy CLI does not ship a `models` subcommand, so discovery tries its
+    // initialize metadata and then its settings file. The fallback list above is only
+    // the CLI default; users can type custom ids through the "Custom" input.
     // Codebuddy CLI --effort supports exactly 6 levels:
     //   minimal, low, medium, high, xhigh, max
     // We used to additionally expose a synthetic `default` sentinel as the FIRST

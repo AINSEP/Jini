@@ -1,3 +1,4 @@
+import { getEventListeners } from "node:events";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { TranscriptionStream, TranscriptionStreamRequest } from "../../contracts/speech-stream.js";
 import { createSpeechStreamHttpHandler, type SpeechStreamHttpHandler, type SpeechStreamHttpLimits } from "../index.js";
@@ -192,4 +193,16 @@ it("stops every stream when disposed", async () => {
   handler.dispose();
   expect(await first.read()).toBeUndefined();
   expect(port.streams.map((stream) => vi.mocked(stream.cancel).mock.calls.length)).toEqual([1, 1]);
+});
+
+it("removes both disconnect listeners after finishing", async () => {
+  const { handler } = build();
+  const post = (path: string) => new Request(`http://host/speech/${path}`, { method: "POST" });
+  const start = post("start?sampleRate=16000");
+  const response = await handler.handle(start);
+  const { value } = await response.body!.getReader().read();
+  const { streamId } = JSON.parse(new TextDecoder().decode(value));
+  const finish = post(`finish?stream=${streamId}`);
+  expect((await handler.handle(finish)).ok).toBe(true);
+  expect([start, finish].map(request => getEventListeners(request.signal, "abort").length)).toEqual([0, 0]);
 });

@@ -1,3 +1,4 @@
+import { createLaunchTempDirectory } from '@jini-ai/platform/fs';
 import { promises as fs } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -77,7 +78,7 @@ export async function prepareClaudePersonalMcpConfig({ cwd, personalServers, bri
 
 /** Keep all explicit credentials in the same owner-only staging path used by HTTP MCP. */
 async function stagePrivateMcpConfig({ content }: { content: string }, _optional = {}): Promise<StagedMcpConfig> {
-  const dir = await fs.mkdtemp(join(tmpdir(), 'jini-claude-mcp-'));
+  const dir = await createLaunchTempDirectory({ prefix: join(tmpdir(), 'jini-claude-mcp-') });
   const cleanup = () => fs.rm(dir, { recursive: true, force: true });
   try {
     const path = join(dir, 'mcp.json');

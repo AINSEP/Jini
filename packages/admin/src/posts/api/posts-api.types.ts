@@ -2,7 +2,7 @@ import type { AdminPost as HeadlessAdminPost } from "@jini-ai/core/contracts/hea
 
 /** First Save's complete snapshot; creation owns one atomic row/revision write. */
 export type AdminPostCreateInput = Pick<AdminPost, "title"> & Partial<Pick<AdminPost,
-  "slug" | "bodyJson" | "status" | "templateChoice" | "overridesThemePage" | "publishAt" | "featuredMediaId" | "author" | "showAuthor" | "featured"
+  "slug" | "bodyJson" | "status" | "templateChoice" | "overridesThemePage" | "publishAt" | "publishedAt" | "featuredMediaId" | "author" | "showAuthor" | "featured"
 >> & { hideCoverImageInBody?: boolean };
 
 /** Shared metadata follows the wire contract; the editor's legacy body and nullable inputs stay explicit. */
@@ -30,6 +30,8 @@ export interface AdminPost extends Pick<HeadlessAdminPost,
   /** Scheduled publishing (2026-10-05) — ISO UTC go-live time. A published row whose `publishAt`
    *  is still in the future is hidden from the public site until then. Sent only when set. */
   publishAt?: string | null;
+  /** Editorial publication date in UTC. Future values schedule publication. */
+  publishedAt?: string | null;
   /** Featured image (2026-10-05) — a media asset id; themes and og:image use it. Sent only when set. */
   featuredMediaId?: string | null;
 }

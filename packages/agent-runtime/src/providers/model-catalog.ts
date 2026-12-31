@@ -26,6 +26,8 @@ import { providerRequest } from './provider-request.js';
 
 /** The core query plus this runtime's transport-only field (an undici dispatcher), which a universal contract cannot name. */
 export interface ProviderModelsInput extends ProviderModelsQuery {
+  /** Optional full-catalog projection before legacy chat filtering. */
+  projectPage?: (data: unknown) => ProviderModelOption[];
   requestInit?: { dispatcher?: Dispatcher | undefined };
 }
 
@@ -73,7 +75,8 @@ function uniqueModels(models: ProviderModelOption[]): ProviderModelOption[] {
 
 const NON_CHAT_MODEL_FRAGMENTS = ['embedding', 'moderation', 'rerank', 'whisper', 'tts', 'transcribe', 'speech', 'image', 'video', 'dall-e', 'stable-diffusion', 'flux'];
 
-function isOpenAiChatModelId(id: string): boolean {
+/** Whether an id's name says it chats. It only excludes, for listings that do not declare what a model does. */
+export function isOpenAiChatModelId(id: string): boolean {
   const normalized = id.trim().toLowerCase();
   if (!normalized) return false;
   if (
@@ -438,14 +441,14 @@ async function collectModelPages(
 ): Promise<ProviderModelsResponse> {
   const collected: ProviderModelOption[] = [];
   const cursors = new Set<string>();
-  for (let pageNumber = 0; pageNumber < 100; pageNumber += 1) {
+  while (cursors.size < 100) {
     const page = await fetchCatalogPage({ input, start, url, signal, pinnedAddress });
     if ('failure' in page) return page.failure;
     const { data, latencyMs } = page;
     // Safe: `url` above only resolves for the five protocols
     // `ModelListProtocol` covers (providerModelsUrl throws for every other
     // ConnectionTestProtocol, and azure/bedrock already returned above).
-    collected.push(...extractModels(input.protocol as ModelListProtocol, data));
+    collected.push(...(input.projectPage?.(data) ?? extractModels(input.protocol as ModelListProtocol, data)));
     const next = nextCatalogPage({ protocol: input.protocol, data, cursors, url, latencyMs });
     if (typeof next !== 'string') return next ?? completedCatalog({ collected, status: page.status, latencyMs });
     url = next;

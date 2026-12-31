@@ -770,3 +770,14 @@ test('a non-contention failure after a background wait leaves the journal and st
     expect((await h.store.read({}))?.state).toBe('committed');
   });
 });
+
+test('checking an unchanged revision does not index unrelated package contents', async () => {
+  await fixture(async h => {
+    const other = await h.api.installAgentPlugin(archiveInput(h.layout, '1.0.0', {}, { name: 'other' }));
+    const reads: string[] = [];
+    const api = faulty(h, { readdir: dir => { reads.push(dir); return false; } });
+    const result = await api.updateAgentPlugin({ ...h.input, ...archiveInput(h.layout, '1.0.0', { provides: ['cap:old'] }) });
+    expect(result.alreadyInstalled).toBe(true);
+    expect(reads).not.toContain(other.packageRoot);
+  });
+});

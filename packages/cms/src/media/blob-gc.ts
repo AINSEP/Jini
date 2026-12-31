@@ -289,7 +289,7 @@ export async function runBlobGcDeletePass(
 
     const graceMs = resolveGcGraceMs(input);
     const elapsedMs = new Date(kernelNowIso({ clock: deps.clock })).getTime() - new Date(row.tombstonedAt).getTime();
-    if (elapsedMs < graceMs) return { deleted: false, reason: "grace-period-not-elapsed" };
+    if (!Number.isFinite(elapsedMs) || elapsedMs < graceMs) return { deleted: false, reason: "grace-period-not-elapsed" };
 
     const stillUnreferenced = await isBlobUnreferenced({ deps, input });
     if (!stillUnreferenced) return { deleted: false, reason: "resurrected" };

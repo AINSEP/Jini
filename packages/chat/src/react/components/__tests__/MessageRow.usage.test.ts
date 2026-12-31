@@ -126,3 +126,8 @@ it('shows a known reply cost once when no conversation total was supplied', () =
   }));
   expect(result.current).toEqual({ text: '1m 5s · $0.35', title: undefined, ariaLabel: undefined });
 });
+
+it('shows Done after a key was saved even when the card still looks open', () => {
+  expect(usageEndLabel({ usage: { kind: 'usage', stopReason: 'tool_use' }, awaitingAnswer: true,
+    message: { id: 'reply', role: 'assistant', content: '', runStatus: 'succeeded' } })).toBe('Done');
+});

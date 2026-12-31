@@ -155,13 +155,14 @@ const POST_FIELD_DISPOSITIONS: Record<keyof PostRecord, "transferred" | "provena
   // WHEN SET (`omitWhenAbsent` below, and `toPublishableState`): repos keep both keys absent when
   // unset (`presentScheduleFields`), so a row without them keeps the exact state and hash it had
   // before these fields existed (`publish-content.characterization.test.ts` pins those hashes).
+  publishedAt: "transferred",
   publishAt: "transferred",
   featuredMediaId: "transferred",
 };
 
 /** Transferred fields left off the wire (and out of the hash) when the row has no value for them,
  *  so adding them did not move the hash of any row that never set them. */
-const OMIT_WHEN_ABSENT: ReadonlySet<keyof PostRecord> = new Set(["publishAt", "featuredMediaId", "author", "showAuthor", "featured"]);
+const OMIT_WHEN_ABSENT: ReadonlySet<keyof PostRecord> = new Set(["publishedAt", "publishAt", "featuredMediaId", "author", "showAuthor", "featured"]);
 
 /** The keys {@link toPublishableState} puts on the wire: `"transferred"` plus `"provenance"`.
  *  Derived from {@link POST_FIELD_DISPOSITIONS} rather than re-listed, so the two cannot drift. */
@@ -225,7 +226,7 @@ function importedPresentationFields(
   return {
     // Absent on the wire means "none": the destination's own schedule/featured image is CLEARED, not
     // kept, so a source that went live makes the destination live too.
-    ...presentScheduleFields({ publishAt: packed.publishAt ?? null, featuredMediaId: packed.featuredMediaId ?? null }),
+    ...presentScheduleFields({ publishedAt: packed.publishedAt, publishAt: packed.publishAt ?? null, featuredMediaId: packed.featuredMediaId ?? null }),
     author: packed.author ?? null,
     showAuthor: packed.showAuthor ?? false,
     // A source with no setting clears existing priority without requiring the column on older hosts.

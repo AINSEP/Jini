@@ -346,3 +346,19 @@ it.each([
   expect(openCompressed).toHaveBeenCalledTimes(encoding === null ? 0 : 1);
   expect((await finished()).error).toBeUndefined();
 });
+
+it('keeps the index document out of built asset negotiation', async () => {
+  const openCompressed = vi.fn(async () => undefined);
+  const { url, finished } = await serve(await open(path, 'r'), { builtFile: { name: 'index.html', openCompressed } },
+    { contentType: 'text/html; charset=utf-8', disposition: 'inline' });
+  const headers = await new Promise<import('node:http').IncomingHttpHeaders>((resolve, reject) => {
+    get(url, { headers: { 'accept-encoding': 'br, gzip' } }, response => {
+      response.resume();
+      response.on('end', () => resolve(response.headers));
+    }).on('error', reject);
+  });
+  expect((await finished()).error).toBeUndefined();
+  expect(headers['cache-control']).toBe('no-store');
+  expect.soft(headers.vary).toBeUndefined();
+  expect(openCompressed).not.toHaveBeenCalled();
+});

@@ -13,7 +13,6 @@ export const opencodeAcpAgentDef = {
   fallbackBins: opencodeAgentDef.fallbackBins,
   versionArgs: ['--version'],
   fallbackModels: opencodeAgentDef.fallbackModels,
-  fallbackModelsAssertedAt: opencodeAgentDef.fallbackModelsAssertedAt,
   buildArgs: () => ['acp'],
   streamFormat: 'acp-json-rpc',
   liveChat: { transport: 'acp', peerTurns: 'record-only' },

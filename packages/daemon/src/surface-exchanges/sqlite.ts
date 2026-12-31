@@ -158,3 +158,47 @@ export function createSqliteDetachedSurfaceExchangeStore(
     close() { db.close(); },
   };
 }
+
+/** Use one stable owner per executor. The host owns the connection and closes its
+ * card idempotently by execution ID. No tool input or answer is stored here.
+ * Recovery marks waits closed before notifying the host. An interrupted notification
+ * is retried at startup, but the action can no longer claim the wait. */
+export function createSqliteConfirmationStore({ db, owner, closeCard }: {
+  db: DatabaseSync;
+  owner: string;
+  closeCard: (card: { executionId: string; runId: string; principalId: string; toolId: string; reason: string }) => void;
+}, _options = {}): NonNullable<import('../tool-executor-types.js').CreateToolExecutorOptions['confirmations']> {
+  const committed = () => {
+    if (db.isTransaction) throw new Error('Confirmation storage needs an independent commit.');
+  };
+  committed();
+  db.exec(`CREATE TABLE IF NOT EXISTS jini_confirmation_waits (
+    owner TEXT NOT NULL, execution_id TEXT NOT NULL, run_id TEXT NOT NULL,
+    principal_id TEXT NOT NULL, tool_id TEXT NOT NULL, closed INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (owner, execution_id))`);
+  const save = db.prepare(`INSERT INTO jini_confirmation_waits
+    (owner, execution_id, run_id, principal_id, tool_id) VALUES (?, ?, ?, ?, ?)`);
+  const remove = db.prepare('DELETE FROM jini_confirmation_waits WHERE owner = ? AND execution_id = ? AND closed = ?');
+  const retire = db.prepare('UPDATE jini_confirmation_waits SET closed = 1 WHERE owner = ?');
+  const list = db.prepare(`SELECT execution_id, run_id, principal_id, tool_id FROM jini_confirmation_waits
+    WHERE owner = ? AND closed = 1`);
+  return {
+    save({ executionId, runId, principalId, toolId }) {
+      committed();
+      save.run(owner, executionId, runId, principalId, toolId);
+    },
+    take({ executionId }) {
+      committed();
+      return remove.run(owner, executionId, 0).changes === 1;
+    },
+    closePending({ reason }) {
+      committed();
+      retire.run(owner);
+      for (const row of list.all(owner)) {
+        const executionId = String(row.execution_id);
+        closeCard({ executionId, runId: String(row.run_id), principalId: String(row.principal_id), toolId: String(row.tool_id), reason });
+        remove.run(owner, executionId, 1);
+      }
+    },
+  };
+}

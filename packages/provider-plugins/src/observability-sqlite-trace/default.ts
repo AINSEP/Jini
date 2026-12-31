@@ -273,6 +273,7 @@ function openLocalTrace(
       }),
       aiTraceSink: createSqliteAiTraceSink({ store }),
       recordAiFailure: store.recordAiFailure,
+      importTrace: (request: { path: string }) => store.importTrace(request, driver.openReader),
       clear: (request: TraceClearRequest) => store.clear(request),
       close: () => store.close({}),
     };
@@ -294,6 +295,7 @@ export type AppTraceOptions = Omit<TraceSettingsOptions, 'retention'> & HostDriv
 
 /** Both ports are always usable: when tracing is off or the file cannot be used they record nothing. */
 export interface AppTrace extends ObservabilityAdapter {
+  importTrace(request: { path: string }): Promise<{ inserted: number }>;
   aiTraceSink: AiTraceSink;
   productAnalytics?: ProductAnalyticsPort | undefined;
   /** Empties the trace file, or what is from before a time, and returns the space. The current launch
@@ -333,12 +335,14 @@ function appTraceOf(trace: ReturnType<typeof openDefaultLocalTrace>): AppTrace {
   if (!trace) {
     return {
       port: createNoopObservabilityPort({}), aiTraceSink: noopAiTraceSink,
+      importTrace: async () => { throw new Error("Trace recording is disabled."); },
       clear: async () => ({ removed: 0 }), dispose: async () => {}, timings: emptyTimings(),
     };
   }
   return {
     port: trace.observability,
     aiTraceSink: trace.aiTraceSink,
+    importTrace: trace.importTrace,
     clear: (request = {}) => trace.clear(request),
     timings: trace.timings,
     productAnalytics: trace.productAnalytics,

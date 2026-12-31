@@ -263,6 +263,7 @@
       "./screens/plugins/hooks/use-linked-lock-tip.hooks": "browser",
       "./screens/plugins/plugins-memory-i18n": "universal",
       "./screens/plugins/plugins-i18n": "universal",
+      "./screens/locale": "universal",
       "./screens/plugins/plugins-i18n-load": "universal",
       "./security/security-i18n": "universal",
       "./screens/integrations/integrations-i18n": "universal",

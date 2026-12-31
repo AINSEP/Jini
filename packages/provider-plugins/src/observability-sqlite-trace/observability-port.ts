@@ -69,7 +69,7 @@ type StartSpan = (required: SpanAttributes) => {
   run<T>(work: () => T): T;
   end(required: SpanOutcome): void;
   /** Takes back the row written at the start when the request leaves no record. */
-  discardIfQuiet(required: RequestTrackingOutcome): boolean;
+  discardIfQuiet(required: RequestTrackingOutcome | "idle"): boolean;
 };
 
 const TRACE_ID_BYTES = 16;
@@ -142,7 +142,9 @@ function createSpanStarter({ store, now, mint, context }: {
         // Once propagated, the remote span needs this parent even if the request was quiet.
         if (scope.propagated) return false;
         // The flag is checked first so that other requests do not read the clock again.
-        if (ended || outcome.quietWhenFast !== true || !leavesNoRecord({ outcome, durationMs: now() - startedAt })) return false;
+        if (ended) return false;
+        if (outcome === "idle" ? now() - startedAt > SLOW_WORK_MS :
+          outcome.quietWhenFast !== true || !leavesNoRecord({ outcome, durationMs: now() - startedAt })) return false;
         ended = true;
         store.discardSpan({ spanId: ids.spanId });
         return true;
@@ -319,7 +321,10 @@ function runTracking({ span }: { span: StartSpan }): ObservabilityPort['trackAge
 function operationTracking({ span }: { span: StartSpan }): ObservabilityPort['trackOperation'] {
   return ({ name, attributes, traceparent }) => {
     const tracked = span({ kind: 'operation', name, attributes, traceparent });
-    return { run: tracked.run, traceIds: () => tracked.ids, end: tracked.end };
+    return { run: tracked.run, traceIds: () => tracked.ids, end(result) {
+      if (!result.failed && result.outcome === 'idle' && tracked.discardIfQuiet('idle')) return;
+      tracked.end(result);
+    } };
   };
 }
 

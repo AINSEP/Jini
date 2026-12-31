@@ -101,3 +101,15 @@ it("works as the live words of a recording", async () => {
   await vi.waitFor(() => expect(written).toHaveLength(1));
   await expect(live.finish()).resolves.toEqual({ text: "final words", elapsedMs: 1 });
 });
+
+it("releases an open body when the first line names no stream", async () => {
+  const cancel = vi.fn();
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) { controller.enqueue(new TextEncoder().encode('{"streamId":null}\n')); },
+    cancel,
+  });
+  const open = createHttpSpeechStreamOpener({ url: "http://host/speech", fetch: async () => new Response(body) });
+  expect(await open({ sampleRate: 16000, onPartial: vi.fn() })).toBeUndefined();
+  expect(cancel).toHaveBeenCalledOnce();
+  expect(body.locked).toBe(false);
+});

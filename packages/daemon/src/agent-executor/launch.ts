@@ -46,6 +46,7 @@ import {
   type ConfirmedAgentLaunchResolution,
   type ResolvedDefAndFormat,
 } from './launch-admission.js';
+import { privateHomeDeleteRefusal } from './native-delete-process.js';
 import { defaultPermissionMode, grantsCliParity, resolveSystemPromptOverlayDelivery } from './launch-arguments.js';
 import { defaultLiveChats, resolveLiveChatsOptions } from './live-chat/options.js';
 import { createLiveChatRegistry, type LiveChatRegistry } from './live-chat/registry.js';
@@ -266,6 +267,8 @@ async function enforceNativeToolPolicy({ scope, input, def }: { scope: ExecutorS
     return scope.failBeforeSpawn({ runId: input.runId, code: 'NATIVE_TOOL_POLICY_UNSUPPORTED', message: isolatedConfigHome });
   }
   await enforcePlan({ scope, input, def, isolatedConfigHome });
+  const unheld = isolatedConfigHome ? privateHomeDeleteRefusal({ scope, def, input }) : undefined;
+  if (unheld) return scope.failBeforeSpawn({ runId: input.runId, code: 'NATIVE_TOOL_POLICY_UNSUPPORTED', message: unheld });
   return isolatedConfigHome;
 }
 
@@ -344,17 +347,17 @@ async function resolveRunLaunch({ scope, input, def, isolatedConfigHome }: { sco
   // The def's own declared env (e.g. claude's `ENABLE_TOOL_SEARCH=false`) is a default the run's
   // env can override. Detection already spawns with it (`detection.ts`); without this the run
   // spawn silently dropped it. Declared by the def itself, so it never widens SEC-001's allowlist.
-  const defaults = { ...(def.env ?? {}) };
+  const defaults = { ...def.env };
   // Eager loading was cheap only for the isolated bridge. Let the user's CLI decide in parity.
   if (input.keepCliDefaults) delete defaults.ENABLE_TOOL_SEARCH;
-  const resolvedEnv = { ...defaults, ...resolveRunEnv({ input: input, hostEnv: scope.hostEnv }) };
+  const resolvedEnv = { ...defaults, ...await resolveLaunchEnvironment(scope, input) };
   const launch = await resolveLaunch({ input: { runId: input.runId, def, resolvedEnv }, deps: { resolveAgentLaunch: (required, optional) => scope.agentRuntime.launch.resolve(required, optional), failBeforeSpawn: scope.failBeforeSpawn } }
   );
 
   const configHome = isolatedConfigHome ? await stageRunConfigHome({ scope, input, def }) : undefined;
   try {
     const spawnEnv = scope.agentRuntime.launch.applyEnv({
-      env: { ...resolvedEnv }, launch, agentId: def.id, ...(configHome ? { configHome } : {}),
+      env: { ...resolvedEnv }, launch, agentId: def.id, model: input.model, ...(configHome ? { configHome } : {}),
     });
     // A stricter host-managed configuration already provides the private launch environment.
     return { launch, spawnEnv: configHome ? spawnEnv : await applyCliIsolationEnv(scope, input, def, spawnEnv) };
@@ -362,6 +365,13 @@ async function resolveRunLaunch({ scope, input, def, isolatedConfigHome }: { sco
     // Composing admitted config may fail on non-JSON host data. Release the scratch home before reporting.
     return scope.failBeforeSpawn({ runId: input.runId, code: 'AGENT_SPAWN_FAILED', cause, message: 'CLI_ISOLATION_ENV_FAILED: Could not prepare the agent launch environment.' });
   }
+}
+
+async function resolveLaunchEnvironment(scope: ExecutorScope, input: MutableRunInput) {
+  const { agentId, model } = input;
+  const credentials = !input.env && !input.credentialEnv && model
+    ? await scope.agentRuntime.launch.modelCredentials?.({ agentId, model }) : undefined;
+  return resolveRunEnv({ input: credentials ? { credentialEnv: credentials } : input, hostEnv: scope.hostEnv });
 }
 
 async function stageRunConfigHome({ scope, input, def }: { scope: ExecutorScope; input: MutableRunInput; def: RuntimeAgentDef }) {
@@ -656,7 +666,7 @@ function createExecutorScope({ options }: { options: CreateAgentExecutorOptions 
     },
     processTree, createCommandInvocation,
     onCleanupFailure, bufferedStdoutMaxBytes,
-    cliIsolationRoot: createCliIsolationRoot(),
+    cliIsolationRoot: createCliIsolationRoot(logger),
     configDirIsolationEnabled,
     configDirIsolation: options.claudeConfigDirIsolation,
   };

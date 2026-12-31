@@ -28,5 +28,7 @@ export interface AgentInventorySummary {
   defaultReasoning?: string;
   reasoningInModelId?: { readonly levels: readonly AgentInventoryOption[] };
   supportsCustomModel?: boolean;
+  /** A saved id is kept although free text is not offered. See `RuntimeAgentDef.keepsSavedModel`. */
+  keepsSavedModel?: boolean;
   diagnostic?: string;
 }

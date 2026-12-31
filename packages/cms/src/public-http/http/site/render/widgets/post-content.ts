@@ -188,7 +188,7 @@ export function renderWidgetPostContent({ props, docRendering, host }: { props: 
   const showHeader = props.header !== false;
   // The go-live time when the post has one (`postDisplayDateIso`, owner decision 2026-10-05) — a
   // scheduled post's Preview shows the day it will go live, not the day it was last saved.
-  const dateIso = host.postDisplayDateIso({
+  const dateIso = typeof props.publishedAt === "string" ? props.publishedAt : host.postDisplayDateIso({
     publishAt: typeof props.publishAt === "string" ? props.publishAt : null,
     updatedAt: typeof props.updatedAt === "string" ? props.updatedAt : "",
   });

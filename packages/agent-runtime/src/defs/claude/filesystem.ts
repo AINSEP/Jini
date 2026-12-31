@@ -1,3 +1,4 @@
+import { recordLaunchTempOwner } from '@jini-ai/platform/fs';
 import { promises as fs } from 'node:fs';
 import { homedir } from 'node:os';
 import { win32 } from 'node:path';
@@ -20,6 +21,7 @@ async function prepareClaudeRuntimeTemp({ input, spawnEnv, runtimeTemps }: { inp
   const runtimeTemp = await fs.mkdtemp('/var/tmp/jini-');
   runtimeTemps.push(runtimeTemp);
   input.filesystemRuntimeTempBase = await fs.realpath(runtimeTemp);
+  await recordLaunchTempOwner({ directory: runtimeTemp });
   spawnEnv.CLAUDE_CODE_TMPDIR = input.filesystemRuntimeTempBase;
 }
 
@@ -35,6 +37,7 @@ async function prepareWindowsRuntimeTemp({ input, spawnEnv, runtimeTemps }: { in
   if (win32.dirname(canonical).toLowerCase() !== parent.toLowerCase()) {
     throw new Error('Runtime temp directory must stay inside the user profile');
   }
+  await recordLaunchTempOwner({ directory: runtimeTemp });
   input.filesystemRuntimeTempBase = canonical;
   spawnEnv.CLAUDE_CODE_TMPDIR = canonical;
 }

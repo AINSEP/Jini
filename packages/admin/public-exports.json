@@ -326,6 +326,7 @@
   "./screens/library/library-i18n/create-library-dictionary": {"types":"./dist/screens/library/library-i18n/create-library-dictionary.d.ts","import":"./dist/screens/library/library-i18n/create-library-dictionary.js","default":"./dist/screens/library/library-i18n/create-library-dictionary.js"},
   "./screens/library/library-i18n/library-i18n-data": {"types":"./dist/screens/library/library-i18n/library-i18n-data.d.ts","import":"./dist/screens/library/library-i18n/library-i18n-data.js","default":"./dist/screens/library/library-i18n/library-i18n-data.js"},
   "./screens/library/rules": {"types":"./dist/screens/library/rules.d.ts","import":"./dist/screens/library/rules.js","default":"./dist/screens/library/rules.js"},
+  "./screens/locale": {"types":"./dist/screens/locale.d.ts","import":"./dist/screens/locale.js","default":"./dist/screens/locale.js"},
   "./screens/media/Media": {"types":"./dist/screens/media/Media.d.ts","import":"./dist/screens/media/Media.js","default":"./dist/screens/media/Media.js"},
   "./screens/media/api/media-api": {"types":"./dist/screens/media/api/media-api.d.ts","import":"./dist/screens/media/api/media-api.js","default":"./dist/screens/media/api/media-api.js"},
   "./screens/media/grid-size": {"types":"./dist/screens/media/grid-size.d.ts","import":"./dist/screens/media/grid-size.js","default":"./dist/screens/media/grid-size.js"},

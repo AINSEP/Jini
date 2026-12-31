@@ -377,6 +377,7 @@ export type ModelDiscoveryDefinition = Partial<AgentModelDiscoveryPort> & {
   fallbackModels?: readonly RuntimeModelOption[];
   defaultModelEnvVar?: string;
   supportsCustomModel?: boolean;
+  keepsSavedModel?: boolean;
   validateLaunchModel?: NonNullable<RuntimeAgentDef['validateLaunchModel']>;
   supportsConcreteModelSelection?: boolean;
   reasoningOptions?: RuntimeReasoningOption[];
@@ -416,6 +417,8 @@ export function modelDiscoveryForDef(
 }
 export type CatalogLaunchSelection = 'prefer-listed' | 'require-listed';
 export interface ModelLaunchOptions {
+  /** A fresh CLI launch may leave an unresolved default to the executable. */
+  allowCliDefault?: boolean;
   signal?: AbortSignal;
   startupTrace?: StartupTrace | undefined;
   /** Match an explicit model ID exactly, optionally falling back to the first concrete row. */
@@ -452,7 +455,7 @@ function launchResolution({ def, context, catalog, deps, discovery }: {
   }
   // Custom input is allowed unless the definition explicitly disables it: an unlisted user ID is already
   // the intended launch value. Never substitute a catalog default or reinterpret its spelling.
-  if (preferred && def.supportsCustomModel !== false && !catalog.models.some(row => row.id === preferred)) {
+  if (preferred && takesUnlistedId(def) && !catalog.models.some(row => row.id === preferred)) {
     return Promise.resolve(launchEvidence({ id: preferred, preferred, catalog, deps, source: 'config-file' }));
   }
   return discovery.resolveDefaultModel({ context, catalog }, { ...optional, deps });
@@ -497,20 +500,36 @@ export function resolveModelForLaunch(required: LaunchModelRequest, optional: Mo
   return agentId === undefined ? work() : withAgentTurn({ agentId, work }, { signal: optional.signal });
 }
 
+function unresolvedLaunch({ def, context, effort }: LaunchModelRequest, catalog: ModelCatalogSnapshot,
+  resolution: Extract<DefaultModelResolution, { status: 'unresolved' }>, options: ModelLaunchOptions): LaunchModel {
+  if (!(options.allowCliDefault ?? Boolean(effort)) || context.model || context.resumeSessionId || context.resumedModelId || options.catalogSelection) {
+    throw new Error(resolution.reason);
+  }
+  const agent = { ...def, models: catalog.models, defaultModelResolution: resolution };
+  const refusal = validateRuntimeModelSelection({ agent, agentId: def.id ?? 'runtime', effort }, { allowCliDefault: true });
+  if (refusal) throw new RuntimeSelectionError(refusal);
+  return { model: 'default', catalog, resolution, ...(effort ? { effort } : {}) };
+}
+
 async function resolveLaunchModel({ def, context, deps, effort }: LaunchModelRequest, optional: ModelLaunchOptions): Promise<LaunchModel> {
   if (def.supportsConcreteModelSelection === false) throw new Error('This CLI cannot pin a concrete starting model.');
   const discovery = modelDiscoveryForDef({ def, deps });
   const { catalogSelection, ...probeOptions } = optional;
-  const catalog = await launchCatalog({ def, context, deps, discovery, probeOptions }, { ...(catalogSelection ? { catalogSelection } : {}) });
+  const catalog = await launchCatalog({ def, context, deps, discovery, probeOptions }, catalogSelection ? { catalogSelection } : {});
   checkLaunchModel({ def, model: context.model, catalog });
   const pinned = unverifiedPin({ def, model: context.model, catalog }, optional);
   if (pinned) return unverifiedLaunch({ def, pinned, catalog, deps, effort });
   const resolution = await launchResolution({ def, context, catalog, deps, discovery }, optional);
-  if (resolution.status !== 'resolved') throw new Error(resolution.reason);
+  if (resolution.status !== 'resolved') return unresolvedLaunch({ def, context, deps, effort }, catalog, resolution, optional);
   const launchEffort = launchEffortFor({ def, catalog, resolution, effort }, { selectedFromCatalog: Boolean(catalogSelection && context.model) });
   const model = launchModelId({ context, catalog, resolution });
   return { model, catalog, resolution, ...(launchEffort ? { effort: launchEffort } : {}) };
 }
+/** Free text is offered, or the definition keeps saved ids without offering it. */
+function takesUnlistedId(def: ModelDiscoveryDefinition): boolean {
+  return def.supportsCustomModel !== false || def.keepsSavedModel === true;
+}
+
 function checkLaunchModel({ def, model, catalog }: { def: ModelDiscoveryDefinition; model: string | undefined; catalog: ModelCatalogSnapshot }): void {
   // Definitions can preserve generic custom IDs while requiring evidence for their native identifiers.
   if (model === undefined) return;
@@ -526,7 +545,7 @@ function unverifiedPin({ def, model, catalog }: { def: ModelDiscoveryDefinition;
 ): string | undefined {
   // Without a diagnostic no probe failed: a static definition's declared list is its whole catalog.
   if (catalog.freshness !== 'offline-fallback' || catalog.diagnostics.length === 0) return undefined;
-  const takesUnlisted = def.supportsCustomModel !== false && catalogSelection !== 'require-listed';
+  const takesUnlisted = takesUnlistedId(def) && catalogSelection !== 'require-listed';
   const accepted = takesUnlisted || catalog.models.some(row => row.id === model);
   return accepted ? model : undefined;
 }

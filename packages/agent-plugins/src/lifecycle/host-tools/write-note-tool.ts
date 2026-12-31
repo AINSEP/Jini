@@ -54,7 +54,7 @@ export function pluginNoteHandler(
     await required.requirePermission({ workspaceId,
       principalId: ctx.principal.id, permission: required.ports.permissions.enable }, { entityType: "agent-plugin", entityId: pluginId });
     const layout = required.ports.layout;
-    const installed = async () => (await lifecycle.listInstalledPlugins({ workspaceRoot: layout.forWorkspace({ workspaceId }).root })).some(plugin => plugin.pluginId === pluginId);
+    const installed = async () => (await lifecycle.listInstalledPlugins({ workspaceRoot: layout.forWorkspace({ workspaceId }).root }, { pluginId })).some(plugin => plugin.pluginId === pluginId);
     if (!(await installed())) throw new Error("Agent Plugin is not installed");
     if (ctx.signal.aborted) return { saved: false, reason: "abandoned" };
     return { saved: true, ...await required.ports.memory.pluginMemory({ workspaceId, pluginId }).writeNote({ entryPath, text }) };

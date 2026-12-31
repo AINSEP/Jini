@@ -51,12 +51,13 @@ function rule(kind: string, pattern: RegExp, prefixes: readonly string[]): Vendo
 /** Vendor token formats, in the order they apply. Every match lies inside one run of `A-Za-z0-9_.+/=-`;
  * the stream relies on that, so a new format outside this alphabet needs the stream changed too. */
 export const VENDOR_KEY_RULES: readonly VendorKeyRule[] = [
+  // Ahead of the shared shapes, whose `sk-` entry also matches these, so the match keeps this kind.
+  rule('openai_key', /(?<![A-Za-z0-9-])sk-(?:proj|svcacct|admin)-[A-Za-z0-9_-]{20,}/g, ['sk-']),
   ...SHAPE_RULES,
   rule('stripe_key', /(?<![A-Za-z0-9])(?:sk|rk)_(?:live|test)_[0-9A-Za-z]{16,}/g, ['sk_live_', 'sk_test_', 'rk_live_', 'rk_test_']),
   rule('stripe_key', /(?<![A-Za-z0-9])whsec_[A-Za-z0-9]{24,}/g, ['whsec_']),
   // Covers `ghs_`/`ghu_`/`ghr_` and lengths the exact-length SECRET_SHAPE_PATTERNS entries miss.
   rule('github_token', /(?<![A-Za-z0-9])gh[pousr]_[A-Za-z0-9]{30,}/g, ['ghp_', 'gho_', 'ghu_', 'ghs_', 'ghr_']),
-  rule('openai_key', /(?<![A-Za-z0-9-])sk-(?:proj|svcacct|admin)-[A-Za-z0-9_-]{20,}/g, ['sk-']),
   // SECRET_SHAPE_PATTERNS' own `sk-ant-` entry needs 90+ trailing characters, which is right for the
   // repo-wide static check (a committed key is whole) but wrong here (2026-09-16 security review):
   // an upstream 401 often echoes a TRUNCATED key, and `sk-[A-Za-z0-9]{40,}` cannot cover it either

@@ -12,6 +12,7 @@
  * `ChatPane`'s click guard (`useChatPaneNewTabLinks`) applies the same own-or-other split to links
  * this renderer does not draw.
  */
+import { useRunFileClick } from './run-file-links.js';
 import type { ReactNode } from 'react';
 import { useT } from '../hooks/context.js';
 import { Icon } from './Icon.js';
@@ -27,12 +28,14 @@ interface MarkdownLinkProps {
   readonly children: ReactNode;
   /** The origin that counts as the owner's own; defaults to the page's own origin. */
   readonly origin?: string;
+  readonly useRunFileClickHook?: typeof useRunFileClick;
   readonly useTHook?: typeof useT;
 }
 
-export function MarkdownLink({ href, children, origin = currentOrigin(), useTHook = useT }: MarkdownLinkProps) {
+export function MarkdownLink({ href, children, origin = currentOrigin(), useTHook = useT, useRunFileClickHook = useRunFileClick }: MarkdownLinkProps) {
   const t = useTHook();
-  if (href.startsWith('#')) return <a href={href}>{children}</a>;
+  const onClick = useRunFileClickHook(href);
+  if (href.startsWith('#')) return <a href={href} onClick={onClick}>{children}</a>;
   if (!isOwnLinkHref({ href, origin })) return <a href={href} {...NEW_TAB}>{children}</a>;
   const label = t(OPEN_IN_NEW_TAB);
   return (

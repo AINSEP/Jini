@@ -27,3 +27,11 @@ export {
   checkHealthProbe, createHealthMonitor, httpHealthProbe,
   type HealthAlert, type HealthProbe, type HealthMonitorOptions, type HealthMonitorPorts, type HealthSignals,
 } from './node-monitor.js';
+
+/** Merge a read-only trace snapshot through the host's active SQLite trace provider. */
+export function importTraceFile({ provider, path }: {
+  provider: { importTrace(request: { path: string }): Promise<{ inserted: number }> };
+  path: string;
+}) {
+  return provider.importTrace({ path });
+}

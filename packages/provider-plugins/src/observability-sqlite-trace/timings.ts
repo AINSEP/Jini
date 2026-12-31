@@ -208,7 +208,7 @@ const openWithNodeSqlite: OpenTraceReadConnection = ({ path }) => {
 
 /** Runs `work` on one read snapshot, so a writing app cannot change the data between its queries. */
 export async function withTraceFile<T>(
-  { path, open = openWithNodeSqlite, beforeRead }: TraceTimingSource, work: (query: Query, shape: FileShape) => T,
+  { path, open = openWithNodeSqlite, beforeRead }: TraceTimingSource, work: (query: Query, shape: FileShape) => T | Promise<T>,
 ): Promise<T> {
   await beforeRead?.();
   if (!existsSync(path)) throw new TraceTimingError('sqlite_trace_file_not_found', `Trace file not found: ${basename(path)}`);
@@ -222,7 +222,7 @@ export async function withTraceFile<T>(
     const hasLaunches = query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'launches'").length > 0;
     const indexedStarts = new Set(query("SELECT name FROM sqlite_schema WHERE type = 'index' AND name GLOB '*_by_started'")
       .map(row => String(row.name)));
-    return work(protectEvidenceSnapshot(query), { indexedStarts, hasAbandoned: columns.includes('abandoned'), hasLaunches, hasAiDiagnostics: columns.includes('diagnostic_message') });
+    return await work(protectEvidenceSnapshot(query), { indexedStarts, hasAbandoned: columns.includes('abandoned'), hasLaunches, hasAiDiagnostics: columns.includes('diagnostic_message') });
   } finally {
     sqlite.close();
   }
