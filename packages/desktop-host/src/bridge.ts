@@ -65,6 +65,7 @@ export interface JiniHostUpdaterAvailability {
  * own implementation behind this single method.
  */
 export interface JiniHostUpdaterNamespace {
+  controls?: DesktopUpdateControls;
   checkAvailability(): Promise<JiniHostUpdaterAvailability>;
 }
 
@@ -136,7 +137,14 @@ function candidateFromScope(scope: JiniHostGlobalScope): unknown {
 
 export function getJiniHost(_requiredArgs: Record<string, never>, { scope = globalThis }: { scope?: JiniHostGlobalScope } = {}): JiniHostBridge | null {
   const candidate = { value: candidateFromScope(scope) };
-  return isJiniHostBridge(candidate) ? candidate.value : null;
+  if (!isJiniHostBridge(candidate)) return null;
+  const host = candidate.value;
+  const { updater } = host;
+  if (updater?.controls === undefined || isControls(updater.controls)) return host;
+  return {
+    version: host.version, client: host.client, shell: host.shell,
+    updater: { checkAvailability: () => updater.checkAvailability() },
+  };
 }
 
 export function isJiniHostAvailable(_requiredArgs: Record<string, never>, { scope = globalThis }: { scope?: JiniHostGlobalScope } = {}): boolean {
@@ -177,4 +185,23 @@ export async function checkJiniHostUpdaterAvailability(_requiredArgs: Record<str
   } catch (error) {
     return failure(error instanceof Error ? error.message : String(error));
   }
+}
+
+export type DesktopUpdateState =
+  | { state: 'idle' | 'checking' | 'up-to-date' | 'unsupported' }
+  | { state: 'available' | 'ready' | 'installing'; version: string }
+  | { state: 'downloading'; version: string; percent: number }
+  | { state: 'waiting'; version: string; reason: string }
+  | { state: 'failed'; reason: string };
+
+export interface DesktopUpdateControls {
+  read(): Promise<DesktopUpdateState>;
+  subscribe(listener: (state: DesktopUpdateState) => void): () => void;
+  check(): Promise<void>;
+  download(): Promise<void>;
+  install(): Promise<void>;
+}
+
+function isControls(value: unknown): boolean {
+  return isRecord(value) && ['read', 'subscribe', 'check', 'download', 'install'].every(key => hasFunction(value, key));
 }

@@ -57,8 +57,30 @@ function validImageHeader(data: string, mime: string): boolean {
   return header?.mimeType === `image/${mime}` && header.width * header.height <= 16_000_000;
 }
 
+// Let the browser decode the SVG in image mode. The download carries pixels only.
+function snapshotSvgPixels(image: HTMLImageElement): string {
+  const { naturalWidth: width, naturalHeight: height } = image;
+  if (!image.complete || !width || !height || width * height > 16_000_000) return invalidSnapshotImage();
+  const canvas = image.ownerDocument.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext('2d');
+  if (!context) return invalidSnapshotImage();
+  context.drawImage(image, 0, 0);
+  const png = canvas.toDataURL('image/png');
+  if (!png.startsWith('data:image/png;base64,') || png.length > maxImageUrlLength) return invalidSnapshotImage();
+  return png;
+}
+
 export function snapshotImageSource(image: HTMLImageElement): string {
   const src = image.getAttribute('src') ?? '';
+  if (src.length <= maxImageUrlLength && image.currentSrc === src && /^data:image\/svg\+xml[;,]/iu.test(src)) {
+    return snapshotSvgPixels(image);
+  }
+  return snapshotBitmap(image, src);
+}
+
+function snapshotBitmap(image: HTMLImageElement, src: string): string {
   const match = /^data:image\/(png|jpeg);base64,([a-z0-9+/]+={0,2})$/iu.exec(src);
   // Responsive sources can select a different image than the bounded src being serialized.
   if (!match || src.length > maxImageUrlLength || image.currentSrc !== src) {

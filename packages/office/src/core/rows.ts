@@ -1,5 +1,5 @@
 import { OfficeError } from './errors.js';
-import type { Page, PageQuery, Versioned } from '../storage.js';
+import type { Page, PageQuery, Versioned } from './storage-contracts.js';
 
 export function snapshot<T>(value: T): T {
   try {

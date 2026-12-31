@@ -149,3 +149,18 @@ implementation, filesystem or diagnostics package enters this universal entry po
 Preserve laziness in request facts: an off-mode publication must not read the consent cookie.
 Only the readiness mount needs a host async-error adapter; the consent route handlers retain
 their existing refusals, cache headers, and correlated public failure responses.
+
+### Preparing pages for consent
+
+Pass authored `html` along with the site's declarations to `siteConsentDocumentAssets`. Use its returned `html` in the document and insert the usual `head` and `body` contributions. The optional `reason` is for the owner. The runtime does not edit theme files or intercept completed responses.
+
+For site-wide activation before the first request or static export, call `prepareConsentPage` from `@jini-ai/cookie-consent/site/hold-trackers` on the site's pages. Pass `html`, `scripts`, `pluginScripts`, and the revision's `config`. Use `videoPlaceholder` or `formNeedsConsent` for resources supplied outside the markup. Return whether any page has `hasHeldItems` from the settings reader's existing callback. An explicit enabled value wins. A revision using the automatic setting carries `enabledSource: 'default'`.
+
+```ts
+const trackers = [...KNOWN_TRACKERS, ...additionalTrackers];
+const options = { trackers, choices: config.hostChoices };
+const findings = pageConsentFindings({ html, scripts, pluginScripts }, options);
+const services = cookieList({ findings });
+```
+
+Use the same tracker list for the service, runtime and inventory. Pass just the replacement array to replace the defaults. The findings API reports listed hosts and optional declarations. It does not execute scripts. Dynamically computed addresses and first-party code that expects a paused vendor global need verification in the actual theme.

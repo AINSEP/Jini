@@ -52,3 +52,8 @@ describe("Money", () => {
     expect(toMajorString({ money: { minorUnits: Number.MAX_SAFE_INTEGER, currency: "USD" } })).toBe("90071992547409.91");
   });
 });
+
+test.each(["CLF", "UYW"])("%s uses four minor-unit digits", currency => {
+  expect(toMajorString({ money: { currency, minorUnits: 12345 } })).toBe("1.2345");
+  expect(exponentOf({ currency })).toBe(4);
+});

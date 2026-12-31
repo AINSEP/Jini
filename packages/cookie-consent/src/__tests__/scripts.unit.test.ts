@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 import { expect, test, vi } from 'vitest';
+import { holdTrackerTags } from '../site/hold-trackers.js';
+import { renderBanner } from '../render/banner.js';
 import { validateScripts } from '../policy.js';
 import { allows } from '../contracts/scripts.js';
 import { createCookieConsent } from '../client/index.js';
@@ -53,4 +55,15 @@ test('keeps exact declarations and reports each malformed neighbour at its origi
   const scripts = [null, { src: ' ' }, accepted, { src: '/invalid.js', consent: 'analytics' }, { src: '/spaced path.js' }, { src: '/plain.js', consent: [] }];
   expect(validateScripts({ scripts })).toEqual({ scripts: [accepted, { src: '/plain.js', consent: [] }], problems: [0, 1, 3, 4]
     .map((index) => `scripts[${index}] needs an HTTP(S) or relative src and known consent categories`) });
+});
+
+test('a regional default alone never releases known trackers', () => {
+  const src = 'https://bat.bing.com/bat.js';
+  const client = { contract: 1 as const, policy: 'regional', regionMode: 'opt-out' as const, scripts: [{ src }] };
+  document.head.innerHTML = renderBanner({ mode: 'headless', client, copy: {} }).head;
+  document.body.innerHTML = holdTrackerTags({ html: '<script src="//static.hotjar.com/c/example.js"></script>' }).html;
+  const config = JSON.parse(document.querySelector('#jini-consent-config')!.textContent!);
+  const api = createCookieConsent({ config, ports: { doc: document, fetch: vi.fn(), now: Date.now, gpc: () => false, reload: vi.fn(), importModule: vi.fn() } });
+  expect(api.get().status).toBe('pending');
+  expect([...document.querySelectorAll('script[src]')]).toEqual([]);
 });

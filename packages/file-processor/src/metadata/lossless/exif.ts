@@ -1,3 +1,4 @@
+import { MalformedExifError } from './errors.js';
 import { stripTiff } from './tiff.js';
 
 const EXIF_PREFIX = Buffer.from('Exif\0\0');
@@ -128,5 +129,5 @@ export function nextExifBlock(data: Buffer, blocks: ExifBlocks, scrub: Scrub): B
 
 /** A file whose only EXIF block is unreadable is refused. With several, the unreadable ones are removed. */
 export function assertExifBlocks({ count, failure }: ExifBlocks): void {
-  if (count === 1 && failure) throw failure.cause;
+  if (count === 1 && failure) throw new MalformedExifError(failure.cause);
 }

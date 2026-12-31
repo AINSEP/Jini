@@ -104,3 +104,21 @@ wire header names as `deps.headers` (`WebhookHeaderVocabulary` — wire values, 
 byte-identical), its ISO clock as `deps.clock`, and its positional outbound HTTP client as
 `deps.httpClient` (structural `send(request)`; redirect policy fixed by host composition). The host
 binds all three in its delivery-worker composition.
+
+## Receiving signed events
+
+Bind an inbox and verifier to the same trusted source. Pass the original request bytes and
+headers to `receiveIncomingEvents` before parsing JSON. For Standard Webhooks use
+`standardWebhookVerifier({ secret })`. It checks the signature and five-minute timestamp
+window before decoding the payload. Other providers can supply an `IncomingVerifier`.
+
+The inbox owns the transaction and a unique key scoped to the source and provider event ID.
+Its `insertOnce` returns false on duplicate delivery. Store the verified fact and body digest.
+Acknowledge delivery after the transaction commits, including duplicates.
+
+For each due row, call `applyIncomingEvent`. Supply a transaction that rolls back on error,
+an apply callback, and an acknowledgement in the same transaction. The failure callback
+persists the incremented attempt count and next due time or retains a dead letter. The default
+is eight attempts with delays starting at 30 seconds and capped at one hour. Use one worker or
+claim rows atomically. For domain-specific outcomes use `runIncomingTransaction` and
+`incomingRetry` as the payments worker does.

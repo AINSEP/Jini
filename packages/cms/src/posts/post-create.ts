@@ -34,6 +34,8 @@ export interface CreatePostInput {
   /** Optional go-live instant (any `Date.parse`-able string; stored normalized to ISO UTC). See
    *  {@link PostRecord.publishAt}. Absent/`null` ⇒ not scheduled. */
   publishAt?: string | null;
+  /** Editorial publication date in UTC. Future values schedule publication. */
+  publishedAt?: string | null;
   /** Optional featured image media id. See {@link PostRecord.featuredMediaId}. */
   featuredMediaId?: string | null;
   featured?: boolean;
@@ -237,10 +239,15 @@ export async function createPost(
   assertOptionalBoolean({ value: input.featured, name: "featured" });
   const body = resolveBodyFields({ createInput: input });
   const { title, explicitSlug, bodyJson, status } = resolveCreateFields(input, deps);
+  // One clock read, reused for both `updatedAt` and `createdAt` below — a second `nowIso()` call
+  // would risk the pair disagreeing by a tick and misrepresenting "created" as happening after
+  // "last updated" on the very row that just created it.
+  const now = clockNowIso({ clock: deps.clock });
   const scheduleFields = presentScheduleFields({
+    publishedAt: normalizePublishAt({ value: input.publishedAt }),
     publishAt: normalizePublishAt({ value: input.publishAt }),
     featuredMediaId: normalizeFeaturedMediaId({ value: input.featuredMediaId }),
-  });
+  }, { now });
 
   const byline = await resolveCreateByline({ deps, input });
   // A slug only a trashed row holds is free (see `trashedSlugHolderOrConflict`); that row is moved
@@ -260,10 +267,6 @@ export async function createPost(
   } });
   const ext = withCoverPresentation({ ext: mergeExt({ existingExt: undefined, patch: extPatch }), hideCoverImageInBody: input.hideCoverImageInBody });
 
-  // One clock read, reused for both `updatedAt` and `createdAt` below — a second `nowIso()` call
-  // would risk the pair disagreeing by a tick and misrepresenting "created" as happening after
-  // "last updated" on the very row that just created it.
-  const now = clockNowIso({ clock: deps.clock });
   const post: PublicPostRecord = {
     id: input.id,
     workspaceId: input.workspaceId,

@@ -1,4 +1,4 @@
-import { TRASH_BIN_NAMES } from '@jini-ai/core';
+import { classifyControlAction, classifyToolCallApproval } from '@jini-ai/core';
 import type { ComputerElement, ComputerProviderApp, ComputerSnapshot } from './contracts.js';
 
 // Deletion words can name ordinary windows and text. Action labels and confirmation prompts use approvalTerms.
@@ -14,12 +14,6 @@ const toggleRole = /^(?:ax(?:checkbox|switch)|check ?box|switch)$/iu;
  * item: an ordinary Edit menu or toolbar holds them. Sign-in is clickable; the rest are refused per click.
  */
 const controlTerms = /\b(?:submit|send|pay|purchase|checkout|buy|place (?:an? |your )?order|sign[ -]?in|log[ -]?in)\b/giu;
-/** Each of these needs an approval card, which this policy cannot request, so the click is refused. */
-const approvalTerms: [reason: string, terms: RegExp][] = [
-  ['delete', new RegExp(`\\b(?:delete|erase|${TRASH_BIN_NAMES.join('|')}|remove|discard|destroy|wipe|purge|shred|empty|clear|reset|overwrite|replace|uninstall|don[’']?t save)\\b`, 'iu')],
-  ['spend money', /\b(?:pay|purchase|buy|checkout|check out|place (?:an? |your )?order|order now|subscribe|donate|upgrade|renew|top up|add funds|transfer|bid|rent)\b/iu],
-  ['send or publish', /\b(?:send|submit|publish|post|share|tweet|deploy|go live)\b/iu],
-];
 /** Buttons that only answer a question, so the window's own text says what they would do. */
 const answerName = /^(?:ok|okay|yes|confirm|continue|proceed|accept|agree|apply|done|finish|go ahead|do it)\b/iu;
 const scrollingRole = /^(?:ax(?:scrollarea|scrollbar|list|outline|table)|scrollbar|list|tree|table|datagrid)$/iu;
@@ -59,7 +53,11 @@ const acceptedRoles: Record<string, (element: ComputerElement) => boolean> = {
   scroll: (element) => scrollingRole.test(element.role),
 };
 
-const approvalReason = (text: string) => approvalTerms.find(([, terms]) => terms.test(text))?.[0];
+const approvalReason = (text: string) => {
+  const { reason } = classifyControlAction({ surface: 'app', toolName: 'click', text });
+  if (!reason) return undefined;
+  return { deletion: 'delete', spending: 'spend money', outbound: 'send or publish' }[reason];
+};
 const needsCard = (cause: string, reason: string) =>
   `${cause} may ${reason}, which needs an approval card that computer control cannot show. Do this step manually.`;
 
@@ -98,4 +96,15 @@ export function targetElement({ snapshot, id, operation, app }: {
   const element = snapshot.elements.find((node) => node.id === id);
   if (!element || element.enabled !== true || !acceptedRoles[operation]?.(element)) return;
   if (operation !== 'click' || !clickRefusal({ snapshot, element, app })) return element;
+}
+
+/** Check an action and the control it activates. Pass the control's name, never typed content.
+ * @complexity O(n) in tool and control name length. */
+export function needsActionApproval(
+  { toolName, targetName }: { toolName: string; targetName?: string },
+  _options: Record<string, never> = {},
+): boolean {
+  const label = words(targetName);
+  const { reason } = classifyToolCallApproval({ toolName, args: {}, browser: { actionHints: [label] } });
+  return reason === 'deletion' || reason === 'spending' || reason === 'outbound' || approvalReason(label) !== undefined;
 }

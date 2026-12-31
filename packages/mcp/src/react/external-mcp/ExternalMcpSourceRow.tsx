@@ -60,14 +60,14 @@ function ExternalMcpBuiltInCard({ source, cardHandle, fieldSpecs, list, tBuiltIn
     const label = sourceDisplayLabel({ source, fieldSpecs });
     const enableLabel = tBuiltIn("Enable {name}").replace("{name}", () => label);
     return (
-      <div className="source-config-item-card external-mcp-builtin-card" role="region" aria-label={label} {...agentHandle({ handle: cardHandle }, { role: "region", label })}>
-        <div className="source-config-item-card-head">
-          <label className="source-config-item-card-enabled-toggle" title={enableLabel}>
+      <div className="jini-ui-source-config-item-card external-mcp-builtin-card" role="region" aria-label={label} {...agentHandle({ handle: cardHandle }, { role: "region", label })}>
+        <div className="jini-ui-source-config-item-card-head">
+          <label className="jini-ui-source-config-item-card-enabled-toggle" title={enableLabel}>
             <input type="checkbox" aria-label={enableLabel} {...agentHandle({ handle: `${cardHandle}-enabled` }, { role: "checkbox", label: enableLabel })} checked={source.enabled} disabled={list.isPending(source.id, "update")} onChange={(event) => void list.update(source.id, { enabled: event.target.checked })} />
           </label>
-          <span className="external-mcp-builtin-summary">
-            <span className="source-config-item-card-label">{label}</span>
-            <span className="external-mcp-builtin-badge">{tBuiltIn("Built-in")}</span>
+          <span className="external-mcp-builtin-summary jini-ui-source-config-item-card-identity">
+            <span className="jini-ui-source-config-item-card-label">{label}</span>
+            <span className="external-mcp-builtin-badge jini-source-config-item-card-trust-badge">{tBuiltIn("Built-in")}</span>
             <InfoTip
               label={tBuiltIn("Lets this site's assistant list your other {productName} sites, add a site pointer, and reveal a site folder.").replace("{productName}", () => EXTERNAL_MCP_PRODUCT_VARS.productName)}
               triggerLabel={tBuiltIn("About {name}").replace("{name}", () => label)}
@@ -263,7 +263,7 @@ export function ExternalMcpSourcesSection(props: {
 
   if (list.loading) {
     return (
-      <div className="source-config-list-loading" role="status">
+      <div className="jini-ui-source-config-list-loading" role="status">
         {t("Loading…")}
       </div>
     );
@@ -281,7 +281,7 @@ export function ExternalMcpSourcesSection(props: {
   }
 
   return (
-    <div className="source-config-list-items">
+    <div className="jini-ui-source-config-list-items">
       {list.sources.map((source, index) => (
         <ExternalMcpSourceRow
           kit={props.kit} hooks={props.hooks} deps={props.deps}

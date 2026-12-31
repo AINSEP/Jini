@@ -15,11 +15,11 @@
  * fact (counted as received): a later redelivery is how a provider-side or transient failure heals.
  * The raw body is never stored, only the verified fact and the body's sha256.
  */
-import { createHash } from "node:crypto";
+import { receiveIncomingEvents, type IncomingInbox } from "@jini-ai/integrations/webhooks";
 import type { PaymentProvider, ProviderContext } from "../contract/provider.js";
 import { scopeProblem, type PaymentScope } from "../contract/scope.js";
 import type { WebhookFact } from "../contract/evidence.js";
-import type { PaymentsLedger } from "../ledger/repo.js";
+import type { LedgerTx, PaymentsLedger } from "../ledger/repo.js";
 import type { KernelProviderRegistry, ProviderContextPort } from "../provider-registry.js";
 
 /** The three path segments of the webhook URL. */
@@ -98,6 +98,9 @@ async function verify(
   if (verified.kind === "unknown") return { ok: false, response: fail(503, verified.error.code, "webhook could not be verified now; retry") };
   // A bad signature (or a payload the provider refuses) must not look like success: 4xx, never 2xx.
   if (verified.kind === "rejected") return { ok: false, response: fail(400, verified.error.code, "webhook rejected") };
+  if (!verified.value.every(isRecordableFact)) {
+    return { ok: false, response: fail(500, "INVALID_FACT", "payments provider returned an unusable webhook fact") };
+  }
   return { ok: true, facts: verified.value };
 }
 
@@ -116,31 +119,33 @@ export function createWebhookReceiver(deps: WebhookReceiverDeps, _optional: Reco
       return { ok: true, endpoint: { scope, provider: registered.provider } };
     },
     receive: async ({ endpoint, rawBody, headers }, optional = {}) => {
-      const verified = await verify(deps, { endpoint, rawBody, headers, ...(optional.signal ? { signal: optional.signal } : {}) });
-      if (!verified.ok) return verified.response;
-      if (verified.facts.length === 0) return { status: 200, body: { received: 0, duplicates: 0, ignored: true } };
-      if (!verified.facts.every(isRecordableFact)) return fail(500, "INVALID_FACT", "payments provider returned an unusable webhook fact");
-      const bodySha256 = createHash("sha256").update(rawBody).digest("hex");
-      const { scope } = endpoint;
-      const inserted = await deps.ledger.transaction({ fn: async (tx) => {
-        const results: boolean[] = [];
-        for (const fact of verified.facts) {
-          const now = deps.now();
-          const factsJson = JSON.stringify(fact);
-          const row = await tx.insertInbox({
-            entry: {
-              id: deps.newId(), workspaceId: scope.workspaceId, siteId: scope.siteId, providerId: scope.providerId,
-              providerAccountId: scope.providerAccountId, mode: scope.mode, providerEventId: fact.providerEventId,
-              factsJson, bodySha256, nextAttemptAt: now, receivedAt: now,
-            },
-          });
-          // A duplicate of a dead letter reopens it; of an open or applied row, it is a plain duplicate (false).
-          results.push(row.inserted || (await tx.reviveInbox({ id: row.id, nextAttemptAt: now }, { payload: { factsJson, bodySha256 } })));
-        }
-        return results;
-      } });
-      const received = inserted.filter(Boolean).length;
-      return { status: 200, body: { received, duplicates: inserted.length - received, ignored: false } };
+      const result = await receiveIncomingEvents({
+        delivery: { rawBody, headers },
+        verify: delivery => verify(deps, { endpoint, ...delivery, ...optional }),
+        inbox: paymentInbox(deps, endpoint.scope),
+      });
+      if (!result.ok) return result.response;
+      const { received, duplicates, ignored } = result;
+      return { status: 200, body: { received, duplicates, ignored } };
+    },
+  };
+}
+
+function paymentInbox(deps: WebhookReceiverDeps, scope: PaymentScope): IncomingInbox<WebhookFact, LedgerTx> {
+  return {
+    transaction: fn => deps.ledger.transaction({ fn }),
+    insertOnce: async ({ tx, fact, bodySha256 }) => {
+      const now = deps.now();
+      const factsJson = JSON.stringify(fact);
+      const row = await tx.insertInbox({
+        entry: {
+          id: deps.newId(), workspaceId: scope.workspaceId, siteId: scope.siteId, providerId: scope.providerId,
+          providerAccountId: scope.providerAccountId, mode: scope.mode, providerEventId: fact.providerEventId,
+          factsJson, bodySha256, nextAttemptAt: now, receivedAt: now,
+        },
+      });
+      // A duplicate of a dead letter reopens it; of an open or applied row, it is a plain duplicate (false).
+      return row.inserted || (await tx.reviveInbox({ id: row.id, nextAttemptAt: now }, { payload: { factsJson, bodySha256 } }));
     },
   };
 }

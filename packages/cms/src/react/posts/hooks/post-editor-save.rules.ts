@@ -72,6 +72,7 @@ export function buildPostUpdatePatch(required: {
   return {
     title, ...(working.followsTitle ? { slugFromTitle: true } : { slug }), status, bodyJson, templateChoice, overridesThemePage, expectedVersion,
     ...(hideCoverImageInBody !== original?.hideCoverImageInBody ? { hideCoverImageInBody } : {}),
+    ...(working.publishedAt !== undefined && working.publishedAt !== original?.publishedAt ? { publishedAt: working.publishedAt } : {}),
     ...scheduleFieldsPatch({ original, current: { publishAt: working.publishAt, featuredMediaId: working.featuredMediaId, featured: working.featured } }),
     ...authorFieldsPatch({ original, author: working.author, showAuthor: working.showAuthor }),
   };

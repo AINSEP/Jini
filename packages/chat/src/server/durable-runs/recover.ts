@@ -294,6 +294,7 @@ async function abandonIfEnded({ ports, run }: { ports: RecoveryPorts; run: Durab
   // An unreadable row proves nothing: keep the attempt and let its watcher probe it.
   const current = await ports.store.load({ messageId: run.messageId }, { includeTranscriptEvents: false }).catch(() => run);
   const ended = reloadOutcome({ run, current });
+  if (!ended && current?.cancelReason) return finalize({ ports, run: current, notice: STOPPED_NOTICE, canceled: true });
   if (ended) await ports.cancelAttempt(run, {}).catch(() => undefined);
   return ended;
 }

@@ -52,6 +52,9 @@ function crashRow(row: SqliteTraceRow): ProcessCrashRow {
   return {
     kind: 'process_crash', ...facts,
     crashId: String(row.crash_id), at: Number(row.occurred_at), role: String(row.role), launchId: textOf(row.launch_id),
+    os: textOf(row.os), osVersion: textOf(row.os_version), arch: textOf(row.arch),
+    cpuModel: textOf(row.cpu_model), memoryBytes: numberOf(row.memory_bytes),
+    nodeVersion: textOf(row.node_version), electronVersion: textOf(row.electron_version),
     computerModel: textOf(row.computer_model), appVersion: textOf(row.app_version), exitCode: numberOf(row.exit_code), lastOperation: textOf(row.last_operation),
     traceId: textOf(row.trace_id), locations: locationsOf(textOf(row.locations)),
     // A crash whose message was not kept holds a summary in its place; that is not the message.
@@ -64,15 +67,18 @@ export function readCrashes(context: ReadContext, query: ProcessQuery): Observab
   if (!context.tables.has('crashes')) return none();
   // Older traces can hold crashes without any launch data. Preserve those rows.
   const computer = context.hasLaunches
-    ? '(SELECT computer_model FROM launches WHERE launch_id = c.launch_id)' : 'NULL';
+    ? ', l.computer_model, l.os, l.os_version, l.arch, l.cpu_model, l.memory_bytes, l.node_version, l.electron_version' : '';
+  const launch = context.hasLaunches ? 'LEFT JOIN launches l ON l.launch_id = c.launch_id' : '';
   // A crash carries its own version, so it needs no launch record.
+  const { appVersion, ...machine } = query;
   const where = all([
+    ofVersion('c.launch_id', machine, context),
     within('c.occurred_at', query, context), oneOf('c.role', query.roles),
-    query.appVersion === undefined ? undefined : { sql: 'c.app_version = ?', params: [query.appVersion] },
+    appVersion === undefined ? undefined : { sql: 'c.app_version = ?', params: [appVersion] },
   ]);
-  const rows = context.query(`SELECT c.*, ${computer} AS computer_model, (SELECT e.message FROM errors e WHERE e.app = c.app AND e.scenario = c.scenario
+  const rows = context.query(`SELECT c.*${computer}, (SELECT e.message FROM errors e WHERE e.app = c.app AND e.scenario = c.scenario
       AND e."commit" = c."commit" AND e.error_id = c.crash_id) AS message
-    FROM crashes c WHERE ${where.sql} ORDER BY c.occurred_at DESC LIMIT ?`, [...where.params, limit + 1]);
+    FROM crashes c ${launch} WHERE ${where.sql} ORDER BY c.occurred_at DESC LIMIT ?`, [...where.params, limit + 1]);
   return page(rows.map(crashRow), limit);
 }
 

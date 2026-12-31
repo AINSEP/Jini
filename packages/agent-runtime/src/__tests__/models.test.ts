@@ -21,6 +21,26 @@ describe('validateRuntimeSelection', () => {
     expect(validateRuntimeSelection({ agents, agentId: 'runtime', modelId: 'new-from-catalog', effort: 'high' })).toBeNull();
     expect(validateRuntimeSelection({ agents, agentId: 'runtime', modelId: '', effort: '' })).toBeNull();
   });
+  it('refuses a mistyped new id from an agent that takes custom ids once its list is live', () => {
+    const custom = [{ ...agents[0]!, supportsCustomModel: true }];
+    const refusal = "Unknown model 'smal' for 'runtime'. Available models: new-from-catalog, small.";
+    expect(validateRuntimeSelection({ agents: custom, agentId: 'runtime', modelId: 'smal' })).toBe(refusal);
+    expect(validateRuntimeSelection({ agents: custom, agentId: 'runtime', modelId: 'smal' }, { savedModelId: 'retired' })).toBe(refusal);
+  });
+  it('keeps the saved id usable after the live list drops it', () => {
+    for (const flags of [{ supportsCustomModel: true }, { supportsCustomModel: false, keepsSavedModel: true }]) {
+      expect(validateRuntimeSelection({ agents: [{ ...agents[0]!, ...flags }], agentId: 'runtime', modelId: 'retired', effort: 'ultra' },
+        { savedModelId: 'retired' })).toBeNull();
+    }
+  });
+  it.each([
+    ['live', [{ id: 'default', label: 'Default' }]],
+    ['fallback', [{ id: 'default', label: 'Default' }]],
+    ['fallback', [{ id: 'small', label: 'Small' }]],
+  ] as const)('accepts a new custom id while there is no live list (%s %j)', (modelsSource, models) => {
+    const agent = { ...agents[0]!, supportsCustomModel: true, modelsSource, models: [...models] };
+    expect(validateRuntimeSelection({ agents: [agent], agentId: 'runtime', modelId: 'private/new' })).toBeNull();
+  });
   it('refuses unknown models with the actual available list', () => {
     expect(validateRuntimeSelection({ agents, agentId: 'runtime', modelId: 'missing' })).toContain('Available models: new-from-catalog, small');
   });
@@ -357,5 +377,22 @@ describe('modelReasoningOptions shared projection', () => {
     for (const effort of ['default', 'ultra', 'high']) expect(validateRuntimeSelection({ agents: [agent], agentId: agent.id, modelId: 'gpt-6-astra', effort })).toBeNull();
     expect(validateRuntimeSelection({ agents: [agent], agentId: agent.id, modelId: 'gpt-6-astra', effort: 'low' })).toBe("Unknown effort 'low' for 'codex'. Available effort levels: high.");
     expect(validateRuntimeSelection({ agents: [agent], agentId: agent.id, modelId: 'gpt-6-astra', effort: 'turbo' })).toContain('Unknown effort');
+  });
+});
+
+describe('a saved id for an agent that offers no free text', () => {
+  const offline = { id: 'closed', available: true, authStatus: 'ok' as const, modelsSource: 'fallback' as const,
+    supportsCustomModel: false, models: [] };
+  const select = (agent: typeof offline & { keepsSavedModel?: boolean }, modelId: string) =>
+    validateRuntimeSelection({ agents: [agent], agentId: 'closed', modelId });
+
+  it('is kept when the definition declares it', () => {
+    expect(select({ ...offline, keepsSavedModel: true }, 'saved-v9')).toBeNull();
+  });
+  it('is refused without the declaration', () => {
+    expect(select(offline, 'saved-v9')).toContain('Live model catalog');
+  });
+  it('is still refused when it could be read as a flag', () => {
+    expect(select({ ...offline, keepsSavedModel: true }, '--saved')).toContain('Live model catalog');
   });
 });

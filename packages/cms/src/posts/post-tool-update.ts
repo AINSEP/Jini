@@ -18,6 +18,7 @@ interface PostUpdatePatch {
   showAuthor?: boolean | undefined;
   featured?: boolean | undefined;
   templateChoice?: string | null | undefined;
+  publishedAt?: string | null | undefined;
   publishAt?: string | null | undefined;
 }
 
@@ -41,7 +42,7 @@ export function parseUpdatePatch(input: Record<string, unknown>): PostUpdatePatc
   if (templateChoice !== undefined && templateChoice !== null && typeof templateChoice !== "string") {
     throw new ToolInputError({ message: "content_post_update: template must be a filename from content_post_preview.availableTemplates, an empty string for no template, or null to reset the choice. Nothing was changed." });
   }
-  return { title, slug, bodyJson, status, author, showAuthor, featured, templateChoice, publishAt: optionalPublishAt(input) };
+  return { title, slug, bodyJson, status, author, showAuthor, featured, templateChoice, publishedAt: optionalPublishAt({ publishAt: input.publishedAt }), publishAt: optionalPublishAt(input) };
 }
 
 /** Refuses an update that sends no field to change. @throws {ToolInputError} Naming every accepted field. */
@@ -136,6 +137,7 @@ export function updateInverse(required: { existing: PostRecord; templateChoice: 
     slug: existing.slug,
     bodyJson: existing.bodyJson,
     status: existing.status,
+    publishedAt: existing.publishedAt ?? null,
     publishAt: existing.publishAt ?? null,
     featuredMediaId: existing.featuredMediaId ?? null,
     author: existing.author ?? null,

@@ -6,7 +6,9 @@ import { EnvOrFileKeyring, RootKeyFileAlreadyExistsError, generateFileRootKey } 
 
 vi.mock("node:fs", async importOriginal => {
   const actual = await importOriginal<typeof import("node:fs")>();
-  return { ...actual, mkdirSync: vi.fn(), writeFileSync: vi.fn(), existsSync: vi.fn(actual.existsSync), readFileSync: vi.fn(actual.readFileSync) };
+  // The folder flush is mocked too: the key path below never exists on disk.
+  return { ...actual, mkdirSync: vi.fn(), writeFileSync: vi.fn(), existsSync: vi.fn(actual.existsSync), readFileSync: vi.fn(actual.readFileSync),
+    openSync: vi.fn(() => 7), fsyncSync: vi.fn(), closeSync: vi.fn() };
 });
 const write = vi.mocked(fs.writeFileSync);
 const keyFilePath = "/nonexistent-root/key.hex";
@@ -39,10 +41,20 @@ describe("generateFileRootKey write failures", () => {
     assert.throws(() => generateFileRootKey({ keyFilePath }), (error: unknown) => error === failure);
   });
 
-  test("writes exclusively at mode 0600", () => {
+  test("writes exclusively at mode 0600 and flushes the file", () => {
     write.mockImplementationOnce(() => undefined);
     const generated = generateFileRootKey({ keyFilePath });
-    assert.deepEqual(write.mock.lastCall, [keyFilePath, generated.hex, { mode: 0o600, flag: "wx" }]);
+    assert.deepEqual(write.mock.lastCall, [keyFilePath, generated.hex, { mode: 0o600, flag: "wx", flush: true }]);
+  });
+
+  test.skipIf(process.platform === "win32")("flushes the folder after the key file is written", () => {
+    const order: string[] = [];
+    write.mockImplementationOnce(() => { order.push("write"); });
+    vi.mocked(fs.openSync).mockImplementationOnce((path, flags) => { order.push(`open ${String(path)} ${String(flags)}`); return 7; });
+    vi.mocked(fs.fsyncSync).mockImplementationOnce(descriptor => { order.push(`fsync ${descriptor}`); });
+    vi.mocked(fs.closeSync).mockImplementationOnce(descriptor => { order.push(`close ${descriptor}`); });
+    generateFileRootKey({ keyFilePath });
+    assert.deepEqual(order, ["write", "open /nonexistent-root r", "fsync 7", "close 7"]);
   });
 });
 
@@ -55,7 +67,7 @@ test("auto-generation never replaces a root key created concurrently", async () 
   vi.mocked(fs.existsSync).mockReturnValueOnce(false).mockReturnValueOnce(true);
   vi.mocked(fs.readFileSync).mockReturnValueOnce(winner);
   write.mockImplementationOnce((_path, _data, options) => {
-    assert.deepEqual(options, { mode: 0o600, flag: "wx" });
+    assert.deepEqual(options, { mode: 0o600, flag: "wx", flush: true });
     throw Object.assign(new Error("exists"), { code: "EEXIST" });
   });
   await assert.rejects(keyring.derive(input), RootKeyFileAlreadyExistsError);

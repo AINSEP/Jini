@@ -4,6 +4,6 @@ export type { KitAttrs, AgentSpec, AgentAttrsPort } from './attrs.js';
 export { needs, assertKitContract, KitConfigError } from './needs.js';
 export type { KitNeeds } from './needs.js';
 export { planConfirm, createConfirmController } from './confirm.js';
-export type { ConfirmInput, ConfirmTone, DismissReason } from './confirm.js';
+export type { ConfirmConsequences, ConfirmInput, ConfirmTone, DismissReason } from './confirm.js';
 
 export * from './toast.js';

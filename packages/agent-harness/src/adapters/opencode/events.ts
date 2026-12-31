@@ -12,20 +12,12 @@ function unusedCallID(id: string, used: ReadonlySet<string>, suffix: { next: num
   return callID;
 }
 
-export function openCodeEvents(turn: AgentHarnessTurn, key: string) {
-  const partTypes = new Map<string, Part['type']>();
+function createToolUpdate(send: (payload: AgentHarnessEvent['payload']) => void) {
   const calls = new Map<string, string>();
   const emittedIds = new Set<string>();
   const suffix = { next: 1 };
   const results = new Set<string>();
-  const completedSteps = new Set<string>();
-  let failed = false;
-  let streamed = false;
-  const startedAt = Date.now();
-  function send(payload: AgentHarnessEvent['payload']) {
-    turn.onEvent?.({ event: 'agent', payload: scrubValue(payload, key) });
-  }
-  function toolUpdate(part: Extract<Part, { type: 'tool' }>) {
+  return function toolUpdate(part: Extract<Part, { type: 'tool' }>) {
     const { state } = part;
     if (state.status === 'pending') return;
     // A provider can restart its call numbering on each message. The part ID
@@ -42,7 +34,20 @@ export function openCodeEvents(turn: AgentHarnessTurn, key: string) {
     results.add(callID);
     send({ type: 'tool_result', toolUseId: callID, isError: state.status === 'error',
       content: state.status === 'error' ? state.error : state.output });
+  };
+}
+
+export function openCodeEvents(turn: AgentHarnessTurn, key: string) {
+  const partTypes = new Map<string, Part['type']>();
+  const completedSteps = new Set<string>();
+  let failed = false;
+  let providerError: string | undefined;
+  let streamed = false;
+  const startedAt = Date.now();
+  function send(payload: AgentHarnessEvent['payload']) {
+    turn.onEvent?.({ event: 'agent', payload: scrubValue(payload, key) });
   }
+  const toolUpdate = createToolUpdate(send);
   function partUpdate(part: Part, sessionID: string) {
     if (part.sessionID !== sessionID && part.type !== 'tool' && part.type !== 'step-finish') return;
     partTypes.set(part.id, part.type);
@@ -54,11 +59,17 @@ export function openCodeEvents(turn: AgentHarnessTurn, key: string) {
         cached_read_tokens: cache.read, cached_write_tokens: cache.write }, costUsd: part.cost, durationMs: Date.now() - startedAt });
     }
   }
+  function retry({ sessionID, status }: Extract<Event, { type: 'session.status' }>['properties'], active: string) {
+    if (sessionID !== active || status.type !== 'retry') return;
+    providerError = scrubValue(status.message, key) || providerError;
+    send({ type: 'status', label: 'Retrying', sessionId: active, attempt: status.attempt, detail: providerError });
+  }
   function sessionError({ sessionID, error }: Extract<Event, { type: 'session.error' }>['properties'], activeSession: string) {
     if (sessionID && sessionID !== activeSession) return;
     failed = true;
     const details = error?.data;
-    send({ type: 'error', message: details && 'message' in details ? details.message : 'OpenCode session failed.' });
+    const reason = details && 'message' in details ? details.message : undefined;
+    send({ type: 'error', sessionId: activeSession, message: reason || providerError || 'OpenCode session failed.' });
   }
   function delta(partId: string, text: string) {
     if (partTypes.get(partId) === 'reasoning') {
@@ -74,6 +85,13 @@ export function openCodeEvents(turn: AgentHarnessTurn, key: string) {
   return {
     send,
     failed: () => failed,
+    disconnected(sessionId: string, failure: unknown) {
+      if (failed) return;
+      failed = true;
+      const detail = providerError || (failure instanceof Error ? failure.message : undefined);
+      const message = detail ? `OpenCode closed the event stream. ${detail}` : 'OpenCode closed the event stream.';
+      send({ type: 'error', sessionId, code: 'STREAM_DISCONNECTED', message });
+    },
     map(event: Event, sessionID: string) {
       switch (event.type) {
         case 'message.part.updated':
@@ -83,6 +101,9 @@ export function openCodeEvents(turn: AgentHarnessTurn, key: string) {
           if (event.properties.sessionID === sessionID && event.properties.field === 'text') {
             delta(event.properties.partID, event.properties.delta);
           }
+          break;
+        case 'session.status':
+          retry(event.properties, sessionID);
           break;
         case 'session.error':
           sessionError(event.properties, sessionID);

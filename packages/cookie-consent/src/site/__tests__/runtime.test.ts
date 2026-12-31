@@ -134,3 +134,20 @@ it('mounts through four bound ports with separate receipt and collector limits',
   expect(registration.mountReadiness).toHaveBeenCalledOnce();
   expect(registration.mountReadiness).toHaveBeenCalledWith({ handle: expect.any(Function) });
 });
+
+it('shares automatic tracker activation with the live context and static loader', async () => {
+  const f = fixture({});
+  const target = app({});
+  f.deps.policy = async () => ({ ...policy, enabled: false, enabledSource: 'default' as const });
+  f.runtime.applySiteCookieConsent({ registration: registration({ app: target }), deps: f.deps, consent: f.deps.cookieConsent });
+  await f.deps.cookieConsent.refresh?.();
+  const input = { deps: f.deps, request: request({}), scripts: [] };
+  const html = '<script src="//bat.bing.com/bat.js"></script>';
+  const page = await f.runtime.siteConsentDocumentAssets({ ...input, html });
+  expect(page.html).toContain('<template');
+  expect(page.body).toContain('data-consent-action="reject"');
+  const response = reply({});
+  await target.routes.get('GET /consent/context')!({ request: input.request, response, next: vi.fn() });
+  expect.soft(response.body).toMatchObject({ enabled: true });
+  expect((await f.runtime.siteConsentDocumentAssets({ ...input, static: true })).head).toContain('data-jini-consent-loader');
+});

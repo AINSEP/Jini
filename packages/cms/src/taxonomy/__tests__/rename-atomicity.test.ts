@@ -102,3 +102,22 @@ test("rename fails closed without a transaction and authorization still runs fir
   await assert.rejects(renameTerm({ deps: unbound, principalId: "actor", termId: "term-1", newName: "After" }), ForbiddenError);
   assert.equal(f.transactions(), 0);
 });
+
+test("a rename validates the slug in the term's taxonomy and keeps it on later name changes", async () => {
+  const f = fixture();
+  const input = { deps: f.deps, principalId: "actor", termId: "term-1", newName: "After" };
+  f.deps.terms.listByTaxonomy = async ({ taxonomyId }) => {
+    assert.equal(taxonomyId, f.prior.taxonomyId);
+    return [f.state().term, { ...f.prior, id: "other", slug: "taken" }];
+  };
+  for (const slug of ["", "Bad", "-a", "a--b", "a/b", "a b"]) {
+    await assert.rejects(renameTerm(input, { slug }), { name: "InvalidTermSlugError" });
+  }
+  await assert.rejects(renameTerm(input, { slug: "taken" }), { name: "TermSlugConflictError" });
+  assert.deepEqual(f.state(), { term: f.prior, revisions: [], events: [], watermark: 0 });
+  await renameTerm(input, { slug: "first-1" });
+  await renameTerm(input, { slug: "first-1" });
+  await renameTerm(input, { slug: "second" });
+  assert.deepEqual(f.state().revisions.at(-1)?.previousState, { name: "After", slug: "first-1" });
+  assert.equal((await renameTerm({ ...input, newName: "Last" })).slug, "second");
+});

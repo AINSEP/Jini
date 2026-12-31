@@ -7,8 +7,8 @@ export interface ConsentDocumentDeps {
   cookieConsent?: SiteCookieConsentDeps;
   consentAdapters?: (required: { base: string }) => readonly ConsentPluginContribution[];
 }
-export interface ConsentDocumentAssets { head: string; body: string }
-export type ConsentAssetInput = { scripts: readonly DeclaredScript[]; static?: true };
+export interface ConsentDocumentAssets { head: string; body: string; html?: string; reason?: string }
+export type ConsentAssetInput = { html?: string; videoPlaceholder?: boolean; formNeedsConsent?: boolean; scripts: readonly DeclaredScript[]; static?: true };
 export type ConsentClientAsset = NonNullable<DocumentState['client']>;
 export type ConsentLimiter = { check: (required: { key: string }) => Promise<{ allowed: boolean }> };
 export type ConsentHandler<Request, Response> = (required: { request: Request; response: Response; next: () => void }) => void | Promise<void>;
@@ -38,6 +38,7 @@ export interface ConsentReply {
   clearCookie: (required: { name: string; options: { path: string; httpOnly?: true; sameSite?: 'lax' } }) => void;
 }
 export interface SiteConsentRuntimeConfig {
+  trackers?: import('../contracts/trackers.js').TrackerOptions['trackers'];
   endpoint: string; pluginBase: string; extensionSrc: string; loaderSrc: string;
   regionCookieName: string; legacyCookieName: string; exportUnavailableWarning: string;
   staticExportHeader: string; diagnosticsPath: string; receiptBodyLimit: string; pluginBodyLimit: string;

@@ -1,4 +1,5 @@
 import { useEffect, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
+import { withoutKey } from "@jini-ai/core/redaction";
 import type { ByokConfig, ExecutionPort, ModelDiscoveryState, VisitorCredentialFormRules } from "./visitor-credential-form-port.js";
 import { seedDiscoveredModel } from "./visitor-credential-form.rules.js";
 
@@ -117,7 +118,7 @@ export function useTypedKeyDiscovery(
           setConfig(seedDiscoveredModel({ models, preferredModel: inputs.preferredModel }));
         })
         .catch((e: unknown) =>
-          !cancelled && setDiscovery({ status: "error", message: e instanceof Error ? e.message : "Model discovery failed" }),
+          !cancelled && setDiscovery({ status: "error", message: withoutKey({ message: e instanceof Error ? e.message : "Model discovery failed", apiKey }) }),
         );
     }, MODEL_DISCOVERY_DEBOUNCE_MS);
     return () => {

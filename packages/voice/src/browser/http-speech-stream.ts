@@ -37,13 +37,18 @@ async function* jsonLines(body: ReadableStream<Uint8Array>): AsyncGenerator<Reco
   const reader = body.getReader();
   const decoder = new TextDecoder();
   let buffered = "";
-  for (;;) {
-    const { done, value } = await reader.read();
-    buffered += done ? "\n" : decoder.decode(value, { stream: true });
-    const lines = buffered.split("\n");
-    buffered = lines.pop()!;
-    for (const line of lines) if (line) yield JSON.parse(line) as Record<string, unknown>;
-    if (done) return;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      buffered += done ? "\n" : decoder.decode(value, { stream: true });
+      const lines = buffered.split("\n");
+      buffered = lines.pop()!;
+      for (const line of lines.filter(Boolean)) yield JSON.parse(line) as Record<string, unknown>;
+      if (done) return;
+    }
+  } finally {
+    void reader.cancel().catch((error: unknown) => logProblem({ error, step: "close live words" }));
+    reader.releaseLock();
   }
 }
 
@@ -52,7 +57,9 @@ async function startStream(post: Post, sampleRate: number, signal: AbortSignal) 
   if (!response.ok || !response.body) return undefined;
   const lines = jsonLines(response.body);
   const id = ((await lines.next()).value as Partial<StreamStartedLine> | undefined)?.streamId;
-  return typeof id === "string" ? { id, lines } : undefined;
+  if (typeof id === "string") return { id, lines };
+  await lines.return(undefined);
+  return undefined;
 }
 
 /** Delivers partial words until the server ends the response or the stream is muted. */

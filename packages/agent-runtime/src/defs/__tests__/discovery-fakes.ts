@@ -41,3 +41,18 @@ export async function probeAcpCatalogModels({ def, resolvedBin, env, probe }: {
     configuration: { fallbackModels: () => def.fallbackModels }, deps, signal: new AbortController().signal });
   return result.models;
 }
+
+/** The one stdout line the Claude CLI answers its `initialize` request with. */
+export function initializeStdout({ models }: { models: readonly unknown[] }, _optional: Record<string, never> = {}): string {
+  return JSON.stringify({ type: 'control_response', response: { subtype: 'success', response: { models } } });
+}
+
+/** Discover through `deps`, then refresh on the same cache with `refresh`'s probes (offline unless given). */
+export async function discoverThenRefresh({ def, deps }: { def: RuntimeAgentDef; deps: ModelDiscoveryDeps },
+  { refresh = offlineDiscoveryDeps() }: { refresh?: ModelDiscoveryDeps } = {}) {
+  if (!def.discoverModels) throw new Error('Missing discovery');
+  const first = await def.discoverModels({ context: discoveryContext }, { deps });
+  Object.assign(deps, { ...refresh, cache: deps.cache });
+  const second = await def.discoverModels({ context: discoveryContext }, { deps, force: true });
+  return { first, second };
+}

@@ -21,6 +21,7 @@ export interface Taxonomy {
 }
 
 export interface Term {
+  slug?: string;
   id: string;
   taxonomyId: string;
   parentId: string | null;

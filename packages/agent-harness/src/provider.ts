@@ -1,3 +1,4 @@
+import { checkEffort, type EffortOptions } from './effort.js';
 import { getCurrentTools, InMemoryCredentialStore, lazyStream, normalizeContext, type Model } from '@earendil-works/pi-ai';
 import {
   anthropicMessagesApi, googleGenerativeAIApi, openAICompletionsApi, openAIResponsesApi,
@@ -119,8 +120,14 @@ function sessionStream(model: Model<SelectedProvider['api']>, selected: Selected
   }, undefined, request?.signal);
 }
 
-export async function createProviderRuntime(options: AgentHarnessOptions, selected: SelectedProvider, gate: StepGate) {
+export async function createProviderRuntime(options: EffortOptions, selected: SelectedProvider, gate: StepGate, signal: AbortSignal) {
   const runtime = await ModelRuntime.create({ credentials: new InMemoryCredentialStore(), modelsPath: null, refreshOnCreate: false });
+  try {
+    await checkEffort(options, signal, { knownReasoning: options.provider === 'openai-compatible' ? undefined : catalogModel(runtime, options).known?.reasoning });
+  } catch (error) {
+    await runtime.dispose();
+    throw error;
+  }
   const model = selectedModel(runtime, options, selected);
   await runtime.setRuntimeApiKey(model.provider, placeholder);
   runtime.streamSimple = sessionStream(model, selected, options.apiKey, gate);

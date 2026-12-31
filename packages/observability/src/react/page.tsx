@@ -30,6 +30,8 @@ export type ObservabilityPageProps = Omit<ObservabilityPageOptions<ReactNode>, '
   readonly errorTitle?: ErrorTitle | undefined;
   /** `false` leaves out the page's own title, for a host that already shows one. */
   readonly showTitle?: boolean | undefined;
+  /** The host's own buttons, shown after Refresh. They keep the host's styling. */
+  readonly actions?: ReactNode | undefined;
 };
 
 /** The open address, kept here unless the host keeps it through `activeTab`. */
@@ -43,14 +45,17 @@ function useAddress({ activeTab, defaultTab, onTabChange }: ObservabilityPagePro
 }
 
 /** The time and version asked about. Refresh takes "now" again, so every read is asked again. */
-function useScope({ data, ranges = DEFAULT_RANGES, defaultRange = '24h' }: ObservabilityPageProps) {
+function useScope({ data, arch, computerFamily, ranges = DEFAULT_RANGES, defaultRange = '24h' }: ObservabilityPageProps) {
   const [rangeId, setRangeId] = useState(defaultRange);
   const [refreshes, setRefreshes] = useState(0);
   // `ranges` is left out: a host that builds it on every render would ask again without end.
   const time = useMemo(() => scopeOf({ ranges, rangeId, now: Date.now() }), [rangeId, refreshes]);
   const versions = useVersions({ data, since: time.since, asked: `${rangeId} ${refreshes}` });
   const { picked } = versions;
-  const scope = useMemo(() => (picked === undefined ? time : { ...time, appVersion: picked }), [time, picked]);
+  const scope = useMemo(() => ({
+    ...time, ...(picked === undefined ? {} : { appVersion: picked }),
+    ...(arch === undefined ? {} : { arch }), ...(computerFamily === undefined ? {} : { computerFamily }),
+  }), [time, picked, arch, computerFamily]);
   return { ranges, scope, versions, setRangeId, refresh: () => setRefreshes(count => count + 1) };
 }
 
@@ -61,8 +66,8 @@ function controlsOf(panels: readonly object[]): ReadonlySet<PageControl> {
   return new Set(panels.flatMap(panel => ('controls' in panel ? panel.controls as readonly PageControl[] : EVERY_CONTROL)));
 }
 
-function RangeControls({ time, used, translate }: {
-  time: ReturnType<typeof useScope>; used: ReadonlySet<PageControl>; translate: (key: string) => string;
+function RangeControls({ time, used, translate, actions }: {
+  time: ReturnType<typeof useScope>; used: ReadonlySet<PageControl>; translate: (key: string) => string; actions: ReactNode;
 }) {
   return (
     <div className="jini-obs-controls">
@@ -73,6 +78,7 @@ function RangeControls({ time, used, translate }: {
         </select>
       ) : null}
       {used.has('refresh') ? <button type="button" className="jini-obs-button" onClick={time.refresh}>{translate('Refresh')}</button> : null}
+      {actions}
     </div>
   );
 }
@@ -174,7 +180,7 @@ export function ObservabilityPageInner(props: ObservabilityPageProps & {
       <div className="jini-obs">
         <div className="jini-obs-head">
           {props.showTitle === false ? null : <h2 className="jini-obs-title">{translate('Observability')}</h2>}
-          <RangeControls time={time} used={controlsOf(shown)} translate={translate} />
+          <RangeControls time={time} used={controlsOf(shown)} translate={translate} actions={props.actions} />
         </div>
         <div className="jini-obs-bar-row">
           <TabRow items={tabs} selected={tab.id} label={translate('Observability')} idPrefix={`${ids}-tab`} panelId={panelId} onSelect={openTab} />

@@ -17,6 +17,7 @@ it('records the launch and hands back a crash reporter', async () => {
     const trace = await openSqliteTrace({ settings: { path, capture: 'full' }, loadProvider }, {
       manifestPath: 'unused-by-test-loader', launch: { appVersion: '1.2.3' }, homeDir: '/srv/people/dana', appRoot: '/srv/app',
     });
+    expect(trace.importTrace).toBeTypeOf('function');
     const saved = trace.fatal?.reportFatal({
       crash: { kind: 'process_crash', crashId: 'c1', at: 1_000, role: 'daemon', launchId: null, appVersion: '1.2.3', reason: 'oom', exitCode: null },
     });
@@ -55,7 +56,7 @@ it('forwards only the options the host gave, with their values', async () => {
   expect(bare).not.toHaveProperty('fatal');
   expect(bare).not.toHaveProperty('signals');
   const [first, second] = loadProviders.mock.calls.map(([, options]) => options.factoryOptions);
-  const always = ['exactSecrets', 'failureObservability', 'onFailure', 'onFatalReporter', 'onSignalSink', 'open'];
+  const always = ['exactSecrets', 'failureObservability', 'onFailure', 'onFatalReporter', 'onImporter', 'onSignalSink', 'open'];
   expect(Object.keys(first!).sort()).toEqual(always);
   expect(first!.exactSecrets).toEqual([]);
   expect(Object.keys(second!).sort()).toEqual([...always, ...Object.keys(given)].sort());

@@ -168,6 +168,74 @@ own rules passes them as the second argument, `{ requestHandler, checkHandler }`
 setting them on the session; they are called for everything except `media`. Call it once for each
 session that shows the app.
 
+## Automatic desktop updates for a settings row
+
+Use `setupDesktopUpdates` once in main after Electron is ready. It starts background checks and downloads, installs only on click, and registers the settings IPC handlers. Existing controller callers keep their normal quit behavior unless they pass `installPolicy: 'click-only'`. Don't run two controllers for the same updater.
+
+This example uses `electron-updater`, `octokit` and `@jini-ai/core`. Replace the repository, tag prefix and page URL. Each public release such as `desktop-v2.1.0` needs the native updater metadata and referenced assets together under that tag. Omit `source` for a dedicated feed already configured in the updater.
+
+```ts
+import { app, ipcMain, type BrowserWindow } from 'electron';
+import electronUpdater from 'electron-updater';
+import { Octokit } from 'octokit';
+import { redactSecrets } from '@jini-ai/core';
+import { createInstancePresence, presenceDirPath } from '@jini-ai/desktop-host/shell/instance-presence';
+import { setupDesktopUpdates, createRepositoryReleaseSource } from '@jini-ai/desktop-host/electron/updates';
+
+export function startUpdates(window: () => BrowserWindow | null, busy: () => boolean) {
+  const native = electronUpdater.autoUpdater;
+  const github = new Octokit();
+  const owner = 'example', repo = 'releases';
+  const source = createRepositoryReleaseSource({
+    tagPrefix: 'desktop-v',
+    listReleases: () => github.paginate(github.rest.repos.listReleases, { owner, repo, per_page: 100 }),
+    useRelease: ({ tag }) => native.setFeedURL({
+      provider: 'generic',
+      url: `https://github.com/${owner}/${repo}/releases/download/${encodeURIComponent(tag)}/`,
+    }),
+  });
+  const supported = app.isPackaged && !process.windowsStore && ['win32', 'darwin'].includes(process.platform);
+  const directory = presenceDirPath({ userDataDir: app.getPath('userData') });
+  const updates = setupDesktopUpdates({
+    ipcMain, window, isAllowedUrl: ({ url }) => url === 'app://shell/index.html',
+    updater: supported ? native : null,
+    host: {
+      platform: process.platform, pid: process.pid, presence: createInstancePresence({ directory }),
+      quit: () => app.quit(), log: ({ message }) => console.info(message),
+    },
+    describeFailure: ({ error }) => redactSecrets({ input: error instanceof Error ? error.message : String(error) }),
+    othersOpen: ({ count }) => `Close the other running copies (${count}) and try again.`,
+  }, { source, beforeRestart: () => busy() ? 'Work is still running. Try again when it finishes.' : null });
+  app.on('before-quit', event => { if (updates.beforeFinalQuit()) event.preventDefault(); });
+  app.once('will-quit', updates.willQuit);
+}
+```
+
+Call `startUpdates(() => mainWindow, hasRunningJobs)` before opening the window. If shutdown already drains work, put the final-quit check after that drain in its existing handler. A reason from the synchronous restart check keeps the download for retry. The source chooses the highest matching semantic version. Its second argument accepts `includeDrafts` and `includePrereleases` independently. The repository client and feed must also support the selected releases.
+
+In preload, add the updater to the existing host object before exposing it once. Bundle the preload for your Electron environment.
+
+```ts
+import { contextBridge, ipcRenderer } from 'electron';
+import { JINI_HOST_GLOBAL, type JiniHostBridge } from '@jini-ai/desktop-host/bridge';
+import { createUpdatePreload } from '@jini-ai/desktop-host/app-version';
+
+export function exposeHost(host: JiniHostBridge) {
+  contextBridge.exposeInMainWorld(JINI_HOST_GLOBAL, { ...host, updater: createUpdatePreload({ ipcRenderer }) });
+}
+```
+
+In the renderer, create one store for the settings lifetime. Use `row.subscribe` and `row.getSnapshot` with your existing view, then call `row.dispose()` on teardown.
+
+```ts
+import { getJiniHost } from '@jini-ai/desktop-host/bridge';
+import { createUpdateRow } from '@jini-ai/desktop-host/app-version';
+
+const row = createUpdateRow({ updater: getJiniHost({})?.updater });
+```
+
+Bind `row.check` for `idle`, `up-to-date` or `failed`, `row.download` for `available`, and `row.install` for `ready` or `waiting`. Display `version` when present, `percent` while downloading and `reason` on failure or deferral. No action is needed for `checking`, `downloading`, `installing` or `unsupported`.
+
 ## Native updater and navigation callbacks
 
 `./electron/updates` accepts the structural native electron-updater surface directly: `on(event, listener)` and `quitAndInstall(isSilent?, isForceRunAfter?)`. Native methods are called on the injected updater, preserving its receiver. Controllers take a core `Clock` in `clock`; effects remain required. Timer, timing and message overrides go in the second options object:

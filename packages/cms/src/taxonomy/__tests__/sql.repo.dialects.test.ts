@@ -53,6 +53,18 @@ function assign(contentId: string, termId: string, addedAt = T0, contentType = "
 }
 
 describeEachDialect<Bundle>({ title: "taxonomy repo", options: { tables: TABLES, createTables, make: bundleFor }, body: (make) => {
+    test("a host slug index scopes concurrent slug claims to one taxonomy", async () => {
+      const { terms, kernel } = make();
+      await kernel.execute(sql`alter table terms add column slug text`);
+      await kernel.execute(sql`create unique index terms_taxonomy_slug on terms(workspace_id, taxonomy_id, slug)`);
+      await terms.insert(term("one", "a", { slug: "news" }));
+      await terms.insert(term("two", "b", { slug: "news" }));
+      await terms.insert(term("three", "a"));
+      await assert.rejects(terms.update(term("three", "a", { slug: "news" })), { name: "TermSlugConflictError" });
+      await terms.update(term("three", "a", { slug: "more" }));
+      assert.equal((await terms.findByIdFull({ id: "three" }))?.slug, "more");
+    });
+
     let ctx!: Bundle;
     const makeRepo = () => ((ctx = make()), ctx.taxonomies);
     test("a concurrent term lock reads the status committed by the first transaction", async () => {

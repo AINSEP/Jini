@@ -1,7 +1,7 @@
 import { useRef } from "react";
 import { agentHandle, agentHandleSegment } from "@jini-ai/core/agent-handles";
 import { formatTimestamp, type Translate } from "@jini-ai/core/text";
-import { sharedKeyReplaceWarning } from "../security-i18n.js";
+import { sharedKeyReplaceWarning } from "../security-copy.js";
 import { accessTokenRowElementId, type AccessTokenProviderRef } from "../access-token-rows.js";
 import { type AccessTokenProviderInfo } from "../access-token-providers.js";
 import type { AccessTokenAddFormState, AccessTokenExistingRowState, AccessTokensController } from "./hooks/use-access-tokens.hooks.js";

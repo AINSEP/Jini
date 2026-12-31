@@ -671,3 +671,11 @@ test("a failed chat pane keeps dock controls visible and shows its recorded inci
   expect(alert).not.toHaveTextContent("private dock canary");
   expect(reports.map(report => report.context.incidentId)).toEqual(["ERR-0000-0000-0000-0049"]);
 });
+
+test("the host can open API settings at its own mount point", () => {
+  const onConfigureApi = vi.fn();
+  const Dock = bindAssistantDockShell({ state: input, pane: paneInput }, { onConfigureApi });
+  const ChatPane = vi.fn((_props: KitChatPaneProps) => null);
+  render(<Dock {...input.props} ChatPane={ChatPane} />);
+  expect(ChatPane.mock.lastCall?.[0].onConfigureApi).toBe(onConfigureApi);
+});

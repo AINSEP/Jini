@@ -16,14 +16,14 @@ function dateOnly(ms) {
 }
 
 function occurrenceFields(event, change) {
-  const { kind, originalStart, ...overrides } = change ?? {};
+  const { kind: _kind, originalStart: _originalStart, ...overrides } = change ?? {};
   return { ...event, ...overrides, allDay: change?.allDay ?? event.allDay };
 }
 
-function series(event) {
+function series(event, clock) {
   check(!Object.hasOwn(event, 'rrule'), 'UNSUPPORTED_RECURRENCE');
   if (!event.recurrence) return;
-  const rule = compile(event.recurrence);
+  const rule = { ...compile(event.recurrence), clock };
   const first = Date.parse(event.start);
   const duration = Date.parse(event.end) - first;
   check(duration > 0, invalid);
@@ -86,11 +86,11 @@ function* replacements({ changes, lookup }, range, floating, signal) {
   }
 }
 
-export function expandOccurrences({ event, range, maxOccurrences = defaultMaxOccurrences, signal }) {
+export function expandOccurrences({ event, range, maxOccurrences = defaultMaxOccurrences, signal, clock }) {
   signal?.throwIfAborted();
   bounds(range);
   check(Number.isSafeInteger(maxOccurrences) && maxOccurrences > 0, invalid);
-  const schedule = series(event);
+  const schedule = series(event, clock);
   if (!schedule) return overlaps(event, range) ? [event] : [];
   const results = originals(schedule, range, event.allDay, maxOccurrences, signal);
   for (const moved of replacements(schedule, range, event.allDay, signal)) results.push(moved);

@@ -136,7 +136,7 @@ function protectsWholeTab(input: ProtectionCheck, grids: { old: Grid; next: Grid
     || different(chartsOn(before, name), chartsOn(after, name));
 }
 
-type ProtectionCheck = { before: WorkbookContent; after: WorkbookContent; patch?: SheetPatch; protection: Protection };
+type ProtectionCheck = { before: WorkbookContent; after: WorkbookContent; patch?: SheetPatch; allowProtectionChanges?: boolean | undefined; protection: Protection };
 
 function tabLabel(grid: Grid, id: string) {
   return grid.sheets?.[id]?.name ?? id;
@@ -171,7 +171,8 @@ export function enforceSheetProtection(input: ProtectionCheck) {
   const old = restoreWorkbook(before.workbook, 'Workbook');
   const next = restoreWorkbook(after.workbook, 'Workbook');
   // Whole captures can otherwise remove the rules along with the changed cells.
-  checkSavedRules(protection, next, old);
+  if (input.patch?.op === 'sheet.capture' && input.allowProtectionChanges === true) protectionFor(next);
+  else checkSavedRules(protection, next, old);
   // History restores compare stored results and don't carry forward command spans.
   const spans = input.patch ? spansFor(input.patch, before.workbook.worksheets[0]!.name) : [];
   for (const [id, { sheet, ranges }] of protection) {

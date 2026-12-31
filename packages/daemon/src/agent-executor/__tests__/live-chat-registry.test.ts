@@ -298,6 +298,23 @@ describe('live chat registry', () => {
     expect(h.spawn).toHaveBeenCalledOnce();
   });
 
+  it('keeps the earlier waiter ahead of arrivals after the queue tail cancels', async () => {
+    const h = harness();
+    await h.acquire('r1', chatA);
+    const second = h.acquire('r2', chatA);
+    const third = h.acquire('r3', chatA);
+    await vi.waitFor(() => expect(h.cancels.has('r3')).toBe(true));
+    h.cancels.get('r3')!();
+    await expect(third).rejects.toMatchObject({ code: 'LIVE_CHAT_CANCELLED' });
+    const fourth = h.acquire('r4', chatA);
+    await vi.waitFor(() => expect(h.cancels.has('r4')).toBe(true));
+    h.sessions[0]!.finish();
+    await second;
+    expect(h.sessions[0]!.binds).toEqual(['r1', 'r2']);
+    h.sessions[0]!.finish();
+    expect(await fourth).toBeDefined();
+  });
+
   it('lets a turn queued behind another queued turn cancel, and keeps the rest of the queue moving', async () => {
     const h = harness();
     await h.acquire('r1', chatA);

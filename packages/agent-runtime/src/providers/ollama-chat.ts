@@ -112,6 +112,7 @@ import { createTurnEndGuard, providerEndEvent, type TurnEndReason } from './turn
 import { trimCharsEnd } from '@jini-ai/core/text';
 import { toolLoopVerdict, providerToolLoopExitReason, emitPendingToolUseEvents } from './tool-loop-verdict.js';
 import { openAiHeaders } from './openai-chat.js';
+import { recordedToolContent } from './recorded-tool-content.js';
 
 export interface OllamaFunctionToolDef {
   readonly type: 'function';
@@ -568,7 +569,7 @@ export async function executeOllamaToolCalls({ executeTool, calls, onEvent }: { 
     onEvent({
       type: 'tool_result',
       toolUseId: call.id,
-      content: result.content,
+      content: recordedToolContent({ content: result.content }),
       ...(result.images ? { images: result.images } : {}),
       isError: result.isError ?? false,
     });

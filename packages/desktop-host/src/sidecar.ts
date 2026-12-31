@@ -15,6 +15,7 @@
  * transport-agnostic (the probe/shutdown-request functions are the
  * caller's business, not a specific IPC wire format this package invents).
  */
+import type { NodeIpcPeer } from '@jini-ai/sidecar/supervisor/node';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { appendFile, mkdir, open, type FileHandle } from 'node:fs/promises';
 import { dirname } from 'node:path';
@@ -173,6 +174,8 @@ export interface SidecarIpcOptions<T> extends SidecarLaunchOptions {
 }
 
 export interface SidecarIpcHandle<T> extends SidecarHandle {
+  /** Pass to createNodeIpcChannel. Shutdown disconnects the peer and rejects outstanding requests. */
+  readonly peer?: NodeIpcPeer;
   readonly ready: Promise<T>;
   readonly isRunning: boolean;
   /** Settles when the child has stopped and its IPC channel has closed. */
@@ -286,8 +289,8 @@ function startIpcSidecar<T>(options: SidecarIpcOptions<T>, logHandle: FileHandle
   void ready.catch(() => undefined);
   const handle = buildSidecarHandle(child, options, logHandle);
   let stopping: Promise<void> | undefined;
-  const ipcHandle: SidecarIpcHandle<T> = {
-    ...handle, ready, closed,
+  const ipcHandle: Required<SidecarIpcHandle<T>> = {
+    ...handle, ready, closed, peer: child,
     get isRunning() {
       return child.exitCode === null && child.signalCode === null;
     },
@@ -303,7 +306,7 @@ function startIpcSidecar<T>(options: SidecarIpcOptions<T>, logHandle: FileHandle
 }
 
 export function createNodeSidecarLauncher(_requiredArgs: Record<string, never>): SidecarLauncherPort & {
-  launchIpc<T>(options: SidecarIpcOptions<T>): Promise<SidecarIpcHandle<T>>;
+  launchIpc<T>(options: SidecarIpcOptions<T>): Promise<Required<SidecarIpcHandle<T>>>;
 } {
   return {
     async launch(requiredArgs, optionalArgs = {}) {

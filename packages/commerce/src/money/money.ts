@@ -21,10 +21,11 @@ export interface Money {
  * use). Absent = 2. Used for display and for providers whose APIs take major units (PayPal);
  * the ledger never divides.
  */
-const EXPONENT: Readonly<Record<string, 0 | 3>> = {
+const EXPONENT: Readonly<Record<string, 0 | 3 | 4>> = {
   BIF: 0, CLP: 0, DJF: 0, GNF: 0, ISK: 0, JPY: 0, KMF: 0, KRW: 0, PYG: 0, RWF: 0, UGX: 0,
   UYI: 0, VND: 0, VUV: 0, XAF: 0, XOF: 0, XPF: 0,
   BHD: 3, IQD: 3, JOD: 3, KWD: 3, LYD: 3, OMR: 3, TND: 3,
+  CLF: 4, UYW: 4,
 };
 
 const CURRENCY = /^[A-Z]{3}$/;
@@ -34,8 +35,11 @@ export function isCurrencyCode({ currency }: { currency: string }, _optional: Re
   return CURRENCY.test(currency);
 }
 
+// Original range before four-place currencies were included.
 /** The currency's minor-unit exponent (0, 2 or 3). */
-export function exponentOf({ currency }: { currency: string }, _optional: Record<string, never> = {}): 0 | 2 | 3 {
+
+/** The currency's minor-unit exponent (0, 2, 3 or 4). */
+export function exponentOf({ currency }: { currency: string }, _optional: Record<string, never> = {}): 0 | 2 | 3 | 4 {
   return EXPONENT[currency] ?? 2;
 }
 

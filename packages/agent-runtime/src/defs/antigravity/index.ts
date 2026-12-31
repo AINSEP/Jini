@@ -31,10 +31,8 @@ import type {
 // empty print-mode output. Kept `false` anyway: nothing here validates a typed id before spawn, so
 // letting a UI send arbitrary text would just move that same failure into production instead of
 // preventing it — validateRuntimeSelection checks a supplied id against the detected catalog
-// before it reaches `buildArgs`.
-//
-// The 14 slugs/labels below are `agy models`' full live output as of agy v1.1.24 (2026-09-02), not
-// a hand-maintained guess — re-run `agy models` to refresh if upstream's catalog changes.
+// before it reaches `buildArgs`. The one exception is a previously saved slug: see
+// `keepsSavedModel` below.
 
 // `agy -p` prints an interactive OAuth sign-in URL to **stdout** and then
 // exits **0** when the keyring entry is missing or expired, so a driver that
@@ -183,56 +181,18 @@ export const antigravityAgentDef = {
   // Keep separate mutable arrays for the public release probe and discovery.
   listModels: { ...AGY_MODEL_LISTING, args: [...AGY_MODEL_LISTING.args] },
   // Checked against agy 1.4.2 and https://antigravity.google/docs/cli/headless/.
+  // Historical selection criteria for the static rows replaced by live discovery.
+  // Checked against agy 1.4.2 and https://antigravity.google/docs/cli/headless/.
   // The model rows were checked again on 2026-12-22 against `agy models` from agy 1.6.2. Rows it no
   // longer lists stay for people who saved one.
-  fallbackModelsAssertedAt: '2026-12-22',
-  fallbackModels: [
-    DEFAULT_MODEL_OPTION,
-    { id: 'gemini-4-neon-high', label: 'Gemini Neon (High)' },
-    { id: 'gemini-4-neon-xhigh', label: 'Gemini Neon (XHigh)' },
-    { id: 'gemini-4-neon-medium', label: 'Gemini Neon (Medium)' },
-    { id: 'gemini-4-neon-low', label: 'Gemini Neon (Low)' },
-    { id: 'gemini-4-carbon-high', label: 'Gemini Carbon (High)' },
-    { id: 'gemini-4-carbon-medium', label: 'Gemini Carbon (Medium)' },
-    { id: 'gemini-4-carbon-low', label: 'Gemini Carbon (Low)' },
-    { id: 'gemini-helium-high', label: 'Gemini Helium (High)' },
-    { id: 'gemini-helium-xhigh', label: 'Gemini Helium (XHigh)' },
-    { id: 'gemini-helium-medium', label: 'Gemini Helium (Medium)' },
-    { id: 'gemini-helium-low', label: 'Gemini Helium (Low)' },
-    { id: 'gemini-4-hydrogen-high', label: 'Gemini Hydrogen (High)' },
-    { id: 'gemini-4-hydrogen-xhigh', label: 'Gemini Hydrogen (XHigh)' },
-    { id: 'gemini-4-hydrogen-medium', label: 'Gemini Hydrogen (Medium)' },
-    { id: 'gemini-4-hydrogen-low', label: 'Gemini Hydrogen (Low)' },
-    { id: 'gemini-pro-orchestrator-neon', label: 'Orchestrator (Neon)' },
-    { id: 'gemini-pro-orchestrator', label: 'Orchestrator (Carbon)' },
-    { id: 'claude-opus-5-5-low', label: 'Claude Opus 5.5 (Low)' },
-    { id: 'claude-opus-5-5-medium', label: 'Claude Opus 5.5 (Medium)' },
-    { id: 'claude-opus-5-5-high', label: 'Claude Opus 5.5 (High)' },
-    { id: 'claude-sonnet-5-5-low', label: 'Claude Sonnet 5.5 (Low)' },
-    { id: 'claude-sonnet-5-5-medium', label: 'Claude Sonnet 5.5 (Medium)' },
-    { id: 'claude-sonnet-5-5-high', label: 'Claude Sonnet 5.5 (High)' },
-    { id: 'gemini-4-argon-high', label: 'Gemini 4 Argon High' },
-    { id: 'gemini-4-argon-medium', label: 'Gemini 4 Argon Medium' },
-    { id: 'gemini-4-argon-low', label: 'Gemini 4 Argon Low' },
-    { id: 'gemini-3.8-flash-high', label: 'Gemini 3.8 Flash (High)' },
-    { id: 'gemini-3.8-flash-medium', label: 'Gemini 3.8 Flash (Medium)' },
-    { id: 'gemini-3.8-flash-low', label: 'Gemini 3.8 Flash (Low)' },
-    { id: 'gemini-3.7-flash-high', label: 'Gemini 3.7 Flash (High)' },
-    { id: 'gemini-3.7-flash-medium', label: 'Gemini 3.7 Flash (Medium)' },
-    { id: 'gemini-3.7-flash-low', label: 'Gemini 3.7 Flash (Low)' },
-    { id: 'gemini-3.6-flash-high', label: 'Gemini 3.6 Flash (High)' },
-    { id: 'gemini-3.6-flash-medium', label: 'Gemini 3.6 Flash (Medium)' },
-    { id: 'gemini-3.6-flash-low', label: 'Gemini 3.6 Flash (Low)' },
-    { id: 'gemini-3.1-pro-high', label: 'Gemini 3.1 Pro (High)' },
-    { id: 'gemini-3.1-pro-low', label: 'Gemini 3.1 Pro (Low)' },
-    { id: 'claude-sonnet-4-6', label: 'Claude Sonnet 4.6 (Thinking)' },
-    { id: 'claude-opus-4-6-thinking', label: 'Claude Opus 4.6 (Thinking)' },
-    { id: 'gpt-oss-120b-medium', label: 'GPT-OSS 120B (Medium)' },
-  ],
+
+  fallbackModels: [DEFAULT_MODEL_OPTION],
   supportsCustomModel: false,
+  // A saved slug stays selectable when a listing drops it: agy refuses an unknown one loudly.
+  keepsSavedModel: true,
   // agy has no `--effort`-shaped flag: reasoning effort is a trailing `-high`/
-  // `-medium`/`-low` on the model slug `--model` already carries (see the
-  // `fallbackModels` list above, which is `agy models`' real output). So this
+  // `-medium`/`-low` on the model slug `--model` already carries (the rows
+  // `parseAgyModels` reads from `agy models` show it). So this
   // def declares the suffix VOCABULARY only — see `types.ts`'s
   // `RuntimeReasoningInModelId` for why the per-base-model availability is
   // derived from the model list instead of enumerated here, and why

@@ -4,7 +4,7 @@
  */
 import type { JobStuckLimits, ObservabilityQuery, ObservabilityRows } from '@jini-ai/core/contracts/observability-module';
 import type { SqliteTraceRow, SqlValue } from './contract.js';
-import { boundedLimit, windowOf, withTraceFile, type Query, type TraceTimingSource } from './timings.js';
+import { boundedLimit, launchConditions, windowOf, withTraceFile, type Query, type TraceTimingSource } from './timings.js';
 
 export interface TraceObservabilitySource extends TraceTimingSource {
   stuck?: JobStuckLimits | undefined;
@@ -63,10 +63,11 @@ export function within(column: string, query: ObservabilityQuery, { now }: ReadC
 }
 
 /** A file that never recorded a launch has nothing a version can match. */
-export function ofVersion(column: string, { appVersion }: ObservabilityQuery, { hasLaunches }: ReadContext): Condition | undefined {
-  if (appVersion === undefined) return undefined;
+export function ofVersion(column: string, filter: ObservabilityQuery, { hasLaunches }: ReadContext): Condition | undefined {
+  const { sql, params } = launchConditions(filter);
+  if (!sql.length) return undefined;
   return hasLaunches
-    ? { sql: `${column} IN (SELECT launch_id FROM launches WHERE app_version = ?)`, params: [appVersion] }
+    ? { sql: `${column} IN (SELECT launch_id FROM launches WHERE ${sql.join(' AND ')})`, params }
     : { sql: '0', params: [] };
 }
 

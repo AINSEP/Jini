@@ -9,16 +9,33 @@ export interface ConfirmInput {
 const defaultConsequences: ReadonlyMap<ConfirmTone, string> = new Map<ConfirmTone, string>([
   ['warning', 'changes access, but is reversible'], ['danger', 'cannot be undone'],
 ]);
-export function planConfirm(required: ConfirmInput, _optional: Record<string, never> = {}) {
+/** A host's wording for the consequence a tone supplies when the caller gives none. Each is a clause:
+ * it follows a semicolon in the action label and is shown as a sentence. */
+export type ConfirmConsequences = Readonly<Partial<Record<Exclude<ConfirmTone, 'default'>, string>>>;
+function consequenceClause({ own, tone, consequences }: { own: string | undefined; tone: ConfirmTone; consequences: ConfirmConsequences }): string | undefined {
+  const translated = tone === 'default' ? undefined : consequences[tone]?.trim();
+  return own?.trim() || translated || defaultConsequences.get(tone);
+}
+/** The visible line is a sentence; the action label keeps the bare clause after its semicolon. */
+function asSentence({ clause }: { clause: string | undefined }): string | undefined {
+  if (clause === undefined) return undefined;
+  const text = clause.charAt(0).toLocaleUpperCase() + clause.slice(1);
+  return /[.!?\u2026\u3002\uff01\uff1f]$/.test(text) ? text : `${text}.`;
+}
+/** A consequence as words alone, so that case, spacing and end punctuation do not hide a match. */
+export function consequenceWords({ text }: { text: string }): string {
+  return text.toLowerCase().replace(/can[\u2019']t\b/g, 'cannot').replace(/\s+/g, ' ').replace(/[\s.!?\u2026\u3002\uff01\uff1f]+$/, '');
+}
+export function planConfirm(required: ConfirmInput, optional: { consequences?: ConfirmConsequences } = {}) {
   const pending = required.pending === true, tone = required.tone ?? 'default';
-  const consequence = required.consequence?.trim() || defaultConsequences.get(tone);
+  const consequence = consequenceClause({ own: required.consequence, tone, consequences: optional.consequences ?? {} });
   const consequenceLabel = consequence ? '; ' + consequence : '';
   const confirmLabel = `${required.confirmLabel} — ${required.title}${consequenceLabel}`;
   const cancelLabel = required.cancelLabel ?? 'Cancel';
   const agent = (action: string, label: string): AgentSpec | undefined => typeof required.agentHandle !== 'string' ? undefined :
     { handle: `${required.agentHandle}-${action}`, role: 'button', label };
   return Object.freeze({ initialFocus: 'cancel' as const, pending, dismissible: required.open && !pending,
-    cancelDisabled: pending, confirmDisabled: pending, cancelLabel, confirmLabel, consequence,
+    cancelDisabled: pending, confirmDisabled: pending, cancelLabel, confirmLabel, consequence, consequenceSentence: asSentence({ clause: consequence }),
     confirmVariant: tone === 'default' ? 'primary' as const : tone,
     cancel: agent('cancel', `${cancelLabel} — leaves "${required.title}" unconfirmed; no action taken`),
     confirm: required.agentMayConfirm === false ? undefined : agent('confirm', confirmLabel) });

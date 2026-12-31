@@ -1,3 +1,4 @@
+import { readBounded, verifiedObjects } from './verified-objects.js';
 import * as fs from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
@@ -7,9 +8,9 @@ import { PIN_METADATA_BYTES } from './revision-pins.js';
 import { assertHash, checkCurrent, checkManifest, corrupt, MAX_RETAINED_REVISIONS } from './store-validation.js';
 import { assertCandidatePaths, portablePathKey, splitWritablePaths, type ProjectPaths } from './paths.js';
 
-export interface ManifestFile { readonly path: string; readonly hash: string; readonly size: number }
-export interface Manifest { readonly version: 1; readonly files: readonly ManifestFile[] }
-export interface Fingerprint { readonly size: number; readonly mtimeMs: number; readonly ctimeMs: number }
+import type { Current, Fingerprint, Manifest, ManifestFile } from './store-types.js';
+export type { Current, Fingerprint, Manifest, ManifestFile } from './store-types.js';
+
 function fingerprint(info: Fingerprint): Fingerprint {
   return { size: info.size, mtimeMs: info.mtimeMs, ctimeMs: info.ctimeMs };
 }
@@ -25,17 +26,7 @@ function removedFolders({ before, after }: { before: Manifest; after: Manifest }
   }
   return folders;
 }
-export interface Current {
-  readonly version: 1;
-  readonly root: string;
-  readonly revision: string;
-  readonly generation: number;
-  /** Previously selected revisions, newest first. Legacy v1 pointers omit this field. */
-  readonly priorRevisions?: readonly string[];
-  readonly revisionPins?: Readonly<Record<string, string>> | undefined;
-  readonly pending: { readonly from: string | null } | null;
-  readonly observed: Readonly<Record<string, Fingerprint>>;
-}
+
 export type StoreCheckpoint = 'objects' | 'manifest' | 'journal' | 'delete' | 'write' | 'prune' | 'clear';
 export interface StoreInput { root: string; stateDir: string; paths: ProjectPaths; limits: ProjectLimits; filesystem: ProjectFilesystemPort }
 export interface StoreOptions {
@@ -44,7 +35,6 @@ export interface StoreOptions {
   checkpoint?: (input: { step: StoreCheckpoint }) => void | Promise<void>;
 }
 // The atomic JSON writer pretty-prints: allow indentation, quotes, comma and newline per ID.
-const READ_CHUNK_BYTES = 64 * 1024;
 const RETAINED_METADATA_BYTES = MAX_RETAINED_REVISIONS * 72 + 32;
 
 /** Immutable object/revision IDs are SHA-256 of their exact bytes. */
@@ -97,21 +87,6 @@ async function readJson({ path, maxBytes }: { path: string; maxBytes: number }):
     catch (cause) { throw new ProjectError({ code: 'CORRUPT', message: 'invalid project metadata JSON', cause }); }
   } finally { await handle.close(); }
 }
-/** Read at most maxBytes + 1 so an oversized file is detected without an unbounded buffer.
- * Memory grows with the file, not with maxBytes: a host may set limits far above available memory.
- */
-async function readBounded({ handle, maxBytes }: { handle: fs.FileHandle; maxBytes: number }): Promise<Buffer> {
-  const chunks: Buffer[] = [];
-  let count = 0;
-  while (count <= maxBytes) {
-    const chunk = Buffer.allocUnsafe(Math.min(READ_CHUNK_BYTES, maxBytes + 1 - count));
-    const result = await handle.read(chunk, 0, chunk.length, null);
-    if (!result.bytesRead) break;
-    chunks.push(chunk.subarray(0, result.bytesRead));
-    count += result.bytesRead;
-  }
-  return Buffer.concat(chunks, count);
-}
 /** Code-unit order, independent of locale. */
 function compareCodeUnits(a: string, b: string): number {
   if (a === b) return 0;
@@ -132,6 +107,7 @@ export async function prepareDirectories({ root, stateDir }: { root: string; sta
 }
 
 type StoreContext = StoreInput & {
+  objects: ReturnType<typeof verifiedObjects>;
   currentPath: string; objectPath: (hash: string) => string; manifestPath: (hash: string) => string;
   checkpoint: (step: StoreCheckpoint) => Promise<void>; metadataLimit: number; retainLimit: number;
 };
@@ -147,7 +123,7 @@ export function createProjectStore({ root, stateDir, paths, limits, filesystem }
   const metadataLimit = limits.maxFiles * 8192 + 4096;
 
   const retainLimit = Math.min(options.historyLimit ?? 50, MAX_RETAINED_REVISIONS);
-  const context: StoreContext = { root, stateDir, paths, limits, filesystem, currentPath, objectPath, manifestPath, checkpoint, metadataLimit, retainLimit };
+  const context: StoreContext = { objects: verifiedObjects(limits), root, stateDir, paths, limits, filesystem, currentPath, objectPath, manifestPath, checkpoint, metadataLimit, retainLimit };
   return {
     writeCurrent: (current: Current) => filesystem.writeJsonFileAtomicAsync({ filePath: currentPath, data: current }),
     readCurrent: () => readCurrent(context), manifest: (input: { revisionId: string }) => manifest(context, input),
@@ -179,16 +155,7 @@ async function manifest(context: StoreContext, { revisionId }: { revisionId: str
   return result;
 }
 async function object(context: StoreContext, { file }: { file: ManifestFile }): Promise<Uint8Array> {
-  const { objectPath } = context;
-  const handle = await fs.open(objectPath(file.hash), 'r').catch(cause => {
-    if (missing(cause)) throw new ProjectError({ code: 'CORRUPT', message: 'referenced object is missing', cause });
-    throw cause;
-  });
-  try {
-    const content = await readBounded({ handle, maxBytes: file.size });
-    if (content.byteLength !== file.size || digest({ bytes: content }) !== file.hash) corrupt('object digest/size mismatch');
-    return content;
-  } finally { await handle.close(); }
+  return context.objects(context.objectPath(file.hash), file, digest);
 }
 /** Prepare every durable dependency before publishing a pending selection. */
 async function prepare(context: StoreContext, { files, verified, capturedEntries }: {

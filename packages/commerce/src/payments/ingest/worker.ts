@@ -28,7 +28,7 @@ import { applyPaymentEvidence, type ApplyResult } from "../accounting/apply-evid
 import { LedgerConstraintError, type LedgerTx, type PaymentsLedger } from "../ledger/repo.js";
 import type { EvidenceSource, InboxRecord, PaymentRecord } from "../ledger/row-records.js";
 import type { KernelProviderRegistry, ProviderContextPort } from "../provider-registry.js";
-import { exponentialBackoffMs } from '@jini-ai/core/primitives';
+import { incomingRetry, runIncomingTransaction } from "@jini-ai/integrations/webhooks";
 
 export interface InboxWorkerDeps {
   readonly ledger: PaymentsLedger;
@@ -66,10 +66,6 @@ export interface InboxWorker {
   requeue(required: { id: string }, optional?: Record<string, never>): Promise<boolean>;
 }
 
-const DEFAULT_MAX_ATTEMPTS = 8;
-/** 30 s, doubling, capped at one hour. */
-const defaultBackoff = (attempt: number): number => exponentialBackoffMs({ baseMs: 30_000, step: attempt - 1 }, { maxMs: 3_600_000 });
-
 interface Quarantine {
   readonly reason: string;
   readonly evidenceJson: string;
@@ -96,8 +92,7 @@ interface Settled {
 interface Env {
   readonly deps: InboxWorkerDeps;
   readonly alerts: PaymentsAlertPort;
-  readonly maxAttempts: number;
-  readonly backoff: (attempt: number) => number;
+  readonly options: InboxWorkerOptions;
 }
 
 interface Located {
@@ -142,11 +137,11 @@ async function deadLetter(
 
 /** Writes the row's state change for a verdict, inside `tx`. */
 async function settle({ env, tx, row, verdict }: { env: Env; tx: LedgerTx; row: InboxRecord; verdict: Verdict }): Promise<Settled> {
-  const attempt = row.attempts + 1;
   if (verdict.kind === "dead") return deadLetter({ env, tx, row, verdict });
   if (verdict.kind === "retry") {
-    if (attempt >= env.maxAttempts) return deadLetter({ env, tx, row, verdict: { ...verdict, error: `${verdict.error} (gave up after ${attempt} attempts)` } });
-    await tx.parkInbox({ id: row.id, error: verdict.error, nextAttemptAt: env.deps.now() + env.backoff(attempt) });
+    const next = incomingRetry({ attempts: row.attempts, now: () => env.deps.now(), error: verdict.error }, env.options);
+    if (next.state === "dead") return deadLetter({ env, tx, row, verdict: { ...verdict, error: next.error } });
+    await tx.parkInbox({ id: row.id, error: verdict.error, nextAttemptAt: next.nextAttemptAt });
     return { state: "parked", quarantined: false, alerts: [] };
   }
   // The writer already quarantined what it refused (kept, never dropped); the row itself is done.
@@ -221,11 +216,12 @@ function verdictForThrow(error: unknown, paymentId: string | null, evidence: Pay
 
 async function applyAndSettle(env: Env, row: InboxRecord, found: Located): Promise<Settled> {
   const seen: { paymentId: string | null } = { paymentId: null };
-  try {
-    return await env.deps.ledger.transaction({ fn: async (tx) => settle({ env, tx, row, verdict: await applyInTx(env, tx, row, found, seen) }) });
-  } catch (error) {
-    return settleAlone(env, row, verdictForThrow(error, seen.paymentId, found.evidence));
-  }
+  return runIncomingTransaction<LedgerTx, Verdict, Settled>({
+    transaction: fn => env.deps.ledger.transaction({ fn }),
+    apply: tx => applyInTx(env, tx, row, found, seen),
+    settle: (tx, verdict) => settle({ env, tx, row, verdict }),
+    recover: error => settleAlone(env, row, verdictForThrow(error, seen.paymentId, found.evidence)),
+  });
 }
 
 async function processRow(env: Env, row: InboxRecord): Promise<Settled> {
@@ -249,7 +245,7 @@ async function raiseAll(port: PaymentsAlertPort, alerts: readonly PaymentsAlert[
  */
 export function createInboxWorker(deps: InboxWorkerDeps, optional: InboxWorkerOptions = {}): InboxWorker {
   const env: Env = {
-    deps, alerts: optional.alerts ?? noopAlertPort, maxAttempts: optional.maxAttempts ?? DEFAULT_MAX_ATTEMPTS, backoff: optional.backoff ?? defaultBackoff,
+    deps, alerts: optional.alerts ?? noopAlertPort, options: optional,
   };
   return {
     runOnce: async ({ limit }, { traceWork } = {}) => {

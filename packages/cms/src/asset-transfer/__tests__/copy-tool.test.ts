@@ -227,3 +227,23 @@ it("binds the current host deps when the copy contributor builds and runs", asyn
     { path: "source.txt", bytes: Buffer.from("approved bytes"), overwrite: false },
   ] }, {}]]);
 });
+
+it("copies only the file named by the current run's grant", async () => {
+  const { handler, ctx, deps } = fixture();
+  const file = { runId: "run", claim: "output", filename: "clip.wav", bytes: Buffer.from([0, 255]) };
+  const generated = vi.fn(async () => file);
+  Object.assign(deps.source, { generated });
+  const source = { root: "generated", claim: "output" };
+  const copy = (fields = {}) => handler(ctx({ sources: [{ ...source, ...fields }], destination: { kind: "library" } }));
+  await expect(copy()).resolves.toMatchObject({ applied: true });
+  expect(generated).toHaveBeenCalledWith({ runId: "run", claim: "output", maxBytes: deps.documents.maxBytes });
+  await expect(copy({ path: "another.wav" })).rejects.toThrow();
+  await expect(copy({ glob: "*" })).rejects.toThrow();
+  await expect(copy({ claim: "different" })).rejects.toThrow();
+  generated.mockResolvedValue({ ...file, runId: "other" });
+  await expect(copy()).rejects.toThrow();
+  expect(deps.destination.library.saveDocument).toHaveBeenCalledOnce();
+  expect(deps.source.readAsset).not.toHaveBeenCalled();
+  expect(deps.source.resolveFolder).not.toHaveBeenCalled();
+  expect(deps.source.readFile).not.toHaveBeenCalled();
+});

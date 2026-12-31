@@ -265,6 +265,7 @@
   },
   "dependencies": {
     "@jini-ai/core": "workspace:^",
+    "acorn": "8.19.0",
     "parse5": "8.1.1"
   },
   "devDependencies": {

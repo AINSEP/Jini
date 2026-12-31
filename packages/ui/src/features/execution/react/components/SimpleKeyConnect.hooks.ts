@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { withoutKey } from '@jini-ai/core/redaction';
 import type { ByokConfig, ExecutionConfig, ModelDiscoveryState, ProviderPreset } from '@jini-ai/core/contracts/execution';
 import { isValidApiBaseUrl, nextConfigForPresetSelect, presetRequiresApiKey, recognizeKeyProvider, resolveSelectedPreset } from '../../rules.js';
 import type { useExecutionTab } from '../hooks/useExecutionTab.js';
@@ -49,12 +50,6 @@ function readyToConnect({ chosen, draft, address, deployment }: { chosen: Provid
   if (!draft.trim() && presetRequiresApiKey({ preset: chosen })) return false;
   if (!presetNeedsAddress({ preset: chosen })) return true;
   return isValidApiBaseUrl({ raw: address.trim() }) && deployment.trim().length > 0;
-}
-
-/** A provider's error text with the typed key taken out, in case the provider echoed it back. */
-function withoutKey({ message, apiKey }: { message: string; apiKey: string }): string {
-  const key = apiKey.trim();
-  return key ? message.split(key).join('[key hidden]') : message;
 }
 
 /** The failed step for a probe the tab reported, naming the provider when it refused the key. */

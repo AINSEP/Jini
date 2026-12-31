@@ -1,3 +1,4 @@
+import type { ScreenAssets } from '../offline-assets.js';
 import type { ComponentType, ReactNode, Ref } from 'react';
 import type { CanvasBoardItem, CanvasDrawingElement, CanvasScreen, CanvasSnapshot, CanvasVectorItem } from '../contracts.js';
 import type { BoardStorePort } from '../ports.js';
@@ -88,6 +89,7 @@ export interface BoardMark {
 
 export interface BoardDocumentPort {
   /** Resolve the host's assets and render a trusted offline document body or register a custom card. */
+  assets?(required: { readonly screen: CanvasScreen; readonly board: CanvasSnapshot }): ScreenAssets;
   resolveDocument(required: { readonly screen: CanvasScreen; readonly board: CanvasSnapshot }): string;
   renderScreen?(required: { readonly screen: CanvasScreen; readonly element: BoardSceneElement; readonly board: CanvasSnapshot }): ReactNode;
   renderImage?(required: { readonly element: BoardSceneElement; readonly board: CanvasSnapshot }): ReactNode;

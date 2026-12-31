@@ -59,9 +59,10 @@ function sinceFilter(query: Record<string, unknown>): { since?: number } {
 }
 
 function launchFilter(query: Record<string, unknown>): TraceLaunchFilter {
+  const computerFamily = queryText(query, 'computerFamily');
   const appVersion = queryText(query, 'appVersion');
   const arch = queryText(query, 'arch');
-  return { ...(appVersion === undefined ? {} : { appVersion }), ...(arch === undefined ? {} : { arch }) };
+  return { ...(computerFamily === undefined ? {} : { computerFamily }), ...(appVersion === undefined ? {} : { appVersion }), ...(arch === undefined ? {} : { arch }) };
 }
 
 function kindFilter(query: Record<string, unknown>): { kinds?: readonly string[] } {

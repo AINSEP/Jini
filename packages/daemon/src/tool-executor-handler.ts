@@ -162,10 +162,10 @@ function nestedInvocationOptions({ toolId, principal, invocationRegistry, nested
 export function createExecutionNestedInvoker(
   { getExecute, nestedFailureMessage }: { getExecute: () => ExecutorExecute; nestedFailureMessage: NestedFailureMessage },
   { settleNestedFailure }: { settleNestedFailure?: CreateToolExecutorOptions['settleNestedFailure'] } = {},
-): (required: { principal: Principal; run: RunRef; toolId: string; invocationRegistry: ToolRegistry; signal: AbortSignal; nestedReadScope?: NestedReadScope | undefined }, optional: { emitSurface?: SurfaceEmitter | undefined }) => NonNullable<ToolExecutionOptions['invokeTool']> {
+): (required: { principal: Principal; run: RunRef; toolId: string; invocationRegistry: ToolRegistry; signal: AbortSignal; ancestorExecutionIds: readonly string[]; nestedReadScope?: NestedReadScope | undefined }, optional: { emitSurface?: SurfaceEmitter | undefined }) => NonNullable<ToolExecutionOptions['invokeTool']> {
   /** The handler's `invokeTool` port: a nested call through this same executor and its gates. */
   function nestedInvoker(
-    { principal, run, toolId, invocationRegistry, signal, nestedReadScope }: { principal: Principal; run: RunRef; toolId: string; invocationRegistry: ToolRegistry; signal: AbortSignal; nestedReadScope?: NestedReadScope | undefined },
+    { principal, run, toolId, invocationRegistry, signal, ancestorExecutionIds, nestedReadScope }: { principal: Principal; run: RunRef; toolId: string; invocationRegistry: ToolRegistry; signal: AbortSignal; ancestorExecutionIds: readonly string[]; nestedReadScope?: NestedReadScope | undefined },
     { emitSurface }: { emitSurface?: SurfaceEmitter | undefined },
   ): NonNullable<ToolExecutionOptions['invokeTool']> {
     return async ({ toolId: nestedToolId, input: nestedInput }, { registry: nestedRegistry = invocationRegistry, batchItem, requireReadOnly } = {}) => {
@@ -173,7 +173,7 @@ export function createExecutionNestedInvoker(
         toolId: nestedToolId, principal, invocationRegistry, nestedRegistry, parentToolId: toolId, requireReadOnly, nestedReadScope,
       });
       const result = await getExecute()({ principal, run, toolId: nestedToolId, input: nestedInput }, {
-        ...(options instanceof Promise ? await options : options), signal, ...surfaceOption(batchItemEmitter({ emitSurface, batchItem })),
+        ...(options instanceof Promise ? await options : options), signal, ancestorExecutionIds, ...surfaceOption(batchItemEmitter({ emitSurface, batchItem })),
       });
       if (result.status === 'completed') return result.output;
       const failure = settleNestedFailure?.({ result, toolId: nestedToolId, runId: run.id }) ?? result;
@@ -214,6 +214,10 @@ function withApprovalCard({ output, approvalCard }: { output: unknown; approvalC
   const content = (output as { content?: unknown }).content;
   const isEnvelope = Array.isArray(content) && content.every(block => typeof (block as { type?: unknown } | null)?.type === 'string');
   return isEnvelope ? { ...output, content: [...content, { type: 'text', text }] } : { ...output, approvalCard };
+}
+
+function nestedAncestors(call: AdmittedCall) {
+  return [...(call.ancestorExecutionIds ?? []), call.executionId];
 }
 
 export function createExecutionRunHandler({ wantsGuidance, prepareGuidanceSafely, terminal, approvalRefusal, approvalStateChange, appendEvent, nestedInvoker, settleOutput, failureResult }: { wantsGuidance: ReturnType<typeof createExecutionWantsGuidance>; prepareGuidanceSafely: ReturnType<typeof createExecutionPrepareGuidanceSafely>; terminal: ReturnType<typeof createExecutionTerminal>; approvalRefusal: ReturnType<typeof createExecutionApprovalRefusal>; approvalStateChange: ReturnType<typeof createExecutionApprovalStateChange>; appendEvent: ReturnType<typeof createExecutionAppendEvent>; nestedInvoker: ReturnType<typeof createExecutionNestedInvoker>; settleOutput: ReturnType<typeof createExecutionSettleOutput>; failureResult: ReturnType<typeof createExecutionFailureResult> }) {
@@ -257,6 +261,7 @@ export function createExecutionRunHandler({ wantsGuidance, prepareGuidanceSafely
       // `emitSurface` is spread in only when the transport supplied one, so a handler can test
       // `options.emitSurface` and get a truthful answer about whether a surface it emits would actually
       // reach anybody. An always-present no-op would read as "yes" and let a handler park forever.
+      call.order.cleared();
       const work = handler({
         ...change.context, ...card.context, executionId, ...(call.assistantApproval && { assistantApproval: call.assistantApproval }), ...(operationId === undefined ? {} : { operationId }),
         principal,
@@ -268,14 +273,17 @@ export function createExecutionRunHandler({ wantsGuidance, prepareGuidanceSafely
         ...(call.spend && { spend: call.spend }),
         onApprovalStateChange: ({ pending, decision }) => {
           if (settled || controller.signal.aborted) return;
-          if (pending) controller.signal.addEventListener('abort', abandon, { once: true });
+          if (pending) {
+            call.order.holdForApproval();
+            controller.signal.addEventListener('abort', abandon, { once: true });
+          }
           else controller.signal.removeEventListener('abort', abandon);
           // The tab owns human confirmation; retain its outcome without opening a chat surface.
           if (decision) appendEvent(executionId, 'approval-recorded', `frontend approval: ${decision}`);
           timeout.approval({ pending });
           approvalStateChange({ run, executionId, toolId: call.toolId, pending });
         },
-        invokeTool: nestedInvoker({ principal, run, toolId: call.toolId, invocationRegistry: call.invocationRegistry, signal: controller.signal, nestedReadScope: call.nestedReadScope }, { emitSurface }),
+        invokeTool: nestedInvoker({ principal, run, toolId: call.toolId, invocationRegistry: call.invocationRegistry, signal: controller.signal, ancestorExecutionIds: nestedAncestors(call), nestedReadScope: call.nestedReadScope }, { emitSurface }),
       });
       const rawOutput = await Promise.race([work, abandoned]);
       if (timeout.approvalTimedOut()) return terminal({ executionId, status: 'timed-out', approvalTimedOut: true });

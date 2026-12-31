@@ -58,3 +58,36 @@ export function createChatHistoryMaintenance(
 }
 
 export { createChatBulkDeletion } from '../sql/bulk-deletion.js';
+
+/** Borrow a connection for createTurnDedupe's persistence option. One writer owns
+ * a namespace. Updates retain insertion order across restarts and TTL changes. */
+export function createSqliteTurnPersistence({ db, namespace }: {
+  db: import('better-sqlite3').Database; namespace: string;
+}, _options = {}) {
+  const committed = () => {
+    if (db.inTransaction) throw new Error('Turn admission needs an independent commit.');
+  };
+  committed();
+  db.exec(`CREATE TABLE IF NOT EXISTS jini_turn_admissions (
+    position INTEGER PRIMARY KEY, namespace TEXT NOT NULL, attempt TEXT NOT NULL,
+    entry TEXT NOT NULL, UNIQUE(namespace, attempt))`);
+  const load = db.prepare<[string], { attempt: string; entry: string }>(
+    'SELECT attempt, entry FROM jini_turn_admissions WHERE namespace = ? ORDER BY position');
+  const put = db.prepare(`INSERT INTO jini_turn_admissions (namespace, attempt, entry) VALUES (?, ?, ?)
+    ON CONFLICT(namespace, attempt) DO UPDATE SET entry = excluded.entry`);
+  const remove = db.prepare('DELETE FROM jini_turn_admissions WHERE namespace = ? AND attempt = ?');
+  return {
+    load() {
+      committed();
+      return load.all(namespace).map(row => [row.attempt, row.entry] as const);
+    },
+    put(key: string, value: string) {
+      committed();
+      put.run(namespace, key, value);
+    },
+    remove(key: string) {
+      committed();
+      remove.run(namespace, key);
+    },
+  };
+}

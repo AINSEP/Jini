@@ -236,3 +236,19 @@ it("pages and restores HTML and extension data even for identical snapshots", as
   const read = (revisionId: string) => readPostVersion({ ...key, repo, revisionId }).then(result => result.revision);
   expect(comparePostVersions({ left: await read(saved.id), right: await read(restored.revisionId!) }).map(d => d.field)).toContain("slug");
 });
+
+it("keeps an editorial date across edits, clears it, and uses scheduling for future dates", async () => {
+  const { deps } = setup();
+  const { post } = await createPost({ deps, input: { ...createInput, publishedAt: "2001-04-03T10:00:00+02:00" } });
+  expect(post.publishedAt).toBe("2001-04-03T08:00:00.000Z");
+  expect(post).not.toHaveProperty("publishAt");
+  const change = (expectedVersion: number, patch: Partial<UpdatePostInput>) =>
+    updatePost({ deps, input: { ...updateInput, expectedVersion, ...patch } });
+  const edited = await change(post.version, {});
+  expect(edited.post.publishedAt).toBe(post.publishedAt);
+  const cleared = await change(edited.post.version, { publishedAt: null });
+  expect(cleared.post).not.toHaveProperty("publishedAt");
+  const future = await change(cleared.post.version, { publishedAt: "2099-01-01T00:00:00Z" });
+  expect(future.post.publishAt).toBe("2099-01-01T00:00:00.000Z");
+  expect(future.post).not.toHaveProperty("publishedAt");
+});

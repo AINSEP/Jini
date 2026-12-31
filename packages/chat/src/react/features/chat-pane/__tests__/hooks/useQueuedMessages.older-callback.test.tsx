@@ -101,3 +101,21 @@ describe('a Continue queue button clicked after later renders', () => {
     expect(transport.calls).toHaveLength(2);
   });
 });
+
+it('keeps a replacement draft when the earlier send finishes', async () => {
+  let accept!: () => void;
+  const pending = new Promise<void>(resolve => { accept = resolve; });
+  const sendInput = vi.fn(() => pending);
+  const removeInput = vi.fn();
+  const view = renderHook((inputs) => useQueuedMessages({
+    conversationId: 'chat-a', inputs, ready: () => true,
+    stopCurrentReply: async () => {}, sendInput, removeInput,
+  }), { initialProps: [...rows] });
+  let sent!: Promise<void>;
+  await act(async () => { sent = view.result.current.sendNow({ id: 'first' }); });
+  expect(sendInput).toHaveBeenCalledOnce();
+  view.rerender([{ ...rows[0]!, text: 'revised' }, rows[1]!]);
+  await act(async () => { accept(); await sent; });
+  expect(removeInput).not.toHaveBeenCalled();
+  expect(view.result.current.isReserved()).toBe(false);
+});

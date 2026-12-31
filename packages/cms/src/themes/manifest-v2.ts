@@ -104,6 +104,7 @@ const V2_FIELD_SUPPORT: ReadonlyMap<string, "loader" | "metadata" | "unsupported
   ["tokens", "unsupported"],
   ["fonts", "loader"],
   ["fontStylesheets", "loader"],
+  ["allowedVendorFolders", "metadata"],
   ["renderer", "unsupported"],
   ["partials", "unsupported"],
   ["regions", "loader"],
@@ -119,6 +120,16 @@ const V2_FIELD_SUPPORT: ReadonlyMap<string, "loader" | "metadata" | "unsupported
   ["templateFor", "loader"],
   ["publishedPages", "loader"],
 ]);
+
+function isVendorFolder(name: unknown): boolean {
+  return typeof name === "string" && name.trim() !== "" && name !== "." && name !== ".."
+    && !name.includes("\0") && !/[\\/]/.test(name);
+}
+
+function vendorFolderIssues(value: unknown): ThemeValidationIssue[] {
+  if (value === undefined || (Array.isArray(value) && value.every(isVendorFolder))) return [];
+  return [{ ruleId: "v2-allowed-vendor-folders", message: "theme.json: allowedVendorFolders must be an array of individual folder names" }];
+}
 
 const V2_BESPOKE_UNIMPLEMENTED: ReadonlySet<string> = new Set(["tokens", "partials", "renderer"]);
 
@@ -190,6 +201,7 @@ export function validateManifestV2(
   issues.push(...checkNonemptyString({ value: raw.name, ruleId: "v2-name", message: "theme.json: name must be a non-empty string" }));
   issues.push(...checkVersionField({ value: raw.version }));
   issues.push(...checkTier({ value: raw.tier }));
+  issues.push(...vendorFolderIssues(raw.allowedVendorFolders));
   issues.push(...checkFontStylesheets({ value: raw.fontStylesheets }));
   // The runtime parser owns this contract too: schema acceptance must never hide loader rejection.
   try {

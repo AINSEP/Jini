@@ -1,3 +1,4 @@
+import { FileRunContext } from './run-file-links.js';
 import type { Logger } from '@jini-ai/core/primitives';
 import { FolderChips } from './FolderChips.js';
 import { TerminalNotice } from './TerminalNotice.js';
@@ -334,7 +335,7 @@ export const MessageRow: React.NamedExoticComponent<MessageRowProps & { useSurfa
     ? <UserMessageRow {...props} message={message} />
     : <AssistantMessageRow {...resolveDisplayProps(props)} message={message} />;
   return <>
-    {row}
+    <FileRunContext.Provider value={message.role === 'assistant' ? message.runId : undefined}>{row}</FileRunContext.Provider>
     {props.approvalCards?.map(card => <ApprovalCard key={JSON.stringify([props.approvalConversationId, card.card.id])} {...card} />)}
   </>;
 });

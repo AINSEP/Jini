@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { withoutKey } from '@jini-ai/core/redaction';
 import type { AgentScanState, AgentTestState, ByokConfig, ConnectionTestState, ExecutionCardAgent, ExecutionPort, LocalCliConfig, ModelDiscoveryState } from '@jini-ai/core/contracts/execution';
 import { agentTestMatches, sortDetectedAgents } from '../../rules.js';
 import { useSettlementGeneration } from '../../../panel-kit/hooks/use-settlement-generation.hooks.js';
@@ -153,15 +154,17 @@ function useConnectionTest({ port, alive, describeProbeErrorRef }: {
       port.testConnection(config).then(
         (result) => {
           if (!isCurrent()) return;
+          const message = result.message === undefined ? undefined : withoutKey({ message: result.message, apiKey: config.apiKey });
           setConnectionTest(
             result.ok
-              ? { status: 'ok', message: result.message }
-              : { status: 'error', message: result.message ?? 'Connection failed', ...refusedKey({ outcome: result, config }) },
+              ? { status: 'ok', message }
+              : { status: 'error', message: message ?? 'Connection failed', ...refusedKey({ outcome: result, config }) },
           );
         },
         (error: unknown) => {
           if (!isCurrent()) return;
-          setConnectionTest({ status: 'error', message: describeProbeErrorRef.current(error), ...refusedKey({ outcome: error, config }) });
+          const message = withoutKey({ message: describeProbeErrorRef.current(error), apiKey: config.apiKey });
+          setConnectionTest({ status: 'error', message, ...refusedKey({ outcome: error, config }) });
         },
       );
     },
@@ -265,7 +268,8 @@ function useModelDiscovery({ port, alive, describeProbeErrorRef, onModelsDiscove
           // failures, timeouts, and unreachable endpoints are all operator-
           // actionable and must not read as "this provider has no models."
           if (!isCurrent()) return;
-          setModelDiscovery({ status: 'error', message: describeProbeErrorRef.current(error), ...refusedKey({ outcome: error, config }) });
+          const message = withoutKey({ message: describeProbeErrorRef.current(error), apiKey: config.apiKey });
+          setModelDiscovery({ status: 'error', message, ...refusedKey({ outcome: error, config }) });
         },
       );
     },

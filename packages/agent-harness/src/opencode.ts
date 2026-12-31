@@ -1,3 +1,4 @@
+import { checkEffort, createEffortCatalog, type EffortOptions } from './effort.js';
 import { rm } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { afterSettled } from '@jini-ai/core/errors/idioms';
@@ -18,7 +19,8 @@ export type {
 } from './contracts.js';
 export { deleteAgentHarnessSession } from './sessions.js';
 
-async function startEngine(options: AgentHarnessOptions, cwd: string, provider: ReturnType<typeof relayProvider>, signal: AbortSignal) {
+async function startEngine(options: EffortOptions, cwd: string, provider: ReturnType<typeof relayProvider>, signal: AbortSignal) {
+  await checkEffort(options, signal);
   const env = options.env ?? readProcessEnvironment();
   const home = await createOpenCodeHome();
   const slot: TurnSlot = {};
@@ -51,7 +53,7 @@ async function startEngine(options: AgentHarnessOptions, cwd: string, provider: 
 }
 
 export function createAgentHarness(input: AgentHarnessOptions): AgentHarness {
-  const options = { ...input };
+  const options = { ...input, loadCatalog: createEffortCatalog(input.loadCatalog, input.provider) };
   const provider = relayProvider(options);
   const cwd = resolve(options.cwd ?? process.cwd());
   let active: Awaited<ReturnType<typeof startEngine>> | undefined;

@@ -21,7 +21,7 @@ function declaredAssets({ doc, config, reload }: { doc: Document; config: Client
   let requested = false;
   let reloaded = false;
   const requestReload = () => { requested = true; };
-  const scripts = declaredScripts({ doc, scripts: config.scripts ?? [], reload: requestReload });
+  const scripts = declaredScripts({ doc, scripts: config.scripts ?? [], trackerSources: config.trackerSources, reload: requestReload });
   const frames = declaredFrames({ doc, reload: requestReload });
   return state => {
     frames(state);

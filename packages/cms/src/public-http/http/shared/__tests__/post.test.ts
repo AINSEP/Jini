@@ -82,3 +82,11 @@ it("public HTML pages include their HTML body without leaking document or admin 
   expect("ext" in result).toBe(false);
   expect("workspaceId" in result).toBe(false);
 });
+
+it("keeps the editorial date separate from the edit timestamp on both post responses", () => {
+  const publishedAt = "2005-01-01T00:00:00.000Z";
+  for (const serialize of [toHeadlessPost, toHeadlessContentPost]) {
+    expect(serialize({ ...post, publishedAt })).toMatchObject({ publishedAt, updatedAt: post.updatedAt });
+    expect(serialize(post)).not.toHaveProperty("publishedAt");
+  }
+});

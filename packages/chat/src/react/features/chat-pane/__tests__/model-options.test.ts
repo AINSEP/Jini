@@ -140,11 +140,16 @@ describe('shortModelLabel (composer bar)', () => {
     expect(shortModelLabel({ label: 'gpt-6-astra' })).toBe('GPT 6 Astra');
     expect(shortModelLabel({ label: 'Gemini', agentId: 'antigravity' })).toBe('Gemini');
   });
-  it('caps a long name at 16 characters with an ellipsis', () => {
-    const capped = shortModelLabel({ label: 'Gemini 4 Argon Ultra Thinking High', agentId: 'antigravity' });
-    expect(capped).toBe('4 Argon Ultra T…');
-    expect(capped).toHaveLength(16);
+  it('keeps a long name whole, leaving the cut to the space the bar has', () => {
+    expect(shortModelLabel({ label: 'Gemini 4 Argon Ultra Thinking High', agentId: 'antigravity' }))
+      .toBe('4 Argon Ultra Thinking High');
     expect(shortModelLabel({ label: 'Choose model' })).toBe('Choose model');
+  });
+  it('drops the routing prefix inside a display name, so the model itself comes first', () => {
+    expect(shortModelLabel({ label: 'opencode · opencode/coverage-free · no app tools', agentId: 'opencode' }))
+      .toBe('opencode · coverage-free · no app tools');
+    expect(shortModelLabel({ label: 'openrouter/meta-llama/llama-4:free', agentId: 'opencode' })).toBe('llama-4:free');
+    expect(shortModelLabel({ label: 'Fast/Cheap (and / or)' })).toBe('Fast/Cheap (and / or)');
   });
 });
 

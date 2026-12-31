@@ -43,7 +43,7 @@ it.each([true, false])('keeps native login but never links operator sessions wit
     try {
       expect(basename(home.path)).toMatch(/^jini-codex-home----run-blue-/);
       expect((await readdir(home.path)).sort()).toEqual([
-        'archived_sessions', 'auth.json', 'config.toml', 'sessions', ...(userSettings ? ['skills'] : []),
+        '.jini-owner.json', 'archived_sessions', 'auth.json', 'config.toml', 'sessions', ...(userSettings ? ['skills'] : []),
       ]);
       expect((await lstat(join(home.path, 'sessions'))).isSymbolicLink()).toBe(false);
       expect((await lstat(join(home.path, 'archived_sessions'))).isSymbolicLink()).toBe(false);

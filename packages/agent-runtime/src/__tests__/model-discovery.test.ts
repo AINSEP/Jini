@@ -135,8 +135,19 @@ describe('shared adapter conformance', () => {
   it('includes Gemini 4 Argon variants in the offline Antigravity catalog', async () => {
     const fake = fakeDeps();
     fake.fail(new Error('offline'));
-    const catalog = await antigravityAgentDef.discoverModels({ context }, { deps: fake.deps });
-    expect(catalog.freshness).toBe('offline-fallback');
+    const cold = await antigravityAgentDef.discoverModels({ context }, { deps: fake.deps });
+    expect(cold.freshness).toBe('offline-fallback');
+    expect(cold.models).toEqual([]);
+    const offline = fake.deps.process.run;
+    fake.deps.process.run = async () => ({
+      stdout: ['High', 'Medium', 'Low'].map(level => `gemini-4-argon-${level.toLowerCase()}\tGemini 4 Argon ${level}`).join('\n'),
+      stderr: '',
+    });
+    const fresh = await antigravityAgentDef.discoverModels({ context }, { deps: fake.deps, force: true });
+    expect(fresh.freshness).toBe('fresh');
+    fake.deps.process.run = offline;
+    const catalog = await antigravityAgentDef.discoverModels({ context }, { deps: fake.deps, force: true });
+    expect(catalog.freshness).toBe('stale');
     expect(catalog.models.map(model => model.id)).toContain('gemini-4-argon-high');
     expect(catalog.models).toEqual(expect.arrayContaining([
       { id: 'gemini-4-argon-high', label: 'Gemini 4 Argon High', identityKind: 'concrete' },
@@ -365,6 +376,22 @@ describe('launch compatibility and cache recovery', () => {
     // RuntimeAgentDef documents omitted supportsCustomModel as allowing custom input.
     expect((await resolveModelForLaunch({ def: cliPort(), context: launchContext }, { deps: fake.deps })).model).toBe('private/model-2026');
     await expect(resolveModelForLaunch({ def: { ...def, supportsCustomModel: false }, context: launchContext }, { deps: fake.deps })).rejects.toThrow('no concrete model evidence');
+    const kept = { ...def, supportsCustomModel: false, keepsSavedModel: true };
+    expect((await resolveModelForLaunch({ def: kept, context: launchContext }, { deps: fake.deps })).model).toBe('private/model-2026');
+  });
+  it('starts a saved unlisted id with a saved effort level while the list is live', async () => {
+    const fake = fakeDeps();
+    const def = { ...cliPort(), supportsCustomModel: true, reasoningOptions: [{ id: 'high', label: 'High' }] };
+    const result = await resolveModelForLaunch({ def, context: { ...context, model: 'private/retired' }, effort: 'high' }, { deps: fake.deps });
+    expect(result).toMatchObject({ model: 'private/retired', effort: 'high' });
+  });
+  it('passes a saved id through a failed probe only when free text or saved ids are allowed', async () => {
+    const fake = fakeDeps(); fake.fail(new Error('offline'));
+    const def = { ...cliPort(), supportsCustomModel: false };
+    const launchContext = { ...context, model: 'saved-v9' };
+    await expect(resolveModelForLaunch({ def, context: launchContext }, { deps: fake.deps })).rejects.toThrow();
+    const kept = { ...def, keepsSavedModel: true };
+    expect((await resolveModelForLaunch({ def: kept, context: launchContext }, { deps: fake.deps })).model).toBe('saved-v9');
   });
   it('uses static host models and the configured default when discovery ports are absent', async () => {
     const fake = fakeDeps();

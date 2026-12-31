@@ -1,7 +1,7 @@
 import { createConsoleLogger } from '@jini-ai/core/primitives';
-import { createElement, useEffect, useId, useInsertionEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createElement, isValidElement, useEffect, useId, useInsertionEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { KitAttrs, AgentSpec, AgentAttrsPort } from '../../attrs.js';
-import { createConfirmController, planConfirm } from '../../confirm.js';
+import { consequenceWords, createConfirmController, planConfirm, type ConfirmConsequences } from '../../confirm.js';
 import { useKit, useOverlayContainer } from '../Kit.hooks.js';
 import { isDevelopment } from '../context.js';
 import { nativeKit } from '../native/index.js';
@@ -9,9 +9,24 @@ import { inspectConfirm } from './guard.js';
 import type { ConfirmController, ConfirmDialogProps, KitContextValue } from '../types.js';
 import { useControlAttrs } from '../agent-attrs.hooks.js';
 function actionHandle({ spec }: { spec: AgentSpec | undefined }): string | false { return spec?.handle ?? false; }
-function reactConfirmationPlan({ props, attrs, cancelLabel, pending }: { props: ConfirmDialogProps; attrs: KitAttrs; cancelLabel: string; pending: boolean }) {
+function reactConfirmationPlan({ props, attrs, cancelLabel, pending, consequences }: { props: ConfirmDialogProps; attrs: KitAttrs; cancelLabel: string; pending: boolean; consequences: ConfirmConsequences | undefined }) {
   const handle = attrs['data-agent-element'];
-  return planConfirm({ ...props, agentHandle: typeof handle === 'string' ? handle : false, cancelLabel, pending });
+  return planConfirm({ ...props, agentHandle: typeof handle === 'string' ? handle : false, cancelLabel, pending }, consequences ? { consequences } : {});
+}
+/** The words a body shows, read from its elements. A component that writes its own text reads as
+ * empty, so its consequence line stays on screen. */
+function bodyText({ node }: { node: ReactNode }): string {
+  if (typeof node === 'string' || typeof node === 'number') return String(node);
+  if (Array.isArray(node)) return node.map(child => bodyText({ node: child as ReactNode })).join(' ');
+  return isValidElement<{ children?: ReactNode }>(node) ? bodyText({ node: node.props.children }) : '';
+}
+/** Off screen but still read, and still the confirm action's description. Inline, so that it holds in
+ * a view that loads none of the kit's stylesheets. */
+const offScreen: CSSProperties = { position: 'absolute', width: 1, height: 1, margin: -1, overflow: 'hidden', clipPath: 'inset(50%)', whiteSpace: 'nowrap' };
+function consequenceLineAttrs({ id, body, consequence }: { id: string; body: ReactNode; consequence: string | undefined }): NonNullable<ConfirmController['consequenceAttrs']> {
+  const said = consequence !== undefined && consequenceWords({ text: bodyText({ node: body }) }).includes(consequenceWords({ text: consequence }));
+  const attrs = { id, 'data-jini-part': 'confirm.consequence', ...(said ? { style: offScreen } : {}) };
+  return attrs;
 }
 function confirmationFrameAttrs({ props, attrs }: { props: ConfirmDialogProps; attrs: KitAttrs }) {
   return props.agentHandle === false || props.attrs?.['data-agent-private'] !== undefined ? attrs : props.attrs;
@@ -46,7 +61,7 @@ export function useConfirmController(required: ConfirmDialogProps, optional: { a
   const model = useMemo(() => createConfirmController({ read: () => latest.current,
     onCancel: () => latest.current.onCancel({}), onConfirm: () => latest.current.onConfirm({}) }), []);
   const pending = !!required.pending || executing;
-  const plan = reactConfirmationPlan({ props: required, attrs: baseAttrs, cancelLabel: required.cancelLabel ?? context.cancelLabel, pending });
+  const plan = reactConfirmationPlan({ props: required, attrs: baseAttrs, cancelLabel: required.cancelLabel ?? context.cancelLabel, pending, consequences: context.confirmLabels?.consequences });
   const actionState = pending ? 'pending' : 'ready';
   function actionAttrs(input: { part: string; spec: AgentSpec | undefined; label: string | undefined; fallbackLabel: string }, _optional: Record<string, never> = {}): KitAttrs {
     const { part, spec } = input;
@@ -64,12 +79,12 @@ export function useConfirmController(required: ConfirmDialogProps, optional: { a
     catch { if (mounted.current) setError(true); }
     finally { if (mounted.current) setExecuting(false); }
   }
-  return { className: required.className, open: required.open, pending, title: required.title, body: required.body, consequence: plan.consequence,
+  return { className: required.className, open: required.open, pending, title: required.title, body: required.body, consequence: plan.consequenceSentence,
     error: error ? failureNotice({ context, errorLabel: required.errorLabel }) : null,
     frameAttrs: Object.freeze({ ...confirmationFrameAttrs({ props: required, attrs: baseAttrs }), id: frameId, 'data-jini-part': 'confirm.dialog', role: 'alertdialog' as const,
       'aria-labelledby': titleId, 'aria-modal': true, 'aria-busy': pending }),
     titleAttrs: { id: titleId, 'data-jini-part': 'confirm.title' } as ConfirmController['titleAttrs'],
-    consequenceAttrs: { id: consequenceId, 'data-jini-part': 'confirm.consequence' } as NonNullable<ConfirmController['consequenceAttrs']>,
+    consequenceAttrs: consequenceLineAttrs({ id: consequenceId, body: required.body, consequence: plan.consequence }),
     cancel: Object.freeze({ agentHandle: actionHandle({ spec: plan.cancel }), attrs: actionAttrs({ part: 'confirm.cancel', spec: plan.cancel, label: required.actionAccessibleNames?.cancel, fallbackLabel: cancelAccessibleName({ context, cancelLabel: plan.cancelLabel }) }),
       ref: cancelRef, disabled: pending, variant: 'secondary' as const, children: plan.cancelLabel,
       onPress: () => { model.requestDismiss({ reason: 'cancel-button' }); } }),

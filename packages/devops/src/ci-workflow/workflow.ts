@@ -50,9 +50,9 @@ function isReleaseStep(step: Step, directory: string, manifests: Manifest[]): bo
   return !!step.uses && releaseAction.test(step.uses) && !setupAction.test(step.uses);
 }
 
-function stepKind(step: Step, directory: string, manifests: Manifest[], source: YAMLMap | undefined): 'setup' | 'check' | 'release' {
+function stepKind(step: Step, directory: string, manifests: Manifest[], marked: boolean): 'setup' | 'check' | 'release' {
   if (isReleaseStep(step, directory, manifests)) return 'release';
-  if (hasInlineMarker(source, /^[\t\v\f\p{Zs}\uFEFF]*ci-guard-setup:\s*\S/mu)) return 'setup';
+  if (marked) return 'setup';
   if (setupAction.test(step.uses ?? '') || isSetup(step.run ?? '')) return 'setup';
   return 'check';
 }
@@ -127,8 +127,13 @@ function inspectSteps(job: Job, defaults: Defaults | undefined, scope: Scope, ma
     const node = isSeq(nodes) ? resolved(nodes.items[index], document) : undefined;
     const location = stepScope(step, index, node, scope);
     const directory = stepDirectory(step, job, defaults);
-    const kind = stepKind(step, directory, manifests, location.source);
+    const marked = hasInlineMarker(location.source, /^[\t\v\f\p{Zs}\uFEFF]*ci-guard-setup:\s*\S/mu);
+    const kind = stepKind(step, directory, manifests, marked);
     const findings = stepFailures(step, kind, previous, job, location);
+    const markedSetup = marked && kind === 'setup';
+    if (markedSetup && step['continue-on-error'] === true) {
+      findings.push(...report(location, 'check-command', 'continue-on-error hides a setup failure'));
+    }
     previous.push({
       label: location.step,
       step: step.id?.toLowerCase() ?? `#${index + 1}`,
@@ -136,7 +141,7 @@ function inspectSteps(job: Job, defaults: Defaults | undefined, scope: Scope, ma
       setup: kind === 'setup',
       tolerated: step['continue-on-error'] === true,
     });
-    return [...findings, ...commandFindings(step.run ?? '', directory, manifests)
+    return [...findings, ...commandFindings(step.run ?? '', directory, manifests, markedSetup)
       .flatMap(reason => report(location, 'check-command', reason))];
   });
 }

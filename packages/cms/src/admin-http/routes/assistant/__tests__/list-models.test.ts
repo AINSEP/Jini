@@ -106,3 +106,8 @@ describe("assistantListModelsRoute provider status", () => {
     expect((answer as { value: object }).value).not.toHaveProperty("providerStatus");
   });
 });
+
+it("keeps unknown chat options and excludes known non-text outputs", async () => {
+  const models = [{ id: "any", kind: null }, { id: "vector", kind: "embedding" }, { id: "talk", kind: "text" }];
+  expect(await run(input(), deps({ ok: true, models }).deps)).toEqual({ ok: true, value: { ok: true, models: ["any", "talk"] } });
+});

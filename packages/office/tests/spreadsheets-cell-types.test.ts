@@ -24,3 +24,19 @@ describe('grid cell types for text', () => {
     });
   });
 });
+
+it('sizes columns from the longest line of imported values and respects saved widths', () => {
+  const cells = ['Quarterly operating expenses', 'a', 'x'.repeat(500)].map((value, column) => ({ row: 0, column, value }));
+  cells.push({ row: 1, column: 1, value: 'Quarterly operating expenses\nTotal' });
+  const worksheets = [{ name: 'Data', rows: 2, columns: 3, cells }];
+  for (const format of ['csv', 'xlsx'] as const) {
+    const document = { format, worksheets };
+    const sheet = restoreWorkbook(document, 'W').sheets!['sheet-0']!;
+    const widths = sheet.columnData;
+    expect(widths?.[0]?.w).toBeGreaterThan(180);
+    expect(widths?.[1]?.w).toBe(widths?.[0]?.w);
+    expect(widths?.[2]?.w).toBe(400);
+    const grid = JSON.stringify({ sheetOrder: ['sheet-0'], sheets: { 'sheet-0': { ...sheet, columnData: { 0: { w: 72 } } } } });
+    expect(restoreWorkbook({ ...document, grid }, 'W').sheets!['sheet-0']!.columnData).toEqual({ 0: { w: 72 } });
+  }
+});

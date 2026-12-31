@@ -58,6 +58,7 @@ export interface AgentSummary {
   readonly modelCatalog?: ModelCatalogSnapshot;
   readonly defaultModelResolution?: DefaultModelResolution;
   readonly supportsCustomModel?: boolean;
+  readonly keepsSavedModel?: boolean;
   readonly supportsConcreteModelSelection?: boolean;
   readonly diagnostic?: string;
   /**

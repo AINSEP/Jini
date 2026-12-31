@@ -164,3 +164,23 @@ it('expires rows more than 30 days old even when recording is off', async () => 
     rmSync(dataDir, { recursive: true, force: true });
   }
 });
+
+it('finds masked failures in an installed Electron app with full tracing off', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'desktop-record-'));
+  const original = Object.getOwnPropertyDescriptor(process.versions, 'electron');
+  Object.defineProperty(process.versions, 'electron', { configurable: true, value: '40.0.0' });
+  try {
+    const trace = openAppTrace({ appName: 'fixture', dataDir, development: false }, { exactSecrets: ['private-value'] });
+    try {
+      trace.port.reportError({ error: new Error('Save failed private-value'), context: { operation: 'save' } });
+      const errors = await trace.timings.readErrorGroups!({ since: 0 });
+      expect(errors.rows).toHaveLength(1);
+      expect(JSON.stringify(errors)).not.toContain('private-value');
+      expect((await trace.timings.readTimings({})).rows).toEqual([]);
+    } finally { await trace.dispose(); }
+  } finally {
+    if (original) Object.defineProperty(process.versions, 'electron', original);
+    else Reflect.deleteProperty(process.versions, 'electron');
+    rmSync(dataDir, { recursive: true, force: true });
+  }
+});

@@ -18,7 +18,7 @@ import { DuplicateCommandError, ForbiddenError, executeCommand } from "../../../
 export interface ContentWriteRoutePrincipal { id: string }
 
 /** An entry as these routes see it: the version the gateway records. The host's own callbacks read the rest. */
-export interface ContentEntry { readonly version: number }
+export interface ContentEntry { readonly version: number; readonly publishedAt?: string | null }
 
 /** The gateway's collaborators, all required here (the host decides, explicitly). */
 type ContentCommandDeps = Required<Pick<ExecuteCommandDeps, "clock" | "idGen" | "changeSets" | "outbox" | "authorize">>;
@@ -194,7 +194,8 @@ export async function handleContentCreate(
       execute: () => deps.createEntry({ workspaceId: deps.workspaceId, id, actorId, body: input.body }),
     } });
     await deps.drainOutbox();
-    return ok({ value: deps.toAdminPostResponse({ post: result.post }) });
+    const response = deps.toAdminPostResponse({ post: result.post });
+    return ok({ value: result.post.publishedAt ? { ...response, publishedAt: result.post.publishedAt } : response });
   } catch (err) {
     return rejectContentWriteError({ err, rungs: [
       FORBIDDEN_RUNG, DUPLICATE_RUNG,

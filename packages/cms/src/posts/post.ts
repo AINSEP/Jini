@@ -162,6 +162,8 @@ export interface PostRecord {
    * `contracts/core/scheduled-publish.ts`, which explains why this is not a third status).
    */
   publishAt?: string | null;
+  /** Editorial publication date in UTC. Future values schedule publication. */
+  publishedAt?: string | null;
   /** Featured image (2026-10-05, `posts.featured_media_id`) — a media asset id, or `null`/absent.
    *  Resolved to a URL only at render time; a trashed/missing asset renders as "no image". */
   featuredMediaId?: string | null;
