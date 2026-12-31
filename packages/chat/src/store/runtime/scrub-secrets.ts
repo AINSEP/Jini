@@ -1,5 +1,6 @@
 import type { StorageKernel } from '@jini-ai/core/contracts/storage';
-import { sql, type Kysely } from 'kysely';
+import { sql } from '../sql/kysely.js';
+import type { Kysely } from 'kysely';
 import { redactUserText, type RedactUserText } from '../../core/user-text-redaction.js';
 import { chatKernelTables } from '../sql/boundary.js';
 import type { ChatDatabase } from '../sql/tables.js';

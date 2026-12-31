@@ -87,3 +87,14 @@ describe('payment-card redaction', () => {
       .toBe(`${visa} [REDACTED:exact_secret]`);
   });
 });
+
+it('uses the same card-only policy for the alias in text, records and windowed reads', async () => {
+  const policy = { redactPii: 'cards-only' } as const;
+  const value = { externalID: visa, cardNumber: visa, contact, note: '9111111111111110' };
+  const input = JSON.stringify(value);
+  expect(redactSecrets({ input }, policy)).toBe(redactSecrets({ input }, options));
+  expect(redactValue({ value }, policy)).toEqual(redactValue({ value }, options));
+  const turn = async () => {};
+  expect(await redactValueInTurns({ value }, { ...policy, turn })).toEqual(redactValue({ value }, options));
+  expect(await redactSecretsInTurns({ input }, { ...policy, turn })).toBe(redactSecrets({ input }, options));
+});

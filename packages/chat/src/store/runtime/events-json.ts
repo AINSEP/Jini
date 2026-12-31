@@ -1,4 +1,4 @@
-import { sql } from "kysely";
+import { sql } from '../sql/kysely.js';
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
 
 /** Replace a compact array's suffix without transferring the stored prefix to JS.

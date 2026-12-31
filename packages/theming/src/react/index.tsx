@@ -90,10 +90,14 @@ function ContractDialog({ dialog, copy, tokens }: {
   </dialog>;
 }
 
+function editedAccent(accent: AppearanceState['accent'], scheme: Scheme, color: string) {
+  return accent && typeof accent === 'object' ? { ...accent, [scheme]: color } : color;
+}
+
 function initialAccent(state: AppearanceState, scheme: Scheme): string {
   const theme = state.themes.find(item => item.id === state.theme);
   const fromTheme = theme?.preview?.[scheme].accent;
-  if (state.accent) return state.accent;
+  if (state.accent) return typeof state.accent === 'string' ? state.accent : state.accent[scheme];
   return isAccent(fromTheme) ? fromTheme : '';
 }
 
@@ -111,7 +115,7 @@ function Controls({ state, resolvedScheme, fontChoices, busy, copy, set, tokens,
       <option value="theme">{copy.themeFont}</option>
       {fontChoices.filter(font => font.id !== 'theme').map(font => <option key={font.id} value={font.id}>{font.label}</option>)}
     </select></label>
-    <label>{copy.accentLabel} <input type="color" value={initialAccent(state, resolvedScheme)} onChange={event => set({ accent: event.currentTarget.value })} /></label>
+    <label>{copy.accentLabel} <input type="color" value={initialAccent(state, resolvedScheme)} onChange={event => set({ accent: editedAccent(state.accent, resolvedScheme, event.currentTarget.value) })} /></label>
     {state.rememberThemeOverrides !== undefined && <ThemeOverrideControls state={state} copy={copy} set={set} />}
     {state.tokenOverrides && <TokenControls key={state.theme} state={state} scheme={resolvedScheme} copy={copy} set={set} tokens={tokens} client={client} />}
     <button type="button" disabled={state.accent === null} onClick={() => set({ accent: null })}>{copy.resetAccent}</button>

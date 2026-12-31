@@ -972,6 +972,7 @@ Add each new path to [the guide](CAPABILITIES.md). Run `node --import tsx script
 | `@jini-ai/agent-plugins/diagrams` | asset | universal | — |
 | `@jini-ai/agent-plugins/diagrams/*` | files under this path | universal | — |
 | `@jini-ai/agent-plugins/expo-rn` | asset | universal | — |
+| `@jini-ai/agent-plugins/expo-rn/skills/expo-build/build.mjs` | `BuildRefusal`, `submitExpoBuild` | node | — |
 | `@jini-ai/agent-plugins/expo-rn/*` | files under this path | universal | — |
 | `@jini-ai/agent-plugins/ffmpeg-transcode` | asset | universal | E |
 | `@jini-ai/agent-plugins/ffmpeg-transcode/*` | files under this path | universal | — |
@@ -3884,9 +3885,11 @@ Deprecated: every entry forwards to `@jini-ai/observability`.
 | `@jini-ai/platform/object-store/site/registry` | `readBundledObjectStoreEnvDeclarations`, `loadObjectStoreRegistry`, `loadBundledObjectStoreRegistry`, `OBJECT_STORES_FILENAME`, `SiteObjectStoreProvider`, `LoadedObjectStoreRegistry` | node | A |
 | `@jini-ai/platform/object-store/site/setting` | `readMediaObjectStoreSetting`, `ensureMediaObjectStoreSetting`, `STORAGE_SETTINGS_NAMESPACE`, `MEDIA_OBJECT_STORE_KEY` | node | A |
 | `@jini-ai/platform/open-browser` | `openBrowser`, `OpenBrowserResult` | node | unscanned |
+| `@jini-ai/platform/process` | `engineLiveness` | node | — |
 | `@jini-ai/platform/process` | `signalChildProcessTree` | node | — |
 | `@jini-ai/platform/process` | `HelperChild`, `HelperProcessLoss`, `HelperProcessState`, `HelperProcessSupervisor`, `HelperProcessSupervisorOptions`, `HelperProcessSupervisorPorts` | node | — |
 | `@jini-ai/platform/process` | `readFlagValue`, `createProcessStampArgs`, `readProcessStamp`, `ProcessPrivateMemory`, `ProcessUsage`, `SpawnProcessRequest`, `ProcessUsagePorts`, `ProcessUsageOptions`, `readProcessStampFromCommand`, `matchesProcessStamp`, `matchesStampedProcess`, `spawnBackgroundProcess`, `spawnLoggedProcess`, `isProcessAlive`, `waitForProcessExit`, `listProcessSnapshots`, `listProcessUsage`, `parseProcessFootprint`, `sampleProcessPrivateMemory`, `stopProcesses`, `bindProcessFatalEvents`, `installProcessFatalHandlers`, `launchChild`, `watchParentAndExit`, `watchParentDeath`, `WatchParentDeathOptions`, `stopAll`, `stopLaunchedChild`, `QUIT_SIGNALS`, `startOwnParentWatchdog`, `stopProcessTree`, `stopDetachedProcessTree`, `stopSpawnedChild`, `ParentWatchdogEvent`, `ParentWatchdogPorts`, `StoppableChild`, `ChildStopFailure`, `ChildStopRequired`, `ChildStopOptions`, `TreeStopOptions`, `LaunchedChild`, `LaunchOptions`, `ChildSpec`, `StopOptions`, `runProgram`, `ProgramRefusal`, `ProgramFailure`, `ProgramInput`, `ProgramRequest`, `ProgramRun`, `watchEngineLiveness`, `openNativeProgramProvider`, `NativeProgramProvider`, `NativeProgramProviderOptions`, `readProcessEnvironment` | node | A, B, C, D, E |
+| `@jini-ai/platform/installer` | `selectOpenCodeFiles` | node | — |
 | `@jini-ai/platform/installer` | `installPinnedRelease`, `downloadPinnedRelease`, `removeInstallLeftovers`, `RemoveInstallLeftoversOptions`, `ReleaseInstallError`, `ReleaseInstallErrorCode`, `PinnedRelease`, `InstallReleaseOptions`, `ReleasePin`, `DownloadPinnedReleaseOptions`, `DownloadTimeouts`, `UrlPolicy`, `UnpackLimits` | node | — |
 | `@jini-ai/platform/sandbox` | `platformSandbox`, `createConfinement`, `runConfined`, `SandboxUnavailable`, `Launch`, `SandboxScope`, `SandboxOptions`, `Sandbox`, `PlatformSandboxOptions`, `unconfined`, `Confinement`, `ConfinedOptions`, `ConfinementOptions`, `confine`, `folderBytes`, `footprintBytes`, `guardLimits`, `memoryBudget`, `platformMemoryWatch`, `processTreeBytes`, `GuardLimits`, `MemoryWatch` | node | — |
 | `@jini-ai/platform/sandbox/macos` | `macSandbox`, `macProfile`, `literal`, `MacSandboxOptions`, `ProfilePaths` | node | — |
@@ -4231,6 +4234,7 @@ Deprecated: every entry forwards to `@jini-ai/observability`.
 
 | Entry point | Key exports / assets | Runtime | Consumer imports |
 |---|---|---|---|
+| `@jini-ai/theming` | `templateThemePackage` | universal | — |
 | `@jini-ai/theming` | `themeTokens`, `requiredTokens`, `defaultTheme`, `defaultAppearance`, `ThemeToken`, `ThemeTokenGroup`, `accentInk`, `isAccent`, `isMode`, `maxImportedThemes`, `modes`, `AppearanceRefusalCode`, `AppearanceSettings`, `AppearanceState`, `BuiltInTheme`, `ColorMode`, `FontChoice`, `ImportedTheme`, `ThemeCard`, `maxThemeCssBytes`, `splitThemeCss`, `validateThemeCss`, `ThemeCssOptions`, `Validation`, `maxManifestBytes`, `maxPackageFontBytes`, `maxPackageFonts`, `PackageManifest`, `PackageResult`, `Preview`, `Scheme`, `Swatch`, `ThemeFont`, `checkThemePackage`, `composeThemeCss`, `effectiveTokens`, `exportPackage`, `previewFromCss`, `readThemeTokens`, `resolveToken`, `CheckedPackage`, `ExportedTheme`, `LookOptions`, `ThemePackage`, `ThemePackageUpload`, `ThemePackageLimits`, `toBase64`, `maxPackageImageBytes`, `backdropSchemes`, `isThemeImage`, `isThemeImagePath`, `ThemeBackdrop`, `ThemeLayout`, `themeLook`, `applyThemeLook`, `ThemeLook`, `ThemeLookInput`, `AppearancePatch`, `ThemeTokenOverrides`, `TokenOverridePatch`, `TokenOverrides`, `templatePackage`, `ThemeTemplateOptions` | universal | D, E |
 | `@jini-ai/theming/browser` | `startAppearance`, `AppearanceBrowserOptions`, `AppearanceBrowserPort`, `AppearanceSnapshot`, `BrowserAppearance`, `BrowserThemeFont`, `FirstPaintOption`, `ThemeWallpaper`, `ThemeTokenEditor`, `ThemeTokenValue`, `downloadTheme`, `readThemeUpload`, `zipTheme` | browser | — |
 | `@jini-ai/theming/bootstrap` | `appearanceFirstPaintScript`, `firstPaintKey`, `FirstPaintScriptOptions` | universal | — |

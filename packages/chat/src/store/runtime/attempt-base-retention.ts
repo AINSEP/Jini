@@ -1,4 +1,5 @@
-import { sql, type ExpressionBuilder } from "kysely";
+import { sql } from '../sql/kysely.js';
+import type { ExpressionBuilder } from 'kysely';
 import { CHAT_RUN_STATUSES, isTerminalRunStatus } from "../../core/messages.js";
 import { chatKernelTables } from "../sql/boundary.js";
 import type { ChatDatabase, ChatKernel } from "./kernel.js";

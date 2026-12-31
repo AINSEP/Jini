@@ -120,13 +120,19 @@ function lookOverrides(look: Look, options: LookOptions): { imports: string[]; o
     overrides.set('--font-ui', font.family);
     overrides.set('--font-display', font.family);
   }
-  if (isAccent(look.accent)) {
-    overrides.set('--highlight', look.accent);
-    overrides.set('--highlight-ink', accentInk(look.accent));
-    // The pill navigation draws its current icon on the accent, so it needs the same readable ink.
-    overrides.set('--nav-pill-ink', accentInk(look.accent));
-  }
   return { imports: font?.imports ?? [], overrides };
+}
+
+function accentOverrides({ accent }: Look, block: 'root' | 'light' | 'dark') {
+  const overrides = new Map<string, string>();
+  const color = typeof accent === 'string' ? accent : accent?.[block === 'root' ? 'light' : block];
+  if (isAccent(color)) {
+    overrides.set('--highlight', color);
+    overrides.set('--highlight-ink', accentInk(color));
+    // The pill navigation draws its current icon on the accent, so it needs the same readable ink.
+    overrides.set('--nav-pill-ink', accentInk(color));
+  }
+  return overrides;
 }
 
 /** Both mode blocks repeat root tokens so a receiving host's mode blocks cannot change the look. */
@@ -143,7 +149,7 @@ export function composeThemeLayer(sheets: readonly string[], look: Look, options
   const rules = Object.entries(blockNames).map(([selector, block]) => {
     // Only explicit scheme selectors should apply a mode-specific tweak.
     const tokens = block === 'root' ? {} : saved?.[block];
-    const effective = new Map([...mergeBlocks(blocks, block), ...overrides, ...Object.entries(tokens ?? {})]);
+    const effective = new Map([...mergeBlocks(blocks, block), ...overrides, ...accentOverrides(look, block), ...Object.entries(tokens ?? {})]);
     return selector + ' {\n' + Array.from(effective, ([name, value]) => '  ' + name + ': ' + value + ';').join('\n') + '\n}';
   });
   return { imports: [...allImports], rules };

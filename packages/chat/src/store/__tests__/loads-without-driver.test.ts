@@ -141,6 +141,12 @@ it.each(['node:fs', 'string_decoder'])('isolated runtime fixtures preserve built
  expect(result.stderr).toBe('');expect(result.status).toBe(0);expect(result.stdout.trim()).toBe('function');
  expect(existsSync(join(dirs.store!, 'node_modules', dependency))).toBe(false);
 });
+
+it('names the missing SQL peer and how to install it', () => {
+ const result = run(dirs.neutral!, "await import('@jini-ai/chat/store/postgres')");
+ expect(result.status).not.toBe(0);
+ expect(result.stderr).toContain('Install kysely');
+});
 }
 
 registerPackedConsumers();

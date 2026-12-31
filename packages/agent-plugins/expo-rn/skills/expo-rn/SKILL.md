@@ -19,5 +19,6 @@ No web React plugin is required. Confirm the project SDK, runtime and client bef
 <!-- ads:host-skills -->
 ## Host skills
 
+- `expo-build` — Send native builds to EAS Build first and handle typed capacity refusals on a local Mac.
 - `expo-onboarding` — Guide a beginner through Expo account setup and a first preview with the Expo client on an iPhone or Android device.
 <!-- /ads:host-skills -->
