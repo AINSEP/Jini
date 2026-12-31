@@ -1586,6 +1586,7 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | `@jini-ai/cms/admin-http/routes/assistant/detect-agents` | `toExecutionTabAgent`, `agentDiscoveryPending`, `assistantDetectAgentsRoute`, `DetectAgentsFn` | universal | A |
 | `@jini-ai/cms/admin-http/routes/assistant/execution-request-fields` | `readOptionalString`, `validateSupportedProtocol` | universal | — |
 | `@jini-ai/cms/admin-http/routes/assistant/execution-shared` | `readProbeRequestFields`, `resolveProbeCredentialOrReject`, `resolveTestAgentOutcome`, `SupportedExecutionProtocol`, `AssistantExecutionRoutePrincipal`, `authorizeAssistantExecution`, `executionActorId`, `ExecutionDetectedAgent`, `ResolveProbeCredentialFn`, `ProbeRequestFields`, `supportedProtocolOrReject`, `probeCredentialRequest` | universal | — |
+| `@jini-ai/cms/admin-http/routes/assistant/execution-status` | `executionStatus` | universal | — |
 | `@jini-ai/cms/admin-http/routes/assistant/get-chat-attachment` | `createChatAttachmentReadRoute`, `CHAT_ATTACHMENT_READ_PATH`, `ChatAttachmentRange`, `ChatAttachmentReadResult`, `ChatAttachmentReadRouteDeps` | universal | A |
 | `@jini-ai/cms/admin-http/routes/assistant/get-execution-credential` | `assistantGetExecutionCredentialRoute` | universal | A, D |
 | `@jini-ai/cms/admin-http/routes/assistant/get-settings` | `assistantGetSettingsRoute` | universal | A |
@@ -3782,7 +3783,7 @@ Deprecated: every entry forwards to `@jini-ai/observability`.
 
 | Entry point | Key exports / assets | Runtime | Consumer imports |
 |---|---|---|---|
-| `@jini-ai/office/docs` | `Doc`, `DocRef`, `DocCreate`, `DocEdit`, `DocExport`, `DocPort`, `DocRead`, `DocSave`, `DocSelection`, `DocSnapshot`, `DocumentContent`, `DocumentPatch`, `DocumentRead`, `EditorTarget`, `RevisionTarget`, `cleanDocument`, `fromMarkdown`, `toMarkdown`, `patchDocument`, `readDocument`, `readFormatting`, `OfficeError`, `createDocCommands`, `registerDocImageCommand`, `updateLiveDocument`, `LiveDocOperation`, `LiveDocRequest`, `LiveDocSnapshot`, `DocCommandHost` | universal | — |
+| `@jini-ai/office/docs` | `Doc`, `DocRef`, `DocCreate`, `DocEdit`, `DocExport`, `DocPort`, `DocRead`, `DocSave`, `DocSelection`, `DocSnapshot`, `DocumentContent`, `DocumentPatch`, `DocumentRead`, `EditorTarget`, `RevisionTarget`, `cleanDocument`, `fromMarkdown`, `toMarkdown`, `patchDocument`, `readDocument`, `readFormatting`, `OfficeError`, `createDocCommands`, `registerDocImageCommand`, `registerDocDeleteCommand`, `updateLiveDocument`, `LiveDocOperation`, `LiveDocRequest`, `LiveDocSnapshot`, `DocCommandHost` | universal | — |
 | `@jini-ai/office/docs/docx` | `bindDocx`, `DocxProcessor` | node | — |
 | `@jini-ai/office/docs/print` | `bindPrint` | node | — |
 | `@jini-ai/office/docs/styles.css` | stylesheet | browser | — |
