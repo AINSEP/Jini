@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { indexCapabilities, tokens } from './bm25.js';
+import { indexCapabilities, scoreGuardPhrases, tokens } from './bm25.js';
 
 export interface Capability {
   entryPoint: string;
@@ -14,7 +14,7 @@ export interface Capability {
 }
 
 export function loadCapabilities(): Capability[] {
-  return JSON.parse(readFileSync(new URL('../../capabilities.json', import.meta.url), 'utf8')) as Capability[];
+  return scoreGuardPhrases(JSON.parse(readFileSync(new URL('../../capabilities.json', import.meta.url), 'utf8')) as Omit<Capability, 'guardPhrases'>[]);
 }
 
 export interface CapabilityMatcher {
@@ -38,7 +38,7 @@ function dependencyIndex(capabilities: Capability[]): Map<string, Capability> {
   return wrappers;
 }
 
-function searchIndex(documents: ReturnType<typeof indexCapabilities>, query: string): Capability[] {
+function searchIndex(documents: ReturnType<typeof indexCapabilities<Capability>>, query: string): Capability[] {
   const terms = [...new Set(tokens(query))];
   return documents.map(({ capability, weight }) => ({
     capability,
@@ -56,7 +56,7 @@ export function createCapabilityMatcher(capabilities: Capability[]): CapabilityM
   const entries = new Map(capabilities.map(capability => [capability.entryPoint, capability]));
   const wrappers = dependencyIndex(capabilities);
   const guarded = capabilities.filter(capability => capability.guardPhrases.length);
-  let documents: ReturnType<typeof indexCapabilities> | undefined;
+  let documents: ReturnType<typeof indexCapabilities<Capability>> | undefined;
   return {
     search: query => searchIndex(documents ??= indexCapabilities(capabilities), query),
     strong(query) {

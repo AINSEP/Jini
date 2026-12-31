@@ -619,6 +619,7 @@ In compact rows, join the package, prefix and **one** space-separated subpath wi
 | `@jini-ai/desktop-host/electron/navigation-policy` | Pin navigation to the app or renderer, with an optional development origin and a deny mode for foreign popups, frames and redirects. | `installAppWindowNavigationPolicy`, `installRendererNavigationPolicy` |
 | `@jini-ai/desktop-host/electron/preload` | Accept a preload's message only from the expected window's main frame on an allowed URL. | `isTrustedSender`, `createPreloadSubscriber` |
 | `@jini-ai/desktop-host/electron/memory-sampler` | Batch process memory readings with RSS fallback | `readDesktopMemory`, `groupMemoryMetric` |
+| `@jini-ai/desktop-host/electron` | Allow the microphone, and no camera, for the app's own main frame; other permissions stay with the host's handlers. | `installMicrophonePermissions` |
 | `@jini-ai/desktop-host/electron` | Show desktop notifications as system notifications; a click focuses the window and hands the host the delivery id. | `createSystemNotificationChannel` |
 | `@jini-ai/desktop-host/electron/usability` | Zoom, reload and developer-tools actions on the window, as functions and assistant tools. | `createWindowActionTools`, `zoomInWindow`, `reloadWindow`, `openWindowDevTools` |
 | `@jini-ai/desktop-host/electron/usability` | Center and clamp a window to the selected display work area. | `centeredWindowBounds` |
@@ -1926,6 +1927,7 @@ Notes: `mountNotes` and `NotesPage` take a Markdown editor through their `RichTe
 | `@jini-ai/office/slides/sqlite` | Persist workspace-scoped slide decks and review markups through an injected SQLite port. | `openSlideDecks`, `openSlideMarkups`, `slidesMigrations`, `ensureSchema` |
 | `@jini-ai/office/slides/tools` | Register deck tools with host navigation, chat surfaces, Library publication and approval-gated revision-checked deletion. | `registerDeckCommands`, `registerSlideReview`, `registerSlidesTools` |
 | `@jini-ai/office/slides/react` | Mount a ready-made Slides editor, presenter and chat embed, rearrange its parts, or build a screen on `useDeckEditor`, with host transport and optional deck delete approval. | `SlidesPage`, `DeckEditor`, `useDeckEditor`, `createDocumentsUi`, `DeckToolbar`, `DeckFilmstrip`, `DeckStage`, `DeckInspector`, `DeckStatus`, `DeckTitle`, `DeckThemeControl`, `DeckExportMenu`, `Presenter`, `DeckEmbed`, `renderDeck` |
+| `@jini-ai/office/slides/interact` | Let people move and resize the boxes on an HTML slide, using interact.js: pass it to the Slides editor as `boxGestures`. | `interactBoxGestures` |
 | `@jini-ai/office/slides/styles.css` | Optional default Slides styling with Office custom properties. | CSS import |
 | `@jini-ai/office/slides/compatibility` | Legacy IPC and chat component identifiers at the host boundary. | `deckChannels`, `chatDeckComponentId` |
 | `@jini-ai/office/spreadsheets` | Workbook model name. | `Workbook` |

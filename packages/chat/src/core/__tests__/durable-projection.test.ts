@@ -252,3 +252,34 @@ describe('a stopped or failed run', () => {
     expect(savedWorkBeforeTerminal({ message: canceled([call(name, input), result(content, isError)]) })).toBe(saved);
   });
 });
+
+describe('mergeRunEvents with ext events', () => {
+  const piece = (data: string): AgentEvent => ({ kind: 'ext', name: 'host_text', data });
+  const reply = [piece('"'), piece('a'), piece('"'), piece(','), piece(',')];
+
+  it('keeps equal pieces in one reply and adds nothing on a full replay', () => {
+    expect(mergeRunEvents({ incoming: reply })).toEqual(reply);
+    expect(mergeRunEvents({ saved: reply, incoming: reply })).toEqual(reply);
+  });
+
+  it('adds only the new events from a longer replay of a saved prefix', () => {
+    expect(mergeRunEvents({ saved: reply.slice(0, 2), incoming: reply })).toEqual(reply);
+  });
+
+  it.each<[string, AgentEvent]>([
+    ['user_message', { kind: 'ext', name: 'user_message', data: { id: 'm1', text: 'stop', deliveryState: 'queued' } }],
+    ['peer_message', { kind: 'ext', name: 'peer_message', data: { uuid: 'p1', sender: 'ada' } }],
+    ['slow_running', { kind: 'ext', name: 'slow_running', data: { type: 'slow_running', detail: 'Still working' } }],
+    ['a2ui', { kind: 'ext', name: 'a2ui', data: { createSurface: { surfaceId: 's1' } } }],
+    ['mcp-ui', { kind: 'ext', name: 'mcp-ui', data: { type: 'resource', resource: { uri: 'ui://a' } } }],
+    ['background_task', { kind: 'ext', name: 'background_task', data: { id: 't1', status: 'running' } }],
+  ])('keeps one %s delivered twice', (_name, event) => {
+    expect(mergeRunEvents({ incoming: [event, event] })).toEqual([event]);
+  });
+
+  it('keeps both delivery receipts of one mid-run message', () => {
+    const receipt = (deliveryState: string): AgentEvent => ({ kind: 'ext', name: 'user_message', data: { id: 'm1', text: 'stop', deliveryState } });
+    const receipts = [receipt('queued'), receipt('consumed')];
+    expect(mergeRunEvents({ saved: receipts.slice(0, 1), incoming: receipts })).toEqual(receipts);
+  });
+});

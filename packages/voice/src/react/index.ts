@@ -1,4 +1,5 @@
 export { PushToTalkMicButton, type PushToTalkMicButtonProps } from "./PushToTalkMicButton.js";
+export { createComposerPreview, type HoldPreview } from "./composer-preview.js";
 export { microphoneFailure, type HoldActions, type HoldInput } from "./push-to-talk-session.js";
 export type { VoiceHoldOutcome, VoiceHoldTiming } from "./hold-timing.js";
 export { primaryPointerHoldHandlers, type PointerHoldHandlers } from "./primary-pointer-hold.js";

@@ -148,6 +148,26 @@ Find and zoom renderer hooks stay host-owned. Microphone capture and speech IPC,
 preload binding, and macOS helper compilation now live in [`@jini-ai/voice`](../voice/README.md).
 
 
+## Microphone permission
+
+Electron grants every permission request, camera included, when a session has no handler.
+`installMicrophonePermissions` allows `media` for audio only, from the app's own main frame only:
+
+```ts
+import { installMicrophonePermissions } from '@jini-ai/desktop-host/electron';
+
+installMicrophonePermissions({
+  session: window.webContents.session,
+  isTrustedFrame: ({ frameUrl }) => new URL(frameUrl).origin === appOrigin,
+});
+```
+
+Camera, subframes and other origins are refused for `media`. Every other permission keeps
+Electron's default, allow. Electron holds one handler of each kind per session, so a host with its
+own rules passes them as the second argument, `{ requestHandler, checkHandler }`, rather than
+setting them on the session; they are called for everything except `media`. Call it once for each
+session that shows the app.
+
 ## Native updater and navigation callbacks
 
 `./electron/updates` accepts the structural native electron-updater surface directly: `on(event, listener)` and `quitAndInstall(isSilent?, isForceRunAfter?)`. Native methods are called on the injected updater, preserving its receiver. Controllers take a core `Clock` in `clock`; effects remain required. Timer, timing and message overrides go in the second options object:

@@ -69,6 +69,9 @@
   height: 8px;
   border-radius: 999px;
   background: var(--jini-control-recording-ink);
+  /* The dot hangs over the edge of the round button. The ink alone is white on a light page, which
+     reads as a bite out of the circle; the ring gives the part outside it an edge. */
+  box-shadow: 0 0 0 2px var(--jini-control-recording-bg);
   animation: jini-push-to-talk-pulse 1s ease-in-out infinite;
 }
 

@@ -1,8 +1,11 @@
-// Native helper protocol: check <locale>; transcribe <audio-path> <locale>.
+// Native helper protocol: check <locale>; transcribe <audio-path> <locale>;
+// stream <locale> <sample-rate>, whose framed stdin and line-per-message stdout are documented in
+// speech-stream-protocol.ts.
 // Stdout contains structured JSON. Recognition always stays on-device.
 // The capability probe reads current authorization without prompting; a real
 // transcription request can request Speech authorization. CLI callbacks need
 // the main run loop pumped rather than a blocking semaphore.
+import AVFoundation
 import Foundation
 import Speech
 // Keep Speech in a small native subprocess so the JavaScript desktop host need not link Swift
@@ -61,11 +64,39 @@ func jsonEscape(_ text: String) -> String {
     }
     return result
 }
+// After a pause of a few seconds the recognizer starts `bestTranscription` again from nothing, so
+// the last result holds only the words since that pause. Both commands keep every closed stretch
+// and report them joined. speech-helper.native.test.ts compiles this struct on its own.
+struct Transcript {
+    private var closed: [String] = []
+    private var current = ""
+
+    var hasClosedStretch: Bool { !closed.isEmpty }
+    var text: String { (closed + [current]).filter { !$0.isEmpty }.joined(separator: " ") }
+
+    mutating func add(_ words: String, closesStretch: Bool) {
+        // Silence after speech can end in an empty result, which must not erase what was heard.
+        if !words.isEmpty { current = words }
+        if closesStretch && !current.isEmpty {
+            closed.append(current)
+            current = ""
+        }
+    }
+}
+// Recognition metadata arrives once per stretch, at its end. The last result carries it and is
+// final too, so each result is added once.
+func closesStretch(_ result: SFSpeechRecognitionResult) -> Bool {
+    if result.isFinal { return true }
+    if #available(macOS 11.3, *) { return result.speechRecognitionMetadata != nil }
+    return false
+}
 // A capability check reads authorization/assets without a microphone or audio file, letting the
 // host decide whether to offer recording before starting recognition or prompting the user.
 func runCheck(locale: String) -> Never {
     let status = SFSpeechRecognizer.authorizationStatus()
-    guard status == .authorized else {
+    // "Not asked yet" must count as available: only a transcription asks macOS, so a host that
+    // trusted an unavailable answer here would never ask and the microphone would stay off.
+    guard status == .authorized || status == .notDetermined else {
         print("{\"available\":false,\"reason\":\"speech-recognition-not-authorized:\(describeAuthStatus(status))\"}")
         exit(0)
     }
@@ -75,6 +106,10 @@ func runCheck(locale: String) -> Never {
     }
     if !recognizer.supportsOnDeviceRecognition {
         print("{\"available\":false,\"reason\":\"on-device-recognition-unavailable\"}")
+        exit(0)
+    }
+    if status == .notDetermined {
+        print("{\"available\":true,\"reason\":null,\"permission\":\"not-determined\"}")
         exit(0)
     }
     print("{\"available\":true,\"reason\":null}")
@@ -100,18 +135,19 @@ func runTranscribe(path: String, locale: String) -> Never {
     request.shouldReportPartialResults = false
 
     let start = Date()
-    var finalText: String?
+    var transcript = Transcript()
     var finalError: Error?
     var finished = false
     let task = recognizer.recognitionTask(with: request) { result, error in
         if let error = error {
-            finalError = error
+            // A failure after finished speech (in trailing silence, say) keeps the words.
+            if !transcript.hasClosedStretch { finalError = error }
             finished = true
             return
         }
-        if let result = result, result.isFinal {
-            finalText = result.bestTranscription.formattedString
-            finished = true
+        if let result = result {
+            transcript.add(result.bestTranscription.formattedString, closesStretch: closesStretch(result))
+            if result.isFinal { finished = true }
         }
     }
     _ = task
@@ -128,7 +164,121 @@ func runTranscribe(path: String, locale: String) -> Never {
         print("{\"ok\":false,\"error\":\"\(jsonEscape(error.localizedDescription))\"}")
         exit(1)
     }
-    print("{\"ok\":true,\"text\":\"\(jsonEscape(finalText ?? ""))\",\"elapsedMs\":\(elapsedMs)}")
+    print("{\"ok\":true,\"text\":\"\(jsonEscape(transcript.text))\",\"elapsedMs\":\(elapsedMs)}")
+    exit(0)
+}
+
+// Live recognition. Each message is flushed at once: stdout to a pipe is otherwise buffered, and
+// the partial words would arrive together at the end.
+func emit(_ line: String) {
+    print(line)
+    fflush(stdout)
+}
+func stopStream(_ error: String) -> Never {
+    emit("{\"type\":\"error\",\"error\":\"\(jsonEscape(error))\"}")
+    exit(1)
+}
+// A pipe read may return less than asked for. nil means the parent closed the pipe.
+func readBytes(_ count: Int) -> Data? {
+    var data = Data()
+    while data.count < count {
+        let chunk = FileHandle.standardInput.readData(ofLength: count - data.count)
+        if chunk.isEmpty { return nil }
+        data.append(chunk)
+    }
+    return data
+}
+let audioFrameType: UInt8 = 0x41
+let endFrameType: UInt8 = 0x45
+let maxFrameBytes = 1 << 20
+func readFrame() -> (type: UInt8, payload: Data)? {
+    guard let header = readBytes(5) else { return nil }
+    let bytes = [UInt8](header)
+    let length = Int(bytes[1]) | Int(bytes[2]) << 8 | Int(bytes[3]) << 16 | Int(bytes[4]) << 24
+    guard length <= maxFrameBytes, let payload = readBytes(length) else { return nil }
+    return (bytes[0], payload)
+}
+func pcmBuffer(_ data: Data, format: AVAudioFormat) -> AVAudioPCMBuffer? {
+    let frames = AVAudioFrameCount(data.count / MemoryLayout<Float>.size)
+    guard frames > 0, let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames),
+          let channel = buffer.floatChannelData?[0] else { return nil }
+    buffer.frameLength = frames
+    data.withUnsafeBytes { raw in
+        if let base = raw.baseAddress { memcpy(channel, base, Int(frames) * MemoryLayout<Float>.size) }
+    }
+    return buffer
+}
+// Reads until the end frame. Anything else, a closed pipe included, discards the recording: the
+// parent has cancelled, quit or crashed, and no helper may outlive it.
+func forwardAudio(to request: SFSpeechAudioBufferRecognitionRequest, format: AVAudioFormat, onEnd: @escaping () -> Void) {
+    DispatchQueue.global(qos: .userInitiated).async {
+        while let frame = readFrame() {
+            if frame.type == endFrameType {
+                DispatchQueue.main.async {
+                    request.endAudio()
+                    onEnd()
+                }
+                return
+            }
+            guard frame.type == audioFrameType, let buffer = pcmBuffer(frame.payload, format: format) else { break }
+            DispatchQueue.main.async { request.append(buffer) }
+        }
+        exit(1)
+    }
+}
+func runStream(locale: String, sampleRate: Double) -> Never {
+    let status = resolveSpeechAuthorization()
+    guard status == .authorized else {
+        stopStream("speech-recognition-not-authorized:\(describeAuthStatus(status))")
+    }
+    guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: locale)) else {
+        stopStream("no-recognizer-for-locale")
+    }
+    guard recognizer.supportsOnDeviceRecognition else {
+        stopStream("on-device-recognition-unavailable")
+    }
+    guard let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: sampleRate, channels: 1, interleaved: false) else {
+        stopStream("unsupported-audio-format")
+    }
+
+    let request = SFSpeechAudioBufferRecognitionRequest()
+    request.requiresOnDeviceRecognition = true
+    request.shouldReportPartialResults = true
+
+    var endedAt: Date?
+    var finished = false
+    var transcript = Transcript()
+    func emitFinal() {
+        let elapsedMs = Int(Date().timeIntervalSince(endedAt ?? Date()) * 1000)
+        emit("{\"type\":\"final\",\"text\":\"\(jsonEscape(transcript.text))\",\"elapsedMs\":\(elapsedMs)}")
+        finished = true
+    }
+    let task = recognizer.recognitionTask(with: request) { result, error in
+        if finished { return }
+        if let error = error {
+            // Once the audio has ended, a late failure keeps the words. Before that the stream must
+            // fail, so the parent transcribes the whole recording instead of a cut-off one.
+            guard endedAt != nil, transcript.hasClosedStretch else { stopStream(error.localizedDescription) }
+            emitFinal()
+            return
+        }
+        guard let result = result else { return }
+        transcript.add(result.bestTranscription.formattedString, closesStretch: closesStretch(result))
+        if result.isFinal {
+            emitFinal()
+        } else {
+            emit("{\"type\":\"partial\",\"text\":\"\(jsonEscape(transcript.text))\"}")
+        }
+    }
+    forwardAudio(to: request, format: format, onEnd: { endedAt = Date() })
+    emit("{\"type\":\"ready\"}")
+
+    // The parent bounds the recording and the wait for a final result; this is only the backstop.
+    let completed = spinRunLoop(until: { finished }, timeoutSeconds: 150)
+    if !completed {
+        task.cancel()
+        stopStream("timed-out-after-150000ms")
+    }
     exit(0)
 }
 
@@ -151,6 +301,11 @@ case "transcribe":
         exit(2)
     }
     runTranscribe(path: arguments[2], locale: arguments[3])
+case "stream":
+    guard arguments.count > 3, let sampleRate = Double(arguments[3]) else {
+        stopStream("usage: speech-helper stream <locale> <sample-rate>")
+    }
+    runStream(locale: arguments[2], sampleRate: sampleRate)
 default:
     print("{\"ok\":false,\"error\":\"unknown subcommand: \(arguments[1])\"}")
     exit(2)

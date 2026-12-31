@@ -59,7 +59,7 @@ test("compiled voice bridge exposes only speech, preserves positional payload an
 
   assert.deepEqual(Object.keys(exposed), ["testVoice"]);
   const bridge = exposed.testVoice!;
-  assert.deepEqual(Object.keys(bridge).sort(), ["isAvailable", "transcribe"]);
+  assert.deepEqual(Object.keys(bridge).sort(), ["isAvailable", "openStream", "transcribe"]);
   assert.equal(await bridge.isAvailable(), availability);
   const samples = new Float32Array([0.1, -0.2]);
   assert.equal(await bridge.transcribe({ samples, sampleRate: 16000 }), transcription);

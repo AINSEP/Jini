@@ -112,11 +112,13 @@ async function structuredBody(content: SlideContent, assets: SlideAssets, editab
 }
 
 /** The slide's markup. `sources` decide the CSS and images it needs; `marked` and `chrome` are what the page shows. */
-async function slideParts({ content, style, assets, editable }: { content: SlideContent; style: ReturnType<typeof sanitizeStyle>; assets: SlideAssets; editable: boolean }) {
+async function slideParts({ content, style, assets, editable, boxes }: {
+  content: SlideContent; style: ReturnType<typeof sanitizeStyle>; assets: SlideAssets; editable: boolean; boxes: boolean;
+}) {
   const custom = content.layout === 'html' && content.html ? content.html : undefined;
   const body = custom === undefined ? await structuredBody(content, assets, editable) : sanitizeSlideHtml(custom);
   const sources = content.layout === 'html' && !content.chrome ? [body] : [style.header, body, style.footer];
-  const marked = editable && custom !== undefined ? editableSlideHtml(custom) : body;
+  const marked = editable && custom !== undefined ? editableSlideHtml(custom, { boxes }) : body;
   const chrome = editable ? { ...style, header: unstampedHtml(style.header), footer: unstampedHtml(style.footer) } : style;
   return { sources, marked, chrome };
 }
@@ -136,10 +138,10 @@ export function createSlideDocuments({ assets, compileCss }: { assets: SlideAsse
     return pending;
   };
   // An editable preview marks the slide's own text for the editor. Exports and thumbnails never ask for it.
-  return async (deck: SlideDeck, index: number, draft?: SlideContent, { editable = false }: { editable?: boolean | undefined } = {}) => {
+  return async (deck: SlideDeck, index: number, draft?: SlideContent, marks: { editable?: boolean | undefined; boxes?: boolean | undefined } = {}) => {
     const content = draft ?? deck.slides[index]!.content;
     const style = sanitizeStyle(deck.style ?? defaultDeckStyle);
-    const { sources, marked, chrome } = await slideParts({ content, style, assets, editable });
+    const { sources, marked, chrome } = await slideParts({ content, style, assets, editable: Boolean(marks.editable), boxes: Boolean(marks.boxes) });
     const refs = new Set(sources.flatMap((html) => [...drawnLibraryRefs(html)]));
     const [css, entries] = await Promise.all([compileCss(sources, style),
       Promise.all([...refs].map(async (ref) => [ref, await image(ref)] as const))]);

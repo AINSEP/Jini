@@ -145,12 +145,12 @@ function createActions(latest: Latest, run: Run, rename: () => void): DeckEditor
 
 function createDraftControls(latest: Latest, run: Run): Pick<DeckEditorApi, 'selectSlide' | 'moveSlideTo' | 'editSlide' | 'changeLayout' | 'saveSlide' | 'discardDraft' | 'setTheme'> {
   const busy = () => latest.current.action.pending || latest.current.action.locked();
-  const editSlide: DeckEditorApi['editSlide'] = (content) => {
+  const editSlide: DeckEditorApi['editSlide'] = (content, step) => {
     const { state } = latest.current;
     if (busy()) return;
     // Block other actions before the draft renders; an unchanged value may never re-render.
     if (JSON.stringify(content) !== JSON.stringify(state.slide.content)) latest.current.dirty = true;
-    state.edit(content);
+    state.edit(content, step);
   };
   return {
     moveSlideTo: async (slideId, position) => {

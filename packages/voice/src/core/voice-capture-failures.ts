@@ -10,10 +10,19 @@ export const VOICE_CAPTURE_FAILURES = {
   "microphone-access-denied": "Microphone access was denied. Allow microphone access and try again.",
   "microphone-did-not-start": "The microphone did not start. Check which microphone your browser is using, and that the browser is allowed to use it in your computer's privacy settings.",
   "microphone-start-timeout": "The microphone did not open. Check which microphone your browser is using, and that the browser is allowed to use it in your computer's privacy settings.",
+  "microphone-unavailable": "No working microphone was found. Connect one, or choose another in your computer's sound settings, then try again.",
   "recognition-service-denied": "The browser blocked the selected speech recognition service.",
   "recording-failed": "The browser could not record from this microphone. Check microphone access and try again.",
   "recording-too-large": "The microphone recording is too large. Try a shorter recording.",
   "recording-type-unknown": "The browser did not identify the recording format. Try a different browser.",
+  "speech-helper-unavailable": "The speech helper is not ready. Reinstall the app, or install Apple's command line tools, then try again.",
+  "speech-language-unsupported": "This Mac has no speech recognizer for this language. Choose a different language.",
+  "speech-on-device-unavailable": "On-device dictation is not installed. Turn on Dictation in System Settings › Keyboard, then try again.",
+  "speech-permission-denied": "Speech recognition is not allowed for this app. Turn it on in System Settings › Privacy & Security › Speech Recognition, then try again.",
+  "speech-permission-not-answered": "Speech recognition permission has not been given yet. Answer the macOS permission question, then record again.",
+  "speech-permission-restricted": "Speech recognition is restricted on this Mac. Ask whoever manages this Mac to allow it.",
+  "speech-service-unreachable": "The speech service could not be reached. Check your internet connection and try again.",
+  "speech-timed-out": "Speech recognition took too long. Try a shorter recording.",
 } as const;
 
 type VoiceCaptureFailureCode = keyof typeof VOICE_CAPTURE_FAILURES;
@@ -36,4 +45,14 @@ export function voiceCaptureFailureCode(error: unknown): VoiceCaptureFailureCode
 export function voiceCaptureFailureCopy(error: unknown): string | undefined {
   const code = voiceCaptureFailureCode(error);
   return code === undefined ? undefined : VOICE_CAPTURE_FAILURES[code];
+}
+
+/**
+ * A speech failure that crossed a process boundary keeps only its message, so it is recognised by
+ * the fixed sentence in it. Only the sentence from this table is returned, never the message.
+ */
+export function bridgedSpeechFailureCopy(error: unknown): string | undefined {
+  if (!(error instanceof Error)) return undefined;
+  return Object.entries(VOICE_CAPTURE_FAILURES)
+    .find(([code, copy]) => code.startsWith("speech-") && error.message.includes(copy))?.[1];
 }

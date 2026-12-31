@@ -40,6 +40,48 @@ override and point it to the packaged asset. In each host preload, call
 Set `binaryPath` to a nominal helper path in a writable directory outside ASAR. The port inserts
 a Swift source hash directory before the executable filename, including when `binaryPath` is overridden.
 
+On a Mac that has not yet been asked for speech recognition permission, `isAvailable()` answers
+`{ available: true, permission: "not-determined" }`; the first recording shows the macOS question.
+Only a denied or restricted permission is unavailable. A helper built from an earlier release is
+read the same way.
+
+A failed transcription over the speech IPC says what to do when the helper's reason is one it
+names (permission denied, restricted or not given, no on-device recognition, no recognizer for the
+language, timed out, helper unavailable), and `PushToTalkMicButton` shows that sentence. Any other
+failure keeps the general sentence. Nothing extra to wire.
+
+### Live words in a Mac app
+
+While the key is held, `createPcmVoiceSource(bridge)` streams the recording to the helper and the
+mic control shows the words heard so far. A host that uses `registerNativeSpeechIpc` with the macOS
+port and `exposeNativeSpeechBridge` has nothing to add. A host with its own wiring needs three things:
+
+- its port's `openStream({ sampleRate, onPartial })`;
+- the channels of `speechStreamChannels({ channelNamespace })` (registered by `registerNativeSpeechIpc`
+  only, not by `registerSpeechIpc`);
+- `on({ channel, listener })`, returning an unsubscribe, on the `ipcRenderer` port given to
+  `createSpeechBridge` or `exposeSpeechBridge`.
+
+The release is authoritative: the final transcript replaces the preview. The page keeps the whole
+recording and transcribes it as before when live recognition is not there or fails (an older helper,
+a crash, a limit, a page or main process without these channels). The helper protocol is documented
+in `src/macos/speech-stream-protocol.ts`.
+
+An app that ships its own helper (`prebuiltBinaryPath`) has live words only after rebuilding it with
+`jini-voice-build-speech-helper`.
+
+Without a prebuilt helper the first use compiles it, which can take many seconds. Start that when
+the app starts, and read the state while it runs:
+
+```ts
+const port = buildDefaultTranscriptionPort({ platform: process.platform, host });
+void port.prepare?.();                 // { ready: true } or { ready: false, reason }
+port.readiness?.();                    // "not-prepared" | "getting-ready" | "ready" | "failed"
+```
+
+Calls made meanwhile, `isAvailable()` included, share the same compile and wait for it. A failed
+compile is tried again by the next call. With `prebuiltBinaryPath` there is nothing to compile.
+
 A Mac without Apple's developer tools has no `swiftc`, so a packaged app should ship the helper.
 While packaging, on a Mac with those tools, run:
 
@@ -67,20 +109,28 @@ the microphone opens or fails, or when the hold ends first (`released-before-rec
 While a hold lasts, `PushToTalkMicButton` shows the words heard so far in the composer textarea
 (the one `resolveTextarea` finds), at the end of the draft, and removes them just before the
 transcript is inserted. A host writes no code for this. A custom `PushToTalkCapture` takes part by
-calling `onPreview(text)` from `start`'s options; the Web Speech sources do, and the recorded-audio
-sources cannot. Cancel removes the preview; a failed or empty transcription keeps it as ordinary
-text. If the person types, deletes or sends during the hold, previewing stops and their text is left
-alone: if at least half of the shown words are still in the box only the later words are inserted,
-otherwise the whole transcript is. Undo does not step through the preview writes.
+calling `onPreview(text)` from `start`'s options; the Web Speech sources do, the PCM source does
+over a bridge with `openStream`, and the encoded-audio source cannot. Cancel removes the preview; a
+failed or empty transcription keeps it as ordinary text. If the person types, deletes or sends during
+the hold, previewing stops and their text is left alone: if at least half of the shown words are still
+in the box only the later words are inserted, otherwise the whole transcript is. Undo does not step
+through the preview writes.
 
-While a hold lasts, `PushToTalkMicButton` shows the words heard so far in the composer textarea
-(the one `resolveTextarea` finds), at the end of the draft, and removes them just before the
-transcript is inserted. A host writes no code for this. A custom `PushToTalkCapture` takes part by
-calling `onPreview(text)` from `start`'s options; the Web Speech sources do, and the recorded-audio
-sources cannot. Cancel removes the preview; a failed or empty transcription keeps it as ordinary
-text. If the person types, deletes or sends during the hold, previewing stops and their text is left
-alone: if at least half of the shown words are still in the box only the later words are inserted,
-otherwise the whole transcript is. Undo does not step through the preview writes.
+### One recording for the button and the host
+
+Pass `controller` to make the button drive a recording the host owns, for example to also start it
+from a shortcut. The button and its Space hold then use it, and unmounting the button does not
+dispose of it. `createComposerPreview` keeps the live words in the textarea:
+
+```tsx
+import { createComposerPreview, PushToTalkMicButton, usePushToTalk } from "@jini-ai/voice/react";
+
+const controller = usePushToTalk({ source, onTranscript }, {
+  createPreview: () => createComposerPreview(() => textareaRef.current),
+});
+
+<PushToTalkMicButton source={source} onTranscript={onTranscript} controller={controller} />
+```
 
 The composer hook needs only a structural `insertText` handle. The owning composer bounds the
 Space gesture to its own textarea. A quick tap still types a space, anywhere in the text. A hold
@@ -134,21 +184,56 @@ configured executable and model in your app or CI.
 Import `assertTranscriptionFixture` from `@jini-ai/voice/testing`. Pass your
 `TranscriptionPort` and `{ wavBuffer, expectedText }`, with bytes read from a WAV
 and an exact expected transcript. The helper rejects on unavailability, a
-transcript mismatch, or invalid timing. It can run in an app test or CI without
+transcript mismatch, or invalid timing. Real recognizers vary capitals, punctuation and the odd
+word: pass `{ wordMatch: { maxWrongWords: 1 } }` as a third argument to ignore the first two and allow
+that many wrong words. A dropped or added word still fails. It can run in an app test or CI without
 opening a microphone. The repository suite uses a 100 ms, 440 Hz mono PCM tone
 and a byte-checking fake provider to verify the pipeline. Use a speech fixture
 with your real provider to check recognition.
 
 ## Testing voice without a person
 
-`@jini-ai/voice/testing` also has two helpers for browser and component tests. Do not import it
-from production code.
+`@jini-ai/voice/testing` also has helpers for browser and component tests and for agents. Do not
+import it from production code.
 
 - `createFakeVoiceSource({ transcript, previews, previewIntervalMs, openDelayMs, neverOpens,
   failWith })` is a `VoiceInputSource` that opens no microphone. `previews` are reported in order
   as words heard while the key is down, so a test can read them from the textarea mid-hold.
 - `performSpaceHold({ textarea }, { holdMs, repeats, wait })` sends keydown, key repeats and keyup,
   and types the space a real keyboard would have typed. Pass `wait` to drive fake timers.
+
+### A fake recognizer in a running page
+
+`createFakeVoiceSource` has to be passed in by the app. To drive a build that is already running,
+replace the browser's recognizer instead; this works for both Web Speech sources. Nothing is
+recorded or sent.
+
+1. Install: add `FAKE_SPEECH_RECOGNITION_SCRIPT` as an init script, or evaluate it in the page
+   (`installFakeSpeechRecognition()` does the same inside a test and returns the uninstall).
+2. Set what will be heard: `window.__fakeSpeech.words = "good morning"`. Optional: `wordMs` (250),
+   `startMs` (100) and `error`, a Web Speech error code such as `"network"`.
+3. Hold Space in the composer.
+4. Read the textarea: words appear one at a time while the key is down, and stay once after release.
+
+```ts
+import { FAKE_SPEECH_RECOGNITION_SCRIPT } from "@jini-ai/voice/testing";
+
+await page.addInitScript({ content: FAKE_SPEECH_RECOGNITION_SCRIPT }); // before the app loads
+await page.goto(appUrl);
+await page.evaluate(() => { (window as any).__fakeSpeech.words = "good morning"; });
+await page.locator("textarea").click();
+await page.keyboard.down(" ");
+for (let i = 0; i < 10; i += 1) {        // further downs arrive as key repeats
+  await page.waitForTimeout(100);
+  await page.keyboard.down(" ");
+}
+await page.keyboard.up(" ");
+await expect(page.locator("textarea")).toHaveValue("good morning");
+```
+
+Settings are read at each `start()`. `window.__fakeSpeechUninstall()` restores the browser's own
+recognizer. A source that has already probed availability keeps that answer, so install before the
+voice control mounts where the browser has no recognizer of its own.
 
 To exercise real capture in Chrome or Chromium, launch it with its fake media flags and drive real
 key events. The WAV file takes the place of the microphone:

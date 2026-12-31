@@ -91,3 +91,20 @@ export interface DocumentsUi extends SlideExportControls {
   PageHeading: ComponentType<{ title: string; actions?: ReactNode }>;
   EmptyState: ComponentType<{ title: string; hint?: string }>;
 }
+
+/** A side or corner of a box, named by compass point. */
+export type SlideBoxEdge = 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w' | 'nw';
+
+export type SlideBoxGestureHandlers = {
+  start(): void;
+  /** `dx` and `dy` are pointer pixels since the start, here and in `resize`. */
+  move(dx: number, dy: number): void;
+  resize(edge: SlideBoxEdge, dx: number, dy: number): void;
+  end(): void;
+};
+
+/**
+ * Reports drags on a selected box. Elements inside `selection` marked `data-jini-move` move it, and those marked
+ * `data-jini-resize="<edge>"` resize it. Passing one to the editor is what turns moving and resizing on.
+ */
+export type SlideBoxGestures = (selection: HTMLElement, handlers: SlideBoxGestureHandlers) => { dispose(): void };

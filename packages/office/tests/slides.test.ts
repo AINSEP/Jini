@@ -72,6 +72,25 @@ describe('Slides compatibility', () => {
     });
   });
 
+  it('leaves the style key out of an outline when the deck has no shared style', async () => {
+    using db = new DatabaseSync(':memory:');
+    const store = openSlideDecks({ db, changed: () => {} });
+    const [plain, styled] = [store.create({ title: 'Plain' }), store.create({ title: 'Styled', style: { footer: '<p>Foot</p>' } })];
+    const tools = new Map<string, (input: unknown) => unknown>();
+    registerDeckCommands({
+      registry: { register: (tool) => tools.set(tool.id, (input) => tool.apply(tool.input.parse(input), { actor: 'agent' })) },
+      store, documents: async () => '<p>Slide</p>',
+      renderer: { capture: async () => 'AAAA', render: async () => new Uint8Array() },
+      assets: { chart: async () => ({ series: 'Value', points: [] }), image: async () => new Uint8Array() },
+      exportFile: async () => ({ libraryId: plain.id, name: 'Plain.pdf', reference: 'output', path: 'Plain.pdf' }),
+      navigate: () => {}, setWorkspace: () => {},
+    });
+    const get = async (id: string) => await tools.get('deck.get')!({ id }) as { style?: unknown };
+
+    expect(Object.hasOwn(await get(plain.id), 'style')).toBe(false);
+    expect((await get(styled.id)).style).toEqual(styled.style);
+  });
+
   it('keeps an overlay attached to its slide across revisions', () => {
     using db = new DatabaseSync(':memory:');
     const overlays = openSlideMarkups(db);

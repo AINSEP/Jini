@@ -9,7 +9,9 @@ import {
   type PushToTalkEvent,
   type PushToTalkState,
 } from "../core/push-to-talk-state.js";
-import { VOICE_CAPTURE_FAILURES, voiceCaptureFailureCode, voiceCaptureFailureCopy } from "../core/voice-capture-failures.js";
+import {
+  bridgedSpeechFailureCopy, VOICE_CAPTURE_FAILURES, voiceCaptureFailureCode, voiceCaptureFailureCopy,
+} from "../core/voice-capture-failures.js";
 import type { HoldPreview } from "./composer-preview.js";
 import { startHoldTiming, type VoiceHoldOutcome, type VoiceHoldTiming } from "./hold-timing.js";
 import { MICROPHONE_START_TIMEOUT_MS, startMicrophoneLimit } from "./microphone-start-limit.js";
@@ -187,7 +189,10 @@ function transcriptionFailure(error: unknown): string {
   const reference = error instanceof Error
     ? error.message.match(/(?<![\w-])ERR-[A-F0-9]{4}(?:-[A-F0-9]{4}){3}(?![\w-])/i)?.[0]?.toUpperCase()
     : undefined;
-  return formatIncidentCopy({ message: TRANSCRIPTION_FAILED, reference: reference === UNAVAILABLE_ERROR_ID ? undefined : reference });
+  return formatIncidentCopy({
+    message: bridgedSpeechFailureCopy(error) ?? TRANSCRIPTION_FAILED,
+    reference: reference === UNAVAILABLE_ERROR_ID ? undefined : reference,
+  });
 }
 
 async function transcribe(capture: PushToTalkCapture): Promise<FinishOutcome> {
