@@ -241,3 +241,24 @@ describe('probeMcpBridge (characterization)', () => {
     expect((await pending).stderrTail).toBe('[REDACTED:daemon_token]\nboom');
   });
 });
+
+it.each(['self', 'timeout', 'host'])('records one disposable bridge exit by %s', async stoppedBy => {
+  vi.useFakeTimers();
+  const fake = fakeBridge();
+  const recordFinished = vi.fn();
+  const parent = '00-' + 'a'.repeat(32) + '-' + 'b'.repeat(16) + '-01';
+  const pending = probeMcpBridge({ entry, spawn: fake.spawn, hostEnv: {} }, {
+    baseEnv: {}, processRecorder: { recordFinished, activeTraceparent: () => parent },
+  });
+  fake.child.emit('spawn');
+  fake.child.stderr.write('probe detail');
+  if (stoppedBy === 'self') fake.child.emit('exit', 1, null);
+  if (stoppedBy === 'timeout') vi.advanceTimersByTime(16000);
+  if (stoppedBy === 'host') fake.child.stdout.write('{"id":1,"result":{}}\n');
+  expect((await pending).ok).toBe(stoppedBy === 'host');
+  fake.child.emit('close', stoppedBy === 'self' ? 1 : null, stoppedBy === 'self' ? null : 'SIGKILL');
+  expect.soft(fake.calls[0]?.[2]).toMatchObject({ env: { TRACEPARENT: parent } });
+  expect(recordFinished).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    name: 'mcp', attributes: expect.objectContaining({ stoppedBy, started: 1, stderr: 'probe detail' }),
+  }));
+});

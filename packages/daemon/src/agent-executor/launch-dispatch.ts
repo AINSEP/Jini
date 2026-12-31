@@ -97,7 +97,9 @@ export function wireRunInput({ warm, scope, input, def, streamFormat, child, mod
         bufferedStdoutMaxBytes: scope.bufferedStdoutMaxBytes,
         expectsJiniBridge: writtenMcpJsonPath !== undefined || httpMcp === true,
         bridgeProbeEntry: resolveBridgeProbeEntry(),
-        probeMcpBridge: scope.options.probeMcpBridge ?? (({ entry }) => probeMcpBridge({ entry, spawn: scope.runtime.spawn, hostEnv: scope.hostEnv }, bridgeProbeOptions(scope.lifecycle, input.runId))),
+        probeMcpBridge: scope.options.probeMcpBridge ?? (({ entry }) => probeMcpBridge({ entry, spawn: scope.runtime.spawn, hostEnv: scope.hostEnv }, {
+          ...bridgeProbeOptions(scope.lifecycle, input.runId), processRecorder: scope.options.processRecorder,
+        })),
       })
     : null;
 
