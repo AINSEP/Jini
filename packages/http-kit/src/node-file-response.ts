@@ -1,3 +1,4 @@
+import { encodingPreferences, preferredAssetEncodings, varyAcceptEncoding, type AssetEncoding } from './node-encoding.js';
 import { createReadStream, read } from 'node:fs';
 import type { FileHandle } from 'node:fs/promises';
 import { validateHeaderValue, type OutgoingHttpHeaders, type IncomingMessage, type ServerResponse } from 'node:http';
@@ -69,7 +70,7 @@ interface FileResponseInput {
   admittedByteLength?: number | undefined;
 }
 
-type AssetEncoding = 'br' | 'gzip';
+
 
 interface BuiltAssetOptions {
   /** Set only when the build manifest confirms a content hash in the requested file name. */
@@ -109,28 +110,6 @@ async function regularFileSize({ file, admittedByteLength }: FileResponseInput):
   return size;
 }
 
-function encodingPreferences(header: string) {
-  const choices = new Map(header.split(',').map((entry) => {
-    const [coding = '', ...parameters] = entry.trim().toLowerCase().split(';');
-    const quality = parameters.find((parameter) => /^\s*q=/u.test(parameter));
-    const value = quality === undefined ? '1' : quality.trim().slice(2).trim();
-    return [coding.trim(), /^(?:0(?:\.\d{0,3})?|1(?:\.0{0,3})?)$/u.test(value) ? Number(value) : 0] as const;
-  }));
-  return {
-    identity: choices.get('identity') ?? (choices.get('*') === 0 ? 0 : undefined),
-    quality: (encoding: AssetEncoding) => choices.get(encoding) ?? choices.get('*') ?? 0,
-  };
-}
-
-function preferredAssetEncodings({ identity, quality }: ReturnType<typeof encodingPreferences>): AssetEncoding[] {
-  const candidates: AssetEncoding[] = ['br', 'gzip'];
-  const minimum = identity ?? 0;
-  return candidates.filter((encoding) => {
-    const value = quality(encoding);
-    return value !== 0 && value >= minimum;
-  }).sort((a, b) => quality(b) - quality(a));
-}
-
 async function openCompressedAsset(request: IncomingMessage, asset: BuiltAssetOptions | undefined, signal: AbortSignal) {
   if (!asset?.openCompressed) return undefined;
   const preferences = encodingPreferences(request.headers['accept-encoding'] ?? '');
@@ -165,12 +144,6 @@ function manifestHashedName(name: string, contentHash: string | undefined): bool
   const boundary = name.lastIndexOf('.');
   const stem = name.slice(0, boundary);
   return boundary > 0 && (stem.endsWith(`-${contentHash}`) || stem.endsWith(`.${contentHash}`));
-}
-
-function varyAcceptEncoding(response: ServerResponse): string {
-  const vary = String(response.getHeader('vary') ?? '');
-  if (vary.split(',').some(value => ['*', 'accept-encoding'].includes(value.trim().toLowerCase()))) return vary;
-  return vary ? `${vary}, Accept-Encoding` : 'Accept-Encoding';
 }
 
 function assetHeaders(input: FileResponseInput, asset: BuiltAssetOptions | undefined, html: boolean): Record<string, string> {
