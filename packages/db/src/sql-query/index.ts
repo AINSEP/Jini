@@ -61,13 +61,7 @@ export function createSqliteReadQuery(options: SqliteReadQueryOptions): SqliteRe
     try {
       const result = await runInTracker({ tracker, work: () => {
         const context = captureTraceContext({ observability });
-        return runSqliteProcess<T>("read-child", { ...input, ...context }, timeoutMs, signal, timing => {
-          if (!context.traceparent || timing.traceparent !== context.traceparent) return;
-          settleTracker({ end: () => observability.recordFinished?.({
-            kind: "operation", name: "sqlite.read", startedAt: timing.startedAt, durationMs: timing.durationMs,
-            traceparent: timing.traceparent, failed: timing.failed, outcome: timing.failed ? "failed" : "completed",
-          }) });
-        });
+        return runSqliteProcess<T>("read-child", { ...input, ...context }, timeoutMs, signal, measuredRead(observability, context));
       } });
       failed = false;
       return result;
@@ -81,5 +75,16 @@ export function createSqliteReadQuery(options: SqliteReadQueryOptions): SqliteRe
       validateSqlInput(sql, 64 * 1024);
       return read<SqliteReadQueryResult>({ ...request, sql }, signal);
     },
+  };
+}
+
+function measuredRead(observability: NonNullable<SqliteReadQueryOptions["observability"]>, context: { traceparent?: string }):
+  NonNullable<Parameters<typeof runSqliteProcess>[4]> {
+  return timing => {
+    if (!context.traceparent || timing.traceparent !== context.traceparent) return;
+    settleTracker({ end: () => observability.recordFinished?.({
+      kind: "operation", name: "sqlite.read", startedAt: timing.startedAt, durationMs: timing.durationMs,
+      traceparent: timing.traceparent, failed: timing.failed, outcome: timing.failed ? "failed" : "completed",
+    }) });
   };
 }
