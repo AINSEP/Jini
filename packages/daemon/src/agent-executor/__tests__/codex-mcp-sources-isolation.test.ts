@@ -1,5 +1,5 @@
 /**
- * "Your MCP servers" OFF on Codex must leave Tovu's bridge as the ONLY MCP server, across every
+ * "Your MCP servers" OFF on Codex must leave the host's bridge as the ONLY MCP server, across every
  * source Codex loads (codex-rs config/src/loader/mod.rs; learn.chatgpt.com/docs/extend/mcp).
  * Project `.codex/config.toml` layers load only for a project the merged config trusts, so the
  * staged home drops the `projects` (trust) table. Plugin, app and skill-installed servers are off on
@@ -74,7 +74,7 @@ function codexArgs(nativeCapabilities: Partial<NativeCapabilities>): string[] {
   return codexAgentDef.buildArgs({ prompt: '', imagePaths: [] }, { options: { nativeToolAccess: true, cliParity: true, permissionMode: 'bypass', nativeCapabilities } });
 }
 
-describe('Codex with personal MCP OFF loads only the Tovu bridge', () => {
+describe('Codex with personal MCP OFF loads only the host bridge', () => {
   it('drops the home servers and trust table', async () => {
     const staged = await stage(fixtureFiles(), { userMcp: false });
     const servers = stagedServers(staged);

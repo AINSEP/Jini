@@ -21360,7 +21360,7 @@ B	desktop/__tests__/project-lifecycle.test.ts	30	const repoRoot = path.resolve(p
 B	desktop/__tests__/project-lifecycle.test.ts	36	  return configured.length > 0 ? path.resolve(configured) : path.resolve(fallback);
 B	desktop/__tests__/project-lifecycle.test.ts	83	  it('create() writes a registry row to disk and provisions a real, empty site directory', async () => {
 B	desktop/__tests__/project-lifecycle.test.ts	89	    // Re-read the file rather than trust `registry.list()` — the question is whether `create()`
-B	desktop/__tests__/project-lifecycle.test.ts	98	    // time) — the directory exists but is empty until `start()` gives `apps/server` a `ZANA_DATA_DIR`
+B	desktop/__tests__/project-lifecycle.test.ts	98	    // time) — the directory exists but is empty until `start()` gives `apps/server` a `HOST_DATA_DIR`
 B	desktop/__tests__/project-lifecycle.test.ts	104	    'start() allocates a real port, spawns a proven daemon, and the site answers /api/health',
 B	desktop/__tests__/project-lifecycle.test.ts	106	      const started = await supervisorA.start(projectId);
 B	desktop/__tests__/project-lifecycle.test.ts	132	      const project = supervisorA.list().find((item) => item.id === projectId)!;
@@ -21506,10 +21506,10 @@ B	desktop/src/preload.ts	29	    remove: (id: string): Promise<void> => ipcRender
 B	desktop/src/preload.ts	31	      ipcRenderer.invoke(PROJECT_IPC_CHANNELS.rename, id, name),
 B	desktop/src/preload.ts	45	    openExternal: (url: string): Promise<void> => ipcRenderer.invoke(SHELL_IPC_CHANNELS.openExternal, url),
 B	server/src/sandbox/runtime.ts	265	  if (!RUNTIME_COMMANDS.has(command)) return { command, args };
-B	desktop/src/renderer/data/zanaClient.ts	46	export const listProjects = (): Promise<Project[]> => call('projects.list', (api) => api.projects.list());
-B	desktop/src/renderer/data/zanaClient.ts	48	  call('projects.create', (api) => api.projects.create(input));
-B	desktop/src/renderer/data/zanaClient.ts	49	export const startProject = (id: string): Promise<Project> => call('projects.start', (api) => api.projects.start(id));
-B	desktop/src/renderer/data/zanaClient.ts	50	export const stopProject = (id: string): Promise<Project> => call('projects.stop', (api) => api.projects.stop(id));
+B	desktop/src/renderer/data/hostClient.ts	46	export const listProjects = (): Promise<Project[]> => call('projects.list', (api) => api.projects.list());
+B	desktop/src/renderer/data/hostClient.ts	48	  call('projects.create', (api) => api.projects.create(input));
+B	desktop/src/renderer/data/hostClient.ts	49	export const startProject = (id: string): Promise<Project> => call('projects.start', (api) => api.projects.start(id));
+B	desktop/src/renderer/data/hostClient.ts	50	export const stopProject = (id: string): Promise<Project> => call('projects.stop', (api) => api.projects.stop(id));
 B	admin/src/lib/settings-refresh-bus.ts	50	    listeners.delete(listener);
 B	desktop/src/credential-vault.ts	32	 * decrypted secret returned by `read()` is main-process-internal only — never forward it across
 B	desktop/src/credential-vault.ts	64	  read(key: string): Promise<string | null>;
@@ -21606,7 +21606,7 @@ B	admin/src/lib/mock-backend.ts	720	  { method: "GET", pattern: `${W}/widgets/re
 B	admin/src/lib/mock-backend.ts	721	  { method: "PUT", pattern: `${W}/widgets/regions/:regionKey`, handle: (p, body) => { widgetPlacementsByRegion.set(p.regionKey, body?.placements ?? []); const area = widgetAreasStore.list().find((a: any) => a.regionKey === p.regionKey); return { area: area ? widgetAreasStore.patch(area.id, { version: (body?.baseVersion ?? 0) + 1, updatedAt: nowIso() } as any) : null }; } },
 B	admin/src/lib/mock-backend.ts	722	  { method: "GET", pattern: `${W}/widgets/:id`, handle: (p) => ({ widget: widgetsStore.get(p.id), whereUsed: { count: 0, references: [] } }) },
 B	admin/src/lib/mock-backend.ts	731	  { method: "GET", pattern: `${W}/plugins`, handle: () => ({ plugins: pluginsStore.list() }) },
-B	admin/src/lib/mock-backend.ts	736	  { method: "GET", pattern: `${W}/system/sites`, handle: () => ({ switchingEnabled: true, sites: sitesStore.list(), currentSite: { dir: "sites/zana", name: "zana", dirOverridden: false, listed: true }, persistedSiteName: null }) },
+B	admin/src/lib/mock-backend.ts	736	  { method: "GET", pattern: `${W}/system/sites`, handle: () => ({ switchingEnabled: true, sites: sitesStore.list(), currentSite: { dir: "sites/host", name: "host", dirOverridden: false, listed: true }, persistedSiteName: null }) },
 B	admin/src/lib/mock-backend.ts	743	  { method: "GET", pattern: `${W}/system/publish/preview`, handle: (_p, _b, q) => ({ target: (q.get("target") ?? "github-pages") as any, valid: true, validationError: null, basePath: null, credentialsConfigured: publishCredentialsStore.list().length > 0, credentialGuidance: null, willInjectNojekyll: true }) },
 B	admin/src/lib/mock-backend.ts	746	  { method: "GET", pattern: `${W}/system/publish/credentials`, handle: () => ({ credentials: publishCredentialsStore.list(), executionMode: "self-hosted-cli" as const }) },
 B	admin/src/lib/mock-backend.ts	751	  { method: "GET", pattern: `${W}/system/source-control/credentials`, handle: () => ({ credentials: sourceControlCredentialsStore.list() }) },
@@ -21643,8 +21643,8 @@ B	server/src/vibecoding-routes.ts	151	    process.kill(-pid, 'SIGKILL');
 B	server/src/vibecoding-routes.ts	154	      process.kill(pid, 'SIGKILL');
 B	server/src/vibecoding-routes.ts	204	 * @returns The `httpExtensions` registrar and a `stop()` for the host's shutdown path.
 B	server/src/vibecoding-routes.ts	236	            // lifetime — `stop()` below decides that explicitly, mirroring
-B	server/src/vibecoding-routes.ts	247	      spawned.stdout?.on('data', (chunk: Buffer) => process.stdout.write(`[zana-server] vibecoding: ${chunk}`));
-B	server/src/vibecoding-routes.ts	248	      spawned.stderr?.on('data', (chunk: Buffer) => process.stderr.write(`[zana-server] vibecoding: ${chunk}`));
+B	server/src/vibecoding-routes.ts	247	      spawned.stdout?.on('data', (chunk: Buffer) => process.stdout.write(`[host-server] vibecoding: ${chunk}`));
+B	server/src/vibecoding-routes.ts	248	      spawned.stderr?.on('data', (chunk: Buffer) => process.stderr.write(`[host-server] vibecoding: ${chunk}`));
 B	server/src/vibecoding-routes.ts	275	    app.get('/studio', (_req, res: VibecodingResponse) => {
 B	server/src/vibecoding-routes.ts	279	    app.get('/vibecoding', (_req, res: VibecodingResponse) => {
 B	server/src/vibecoding-routes.ts	300	    async stop(): Promise<void> {
@@ -21668,7 +21668,7 @@ B	admin/src/hooks/use-standing-draft-autosave.hooks.ts	181	  const chainRef = us
 B	admin/src/hooks/use-settings-slice.hooks.ts	236	  const saveChain = useRef<Promise<void>>(Promise.resolve());
 B	desktop/src/renderer/components/ProjectView.hooks.ts	62	    setVisitedViews((prev) => (prev.has(view) ? prev : new Set(prev).add(view)));
 B	server/__tests__/sandbox/local-session.test.ts	146	    const result = await session.runCommand('node', ['-e', 'process.stdout.write(process.cwd())']);
-B	server/__tests__/sandbox/local-session.test.ts	156	        'process.stdout.write(String(process.env.ZANA_TEST_FAKE_SECRET))',
+B	server/__tests__/sandbox/local-session.test.ts	156	        'process.stdout.write(String(process.env.HOST_TEST_FAKE_SECRET))',
 B	server/__tests__/sandbox/local-session.test.ts	165	    const result = await session.runCommand('node', ['-e', 'process.stdout.write(process.env.PORT)']);
 B	server/__tests__/sandbox/local-session.test.ts	195	    await handle.kill();
 B	server/__tests__/sandbox/local-session.test.ts	215	    await handle.kill();
@@ -21696,7 +21696,7 @@ B	admin/src/lib/block-atom-insert.ts	40	    .run();
 B	admin/src/lib/block-atom-insert.ts	58	    tr.setSelection(TextSelection.create(tr.doc, $to.pos + 1));
 B	admin/src/lib/block-atom-insert.ts	63	  tr.insert($to.pos, paragraph.create());
 B	admin/src/lib/block-atom-insert.ts	64	  tr.setSelection(TextSelection.create(tr.doc, $to.pos + 1));
-B	server/__tests__/sandbox/project-root.test.ts	12	const ROOT = path.resolve('/tmp/zana-sandbox-root');
+B	server/__tests__/sandbox/project-root.test.ts	12	const ROOT = path.resolve('/tmp/host-sandbox-root');
 B	desktop/src/renderer/components/TabStrip.tsx	51	        const project = byId.get(id);
 B	admin/src/lib/ledger-slice.ts	78	  const value = values.get(key);
 B	admin/src/lib/ledger-slice.ts	84	  const value = values.get(key);
@@ -21716,7 +21716,7 @@ B	desktop/src/renderer/components/ProjectsGrid.tsx	12	  /** `null` while the ini
 B	desktop/src/renderer/components/ProjectsGrid.tsx	44	              starting={startingIds.has(project.id)}
 B	desktop/src/renderer/components/ProjectsGrid.tsx	45	              busy={busyIds.has(project.id)}
 B	admin/src/hooks/admin-locale-dependencies.hooks.ts	73	      return () => listeners.delete(listener);
-B	desktop/src/renderer/App.tsx	14	 * If `window.zana` never answers `list()` at all (the bridge is missing, or the main-process half
+B	desktop/src/renderer/App.tsx	14	 * If `window.host` never answers `list()` at all (the bridge is missing, or the main-process half
 B	desktop/src/renderer/App.tsx	98	          busy={s.busyIds.has(project.id)}
 B	desktop/src/renderer/types.ts	66	  list(): Promise<Project[]>;
 B	desktop/src/renderer/types.ts	67	  create(input: CreateProjectInput): Promise<Project>;
