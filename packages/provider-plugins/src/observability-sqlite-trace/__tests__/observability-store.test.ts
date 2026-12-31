@@ -814,3 +814,19 @@ it('protects a first incident after a flood while counting every repetition', as
   using trace = openTestTraceDatabase(path);
   expect(trace.sqlite.prepare("SELECT error_id FROM errors WHERE error_id = 'common-1'").get()).toBeDefined();
 });
+
+it.each(['sync', 'tool.call'])('counts repeats after the queue fills and makes room for another %s failure', async operation => {
+  const { store, reader } = open();
+  for (let ts = 0; ts < 1920; ts++) store.recordResourceSample({ ts, role: 'daemon', pid: 1, rss: 1 });
+  for (let i = 1; i <= 150; i++) {
+    const errorId = 'ERR-111A-222B-333C-' + String(i).padStart(4, '0');
+    const message = operation === 'tool.call' ? 'Error ' + errorId + ': busy' : 'busy';
+    store.recordError({ errorId, operation, message, occurredAt: i });
+  }
+  expect.soft(store.recordError({ errorId: 'rare', operation, message: 'offline', occurredAt: 151 })).toBe(true);
+  const groups = await reader.readErrorGroups({ since: 0 });
+  expect(groups.rows).toMatchObject([
+    { message: 'offline', count: 1, firstSeenAt: 151, lastSeenAt: 151 },
+    { message: 'busy', count: 150, firstSeenAt: 1, lastSeenAt: 150 },
+  ]);
+});

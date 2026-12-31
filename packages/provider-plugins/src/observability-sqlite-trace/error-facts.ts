@@ -118,8 +118,12 @@ async function reportRule({ db, cache, evidence, tags, input, secrets }: ReportS
 
 function occurrenceOf(input: TraceErrorRecord, family: string, isolated: boolean) {
   if (isolated || input.selfTest || input.synthetic || input.keepExisting) return undefined;
+  // Use the same tool reason as the reader. Each receipt has a different ID.
+  const prefix = 'Error ' + input.errorId + ': ';
+  const reason = input.operation === 'tool.call' && input.message.startsWith(prefix)
+    ? input.message.slice(prefix.length) : input.message;
   const key = createHash('sha256').update(JSON.stringify([family, input.operation, input.code, input.origin,
-    input.message, input.attributes?.['tool.id']])).digest('hex');
+    reason, input.attributes?.['tool.id']])).digest('hex');
   return { key, id: input.errorId, first: input.occurredAt, last: input.occurredAt, count: 1 };
 }
 

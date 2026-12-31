@@ -27,14 +27,14 @@ export type QueuedWrite = ((db: SqliteTraceDatabase, owners: TraceOwners) => Pro
 
 // Keep individual receipts through a burst. Beyond one batch, only combine pending
 // occurrences, never a row already handed to SQLite or a privacy rewrite.
-function coalesce(pending: readonly QueuedWrite[], next: QueuedWrite): boolean {
+function coalesce(pending: readonly QueuedWrite[], next: QueuedWrite, threshold = BATCH_SIZE): boolean {
   const incoming = next.occurrence;
-  if (!incoming || pending.length < BATCH_SIZE) return false;
+  if (!incoming || pending.length < threshold) return false;
   let matches = 0;
   for (const write of pending) {
     const group = write.occurrence;
     if (!group || group.key !== incoming.key || group.id === incoming.id) continue;
-    if (++matches < BATCH_SIZE) continue;
+    if (++matches < threshold) continue;
     group.first = Math.min(group.first, incoming.first);
     group.last = Math.max(group.last, incoming.last);
     group.count++;
@@ -335,6 +335,9 @@ export function createWriteQueue(options: WriterOptions) {
         stats.cutShort++;
         return true;
       }
+      // A full queue still loses the individual receipt. Retain the observation
+      // on a pending row of the same kind, even after another kind took its slot.
+      if (!closing) coalesce(pending, create, 1);
       losses.dropped += 1;
       stats.dropped += 1;
       return false;
