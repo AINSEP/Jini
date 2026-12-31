@@ -1,3 +1,4 @@
+import type { ByokConfig } from '@jini-ai/core/contracts/execution';
 import { createHash } from 'node:crypto';
 import { listProviderModels } from '@jini-ai/agent-runtime/harness-hooks';
 import { listings, modelCost, sharedCatalog, type CatalogModel, type ModelCatalog } from './catalog.js';
@@ -79,7 +80,7 @@ async function discover(query: Query, apiKey: string, options: Options, metadata
   const result = await listProviderModels({
     protocol: listing.protocol, apiKey, baseUrl: query.baseUrl ?? listing.baseUrl,
   }, { ...(options.fetchFn ? { fetchFn: options.fetchFn } : {}), projectPage: data => project(data, rows, listing.protocol === 'google') });
-  if (!result.ok) throw new CatalogFailure(result.kind);
+  if (!result.ok) throw new CatalogFailure(result.kind, result.status);
   const catalog = await metadata().catch((): ModelCatalog => ({}));
   const provider = query.provider === 'openai-compatible' ? 'openai' : query.provider;
   const models = (result.models ?? []).map(({ id, label }) => {
@@ -159,7 +160,21 @@ export function createModelCatalog(options: Options = {}) {
     const snapshot = await list(query);
     return { ...snapshot, models: snapshot.models.filter(m => m.kind === null || m.kind === "text") };
   }
-  return { list, invalidate, lookup, chat };
+  // Bind one instance per account when using the CMS probe or ExecutionPort directly.
+  async function probe(config: ProbeConfig) {
+    const { protocol, baseUrl, apiKey } = config;
+    if (protocol === 'azure') return listProviderModels({ protocol, baseUrl, apiKey });
+    const provider = config.providerId === 'openrouter' ? 'openrouter' : protocol;
+    const snapshot = await chat({ provider, baseUrl, readKey: () => apiKey });
+    return probeResult(snapshot);
+  }
+
+  async function listModels(config: ProbeConfig) {
+    const result = await probe(config);
+    if (!result.ok) throw Object.assign(new Error(result.detail), { providerStatus: result.status });
+    return (result.models ?? []).map(model => model.id);
+  }
+  return { list, invalidate, lookup, chat, probe, listModels };
 }
 
 async function readCredential(query: Query) {
@@ -167,12 +182,26 @@ async function readCredential(query: Query) {
   catch { return undefined; }
 }
 
-class CatalogFailure extends Error {}
+type ProbeConfig = Pick<ByokConfig, 'protocol' | 'baseUrl' | 'apiKey'> & { providerId?: string | null };
+
+function probeResult({ fetchedAt, models, reason, status }: Snapshot) {
+  const kind = reason === 'missing_key' ? 'auth_failed' : reason ?? 'success';
+  return {
+    ok: fetchedAt !== null, kind, models,
+    ...(reason ? { detail: reason } : {}),
+    ...(status === undefined ? {} : { status }),
+  };
+}
+
+class CatalogFailure extends Error {
+  constructor(kind: string, readonly status?: number) { super(kind); }
+}
 type Snapshot = {
   models: Awaited<ReturnType<typeof discover>>['models'];
   fetchedAt: number | null;
   old: boolean;
   reason?: string;
+  status?: number;
 };
 interface Stored { fingerprint: string; snapshot: Snapshot }
 function digest(parts: string[]) {
@@ -186,7 +215,9 @@ function empty(reason: string): Snapshot {
 }
 function failure(error: unknown, previous?: Stored): Snapshot {
   const reason = error instanceof CatalogFailure ? error.message : 'unavailable';
-  return previous ? { ...previous.snapshot, old: true, reason } : empty(reason);
+  if (previous) return { ...previous.snapshot, old: true, reason };
+  const status = error instanceof CatalogFailure ? error.status : undefined;
+  return status === undefined ? empty(reason) : { ...empty(reason), status };
 }
 
 function declaredKind(declaration: unknown) {

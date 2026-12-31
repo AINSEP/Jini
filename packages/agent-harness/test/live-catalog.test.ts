@@ -99,3 +99,11 @@ test('a credential read that finishes after removal cannot repopulate storage', 
   assert.equal((await result).models.length, 0);
   assert.equal(storage.size, 0);
 });
+
+test('adapts a shared catalog for the CMS probe and execution list', async () => {
+  const service = harness.createModelCatalog({ loadCatalog: async () => ({}),
+    fetchFn: async () => Response.json({ data: [{ id: 'chat' }, { id: 'vectors', type: 'embedding' }] }) });
+  const config = { protocol: 'openai' as const, baseUrl: request.baseUrl, apiKey: 'test-secret' };
+  assert.equal((await service.probe(config)).ok, true);
+  assert.deepEqual(await service.listModels(config), ['chat']);
+});
