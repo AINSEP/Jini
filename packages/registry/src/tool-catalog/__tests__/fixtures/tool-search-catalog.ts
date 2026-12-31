@@ -1,6 +1,6 @@
 /**
  * Shared ranking fixture: a first-party campaign tool inside a crowd of vendor ad tools whose ids and
- * descriptions repeat "ad", "account" and "audience". Encodes the Open Marketing failure where
+ * descriptions repeat "ad", "account" and "audience". Encodes the marketing host failure where
  * "create a campaign paused" ranked a crowd of vendor MCP tools above the first-party tool, because
  * the query word "a" matched "ads", "account" and "audience" at a word start.
  */
