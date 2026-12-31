@@ -96,6 +96,12 @@ function validateFile(file: OfficeFile, format: ExportFormat) {
   }
 }
 
+type ExportWarnings = { warnings?: readonly string[] | undefined };
+
+function exportWarnings({ warnings }: ExportWarnings) {
+  return warnings?.length ? { warnings } : {};
+}
+
 export function createSavedExporter(host: SavedExportHost) {
   async function read(input: SavedExportRequest) {
     checkCancellation(input.signal, 'export');
@@ -104,23 +110,24 @@ export function createSavedExporter(host: SavedExportHost) {
     if (source.trashed) throw new OfficeError('trashed', 'Restore the Office file before exporting it.');
     if (source.expectedRevision !== input.revision) throw new OfficeError('stale-revision', 'The Office file changed. Read its saved revision before exporting.');
     checkCancellation(input.signal, 'export');
-    const file = await dispatch(host, source, input);
+    const file: OfficeFile & ExportWarnings = await dispatch(host, source, input);
     checkCancellation(input.signal, 'export');
     validateFile(file, input.format);
     return { file, source };
   }
 
   return {
-    async render(input: SavedExportRequest): Promise<OfficeFile> {
+    async render(input: SavedExportRequest): Promise<OfficeFile & ExportWarnings> {
       return (await read(input)).file;
     },
-    async publish(input: SavedExportRequest, destination: ArtifactDestination): Promise<Artifact> {
+    async publish(input: SavedExportRequest, destination: ArtifactDestination): Promise<Artifact & ExportWarnings> {
       const { ref, expectedRevision, links } = destination;
       const { file, source } = await read(input);
-      return host.artifacts.save({
+      const artifact = await host.artifacts.save({
         ref, file, ...(links && { links }),
         ifMatch: { source: { ref: source.ref, expectedRevision: input.revision }, destination: expectedRevision },
       }, input.signal);
+      return { ...artifact, ...exportWarnings(file) };
     },
   };
 }
@@ -144,13 +151,13 @@ export function officeExportAction(
       checkCancellation(request.signal, 'export');
       // User callers use the renderer byte reply and deliver it through their own host.
       if (caller.actor === 'user') {
-        const { name, bytes, mimeType } = await exporter.render(request);
-        return { name, mime: mimeType, bytes };
+        const file = await exporter.render(request);
+        return { name: file.name, mime: file.mimeType, bytes: file.bytes, ...exportWarnings(file) };
       }
       const chatId = caller.chatScope?.libraryChatId;
       if (!chatId) throw new OfficeError('invalid-data', 'Office export requires an active chat.');
       const artifact = await exporter.publish(request, await destinationFor(request, chatId));
-      return { ...describe(artifact), pendingSuggestions: 0 };
+      return { ...describe(artifact), ...exportWarnings(artifact), pendingSuggestions: 0 };
     },
   };
 }
