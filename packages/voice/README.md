@@ -50,6 +50,23 @@ names (permission denied, restricted or not given, no on-device recognition, no 
 language, timed out, helper unavailable), and `PushToTalkMicButton` shows that sentence. Any other
 failure keeps the general sentence. Nothing extra to wire.
 
+### Live words in a Mac app
+
+While the key is held, `createPcmVoiceSource(bridge)` streams the recording to the helper and the
+mic control shows the words heard so far. A host that uses `registerNativeSpeechIpc` with the macOS
+port and `exposeNativeSpeechBridge` has nothing to add. A host with its own wiring needs three things:
+
+- its port's `openStream({ sampleRate, onPartial })`;
+- the channels of `speechStreamChannels({ channelNamespace })` (registered by `registerNativeSpeechIpc`
+  only, not by `registerSpeechIpc`);
+- `on({ channel, listener })`, returning an unsubscribe, on the `ipcRenderer` port given to
+  `createSpeechBridge` or `exposeSpeechBridge`.
+
+The release is authoritative: the final transcript replaces the preview. The page keeps the whole
+recording and transcribes it as before when live recognition is not there or fails (an older helper,
+a crash, a limit, a page or main process without these channels). The helper protocol is documented
+in `src/macos/speech-stream-protocol.ts`.
+
 A Mac without Apple's developer tools has no `swiftc`, so a packaged app should ship the helper.
 While packaging, on a Mac with those tools, run:
 
@@ -77,20 +94,12 @@ the microphone opens or fails, or when the hold ends first (`released-before-rec
 While a hold lasts, `PushToTalkMicButton` shows the words heard so far in the composer textarea
 (the one `resolveTextarea` finds), at the end of the draft, and removes them just before the
 transcript is inserted. A host writes no code for this. A custom `PushToTalkCapture` takes part by
-calling `onPreview(text)` from `start`'s options; the Web Speech sources do, and the recorded-audio
-sources cannot. Cancel removes the preview; a failed or empty transcription keeps it as ordinary
-text. If the person types, deletes or sends during the hold, previewing stops and their text is left
-alone: if at least half of the shown words are still in the box only the later words are inserted,
-otherwise the whole transcript is. Undo does not step through the preview writes.
-
-While a hold lasts, `PushToTalkMicButton` shows the words heard so far in the composer textarea
-(the one `resolveTextarea` finds), at the end of the draft, and removes them just before the
-transcript is inserted. A host writes no code for this. A custom `PushToTalkCapture` takes part by
-calling `onPreview(text)` from `start`'s options; the Web Speech sources do, and the recorded-audio
-sources cannot. Cancel removes the preview; a failed or empty transcription keeps it as ordinary
-text. If the person types, deletes or sends during the hold, previewing stops and their text is left
-alone: if at least half of the shown words are still in the box only the later words are inserted,
-otherwise the whole transcript is. Undo does not step through the preview writes.
+calling `onPreview(text)` from `start`'s options; the Web Speech sources do, the PCM source does
+over a bridge with `openStream`, and the encoded-audio source cannot. Cancel removes the preview; a
+failed or empty transcription keeps it as ordinary text. If the person types, deletes or sends during
+the hold, previewing stops and their text is left alone: if at least half of the shown words are still
+in the box only the later words are inserted, otherwise the whole transcript is. Undo does not step
+through the preview writes.
 
 The composer hook needs only a structural `insertText` handle. The owning composer bounds the
 Space gesture to its own textarea. A quick tap still types a space, anywhere in the text. A hold

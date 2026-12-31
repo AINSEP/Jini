@@ -18,6 +18,7 @@ import { observed } from "@jini-ai/core/errors/idioms";
 import type { PushToTalkCapture, VoiceInputSource } from "../contracts/capture.js";
 import type { SpeechBridge, TranscriptionResult } from "../contracts/speech-transcription.js";
 import { DEFAULT_DURATION_MS, stopTracks, supportsMicrophone, VoiceCaptureError } from "./capture-support.js";
+import { startLiveWords, type LiveWords } from "./live-words.js";
 
 const CAPTURE_BUFFER_SIZE = 4096;
 const CAPTURE_CHANNEL_COUNT = 1;
@@ -92,6 +93,13 @@ function boundPcmDuration(graph: PcmGraph, onDurationLimit?: () => void): void {
   }, DEFAULT_DURATION_MS);
 }
 
+/** Only a caller that shows words, over a bridge that can stream, gets a live recognizer. */
+function liveWords(voicePort: SpeechBridge, graph: PcmGraph, onPreview: ((text: string) => void) | undefined): LiveWords | undefined {
+  const { openStream } = voicePort;
+  if (!openStream || !onPreview || !graph.context) return undefined;
+  return startLiveWords({ open: (request) => openStream(request), sampleRate: graph.context.sampleRate, onWords: onPreview });
+}
+
 /**
  * Builds a real, microphone-backed {@link PushToTalkCapture}.
  * If cancelled during a permission request, `start` rejects when the browser settles it.
@@ -107,6 +115,7 @@ export function createMicPushToTalkCapture(voicePort: SpeechBridge): PushToTalkC
   let chunks: Float32Array[] = [];
   let phase: "idle" | "starting" | "recording" | "closed" = "idle";
   let cancelled = false;
+  let live: LiveWords | undefined;
 
   async function discardGraph(): Promise<void> {
     const owned = graph;
@@ -115,7 +124,7 @@ export function createMicPushToTalkCapture(voicePort: SpeechBridge): PushToTalkC
     if (owned) await closeGraph(owned);
   }
 
-  async function start({ onDurationLimit }: { onDurationLimit?: () => void } = {}): Promise<void> {
+  async function start({ onDurationLimit, onPreview }: Parameters<PushToTalkCapture["start"]>[0] = {}): Promise<void> {
     if (phase !== "idle") throw new VoiceCaptureError("capture-already-started");
     if (!supportsPcmCapture()) throw new VoiceCaptureError("capture-unavailable");
     phase = "starting";
@@ -131,7 +140,11 @@ export function createMicPushToTalkCapture(voicePort: SpeechBridge): PushToTalkC
         throw new VoiceCaptureError("capture-cancelled");
       }
       graph = { stream, acceptingFrames: true };
-      connectGraph(graph, chunk => chunks.push(chunk));
+      connectGraph(graph, (chunk) => {
+        chunks.push(chunk);
+        live?.write(chunk);
+      });
+      live = liveWords(voicePort, graph, onPreview);
       boundPcmDuration(graph, onDurationLimit);
       phase = "recording";
     } catch (error) {
@@ -144,6 +157,7 @@ export function createMicPushToTalkCapture(voicePort: SpeechBridge): PushToTalkC
   async function cancel(): Promise<void> {
     phase = "closed";
     cancelled = true;
+    live?.cancel();
     await discardGraph();
   }
 
@@ -155,7 +169,10 @@ export function createMicPushToTalkCapture(voicePort: SpeechBridge): PushToTalkC
     const sampleRate = graph?.context?.sampleRate ?? 16000;
     await discardGraph();
     if (cancelled) throw new VoiceCaptureError("capture-cancelled");
-    return voicePort.transcribe({ samples: concatFloat32Chunks({ chunks: captured }), sampleRate });
+    const streamed = await live?.finish();
+    // A cancel can arrive while the final text is on its way.
+    if (cancelled) throw new VoiceCaptureError("capture-cancelled");
+    return streamed ?? voicePort.transcribe({ samples: concatFloat32Chunks({ chunks: captured }), sampleRate });
   }
 
   return { start, stopAndTranscribe, cancel };
