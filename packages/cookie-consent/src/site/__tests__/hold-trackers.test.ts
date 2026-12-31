@@ -1,6 +1,6 @@
 import { parse, type DefaultTreeAdapterMap } from 'parse5';
 import { describe, expect, it } from 'vitest';
-import { holdTrackerTags } from '../hold-trackers.js';
+import { holdTrackerTags, pageConsentFindings } from '../hold-trackers.js';
 
 type Node = DefaultTreeAdapterMap['childNode'];
 
@@ -107,4 +107,15 @@ describe('holdTrackerTags', () => {
     const html = '<img src="https://s.pinimg.com/photo.jpg"><img src="https://c.bing.com/c.gif">';
     expect(holdTrackerTags({ html })).toEqual({ html, held: [] });
   });
+});
+
+it('reports kept, removed and held sources without exposing page code or queries', () => {
+  const html = holdTrackerTags({ html: GTM + UET }).html;
+  const findings = pageConsentFindings({ html, scripts: [{ src: 'https://static.hotjar.com/c/example.js' }],
+    pluginScripts: [{ src: 'https://stats.example/app.js', consent: ['analytics'] }] },
+  { choices: { 'googletagmanager.com': { choice: 'keep' }, 'bat.bing.com': { choice: 'remove' } } });
+  expect(findings.map(f => [f.vendor, f.source, f.decision])).toEqual([
+    ['Google', 'inline', 'keep'], ['Microsoft', 'script', 'remove'], ['Hotjar', 'declared', 'ask'], ['stats.example', 'plugin', 'ask'],
+  ]);
+  expect(JSON.stringify(findings)).not.toContain('GTM-TEST');
 });

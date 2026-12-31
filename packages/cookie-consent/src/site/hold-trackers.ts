@@ -3,7 +3,9 @@
  * changed, reordered or serialized again. The host calls this while building a page; nothing calls it implicitly. */
 import { tokenizer, tokTypes } from 'acorn';
 import { parse, parseFragment, type DefaultTreeAdapterMap } from 'parse5';
-import { trackerHold, type TrackerOptions, type TrackerCategory, type TrackerHold } from '../contracts/trackers.js';
+import { validateScripts } from '../contracts/scripts.js';
+import type { DeclaredScript } from '../contract.js';
+import { resolveTracker, type HostChoice, type TrackerOptions, type TrackerCategory, type TrackerHold } from '../contracts/trackers.js';
 
 type Node = DefaultTreeAdapterMap['childNode'];
 type Element = DefaultTreeAdapterMap['element'];
@@ -59,23 +61,74 @@ function requested(node: Element): readonly string[] {
   return parseFragment(text(node)).childNodes.flatMap(child => 'tagName' in child ? addresses(child) : []);
 }
 
-function holdsFor(node: Element, options: TrackerOptions): TrackerHold[] {
-  return requested(node).flatMap(src => trackerHold({ src }, options) ?? []);
+export interface TrackerFinding {
+  host: string; vendor: string; purpose: string; category: TrackerCategory;
+  source: string; decision: HostChoice['choice'];
+}
+
+type Page = { html: string; scripts?: readonly DeclaredScript[]; pluginScripts?: readonly DeclaredScript[] };
+type Resolution = NonNullable<ReturnType<typeof resolveTracker>>;
+
+function findingsFor({ tracker, categories, decision }: Resolution, source: string): TrackerFinding[] {
+  const { host, vendor, purpose } = tracker;
+  return categories.map(category => ({ host, vendor, purpose, category, source, decision }));
+}
+
+function declarations(scripts: Page['scripts'], source: string, options: TrackerOptions): TrackerFinding[] {
+  return validateScripts({ scripts }).scripts.flatMap(script => {
+    const resolved = resolveTracker(script, options);
+    if (resolved) return findingsFor(resolved, source);
+    const host = new URL(script.src, 'https://site.invalid').hostname;
+    const vendor = host === 'site.invalid' ? 'This site' : host;
+    return (script.consent ?? []).flatMap(category => category === 'necessary' ? [] : [{
+      host: vendor === 'This site' ? '' : host, vendor, category, purpose: 'Declared script', source, decision: 'ask' as const,
+    }]);
+  });
+}
+
+function holdsFor(node: Element, options: TrackerOptions, findings?: TrackerFinding[]): TrackerHold[] {
+  const source = node.tagName === 'script' && attribute(node, 'src') === undefined ? 'inline' : node.tagName;
+  const holds: TrackerHold[] = [];
+  for (const src of requested(node)) {
+    const resolved = resolveTracker({ src }, options);
+    if (!resolved) continue;
+    findings?.push(...findingsFor(resolved, source));
+    if (resolved.decision !== 'keep') holds.push({
+      tracker: resolved.tracker, category: resolved.decision === 'remove' ? '' : resolved.categories[0]!,
+    });
+  }
+  return holds;
+}
+
+/** Report decisions without returning inline code or request parameters. No publication checks. */
+export function pageConsentFindings({ html, scripts, pluginScripts }: Page, options: TrackerOptions = {}): TrackerFinding[] {
+  const findings: TrackerFinding[] = [];
+  findHeld(html, options, findings);
+  return [...findings, ...declarations(scripts, 'declared', options), ...declarations(pluginScripts, 'plugin', options)];
 }
 
 interface Found { start: number; end: number; tag: string; holds: TrackerHold[] }
 
-function findHeld(html: string, options: TrackerOptions): Found[] {
-  const nodes: Node[] = [...parse(html, { sourceCodeLocationInfo: true }).childNodes];
+function reportedTemplate(node: Element): Node[] | undefined {
+  if (node.tagName !== 'template' || !('content' in node)) return undefined;
+  return attribute(node, 'data-jini-consent-resource') === undefined ? [] : node.content.childNodes.slice().reverse();
+}
+
+function findHeld(html: string, options: TrackerOptions, findings?: TrackerFinding[]): Found[] {
+  const nodes: Node[] = [...parse(html, { sourceCodeLocationInfo: true }).childNodes.reverse()];
   const found: Found[] = [];
   while (nodes.length) {
     const node = nodes.pop()!;
     // Authored templates are already inert, and their contents live outside `childNodes`.
-    if (!('tagName' in node) || node.tagName === 'template') continue;
+    if (!('tagName' in node)) continue;
+    if (node.tagName === 'template') {
+      if (findings) nodes.push(...reportedTemplate(node) ?? []);
+      continue;
+    }
     const location = node.sourceCodeLocation;
-    const holds = location ? holdsFor(node, options) : [];
+    const holds = location ? holdsFor(node, options, findings) : [];
     if (holds.length) found.push({ start: location!.startOffset, end: location!.endOffset, tag: node.tagName, holds });
-    else nodes.push(...node.childNodes);
+    else nodes.push(...node.childNodes.slice().reverse());
   }
   return found.sort((a, b) => a.start - b.start);
 }
