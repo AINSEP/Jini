@@ -87,3 +87,15 @@ test('chat keeps unknowns and text output, excluding declared non-text outputs',
   assert.deepEqual((await service.list(request)).models.map(m => m.kind), ['audio', 'embedding', 'image', 'text', null]);
   assert.deepEqual((await service.chat(request)).models.map(m => m.id), ['d', 'embedding-name-only']);
 });
+
+test('a credential read that finishes after removal cannot repopulate storage', async () => {
+  const storage = new Map();
+  const read = Promise.withResolvers<string>();
+  const service = harness.createModelCatalog({ storage, loadCatalog: async () => ({}),
+    fetchFn: async () => Response.json({ data: [{ id: 'old' }] }) });
+  const result = service.list({ ...request, readKey: () => read.promise });
+  service.invalidate(request);
+  read.resolve('old-secret');
+  assert.equal((await result).models.length, 0);
+  assert.equal(storage.size, 0);
+});

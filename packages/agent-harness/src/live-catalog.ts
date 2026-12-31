@@ -8,7 +8,7 @@ interface Query {
   slot?: string;
   provider: AgentHarnessProvider;
   baseUrl?: string;
-  readKey: () => Promise<string | undefined>;
+  readKey: () => string | undefined | Promise<string | undefined>;
 }
 interface Options {
   now?: () => number;
@@ -99,6 +99,7 @@ export function createModelCatalog(options: Options = {}) {
     throw error;
   });
   const storage = options.storage ?? new Map<string, Stored>();
+  const generations = new Map<string, symbol>();
   const pending = new Map<string, { fingerprint: string; task: Promise<Snapshot> }>();
 
   function refresh(query: Query, key: string, id: string, fingerprint: string, previous?: Stored) {
@@ -119,21 +120,29 @@ export function createModelCatalog(options: Options = {}) {
 
   function invalidate(query: Query) {
     const id = bucket(query);
+    generations.delete(id);
     pending.delete(id);
     storage.delete(id);
   }
 
   async function list(query: Query): Promise<Snapshot> {
-    const key = await query.readKey().catch(() => undefined);
+    const id = bucket(query);
+    const generation = generations.get(id) ?? Symbol();
+    generations.set(id, generation);
+    const key = await readCredential(query);
+    if (generation !== generations.get(id)) return empty('credential_changed');
     if (!key?.trim()) {
       invalidate(query);
       return empty('missing_key');
     }
-    const id = bucket(query);
+    return fromStorage(query, key, id);
+  }
+
+  function fromStorage(query: Query, key: string, id: string): Snapshot | Promise<Snapshot> {
     const fingerprint = digest([id, key]);
     const saved = storage.get(id);
     if (!saved || saved.fingerprint !== fingerprint) {
-      if (saved) invalidate(query);
+      if (saved || (pending.has(id) && pending.get(id)?.fingerprint !== fingerprint)) invalidate(query);
       return refresh(query, key, id, fingerprint);
     }
     const snapshot = structuredClone(saved.snapshot);
@@ -151,6 +160,11 @@ export function createModelCatalog(options: Options = {}) {
     return { ...snapshot, models: snapshot.models.filter(m => m.kind === null || m.kind === "text") };
   }
   return { list, invalidate, lookup, chat };
+}
+
+async function readCredential(query: Query) {
+  try { return await query.readKey(); }
+  catch { return undefined; }
 }
 
 class CatalogFailure extends Error {}
