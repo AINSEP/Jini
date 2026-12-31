@@ -9,7 +9,7 @@ export function ProductUsage(context: Context & ReadHooked) {
   const state = useReadHook(() => data.readProductUsage!(timeQuery(scope)), scope);
   const specs: readonly ColumnSpec<ProductUsageRow>[] = [
     { label: 'Event', primary: true, value: row => row.name },
-    { label: 'Count', sortFirst: true, value: row => row.count },
+    { label: 'Count', primary: true, sortFirst: true, value: row => row.count },
     { label: 'First seen', ...moment<ProductUsageRow>(row => row.firstSeenAt, locale) },
     { label: 'Last seen', ...moment<ProductUsageRow>(row => row.lastSeenAt, locale) },
   ];
