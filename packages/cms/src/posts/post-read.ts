@@ -128,7 +128,6 @@ export async function listPublishedPostPreviews(
     offset: required.input.offset ?? 0,
     nowIso: _optional.nowIso ?? currentIso(),
   });
-  const ordered = posts.some(post => post.publishedAt) ? [...posts].sort(comparePostsByDisplayDate) : posts;
   return { posts: posts.filter(isPublicPost) };
 }
 

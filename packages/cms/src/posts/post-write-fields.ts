@@ -40,7 +40,7 @@ export function normalizePublishAt({ value }: { value: unknown }, _optional: Rec
 /** The schedule/featured-image keys a record carries — present only when set, so a row that has
  *  neither keeps the exact record shape it had before these fields existed (the same "absent, not
  *  empty" convention `ext` follows). @complexity O(1). */
-export function presentScheduleFields(fields: { publishedAt?: string | null | undefined; publishAt?: string | null | undefined; featuredMediaId?: string | null | undefined }, { now }: { now?: string } = {}): Pick<PostRecord, "publishAt" | "publishedAt" | "featuredMediaId"> {
+export function presentScheduleFields(fields: { publishedAt?: string | null | undefined; publishAt?: string | null | undefined; featuredMediaId?: string | null | undefined }, { now }: { now?: string } = {}): Partial<Record<"publishAt" | "publishedAt" | "featuredMediaId", string>> {
   const schedule = fields.publishedAt && now && fields.publishedAt > now ? fields.publishedAt : undefined;
   return {
     ...(fields.publishAt ? { publishAt: fields.publishAt } : {}),
@@ -156,7 +156,7 @@ export function savedPostContent(post: PostRecord) {
     showAuthor: post.showAuthor ?? false,
     featured: post.featured === true,
     publishAt: post.publishAt ?? null,
-    ...(post.publishedAt ? { publishedAt: post.publishedAt } : {}),
+    ...presentScheduleFields({ publishedAt: post.publishedAt }),
     featuredMediaId: post.featuredMediaId ?? null,
     overridesThemePage: post.overridesThemePage ?? null,
     ext: post.ext ?? {},

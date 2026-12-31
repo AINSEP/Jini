@@ -1,3 +1,4 @@
+import { presentScheduleFields } from "../../../posts/post-write-fields.js";
 import { withoutUndefined } from "@jini-ai/core/records";
 import { isPublicPost, PostNotFoundError, type PostRecord, type PublicPostRecord } from "../../../posts/post.js";
 import { postAuthorForDisplay } from "@jini-ai/core/contracts/site/post-author";
@@ -40,9 +41,7 @@ export function toHeadlessPost(record: PostRecord): AdminPost & { showAuthor: bo
     overridesThemePage: post.overridesThemePage ?? null,
     ...(post.ext !== undefined ? { ext: post.ext as Record<string, Record<string, unknown>> } : {}),
     // Present only when set, like `ext` — every pre-existing response stays byte-identical.
-    ...(post.publishedAt ? { publishedAt: post.publishedAt } : {}),
-    ...(post.publishAt ? { publishAt: post.publishAt } : {}),
-    ...(post.featuredMediaId ? { featuredMediaId: post.featuredMediaId } : {}),
+    ...presentScheduleFields(post),
     ...withoutUndefined({ source: { featured: post.featured } }),
   };
 
@@ -70,6 +69,7 @@ export function toHeadlessContentPost(record: PostRecord): ContentPost {
     title: post.title,
     slug: post.slug,
     updatedAt: post.updatedAt,
+    ...withoutUndefined({ source: { publishedAt: post.publishedAt } }),
     author: postAuthorForDisplay({ post: record }),
     showAuthor: post.showAuthor,
   };
