@@ -142,13 +142,14 @@ function AddressField({ flow, t }: { flow: Flow; t: T }) {
 }
 
 /**
- * What the saved state says. With a model it reads "Connected to X · model". With none, nothing has been
- * tested (a test needs a model), so it says only that the key is saved and that no model is chosen.
+ * What the saved state says. With a model it reads "Key saved for X · model". With none, nothing has been
+ * tested (a test needs a model), so it says only that the key is saved and that no model is chosen. The key
+ * is not tested when the page loads, so neither reading says "connected".
  */
 function connectedText({ provider, model, t }: { provider: string; model: string; t: T }): string {
   const chosen = model.trim();
   if (!chosen) return t('Key saved for {provider} · no model chosen', { provider });
-  return `${t('Connected to {provider}', { provider })} · ${chosen}`;
+  return `${t('Key saved for {provider}', { provider })} · ${chosen}`;
 }
 
 /** The saved-state line, with Change model and (when the host can) Remove key. */
