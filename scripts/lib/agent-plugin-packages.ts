@@ -59,6 +59,7 @@ function isBundledSource({ pluginId, path }: { pluginId: string | undefined; pat
 export function isPublishedAgentPluginFile(required: { path: string; pluginId?: string }, _optional: Record<string, never> = {}): boolean {
   const path = required.path.replaceAll('\\', '/');
   if (isBundledSource({ pluginId: required.pluginId, path })) return false;
+  if (required.pluginId === 'calendar' && path === 'lib/dist/temporal.mjs') return true;
   let segments = path.split('/');
   if (required.pluginId === 'agent-memory') {
     if (compiledBuildOnly.test(path)) return false;
