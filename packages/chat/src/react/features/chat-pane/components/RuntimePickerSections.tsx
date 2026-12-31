@@ -78,6 +78,8 @@ interface RuntimeModeButtonsProps {
   onExecutionModeChange: ((mode: 'local' | 'api') => void) | undefined;
   /** Opens the host's form for the provider key; the popover wraps it to close the menu first. Read only while API mode is unavailable. */
   onConfigureApi?: (() => void) | undefined;
+  /** A provider key is saved; see `ByokRuntimeSummary.keySaved`. */
+  keySaved?: boolean | undefined;
   t: (key: string) => string;
 }
 
@@ -88,6 +90,7 @@ export function RuntimeModeButtons({
   apiModeAvailable,
   onExecutionModeChange,
   onConfigureApi,
+  keySaved,
   t,
 }: RuntimeModeButtonsProps): ReactNode {
   const localModeLabel = executionMode === 'local' ? t('active') : '';
@@ -115,10 +118,17 @@ export function RuntimeModeButtons({
         apiModeAvailable={apiModeAvailable}
         onExecutionModeChange={onExecutionModeChange}
         onConfigureApi={onConfigureApi}
+        keySaved={keySaved}
         t={t}
       />
     </>
   );
+}
+
+/** What the row says while it cannot switch modes. */
+function apiRowNote({ keySaved, configurable, t }: { keySaved: boolean | undefined; configurable: boolean; t: (key: string) => string }): string {
+  if (keySaved) return t('Key saved');
+  return configurable ? t('Set up') : t('not configured');
 }
 
 function RuntimeApiModeButton({
@@ -127,6 +137,7 @@ function RuntimeApiModeButton({
   apiModeAvailable,
   onExecutionModeChange,
   onConfigureApi,
+  keySaved,
   t,
 }: Omit<RuntimeModeButtonsProps, 'daemonOnline'>): ReactNode {
   // With no key stored the row cannot switch modes; a host that can open its key form lets it lead there instead.
@@ -141,7 +152,7 @@ function RuntimeApiModeButton({
     >
       <RemixIcon name="link" size={18} />
       <span>{t('Use API · BYOK')}</span>
-      {!apiModeAvailable ? <span className="jini-runtime-mode__meta">{configureApi ? t('Set up') : t('not configured')}</span> : null}
+      {!apiModeAvailable ? <span className="jini-runtime-mode__meta">{apiRowNote({ keySaved, configurable: Boolean(configureApi), t })}</span> : null}
       {executionMode === 'api' ? (
         <RemixIcon name="check-line" size={19} className="jini-runtime-check" />
       ) : null}

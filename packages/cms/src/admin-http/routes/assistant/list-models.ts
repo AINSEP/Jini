@@ -12,6 +12,7 @@ interface ListModelsProbeResult {
   ok: boolean;
   kind?: string;
   detail?: string;
+  status?: number;
   models?: ReadonlyArray<{ id: string }>;
 }
 
@@ -49,6 +50,8 @@ async function fetchListModelsResponse(
     ok: result.ok,
     models: (result.models ?? []).map((model) => model.id),
     ...(message ? { message } : {}),
+    // With no key at all there is no key the provider refused.
+    ...(result.ok || missingKey || result.status === undefined ? {} : { providerStatus: result.status }),
   };
 }
 

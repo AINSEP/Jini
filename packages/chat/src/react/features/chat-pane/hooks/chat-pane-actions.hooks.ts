@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import type { ChatMessage } from '@jini-ai/chat';
 import { joinMessageOrigins, type ChatMessageOrigin } from '../../../../core/message-origin.js';
 import type { UseComposerResult } from '../../../hooks/useComposer.js';
@@ -11,7 +11,7 @@ import { hydratedQueueScope, removeStoredQueueIds, savedQueueId } from './queue-
 import type { PanePrompt } from './chat-pane-prompt.hooks.js';
 import type { PaneEnvironment, QueuedChatInput } from './chat-pane-state.hooks.js';
 import { findMidRunTarget, type PaneTurns } from './chat-pane-turns.hooks.js';
-import type { UseChatPaneResult } from './useChatPane.hooks.js';
+import type { UseChatPaneOptions, UseChatPaneResult } from './useChatPane.hooks.js';
 
 type PaneActions = Pick<UseChatPaneResult, 'send' | 'retrySend' | 'sendAsNewMessage' | 'interruptSend' | 'cancelQueued' | 'cancelQueuedMessage' | 'reset' | 'retryTurn' | 'continueQueue'>;
 
@@ -183,7 +183,33 @@ function useQueuedFlushEffect({ options, state, controllers, composerState, queu
     if (target === null && waitingForOutcome(last, sendBlocker)) return;
     drain(target);
   });
-  return queueRecoveryActions({ options, blocked, sendBlocker, queueActions, queuedTurn, last, drain, conversation, state });
+  return useLatestQueueRecovery({
+    conversationId: options.conversationId,
+    queueStorage: options.queueStorage,
+    actions: queueRecoveryActions({ options, blocked, sendBlocker, queueActions, queuedTurn, last, drain, conversation, state }),
+  });
+}
+
+type QueueRecovery = Pick<UseChatPaneResult, 'continueQueue' | 'retryTurn'>;
+
+// A Continue or Retry button may be clicked after a later render than the one that offered it. Run
+// what the newest render offers, so nothing it captured (rows, reply, blockers) is stale, and only
+// while the conversation and storage owner are still the ones it was offered for.
+function useLatestQueueRecovery({ actions, conversationId, queueStorage }: {
+  actions: QueueRecovery;
+  conversationId: UseChatPaneOptions['conversationId'];
+  queueStorage: UseChatPaneOptions['queueStorage'];
+}): QueueRecovery {
+  const latest = useRef({ actions, conversationId, queueStorage });
+  latest.current = { actions, conversationId, queueStorage };
+  const offered = (name: keyof QueueRecovery) => () => {
+    const now = latest.current;
+    if (now.conversationId === conversationId && now.queueStorage === queueStorage) now.actions[name]?.();
+  };
+  return {
+    ...(actions.continueQueue ? { continueQueue: offered('continueQueue') } : {}),
+    ...(actions.retryTurn ? { retryTurn: offered('retryTurn') } : {}),
+  };
 }
 
 function canRestoreQueuedDraft({ recovery, hasStorage, inputs }: {

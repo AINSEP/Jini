@@ -172,6 +172,27 @@ describe('AgentRuntimePicker', () => {
     expect(screen.queryByRole('dialog', { name: 'Choose agent' })).not.toBeInTheDocument();
   });
 
+  it('says the key is saved where the host has no API chat mode to switch to', async () => {
+    const onConfigureApi = vi.fn();
+    render(
+      <AgentRuntimePicker
+        agents={agents}
+        value={{ agentId: 'codex' }}
+        onChange={vi.fn()}
+        onConfigureApi={onConfigureApi}
+        byokRuntime={{ keySaved: true }}
+      />,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Choose agent' }));
+
+    const apiRow = screen.getByRole('button', { name: /Use API · BYOK/ });
+    expect(apiRow).toHaveTextContent('Key saved');
+    expect(apiRow).not.toHaveTextContent('Set up');
+    // The row still opens the host's key form, to replace or remove the key.
+    await userEvent.click(apiRow);
+    expect(onConfigureApi).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps the API row disabled as "not configured" when the host gives no way to set it up', async () => {
     render(<AgentRuntimePicker agents={agents} value={{ agentId: 'codex' }} onChange={vi.fn()} onExecutionModeChange={vi.fn()} />);
     await userEvent.click(screen.getByRole('button', { name: 'Choose agent' }));

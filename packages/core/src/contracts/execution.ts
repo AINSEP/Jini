@@ -294,7 +294,7 @@ export type ConnectionTestState =
   | { status: 'idle' }
   | { status: 'testing' }
   | { status: 'ok'; message?: string | undefined }
-  | { status: 'error'; message: string };
+  | { status: 'error'; message: string; refusedKeyProviderId?: string | undefined };
 
 /**
  * Which executable a Local-CLI test actually invoked. `'primary'` is the
@@ -391,7 +391,7 @@ export type ModelDiscoveryState =
   | { status: 'idle' }
   | { status: 'loading' }
   | { status: 'ok'; models: readonly string[] }
-  | { status: 'error'; message: string };
+  | { status: 'error'; message: string; refusedKeyProviderId?: string | undefined };
 
 /**
  * The host-specific transport this tab needs. Genuinely host-owned: the origin
@@ -429,7 +429,11 @@ export interface ExecutionPort {
    *  zero models is indistinguishable in practice from "the call to list
    *  them failed," so every non-crash outcome resolves either a real,
    *  non-empty list or rejects with why it couldn't. A host must not resolve
-   *  `[]` to mean "the request failed." */
+   *  `[]` to mean "the request failed."
+   *
+   *  A rejection (and a `testConnection` verdict object) may carry a `providerStatus`, the HTTP status the
+   *  PROVIDER answered. 401 means it refused the key; the tab then says so in its own words. It is
+   *  never this host's own route status, so an expired session is not read as a bad key. */
   listModels?(config: ByokConfig): Promise<readonly string[]>;
 
   /** Re-runs the host's own agent detection (e.g. after the operator installs

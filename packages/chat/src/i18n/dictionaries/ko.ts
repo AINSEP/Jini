@@ -278,6 +278,7 @@ export const KO: ChatDictionary = {
   "none": "없음",
   "not configured": "구성되지 않음",
   "Set up": "설정",
+  "Key saved": "키 저장됨",
   "offline": "오프라인",
   "required": "필수",
   "selected": "선택됨",

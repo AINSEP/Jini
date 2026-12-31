@@ -57,6 +57,12 @@ function describeErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+/** Only a 401 from the provider says the key itself is wrong; a 403 can mean many things. */
+function refusedKey({ outcome, config }: { outcome: unknown; config: ByokConfig }): { refusedKeyProviderId?: string } {
+  const status = (outcome as { providerStatus?: unknown } | null | undefined)?.providerStatus;
+  return status === 401 && config.providerId ? { refusedKeyProviderId: config.providerId } : {};
+}
+
 type DescribeProbeErrorRef = { readonly current: (error: unknown) => string };
 type AliveRef = { readonly current: boolean };
 
@@ -150,12 +156,12 @@ function useConnectionTest({ port, alive, describeProbeErrorRef }: {
           setConnectionTest(
             result.ok
               ? { status: 'ok', message: result.message }
-              : { status: 'error', message: result.message ?? 'Connection failed' },
+              : { status: 'error', message: result.message ?? 'Connection failed', ...refusedKey({ outcome: result, config }) },
           );
         },
         (error: unknown) => {
           if (!isCurrent()) return;
-          setConnectionTest({ status: 'error', message: describeProbeErrorRef.current(error) });
+          setConnectionTest({ status: 'error', message: describeProbeErrorRef.current(error), ...refusedKey({ outcome: error, config }) });
         },
       );
     },
@@ -259,7 +265,7 @@ function useModelDiscovery({ port, alive, describeProbeErrorRef, onModelsDiscove
           // failures, timeouts, and unreachable endpoints are all operator-
           // actionable and must not read as "this provider has no models."
           if (!isCurrent()) return;
-          setModelDiscovery({ status: 'error', message: describeProbeErrorRef.current(error) });
+          setModelDiscovery({ status: 'error', message: describeProbeErrorRef.current(error), ...refusedKey({ outcome: error, config }) });
         },
       );
     },

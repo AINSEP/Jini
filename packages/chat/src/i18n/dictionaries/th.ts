@@ -278,6 +278,7 @@ export const TH: ChatDictionary = {
   "none": "ไม่มี",
   "not configured": "ยังไม่ได้กำหนดค่า",
   "Set up": "ตั้งค่า",
+  "Key saved": "บันทึกคีย์แล้ว",
   "offline": "ออฟไลน์",
   "required": "ต้องกรอก",
   "selected": "เลือกแล้ว",

@@ -278,6 +278,7 @@ export const AR: ChatDictionary = {
   "none": "بلا",
   "not configured": "غير مهيّأ",
   "Set up": "إعداد",
+  "Key saved": "تم حفظ المفتاح",
   "offline": "غير متصل",
   "required": "مطلوب",
   "selected": "محدد",

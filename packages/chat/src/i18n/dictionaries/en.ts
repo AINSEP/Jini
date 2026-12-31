@@ -277,6 +277,7 @@ export const EN = {
   "none": "none",
   "not configured": "not configured",
   "Set up": "Set up",
+  "Key saved": "Key saved",
   "offline": "offline",
   "required": "required",
   "selected": "selected",

@@ -278,6 +278,7 @@ export const UK: ChatDictionary = {
   "none": "немає",
   "not configured": "Не налаштовано",
   "Set up": "Налаштувати",
+  "Key saved": "Ключ збережено",
   "offline": "не в мережі",
   "required": "обов’язково",
   "selected": "вибрано",

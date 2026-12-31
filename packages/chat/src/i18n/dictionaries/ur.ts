@@ -278,6 +278,7 @@ export const UR: ChatDictionary = {
   "none": "کوئی نہیں",
   "not configured": "کنفیگر نہیں ہے",
   "Set up": "سیٹ اپ کریں",
+  "Key saved": "کلید محفوظ ہے",
   "offline": "آف لائن",
   "required": "لازمی",
   "selected": "منتخب",

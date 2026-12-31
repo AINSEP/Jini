@@ -50,6 +50,7 @@ export const SETTINGS_DIALOG_HI: TranslationDict = {
   'Copy': 'कॉपी करें',
   'Copy to clipboard': 'क्लिपबोर्ड पर कॉपी करें',
   'Could not load live models: {message}': 'लाइव मॉडल लोड नहीं हो सके: {message}',
+  '{provider} did not accept this key. Check it and paste it again.': '{provider} ने यह कुंजी स्वीकार नहीं की। इसे जाँचकर फिर से पेस्ट करें।',
   'No API key saved. Save one to test the connection.': 'कोई API कुंजी सहेजी नहीं गई है। कनेक्शन जाँचने के लिए एक कुंजी सहेजें।',
   'No API key saved. Save one to load models.': 'कोई API कुंजी सहेजी नहीं गई है। मॉडल लोड करने के लिए एक कुंजी सहेजें।',
   'Could not reach the daemon: {error}': 'डेमन तक नहीं पहुंच सके: {error}',

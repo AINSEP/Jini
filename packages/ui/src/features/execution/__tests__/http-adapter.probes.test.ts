@@ -48,6 +48,13 @@ describe('execution HTTP adapter probes', () => {
     }
   });
 
+  it('carries the provider\'s status on a rejected discovery', async () => {
+    const adapter = createExecutionHttpAdapter({ transport: transport({
+      listExecutionModels: async () => ({ ok: false, models: [], message: 'refused', providerStatus: 401 }),
+    }) });
+    await expect(adapter.createPort().listModels!(config)).rejects.toMatchObject({ message: 'refused', providerStatus: 401 });
+  });
+
   it('starts from a cold cache after resetDetectionCache, so the next mount probes again', async () => {
     let calls = 0;
     const adapter = createExecutionHttpAdapter({ transport: transport({

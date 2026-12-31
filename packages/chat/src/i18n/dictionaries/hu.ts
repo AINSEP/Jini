@@ -278,6 +278,7 @@ export const HU: ChatDictionary = {
   "none": "nincs",
   "not configured": "Nincs beállítva",
   "Set up": "Beállítás",
+  "Key saved": "Kulcs elmentve",
   "offline": "offline",
   "required": "kötelező",
   "selected": "kiválasztva",

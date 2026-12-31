@@ -278,6 +278,7 @@ export const TR: ChatDictionary = {
   "none": "yok",
   "not configured": "Yapılandırılmadı",
   "Set up": "Kur",
+  "Key saved": "Anahtar kaydedildi",
   "offline": "çevrimdışı",
   "required": "zorunlu",
   "selected": "seçildi",

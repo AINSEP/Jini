@@ -50,6 +50,7 @@ export const SETTINGS_DIALOG_PL: TranslationDict = {
   'Copy': 'Kopiuj',
   'Copy to clipboard': 'Kopiuj do schowka',
   'Could not load live models: {message}': 'Nie udało się wczytać modeli na żywo: {message}',
+  '{provider} did not accept this key. Check it and paste it again.': '{provider} nie zaakceptował tego klucza. Sprawdź go i wklej ponownie.',
   'No API key saved. Save one to test the connection.': 'Nie zapisano klucza API. Zapisz klucz, aby przetestować połączenie.',
   'No API key saved. Save one to load models.': 'Nie zapisano klucza API. Zapisz klucz, aby wczytać modele.',
   'Could not reach the daemon: {error}': 'Nie udało się połączyć z demonem: {error}',

@@ -50,6 +50,7 @@ export const SETTINGS_DIALOG_AR: TranslationDict = {
   'Copy': 'نسخ',
   'Copy to clipboard': 'نسخ إلى الحافظة',
   'Could not load live models: {message}': 'تعذّر تحميل النماذج المباشرة: {message}',
+  '{provider} did not accept this key. Check it and paste it again.': 'لم يقبل {provider} هذا المفتاح. تحقّق منه والصقه مرة أخرى.',
   'No API key saved. Save one to test the connection.': 'لا يوجد مفتاح API محفوظ. احفظ مفتاحًا لاختبار الاتصال.',
   'No API key saved. Save one to load models.': 'لا يوجد مفتاح API محفوظ. احفظ مفتاحًا لتحميل النماذج.',
   'Could not reach the daemon: {error}': 'تعذّر الوصول إلى الخدمة الخلفية: {error}',

@@ -51,6 +51,7 @@ export const SETTINGS_DIALOG_JA: TranslationDict = {
   'Copy': 'コピー',
   'Copy to clipboard': 'クリップボードにコピー',
   'Could not load live models: {message}': 'ライブモデルを読み込めませんでした：{message}',
+  '{provider} did not accept this key. Check it and paste it again.': '{provider} はこのキーを受け付けませんでした。キーを確認して、もう一度貼り付けてください。',
   'No API key saved. Save one to test the connection.': 'API キーが保存されていません。接続をテストするにはキーを保存してください。',
   'No API key saved. Save one to load models.': 'API キーが保存されていません。モデルを読み込むにはキーを保存してください。',
   'Could not reach the daemon: {error}': 'デーモンに接続できませんでした：{error}',

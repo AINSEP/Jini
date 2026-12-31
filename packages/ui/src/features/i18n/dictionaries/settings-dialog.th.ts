@@ -60,6 +60,7 @@ export const SETTINGS_DIALOG_TH: TranslationDict = {
   'Copy': 'คัดลอก',
   'Copy to clipboard': 'คัดลอกไปยังคลิปบอร์ด',
   'Could not load live models: {message}': 'ไม่สามารถโหลดโมเดลแบบเรียลไทม์ได้: {message}',
+  '{provider} did not accept this key. Check it and paste it again.': '{provider} ไม่ยอมรับคีย์นี้ โปรดตรวจสอบแล้ววางอีกครั้ง',
   'No API key saved. Save one to test the connection.': 'ยังไม่ได้บันทึกคีย์ API บันทึกคีย์ก่อนเพื่อทดสอบการเชื่อมต่อ',
   'No API key saved. Save one to load models.': 'ยังไม่ได้บันทึกคีย์ API บันทึกคีย์ก่อนเพื่อโหลดโมเดล',
   'Could not reach the daemon: {error}': 'ไม่สามารถติดต่อดีมอนได้: {error}',

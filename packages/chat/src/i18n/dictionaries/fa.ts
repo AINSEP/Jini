@@ -278,6 +278,7 @@ export const FA: ChatDictionary = {
   "none": "هیچ‌کدام",
   "not configured": "پیکربندی‌نشده",
   "Set up": "راه‌اندازی",
+  "Key saved": "کلید ذخیره شد",
   "offline": "آفلاین",
   "required": "الزامی",
   "selected": "انتخاب‌شده",

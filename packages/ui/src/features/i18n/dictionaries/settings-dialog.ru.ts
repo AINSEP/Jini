@@ -50,6 +50,7 @@ export const SETTINGS_DIALOG_RU: TranslationDict = {
   'Copy': 'Копировать',
   'Copy to clipboard': 'Копировать в буфер обмена',
   'Could not load live models: {message}': 'Не удалось загрузить актуальные модели: {message}',
+  '{provider} did not accept this key. Check it and paste it again.': '{provider} не принял этот ключ. Проверьте его и вставьте ещё раз.',
   'No API key saved. Save one to test the connection.': 'API-ключ не сохранён. Сохраните ключ, чтобы проверить подключение.',
   'No API key saved. Save one to load models.': 'API-ключ не сохранён. Сохраните ключ, чтобы загрузить модели.',
   'Could not reach the daemon: {error}': 'Не удалось связаться с демоном: {error}',

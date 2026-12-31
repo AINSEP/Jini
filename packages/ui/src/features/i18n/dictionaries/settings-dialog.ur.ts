@@ -50,6 +50,7 @@ export const SETTINGS_DIALOG_UR: TranslationDict = {
   'Copy': 'کاپی کریں',
   'Copy to clipboard': 'کلپ بورڈ پر کاپی کریں',
   'Could not load live models: {message}': 'لائیو ماڈلز لوڈ نہیں ہو سکے: {message}',
+  '{provider} did not accept this key. Check it and paste it again.': '{provider} نے یہ کلید قبول نہیں کی۔ اسے جانچ کر دوبارہ پیسٹ کریں۔',
   'No API key saved. Save one to test the connection.': 'کوئی API کلید محفوظ نہیں ہے۔ کنکشن ٹیسٹ کرنے کے لیے ایک کلید محفوظ کریں۔',
   'No API key saved. Save one to load models.': 'کوئی API کلید محفوظ نہیں ہے۔ ماڈلز لوڈ کرنے کے لیے ایک کلید محفوظ کریں۔',
   'Could not reach the daemon: {error}': 'ڈیمن تک رسائی نہیں ہو سکی: {error}',

@@ -284,6 +284,34 @@ jobs:
           LOG_SAFETY_FIRST_PUSH_COMMIT: ${{ github.event.commits[0].id }}
         run: pnpm check:log-safety
 
+      # The findings ratchets also run in nightly-suites.yml, over every package. Here they run over
+      # the changed packages only, so a new finding shows on its pull request and not at release time.
+      - name: Choose packages for the findings ratchets
+        id: findings_targets
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && steps.install.outcome == 'success' }}
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          targets=$(node scripts/findings-targets.mjs "$PR_BASE_SHA")
+          echo "targets=$targets" >> "$GITHUB_OUTPUT"
+
+      - name: SonarJS (new findings)
+        if: ${{ !cancelled() && steps.findings_targets.outputs.targets != '' }}
+        env:
+          TARGETS: ${{ steps.findings_targets.outputs.targets }}
+        run: |
+          pnpm --silent exec eslint --config development/quality/eslint.sonar.config.mjs --format json \
+            --output-file "$RUNNER_TEMP/sonar.json" --no-error-on-unmatched-pattern $TARGETS || true
+          node scripts/findings-ratchet.mjs sonar "$RUNNER_TEMP/sonar.json"
+
+      - name: dependency-cruiser (new findings)
+        if: ${{ !cancelled() && steps.findings_targets.outputs.targets != '' }}
+        env:
+          TARGETS: ${{ steps.findings_targets.outputs.targets }}
+        run: |
+          pnpm --silent exec depcruise --config .dependency-cruiser.mjs $TARGETS --output-type json > "$RUNNER_TEMP/depcruise.json" || true
+          node scripts/findings-ratchet.mjs depcruise "$RUNNER_TEMP/depcruise.json"
+
       - name: error gate (block new or worsened findings)
         if: ${{ !cancelled() }}
         run: pnpm check:errors

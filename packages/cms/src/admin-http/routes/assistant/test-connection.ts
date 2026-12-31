@@ -8,7 +8,7 @@ import {
 } from "./execution-shared.js";
 
 /** What the host's connection probe answers (a structural subset of the runtime's response). */
-interface ConnectionProbeResult { ok: boolean; kind: string; detail?: string }
+interface ConnectionProbeResult { ok: boolean; kind: string; detail?: string; status?: number }
 
 /** The host's outbound connection probe, with its own guarded, redirect-refusing transport bound in. */
 export type TestConnectionFn = (
@@ -62,6 +62,7 @@ export const assistantTestConnectionRoute = defineJsonRoute<TestConnectionInput,
       { protocol, baseUrl: credential.baseUrl, apiKey: credential.apiKey, model: input.model },
       input.apiVersion ? { apiVersion: input.apiVersion } : {},
     );
-    return ok({ value: { ok: result.ok, message: renderMessage({ result }) } });
+    const providerStatus = result.ok || result.status === undefined ? {} : { providerStatus: result.status };
+    return ok({ value: { ok: result.ok, message: renderMessage({ result }), ...providerStatus } });
   },
 });

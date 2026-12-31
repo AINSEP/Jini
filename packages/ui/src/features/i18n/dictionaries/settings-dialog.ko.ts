@@ -50,6 +50,7 @@ export const SETTINGS_DIALOG_KO: TranslationDict = {
   'Copy': '복사',
   'Copy to clipboard': '클립보드에 복사',
   'Could not load live models: {message}': '실시간 모델을 불러올 수 없습니다: {message}',
+  '{provider} did not accept this key. Check it and paste it again.': '{provider}에서 이 키를 수락하지 않았습니다. 키를 확인한 후 다시 붙여넣으세요.',
   'No API key saved. Save one to test the connection.': '저장된 API 키가 없습니다. 연결을 테스트하려면 키를 저장하세요.',
   'No API key saved. Save one to load models.': '저장된 API 키가 없습니다. 모델을 불러오려면 키를 저장하세요.',
   'Could not reach the daemon: {error}': '데몬에 연결할 수 없습니다: {error}',

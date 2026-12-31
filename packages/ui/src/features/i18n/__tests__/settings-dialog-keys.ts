@@ -41,6 +41,7 @@ export const SETTINGS_DIALOG_KEYS = [
   "Copy",
   "Copy to clipboard",
   "Could not load live models: {message}",
+  "{provider} did not accept this key. Check it and paste it again.",
   "No API key saved. Save one to test the connection.",
   "No API key saved. Save one to load models.",
   "Could not reach the daemon: {error}",

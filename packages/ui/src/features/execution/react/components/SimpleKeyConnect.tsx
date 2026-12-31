@@ -65,11 +65,17 @@ export function SimpleKeyConnect({ onChangeModel, agentHandle, useTHook = useT, 
         ) : null}
         {flow.needsAddress ? <AddressField flow={flow} t={t} /> : null}
         {flow.error !== null ? (
-          <p className="jini-simple-key-error" role="alert">{t('Could not connect: {message}', { message: t(flow.error) })}</p>
+          <p className="jini-simple-key-error" role="alert">{errorLine({ error: flow.error, refusedBy: flow.refusedBy, t })}</p>
         ) : null}
       </div>
     </div>
   );
+}
+
+/** A refused key is said in plain words; every other failure keeps the provider's own text. */
+function errorLine({ error, refusedBy, t }: { error: string; refusedBy: string | null; t: T }): string {
+  if (refusedBy !== null) return t('{provider} did not accept this key. Check it and paste it again.', { provider: refusedBy });
+  return t('Could not connect: {message}', { message: t(error) });
 }
 
 /**

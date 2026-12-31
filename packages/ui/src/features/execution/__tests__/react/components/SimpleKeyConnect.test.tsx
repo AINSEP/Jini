@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '../../../../../__tests__/ui-kit-render-support.js';
+import { act, render, screen, waitFor } from '../../../../../__tests__/ui-kit-render-support.js';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
@@ -334,5 +334,111 @@ describe('ExecutionTab without simpleKeyConnect', () => {
     expect(screen.queryByRole('button', { name: 'Connect' })).toBeNull();
     const byok = container.querySelector('.jini-settings-byok')!;
     expect(byok.firstElementChild?.tagName).not.toBe('DETAILS');
+  });
+});
+
+/** A host whose key is saved from outside Connect (the full form), and whose two saves can be made to answer apart. */
+function ExternalSaveHarness({ port, initialSave = { status: 'idle' }, ownSaves }: {
+  port: ExecutionPort;
+  initialSave?: ExecutionCredentialSaveState;
+  ownSaves?: { keyAnswers: Promise<void>; settingsError: string };
+}) {
+  const [config, setConfig] = useState(START);
+  const [saveState, setSaveState] = useState<ExecutionCredentialSaveState>(initialSave);
+  const [settingsSaveState, setSettingsSaveState] = useState<ExecutionCredentialSaveState>({ status: 'idle' });
+  const host: SimpleKeyConnectHost = {
+    stored: { isSet: false, masked: '', baseUrl: config.byok.baseUrl },
+    storedKeyIsForOtherEndpoint: false,
+    saveState,
+    settingsSaveState,
+    saveKey: async () => {
+      setSaveState({ status: 'saving' });
+      await ownSaves?.keyAnswers;
+      setSaveState({ status: 'saved' });
+    },
+    saveSettings: async () => {
+      setSettingsSaveState(ownSaves ? { status: 'error', message: ownSaves.settingsError } : { status: 'saved' });
+    },
+  };
+  return (
+    <>
+      <button type="button" onClick={() => setSaveState({ status: 'saving' })}>host starts saving</button>
+      <button type="button" onClick={() => setSaveState({ status: 'saved' })}>host saved</button>
+      <ExecutionTab config={config} onConfigChange={setConfig} port={port} presets={PRESETS} simpleKeyConnect={host} />
+    </>
+  );
+}
+
+describe('ExecutionTab simpleKeyConnect after a failed Connect', () => {
+  const refusing = () => recordingPort({ testConnection: async () => ({ ok: false, message: 'Not accepted.' }) }).port;
+  const failConnect = async () => {
+    await userEvent.type(keyBox(), ANTHROPIC_KEY);
+    await userEvent.click(connectButton());
+    await screen.findByText(/^Could not connect:/);
+  };
+
+  it('drops the failure line once the host saves a key some other way', async () => {
+    render(<ExternalSaveHarness port={refusing()} />);
+    await failConnect();
+    await userEvent.click(screen.getByRole('button', { name: 'host starts saving' }));
+    await userEvent.click(screen.getByRole('button', { name: 'host saved' }));
+    await waitFor(() => expect(screen.queryByText(/^Could not connect:/)).not.toBeInTheDocument());
+  });
+
+  it('keeps a fresh failure when an older save had already succeeded', async () => {
+    render(<ExternalSaveHarness port={refusing()} initialSave={{ status: 'saved' }} />);
+    await failConnect();
+    expect(screen.getByText(/^Could not connect:/)).toHaveTextContent('Not accepted.');
+  });
+
+  it('keeps the failure of its own settings save when its own key save answers afterwards', async () => {
+    let answer!: () => void;
+    const keyAnswers = new Promise<void>((resolve) => { answer = resolve; });
+    render(<ExternalSaveHarness port={recordingPort().port} ownSaves={{ keyAnswers, settingsError: 'settings refused' }} />);
+    await userEvent.type(keyBox(), ANTHROPIC_KEY);
+    await userEvent.click(connectButton());
+    await act(async () => { answer(); });
+    expect(await screen.findByText(/^Could not connect:/)).toHaveTextContent('settings refused');
+  });
+});
+
+describe('ExecutionTab simpleKeyConnect with a refused key', () => {
+  const refusedLine = 'Anthropic did not accept this key. Check it and paste it again.';
+  /** A probe verdict as the HTTP adapter passes it through: the provider's text and its status. */
+  const verdict = (providerStatus: number) => ({ ok: false, message: 'invalid x-api-key', providerStatus });
+  const rejection = (providerStatus: number) => Object.assign(new Error('invalid x-api-key'), { providerStatus });
+
+  async function connect(overrides: Partial<ExecutionPort>) {
+    render(<Harness port={recordingPort(overrides).port} />);
+    await userEvent.type(keyBox(), ANTHROPIC_KEY);
+    await userEvent.click(connectButton());
+    // The full form below renders alerts of its own; this is Connect's line.
+    await waitFor(() => expect(document.querySelector('.jini-simple-key-error')).not.toBeNull());
+    return document.querySelector('.jini-simple-key-error')!;
+  }
+
+  it.each([
+    ['model list', { listModels: async () => { throw rejection(401); } }],
+    ['connection test', { testConnection: async () => verdict(401) }],
+  ])('says so in plain words when the %s answers 401', async (_probe, overrides) => {
+    const alert = await connect(overrides);
+    expect(alert).toHaveTextContent(refusedLine);
+    expect(alert.textContent).not.toContain('invalid x-api-key');
+    expect(alert.textContent).not.toContain(ANTHROPIC_KEY);
+  });
+
+  it.each([
+    ['a 403', { testConnection: async () => verdict(403) }],
+    ['the host\'s own 401', { listModels: async () => { throw Object.assign(new Error('invalid x-api-key'), { status: 401 }); } }],
+  ])('keeps the specific text for %s', async (_case, overrides) => {
+    expect(await connect(overrides)).toHaveTextContent('Could not connect: invalid x-api-key');
+  });
+
+  it('says it on the full form\'s model line too', async () => {
+    const stored: ExecutionConfig = { ...START, byok: { protocol: 'anthropic', providerId: 'anthropic', apiKey: ANTHROPIC_KEY, baseUrl: 'https://anthropic.example.com', model: '' } };
+    render(<Harness port={recordingPort({ listModels: async () => { throw rejection(401); } }).port} initial={stored} />);
+    await userEvent.click(screen.getByText('Advanced'));
+    expect(await screen.findByText(refusedLine)).toBeInTheDocument();
+    expect(screen.queryByText(/Could not load live models/)).not.toBeInTheDocument();
   });
 });

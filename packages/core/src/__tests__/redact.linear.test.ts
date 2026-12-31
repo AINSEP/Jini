@@ -16,6 +16,23 @@ const fastest = (input: string): number => Math.min(...[1, 2, 3, 4, 5].map(() =>
   return performance.now() - start;
 }));
 
+// A slow or busy machine slows both sizes alike, so this compares a shape with itself. Four times the
+// length costs about 4 times as much when the scan is linear and about 16 times when it is quadratic.
+const MAX_GROWTH = 10;
+const growth = (scan: (input: string) => unknown, unit: string): number => {
+  const [small, large] = [100_000, 400_000].map(size => unit.repeat(Math.ceil(size / unit.length)).slice(0, size)) as [string, string];
+  // CPU time, not elapsed time: on a full machine only the longer run is sure to be interrupted.
+  const time = (input: string): number => {
+    const start = process.cpuUsage();
+    scan(input);
+    const { user, system } = process.cpuUsage(start);
+    return user + system;
+  };
+  // Alternate the sizes so one slow stretch cannot fall on only one of them.
+  const samples = [1, 2, 3, 4, 5].map(() => [time(small), time(large)] as const);
+  return Math.min(...samples.map(([, took]) => took)) / Math.min(...samples.map(([took]) => took));
+};
+
 describe('@jini-ai/core — redact — cost on large text', () => {
   it.each(['"', '\\"'])('reads a wrapped string of many megabytes opened by %s', (quote) => {
     const input = `password=[${quote}${'x'.repeat(10_000_000)}${quote}]`;
@@ -96,9 +113,19 @@ describe('@jini-ai/core — redact — a quoted value inside brackets', () => {
 
   it.each(['password={', 'password=[ [ [', '{ "', 'password={"', 'password=["a",', 'password={"a\\', ' ',
     `password=[${' '.repeat(64)}`, `", ${' '.repeat(64)}`])(
-    'costs about as much as plain text of the same length: %j', (unit) => {
-      const size = 200_000;
-      const hostile = unit.repeat(Math.ceil(size / unit.length)).slice(0, size);
-      expect(fastest(hostile) / fastest('plain words '.repeat(size / 12))).toBeLessThan(40);
+    'costs about as much as plain text as it grows, four times the length: %j', (unit) => {
+      expect(growth(shape => redactSecrets({ input: shape }, { redactPii: false }), unit)).toBeLessThan(MAX_GROWTH);
     }, 60_000);
 });
+
+it('the growth measure fails a scan that is quadratic', () => {
+  // Every 2,000th position reads on to the end of the text.
+  const quadratic = (input: string): number => {
+    let seen = 0;
+    for (let start = 0; start < input.length; start += 2_000) {
+      for (let at = start; at < input.length; at += 1) seen += input.charCodeAt(at);
+    }
+    return seen;
+  };
+  expect(growth(quadratic, 'password={')).toBeGreaterThan(MAX_GROWTH);
+}, 60_000);
