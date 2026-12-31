@@ -160,14 +160,47 @@ with your real provider to check recognition.
 
 ## Testing voice without a person
 
-`@jini-ai/voice/testing` also has two helpers for browser and component tests. Do not import it
-from production code.
+`@jini-ai/voice/testing` also has helpers for browser and component tests and for agents. Do not
+import it from production code.
 
 - `createFakeVoiceSource({ transcript, previews, previewIntervalMs, openDelayMs, neverOpens,
   failWith })` is a `VoiceInputSource` that opens no microphone. `previews` are reported in order
   as words heard while the key is down, so a test can read them from the textarea mid-hold.
 - `performSpaceHold({ textarea }, { holdMs, repeats, wait })` sends keydown, key repeats and keyup,
   and types the space a real keyboard would have typed. Pass `wait` to drive fake timers.
+
+### A fake recognizer in a running page
+
+`createFakeVoiceSource` has to be passed in by the app. To drive a build that is already running,
+replace the browser's recognizer instead; this works for both Web Speech sources. Nothing is
+recorded or sent.
+
+1. Install: add `FAKE_SPEECH_RECOGNITION_SCRIPT` as an init script, or evaluate it in the page
+   (`installFakeSpeechRecognition()` does the same inside a test and returns the uninstall).
+2. Set what will be heard: `window.__fakeSpeech.words = "good morning"`. Optional: `wordMs` (250),
+   `startMs` (100) and `error`, a Web Speech error code such as `"network"`.
+3. Hold Space in the composer.
+4. Read the textarea: words appear one at a time while the key is down, and stay once after release.
+
+```ts
+import { FAKE_SPEECH_RECOGNITION_SCRIPT } from "@jini-ai/voice/testing";
+
+await page.addInitScript({ content: FAKE_SPEECH_RECOGNITION_SCRIPT }); // before the app loads
+await page.goto(appUrl);
+await page.evaluate(() => { (window as any).__fakeSpeech.words = "good morning"; });
+await page.locator("textarea").click();
+await page.keyboard.down(" ");
+for (let i = 0; i < 10; i += 1) {        // further downs arrive as key repeats
+  await page.waitForTimeout(100);
+  await page.keyboard.down(" ");
+}
+await page.keyboard.up(" ");
+await expect(page.locator("textarea")).toHaveValue("good morning");
+```
+
+Settings are read at each `start()`. `window.__fakeSpeechUninstall()` restores the browser's own
+recognizer. A source that has already probed availability keeps that answer, so install before the
+voice control mounts where the browser has no recognizer of its own.
 
 To exercise real capture in Chrome or Chromium, launch it with its fake media flags and drive real
 key events. The WAV file takes the place of the microphone:

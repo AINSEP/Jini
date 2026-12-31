@@ -28,3 +28,4 @@ export async function assertTranscriptionFixture(
 
 export { createFakeVoiceSource, type FakeVoiceSourceOptions } from "./fake-voice-source.js";
 export { performSpaceHold, type SpaceHoldOptions } from "./space-hold.js";
+export { FAKE_SPEECH_RECOGNITION_SCRIPT, installFakeSpeechRecognition, type FakeSpeechSettings } from "./fake-speech-recognition.js";
