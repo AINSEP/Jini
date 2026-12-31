@@ -1,8 +1,8 @@
 # Office provenance
 
-The contract design comes from [DoItForMe’s Office extraction spec](https://github.com/AINSEP/DoItForMe/blob/main/development/jini-extract-office-suite-1220.md), including Gemini’s adopted amendments. The spec cites DIFM baseline `3a25fae8f9ef227f9a6f079739b4bf3060a94f29`. The U1a fixture is a Jini implementation of the shared ports.
+The contract design comes from the originating consumer’s Office extraction spec (`development/jini-extract-office-suite-1220.md` in its repository), including Gemini’s adopted amendments. The spec cites that consumer’s baseline `3a25fae8f9ef227f9a6f079739b4bf3060a94f29`. The U1a fixture is a Jini implementation of the shared ports.
 
-| Contract or model | DIFM paths at the cited baseline |
+| Contract or model | Consumer paths at the cited baseline |
 | --- | --- |
 | Revisioned storage and history | `features/views-design/src/adapters/views/embedded-store.ts`, `features/documents/src/core/deck-store.ts`, `features/documents/src/adapters/slides/store.ts` |
 | Files, artifacts and chart images | `features/documents/src/core/library-ports.ts`, `features/documents/src/core/slide-ports.ts`, `features/library-media/src/adapters/office-exports.ts`, `features/library-media/src/adapters/migration.ts`, `features/library-media/src/adapters/trash.ts` |
@@ -290,7 +290,7 @@ Spreadsheet extraction baseline `3a25fae8f9ef227f9a6f079739b4bf3060a94f29`.
 | `features/views-design/src/react/views/EmbeddedSheet.tsx` | Ported debounced grid capture, measurable mount, native selection, preview and numeric chart projection into fragment lifecycle hooks. |
 | `features/views-design/src/react/views/embedded-editors.css` | Ported full-page sizing, menu, preview, suggestion and chart hooks to optional Office CSS. |
 | `features/documents/src/react/sheets/sheets.css` | Ported the embedded grid layout and tokenized dimensions. |
-| `apps/desktop/src/renderer/styles/difm-theme.css` | Mapped engine palette aliases to host Office variables at the grid and portal scopes. |
+| `apps/desktop/src/renderer/styles/<consumer>-theme.css` | Mapped engine palette aliases to host Office variables at the grid and portal scopes. |
 | `features/documents/src/react/sheets/sheets-i18n.ts` | Extracted user-visible Spanish spreadsheet and export labels for host-overridable copy. |
 | `features/views-design/src/core/views-i18n.ts` | Extracted Spanish chart, suggestion, and native save labels. |
 
