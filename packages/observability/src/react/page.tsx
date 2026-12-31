@@ -43,14 +43,17 @@ function useAddress({ activeTab, defaultTab, onTabChange }: ObservabilityPagePro
 }
 
 /** The time and version asked about. Refresh takes "now" again, so every read is asked again. */
-function useScope({ data, ranges = DEFAULT_RANGES, defaultRange = '24h' }: ObservabilityPageProps) {
+function useScope({ data, arch, computerFamily, ranges = DEFAULT_RANGES, defaultRange = '24h' }: ObservabilityPageProps) {
   const [rangeId, setRangeId] = useState(defaultRange);
   const [refreshes, setRefreshes] = useState(0);
   // `ranges` is left out: a host that builds it on every render would ask again without end.
   const time = useMemo(() => scopeOf({ ranges, rangeId, now: Date.now() }), [rangeId, refreshes]);
   const versions = useVersions({ data, since: time.since, asked: `${rangeId} ${refreshes}` });
   const { picked } = versions;
-  const scope = useMemo(() => (picked === undefined ? time : { ...time, appVersion: picked }), [time, picked]);
+  const scope = useMemo(() => ({
+    ...time, ...(picked === undefined ? {} : { appVersion: picked }),
+    ...(arch === undefined ? {} : { arch }), ...(computerFamily === undefined ? {} : { computerFamily }),
+  }), [time, picked, arch, computerFamily]);
   return { ranges, scope, versions, setRangeId, refresh: () => setRefreshes(count => count + 1) };
 }
 

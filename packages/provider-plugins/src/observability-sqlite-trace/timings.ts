@@ -110,8 +110,9 @@ function boundedCandidates(indexedStarts: ReadonlySet<string>, only: string) {
 }
 
 /** The `launches` rows a version or architecture filter picks. */
-function launchConditions({ appVersion, arch }: TraceLaunchFilter): { sql: string[]; params: SqlValue[] } {
-  const used = Object.entries({ 'app_version = ?': appVersion, 'arch = ?': arch })
+export function launchConditions({ appVersion, arch, computerFamily }: TraceLaunchFilter): { sql: string[]; params: SqlValue[] } {
+  const used = Object.entries({ 'app_version = ?': appVersion, 'arch = ?': arch,
+    'instr(computer_model, ?) = 1': computerFamily })
     .filter((entry): entry is [string, string] => Boolean(entry[1]));
   return { sql: used.map(([sql]) => sql), params: used.map(([, value]) => value) };
 }

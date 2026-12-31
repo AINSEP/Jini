@@ -430,6 +430,8 @@ export interface TraceLaunchFilter {
  appVersion?: string;
  /** As `process.arch` names it, e.g. `arm64`. */
  arch?: string;
+ /** Literal model prefix, e.g. MacBookPro for MacBookPro18,3. */
+ computerFamily?: string;
 }
 /** `ended_unexpectedly`: no clean stop and its process is gone. `unknown`: it cannot be told. */
 export type TraceLaunchStatus = 'stopped' | 'running' | 'ended_unexpectedly' | 'unknown';

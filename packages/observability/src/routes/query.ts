@@ -57,7 +57,7 @@ const PARSERS = {
   releaseKind: choice(['version', 'commit']),
   baseline: single,
   candidate: single,
-  arch: single,
+  arch: single, computerFamily: single,
   agentId: single,
   model: single,
   outcome: choice(['succeeded', 'failed', 'cancelled']),

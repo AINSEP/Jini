@@ -799,3 +799,14 @@ it('does not call a known family new when a saved release baseline predates mess
     baselineSavedAt: NOW, newErrors: [],
   });
 });
+
+it('scopes pages and jobs to the launch machine', async () => {
+  const { store, reader } = open(undefined, true);
+  for (const signal of signals) store.signals.record(signal);
+  await store.flush({});
+  using trace = openTestTraceDatabase(path);
+  await trace.db.query({ sql: "UPDATE launches SET computer_model = 'MacBookPro18,3'" });
+  expect.soft((await reader.readPagePaints({ since: 0, computerFamily: 'MacBookPro', arch: process.arch })).rows).toHaveLength(1);
+  expect.soft((await reader.readPagePaints({ since: 0, computerFamily: 'MacMini' })).rows).toEqual([]);
+  expect.soft((await reader.readJobs({ since: 0, arch: 'other' })).rows).toEqual([]);
+});

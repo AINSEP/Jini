@@ -53,9 +53,11 @@ export function readCrashes(context: ReadContext, query: ProcessQuery): Observab
   const computer = context.hasLaunches
     ? '(SELECT computer_model FROM launches WHERE launch_id = c.launch_id)' : 'NULL';
   // A crash carries its own version, so it needs no launch record.
+  const { appVersion, ...machine } = query;
   const where = all([
+    ofVersion('c.launch_id', machine, context),
     within('c.occurred_at', query, context), oneOf('c.role', query.roles),
-    query.appVersion === undefined ? undefined : { sql: 'c.app_version = ?', params: [query.appVersion] },
+    appVersion === undefined ? undefined : { sql: 'c.app_version = ?', params: [appVersion] },
   ]);
   const rows = context.query(`SELECT c.*, ${computer} AS computer_model, (SELECT e.message FROM errors e WHERE e.app = c.app AND e.scenario = c.scenario
       AND e."commit" = c."commit" AND e.error_id = c.crash_id) AS message

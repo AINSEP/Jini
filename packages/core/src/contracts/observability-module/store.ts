@@ -21,6 +21,8 @@ export interface ObservabilityQuery {
   readonly since?: number;
   readonly until?: number;
   readonly appVersion?: string;
+  readonly arch?: string;
+  readonly computerFamily?: string;
   /** Bounded by the reader. */
   readonly limit?: number;
 }
