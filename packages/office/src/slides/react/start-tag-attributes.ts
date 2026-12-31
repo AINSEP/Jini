@@ -1,0 +1,57 @@
+/**
+ * The attributes of a start tag's text, read in one forward pass. A tag is what an author typed, so
+ * no input may make the read slow: a regular expression for the same shape backtracks.
+ */
+
+/** Where one attribute sits in the text read. `start` is the whitespace before its name. */
+export type Attribute = { start: number; nameStart: number; end: number; name: string; value: string };
+
+const space = /\s/u;
+const nameChar = /[^\s"'<>/=]/u;
+const bareChar = /[^\s"'=<>`]/u;
+
+/** The first position from `at` whose character is not of this kind. */
+function past(text: string, at: number, kind: RegExp) {
+  let end = at;
+  while (end < text.length && kind.test(text[end]!)) end += 1;
+  return end;
+}
+
+/** The value written from `at`, quoted or bare. Undefined when there is none, or its quote never closes. */
+function readValue(text: string, at: number) {
+  const quote = text[at];
+  if (quote === '"' || quote === "'") {
+    const close = text.indexOf(quote, at + 1);
+    return close < 0 ? undefined : { value: text.slice(at + 1, close), end: close + 1 };
+  }
+  const end = past(text, at, bareChar);
+  return end === at ? undefined : { value: text.slice(at, end), end };
+}
+
+/** The `= value` after a name. An attribute without one ends with its name. */
+function readAssignment(text: string, nameEnd: number) {
+  const equals = past(text, nameEnd, space);
+  const written = text[equals] === '=' ? readValue(text, past(text, equals + 1, space)) : undefined;
+  return written ?? { value: '', end: nameEnd };
+}
+
+/** Every attribute that follows whitespace, in order. Anything else is skipped. */
+export function startTagAttributes(text: string): Attribute[] {
+  const found: Attribute[] = [];
+  let at = 0;
+  while (at < text.length) {
+    if (!space.test(text[at]!)) {
+      at += 1;
+      continue;
+    }
+    const start = at;
+    const nameStart = past(text, start, space);
+    const nameEnd = past(text, nameStart, nameChar);
+    at = nameStart;
+    if (nameEnd === nameStart) continue;
+    const { value, end } = readAssignment(text, nameEnd);
+    found.push({ start, nameStart, end, name: text.slice(nameStart, nameEnd), value });
+    at = end;
+  }
+  return found;
+}
