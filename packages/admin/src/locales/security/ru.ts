@@ -50,7 +50,7 @@ export const security = {
     "Switch to the site key tab": "Перейти на вкладку ключа сайта",
     "Custom credential": "Свои учётные данные",
     "Access Tokens": "Токены доступа", "Site key": "Ключ сайта", Operations: "Операции", "One place to see every access token this install holds, and create, rotate, or remove one without hunting across the screens that created it.": "Одно место, где можно увидеть все токены доступа этой установки, создать, заменить или удалить токен без поиска по экранам, в которых он был создан.",
-    "unknown error": "неизвестная ошибка", "this workspace": "это рабочее пространство", All: "Все", Secrets: "Секреты", "Source control": "Управление исходным кодом", Hosting: "Хостинг", Media: "Медиа", AI: "ИИ", Ops: "Операции", General: "Общее",
+    "Could not confirm the credential status. Refresh the page and try again.": "Не удалось проверить состояние учётных данных. Обновите страницу и повторите попытку.", "this workspace": "это рабочее пространство", All: "Все", Secrets: "Секреты", "Source control": "Управление исходным кодом", Hosting: "Хостинг", Media: "Медиа", AI: "ИИ", Ops: "Операции", General: "Общее",
     "External MCP servers": "Внешние серверы MCP", "Providers · External MCP": "Провайдеры · Внешний MCP", "No environment variables set": "Переменные окружения не заданы", "1 environment variable set": "Задана 1 переменная окружения", "{count} environment variables set": "Задано переменных окружения: {count}",
     "Loading access tokens…": "Загрузка токенов доступа…",
     "Filter by category": "Фильтр по категории",

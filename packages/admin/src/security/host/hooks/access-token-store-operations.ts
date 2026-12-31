@@ -2,13 +2,12 @@ import { withoutUndefined } from "@jini-ai/core/records";
 import type { Translate } from "@jini-ai/core/text";
 import type { AdminPublishConnectionInput, AdminPublishCredentialSummary } from "../../api/security-api.types.js";
 import type { AdminSourceControlConnectionInput, AdminSourceControlCredentialSummary } from "../../../source-control/api/source-control-api.types.js";
-import { accessTokenDuplicateNameMessage, accessTokenSaveErrorMessage, accessTokensLoadErrorMessage } from "../../security-copy.js";
+import { CREDENTIAL_STATUS_UNCONFIRMED, accessTokenDuplicateNameMessage, accessTokenSaveErrorMessage, accessTokensLoadErrorMessage } from "../../security-copy.js";
 import { type AccessTokenKind } from "../../access-token-rows.js";
 import type { AccessTokensPort } from "./access-tokens-port.hooks.js";
 import type { AccessTokensDependencies } from "./use-access-tokens.hooks.js";
 import { isKeyInUse, KEY_IN_USE_MESSAGE } from "../../credential-failure.js";
 
-const UNKNOWN_ERROR = "unknown error";
 
 /** Translates a rejected create/update/delete into a form-ready string — pulled out of the hook body
  *  for the same complexity-budget reason `publishCredentialSubmitErrorMessage` documents in its own
@@ -28,7 +27,7 @@ export function accessTokenSubmitErrorMessage(
   const classified = classifyAccessTokenSubmitError({ isApiError, e: err });
   if (classified.kind === "duplicate-label") return accessTokenDuplicateNameMessage({ locale, name: attemptedName, provider: providerLabel });
   if (classified.kind === "validation") return accessTokenSaveErrorMessage({ locale, error: translateCredentialMessage({ message: classified.detail, locale }) });
-  return accessTokenSaveErrorMessage({ locale, error: describeApiError({ e: err, fallback: t(UNKNOWN_ERROR) }) });
+  return accessTokenSaveErrorMessage({ locale, error: describeApiError({ e: err, fallback: t(CREDENTIAL_STATUS_UNCONFIRMED) }) });
 }
 
 /** Translates a rejected remove/make-default into a row-ready string via `template` — the
@@ -49,7 +48,7 @@ export function accessTokenActionErrorMessage(
   _optional: Record<string, never> = {},
 ): string {
   const { describeApiError } = deps;
-  return template({ locale, error: isKeyInUse({ error: err }) ? t(KEY_IN_USE_MESSAGE) : describeApiError({ e: err, fallback: t(UNKNOWN_ERROR) }) });
+  return template({ locale, error: isKeyInUse({ error: err }) ? t(KEY_IN_USE_MESSAGE) : describeApiError({ e: err, fallback: t(CREDENTIAL_STATUS_UNCONFIRMED) }) });
 }
 
 /** Combines the three independent list-fetch failures (publish, source-control, custom) into one
@@ -68,7 +67,7 @@ export function accessTokensLoadError(
 ): string | null {
   const { describeApiError } = deps;
   const error = publishError || sourceControlError || customError;
-  return error ? accessTokensLoadErrorMessage({ locale, error: describeApiError({ e: error, fallback: t(UNKNOWN_ERROR) }) }) : null;
+  return error ? accessTokensLoadErrorMessage({ locale, error: describeApiError({ e: error, fallback: t(CREDENTIAL_STATUS_UNCONFIRMED) }) }) : null;
 }
 
 /** Returns the first rejected settlement's reason among `results`, or `undefined` if every one

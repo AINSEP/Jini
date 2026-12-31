@@ -50,7 +50,7 @@ export const security = {
     "Switch to the site key tab": "সাইট কী ট্যাবে যান",
     "Custom credential": "কাস্টম ক্রেডেনশিয়াল",
     "Access Tokens": "অ্যাক্সেস টোকেন", "Site key": "সাইট কী", Operations: "কার্যক্রম", "One place to see every access token this install holds, and create, rotate, or remove one without hunting across the screens that created it.": "এই ইনস্টলেশনের সব অ্যাক্সেস টোকেন দেখার এবং যে স্ক্রিনে তৈরি হয়েছে তা খুঁজে না বেড়িয়ে টোকেন তৈরি, পরিবর্তন বা সরানোর একটি জায়গা।",
-    "unknown error": "অজানা ত্রুটি", "this workspace": "এই কর্মক্ষেত্র", All: "সব", Secrets: "গোপন তথ্য", "Source control": "সোর্স নিয়ন্ত্রণ", Hosting: "হোস্টিং", Media: "মিডিয়া", AI: "AI", Ops: "কার্যক্রম", General: "সাধারণ",
+    "Could not confirm the credential status. Refresh the page and try again.": "প্রবেশের তথ্যের বর্তমান অবস্থা নিশ্চিত করা যায়নি। পৃষ্ঠাটি রিফ্রেশ করে আবার চেষ্টা করুন।", "this workspace": "এই কর্মক্ষেত্র", All: "সব", Secrets: "গোপন তথ্য", "Source control": "সোর্স নিয়ন্ত্রণ", Hosting: "হোস্টিং", Media: "মিডিয়া", AI: "AI", Ops: "কার্যক্রম", General: "সাধারণ",
     "External MCP servers": "বাহ্যিক MCP সার্ভার", "Providers · External MCP": "প্রদানকারী · বাহ্যিক MCP", "No environment variables set": "কোনো পরিবেশ ভেরিয়েবল সেট করা নেই", "1 environment variable set": "1টি পরিবেশ ভেরিয়েবল সেট করা আছে", "{count} environment variables set": "{count}টি পরিবেশ ভেরিয়েবল সেট করা আছে",
     "Loading access tokens…": "অ্যাক্সেস টোকেন লোড হচ্ছে…",
     "Filter by category": "বিভাগ অনুসারে ফিল্টার করুন",

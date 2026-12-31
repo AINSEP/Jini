@@ -50,7 +50,7 @@ export const security = {
     "Switch to the site key tab": "الانتقال إلى علامة تبويب مفتاح الموقع",
     "Custom credential": "بيانات اعتماد مخصصة",
     "Access Tokens": "رموز الوصول", "Site key": "مفتاح الموقع", Operations: "العمليات", "One place to see every access token this install holds, and create, rotate, or remove one without hunting across the screens that created it.": "مكان واحد لرؤية كل رموز الوصول التي يحتفظ بها هذا التثبيت، وإنشاء أحدها أو تدويره أو إزالته دون البحث في الشاشات التي أنشأته.",
-    "unknown error": "خطأ غير معروف", "this workspace": "مساحة العمل هذه", All: "الكل", Secrets: "الأسرار", "Source control": "إدارة الشفرة المصدرية", Hosting: "الاستضافة", Media: "الوسائط", AI: "الذكاء الاصطناعي", Ops: "العمليات", General: "عام",
+    "Could not confirm the credential status. Refresh the page and try again.": "تعذّر التأكد من حالة بيانات الاعتماد. حدّث الصفحة وحاول مرة أخرى.", "this workspace": "مساحة العمل هذه", All: "الكل", Secrets: "الأسرار", "Source control": "إدارة الشفرة المصدرية", Hosting: "الاستضافة", Media: "الوسائط", AI: "الذكاء الاصطناعي", Ops: "العمليات", General: "عام",
     "External MCP servers": "خوادم MCP الخارجية", "Providers · External MCP": "الموفرون · MCP خارجي", "No environment variables set": "لم يتم تعيين متغيرات بيئة", "1 environment variable set": "تم تعيين متغير بيئة واحد", "{count} environment variables set": "تم تعيين {count} من متغيرات البيئة",
     "Loading access tokens…": "جارٍ تحميل رموز الوصول…",
     "Filter by category": "التصفية حسب الفئة",

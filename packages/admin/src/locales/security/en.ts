@@ -47,7 +47,7 @@ export const security = {
     "Revealing…": "Revealing…",
     "View and reveal the site key": "View and reveal the site key",
     "Switch to the site key tab": "Switch to the site key tab",
-    "unknown error": "unknown error", "this workspace": "this workspace", All: "All", Secrets: "Secrets", "Source control": "Source control", Hosting: "Hosting", Media: "Media", AI: "AI", Ops: "Ops", General: "General",
+    "Could not confirm the credential status. Refresh the page and try again.": "Could not confirm the credential status. Refresh the page and try again.", "this workspace": "this workspace", All: "All", Secrets: "Secrets", "Source control": "Source control", Hosting: "Hosting", Media: "Media", AI: "AI", Ops: "Ops", General: "General",
     "External MCP servers": "External MCP servers", "Providers · External MCP": "Providers · External MCP", "No environment variables set": "No environment variables set", "1 environment variable set": "1 environment variable set", "{count} environment variables set": "{count} environment variables set",
     "Media · External Providers": "Media · External Providers",
     "A key is created automatically when this site starts.": "A key is created automatically when this site starts.",

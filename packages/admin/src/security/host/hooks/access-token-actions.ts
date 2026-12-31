@@ -1,6 +1,6 @@
 import type { AdminPublishCredentialSummary } from "../../api/security-api.types.js";
 import type { AdminSourceControlCredentialSummary } from "../../../source-control/api/source-control-api.types.js";
-import { accessTokenMakeDefaultErrorMessage, accessTokenRemoveErrorMessage } from "../../security-copy.js";
+import { CREDENTIAL_STATUS_UNCONFIRMED, accessTokenMakeDefaultErrorMessage, accessTokenRemoveErrorMessage } from "../../security-copy.js";
 import { withDefaultHostsTaken, type AccessTokenKind, type AccessTokenRow } from "../../access-token-rows.js";
 import type { AccessTokensArgs, DraftFields } from "./use-access-tokens.hooks.js";
 import { existingTokenDraft, IDLE } from "./access-token-state.hooks.js";
@@ -19,7 +19,6 @@ export interface AccessTokenActionContext {
   rows: AccessTokenRow[] | undefined;
 }
 
-const UNKNOWN_ERROR = "unknown error";
 
   /** Applies explicit site opt-in through the shared attachment owner, then refreshes metadata.
    * Per-key pending guards prevent duplicate clicks; failures leave usage unchanged and visible.
@@ -39,7 +38,7 @@ export async function setCustomKeyUse({ context, row, use }: { context: AccessTo
       await reloadAllStores();
       setCustomKeyBusy(prev => ({ ...prev, [row.id]: IDLE }));
     } catch (err) {
-      setCustomKeyBusy(prev => ({ ...prev, [row.id]: { saving: false, error: describeApiError({ e: err, fallback: t(UNKNOWN_ERROR) }) } }));
+      setCustomKeyBusy(prev => ({ ...prev, [row.id]: { saving: false, error: describeApiError({ e: err, fallback: t(CREDENTIAL_STATUS_UNCONFIRMED) }) } }));
     } finally {
       customKeyPending.current.delete(row.id);
     }

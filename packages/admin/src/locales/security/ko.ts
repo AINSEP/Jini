@@ -50,7 +50,7 @@ export const security = {
     "Switch to the site key tab": "사이트 키 탭으로 이동",
     "Custom credential": "사용자 지정 자격 증명",
     "Access Tokens": "액세스 토큰", "Site key": "사이트 키", Operations: "작업", "One place to see every access token this install holds, and create, rotate, or remove one without hunting across the screens that created it.": "이 설치에 있는 모든 액세스 토큰을 보고, 생성한 화면을 찾지 않아도 토큰을 만들고 교체하거나 제거할 수 있는 곳입니다.",
-    "unknown error": "알 수 없는 오류", "this workspace": "이 작업 공간", All: "전체", Secrets: "비밀", "Source control": "소스 제어", Hosting: "호스팅", Media: "미디어", AI: "AI", Ops: "운영", General: "일반",
+    "Could not confirm the credential status. Refresh the page and try again.": "인증 정보의 상태를 확인할 수 없습니다. 페이지를 새로고침하고 다시 시도하세요.", "this workspace": "이 작업 공간", All: "전체", Secrets: "비밀", "Source control": "소스 제어", Hosting: "호스팅", Media: "미디어", AI: "AI", Ops: "운영", General: "일반",
     "External MCP servers": "외부 MCP 서버", "Providers · External MCP": "공급자 · 외부 MCP", "No environment variables set": "설정된 환경 변수가 없습니다", "1 environment variable set": "환경 변수 1개가 설정되었습니다", "{count} environment variables set": "환경 변수 {count}개가 설정되었습니다",
     "Loading access tokens…": "액세스 토큰 불러오는 중…",
     "Filter by category": "카테고리별로 필터링",

@@ -50,7 +50,7 @@ export const security = {
     "Switch to the site key tab": "سائٹ کی کلید کے ٹیب پر جائیں",
     "Custom credential": "حسب ضرورت سند",
     "Access Tokens": "رسائی ٹوکن", "Site key": "سائٹ کی کلید", Operations: "عملیات", "One place to see every access token this install holds, and create, rotate, or remove one without hunting across the screens that created it.": "اس انسٹالیشن کے تمام رسائی ٹوکن دیکھنے اور انہیں بنانے، تبدیل کرنے یا ہٹانے کے لیے ایک جگہ، انہیں بنانے والی اسکرینیں ڈھونڈے بغیر۔",
-    "unknown error": "نامعلوم خرابی", "this workspace": "یہ ورک اسپیس", All: "سب", Secrets: "راز", "Source control": "ماخذ کنٹرول", Hosting: "ہوسٹنگ", Media: "میڈیا", AI: "AI", Ops: "عملیات", General: "عمومی",
+    "Could not confirm the credential status. Refresh the page and try again.": "اسناد کی موجودہ حالت کی تصدیق نہیں ہو سکی۔ صفحہ ریفریش کریں اور دوبارہ کوشش کریں۔", "this workspace": "یہ ورک اسپیس", All: "سب", Secrets: "راز", "Source control": "ماخذ کنٹرول", Hosting: "ہوسٹنگ", Media: "میڈیا", AI: "AI", Ops: "عملیات", General: "عمومی",
     "External MCP servers": "بیرونی MCP سرورز", "Providers · External MCP": "فراہم کنندگان · بیرونی MCP", "No environment variables set": "کوئی ماحول متغیر سیٹ نہیں ہے", "1 environment variable set": "1 ماحول متغیر سیٹ ہے", "{count} environment variables set": "{count} ماحول متغیر سیٹ ہیں",
     "Loading access tokens…": "رسائی ٹوکنز لوڈ ہو رہے ہیں…",
     "Filter by category": "قسم کے مطابق فلٹر کریں",

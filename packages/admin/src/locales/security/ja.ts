@@ -50,7 +50,7 @@ export const security = {
     "Switch to the site key tab": "サイトキーのタブに切り替え",
     "Custom credential": "カスタム認証情報",
     "Access Tokens": "アクセストークン", "Site key": "サイトキー", Operations: "操作", "One place to see every access token this install holds, and create, rotate, or remove one without hunting across the screens that created it.": "このインストールが保持するすべてのアクセストークンを確認し、作成元の画面を探し回らずに作成、ローテーション、削除できる場所です。",
-    "unknown error": "不明なエラー", "this workspace": "このワークスペース", All: "すべて", Secrets: "シークレット", "Source control": "ソース管理", Hosting: "ホスティング", Media: "メディア", AI: "AI", Ops: "運用", General: "一般",
+    "Could not confirm the credential status. Refresh the page and try again.": "認証情報の状態を確認できませんでした。ページを再読み込みして、もう一度お試しください。", "this workspace": "このワークスペース", All: "すべて", Secrets: "シークレット", "Source control": "ソース管理", Hosting: "ホスティング", Media: "メディア", AI: "AI", Ops: "運用", General: "一般",
     "External MCP servers": "外部 MCP サーバー", "Providers · External MCP": "プロバイダー · 外部 MCP", "No environment variables set": "環境変数は設定されていません", "1 environment variable set": "環境変数が 1 件設定されています", "{count} environment variables set": "環境変数が {count} 件設定されています",
     "Loading access tokens…": "アクセストークンを読み込み中…",
     "Filter by category": "カテゴリで絞り込む",

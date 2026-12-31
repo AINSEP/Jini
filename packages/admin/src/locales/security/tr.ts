@@ -50,7 +50,7 @@ export const security = {
     "Switch to the site key tab": "Site anahtarı sekmesine geç",
     "Custom credential": "Özel kimlik bilgisi",
     "Access Tokens": "Erişim belirteçleri", "Site key": "Site anahtarı", Operations: "İşlemler", "One place to see every access token this install holds, and create, rotate, or remove one without hunting across the screens that created it.": "Bu kurulumdaki tüm erişim belirteçlerini görebileceğiniz ve onu oluşturan ekranlarda aramadan bir belirteç oluşturabileceğiniz, değiştirebileceğiniz veya kaldırabileceğiniz tek yer.",
-    "unknown error": "bilinmeyen hata", "this workspace": "bu çalışma alanı", All: "Tümü", Secrets: "Gizli bilgiler", "Source control": "Kaynak kod yönetimi", Hosting: "Barındırma", Media: "Medya", AI: "YZ", Ops: "İşlemler", General: "Genel",
+    "Could not confirm the credential status. Refresh the page and try again.": "Kimlik bilgilerinin durumu doğrulanamadı. Sayfayı yenileyip tekrar deneyin.", "this workspace": "bu çalışma alanı", All: "Tümü", Secrets: "Gizli bilgiler", "Source control": "Kaynak kod yönetimi", Hosting: "Barındırma", Media: "Medya", AI: "YZ", Ops: "İşlemler", General: "Genel",
     "External MCP servers": "Harici MCP sunucuları", "Providers · External MCP": "Sağlayıcılar · Harici MCP", "No environment variables set": "Ortam değişkeni ayarlanmadı", "1 environment variable set": "1 ortam değişkeni ayarlandı", "{count} environment variables set": "{count} ortam değişkeni ayarlandı",
     "Loading access tokens…": "Erişim jetonları yükleniyor…",
     "Filter by category": "Kategoriye göre filtrele",

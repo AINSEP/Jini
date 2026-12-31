@@ -169,7 +169,7 @@ describe("access-token add actions", () => {
     act(() => hook.result.current.setAddField(HOST, { name: "Second", token: "tok-a" }));
     await act(async () => { await hook.result.current.createToken(HOST); });
     expect(addForm(hook, "publish", "host")).toMatchObject({
-      name: "Second", saving: false, error: accessTokenSaveErrorMessage({ locale: "en", error: "rejected|t(unknown error)" }),
+      name: "Second", saving: false, error: accessTokenSaveErrorMessage({ locale: "en", error: "rejected|t(Could not confirm the credential status. Refresh the page and try again.)" }),
     });
   });
 
@@ -224,7 +224,7 @@ describe("access-token add actions", () => {
     await act(async () => { saved = await hook.result.current.createCustomCredential(); });
     expect(saved).toBe(false);
     expect(vi.mocked(hook.port.custom.create).mock.calls[0]?.[0]).toMatchObject({ scope: "project", label: "Example API" });
-    expect(hook.result.current.customAddForm).toMatchObject({ saving: false, error: accessTokenSaveErrorMessage({ locale: "en", error: "quota|t(unknown error)" }) });
+    expect(hook.result.current.customAddForm).toMatchObject({ saving: false, error: accessTokenSaveErrorMessage({ locale: "en", error: "quota|t(Could not confirm the credential status. Refresh the page and try again.)" }) });
   });
 });
 
@@ -292,7 +292,7 @@ describe("access-token replace actions", () => {
     vi.mocked(hook.port.publish.update).mockRejectedValueOnce(new Error("expired"));
     act(() => hook.result.current.setExistingField({ rowId: "pub-1", patch: { token: "tok-c" } }));
     await act(async () => { await hook.result.current.replaceToken(requireRow(hook, "pub-1")); });
-    expect(rowState(hook, "pub-1")).toMatchObject({ saving: false, token: "tok-c", error: accessTokenSaveErrorMessage({ locale: "en", error: "expired|t(unknown error)" }) });
+    expect(rowState(hook, "pub-1")).toMatchObject({ saving: false, token: "tok-c", error: accessTokenSaveErrorMessage({ locale: "en", error: "expired|t(Could not confirm the credential status. Refresh the page and try again.)" }) });
   });
 
   it("guards a custom replace on draft error, readiness and a same-scope duplicate", async () => {
@@ -328,7 +328,7 @@ describe("access-token replace actions", () => {
     vi.mocked(hook.port.custom.update).mockRejectedValueOnce(new Error("denied"));
     act(() => hook.result.current.setExistingField({ rowId: "cus-1", patch: { token: "tok-a" } }));
     await act(async () => { await hook.result.current.replaceToken(requireRow(hook, "cus-1")); });
-    expect(rowState(hook, "cus-1")).toMatchObject({ saving: false, error: accessTokenSaveErrorMessage({ locale: "en", error: "denied|t(unknown error)" }) });
+    expect(rowState(hook, "cus-1")).toMatchObject({ saving: false, error: accessTokenSaveErrorMessage({ locale: "en", error: "denied|t(Could not confirm the credential status. Refresh the page and try again.)" }) });
   });
 });
 
@@ -366,7 +366,7 @@ describe("access-token remove, make-default and custom-key actions", () => {
     vi.mocked(hook.port.publish.remove).mockRejectedValueOnce(new Error("forbidden"));
     await act(async () => { await hook.result.current.removeToken(requireRow(hook, "pub-1")); });
     expect(rowState(hook, "pub-1")).toMatchObject({
-      saving: false, error: accessTokenRemoveErrorMessage({ locale: "en", error: "forbidden|t(unknown error)" }),
+      saving: false, error: accessTokenRemoveErrorMessage({ locale: "en", error: "forbidden|t(Could not confirm the credential status. Refresh the page and try again.)" }),
     });
   });
 
@@ -422,7 +422,7 @@ describe("access-token remove, make-default and custom-key actions", () => {
     expect(hook.deps.withPromotedDefault).not.toHaveBeenCalled();
     expect(requireRow(hook, "pub-2").isDefault).toBe(false);
     expect(rowState(hook, "pub-2")).toMatchObject({
-      saving: false, error: accessTokenMakeDefaultErrorMessage({ locale: "en", error: "conflict|t(unknown error)" }),
+      saving: false, error: accessTokenMakeDefaultErrorMessage({ locale: "en", error: "conflict|t(Could not confirm the credential status. Refresh the page and try again.)" }),
     });
   });
 
@@ -450,7 +450,7 @@ describe("access-token remove, make-default and custom-key actions", () => {
 
     vi.mocked(hook.port.custom.useKey).mockRejectedValueOnce(new Error("locked"));
     await act(async () => { await hook.result.current.setCustomKeyUse({ row: requireRow(hook, "cus-p"), use: false }); });
-    expect(hook.result.current.customKeyBusy["cus-p"]).toEqual({ saving: false, error: "locked|t(unknown error)" });
+    expect(hook.result.current.customKeyBusy["cus-p"]).toEqual({ saving: false, error: "locked|t(Could not confirm the credential status. Refresh the page and try again.)" });
     await act(async () => { await hook.result.current.setCustomKeyUse({ row: requireRow(hook, "cus-p"), use: false }); });
     expect(hook.port.custom.useKey).toHaveBeenNthCalledWith(2, { keyId: "cus-p", use: false });
     expect(hook.result.current.customKeyBusy["cus-p"]).toEqual({ saving: false, error: null });
@@ -471,7 +471,7 @@ describe("access-token actions during a failed background refresh", () => {
     const pending = hook.result.current.createToken(ref);
     vi.mocked(hook.port[store].list).mockRejectedValue(new Error("offline"));
     await act(async () => { onRefresh.current!(); });
-    await waitFor(() => expect(hook.result.current.loadError).toBe("Couldn't load saved access tokens: offline|t(unknown error)"));
+    await waitFor(() => expect(hook.result.current.loadError).toBe("Couldn't load saved access tokens: offline|t(Could not confirm the credential status. Refresh the page and try again.)"));
     await act(async () => { release(answer); await pending; });
     expect(rows(hook).filter((row) => row.kind === ref.kind).map((row) => row.id)).toEqual([store === "publish" ? "pub-1" : "src-1", newId]);
     expect(hook.result.current.groups?.find(group => group.info.kind === ref.kind)?.stale).toBe(true);
@@ -495,7 +495,7 @@ describe("access-token actions during a failed background refresh", () => {
     // A refresh lands while the promotion is in flight and this store's re-read fails.
     vi.mocked(hook.port[store].list).mockRejectedValue(new Error("offline"));
     await act(async () => { onRefresh.current!(); });
-    await waitFor(() => expect(hook.result.current.loadError).toBe("Couldn't load saved access tokens: offline|t(unknown error)"));
+    await waitFor(() => expect(hook.result.current.loadError).toBe("Couldn't load saved access tokens: offline|t(Could not confirm the credential status. Refresh the page and try again.)"));
     const retained = store === "publish"
       ? [publishCredential(), publishCredential({ id: newId, label: "Second", isDefault: false, worksFor: ["suggested-for-Second"] })]
       : [sourceCredential({ id: newId, label: "Second", isDefault: false })];
@@ -516,7 +516,7 @@ describe("access-token reloads", () => {
     vi.mocked(hook.port.publish.list).mockResolvedValue({ credentials: [publishCredential({ id: "pub-9" })], executionMode: "hosted-api-only" });
     vi.mocked(hook.port.sourceControl.list).mockResolvedValue({ credentials: [sourceCredential()] });
     await act(async () => { onRefresh.current!(); });
-    await waitFor(() => expect(hook.result.current.loadError).toBe("Couldn't load saved access tokens: vault locked|t(unknown error)"));
+    await waitFor(() => expect(hook.result.current.loadError).toBe("Couldn't load saved access tokens: vault locked|t(Could not confirm the credential status. Refresh the page and try again.)"));
     expect(rows(hook).map((row) => row.id).sort()).toEqual(["cus-1", "pub-9", "src-1"]);
     expect(hook.result.current.groups?.map(group => [group.info.kind, group.stale]).sort()).toEqual([
       ["custom", true], ["publish", false], ["source-control", false],
@@ -530,7 +530,7 @@ describe("access-token reloads", () => {
     vi.mocked(hook.port.sourceControl.list).mockRejectedValue(new Error("source offline"));
     vi.mocked(hook.port.custom.list).mockResolvedValue({ credentials: [customCredential({ id: "cus-2" })] });
     await act(async () => { onRefresh.current!(); });
-    await waitFor(() => expect(hook.result.current.loadError).toBe("Couldn't load saved access tokens: hosting offline|t(unknown error)"));
+    await waitFor(() => expect(hook.result.current.loadError).toBe("Couldn't load saved access tokens: hosting offline|t(Could not confirm the credential status. Refresh the page and try again.)"));
     expect(rows(hook).map(row => row.id).sort()).toEqual(["cus-2", "pub-1", "src-1"]);
     expect(hook.result.current.totalCount).toBe(3);
     expect(hook.result.current.matchCount).toBe(3);
@@ -559,14 +559,14 @@ describe("access-token reloads", () => {
     const hook = await loaded({ onRefresh, publish: [] });
     vi.mocked(hook.port.publish.list).mockRejectedValue(new Error("hosting offline"));
     await act(async () => { onRefresh.current!(); });
-    await waitFor(() => expect(hook.result.current.loadError).toBe("Couldn't load saved access tokens: hosting offline|t(unknown error)"));
+    await waitFor(() => expect(hook.result.current.loadError).toBe("Couldn't load saved access tokens: hosting offline|t(Could not confirm the credential status. Refresh the page and try again.)"));
     expect(hook.result.current.groups?.find(group => group.info.kind === "publish")).toMatchObject({ stale: true, rows: [] });
   });
 
   it.each(["publish", "custom"] as const)("keeps an initially unavailable %s inventory unavailable on another failure, then recovers", async store => {
     const onRefresh: { current: (() => void) | null } = { current: null };
     const hook = setup({ onRefresh, failingList: store });
-    await waitFor(() => expect(hook.result.current.loadError).toBe(`Couldn't load saved access tokens: ${store} forbidden|t(unknown error)`));
+    await waitFor(() => expect(hook.result.current.loadError).toBe(`Couldn't load saved access tokens: ${store} forbidden|t(Could not confirm the credential status. Refresh the page and try again.)`));
     await act(async () => { onRefresh.current!(); });
     expect(rows(hook).map(row => row.id)).toEqual(store === "publish" ? ["cus-1"] : ["pub-1"]);
     expect(hook.result.current.groups?.some(group => group.info.kind === store)).toBe(false);
@@ -603,25 +603,25 @@ describe("access-token reloads", () => {
     await act(async () => { onRefresh.current!(); });
     vi.mocked(hook.port.publish.list).mockRejectedValueOnce(new Error("newer failure"));
     await act(async () => { onRefresh.current!(); });
-    await waitFor(() => expect(hook.result.current.loadError).toBe("Couldn't load saved access tokens: newer failure|t(unknown error)"));
+    await waitFor(() => expect(hook.result.current.loadError).toBe("Couldn't load saved access tokens: newer failure|t(Could not confirm the credential status. Refresh the page and try again.)"));
     await act(async () => { releaseOlder({ credentials: [publishCredential({ id: "pub-old" })], executionMode: "hosted-api-only" }); });
     expect(rows(hook).map(row => row.id).sort()).toEqual(["cus-1", "pub-1"]);
     expect(hook.result.current.groups?.find(group => group.info.kind === "publish")?.stale).toBe(true);
-    expect(hook.result.current.loadError).toBe("Couldn't load saved access tokens: newer failure|t(unknown error)");
+    expect(hook.result.current.loadError).toBe("Couldn't load saved access tokens: newer failure|t(Could not confirm the credential status. Refresh the page and try again.)");
   });
 });
 
 describe("access-token first load with one failed store", () => {
   it("names a failed hosting list, hides the hosting providers and still shows the other stores", async () => {
     const hook = setup({ failingList: "publish" });
-    await waitFor(() => expect(hook.result.current.loadError).toBe("Couldn't load saved access tokens: publish forbidden|t(unknown error)"));
+    await waitFor(() => expect(hook.result.current.loadError).toBe("Couldn't load saved access tokens: publish forbidden|t(Could not confirm the credential status. Refresh the page and try again.)"));
     await waitFor(() => expect(hook.result.current.groups?.map((group) => group.info.providerId)).toEqual(["cus-1", "source"]));
     expect(rows(hook).map((row) => row.id)).toEqual(["cus-1"]);
   });
 
   it("names a failed custom inventory and still shows the hosting and source-control providers", async () => {
     const hook = setup({ failingList: "custom" });
-    await waitFor(() => expect(hook.result.current.loadError).toBe("Couldn't load saved access tokens: custom forbidden|t(unknown error)"));
+    await waitFor(() => expect(hook.result.current.loadError).toBe("Couldn't load saved access tokens: custom forbidden|t(Could not confirm the credential status. Refresh the page and try again.)"));
     await waitFor(() => expect(hook.result.current.groups?.map((group) => group.info.providerId).sort()).toEqual(["host", "source"]));
     expect(rows(hook).map((row) => row.id)).toEqual(["pub-1"]);
   });
@@ -784,7 +784,7 @@ describe("access-token custom saves on an inventory that is not loaded", () => {
     const pending = hook.result.current.replaceToken(requireRow(hook, "cus-1"));
     vi.mocked(hook.port.custom.list).mockRejectedValue(new Error("vault locked"));
     await act(async () => { onRefresh.current!(); });
-    await waitFor(() => expect(hook.result.current.loadError).toBe("Couldn't load saved access tokens: vault locked|t(unknown error)"));
+    await waitFor(() => expect(hook.result.current.loadError).toBe("Couldn't load saved access tokens: vault locked|t(Could not confirm the credential status. Refresh the page and try again.)"));
     await act(async () => { release(answer); await pending; });
     expect(hook.port.custom.update).toHaveBeenCalledWith({ id: "cus-1", input: { label: "Example API v2", connection: { token: "tok-a" } } });
     expect(rows(hook).map((row) => row.id).sort()).toEqual(["cus-1", "pub-1"]);
@@ -801,7 +801,7 @@ describe("access-token commands with an unavailable initial inventory", () => {
       input: { label: "Rescued", connection: { token: "tok-rescue" } } },
   ] as const)("seeds the $store inventory from a confirmed create after its initial read failed", async ({ store, ref, id, ids, input }) => {
     const hook = setup({ failingList: store });
-    await waitFor(() => expect(hook.result.current.loadError).toBe(`Couldn't load saved access tokens: ${store} forbidden|t(unknown error)`));
+    await waitFor(() => expect(hook.result.current.loadError).toBe(`Couldn't load saved access tokens: ${store} forbidden|t(Could not confirm the credential status. Refresh the page and try again.)`));
     expect(rows(hook).map(row => row.id)).not.toContain(id);
     act(() => hook.result.current.setAddField(ref, { name: " Rescued ", token: "tok-rescue", worksFor: ["host"] }));
     await act(async () => { await hook.result.current.createToken(ref); });
@@ -817,7 +817,7 @@ describe("access-token commands with an unavailable initial inventory", () => {
 
   it("reconciles a hosting promotion with no initial inventory through an empty metadata list", async () => {
     const hook = setup({ failingList: "publish" });
-    await waitFor(() => expect(hook.result.current.loadError).toBe("Couldn't load saved access tokens: publish forbidden|t(unknown error)"));
+    await waitFor(() => expect(hook.result.current.loadError).toBe("Couldn't load saved access tokens: publish forbidden|t(Could not confirm the credential status. Refresh the page and try again.)"));
     const row: AccessTokenRow = {
       kind: "publish", providerId: "host", id: "pub-1", name: "Main host key", rawLabel: "Main host key",
       isDefault: false, createdAt: "2026-01-01", updatedAt: "2026-01-01", worksFor: ["host"],
@@ -844,7 +844,7 @@ describe("access-token commands with an unavailable initial inventory", () => {
 
   it("reconciles a source-control promotion with no initial inventory through an empty metadata list", async () => {
     const hook = setup({ failingList: "sourceControl" });
-    await waitFor(() => expect(hook.result.current.loadError).toBe("Couldn't load saved access tokens: sourceControl forbidden|t(unknown error)"));
+    await waitFor(() => expect(hook.result.current.loadError).toBe("Couldn't load saved access tokens: sourceControl forbidden|t(Could not confirm the credential status. Refresh the page and try again.)"));
     const row: AccessTokenRow = {
       kind: "source-control", providerId: "source", id: "src-1", name: "Source key", rawLabel: "Source key",
       isDefault: false, createdAt: "2026-01-01", updatedAt: "2026-01-01",
@@ -872,7 +872,7 @@ describe("access-token commands with an unavailable initial inventory", () => {
   it("does not invent custom inventory membership from a replacement before a successful inventory read", async () => {
     const onRefresh: { current: (() => void) | null } = { current: null };
     const hook = setup({ failingList: "custom", onRefresh });
-    await waitFor(() => expect(hook.result.current.loadError).toBe("Couldn't load saved access tokens: custom forbidden|t(unknown error)"));
+    await waitFor(() => expect(hook.result.current.loadError).toBe("Couldn't load saved access tokens: custom forbidden|t(Could not confirm the credential status. Refresh the page and try again.)"));
     const row: AccessTokenRow = {
       kind: "custom", providerId: "cus-1", id: "cus-1", name: "Example API", rawLabel: "Example API",
       isDefault: false, createdAt: "2026-01-01", updatedAt: "2026-01-01", scope: "site", worksFor: [],

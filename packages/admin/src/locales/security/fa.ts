@@ -50,7 +50,7 @@ export const security = {
     "Switch to the site key tab": "رفتن به زبانهٔ کلید سایت",
     "Custom credential": "اعتبارنامهٔ سفارشی",
     "Access Tokens": "توکن‌های دسترسی", "Site key": "کلید سایت", Operations: "عملیات", "One place to see every access token this install holds, and create, rotate, or remove one without hunting across the screens that created it.": "یک جا برای دیدن همهٔ توکن‌های دسترسی این نصب و ایجاد، چرخش یا حذف یکی از آن‌ها، بدون جست‌وجو در صفحه‌هایی که آن را ساخته‌اند.",
-    "unknown error": "خطای ناشناخته", "this workspace": "این فضای کاری", All: "همه", Secrets: "اسرار", "Source control": "کنترل کد منبع", Hosting: "میزبانی", Media: "رسانه", AI: "هوش مصنوعی", Ops: "عملیات", General: "عمومی",
+    "Could not confirm the credential status. Refresh the page and try again.": "تأیید وضعیت اطلاعات ورود ممکن نشد. صفحه را بازخوانی کنید و دوباره تلاش کنید.", "this workspace": "این فضای کاری", All: "همه", Secrets: "اسرار", "Source control": "کنترل کد منبع", Hosting: "میزبانی", Media: "رسانه", AI: "هوش مصنوعی", Ops: "عملیات", General: "عمومی",
     "External MCP servers": "سرورهای MCP خارجی", "Providers · External MCP": "ارائه‌دهندگان · MCP خارجی", "No environment variables set": "هیچ متغیر محیطی تنظیم نشده است", "1 environment variable set": "۱ متغیر محیطی تنظیم شده است", "{count} environment variables set": "{count} متغیر محیطی تنظیم شده است",
     "Loading access tokens…": "در حال بارگذاری توکن‌های دسترسی…",
     "Filter by category": "فیلتر بر اساس دسته",

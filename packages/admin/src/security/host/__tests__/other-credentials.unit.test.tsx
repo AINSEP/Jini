@@ -144,11 +144,11 @@ describe("other credential stores", () => {
     hook.port.setAdminByokCredential.mockRejectedValueOnce(new Error("quota"));
     act(() => hook.result.current.setDraftToken({ key: "admin-byok:admin-byok", value: "key-zz" }));
     await act(async () => { await hook.result.current.replace(row(hook, "admin-byok:admin-byok")); });
-    expect(row(hook, "admin-byok:admin-byok")).toMatchObject({ token: "key-zz", saving: false, error: "save(tr(quota|t(unknown error)))" });
+    expect(row(hook, "admin-byok:admin-byok")).toMatchObject({ token: "key-zz", saving: false, error: "save(tr(quota|t(Could not confirm the credential status. Refresh the page and try again.)))" });
 
     hook.port.removeMediaProvider.mockRejectedValueOnce(new Error("busy"));
     await act(async () => { await hook.result.current.remove(row(hook, "media-provider:cloud")); });
-    expect(row(hook, "media-provider:cloud")).toMatchObject({ token: "", saving: false, error: "save(tr(busy|t(unknown error)))" });
+    expect(row(hook, "media-provider:cloud")).toMatchObject({ token: "", saving: false, error: "save(tr(busy|t(Could not confirm the credential status. Refresh the page and try again.)))" });
     expect(facts(hook, "media-provider")?.map((f) => f[0])).toEqual(["cloud", "bare"]);
   });
 
@@ -159,7 +159,7 @@ describe("other credential stores", () => {
     const hook = renderHook(() => useBound({ query: "", category: "all" }));
     await waitFor(() => expect(hook.result.current.groups).toHaveLength(4));
     expect(hook.result.current.groups?.find((g) => g.store.id === "external-mcp")?.rows[0]?.valueFact).toBe("fr:env(DOCS_KEY)");
-    expect(hook.result.current.t("unknown error")).toBe("fr:unknown error");
+    expect(hook.result.current.t("Could not confirm the credential status. Refresh the page and try again.")).toBe("fr:Could not confirm the credential status. Refresh the page and try again.");
   });
 
   it("shows the masked tail when no hint is saved and a blank tail when the server sends no mask, for both single-key stores", async () => {
@@ -193,7 +193,7 @@ describe("other credential stores", () => {
     act(() => hook.result.current.setDraftToken({ key: "media-provider:bare", value: "typed-1" }));
     hook.port.removeMediaProvider.mockRejectedValueOnce(new Error("locked"));
     await act(async () => { await hook.result.current.remove(row(hook, "media-provider:bare")); });
-    expect(row(hook, "media-provider:bare")).toMatchObject({ token: "typed-1", saving: false, error: "save(tr(locked|t(unknown error)))" });
+    expect(row(hook, "media-provider:bare")).toMatchObject({ token: "typed-1", saving: false, error: "save(tr(locked|t(Could not confirm the credential status. Refresh the page and try again.)))" });
   });
 });
 

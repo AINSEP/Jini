@@ -50,7 +50,7 @@ export const security = {
     "Switch to the site key tab": "切换到站点密钥标签页",
     "Custom credential": "自定义凭据",
     "Access Tokens": "访问令牌", "Site key": "站点密钥", Operations: "操作", "One place to see every access token this install holds, and create, rotate, or remove one without hunting across the screens that created it.": "在一个位置查看此安装保存的所有访问令牌，并可创建、轮换或删除令牌，无需在创建它的各个界面中查找。",
-    "unknown error": "未知错误", "this workspace": "此工作区", All: "全部", Secrets: "密钥", "Source control": "源代码管理", Hosting: "托管", Media: "媒体", AI: "AI", Ops: "运维", General: "常规",
+    "Could not confirm the credential status. Refresh the page and try again.": "无法确认凭据状态。请刷新页面后重试。", "this workspace": "此工作区", All: "全部", Secrets: "密钥", "Source control": "源代码管理", Hosting: "托管", Media: "媒体", AI: "AI", Ops: "运维", General: "常规",
     "External MCP servers": "外部 MCP 服务器", "Providers · External MCP": "提供商 · 外部 MCP", "No environment variables set": "未设置环境变量", "1 environment variable set": "已设置 1 个环境变量", "{count} environment variables set": "已设置 {count} 个环境变量",
     "Loading access tokens…": "正在加载访问令牌…",
     "Filter by category": "按类别筛选",

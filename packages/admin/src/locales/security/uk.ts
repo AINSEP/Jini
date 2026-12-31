@@ -50,7 +50,7 @@ export const security = {
     "Switch to the site key tab": "Перейти на вкладку ключа сайту",
     "Custom credential": "Власні облікові дані",
     "Access Tokens": "Токени доступу", "Site key": "Ключ сайту", Operations: "Операції", "One place to see every access token this install holds, and create, rotate, or remove one without hunting across the screens that created it.": "Одне місце, щоб переглянути всі токени доступу цієї інсталяції та створити, замінити чи вилучити токен без пошуку на екранах, де його створено.",
-    "unknown error": "невідома помилка", "this workspace": "цей робочий простір", All: "Усі", Secrets: "Секрети", "Source control": "Керування вихідним кодом", Hosting: "Хостинг", Media: "Медіа", AI: "ШІ", Ops: "Операції", General: "Загальне",
+    "Could not confirm the credential status. Refresh the page and try again.": "Не вдалося перевірити стан облікових даних. Оновіть сторінку та спробуйте ще раз.", "this workspace": "цей робочий простір", All: "Усі", Secrets: "Секрети", "Source control": "Керування вихідним кодом", Hosting: "Хостинг", Media: "Медіа", AI: "ШІ", Ops: "Операції", General: "Загальне",
     "External MCP servers": "Зовнішні сервери MCP", "Providers · External MCP": "Постачальники · Зовнішній MCP", "No environment variables set": "Змінні середовища не встановлено", "1 environment variable set": "Встановлено 1 змінну середовища", "{count} environment variables set": "Встановлено змінних середовища: {count}",
     "Loading access tokens…": "Завантаження токенів доступу…",
     "Filter by category": "Фільтр за категорією",

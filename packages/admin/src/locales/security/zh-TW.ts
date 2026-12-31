@@ -50,7 +50,7 @@ export const security = {
     "Switch to the site key tab": "切換至網站金鑰分頁",
     "Custom credential": "自訂憑證",
     "Access Tokens": "存取權杖", "Site key": "網站金鑰", Operations: "操作", "One place to see every access token this install holds, and create, rotate, or remove one without hunting across the screens that created it.": "在同一處查看此安裝保有的所有存取權杖，並可建立、輪替或移除權杖，不必在建立它的各個畫面中尋找。",
-    "unknown error": "未知錯誤", "this workspace": "此工作區", All: "全部", Secrets: "機密", "Source control": "原始碼管理", Hosting: "代管", Media: "媒體", AI: "AI", Ops: "維運", General: "一般",
+    "Could not confirm the credential status. Refresh the page and try again.": "無法確認憑證狀態。請重新整理頁面後再試一次。", "this workspace": "此工作區", All: "全部", Secrets: "機密", "Source control": "原始碼管理", Hosting: "代管", Media: "媒體", AI: "AI", Ops: "維運", General: "一般",
     "External MCP servers": "外部 MCP 伺服器", "Providers · External MCP": "提供者 · 外部 MCP", "No environment variables set": "未設定環境變數", "1 environment variable set": "已設定 1 個環境變數", "{count} environment variables set": "已設定 {count} 個環境變數",
     "Loading access tokens…": "正在載入存取權杖…",
     "Filter by category": "依類別篩選",

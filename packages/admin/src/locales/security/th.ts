@@ -50,7 +50,7 @@ export const security = {
     "Switch to the site key tab": "ไปที่แท็บคีย์เว็บไซต์",
     "Custom credential": "ข้อมูลรับรองที่กำหนดเอง",
     "Access Tokens": "โทเค็นการเข้าถึง", "Site key": "คีย์เว็บไซต์", Operations: "การดำเนินการ", "One place to see every access token this install holds, and create, rotate, or remove one without hunting across the screens that created it.": "ที่เดียวสำหรับดูโทเค็นการเข้าถึงทั้งหมดของการติดตั้งนี้ และสร้าง หมุนเวียน หรือลบโทเค็นโดยไม่ต้องค้นหาจากหน้าจอที่สร้างโทเค็นนั้น",
-    "unknown error": "ข้อผิดพลาดที่ไม่ทราบสาเหตุ", "this workspace": "พื้นที่ทำงานนี้", All: "ทั้งหมด", Secrets: "ความลับ", "Source control": "การควบคุมซอร์ส", Hosting: "โฮสติ้ง", Media: "สื่อ", AI: "AI", Ops: "การดำเนินงาน", General: "ทั่วไป",
+    "Could not confirm the credential status. Refresh the page and try again.": "ไม่สามารถยืนยันสถานะของข้อมูลรับรองได้ โปรดรีเฟรชหน้าเว็บแล้วลองอีกครั้ง", "this workspace": "พื้นที่ทำงานนี้", All: "ทั้งหมด", Secrets: "ความลับ", "Source control": "การควบคุมซอร์ส", Hosting: "โฮสติ้ง", Media: "สื่อ", AI: "AI", Ops: "การดำเนินงาน", General: "ทั่วไป",
     "External MCP servers": "เซิร์ฟเวอร์ MCP ภายนอก", "Providers · External MCP": "ผู้ให้บริการ · MCP ภายนอก", "No environment variables set": "ไม่ได้ตั้งค่าตัวแปรสภาพแวดล้อม", "1 environment variable set": "ตั้งค่าตัวแปรสภาพแวดล้อม 1 รายการ", "{count} environment variables set": "ตั้งค่าตัวแปรสภาพแวดล้อม {count} รายการ",
     "Loading access tokens…": "กำลังโหลดโทเคนการเข้าถึง…",
     "Filter by category": "กรองตามหมวดหมู่",

@@ -1,11 +1,10 @@
 import { useCallback, useState } from "react";
-import { accessTokensLoadErrorMessage } from "../../security-copy.js";
+import { CREDENTIAL_STATUS_UNCONFIRMED, accessTokensLoadErrorMessage } from "../../security-copy.js";
 import type { AccessTokensArgs } from "./use-access-tokens.hooks.js";
 import type { useAccessTokenQueries } from "./access-token-queries.hooks.js";
 import { settleAccessTokenInventory, type useAccessTokenStores } from "./access-token-stores.hooks.js";
 import { accessTokensLoadError, firstRejectionReason } from "./access-token-store-operations.js";
 
-const UNKNOWN_ERROR = "unknown error";
 
 // Reload outcome: undefined until a current-generation reload settles, null on success, or its
 // error message. Once settled it replaces initial query errors, which never reset after seeding.
@@ -69,7 +68,7 @@ export function useAccessTokenRefresh({ args, queries, stores }: { args: AccessT
     setSourceControlCredentials(previous => settleAccessTokenInventory({ previous, result: sourceControlResult }));
     setCustomCredentials(previous => settleAccessTokenInventory({ previous, result: customResult }));
     const failureReason = firstRejectionReason(results);
-    setReloadError(failureReason === undefined ? null : accessTokensLoadErrorMessage({ locale, error: describeApiError({ e: failureReason, fallback: t(UNKNOWN_ERROR) }) }));
+    setReloadError(failureReason === undefined ? null : accessTokensLoadErrorMessage({ locale, error: describeApiError({ e: failureReason, fallback: t(CREDENTIAL_STATUS_UNCONFIRMED) }) }));
   }, [port, locale, t]);
 
   const triggerReload = useCallback(() => {

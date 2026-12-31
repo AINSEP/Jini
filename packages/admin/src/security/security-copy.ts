@@ -1,5 +1,7 @@
 import { interpolate, localeEntry } from "@jini-ai/core/text";
 
+export const CREDENTIAL_STATUS_UNCONFIRMED = "Could not confirm the credential status. Refresh the page and try again.";
+
 /** Replace on a project key rewrites the one shared row, so every other site using it switches
  *  too; the owner is warned before saving (Opus UI review 2026-10-26 item 2). Null when no other
  *  site uses the key. */

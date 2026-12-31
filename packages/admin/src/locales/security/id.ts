@@ -50,7 +50,7 @@ export const security = {
     "Switch to the site key tab": "Buka tab kunci situs",
     "Custom credential": "Kredensial kustom",
     "Access Tokens": "Token akses", "Site key": "Kunci situs", Operations: "Operasi", "One place to see every access token this install holds, and create, rotate, or remove one without hunting across the screens that created it.": "Satu tempat untuk melihat setiap token akses yang dimiliki instalasi ini, serta membuat, merotasi, atau menghapusnya tanpa mencari di layar yang membuatnya.",
-    "unknown error": "kesalahan tidak diketahui", "this workspace": "ruang kerja ini", All: "Semua", Secrets: "Rahasia", "Source control": "Kontrol sumber", Hosting: "Hosting", Media: "Media", AI: "AI", Ops: "Operasi", General: "Umum",
+    "Could not confirm the credential status. Refresh the page and try again.": "Status kredensial tidak dapat dipastikan. Muat ulang halaman dan coba lagi.", "this workspace": "ruang kerja ini", All: "Semua", Secrets: "Rahasia", "Source control": "Kontrol sumber", Hosting: "Hosting", Media: "Media", AI: "AI", Ops: "Operasi", General: "Umum",
     "External MCP servers": "Server MCP eksternal", "Providers · External MCP": "Penyedia · MCP eksternal", "No environment variables set": "Tidak ada variabel lingkungan yang ditetapkan", "1 environment variable set": "1 variabel lingkungan ditetapkan", "{count} environment variables set": "{count} variabel lingkungan ditetapkan",
     "Loading access tokens…": "Memuat token akses…",
     "Filter by category": "Filter berdasarkan kategori",

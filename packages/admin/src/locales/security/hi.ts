@@ -50,7 +50,7 @@ export const security = {
     "Switch to the site key tab": "साइट कुंजी टैब पर जाएँ",
     "Custom credential": "कस्टम क्रेडेंशियल",
     "Access Tokens": "एक्सेस टोकन", "Site key": "साइट कुंजी", Operations: "संचालन", "One place to see every access token this install holds, and create, rotate, or remove one without hunting across the screens that created it.": "इस इंस्टॉलेशन के सभी एक्सेस टोकन देखने और उन्हें बनाने, बदलने या हटाने के लिए एक जगह, बिना उन्हें बनाने वाली स्क्रीन खोजे।",
-    "unknown error": "अज्ञात त्रुटि", "this workspace": "यह कार्यस्थान", All: "सभी", Secrets: "रहस्य", "Source control": "स्रोत नियंत्रण", Hosting: "होस्टिंग", Media: "मीडिया", AI: "AI", Ops: "संचालन", General: "सामान्य",
+    "Could not confirm the credential status. Refresh the page and try again.": "क्रेडेंशियल की स्थिति की पुष्टि नहीं हो सकी। पेज रीफ़्रेश करें और फिर से कोशिश करें।", "this workspace": "यह कार्यस्थान", All: "सभी", Secrets: "रहस्य", "Source control": "स्रोत नियंत्रण", Hosting: "होस्टिंग", Media: "मीडिया", AI: "AI", Ops: "संचालन", General: "सामान्य",
     "External MCP servers": "बाहरी MCP सर्वर", "Providers · External MCP": "प्रदाता · बाहरी MCP", "No environment variables set": "कोई परिवेश चर सेट नहीं है", "1 environment variable set": "1 परिवेश चर सेट है", "{count} environment variables set": "{count} परिवेश चर सेट हैं",
     "Loading access tokens…": "एक्सेस टोकन लोड हो रहे हैं…",
     "Filter by category": "श्रेणी के अनुसार फ़िल्टर करें",
