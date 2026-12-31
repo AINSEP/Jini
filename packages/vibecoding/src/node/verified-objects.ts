@@ -30,13 +30,18 @@ function stamp(info: BigIntStats) {
 export function verifiedObjects({ maxFiles, maxTreeBytes }: ProjectLimits) {
   const entries = new Map<string, { stamp: string; bytes: Uint8Array }>();
   let total = 0;
+  function forget(hash: string) {
+    const held = entries.get(hash);
+    if (held && entries.delete(hash)) total -= held.bytes.byteLength;
+  }
   function remember(hash: string, bytes: Uint8Array, identity: string) {
     if (bytes.byteLength > maxTreeBytes || maxFiles < 1) return;
+    // Parallel reads can finish for the same hash before either sees a cache hit.
+    forget(hash);
     while (entries.size >= maxFiles || total + bytes.byteLength > maxTreeBytes) {
       const first = entries.keys().next().value;
       if (!first) return;
-      total -= entries.get(first)!.bytes.byteLength;
-      entries.delete(first);
+      forget(first);
     }
     entries.set(hash, { stamp: identity, bytes: new Uint8Array(bytes) });
     total += bytes.byteLength;
@@ -48,8 +53,7 @@ export function verifiedObjects({ maxFiles, maxTreeBytes }: ProjectLimits) {
         if (hit.bytes.byteLength === file.size && stamp(await fs.stat(path, { bigint: true })) === hit.stamp) {
           return new Uint8Array(hit.bytes);
         }
-        entries.delete(file.hash);
-        total -= hit.bytes.byteLength;
+        if (entries.get(file.hash) === hit) forget(file.hash);
       }
       return await loadObject(path, file, digest, remember);
     } catch (cause) {
