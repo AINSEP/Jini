@@ -1,7 +1,7 @@
 import { createDictionaryTranslator, mergeLocaleOverlays, type LocaleDictionary } from '@jini-ai/core/text';
 import { commonCopy, selected } from '../locales/load.js';
 import { postsLoaders } from '../locales/posts.js';
-import { bindSecurityDictionary } from '../security/security-binding.js';
+import { bindSecurityDictionary } from '../locales/security-binding.js';
 import { dialog as englishDialog } from '../locales/security/en.js';
 import { securityLoaders } from '../locales/security.js';
 import { sharedLoaders } from '../locales/shared.js';

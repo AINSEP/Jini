@@ -80,4 +80,4 @@ export function bindSecurityDictionary(
  *  vendor console to revoke on, and what is lost (a sealed OAuth secret the read API never returns)
  *  cannot be restored. This sentence guards an unrecoverable delete, so every supported locale
  *  needs its own translation. */
-type Dialog = typeof import('../locales/security/en.js').dialog;
+type Dialog = typeof import('./security/en.js').dialog;

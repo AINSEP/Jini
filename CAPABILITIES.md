@@ -876,7 +876,7 @@ After `runProgram` rejects, read the bounded stderr from `stderr` on the origina
 |`recovery/hooks`|`recovery-port.hooks` `restore-flow-port.hooks` `use-recovery-navigation.hooks` `use-recovery.hooks` `use-restore-flow.hooks`|
 |`redirects`|`adapters/http` `adapters/memory` `conformance` `react`|
 |`roles`|`PolicyRow` `Roles` `Roles.hooks` `RolesSection` `hooks/use-roles.hooks` `i18n/roles-sentence-parts` `roles-i18n` `rules`|
-|`screens`|`analytics` `comments` `comments/api/comments-api` `comments/api/comments-api.types` `forms` `redirects` `redirects/redirects-i18n` `seo` `seo/seo-i18n` `webmcp/BrowserAgentSettingsPanel`|
+|`screens`|`analytics` `comments` `comments/api/comments-api` `comments/api/comments-api.types` `forms` `locale` `redirects` `redirects/redirects-i18n` `seo` `seo/seo-i18n` `webmcp/BrowserAgentSettingsPanel`|
 |`screens`|`webmcp/browser-agent-settings.hooks` `webmcp/webmcp-i18n` `widgets` `widgets/api/widgets-api` `widgets/api/widgets-api.types`|
 |`screens/analytics`|`analytics-i18n` `api/analytics-api` `api/analytics-api.types` `hooks/analytics-dependencies.hooks` `hooks/analytics-port.hooks` `hooks/use-analytics.hooks`|
 |`screens/assistant-settings`|`AdminAssistantSwitch` `AdminPermanentDeletes` `AdminSubagents` `AssistantDaemonRestart` `AssistantToggleRow` `OwnerGrantStatus` `VisitorAssistantPanel` `VisitorAssistantTabs` `VisitorToolsPanel` `admin-subagents.types`|
