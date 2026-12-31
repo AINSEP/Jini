@@ -98,9 +98,10 @@ function ProviderChoice({ flow, presets, t }: { flow: Flow; presets: readonly Pr
   );
 }
 
-/** A provider with no fixed address (one per account) asks for it here. */
+/** A provider with no fixed address (one per account) asks for it here, and for the deployment to test. */
 function AddressField({ flow, t }: { flow: Flow; t: T }) {
   const inputId = useId();
+  const deploymentId = useId();
   return (
     <div className="jini-field">
       <label className="jini-field-label" htmlFor={inputId}>{t('Endpoint address')}</label>
@@ -114,6 +115,16 @@ function AddressField({ flow, t }: { flow: Flow; t: T }) {
         onChange={(event) => flow.setAddress(event.target.value)}
       />
       <span className="jini-field-hint">{t('This provider gives each account its own address. Copy it from its console.')}</span>
+      <label className="jini-field-label" htmlFor={deploymentId}>{t('Deployment name')}</label>
+      <input
+        id={deploymentId}
+        className="jini-input"
+        value={flow.deployment}
+        disabled={flow.busy}
+        spellCheck={false}
+        onChange={(event) => flow.setDeployment(event.target.value)}
+      />
+      <span className="jini-field-hint">{t('The name you gave the model when you deployed it there.')}</span>
     </div>
   );
 }

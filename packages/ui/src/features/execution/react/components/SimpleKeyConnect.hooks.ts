@@ -34,9 +34,21 @@ export interface UseSimpleKeyConnectInput {
   host: SimpleKeyConnectHost;
 }
 
-/** A preset with no default address (a per-account endpoint) needs one typed before Connect. */
+/**
+ * A preset with no default address (a per-account endpoint) needs one typed before Connect, and the
+ * name of a deployment on it: such an endpoint serves the account's own deployments and has no model
+ * list to read (the server refuses discovery there), so the typed name is the model Connect tests.
+ */
 export function presetNeedsAddress({ preset }: { preset: ProviderPreset | null }): boolean {
   return preset !== null && !preset.custom && !preset.baseUrl.trim();
+}
+
+/** Whether Connect has all it needs: a provider on screen, a key unless it needs none, and for a per-account endpoint its address and deployment. */
+function readyToConnect({ chosen, draft, address, deployment }: { chosen: ProviderPreset | null; draft: string; address: string; deployment: string }): boolean {
+  if (chosen === null) return false;
+  if (!draft.trim() && presetRequiresApiKey({ preset: chosen })) return false;
+  if (!presetNeedsAddress({ preset: chosen })) return true;
+  return isValidApiBaseUrl({ raw: address.trim() }) && deployment.trim().length > 0;
 }
 
 function firstModel(discovery: ModelDiscoveryState): string {
@@ -44,10 +56,10 @@ function firstModel(discovery: ModelDiscoveryState): string {
 }
 
 /** The config Connect will test: the chosen preset, through the same rule a chip click uses. */
-function candidateByok({ config, preset, apiKey, address }: { config: ByokConfig; preset: ProviderPreset; apiKey: string; address: string }): ByokConfig {
+function candidateByok({ config, preset, apiKey, address, deployment }: { config: ByokConfig; preset: ProviderPreset; apiKey: string; address: string; deployment: string }): ByokConfig {
   const next = nextConfigForPresetSelect({ config, preset });
-  const baseUrl = presetNeedsAddress({ preset }) ? address.trim() : (next.baseUrl.trim() || preset.baseUrl);
-  return { ...next, apiKey, baseUrl };
+  if (presetNeedsAddress({ preset })) return { ...next, apiKey, baseUrl: address.trim(), model: deployment.trim() };
+  return { ...next, apiKey, baseUrl: next.baseUrl.trim() || preset.baseUrl };
 }
 
 /** Which provider Connect would use: the person's pick, else a key start that names exactly one. */
@@ -176,18 +188,18 @@ export function useSimpleKeyConnect(input: UseSimpleKeyConnectInput, _optional: 
   const { config, presets, tab, canListModels, commitBaseUrl, host } = input;
   const [draft, setDraft] = useState('');
   const [address, setAddress] = useState('');
+  const [deployment, setDeployment] = useState('');
   const [step, setStep] = useState<ConnectStep>({ status: 'idle' });
   const { guess, chosen, setPickedId } = useChosenPreset({ presets, draft });
   const needsAddress = presetNeedsAddress({ preset: chosen });
   const busy = step.status !== 'idle' && step.status !== 'failed';
-  const hasKey = draft.trim().length > 0 || (chosen !== null && !presetRequiresApiKey({ preset: chosen }));
-  const canConnect = chosen !== null && hasKey && !busy && (!needsAddress || isValidApiBaseUrl({ raw: address.trim() }));
+  const canConnect = !busy && readyToConnect({ chosen, draft, address, deployment });
 
   const connect = () => {
-    if (!canConnect || chosen === null) return;
-    const byok = candidateByok({ config: config.byok, preset: chosen, apiKey: draft.trim(), address });
+    if (busy || chosen === null || !readyToConnect({ chosen, draft, address, deployment })) return;
+    const byok = candidateByok({ config: config.byok, preset: chosen, apiKey: draft.trim(), address, deployment });
     commitBaseUrl({ endpoint: byok });
-    if (canListModels) {
+    if (canListModels && !needsAddress) {
       setStep({ status: 'listing', byok, preset: chosen });
       tab.loadModels(byok);
       return;
@@ -210,6 +222,7 @@ export function useSimpleKeyConnect(input: UseSimpleKeyConnectInput, _optional: 
     draft,
     setDraft: (value: string) => { setDraft(value); setPickedId(null); if (step.status === 'failed') setStep({ status: 'idle' }); },
     address, setAddress,
+    deployment, setDeployment,
     guess, chosen, pickPreset: setPickedId, needsAddress,
     canConnect, busy, connect,
     error: step.status === 'failed' ? step.message : null,

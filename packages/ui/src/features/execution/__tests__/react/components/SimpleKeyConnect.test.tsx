@@ -120,6 +120,24 @@ describe('ExecutionTab simpleKeyConnect', () => {
     expect(keyBox()).toHaveValue('');
   });
 
+  it('asks a per-account endpoint for its address and deployment, and tests that deployment without listing models', async () => {
+    const { port, sent } = recordingPort();
+    const saved: ByokConfig[] = [];
+    render(<Harness port={port} onSaved={(byok) => saved.push(byok)} />);
+    await userEvent.type(keyBox(), UNKNOWN_KEY);
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Provider' }), 'azure-openai');
+    await userEvent.type(screen.getByLabelText('Endpoint address'), 'https://my-account.example.com');
+    expect(connectButton()).toBeDisabled();
+    await userEvent.type(screen.getByLabelText('Deployment name'), 'my-deployment');
+    await userEvent.click(connectButton());
+
+    await waitFor(() => expect(saved).toHaveLength(1));
+    const withKey = sent.filter((entry) => entry.config.apiKey === UNKNOWN_KEY);
+    expect(withKey.map((entry) => entry.probe)).toEqual(['testConnection']);
+    expect(withKey[0]?.config).toMatchObject({ providerId: 'azure-openai', baseUrl: 'https://my-account.example.com', model: 'my-deployment' });
+    expect(saved[0]).toMatchObject({ providerId: 'azure-openai', model: 'my-deployment' });
+  });
+
   it('says what failed in plain words, keeps what was typed, and saves nothing', async () => {
     const { port } = recordingPort({ testConnection: async () => ({ ok: false, message: 'The provider did not accept this key.' }) });
     const saved: ByokConfig[] = [];
