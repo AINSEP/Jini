@@ -26,6 +26,7 @@ import { installMetaForAgent } from './metadata.js';
 import { AGENT_DEFS } from './registry.js';
 import { applyAgentLaunchEnv, resolveAgentLaunch } from './launch.js';
 import { spawnEnvForAgent } from './env.js';
+import { withProviderKeyAliases } from './provider-keys.js';
 import { probeAgentAuthStatus, type AgentAuthProbeResult, type AuthOnlyDiscoveryOptions } from './auth.js';
 import { buildAuthDiagnostic, buildExecutableDiagnostic, buildNotInvocableDiagnostic, type NotInvocableCause } from './diagnostics.js';
 import type {
@@ -167,7 +168,8 @@ function derivedReasoningOverride(
 function probeEnvForLaunch(
   { def, configuredEnv, launch, state, env }: { def: RuntimeAgentDef; configuredEnv: Record<string, string>; launch: ReturnType<typeof resolveAgentLaunch>; state: AgentRuntimeState; env: NodeJS.ProcessEnv },
 ): NodeJS.ProcessEnv {
-  return applyAgentLaunchEnv({ env: spawnEnvForAgent({ agentId: def.id, baseEnv: { ...env, ...(def.env || {}) } }, { configuredEnv: configuredEnv, hooks: {} }), launch: launch }, { appendPathDirs: userToolchainBinDirs({}, { state, env }) }
+  const spawnEnv = spawnEnvForAgent({ agentId: def.id, baseEnv: { ...env, ...(def.env || {}) } }, { configuredEnv: configuredEnv, hooks: {} });
+  return applyAgentLaunchEnv({ env: withProviderKeyAliases({ env: spawnEnv, keys: def.providerKeys }), launch: launch }, { appendPathDirs: userToolchainBinDirs({}, { state, env }) }
   );
 }
 

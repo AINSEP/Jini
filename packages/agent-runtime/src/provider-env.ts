@@ -8,13 +8,31 @@
  * A CLI child receives the host environment with every credential-shaped name removed, plus only the
  * names opted in for that CLI. Values are returned to the caller and nowhere else: nothing here logs,
  * caches or throws a value. Diagnostics name the variable, never its value.
+ *
+ * A host may also supply the keys a person saved for a CLI (`savedKeys`). Saving a key is the opt-in for
+ * that name and that CLI, for the exact names in the CLI's provider table, and it wins over the login shell
+ * and the held map.
  */
+import { createHmac, randomBytes } from 'node:crypto';
+import { BUILT_IN_PROVIDER_KEY_TABLES, withProviderKeyAliases, type ProviderKeyTables } from './provider-keys.js';
+
 /** An environment-shaped map; `process.env` satisfies it. */
 export type ProviderEnvMap = Readonly<Record<string, string | undefined>>;
 /** Owner opt-in: env NAMES per agent id, for example `{ opencode: ['EXAMPLE_API_KEY'] }`. Never values. */
 export type CliProviderKeys = Readonly<Record<string, readonly string[]>>;
 /** Reads exactly the requested names from a private store; absent names are simply left out. */
 export type ProviderEnvSource = (required: { names: readonly string[] }) => ProviderEnvMap;
+/**
+ * Reads the keys a person saved for one CLI, from the host's store, possibly in another process. Leave out a
+ * name with no saved key. Reject when a saved key may exist and cannot be read: no other key is then passed
+ * under that name.
+ */
+export type SavedProviderKeySource = (
+  required: { agentId: string; names: readonly string[] },
+  optional: { signal: AbortSignal },
+) => Promise<ProviderEnvMap>;
+/** How long one saved-key read may take. */
+export const DEFAULT_SAVED_KEY_TIMEOUT_MS = 5_000;
 /** Reads the owner's login-shell environment. Injected so tests and shell-less hosts never spawn a shell. */
 export type LoginShellEnvReader = (required: { baseEnv: ProviderEnvMap }) => Promise<ProviderEnvMap>;
 /** The shape of `readLoginShellEnvironment` from `@jini-ai/platform/child-environment`. The host passes that
@@ -175,7 +193,7 @@ export function loginShellEnvReader({ read }: { read: LoginShellEnvironmentRead 
 
 export type ProviderEnvDiagnosticCode =
   | 'PROVIDER_ENV_UNSET' | 'PROVIDER_ENV_INVALID_VALUE' | 'PROVIDER_ENV_NAME_NOT_ALLOWED'
-  | 'PROVIDER_ENV_TOO_MANY_NAMES' | 'PROVIDER_ENV_UNKNOWN_AGENT';
+  | 'PROVIDER_ENV_TOO_MANY_NAMES' | 'PROVIDER_ENV_UNKNOWN_AGENT' | 'PROVIDER_ENV_SAVED_KEY_UNREADABLE';
 
 /** Why one opted-in name did not reach its CLI. `name` and `message` never carry a value. */
 export interface ProviderEnvDiagnostic {
@@ -190,6 +208,12 @@ export interface ProviderEnvDiagnostic {
 export interface ProviderEnvResolution {
   readonly values: Readonly<Record<string, Readonly<Record<string, string>>>>;
   readonly diagnostics: readonly ProviderEnvDiagnostic[];
+  /**
+   * Only with `savedKeys`: one fingerprint per resolved agent id, which changes when its values do. Put it in
+   * a live-session or model-probe cache key. It is keyed with a secret made at process start, so it cannot be
+   * compared across processes. Do not log it.
+   */
+  readonly fingerprints?: Readonly<Record<string, string>>;
 }
 
 /** Thrown by a strict {@link ProviderEnvResolver.credentialEnv}; the message lists names, never values. */
@@ -221,6 +245,8 @@ function diagnostic({ code, agentId, name }: { code: ProviderEnvDiagnosticCode; 
       + '(upper-case, credential-shaped, and not an engine, loader or proxy variable), so it was not forwarded.',
     PROVIDER_ENV_TOO_MANY_NAMES: `${subject} is enabled for ${cli} but exceeds the limit of ${max} provider keys per CLI, so it was not forwarded.`,
     PROVIDER_ENV_UNKNOWN_AGENT: `${subject} is enabled for ${cli}, which is not a known CLI, so it was not forwarded.`,
+    PROVIDER_ENV_SAVED_KEY_UNREADABLE: `The saved key for ${subject} of ${cli} could not be read, so no key was passed under that name. `
+      + 'Check the credential store, or save the key again, then retry.',
   };
   return { code, agentId, name, message: messages[code] };
 }
@@ -281,6 +307,71 @@ function pickValues({ env, names }: { env: ProviderEnvMap | undefined; names: re
   return picked;
 }
 
+const fingerprintSecret = randomBytes(32);
+
+function fingerprintOf({ agentId, env }: { agentId: string; env: Readonly<Record<string, string>> }): string {
+  const entries = Object.entries(env).sort(([a], [b]) => a.localeCompare(b));
+  return createHmac('sha256', fingerprintSecret).update(JSON.stringify([agentId, entries])).digest('hex');
+}
+
+/** One saved-key read, bounded. `undefined` means unreadable; the error is dropped as it could echo a key. */
+async function readSaved(
+  { source, agentId, names }: { source: SavedProviderKeySource; agentId: string; names: readonly string[] },
+  { timeoutMs }: { timeoutMs: number },
+): Promise<ProviderEnvMap | undefined> {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<undefined>(resolve => {
+    timer = setTimeout(() => { controller.abort(); resolve(undefined); }, timeoutMs);
+  });
+  try {
+    return await Promise.race([guarded({ read: () => source({ agentId, names }, { signal: controller.signal }) }), deadline]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** What the saved keys decide for one CLI: the values to pass, and the names nothing else may fill. */
+interface SavedKeys {
+  readonly values: Record<string, string>;
+  readonly withheld: ReadonlySet<string>;
+  readonly diagnostics: readonly ProviderEnvDiagnostic[];
+}
+
+const NO_SAVED_KEYS: SavedKeys = { values: {}, withheld: new Set(), diagnostics: [] };
+
+/** A name a person saved a key under. The engine, loader and proxy deny lists apply under any policy. */
+function isSavedNameAllowed({ name, policy }: { name: string; policy: ProviderEnvPolicy }): boolean {
+  return isProviderEnvNameAllowed({ name }, { policy })
+    && !DEFAULT_PROVIDER_ENV_DENIED_PREFIXES.some(prefix => name.startsWith(prefix))
+    && !DEFAULT_PROVIDER_ENV_DENIED_SUFFIXES.some(suffix => name.endsWith(suffix));
+}
+
+/** Why a saved entry cannot be passed, or its value. */
+function savedEntry({ raw, name, policy }: { raw: unknown; name: string; policy: ProviderEnvPolicy }): { value: string } | { code: ProviderEnvDiagnosticCode } {
+  if (!isSavedNameAllowed({ name, policy })) return { code: 'PROVIDER_ENV_NAME_NOT_ALLOWED' };
+  const value = providerEnvValue({ value: raw });
+  return value === undefined ? { code: 'PROVIDER_ENV_INVALID_VALUE' } : { value };
+}
+
+function savedKeysFrom(
+  { agentId, table, found }: { agentId: string; table: ProviderKeyTables[string]; found: ProviderEnvMap | undefined },
+  { policy, max }: { policy: ProviderEnvPolicy; max: number },
+): SavedKeys {
+  const values: Record<string, string> = {};
+  const withheld = new Set<string>();
+  const diagnostics: ProviderEnvDiagnostic[] = [];
+  // A store that answered and has no key for a name leaves that name to the other sources.
+  for (const { envName: name, alsoReadFrom = [] } of table.filter(item => !found || found[item.envName] !== undefined)) {
+    const entry = found ? savedEntry({ raw: found[name], name, policy }) : { code: 'PROVIDER_ENV_SAVED_KEY_UNREADABLE' as const };
+    if ('value' in entry) { values[name] = entry.value; continue; }
+    // Another name's value would be a different key from the one the person saved.
+    for (const blocked of [name, ...alsoReadFrom]) withheld.add(blocked);
+    diagnostics.push(diagnostic({ code: entry.code, agentId, name }, { max }));
+  }
+  return { values, withheld, diagnostics };
+}
+
 /** A failing optional source reads as "unset"; its error is dropped because its text could echo a value. */
 async function guarded<T>({ read }: { read: () => T | Promise<T> }): Promise<T | undefined> {
   try { return await read(); } catch { return undefined; }
@@ -292,9 +383,9 @@ export interface ProviderEnvResolver {
   /** Resolve every opted-in agent (or only `agentIds`). The login shell is read only when a name is selected. */
   resolve(required?: Record<string, never>, optional?: { agentIds?: readonly string[] }): Promise<ProviderEnvResolution>;
   /** Only this agent's resolved names, for the executor's `credentialEnv`. `strict` throws {@link ProviderEnvError} on any diagnostic. */
-  credentialEnv(required: { agentId: string }, optional?: { strict?: boolean }): Promise<{ env: Record<string, string>; diagnostics: readonly ProviderEnvDiagnostic[] }>;
+  credentialEnv(required: { agentId: string }, optional?: { strict?: boolean }): Promise<{ env: Record<string, string>; diagnostics: readonly ProviderEnvDiagnostic[]; fingerprint?: string }>;
   /** A complete child env: `hostEnv` without credential-shaped names, plus only this agent's resolved names. */
-  childEnv(required: { agentId: string; hostEnv: ProviderEnvMap }, optional?: { strict?: boolean }): Promise<{ env: Record<string, string>; diagnostics: readonly ProviderEnvDiagnostic[] }>;
+  childEnv(required: { agentId: string; hostEnv: ProviderEnvMap }, optional?: { strict?: boolean }): Promise<{ env: Record<string, string>; diagnostics: readonly ProviderEnvDiagnostic[]; fingerprint?: string }>;
 }
 
 /** Bind the policy, the owner's opt-in and the two value sources.
@@ -305,45 +396,86 @@ export interface ProviderEnvResolver {
  * shell-less hosts). It is required so a host cannot silently lose `~/.zshrc` exports by omitting it.
  * @param optional.source - The private map held at boot ({@link holdProviderEnvironment}); read only for names the login shell lacks.
  * @param optional.isKnownAgent - When given, names opted in for an unknown agent id are diagnosed and dropped.
+ * @param optional.savedKeys - The keys a person saved, asked per agent id on every call. See {@link SavedProviderKeySource}.
+ * @param optional.savedKeyPolicy - The policy for saved names, when it differs from the one for inherited names: a
+ * host may block a prefix for inherited variables and still allow the exact table name for a saved key.
+ * @param optional.savedKeyTimeoutMs - How long one saved-key read may take; {@link DEFAULT_SAVED_KEY_TIMEOUT_MS}.
+ * @param optional.providerKeys - Each CLI's provider table; by default the built-in ones.
  * @example
  * const resolver = createProviderEnvResolver({ cliProviderKeys: { opencode: ['EXAMPLE_API_KEY'] }, baseEnv: hostEnv, loginShell }, { source });
  * const { env } = await resolver.childEnv({ agentId: 'opencode', hostEnv });
  */
 export function createProviderEnvResolver(
   required: { cliProviderKeys: CliProviderKeys | (() => CliProviderKeys); baseEnv: ProviderEnvMap; loginShell: LoginShellEnvReader | null },
-  optional: { policy?: ProviderEnvPolicy; source?: ProviderEnvSource; isKnownAgent?: (required: { agentId: string }) => boolean } = {},
+  optional: {
+    policy?: ProviderEnvPolicy; source?: ProviderEnvSource; isKnownAgent?: (required: { agentId: string }) => boolean;
+    savedKeys?: SavedProviderKeySource; savedKeyPolicy?: ProviderEnvPolicy; savedKeyTimeoutMs?: number; providerKeys?: ProviderKeyTables;
+  } = {},
 ): ProviderEnvResolver {
   const policy = optional.policy ?? defaultPolicy;
   const loginShell = required.loginShell;
   const keys = (): CliProviderKeys => (typeof required.cliProviderKeys === 'function' ? required.cliProviderKeys() : required.cliProviderKeys);
 
-  async function resolve(_required: Record<string, never> = {}, { agentIds }: { agentIds?: readonly string[] } = {}): Promise<ProviderEnvResolution> {
-    const selection = normalizedSelection({ keys: keys(), agentIds }, { policy, isKnownAgent: optional.isKnownAgent });
-    const names = [...new Set(Object.values(selection.names).flat())];
-    if (!names.length) return { values: {}, diagnostics: selection.diagnostics };
+  const savedPolicy = optional.savedKeyPolicy ?? policy;
+  const timeoutMs = optional.savedKeyTimeoutMs ?? DEFAULT_SAVED_KEY_TIMEOUT_MS;
+  if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) throw new RangeError(`Provider env savedKeyTimeoutMs must be a positive number, got ${timeoutMs}`);
+  const tables = optional.providerKeys ?? BUILT_IN_PROVIDER_KEY_TABLES;
+
+  /** Nothing is cached: a replaced or removed key applies to the next call. */
+  async function savedFor(agentId: string): Promise<SavedKeys> {
+    const source = optional.savedKeys;
+    const table = tables[agentId];
+    if (!source || !table) return NO_SAVED_KEYS;
+    const found = await readSaved({ source, agentId, names: table.map(entry => entry.envName) }, { timeoutMs });
+    return savedKeysFrom({ agentId, table, found }, { policy: savedPolicy, max: policy.maxNamesPerAgent });
+  }
+
+  /** The opted-in names' values: the login shell first, then the map held at boot. */
+  async function readOptedIn(names: readonly string[]) {
+    if (!names.length) return { values: {} as Record<string, string>, present: () => false };
     const login = loginShell ? await guarded({ read: () => loginShell({ baseEnv: required.baseEnv }) }) : undefined;
     const found = pickValues({ env: login, names });
     const rest = names.filter(name => !(name in found));
     const source = optional.source;
     const held = rest.length && source ? await guarded({ read: () => source({ names: rest }) }) : undefined;
-    const all = { ...found, ...pickValues({ env: held, names: rest }) };
-    const present = (name: string) => typeof login?.[name] === 'string' || typeof held?.[name] === 'string';
+    return {
+      values: { ...found, ...pickValues({ env: held, names: rest }) },
+      present: (name: string) => typeof login?.[name] === 'string' || typeof held?.[name] === 'string',
+    };
+  }
+
+  function unresolved({ agentId, names, present }: { agentId: string; names: readonly string[]; present: (name: string) => boolean }) {
+    return names.map(name => diagnostic({ code: present(name) ? 'PROVIDER_ENV_INVALID_VALUE' : 'PROVIDER_ENV_UNSET', agentId, name }, { max: policy.maxNamesPerAgent }));
+  }
+
+  async function resolve(_required: Record<string, never> = {}, { agentIds }: { agentIds?: readonly string[] } = {}): Promise<ProviderEnvResolution> {
+    const selection = normalizedSelection({ keys: keys(), agentIds }, { policy, isKnownAgent: optional.isKnownAgent });
+    const savedAgents = optional.savedKeys ? Object.keys(tables) : [];
+    const ids = [...new Set(agentIds ?? [...Object.keys(selection.names), ...savedAgents])];
+    const saved = new Map(await Promise.all(ids.map(async id => [id, await savedFor(id)] as const)));
+    const pending = ids.map(agentId => {
+      const { values, withheld } = saved.get(agentId)!;
+      return { agentId, names: (selection.names[agentId] ?? []).filter(name => !(name in values) && !withheld.has(name)) };
+    });
+    const opted = await readOptedIn([...new Set(pending.flatMap(entry => entry.names))]);
     const values: Record<string, Record<string, string>> = {};
-    const diagnostics = [...selection.diagnostics];
-    for (const [agentId, list] of Object.entries(selection.names)) {
-      values[agentId] = pickValues({ env: all, names: list });
-      for (const name of list.filter(item => !(item in all))) {
-        diagnostics.push(diagnostic({ code: present(name) ? 'PROVIDER_ENV_INVALID_VALUE' : 'PROVIDER_ENV_UNSET', agentId, name }, { max: policy.maxNamesPerAgent }));
-      }
+    const fingerprints: Record<string, string> = {};
+    const diagnostics = selection.diagnostics.filter(item => !(item.name && item.name in (saved.get(item.agentId)?.values ?? {})));
+    for (const { agentId, names } of pending) {
+      const env = withProviderKeyAliases({ env: { ...pickValues({ env: opted.values, names }), ...saved.get(agentId)!.values }, keys: tables[agentId] });
+      if (Object.keys(env).length || selection.names[agentId]) values[agentId] = env;
+      fingerprints[agentId] = fingerprintOf({ agentId, env });
+      diagnostics.push(...saved.get(agentId)!.diagnostics, ...unresolved({ agentId, names: names.filter(name => !(name in env)), present: opted.present }));
     }
-    return { values, diagnostics };
+    return { values, diagnostics, ...(optional.savedKeys ? { fingerprints } : {}) };
   }
 
   async function credentialEnv({ agentId }: { agentId: string }, { strict = false }: { strict?: boolean } = {}) {
     const resolution = await resolve({}, { agentIds: [agentId] });
     const [first, ...others] = resolution.diagnostics;
     if (strict && first) throw new ProviderEnvError({ diagnostics: [first, ...others] });
-    return { env: { ...resolution.values[agentId] }, diagnostics: resolution.diagnostics };
+    const fingerprint = resolution.fingerprints?.[agentId];
+    return { env: { ...resolution.values[agentId] }, diagnostics: resolution.diagnostics, ...(fingerprint ? { fingerprint } : {}) };
   }
 
   return {
@@ -352,7 +484,7 @@ export function createProviderEnvResolver(
     credentialEnv,
     async childEnv({ agentId, hostEnv }, childOptional = {}) {
       const resolved = await credentialEnv({ agentId }, childOptional);
-      return { env: { ...withoutCredentialEnv({ env: hostEnv }, { policy }), ...resolved.env }, diagnostics: resolved.diagnostics };
+      return { ...resolved, env: { ...withoutCredentialEnv({ env: hostEnv }, { policy }), ...resolved.env } };
     },
   };
 }
