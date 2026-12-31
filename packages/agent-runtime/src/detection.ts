@@ -580,11 +580,18 @@ function detectionOptions({ state = defaultRuntimeState, env = process.env, forc
     ...(preferredAgentIds ? { preferred: { agentIds: preferredAgentIds, signal } } : {}) };
 }
 
+// Keep legacy inventory aliases out of live discovery and its shared catalog cache.
+function legacyInventory(agent: DetectedAgent): DetectedAgent {
+  if (!agent.available || agent.models.length || agent.modelCatalog?.freshness !== 'offline-fallback') return agent;
+  const id = agent.id === 'cursor-agent' ? 'auto' : agent.id === 'aider' ? 'sonnet' : undefined;
+  return id ? { ...agent, models: [{ id, label: id }] } : agent;
+}
+
 function legacyJobs(defs: RuntimeAgentDef[], { configuredEnvByAgent = {}, modelContextByAgent = {} }: DetectAgentsOptions, base: DetectionOptions) {
   return defs.map(async def => {
     const configuredEnv = configuredEnvByAgent[def.id] ?? {};
     const context = modelContextByAgent[def.id];
-    const agent = await safeProbe({ def, configuredEnv }, { ...base, context });
+    const agent = legacyInventory(await safeProbe({ def, configuredEnv }, { ...base, context }));
     // Auth-only scans report no model evidence and must not erase remembered picker models.
     if (base.authOnly) return agent;
     // Publish exactly the list shown to the picker so later selection validation sees it.
