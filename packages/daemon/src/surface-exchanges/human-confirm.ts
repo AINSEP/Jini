@@ -248,7 +248,7 @@ export function approvalToolHandler<TPrepared>(
     describe: (required: { ctx: ToolExecutionContext; prepared: TPrepared }) => HumanConfirmSpec | Promise<HumanConfirmSpec>;
     run: (required: { ctx: ToolExecutionContext; prepared: TPrepared; confirmer: HumanConfirmer; choice?: string }, optional: ToolExecutionOptions) => Promise<unknown>;
   },
-  { flag = 'executed', ask = () => true, rememberKey, remembered, declined, batch = false, timed = false }: {
+  { flag = 'executed', ask = () => true, rememberKey, remembered, declined, batch = false, timed = false, keepHostCopy = false }: {
     flag?: string;
     ask?: (required: { prepared: TPrepared }) => boolean;
     rememberKey?: (required: { prepared: TPrepared }) => string | undefined;
@@ -257,6 +257,8 @@ export function approvalToolHandler<TPrepared>(
     batch?: boolean;
     /** The card expires when idle and at its maximum age, even while its run lives. */
     timed?: boolean;
+    /** The card keeps {@link describe}'s wording over any the assistant supplied. */
+    keepHostCopy?: boolean;
   } = {},
 ): ToolHandler {
   const steps: ApprovalSteps<TPrepared, HumanConfirmSpec> = {
@@ -269,7 +271,7 @@ export function approvalToolHandler<TPrepared>(
     },
     // Added here, after any batch combining, so a combined card carries them too.
     askHuman: ({ ctx, description }, options) => confirm({ ctx, surfaces,
-      spec: { ...description, ...(timed && { timed }) } }, options),
+      spec: { ...description, ...(timed && { timed }), ...(keepHostCopy && { keepHostCopy }) } }, options),
     run,
     notConfirmed: declined ?? (({ reason }) => ({ [flag]: false, ...notConfirmedResult({ confirmed: false, reason }) })),
   };

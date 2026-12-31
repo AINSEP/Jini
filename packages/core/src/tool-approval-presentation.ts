@@ -47,7 +47,7 @@ export function applyAssistantApprovalCopy(
   { locale = 'en' }: { locale?: string } = {},
 ): HumanConfirmSpec {
   const copy = readAssistantApprovalCopy({ value: assistantApproval });
-  if (!copy) return spec;
+  if (!copy || spec.keepHostCopy) return spec;
   const { title, explanation } = copy;
   const context = spec.description ? `${spec.title} — ${spec.description}` : spec.title;
   return {

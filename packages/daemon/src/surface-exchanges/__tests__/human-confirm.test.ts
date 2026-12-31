@@ -424,3 +424,17 @@ it("leaves a default run-bound card waiting with no timers", async () => {
   expect(f.answer()).toEqual({ ok: true });
   expect(await result).toBe("deleted");
 });
+
+it.each([
+  { name: "a single card", input: {}, keepHostCopy: true, title: "Delete the page", description: "Host words" },
+  { name: "a batched card", input: { items: [{ id: "a" }, { id: "b" }] }, keepHostCopy: true, title: "Delete two pages", description: "Host words" },
+  { name: "a card by default", input: {}, keepHostCopy: false, title: "Assistant title", description: "Assistant words" },
+])("words $name as the host asked", async ({ input, keepHostCopy, title, description }) => {
+  const f = cardFixture(input);
+  const ctx = { ...f.ctx, assistantApproval: { title: "Assistant title", explanation: "Assistant words" } };
+  const result = cardHandler(f, { batch: true, ...(keepHostCopy ? { keepHostCopy } : {}) })(ctx, { emitSurface: f.emitSurface });
+  await f.opened;
+  f.answer();
+  await result;
+  expect(f.rendered.map((drawn) => [drawn.title, drawn.description])).toEqual([[title, description]]);
+});
