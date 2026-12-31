@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { exponentialBackoffMs } from "./backoff.js";
 
 type Delivery = { rawBody: Uint8Array; headers: Readonly<Record<string, string>> };
@@ -26,7 +25,8 @@ export async function receiveIncomingEvents<Fact extends Event, Failure, Tx>({
   if (facts.some(fact => typeof fact?.providerEventId !== "string" || !fact.providerEventId)) {
     throw new TypeError("Verified event needs a provider event ID");
   }
-  const bodySha256 = createHash("sha256").update(delivery.rawBody).digest("hex");
+  const digest = await crypto.subtle.digest("SHA-256", new Uint8Array(delivery.rawBody));
+  const bodySha256 = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
   const received = await inbox.transaction(async tx => {
     let count = 0;
     for (const fact of facts) {
