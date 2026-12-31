@@ -2787,6 +2787,9 @@ importers:
       jsdom:
         specifier: '>=26 <30'
         version: 26.1.0
+      oxc-parser:
+        specifier: 0.152.0
+        version: 0.152.0
       react:
         specifier: ^19.2.0
         version: 19.2.7
