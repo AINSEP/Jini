@@ -91,3 +91,4 @@ export function createAgentHarness(input: AgentHarnessOptions): AgentHarness {
     },
   };
 }
+export { bundledOpenCode } from './adapters/opencode/process.js';

@@ -138,6 +138,7 @@ export function foldDelegatedWrapperCalls({ events }: { events: AgentEvent[] | u
       folded.add(event.id);
     });
   }
+  claimLateDelegated({ events, claimed, folded, failedResults });
   claimForUnanswered({ events, claimed, folded, failedResults });
   if (folded.size === 0) return events;
 
@@ -145,6 +146,26 @@ export function foldDelegatedWrapperCalls({ events }: { events: AgentEvent[] | u
     (event.kind === 'tool_use' && folded.has(event.id)) ||
     (event.kind === 'tool_result' && folded.has(event.toolUseId))
   ));
+}
+
+/** Claude can deliver a subagent's wrapper after the bridge result. Only take an
+ * unclaimed bridge receipt with equal input, after normal forward pairing. */
+function claimLateDelegated({ events, claimed, folded, failedResults }: {
+  events: AgentEvent[]; claimed: Set<number>; folded: Set<string>; failedResults: ReadonlySet<string>;
+}): void {
+  events.forEach((wrapper, wrapperIndex) => {
+    if (wrapper.kind !== 'tool_use' || folded.has(wrapper.id)) return;
+    if (!isDelegatedWrapperToolName({ name: wrapper.name })) return;
+    const call = wrapperCall({ event: wrapper });
+    if (!call || call.matchInput) return;
+    const inputKey = canonicalJson({ value: { input: call.input } });
+    const wrapperFailed = failedResults.has(wrapper.id);
+    const match = events.findIndex((other, index) => index < wrapperIndex && !claimed.has(index)
+      && isCandidateRow({ other, call: { ...call, bridgeOnly: true }, wrapperFailed, failedResults, inputKey }));
+    if (match === -1) return;
+    claimed.add(match);
+    folded.add(wrapper.id);
+  });
 }
 
 /**
