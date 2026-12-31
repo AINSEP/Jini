@@ -1,5 +1,6 @@
 import { TermSlugConflictError } from "../write-validation.js";
 import { isUniqueViolation } from "@jini-ai/core/contracts/storage";
+import { TaxonomyVersionConflictError } from "../write-validation.js";
 import type { StorageKernel } from "@jini-ai/core/contracts/storage";
 import type { Kysely } from "kysely";
 import type { TermListPort } from "../list.js";
@@ -56,7 +57,8 @@ export class SqlTermRepo implements TermRepoPort, TermListPort, ImportableTermRe
    *  trash-filtered) already turns a trashed term into a 404 before this runs; this is defense in
    *  depth against a race between that read and this write. */
   async update(row: Term): Promise<unknown> {
-    await this.kernel.run((db) => {
+    const expectedVersion = row.version - 1;
+    const updated = await this.kernel.run((db) => {
       const { id: _id, workspace_id: _workspaceId, ...values } = toTermRow({ workspaceId: this.workspaceId, row });
       return db
         .withTables<LiveJoinTableViews>()
@@ -64,12 +66,16 @@ export class SqlTermRepo implements TermRepoPort, TermListPort, ImportableTermRe
         .set(values)
         .where("workspace_id", "=", this.workspaceId)
         .where("id", "=", row.id)
+        .where("version", "=", expectedVersion)
         .where(termIsLive({ tables: this.tables }))
-        .execute();
+        .executeTakeFirst();
     }).catch((err: unknown) => {
       if (row.slug !== undefined && isUniqueViolation({ err }) && /slug/i.test(String(err))) throw new TermSlugConflictError();
       throw err;
     });
+    if (updated.numUpdatedRows === 0n && await this.findById({ id: row.id })) {
+      throw new TaxonomyVersionConflictError({ message: `expected version ${expectedVersion} for term '${row.id}'` });
+    }
     return row;
   }
 

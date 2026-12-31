@@ -106,10 +106,18 @@ export function closeStoreOnShutdown(
 
   let closing: Promise<void> | undefined;
   let daemonStopped: unknown;
+  let storeFailed = false;
+  const closeStore = async () => {
+    try { await store.close(); }
+    catch (error) {
+      storeFailed = true;
+      throw error;
+    }
+  };
   const closeBounded = (): Promise<void> => {
     closing ??= closeWithinBound(
       { label: `the ${store.storage.kind} store`, logger, close: async () => {
-        await closeStoreAfterDaemon({ store, stopServing, bootWork, timeoutMs, logger, daemonStopped: () => daemonStopped });
+        await closeStoreAfterDaemon({ closeStore, stopServing, bootWork, timeoutMs, logger, daemonStopped: () => daemonStopped });
       } },
       { timeoutMs }
     );
@@ -121,7 +129,7 @@ export function closeStoreOnShutdown(
     requestedExitCode ??= exitCode;
     const finalExitCode = requestedExitCode;
     daemonStopped = onShutdown();
-    void closeBounded().then(() => proc.exit(finalExitCode));
+    void closeBounded().then(() => proc.exit(finalExitCode || Number(storeFailed)));
   };
   optional.registerStop?.({ stop });
   const stopNormally = () => stop({ exitCode: 0 });
@@ -187,8 +195,8 @@ export async function stopServingWithinGrace(
   clearTimeout(cut);
 }
 
-async function closeStoreAfterDaemon({ store, stopServing, bootWork, timeoutMs, logger, daemonStopped }: {
-  store: NonNullable<Parameters<typeof closeStoreOnShutdown>[0]["store"]>; stopServing: () => Promise<void>; bootWork: () => readonly Promise<unknown>[];
+async function closeStoreAfterDaemon({ closeStore, stopServing, bootWork, timeoutMs, logger, daemonStopped }: {
+  closeStore: () => Promise<void>; stopServing: () => Promise<void>; bootWork: () => readonly Promise<unknown>[];
   timeoutMs: number; logger: Logger; daemonStopped: () => unknown;
 }): Promise<void> {
         await stopServing();
@@ -203,7 +211,7 @@ async function closeStoreAfterDaemon({ store, stopServing, bootWork, timeoutMs, 
         } finally {
           deadline.abort();
         }
-        await store.close();
+        await closeStore();
         // Wait for its outcome too, so a failed tree-stop is logged rather than lost.
         const [stopped] = await daemon;
         if (stopped.status === "rejected") throw stopped.reason;

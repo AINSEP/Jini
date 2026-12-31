@@ -1,3 +1,4 @@
+import { toolFailureStacks } from '../core/tool-incident.js';
 import { ToolRpcError } from '../remote-tool-executor.js';
 import { orFallbackSync } from '@jini-ai/core/errors/idioms';
 import { errorChain, exportSafeName, redactThrownText } from '@jini-ai/core/redaction';
@@ -80,7 +81,7 @@ function recordedFailure(result: ToolExecutionResult): Error {
     }
     return copies.get(source.error);
   } });
-  return failure ?? new ToolExecutionFailure(result.error ?? result.status);
+  return failure ?? reportedFailure(result);
 }
 
 /** The `tool.id` label for an id nobody registered. Observation starts before the registry has looked
@@ -189,6 +190,13 @@ function settleThrownToolCall({ error, settlement }: { error: unknown; settlemen
  * written UNDER that id (trusted: it was stamped in-process by the layer below, never read from a
  * client). A timeout has no id yet, so the record mints one and the result is stamped with it for
  * the audit row and the delegated route to reuse. */
+function reportedFailure(result: ToolExecutionResult) {
+  const error = new ToolExecutionFailure(result.error ?? result.status);
+  const stack = toolFailureStacks.get(result);
+  if (stack) error.stack = diagnosticStack(result, stack);
+  return error;
+}
+
 function reportResultFailure({ result, errorKind, settlement }: { result: ToolExecutionResult; errorKind: string | undefined; settlement: ToolCallSettlement }): ToolExecutionResult {
   if (errorKind !== "internal" && result.status !== "timed-out") return result;
   if (recordedToolIncident({ result }) !== undefined) return result;

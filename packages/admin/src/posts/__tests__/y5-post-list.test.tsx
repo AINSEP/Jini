@@ -71,7 +71,7 @@ test("the list columns preserve all sorting choices and use host URL builders", 
   const { PostsColumns } = await import("../PostsColumns.js");
   const { render, screen, fireEvent } = await import("../../__tests__/fetch-query-support.js");
   const setSort = vi.fn();
-  render(<PostsColumns posts={[post, { ...post, id: "two", title: "Alpha", slug: "two" }]}
+  render(<PostsColumns posts={[{ ...post, status: "published" }, { ...post, id: "two", title: "Alpha", slug: "two" }]}
     creating={false} createPost={vi.fn()} error={null} rowMenuHandleById={new Map([["one", "one"], ["two", "two"]])}
     togglePostPublish={vi.fn()} setPendingDelete={vi.fn()} locale="en" t={key => key}
     sort={{ column: "updated", direction: "desc" }} setSort={setSort}
@@ -81,6 +81,7 @@ test("the list columns preserve all sorting choices and use host URL builders", 
       navigate: vi.fn(), postRowMenuItems: () => [], viewerTimeZone: "UTC" }} />);
   expect(screen.getByRole("link", { name: "One" }).getAttribute("href")).toBe("/host/posts/one");
   expect(screen.getByRole("link", { name: "/one" }).getAttribute("href")).toBe("https://site.test/one");
+  expect(screen.getByText("/two").closest("a")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Not sorted by Title. Activate to sort ascending." }));
   expect(setSort).toHaveBeenCalledWith({ column: "title", direction: "asc" });
   expect(screen.getByRole("columnheader", { name: "Updated" }).getAttribute("aria-sort")).toBe("descending");

@@ -67,6 +67,21 @@ describeEachDialect<Bundle>({ title: "taxonomy repo", options: { tables: TABLES,
 
     let ctx!: Bundle;
     const makeRepo = () => ((ctx = make()), ctx.taxonomies);
+    test("only one writer can replace a term version", async () => {
+      const { taxonomies, terms } = make();
+      await taxonomies.insert(taxonomy("topics"));
+      const row = term("middle", "topics");
+      await terms.insert(row);
+      const names = ["First", "Second"];
+      const writes = await Promise.allSettled(names.map(name => terms.update({ ...row, name, version: 2 })));
+      const winner = writes.findIndex(write => write.status === "fulfilled");
+      assert.notEqual(winner, -1);
+      const conflict = writes[1 - winner];
+      assert.ok(conflict?.status === "rejected");
+      assert.equal(conflict.reason.name, "TaxonomyVersionConflictError");
+      assert.equal((await terms.findByIdFull({ id: row.id }))?.name, names[winner]);
+    });
+
     test("a concurrent term lock reads the status committed by the first transaction", async () => {
       const { taxonomies, terms } = make();
       await taxonomies.insert(taxonomy("topics"));

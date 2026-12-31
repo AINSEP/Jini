@@ -1,3 +1,6 @@
+import { randomBytes } from 'node:crypto';
+import { requestIncidents } from '@jini-ai/core/errors/request-incidents';
+import { mintToolErrorId } from '@jini-ai/core/errors/error-id';
 import { AsyncLocalStorage } from "node:async_hooks";
 
 import type { ObservabilityPort } from "@jini-ai/core/contracts/observability";
@@ -48,6 +51,7 @@ function errorsFor({ scope, observability }: { scope: ErrorReportScope | undefin
 }
 
 interface ErrorReportOptions {
+  incidentId?: string;
   attributes?: Attributes;
   exactSecrets?: ErrorRedactionOptions["exactSecrets"];
   level?: 'warning' | 'error';
@@ -57,9 +61,10 @@ function reportKey({ error }: { error: unknown }): object | undefined {
   return (typeof error === 'object' && error !== null) || typeof error === 'function' ? error : undefined;
 }
 
-function reportContext(operation: string, { attributes, exactSecrets, level }: ErrorReportOptions) {
+function reportContext(operation: string, { attributes, exactSecrets, level, incidentId }: ErrorReportOptions) {
   const safeAttributes = attributes === undefined ? undefined : redactOperationAttributes({ attributes }, { exactSecrets: exactSecrets ?? [] });
   return {
+    ...(incidentId && { incidentId }),
     operation: redactSecrets({ input: operation }, { exactSecrets: exactSecrets ?? [] }),
     ...(exactSecrets === undefined ? {} : { exactSecrets }),
     ...(safeAttributes === undefined ? {} : { attributes: safeAttributes }),
@@ -88,6 +93,13 @@ function deliverErrorReport(
   } catch { return release(); }
 }
 
+function requestReceipt(key: object | undefined) {
+  const receipts = requestIncidents();
+  if (!receipts || !key) return undefined;
+  const incidentId = mintToolErrorId({ randomHex: ({ bytes }) => randomBytes(bytes).toString('hex') });
+  return { incidentId, accept: () => receipts.set(key, incidentId) };
+}
+
 /**
  * Reports once per port and occurrence, after redaction. Without a request/trace scope each call
  * is an independent occurrence. Failed/noop delivery leaves both dedup and bare-5xx fallback open.
@@ -105,14 +117,16 @@ export function reportErrorOnce(
   const errors = key === undefined ? undefined : errorsFor({ scope, observability });
   if (key !== undefined && errors?.has(key)) return false;
   if (key !== undefined) errors?.add(key);
+  const receipt = requestReceipt(key);
   const release = (): false => {
     if (key !== undefined) errors?.delete(key);
     return false;
   };
   const accepted = (result: boolean | void): boolean => {
     if (result === false) return release();
+    receipt?.accept();
     if (scope) scope.reported = true;
     return true;
   };
-  return deliverErrorReport({ observability, error, operation, accepted, release }, optional);
+  return deliverErrorReport({ observability, error, operation, accepted, release }, receipt ? { ...optional, incidentId: receipt.incidentId } : optional);
 }

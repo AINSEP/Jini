@@ -182,6 +182,10 @@ function createFlushBarrier() {
         waiter.resolve();
       }
     },
+    release() {
+      for (const waiter of waiters.values()) waiter.resolve();
+      waiters.clear();
+    },
     flush() {
       if (completed === admitted) return Promise.resolve();
       const waiter = waiters.get(admitted) ?? createFlushWaiter();
@@ -271,11 +275,14 @@ function takeBatch(pending: QueuedWrite[], size: number): QueuedWrite[] {
 
 export function createWriteQueue(options: WriterOptions) {
   const pending: QueuedWrite[] = [];
+  const incidents = new WeakSet<QueuedWrite>();
   const barrier = createFlushBarrier();
   const link = sharedConnection(options.connect);
   let using: Promise<void> = Promise.resolve();
   let active: Promise<void> | undefined;
   let closing: Promise<void> | undefined;
+  let retry: NodeJS.Timeout | undefined;
+  let pressure: SqliteTraceFailure | undefined;
   let inFlight = 0;
   const stats = { dropped: 0, refused: 0, cutShort: 0, failedToSave: 0, lastSavedAt: null as number | null };
   const losses: LossCounter = { dropped: 0, persisted: 0 };
@@ -284,6 +291,17 @@ export function createWriteQueue(options: WriterOptions) {
     // Close waits for it, as for `use`, without retaining earlier results.
     if (db) using = Promise.allSettled([using, checkpoint(options, db)]).then(() => {});
   });
+
+  function deferBatch(batch: QueuedWrite[], cause: unknown) {
+    // Routine samples alone remain expendable under pressure. Preserve a whole incident batch.
+    if (!batch.some(write => incidents.has(write))) return false;
+    const failure = cause instanceof SqliteTraceFailure ? cause : new SqliteTraceFailure('batch', cause);
+    if (failure.kind !== 'busy_locked' && failure.kind !== 'disk_full') return false;
+    pending.unshift(...batch.splice(0));
+    if (!pressure) options.report({ error: failure });
+    pressure = failure;
+    return true;
+  }
 
   async function writeBatch() {
     // Measured before the batch leaves the queue.
@@ -296,11 +314,14 @@ export function createWriteQueue(options: WriterOptions) {
       const written = await options.serialize(() => commitQueued(opened, batch, losses, budgetMs));
       committed = true;
       if (written) stats.lastSavedAt = Date.now();
+      pressure = undefined;
       // What did not fit the slice goes back to the front, still in order.
       pending.unshift(...batch.splice(written));
       quiet.saved(written);
       await options.afterCommit(opened);
     } catch (cause) {
+      if (!committed && !closing && deferBatch(batch, cause)) return;
+      pressure = undefined;
       // Records that were committed must never be written again.
       const lost = await lostRecords(options, { opened: committed ? undefined : link.current(), batch, cause });
       // Added after the wait: records refused at the door meanwhile are counted in `dropped` too.
@@ -321,9 +342,28 @@ export function createWriteQueue(options: WriterOptions) {
       // Yield between batches even with a synchronous host driver.
       await setImmediate();
       await writeBatch();
+      if (pressure && !closing) {
+        // A flush reports the end of this attempt. Keep the records charged against capacity.
+        retry = setTimeout(resume, 250);
+        retry.unref();
+        active = undefined;
+        barrier.release();
+        return;
+      }
     }
     active = undefined;
     if (!closing) quiet.idle();
+  }
+
+  function resume() {
+    clearTimeout(retry);
+    retry = undefined;
+    if (pending.length) active ??= drain();
+  }
+
+  function flush() {
+    if (retry) resume();
+    return barrier.flush();
   }
 
   function enqueue(create: QueuedWrite, incident = false): boolean {
@@ -347,17 +387,22 @@ export function createWriteQueue(options: WriterOptions) {
       // The group was counted, but no receipt exists for this particular ID.
       return false;
     }
+    if (incident) incidents.add(create);
     pending.push(create);
     barrier.admit();
     quiet.busy();
-    active ??= drain();
+    if (!retry) active ??= drain();
     return true;
   }
 
   /** Runs `work` on the writer's own connection, after everything already queued and between batches. */
   function use<T>(work: (db: SqliteTraceDatabase) => Promise<T>, clearHistory = false): Promise<T> {
     if (closing) return Promise.reject(new Error('The trace is closed.'));
-    const result = barrier.flush().then(link.open)
+    const result = flush().then(() => {
+      // Never let a clear overtake records waiting for a retry.
+      if (pressure) throw pressure;
+      return link.open();
+    })
       .then(opened => options.serialize(() => useConnection(opened, work, losses, clearHistory)));
     // Close waits for it, so the connection is never closed under it.
     // Retaining the result would chain every prior read onto it.
@@ -376,9 +421,10 @@ export function createWriteQueue(options: WriterOptions) {
     droppedWrites: () => losses.dropped,
     countLost: (count = 1) => { losses.dropped += count; },
     opened: link.opened,
-    flush: barrier.flush,
+    flush,
     close: () => {
       quiet.busy();
+      resume();
       return closing ??= Promise.resolve(active).then(() => using)
         .then(() => closeConnection(options, { link, unsaved: losses.dropped - losses.persisted }));
     },

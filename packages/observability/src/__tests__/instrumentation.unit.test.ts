@@ -81,7 +81,7 @@ it('reports nested transaction, raw query and execute failure without replacing 
   { signal: 2, parent: 1, outcome: { operation: 'run' } },
   { signal: 1, outcome: { operation: 'transaction' } },
   { signal: 3, outcome: { operation: 'pragma' } },
-  { signal: 4, outcome: { operation: 'query', error: failure } },
+  { signal: 4, outcome: { operation: 'query', failed: true, error: failure } },
  ]);
 });
 
@@ -119,7 +119,7 @@ it('tracks raw fetch targets without changing their arguments, results or reject
   [{ method: 'PATCH', url: 'https://test.example/items' }], [{ method: 'GET', url: '' }],
   [{ method: 'GET', url: 'https://test.example/offline' }],
  ]);
- expect(end.mock.calls).toEqual([[{ statusCode: 418 }], [{ statusCode: 418 }], [{ statusCode: 418 }], [{ statusCode: 418 }], [{ error: failure }]]);
+ expect(end.mock.calls).toEqual([[{ statusCode: 418 }], [{ statusCode: 418 }], [{ statusCode: 418 }], [{ statusCode: 418 }], [{ failed: true, error: failure }]]);
 });
 
 it('tracks guarded HTTP calls while preserving redirect policy and the transport error', async () => {
@@ -145,7 +145,7 @@ it('tracks guarded HTTP calls while preserving redirect policy and the transport
   [{ method: 'HEAD', url: 'https://test.example/start' }], [{ method: 'HEAD', url: 'https://test.example/start' }],
  ]);
  expect(scopedCalls).toBe(2);
- expect(end.mock.calls).toEqual([[{ statusCode: 307 }], [{ error: failure }]]);
+ expect(end.mock.calls).toEqual([[{ statusCode: 307 }], [{ failed: true, error: failure }]]);
 });
 type DescriptionCase = { name: string; node: unknown; expected: QueryDescription };
 

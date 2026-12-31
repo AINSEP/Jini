@@ -94,6 +94,12 @@ describe("Pages — injected host seams", () => {
     expect(screen.getByText("label:published")).toBeInTheDocument();
   });
 
+  it("keeps the draft path as text in My Pages", () => {
+    renderPages(() => ({ ...controller(), pages: [{ ...PAGE, status: "draft" }] }));
+    expect(screen.getByText("/public-about").closest("a")).toBeNull();
+    expect(screen.getByRole("link", { name: "About" })).toBeVisible();
+  });
+
   it("builds the title and slug links from the host's paths", () => {
     renderPages();
     expect(screen.getByRole("link", { name: "About" }).getAttribute("href")).toContain("/pages/host-pg1");

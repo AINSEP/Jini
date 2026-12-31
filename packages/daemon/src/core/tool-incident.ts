@@ -8,6 +8,8 @@ export const toolFailureSources = new WeakMap<ToolExecutionResult, {
   error: unknown;
   redact?: (required: { text: string }) => { text: string };
 }>();
+// Diagnostic frames stay outside the result even when a tool returns it verbatim.
+export const toolFailureStacks = new WeakMap<ToolExecutionResult, string>();
 
 const toolIncident = Symbol('tool incident');
 const ID_PATTERN = /^ERR-[0-9A-F]{4}(?:-[0-9A-F]{4}){3}$/;

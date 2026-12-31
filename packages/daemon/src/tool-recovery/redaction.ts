@@ -1,4 +1,4 @@
-import { toolFailureSources, recordedToolIncident, ReportedToolError } from '../core/tool-incident.js';
+import { toolFailureSources, toolFailureStacks, recordedToolIncident, ReportedToolError } from '../core/tool-incident.js';
 /**
  * @file Blanks secret-shaped values out of a FAILED tool's error text and mints a durable, copyable
  * error ID for the ones that need server-side follow-up — the 2026-09-16 owner decision ("hide
@@ -192,6 +192,8 @@ export function redactFailedResult({ result, toolId, deps }: { result: ToolExecu
   const redacted: RedactedToolExecutionResult = { ...result, error: `Error ${errorId}: ${text}`, errorId };
   const source = toolFailureSources.get(result);
   if (source) toolFailureSources.set(redacted, { error: source.error, redact: deps.redactSecretShapes });
+  const stack = toolFailureStacks.get(result);
+  if (stack) toolFailureStacks.set(redacted, deps.redactSecretShapes({ text: stack }).text.slice(0, 32768));
   return redacted;
 }
 

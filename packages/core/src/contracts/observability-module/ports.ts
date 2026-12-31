@@ -69,6 +69,7 @@ export interface RequestTracker {
 export interface DbQueryTrackingInput { system: string; }
 /** Like a route pattern, the operation and table are known only once the query has been built. */
 export interface DbQueryTrackingOutcome {
+ failed?: boolean;
  operation: string;
  table?: string;
  error?: unknown;
@@ -79,7 +80,7 @@ export interface DbQueryTracker extends TrackerScope { end(outcome: DbQueryTrack
 /** The raw URL is handed over whole; adapters keep scheme/host/port and drop path, query and userinfo. */
 export interface OutboundCallTrackingInput { method: string; url: string; }
 /** `statusCode` when a response arrived, `error` when the call failed before one did. */
-export interface OutboundCallTrackingOutcome { statusCode?: number; error?: unknown; }
+export interface OutboundCallTrackingOutcome { failed?: boolean; statusCode?: number; error?: unknown; }
 export interface OutboundCallTracker extends TrackerScope { end(outcome: OutboundCallTrackingOutcome): void; }
 export interface AgentRunTrackingInput { runId: string; }
 export interface AgentRunTrackingOptions {

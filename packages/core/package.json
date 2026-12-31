@@ -182,6 +182,7 @@
       "./errors/idioms": "universal",
       "./errors/group": "universal",
       "./errors/error-id": "universal",
+      "./errors/request-incidents": "node",
       "./errors/testing": "universal",
       "./errors/route-refusal": "universal",
       "./config/env-schema": "universal",

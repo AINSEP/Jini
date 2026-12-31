@@ -43,7 +43,7 @@ export interface FollowerPorts {
 
 export interface Follower { follow(required: { watch: Watch }, optional?: {}): Promise<RunWatchOutcome> }
 
-async function withinDeadline<T>(
+export async function withinDeadline<T>(
   { timers, work, timeoutMs }: { timers: RunTimerPort; work: Promise<T>; timeoutMs: number },
   { fallback }: { fallback: T },
 ): Promise<T> {

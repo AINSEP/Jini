@@ -146,3 +146,22 @@ test('records a committed schema mismatch once without copying the output into t
   expect(entries).toHaveLength(1);
   expect(JSON.stringify({ result, entries })).not.toContain('unpublished-value');
 });
+
+test.each([false, true])('keeps masked throw frames private (nested %s)', async nested => {
+  const { registry, executor, entries, reports } = assemble({ observability: createNoopObservabilityPort({}) });
+  registry.register({ descriptor: { id: 'broken' }, policy: { authorize: () => 'allow' }, handler: async function failHere() {
+    const error = new Error('upstream failed');
+    error.stack += '\nAuthorization: Bearer privateTokenValue123456789\n' + 'x'.repeat(50000);
+    throw error;
+  } });
+  registry.register({ descriptor: { id: 'read' }, policy: { authorize: () => 'allow' },
+    handler: async (_, options) => options!.invokeTool!({ toolId: 'broken', input: {} }) });
+  const result = await executor.execute({ ...call, toolId: nested ? 'read' : 'broken' });
+  expect(result.status).toBe('failed');
+  expect(JSON.stringify(result)).not.toMatch(/failHere|privateTokenValue/);
+  expect(entries).toHaveLength(1);
+  const stack = (reports[0]!.error as Error).stack;
+  expect(stack).toContain('failHere');
+  expect(stack).not.toContain('privateTokenValue');
+  expect(stack!.length).toBeLessThanOrEqual(32768);
+});

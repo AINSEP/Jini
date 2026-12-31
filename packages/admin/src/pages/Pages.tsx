@@ -298,7 +298,7 @@ function pagesLinkColumns<Row extends PageListRow, Theme extends PagesThemeTabCo
       // The public site link and its visible text both go through `pagePublicPath` so the
       // root-slug page reads "/" — a bare `/${page.slug}` template would render "//" and
       // link nowhere real for that one page.
-      cell: (page: Row) => (
+      cell: (page: Row) => page.status !== "published" ? pagePublicPath({ slug: page.slug }) : (
         <a
           href={siteUrl({ path: pagePublicPath({ slug: page.slug }) })}
           target="_blank"

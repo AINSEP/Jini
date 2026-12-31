@@ -2906,6 +2906,9 @@ importers:
       '@cfworker/json-schema':
         specifier: ^4.1.1
         version: 4.1.1
+      '@electric-sql/pglite':
+        specifier: 0.5.8
+        version: 0.5.8
       '@jini-ai/admin':
         specifier: workspace:*
         version: link:../admin

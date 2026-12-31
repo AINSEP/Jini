@@ -188,6 +188,7 @@ async function openDatabase({ options, report, launch, imported, countLost }: {
       await importWaiting(db, { path: options.path, report, imported, countLost });
       // After the import, so a launch that did save its crash is not counted again.
       if (launch !== undefined) await noticeEnds(db, { tags: launch.tags, report, imported });
+      await db.exec({ sql: "PRAGMA busy_timeout = 0" });
     });
     return db;
   } catch (error) {
