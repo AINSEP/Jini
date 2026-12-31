@@ -1,4 +1,4 @@
-/** TEST-ONLY: renders with the REAL ui-kit implementations bound into ui's kit, as Tovu binds them
+/** TEST-ONLY: renders with the REAL ui-kit implementations bound into ui's kit, as the CMS host binds them
  *  (apps/admin/src/integrations/jini-kits.ts `uiKit`). Moving tests to fake-ui-kit.tsx is R5's job. */
 import { createElement, type ComponentType, type ReactNode } from 'react';
 import { render as renderOriginal, renderHook as renderHookOriginal, type RenderOptions } from '@testing-library/react';

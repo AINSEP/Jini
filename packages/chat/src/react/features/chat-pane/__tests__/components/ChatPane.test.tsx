@@ -1408,12 +1408,12 @@ describe('ChatPane accepted input recording', () => {
     const transport = createFakeChatTransport();
     const accept = transport.startRun.bind(transport);
     transport.startRun = vi.fn()
-      .mockRejectedValueOnce(new Error('agent run failed to start (503): The Tovu server is restarting.'))
+      .mockRejectedValueOnce(new Error('agent run failed to start (503): The host server is restarting.'))
       .mockImplementation(accept);
     renderWithChatSurfaces(<ChatPane transport={transport} agents={agents} initialDraft="can you read the folder" />);
     await act(async () => { fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' }); });
     const alert = screen.getByRole('alert');
-    expect(alert).toHaveTextContent('Not sent: agent run failed to start (503): The Tovu server is restarting.');
+    expect(alert).toHaveTextContent('Not sent: agent run failed to start (503): The host server is restarting.');
     expect(screen.queryByText(/Thinking/)).toBeNull();
     expect(screen.getByRole('textbox')).toHaveValue('can you read the folder');
     await act(async () => { fireEvent.click(within(alert).getByRole('button', { name: 'Retry' })); });
@@ -1469,8 +1469,8 @@ describe('ChatPane accepted input recording', () => {
     renderWithChatSurfaces(<ChatPane transport={transport} agents={agents} initialDraft="hello there" />);
     await act(async () => { fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' }); });
     expect(screen.getByRole('textbox')).toHaveValue('');
-    await start.refuse(new Error('The Tovu server is restarting.'));
-    expect(screen.getByRole('alert')).toHaveTextContent('Not sent: The Tovu server is restarting.');
+    await start.refuse(new Error('The host server is restarting.'));
+    expect(screen.getByRole('alert')).toHaveTextContent('Not sent: The host server is restarting.');
     expect(screen.getByRole('textbox')).toHaveValue('hello there');
   });
 
@@ -1505,7 +1505,7 @@ describe('ChatPane accepted input recording', () => {
     renderWithChatSurfaces(<ChatPane transport={transport} agents={agents} initialDraft="hello there" />);
     await act(async () => { fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' }); });
     fireEvent.change(screen.getByRole('textbox'), { target: { value: 'next thought' } });
-    await start.refuse(new Error('The Tovu server is restarting.'));
+    await start.refuse(new Error('The host server is restarting.'));
     expect(screen.getByRole('textbox')).toHaveValue('next thought');
     transport.startRun = vi.fn(start.original);
     await act(async () => { fireEvent.click(within(screen.getByRole('alert')).getByRole('button', { name: 'Retry' })); });
@@ -1525,7 +1525,7 @@ describe('ChatPane accepted input recording', () => {
     await act(async () => { fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' }); });
     expect(screen.getByRole('textbox')).toHaveValue('');
     expect(staged()).toBeNull();
-    await start.refuse(new Error('The Tovu server is restarting.'));
+    await start.refuse(new Error('The host server is restarting.'));
     expect(screen.getByRole('textbox')).toHaveValue('Use this reference');
     expect(staged()).not.toBeNull();
     transport.startRun = vi.fn(start.original);

@@ -17,9 +17,9 @@ describe('typed path and credential boundary corpus', () => {
     '\\\\server\\share\\Client Work\\' + camel,
     '/home/alex/customer-portal/production_source_files_and_documents_2026',
     // Ordinary rooted paths with short caps, dates and temp ids stay exempt as a whole.
-    '/Users/LA/Programming/tovu-integration-clones/prov2-jini/packages/chat/src',
-    '~/Programming/Tovu/ADS-memory/reports/2026-11-01-design-debate.md',
-    '/var/folders/x7/9fkq2r3j1bs7_l8nkh0000gn/T/tovu-abc/123',
+    '/Users/LA/Programming/acme-integration-clones/prov2-jini/packages/chat/src',
+    '~/Programming/Acme/ADS-memory/reports/2026-11-01-design-debate.md',
+    '/var/folders/x7/9fkq2r3j1bs7_l8nkh0000gn/T/acme-abc/123',
     '/Users/alex/Projects/ACME-Corp/Q4_Report_FINAL_v3_2026-10-31_reviewed.pdf',
   ];
   for (const quote of ['', '"', "'", '`']) {

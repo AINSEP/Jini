@@ -5,12 +5,12 @@ const notice = '<artifact-content-authored-by-others/>\nThe session that sent th
 
 describe('peer chat messages', () => {
   it('drops the relay notice Claude Code appends, and marks the record so the trim is visible', () => {
-    const message = peerChatMessage({ id: 'p1', uuid: 'u1', sender: 'tovu-runner', runId: 'r1',
+    const message = peerChatMessage({ id: 'p1', uuid: 'u1', sender: 'runner-host', runId: 'r1',
       text: 'Can you check the build?\n\n' + notice });
-    expect(message.content).toBe('Peer message from tovu-runner\n\n```text\nCan you check the build?\n```');
+    expect(message.content).toBe('Peer message from runner-host\n\n```text\nCan you check the build?\n```');
     expect(message.content).not.toContain('artifact-content');
     expect(message.events?.[0]).toEqual({ kind: 'ext', name: 'peer_message',
-      data: { sender: 'tovu-runner', uuid: 'u1', runId: 'r1', relayNotice: true } });
+      data: { sender: 'runner-host', uuid: 'u1', runId: 'r1', relayNotice: true } });
   });
 
   it('keeps text after the marker when it is not the relay notice, so a sender cannot hide content behind it', () => {

@@ -371,7 +371,7 @@ describe("durable recovery: terminal failure details", () => {
 describe("durable recovery: stale runs waiting on the owner", () => {
   const card: AgentEvent[] = [
     { kind: "tool_use", id: "copy", name: "credential_copy_from_project", input: {} },
-    { kind: "ext", name: "mcp-ui", data: { uri: "ui://tovu/credential-copy/pending" } },
+    { kind: "ext", name: "mcp-ui", data: { uri: "ui://host/credential-copy/pending" } },
     { kind: "status", code: "tool_progress", label: "Waiting", data: { elapsedSeconds: 60 } },
   ];
 
