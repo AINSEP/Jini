@@ -42,7 +42,7 @@ secret-only policy and retains its existing grouping labels and stack frames.
 
 `redactText({ text }, options)` and `maskLocalPaths({ text }, { keepRoots }?)` remain available, along with `RedactionOptions`. Process memory consumers use `aggregateProcessMemory`, `createMemoryGrowthDetector`, `ProcessMemoryReading`, `MemoryKindSummary`, and `MemoryGrowthWarning`. With `judgeHeap: true` the detector also warns of a growing JavaScript heap (`HeapGrowthWarning`, `reason: 'heap-growth'`).
 
-The unused support ZIP, log collection, manifest, download constants, and request-hook APIs were retired. See [w2-117](../../development/cut-log/w2-117.md) for behavior descriptions and restoration commands. JSON redaction remains internal for the shared redactor and its tests.
+The unused support ZIP, log collection, manifest, download constants, and request-hook APIs were retired (w2-117). JSON redaction remains internal for the shared redactor and its tests.
 
 ## New subpaths
 

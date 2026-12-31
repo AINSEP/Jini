@@ -40,7 +40,7 @@ import type { AnalyticsSiteConfig } from "../types.js";
  * adapter that cannot be constructed (this project's standing rule against
  * controls that lie about what they do). It lands now together with a
  * constructible path — the keyed `@jini-ai/analytics` forwarder registry and
- * its plugin loader (`.cloud-coord/analytics-DESIGN.md`). `"local"` (default)
+ * its plugin loader. `"local"` (default)
  * means the built-in sink only; any other value names a forwarder that
  * receives hits IN ADDITION to the built-in sink, and an id that is not
  * installed falls back to built-in only (fail toward not sending data).

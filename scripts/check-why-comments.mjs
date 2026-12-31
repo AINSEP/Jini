@@ -18,7 +18,7 @@ const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..
 export const PROFILE = {
   // Reports, plans and the gate's own baseline quote deleted comments verbatim; counting them as
   // "the comment still exists" would let every committed report launder the deletions it lists.
-  corpusExclude: /^(cloud-results|cloud|\.cloud-coord|ADS-memory)\//,
+  corpusExclude: /^ADS-memory\//,
   debt: 'scripts/why-comments-debt.json',
   siblings: ['../Tovu'],
   command: 'pnpm check:why-comments',

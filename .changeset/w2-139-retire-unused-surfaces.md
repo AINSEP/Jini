@@ -14,5 +14,3 @@ internal. Search target promotion now returns whether the switch succeeded. Read
 replaced generation from `listRetired`. The search indexer uses the existing limits of
 five attempts per revision and 100 records per scan page. The search registry defaults
 to the built-in provider.
-
-See development/cut-log/w2-139.md for the retirement ledger and verification results.

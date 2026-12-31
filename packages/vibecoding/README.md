@@ -107,7 +107,7 @@ optional `retiredCheckpoints` field with the undo/redo stacks in both save and
 replay transactions, or retired-step deduplication is lost after a restart.
 Older retired IDs outside that window are no longer deduplicated.
 
-See `development/cut-log/w2-170.md` for the history of the standalone editor, session tools and
-React workbench. The receipt helpers own no on-disk format and do not migrate existing project
+The standalone editor, session tools and React workbench were retired (w2-170). The receipt
+helpers own no on-disk format and do not migrate existing project
 files or private revision state. Historical specifications and decisions under `docs/` cover earlier interfaces
 and the scanner's original safety rationale.

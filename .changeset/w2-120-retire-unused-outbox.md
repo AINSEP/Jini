@@ -13,4 +13,3 @@ budget callers can infer the return of `createConnectionBudgets`.
 
 Consolidate duplicate outbox/core contracts and API-connection setup, object validation, shared
 issuing-context types, attempt checks, reconnect writes and OAuth deadline/audience options.
-See `development/cut-log/w2-120.md` for retirement evidence and source restoration commands.

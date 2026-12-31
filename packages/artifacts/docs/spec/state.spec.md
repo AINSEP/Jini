@@ -15,6 +15,6 @@ Manifest lifecycle labels `streaming`, `complete`, `error` are accepted data, no
 
 Records, manifests and byte arrays are returned by reference; TypeScript readonly annotations do not freeze runtime values. A consumer that needs snapshot isolation must copy them. Process exit loses all records.
 
-Retired stream/scanner state is recorded in [w2-042](../../../../development/cut-log/w2-042.md).
+The unused stream/scanner state was retired (w2-042).
 
 Evidence: `src/store.ts` and retained source tests, read without execution.

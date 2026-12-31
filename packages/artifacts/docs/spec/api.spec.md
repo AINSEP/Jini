@@ -9,7 +9,7 @@ spec_mode: reverse_spec
 
 ## Entry points and signatures
 
-Exports: `@jini-ai/artifacts` (`.`), runtime-universal. Unused helpers and the Node entry were retired; see [w2-042](../../../../development/cut-log/w2-042.md).
+Exports: `@jini-ai/artifacts` (`.`), runtime-universal. Unused helpers and the Node entry were retired (w2-042).
 
 | Root export | Return / dependencies |
 |---|---|

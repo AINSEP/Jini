@@ -17,7 +17,7 @@
  *   `ForwardingSink` landed (2026-10-21) as `@jini-ai/analytics` vendor FORWARDERS behind a
  *   fan-out sink, not as a replacement sink: the built-in sink always stays the primary, and the
  *   per-site `core.analytics.sink` setting adds one plugin-contributed vendor next to it
- *   (`forwarding.ts`, `.cloud-coord/analytics-DESIGN.md`).
+ *   (`forwarding.ts`).
  */
 import type { Clock as ClockPort, IdGenerator as IdGeneratorPort } from "@jini-ai/core/primitives";
 import type { NormalizedHit } from "../index.js";

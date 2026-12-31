@@ -10,7 +10,7 @@ import { postDaemonJson } from '../daemon-client.js';
  * Characterization (S15 step 0b): does the HTTP hop to the daemon have its own header wait?
  *
  * Node's global `fetch` is undici, whose default `headersTimeout` is 300 000 ms (measured on the
- * Node in use; see cloud-results/wave1-tc-S15.md). A 300 s test is not practical, so this suite
+ * Node in use). A 300 s test is not practical, so this suite
  * builds the same kind of wall with a 200 ms dispatcher and a real local HTTP server (no fake
  * fetch) and pins what the caller sees today when the daemon answers after the wall.
  */
