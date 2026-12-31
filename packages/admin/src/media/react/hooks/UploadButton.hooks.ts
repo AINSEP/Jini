@@ -67,6 +67,30 @@ async function sendFiles(
   }
   return true;
 }
+function useUploadLifetime() {
+  // The mount effect swaps in a fresh controller (StrictMode replays it), so handlers,
+  // which only run after mount, always read a live signal.
+  const lifetime = useRef(new AbortController());
+  useEffect(() => {
+    const abort = new AbortController(); lifetime.current = abort;
+    return () => abort.abort();
+  }, []);
+  return lifetime;
+}
+
+function uploadLabels(props: UploadButtonProps, selectedFiles: readonly File[]) {
+  return {
+    withAlt: props.withAlt !== false,
+    multiple: props.multiple !== false,
+    chooseLabel: 'Choose file',
+    altLabel: props.multiple === false ? 'Alt text' : 'Upload alt text',
+    handles: props.label === 'Replace file'
+      ? { toolbar: 'media-replace-toolbar', file: 'media-replace-file', alt: 'media-replace-alt', submit: 'media-replace-submit' }
+      : { toolbar: 'media-upload-toolbar', file: 'media-upload-file', alt: 'media-upload-alt', submit: 'media-upload-submit' },
+    selectedFileName: selectedFiles.map(file => file.name).join(', ') || 'No file chosen',
+  };
+}
+
 export function useUploadButton(
   props: UploadButtonProps,
   { readFile = readMediaFile }: { readFile?: ReadFile } = {},
@@ -79,13 +103,7 @@ export function useUploadButton(
   const [selectedFiles, setSelectedFiles] = useState<readonly File[]>([]);
   const [alt, setAlt] = useState(''), [busy, setBusy] = useState(false),
     [error, setError] = useState<string | null>(null), [success, setSuccess] = useState<string | null>(null);
-  // The mount effect swaps in a fresh controller (StrictMode replays it), so handlers,
-  // which only run after mount, always read a live signal.
-  const inFlight = useRef(false), lifetime = useRef(new AbortController());
-  useEffect(() => {
-    const abort = new AbortController(); lifetime.current = abort;
-    return () => abort.abort();
-  }, []);
+  const inFlight = useRef(false), lifetime = useUploadLifetime();
   // Multi-select hosts take the whole pick; single-file toolbars keep only the first.
   const limit = (files: readonly File[]) => files.slice(0, props.multiple === false ? 1 : undefined);
   function onFile(event: ChangeEvent<HTMLInputElement>) {
@@ -124,14 +142,7 @@ export function useUploadButton(
   }
   return {
     alt,
-    withAlt: props.withAlt !== false,
-    multiple: props.multiple !== false,
-    chooseLabel: 'Choose file',
-    altLabel: props.multiple === false ? 'Alt text' : 'Upload alt text',
-    handles: props.label === 'Replace file'
-      ? { toolbar: 'media-replace-toolbar', file: 'media-replace-file', alt: 'media-replace-alt', submit: 'media-replace-submit' }
-      : { toolbar: 'media-upload-toolbar', file: 'media-upload-file', alt: 'media-upload-alt', submit: 'media-upload-submit' },
-    selectedFileName: selectedFiles.map(file => file.name).join(', ') || 'No file chosen',
+    ...uploadLabels(props, selectedFiles),
     onUpload: () => { void uploadFiles(selectedFiles); },
     onDragOver: (event: DragEvent) => { event.preventDefault(); },
     onDrop: (event: DragEvent) => {

@@ -360,6 +360,21 @@ function missingKey(agentId: string, tables: ProviderKeyTables, env: ProviderEnv
   return { agentId, code: 'PROVIDER_ENV_UNSET', name, message };
 }
 
+/** The opted-in names' values: the login shell first, then the map held at boot. */
+async function readOptedIn(names: readonly string[], { loginShell, baseEnv, source }: {
+  loginShell: LoginShellEnvReader | null; baseEnv: ProviderEnvMap; source: ProviderEnvSource | undefined;
+}) {
+  if (!names.length) return { values: {} as Record<string, string>, present: () => false };
+  const login = loginShell ? await guarded({ read: () => loginShell({ baseEnv }) }) : undefined;
+  const found = pickValues({ env: login, names });
+  const rest = names.filter(name => !(name in found));
+  const held = rest.length && source ? await guarded({ read: () => source({ names: rest }) }) : undefined;
+  return {
+    values: { ...found, ...pickValues({ env: held, names: rest }) },
+    present: (name: string) => typeof login?.[name] === 'string' || typeof held?.[name] === 'string',
+  };
+}
+
 /** Bind the policy, the owner's opt-in and the two value sources.
  * @param required.cliProviderKeys - The owner opt-in, or a getter so a settings change applies on the next call.
  * @param required.baseEnv - Bootstrap env handed to the login-shell reader (PATH, HOME, SHELL…).
@@ -405,20 +420,6 @@ export function createProviderEnvResolver(
     return savedKeysFrom({ agentId, fields, found }, { policy: savedPolicy, ...limit });
   }
 
-  /** The opted-in names' values: the login shell first, then the map held at boot. */
-  async function readOptedIn(names: readonly string[]) {
-    if (!names.length) return { values: {} as Record<string, string>, present: () => false };
-    const login = loginShell ? await guarded({ read: () => loginShell({ baseEnv: required.baseEnv }) }) : undefined;
-    const found = pickValues({ env: login, names });
-    const rest = names.filter(name => !(name in found));
-    const source = optional.source;
-    const held = rest.length && source ? await guarded({ read: () => source({ names: rest }) }) : undefined;
-    return {
-      values: { ...found, ...pickValues({ env: held, names: rest }) },
-      present: (name: string) => typeof login?.[name] === 'string' || typeof held?.[name] === 'string',
-    };
-  }
-
   function unresolved({ agentId, names, present }: { agentId: string; names: readonly string[]; present: (name: string) => boolean }) {
     return names.map(name => diagnostic({ code: present(name) ? 'PROVIDER_ENV_INVALID_VALUE' : 'PROVIDER_ENV_UNSET', agentId, name }, { max: policy.maxNamesPerAgent }));
   }
@@ -433,7 +434,7 @@ export function createProviderEnvResolver(
       const { values, withheld } = saved.get(agentId)!;
       return { agentId, names: (selection.names[agentId] ?? []).filter(name => !(name in values) && !withheld.has(name)) };
     });
-    const opted = await readOptedIn([...new Set(pending.flatMap(entry => entry.names))]);
+    const opted = await readOptedIn([...new Set(pending.flatMap(entry => entry.names))], { loginShell, baseEnv: required.baseEnv, source: optional.source });
     const values: Record<string, Record<string, string>> = {};
     const fingerprints: Record<string, string> = {};
     const diagnostics = selection.diagnostics.filter(item => !(item.name && item.name in (saved.get(item.agentId)?.values ?? {})));

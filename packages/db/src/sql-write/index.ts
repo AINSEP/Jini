@@ -120,6 +120,19 @@ function cancelled(answer: ApprovalAnswer): Cancelled | undefined {
   return { cancelled: true, note: expired ? "Approval expired. Nothing was changed." : "The change did not receive human approval. Nothing was changed." };
 }
 
+function approvalPrompt(approval: SqliteWriteOptions["approval"], approvalTimeoutMs: number) {
+  return async function ask(card: SqliteChangeCard, call: CallOptions): Promise<Cancelled | undefined> {
+    const expiry = AbortSignal.timeout(approvalTimeoutMs);
+    const signal = call.signal ? AbortSignal.any([call.signal, expiry]) : expiry;
+    const start = performance.now();
+    const answer = await resolveApproval({ signal, askHuman: () =>
+      approval.request({ description: card, signal }, { timeoutMs: approvalTimeoutMs }),
+    }, call);
+    if (expiry.aborted || performance.now() - start >= approvalTimeoutMs) return cancelled({ confirmed: false, reason: "expired" });
+    return cancelled(answer);
+  };
+}
+
 /** A host-owned command surface. Even trusted hosts use the human approval path. */
 export function createSqliteWriteCommands(options: SqliteWriteOptions): SqliteWriteCommands {
   requireSqliteWriteRuntime();
@@ -129,7 +142,7 @@ export function createSqliteWriteCommands(options: SqliteWriteOptions): SqliteWr
   const mutation = mutationOptions(options);
   const timeoutMs = positive("timeoutMs", options.timeoutMs ?? 5_000, 0x7fff_ffff);
   const approvalTimeoutMs = positive("approvalTimeoutMs", options.approvalTimeoutMs ?? 120_000, 0x7fff_ffff);
-  const approval = options.approval;
+  const ask = approvalPrompt(options.approval, approvalTimeoutMs);
   const readScheduledApproval = options.readScheduledApproval;
   const quiesce = options.withDatabaseQuiesced;
 
@@ -139,17 +152,6 @@ export function createSqliteWriteCommands(options: SqliteWriteOptions): SqliteWr
 
   function perform<T>(request: SqliteWriteRequest, signal?: AbortSignal): Promise<T> {
     return runSqliteProcess("../sql-write/write-child", request, timeoutMs, signal);
-  }
-
-  async function ask(card: SqliteChangeCard, call: CallOptions): Promise<Cancelled | undefined> {
-    const expiry = AbortSignal.timeout(approvalTimeoutMs);
-    const signal = call.signal ? AbortSignal.any([call.signal, expiry]) : expiry;
-    const start = performance.now();
-    const answer = await resolveApproval({ signal, askHuman: () =>
-      approval.request({ description: card, signal }, { timeoutMs: approvalTimeoutMs }),
-    }, call);
-    if (expiry.aborted || performance.now() - start >= approvalTimeoutMs) return cancelled({ confirmed: false, reason: "expired" });
-    return cancelled(answer);
   }
 
   async function apply<T>(request: Extract<SqliteWriteRequest, { snapshotId: string }>, signal?: AbortSignal): Promise<T> {
