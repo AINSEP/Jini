@@ -96,3 +96,11 @@ it('reports the original removal error and continues to the next owner', async (
   expect(remove).toHaveBeenCalledTimes(2);
   expect(report).toHaveBeenCalledWith(failure);
 });
+
+it('keeps the original owner write failure as the cause when rollback also fails', async () => {
+  const original = new Error('write');
+  const rollback = new Error('remove');
+  vi.spyOn(fs, 'writeFile').mockRejectedValueOnce(original);
+  vi.spyOn(fs, 'rmdir').mockRejectedValueOnce(rollback);
+  await expect(allocate()).rejects.toMatchObject({ cause: original, errors: [original, rollback] });
+});

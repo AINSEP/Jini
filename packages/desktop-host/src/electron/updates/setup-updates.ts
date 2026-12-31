@@ -97,6 +97,8 @@ type Options = Pick<AutoUpdateControllerOptions, 'beforeRestart' | 'timers' | 't
 
 function start(input: DesktopUpdateSetup, updater: SettingsUpdater, store: Store, options: Options) {
   const fail = (error: unknown) => store.set({ state: 'failed', reason: input.describeFailure({ error }) });
+  const onWaiting = ({ version, reason }: { version: string; reason: string }) =>
+    store.set({ state: 'waiting', version, reason });
   const { check, download } = transfers(updater, store, fail, options.source);
   const adapter = createElectronUpdaterAdapter({ updater });
   const cleanup: Array<() => void> = [];
@@ -111,11 +113,11 @@ function start(input: DesktopUpdateSetup, updater: SettingsUpdater, store: Store
     ...input.host, updater: adapter, now: Date.now, promptUpdateReady: async () => false,
     explainOthersOpen(args) {
       const current = store.getSnapshot();
-      if ('version' in current) store.set({ state: 'waiting', version: current.version, reason: input.othersOpen(args) });
+      if ('version' in current) onWaiting({ version: current.version, reason: input.othersOpen(args) });
     },
   }, {
     ...options, installPolicy: 'click-only',
-    onWaiting: args => store.set({ state: 'waiting', ...args }),
+    onWaiting,
   });
   const detach = observeNative(updater, store, fail);
   function install() {
@@ -123,7 +125,7 @@ function start(input: DesktopUpdateSetup, updater: SettingsUpdater, store: Store
     if (current.state !== 'ready' && current.state !== 'waiting') return;
     store.set({ state: 'installing', version: current.version });
     try { controller.requestRestart(); }
-    catch (error) { store.set({ state: 'waiting', version: current.version, reason: input.describeFailure({ error }) }); }
+    catch (error) { onWaiting({ version: current.version, reason: input.describeFailure({ error }) }); }
   }
   controller.start();
   return {

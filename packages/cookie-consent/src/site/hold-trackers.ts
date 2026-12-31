@@ -40,7 +40,8 @@ function loaderUrls(code: string): string[] {
       }
     }
     return urls;
-  } catch {
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
     // Preserve the original conservative check for syntax the tokenizer cannot read.
     return code.replaceAll('\\/', '/').match(LOADER_URL) ?? [];
   }
@@ -120,8 +121,9 @@ function placeholder(node: Element): boolean {
     return node.tagName === 'template' || node.tagName === 'iframe' || attribute(node, 'type') === 'text/plain';
   }
   if (node.tagName !== 'iframe' || !attribute(node, 'data-src')) return false;
+  const consent = attribute(node, 'data-jini-consent') ?? '[]';
   try {
-    const purposes: unknown = JSON.parse(attribute(node, 'data-jini-consent') ?? '[]');
+    const purposes: unknown = JSON.parse(consent);
     return Array.isArray(purposes) && purposes.some(value => OPTIONAL.includes(value));
   } catch { return false; }
 }
