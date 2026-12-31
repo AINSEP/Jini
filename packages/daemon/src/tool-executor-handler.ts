@@ -1,3 +1,5 @@
+import { redactThrownText } from '@jini-ai/core/redaction';
+import { toolFailureStacks } from './core/tool-incident.js';
 import { recordedToolIncident, ReportedToolError } from './core/tool-incident.js';
 import { APPROVAL_WAIT_TIMEOUT_MS, type SurfaceEmitter, type Principal, type RunRef, type ToolDescriptor, type ToolRegistry, type ToolExecutionOptions, ToolInputError, type ApprovalCardReceipt, toolDiscoveryMetadata } from '@jini-ai/core';
 import type { CreateToolExecutorOptions, ToolExecutionResult, ExecutorExecute, AdmittedCall, NestedReadScope } from './tool-executor-types.js';
@@ -281,7 +283,12 @@ export function createExecutionRunHandler({ wantsGuidance, prepareGuidanceSafely
       return change.attach(card.attach(settleOutput({ executionId, rawOutput, descriptor, timedOut: timeout.timedOut(), aborted: controller.signal.aborted }, { guidance, normalizationNotes })));
     } catch (err) {
       if (timeout.approvalTimedOut()) return terminal({ executionId, status: 'timed-out', approvalTimedOut: true });
-      return change.attach(failureResult({ executionId, err, timedOut: timeout.timedOut(), aborted: controller.signal.aborted, abortReason: controller.signal.reason }, { normalizationNotes, guidance }));
+      const result = change.attach(failureResult({ executionId, err, timedOut: timeout.timedOut(), aborted: controller.signal.aborted, abortReason: controller.signal.reason }, { normalizationNotes, guidance }));
+      if (result.errorKind === 'internal') {
+        const { stack } = redactThrownText({ error: err });
+        if (stack) toolFailureStacks.set(result, stack);
+      }
+      return result;
     } finally {
       settled = true;
       timeout.stop();

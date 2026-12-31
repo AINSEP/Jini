@@ -1,3 +1,4 @@
+import { toolFailureStacks } from '../core/tool-incident.js';
 import { ToolRpcError } from '../remote-tool-executor.js';
 import { orFallbackSync } from '@jini-ai/core/errors/idioms';
 import { recordedToolIncident, ReportedToolError, stampToolIncident, isToolIncidentId } from '../core/tool-incident.js';
@@ -161,13 +162,20 @@ function settleThrownToolCall({ error, settlement }: { error: unknown; settlemen
  * written UNDER that id (trusted: it was stamped in-process by the layer below, never read from a
  * client). A timeout has no id yet, so the record mints one and the result is stamped with it for
  * the audit row and the delegated route to reuse. */
+function reportedFailure(result: ToolExecutionResult) {
+  const error = new ToolExecutionFailure(result.error ?? result.status);
+  const stack = toolFailureStacks.get(result);
+  if (stack) error.stack = stack;
+  return error;
+}
+
 function reportResultFailure({ result, errorKind, settlement }: { result: ToolExecutionResult; errorKind: string | undefined; settlement: ToolCallSettlement }): ToolExecutionResult {
   if (errorKind !== "internal" && result.status !== "timed-out") return result;
   if (recordedToolIncident({ result }) !== undefined) return result;
   const { reporter, tracker, attributes } = settlement;
   const stamped = readToolErrorId({ result });
   // The text is what the layer below left: already redacted, so only redacted words are wrapped.
-  const error = new ToolExecutionFailure(result.error ?? result.status);
+  const error = reportedFailure(result);
   const recordAttributes = { ...attributes, "tool.execution_id": result.executionId, ...(errorKind ? { "tool.error_kind": errorKind } : {}) };
   const errorId = recordSafely({ reporter, required: { error, step: TOOL_STEP, operation: TOOL_CALL_OPERATION, tracker }, options: { ...(stamped ? { errorId: stamped } : {}), attributes: recordAttributes } });
   return typeof errorId === 'string' && isToolIncidentId({ value: errorId }) ? stampToolIncident({ result, errorId }) : result;
@@ -202,7 +210,7 @@ export function reportNestedFailure(required: NestedFailure, _optional = {}): vo
 export function settleReportedNestedFailure({ reporter, result, attributes }: NestedFailure, _optional = {}): ToolExecutionResult {
   if (errorKindOf(result) !== "internal" || recordedToolIncident({ result }) !== undefined) return result;
   const errorId = readToolErrorId({ result });
-  const recorded = recordSafely({ reporter, required: { error: new ToolExecutionFailure(result.error ?? result.status), step: NESTED_TOOL_STEP, operation: TOOL_CALL_OPERATION },
+  const recorded = recordSafely({ reporter, required: { error: reportedFailure(result), step: NESTED_TOOL_STEP, operation: TOOL_CALL_OPERATION },
     options: { ...(errorId ? { errorId } : {}), attributes: { ...attributes, "tool.execution_id": result.executionId, "tool.error_kind": "internal" } } });
   return typeof recorded === 'string' && isToolIncidentId({ value: recorded }) ? stampToolIncident({ result, errorId: recorded }) : result;
 }
