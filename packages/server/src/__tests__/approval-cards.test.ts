@@ -273,3 +273,42 @@ describe('preset runs', () => {
       await vi.waitFor(() => expect(JSON.parse(readFileSync(join(cwd, 'decision.json'), 'utf8'))).toMatchObject(expected), { timeout: 5000 });
     });
 });
+
+it('binds one answer to the original targets and never reuses it for a late call', async () => {
+  const { daemon, runId } = await openRun();
+  const signal = new AbortController().signal;
+  const remove = (index: number) => ({ mode: 'targets' as const, targets: [{
+    requestedPath: `notes-${index}.txt`, realPath: `notes-${index}.txt`, kind: 'file' as const, exists: true,
+    source: { kind: 'native' as const, tool: 'delete_file' },
+  }] });
+  const proposals = Array.from({ length: 12 }, (_, index) => remove(index));
+  const ask = (proposal: ReturnType<typeof remove>) => daemon.approvalPorts!.nativeDeleteApproval!.requestApproval(
+    proposal, { turnId: runId, signal, workspaceRoot: 'workspace' });
+  const waiting = proposals.map(ask);
+  const card = await nextCard(daemon, runId);
+  for (const proposal of proposals) expect(card.html).toContain(proposal.targets[0]!.realPath);
+  proposals[0]!.targets[0]!.realPath = 'changed.txt';
+  const late = ask(remove(12));
+  await answer(daemon, card, { session: 'owner' });
+  expect((await Promise.all(waiting)).map(result => result.approved)).toEqual([false, ...Array(11).fill(true)]);
+  const next = await nextCard(daemon, runId, 2);
+  expect(next.html).toContain('notes-12.txt');
+  await answer(daemon, next, { session: 'owner', decision: 'cancel' });
+  expect((await late).approved).toBe(false);
+});
+
+it('separates payees and action kinds while batching invoices for one payee', async () => {
+  const { daemon, runId } = await openRun();
+  const context = { conversationId: 'chat', principalId: 'owner', turnId: runId, signal: new AbortController().signal };
+  const ask = (toolName: string, payee: string, amount: number) => daemon.approvalPorts!.personalToolApproval!.approve(
+    { callId: String(amount), serverName: 'billing', toolName, input: { payee, amount } }, context);
+  const decisions = [ask('pay_invoice', 'invoice-payee-alpha', 21), ask('pay_invoice', 'invoice-payee-alpha', 22),
+    ask('pay_invoice', 'invoice-payee-beta', 23), ask('refund_payment', 'invoice-payee-alpha', 24)];
+  const cards = await Promise.all([1, 2, 3].map(count => nextCard(daemon, runId, count)));
+  expect(cards[0]!.html).toContain('invoice-payee-alpha');
+  expect(cards[0]!.html).not.toContain('invoice-payee-beta');
+  expect(cards[1]!.html).toContain('invoice-payee-beta');
+  expect(cards[2]!.toolName).toContain('refund');
+  for (const card of cards) await answer(daemon, card, { session: 'owner', decision: card === cards[0] ? 'confirm' : 'cancel' });
+  expect((await Promise.all(decisions)).map(result => result.approved)).toEqual([true, true, false, false]);
+});
