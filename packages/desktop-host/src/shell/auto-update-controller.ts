@@ -18,6 +18,7 @@ interface AutoUpdateControllerDeps {
   /** Normal app.quit(), including the site drain; updater restart must use the same shutdown path. */
   quit: () => void;
   log: (required: { message: string }) => void;
+  installPolicy?: "on-quit" | "click-only";
   stageTimeoutMs?: number;
   /** Receives the original failure and returns safe, redacted log copy. */
   describeErrorForLog?: (required: { error: unknown }) => string;
@@ -44,6 +45,7 @@ function createAutoUpdateController(deps: AutoUpdateControllerDeps): AutoUpdateC
     quit: deps.quit,
     log: ({ message }) => deps.log({ message }),
   }, {
+    installPolicy: deps.installPolicy ?? "on-quit",
     ...(deps.stageTimeoutMs === undefined ? {} : { timing: { stageTimeoutMs: deps.stageTimeoutMs } }),
     ...(deps.describeErrorForLog === undefined ? {} : { describeErrorForLog: deps.describeErrorForLog }),
   });

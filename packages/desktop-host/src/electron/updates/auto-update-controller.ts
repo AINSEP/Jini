@@ -75,6 +75,7 @@ export type AutoUpdateControllerDeps = AutoUpdateControllerEffects & (
   | { now: () => number; clock?: never }
 );
 export interface AutoUpdateControllerOptions {
+  installPolicy?: 'on-quit' | 'click-only';
   timers?: UpdateTimersPort;
   timing?: Partial<UpdateTiming>;
   messages?: UpdateMessages;
@@ -169,6 +170,7 @@ interface UpdateState {
 
 /** Shared collaborators and mutable lifecycle state for the controller helpers below. */
 interface UpdateCtx {
+  readonly options: AutoUpdateControllerOptions;
   readonly deps: AutoUpdateControllerDeps;
   readonly now: () => number;
   readonly timers: UpdateTimersPort;
@@ -222,6 +224,7 @@ function onDownloaded({ ctx, info }: { ctx: UpdateCtx; info: { version: string }
   if (state.stopped) return;
   state.readyVersion = info.version;
   deps.log({ message: messages.downloaded({ version: info.version }) });
+  if (ctx.options.installPolicy === 'click-only') return;
   if (state.promptedVersion === info.version) return;
   state.promptedVersion = info.version;
   // Promise wrapping catches a prompt that throws synchronously as well as a rejection.
@@ -319,7 +322,7 @@ function beforeFinalQuit(ctx: UpdateCtx): boolean {
   if (state.stopped) return false;
   const action = decideFinalQuit({ platform: deps.platform, updateReady: state.readyVersion !== null,
     otherInstances: state.readyVersion !== null && !state.installStarted ? otherInstances(ctx) : 0,
-    restartRequested: state.restartRequested, installStarted: state.installStarted });
+    installPolicy: ctx.options.installPolicy ?? "on-quit", restartRequested: state.restartRequested, installStarted: state.installStarted });
   if (deps.platform === 'win32' && !state.installStarted) deps.updater.autoInstallOnAppQuit = action === 'install-on-quit';
   if (action === 'stage-then-quit') return startInstall({ ctx, silent: false, relaunch: false });
   if (action === 'install-and-relaunch') return startInstall({ ctx, silent: true, relaunch: true });
@@ -340,7 +343,7 @@ export function createAutoUpdateController(deps: AutoUpdateControllerDeps, optio
   const clock: Clock = deps.clock !== undefined ? deps.clock : { nowMs: deps.now };
   const now = () => clock.nowMs();
   const ctx: UpdateCtx = {
-    deps, now,
+    deps, now, options,
     timers: options.timers ?? deps.timers ?? createNodeUpdateTimers(),
     timing: { ...defaultUpdateTiming, ...deps.timing, ...options.timing },
     messages: options.messages ?? deps.messages ?? defaultUpdateMessages,
@@ -352,7 +355,7 @@ export function createAutoUpdateController(deps: AutoUpdateControllerDeps, optio
   deps.updater.autoDownload = true;
   // Windows registers its quit handler only if this is true at download time; final-quit policy
   // later decides whether to allow installation. macOS must withhold Squirrel until the final quit.
-  deps.updater.autoInstallOnAppQuit = deps.platform === 'win32';
+  deps.updater.autoInstallOnAppQuit = options.installPolicy !== 'click-only' && deps.platform === 'win32';
   registerUpdaterListeners(ctx);
   return {
     start: () => startController(ctx),
