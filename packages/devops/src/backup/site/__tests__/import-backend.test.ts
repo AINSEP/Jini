@@ -151,7 +151,25 @@ describe("createSiteImportBackend", () => {
     fs.mkdirSync(matching);
     await ensureSiteCopyId({ directory: matching }, { importedId: copyId });
     resolveDestination.mockResolvedValue({ directory: matching });
+    stageContent.mockImplementationOnce(async () => {
+      await expect(backend.finishImport({ ...request, outcome: "dropped" })).rejects.toMatchObject({ code: "BUSY" });
+      expect(fs.existsSync(registry.stagePath(request))).toBe(true);
+      return staged;
+    });
     await expect(backend.stageCopyUpdate!(request)).resolves.toEqual(staged);
+    vi.spyOn(registry, "countStagedPayloads").mockImplementation(() =>
+      fs.readdirSync(directory).filter(name => name.endsWith(".stage")).length);
+    for (let i = 0; i < 3; i++) {
+      await backend.importBackup({ principalId: "owner", source: { url: "https://share.example/another.zip" } });
+    }
+    const upload = () => backend.upload({ principalId: "owner", archive: Buffer.from("zip") });
+    await expect(upload()).rejects.toMatchObject({ code: "BUSY" });
+    const finish = () => backend.finishImport({ ...request, outcome: "updated" });
+    await expect(finish()).resolves.toMatchObject({ status: "updated" });
+    await expect(finish()).resolves.toMatchObject({ status: "updated" });
+    expect(fs.existsSync(registry.stagePath(request))).toBe(false);
+    expect(fs.existsSync(matching)).toBe(true);
+    await expect(upload()).resolves.toHaveProperty("uploadId");
     expect(stageContent).toHaveBeenCalledExactlyOnceWith({
       principalId: "owner", workspaceId: "existing", stageRoot: registry.stagePath({ importId: pending.importId }), signal: expect.any(AbortSignal),
     });
@@ -381,4 +399,28 @@ it("replays the original indexed outcome after the detailed record ages out of h
     expect(verifySiteImport).toHaveBeenCalledOnce();
     expect(created).toEqual([{ name: "verified-name", displayName: "Verified Name", adminPassword: "resolved:fixture-password" }]);
   } finally { native.close(); }
+});
+
+it("only lets the importing principal discard a pending stage and keeps the first outcome", async () => {
+  const { backend, registry } = fixture();
+  const pending = await backend.importBackup({ principalId: "owner", source: { url: "https://share.example/a.zip" } });
+  const input = { importId: pending.importId, principalId: "owner", outcome: "dropped" as const };
+  await expect(backend.finishImport({ ...input, principalId: "other" })).rejects.toMatchObject({ code: "NOT_FOUND" });
+  expect(fs.existsSync(registry.stagePath(input))).toBe(true);
+  await expect(backend.finishImport(input)).resolves.toMatchObject({ status: "dropped" });
+  await expect(backend.finishImport({ ...input, outcome: "updated" })).resolves.toMatchObject({ status: "dropped" });
+  expect(fs.existsSync(registry.stagePath(input))).toBe(false);
+});
+
+it.each(["creating", "verifying"] as const)("leaves a %s import and its stage alone", async status => {
+  const reconcileCreation = vi.fn();
+  const { backend, registry } = fixture({ host: { reconcileCreation } });
+  const pending = await backend.importBackup({ principalId: "owner", source: { url: "https://share.example/a.zip" } });
+  const input = { importId: pending.importId, principalId: "owner" };
+  const row = { ...registry.get(input), status };
+  registry.put({ row });
+  await expect(backend.finishImport({ ...input, outcome: "dropped" })).rejects.toMatchObject({ code: "INVALID_STATE" });
+  expect(registry.get(input)).toEqual(row);
+  expect(fs.existsSync(registry.stagePath(input))).toBe(true);
+  expect(reconcileCreation).not.toHaveBeenCalled();
 });

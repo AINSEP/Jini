@@ -110,7 +110,7 @@ export class SiteImportRegistry {
     }
     this.confirmLegacyAuthority({});
     // History is kept for good; a finished import no longer needs the share link's path or query.
-    const row = required.row.status === "ready" || required.row.status === "failed" ? { ...required.row, source: withoutQuery({ source: required.row.source }) } : required.row;
+    const row = !STAGED_STATUSES.has(required.row.status) ? { ...required.row, source: withoutQuery({ source: required.row.source }) } : required.row;
     this.payload.writeJsonAt({ file: this.file({ id: required.row.importId, suffix: ".json" }), value: row });
     fs.chmodSync(this.file({ id: required.row.importId, suffix: ".json" }), 0o600);
   }
@@ -185,7 +185,7 @@ export class SiteImportRegistry {
       this.put({ row: { ...row, status: "failed", error: "Owner setup expired. Import the archive again." } });
     }
     // Reuse the existing history pass to remove link details from older finished records too.
-    if ((row.status === "ready" || row.status === "failed") && "url" in row.source && row.source.url !== new URL(row.source.url).origin) this.put({ row });
+    if (!STAGED_STATUSES.has(row.status) && "url" in row.source && row.source.url !== new URL(row.source.url).origin) this.put({ row });
   }
   /** Expired payloads are disposable; retain history with a named failure rather than dead setup.
    * Crash leftovers (a ZIP without metadata, a stage without a pending record) are removed too, so

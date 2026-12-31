@@ -3,10 +3,10 @@ import { SiteShareRefusal } from '../share-refusal.js';
 import { withoutQuery } from '../import-registry.js';
 
 export function isTerminal({ status }: { status: SiteImportStatus }, _optional: Record<string, never> = {}): boolean {
-  return status === 'ready' || status === 'failed';
+  return status === 'ready' || status === 'updated' || status === 'dropped' || status === 'failed';
 }
 
-const ALLOWED_NEXT: Record<SiteImportStatus, readonly SiteImportStatus[]> = { verifying: ['verifying', 'needs-owner', 'failed'], 'needs-owner': ['creating', 'failed'], creating: ['creating', 'ready', 'failed'], ready: ['ready'], failed: [] };
+const ALLOWED_NEXT: Record<SiteImportStatus, readonly SiteImportStatus[]> = { verifying: ['verifying', 'needs-owner', 'failed'], 'needs-owner': ['creating', 'updated', 'dropped', 'failed'], updated: [], dropped: [], creating: ['creating', 'ready', 'failed'], ready: ['ready'], failed: [] };
 
 function refuse({ message }: { message: string }, _optional: Record<string, never> = {}): never {
   throw new SiteShareRefusal({ code: 'INVALID_INPUT', message });
@@ -38,7 +38,9 @@ export function assertTransition({ previous, row }: { previous: SiteImportRecord
 
 export function toRowParams({ row, settledMs }: { row: SiteImportRecord; settledMs: number | null }, _optional: Record<string, never> = {}) {
   const detail = isTerminal(row) && 'url' in row.source ? { ...row, source: withoutQuery({ source: row.source }) } : row;
-  return { importId: row.importId, principalId: row.principalId, requestId: row.requestId ?? null, status: row.status, createdMs: Date.parse(row.createdAt), settledMs, expiresMs: row.expiresAt, rowJson: JSON.stringify(detail) };
+  // Keep the v1 CHECK constraint and indexes. The JSON record and replay outcome carry the exact status.
+  const bucket = row.status === 'updated' ? 'ready' : row.status === 'dropped' ? 'failed' : row.status;
+  return { importId: row.importId, principalId: row.principalId, requestId: row.requestId ?? null, status: bucket, createdMs: Date.parse(row.createdAt), settledMs, expiresMs: row.expiresAt, rowJson: JSON.stringify(detail) };
 }
 
 export function minimalOutcome({ row }: { row: SiteImportRecord }, _optional: Record<string, never> = {}): MinimalImportOutcome {
