@@ -234,6 +234,11 @@ it("pages and restores HTML and extension data even for identical snapshots", as
   const next = await listPostVersions({ ...key, repo, before: page.nextBefore! });
   expect(next.items.map(item => item.seq)).toEqual([5, 2]);
   const read = (revisionId: string) => readPostVersion({ ...key, repo, revisionId }).then(result => result.revision);
+  const revision = await read(saved.id);
+  const dated = (publishedAt: string) => ({ ...revision, stateJson: { ...revision.stateJson, publishedAt } });
+  const original = "2001-01-01T00:00:00Z", modified = "2002-01-01T00:00:00Z";
+  expect(comparePostVersions({ left: dated(original), right: dated(modified) }))
+    .toEqual([{ field: "publishedAt", change: "changed", original, modified }]);
   expect(comparePostVersions({ left: await read(saved.id), right: await read(restored.revisionId!) }).map(d => d.field)).toContain("slug");
 });
 

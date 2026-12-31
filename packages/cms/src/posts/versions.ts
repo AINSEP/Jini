@@ -52,7 +52,7 @@ function text(value: unknown): string {
 /** Field-level pairs for the file diff renderer, including added and removed extension data. */
 export function comparePostVersions({ left, right }: { left: PostRevisionRecord; right: PostRevisionRecord }) {
   if (left.workspaceId !== right.workspaceId || left.postId !== right.postId) throw new PostValidationError("Versions must belong to one item");
-  const fields = ["title", "bodyJson", "bodyHtml", "ext", "slug", "status", "publishAt", "author", "featuredMediaId",
+  const fields = ["title", "bodyJson", "bodyHtml", "ext", "slug", "status", "publishAt", "publishedAt", "author", "featuredMediaId",
     "featured", "showAuthor", "templateChoice", "overridesThemePage", "seoExtJson", "memberAccessJson"] as const;
   return fields.flatMap(field => {
     const before = left.stateJson[field], after = right.stateJson[field];
