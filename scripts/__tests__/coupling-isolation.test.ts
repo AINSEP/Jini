@@ -63,6 +63,10 @@ describe('platform OS helper import isolation', () => {
     // Restart policy for a caller-owned helper, re-exported by the process entry. It loads only core leaves
     // already listed above: the host's ports start, time and schedule the child.
     platform('process/helper-supervisor'),
+    platform('process/engine-state'),
+    platform('core/launch-temp'),
+    platform('core/boot-identity'),
+    platform('fs/errno'),
   ];
   const owners: Record<string, string[]> = {
     command: commandFiles,
