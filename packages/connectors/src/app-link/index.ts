@@ -3,16 +3,21 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { resolveApproval, type ApprovalAnswer } from '@jini-ai/core';
 import { z } from 'zod';
 import { client, LinkRevoked, endpoint, json, listen, type AppDaemon } from './http.js';
-import { registry, type AppIdentity, type RecordIssue } from './records.js';
-import { pairStore, permissions, type AppStorage } from './vault.js';
-
+import { registry, type AppRecord, type AppIdentity, type RecordIssue } from './records.js';
+import { pairStore, permissions, type Permissions, type AppStorage } from './vault.js';
 import { toolServer, toolSession, type SharedTool } from './tools.js';
-
 import { files, type FilePort } from './files.js';
 export type { FilePort, FileOffer, FileSource } from './files.js';
 export type { SharedTool };
 export type { AppIdentity, RecordIssue, AppDaemon, AppStorage };
-export type { Permissions } from './vault.js';
+export type { Permissions };
+
+export interface AppRow extends AppIdentity {
+  state: 'found' | 'connected' | 'closed' | 'waiting' | 'off';
+  permissions: Permissions | null;
+}
+
+export type AppLink = Awaited<ReturnType<typeof setupAppLink>>;
 
 export interface AppLinkOptions {
   app: AppIdentity;
@@ -121,6 +126,10 @@ export async function setupAppLink(options: AppLinkOptions) {
     const peer = z.string().parse(req.headers['x-app-id']);
     if (peer === id || req.headers['x-app-instance'] !== instance) throw new Error('Unknown app');
     res.setHeader('content-type', 'application/json');
+    if (req.url === '/alive') {
+      res.end(JSON.stringify(instance));
+      return;
+    }
     if (req.url === '/verify') {
       const key = pending.get(peer);
       const { challenge } = z.object({ challenge: z.uuid() }).parse(await json(req));
@@ -155,10 +164,26 @@ export async function setupAppLink(options: AppLinkOptions) {
     res.end('true');
   }
 
+  async function row(record: AppRecord): Promise<AppRow> {
+    const { id, name, icon, open } = record;
+    const app = { id, name, icon, open };
+    if (waiting.has(id)) return { ...app, state: 'waiting', permissions: null };
+    const { grant, revision } = await store.load(id);
+    if (!grant && revision !== null) return { ...app, state: 'off', permissions: null };
+    const alive = record.port && await post(id, '/alive', {}).catch(() => null);
+    if (alive !== record.instance) {
+      return { ...app, state: 'closed', permissions: grant ? permissions.parse(grant) : null };
+    }
+    if (!grant) return { ...app, state: 'found', permissions: null };
+    const current = await active(id);
+    return { ...app, state: current ? 'connected' : 'off', permissions: current };
+  }
+
   const server = await listen(daemon, handle);
   try { records.publish(server.port, instance); }
   catch (error) { await server.close(); throw error; }
   return {
+    list: () => Promise.all(records.list().map(row)),
     connect, off, offer: transfers.offer, download: transfers.download,
     mcp: (peer: string) => toolSession(id, peer, records, store),
     async connected(peer: string) {

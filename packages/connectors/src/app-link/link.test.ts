@@ -195,3 +195,27 @@ it('notices revocation while the other app was closed', async () => {
   const rebooted = await start(right);
   expect(await rebooted.connected('a')).toBe(false);
 });
+
+it('projects both sides of the human wait and only the selected permissions', async () => {
+  const { left, right } = fixtures();
+  let accept!: () => void;
+  right.askHuman = () => new Promise(resolve => {
+    accept = () => resolve({ confirmed: true, choice: 'askAI' });
+  });
+  const a = await start(left);
+  const b = await start(right);
+  expect(await a.list()).toMatchObject([{ id: 'b', state: 'found' }]);
+  const result = a.connect('b');
+  await vi.waitFor(() => expect(accept).toBeTypeOf('function'));
+  expect(await a.list()).toMatchObject([{ state: 'waiting' }]);
+  expect(await b.list()).toMatchObject([{ state: 'waiting' }]);
+  accept();
+  const permissions = { tools: false, askAI: true };
+  expect(await result).toEqual(permissions);
+  expect(await b.list()).toEqual([{ ...left.app, state: 'connected', permissions }]);
+  await expect(a.mcp('b').listTools()).rejects.toThrow('off');
+  await b.close();
+  expect(await a.list()).toMatchObject([{ state: 'closed', permissions }]);
+  await a.off('b');
+  expect(await a.list()).toMatchObject([{ state: 'off', permissions: null }]);
+});
