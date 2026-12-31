@@ -69,6 +69,8 @@ function Harness({ port, initial = START, onSaved, presets = PRESETS, storedKey 
 }
 
 const keyBox = () => screen.getByLabelText('Paste your API key');
+// Once a key is connected the same box is labelled for replacing it, not for pasting the first one.
+const keyBoxAfterConnect = () => screen.getByLabelText('Use a different key');
 const connectButton = () => screen.getByRole('button', { name: 'Connect' });
 
 describe('ExecutionTab simpleKeyConnect', () => {
@@ -122,7 +124,7 @@ describe('ExecutionTab simpleKeyConnect', () => {
     for (const entry of withKey) expect(entry.config).toMatchObject({ providerId: 'anthropic', baseUrl: 'https://anthropic.example.com' });
     expect(withKey[1]?.config.model).toBe('first-model');
     expect(saved).toEqual([expect.objectContaining({ providerId: 'anthropic', apiKey: ANTHROPIC_KEY, model: 'first-model' })]);
-    expect(keyBox()).toHaveValue('');
+    expect(keyBoxAfterConnect()).toHaveValue('');
   });
 
   it('asks a per-account endpoint for its address and deployment, and tests that deployment without listing models', async () => {
