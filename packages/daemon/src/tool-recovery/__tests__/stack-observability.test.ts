@@ -11,7 +11,7 @@ import type { ToolExecutionResult, ToolExecutor } from '../../tool-executor-type
 
 const call = { principal: { id: 'operator' }, run: { id: 'run-1' }, toolId: 'read', input: {} };
 
-function assemble({ observability }: { observability: ObservabilityPort }, { observabilityEnabled }: { observabilityEnabled?: () => boolean } = {}) {
+function assemble({ observability }: { observability: ObservabilityPort }, { observabilityEnabled, reportMismatch }: { observabilityEnabled?: () => boolean; reportMismatch?: () => void } = {}) {
   const registry = createToolRegistry({});
   const recorded = createRecordingReporter({ ids: ['ERR-0001-0000-0000-0000'], iso: '2026-11-25T00:00:00.000Z' });
   let ids = 0;
@@ -23,6 +23,7 @@ function assemble({ observability }: { observability: ObservabilityPort }, { obs
     readOnlyMessages: { unverifiableMessage: 'cannot verify', toolRefusalMessage: () => 'write refused', unknownToolMessage: () => 'unknown tool' },
     formatReadOnlyRemedyRefusal: ({ refusal }) => refusal, buildRecoveryForm: () => ({}),
     toolFailures: { mintErrorId: () => 'ERR-AAAA-BBBB-CCCC-DDDD', redactSecretShapes: ({ text }) => ({ text: text.replaceAll('host-private', '[masked]'), redactions: 0 }) },
+    ...(reportMismatch ? { outputValidation: { mode: "json-schema" as const, reportMismatch } } : {}),
     reporter: recorded.reporter,
   });
   return { registry, executor, entries: recorded.entries, reports: recorded.reports };
@@ -129,4 +130,19 @@ test('a settled handler failure keeps its masked cause and location only in the 
   expect((recorded.cause as Error).cause).toMatchObject({ message: '[masked] disconnected' });
   expect(entries[0]?.meta?.diagnostic).toContain('readDocument');
   expect([recorded.stack, (recorded.cause as Error).stack, JSON.stringify(entries)].join()).not.toContain('SECRETSECRET');
+});
+
+test('records a committed schema mismatch once without copying the output into the incident', async () => {
+  const reportMismatch = vi.fn();
+  const { registry, executor, entries } = assemble({ observability: createNoopObservabilityPort({}) }, { reportMismatch });
+  registry.register({
+    descriptor: { id: 'read', sideEffects: 'mutates-durable-state', outputSchema: { type: 'number' } },
+    policy: { authorize: () => 'allow' },
+    handler: async ctx => { ctx.noteDurableChange?.(); return 'unpublished-value'; },
+  });
+  const result = await executor.execute(call);
+  expect(result).toMatchObject({ status: 'failed', workSaved: true, errorCode: 'TOOL_OUTPUT_SCHEMA_MISMATCH' });
+  expect(reportMismatch).toHaveBeenCalledOnce();
+  expect(entries).toHaveLength(1);
+  expect(JSON.stringify({ result, entries })).not.toContain('unpublished-value');
 });
