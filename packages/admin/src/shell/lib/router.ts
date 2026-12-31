@@ -102,7 +102,7 @@ export function redirectLegacyHashUrl({ base = ADMIN_BASE, fromAnyPath = false }
    * `/admin/posts/abc#/section/seo` reloaded as `/admin/seo`, losing `/posts/abc` entirely.
    */
   if (!fromAnyPath && currentRoutePathCore({ pathname: window.location.pathname }, { base }) !== "/") return false;
-  const [rawPath, rawQuery] = hash.replace(/^#\/?/, "").split("?");
+  const [rawPath, ...queryParts] = hash.replace(/^#\/?/, "").split("?");
   /*
    * `section/` was an artifact of the hash router's own dispatch, never meaningful in a URL — but it
    * is only safe to strip when what remains is a single segment, which is the only shape the
@@ -124,6 +124,7 @@ export function redirectLegacyHashUrl({ base = ADMIN_BASE, fromAnyPath = false }
   const path = rawPath!;
   const stripped = path.replace(/^section\//, "");
   const canStrip = stripped.split("/").filter(Boolean).length === 1;
+  const rawQuery = queryParts.join("?");
   const query = rawQuery ? `?${rawQuery}` : "";
   window.history.replaceState(null, "", adminHrefCore({ routePath: "/" + (canStrip ? stripped : path) }, { base }) + query);
   return true;

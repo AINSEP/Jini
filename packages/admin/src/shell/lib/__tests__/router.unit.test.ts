@@ -28,6 +28,12 @@ beforeEach(() => at("/admin/"));
 afterEach(() => at("/"));
 
 describe("redirectLegacyHashUrl", () => {
+  it("keeps question marks inside the query value", () => {
+    at("/admin/#/tasks?q=why?now");
+    expect(redirectLegacyHashUrl()).toBe(true);
+    expect(window.location.pathname + window.location.search).toBe("/admin/tasks?q=why?now");
+  });
+
   it("rewrites a legacy bookmark to its path equivalent", () => {
     at("/admin/#/section/seo");
     expect(redirectLegacyHashUrl()).toBe(true);
