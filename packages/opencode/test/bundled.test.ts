@@ -3,7 +3,7 @@ import { access, constants, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { fakeOpenAI, type ModelRequest } from '../../agent-harness/test/fake-openai.js';
+import { fakeOpenAI, type ModelRequest } from '../../../scripts/fixtures/fake-openai.js';
 import { bundledOpenCode, createBundledOpenCode } from '../src/index.js';
 
 test('bundled own-key chat exposes native tools and runs an app action over MCP', { timeout: 60000 }, async t => {
