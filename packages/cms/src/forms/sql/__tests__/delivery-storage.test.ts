@@ -158,6 +158,16 @@ describeEachDialect({
       assert.deepEqual(JSON.parse(row!.event_json).payload, { ...payload, message: null });
     });
 
+    test('notification prefixes are literal and include supplementary characters', async () => {
+      const { delivery, kernel } = make();
+      for (const id of ['forms:notify:A_%:🎬', 'forms:notify:a_%:extra', 'forms:notify:AXY:extra']) {
+        await kernel.execute(sql`insert into app_outbox (id, workspace_id, event_json, status, created_at, next_attempt_at)
+          values (${id}, 'west', '{}', 'failed', ${start}, ${later})`);
+      }
+      assert.deepEqual(await delivery.notificationSummary({ workspaceId: 'west', submissionId: 'A_%' }),
+        { failed: 1, pending: 0 });
+    });
+
     test('notification summary counts only the selected submission notification ids and workspace', async () => {
       const { delivery, kernel } = make();
       assert.deepEqual(await delivery.notificationSummary(identity), { failed: 0, pending: 0 });

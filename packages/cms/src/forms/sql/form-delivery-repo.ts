@@ -4,7 +4,7 @@ import type { StorageKernel } from "@jini-ai/core/contracts/storage";
 import { type FormDeliveryPlanJob, type FormDeliveryPlan, type FormDeliveryPlanPort } from "../delivery/types.js";
 import { type FormDeliveryJobStatus, formDeliveryStatusFromOutbox } from "../delivery/status.js";
 import { DELIVERY_STATUS_MAX_LIMIT } from "../delivery-status-limits.js";
-import type { Generated, Insertable, Kysely } from "kysely";
+import { sql, type Generated, type Insertable, type Kysely } from "kysely";
 
 const JOB_WORKSPACE_ID = "j.workspace_id";
 const JOB_SUBMISSION_ID = "j.submission_id";
@@ -184,10 +184,12 @@ export class SqlFormDeliveryRepo implements FormDeliveryPlanPort {
    * No recipient addresses, event payloads or provider error messages leave storage.
    * @complexity O(recipient jobs for this submission), constant response bytes. */
   async notificationSummary({ workspaceId, submissionId }: { workspaceId: string; submissionId: string }, _optional = {}): Promise<{ failed: number; pending: number }> {
-    const prefix = `forms:notify:${submissionId}:`;
+    // In byte order the next byte after the final colon is a semicolon, regardless of the suffix.
+    const stem = `forms:notify:${submissionId}`;
+    const id = this.required.kernel.dialect === 'postgres' ? sql<string>`id collate "C"` : sql<string>`id collate binary`;
     const rows = await this.required.kernel.run(db => db.withTables<Record<string, OutboxRow>>().selectFrom(this.required.tables.outboxEvents)
       .select(['status', db.fn.countAll().as('count')]).where('workspace_id', '=', workspaceId)
-      .where('id', '>=', prefix).where('id', '<', prefix + '\uffff').groupBy('status').execute());
+      .where(id, '>=', stem + ':').where(id, '<', stem + ';').groupBy('status').execute());
     return { failed: Number(rows.find(row => row.status === 'failed')?.count ?? 0),
       pending: rows.filter(row => row.status === 'pending' || row.status === 'processing').reduce((total, row) => total + Number(row.count), 0) };
   }
