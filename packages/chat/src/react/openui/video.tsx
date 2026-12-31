@@ -3,9 +3,10 @@ import { z } from 'zod/v4';
 
 function youtubeId(value: string) {
   const url = URL.parse(value);
-  if (!url || url.protocol !== 'https:' || url.username || url.password || url.port) return;
+  if (url?.protocol !== 'https:') return undefined;
+  if (url.username || url.password || url.port) return undefined;
   if (url.hostname === 'youtu.be') return url.pathname.slice(1);
-  if (!['youtube.com', 'www.youtube.com', 'm.youtube.com'].includes(url.hostname)) return;
+  if (!['youtube.com', 'www.youtube.com', 'm.youtube.com'].includes(url.hostname)) return undefined;
   if (url.pathname === '/watch') return url.searchParams.get('v');
   return /^\/shorts\/([\w-]+)\/?$/u.exec(url.pathname)?.[1];
 }

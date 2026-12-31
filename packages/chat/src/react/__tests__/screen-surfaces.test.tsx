@@ -15,6 +15,7 @@ it.each(['main', 'dock'])('shares the host setting with the %s chat pane', async
   const registry = createScreenRegistry({ entries: [{ ...engine, load }] });
   const screens = { registry, host: { colorScheme: 'light' as const, theme: {} }, openLink: vi.fn() };
   const pane = <ChatPane transport={transport} agents={[{ id: 'local', name: 'Local', available: true }]}
+    executionMode="api" apiModeAvailable byokRuntime={{ providerLabel: 'Google Gemini', model: 'gemini-2.5-flash-lite' }}
     initialMessages={[{ role: 'assistant', id: 'saved', content: '```screen sample@1\nresult\n```', runStatus: 'succeeded' }]} />;
   const view = (enabled: boolean) => <JiniChatProvider transport={transport} {...(enabled ? { screens } : {})}>
     {surface === 'dock' ? <JiniChatProvider transport={transport}>{pane}</JiniChatProvider> : pane}
@@ -25,6 +26,9 @@ it.each(['main', 'dock'])('shares the host setting with the %s chat pane', async
   rerender(view(true));
   expect(document.querySelector(".jini-chat-pane") === original).toBe(true);
   expect(await screen.findByText('Drawn result')).toBeTruthy();
+  const picker = screen.getByRole('button', { name: 'Choose agent' });
+  expect(picker.textContent).toContain('2.5 Flash…');
+  expect(picker.title).toBe('Google Gemini · gemini-2.5-flash-lite');
   rerender(view(false));
   expect(screen.queryByText('Drawn result')).toBeNull();
 });

@@ -8,7 +8,7 @@ function playable(url: string) {
 
 export function mediaSource(url: string, resolve?: ScreenHost['resolveImage']) {
   const protocol = URL.parse(url)?.protocol;
-  if (protocol && ['file:', 'javascript:', 'data:'].includes(protocol)) return;
+  if (protocol && ['file:', 'javascript:', 'data:'].includes(protocol)) return undefined;
   const source = resolve ? resolve({ url }) : url;
   return source && playable(source) ? source : undefined;
 }

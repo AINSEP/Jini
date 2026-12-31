@@ -34,6 +34,9 @@ function withoutListIndent(state: ScreenCheckpoint, line: string): string {
   return /^[ \t]*$/u.test(prefix) ? line.slice(prefix.length) : line;
 }
 
+const listPrefix = /^ {0,3}(?:[-+*]|\d{1,9}[.)])[ \t]+/u;
+const fenceStart = /^ {0,3}(`{3,}|~{3,})/u;
+
 function prose(state: ScreenCheckpoint, line: string): ScreenEvent {
   const text = { kind: 'text' as const, text: line };
   if (state.literal) {
@@ -44,17 +47,18 @@ function prose(state: ScreenCheckpoint, line: string): ScreenEvent {
     }
     return text;
   }
-  const opening = /^( {0,3}(?:[-+*]|\d{1,9}[.)])[ \t]+| {0,3})(`{3,}|~{3,})/u.exec(line);
-  if (!opening) return text;
+  const prefix = listPrefix.exec(line)?.[0] ?? '';
+  const marker = fenceStart.exec(line.slice(prefix.length))?.[1];
+  if (!marker) return text;
   const engine = header.exec(line);
   if (!engine) {
-    state.literal = opening[2]!;
-    const prefix = opening[1]!;
+    state.literal = marker;
     if (prefix.trim()) state.listIndent = prefix.length;
     return text;
   }
   state.inside = true;
-  return { kind: 'open', id: engine[1]!, version: engine[2]!, slot: ++state.slot, offset: state.offset + line.length };
+  state.slot += 1;
+  return { kind: 'open', id: engine[1]!, version: engine[2]!, slot: state.slot, offset: state.offset + line.length };
 }
 
 function consume(state: ScreenCheckpoint, line: string): ScreenEvent {
@@ -69,7 +73,28 @@ function consume(state: ScreenCheckpoint, line: string): ScreenEvent {
 function possibleMarker(state: ScreenCheckpoint, line: string): boolean {
   if (state.midLine || line.endsWith('\n')) return false;
   if (state.literal) return /^ {0,3}(?:[`~]|$)/u.test(withoutListIndent(state, line));
-  return state.inside ? /^`{1,3}[ \t]*\r?$/u.test(line) : /^ {0,3}(?:[`~]|$|(?:[-+*]|\d{1,9}[.)]?)(?:[ \t]+(?:[`~]|$)|$))/u.test(line);
+  if (state.inside) return /^`{1,3}[ \t]*\r?$/u.test(line);
+  return possibleOpening(line);
+}
+
+function possibleOpening(line: string): boolean {
+  if (/^ {0,3}(?:[`~]|$)/u.test(line)) return true;
+  const prefix = listPrefix.exec(line)?.[0];
+  if (prefix) return prefix.length === line.length || /[`~]/u.test(line.charAt(prefix.length));
+  return /^ {0,3}(?:[-+*]|\d{1,9}[.)]?)$/u.test(line);
+}
+
+function* replyLines(input: string) {
+  let start = 0;
+  while (start < input.length) {
+    const newline = input.indexOf('\n', start);
+    if (newline === -1) {
+      yield input.slice(start);
+      return;
+    }
+    yield input.slice(start, newline + 1);
+    start = newline + 1;
+  }
 }
 
 /** Offsets count UTF-16 code units in the original reply, including CRLF.
@@ -82,7 +107,7 @@ export function streamScreenFences({ chunk, checkpoint, done }: {
   const input = state.pending + chunk;
   state.pending = '';
   const events: ScreenEvent[] = [];
-  for (const [line] of input.matchAll(/[^\n]*\n|[^\n]+$/gu)) {
+  for (const line of replyLines(input)) {
     if (!done && possibleMarker(state, line)) {
       state.pending = line;
       break;
@@ -94,18 +119,29 @@ export function streamScreenFences({ chunk, checkpoint, done }: {
   return { events, checkpoint: state };
 }
 
+function appendEvent(parts: ReplyPart[], event: ScreenEvent): void {
+  const last = parts.at(-1);
+  switch (event.kind) {
+    case 'open':
+      parts.push({ ...event, kind: 'screen', source: '', closed: false });
+      break;
+    case 'text':
+      if (last?.kind === 'text') last.text += event.text;
+      else parts.push(event);
+      break;
+    case 'close':
+      if (last?.kind === 'screen') last.closed = true;
+      break;
+    case 'source':
+      if (last?.kind === 'screen') last.source += event.source;
+      break;
+  }
+}
+
 export function splitScreenFences({ text, streaming = false }: { text: string; streaming?: boolean }): ReplyPart[] {
   const parts: ReplyPart[] = [];
   for (const event of streamScreenFences({ chunk: text, done: !streaming }).events) {
-    const last = parts.at(-1);
-    if (event.kind === 'open') parts.push({ ...event, kind: 'screen', source: '', closed: false });
-    else if (event.kind === 'text') {
-      if (last?.kind === 'text') last.text += event.text;
-      else parts.push(event);
-    } else if (last?.kind === 'screen') {
-      if (event.kind === 'close') last.closed = true;
-      else last.source += event.source;
-    }
+    appendEvent(parts, event);
   }
   return parts;
 }

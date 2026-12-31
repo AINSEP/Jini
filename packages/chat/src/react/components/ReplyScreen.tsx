@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState } from 'react';
+import { type ReactNode, createContext, useContext, useEffect, useState } from 'react';
 import type { ScreenBlock } from '../../core/screen-fences.js';
 import { dispatchScreenAction, type ScreenEngine, type ScreenHost, type ScreenProps, type ScreenRegistry } from '../screens.js';
 import { ExtEventErrorBoundary } from './ExtEventErrorBoundary.js';
@@ -12,6 +12,16 @@ export interface ReplyScreens {
 
 export const ScreenSettings = createContext<ReplyScreens | undefined>(undefined);
 export const ReplyContext = createContext<(ReplyScreens & { send(message: string): Promise<void> }) | undefined>(undefined);
+
+export function ReplyProvider({ screens, send, children }: {
+  screens: ReplyScreens | undefined;
+  send(message: string): Promise<void>;
+  children: ReactNode;
+}) {
+  const inherited = useContext(ScreenSettings);
+  const settings = screens ?? inherited;
+  return <ReplyContext.Provider value={settings && { ...settings, send }}>{children}</ReplyContext.Provider>;
+}
 
 export function ReplyScreen({ block, streaming }: { block: ScreenBlock; streaming: boolean }) {
   const context = useContext(ReplyContext);
@@ -39,7 +49,10 @@ export function ReplyScreen({ block, streaming }: { block: ScreenBlock; streamin
         report?.(input);
       }}
       onAction={action => dispatchScreenAction({ action, openLink: context.openLink,
-        send: message => { void context.send(message).catch(() => setFailure('Message could not be sent.')); } })} />
+        send: message => { void context.send(message).catch((error: unknown) => {
+          setFailure('Message could not be sent.');
+          report?.({ error: { code: 'crashed', detail: error instanceof Error ? error.name : 'Send failed' } });
+        }); } })} />
     {failure}
   </ExtEventErrorBoundary>;
 }
