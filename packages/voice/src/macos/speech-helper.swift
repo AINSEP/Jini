@@ -64,6 +64,32 @@ func jsonEscape(_ text: String) -> String {
     }
     return result
 }
+// After a pause of a few seconds the recognizer starts `bestTranscription` again from nothing, so
+// the last result holds only the words since that pause. Both commands keep every closed stretch
+// and report them joined. speech-helper.native.test.ts compiles this struct on its own.
+struct Transcript {
+    private var closed: [String] = []
+    private var current = ""
+
+    var hasClosedStretch: Bool { !closed.isEmpty }
+    var text: String { (closed + [current]).filter { !$0.isEmpty }.joined(separator: " ") }
+
+    mutating func add(_ words: String, closesStretch: Bool) {
+        // Silence after speech can end in an empty result, which must not erase what was heard.
+        if !words.isEmpty { current = words }
+        if closesStretch && !current.isEmpty {
+            closed.append(current)
+            current = ""
+        }
+    }
+}
+// Recognition metadata arrives once per stretch, at its end. The last result carries it and is
+// final too, so each result is added once.
+func closesStretch(_ result: SFSpeechRecognitionResult) -> Bool {
+    if result.isFinal { return true }
+    if #available(macOS 11.3, *) { return result.speechRecognitionMetadata != nil }
+    return false
+}
 // A capability check reads authorization/assets without a microphone or audio file, letting the
 // host decide whether to offer recording before starting recognition or prompting the user.
 func runCheck(locale: String) -> Never {
@@ -109,18 +135,19 @@ func runTranscribe(path: String, locale: String) -> Never {
     request.shouldReportPartialResults = false
 
     let start = Date()
-    var finalText: String?
+    var transcript = Transcript()
     var finalError: Error?
     var finished = false
     let task = recognizer.recognitionTask(with: request) { result, error in
         if let error = error {
-            finalError = error
+            // A failure after finished speech (in trailing silence, say) keeps the words.
+            if !transcript.hasClosedStretch { finalError = error }
             finished = true
             return
         }
-        if let result = result, result.isFinal {
-            finalText = result.bestTranscription.formattedString
-            finished = true
+        if let result = result {
+            transcript.add(result.bestTranscription.formattedString, closesStretch: closesStretch(result))
+            if result.isFinal { finished = true }
         }
     }
     _ = task
@@ -137,7 +164,7 @@ func runTranscribe(path: String, locale: String) -> Never {
         print("{\"ok\":false,\"error\":\"\(jsonEscape(error.localizedDescription))\"}")
         exit(1)
     }
-    print("{\"ok\":true,\"text\":\"\(jsonEscape(finalText ?? ""))\",\"elapsedMs\":\(elapsedMs)}")
+    print("{\"ok\":true,\"text\":\"\(jsonEscape(transcript.text))\",\"elapsedMs\":\(elapsedMs)}")
     exit(0)
 }
 
@@ -220,18 +247,27 @@ func runStream(locale: String, sampleRate: Double) -> Never {
 
     var endedAt: Date?
     var finished = false
+    var transcript = Transcript()
+    func emitFinal() {
+        let elapsedMs = Int(Date().timeIntervalSince(endedAt ?? Date()) * 1000)
+        emit("{\"type\":\"final\",\"text\":\"\(jsonEscape(transcript.text))\",\"elapsedMs\":\(elapsedMs)}")
+        finished = true
+    }
     let task = recognizer.recognitionTask(with: request) { result, error in
+        if finished { return }
         if let error = error {
-            stopStream(error.localizedDescription)
+            // Once the audio has ended, a late failure keeps the words. Before that the stream must
+            // fail, so the parent transcribes the whole recording instead of a cut-off one.
+            guard endedAt != nil, transcript.hasClosedStretch else { stopStream(error.localizedDescription) }
+            emitFinal()
+            return
         }
         guard let result = result else { return }
-        let text = jsonEscape(result.bestTranscription.formattedString)
+        transcript.add(result.bestTranscription.formattedString, closesStretch: closesStretch(result))
         if result.isFinal {
-            let elapsedMs = Int(Date().timeIntervalSince(endedAt ?? Date()) * 1000)
-            emit("{\"type\":\"final\",\"text\":\"\(text)\",\"elapsedMs\":\(elapsedMs)}")
-            finished = true
+            emitFinal()
         } else {
-            emit("{\"type\":\"partial\",\"text\":\"\(text)\"}")
+            emit("{\"type\":\"partial\",\"text\":\"\(jsonEscape(transcript.text))\"}")
         }
     }
     forwardAudio(to: request, format: format, onEnd: { endedAt = Date() })
