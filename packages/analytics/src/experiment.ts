@@ -21,16 +21,19 @@ function outcomeCount(count: number, sampleSize: number) {
   return { count, rate: sampleSize ? count / sampleSize : null };
 }
 
+function recordOutcome(event: Event, exposed: Set<string>, converted: Set<string>, affected: Map<string, Set<string>>) {
+  if (event.outcome === "exposure") exposed.add(event.subject);
+  if (!exposed.has(event.subject)) return;
+  if (event.outcome === "goal") converted.add(event.subject);
+  if (event.outcome === "guardrail") affected.get(event.metric)?.add(event.subject);
+}
+
 function summarize(events: readonly Event[], arm: Arm, guardrails: readonly string[]) {
   const exposed = new Set<string>();
   const converted = new Set<string>();
   const affected = new Map(guardrails.map(name => [name, new Set<string>()]));
   for (const event of events) {
-    if (event.arm !== arm) continue;
-    if (event.outcome === "exposure") exposed.add(event.subject);
-    if (!exposed.has(event.subject)) continue;
-    if (event.outcome === "goal") converted.add(event.subject);
-    if (event.outcome === "guardrail") affected.get(event.metric)?.add(event.subject);
+    if (event.arm === arm) recordOutcome(event, exposed, converted, affected);
   }
   const count = (subjects: Set<string>) => outcomeCount(subjects.size, exposed.size);
   return { arm, sampleSize: exposed.size, goal: count(converted),

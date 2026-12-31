@@ -135,6 +135,14 @@ function heldElement(node: Element, options: TrackerOptions, findings?: TrackerF
   if (holds.length) return { start: location.startOffset, end: location.endOffset, tag: node.tagName, holds };
 }
 
+function recordPlaceholder(node: Element, inventory?: { placeholder: boolean }) {
+  if (inventory) inventory.placeholder ||= placeholder(node);
+}
+
+function templateChildren(node: Element, findings?: TrackerFinding[]) {
+  return findings ? reportedTemplate(node) ?? [] : [];
+}
+
 function findHeld(html: string, options: TrackerOptions, findings?: TrackerFinding[], inventory?: { placeholder: boolean }): Found[] {
   const nodes: Node[] = [...parse(html, { sourceCodeLocationInfo: true }).childNodes.reverse()];
   const found: Found[] = [];
@@ -142,9 +150,9 @@ function findHeld(html: string, options: TrackerOptions, findings?: TrackerFindi
     const node = nodes.pop()!;
     // Authored templates are already inert, and their contents live outside `childNodes`.
     if (!('tagName' in node)) continue;
-    if (inventory) inventory.placeholder ||= placeholder(node);
+    recordPlaceholder(node, inventory);
     if (node.tagName === 'template') {
-      if (findings) nodes.push(...reportedTemplate(node) ?? []);
+      nodes.push(...templateChildren(node, findings));
       continue;
     }
     const match = heldElement(node, options, findings);
