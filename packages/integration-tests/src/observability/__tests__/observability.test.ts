@@ -64,7 +64,13 @@ async function start(version: string, mode: 'baseline' | 'live' | 'paused' | 'de
   }, {
     clear: true, exportStatus: true, losses: true, saveBaseline: true,
   });
-  return { origin, send, request, reader, stop: (signal: NodeJS.Signals) => { child.kill(signal); return exited; } };
+  const tool = async (name: string, input: object) => {
+    const reply = once(child, 'message', { signal: AbortSignal.timeout(8000) });
+    child.send({ name, input });
+    const [message] = await reply;
+    return message.result as unknown;
+  };
+  return { origin, send, request, reader, tool, stop: (signal: NodeJS.Signals) => { child.kill(signal); return exited; } };
 }
 
 function check(tab: string, assertion: () => Promise<void>, status: Status = 'works') {
@@ -240,6 +246,26 @@ check('Compare releases', async () => {
   }
 });
 
+check('Assistant filters, row limits, time bounds and releases match HTTP', async () => {
+  const sinceIso = new Date(0).toISOString();
+  const until = Date.now();
+  const untilIso = new Date(until).toISOString();
+  const jobs = { appVersion: '2.0.0', states: ['failed'], limit: 1 } as const;
+  const failed = await live.reader.readJobs!({ since: 0, until, ...jobs });
+  expect(failed.rows).toMatchObject([{ state: 'failed', errorCode: 'index_failed' }]);
+  expect(await live.tool('observability_read_jobs', { sinceIso, untilIso, ...jobs })).toEqual(failed);
+  const totals = await live.reader.readJobTotals!({ since: 0, until });
+  expect(await live.tool('observability_read_job_totals', { sinceIso, untilIso })).toEqual(totals);
+  const filter = { kinds: ['fixture.range'], limit: 2, sort: 'lastSeen' } as const;
+  const page = await live.reader.readTimings!({ since: 0, until, ...filter });
+  expect(page.rows).toHaveLength(2);
+  expect(page.truncated).toBe(true);
+  expect(await live.tool('observability_read_timings', { sinceIso, untilIso, ...filter })).toEqual(page);
+  const releases = { releaseKind: 'version', baseline: '1.0.0', candidate: '2.0.0', minCount: 1 } as const;
+  expect(await live.tool('observability_compare_versions', { sinceIso, untilIso, ...releases }))
+    .toEqual(await live.reader.readVersionComparison!({ since: 0, until, ...releases }));
+});
+
 check('Start-up', async () => {
   const steps = await live.reader.readStartupSteps!(RANGE);
   expect(steps.rows.map(({ step, name, outcome, role }) => [step, name, outcome, role])).toEqual([
@@ -393,6 +419,50 @@ check('One window error reaches a shared port once during a frame handoff', asyn
     expect(group.count).toBe(1);
     const errors = await host.reader.readErrorOccurrences!({ since: 0, groupId: group.groupId });
     expect(errors.rows).toMatchObject([{ stack: expect.stringMatching(/failHandoff.*browser.js:\d+/) }]);
+  } finally {
+    await browser.close();
+    await host.stop('SIGTERM');
+  }
+});
+
+check('Assistant clear removes the same rows from the data routes after restart', async () => {
+  const host = await start('2.0.0', 'paused');
+  try {
+    await host.request('/jobs');
+    expect((await host.reader.readJobs!(RANGE)).rows).toHaveLength(2);
+    expect(await host.tool('observability_clear_trace', {})).toMatchObject({ removed: expect.any(Number) });
+    expect((await host.reader.readJobs!(RANGE)).rows).toEqual([]);
+  } finally {
+    await host.stop('SIGTERM');
+  }
+  const reopened = await start('2.0.0', 'paused');
+  try {
+    expect(await reopened.tool('observability_read_jobs', { sinceIso: new Date(0).toISOString() }))
+      .toEqual({ rows: [], truncated: false });
+    expect((await reopened.reader.readErrorGroups!(RANGE)).rows).toEqual([]);
+  } finally {
+    await reopened.stop('SIGTERM');
+  }
+});
+
+check('A failed page load explains the failure and links the original query', async () => {
+  const host = await start('2.0.0', 'paused');
+  const executablePath = process.env.OBSERVABILITY_TEST_BROWSER;
+  const browser = await chromium.launch({ args: ['--mute-audio'], ...(executablePath ? { executablePath } : { channel: 'chrome' }) });
+  try {
+    const page = await browser.newPage();
+    const response = await page.goto(host.origin + '/invoice');
+    expect(response?.status()).toBe(503);
+    expect(await page.locator('body').innerText()).toBe('Invoice data unavailable. Try again later.');
+    const groups = await host.reader.readErrorGroups!(RANGE);
+    expect(groups.rows).toMatchObject([{ count: 1, message: 'Invoice data unavailable' }]);
+    const errors = await host.reader.readErrorOccurrences!({ ...RANGE, groupId: groups.rows[0]!.groupId });
+    expect(errors.rows).toHaveLength(1);
+    const incident = errors.rows[0]!;
+    expect(incident.stack).toContain('no such table: invoices');
+    expect(incident.stack).toMatch(/loadInvoice.*server-fixture.ts:\d+/);
+    const trace = await host.reader.readTraceSpans!({ traceId: incident.traceId! });
+    expect(trace.spans.map(span => [span.kind, span.failed]).sort()).toEqual([['db.query', true], ['http.request', true]]);
   } finally {
     await browser.close();
     await host.stop('SIGTERM');

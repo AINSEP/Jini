@@ -1,3 +1,4 @@
+import { buildObservabilityRegistrations } from '@jini-ai/observability/tool-registrations';
 import { once } from 'node:events';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
@@ -95,6 +96,24 @@ async function work(url: URL): Promise<Response> {
   }
 }
 
+function loadInvoice(): void {
+  db.prepare('SELECT total FROM invoices').get();
+}
+
+async function invoice(): Promise<Response> {
+  const operation = recorder.observability.trackDbQuery({ system: 'sqlite' });
+  try {
+    operation.run(loadInvoice);
+    operation.end({ operation: 'select', table: 'invoices' });
+    return new Response('Loaded');
+  } catch (cause) {
+    operation.end({ operation: 'select', table: 'invoices', error: cause });
+    const error = new Error('Invoice data unavailable', { cause });
+    await recorder.observability.reportError({ error, context: { operation: 'invoice.load' } });
+    return new Response('Invoice data unavailable. Try again later.', { status: 503 });
+  }
+}
+
 async function dispatch(incoming: IncomingMessage, out: ServerResponse): Promise<void> {
   const url = new URL(incoming.url!, origin);
   const route = routes.get(`${incoming.method} ${url.pathname}`);
@@ -105,6 +124,11 @@ async function dispatch(incoming: IncomingMessage, out: ServerResponse): Promise
     if (!Number.isSafeInteger(value.maxAgeMs) || value.maxAgeMs < 1) return send(out, new Response(null, { status: 400 }));
     writeFileSync(settingsPath, JSON.stringify({ maxAgeMs: value.maxAgeMs }));
     return send(out, Response.json(settings()));
+  }
+  if (url.pathname === '/invoice') {
+    markRequestRoute({ response: out, pattern: '/invoice' });
+    const request = trackNodeRequest({ incoming, out, observability: recorder.observability });
+    return request.run(async () => send(out, await invoice()));
   }
   if (url.pathname !== '/query') return send(out, await work(url));
   markRequestRoute({ response: out, pattern: '/query' });
@@ -152,3 +176,16 @@ if (process.connected) {
 } else {
   shutdown();
 }
+
+// Only the parent process can invoke fixture tools. The HTTP side uses the normal data routes.
+const tools = buildObservabilityRegistrations({
+  workspaceId: 'fixture', traceTimings: obs.reader, ...(obs.clear ? { clearTrace: obs.clear } : {}),
+  authorize: async () => ({ allowed: true, reason: 'matched' }),
+});
+process.on('message', async ({ name, input }: { name: string; input: object }) => {
+  const tool = tools.find(entry => entry.descriptor.id === name);
+  if (!tool) throw new Error('Missing fixture tool ' + name);
+  const result = await tool.handler({ executionId: 'check', principal: { id: 'owner' }, run: { id: 'comparison' },
+    input, signal: AbortSignal.timeout(5000) });
+  process.send?.({ result });
+});
