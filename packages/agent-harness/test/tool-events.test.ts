@@ -44,9 +44,14 @@ test('a disconnected OpenCode turn carries the last safe provider reason', async
   const events: Record<string, unknown>[] = [];
   const status = { type: 'retry', message: 'Model busy fixture-key', attempt: 1, next: 100 };
   const stream = [{ id: 'retry', type: 'session.status', properties: { sessionID: 'active', status } }];
+  const aborted: string[] = [];
   const input = {
     client: {
-      session: { create: async () => ({ data: { id: 'active' } }), delete: async () => ({}) },
+      session: {
+        create: async () => ({ data: { id: 'active' } }),
+        abort: async ({ sessionID }: { sessionID: string }) => { aborted.push(sessionID); return {}; },
+        delete: async () => ({}),
+      },
       event: { subscribe: async () => ({ stream }) },
     },
     slot: {}, cwd: '.', options: { apiKey: 'fixture-key' },
@@ -54,6 +59,7 @@ test('a disconnected OpenCode turn carries the last safe provider reason', async
   };
   const result = await runOpenCodeTurn(input as unknown as Parameters<typeof runOpenCodeTurn>[0]);
   assert.equal(result.reason, 'error');
+  assert.deepEqual(aborted, ['active']);
   assert.equal(events.at(-1)?.code, 'STREAM_DISCONNECTED');
   assert.equal(events.at(-1)?.sessionId, 'active');
   assert.match(String(events.at(-1)?.message), /Model busy/);
