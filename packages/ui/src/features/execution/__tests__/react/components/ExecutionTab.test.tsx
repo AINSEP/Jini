@@ -604,124 +604,13 @@ describe('ExecutionTab — agentHandle', () => {
   });
 });
 
-describe('ExecutionTab — extraTab', () => {
-  const extraTab = { title: 'Extras', meta: 'Things the host adds', content: <div data-testid="extra-content">Host content</div> };
-  const baseProps = () => ({ onConfigChange: vi.fn(), port: createFakeExecutionPort(), presets: PRESETS });
-
-  it('has the two segments it always had when the host gives no extra tab', () => {
-    render(<ExecutionTab config={config()} {...baseProps()} />);
-    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
-      'Local CLIUse a code-agent CLI',
-      'API keyUse your own API credentials',
-    ]);
-    expect(document.querySelector('.jini-seg-control')).toHaveStyle({ '--seg-cols': '2' });
-  });
-
-  it('adds a third segment after the two, with the host\'s own title and caption', () => {
-    render(<ExecutionTab config={config()} {...baseProps()} extraTab={extraTab} />);
-    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
-      'Local CLIUse a code-agent CLI',
-      'API keyUse your own API credentials',
-      'ExtrasThings the host adds',
-    ]);
-    expect(document.querySelector('.jini-seg-control')).toHaveStyle({ '--seg-cols': '3' });
-    expect(screen.queryByTestId('extra-content')).not.toBeInTheDocument();
-  });
-
-  it('shows the host content on a click and saves nothing, then goes back to each side as usual', async () => {
-    const props = baseProps();
-    const onModeSwitchClick = vi.fn();
-    render(<ExecutionTab config={config({ mode: 'local-cli' })} {...props} onModeSwitchClick={onModeSwitchClick} extraTab={extraTab} />);
-
-    await userEvent.click(screen.getByRole('tab', { name: /Extras/ }));
-    expect(screen.getByTestId('extra-content')).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: /Extras/ })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByRole('tab', { name: /Local CLI/ })).toHaveAttribute('aria-selected', 'false');
-    expect(screen.getByRole('tab', { name: /API key/ })).toHaveAttribute('aria-selected', 'false');
-    expect(screen.queryByLabelText(/^API key/)).not.toBeInTheDocument();
-    expect(props.onConfigChange).not.toHaveBeenCalled();
-    expect(onModeSwitchClick).not.toHaveBeenCalled();
-
-    await userEvent.click(screen.getByRole('tab', { name: /API key/ }));
-    expect(screen.queryByTestId('extra-content')).not.toBeInTheDocument();
-    expect(screen.getByLabelText(/^API key/)).toBeInTheDocument();
-    expect(onModeSwitchClick).toHaveBeenCalledTimes(1);
-    expect((props.onConfigChange.mock.calls[0]![0] as ExecutionConfig).mode).toBe('byok');
-
-    await userEvent.click(screen.getByRole('tab', { name: /Extras/ }));
-    await userEvent.click(screen.getByRole('tab', { name: /Local CLI/ }));
-    expect(screen.queryByTestId('extra-content')).not.toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: /Local CLI/ })).toHaveAttribute('aria-selected', 'true');
-    expect(onModeSwitchClick).toHaveBeenCalledTimes(2);
-    expect((props.onConfigChange.mock.calls[1]![0] as ExecutionConfig).mode).toBe('local-cli');
-  });
-
-  it('keeps showing the host content when the host renders again with the same saved config', async () => {
-    const saved = config({ mode: 'byok' });
-    const props = baseProps();
-    const { rerender } = render(<ExecutionTab config={saved} {...props} extraTab={extraTab} />);
-    await userEvent.click(screen.getByRole('tab', { name: /Extras/ }));
-    rerender(<ExecutionTab config={saved} {...props} extraTab={extraTab} />);
-    expect(screen.getByTestId('extra-content')).toBeInTheDocument();
-    expect(props.onConfigChange).not.toHaveBeenCalled();
-  });
-
-  it('stays reachable while Local CLI is unavailable', async () => {
-    const props = baseProps();
-    render(<ExecutionTab config={config()} {...props} localCliUnavailableReason="Not available on this deployment" extraTab={extraTab} />);
-    expect(screen.getByRole('tab', { name: /Local CLI/ })).toBeDisabled();
-    const extra = screen.getByRole('tab', { name: /Extras/ });
-    expect(extra).toBeEnabled();
-    expect(extra).toHaveTextContent('Things the host adds');
-
-    await userEvent.click(extra);
-    expect(screen.getByTestId('extra-content')).toBeInTheDocument();
-    expect(props.onConfigChange).not.toHaveBeenCalled();
-  });
-
-  it('works together with apiKeyFirst: the key side shows first, the extra tab on a click, and neither saves', async () => {
-    const props = baseProps();
-    render(<ExecutionTab config={config({ mode: 'local-cli' })} {...props} apiKeyFirst extraTab={extraTab} />);
-    expect(screen.getByRole('tab', { name: /API key/ })).toHaveAttribute('aria-selected', 'true');
-
-    await userEvent.click(screen.getByRole('tab', { name: /Extras/ }));
-    expect(screen.getByTestId('extra-content')).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: /API key/ })).toHaveAttribute('aria-selected', 'false');
-    expect(props.onConfigChange).not.toHaveBeenCalled();
-
-    await userEvent.click(screen.getByRole('tab', { name: /Local CLI/ }));
-    expect(screen.getByRole('tab', { name: /Local CLI/ })).toHaveAttribute('aria-selected', 'true');
-    expect(props.onConfigChange).toHaveBeenCalledExactlyOnceWith(config({ mode: 'local-cli' }));
-  });
-
-  it('falls back to the saved mode when the host drops the extra tab while it is shown', async () => {
-    const props = baseProps();
-    const { rerender } = render(<ExecutionTab config={config()} {...props} extraTab={extraTab} />);
-    await userEvent.click(screen.getByRole('tab', { name: /Extras/ }));
-    rerender(<ExecutionTab config={config()} {...props} />);
-    expect(screen.getAllByRole('tab')).toHaveLength(2);
-    expect(screen.getByRole('tab', { name: /API key/ })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByLabelText(/^API key/)).toBeInTheDocument();
-  });
-
-  it('publishes an agent handle for the extra segment from the same base as the two modes', () => {
-    render(<ExecutionTab config={config()} {...baseProps()} extraTab={extraTab} agentHandle="settings-execution" />);
-    expect(screen.getByRole('tab', { name: /Extras/ })).toHaveAttribute(AGENT_ELEMENT_ATTRIBUTE, 'settings-execution-mode-extra');
-  });
-});
-
 describe('ExecutionTab — localCliFooter', () => {
   const footer = <p data-testid="cli-footer">Process controls</p>;
-  const extraTab = { title: 'Extras', meta: 'Things the host adds', content: <div data-testid="extra-content">Host content</div> };
   const baseProps = () => ({ onConfigChange: vi.fn(), port: createFakeExecutionPort(), presets: PRESETS });
 
   it('shows on the Local CLI side, and only there, whichever mode is saved', async () => {
-    render(<ExecutionTab config={config({ mode: 'local-cli' })} {...baseProps()} localCliFooter={footer} extraTab={extraTab} />);
+    render(<ExecutionTab config={config({ mode: 'local-cli' })} {...baseProps()} localCliFooter={footer} />);
     expect(screen.getByTestId('cli-footer')).toBeInTheDocument();
-
-    await userEvent.click(screen.getByRole('tab', { name: /Extras/ }));
-    expect(screen.getByTestId('extra-content')).toBeInTheDocument();
-    expect(screen.queryByTestId('cli-footer')).not.toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('tab', { name: /API key/ }));
     expect(screen.queryByTestId('cli-footer')).not.toBeInTheDocument();
