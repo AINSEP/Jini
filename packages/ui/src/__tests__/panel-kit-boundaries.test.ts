@@ -6,27 +6,13 @@ import ts from 'typescript';
 import { expect, it } from 'vitest';
 import { assertNoConsumerNames } from '../../../../scripts/lib/assert-no-consumer-names.mjs';
 const forbidden = /(?:@jini-ai\/(?:admin|cms|user-management)(?:\/|$)|(?:^|\/)apps\/|#src\/)/;
-const literalCandidate = /@jini-ai\/(?:admin|cms|user-management)|apps\/|#src\//;
-// A marker can also use numeric or identity escapes, or span a line continuation.
-// The single-letter control escapes (b, f, n, r, t, v) cannot contribute to a marker.
-const markerEscape = /\\(?:(?![bfnrtv])[a-z]|[0-7@\/#\r\n\u2028\u2029-])/u;
-function hasForbiddenLiteral(source: string): boolean {
-  if (!literalCandidate.test(source) && !markerEscape.test(source)) return false;
-  const scanner = ts.createScanner(ts.ScriptTarget.Latest, false, ts.LanguageVariant.Standard, source);
-  // Look at every possible opening quote so JSX, comments, or regular expressions cannot
-  // hide the opening quote of a real import. The AST still distinguishes imports from text.
-  for (const quote of source.matchAll(/['"]/g)) {
-    scanner.resetTokenState(quote.index);
-    if (scanner.scan() === ts.SyntaxKind.StringLiteral && forbidden.test(scanner.getTokenValue())) return true;
-  }
-  return false;
-}
 function forbiddenImports(source: string): string[] {
-  if (!hasForbiddenLiteral(source)) return [];
   return imports(source).filter(value => forbidden.test(value));
 }
 function imports(source: string): string[] {
-  const tree = ts.createSourceFile('source.tsx', source, ts.ScriptTarget.Latest, false, ts.ScriptKind.TSX);
+  // Comments cannot hold an import, so their JSDoc is not parsed.
+  const tree = ts.createSourceFile('source.tsx', source,
+    { languageVersion: ts.ScriptTarget.Latest, jsDocParsingMode: ts.JSDocParsingMode.ParseNone }, false, ts.ScriptKind.TSX);
   const result: string[] = [];
   const visit = (node: ts.Node) => {
     if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)) result.push(node.moduleSpecifier.text);
@@ -58,11 +44,11 @@ it('detects forbidden static, dynamic, type, require and re-export imports', () 
 it('keeps every production source independent of apps and admin/cms/user-management', () => {
   const files = sourceFiles(fileURLToPath(new URL('../', import.meta.url)));
   expect(files.length).toBeGreaterThan(0);
-  const violations = files.flatMap(path => {
-    const source = readFileSync(path, 'utf8');
-    return forbiddenImports(source).map(value => `${path}: ${value}`);
-  });
+  // Each file is read and parsed once, and both checks use the same specifiers.
+  const specifiers = files.map(path => ({ path, values: imports(readFileSync(path, 'utf8')) }));
+  const violations = specifiers.flatMap(({ path, values }) => values.filter(value => forbidden.test(value)).map(value => `${path}: ${value}`));
   expect(violations).toEqual([]);
   // No import may name a consumer app; `imports` returns decoded text, so escapes cannot hide one.
-  assertNoConsumerNames(files.flatMap(path => imports(readFileSync(path, 'utf8'))).join('\n'), 'ui import specifiers');
+  // The name check hashes every substring, so give it each distinct specifier once.
+  assertNoConsumerNames([...new Set(specifiers.flatMap(({ values }) => values))].join('\n'), 'ui import specifiers');
 });
