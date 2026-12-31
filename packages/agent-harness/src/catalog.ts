@@ -30,7 +30,9 @@ export interface AgentModelInfo {
 export interface CatalogModel {
   reasoning?: boolean;
   reasoning_options?: { type: string; values?: string[] }[];
-  modalities?: { input?: string[] };
+  modalities?: { input?: string[]; output?: string[] };
+  kind?: string;
+  type?: string;
   cost?: { input: number; output: number; cache_read?: number; cache_write?: number };
 }
 

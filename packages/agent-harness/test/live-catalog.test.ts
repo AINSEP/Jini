@@ -75,3 +75,15 @@ test('lookup preserves a saved or typed id byte for byte', async () => {
   assert.deepEqual(await service.lookup(request, 'listed'), { id: 'listed', listed: true });
   assert.deepEqual(await service.lookup(request, 'My/Older:Alias'), { id: 'My/Older:Alias', listed: false });
 });
+
+test('chat keeps unknowns and text output, excluding declared non-text outputs', async () => {
+  const service = harness.createModelCatalog({
+    loadCatalog: async () => ({ openai: { models: { a: { modalities: { output: ['audio'] } } } } }),
+    fetchFn: async () => Response.json({ data: [
+      { id: 'a' }, { id: 'b', type: 'embedding' }, { id: 'c', architecture: { output_modalities: ['image'] } },
+      { id: 'd', modalities: { input: ['image'], output: ['text'] } }, { id: 'embedding-name-only' },
+    ] }),
+  });
+  assert.deepEqual((await service.list(request)).models.map(m => m.kind), ['audio', 'embedding', 'image', 'text', null]);
+  assert.deepEqual((await service.chat(request)).models.map(m => m.id), ['d', 'embedding-name-only']);
+});

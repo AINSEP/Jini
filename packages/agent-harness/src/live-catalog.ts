@@ -85,7 +85,7 @@ async function discover(query: Query, apiKey: string, options: Options, metadata
   const models = (result.models ?? []).map(({ id, label }) => {
     const entry = catalog[provider]?.models?.[id] ?? {};
     const row = rows.get(id)!;
-    return { id, label, kind: null, effortLevels: efforts(row, entry), prices: prices(row, entry) };
+    return { id, label, kind: modelKind(row, entry), effortLevels: efforts(row, entry), prices: prices(row, entry) };
   });
   if (JSON.stringify(models).includes(apiKey)) throw new Error('invalid_response');
   return { models, old: false, fetchedAt: (options.now ?? Date.now)() };
@@ -146,7 +146,11 @@ export function createModelCatalog(options: Options = {}) {
     const snapshot = await list(query);
     return { id, listed: snapshot.models.some(model => model.id === id) };
   }
-  return { list, invalidate, lookup };
+  async function chat(query: Query) {
+    const snapshot = await list(query);
+    return { ...snapshot, models: snapshot.models.filter(m => m.kind === null || m.kind === "text") };
+  }
+  return { list, invalidate, lookup, chat };
 }
 
 class CatalogFailure extends Error {}
@@ -169,4 +173,25 @@ function empty(reason: string): Snapshot {
 function failure(error: unknown, previous?: Stored): Snapshot {
   const reason = error instanceof CatalogFailure ? error.message : 'unavailable';
   return previous ? { ...previous.snapshot, old: true, reason } : empty(reason);
+}
+
+function declaredKind(declaration: unknown) {
+  const values = strings(declaration) ?? [declaration];
+  if (values.includes('embedding') || values.includes('embeddings')) return 'embedding';
+  if (values.includes('text') || values.includes('chat')) return 'text';
+  if (values.includes('image') || values.includes('image_generation')) return 'image';
+  if (values.includes('audio') || values.includes('speech')) return 'audio';
+  return null;
+}
+
+function modelKind(row: Row, entry: CatalogModel) {
+  const declarations = [row.kind, row.type, row.output_modalities, record(row.architecture).output_modalities,
+    record(row.modalities).output];
+  for (const value of declarations) {
+    const kind = declaredKind(value);
+    if (kind) return kind;
+  }
+  const methods = strings(row.supportedGenerationMethods);
+  if (methods?.includes('embedContent')) return 'embedding';
+  return declaredKind(entry.kind ?? entry.type) ?? declaredKind(entry.modalities?.output);
 }
