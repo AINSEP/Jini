@@ -67,9 +67,10 @@ export function privateHomeDeleteRefusal({ scope, def, input }: {
   const { nativeDeleteProcess, liveChatWire } = scope.agentRuntime.strategies.for({ def });
   // A live session without the hook would run the same tools unasked.
   const hooked = nativeDeleteProcess && (!liveChatWire || liveChatWire.nativeDeleteApproval);
-  const cause = !scope.options.nativeDeleteApproval ? 'this app passed no delete approval port'
-    : hooked ? undefined : 'this agent runtime can not load the delete approval hook';
-  return cause && `${deleteCardRefusalMessage({ agentName: def.name, cause })} (DELETE_APPROVAL_UNAVAILABLE)`;
+  const port = scope.options.nativeDeleteApproval;
+  if (port && hooked) return;
+  const cause = port ? 'this agent runtime can not load the delete approval hook' : 'this app passed no delete approval port';
+  return `${deleteCardRefusalMessage({ agentName: def.name, cause })} (DELETE_APPROVAL_UNAVAILABLE)`;
 }
 
 /** Some agents can install a pre-execution hook in their normal one-shot CLI mode. */

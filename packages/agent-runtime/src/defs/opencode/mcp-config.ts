@@ -136,8 +136,10 @@ const PERMISSION_KEYS: ReadonlyMap<string, string> = new Map([
 
 /** The key OpenCode checks for a denied name; it names an MCP tool `server_tool`. */
 function permissionKey(name: string): string {
-  const mcp = /^mcp__(.+?)(?:__(.+))?$/u.exec(name);
-  if (mcp) return `${mcp[1]}_${mcp[2] ?? '*'}`;
+  if (name.startsWith('mcp__')) {
+    const [server, ...tool] = name.slice('mcp__'.length).split('__');
+    return `${server}_${tool.join('__') || '*'}`;
+  }
   const lower = name.toLowerCase();
   return PERMISSION_KEYS.get(lower) ?? lower;
 }
