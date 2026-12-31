@@ -112,6 +112,9 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Start a live Claude stream-JSON fixture | `@jini-ai/agent-runtime/testing/claude` | Node CLI entry supporting the daemon's control frames and delete approvals |
 | Start a live Codex app-server fixture | `@jini-ai/agent-runtime/testing/codex` | Node CLI entry supporting the daemon's JSON-RPC turns and delete approvals |
 | Type a tool-using BYOK harness without installing an engine | `@jini-ai/agent-harness` | Shared types; `createAgentHarness` here only throws, naming the engine subpath to import |
+| Bundle OpenCode for own-key chat | `@jini-ai/opencode` | `createBundledOpenCode` with `createAgentHarnessByokTurn` |
+| Offer saved API token tools and private entry | `@jini-ai/integrations/credentialed-http/tools` | `createSavedTokenTools` |
+| Attach and detach a glue module | `@jini-ai/server` | `attachGlue` validates the manifest and feature policy, admits contributions and unwinds host cleanup |
 | Embed OpenCode in a Node host | `@jini-ai/agent-harness/opencode` | `createAgentHarness` with isolated configuration, a provider relay, and a managed server; optional OpenCode packages |
 | Embed Pi in a Node host | `@jini-ai/agent-harness/pi` | `createAgentHarness` with optional Pi peers and in-memory sessions |
 | Reuse live delete policy and Pi event mapping in an agent harness | `@jini-ai/agent-runtime/harness-hooks` | `NativeDeleteTurn`, `classifyDeleteShell`, `mapPiRpcEvent` |
@@ -1817,7 +1820,7 @@ Deprecated: every entry forwards to [`@jini-ai/observability`](CAPABILITIES-INDE
 
 | Entry point | What it does | Key exports |
 |---|---|---|
-| `@jini-ai/plugins/glue` | Validate and route host attachments. Hosts supply the loader. | `validateGlueManifest`, `resolveCallSiteDispatch`, `buildGlueCapabilityGate` |
+| `@jini-ai/plugins/glue` | Validate and route host attachments with the server’s `attachGlue` lifecycle. | `validateGlueManifest`, `resolveCallSiteDispatch`, `buildGlueCapabilityGate` |
 | `@jini-ai/plugins/host/node/archive-reader` | Bind bounded in-memory ZIP policy and special-entry refusals to an injected streaming reader. | `createPluginArchiveReader`, `PluginArchiveReadPort`, `CreatePluginArchiveReaderRequired` |
 | `@jini-ai/plugins/host/node/archive-reader` | List ZIP metadata and stream selected entries from a path or open handle under caller limits. | `openLazyZip`, `ZipLimitError` |
 
