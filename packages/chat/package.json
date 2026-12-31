@@ -62,7 +62,8 @@
       "./react/conversation-chat-pane": "browser",
       "./react/chat-pane": "browser",
       "./transports/fetch-sse": "universal",
-      "./store/attempt-base-retention": "node"
+      "./store/attempt-base-retention": "node",
+      "./react/openui": "browser"
     },
     "neutralEntries": [
       "src/store/contracts"
@@ -121,7 +122,8 @@
         "./react/conversation-chat-pane",
         "./react/conversations",
         "./react/embed",
-        "./react"
+        "./react",
+        "./react/openui"
       ],
       "react-dom": [
         "./react/chat-pane",
@@ -129,6 +131,15 @@
         "./react/conversation-chat-pane",
         "./react/embed",
         "./react"
+      ],
+      "@openuidev/react-ui": [
+        "./react/openui"
+      ],
+      "@openuidev/react-lang": [
+        "./react/openui"
+      ],
+      "@openuidev/react-components": [
+        "./react/openui"
       ]
     },
     "optionalPeers": {
@@ -144,7 +155,10 @@
       "@radix-ui/react-select": "opt-in: interactive ui controls; import @jini-ai/chat/react — Interactive UI controls could not load @radix-ui/react-select. Install @radix-ui/react-select to enable this feature, or check its installed version and native binaries.",
       "@radix-ui/react-slot": "opt-in: interactive ui controls — Interactive UI controls could not load @radix-ui/react-slot. Install @radix-ui/react-slot to enable this feature, or check its installed version and native binaries.",
       "react": "opt-in: react chat ui; import @jini-ai/chat/react/admin-execution/hooks/use-ai-agent-presentation.hooks, import @jini-ai/chat/react/bridged-chat, import @jini-ai/chat/react/chat-cleanup/ChatCleanupPanel, import @jini-ai/chat/react/chat-cleanup/chat-cleanup.hooks, import @jini-ai/chat/react/chat-pane, import @jini-ai/chat/react/components/RoutedA2uiSurfaceCard, import @jini-ai/chat/react/conversation-chat-pane, import @jini-ai/chat/react/conversations, import @jini-ai/chat/react/embed, import @jini-ai/chat/react — React chat UI could not load react. Install react to enable this feature, or check its installed version.",
-      "react-dom": "opt-in: react chat ui; import @jini-ai/chat/react/chat-pane, import @jini-ai/chat/react/components/RoutedA2uiSurfaceCard, import @jini-ai/chat/react/conversation-chat-pane, import @jini-ai/chat/react/embed, import @jini-ai/chat/react — React chat UI could not load react-dom. Install react-dom to enable this feature, or check its installed version."
+      "react-dom": "opt-in: react chat ui; import @jini-ai/chat/react/chat-pane, import @jini-ai/chat/react/components/RoutedA2uiSurfaceCard, import @jini-ai/chat/react/conversation-chat-pane, import @jini-ai/chat/react/embed, import @jini-ai/chat/react — React chat UI could not load react-dom. Install react-dom to enable this feature, or check its installed version.",
+      "@openuidev/react-ui": "opt-in: Open UI screens; import @jini-ai/chat/react/openui — Install @openuidev/react-ui to render Open UI screens.",
+      "@openuidev/react-lang": "opt-in: Open UI screens; import @jini-ai/chat/react/openui — Install @openuidev/react-lang to render Open UI screens.",
+      "@openuidev/react-components": "opt-in: Open UI screens; import @jini-ai/chat/react/openui — Install @openuidev/react-components to render Open UI screens."
     }
   },
   "type": "module",
@@ -379,6 +393,11 @@
       "types": "./dist/testing/index.d.ts",
       "import": "./dist/testing/index.js",
       "default": "./dist/testing/index.js"
+    },
+    "./react/openui": {
+      "types": "./dist/react/openui/index.d.ts",
+      "import": "./dist/react/openui/index.js",
+      "default": "./dist/react/openui/index.js"
     }
   },
   "files": [
@@ -429,7 +448,10 @@
     "@radix-ui/react-radio-group": "^1.4.7",
     "@radix-ui/react-select": "^2.3.7",
     "@radix-ui/react-slot": "^1.3.3",
-    "@jini-ai/ui": "^0.7.12"
+    "@jini-ai/ui": "^0.7.12",
+    "@openuidev/react-ui": "0.20.6",
+    "@openuidev/react-lang": "1.3.1",
+    "@openuidev/react-components": "0.0.8"
   },
   "devDependencies": {
     "@jini-ai/ui-kit": "workspace:^",
@@ -461,7 +483,10 @@
     "@jini-ai/core": "workspace:^",
     "@jini-ai/observability": "workspace:^",
     "fast-check": "4.3.0",
-    "@jini-ai/ui": "workspace:^"
+    "@jini-ai/ui": "workspace:^",
+    "@openuidev/react-ui": "0.20.6",
+    "@openuidev/react-lang": "1.3.1",
+    "@openuidev/react-components": "0.0.8"
   },
   "typesVersions": {
     "*": {
@@ -581,6 +606,9 @@
       ],
       "react/conversation-chat-pane": [
         "./dist/react/features/conversation-chat-pane/index.d.ts"
+      ],
+      "react/openui": [
+        "./dist/react/openui/index.d.ts"
       ]
     }
   },
@@ -622,6 +650,15 @@
       "optional": true
     },
     "react-dom": {
+      "optional": true
+    },
+    "@openuidev/react-ui": {
+      "optional": true
+    },
+    "@openuidev/react-lang": {
+      "optional": true
+    },
+    "@openuidev/react-components": {
       "optional": true
     }
   }

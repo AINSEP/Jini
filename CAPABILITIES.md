@@ -791,6 +791,7 @@ After `runProgram` rejects, read the bounded stderr from `stderr` on the origina
 
 | Entry point | What it does | Key exports |
 |---|---|---|
+| `@jini-ai/chat/react/openui` | Lazy Open UI engine for reply screens. | `openUI` |
 | `@jini-ai/chat` | Chat contracts, transcript projection and streaming parsers. | `ChatTransport`, `buildTranscript`, `parsePartialJson`, `splitOnQuestionForms` |
 | `@jini-ai/chat/browser/frontend-session-bridge` | Framework-free, scoped page-control transport shared by React and vanilla hosts. | `createFrontendSessionBridge`, `openFetchFrontendStream` |
 | `@jini-ai/chat/browser/session-store` | Persist embed/session state through browser storage ports. | `createBrowserSessionStore` |

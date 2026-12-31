@@ -1,0 +1,86 @@
+import { createContext, useContext, useMemo } from 'react';
+import { BuiltinActionType, Renderer, type ActionEvent, type ComponentRenderProps, type ParseResult } from '@openuidev/react-lang';
+import { openuiLibrary } from '@openuidev/react-ui/genui-lib';
+import { ThemeProvider } from '@openuidev/react-components/theme';
+import type { ScreenHost, ScreenProps } from '../screens.js';
+
+interface Policy {
+  resolve: ScreenHost['resolveImage'];
+  admitted: WeakSet<object>;
+}
+
+const ImagePolicy = createContext<Policy>({ resolve: () => null, admitted: new WeakSet() });
+
+/** Some blocks consume nested item props directly, without rendering their child component. */
+function admit(value: unknown, policy: Policy): unknown {
+  if (typeof value === 'string') return value.replaceAll('![', '!&#91;');
+  if (Array.isArray(value)) return value.map(item => admit(item, policy));
+  if (!value || typeof value !== 'object') return value;
+  if (policy.admitted.has(value)) return value;
+  const safe = Object.fromEntries(Object.entries(value).map(([key, field]) => {
+    if (key === 'src' || key === 'bgImageSrc') {
+      return [key, typeof field === 'string' ? policy.resolve({ url: field }) ?? undefined : undefined];
+    }
+    return [key, admit(field, policy)];
+  }));
+  policy.admitted.add(safe);
+  return safe;
+}
+
+function guarded(name: string) {
+  const definition = openuiLibrary.components[name]!;
+  const View = definition.component;
+  function Component(input: ComponentRenderProps) {
+    const resolver = useContext(ImagePolicy);
+    const props = admit(input.props, resolver) as Record<string, unknown>;
+    if (name.startsWith('Image') && name !== 'ImageGallery' && !props.src) return null;
+    if (name === 'ImageGallery' && Array.isArray(props.images)) {
+      props.images = props.images.filter(image => image.src);
+    }
+    return <View {...input} props={props} />;
+  }
+  return { ...definition, component: Component };
+}
+
+// The general library uses Stack as root and excludes the HTML and video views.
+const names = Object.keys(openuiLibrary.components).filter(name => !/html|video/i.test(name));
+const library = { ...openuiLibrary, components: Object.fromEntries(names.map(name => [name, guarded(name)])) };
+
+export const instructions = openuiLibrary.prompt({
+  preamble: 'Inside a screen fence use OpenUI Lang.',
+  bindings: true,
+  toolCalls: false,
+});
+
+function action(event: ActionEvent, send: ScreenProps['onAction']) {
+  if (event.type === BuiltinActionType.OpenUrl && typeof event.params.url === 'string') {
+    const url = URL.parse(event.params.url);
+    if (url && ['http:', 'https:'].includes(url.protocol)) send({ type: 'open_link', url: url.href });
+  }
+  if (event.type === BuiltinActionType.ContinueConversation) {
+    const values = { ...event.formState, ...event.params };
+    send({ type: 'send_to_assistant', message: event.humanFriendlyMessage,
+      ...(Object.keys(values).length ? { values } : {}) });
+  }
+}
+
+function outcome(result: ParseResult | null) {
+  if (result?.meta.incomplete) return { code: 'cut_off' as const };
+  if (!result?.root || result.meta.errors.length || result.meta.unresolved.length) return { code: 'invalid' as const };
+  return null;
+}
+
+export function Screen({ source, streaming, host, onAction, onError }: ScreenProps) {
+  const policy = useMemo(() => ({ resolve: host.resolveImage, admitted: new WeakSet<object>() }), [host.resolveImage]);
+  return <ThemeProvider mode={host.colorScheme} lightTheme={host.theme} darkTheme={host.theme}>
+    <ImagePolicy.Provider value={policy}>
+      <Renderer response={source} isStreaming={streaming} library={library}
+        toolProvider={null} publishObservability={false}
+        onError={errors => {
+          if (errors.some(error => error.code === 'render-error')) onError({ error: { code: 'crashed' } });
+        }}
+        onParseResult={result => onError({ error: streaming ? null : outcome(result) })}
+        onAction={event => action(event, onAction)} />
+    </ImagePolicy.Provider>
+  </ThemeProvider>;
+}
