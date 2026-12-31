@@ -112,7 +112,7 @@ Check these exports first. If a capability is missing, ask the Jini steward to a
 | Start a live Claude stream-JSON fixture | `@jini-ai/agent-runtime/testing/claude` | Node CLI entry supporting the daemon's control frames and delete approvals |
 | Start a live Codex app-server fixture | `@jini-ai/agent-runtime/testing/codex` | Node CLI entry supporting the daemon's JSON-RPC turns and delete approvals |
 | Type a tool-using BYOK harness without installing an engine | `@jini-ai/agent-harness` | Shared types; `createAgentHarness` here only throws, naming the engine subpath to import |
-| Bundle OpenCode for own-key chat | `@jini-ai/opencode` | `createBundledOpenCode` with `createAgentHarnessByokTurn` |
+| Bundle OpenCode for own-key chat | `@jini-ai/opencode` | `createBundledOpenCode` supplies the engine and factory for the daemon’s own-key turn handler. |
 | Offer saved API token tools and private entry | `@jini-ai/integrations/credentialed-http/tools` | `createSavedTokenTools` |
 | Attach and detach a glue module | `@jini-ai/server` | `attachGlue` validates the manifest and feature policy, admits contributions and unwinds host cleanup |
 | Embed OpenCode in a Node host | `@jini-ai/agent-harness/opencode` | `createAgentHarness` with isolated configuration, a provider relay, and a managed server; optional OpenCode packages |
@@ -680,6 +680,7 @@ After `runProgram` rejects, read the bounded stderr from `stderr` on the origina
 | Entry point | What it does | Key exports |
 |---|---|---|
 | `@jini-ai/platform/installer` | Download SHA-256-pinned HTTPS files and publish checked tar.gz or ZIP installations and clear interrupted ones. | `installPinnedRelease`, `downloadPinnedRelease`, `removeInstallLeftovers`, `ReleaseInstallError` |
+| `@jini-ai/platform/testing/chromium` | Share a muted Chromium instance across tests and close it during teardown. | `createChromiumFixture` |
 | `@jini-ai/platform/sandbox` | Confine locally launched programs and watch their process-tree memory and staged disk use. | `platformSandbox`, `createConfinement`, `runConfined`, `SandboxUnavailable` |
 | `@jini-ai/platform/sandbox/macos` | Build and run a macOS Seatbelt profile for explicitly allowed read and write paths. | `macSandbox`, `macProfile`, `literal` |
 | `@jini-ai/platform/sandbox/linux` | Run local programs in Bubblewrap after verifying namespace and seccomp isolation. | `linuxSandbox`, `lockdownSource` |

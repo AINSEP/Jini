@@ -19,7 +19,7 @@
       "dist/access.js": "sha256-511a52c8b5d2beb2acb1d47705bc708a0d7c9923ae17d4a25d7174d2687020d5",
       "dist/chats.d.ts": "sha256-7e7dced141db0d98e8cc93e09a525f73706d9873573fabb9a9decb1c9502aca4",
       "dist/chats.js": "sha256-d80de617b0642c64f39f349c191d02d429d627de03e9821f82972b5e5aa0d775",
-      "dist/dispatch.bundle.mjs": "sha256-44f228f7791ddb34b2f0e52f143f99c6c45c0c2e3dfec758c56ffa3b38f3c394",
+      "dist/dispatch.bundle.mjs": "sha256-ce55217d6c99cdf72911a84dd1c82e67c008f528d189afc4b6b1c94388bc8069",
       "dist/dispatch.d.ts": "sha256-fe0b27296beb7899f903558a9ef1c1e7cb4158606836f2ed77770c4d220332d0",
       "dist/dispatch.js": "sha256-8671a325f44a8b050894a311d53a8f47aa6f901f612e7da3b0ba57901678da7d",
       "dist/field-query.d.ts": "sha256-5f8c9f576cce9e5b93dbdd168b5119bc63d6f7c97251cda2200ecee2c2ec88da",
@@ -150,7 +150,7 @@
       "licenses/langfuse-core/package-license.json": "sha256-ddcfec5e1d2d66f0fa8747045c7318fadec83d68721520abfd8c9f45f3a545f5",
       "licenses/mustache/LICENSE": "sha256-e60b280838180a70cbb4b934f825c8119cdcf8912259ff4c6da20b284231c832",
       "licenses/mustache/package-license.json": "sha256-288d7af593a0809e08ead527831b7bd2dff0bd84fef7a5bbb61b0b9c812720ab",
-      "server/index.mjs": "sha256-ad6c4b01a777b5660783b3fc152f71102ad82c0490bdd4b3fc566780aac881e4"
+      "server/index.mjs": "sha256-9542cdee84bc67cb04f4a1fd572e47d56f877bb14719a470470a06a0c49efe47"
     }
   },
   {
@@ -1666,7 +1666,7 @@
       "licenses/_opentelemetry_sdk-trace-node/package-license.json": "sha256-a9e210dd7a5ae500f89190574449fcfc99d2f9ad8a44bf83e4e81a889841af78",
       "licenses/_opentelemetry_semantic-conventions/LICENSE": "sha256-c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
       "licenses/_opentelemetry_semantic-conventions/package-license.json": "sha256-0ec80485a2d86ac074d8840badc0243f5c4481e542dfb9c3aa5d9dcbed96c386",
-      "server/index.mjs": "sha256-27091b5259d90f326db4f67635d09169844fa73f02f0b2b4976d6c381a489934"
+      "server/index.mjs": "sha256-f8507528cf2ef8ce5f1eaf53f9a23f7601c4206d09dc3665eff6cc6150fedd62"
     }
   },
   {
@@ -1706,7 +1706,7 @@
       "licenses/_sentry_server-runtime-injection/package-license.json": "sha256-d852acc4b363d34a0127cc6cfe36ec17058f3991d7a6a6dc61f16af156b64f5d",
       "licenses/_sentry_server-utils/LICENSE": "sha256-b6d1586282dc00c1c830bd4c6c4a122e8e8c4b898fd42a5f4ee99870374f2d3d",
       "licenses/_sentry_server-utils/package-license.json": "sha256-f20edcc9654fe79fd7bbcf78e795244eae25e5df8cf9c05989f24774811b4db0",
-      "server/index.mjs": "sha256-4c3ada1f2445d140180b8fa6965ae6687ed935f62e07dcff8e423fb6e5c0410f"
+      "server/index.mjs": "sha256-a283b6a5cbccf85b3ed6a3cb38ef228c19ff527533be9699f0855b8a7c033d58"
     }
   },
   {
@@ -1729,8 +1729,8 @@
       "licenses/_jini-ai_provider-plugins/LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
       "licenses/_jini-ai_provider-plugins/NOTICE": "sha256-41f25c5b9af4c8e8e98e2a7c658b3922253c760686e17e0ef7fa003fae83cb95",
       "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-a298eaed351dd91ae3a377db5bb9ff5737806b83ceca322520ba832a65bd16df",
-      "server/index.mjs": "sha256-2b9f75b93087555fbe7a9040bf6150f2f9340552dfb25599198284e7793e7269",
-      "trace-run.mjs": "sha256-0f4ddeddad5fc4371e97d9af8a9cc661c2af86febe95da59532a4db32d18023d"
+      "server/index.mjs": "sha256-f93d8a594ac864cb375eadb4a24491a1af40e7b50076a44b3b8c66340c3c043b",
+      "trace-run.mjs": "sha256-092bca949feb81d28619eb881bb72ec8da97f93572aa63d277d6ea6a3eb2bf01"
     }
   },
   {
@@ -2992,7 +2992,7 @@
       "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-a298eaed351dd91ae3a377db5bb9ff5737806b83ceca322520ba832a65bd16df",
       "licenses/zod/LICENSE": "sha256-3f1189b28e3866e0d979968d466b78f813f76827cfdca1fbb124cc0a5c8841f8",
       "licenses/zod/package-license.json": "sha256-1f058089c31eda730028ccdafd8bb40f818b259dbd0c8f204f1eef44976c69fd",
-      "server/index.mjs": "sha256-bbb61083d9ecf9c19054cad73c5e49cac7db423975a60096883b34777422c536"
+      "server/index.mjs": "sha256-2788217e6dca8b8d1bdf40da251d05a5d6b1e56fe4b6c3c96a90ba88e1a95da6"
     }
   }
 ]
