@@ -182,3 +182,26 @@ for (const route of ['agent-lab', 'webmcp-lab', 'mcpui-lab']) {
     assert.equal(await codex.isChecked(), true);
   });
 }
+
+for (const mode of ['ready', 'denied', 'stuck']) {
+  test('Space typing and voice hold with a ' + mode + ' microphone', async t => {
+    const page = await browser.newPage({ permissions: ['microphone'] });
+    t.after(() => page.close());
+    await page.goto('http://127.0.0.1:4173/e2e/voice-composer.html?mode=' + mode);
+    const input = page.locator('textarea:enabled');
+    await page.getByRole('button', { name: 'Hold to talk' }).waitFor({ timeout: 12000 });
+    await input.fill('two');
+    await input.press('Space');
+    await page.keyboard.type('words');
+    assert.equal(await input.inputValue(), 'two words');
+    await page.keyboard.down('Space');
+    if (mode === 'ready') await page.waitForTimeout(650);
+    else {
+      const message = mode === 'denied' ? /access was denied/i : /did not open/i;
+      await page.getByText(message).first().waitFor({ timeout: 4000 });
+    }
+    await page.keyboard.up('Space');
+    await page.waitForFunction(expected => document.querySelector('textarea').value === expected,
+      mode === 'ready' ? 'two words dictated words' : 'two words', { timeout: 3000 });
+  });
+}
