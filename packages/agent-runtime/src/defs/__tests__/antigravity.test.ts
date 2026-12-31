@@ -1,4 +1,3 @@
-import { savedChoices } from './previous-models.js';
 import { describe, expect, it } from 'vitest';
 import type { ModelDiscoveryDeps } from '@jini-ai/core/contracts/agents';
 import { antigravityAgentDef, parseAgyModels, redactAntigravityAuthUrls, sanitizeAntigravityWireLine } from '../antigravity/index.js';
@@ -339,13 +338,13 @@ describe('antigravityAgentDef reasoning-effort declaration', () => {
     ]);
   });
 
-  it('lists the current Gemini families offline, with XHigh only where agy has it', () => {
-    const ids = savedChoices(antigravityAgentDef).map((model) => model.id);
-    for (const base of ['gemini-4-neon', 'gemini-4-carbon', 'gemini-helium', 'gemini-4-hydrogen']) {
-      expect(ids).toEqual(expect.arrayContaining([`${base}-high`, `${base}-medium`, `${base}-low`]));
-    }
-    expect(ids.filter((id) => id.endsWith('-xhigh'))).toEqual(['gemini-4-neon-xhigh', 'gemini-helium-xhigh', 'gemini-4-hydrogen-xhigh']);
-    expect(new Set(ids).size).toBe(ids.length);
+  it('lists each effort variant `agy models` reports as its own model, XHigh included', async () => {
+    const levels = antigravityAgentDef.reasoningInModelId.levels.map((level) => level.id);
+    const variants = ['high', 'medium', 'low', 'xhigh'].map((level) => `gemini-helium-${level}`);
+    const stdout = variants.map((id) => `${id}\t${id}`).join('\n');
+    const catalog = await antigravityAgentDef.discoverModels({ context: discoveryContext }, { deps: cliOutputDiscoveryDeps({ stdout }) });
+    expect(catalog.models.map((model) => model.id)).toEqual(variants);
+    expect(variants).toEqual(levels.map((level) => `gemini-helium-${level}`));
   });
 
   // Mutually exclusive with `reasoningOptions` on purpose — a def carrying

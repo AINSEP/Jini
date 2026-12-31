@@ -1,7 +1,7 @@
-import { savedChoices } from './previous-models.js';
 import { describe, expect, it } from 'vitest';
 import { CLAUDE_DEFAULT_EFFORT, CLAUDE_REASONING_OPTIONS, claudeDefaultEffort } from '../claude/effort.js';
-import { claudeAgentDef } from '../claude/index.js';
+import { parseClaudeInitializeMetadata } from '../../model-discovery-adapters.js';
+import { initializeStdout } from './discovery-fakes.js';
 
 // Levels per code.claude.com/docs/en/model-config (read 2026-12-14): Fable 5.2 and the 5.5
 // generation default to medium, Opus 4.7 to xhigh, every other model in the effort table to high.
@@ -39,15 +39,20 @@ describe('Claude effort options', () => {
     expect(CLAUDE_DEFAULT_EFFORT).toBe('medium');
   });
 
-  it('annotates every concrete fallback model with its own default level, and no alias row', () => {
-    const byId = new Map(savedChoices(claudeAgentDef).map((model) => [model.id, model.defaultReasoning]));
-    expect(byId.get('claude-opus-4-7')).toBe('xhigh');
-    expect(byId.get('claude-opus-5-5')).toBe('medium');
-    expect(byId.get('claude-fable-5-2')).toBe('medium');
-    expect(byId.get('claude-sonnet-4-6')).toBe('high');
-    for (const alias of ['default', 'fable', 'sonnet', 'opus', 'haiku']) expect(byId.get(alias)).toBeUndefined();
-    for (const model of savedChoices(claudeAgentDef)) {
-      if (model.id.startsWith('claude-')) expect(model.defaultReasoning).toMatch(/^(medium|high|xhigh)$/);
-    }
+  it('gives each listed model its own default level, and an alias the level of the model it resolves to', () => {
+    const stdout = initializeStdout({ models: [
+      { value: 'opus', resolvedModel: 'claude-opus-4-7' },
+      { value: 'claude-fable-5-2' },
+      { value: 'claude-sonnet-4-6' },
+      { value: 'haiku' },
+    ] });
+    const rows = parseClaudeInitializeMetadata({ stdout })!.models;
+    expect(rows.map((row) => [row.id, row.defaultReasoning])).toEqual([
+      ['opus', 'xhigh'],
+      ['claude-opus-4-7', 'xhigh'],
+      ['claude-fable-5-2', 'medium'],
+      ['claude-sonnet-4-6', 'high'],
+      ['haiku', undefined],
+    ]);
   });
 });
