@@ -99,3 +99,13 @@ it('builds titled sandboxed YouTube players and controlled file videos', async (
   expect(videos.map(video => video.getAttribute('src'))).toEqual(['https://example.org/file.mp4','/media/clip']);
   expect(videos.every(video => video.controls && !video.autoplay)).toBe(true);
 });
+
+it('keeps HTML and arbitrary frame sources out of screens', async () => {
+  const { instructions } = await openUI.load();
+  expect(instructions).not.toMatch(/^(?:Html\w*|IFrame|Frame|VideoEmbed)\(/imu);
+  const { container } = await draw(['root = Stack([a,b,c,d])',
+    'a = TextContent("<iframe src=\'https://example.org\'></iframe><aside>Example</aside>")',
+    'b = YouTube("https://example.org/watch?v=aBcd-1234_x", "Other")',
+    'c = HtmlView("<aside>Example</aside>")', 'd = IFrame("https://example.org")'].join('\n'));
+  expect(container.querySelector('iframe, aside, object, embed')).toBeNull();
+});
