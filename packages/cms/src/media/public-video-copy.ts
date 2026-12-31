@@ -7,7 +7,7 @@ import { stripPublicVideoMetadata } from './public-video-metadata.js';
 
 type Input = { contentType: string; bytes: Uint8Array };
 type Copy = { status: 'stripped'; bytes: Uint8Array } | { status: 'unavailable' | 'failed' };
-const formats = new Map([
+const formats: ReadonlyMap<string, string> = new Map([
   ['video/mp4', 'mp4'], ['video/quicktime', 'mov'], ['video/x-m4v', 'mp4'], ['video/webm', 'webm'],
 ]);
 

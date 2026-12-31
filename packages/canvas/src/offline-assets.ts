@@ -12,7 +12,7 @@ function encode(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
-const supported = new Set(['image/svg+xml', 'font/woff2', 'font/woff', 'font/ttf', 'font/otf']);
+const supported: ReadonlySet<string> = new Set(['image/svg+xml', 'font/woff2', 'font/woff', 'font/ttf', 'font/otf']);
 
 function assetResolver(assets: ScreenAssets, remaining: number) {
   const urls = new Map<string, string>();
