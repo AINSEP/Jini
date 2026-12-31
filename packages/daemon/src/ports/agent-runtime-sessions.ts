@@ -80,6 +80,7 @@ export interface AttachAcpSessionOptions {
     state: {
       resume?: { sessionId: string | null; durableSessionId: string | null; nextId: number; activeModel: string | null };
     };
+    readonly traceparent?: string;
     onTurnEnd(sessionId: string | null): void;
   };
   /** Host-authorized parity: bypass native permission requests; disable silence watchdog. */

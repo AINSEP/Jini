@@ -1,3 +1,4 @@
+import { traceIdsFromTraceparent } from '@jini-ai/core/contracts/observability';
 import type { ChildProcess } from 'node:child_process';
 import type { ModelCatalogSnapshot, RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 import { applyImagePromptDelivery, type ImagePromptDelivery } from '../image-prompt-delivery.js';
@@ -128,6 +129,14 @@ function driverImageDelivery({ input, def, text }: { input: AgentExecutorRunInpu
   return { prompt, imagePaths: unsupported ? [] : input.imagePaths ?? [] };
 }
 
+function liveParent(scope: ExecutorScope) {
+  try {
+    const traceparent = scope.options.processRecorder?.activeTraceparent?.();
+    if (traceparent && traceIdsFromTraceparent({ traceparent })) return { traceparent };
+  } catch { /* A failed recorder must not interrupt a turn. */ }
+  return {};
+}
+
 async function dispatchAcpPrompt({ live, scope, input, def, child, modelCatalog, cleanupStagedFiles, releaseStagedResources, mcpBridge, overlayDelivery, personalServers, nativeDeleteReady }: { scope: ExecutorScope;
   personalServers?: StagedLaunch['personalServers'];
   nativeDeleteReady?: () => boolean;
@@ -165,7 +174,8 @@ async function dispatchAcpPrompt({ live, scope, input, def, child, modelCatalog,
       mcpBridge,
     }, deps: {
       ...driverLifecycleDeps({ scope, cleanupStagedFiles }),
-      attachAcpSession: (required, optional) => scope.agentRuntime.sessions.attachAcp(required, optional),
+      attachAcpSession: (required, optional) => scope.agentRuntime.sessions.attachAcp(required,
+        optional?.live ? { ...optional, live: { ...optional.live, ...liveParent(scope) } } : optional),
       shouldWarnUnsupportedModel: sessionId => scope.shouldWarnAcpModelControl(def.id, sessionId),
       shouldWarnMcpServer: (sessionId, name, unavailable) => scope.shouldWarnAcpMcpServer({
         agentId: def.id, sessionId, name, unavailable,

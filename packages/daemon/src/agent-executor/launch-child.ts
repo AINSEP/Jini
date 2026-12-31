@@ -171,10 +171,10 @@ export async function handoffLaunch({ scope, staged }: { scope: ExecutorScope; s
   // Kept a synchronous call (no `await`) on purpose — see `spawnAgentChildProcess`'s own doc for
   // the microtask-timing race this avoids. The error branch's own cleanup/failBeforeSpawn calls are
   // async, which is fine: no child exists yet on that path, so nothing is racing a listener.
-  const spawn = (command: CommandInvocation, env = childEnv) => measureChildSpawn({ trace: scope.startupTrace,
+  const spawn = (command: CommandInvocation, env = childEnv, reusable = false) => measureChildSpawn({ trace: scope.startupTrace,
     spawn: () => spawnAgentChildProcess({ input: { cwd: input.cwd, childEnv: env, invocation: command }, deps: {
       ...bridgeProbeOptions(scope.lifecycle, input.runId),
-      spawn: scope.runtime.spawn, reusable: !!scope.warm, processRecorder: scope.options.processRecorder, processSupervisor: scope.options.processSupervisor } }),
+      spawn: scope.runtime.spawn, reusable, processRecorder: scope.options.processRecorder, processSupervisor: scope.options.processSupervisor } }),
   });
   // A live session can take ownership of the staged home during acquire.
   const scratchSession = staged.prepared.resources.preparedRunHome?.sessionPersistence === 'scratch';
@@ -191,7 +191,7 @@ export async function handoffLaunch({ scope, staged }: { scope: ExecutorScope; s
         // A live launch carries the CLI's own arguments, which its session reads. A Windows shim
         // is wrapped only here, at spawn.
         const result = spawn(live.windowsVerbatimArguments ? live
-          : scope.createCommandInvocation({ command: live.command, args: live.args, env }), env);
+          : scope.createCommandInvocation({ command: live.command, args: live.args, env }), env, true);
         if (result.kind === 'error') throw result.error;
         return { child: result.child, ready: waitForSpawnOrError(result.child) };
       } });
