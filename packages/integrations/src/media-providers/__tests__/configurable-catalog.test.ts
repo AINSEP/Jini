@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { CONFIGURABLE_MEDIA_PROVIDER_CATALOG as MEDIA_PROVIDER_CATALOG } from "../configurable-catalog.js";
+import { CONFIGURABLE_MEDIA_PROVIDER_CATALOG as MEDIA_PROVIDER_CATALOG, listMediaProviderModels } from "../configurable-catalog.js";
 
 /**
  * @file `configurable-catalog.ts` — the adapter from the engine's real vendor catalogue to the
@@ -81,4 +81,14 @@ describe("MEDIA_PROVIDER_CATALOG", () => {
     const openai = MEDIA_PROVIDER_CATALOG.find((provider) => provider.id === "openai");
     expect(openai?.defaultBaseUrl).toBe("https://api.openai.com/v1");
   });
+});
+
+it("keeps live media lists separate from offline choices", async () => {
+  const query = { providerId: "openai" };
+  expect(await listMediaProviderModels(query, { list: async () => ["new", "new"] }))
+    .toEqual({ source: "provider-api", models: ["new"] });
+  expect(await listMediaProviderModels(query, { list: async () => [] })).toEqual({ source: "provider-api", models: [] });
+  const offline = await listMediaProviderModels(query, { list: async () => { throw new Error("offline"); } });
+  expect(offline.source).toBe("offline-fallback");
+  expect(offline.models.length).toBeGreaterThan(0);
 });
