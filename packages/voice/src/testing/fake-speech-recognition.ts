@@ -74,10 +74,10 @@ export function installFakeSpeechRecognition(): () => void {
           return;
         }
         this.#emit("start");
-        list.forEach((_word, index) => this.#later(wordMs * (index + 1), () => {
+        for (const index of list.keys()) this.#later(wordMs * (index + 1), () => {
           this.#heard = list.slice(0, index + 1).join(" ");
           this.#result(false);
-        }));
+        });
       });
     }
     stop() {

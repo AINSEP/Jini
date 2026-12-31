@@ -1,4 +1,4 @@
-import type { TranscriptionResult } from "./speech-transcription.js";
+import type { TranscriptionResult } from "./transcription-result.js";
 
 /**
  * One recording recognised while it is still being made. It only ever adds live words: whoever

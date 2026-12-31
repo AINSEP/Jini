@@ -1,6 +1,7 @@
 /** Where a dragged box ends up, and how that is written into its start tag. */
 import { slideSize } from '../../slides.js';
 import type { SlideBoxEdge } from './ports.js';
+import { startTagAttributes } from './start-tag-attributes.js';
 
 /** In the slide's own pixels. */
 export type BoxRect = { x: number; y: number; width: number; height: number };
@@ -22,7 +23,10 @@ function stretch(start: number, size: number, limit: number, side: number, by: n
   return [start + moved, size - moved];
 }
 
-const sideOf = (edge: SlideBoxEdge, near: string, far: string) => edge.includes(far) ? 1 : edge.includes(near) ? -1 : 0;
+function sideOf(edge: SlideBoxEdge, near: string, far: string) {
+  if (edge.includes(far)) return 1;
+  return edge.includes(near) ? -1 : 0;
+}
 
 const arrows: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 
@@ -79,21 +83,17 @@ function restyle(style: string, set: Record<string, string>) {
   return [...kept, ...Object.entries(set).map(([name, value]) => `${name}: ${value}`)].join('; ');
 }
 
-/** One attribute of a start tag: its name, and its value in whichever quoting it was written. */
-const attribute = /\s+([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/gu;
-
 const quoted = (value: string) => value.replaceAll('&', '&amp;').replaceAll('"', '&quot;');
 
 /** The start tag with these style declarations set. Everything else in the tag stays as the author wrote it. */
 export function placeInStyle(tag: string, set: Record<string, string>, decode: (value: string) => string = (value) => value) {
   const name = tag.search(/[\s/>]/u);
   const rest = tag.slice(name);
-  const style = [...rest.matchAll(attribute)].find((match) => match[1]!.toLowerCase() === 'style');
-  const written = `style="${quoted(restyle(decode(style?.[2] ?? style?.[3] ?? style?.[4] ?? ''), set))}"`;
-  if (style) {
-    const gap = style[0].slice(0, style[0].length - style[0].trimStart().length);
-    return tag.slice(0, name) + rest.slice(0, style.index) + gap + written + rest.slice(style.index + style[0].length);
-  }
-  const close = /\s*\/?>$/u.exec(tag)!.index;
+  const style = startTagAttributes(rest).find((attribute) => attribute.name.toLowerCase() === 'style');
+  const written = `style="${quoted(restyle(decode(style?.value ?? ''), set))}"`;
+  // The whitespace before the old name stays as it was.
+  if (style) return tag.slice(0, name) + rest.slice(0, style.nameStart) + written + rest.slice(style.end);
+  // Before the closing `>` or `/>`, and before any space leading up to it.
+  const close = tag.slice(0, tag.endsWith('/>') ? -2 : -1).trimEnd().length;
   return `${tag.slice(0, close)} ${written}${tag.slice(close)}`;
 }

@@ -15,9 +15,15 @@ export interface TranscriptionFixtureOptions {
   wordMatch?: { maxWrongWords: number } | undefined;
 }
 
+/** `undefined` when the text passes, else what to add to the failure, which may be nothing. */
+function textProblem(received: string, expected: string, wordMatch: TranscriptionFixtureOptions["wordMatch"]): string | undefined {
+  if (wordMatch) return wordProblem(received, expected, wordMatch.maxWrongWords);
+  return received === expected ? undefined : "";
+}
+
 /** Exact comparison catches dropped words as well as empty and unexpected responses. */
 function checkText(received: string, expected: string, wordMatch: TranscriptionFixtureOptions["wordMatch"]): void {
-  const problem = wordMatch ? wordProblem(received, expected, wordMatch.maxWrongWords) : received === expected ? undefined : "";
+  const problem = textProblem(received, expected, wordMatch);
   if (problem === undefined) return;
   const detail = problem && ` (${problem})`;
   throw new Error(`Expected transcript ${JSON.stringify(expected)}, received ${JSON.stringify(received)}${detail}`);

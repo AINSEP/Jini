@@ -31,11 +31,13 @@ export function startLiveWords(
   async function connect(): Promise<void> {
     const opened = await open({ sampleRate, onPartial: (text) => { if (!closed) onWords(text); } });
     if (closed) opened?.cancel();
-    else if (opened) {
-      stream = opened;
-      for (const samples of early) opened.write(samples);
-    }
+    else adopt(opened);
     early = [];
+  }
+  function adopt(opened: TranscriptionStream | undefined): void {
+    if (!opened) return;
+    stream = opened;
+    for (const samples of early) opened.write(samples);
   }
   void connect().catch((error: unknown) => logStreamProblem("Could not start live speech recognition", error));
 

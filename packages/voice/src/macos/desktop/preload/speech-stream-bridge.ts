@@ -7,7 +7,7 @@ import { orFallback } from "@jini-ai/core/errors/idioms";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { createConsoleLogger } from "@jini-ai/core/primitives";
 import { MAX_STREAM_CHUNK_SAMPLES, speechStreamChannels } from "./channels.js";
-import type { SpeechRendererIpcPort } from "./speech-bridge.js";
+import type { SpeechRendererIpcPort } from "./renderer-ipc-port.js";
 import type { OpenTranscriptionStream, TranscriptionResult, TranscriptionStream } from "../../../index.js";
 
 // A minute of capture at 48 kHz, plus room. Waiting audio past this means main has stopped reading.
@@ -26,7 +26,10 @@ type Invoke = (channel: string, ...args: unknown[]) => Promise<unknown>;
 function takeMessage(waiting: Float32Array[]): Float32Array {
   let length = 0;
   let taken = 0;
-  while (taken < waiting.length && length + waiting[taken]!.length <= MAX_STREAM_CHUNK_SAMPLES) length += waiting[taken++]!.length;
+  while (taken < waiting.length && length + waiting[taken]!.length <= MAX_STREAM_CHUNK_SAMPLES) {
+    length += waiting[taken]!.length;
+    taken += 1;
+  }
   if (taken === 0) {
     const first = waiting[0]!;
     waiting[0] = first.subarray(MAX_STREAM_CHUNK_SAMPLES);
