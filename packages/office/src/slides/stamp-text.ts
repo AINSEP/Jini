@@ -68,7 +68,10 @@ function restamp(parent: Parent, marks: Marks = {}) {
   }
 }
 
-/** A slide's HTML, sanitized, with each element's text, and with `boxes` its start tag, marked by offsets in `source`. */
+/**
+ * A slide's HTML, sanitized, with each element's text marked by its offsets in `source`.
+ * With `boxes`, each element's start tag is marked too.
+ */
 export function editableSlideHtml(source: string, { boxes = false }: { boxes?: boolean } = {}) {
   const fragment = parseFragment(source, { sourceCodeLocationInfo: true });
   clean(fragment);

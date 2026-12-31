@@ -17,9 +17,10 @@ export type SlideWriterHost = {
   commit(content: SlideContent, step?: SlideStep): void;
 };
 
-/** The slide as the frame has written it so far, and where each marked range now sits in its HTML. */
+/** The slide as the frame has written it so far, and where each run of marked text now sits in its HTML. */
 export function createSlideWriter({ content, current, canType, commit }: SlideWriterHost) {
   let written = content;
+  // Besides the runs of text, this holds the start tags of the boxes, which shift in the same way.
   const ranges: SourceRange[] = [];
 
   const save = (next: SlideContent, step?: SlideStep) => {

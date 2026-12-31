@@ -15,8 +15,8 @@ export type SlideAssets = {
   authorize?(reference: string, kind: SlideReferenceKind, caller: CommandCaller): void;
 };
 /**
- * `editable` marks the slide's own text so the editor can write typing back, and `boxes` with it marks each
- * element so the editor can move and resize it. A renderer that ignores them shows a slide without those.
+ * `editable` marks the slide's own text so the editor can write typing back. A renderer that ignores it shows a read-only slide.
+ * `boxes` with it also marks each element so the editor can move and resize it.
  */
 export type SlideDocuments = (deck: SlideDeck, index: number, draft?: SlideContent, options?: { editable?: boolean; boxes?: boolean }) => Promise<string>;
 export type SlideCapture = {
