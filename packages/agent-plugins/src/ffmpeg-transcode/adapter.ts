@@ -32,6 +32,33 @@ export const VIDEO_TRANSCODE_TIMEOUT_MS = 30 * 60_000;
 const discardStdout = () => {};
 const DIAGNOSTIC_OUTPUT_BYTES = 64 * 1024;
 
+function encoderArgs(name: string): string[] {
+  return name === "libx264"
+    ? ["-c:v", name, "-preset", "veryfast", "-crf", "23"]
+    : ["-c:v", name, "-b:v", "4M"];
+}
+
+// An encoder in the FFmpeg build can still lack a working driver. Encode one silent frame
+// under the same lock before touching the original, keeping device failures distinct from bad input.
+async function checkEncoder({ videoEncoder, binaries, runProcess, signal, timeoutMs }:
+  Pick<RunRequest, "videoEncoder" | "binaries" | "runProcess" | "signal" | "timeoutMs">): Promise<Failure | undefined> {
+  if (videoEncoder === "libx264") return undefined;
+  const unavailable = { ok: false, reason: "unavailable",
+    message: `The H.264 video encoder "${videoEncoder}" is unavailable. Check FFmpeg and the device driver or choose libx264.` } as const;
+  if (!/^(?:h264(?:_[a-z0-9]+)*|libopenh264|libx264rgb)$/.test(videoEncoder)) return unavailable;
+  const args = ["-nostdin", "-loglevel", "error", "-f", "lavfi", "-i", "color=size=640x480",
+    "-frames:v", "1", ...encoderArgs(videoEncoder), "-pix_fmt", "yuv420p", "-f", "null", "-"];
+  try {
+    await runProcess({ command: binaries.ffmpeg, args },
+      { timeoutMs, maxOutputBytes: DIAGNOSTIC_OUTPUT_BYTES, ...stagedSignalOptions(signal) });
+    return undefined;
+  } catch (error) {
+    const reason = stagedProcessFailureReason(error, signal);
+    if (reason === "canceled" || reason === "timeout") throw error;
+    return unavailable;
+  }
+}
+
 /**
  * The exact ffmpeg argument list for a web-safe MP4. Pure, so it is tested without a binary.
  * Beyond the planned codec flags: `-pix_fmt yuv420p` because phone HEVC is often 10-bit and a
@@ -41,7 +68,7 @@ const DIAGNOSTIC_OUTPUT_BYTES = 64 * 1024;
  */
 export function buildVideoTranscodeArgs(
   { input, output, maxOutputBytes }: { input: string; output: string; maxOutputBytes: number },
-  _optional: Record<string, never> = {},
+  { videoEncoder = "libx264" }: { videoEncoder?: string } = {},
 ): string[] {
   return [
     "-hide_banner", "-loglevel", "error", "-nostdin", "-n",
@@ -49,7 +76,7 @@ export function buildVideoTranscodeArgs(
     "-i", input,
     // First video and (if any) first audio stream; subtitles/data tracks are dropped.
     "-map", "0:v:0", "-map", "0:a:0?", "-sn", "-dn",
-    "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-maxrate", "8M", "-bufsize", "16M",
+    ...encoderArgs(videoEncoder), "-maxrate", "8M", "-bufsize", "16M",
     "-vf", "scale='min(1920,iw)':-2", "-pix_fmt", "yuv420p",
     "-c:a", "aac", "-b:a", "128k",
     "-movflags", "+faststart", "-fs", String(maxOutputBytes), "-f", "mp4", output,
@@ -74,6 +101,8 @@ export interface FfmpegMediaTranscoderRequired {
 }
 
 export interface FfmpegMediaTranscoderOptional {
+  /** FFmpeg H.264 encoder name. Individual calls can override this default. */
+  videoEncoder?: string | undefined;
   /** Directory for private per-conversion temp folders (defaults to the OS temp directory). */
   tempDir?: string | undefined;
   timeoutMs?: number | undefined;
@@ -83,17 +112,18 @@ type Failure = Extract<VideoTranscodeResult, { ok: false }>;
 const PROCESS_REASONS: ReadonlySet<string> = new Set(["unavailable", "timeout", "canceled", "invalid"]);
 
 interface RunRequest {
+  videoEncoder: string;
   binaries: VideoBinaries; directory: string; input: Uint8Array; signal: AbortSignal | undefined;
   maxOutputBytes: number; timeoutMs: number; runProcess: VideoProcessRunner;
   sniffContentType: FfmpegMediaTranscoderRequired["sniffContentType"]; failure: (reason: VideoTranscodeFailureReason) => Failure;
 }
 
 /** Writes the input, runs ffmpeg, and reads back a size-checked MP4. Temp files are the caller's to remove. */
-async function transcodeInDirectory({ binaries, directory, input, signal, maxOutputBytes, timeoutMs, runProcess, sniffContentType, failure }: RunRequest): Promise<VideoTranscodeResult> {
+async function transcodeInDirectory({ videoEncoder, binaries, directory, input, signal, maxOutputBytes, timeoutMs, runProcess, sniffContentType, failure }: RunRequest): Promise<VideoTranscodeResult> {
   const inputPath = join(directory, "input");
   const outputPath = join(directory, "output.mp4");
   await writeFile(inputPath, input, { mode: 0o600, flag: "wx" });
-  const args = buildVideoTranscodeArgs({ input: inputPath, output: outputPath, maxOutputBytes });
+  const args = buildVideoTranscodeArgs({ input: inputPath, output: outputPath, maxOutputBytes }, { videoEncoder });
   await runProcess({ command: binaries.ffmpeg, args },
     { timeoutMs, maxOutputBytes: DIAGNOSTIC_OUTPUT_BYTES, onStdoutChunk: discardStdout, ...(signal ? { signal } : {}) });
   // -fs is packet-granular, so check the real size before loading the file.
@@ -117,12 +147,13 @@ function earlyRefusal(
   return input.byteLength > maxInputBytes ? "too-large" : undefined;
 }
 
-function stagedCommand({ input, maxOutputBytes, signal }: {
+function stagedCommand({ input, maxOutputBytes, signal, videoEncoder }: {
+  videoEncoder: string;
   input: StagedMediaFile; maxOutputBytes: number; signal: AbortSignal | undefined;
 }): { path: string; args: string[] } {
   signal?.throwIfAborted();
   const path = join(input.root, "output.mp4");
-  return { path, args: buildVideoTranscodeArgs({ input: input.path, output: path, maxOutputBytes }) };
+  return { path, args: buildVideoTranscodeArgs({ input: input.path, output: path, maxOutputBytes }, { videoEncoder }) };
 }
 
 function stagedSignalOptions(signal: AbortSignal | undefined): { signal?: AbortSignal } {
@@ -146,6 +177,8 @@ async function transcodeHoldingLock(
 ): Promise<VideoTranscodeResult> {
   let directory: string | undefined;
   try {
+    const refusedEncoder = await checkEncoder(run);
+    if (refusedEncoder) return refusedEncoder;
     directory = await mkdtemp(join(tempDir, "video-transcode-"));
     return await transcodeInDirectory({ ...run, directory });
   } catch (error) {
@@ -165,12 +198,12 @@ async function transcodeHoldingLock(
  */
 export function createFfmpegMediaTranscoder(
   { findBinaries, runProcess, lock, sniffContentType, maxInputBytes, messages, env, sealStagedFile }: FfmpegMediaTranscoderRequired,
-  { tempDir = tmpdir(), timeoutMs = VIDEO_TRANSCODE_TIMEOUT_MS }: FfmpegMediaTranscoderOptional = {},
+  { videoEncoder: defaultEncoder = "libx264", tempDir = tmpdir(), timeoutMs = VIDEO_TRANSCODE_TIMEOUT_MS }: FfmpegMediaTranscoderOptional = {},
 ): MediaTranscoderPort & StagedMediaTranscoderPort {
   const failure = (reason: VideoTranscodeFailureReason): Failure => ({ ok: false, reason, message: messages[reason] });
   // Why-comment — conversion is a host capability with local process risk, not a dependency of portable media services.
   return {
-    async transcodeStaged({ input, consume }, { signal, maxOutputBytes = maxInputBytes } = {}) {
+    async transcodeStaged({ input, consume }, { videoEncoder = defaultEncoder, signal, maxOutputBytes = maxInputBytes } = {}) {
       const refused = earlyRefusal({ input, maxInputBytes }, { signal });
       if (refused) return failure(refused);
       const binaries = await findBinaries({}, { env });
@@ -180,7 +213,9 @@ export function createFfmpegMediaTranscoder(
       try {
         let output: StagedMediaFile;
         try {
-          const { path, args } = stagedCommand({ input, maxOutputBytes, signal });
+          const refusedEncoder = await checkEncoder({ videoEncoder, binaries, runProcess, signal, timeoutMs });
+          if (refusedEncoder) return refusedEncoder;
+          const { path, args } = stagedCommand({ input, maxOutputBytes, signal, videoEncoder });
           await runProcess({ command: binaries.ffmpeg, args },
             { timeoutMs, maxOutputBytes: DIAGNOSTIC_OUTPUT_BYTES, onStdoutChunk: discardStdout, ...stagedSignalOptions(signal) });
           if (stagedAbortRequested(signal)) return failure("canceled");
@@ -192,14 +227,14 @@ export function createFfmpegMediaTranscoder(
         return { ok: true, value: await consume(output) };
       } finally { release(); }
     },
-    async transcode({ input }, { signal, maxOutputBytes = maxInputBytes } = {}) {
+    async transcode({ input }, { videoEncoder = defaultEncoder, signal, maxOutputBytes = maxInputBytes } = {}) {
       const refused = earlyRefusal({ input, maxInputBytes }, { signal });
       if (refused) return failure(refused);
       const binaries = await findBinaries({}, { env });
       if (!binaries) return failure("unavailable");
       const release = lock.tryAcquire({}, {});
       if (!release) return failure("busy");
-      return transcodeHoldingLock({ release, tempDir, run: { binaries, input, signal, maxOutputBytes, timeoutMs, runProcess, sniffContentType, failure } });
+      return transcodeHoldingLock({ release, tempDir, run: { videoEncoder, binaries, input, signal, maxOutputBytes, timeoutMs, runProcess, sniffContentType, failure } });
     },
   };
 }
