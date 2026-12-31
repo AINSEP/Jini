@@ -10,7 +10,7 @@ import { sqliteSnapshotClient } from "../../testing/sqlite-snapshot-client.js";
 const FIXTURE_DB = `jini_transfer_fixture_${process.pid}`;
 const CONNECTION = connectionFor(FIXTURE_DB);
 const SITE = "fixture";
-const naming = { defaultSchema: "tovu", markerTable: "_tovu_transfer", unvalidatedTable: "pg_temp._tovu_unvalidated", schemaPrefix: "tovu_" };
+const naming = { defaultSchema: "host", markerTable: "_host_transfer", unvalidatedTable: "pg_temp._host_unvalidated", schemaPrefix: "host_" };
 const TARGET = () => transfer.createPsqlPostgresTarget({ connectionString: CONNECTION });
 const inspectTarget = (target: transfer.PostgresTargetPort, site: string) => transfer.inspectTarget({ target, site, naming });
 const openSqliteSnapshotSource = (bytes: Buffer) => transfer.openSqliteSnapshotSource({ bytes, open: (data, options) => sqliteSnapshotClient({ db: new Database(data, options) }) });
@@ -65,58 +65,58 @@ test("a re-copy replaces the site's own copy and never appends", async () => {
   assert.ok(initial.result.ok, JSON.stringify(initial.result));
   const { schema, result } = await copyAs(SITE, "2026-09-27T13:00:00.000Z");
   assert.ok(result.ok, JSON.stringify(result));
-  assert.equal(schema, "tovu");
-  assert.equal(await count("menus", "tovu"), 2);
-  assert.equal(await sql(FIXTURE_DB, `SELECT count(*) FROM tovu._tovu_transfer`), "1");
+  assert.equal(schema, "host");
+  assert.equal(await count("menus", "host"), 2);
+  assert.equal(await sql(FIXTURE_DB, `SELECT count(*) FROM host._host_transfer`), "1");
 });
 
 
 test("cross-site wipe regression: a copy aimed at a schema holding ANOTHER site's copy is refused inside the transaction", async () => {
   const initial = await copyAs(SITE, "original");
   assert.ok(initial.result.ok, JSON.stringify(initial.result));
-  const refused = await copyInto("tovu", "intruder-site");
+  const refused = await copyInto("host", "intruder-site");
   assert.deepEqual(refused, {
     ok: false,
     code: "TARGET_NOT_OURS",
-    message: "the destination already has a 'tovu' area that holds other data. Nothing was written, and it was left untouched.",
+    message: "the destination already has a 'host' area that holds other data. Nothing was written, and it was left untouched.",
   });
-  assert.equal(await count("menus", "tovu"), 2, "the other site's copy must survive");
-  assert.equal(await sql(FIXTURE_DB, `SELECT site FROM tovu._tovu_transfer`), SITE);
+  assert.equal(await count("menus", "host"), 2, "the other site's copy must survive");
+  assert.equal(await sql(FIXTURE_DB, `SELECT site FROM host._host_transfer`), SITE);
 });
 
 
 test("a schema someone else made (no marker) is refused and left untouched, and a new site is given its own schema instead", async () => {
   const initial = await copyAs(SITE, "original");
   assert.ok(initial.result.ok, JSON.stringify(initial.result));
-  await sql(FIXTURE_DB, `CREATE SCHEMA tovu_someone; CREATE TABLE tovu_someone.theirs (v text); INSERT INTO tovu_someone.theirs VALUES ('keep me');`);
-  const refused = await copyInto("tovu_someone", "someone");
+  await sql(FIXTURE_DB, `CREATE SCHEMA host_someone; CREATE TABLE host_someone.theirs (v text); INSERT INTO host_someone.theirs VALUES ('keep me');`);
+  const refused = await copyInto("host_someone", "someone");
   assert.equal(!refused.ok && refused.code, "TARGET_NOT_OURS");
-  assert.equal(await sql(FIXTURE_DB, `SELECT v FROM tovu_someone.theirs`), "keep me");
-  assert.equal(await sql(FIXTURE_DB, `SELECT to_regclass('tovu_someone.menus') IS NULL`), "t");
+  assert.equal(await sql(FIXTURE_DB, `SELECT v FROM host_someone.theirs`), "keep me");
+  assert.equal(await sql(FIXTURE_DB, `SELECT to_regclass('host_someone.menus') IS NULL`), "t");
 
   const inspected = await inspectTarget(TARGET(), "someone");
   assert.equal(inspected.ok && inspected.schemaState, "absent");
-  assert.match(inspected.ok ? String(inspected.schema) : "", /^tovu_someone_[0-9a-f]{8}$/, "the readable name is taken, so the hashed one is used");
+  assert.match(inspected.ok ? String(inspected.schema) : "", /^host_someone_[0-9a-f]{8}$/, "the readable name is taken, so the hashed one is used");
 });
 
 
-test("two sites share one database: the second gets `tovu_<site>`, each re-copy replaces only its own, and a site keeps its schema after `tovu` frees up", async () => {
+test("two sites share one database: the second gets `host_<site>`, each re-copy replaces only its own, and a site keeps its schema after `host` frees up", async () => {
   const initial = await copyAs(SITE, "original");
   assert.ok(initial.result.ok, JSON.stringify(initial.result));
   const b = await copyAs("other-site", "2026-09-27T14:00:00.000Z");
   assert.ok(b.result.ok, JSON.stringify(b.result));
-  assert.equal(b.schema, "tovu_other_site");
-  assert.equal(await count("menus", "tovu_other_site"), 2);
+  assert.equal(b.schema, "host_other_site");
+  assert.equal(await count("menus", "host_other_site"), 2);
 
-  await sql(FIXTURE_DB, `INSERT INTO tovu_other_site.menus (id, workspace_id, slug, title, status, doc_json, locations_json, updated_at, version) VALUES ('only-in-b', 'ws', 'b', 'B', 'draft', '{}', '[]', 'x', 1)`);
+  await sql(FIXTURE_DB, `INSERT INTO host_other_site.menus (id, workspace_id, slug, title, status, doc_json, locations_json, updated_at, version) VALUES ('only-in-b', 'ws', 'b', 'B', 'draft', '{}', '[]', 'x', 1)`);
   const a = await copyAs(SITE, "2026-09-27T15:00:00.000Z");
   assert.ok(a.result.ok);
-  assert.equal(a.schema, "tovu");
-  assert.equal(await count("menus", "tovu_other_site"), 3, "re-copying site A must not touch site B's schema");
+  assert.equal(a.schema, "host");
+  assert.equal(await count("menus", "host_other_site"), 3, "re-copying site A must not touch site B's schema");
 
-  await sql(FIXTURE_DB, `DROP SCHEMA tovu CASCADE`);
+  await sql(FIXTURE_DB, `DROP SCHEMA host CASCADE`);
   const again = await inspectTarget(TARGET(), "other-site");
-  assert.deepEqual(again.ok && [again.schemaState, again.schema, again.lastCopy], ["ours", "tovu_other_site", { site: "other-site", snapshotAt: "2026-09-27T14:00:00.000Z" }]);
+  assert.deepEqual(again.ok && [again.schemaState, again.schema, again.lastCopy], ["ours", "host_other_site", { site: "other-site", snapshotAt: "2026-09-27T14:00:00.000Z" }]);
 });
 
 
@@ -141,29 +141,29 @@ test("a row Postgres rejects rolls the whole copy back and names only the table"
 test("a count mismatch or rejected replacement preserves the earlier rows and marker", async () => {
   const original = await copyAs(SITE, "original");
   assert.ok(original.result.ok, JSON.stringify(original.result));
-  await sql(FIXTURE_DB, "UPDATE tovu.menus SET title = 'original sentinel' WHERE id = 'menu-1'");
+  await sql(FIXTURE_DB, "UPDATE host.menus SET title = 'original sentinel' WHERE id = 'menu-1'");
   const replacement = fixtureSnapshot();
   const source = openSqliteSnapshotSource(replacement);
   const tables = collectTransferTables();
   try {
     const counts = countSourceRows(source, tables).map((entry) => entry.table.name === "menus" ? { ...entry, rows: entry.rows + 1 } : entry);
-    const result = await runCopy({ source, target: TARGET(), tables, counts, schema: "tovu", marker: { site: SITE, snapshotAt: "replacement" }, replaceExisting: true });
+    const result = await runCopy({ source, target: TARGET(), tables, counts, schema: "host", marker: { site: SITE, snapshotAt: "replacement" }, replaceExisting: true });
     assert.equal(!result.ok && result.code, "COUNT_MISMATCH");
     assert.match(!result.ok ? result.message : "", /menus/);
   } finally {
     source.close();
   }
-  assert.equal(await sql(FIXTURE_DB, "SELECT title FROM tovu.menus WHERE id = 'menu-1'"), "original sentinel");
-  assert.equal(await sql(FIXTURE_DB, "SELECT snapshot_at FROM tovu._tovu_transfer"), "original");
+  assert.equal(await sql(FIXTURE_DB, "SELECT title FROM host.menus WHERE id = 'menu-1'"), "original sentinel");
+  assert.equal(await sql(FIXTURE_DB, "SELECT snapshot_at FROM host._host_transfer"), "original");
 
   const invalid = fixtureSnapshot((c) => {
     c.prepare("INSERT INTO menus (id, workspace_id, slug, title, status, doc_json, locations_json, updated_at, version) VALUES ('bad', 'ws', 'bad', 'bad', 'draft', 'not json', '[]', 'x', 1)").run();
   });
   const refused = await copyAs(SITE, "rejected", invalid);
   assert.equal(!refused.result.ok && refused.result.code, "COPY_FAILED");
-  assert.equal(await count("menus", "tovu"), 2);
-  assert.equal(await sql(FIXTURE_DB, "SELECT title FROM tovu.menus WHERE id = 'menu-1'"), "original sentinel");
-  assert.equal(await sql(FIXTURE_DB, "SELECT snapshot_at FROM tovu._tovu_transfer"), "original");
+  assert.equal(await count("menus", "host"), 2);
+  assert.equal(await sql(FIXTURE_DB, "SELECT title FROM host.menus WHERE id = 'menu-1'"), "original sentinel");
+  assert.equal(await sql(FIXTURE_DB, "SELECT snapshot_at FROM host._host_transfer"), "original");
 });
 
 
@@ -174,6 +174,6 @@ test("an unconfirmed first-copy plan cannot overwrite a copy created since plann
   const result = await copyInto(original.schema, SITE);
   assert.equal(result.ok, false);
   assert.equal(!result.ok && result.code, "COPY_FAILED");
-  assert.equal(await sql(FIXTURE_DB, "SELECT snapshot_at FROM tovu._tovu_transfer"), "first-copy-sentinel");
-  assert.equal(await count("menus", "tovu"), 2);
+  assert.equal(await sql(FIXTURE_DB, "SELECT snapshot_at FROM host._host_transfer"), "first-copy-sentinel");
+  assert.equal(await count("menus", "host"), 2);
 });
