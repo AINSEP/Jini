@@ -24,9 +24,13 @@ function changedItemKeys({ input }: { toolId: string; input: unknown }, _optiona
   return keys;
 }
 
+function isItemValue(value: unknown): value is string | number {
+  return typeof value === 'number' || (typeof value === 'string' && value !== '');
+}
+
 function collect({ value, depth, named, keys }: { value: unknown; depth: number; named: boolean; keys: Set<string> }): void {
-  if (typeof value === 'string' || typeof value === 'number') {
-    if (named && value !== '') keys.add(`item:${value}`);
+  if (isItemValue(value)) {
+    if (named) keys.add(`item:${value}`);
     return;
   }
   if (typeof value !== 'object' || value === null || depth >= MAX_DEPTH) return;
@@ -99,8 +103,9 @@ export function createToolCallOrder(writeKeys: CreateToolExecutorOptions['writeK
 
   function conflict(runId: string, id: string, waiting: ReadonlyMap<string, string>) {
     const entries = runs.get(runId);
-    const call = entries?.get(id);
-    if (!entries || !call) return undefined;
+    if (!entries) return undefined;
+    const call = entries.get(id);
+    if (!call) return undefined;
     for (const [otherId, tool] of waiting) {
       const other = entries.get(otherId);
       if (!other || otherId === id || call.ancestors.includes(otherId)) continue;

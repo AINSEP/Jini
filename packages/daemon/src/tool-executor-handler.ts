@@ -215,6 +215,10 @@ function withApprovalCard({ output, approvalCard }: { output: unknown; approvalC
   return isEnvelope ? { ...output, content: [...content, { type: 'text', text }] } : { ...output, approvalCard };
 }
 
+function nestedAncestors(call: AdmittedCall) {
+  return [...(call.ancestorExecutionIds ?? []), call.executionId];
+}
+
 export function createExecutionRunHandler({ wantsGuidance, prepareGuidanceSafely, terminal, approvalRefusal, approvalStateChange, appendEvent, nestedInvoker, settleOutput, failureResult }: { wantsGuidance: ReturnType<typeof createExecutionWantsGuidance>; prepareGuidanceSafely: ReturnType<typeof createExecutionPrepareGuidanceSafely>; terminal: ReturnType<typeof createExecutionTerminal>; approvalRefusal: ReturnType<typeof createExecutionApprovalRefusal>; approvalStateChange: ReturnType<typeof createExecutionApprovalStateChange>; appendEvent: ReturnType<typeof createExecutionAppendEvent>; nestedInvoker: ReturnType<typeof createExecutionNestedInvoker>; settleOutput: ReturnType<typeof createExecutionSettleOutput>; failureResult: ReturnType<typeof createExecutionFailureResult> }) {
   /**
    * Prepares guidance, arms the timeout and runs the handler. Runs synchronously up to the handler
@@ -274,7 +278,7 @@ export function createExecutionRunHandler({ wantsGuidance, prepareGuidanceSafely
           timeout.approval({ pending });
           approvalStateChange({ run, executionId, toolId: call.toolId, pending });
         },
-        invokeTool: nestedInvoker({ principal, run, toolId: call.toolId, invocationRegistry: call.invocationRegistry, signal: controller.signal, ancestorExecutionIds: [...(call.ancestorExecutionIds ?? []), executionId], nestedReadScope: call.nestedReadScope }, { emitSurface }),
+        invokeTool: nestedInvoker({ principal, run, toolId: call.toolId, invocationRegistry: call.invocationRegistry, signal: controller.signal, ancestorExecutionIds: nestedAncestors(call), nestedReadScope: call.nestedReadScope }, { emitSurface }),
       });
       const rawOutput = await Promise.race([work, abandoned]);
       if (timeout.approvalTimedOut()) return terminal({ executionId, status: 'timed-out', approvalTimedOut: true });
