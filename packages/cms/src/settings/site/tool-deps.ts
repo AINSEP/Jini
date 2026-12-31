@@ -12,6 +12,9 @@ export interface ChatAgentInventoryPort {
 /** The agent runtime's selection check: a refusal message, or null when the selection is runnable. */
 export type ValidateRuntimeSelectionPort = (required: {
   agents: readonly DetectedAgent[]; agentId: string; modelId: string; effort: string;
+}, optional?: {
+  /** The model already saved for this agent; it stays valid after the live list drops it. */
+  savedModelId?: string;
 }) => string | null;
 
 /** Native grants are bound to the invoking plugin's admitted identity/version/digest, never model input.

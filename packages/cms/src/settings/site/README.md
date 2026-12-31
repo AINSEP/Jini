@@ -82,6 +82,8 @@ always checks its comments-provider writer first. Bind the policy once where the
 agent runtime's `validateRuntimeSelection` (`ValidateRuntimeSelectionPort`) on its args object, and
 reads the host's live picker through `deps.assistantAgentInventory` (`ChatAgentInventoryPort`, a
 structural slice; `SettingsToolDeps<TInventory>` keeps the host's full inventory type).
+A host that wraps the validator must pass its second argument (`savedModelId`) through, or a saved
+model the live list has dropped is refused.
 
 ```ts
 import { set as setWithPolicies, type SiteSettingsSetFn, type SiteSettingsWritePolicies } from "@jini-ai/cms/settings/site/site-title-write";

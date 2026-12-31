@@ -142,7 +142,7 @@ function codexCatalogRow(raw: unknown, takenIds: ReadonlySet<string>): RuntimeMo
  * `RuntimeModelOption.reasoning`. Hidden entries are dropped (see `isHiddenVisibility`).
  *
  * @returns The rows, `default` sentinel first; `null` when the output is unparseable or yielded no
- * model at all, which is `detection.ts#fetchModels`'s signal to keep the static fallback list.
+ * model at all, which is `detection.ts#fetchModels`'s signal to keep the cold-start list.
  * @complexity O(n·m) — one pass over n catalog entries, each with m declared effort levels.
  */
 export function parseCodexDebugModels({ stdout }: { stdout: string }): RuntimeModelOption[] | null {
@@ -451,7 +451,7 @@ export const codexAgentDef = {
     bin: 'codex',
     versionArgs: ['--version'],
     // Codex exposes its installed model catalog through `debug models` on
-    // recent CLIs. Older builds fall back to these static hints.
+    // recent CLIs. Older builds offer only the CLI default.
     listModels: {
       args: ['debug', 'models'],
       parse: parseCodexDebugModels,
@@ -461,41 +461,9 @@ export const codexAgentDef = {
       args: ['login', 'status'],
       timeoutMs: 5000,
     },
-    // The OLD-CLI path: a Codex build new enough to answer `debug models` never renders this list.
-    // Kept current anyway — a stale fallback is invisible until the day the catalog probe fails, and
-    // that is the worst moment to discover it. Current entries first, superseded ones kept below
-    // rather than dropped.
-    fallbackModels: [
-      DEFAULT_MODEL_OPTION,
-      { id: 'gpt-6.3-astra', label: 'GPT-6.3 Astra' },
-      { id: 'gpt-6.2-sol', label: 'GPT-6.2 Sol' },
-      { id: 'gpt-6.2-astra', label: 'GPT-6.2 Astra' },
-      { id: 'gpt-6.1-sol', label: 'GPT-6.1 Sol' },
-      { id: 'gpt-6.1-terra', label: 'GPT-6.1 Terra' },
-      { id: 'gpt-6-sol', label: 'GPT-6 Sol' },
-      { id: 'gpt-6-luna', label: 'GPT-6 Luna' },
-      { id: 'gpt-6-astra', label: 'gpt-6-astra' },
-      { id: 'gpt-5.6-sol', label: 'gpt-5.6-sol' },
-      { id: 'gpt-5.6-terra', label: 'gpt-5.6-terra' },
-      { id: 'gpt-5.6-luna', label: 'gpt-5.6-luna' },
-      { id: 'gpt-5.5', label: 'gpt-5.5' },
-      { id: 'gpt-5.4', label: 'gpt-5.4' },
-      { id: 'gpt-5.4-mini', label: 'gpt-5.4-mini' },
-      { id: 'gpt-5.3-codex', label: 'gpt-5.3-codex' },
-      // Found by the freshness guard (R13/MF3) against an older Codex install's BUNDLED catalog:
-      // codex-cli 0.140.0 lists gpt-5.2 as visible when it cannot reach the backend, which is
-      // exactly the population this fallback list serves.
-      { id: 'gpt-5.2', label: 'gpt-5.2' },
-      { id: 'gpt-5.1', label: 'gpt-5.1' },
-      { id: 'gpt-5.1-codex-mini', label: 'gpt-5.1-codex-mini' },
-      { id: 'gpt-5-codex', label: 'gpt-5-codex' },
-      { id: 'gpt-5', label: 'gpt-5' },
-      { id: 'o3', label: 'o3' },
-      { id: 'o4-mini', label: 'o4-mini' },
-    ],
-    // Asserted against every model `codex debug models` (codex-cli 0.177.3) lists as visible. See
-    // `RuntimeAgentDef.fallbackModelsAssertedAt` and `scripts/check-model-fallback-freshness.ts`.
-    fallbackModelsAssertedAt: '2026-12-24',
+    // The cold-start list, and all that a build too old for `debug models` offers: only the CLI
+    // default, so no hand-written id can go stale or be refused by the installed build.
+    fallbackModels: [DEFAULT_MODEL_OPTION],
     // The OLD-CLI path only. A Codex build new enough to answer `debug models` gets its effort list
     // derived from that catalog instead (see `deriveReasoningOptions` below), which is what made
     // `max` and `ultra` reachable. This list is deliberately NOT widened to match: it is what a build

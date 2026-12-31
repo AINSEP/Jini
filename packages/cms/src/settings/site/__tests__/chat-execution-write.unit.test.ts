@@ -166,3 +166,18 @@ test("clearing the model value validates the nonempty inherited workspace model"
     { previous: ["fixture", "my-model", ""], selection: { agentId: "fixture", modelId: "inherited-model", effort: "" }, resolvedDefaultModel: null });
   assert.deepEqual(f.calls, [{ agents: [agent], agentId: "fixture", modelId: "inherited-model", effort: "" }]);
 });
+
+test.each([
+  ["localCli.reasoning", "high", { savedModelId: "retired-model" }],
+  ["localCli.agentId", "other", {}],
+])("a change of %s passes the saved model to the check only while its agent stays", async (key, value, expected) => {
+  const f = fixture(null);
+  await f.deps.settingsRepo.saveUserValue({
+    scope: "user", workspaceId: "workspace", principalId: "person", settingId: "localCli.model",
+    valueJson: "retired-model", state: "set", defVersion: 1, updatedBy: "person", originPluginId: null, seq: 1, updatedAt: "now",
+  });
+  const saved: unknown[] = [];
+  await prepareChatExecutionWrite({ ...f, request: { ...f.request, key, value },
+    validateRuntimeSelection: (_required, optional) => { saved.push(optional); return null; } });
+  assert.deepEqual(saved, [expected]);
+});

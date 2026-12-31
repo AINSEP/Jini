@@ -9,15 +9,6 @@ import {
 import { cliOutputDiscoveryDeps, discoveryContext, offlineDiscoveryDeps } from './discovery-fakes.js';
 
 describe('codexAgentDef shape', () => {
-  it('includes both Astra releases and both Sol generations in the offline fallback list', () => {
-    expect(codexAgentDef.fallbackModels).toEqual(expect.arrayContaining([
-      { id: 'gpt-6.3-astra', label: 'GPT-6.3 Astra' },
-      { id: 'gpt-6.1-sol', label: 'GPT-6.1 Sol' },
-      { id: 'gpt-6.2-sol', label: 'GPT-6.2 Sol' },
-      { id: 'gpt-6.2-astra', label: 'GPT-6.2 Astra' },
-    ]));
-  });
-
   it('declares the expected identity and transport fields', () => {
     expect(codexAgentDef.id).toBe('codex');
     expect('automaticPluginGuidance' in codexAgentDef).toBe(false);
@@ -39,6 +30,21 @@ describe('codexAgentDef shape', () => {
     expect(codexAgentDef.reasoningOptions?.map((r) => r.label)).toEqual(['Low', 'Medium', 'High', 'XHigh']);
     // `codex debug models` (0.177.3) reports `default_reasoning_level: "medium"` for current models.
     expect(codexAgentDef.defaultReasoning).toBe('medium');
+  });
+});
+
+describe('codexAgentDef.discoverModels', () => {
+  it('lists both Astra releases and both Sol generations the CLI catalog reports, in its order', async () => {
+    const releases = [
+      ['gpt-6.3-astra', 'GPT-6.3 Astra'],
+      ['gpt-6.2-astra', 'GPT-6.2 Astra'],
+      ['gpt-6.2-sol', 'GPT-6.2 Sol'],
+      ['gpt-6.1-sol', 'GPT-6.1 Sol'],
+    ];
+    const stdout = JSON.stringify({ models: releases.map(([slug, display_name]) => ({ slug, display_name })) });
+    const catalog = await codexAgentDef.discoverModels({ context: discoveryContext }, { deps: cliOutputDiscoveryDeps({ stdout }) });
+    expect(catalog.freshness).toBe('fresh');
+    expect(catalog.models.map(({ id, label }) => [id, label])).toEqual(releases);
   });
 });
 

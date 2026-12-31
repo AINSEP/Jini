@@ -74,6 +74,13 @@ test("inventory preserves explicit false capability flags as well as true flags"
   assert.equal("supportsCustomModel" in summaries[1]!, false);
 });
 
+test("inventory says when a definition keeps saved ids without offering free text", async () => {
+  const p = ports({ defs: [def("closed", { supportsCustomModel: false, keepsSavedModel: true })] });
+  const summary = await createAgentInventory(p)({ rescan: false }).then(rows => rows[0]!);
+  assert.equal(summary.keepsSavedModel, true);
+  assert.equal(summary.supportsCustomModel, false);
+});
+
 test("a failed model probe falls back to the def's own models rather than failing the list", async () => {
   const p = ports({ probeModels: async () => { throw new Error("probe timed out"); } });
   const summary = await createAgentInventory({ ...p, defs: [def("codex")] })({ rescan: false }).then(rows => rows[0]!);

@@ -26,7 +26,8 @@ vi.mock('../../pi-models.js', async (importOriginal) => {
 
 import { piAgentDef } from '../pi/index.js';
 import { DEFAULT_MODEL_OPTION } from '../shared.js';
-import { discoveryContext, offlineDiscoveryDeps } from './discovery-fakes.js';
+import { parsePiRpcMetadata } from '../../model-discovery-adapters.js';
+import { discoverThenRefresh, discoveryContext, offlineDiscoveryDeps } from './discovery-fakes.js';
 
 afterEach(() => {
   mockState.execCalls = [];
@@ -159,14 +160,7 @@ describe('piAgentDef shape', () => {
     expect(piAgentDef.id).toBe('pi');
     expect(piAgentDef.bin).toBe('pi');
     expect(piAgentDef.versionProbeTimeoutMs).toBe(15_000);
-    expect(piAgentDef.fallbackModels).toContainEqual(DEFAULT_MODEL_OPTION);
-    // Pins both Claude entries to the current generation (see `claude.ts`'s
-    // `CLAUDE_FALLBACK_MODELS`, the source of truth for which Anthropic ids
-    // are current) so this fallback doesn't silently go stale the way
-    // `claude-sonnet-4-5`/`claude-opus-4-5` did.
-    expect(piAgentDef.fallbackModels.map((m) => m.id)).toEqual(
-      expect.arrayContaining(['anthropic/claude-sonnet-5', 'anthropic/claude-opus-5']),
-    );
+    expect(piAgentDef.fallbackModels).toEqual([DEFAULT_MODEL_OPTION]);
     expect(piAgentDef.reasoningOptions?.map((option) => option.id)).toEqual(['low', 'medium', 'high', 'xhigh']);
     expect(piAgentDef.reasoningOptions?.map((option) => option.label)).toEqual(['Low', 'Medium', 'High', 'XHigh']);
     expect(piAgentDef.defaultReasoning).toBe('medium');
@@ -177,9 +171,15 @@ describe('piAgentDef shape', () => {
 });
 
 describe('piAgentDef.discoverModels', () => {
-  it('falls back to the def\'s fallbackModels (minus the synthetic default) when pi is offline', async () => {
-    const catalog = await piAgentDef.discoverModels({ context: discoveryContext }, { deps: offlineDiscoveryDeps() });
-    expect(catalog.freshness).toBe('offline-fallback');
-    expect(catalog.models.map((model) => model.id)).toEqual(['anthropic/claude-sonnet-5', 'anthropic/claude-opus-5', 'openai/gpt-5', 'openai/gpt-5.6-terra', 'google/gemini-2.5-pro', 'google/gemini-2.5-flash']);
+  it('reports no models while pi is offline, and keeps the last RPC listing once it has one', async () => {
+    const cold = await piAgentDef.discoverModels({ context: discoveryContext }, { deps: offlineDiscoveryDeps() });
+    expect(cold.freshness).toBe('offline-fallback');
+    expect(cold.models).toEqual([]);
+    const stdout = JSON.stringify({ type: 'response', command: 'get_available_models', success: true,
+      data: { models: [{ provider: 'anthropic', id: 'claude-sonnet-5' }, { provider: 'google', id: 'gemini-2.5-pro' }] } });
+    const rpc = { probe: async () => parsePiRpcMetadata({ stdout }) };
+    const { second } = await discoverThenRefresh({ def: piAgentDef, deps: { ...offlineDiscoveryDeps(), rpc } });
+    expect(second.freshness).toBe('stale');
+    expect(second.models.map((model) => model.id)).toEqual(['anthropic/claude-sonnet-5', 'google/gemini-2.5-pro']);
   });
 });
