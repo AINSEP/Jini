@@ -5,6 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { parse } from 'jsonc-parser';
 import type { AgentHarnessOptions, AgentHarnessMcpServer } from '../../contracts.js';
 import { scrubValue } from '../../stream-redaction.js';
+import { approvalRulesSource } from './approval-rules.js';
 
 export const opencodeProviderId = 'jini-agent-harness';
 
@@ -124,7 +125,8 @@ export async function prepareOpenCodeConfig(options: AgentHarnessOptions, endpoi
   const plug = join(home, 'agent-harness-config.mjs');
   // OpenCode loads project config after global config. Reapply the host model to loaded agents,
   // including subagents, after the configuration layers have been processed.
-  await writeFile(plug, `export default async () => {
+  await writeFile(plug, `${approvalRulesSource}
+export default async () => {
   process.stdin.resume();
   process.stdin.once('end', () => process.exit(0));
   return {
@@ -138,6 +140,7 @@ export async function prepareOpenCodeConfig(options: AgentHarnessOptions, endpoi
   config: async config => {
     for (const agent of Object.values(config.agent ?? {})) agent.model = ${JSON.stringify(actual)};
     config.model = config.small_model = ${JSON.stringify(actual)};
+    askInEverySession(config);
   } }; };\n`);
   const plugin = 'plugin' in fromUser && Array.isArray(fromUser.plugin) ? fromUser.plugin : [];
   const userMcp = 'mcp' in fromUser && isObject(fromUser.mcp) ? fromUser.mcp : {};

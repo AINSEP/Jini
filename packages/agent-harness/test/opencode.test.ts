@@ -122,3 +122,91 @@ test('default OpenCode uses its native tools and the credential relay, reuses th
   await instance.dispose?.();
   await assert.rejects(access(openCodeHome), { code: 'ENOENT' });
 });
+
+const patch = (change: string) => ({ name: 'apply_patch', arguments: { patchText: `*** Begin Patch\n${change}\n*** End Patch` } });
+const shell = (command: string) => ({ name: 'bash', arguments: { command, description: 'Run a test command' } });
+const allow = { '*': 'allow', bash: 'allow', edit: 'allow' };
+const hostConfig = {
+  // No top-level edit rule, so the edits OpenCode denies to its plan agent stay denied.
+  permission: { bash: 'allow' },
+  agent: {
+    build: { permission: allow },
+    general: { permission: allow },
+    limited: { mode: 'subagent', permission: { edit: 'deny', bash: { '*': 'allow', 'rm kept.txt': 'deny' } } },
+  },
+};
+
+test('session approval rules apply to every session, over host allow rules, and deny rules still deny', { timeout: 60_000 }, async t => {
+  const cwd = await mkdtemp(join(tmpdir(), 'agent-harness-opencode-rules-'));
+  const cases = {
+    refused: { agent: 'general', call: shell('rm kept.txt') },
+    approved: { agent: 'general', call: patch('*** Delete File: removed.txt') },
+    harmless: { agent: 'general', call: shell('printf done > ran.txt') },
+    deniedCommand: { agent: 'limited', call: shell('rm kept.txt') },
+    deniedEdit: { agent: 'limited', call: patch('*** Add File: added.txt\n+added') },
+    builtinDeniedEdit: { agent: 'plan', call: patch('*** Add File: added.txt\n+added') },
+  };
+  const results: string[] = [];
+  let current: keyof typeof cases = 'refused';
+  const server = await fakeOpenAI((_step, req) => {
+    if (!req.body.tools?.some(tool => tool.function.name === 'bash')) return { text: 'title' };
+    const child = req.body.messages.some(message => message.role === 'user' && JSON.stringify(message.content).includes('delegated-step'));
+    const last = req.body.messages.at(-1);
+    if (last?.role === 'tool') {
+      if (child) results.push(String(last.content));
+      return { text: 'finished' };
+    }
+    const { agent, call } = cases[current];
+    return { calls: [child ? call : { name: 'task', arguments: { description: 'Run a step', prompt: 'delegated-step', subagent_type: agent } }] };
+  }, () => {});
+  const approvals: string[] = [];
+  const home = process.env.HOME;
+  // Only the host config given here is read, not the developer's own.
+  process.env.HOME = cwd;
+  const instance = createAgentHarness({
+    cwd, provider: 'openai-compatible', model: 'gpt-5-test', apiKey, baseUrl: server.baseUrl,
+    env: { ...process.env, XDG_CONFIG_HOME: join(cwd, 'config'), OPENCODE_CONFIG: undefined, OPENCODE_CONFIG_CONTENT: JSON.stringify(hostConfig) },
+    deleteApproval: {
+      async requestApproval(proposal) {
+        assert.equal(proposal.mode, 'targets');
+        for (const { requestedPath } of proposal.targets) {
+          await access(requestedPath);
+          approvals.push(requestedPath);
+        }
+        return current === 'approved' ? { approved: true } : { approved: false, reason: 'Declined by test' };
+      },
+    },
+  });
+  t.after(async () => {
+    if (home === undefined) delete process.env.HOME;
+    else process.env.HOME = home;
+    await instance.dispose?.();
+    await server.close();
+    await rm(cwd, { recursive: true, force: true });
+  });
+  await writeFile(join(cwd, 'kept.txt'), 'kept');
+  await writeFile(join(cwd, 'removed.txt'), 'removed');
+  const run = async (name: keyof typeof cases) => {
+    current = name;
+    approvals.length = 0;
+    results.length = 0;
+    assert.equal((await instance.run({ prompt: 'Delegate one step' })).reason, 'done', name);
+    assert.equal(results.length, 1, name);
+    return results[0]!;
+  };
+  assert.match(await run('refused'), /Declined by test/u);
+  assert.deepEqual(approvals, [join(cwd, 'kept.txt')]);
+  assert.equal(await readFile(join(cwd, 'kept.txt'), 'utf8'), 'kept');
+  await run('approved');
+  assert.deepEqual(approvals, [join(cwd, 'removed.txt')]);
+  await assert.rejects(access(join(cwd, 'removed.txt')), { code: 'ENOENT' });
+  await run('harmless');
+  assert.deepEqual(approvals, []);
+  assert.equal(await readFile(join(cwd, 'ran.txt'), 'utf8'), 'done');
+  for (const name of ['deniedCommand', 'deniedEdit', 'builtinDeniedEdit'] as const) {
+    assert.match(await run(name), /rule which prevents|unavailable tool/u, name);
+    assert.deepEqual(approvals, [], name);
+  }
+  assert.equal(await readFile(join(cwd, 'kept.txt'), 'utf8'), 'kept');
+  await assert.rejects(access(join(cwd, 'added.txt')), { code: 'ENOENT' });
+});
