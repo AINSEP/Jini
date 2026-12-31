@@ -18,6 +18,8 @@
  * the failure toward quarantine exactly as it does for a throwing Tier-3 filter.
  */
 import type { PluginSdkBinding, PluginModuleImportPort } from "../ports.js";
+import { traceIdsFromTraceparent, type ObservabilityPort } from "@jini-ai/core/contracts/observability";
+import { readTrackerValue } from "@jini-ai/core/errors/idioms";
 import type { ExtPatch } from "@jini-ai/core/contracts/plugin-sdk";
 
 import type { PluginCapability, PluginManifest } from "../manifest.js";
@@ -32,6 +34,7 @@ export interface CreateTier2ImportSeamRequired {
   readonly manifest: PluginManifest;
   /** Runs one request in a fresh isolated worker (`server/runtime/plugin-tier2/run-in-worker.ts`). */
   readonly runCall: Tier2CallRunner;
+  readonly observability?: Pick<ObservabilityPort, "activeTraceparent"> | undefined;
 }
 
 interface CreateTier2ImportSeamOptional {
@@ -51,7 +54,11 @@ export function createTier2ImportSeam(
   required: CreateTier2ImportSeamRequired,
   optional: CreateTier2ImportSeamOptional = {},
 ): PluginModuleImportPort {
-  const { manifest, runCall, pluginSdkBinding } = required;
+  const { manifest, pluginSdkBinding, observability } = required;
+  const runCall: Tier2CallRunner = request => {
+    const traceparent = readTrackerValue({ read: () => observability?.activeTraceparent?.() });
+    return required.runCall(traceparent && traceIdsFromTraceparent({ traceparent }) ? { ...request, traceparent } : request);
+  };
   const HOOK_CONTENT_ENTRY_BEFORE_SAVE = pluginSdkBinding.beforeSaveHook;
   const definePlugin = (definition: Parameters<typeof pluginSdkBinding.definePlugin>[0]) => pluginSdkBinding.definePlugin(definition);
 

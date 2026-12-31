@@ -164,3 +164,18 @@ const failingPorts: ReadonlyArray<readonly [string, Partial<RunTier2CallRequired
 test.each(failingPorts)("host %s errors reject rather than become plugin failures", async (_label, ports) => {
   await assert.rejects(call(ports), (error: unknown) => error === hostFailure);
 });
+
+test("scopes isolated imports to the supplied trace and counts a failed reply", async () => {
+  const traceparent = '00-' + '1'.repeat(32) + '-' + '2'.repeat(16) + '-01';
+  const seen: unknown[] = [];
+  const reply = await call({
+    request: { ...probe, traceparent },
+    observability: { trackOperation: input => ({
+      run: work => { seen.push(input); return work(); },
+      end: result => { seen.push(result.failed); },
+    }) },
+    importModule: async () => { seen.push('import'); return 'unavailable'; },
+  });
+  assert.equal(reply.ok, false);
+  assert.deepEqual(seen, [{ name: 'plugin.probe', traceparent }, 'import', true]);
+});

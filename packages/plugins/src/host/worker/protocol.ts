@@ -25,14 +25,14 @@ export interface Tier2PluginRef {
   readonly hooks: readonly string[];
 }
 
-export type Tier2Request =
+export type Tier2Request = { readonly traceparent?: string } & (
   | { readonly kind: "probe"; readonly plugin: Tier2PluginRef }
   | {
       readonly kind: "beforeSave";
       readonly plugin: Tier2PluginRef;
       readonly entry: Readonly<ContentEntryDraft>;
       readonly ctx: HookContext;
-    };
+    });
 
 /** Where a failed call stopped. `import` and `export` map to `loadPlugin()`'s `CODE_ENTRY_MISSING`
  * and `PLUGIN_EXPORT_INVALID`, `setup` to `PLUGIN_SETUP_FAILED`, `hook` to a failed filter run. */
