@@ -101,7 +101,11 @@ function listPathsByBlob({ repoRoot, runner }: { repoRoot: string; runner: Param
   const pathsBySha = new Map<string, string[]>();
   // One record is `:<old mode> <new mode> <old sha> <new sha> <status>`, NUL, path, NUL.
   for (const [, sha, path] of out.matchAll(/:\d{6} \d{6} [0-9a-f]+ ([0-9a-f]+) [A-Z]\0([^\0]+)\0/g)) {
-    pathsBySha.set(sha!, [...(pathsBySha.get(sha!) ?? []), path!]);
+    // Deletions share the null object ID and contribute no new blob.
+    if (!sha || !path || /^0+$/.test(sha)) continue;
+    const paths = pathsBySha.get(sha);
+    if (paths) paths.push(path);
+    else pathsBySha.set(sha, [path]);
   }
   return pathsBySha;
 }
