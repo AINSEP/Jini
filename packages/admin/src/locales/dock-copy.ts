@@ -1,4 +1,4 @@
-import type { AssistantDockHostDictionary, ChatI18nAdapter, SettingsDialogDictionaries } from '../shell/components/AssistantDock/assistant-dock-i18n.js';
+import type { AssistantDockHostDictionary, ChatI18nAdapter, SettingsDialogDictionaries } from './dock-copy-types.js';
 
 /** Own-property lookup in the host's dictionary — the same `Object.hasOwn` guard the core
  *  dictionary translator uses, so an inherited name like "constructor" is never taken for copy. */

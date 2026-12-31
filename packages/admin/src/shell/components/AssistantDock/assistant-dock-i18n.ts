@@ -18,15 +18,8 @@ import { CHAT_PANE_HU_FR_UK } from "./assistant-dock-i18n/chat-pane-hu-fr-uk.js"
 import { CHAT_PANE_TR_TH_IT } from "./assistant-dock-i18n/chat-pane-tr-th-it.js";
 import { CHAT_PANE_HI_UR_BN } from "./assistant-dock-i18n/chat-pane-hi-ur-bn.js";
 
-/** Per-locale copy the host owns because it names the product. Checked before this file's own
- *  dictionaries, so a product string never has to ship inside the reusable package. */
-export type AssistantDockHostDictionary = Readonly<Record<string, Readonly<Record<string, string>>>>;
-
-/** Structural slice of the chat package's settings-dialog dictionaries (locale → key → copy). */
-export type SettingsDialogDictionaries = Readonly<Partial<Record<string, Readonly<Record<string, string>>>>>;
-
-/** Structural slice of the chat package's `I18nAdapter` contract (`JiniChatProvider`'s `i18n` prop). */
-export interface ChatI18nAdapter { t: (key: string, vars?: Record<string, string | number>) => string; locale: string }
+import type { AssistantDockHostDictionary, ChatI18nAdapter, SettingsDialogDictionaries } from "../../../locales/dock-copy-types.js";
+export type { AssistantDockHostDictionary, ChatI18nAdapter, SettingsDialogDictionaries } from "../../../locales/dock-copy-types.js";
 
 /**
  * @file Spanish dictionary for the assistant dock's OWN chrome — `AssistantDock.tsx`'s pane
