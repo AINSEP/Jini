@@ -1,4 +1,5 @@
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
+import { executionStatus } from "./execution-status.js";
 
 import { assistantActorId, type AssistantRoutePrincipal } from "./shared.js";
 
@@ -24,6 +25,6 @@ export const assistantDeleteExecutionCredentialRoute = defineJsonRoute<Record<st
   parse: () => ok({ value: {} }),
   handle: async ({ deps, context }) => {
     const principalId = assistantActorId({ context });
-    return ok({ value: { data: await deps.clearExecutionCredential({ workspaceId: deps.workspaceId, principalId }) } });
+    return ok({ value: { data: executionStatus(await deps.clearExecutionCredential({ workspaceId: deps.workspaceId, principalId })) } });
   },
 });
