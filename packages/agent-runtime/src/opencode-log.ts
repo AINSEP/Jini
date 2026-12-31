@@ -237,13 +237,17 @@ export function readOpenCodeServiceFailure({ env }: { env: Record<string, string
   if (!tail) return null;
   const { sessionId, since } = options;
   if (options.before !== undefined) {
-    if (!sessionId) return null;
-    const last = tail.trimEnd().split(/\r?\n/).at(-1)!;
-    const written = Date.parse(last.split(' ', 1)[0]!.replace(/^timestamp=/, ''));
-    // Require a complete stream error at EOF. Even an unscoped retry line is evidence of activity.
-    if (!(written <= options.before) || !last.includes(' message="stream error" ')) return null;
-    return extractSessionFailure({ logTail: last, sessionId }, { since: since ?? 0 });
+    return quietStreamError(tail, sessionId, since, options.before);
   }
   if (sessionId) return extractSessionFailure({ logTail: tail, sessionId }, since === undefined ? {} : { since });
   return extractOpenCodeServiceFailure({ logTail: tail });
+}
+
+function quietStreamError(tail: string, sessionId: string | undefined, since: number | undefined, before: number) {
+  if (!sessionId) return null;
+  const last = tail.trimEnd().split(/\r?\n/).at(-1)!;
+  const written = Date.parse(last.split(' ', 1)[0]!.replace(/^timestamp=/, ''));
+  // Require a complete stream error at EOF. Even an unscoped retry line is evidence of activity.
+  if (!(written <= before) || !last.includes(' message="stream error" ')) return null;
+  return extractSessionFailure({ logTail: last, sessionId }, { since: since ?? 0 });
 }

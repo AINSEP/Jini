@@ -111,12 +111,16 @@ async function askOnRun({ bound, context, spec }: { bound: Bound; context: CardC
 type PendingCard = { context: CardContext; spec: FederatedConfirmationSpec };
 type Decision = Promise<FederatedHumanConfirmOutcome>;
 
+function paymentRecipient(input: PersonalToolCall['input']) {
+  return input['payee'] ?? input['payeeId'] ?? input['recipient'] ?? input['recipientId'];
+}
+
 // Only vary target fields on a named operation. Keep opaque commands and unknown payees separate.
 function personalGroup(call: PersonalToolCall): string | undefined {
   const { toolName, serverName, input } = call;
   const risk = classifyToolCallApproval({ toolName, args: input, connectedTool: true });
   if (risk.unreadable || risk.reason === 'unknown' || call.browserAction) return;
-  const payee = input['payee'] ?? input['payeeId'] ?? input['recipient'] ?? input['recipientId'];
+  const payee = paymentRecipient(input);
   if (risk.spends && !(typeof payee === 'string' && payee.trim())) return;
   const variable = risk.spends ? /^(?:amount|invoiceId)$/ : /^(?:path|filePath|target|id|fileId|messageId|name)$/;
   const fixed = Object.entries(input).filter(([key, value]) =>

@@ -58,6 +58,10 @@ function MicStatus({ view, label }: { view: MicButtonView; label: string }): Rea
   );
 }
 
+function micTooltip(label: string, notice: string | undefined, failed: boolean): string {
+  return failed ? label : notice ?? label;
+}
+
 function micNotice({ notice, id, t }: { notice: string | undefined; id: string; t: TranslateVoiceCopy }) {
   if (notice === undefined) return { text: undefined, describedBy: undefined, element: null };
   const text = t(notice);
@@ -170,7 +174,7 @@ export function PushToTalkMicButton({
       aria-pressed={view.isRecording}
       aria-label={label}
       aria-describedby={hostNotice.describedBy}
-      title={micFailure ? label : hostNotice.text ?? label}
+      title={micTooltip(label, hostNotice.text, micFailure !== undefined)}
       {...keyboard}
       {...pointerBindings({ startHold, endHold, cancelHold }, keepHoldOutside)}
     >

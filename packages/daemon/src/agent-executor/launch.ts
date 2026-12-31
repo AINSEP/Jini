@@ -302,9 +302,7 @@ async function enforceFilesystemPaths({ scope, input, def }: { scope: ExecutorSc
       ...(imageDelivery.extraAllowedDirs ? { extraAllowedDirs: imageDelivery.extraAllowedDirs } : {}),
       ...(input.imagePaths ? { imagePaths: input.imagePaths } : {}),
     });
-    const folders = await scope.options.readFolderGrants?.({ runId: input.runId, filesystemRoot: input.filesystemRoot });
-    if (folders?.length) input.readOnlyExtraDirs = [...new Set([...(input.readOnlyExtraDirs ?? []), ...folders])];
-    if (input.readOnlyExtraDirs) input.readOnlyExtraDirs = scope.agentRuntime.filesystem.validateReadOnlyExtraDirs({ filesystemRoot: input.filesystemRoot, dirs: input.readOnlyExtraDirs });
+    await applyReadFolders(scope, input, input.filesystemRoot);
     input.cwd = input.filesystemRoot;
   } catch (cause) {
     await scope.failBeforeSpawn({ runId: input.runId, code: 'FILESYSTEM_POLICY_INVALID', cause, message: 'Folder-limited launch refused: invalid filesystem root, working directory or attachment path.' });
@@ -731,4 +729,10 @@ export function createAgentExecutor(requiredArgs: Pick<CreateAgentExecutorOption
   });
 
   return { run, ...messaging, ...liveChatControls({ scope }) };
+}
+
+async function applyReadFolders(scope: ExecutorScope, input: MutableRunInput, filesystemRoot: string): Promise<void> {
+  const folders = await scope.options.readFolderGrants?.({ runId: input.runId, filesystemRoot });
+  if (folders?.length) input.readOnlyExtraDirs = [...new Set([...(input.readOnlyExtraDirs ?? []), ...folders])];
+  if (input.readOnlyExtraDirs) input.readOnlyExtraDirs = scope.agentRuntime.filesystem.validateReadOnlyExtraDirs({ filesystemRoot, dirs: input.readOnlyExtraDirs });
 }

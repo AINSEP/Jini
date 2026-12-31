@@ -155,12 +155,7 @@ async function stageFolderLimitedRuntime({ scope, input, def, launch, spawnEnv, 
   const preparation = filesystemAdapter.prepare({ input, spawnEnv, runtimeTemps });
   if (preparation) await preparation;
   if (supported === false) {
-    input.filesystemNotice = input.readOnlyExtraDirs?.length
-      ? 'This engine cannot enforce read-only folder access. No extra folders were granted. Its files and shell are not folder-limited.'
-      : 'files and shell are not folder-limited for this agent';
-    if (input.readOnlyExtraDirs?.length) await scope.lifecycle.emit({ runId: input.runId,
-      input: { event: 'agent', data: { type: 'status', label: input.filesystemNotice } } });
-    scope.logger.warn({ message: input.filesystemNotice });
+    await reportUnsupportedFolders(scope, input);
     filesystemAdapter.unsupported({ input });
     delete input.filesystemRoot;
     return null;
@@ -521,4 +516,13 @@ export async function prepareLaunchInvocation({ scope, prepared, baseArgs, child
   await confirmArgvPromptSelection({ runId: input.runId, def, variants: input.argvPromptVariants, selectedId, releaseStagedResources, failBeforeSpawn: scope.failBeforeSpawn });
 
   return { prepared, childEnv, invocation, cli: { command: launch.launchPath, args }, personalServers };
+}
+
+async function reportUnsupportedFolders(scope: ExecutorScope, input: MutableRunInput): Promise<void> {
+  input.filesystemNotice = input.readOnlyExtraDirs?.length
+    ? 'This engine cannot enforce read-only folder access. No extra folders were granted. Its files and shell are not folder-limited.'
+    : 'files and shell are not folder-limited for this agent';
+  if (input.readOnlyExtraDirs?.length) await scope.lifecycle.emit({ runId: input.runId,
+    input: { event: 'agent', data: { type: 'status', label: input.filesystemNotice } } });
+  scope.logger.warn({ message: input.filesystemNotice });
 }

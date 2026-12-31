@@ -201,9 +201,14 @@ export function createFfmpegMediaTranscoder(
   { videoEncoder: defaultEncoder = "libx264", tempDir = tmpdir(), timeoutMs = VIDEO_TRANSCODE_TIMEOUT_MS }: FfmpegMediaTranscoderOptional = {},
 ): MediaTranscoderPort & StagedMediaTranscoderPort {
   const failure = (reason: VideoTranscodeFailureReason): Failure => ({ ok: false, reason, message: messages[reason] });
+  function conversionOptions({ videoEncoder = defaultEncoder, signal, maxOutputBytes = maxInputBytes }:
+    Parameters<MediaTranscoderPort["transcode"]>[1] = {}) {
+    return { videoEncoder, signal, maxOutputBytes };
+  }
   // Why-comment — conversion is a host capability with local process risk, not a dependency of portable media services.
   return {
-    async transcodeStaged({ input, consume }, { videoEncoder = defaultEncoder, signal, maxOutputBytes = maxInputBytes } = {}) {
+    async transcodeStaged({ input, consume }, options) {
+      const { videoEncoder, signal, maxOutputBytes } = conversionOptions(options);
       const refused = earlyRefusal({ input, maxInputBytes }, { signal });
       if (refused) return failure(refused);
       const binaries = await findBinaries({}, { env });
@@ -227,7 +232,8 @@ export function createFfmpegMediaTranscoder(
         return { ok: true, value: await consume(output) };
       } finally { release(); }
     },
-    async transcode({ input }, { videoEncoder = defaultEncoder, signal, maxOutputBytes = maxInputBytes } = {}) {
+    async transcode({ input }, options) {
+      const { videoEncoder, signal, maxOutputBytes } = conversionOptions(options);
       const refused = earlyRefusal({ input, maxInputBytes }, { signal });
       if (refused) return failure(refused);
       const binaries = await findBinaries({}, { env });
