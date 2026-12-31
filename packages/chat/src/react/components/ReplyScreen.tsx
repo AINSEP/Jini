@@ -13,6 +13,7 @@ export interface ReplyScreens {
 export const ScreenSettings = createContext<ReplyScreens | undefined>(undefined);
 export const ReplyContext = createContext<(ReplyScreens & { send(message: string): Promise<void> }) | undefined>(undefined);
 
+/** Bind message rows to a send handler and explicit or inherited screen settings. */
 export function ReplyProvider({ screens, send, children }: {
   screens: ReplyScreens | undefined;
   send(message: string): Promise<void>;

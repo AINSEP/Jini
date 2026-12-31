@@ -71,3 +71,8 @@ Pass id, version, the saved source without fences, and screens containing
 the usual registry, host and openLink plus an async send(message) handler.
 The optional removeAction is a host-rendered control. The host decides
 what removal does and when to unmount the screen.
+
+For a custom transcript, wrap message rows in `ReplyProvider` from
+`@jini-ai/chat/react`. Pass the same async `send` handler as for typed
+messages. Pass `screens` directly or use `screens={undefined}` to inherit
+the surrounding chat provider's settings.
