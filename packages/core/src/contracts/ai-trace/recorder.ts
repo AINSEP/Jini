@@ -125,6 +125,7 @@ interface RecorderCtx {
   requestedTurnId: string | null;
   lastBoundary: number;
   runInput: string | null;
+  attempts?: { at: number; code: string }[];
   lastFailure?: FailureRecord;
   lastError: string | null;
   lastErrorCode: string | null;
@@ -456,6 +457,8 @@ function onError(c: RecorderCtx, event: AgentEvent): void {
   else delete c.lastFailure;
   c.lastError = str(event.message) ?? 'error';
   c.lastErrorCode = str(event.code);
+  const code = safeCode(c, { code: c.lastFailure?.code ?? c.lastErrorCode }) ?? 'run_error';
+  (c.attempts ??= []).push({ at: c.now(), code });
   rememberIncidentId(c, str(event.requestId));
   // Model output, a raw response body or process output: saved only under full capture.
   c.lastErrorIsOutput = event.messageIsOutput === true;
@@ -487,7 +490,7 @@ const RECOVERY_EVENTS: ReadonlySet<string> = new Set(['text_delta', 'thinking_de
 
 function observeEvent(c: RecorderCtx, event: AgentEvent): void {
   if (c.finished) return;
-  if (RECOVERY_EVENTS.has(String(event.type))) delete c.lastErrorId;
+  if (c.lastError && RECOVERY_EVENTS.has(String(event.type))) clearFailure(c);
   eventHandlers[String(event.type)]?.(c, event);
 }
 
@@ -577,16 +580,37 @@ function withFailureText(c: RecorderCtx, terminal: ReturnType<typeof terminalErr
   return { ...unexplained, message };
 }
 
-function finishRun({ c, outcome }: { c: RecorderCtx; outcome: AiRunOutcome }, { error = null, fallbackErrorCode = null, failure = c.lastFailure }: { failure?: FailureRecord | undefined; error?: RunError; fallbackErrorCode?: string | null } = {}): void {
+function clearFailure(c: RecorderCtx): void {
+  delete c.lastFailure;
+  delete c.lastErrorId;
+  delete c.lastErrorIsOutput;
+  c.lastError = null;
+  c.lastErrorCode = null;
+}
+
+function attemptHistory(c: RecorderCtx, outcome: AiRunOutcome, code: string | null | undefined, at: number) {
+  const attempts = c.attempts ?? [];
+  const failed = outcome === 'failed';
+  if (failed && (c.lastError === null || !attempts.length)) attempts.push({ at, code: code ?? 'run_error' });
+  if (!attempts.length) return {};
+  return { attempts: attempts.map((item, index) => ({
+    ...item, code: failed && index === attempts.length - 1 ? code ?? item.code : item.code, attempt: index + 1, recovered: index !== attempts.length - 1 || !failed,
+  })) };
+}
+
+function finishRun({ c, outcome }: { c: RecorderCtx; outcome: AiRunOutcome }, { error = null, fallbackErrorCode = null, failure }: { failure?: FailureRecord | undefined; error?: RunError; fallbackErrorCode?: string | null } = {}): void {
   if (c.finished) return;
   if (!c.started) startRun(c, {});
   flushOpenWork(c);
   c.finished = true;
+  if (error || (failure && c.lastFailure && c.lastFailure.code !== 'AGENT_EXECUTION_FAILED' && failure.code !== c.lastFailure.code)) clearFailure(c);
+  failure ??= c.lastFailure;
   const terminal = terminalError(c, { outcome, error, fallbackErrorCode });
   const evidence = outcome === 'failed' ? capturedFailure(c, failure) : undefined;
   const explained = outcome === 'failed' ? withFailureText(c, terminal, failure) : terminal;
   const result = withIncidentId(c, traceError(c, explained, evidence), { outcome, error });
-  record(c, { kind: 'run_finished', traceId: c.traceId, at: c.now(), outcome, error: result, totals: { ...c.totals } });
+  const at = c.now();
+  record(c, { kind: 'run_finished', traceId: c.traceId, at, ...attemptHistory(c, outcome, result?.code, at), outcome, error: result, totals: { ...c.totals } });
 }
 
 function createRecorderCtx(

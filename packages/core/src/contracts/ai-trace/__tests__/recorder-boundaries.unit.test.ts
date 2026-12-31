@@ -192,3 +192,16 @@ it('counts inline UTF-8 bytes before saved bytes and rejects invalid saved count
     expect(traceImageBytes({ byteLength })).toBe(0);
   }
 });
+
+it.each(['failed', 'succeeded'] as const)('clears recovered failure evidence before a %s finish', outcome => {
+  const sink = { ...createRecordingAiTraceSink(), keepsErrorText: true };
+  const recorder = createAiTraceRecorder({ sink, runId: 'r', agentId: 'a' });
+  recorder.start({});
+  recorder.observe({ type: 'error', message: 'first', failure: { code: 'FIRST', status: 429 } });
+  recorder.observe({ type: 'text_delta', delta: 'working' });
+  recorder.finish({ outcome }, outcome === 'failed' ? { failure: { code: 'LAST', vendorMessage: 'last' } } : {});
+  const end = sink.events.at(-1);
+  expect(end).toMatchObject({ error: outcome === 'failed' ? { message: 'last', code: 'LAST' } : null });
+  expect(end).toMatchObject({ attempts: [{ attempt: 1, code: 'FIRST', recovered: true },
+    ...(outcome === 'failed' ? [{ attempt: 2, code: 'LAST', recovered: false }] : [])] });
+});

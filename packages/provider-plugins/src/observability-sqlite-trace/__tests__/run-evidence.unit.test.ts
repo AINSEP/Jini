@@ -96,3 +96,22 @@ it.each(['full', 'metadata', 'off'] as const)('writes one correlated failure inc
     ...(capture === 'full' && { stderrTail: 'stderr from process' }) });
   if (capture !== 'full') expect(JSON.stringify(timeline)).not.toContain('stderr from process');
 });
+
+it('persists both failed attempts and the real terminal error', async () => {
+  using database = openTestTraceDatabase();
+  const { db } = database;
+  const store = createSqliteTraceStore({ tags, open: () => db, path: ':memory:' });
+  const recorder = createAiTraceRecorder({ sink: createSqliteAiTraceSink({ store }), runId: 'run', agentId: 'agent' });
+  recorder.start({});
+  recorder.observe({ type: 'error', message: 'first', failure: { code: 'FIRST' } });
+  recorder.observe({ type: 'text_delta', delta: 'working' });
+  recorder.observe({ type: 'error', message: 'last', failure: { code: 'LAST' } });
+  recorder.finish({ outcome: 'failed' });
+  await store.flush({});
+  expect(await db.query({ sql: 'SELECT error_code FROM runs' })).toEqual([{ error_code: 'LAST' }]);
+  const rows = await db.query({ sql: "SELECT attributes FROM spans WHERE name = 'provider.attempt' ORDER BY rowid" });
+  await store.close({});
+  expect(rows.map(row => JSON.parse(String(row.attributes)))).toEqual([
+    { attempt: 1, code: 'FIRST', recovered: 1 }, { attempt: 2, code: 'LAST', recovered: 0 },
+  ]);
+});

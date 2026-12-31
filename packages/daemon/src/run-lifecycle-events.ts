@@ -104,7 +104,13 @@ export function createRunEventWriter({ eventLog }: { eventLog: EventLog }) {
     const entry = await eventLog.append({ runId, event, data: stderr === undefined ? loggedData({ runId, record, event, data }) : { chunk: stderr.shown } });
     if (stderr !== undefined) commitStderr(record, stderr);
     const runEvent = toRunEvent({ runId, entry });
-    if (runEvent.kind === 'error' && runEvent.payload.failure) record.lastFailure = runEvent.payload.failure;
+    if (runEvent.kind === 'error') {
+      if (runEvent.payload.failure) record.lastFailure = runEvent.payload.failure;
+      else delete record.lastFailure;
+    }
+    if (runEvent.kind === 'agent' && ['text_delta', 'thinking_delta', 'tool_use'].includes(runEvent.payload.type)) {
+      delete record.lastFailure;
+    }
     // Only a committed canonical tool result can establish that work was saved.
     if (runEvent.kind === 'agent' && toolRecordedDurableChange(runEvent.payload)) record.workSaved = true;
     record.timing?.observe(runEvent, record.readSecrets);

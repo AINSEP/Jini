@@ -16,7 +16,7 @@ import type { AiContentCapture, AiTraceEvent, AiTracePayloadSizes, AiTraceRunFin
 import type { TraceClearRequest, TraceClearResult, TraceSqliteSynchronous } from '@jini-ai/core/contracts/observability';
 import type { ErrorOrigin, FatalCrashReporter, ObservabilitySignalSink } from '@jini-ai/core/contracts/observability-module';
 import type { OpenSqliteTraceDatabase, ResourceSampleRecord, SqliteTraceDatabase, SqliteTraceTags, SpanEnd, SpanStart, TraceErrorRecord } from './contract.js';
-import { aiTraceStatement, fillRunInput, fillRunModel, interruptedRunUpdate, turnPayloadStatement, type AiTraceRowSettings } from './ai-trace-rows.js';
+import { aiTraceStatement, attemptStatements, fillRunInput, fillRunModel, interruptedRunUpdate, turnPayloadStatement, type AiTraceRowSettings } from './ai-trace-rows.js';
 import { maskStatement } from './evidence-masking.js';
 import { toolFailureStatements } from './tool-failure-rows.js';
 import { incidentIdOf, runFailureStatements } from './run-failure-rows.js';
@@ -294,6 +294,7 @@ function aiEventRecorder({ queue, settings: defaults, sampler, evidence }: AiRec
       const row = aiTraceStatement({ event, settings: defaults });
       // A model turn and its inferred run metadata must be admitted and committed together.
       const statements = [row];
+      if (event.kind === 'run_finished') statements.push(...attemptStatements(event, defaults));
       if (event.kind === 'model_turn') {
         if (typeof event.model === 'string' && event.model.trim()) statements.push(fillRunModel({ event, settings: defaults }));
         if (event.input !== null) statements.push(fillRunInput({ event, settings: defaults }));

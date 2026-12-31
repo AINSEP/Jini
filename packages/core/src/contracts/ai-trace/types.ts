@@ -156,6 +156,7 @@ export interface AiTraceTotals {
 
 export interface AiTraceRunFinished {
   readonly kind: 'run_finished';
+  readonly attempts?: readonly { attempt: number; at: number; code: string; recovered: boolean }[];
   readonly traceId: string;
   readonly at: number;
   readonly outcome: AiRunOutcome;
