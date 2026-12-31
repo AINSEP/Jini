@@ -58,7 +58,9 @@ async function deliver({ connection, body }: { connection: Connection; body: Rea
 
 /** One fetch-and-read pass; answers whether another one is worth making. */
 async function readOnce(connection: Connection): Promise<boolean> {
-  const response = await connection.send(connection.url, {
+  // Taken off the object first: a browser's `fetch` throws when called as a method of it.
+  const { send } = connection;
+  const response = await send(connection.url, {
     cache: "no-store", credentials: "same-origin", redirect: "error", signal: connection.signal,
     headers: {
       accept: "text/event-stream",

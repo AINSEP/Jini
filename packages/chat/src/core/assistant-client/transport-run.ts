@@ -111,7 +111,9 @@ async function startByokRun(
 
   let response: Response;
   try {
-    response = await transport.ports.fetch(transport.ports.byokTurnUrl, {
+    // Taken off `ports` first: a browser's `fetch` throws when called as a method of it.
+    const { fetch: send } = transport.ports;
+    response = await send(transport.ports.byokTurnUrl, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       credentials: "same-origin",

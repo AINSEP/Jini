@@ -46,7 +46,9 @@ export interface ChatAttachmentValidatorOptions {
 async function isAttachmentStillServed(ref: string, options: { fetchImpl: typeof fetch; timeoutMs: number; endpoint: (required: { ref: string }, optional: Record<string, never>) => string }): Promise<boolean> {
   return orFallback({
     work: async () => {
-      const response = await options.fetchImpl(options.endpoint({ ref }, {}), {
+      // Taken off `options` first: a browser's `fetch` throws when called as a method of it.
+      const { fetchImpl } = options;
+      const response = await fetchImpl(options.endpoint({ ref }, {}), {
         method: "HEAD",
         credentials: "same-origin",
         signal: AbortSignal.timeout(options.timeoutMs),

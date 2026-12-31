@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { browserLikeFetch } from "@jini-ai/core/contracts/runtime/testing";
 
 import { openTabEventSource } from "../tab-event-source.js";
 import { createStreamActivity } from "../stream-activity.js";
@@ -89,4 +90,20 @@ it("does not report or retry once a listener closes it", async () => {
   await vi.advanceTimersByTimeAsync(60_000);
   expect(seen).toEqual(["a"]);
   expect(requests).toHaveLength(1);
+});
+
+it.each(["its own default", "a host-passed"] as const)("opens the stream and delivers a message with %s browser fetch", async (source) => {
+  const raw = browserLikeFetch({ globalObject: globalThis, respond: () => sse("data: hello\n\n") });
+  vi.stubGlobal("fetch", raw);
+  const stream = openTabEventSource(
+    { url: "/api/bridge", headers: {} },
+    { ...(source === "a host-passed" ? { fetch: raw } : {}), ports: fakeBrowserOrigin().tab().ports, activity: createStreamActivity({}) },
+  );
+  const seen: string[] = [];
+  stream.addEventListener("open", () => seen.push("open"));
+  stream.addEventListener("message", (event) => seen.push((event as MessageEvent<string>).data));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(seen).toEqual(["open", "hello"]);
+  stream.close();
+  vi.unstubAllGlobals();
 });

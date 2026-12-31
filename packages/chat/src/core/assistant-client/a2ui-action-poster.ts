@@ -122,7 +122,9 @@ async function postOnce(attempt: {
 }): Promise<A2uiActionDeliveryOutcome> {
   const { exchangeId, reportFailure } = attempt;
   try {
-    const response = await attempt.fetch(attempt.endpoint, {
+    // Taken off `attempt` first: a browser's `fetch` throws when called as a method of it.
+    const { fetch: send } = attempt;
+    const response = await send(attempt.endpoint, {
       method: "POST",
       credentials: "same-origin",
       headers: { ...attempt.headers, "content-type": "application/json" },
