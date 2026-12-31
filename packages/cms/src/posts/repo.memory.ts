@@ -1,3 +1,4 @@
+import { summary } from "./versions.js";
 import { matchesRecordFields, upsertRecord } from "@jini-ai/core/records";
 import type { MediaAccessEvidence } from "@jini-ai/cms/media/site/access-evidence";
 
@@ -216,6 +217,15 @@ class InMemoryPostRepo implements PostRepoPort, GoLiveCandidatesPort {
     });
 
     return { id, previousId };
+  }
+
+  async versionPage(input: { workspaceId: string; postId: string; before?: number; limit: number }) {
+    return this.revisions.filter(row => row.workspaceId === input.workspaceId && row.postId === input.postId &&
+      (input.before === undefined || row.seq < input.before)).sort((a, b) => b.seq - a.seq).slice(0, input.limit).map(summary);
+  }
+
+  async versionById(input: { workspaceId: string; postId: string; revisionId: string }) {
+    return this.revisions.find(row => row.workspaceId === input.workspaceId && row.postId === input.postId && row.id === input.revisionId);
   }
 
   /** See `PostRepoPort.listRevisions`'s own doc — ascending `seq`, matching `repo.sqlite.ts`'s

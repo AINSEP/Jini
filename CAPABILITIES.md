@@ -1154,7 +1154,7 @@ Bind `createCustomViews` to a `CustomViewStore` for revision-checked writes. Ass
 |`admin-http/routes/newsletter`|`remove-subscription` `resend-confirmation` `resume-campaign` `schedule-campaign` `send-campaign` `send-test-campaign` `update-campaign`|
 |`admin-http/routes/pages`|`create` `delete` `get-by-id` `list` `update` `update-html`|
 |`admin-http/routes/plugins`|`chart-providers` `files` `install` `list` `preview` `project-key-use` `provider-settings` `set-enabled` `uninstall`|
-|`admin-http/routes/posts`|`autosave` `create` `delete` `get-by-id` `list` `revision-thinning` `template-preview` `template-preview-embeds` `template-preview-render` `update`|
+|`admin-http/routes/posts`|`autosave` `create` `delete` `get-by-id` `list` `revision-thinning` `template-preview` `template-preview-embeds` `template-preview-render` `update` `versions`|
 |`admin-http/routes/publish-content`|`backstop` `blob-get` `blob-put` `blobs-probe` `bundle-create` `capabilities` `destination` `export` `import` `import-errors` `peer-transport` `peers` `route-helpers` `transport-shared`|
 |`admin-http/routes/recovery`|`deep-link` `disclosure` `restore` `restore-points` `status`|
 |`admin-http/routes/redirects`|`create` `get-by-id` `hits` `import` `list` `shared` `tombstone` `update`|
@@ -1197,7 +1197,7 @@ Bind `createCustomViews` to a `CustomViewStore` for revision-checked writes. Ass
 |`posts`|`agent-hold` `agent-tools` `capability-card` `content-stats-tool` `email-template-store` `expected-version` `featured-image` `go-live-sweep` `post` `post-before-save` `post-create` `post-import` `post-publish-ports` `post-read`|
 |`posts`|`post-retire` `post-slugs` `post-tool-delete` `post-tool-deps` `post-tool-duplicate` `post-tool-errors` `post-tool-input` `post-tool-list` `post-tool-policy` `post-tool-schemas` `post-tool-update` `post-tool-views`|
 |`posts`|`post-trash` `post-update` `post-write-effects` `post-write-fields` `preview-tool` `publish-content` `repo.memory` `reverters` `revision-thinning` `search` `search-index.memory` `slug` `sql` `sql/repo` `sql/repo.rows`|
-|`posts`|`sql/revision-refs` `sql/revision-thinning` `tiptap-block-schema` `tiptap-text-schema` `tool-registrations`|
+|`posts`|`sql/revision-refs` `sql/revision-thinning` `tiptap-block-schema` `tiptap-text-schema` `tool-registrations` `version-tools` `versions`|
 |`presentation`|`document-shell` `html` `page-head` `site/active-theme-id` `sql`|
 |`public-http/http`|`content/posts` `shared/post`|
 |`public-http/http/site`|`bare-page` `form-label-inspection` `form-presentation-assets` `form-validation-i18n` `member-auth-script` `render-context` `render-site`|

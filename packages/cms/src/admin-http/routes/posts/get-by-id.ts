@@ -75,3 +75,4 @@ export const postDocumentHistoryRoute = defineJsonRoute<
     }
   },
 });
+export { postVersionsRoute, postVersionRoute } from "./versions.js";

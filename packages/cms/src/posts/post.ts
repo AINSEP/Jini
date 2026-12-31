@@ -1,4 +1,4 @@
-import type { MutationActor, RecordedActorKind } from "@jini-ai/core/contracts/events";
+import type { RecordedActorKind } from "@jini-ai/core/contracts/events";
 import type { UUID, JsonObject, CreatorKind } from "@jini-ai/core/primitives";
 import type { PostStatus, PublicPostKind } from "../core/index.js";
 import type { PostKind } from "@jini-ai/core/contracts/site/post-kind";
@@ -443,6 +443,8 @@ export interface PostRepoPort {
    * over what {@link appendRevision} has written; `post_revisions` has no other consumer yet.
    */
   listRevisions(required: { workspaceId: UUID; postId: UUID }): Promise<PostRevisionRecord[]>;
+  versionPage?: import("./versions.js").VersionReads["versionPage"];
+  versionById?: import("./versions.js").VersionReads["versionById"];
   /**
    * Runs `fn` with the post write and its revision-ledger append as one atomic unit — either both
    * land or neither does. Needed because `createPost`/`updatePost`/`deletePost` each make TWO

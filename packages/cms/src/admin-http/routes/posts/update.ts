@@ -151,3 +151,14 @@ export const postDocumentRestoreRoute = defineJsonRoute<PostDocumentRestoreInput
     }
   },
 }, { requireSameOrigin: true });
+
+/** Install alongside document-only history with the full snapshot command and the same write gateway. */
+export const postVersionRestoreRoute = {
+  ...postDocumentRestoreRoute,
+  path: "/api/admin/v1/workspaces/:workspaceId/posts/:postId/versions/:revisionId/restore",
+  handle: (args: Omit<Parameters<typeof postDocumentRestoreRoute.handle>[0], "deps"> & {
+    deps: Omit<PostDocumentRestoreRouteDeps, "restoreDocumentRevision"> & {
+      restoreVersion: PostDocumentRestoreRouteDeps["restoreDocumentRevision"];
+    };
+  }) => postDocumentRestoreRoute.handle({ ...args, deps: { ...args.deps, restoreDocumentRevision: args.deps.restoreVersion } }),
+};

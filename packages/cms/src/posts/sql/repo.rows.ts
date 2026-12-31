@@ -242,13 +242,17 @@ export function updatableColumns({ row }: { row: ReturnType<typeof toRow> }, _op
 
 /** One `post_revisions` row as a {@link PostRevisionRecord}. */
 export function toRevisionRecord({ row }: { row: PostRevisionRow }, _optional: Record<string, never> = {}): PostRevisionRecord {
+  return { ...toVersionSummary(row), stateJson: JSON.parse(row.state_json) as PostRecord };
+}
+
+export function toVersionSummary(row: Omit<PostRevisionRow, "state_json">): Omit<PostRevisionRecord, "stateJson"> {
   return {
     id: row.id,
     postId: row.post_id,
     workspaceId: row.workspace_id,
     seq: row.seq,
     op: row.op as PostRevisionOp,
-    stateJson: JSON.parse(row.state_json) as PostRecord,
+
     contentHash: row.content_hash,
     actorId: row.actor_id,
     ...(RECORDED_ACTOR_KINDS.includes(row.actor_kind as RecordedActorKind)

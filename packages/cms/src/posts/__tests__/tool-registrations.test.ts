@@ -286,3 +286,19 @@ test("post tools create, show and clear the featured setting independently of th
     .toMatchObject({ post: { id, featured: false } });
   expect(await f.postRepo.findById({ workspaceId: "site", id })).toMatchObject({ featured: false });
 });
+
+test("version tools authorize history and restore through the command gateway", async () => {
+  const { buildPostVersionTools } = await import("../tool-registrations.js");
+  const f = fixture();
+  const [list, read, restore] = buildPostVersionTools(f.deps);
+  const { id: revisionId } = await f.postRepo.appendRevision({ workspaceId: key.workspaceId, postId: row.id,
+    op: "create", seq: 1, recordedAt: now, actorId: "editor", stateJson: { ...row, title: "Earlier", version: 1 } });
+  const input = { postId: row.id, revisionId };
+  expect(await list!.policy.authorize({ ...ctx(input), tool: list!.descriptor })).toBe("allow");
+  expect(f.authorize.mock.calls.map(([call]) => call.permission)).toEqual(["content.read", "content.write"]);
+  expect(await list!.handler(ctx({ postId: row.id }))).toMatchObject({ items: [{ id: revisionId }] });
+  expect(await read!.handler(ctx(input))).toMatchObject({ revision: { stateJson: { title: "Earlier" } } });
+  expect(await restore!.handler(ctx({ ...input, expectedVersion: row.version }))).toMatchObject({ version: 5 });
+  expect(await f.postRepo.findById(key)).toMatchObject({ title: "Earlier" });
+  expect(f.processOutbox).toHaveBeenCalledOnce();
+});

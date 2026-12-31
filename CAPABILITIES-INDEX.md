@@ -1729,13 +1729,14 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | `@jini-ai/cms/admin-http/routes/posts/autosave` | `postAutosaveGetRoute`, `postAutosaveDeleteRoute`, `postAutosavePutRoute`, `PostAutosaveRoutePrincipal`, `PostAutosaveReadAndClearRouteDeps`, `PostAutosaveBody`, `PostAutosaveSnapshot`, `PostAutosavePutRouteDeps`, `PostAutosaveGetRouteDeps`, `PostAutosaveDeleteRouteDeps` | universal | A |
 | `@jini-ai/cms/admin-http/routes/posts/create` | `postCreateRoute`, `PostCreateRouteDeps` | universal | A |
 | `@jini-ai/cms/admin-http/routes/posts/delete` | `postDeleteRoute`, `PostDeleteRouteDeps` | universal | A |
-| `@jini-ai/cms/admin-http/routes/posts/get-by-id` | `postGetRoute`, `PostGetRouteDeps`, `PostDocumentHistoryRouteDeps`, `postDocumentHistoryRoute` | universal | A |
+| `@jini-ai/cms/admin-http/routes/posts/get-by-id` | `postVersionsRoute`, `postVersionRoute`, `postGetRoute`, `PostGetRouteDeps`, `PostDocumentHistoryRouteDeps`, `postDocumentHistoryRoute` | universal | A |
 | `@jini-ai/cms/admin-http/routes/posts/list` | `postListRoute`, `PostListRouteDeps` | universal | A |
 | `@jini-ai/cms/admin-http/routes/posts/revision-thinning` | `createRevisionThinningRoutes` | universal | — |
 | `@jini-ai/cms/admin-http/routes/posts/template-preview` | `renderAuthorizedTemplatePreview`, `templatePreviewGetRoute`, `templatePreviewPostRoute`, `TemplatePreviewRouteDeps`, `TemplatePreviewRoute`, `AuthorizedTemplatePreviewInput` | universal | A |
 | `@jini-ai/cms/admin-http/routes/posts/template-preview-embeds` | `createTemplatePreviewEmbedsRoute`, `projectPreviewYoutubeIds`, `PreviewEmbedsInput`, `PreviewEmbedsPrincipal`, `PreviewEmbedsRouteDeps`, `PreviewEmbedsRouteSpec` | node | A |
 | `@jini-ai/cms/admin-http/routes/posts/template-preview-render` | `createPostPreviewRenderer`, `TemplatePreviewRenderError`, `PostPreviewRenderInput`, `PostPreviewRenderResult`, `renderPostPreview`, `renderBarePostPreview` | universal | A |
-| `@jini-ai/cms/admin-http/routes/posts/update` | `postUpdateRoute`, `PostUpdateRouteDeps`, `PostDocumentRestoreRouteDeps`, `postDocumentRestoreRoute` | universal | A |
+| `@jini-ai/cms/admin-http/routes/posts/update` | `postVersionRestoreRoute`, `postUpdateRoute`, `PostUpdateRouteDeps`, `PostDocumentRestoreRouteDeps`, `postDocumentRestoreRoute` | universal | A |
+| `@jini-ai/cms/admin-http/routes/posts/versions` | `postVersionsRoute`, `postVersionRoute` | universal | — |
 | `@jini-ai/cms/admin-http/routes/presentation/get` | `presentationGetRoute`, `PresentationThemeCard`, `PresentationResponseFields`, `PresentationGetRouteDeps` | universal | A |
 | `@jini-ai/cms/admin-http/routes/presentation/patch` | `presentationPatchRoute`, `PresentationPatchThemeCard`, `PresentationPatchResponseFields`, `PresentationPatchRouteDeps` | universal | A |
 | `@jini-ai/cms/admin-http/routes/presentation/rescan-themes` | `themeRescanRoute`, `ThemeRescanChange`, `ThemeRescanEnvelope`, `ThemeRescanRouteDeps` | universal | A |
@@ -2074,7 +2075,7 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | `@jini-ai/cms/posts/post-tool-update` | `parseUpdatePatch`, `assertPatchNotEmpty`, `isPartialPatch`, `mergeUpdatePatch`, `loadUpdateTarget`, `assertTemplateAvailable`, `assertHtmlBodyUnchanged`, `updateInverse` | universal | — |
 | `@jini-ai/cms/posts/post-tool-views` | `resolvePublicUrl`, `resolveAdminUrl`, `scheduleView`, `PostToolViewDeps`, `PostToolView`, `toPostToolView`, `PostToolViewWithPublicUrl`, `toPostToolViewWithPublicUrl`, `toPostWriteResultView` | universal | A |
 | `@jini-ai/cms/posts/post-trash` | `deletePost`, `restorePostForward`, `RemovePostFn`, `DeletePostInput`, `DeletePostDeps`, `DeletePostRequired`, `RestorePostForwardRequired` | universal | A |
-| `@jini-ai/cms/posts/post-update` | `updatePost`, `UpdatePostInput`, `UpdatePostDeps`, `UpdatePostRequired`, `UpdatePostOptional`, `restorePostDocumentRevision`, `listPostDocumentRevisions` | universal | A |
+| `@jini-ai/cms/posts/post-update` | `listPostVersions`, `readPostVersion`, `comparePostVersions`, `restorePostVersion`, `updatePost`, `UpdatePostInput`, `UpdatePostDeps`, `UpdatePostRequired`, `UpdatePostOptional`, `restorePostDocumentRevision`, `listPostDocumentRevisions` | universal | A |
 | `@jini-ai/cms/posts/post-write-effects` | `appendPostRevision`, `assertExpectedVersion`, `versionConflictMessage`, `persistUpdatedPost`, `classifyStatusTransition`, `emitPublicTransitionEvent`, `enqueueContentWrite`, `postEventActor` | universal | — |
 | `@jini-ai/cms/posts/post-write-fields` | `resolveBodyFields`, `resolveUpdateBodyFields`, `isValidPostStatus`, `MAX_TITLE_LENGTH`, `PUBLISH_AT_PATTERN`, `MAX_FEATURED_MEDIA_ID_LENGTH`, `normalizePublishAt`, `normalizeFeaturedMediaId`, `normalizePostAuthor`, `normalizeShowPostAuthor`, `presentScheduleFields`, `assertTitleWithinLimit`, `assertOptionalBoolean`, `assertPostPresentationFields`, `savedPostContent`, `isJsonObject` | universal | A |
 | `@jini-ai/cms/posts/preview-tool` | `buildPostPreviewRegistrations`, `createPostPreviewAgentToolCatalog`, `bindPostPreviewTools`, `PostPreviewToolDeps`, `PostPreviewInput`, `PostPreviewRenderer`, `postPreviewDerivedRisk`, `contributePostPreviewTools` | universal | A |
@@ -2087,12 +2088,14 @@ The board entry projects and renders saved vectors in both standard and overlay 
 | `@jini-ai/cms/posts/slug` | `derivePostSlugBase`, `isAutomaticPostSlug`, `MAX_SLUG_LENGTH`, `DERIVED_SLUG_SUFFIX_ROOM`, `SLUG_FORMAT_PATTERN` | universal | A |
 | `@jini-ai/cms/posts/sql` | `translationStore`, `migrateTranslations`, `toPostSearchHit`, `postSearchFor`, `postSearchIndexFor`, `PostSearchKernel`, `PostSearchHostConfig`, `PostSearchProjection`, `PostSearchDialect`, `SearchProjectionTables`, `PostSearchRow`, `PostSearchIndex`, `SqlitePostSearchIndex`, `BACKFILL_BATCH_SIZE`, `backfillPostSearchIndex`, `POST_SEARCH_PROJECTION_VERSION`, `reindexStalePostSearchIndex`, `preparePostSearchIndex`, `sqlitePostSearch`, `foldForIndex`, `pgPostSearchFor` | node | A |
 | `@jini-ai/cms/posts/sql/repo` | `bindPostRepoFor`, `SqlPostRepo`, `SqlPostRepoRuntime` | node | A |
-| `@jini-ai/cms/posts/sql/repo.rows` | `toRecord`, `toRow`, `updatableColumns`, `PostTables`, `PostRow`, `PostRevisionRow`, `toRevisionRecord`, `toRevisionRow` | node | A |
+| `@jini-ai/cms/posts/sql/repo.rows` | `toRecord`, `toRow`, `updatableColumns`, `PostTables`, `PostRow`, `PostRevisionRow`, `toVersionSummary`, `toRevisionRecord`, `toRevisionRow` | node | A |
 | `@jini-ai/cms/posts/sql/revision-refs` | `postRevisionRefProbes` | node | A |
 | `@jini-ai/cms/posts/sql/revision-thinning` | `bindRevisionThinning`, `revisionThinningApprovalHandler`, `thinningCard`, `RevisionThinningScope`, `ThinnedRevision`, `RevisionRefProbe`, `RevisionThinningRequired`, `RevisionThinningBinding` | node | A |
 | `@jini-ai/cms/posts/tiptap-block-schema` | `tiptapBlockNodeSchema`, `BLOCK_NODE_REF` | universal | A |
 | `@jini-ai/cms/posts/tiptap-text-schema` | `TIPTAP_MARK_SCHEMA`, `TIPTAP_TEXT_NODE_SCHEMA` | universal | A |
-| `@jini-ai/cms/posts/tool-registrations` | `bindPostTools`, `buildPostRegistrations`, `listPostToolPosts`, `createPostToolPost`, `deletePostToolPost`, `contributePostTools` | universal | A |
+| `@jini-ai/cms/posts/tool-registrations` | `buildPostVersionTools`, `bindPostTools`, `buildPostRegistrations`, `listPostToolPosts`, `createPostToolPost`, `deletePostToolPost`, `contributePostTools` | universal | A |
+| `@jini-ai/cms/posts/version-tools` | `buildPostVersionTools` | universal | — |
+| `@jini-ai/cms/posts/versions` | `VersionReads`, `summary`, `listPostVersions`, `readPostVersion`, `comparePostVersions` | universal | — |
 | `@jini-ai/cms/presentation` | `getPresentationSettings`, `setActiveTheme`, `ALLOWED_THEME_IDS`, `PresentationSettingsNotFoundError`, `PresentationSettingsValidationError`, `GetPresentationSettingsRequired`, `PresentationOptional`, `PresentationSettingsRecord`, `PresentationSettingsRepoPort`, `SetActiveThemeDeps`, `SetActiveThemeRequired`, `ThemeId`, `InMemoryPresentationSettingsRepo`, `DocumentAssets` | universal | A |
 | `@jini-ai/cms/presentation/document-shell` | `renderBareDocument`, `renderDocumentShell`, `DocumentAssets` | universal | A |
 | `@jini-ai/cms/presentation/html` | `markOffSiteLinksOpenInNewTab`, `isFullHtmlDocument`, `injectExtraHeadIntoStaticPage`, `insertBeforeUncommentedTag` | universal | A |
