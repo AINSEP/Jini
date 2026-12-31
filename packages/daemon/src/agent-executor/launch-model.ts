@@ -18,7 +18,7 @@ function launchModelContext({ input, launch, spawnEnv }: { input: AgentExecutorR
   };
 }
 
-type LaunchSelectionInput = { -readonly [K in keyof AgentExecutorRunInput]: AgentExecutorRunInput[K] } & { keepCliDefaults?: boolean };
+type LaunchSelectionInput = { -readonly [K in keyof AgentExecutorRunInput]: AgentExecutorRunInput[K] } & { keepCliDefaults?: boolean; selectionSource?: 'discovery' };
 
 function usesCliModel({ input, def, trace }: {
   input: LaunchSelectionInput;
@@ -53,6 +53,8 @@ export async function selectRunModel({ scope, input, def, launch, spawnEnv }: {
     const models = scope.agentRuntime.models;
     const work = () => models.resolveForLaunch(required, { startupTrace: trace, allowCliDefault: permitsCliDefault(input) });
     const selection = await timeStartupWork({ name: 'model.discovery', trace, work });
+    // A concrete pin can come from discovery alone. Preserve that distinction for CLI defaults.
+    if (!required.context.model && !input.reasoning) input.selectionSource = 'discovery';
     if (selection.resolution.status === 'unresolved') delete input.model;
     else input.model = selection.model;
     // The resolved level replaces an empty or legacy effort, so buildArgs always names a real level.
