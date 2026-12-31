@@ -1,3 +1,4 @@
+import { useLabSessionLifetime } from './lab-session.js';
 import { fetchWithTimeout } from '@jini-ai/platform/fetch-with-timeout';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ChatMessage } from '@jini-ai/chat/core';
@@ -120,6 +121,7 @@ export function WebMcpLab() {
   const notesRef = useRef(notes);
   notesRef.current = notes;
   const bridgeRef = useRef<FrontendSessionBridge | null>(null);
+  const sessionGeneration = useLabSessionLifetime(bridgeRef);
   const ephemeralControllerRef = useRef<AbortController | null>(null);
   const lateToolControllerRef = useRef<AbortController | null>(null);
   const pendingCounter = useRef(0);
@@ -269,7 +271,7 @@ export function WebMcpLab() {
       if (bridgeRef.current === session) bridgeRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [sessionGeneration]);
 
   const toggleEphemeral = () => {
     const modelContext = getAgentModelContext({ host: WEBMCP_LAB_HOST });

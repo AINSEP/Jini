@@ -429,3 +429,22 @@ test('mounting chat and typing a multiline draft deliver resize notifications wi
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   assert.deepEqual(await page.evaluate(() => window.observerErrors), []);
 });
+
+test('leaving a lab closes its frontend session without reporting an interrupted stream', async t => {
+  const page = await browser.newPage();
+  t.after(() => page.close());
+  // Chromium can detach the Playwright console listener before the old document finishes unloading.
+  await page.addInitScript(() => {
+    const report = console.error.bind(console);
+    console.error = (...args) => {
+      if (String(args[0]).includes('[agent-lab]')) sessionStorage.setItem('lab-error', String(args[0]));
+      report(...args);
+    };
+  });
+  await page.goto('http://127.0.0.1:4173/#/agent-lab');
+  const input = page.getByRole('textbox', { name: 'New item' });
+  await input.fill('Pending');
+  await page.reload();
+  assert.equal(await input.inputValue(), 'Pending');
+  assert.equal(await page.evaluate(() => sessionStorage.getItem('lab-error')), null);
+});

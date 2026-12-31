@@ -4777,3 +4777,4 @@ decodes the encrypted backup (`readLegacyOwnerBackup`) and holds the legacy keyr
 |---|---|---|
 | `reference-web/src/demo-runs` | `runDemo`, `runA2uiDemo`, `startA2uiActionRelay` | Local demo runs and the surface action relay |
 | `reference-web/e2e/page-driver` | `createDomPageDriver` | Browser test binding for the existing DOM driver |
+| `reference-web/src/lab-session` | `useLabSessionLifetime` | Browser lifecycle for the lab streams |

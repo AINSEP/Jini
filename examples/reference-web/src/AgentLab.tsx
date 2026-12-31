@@ -1,3 +1,4 @@
+import { useLabSessionLifetime } from './lab-session.js';
 import { z } from 'zod';
 import { fetchWithTimeout } from '@jini-ai/platform/fetch-with-timeout';
 import { createConsoleLogger } from '@jini-ai/core/primitives';
@@ -168,6 +169,7 @@ export function AgentLab() {
    * has neither problem.
    */
   const bridgeRef = useRef<FrontendSessionBridge | null>(null);
+  const sessionGeneration = useLabSessionLifetime(bridgeRef);
 
   const remaining = items.filter((item) => !item.done).length;
 
@@ -225,7 +227,7 @@ export function AgentLab() {
       // mount has already installed its bridge by the time this cleanup runs.
       if (bridgeRef.current === session) bridgeRef.current = null;
     };
-  }, [labPages]);
+  }, [sessionGeneration, labPages]);
 
   const toggle = (id: string) => {
     setItems((current) =>

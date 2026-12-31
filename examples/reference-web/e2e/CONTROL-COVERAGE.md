@@ -11,7 +11,7 @@ The unchanged playground passed 60 Vitest checks and 14 Chromium checks. The fir
 
 ## Scenario record
 
-The run covered 150 scenario executions. These comprise 84 matrix cases, 31 committed browser tests, 21 additional interaction checks, four empty-agent checks, four Tab-driven sequences and six further checks of chat handles and navigation. The two hidden controls cases at phone width are the outstanding matrix failures. Reruns and the package suites are excluded from this total.
+The run covered 151 scenario executions. These comprise 84 matrix cases, 32 committed browser tests, 21 additional interaction checks, four empty-agent checks, four Tab-driven sequences and six further checks of chat handles and navigation. The two hidden controls cases at phone width are the outstanding matrix failures. Reruns and the package suites are excluded from this total.
 
 Each column below represents a separate Chromium context. A pass means the stated actions and observed outcomes passed. It does not imply every control was retested after reload. Reload assertions are in the live regression file. Large used 120 new tasks. Slow delayed agent discovery by 900 ms. Keyboard used keyboard activation of located controls. Four additional runs used Tab and keystrokes alone for agent and effort, folder, chat send and recall, and task creation through signup.
 
@@ -57,6 +57,7 @@ Each row traces the observed failure back through the behavior that produced it.
 | Staged file disappeared | Attachment caching was inactive | The host could not confirm pending references | No validation adapter was wired | Check supplied references against pending uploads before restoring them. | Upload and reload |
 | Escape from Set did nothing | The field handler never ran | Focus moved to its sibling | Keyboard handling belonged to one child | Handle Escape at the folder dialog and use its existing focus restoration. | Tab to Set, Escape and focus |
 | Browser reported undelivered resize notifications | Transcript resized during observation | Composer height changed its padding | The observer watched the inner content box | Observe the viewport border box and follow padding updates independently. | Mount, multiline editing and window error capture |
+| Reload logged a stream error | Chromium interrupted the old connection | The bridge still treated it as current | React cleanup did not run on full reload | Close the lab bridge before navigation and reconnect on cached return. | Check the departing document’s console on reload |
 
 ## Keyboard and handle coverage
 
