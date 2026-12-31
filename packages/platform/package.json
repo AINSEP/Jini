@@ -104,9 +104,17 @@
       ]
     },
     "optionalPeerEntries": {
+      "mdast-util-gfm-table": ["./web"],
+      "mdast-util-to-markdown": ["./web"],
+      "hast-util-to-mdast": ["./web"],
+      "hast-util-from-parse5": ["./web"],
       "kysely": ["./mail/sql"]
     },
     "optionalPeers": {
+      "mdast-util-gfm-table": "opt-in: web Markdown conversion — Install mdast-util-gfm-table to enable web Markdown conversion.",
+      "mdast-util-to-markdown": "opt-in: web Markdown conversion — Install mdast-util-to-markdown to enable web Markdown conversion.",
+      "hast-util-to-mdast": "opt-in: web Markdown conversion — Install hast-util-to-mdast to enable web Markdown conversion.",
+      "hast-util-from-parse5": "opt-in: web Markdown conversion — Install hast-util-from-parse5 to enable web Markdown conversion.",
       "kysely": "opt-in: sql storage adapters; import @jini-ai/platform/mail/sql — SQL storage adapters could not load kysely. Install kysely to enable this feature, or check its installed version and native binaries."
     }
   },
@@ -437,11 +445,7 @@
   "dependencies": {
     "@jini-ai/core": "workspace:^",
     "undici": "^7.30.1",
-    "parse5": "8.1.1",
-    "hast-util-from-parse5": "^8.0.3",
-    "hast-util-to-mdast": "^10.1.2",
-    "mdast-util-to-markdown": "2.1.2",
-    "mdast-util-gfm-table": "2.0.0"
+    "parse5": "8.1.1"
   },
   "publishConfig": {
     "access": "public",
@@ -455,6 +459,10 @@
     "test:properties": "vitest run src/net/__tests__/unit/address.property.unit.test.ts"
   },
   "devDependencies": {
+    "mdast-util-gfm-table": "2.0.0",
+    "mdast-util-to-markdown": "2.1.2",
+    "hast-util-to-mdast": "^10.1.2",
+    "hast-util-from-parse5": "^8.0.3",
     "tsx": "^4.19.0",
     "@vitest/coverage-v8": "^3.2.6",
     "undici": "^7.30.1",
@@ -462,9 +470,17 @@
     "kysely": "^0.29.6"
   },
   "peerDependencies": {
+    "mdast-util-gfm-table": "2.0.0",
+    "mdast-util-to-markdown": "2.1.2",
+    "hast-util-to-mdast": "^10.1.2",
+    "hast-util-from-parse5": "^8.0.3",
     "kysely": "^0.29.6"
   },
   "peerDependenciesMeta": {
+    "mdast-util-gfm-table": {"optional": true},
+    "mdast-util-to-markdown": {"optional": true},
+    "hast-util-to-mdast": {"optional": true},
+    "hast-util-from-parse5": {"optional": true},
     "kysely": {
       "optional": true
     }

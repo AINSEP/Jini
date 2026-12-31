@@ -69,6 +69,7 @@
       "./spreadsheets/react": "browser"
     },
     "optionalPeerEntries": {
+      "zod": ["./docs", "./slides", "./spreadsheets", "./export", "./notes", "./stickies", "./spreadsheets/xlsx", "./spreadsheets/tools", "./slides/html", "./slides/sqlite", "./slides/pptx", "./slides/capture", "./slides/capture-electron", "./slides/tools", "./slides/react", "./pdf/tools", "./pdf/signing", "./notes/wire", "./stickies/sqlite", "./stickies/wire", "./stickies/react"],
       "@tiptap/core": [
         "./docs/tiptap"
       ],
@@ -346,6 +347,7 @@
       ]
     },
     "optionalPeers": {
+      "zod": "opt-in: document schemas — Install zod to enable document schemas.",
       "@tiptap/core": "opt-in: import @jini-ai/office/docs/tiptap — Install @tiptap/core to use this adapter.",
       "@tiptap/pm": "opt-in: import @jini-ai/office/docs/tiptap — Install @tiptap/pm to use this adapter.",
       "@tiptap/react": "opt-in: import @jini-ai/office/docs/tiptap — Install @tiptap/react to use this adapter.",
@@ -678,10 +680,10 @@
     "test:pdf": "corepack pnpm run build && node --test fixtures/pdf/pdf.test.mjs"
   },
   "dependencies": {
-    "zod": "^4.6.6",
     "@jini-ai/core": "workspace:^"
   },
   "devDependencies": {
+    "zod": "^4.6.6",
     "@types/jsdom": "^21.1.7",
     "jsdom": ">=26 <30",
     "@types/sanitize-html": "^2.16.2",
@@ -777,6 +779,7 @@
     "interactjs": "^1.10.29"
   },
   "peerDependencies": {
+    "zod": "^4.6.6",
     "@tiptap/core": "3.35.1",
     "@tiptap/pm": "3.35.1",
     "@tiptap/react": "3.35.1",
@@ -860,6 +863,7 @@
     "interactjs": "^1.10.29"
   },
   "peerDependenciesMeta": {
+    "zod": {"optional": true},
     "@tiptap/core": {
       "optional": true
     },
