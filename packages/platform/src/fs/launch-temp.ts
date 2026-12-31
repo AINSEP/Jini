@@ -13,8 +13,17 @@ const execute = promisify(execFile);
 const system = platform();
 const host = hostname();
 // A PID only identifies a process within its namespace, even on a shared temporary volume.
-function pidNamespace() {
-  return system === 'linux' ? fs.readlink('/proc/self/ns/pid').catch(() => undefined) : system;
+async function pidNamespace() {
+  if (system !== 'linux') return system;
+  return optionalIdentity(() => fs.readlink('/proc/self/ns/pid'));
+}
+
+async function optionalIdentity(read: () => Promise<string | undefined>, retry = true): Promise<string | undefined> {
+  try { return await read(); }
+  catch (error) {
+    if (retry && errorCodeOf({ error }) === 'EINTR') return optionalIdentity(read, false);
+    return undefined;
+  }
 }
 const commandOptions = { timeout: 3000, windowsHide: true, maxBuffer: 4096 };
 const powershell = ['-NoProfile', '-NonInteractive', '-Command'];
@@ -45,7 +54,7 @@ let ownStart: Promise<string> | undefined;
 async function writerStart() {
   // A restricted host can deny process metadata. Such a record permits only a definite ESRCH.
   const estimate = 'estimated:' + Math.round(Date.now() - process.uptime() * 1000);
-  return await processStart(process.pid).catch(() => undefined) ?? estimate;
+  return await optionalIdentity(() => processStart(process.pid)) ?? estimate;
 }
 
 /** Record ownership of a newly allocated launch folder, before putting any run data in it. */
@@ -63,7 +72,12 @@ export async function createLaunchTempDirectory({ prefix }: { prefix: string }, 
   const directory = await fs.mkdtemp(prefix);
   try { return await recordLaunchTempOwner({ directory }); }
   catch (error) {
-    await fs.rmdir(directory).catch(() => undefined);
+    try { await fs.rmdir(directory); }
+    catch (cleanup) {
+      if (errorCodeOf({ error: cleanup }) !== 'ENOENT') {
+        throw new AggregateError([error, cleanup], 'Launch directory setup and rollback failed');
+      }
+    }
     throw error;
   }
 }
@@ -134,12 +148,19 @@ async function plainDirectory(path: string): Promise<boolean> {
 export async function sweepLaunchTempDirectories({ parent, report }: { parent: string; report: (error: unknown) => void },
   { remove = fs.rm }: { remove?: typeof fs.rm } = {}): Promise<void> {
   const base = resolve(parent);
-  if (!await plainDirectory(base).catch(() => false)) return;
-  const names = await fs.readdir(base).catch(() => []);
+  const reportRead = (error: unknown) => {
+    if (!(error instanceof SyntaxError) && errorCodeOf({ error }) !== 'ENOENT') report(error);
+    return false;
+  };
+  if (!await plainDirectory(base).catch(reportRead)) return;
+  const names = await fs.readdir(base).catch(error => {
+    reportRead(error);
+    return [];
+  });
   for (const name of names) {
     if (!launchName.test(name)) continue;
     const path = join(base, name);
-    if (!await abandoned(path).catch(() => false)) continue;
+    if (!await abandoned(path).catch(reportRead)) continue;
     try { await remove(path, { recursive: true }); }
     catch (error) { report(error); }
   }
