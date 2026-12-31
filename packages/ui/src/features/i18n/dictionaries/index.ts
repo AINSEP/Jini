@@ -3,7 +3,7 @@
  */
 import type { Locale, TranslationDict } from '../types.js';
 import { SETTINGS_DIALOG_EN } from './settings-dialog.en.js';
-import { SETTINGS_DIALOG_ES } from './settings-dialog.es.js';
+import { SETTINGS_DIALOG_ES as spanish } from './settings-dialog.es.js';
 import { SETTINGS_DIALOG_ID } from './settings-dialog.id.js';
 import { SETTINGS_DIALOG_DE } from './settings-dialog.de.js';
 import { SETTINGS_DIALOG_ZH_CN } from './settings-dialog.zh-CN.js';
@@ -24,6 +24,9 @@ import { SETTINGS_DIALOG_IT } from './settings-dialog.it.js';
 import { SETTINGS_DIALOG_HI } from './settings-dialog.hi.js';
 import { SETTINGS_DIALOG_UR } from './settings-dialog.ur.js';
 import { SETTINGS_DIALOG_BN } from './settings-dialog.bn.js';
+
+// A local binding keeps the compatibility export from linking the Spanish chunk into the loader entry.
+export const SETTINGS_DIALOG_ES = spanish;
 
 /** Every locale this package ships a settings-dialog translation for. */
 export const SETTINGS_DIALOG_DICTIONARIES: Partial<Record<Locale, TranslationDict>> = {
@@ -51,5 +54,5 @@ export const SETTINGS_DIALOG_DICTIONARIES: Partial<Record<Locale, TranslationDic
   bn: SETTINGS_DIALOG_BN,
 };
 
-export { SETTINGS_DIALOG_EN, SETTINGS_DIALOG_ES };
+export { SETTINGS_DIALOG_EN };
 export type { TranslationDict as SettingsDialogDict } from '../types.js';
