@@ -156,7 +156,7 @@ export function writeQueue(storage: ChatQueueStoragePort, conversationId: string
   const changed = [...after.values()].filter(input => before.get(savedQueueId(input)) !== input);
   if (removed.size === 0 && changed.length === 0) return;
   updateQueueEntries(storage, conversationId, entries => {
-    for (const id of removed) entries.delete(id);
+    for (const id of removed) removeSnapshot(entries, id, before.get(id)!.text);
     for (const input of changed) {
       const id = savedQueueId(input);
       // An update to a previously saved row must not resurrect another pane's removal.
@@ -172,20 +172,20 @@ export function hydratedQueueScope(state: PaneEnvironment['state'], options: Pan
 }
 
 /** Acceptance belongs to the dispatch scope even if its pane has switched or unmounted. */
-export function removeStoredQueueIds(storage: ChatQueueStoragePort, conversationId: string, ids: ReadonlySet<string>): void {
-  updateQueueEntries(storage, conversationId, entries => {
-    for (const id of ids) entries.delete(id);
-  });
+export function removeStoredQueueIds(storage: ChatQueueStoragePort, conversationId: string, inputs: readonly Pick<QueuedChatInput, 'id' | 'storedId' | 'text'>[]): void {
+  removeDeliveredQueueEntries(storage, conversationId, new Map(inputs.map(input => [savedQueueId(input), input.text])));
+}
+
+function removeSnapshot(entries: Map<string, unknown>, id: string, text: string): void {
+  const current = entries.get(id) as { text?: unknown } | undefined;
+  if (current?.text === text) entries.delete(id);
 }
 
 /** Recheck the text under the storage lock before removing a delivered snapshot. */
 export function removeDeliveredQueueEntries(storage: ChatQueueStoragePort, conversationId: string, delivered: ReadonlyMap<string, string>) {
   if (!delivered.size) return;
   updateQueueEntries(storage, conversationId, entries => {
-    for (const [id, text] of delivered) {
-      const current = entries.get(id) as { text?: unknown } | undefined;
-      if (current?.text === text) entries.delete(id);
-    }
+    for (const [id, text] of delivered) removeSnapshot(entries, id, text);
   });
 }
 
